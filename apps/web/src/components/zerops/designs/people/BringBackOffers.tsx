@@ -17,6 +17,7 @@ import {
   type BringBackOffer,
   type DesignSession,
 } from "../designSession";
+import { sameThingsLine } from "./clashLines";
 
 /** The room the card takes, px: from the canvas's edge, and from its middle to either side. */
 const ROOM = { height: 200, side: 300 };
@@ -51,7 +52,7 @@ export function BringBackOffers({ at }: { readonly at: "head" | "foot" }) {
   );
   if (!here) return null;
   const [only] = offers;
-  const who = new Set(offers.map((offer) => offer.who));
+  const whos = new Set(offers.map((offer) => offer.who));
   return (
     <div
       className="pointer-events-auto max-w-140 animate-arrive motion-reduce:animate-none"
@@ -66,12 +67,12 @@ export function BringBackOffers({ at }: { readonly at: "head" | "foot" }) {
         ) : (
           <div className="flex max-h-44 flex-col overflow-y-auto pb-1">
             <span className="px-3 pt-2 pb-1 text-caption text-foreground">
-              {who.size === 1 ? only!.who : "Others"} changed {offers.length} things you did too
+              {sameThingsLine(whos)}
             </span>
             {offers.map((offer) => (
               <Offer key={offer.id} offer={offer} press={offer.press ?? "Bring back"}>
-                <span className="text-muted-foreground first-letter:uppercase">
-                  {who.size === 1 ? offer.what : `${offer.what}, by ${offer.who}`}
+                <span className="block text-muted-foreground first-letter:uppercase">
+                  {whos.size === 1 ? offer.what : `${offer.what}, by ${offer.who}`}
                 </span>
               </Offer>
             ))}

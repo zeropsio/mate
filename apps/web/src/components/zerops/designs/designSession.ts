@@ -52,6 +52,7 @@ import { revertChange } from "./canvas/textPatch";
 import { screenNameIn } from "./screenName";
 import type { HitNode, NodeLook, ToFrame, WalkStep } from "./frame/protocol";
 import { madeMeanwhileLine, names } from "./people/clashLines";
+import { ownWork, type WorkTaken } from "./people/ownWork";
 import { ownWrites } from "./people/ownWrites";
 import { whoWrote } from "./people/whoWrote";
 import type { DesignEdit, DesignHand, DesignLastSave, DesignLibrary, DesignSource } from "./source";
@@ -343,6 +344,11 @@ export interface DesignSessionState {
   readonly ownTexts: ReadonlyMap<string, string>;
   /** What two people changed at once, as the source last told it; a reader says each `seq` once. */
   readonly clashes: DesignSource["clashes"] | null;
+  /**
+   * What somebody's change just took of the person's recent work (`ownWork`), and who, where the
+   * Mate says it: a new list each time, which a reader says once.
+   */
+  readonly taken: ReadonlyArray<WorkTaken & { readonly who: NonNullable<DesignText["who"]> }>;
   /** The column beside the canvas stands open: layers, components or variables. */
   readonly layersOpen: boolean;
   /** Which page that column shows. */
@@ -736,6 +742,8 @@ export function createDesignSession(
   let givenId = 0;
   /** What this canvas wrote: whether a change the source tells is the person's own. */
   const own = ownWrites();
+  /** What the person did here lately, held against what others change after it. */
+  const work = ownWork();
   /** The ops of the write under way. */
   let sending: ReadonlySet<number> = new Set();
   const frames = new Map<string, FramePort>();
@@ -796,6 +804,8 @@ export function createDesignSession(
 
   /** A component's card is titled by its name: its file names no title. */
   const cards = new WeakMap<ScreenTree, ScreenTree>();
+  /** What each screen's frame last measured of what it holds, whatever height the screen names. */
+  const measuredHeights = new Map<string, number>();
   const titledCard = (file: string, tree: ScreenTree): ScreenTree => {
     const known = cards.get(tree);
     if (known) return known;
@@ -1076,7 +1086,9 @@ export function createDesignSession(
       const { offers, files: before } = get();
       const left = offers.filter(({ change }) => {
         const now = files.get(change.file)?.text;
-        return now === before.get(change.file)?.text || (now !== undefined && isOpen(change, now));
+        return (
+          now === before.get(change.file)?.text || (now !== undefined && asideStands(change, now))
+        );
       });
       return left.length === offers.length ? offers : left;
     };
@@ -1111,7 +1123,14 @@ export function createDesignSession(
         const was = before.files.get(file);
         const ownBefore = was === undefined ? null : treeOf(was.text).head.height;
         if (own !== null) heights.set(file, own);
-        else if (ownBefore !== null) heights.delete(file);
+        // Back to as tall as it holds: what its frame last measured of it, the frame not asked to
+        // measure again (it reports a height only when it changes, and it had not).
+        else if (ownBefore !== null) {
+          const head = treeOf(files.get(file)!.text).head;
+          const content = measuredHeights.get(file);
+          if (content === undefined) heights.delete(file);
+          else heights.set(file, Math.max(content, leastHeight(head, file)));
+        }
       }
       const { places, livePlaces } = placeAll(files, screens, manifest, heights);
       // A place a person gave stays shown though a design.json comes without it; a screen in its
@@ -1199,6 +1218,7 @@ export function createDesignSession(
         confirmed.delete(was);
         confirmed.set(file, mine);
         own.renamed(was, file);
+        work.renamed(was, file);
         const named = (screen: string) => (screen === was ? file : screen);
         const moved = <V>(map: ReadonlyMap<string, V>) =>
           new Map([...map].map(([screen, value]) => [named(screen), value]));
@@ -1235,9 +1255,11 @@ export function createDesignSession(
     const queue = (ops: ReadonlyArray<PendingOp>, extra: Parameters<typeof show>[1] = {}) => {
       pending = [...pending, ...ops];
       const { files, dropped } = fold();
+      const before = get().files;
       const ownTexts = new Map(get().ownTexts);
       for (const { file } of ops) {
         const text = files.get(file)?.text;
+        work.changed(file, before.get(file)?.text ?? null, text ?? null, Date.now());
         if (text === undefined) ownTexts.delete(file);
         else if (designFileKind(file) === "screen") ownTexts.set(file, text);
       }
@@ -1448,6 +1470,7 @@ export function createDesignSession(
       writing: false,
       ownTexts: new Map(),
       clashes: source.clashes ?? null,
+      taken: [],
       layersOpen: false,
       columnPage: "layers",
       openParts: [],
@@ -1471,6 +1494,7 @@ export function createDesignSession(
         if (assetsKey(next.assets) !== assetsKey(get().assets)) set({ assets: next.assets });
         const changes: DesignChange["files"][number][] = [];
         const byFile = new Map<string, string | null>();
+        const taken: Array<DesignSession["taken"][number]> = [];
         const shown = get().files;
         // Edits the source tells back have landed: laid over again, an insert would show twice.
         // `whole`: all of a file's; else those of the write under way, the person having gone on.
@@ -1509,6 +1533,11 @@ export function createDesignSession(
               claims.set(writer.id, { screen: file, over: writer.screen });
           }
           const saved = text?.who ?? [];
+          const lost = work.changedBy(file, was?.text ?? null, now, Date.now());
+          // The Mate's own agent draws what it was asked to, and an earlier state is brought back whole.
+          const asked = text?.by === undefined || text.back !== undefined;
+          const themself = saved.length > 0 && saved.every(({ id }) => id === get().personId);
+          if (lost !== null && !asked && !themself) taken.push({ ...lost, who: saved });
           byFile.set(file, writer?.name ?? (saved.length > 0 ? names(saved) : null));
         }
         pending = pending.filter((op) => {
@@ -1525,6 +1554,7 @@ export function createDesignSession(
           hands: placeHands(next.hands),
           waitingHands: notYetDrawing(next.hands),
           clashes: next.clashes ?? null,
+          ...(taken.length === 0 ? {} : { taken }),
           library: next.library ?? null,
           lastSave: next.lastSave ?? null,
           appWrites: next.appWrites ?? null,
@@ -1679,7 +1709,7 @@ export function createDesignSession(
       offerBack: (offer) => {
         const { file, mine } = offer.change;
         const others = get().offers.filter(
-          ({ change }) => change.file !== file || isOpen(change, mine),
+          ({ change }) => change.file !== file || asideStands(change, mine),
         );
         set({ offers: [...others, { ...offer, id: ++givenId }], notice: null });
       },
@@ -1701,6 +1731,7 @@ export function createDesignSession(
         });
       },
       setHeight: (screen, measured) => {
+        measuredHeights.set(screen, measured);
         const { heights, drag, painted } = get();
         if (!painted.has(screen)) set({ painted: new Set(painted).add(screen) });
         // A screen that names its height stands at it, what it holds cut there. One that names none
@@ -2157,7 +2188,7 @@ const assetsKey = (assets: DesignSource["assets"]) =>
 const awayWithFile = () => new Error("Pictures and fonts are added once the Mate is back.");
 
 /** Whether what was overruled is still so where the file reads `now`: neither back nor changed again. */
-function isOpen({ file, theirs, mine }: FileAside, now: string): boolean {
+export function asideStands({ file, theirs, mine }: FileAside, now: string): boolean {
   const again = joinFile(file, theirs, mine, now);
   return (
     again !== null && again.met.length === 0 && joinFile(file, theirs, now, mine)?.text !== now

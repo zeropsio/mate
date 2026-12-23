@@ -94,8 +94,8 @@ const RIGHT_PANEL_KIND_META = {
     launcher: {
       label: "Design",
       description: "Draw screens with your Mate.",
-      // Data holds D.
-      shortcut: null,
+      // Data holds D, Express E, Services S: the next of its letters.
+      shortcut: "I",
       unavailableHint: "Available in a Zerops project.",
     },
     availability: (input) => (input.design === true ? input.zeropsProject : "hidden"),

@@ -68,6 +68,19 @@ const INLINE_TAGS = new Set([
   "u",
 ]);
 
+/** What stands among words as one thing: a drawing, a picture, a component in use. */
+const isThing = (tag: string) =>
+  tag === "svg" || tag === "img" || tag === "picture" || (tag.startsWith("x-") && tag !== "x-set");
+
+/** How a thing among the words shows in the field: a quiet square of the line's own height. */
+const THING_LOOK = "inline-block size-[1em] rounded-mark bg-foreground/15 align-[-0.12em]";
+
+const countInside = (tree: ScreenTree, node: NodeId): number =>
+  (tree.nodes.get(node)?.children ?? []).reduce(
+    (count, child) => count + 1 + countInside(tree, child),
+    0,
+  );
+
 /**
  * The element's words with its inline elements, built anew in the editor: tags and words only,
  * each element named by its node, never the file's own attributes (they would run here).
@@ -93,10 +106,23 @@ function wordsOf(text: string, tree: ScreenTree, node: NodeId): DocumentFragment
         into.appendChild(document.createTextNode(child.nodeValue ?? ""));
       } else if (child instanceof Element) {
         const tag = child.tagName.toLowerCase();
+        const id = ids[next++];
+        // A thing that is no words (an icon, a picture, a component) stands as one thing: its
+        // place among the words is kept, nothing is typed in it, and it is written as it was.
+        if (id !== undefined && tree.nodes.get(id) && isThing(tag)) {
+          const thing = document.createElement("span");
+          thing.setAttribute("data-node", id);
+          thing.setAttribute("data-kept", "");
+          thing.contentEditable = "false";
+          thing.className = THING_LOOK;
+          // What it holds are elements of its own: they are passed over, not laid.
+          next += countInside(tree, id);
+          into.appendChild(thing);
+          continue;
+        }
         const made = document.createElement(
           tag === "br" ? "br" : INLINE_TAGS.has(tag) ? tag : "span",
         );
-        const id = ids[next++];
         if (id) made.setAttribute("data-node", id);
         if (tag !== "br") copy(child, made);
         into.appendChild(made);
@@ -121,6 +147,7 @@ function runsOf(element: Node): WordRun[] {
     } else if (child instanceof HTMLElement) {
       const node = child.getAttribute("data-node");
       if (child.tagName === "BR") push(node ? { node, runs: [] } : { break: true });
+      else if (node && child.hasAttribute("data-kept")) push({ node, runs: [], kept: true });
       else if (node) push({ node, runs: runsOf(child) });
       // An element the browser made while typing stands for its words alone.
       else for (const run of runsOf(child)) push(run);
@@ -162,7 +189,9 @@ const runsNamed = (runs: ReadonlyArray<WordRun>, named: Laid["named"]): Readonly
     if (typeof run === "string" || "break" in run) return [run];
     const node = named(run.node);
     const inside = runsNamed(run.runs, named);
-    return node === undefined ? inside : [{ node, runs: inside }];
+    return node === undefined
+      ? inside
+      : [{ node, runs: inside, ...(run.kept === true ? { kept: true as const } : {}) }];
   });
 
 /** What the field holds, as a change of the text it was laid from. */

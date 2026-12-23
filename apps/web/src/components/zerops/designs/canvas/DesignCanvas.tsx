@@ -26,6 +26,7 @@ import type { Box } from "@t3tools/shared/design/model";
 import { codeKindOf } from "@t3tools/shared/design/shaders/code";
 
 import { Button } from "~/components/ui/button";
+import { useMediaQuery } from "~/hooks/useMediaQuery";
 import {
   Menu,
   MenuItem,
@@ -808,6 +809,8 @@ function Standing({
  * the selection and holds what may be done with it as a whole.
  */
 const INSPECTOR_ROOM = 272;
+/** What the inspector is wider by under a finger (w-76 against w-65). */
+const INSPECTOR_FINGER_MORE = 44;
 
 /** The column's pages, each a press in the corner bar. */
 const COLUMN_PAGES = [
@@ -838,14 +841,19 @@ function FloatingInspector({
 }) {
   const shown = useDesignSession((s) => s.selection.kind !== "none") && !folded;
   const setInsetRight = useDesignSession((s) => s.setInsetRight);
+  // Its room is kept while it can stand, also before anything is selected: a fit (⇧1) never lays
+  // the design under the inspector the next press brings in. Under a finger its fields type at
+  // 16 px (the kit's, so a browser never zooms into one): it is wider by as much, or "1D1713"
+  // reads "1D171".
+  const coarse = useMediaQuery("(pointer: coarse)");
   useEffect(() => {
-    setInsetRight(shown ? INSPECTOR_ROOM : 0);
-  }, [shown, setInsetRight]);
+    setInsetRight(folded ? 0 : INSPECTOR_ROOM + (coarse ? INSPECTOR_FINGER_MORE : 0));
+  }, [coarse, folded, setInsetRight]);
   useEffect(() => () => setInsetRight(0), [setInsetRight]);
   if (!shown) return null;
   return (
     // As tall as what it holds, up to the room: a short inspector leaves the canvas in sight.
-    <div className="pointer-events-none absolute top-3 right-3 bottom-14 flex w-65 animate-arrive flex-col motion-reduce:animate-none">
+    <div className="pointer-events-none absolute top-3 right-3 bottom-14 flex w-65 animate-arrive flex-col motion-reduce:animate-none pointer-coarse:w-76">
       <Card
         className="pointer-events-auto max-h-full min-h-0"
         data-canvas-chrome

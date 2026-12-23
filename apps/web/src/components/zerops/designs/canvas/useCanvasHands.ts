@@ -1259,6 +1259,7 @@ export function useCanvasHands(
           mode === "deeper" &&
           !shift &&
           ((picked?.typable === true && (picked.text ?? "").trim() !== "") ||
+            picked?.mixed === true ||
             (wasSelected.includes(node) && picked?.typable === true) ||
             componentFieldOf(s().files.get(at.file)?.text ?? "", tree, node) !== null) &&
           s().mayEdit
@@ -2146,7 +2147,12 @@ export function useCanvasHands(
 
     // ── Wheel and pinch ──────────────────────────────────────────────────────────────────────
     const onWheel = (event: WheelEvent) => {
-      if ((event.target as Element).closest("[data-canvas-chrome]")) return;
+      // A live page not in use is a look: the wheel over it moves the canvas, as over a screen.
+      const chrome = (event.target as Element).closest("[data-canvas-chrome]");
+      const look =
+        chrome?.hasAttribute("data-live-page") === true &&
+        chrome.getAttribute("data-live-page-used") !== "true";
+      if (chrome && !look) return;
       event.preventDefault();
       const local = localOf(event);
       if (event.ctrlKey || event.metaKey) {
@@ -2742,7 +2748,10 @@ export function useCanvasHands(
               : null
             : (chain.find((entry) => {
                 const node = tree.nodes.get(entry.node);
-                return node?.typable === true && (node.text ?? "").trim() !== "";
+                return (
+                  (node?.typable === true && (node.text ?? "").trim() !== "") ||
+                  node?.mixed === true
+                );
               })?.node ?? null);
         const words = line === null || !s().mayEdit ? undefined : { screen: at.file, node: line };
         const open = () =>

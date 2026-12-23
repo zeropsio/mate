@@ -110,8 +110,9 @@ const HERO = `<template>
     <div class="flex flex-col gap-6">
       <h1 class="font-display text-6xl leading-[1.05] text-ink">Breakfast at <em class="text-brand">Ida's</em>.<br />Every weekend.</h1>
       <p class="max-w-md text-lg leading-8 text-muted">Fresh bread from <strong>eight</strong>, coffee until the pot is empty.</p>
-      <div class="flex gap-3">
+      <div class="flex items-center gap-5">
         <x-button>Reserve a table</x-button>
+        <a class="inline-flex items-center gap-2 font-medium text-brand" href="#menu"><svg class="size-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8h10M9 4l4 4-4 4" /></svg> See the menu</a>
       </div>
     </div>
     <div class="aspect-[5/6] rounded-card bg-gradient-to-br from-moss to-sand"></div>

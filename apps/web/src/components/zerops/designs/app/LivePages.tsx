@@ -558,6 +558,7 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
             onTake={offered ? () => void take(false) : undefined}
             pointing={pointing}
             taking={working === "taking"}
+            used={used}
             width={page.width}
           />
         ) : page.url !== null ? (
@@ -661,21 +662,25 @@ function PagePicture(props: {
   /** Absent where the Mate has no browser to take one with. */
   readonly onTake: (() => void) | undefined;
   readonly onPick: (element: ElementBox | null) => void;
+  /** The page is in use: its picture scrolls and takes presses; else they are the canvas's. */
+  readonly used: boolean;
 }) {
   const [over, setOver] = useState<ElementBox | null>(null);
+  const takes = props.used || props.pointing;
   const read = usePictureBoxes(props.pointing ? props.file : null);
   const boxes = read.kind === "read" ? read.boxes : [];
   const room = useRef<HTMLDivElement>(null);
-  // Scrolling the picture is the picture's, not the canvas's zoom.
+  // Scrolling the picture of a page in use is the picture's, not the canvas's zoom; a page not in
+  // use is a look, and the wheel over it moves the canvas.
   useEffect(() => {
     const element = room.current;
-    if (element === null) return;
+    if (element === null || !takes) return;
     const keep = (event: WheelEvent) => {
       if (!event.ctrlKey && !event.metaKey) event.stopPropagation();
     };
     element.addEventListener("wheel", keep, { passive: true });
     return () => element.removeEventListener("wheel", keep);
-  }, []);
+  }, [takes]);
   const pointAt = (event: PointerEvent<HTMLImageElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
     const scale = props.width / rect.width;
@@ -709,7 +714,7 @@ function PagePicture(props: {
   }
   return (
     <div
-      className="pointer-events-auto relative min-h-0 flex-1 overflow-y-auto"
+      className={`${takes ? "pointer-events-auto" : "pointer-events-none"} relative min-h-0 flex-1 overflow-y-auto`}
       data-live-picture
       ref={room}
     >

@@ -13,10 +13,13 @@ import type { BringBackOffer } from "../designSession";
 import { screenNameIn } from "../screenName";
 import { variableWords } from "../system/variables.logic";
 
+import type { WorkTaken } from "./ownWork";
 import { kindOfTag } from "./wordsKept";
 
 /** One clash as the design's source tells it. */
 type DesignClash = NonNullable<DesignSource["clashes"]>["list"][number];
+/** What both changed, whoever tells it. */
+type Met = Pick<DesignClash, "file" | "of" | "label" | "tag" | "removal">;
 
 /** Said where a new screen or component met one somebody else made in its place, called as here. */
 export const madeMeanwhileLine = (
@@ -39,7 +42,7 @@ export const names = (who: ReadonlyArray<{ readonly name: string }>) =>
 const short = (label: string) => (label.length > 40 ? `${label.slice(0, 39).trimEnd()}…` : label);
 
 /** What the clash is about, in a person's words: "Home's heading", "where Home stands". */
-function about(clash: DesignClash, screen: string): string {
+function about(clash: Met, screen: string): string {
   if (clash.removal) return `“${short(clash.label)}”, which was deleted,`;
   switch (clash.of) {
     case "words":
@@ -53,7 +56,7 @@ function about(clash: DesignClash, screen: string): string {
     case "settings":
       return `${screen}'s settings`;
     case "note":
-      return clash.label === "" ? "a note" : `the note "${clash.label}"`;
+      return clash.label === "" ? "a note" : `the note “${short(clash.label)}”`;
     case "variable":
       return clash.label === "" ? "a variable" : `the variable ${variableWords(clash.label)}`;
     case "all":
@@ -85,6 +88,44 @@ function removalWords(who: string, clashes: ReadonlyArray<DesignClash>) {
 
 /** Named one by one up to this many. */
 const NAMED = 3;
+const thingsWords = (met: ReadonlyArray<Met>, nameOf: (screen: string) => string) => {
+  const things = [...new Set(met.map((one) => about(one, nameOf(one.file))))];
+  return things.length > NAMED ? `${String(things.length)} things` : listWords(things);
+};
+
+/** What a person is told of their work in one file that somebody changed after them (`ownWork`). */
+export function takenWords(
+  { file, met, was }: Pick<WorkTaken, "file" | "met" | "was">,
+  nameOf: (screen: string) => string,
+  who: string,
+): Omit<BringBackOffer, "id" | "change"> {
+  if (met.length > 0 && met.every(({ removal }) => removal)) {
+    const one = met.length === 1;
+    const what = one ? `“${short(met[0]!.label)}”` : `${String(met.length)} things`;
+    return {
+      who,
+      what: `${what}, which ${who} deleted`,
+      line: `${who} deleted ${what}${one ? ", which" : ""} you changed.`,
+      press: one ? "Bring it back" : "Bring them back",
+    };
+  }
+  if (met.length > 0) {
+    const what = thingsWords(met, nameOf);
+    return { who, what, line: `${who} changed ${what} after you did.` };
+  }
+  const place = designFileKind(file) === "theme" ? "the variables" : nameOf(file);
+  // Words read on after a colon; any other change is said by its page alone.
+  const what = `what you changed in ${place}${was?.startsWith("“") ? `: ${was}` : ""}`;
+  return { who, what, line: `${who} took back ${what}.`, press: "Bring it back" };
+}
+
+/** Said over several of them at once. */
+export const sameThingsLine = (whos: ReadonlySet<string>): string => {
+  const [only] = whos;
+  const other =
+    whos.size === 1 ? only!.replace(/^(?:Someone|The)\b/u, (word) => word.toLowerCase()) : "others";
+  return `You and ${other} changed the same things, and theirs stand.`;
+};
 
 /** The file a clash is in: where a screen stands, a note and the design's own settings are its list's. */
 const fileOf = (clash: DesignClash) =>
@@ -112,8 +153,7 @@ export function clashWords(
   for (const file of new Set(clashes.map(fileOf))) {
     const here = clashes.filter((clash) => fileOf(clash) === file);
     const { who: stand, lost } = here[0]!;
-    const things = [...new Set(here.map((clash) => about(clash, nameOf(clash.file))))];
-    const what = things.length > NAMED ? `${String(things.length)} things` : listWords(things);
+    const what = thingsWords(here, nameOf);
     // Nobody is named for what stands when it is the merged design's own (after "Bring it in").
     const merged = stand.length === 0;
     const who = merged ? "The merged design" : names(stand);

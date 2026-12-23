@@ -7,7 +7,7 @@
  */
 import type { Box, NodeId } from "@t3tools/shared/design/model";
 import { readScreen } from "@t3tools/shared/design/tree";
-import { clashWords } from "./clashLines";
+import { clashWords, names, takenWords } from "./clashLines";
 import { readMateFace } from "@t3tools/shared/mateFaces";
 import {
   memo,
@@ -29,6 +29,7 @@ import { personMark } from "~/components/zerops/primitives/person.logic";
 
 import { toWorld, worldBox, worldPoint } from "../canvas/geometry";
 import {
+  asideStands,
   screenBox,
   useDesignSession,
   useDesignSessionStore,
@@ -437,8 +438,9 @@ export function useFollowPerson(people: ReadonlyArray<RoomPerson>) {
 }
 
 /**
- * Says once when someone else's change takes over or away words the person typed here
- * (`wordsTakenOver`), naming who where the room or a writer says it.
+ * Offers the person back what somebody else's change took of their recent work (`ownWork`), and says
+ * once when one took over or away words they typed here before that (`wordsTakenOver`), naming who
+ * where the room or a writer says it.
  */
 export function useWordsKept(people: ReadonlyArray<RoomPerson>) {
   const store = useDesignSessionStore();
@@ -482,6 +484,28 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>) {
         }
         if (news.length > 0) state.say(news.join("\n"));
       }
+      const later = (file: string, tell: () => void) => {
+        if (performance.now() - (clashedAt.get(file) ?? -Infinity) < CLASH_WINDOW_MS) return;
+        clearTimeout(waiting.get(file));
+        waiting.set(
+          file,
+          setTimeout(() => {
+            waiting.delete(file);
+            tell();
+          }, CLASH_WINDOW_MS),
+        );
+      };
+      const offered = state.taken === before.taken ? [] : state.taken;
+      for (const { who, met, was: lost, ...change } of offered) {
+        const { file } = change;
+        const by = who.length > 0 ? names(who) : (lastAt.current.get(file) ?? "Someone");
+        later(file, () => {
+          const now = store.getState();
+          const text = now.files.get(file)?.text;
+          if (text !== undefined && asideStands(change, text))
+            now.offerBack({ ...takenWords({ file, met, was: lost }, now.screenName, by), change });
+        });
+      }
       if (state.files === before.files && state.ownTexts === before.ownTexts) return;
       for (const [file, text] of state.ownTexts) {
         if (before.ownTexts.get(file) === text) continue;
@@ -501,18 +525,10 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>) {
         else own.set(file, { text: now, words: kept });
         // An earlier state brought back is said as that, once for the whole design.
         if (state.files.get(file)?.back !== undefined) continue;
+        if (offered.some((one) => one.file === file)) continue;
         const who = changedBy(state, file) ?? lastAt.current.get(file) ?? null;
         const line = wordsTakenLine(who, taken);
-        if (!line) continue;
-        if (performance.now() - (clashedAt.get(file) ?? -Infinity) < CLASH_WINDOW_MS) continue;
-        clearTimeout(waiting.get(file));
-        waiting.set(
-          file,
-          setTimeout(() => {
-            waiting.delete(file);
-            store.getState().say(line);
-          }, CLASH_WINDOW_MS),
-        );
+        if (line) later(file, () => store.getState().say(line));
       }
     });
     return () => {

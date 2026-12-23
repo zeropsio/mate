@@ -1365,9 +1365,23 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
         watchSizes();
         queueMeasure();
         break;
-      case "styles":
-        post({ kind: "styles", id: message.id, looks: looks(message.nodes as string[]) });
+      case "styles": {
+        // A value still easing in from the last change reads as neither: the looks are read once
+        // what the change set stands (a radius typed as 4 read 5.8 mid-way, and stayed so).
+        const nodes = message.nodes as string[];
+        const easing = nodes
+          .flatMap((node) => Array.from(elementsOf(node)))
+          .flatMap((element) => element.getAnimations())
+          .map((animation) => animation.finished);
+        const answer = () => post({ kind: "styles", id: message.id, looks: looks(nodes) });
+        if (easing.length === 0) answer();
+        else
+          void Promise.race([
+            Promise.allSettled(easing),
+            new Promise((done) => setTimeout(done, 900)),
+          ]).then(answer);
         break;
+      }
       case "preview":
         preview(
           message.nodes as string[],

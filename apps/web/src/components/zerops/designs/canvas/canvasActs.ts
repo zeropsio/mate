@@ -296,7 +296,7 @@ function wordsOf(
       : null;
   }
   const found = session.tree(selection.screen)?.nodes.get(node);
-  return found?.typable === true && (found.text ?? "").trim() !== ""
+  return (found?.typable === true && (found.text ?? "").trim() !== "") || found?.mixed === true
     ? { screen: selection.screen, node }
     : null;
 }
@@ -1645,7 +1645,12 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     group: "View",
     keys: "⌥1",
     can: always,
-    run: (store) => store.getState().setLayersOpen(!store.getState().layersOpen),
+    // Its name says Layers: from Components or Variables it turns to them, open on them it closes.
+    run: (store) => {
+      const state = store.getState();
+      if (state.layersOpen && state.columnPage === "layers") state.setLayersOpen(false);
+      else state.setColumnPage("layers");
+    },
   },
   BRING_PAGE_ACT,
   ...PLAY_ACTS,

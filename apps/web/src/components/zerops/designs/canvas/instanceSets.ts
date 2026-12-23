@@ -64,7 +64,7 @@ export function innerLine(
   for (;;) {
     const parent = partTree.nodes.get(line)?.parent;
     const holder = parent == null ? undefined : partTree.nodes.get(parent);
-    if (parent == null || !holder?.typable) break;
+    if (parent == null || !(holder?.typable === true || holder?.mixed === true)) break;
     line = parent;
   }
   return `${instance}/${line}`;
@@ -188,6 +188,8 @@ export function wordsMarkup(runs: ReadonlyArray<WordRun>, text: string, tree: Sc
       if ("break" in run) return "<br />";
       const element = tree.nodes.get(run.node);
       if (!element) return wordsMarkup(run.runs, text, tree);
+      // A thing among the words (an icon, a picture, a component) is written whole.
+      if (run.kept === true) return nodeSource(text, tree, run.node).trim();
       const opening = openingOf(nodeSource(text, tree, run.node));
       return element.tag === "br"
         ? opening

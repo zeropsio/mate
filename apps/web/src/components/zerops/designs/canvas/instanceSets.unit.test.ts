@@ -31,7 +31,7 @@ const part = readScreen(HERO);
 const idOf = (tag: string) => [...part.nodes.values()].find((node) => node.tag === tag)!.id;
 const use = [...readScreen(HOME).nodes.values()].find((node) => node.tag === "x-hero")!.id;
 
-// witness: apps/web/src/components/zerops/designs/canvas/instanceSets.ts |     if (parent == null || !holder?.typable) break; →     if (parent == null || holder?.typable) break;
+// witness: apps/web/src/components/zerops/designs/canvas/instanceSets.ts |     if (parent == null || !(holder?.typable === true || holder?.mixed === true)) break; →     if (parent == null || holder?.typable === true || holder?.mixed === true) break;
 it("CNV-USE-LINE: Inside a component in use a press on any word means the whole line it stands in, a slanted word and a line break included, and that line can be written in; a box that holds no words cannot; breaks: pressing the slanted word of a headline edits two letters of it alone, or a headline with a slanted word takes no cursor at all", () => {
   const line = innerLine(session, "home.html", use, idOf("em"));
   expect(line).toBe(`${use}/${idOf("h1")}`);
