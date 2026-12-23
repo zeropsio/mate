@@ -518,8 +518,9 @@ export const readViewport = (content: string): { width: number | null; height: n
 };
 
 /**
- * The same elements in a later text of the screen: a selection stands while an agent writes around
- * it. An element that is gone has no answer; none is guessed.
+ * The same elements in a later text of the screen, wherever they stand there now: a selection
+ * stands while an agent writes around it and while another person moves it. An element that is gone
+ * has no answer; none is guessed.
  */
 export const followNodes = (
   before: ScreenTree,
@@ -627,21 +628,106 @@ const matchKeys = (
   matchKeys(a, b, out, { aFrom: lastA, aTo, bFrom: lastB, bTo });
 };
 
+/** Each element with all it holds as one number, the same for the same; and how many that is. */
+const wholesOf = (
+  tree: ScreenTree,
+  keys: ReadonlyArray<string>,
+  indexOf: ReadonlyMap<NodeId, number>,
+  numbers: Map<string, number>,
+) => {
+  const nodes = [...tree.nodes.values()];
+  const wholes: number[] = [];
+  const sizes: number[] = [];
+  const once = new Map<number, number | null>();
+  // A child stands after its parent: from the last, what an element holds is known before it is.
+  for (let at = nodes.length - 1; at >= 0; at--) {
+    const inside = nodes[at]!.children.map((child) => indexOf.get(child)!);
+    const read = `${keys[at]!}\u0002${inside.map((child) => wholes[child]).join()}`;
+    const whole = numbers.get(read) ?? numbers.size;
+    numbers.set(read, whole);
+    wholes[at] = whole;
+    sizes[at] = inside.reduce((sum, child) => sum + sizes[child]!, 1);
+    once.set(whole, once.has(whole) ? null : at);
+  }
+  return { wholes, sizes, once };
+};
+
+/**
+ * Which element of `after` each of `before` is, by what it is and holds, never by its place alone:
+ * what reads like nothing else is itself wherever it stands now; the rest in order between those; a
+ * box is the one that holds what it held. `inOrder`: the pairs that did not move.
+ */
+const pairTrees = (before: ScreenTree, after: ScreenTree) => {
+  const [a, b] = [[...before.nodes.values()], [...after.nodes.values()]];
+  const indexOfA = new Map(a.map((node, index) => [node.id, index]));
+  const indexOfB = new Map(b.map((node, index) => [node.id, index]));
+  const [keysA, keysB] = [a.map(keyOf), b.map(keyOf)];
+  const numbers = new Map<string, number>();
+  const mine = wholesOf(before, keysA, indexOfA, numbers);
+  const theirs = wholesOf(after, keysB, indexOfB, numbers);
+  const whole = new Map<number, number>();
+  for (let at = 1; at < a.length; at++) {
+    const there = theirs.once.get(mine.wholes[at]!);
+    if (there == null || mine.once.get(mine.wholes[at]!) !== at) continue;
+    for (const last = at + mine.sizes[at]! - 1, by = there - at; ; at++) {
+      whole.set(at, at + by);
+      // One of its kind on each side: where neither moved, the rest is found between them.
+      keysA[at] = keysB[at + by] = `\u0002${String(at)}`;
+      if (at === last) break;
+    }
+  }
+  const inOrder = new Map<number, number>();
+  matchKeys(keysA, keysB, inOrder, { aFrom: 1, aTo: a.length, bFrom: 1, bTo: b.length });
+  const pairs = new Map([[0, 0], ...inOrder, ...whole]);
+
+  const of = new Map([...pairs].map(([one, two]) => [two, one]));
+  const count = (keys: ReadonlyArray<string>) => {
+    const counted = new Map<string, number>();
+    for (const key of keys) counted.set(key, (counted.get(key) ?? 0) + 1);
+    return counted;
+  };
+  const [manyA, manyB] = [count(keysA), count(keysB)];
+  const holds = new Map<number, number>();
+  for (let at = a.length - 1; at > 0; at--) {
+    const { children, tag } = a[at]!;
+    if (whole.has(at) || children.length === 0) continue;
+    const now = new Map<number, number>();
+    for (const child of children) {
+      const there = pairs.get(indexOfA.get(child)!);
+      const box = there === undefined ? null : b[there]!.parent;
+      if (box !== null) now.set(indexOfB.get(box)!, (now.get(indexOfB.get(box)!) ?? 0) + 1);
+    }
+    const [best] = [...now]
+      .filter(([box, held]) => b[box]!.tag === tag && held > (holds.get(box) ?? 0))
+      .toSorted((one, two) => two[1] - one[1]);
+    const there = pairs.get(at);
+    if (best !== undefined) {
+      const [box, held] = best;
+      const other = of.get(box);
+      if (other !== undefined && other !== at) pairs.delete(other);
+      if (there !== undefined && there !== box) of.delete(there);
+      pairs.set(at, box);
+      of.set(box, at);
+      holds.set(box, held);
+    } else if (
+      there !== undefined &&
+      (holds.has(there) || manyA.get(keysA[at]!) !== manyB.get(keysB[there]!))
+    ) {
+      // One of its look came or went, and nothing it holds says which: no answer, none guessed.
+      pairs.delete(at);
+      if (of.get(there) === at) of.delete(there);
+    }
+  }
+  for (const [one, two] of inOrder) if (pairs.get(one) !== two) inOrder.delete(one);
+  return { a, b, indexOfA, pairs, inOrder: inOrder.set(0, 0) };
+};
+
 const followTrees = (
   before: ScreenTree,
   after: ScreenTree,
   nodes: ReadonlyArray<NodeId>,
 ): ReadonlyMap<NodeId, NodeId> => {
-  const a = [...before.nodes.values()];
-  const b = [...after.nodes.values()];
-  const pairs = new Map<number, number>([[0, 0]]);
-  matchKeys(a.map(keyOf), b.map(keyOf), pairs, {
-    aFrom: 1,
-    aTo: a.length,
-    bFrom: 1,
-    bTo: b.length,
-  });
-  const indexOfA = new Map(a.map((node, index) => [node.id, index]));
+  const { a, b, indexOfA, pairs, inOrder } = pairTrees(before, after);
   const matchedB = new Set(pairs.values());
   const mapped = (id: NodeId | null) => {
     if (id === null) return null;
@@ -661,18 +747,23 @@ const followTrees = (
     // Changed in place (its class, its words): the one element of its tag and parent between the
     // same two neighbours, or the one at the same place among as many such elements. Else none.
     let lowA = index - 1;
-    while (lowA > 0 && !pairs.has(lowA)) lowA--;
+    while (lowA > 0 && !inOrder.has(lowA)) lowA--;
     let highA = index + 1;
-    while (highA < a.length && !pairs.has(highA)) highA++;
-    const lowB = pairs.get(lowA)!;
-    const highB = highA < a.length ? pairs.get(highA)! : b.length;
+    while (highA < a.length && !inOrder.has(highA)) highA++;
+    const lowB = inOrder.get(lowA)!;
+    const highB = highA < a.length ? inOrder.get(highA)! : b.length;
     const node = a[index]!;
     const parent = mapped(node.parent);
     if (parent === null) continue;
     const alike = (candidate: ScreenNode) => candidate.tag === node.tag;
     const fromA = a
       .slice(lowA + 1, highA)
-      .filter((candidate) => alike(candidate) && mapped(candidate.parent) === parent);
+      .filter(
+        (candidate) =>
+          alike(candidate) &&
+          !pairs.has(indexOfA.get(candidate.id)!) &&
+          mapped(candidate.parent) === parent,
+      );
     const fromB = b
       .slice(lowB + 1, highB)
       .map((candidate, offset) => ({ candidate, at: lowB + 1 + offset }))

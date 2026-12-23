@@ -15,6 +15,8 @@ export interface DesignText {
    * with nobody writing through the server, so the Mate's own agent.
    */
   readonly by?: "person" | "project" | "server" | undefined;
+  /** With `project`: whose save it came in with, by name. */
+  readonly who?: ReadonlyArray<{ readonly name: string }> | undefined;
 }
 
 export interface Point {

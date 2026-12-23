@@ -335,3 +335,26 @@ export const fontFamilies = (
   }
   return [...families].map(([family, weights]) => ({ family, weights }));
 };
+
+/**
+ * A font variable's value once a font is picked for it. Another variable picked
+ * (`var(--font-display)`) is the whole value: this one follows that one. A family takes the
+ * first place, and what stood behind the first font stays behind it: the text still falls back
+ * as the design said (`"Iowan Old Style", Georgia, serif` with Lora is `"Lora", Georgia, serif`).
+ */
+export const fontStackWith = (stack: string, picked: string): string => {
+  if (picked.trim().startsWith("var(")) return picked.trim();
+  const bare = (family: string) =>
+    family
+      .trim()
+      .replace(/^(["'])(.*)\1$/u, "$2")
+      .toLowerCase();
+  const behind = stack.trim().startsWith("var(")
+    ? []
+    : stack
+        .split(",")
+        .slice(1)
+        .map((family) => family.trim())
+        .filter((family) => family !== "" && bare(family) !== bare(picked));
+  return [picked.trim(), ...behind].join(", ");
+};

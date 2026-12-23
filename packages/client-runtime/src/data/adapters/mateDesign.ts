@@ -89,7 +89,9 @@ export function foldDesign(held: MateDesignValue | undefined, event: DesignEvent
   // A clash is told once as it happens: its own number, never folded into the files.
   const clashed = event._tag === "changed" ? (event.clashes ?? []) : [];
   const clashes =
-    clashed.length > 0 ? { seq: (before?.clashes?.seq ?? 0) + 1, list: clashed } : before?.clashes;
+    event._tag === "changed" && clashed.length > 0
+      ? { seq: (before?.clashes?.seq ?? 0) + 1, list: clashed, asides: event.asides ?? [] }
+      : before?.clashes;
   if (
     before !== null &&
     nextFiles === heldFiles &&

@@ -1,7 +1,12 @@
 /** One design's files as the account holds them, and where its stream stands. */
-import type { DesignAsset, DesignClash } from "@t3tools/contracts";
+import type { DesignAsset } from "@t3tools/contracts";
 import type { DesignText } from "@t3tools/shared/design/model";
-import { mateDesignId, mateDesignScope, type MateDesignKey } from "../families/mateDesign.ts";
+import {
+  mateDesignId,
+  mateDesignScope,
+  type DesignClashes,
+  type MateDesignKey,
+} from "../families/mateDesign.ts";
 import { liveOrHeld } from "../streamMachine.ts";
 import type { Projection } from "../store.ts";
 
@@ -15,7 +20,7 @@ export interface MateDesignRead {
   readonly files: ReadonlyMap<string, DesignText>;
   readonly assets: ReadonlyMap<string, DesignAsset>;
   /** What two people changed at once, as the server last told it (`MateDesignValue.clashes`). */
-  readonly clashes: { readonly seq: number; readonly list: ReadonlyArray<DesignClash> } | null;
+  readonly clashes: DesignClashes | null;
 }
 
 const NO_FILES: ReadonlyMap<string, DesignText> = new Map();

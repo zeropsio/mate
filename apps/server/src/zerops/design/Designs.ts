@@ -19,6 +19,7 @@ import {
   type DesignBrought,
   type DesignPictured,
   type DesignTakePictureInput,
+  type DesignAside,
   type DesignBy,
   type DesignBringBackInput,
   type DesignCarried,
@@ -442,7 +443,10 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         /** Whose hand it was here; `project`: another Mate's, which the others hear from it. */
         by: DesignBy | "project" | null,
       ) => Effect.Effect<void>;
-      readonly clashed: (clashes: ReadonlyArray<DesignClash>) => Effect.Effect<void>;
+      readonly clashed: (
+        clashes: ReadonlyArray<DesignClash>,
+        asides: ReadonlyArray<DesignAside>,
+      ) => Effect.Effect<void>;
     }
   >();
   /** The project's designs open here now, the latest opened last: whose changes this Mate hears. */
@@ -634,10 +638,10 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           return;
         yield* PubSub.publish(events, {
           _tag: "changed",
-          files: diff.files.map((file) => {
-            const by = disk.originOf(folder, file.file, file.revision);
-            return by === undefined ? file : { ...file, by };
-          }),
+          files: diff.files.map((file) => ({
+            ...file,
+            ...disk.handOf(folder, file.file, file.revision),
+          })),
           assets: assetsOf({ ...next, assets: new Map(diff.assets) }, address.prefix),
           removed: diff.removed,
         });
@@ -694,7 +698,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
 
       watched.set(folder, {
         changes,
-        clashed: (clashes) =>
+        clashed: (clashes, asides) =>
           Effect.asVoid(
             PubSub.publish(events, {
               _tag: "changed",
@@ -702,6 +706,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
               assets: [],
               removed: [],
               clashes,
+              asides,
             }),
           ),
         // What a write put down is sent as written and counted as sent: a read from before it
@@ -1382,9 +1387,10 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
   if (project !== undefined)
     yield* project.designs.clashes.pipe(
       Stream.runForEach(
-        ({ name, clashes }) =>
-          watched.get(path.join(root, project.home, DESIGNS_FOLDER, name))?.clashed(clashes) ??
-          Effect.void,
+        ({ name, clashes, asides }) =>
+          watched
+            .get(path.join(root, project.home, DESIGNS_FOLDER, name))
+            ?.clashed(clashes, asides) ?? Effect.void,
       ),
       Effect.forkScoped,
     );

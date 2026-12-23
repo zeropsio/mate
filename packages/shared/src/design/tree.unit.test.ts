@@ -40,6 +40,24 @@ it("DSG-FOLLOW: A selected element is found again after an agent writes around i
   });
 });
 
+// witness: packages/shared/src/design/tree.ts | const pairs = new Map([[0, 0], ...inOrder, ...whole]); → const pairs = new Map([[0, 0], ...inOrder]);
+it("DSG-FOLLOWHELD: Among parts of one look an element is followed by what it holds: moved, it is itself where it stands now, and one taken away while the next was written in has no answer; breaks: another person's move or removal puts my selection, or the words I type, on the part beside mine", () => {
+  const invite = (...names: ReadonlyArray<string>) =>
+    readScreen(
+      `<body>\n${names.map((name) => `  <section class="py-6"><h2>${name}</h2></section>\n`).join("")}</body>`,
+    );
+  // n1 to n6: Hero and its words, Calendar and its words, Visit and its words.
+  const before = invite("Hero", "Calendar", "Visit");
+  const all = ["n1", "n2", "n3", "n4", "n5", "n6"];
+  expect(Object.fromEntries(followNodes(before, invite("Visit", "Calendar", "Hero"), all))).toEqual(
+    { n1: "n5", n2: "n6", n3: "n3", n4: "n4", n5: "n1", n6: "n2" },
+  );
+  expect(Object.fromEntries(followNodes(before, invite("Hero", "Visit us"), all))).toEqual({
+    n1: "n1",
+    n2: "n2",
+  });
+});
+
 // witness: packages/shared/src/design/tree.ts | const root = template ?? body; → const root = body;
 it("DSG-TEMPLATE: A component's file, one template and nothing else, reads as a page of what its template holds, the template's own tags and props standing for the body, so an edit lands in the file's own bytes; a screen that holds a template among its content reads as before", () => {
   const part = `<!-- a press -->\n<template variant="solid | ghost" label="Save">\n  <button class="rounded-lg" data-variant="{variant}"><slot>{label}</slot></button>\n</template>\n`;

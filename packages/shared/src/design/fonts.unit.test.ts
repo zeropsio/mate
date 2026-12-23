@@ -4,6 +4,7 @@ import {
   addFontFace,
   fontFamilies,
   fontNamed,
+  fontStackWith,
   readFontTables,
   removeFontFamily,
   sfntTables,
@@ -115,4 +116,15 @@ it("DSG-FONT-READ: A font is called by the family its own file names, the typogr
     weight: "700",
     style: "normal",
   });
+});
+
+// witness: packages/shared/src/design/fonts.ts |         .slice(1) →         .slice(0)
+it("DSG-FONT-STACK: A font picked for a font variable takes the first place of its value and what stood behind the first font stays behind it; another variable picked is the whole value; breaks: picking Lora for the display font drops Georgia and serif behind it, so a page without the file shows the browser's own font, or the old first font stays in the list forever", () => {
+  expect(fontStackWith('"Iowan Old Style", "Palatino", Georgia, serif', '"Lora"')).toBe(
+    '"Lora", "Palatino", Georgia, serif',
+  );
+  // Picked again, or picked while it stood behind: once, in front.
+  expect(fontStackWith('"Lora", Georgia, serif', "Georgia")).toBe("Georgia, serif");
+  expect(fontStackWith("var(--font-display)", "Inter")).toBe("Inter");
+  expect(fontStackWith('"Lora", serif', "var(--font-body)")).toBe("var(--font-body)");
 });

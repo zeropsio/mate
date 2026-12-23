@@ -76,3 +76,29 @@ it("DSG-MERGESETS: An instance's changes inside it (x-set) join by the name of w
     )?.text,
   ).toBe(screen(set("Price", "€12") + set("Title", "Ferns for shade")));
 });
+
+// witness: packages/shared/src/design/merge.ts | if (!mine.has(key)) continue; → continue;
+it("DSG-MERGEMOVES: Two parts of one page moved at once by two people both stand where they were put; one part both moved stands as the second has it and is named; breaks: a person's order is undone in front of them while the other's stands", () => {
+  const section = (name: string) =>
+    `  <section class="py-6">\n    <h2>${name}</h2>\n  </section>\n`;
+  const invite = (...names: ReadonlyArray<string>) =>
+    `<!doctype html>\n<title>Invite</title>\n<body>\n${names.map(section).join("")}</body>\n`;
+  const was = invite("Hero", "Calendar", "Zine", "Visit");
+  expect(
+    mergePage(
+      was,
+      invite("Calendar", "Hero", "Zine", "Visit"),
+      invite("Hero", "Calendar", "Visit", "Zine"),
+    ),
+  ).toEqual({ text: invite("Calendar", "Hero", "Visit", "Zine"), clashes: [] });
+  expect(
+    mergePage(
+      was,
+      invite("Calendar", "Zine", "Hero", "Visit"),
+      invite("Calendar", "Zine", "Visit", "Hero"),
+    ),
+  ).toEqual({
+    text: invite("Calendar", "Zine", "Visit", "Hero"),
+    clashes: [{ label: "Hero", tag: "section", of: "place" }],
+  });
+});

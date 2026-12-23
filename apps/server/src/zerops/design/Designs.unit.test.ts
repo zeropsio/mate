@@ -356,7 +356,7 @@ it.effect(
     ),
 );
 
-// witness: apps/server/src/zerops/design/designDisk.ts | return last?.revision === revision ? last.by : undefined; → return last?.by;
+// witness: apps/server/src/zerops/design/designDisk.ts | return last?.revision === revision ? last.hand : undefined; → return last?.hand;
 it.effect(
   "DG-WHOSE: Contents the server put in a design's file are the hand's it put them there for, a later hand's once that wrote over them, and any other contents are nobody's of the server's, so this Mate's own agent's; breaks: what an agent drew over another Mate's screen reads as the other Mate's, and its run says it drew nothing",
   () =>

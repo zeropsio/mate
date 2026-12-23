@@ -56,8 +56,8 @@ function alike(one: string, two: string): number {
 const SAME_ELEMENT = 0.5;
 
 /**
- * Every element of `before` found in `after`: by standing there untouched, wherever it is now, then
- * as a selection follows it, then by its place among its siblings, then moved and written in.
+ * Every element of `before` found in `after`: as a selection follows it, then by its place among
+ * its siblings, then moved and written in.
  */
 function match(
   before: ScreenSource,
@@ -74,25 +74,6 @@ function match(
     taken.add(two);
   };
 
-  /** The elements of a text by what they read, for those that read like no other. */
-  const single = (nodes: ReadonlyMap<NodeId, ScreenNode>, text: string) => {
-    const by = new Map<string, NodeId | null>();
-    for (const [id, node] of nodes) {
-      const read = plain(text, node);
-      by.set(read, by.has(read) ? null : id);
-    }
-    return by;
-  };
-  const inside = (nodes: ReadonlyMap<NodeId, ScreenNode>, at: NodeId): ReadonlyArray<NodeId> =>
-    nodes.get(at)!.children.flatMap((child) => [child, ...inside(nodes, child)]);
-  const untouched = single(b, afterText);
-  for (const [read, id] of single(a, beforeText)) {
-    const there = untouched.get(read);
-    if (id === null || there == null || found.has(id)) continue;
-    pair(id, there);
-    const [mine, theirs] = [inside(a, id), inside(b, there)];
-    if (mine.length === theirs.length) mine.forEach((child, at) => pair(child, theirs[at]!));
-  }
   for (const [id, there] of followNodes(before.tree, after.tree, [...a.keys()])) pair(id, there);
 
   const moved = (id: NodeId, node: ScreenNode) => {
@@ -217,6 +198,59 @@ function joinDeclarations(base: string, ours: string, theirs: string) {
     else next.set(name, wanted);
   }
   return { value: [...next].map(([name, value]) => `${name}: ${value}`).join("; "), clash };
+}
+
+/** The fewest that were moved to make `after` of `before`, both the same elements in two orders. */
+function movedIn(before: ReadonlyArray<string>, after: ReadonlyArray<string>): Set<string> {
+  const placeOf = new Map(before.map((key, at) => [key, at]));
+  // The longest run that kept its order stayed; every other one was moved.
+  const runs: Array<{ readonly length: number; readonly from: number }> = [];
+  for (const [at, key] of after.entries()) {
+    let best = { length: 1, from: -1 };
+    for (let from = 0; from < at; from++)
+      if (placeOf.get(after[from]!)! < placeOf.get(key)! && runs[from]!.length >= best.length)
+        best = { length: runs[from]!.length + 1, from };
+    runs.push(best);
+  }
+  const moved = new Set(before);
+  let at = runs.reduce((best, run, index) => (run.length > runs[best]!.length ? index : best), 0);
+  for (; at !== -1 && runs.length > 0; at = runs[at]!.from) moved.delete(after[at]!);
+  return moved;
+}
+
+/**
+ * Two orders of one element's children, each side's moves by themselves: `theirs`, with what only
+ * we moved put beside the neighbour we put it beside. What both moved, each elsewhere, stands as
+ * theirs and is in `met`.
+ */
+function bothMoves(
+  shared: ReadonlyArray<string>,
+  ours: ReadonlyArray<string>,
+  theirs: ReadonlyArray<string>,
+) {
+  const [a, b] = [ours, theirs].map((keys) => keys.filter((key) => shared.includes(key)));
+  const [mine, saved] = [movedIn(shared, a!), movedIn(shared, b!)];
+  const order = [...theirs];
+  const met: string[] = [];
+  for (const [at, key] of ours.entries()) {
+    if (!mine.has(key)) continue;
+    if (saved.has(key)) {
+      if (a![a!.indexOf(key) - 1] !== b![b!.indexOf(key) - 1]) met.push(key);
+      continue;
+    }
+    const stands = (other: string) => !saved.has(other) && order.includes(other);
+    const before = ours.slice(0, at).findLast(stands);
+    const after = ours.slice(at + 1).find(stands);
+    order.splice(order.indexOf(key), 1);
+    const to =
+      before !== undefined
+        ? order.indexOf(before) + 1
+        : after === undefined
+          ? 0
+          : order.indexOf(after);
+    order.splice(to, 0, key);
+  }
+  return { order, met };
 }
 
 const escaped = (value: string) => value.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
@@ -414,9 +448,18 @@ export function mergePage(
       order(ourKids) !== shared.join(),
       order(theirKids) !== shared.join(),
     ];
-    if (oursMoved && theirsMoved && order(ourKids) !== order(theirKids)) clash(t, "place");
     const leadOurs = oursMoved && !theirsMoved;
-    const [lead, rest] = leadOurs ? [ourKids, theirKids] : [theirKids, ourKids];
+    const [ahead, rest] = leadOurs ? [ourKids, theirKids] : [theirKids, ourKids];
+    let lead = ahead;
+    if (oursMoved && theirsMoved && order(ourKids) !== order(theirKids)) {
+      const both = bothMoves(
+        shared,
+        ourKids.map(({ key }) => key),
+        theirKids.map(({ key }) => key),
+      );
+      lead = both.order.map((key) => theirKids.find((kid) => kid.key === key)!);
+      for (const key of both.met) clash(T.node(T.of.get(key)!), "place");
+    }
 
     const texts = new Map<string, string>();
     const firstOf = new Map<string, { side: Side; child: NodeId }>();

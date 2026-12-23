@@ -6,7 +6,7 @@
  * It alone says who wrote a file: every write of the server's passes here with its hand, so contents
  * it did not put there are this Mate's own agent's.
  */
-import { DesignError, type DesignHandOrigin } from "@t3tools/contracts";
+import { type DesignBy, DesignError, type DesignHandOrigin } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -27,6 +27,13 @@ export type DiskWrite =
   | { readonly _tag: "written" }
   /** A file no longer stands as its edit's base says: all of them as they stand, null for none. */
   | { readonly _tag: "conflict"; readonly standing: ReadonlyMap<string, Uint8Array | null> };
+
+/** Who wrote a file through the server, as a change of it says. */
+interface Hand {
+  readonly by: DesignHandOrigin;
+  readonly who?: ReadonlyArray<DesignBy>;
+}
+const NOBODY: ReadonlyMap<string, ReadonlyArray<DesignBy>> = new Map();
 
 const failure = (failure: DesignError["failure"], message: string) =>
   new DesignError({ failure, message });
@@ -49,19 +56,14 @@ export const makeDesignDisk = Effect.gen(function* () {
   };
 
   /** The last contents each file got through here, null for its removal, and from whom. */
-  const written = new Map<
-    string,
-    { readonly revision: string | null; readonly by: DesignHandOrigin }
-  >();
-  /** Who put these contents in a file, or removed it; undefined: this Mate's own agent. */
-  const originOf = (
-    folder: string,
-    file: string,
-    revision: string | null,
-  ): DesignHandOrigin | undefined => {
+  const written = new Map<string, { readonly revision: string | null; readonly hand: Hand }>();
+  /** Whose hand put these contents in a file, or removed it; undefined: this Mate's own agent. */
+  const handOf = (folder: string, file: string, revision: string | null): Hand | undefined => {
     const last = written.get(path.join(folder, file));
-    return last?.revision === revision ? last.by : undefined;
+    return last?.revision === revision ? last.hand : undefined;
   };
+  const originOf = (folder: string, file: string, revision: string | null) =>
+    handOf(folder, file, revision)?.by;
 
   /**
    * Where `file` of the design in `folder` really is, links followed: refused when it leads out
@@ -110,7 +112,13 @@ export const makeDesignDisk = Effect.gen(function* () {
     });
 
   /** All of `edits` or none; asked under the folder's lock. */
-  const write = (folder: string, edits: ReadonlyArray<DiskEdit>, by: DesignHandOrigin) =>
+  const write = (
+    folder: string,
+    edits: ReadonlyArray<DiskEdit>,
+    by: DesignHandOrigin,
+    /** Whose save each file of the project's came in with, where that is known. */
+    who: ReadonlyMap<string, ReadonlyArray<DesignBy>> = NOBODY,
+  ) =>
     Effect.gen(function* () {
       const planned = yield* Effect.forEach(edits, (edit) =>
         Effect.gen(function* () {
@@ -188,12 +196,12 @@ export const makeDesignDisk = Effect.gen(function* () {
       for (const { file, bytes } of edits)
         written.set(path.join(folder, file), {
           revision: bytes === null ? null : revisionOf(bytes),
-          by,
+          hand: { by, ...(who.has(file) ? { who: who.get(file)! } : {}) },
         });
       return { _tag: "written" } satisfies DiskWrite;
     });
 
-  return { lockOf, originOf, write };
+  return { lockOf, handOf, originOf, write };
 });
 
 export type DesignDisk = Effect.Success<typeof makeDesignDisk>;

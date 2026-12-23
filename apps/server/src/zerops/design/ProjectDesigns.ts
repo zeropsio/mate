@@ -14,6 +14,7 @@
  * @module ProjectDesigns
  */
 import {
+  type DesignAside,
   type DesignBy,
   type DesignCarried,
   type DesignClash,
@@ -23,7 +24,13 @@ import {
   type DesignSaved,
 } from "@t3tools/contracts";
 import { designFileKind, MANIFEST_FILE, readManifest } from "@t3tools/shared/design/format";
-import { mergePage } from "@t3tools/shared/design/merge";
+import {
+  joinFile,
+  mergeManifest,
+  mergeTheme,
+  type DesignMet,
+  type Joined,
+} from "@t3tools/shared/design/join";
 import { screenNames } from "@t3tools/shared/design/naming";
 import { screenTitle } from "@t3tools/shared/design/tree";
 import { DESIGN_CHANGE_TITLE } from "@t3tools/shared/hqRecipe";
@@ -64,12 +71,9 @@ import type { DesignChanges, DesignDraft, DesignHq } from "./designHq.ts";
 import {
   againstMain,
   type DesignFiles,
+  freeScreen,
   mergeFiles,
-  mergeManifest,
-  mergeTheme,
   versionFile,
-  type DesignMet,
-  type Joined,
 } from "./designMerge.ts";
 import {
   DESIGN_BRANCHES,
@@ -290,6 +294,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   const clashed = yield* PubSub.unbounded<{
     readonly name: string;
     readonly clashes: ReadonlyArray<DesignClash>;
+    readonly asides: ReadonlyArray<DesignAside>;
   }>();
 
   /** What the project's other Mates are called, as their saves say. */
@@ -465,8 +470,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   const textOf = (id: string) => Effect.map(bytesOf(id), (bytes) => decoder.decode(bytes));
 
   /**
-   * Both sides wrote `file`: what stands there, by what kind of file it is, and what of it only the
-   * saved side could have. Two pages too far apart to be one stand side by side.
+   * Both sides wrote `file`: what stands there, by what kind of file it is, what of it only the
+   * saved side could have, and how to bring back the other's. Two pages too far apart to be one
+   * stand side by side.
    */
   const settleBoth = (
     clash: Extract<ReturnType<typeof mergeFiles>[number], { readonly take: "both" }>,
@@ -476,48 +482,69 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     {
       readonly files: ReadonlyArray<readonly [string, string]>;
       readonly met: ReadonlyArray<DesignMet>;
+      readonly asides: ReadonlyArray<DesignAside>;
     },
     DesignGitError | PlatformError.PlatformError
   > =>
     Effect.gen(function* () {
       const { file } = clash;
-      const theirsStands = {
-        files: [[file, clash.theirs] as const],
-        met: [{ file, of: "all", label: "" } as const],
-      };
-      if (!isDesignTextFile(file)) return theirsStands;
+      const met = [{ file, of: "all", label: "" } as const];
+      if (!isDesignTextFile(file)) return { files: [[file, clash.theirs]], met, asides: [] };
       const [base, mine, saved] = yield* Effect.all([
         clash.base === null ? Effect.succeed("") : textOf(clash.base),
         textOf(clash.ours),
         textOf(clash.theirs),
       ]);
-      const joined = (text: string, met: ReadonlyArray<DesignMet> = []) =>
-        Effect.map(git.keepText(text), (id) => ({ files: [[file, id] as const], met }));
+      const theirsStands = {
+        files: [[file, clash.theirs] as const],
+        met,
+        asides: [{ file, theirs: saved, mine }],
+      };
+      const joined = (both: Joined) =>
+        Effect.map(git.keepText(both.text), (id) => ({
+          files: [[file, id] as const],
+          met: both.met,
+          asides:
+            both.met.length === 0
+              ? []
+              : [
+                  {
+                    file,
+                    theirs: both.text,
+                    mine: joinFile(file, base, saved, mine)?.text ?? mine,
+                  },
+                ],
+        }));
       const kind = designFileKind(file);
       if (kind === "manifest") {
         const both = mergeManifest(clash.base === null ? null : base, mine, saved);
-        return both === null ? theirsStands : yield* joined(both.text, both.met);
+        return both === null ? theirsStands : yield* joined(both);
       }
       if (kind === "theme") {
         const lines =
           (yield* git.joinText(base, mine, saved, "none")) ??
           (yield* git.joinText(base, saved, mine, "ours")) ??
           saved;
-        const both = mergeTheme(base, mine, saved, lines);
-        return yield* joined(both.text, both.met);
+        return yield* joined(mergeTheme(base, mine, saved, lines));
       }
       if ((kind === "screen" || kind === "part") && clash.base !== null) {
-        const page = mergePage(base, mine, saved);
-        if (page !== null && page.clashes.length <= FEW_CLASHES)
-          return yield* joined(
-            page.text,
-            page.clashes.map((one) => ({ file, ...one })),
-          );
+        const page = joinFile(file, base, mine, saved);
+        if (page !== null && page.met.length <= FEW_CLASHES) return yield* joined(page);
       }
       if (kind !== "screen") {
         const lines = clash.base === null ? null : yield* git.joinText(base, mine, saved, "none");
-        return lines === null ? theirsStands : yield* joined(lines);
+        return lines === null ? theirsStands : yield* joined({ text: lines, met: [] });
       }
+      // Made on both sides, they are two screens that met in a name: the later keeps its title.
+      if (clash.base === null)
+        return {
+          files: [
+            [file, clash.theirs],
+            [freeScreen(file, taken), yield* git.keepText(mine)],
+          ],
+          met: [],
+          asides: [],
+        };
       const title = TITLE.exec(mine)?.[1]?.trim() ?? "";
       const version = mine.replace(TITLE, () => `<title>${title} · ${ours}</title>`);
       return {
@@ -526,6 +553,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           [versionFile(file, taken), yield* git.keepText(version)],
         ],
         met: [],
+        asides: [],
       };
     });
 
@@ -560,6 +588,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     readonly ours: DesignFiles;
     readonly base: DesignFiles;
     readonly theirs: DesignFiles;
+    /** The commit whose saves say who drew `theirs`; null where they are nobody's by name. */
+    readonly from: string | null;
     /** Contents known to be older than `theirs`. */
     readonly older: ReadonlySet<string>;
   }) =>
@@ -568,6 +598,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const folder = folderOf(name);
       const next = new Map<string, string>();
       const met: Array<DesignMet> = [];
+      const asides: Array<DesignAside> = [];
       const taken = new Set([...ours.keys(), ...theirs.keys()]);
       for (const one of mergeFiles(input)) {
         if (one.take !== "both") {
@@ -580,7 +611,18 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         }
         const [hand] = handsOn(name, [one.file]);
         const both = yield* settleBoth(one, taken, hand?.name ?? (yield* options.mate).name);
+        // Put together of both, it is still drawn by whoever drew this side of it.
+        const drew = drawn.get(name)?.get(one.file);
+        if (drew?.id === one.ours)
+          drawn.set(
+            name,
+            new Map([
+              ...drawn.get(name)!,
+              ...both.files.map(([file, id]) => [file, { ...drew, id }] as const),
+            ]),
+          );
         met.push(...both.met);
+        asides.push(...both.asides);
         for (const [file, id] of both.files) {
           next.set(file, id);
           taken.add(file);
@@ -590,9 +632,16 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       if (edits === null) return null;
       if (edits.length > 0) {
         yield* fs.makeDirectory(folder, { recursive: true });
-        if ((yield* disk.write(folder, edits, "project"))._tag === "conflict") return null;
+        const saves = input.from === null ? [] : yield* savesOf(input.from, name, 20);
+        const who = new Map(
+          edits.flatMap(({ file }) => {
+            const save = saves.find(({ by, files }) => by.length > 0 && files.includes(file));
+            return save === undefined ? [] : [[file, save.by] as const];
+          }),
+        );
+        if ((yield* disk.write(folder, edits, "project", who))._tag === "conflict") return null;
       }
-      return { files: next as DesignFiles, met };
+      return { files: next as DesignFiles, met, asides };
     });
 
   /** What turns a folder holding `ours` into `next`; null where it no longer holds that. */
@@ -629,12 +678,13 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   const keepBeside = (input: {
     readonly name: string;
     readonly met: ReadonlyArray<DesignMet>;
+    readonly asides: ReadonlyArray<DesignAside>;
     readonly ours: DesignFiles;
     readonly from: string;
     readonly stands: string;
   }) =>
     Effect.gen(function* () {
-      const { name, met } = input;
+      const { name, met, asides } = input;
       if (met.length === 0) return;
       const files = [...new Set(met.map(({ file }) => file))];
       const hands = handsOn(name, files);
@@ -658,6 +708,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           who: saves.find((save) => save.files.includes(one.file))?.by ?? [],
           lost,
         })),
+        asides,
       });
     });
 
@@ -680,7 +731,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       // The design's own branch is the newest; one that has none yet starts from main.
       const source = tip ?? (onMain.size > 0 ? main : null);
       const theirs = source === null ? NO_FILES : yield* git.filesAt(source, name);
-      const drawnHere = drawn.get(name);
       const mate = yield* options.mate;
 
       const last = yield* git.shared(name);
@@ -716,24 +766,38 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           // With no save in common, a file the design's history holds is an older one, not a clash.
           const older =
             last === null && source !== null ? yield* git.everHeld(source, name) : NO_CONTENTS;
-          const folded = yield* fold({ name, ours, base: shared, theirs, older });
+          const folded = yield* fold({ name, ours, base: shared, theirs, from: source, older });
           if (folded === null) return null;
-          const { files: next, met } = folded;
+          const { files: next, met, asides } = folded;
           if (next.size === 0 && held !== null) yield* removeEmpty(held.folders);
           if (source !== null) yield* git.share(name, source);
           // Saved by its own Mate, or moved on there: no longer this folder's to look after.
           for (const file of [...(theirsHere.get(name)?.keys() ?? [])])
             if (theirs.get(file) !== base.get(file)) theirsHere.get(name)!.delete(file);
-          return { files: next, ours, met, from: last ?? source };
+          return {
+            files: next,
+            ours,
+            met,
+            asides,
+            from: last ?? source,
+            drawnHere: drawn.get(name),
+          };
         }),
       );
       if (settled === null) return { _tag: "again", look: false } as const;
-      const { files: merged, met } = settled;
+      const { files: merged, met, asides, drawnHere } = settled;
       settledAs.set(name, merged);
       if (merged.size === 0 && theirs.size === 0) return { _tag: "settled", saved: null } as const;
 
       if (source !== null && settled.from !== null)
-        yield* keepBeside({ name, met, ours: settled.ours, from: settled.from, stands: source });
+        yield* keepBeside({
+          name,
+          met,
+          asides,
+          ours: settled.ours,
+          from: settled.from,
+          stands: source,
+        });
       const kept = besides.get(name) ?? [];
 
       if (sameFiles(merged, theirs) && kept.length === 0) {
@@ -1529,14 +1593,21 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           Effect.gen(function* () {
             const ours = (yield* readFolder(folder))?.files ?? NO_FILES;
             if (!sameFiles(ours, settledAs.get(name) ?? NO_FILES)) return null;
-            const done = yield* fold({ name, ours, base: common, theirs, older: NO_CONTENTS });
+            const done = yield* fold({
+              name,
+              ours,
+              base: common,
+              theirs,
+              from: null,
+              older: NO_CONTENTS,
+            });
             return done === null ? null : { ...done, ours };
           }),
         );
         if (folded === null)
           return yield* notNow("It is being drawn on: bring it in once it rests");
         settledAs.set(name, folded.files);
-        yield* keepBeside({ name, met: folded.met, ours: folded.ours, from: tip, stands: main });
+        yield* keepBeside({ name, ...folded, from: tip, stands: main });
         const mate = yield* options.mate;
         const kept = besides.get(name) ?? [];
         // Main is in this design's history from here on, so what it holds now is no news again.
@@ -1626,11 +1697,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const kind = designFileKind(file);
       const whole = (joined: Joined | null) =>
         joined === null || joined.met.length > 0 ? null : joined.text;
-      if (kind === "manifest") return whole(mergeManifest(before, a, b));
-      if (kind === "screen" || kind === "part") {
-        const page = mergePage(before, a, b);
-        return page === null || page.clashes.length > 0 ? null : page.text;
-      }
+      if (kind === "manifest" || kind === "screen" || kind === "part")
+        return whole(joinFile(file, before, a, b));
       const lines = yield* git.joinText(before, a, b, "none");
       if (kind !== "theme") return lines;
       return whole(

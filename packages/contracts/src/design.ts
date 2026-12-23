@@ -130,6 +130,8 @@ export const DesignFile = Schema.Struct({
    * Mate's own agent.
    */
   by: Schema.optionalKey(DesignHandOrigin),
+  /** Beside `by: "project"`: whose save it came in with. Absent from an older Mate. */
+  who: Schema.optionalKey(Schema.Array(DesignBy)),
 });
 export type DesignFile = typeof DesignFile.Type;
 
@@ -168,6 +170,14 @@ export const DesignClash = Schema.Struct({
 });
 export type DesignClash = typeof DesignClash.Type;
 
+/** A file clashes are in: as it stands, and as it would with the word of the one overruled. */
+export const DesignAside = Schema.Struct({
+  file: DesignFileName,
+  theirs: Schema.String,
+  mine: Schema.String,
+});
+export type DesignAside = typeof DesignAside.Type;
+
 export const DesignSnapshot = Schema.TaggedStruct("snapshot", {
   path: DesignPath,
   files: Schema.Array(DesignFile),
@@ -186,6 +196,8 @@ export const DesignEvent = Schema.Union([
     removed: Schema.Array(DesignFileName),
     /** What this change could keep of one person only: told once, as it happens. */
     clashes: Schema.optionalKey(Schema.Array(DesignClash)),
+    /** Beside `clashes`, to bring back what did not stand. Absent from an older Mate. */
+    asides: Schema.optionalKey(Schema.Array(DesignAside)),
   }),
   /** The folder is gone: deleted here or by another Mate, or moved. */
   Schema.TaggedStruct("gone", {}),

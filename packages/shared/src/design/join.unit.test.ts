@@ -1,0 +1,193 @@
+import { assert, it } from "vite-plus/test";
+
+import { joinFile, mergeManifest, mergeTheme } from "./join.ts";
+
+// witness: packages/shared/src/design/join.ts | if (same(theirs, base)) return ours; → if (same(theirs, base)) return theirs;
+it("DSG-JOINMANIFEST: Where two people moved two screens, answered a note and added another at once, design.json keeps every one of these; breaks: the second save puts the first person's screens back where they stood", () => {
+  const base = {
+    name: "Shop",
+    places: { "home.html": { x: 0, y: 0 }, "plans.html": { x: 10, y: 0 } },
+    notes: [{ id: "n1", text: "Warmer", done: false }],
+  };
+  const ours = {
+    ...base,
+    places: { ...base.places, "home.html": { x: 5, y: 0 } },
+    notes: [{ id: "n1", text: "Warmer", done: true }],
+  };
+  const theirs = {
+    ...base,
+    places: { ...base.places, "plans.html": { x: 90, y: 7 } },
+    notes: [...base.notes, { id: "n2", text: "Bigger", done: false }],
+  };
+  const [a, b, c] = [base, ours, theirs].map((side) => JSON.stringify(side));
+  assert.deepStrictEqual(JSON.parse(mergeManifest(a!, b!, c!)!.text), {
+    name: "Shop",
+    places: { "home.html": { x: 5, y: 0 }, "plans.html": { x: 90, y: 7 } },
+    notes: [
+      { id: "n1", text: "Warmer", done: true },
+      { id: "n2", text: "Bigger", done: false },
+    ],
+  });
+});
+
+// witness: packages/shared/src/design/join.ts | for (const file of Object.keys(merged.places)) → for (const file of Object.keys(merged.rows))
+it("DSG-JOINROWS: A screen one person dragged out of its row stands where they put it while the screens that arrived on the other side keep their row, and one two Mates each gave a row takes the saved one without a word; breaks: a dragged screen jumps back into its row, or the canvas tells two people they moved a screen neither touched", () => {
+  const row = (at: number, n: number) => ({ at, n });
+  const merge = (base: object, ours: object, theirs: object) => {
+    const joined = mergeManifest(
+      ...([base, ours, theirs].map((side) => JSON.stringify(side)) as [string, string, string]),
+    );
+    return { ...JSON.parse(joined!.text), met: joined!.met };
+  };
+  const base = { places: {}, rows: { "home.html": row(1, 0) } };
+  assert.deepStrictEqual(
+    merge(
+      base,
+      { places: { "home.html": { x: 40, y: 7 } }, rows: { "new.html": row(5, 0) } },
+      // Their server went on with the row the dragged screen was in.
+      {
+        places: {},
+        rows: { "home.html": row(1, 1), "cart.html": row(1, 0), "new.html": row(6, 0) },
+      },
+    ),
+    {
+      places: { "home.html": { x: 40, y: 7 } },
+      rows: { "cart.html": row(1, 0), "new.html": row(6, 0) },
+      met: [],
+    },
+  );
+  assert.deepStrictEqual(
+    merge(
+      base,
+      { ...base, rows: { "home.html": row(2, 0) } },
+      { ...base, rows: { "home.html": row(3, 0) } },
+    ),
+    {
+      places: {},
+      rows: { "home.html": row(3, 0) },
+      met: [{ file: "home.html", of: "place", label: "" }],
+    },
+  );
+});
+
+// witness: packages/shared/src/design/join.ts | pages.slice(1).find((page) => page.screens.includes(screen))?.name; → pages.find((page) => page.screens.includes(screen))?.name;
+it("DSG-JOINPAGES: Where two people sort a design's screens onto pages at once, every page either made stays with the screens put on it, a page one took away goes unless the other put a screen there, and only a screen both put on different pages is told, on the saved one; breaks: one person's pages vanish as the other's save comes in, or the canvas tells them they fought over screens neither moved", () => {
+  const pages = (named: Readonly<Record<string, string>>) =>
+    Object.entries(named).map(([name, screens]) => ({
+      name,
+      screens: screens === "" ? [] : screens.split(" "),
+    }));
+  const merge = (...sides: ReadonlyArray<Readonly<Record<string, string>> | null>) => {
+    const [base, ours, theirs] = sides.map((side) =>
+      JSON.stringify(side === null ? {} : { pages: pages(side) }),
+    );
+    const joined = mergeManifest(base!, ours!, theirs!)!;
+    return [JSON.parse(joined.text).pages, joined.met.map(({ file, of }) => [file, of])];
+  };
+  // The first page is made with the rest of the screens as each side had them.
+  assert.deepStrictEqual(
+    merge(
+      null,
+      { "Page 1": "home plans", Buying: "cart" },
+      { "Page 1": "cart plans", Way: "home" },
+    ),
+    [pages({ "Page 1": "plans", Way: "home", Buying: "cart" }), []],
+  );
+  const base = { "Page 1": "home plans", Buying: "cart", Old: "faq" };
+  assert.deepStrictEqual(
+    merge(
+      base,
+      { "Page 1": "home plans faq", Buying: "cart" },
+      { ...base, "Page 1": "home", Old: "faq plans" },
+    ),
+    [pages({ "Page 1": "home faq", Buying: "cart", Old: "plans" }), []],
+  );
+  assert.deepStrictEqual(
+    merge(base, { "Page 1": "home plans faq", Buying: "cart" }, { ...base, New: "" }),
+    [pages({ "Page 1": "home plans faq", Buying: "cart", New: "" }), []],
+  );
+  assert.deepStrictEqual(
+    merge(
+      base,
+      { ...base, "Page 1": "home", Buying: "cart plans" },
+      { ...base, "Page 1": "home", Old: "faq plans" },
+    ),
+    [pages({ "Page 1": "home", Buying: "cart", Old: "faq plans" }), [["plans", "place"]]],
+  );
+});
+
+// witness: packages/shared/src/design/join.ts | if (variablesOf(text).get(key)?.value === wanted) continue; → if (variablesOf(text).get(key)?.value !== wanted) continue;
+it("DSG-JOINTHEME: Where two people added two colours at the same place and changed two others, light and dark, theme.css keeps every one of these; breaks: the second save drops a colour screens already use", () => {
+  const theme = (light: string, dark: string) =>
+    `@theme {\n${light}}\n[data-theme="dark"] {\n${dark}}\n`;
+  const base = theme("  --color-ink: black;\n", "  --color-ink: white;\n");
+  const ours = theme("  --color-ink: navy;\n  --color-sun: gold;\n", "  --color-ink: white;\n");
+  const theirs = theme(
+    "  --color-ink: black;\n  --color-leaf: green;\n",
+    "  --color-ink: ivory;\n",
+  );
+  // Put together as git does with ours where the same lines met.
+  const joined = theme("  --color-ink: navy;\n  --color-sun: gold;\n", "  --color-ink: ivory;\n");
+  assert.deepStrictEqual(
+    mergeTheme(base, ours, theirs, joined).text,
+    theme(
+      "  --color-ink: navy;\n  --color-sun: gold;\n  --color-leaf: green;\n",
+      "  --color-ink: ivory;\n",
+    ),
+  );
+});
+
+// witness: packages/shared/src/design/join.ts | const page = mergePage(base, ours, theirs); → const page = mergePage(base, theirs, ours);
+it("DSG-JOINASIDE: What did not stand where two people changed one thing comes back with the sides turned, and nothing else does: words, the order of parts, a line somebody deleted, a colour and a screen's place, while what changed since stays; breaks: bringing my sentence back takes the other person's later work with it", () => {
+  const page = (...lines: ReadonlyArray<string>) =>
+    `<title>Invite</title>\n<body>\n${lines.map((line) => `  <p>${line}</p>\n`).join("")}</body>\n`;
+  const theme = (sun: string, ink: string) =>
+    `@theme {\n  --color-sun: ${sun};\n  --color-ink: ${ink};\n}\n`;
+  const places = (home: number, cart: number) =>
+    `${JSON.stringify({ places: { "home.html": { x: home, y: 0 }, "cart.html": { x: cart, y: 0 } } }, null, 2)}\n`;
+  // The file both began with, mine, the one that stands, what was changed in it since, and it with
+  // mine back.
+  const cases: ReadonlyArray<readonly [string, ...ReadonlyArray<string>]> = [
+    [
+      "invite.html",
+      page("Saturday", "At the drum", "RSVP"),
+      page("Saturday", "In the garden", "RSVP"),
+      page("Saturday", "On the roof", "RSVP"),
+      page("Sunday", "On the roof", "RSVP", "Bring cake"),
+      page("Sunday", "In the garden", "RSVP", "Bring cake"),
+    ],
+    [
+      "invite.html",
+      page("One", "Two", "Three", "Four"),
+      page("Two", "Three", "One", "Four"),
+      page("Two", "Three", "Four", "One"),
+      page("Two", "Three!", "Four", "One"),
+      page("Two", "Three!", "One", "Four"),
+    ],
+    [
+      "theme.css",
+      theme("gold", "black"),
+      theme("green", "black"),
+      theme("orange", "black"),
+      theme("orange", "navy"),
+      theme("green", "navy"),
+    ],
+    ["design.json", places(0, 0), places(5, 0), places(9, 0), places(9, 7), places(5, 7)],
+  ];
+  for (const [file, base, mine, theirs, since, back] of cases) {
+    const stands = joinFile(file, base!, mine!, theirs!)!.text;
+    const aside = joinFile(file, base!, theirs!, mine!)!.text;
+    assert.deepStrictEqual([file, stands], [file, theirs]);
+    assert.deepStrictEqual([file, joinFile(file, stands, since!, aside)!.text], [file, back]);
+  }
+  // A line somebody deleted while it was written in: the one written comes back where it stood.
+  assert.deepStrictEqual(
+    joinFile(
+      "invite.html",
+      page("Saturday", "Dress warm", "RSVP", "Bring cake"),
+      page("Saturday", "RSVP", "Bring a cake"),
+      page("Saturday", "Dress very warm", "RSVP", "Bring cake"),
+    )!.text,
+    page("Saturday", "Dress very warm", "RSVP", "Bring a cake"),
+  );
+});
