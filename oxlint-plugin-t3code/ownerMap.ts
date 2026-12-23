@@ -2828,6 +2828,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // Which of the person's own Mates a problem's fix is asked of, and whether that is known yet:
+    // a surface draws no other step while it is not.
+    concept: "the Mate a fix is asked of",
+    owner: [`${WEB}/zerops/fixMates.ts`],
+    answer: ["useFixMates", "useFixMatesSettled", "runFixMate"],
+    derive: [],
+  },
+  {
     // A message's uploads: each picture's and file's state, what a failure says, and which failures
     // Send tries again before it goes. The composer and the send read these answers.
     concept: "attachment upload",

@@ -1,4 +1,4 @@
-import { runFixMate, useFixMates } from "../../zerops/fixMates";
+import { runFixMate, useFixMates, useFixMatesSettled } from "../../zerops/fixMates";
 import { useAskMateToFix, type FixProblem } from "../../zerops/fixRequest";
 import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import type { ReactNode } from "react";
@@ -27,7 +27,7 @@ export function FixAction({
   /** In a line of words (a grey line of what went wrong): a link in it, not a press beside it. */
   readonly inline?: boolean;
   readonly label?: string | undefined;
-  /** The step where there is no Mate of the person's to ask. */
+  /** The step where there is no Mate of the person's to ask: its room is kept until that is known. */
   readonly otherwise?: ReactNode;
   readonly variant?: "link" | "secondary";
 }) {
@@ -61,8 +61,14 @@ function FixActionOffer({
   readonly variant: "link" | "secondary";
 }) {
   const fixer = runFixMate(useFixMates(mate), mate.projectId);
+  const settled = useFixMatesSettled();
   const askToFix = useAskMateToFix();
-  if (fixer === undefined) return otherwise;
+  if (fixer === undefined)
+    return settled || otherwise === null ? (
+      otherwise
+    ) : (
+      <span className="invisible">{otherwise}</span>
+    );
   const words = label ?? `Ask ${fixer.name} to fix it`;
   if (inline) {
     return (
