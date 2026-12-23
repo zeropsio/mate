@@ -543,9 +543,23 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       };
     });
 
+  /** When a file that is gone was taken away: the last change of what the folder around it holds. */
+  const takenAt = (folder: string, file: string) =>
+    Effect.gen(function* () {
+      let around = path.dirname(path.join(folder, file));
+      for (;;) {
+        const info = yield* fs.stat(around).pipe(Effect.option);
+        const at = Option.flatMap(info, ({ mtime }) => mtime);
+        if (Option.isSome(at)) return at.value.getTime();
+        if (around === options.home) return yield* Clock.currentTimeMillis;
+        around = path.dirname(around);
+      }
+    });
+
   /**
    * Tells what the agents drew since the last pass: contents this server neither wrote nor holds
-   * from HQ. `design.json` says where screens stand, which is no drawing.
+   * from HQ, and files it did not take away. `design.json` says where screens stand, which is no
+   * drawing.
    */
   const tellDraws = (name: string, ours: DesignFiles, before: DesignFiles, theirs: DesignFiles) =>
     Effect.gen(function* () {
@@ -555,7 +569,13 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         if (file === MANIFEST_FILE || before.get(file) === id || theirs.get(file) === id) continue;
         if (disk.originOf(folder, file, revisionOf(yield* bytesOf(id))) !== undefined) continue;
         const at = contentsById.get(path.join(folder, file))?.mtime;
-        draws.push({ design: name, file, at: at ?? (yield* Clock.currentTimeMillis) });
+        const how = before.has(file) ? "changed" : "added";
+        draws.push({ design: name, file, how, at: at ?? (yield* Clock.currentTimeMillis) });
+      }
+      for (const file of before.keys()) {
+        if (file === MANIFEST_FILE || ours.has(file)) continue;
+        if (disk.originOf(folder, file, null) !== undefined) continue;
+        draws.push({ design: name, file, how: "removed", at: yield* takenAt(folder, file) });
       }
       if (draws.length > 0) yield* options.agentDrew(draws);
     });
@@ -765,7 +785,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           yield* keep(new Map([...ours].filter(([file, id]) => before.get(file) !== id)));
           // A folder that went with everything around it was not deleted: it is filled again.
           const base = held === null && folderLost ? NO_FILES : lastFiles;
-          yield* tellDraws(name, ours, settledAs.get(name) ?? base, theirs);
+          if (held !== null || !folderLost)
+            yield* tellDraws(name, ours, settledAs.get(name) ?? base, theirs);
 
           // Where a file another Mate's live change is in moved at HQ since, that change is what both
           // sides share of it: it is no work of this folder's.

@@ -4,6 +4,7 @@
  * here (`designDisk` tells them apart). A service of its own, since the engine reads it and the
  * designs read the engine.
  */
+import type { DrewHow } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -15,8 +16,10 @@ export interface AgentDraw {
   readonly design: string;
   /** In the folder: `home.html`, `parts/button.html`. */
   readonly file: string;
+  /** What became of the file since the pass before. */
+  readonly how: DrewHow;
   /**
-   * When the file was last written, in epoch ms. It is told up to some twenty seconds later, and
+   * When the file was last written or was taken away, in epoch ms. It is told up to some twenty seconds later, and
    * again after a restart that left it unsaved.
    */
   readonly at: number;

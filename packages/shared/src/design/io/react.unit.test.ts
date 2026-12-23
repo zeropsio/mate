@@ -87,3 +87,24 @@ it("DIO-REACTALONE: A component copied alone as React is that component, the mod
   expect(screen).toContain("export default function HandoverCardScreen()");
   expect(declaredTwice(MODULE)).toEqual([]);
 });
+
+// witness: packages/shared/src/design/io/react.ts | return quote(text) === `"${text}"` ? quote(text) : `{${quote(text)}}`; → return quote(text);
+it("DIO-REACTFACE: A class naming a face with a space, an underscore or a quote comes out as React that compiles and says the same class, on an element of the screen and on a component's root", async () => {
+  const open = 'font-[family-name:"Open_Sans"] text-5xl';
+  const dropped = 'font-[family-name:"KaTeX\\_Script"]';
+  const module = toReact({
+    name: "Headline",
+    markup: `<body><h1 class='${open}'>Handover week</h1><x-note></x-note></body>`,
+    parts: new Map([["parts/note.html", `<template><p class='${dropped}'>Read on</p></template>`]]),
+    theme: null,
+  });
+  const compiles = await transformWithOxc(module, "headline.tsx", { lang: "tsx" }).then(
+    () => true,
+    () => false,
+  );
+  expect(compiles).toBe(true);
+  const said = [...module.matchAll(/className=\{\[?("(?:[^"\\]|\\.)*")/gu)].map(
+    (found) => JSON.parse(found[1]!) as string,
+  );
+  expect(said).toEqual(expect.arrayContaining([open, dropped]));
+});

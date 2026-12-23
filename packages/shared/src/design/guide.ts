@@ -129,7 +129,7 @@ A \`<design_context>\` block names what the person pointed at. "This" means that
 
 ## Notes
 
-\`design.json\`'s \`notes\` are what people pinned on the canvas. Do what it asks, then add to its \`replies\` \`{ "by": "<your name>", "at": "<ISO time>", "text": "<what you changed>" }\`, changing nothing else; \`done\` is the person's. Leave your own note only for what the person must see on the canvas.
+\`design.json\`'s \`notes\` are what people pinned on the canvas. One whose id is in \`drawings\` was drawn by hand over its screen, each line a run of x, y from the note's own x, y: a loop is about what it goes round, an arrow goes from what moves to where it goes, a line through something takes it out. The drawing says what to change and is never drawn into the screen. Do what it asks, then add to the note's \`replies\` \`{ "by": "<your name>", "at": "<ISO time>", "text": "<what you changed>" }\`, changing nothing else; \`done\` is the person's. Leave your own note only for what the person must see on the canvas.
 
 ## Name what you made
 

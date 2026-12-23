@@ -157,6 +157,41 @@ it.effect(
     }).pipe(Effect.scoped),
 );
 
+// witness: apps/server/src/auth/RpcAuthorization.ts | [WS_METHODS.designsWrite]: { scope: AuthOrchestrationOperateScope, door: "operate" }, → [WS_METHODS.designsWrite]: { scope: AuthOrchestrationReadScope, door: "work" },
+it.effect(
+  "AU-DESIGNLOOK: A colleague who reads a Mate's work looks at its designs, their history and past states, and every write to them is refused unless they operate it; breaks: a colleague's press changes the owner's design, or a colleague cannot open it at all",
+  () =>
+    Effect.gen(function* () {
+      const connections = yield* registry({
+        colleague: { entry: "watches", role: "BASIC_USER" },
+        operator: { entry: "operates", role: "BASIC_USER" },
+      });
+      const colleague = yield* admitted(connections, "colleague");
+      const operator = yield* admitted(connections, "operator");
+      const look = [
+        WS_METHODS.subscribeDesigns,
+        WS_METHODS.subscribeDesign,
+        WS_METHODS.designsHistory,
+        WS_METHODS.designsPast,
+      ];
+      const write = [
+        WS_METHODS.designsWrite,
+        WS_METHODS.designsPutAsset,
+        WS_METHODS.designsMove,
+        WS_METHODS.designsBringBack,
+        WS_METHODS.designsTakePicture,
+        WS_METHODS.designsMerge,
+      ];
+      expect(yield* verdicts([...look, ...write], colleague, "acts")).toEqual({
+        ...each(look, "ran"),
+        ...each(write, REFUSED),
+      });
+      expect(yield* verdicts([...look, ...write], operator, "acts")).toEqual(
+        each([...look, ...write], "ran"),
+      );
+    }).pipe(Effect.scoped),
+);
+
 // witness: apps/server/src/zerops/ZeropsConnections.ts | connection.admission = answer.admission; → connection.admission = connection.admission;
 it.effect(
   "AU20: An explicit extension replaces admission and ends each open stream whose door the new admission shuts, the operate door's when operation ends and the container's when the role drops to Read only, while a ticket without standing keeps the current admission",

@@ -15,6 +15,7 @@ import {
   readViewport,
   VOID_ELEMENTS,
   type ScreenSource,
+  writesWords,
 } from "./tree.ts";
 import {
   probesFor,
@@ -1004,7 +1005,7 @@ const textEdit = (context: Context, id: NodeId, words: string): Splice[] | null 
 const wordsEdit = (context: Context, id: NodeId, runs: ReadonlyArray<WordRun>): Splice[] | null => {
   const { text, tree, source } = context;
   const node = tree.nodes.get(id);
-  if (!node || !node.typable || VOID_ELEMENTS.has(node.tag)) return null;
+  if (!node || !writesWords(tree, id) || VOID_ELEMENTS.has(node.tag)) return null;
   const inside = new Set<NodeId>();
   const gather = (at: NodeId) => {
     for (const child of tree.nodes.get(at)!.children) {

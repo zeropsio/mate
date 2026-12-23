@@ -437,6 +437,27 @@ export const INLINE_ELEMENTS = new Set([
   "sup",
 ]);
 
+/**
+ * Whether words can be written in an element: it holds only words and their marks (`typable`),
+ * or it is a component in use, or what a use changes of one (`x-set`), whose own content is only
+ * words and their marks: a button's words are the button's own content.
+ */
+export const writesWords = (tree: Pick<ScreenTree, "nodes">, id: NodeId): boolean => {
+  const node = tree.nodes.get(id);
+  if (!node) return false;
+  if (node.typable) return true;
+  return (
+    node.tag.startsWith("x-") &&
+    node.children.every((child) => {
+      const inside = tree.nodes.get(child);
+      return (
+        inside !== undefined &&
+        (inside.tag === "br" || (inside.typable && INLINE_ELEMENTS.has(inside.tag)))
+      );
+    })
+  );
+};
+
 const typable = (element: Element): boolean =>
   !element.tagName.startsWith("x-") &&
   // Words that follow a variable are the variable's: they are changed there, not typed here.

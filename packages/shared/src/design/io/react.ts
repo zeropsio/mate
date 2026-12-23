@@ -101,7 +101,10 @@ function valueOf(text: string, props: ReadonlySet<string>): string {
       ? { prop: propName(match[1]!.toLowerCase()) }
       : { text: part };
   });
-  if (named.every((part) => "text" in part)) return quote(text);
+  // A JSX string knows no escapes: one that quoting would change (a quote, a backslash in a
+  // face's name) stands as a JavaScript string instead.
+  if (named.every((part) => "text" in part))
+    return quote(text) === `"${text}"` ? quote(text) : `{${quote(text)}}`;
   if (named.length === 1 && "prop" in named[0]!) return `{${named[0].prop}}`;
   return `{\`${named
     .map((part) =>
@@ -143,7 +146,7 @@ function write(node: ChildNode, indent: string, writing: Writing): string {
     const inner =
       props.size > 0 && /\{[a-zA-Z0-9_-]+\}/u.test(words) ? valueOf(words, props) : jsxText(words);
     // A value written as an expression stands as one; plain words as they are.
-    return `${indent}${inner.startsWith('"') ? jsxText(words) : inner}`;
+    return `${indent}${inner.startsWith('"') || inner.startsWith('{"') ? jsxText(words) : inner}`;
   }
   if (node.nodeName === "#comment" || !isElement(node)) return "";
   const element = node;

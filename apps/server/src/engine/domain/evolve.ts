@@ -405,10 +405,13 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
     case "RunTakenUp":
       return withRun(state, event.runId, (run) => ({ ...run, maintenance: false }));
     case "RunDrew":
-      return withRun(state, event.runId, (run) => ({
-        ...run,
-        drew: [...(run.drew ?? []), { design: event.design, file: event.file }],
-      }));
+      return withRun(state, event.runId, (run) => {
+        const { design, file, how } = event;
+        const drew = run.drew ?? [];
+        const at = drew.findIndex((drawn) => drawn.design === design && drawn.file === file);
+        const drawn = how === null ? [] : [{ design, file, ...(how === undefined ? {} : { how }) }];
+        return { ...run, drew: drew.toSpliced(at === -1 ? drew.length : at, 1, ...drawn) };
+      });
     case "RunNotContinued":
       return withRun(state, event.runId, (run) =>
         run.end?.kind === "cut-by-restart"

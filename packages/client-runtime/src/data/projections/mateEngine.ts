@@ -45,6 +45,8 @@ import {
   type RuntimeMode,
   type ThreadCrewOrigin,
   DRAFT_MERGED_WAKE,
+  type DrewHow,
+  drewThen,
   type RunDraft,
   type RunRecord,
   isCardAsk,
@@ -1870,6 +1872,34 @@ interface EngineLimitWait {
   readonly on?: string;
 }
 
+/** A file of the Mate's designs a card's runs drew; no `how`: a run from before its Mate told it. */
+export interface EngineDrawn {
+  readonly design: string;
+  readonly file: string;
+  readonly how?: DrewHow;
+}
+
+/** What a card's runs drew, each file once: one a run made and a later one took away is nothing. */
+function drawnOver(runs: ReadonlyArray<RunRecord>): ReadonlyArray<EngineDrawn> {
+  const drawn = new Map<string, EngineDrawn>();
+  for (const run of runs) {
+    for (const { design, file, how: told } of run.summary.drew ?? []) {
+      const key = `${design}/${file}`;
+      const earlier = drawn.get(key);
+      const then = told === "unknown" ? undefined : told;
+      const how =
+        earlier === undefined
+          ? then
+          : earlier.how === undefined || then === undefined
+            ? undefined
+            : drewThen(earlier.how, then);
+      if (how === null) drawn.delete(key);
+      else drawn.set(key, { design, file, ...(how === undefined ? {} : { how }) });
+    }
+  }
+  return [...drawn.values()];
+}
+
 /** A card's typed runs, and the conversation verdict when the row names that card. */
 export interface EngineRunCard {
   readonly runs: ReadonlyArray<RunRecord>;
@@ -1895,10 +1925,10 @@ export interface EngineRunCard {
   readonly about?: ReadonlyArray<RunDraft>;
   /**
    * The files of the Mate's designs its runs' agent changed while they worked, however it wrote
-   * them (a command, a subagent), each once in the order the server first saw it
-   * (`RunSummary.drew`); absent: none.
+   * them (a command, a subagent), each once in the order the server first saw it, with what became
+   * of it over all of them (`RunSummary.drew`); absent: none.
    */
-  readonly drew?: ReadonlyArray<{ readonly design: string; readonly file: string }>;
+  readonly drew?: ReadonlyArray<EngineDrawn>;
   /**
    * The Draft whose merge woke it: its opening run a merged Draft's wake started
    * (`DRAFT_MERGED_WAKE`), which joins no run, so that Draft leads the run's `about`.
@@ -1995,11 +2025,7 @@ export const engineRunCards: Projection<
       card.limitWaits = limitWaitsOf(card.runs);
       const about = turnSubject(card.runs.flatMap((run) => run.about ?? []));
       if (about.length > 0) card.about = about;
-      const drew: Array<{ readonly design: string; readonly file: string }> = [];
-      for (const run of card.runs)
-        for (const drawn of run.summary.drew ?? [])
-          if (!drew.some((each) => each.design === drawn.design && each.file === drawn.file))
-            drew.push(drawn);
+      const drew = drawnOver(card.runs);
       if (drew.length > 0) card.drew = drew;
       // The helpers its runs left working, once they are over: a monitor watches for hours, and a
       // command the Mate left running is its job, not its turn's work (Karel, 2026-12-20: Finn's

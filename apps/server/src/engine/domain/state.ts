@@ -8,6 +8,7 @@
 import type {
   ConversationAgent,
   ConversationId,
+  DrewHow,
   EffectId,
   ItemActor,
   ItemBody,
@@ -52,6 +53,13 @@ export const KEPT_ENDED_RUNS = 16;
  * flight write different words and meet as a conflict.
  */
 export const STATE_EPOCH = "hash-keyed";
+
+/** A file of the Mate's designs a run's agent changed, and what became of it over the run. */
+export interface RunDrawn {
+  readonly design: string;
+  readonly file: string;
+  readonly how?: DrewHow;
+}
 
 export interface RunRecord {
   readonly id: RunId;
@@ -102,7 +110,7 @@ export interface RunRecord {
   readonly lastActivityAt: number | null;
   readonly unresponsiveSince: number | null;
   /** The files of the Mate's designs its agent changed while it worked (`RunDrew`), in that order. */
-  readonly drew?: ReadonlyArray<{ readonly design: string; readonly file: string }>;
+  readonly drew?: ReadonlyArray<RunDrawn>;
   readonly nextItemOrdinal: number;
   readonly nextRequestOrdinal: number;
   readonly sessionOpenAttempts: number;

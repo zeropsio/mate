@@ -112,6 +112,11 @@ export interface DesignNote extends Point {
   readonly color: string | null;
   /** A picture in it, a file of the design's `assets/`; null for none. */
   readonly picture: string | null;
+  /**
+   * Drawn over the screens with the Marker: each line a run of `x, y` from the note's own place, in
+   * the screen's pixels. Never part of a screen. The file holds them in `drawings`, by the note's id.
+   */
+  readonly lines?: ReadonlyArray<ReadonlyArray<number>> | undefined;
   /** The version of its screen it was tried on (`home.v3.html`): keeping that version settles it. */
   readonly copy?: string;
   readonly replies: ReadonlyArray<{

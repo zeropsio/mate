@@ -35,6 +35,7 @@ import {
   ConversationId,
   ConversationRow,
   ConversationRunStatus,
+  DrewHow,
   Item,
   ItemId,
   Millis,
@@ -127,10 +128,18 @@ export const RunSummary = Schema.Struct({
   designLooks: Schema.optionalKey(Schema.Struct({ calls: Schema.Int, screens: Schema.Int })),
   /**
    * The files of the Mate's designs its own agent changed while the run worked (`RunDrew`), each
-   * once in the order first seen: what its reply shows of its designs. Absent: none, or a Mate before.
+   * once in the order first seen: what its reply shows of its designs. `how`: what became of it from
+   * before the run's first change of it to after its last, so a file the run made and took away
+   * again is not here; absent: a run from before the Mate told it. Absent: none, or a Mate before.
    */
   drew: Schema.optionalKey(
-    Schema.Array(Schema.Struct({ design: Schema.String, file: Schema.String })),
+    Schema.Array(
+      Schema.Struct({
+        design: Schema.String,
+        file: Schema.String,
+        how: Schema.optionalKey(forwardCompatibleLiterals(DrewHow.literals)),
+      }),
+    ),
   ),
   /** The agent's last whole words in the run: its answer. */
   answerItemId: Schema.NullOr(ItemId),

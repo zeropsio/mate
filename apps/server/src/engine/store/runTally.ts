@@ -12,6 +12,8 @@
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import type { RunDrawn } from "../domain/state.ts";
+
 export interface RunTally {
   readonly items: number;
   readonly lastItemSeq: number | null;
@@ -35,7 +37,7 @@ export interface RunTally {
    * The files of the Mate's designs its agent changed while it worked, as the run holds them
    * (`RunDrew`): the one count here that no item gives.
    */
-  readonly drew?: ReadonlyArray<{ readonly design: string; readonly file: string }>;
+  readonly drew?: ReadonlyArray<RunDrawn>;
   /** How many changes of its items it has folded: what its kept `cards` were read at. */
   readonly rev: number;
   /**
@@ -276,7 +278,7 @@ export const tallyDrew = (
   sql: SqlClient.SqlClient,
   conversationId: string,
   runId: string,
-  drew: ReadonlyArray<{ readonly design: string; readonly file: string }>,
+  drew: ReadonlyArray<RunDrawn>,
 ) =>
   Effect.gen(function* () {
     const [stored] = yield* sql<{ readonly tally_json: string }>`

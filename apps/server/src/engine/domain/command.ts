@@ -20,6 +20,7 @@ import type {
   CrewCard,
   CommandResult,
   ConversationId,
+  DrewHow,
   EffectId,
   EffectOutcome,
   ItemActor,
@@ -375,6 +376,7 @@ export type Command =
       readonly _tag: "AgentDrew";
       readonly design: string;
       readonly file: string;
+      readonly how: DrewHow;
       readonly at: number;
     }
   | {

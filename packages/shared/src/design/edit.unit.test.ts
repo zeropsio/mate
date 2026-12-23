@@ -878,3 +878,39 @@ it("DSG-TEMPLATE-ATTRIBUTE: A first attribute on a component's template, its fir
     part.replace("<template>", '<template prop="Words">'),
   ]);
 });
+
+// witness: packages/shared/src/design/tree.ts |   if (node.typable) return true; →   return node.typable;
+it("DSG-WORDS-USE: Words are written in a component in use whose own content is words (a button's), and in what a use changes of one line, with every mark in them kept as written; a use that holds elements of its own takes no words; breaks: the words on a button take no cursor, or a headline changed in one use can be written once and never again", () => {
+  const page = (inside: string) =>
+    `<!doctype html>\n<title>Home</title>\n<body>\n  ${inside}\n</body>\n`;
+  const button = page('<x-button data-go="cart.html">Shop the season</x-button>');
+  expect(applyEdit(button, { kind: "words", node: "n1", runs: ["Shop now"] }, null)?.text).toBe(
+    page('<x-button data-go="cart.html">Shop now</x-button>'),
+  );
+  const use = page(
+    '<x-hero><x-set name="Title">Breakfast at <em class="text-brand">Ida\'s</em>.<br />Every weekend.</x-set></x-hero>',
+  );
+  expect(
+    applyEdit(
+      use,
+      {
+        kind: "words",
+        node: "n2",
+        runs: [
+          "Lunch at ",
+          { node: "n3", runs: ["Ida's own"] },
+          ".",
+          { node: "n4", runs: [] },
+          "Every weekend.",
+        ],
+      },
+      null,
+    )?.text,
+  ).toBe(
+    page(
+      '<x-hero><x-set name="Title">Lunch at <em class="text-brand">Ida\'s own</em>.<br />Every weekend.</x-set></x-hero>',
+    ),
+  );
+  const card = page("<x-card><p>Fresh bread</p></x-card>");
+  expect(applyEdit(card, { kind: "words", node: "n1", runs: ["Bread"] }, null)).toBeNull();
+});

@@ -217,3 +217,41 @@ it("DSG-JOINREMOVAL: A line one person deleted while another wrote in it stands,
     page("Sunday", "RSVP", "Bring cake"),
   );
 });
+
+// witness: packages/shared/src/design/join.ts |   if (theirs === base) return { text: ours, met: [] }; →   if (theirs === base) return { text: theirs, met: [] };
+it("DSG-JOIN-MARKS: Words with marks in them, written by two people at once, stand joined with every mark as it was written: two lines each keep their slanted and their bold word, and one line both wrote in keeps both writings where they do not meet; breaks: a merge writes a headline's slanted word anew without its colour, or one person's words in a line the other also wrote in are lost", () => {
+  const page = (headline: string, sentence: string) =>
+    `<!doctype html>\n<title>Home</title>\n<body>\n  <h1 class="font-display">${headline}</h1>\n  <p>${sentence}</p>\n</body>\n`;
+  const sentence = "Fresh bread from <strong>eight</strong>, coffee until the pot is empty.";
+  const base = page(
+    'Breakfast at <em class="text-brand">Ida\'s</em>.<br />Every weekend.',
+    sentence,
+  );
+  const ours = page(
+    'Lunch at <em class="text-brand">Ida\'s own</em>.<br />Every weekend.',
+    sentence,
+  );
+  // One person alone: her words, the marks byte for byte.
+  assert.strictEqual(joinFile("home.html", base, ours, base)?.text, ours);
+  // Another wrote the sentence under it meanwhile.
+  const theirs = page(
+    'Breakfast at <em class="text-brand">Ida\'s</em>.<br />Every weekend.',
+    "Warm bread from <strong>seven</strong>, coffee until the pot is empty.",
+  );
+  assert.strictEqual(
+    joinFile("home.html", base, ours, theirs)?.text,
+    page(
+      'Lunch at <em class="text-brand">Ida\'s own</em>.<br />Every weekend.',
+      "Warm bread from <strong>seven</strong>, coffee until the pot is empty.",
+    ),
+  );
+  // Both wrote in the headline, at its two ends.
+  const theirLine = page(
+    'Breakfast at <em class="text-brand">Ida\'s</em>.<br />Every Saturday.',
+    sentence,
+  );
+  assert.strictEqual(
+    joinFile("home.html", base, ours, theirLine)?.text,
+    page('Lunch at <em class="text-brand">Ida\'s own</em>.<br />Every Saturday.', sentence),
+  );
+});

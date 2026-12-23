@@ -1185,3 +1185,37 @@ it("PJ-CARDDRAFTS: A card names the Drafts the server says its runs are about, t
     [{ appId: "project", number: 6 }],
   ]);
 });
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | : drewThen(earlier.how, then); → : then;
+it("PJ-DREWOVER: A card several runs drew says of each design file what became of it over all of them, a page one run made and a later one took away not at all, and says nothing of how where one run is from before its Mate told it; breaks: a page drawn in the turn and finished in the run after a limit reads as one that was there before", () => {
+  const drewIn = (ordinal: number, drew: RunRecord["summary"]["drew"]) => {
+    const run = engineRun("thread-ada", ordinal);
+    return {
+      ...run,
+      summary: { ...run.summary, ...(drew === undefined ? {} : { drew }) },
+      ...(ordinal === 1 ? {} : { joins: run1 as RunRecord["joins"] }),
+    };
+  };
+  const file = (name: string, how?: "added" | "changed" | "removed") => ({
+    design: "shop",
+    file: name,
+    ...(how === undefined ? {} : { how }),
+  });
+  const state = held({
+    runs: [
+      drewIn(1, [file("home.html", "added"), file("cart.html", "added"), file("old.html")]),
+      drewIn(2, [
+        file("home.html", "changed"),
+        file("cart.html", "removed"),
+        file("old.html", "changed"),
+        file("pay.html", "removed"),
+      ]),
+    ],
+  });
+  const cards = engineRunCards.derive(readsOfState(state), key);
+  expect(cards[run1]?.drew).toEqual([
+    file("home.html", "added"),
+    file("old.html"),
+    file("pay.html", "removed"),
+  ]);
+});

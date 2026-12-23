@@ -20,6 +20,7 @@ import type * as Effect from "effect/Effect";
 import type * as Stream from "effect/Stream";
 import type {
   DRAFT_MERGED_WAKE,
+  DrewHow,
   LeaseReleaseResult,
   LeaseTaskResult,
   MateRestart,
@@ -232,6 +233,8 @@ export class AgentDesignWrites extends Context.Service<
       readonly design: string;
       /** The file in it (`home.v2.html`, `parts/button.html`). */
       readonly file: string;
+      /** What became of the file since the change of it offered before. */
+      readonly how: DrewHow;
       readonly at: number;
     }>;
   }

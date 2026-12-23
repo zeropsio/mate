@@ -177,3 +177,15 @@ it("DSG-NO-OVERLAP: In a tidied design no two screens, versions or pages of the 
   expect(over).toEqual([]);
   expect(laid.live.has("app")).toBe(true);
 });
+
+// witness: packages/shared/src/design/format.ts |     notes: next.notes.length > 0 ? next.notes.map(noteInFile) : undefined, →     notes: next.notes.length > 0 ? next.notes : undefined,
+it("DSG-DRAWINGS: What a person drew over a screen stands in the file beside its note, by the note's id, and is the note's again when read; breaks: a Mate that writes the notes with the fields it knows drops somebody's drawing", () => {
+  const note = `{"id": "n1", "text": "Swap these", "by": "Ana", "at": "", "screen": "home.html", "done": false, "color": null, "picture": null, "x": 10, "y": 20, "replies": []}`;
+  const file = `{"notes": [${note}], "drawings": {"n1": [[0, 0, 40, 12], [5], "no line"], "gone": [[0, 0, 1, 1]]}}`;
+  const read = readManifest(file);
+  expect(read.notes[0]?.lines).toEqual([[0, 0, 40, 12]]);
+  expect(JSON.parse(writeManifest(file, read))).toEqual({
+    notes: [JSON.parse(note)],
+    drawings: { n1: [[0, 0, 40, 12]] },
+  });
+});

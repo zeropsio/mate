@@ -1707,10 +1707,24 @@ export const RunRequeued = event("RunRequeued", {
  * Mate's from here, never maintenance.
  */
 export const RunTakenUp = event("RunTakenUp", { runId: RunId });
+/** What became of a design's file from before the first change of it to after the last. */
+export const DrewHow = Schema.Literals(["added", "changed", "removed"]);
+export type DrewHow = typeof DrewHow.Type;
+/** What two changes of a file in a row come to; null: made and taken away again, which is nothing. */
+export const drewThen = (first: DrewHow, then: DrewHow): DrewHow | null =>
+  first === "added"
+    ? then === "removed"
+      ? null
+      : "added"
+    : then === "removed"
+      ? "removed"
+      : "changed";
+
 /**
  * A file of one of the Mate's designs its own agent changed while the run worked, as the designs'
  * service told it apart from a person's write and a save taken in from git: a command's or a
- * subagent's write too, which no call names. Each file once a run.
+ * subagent's write too, which no call names. Told of a file once a run, and again when what became
+ * of it in the run is no longer so.
  */
 export const RunDrew = event("RunDrew", {
   runId: RunId,
@@ -1718,6 +1732,11 @@ export const RunDrew = event("RunDrew", {
   design: Schema.String,
   /** The file in it (`home.v2.html`, `parts/button.html`). */
   file: Schema.String,
+  /**
+   * From before the run's first change of it to after its last so far; null: it was made in the run
+   * and is gone again. Absent: told before the server knew.
+   */
+  how: Schema.optionalKey(Schema.NullOr(DrewHow)),
 });
 export const RunUnresponsive = event("RunUnresponsive", { runId: RunId, silentSince: Millis });
 export const RunResponsive = event("RunResponsive", { runId: RunId });

@@ -157,6 +157,24 @@ const readAnchor = (value: unknown): DesignNote["anchor"] => {
   return { tag: value.tag, label: value.label, nth, dx, dy };
 };
 
+/** Whole lines only: a run that is no list of `x, y` pairs is left out, the others stay. */
+const readLines = (value: unknown): DesignNote["lines"] => {
+  const lines = (Array.isArray(value) ? value : []).filter(
+    (line): line is ReadonlyArray<number> =>
+      Array.isArray(line) &&
+      line.length >= 4 &&
+      line.length % 2 === 0 &&
+      line.every((each) => typeof each === "number" && Number.isFinite(each)),
+  );
+  return lines.length === 0 ? undefined : lines;
+};
+
+/** A note as the file holds it: its lines stand beside the notes, in `drawings`. */
+const noteInFile = (note: DesignNote) => {
+  const { lines: _lines, ...rest } = note;
+  return rest;
+};
+
 const readNote = (value: unknown): DesignNote | null => {
   if (!isObject(value) || !isText(value.id) || !isText(value.text)) return null;
   const at = readPoint(value) ?? { x: 0, y: 0 };
@@ -237,7 +255,12 @@ export const readManifest = (text: string | null): DesignManifest => {
       : [],
     slides: Array.isArray(json.slides) ? json.slides.filter(isText) : [],
     live: Array.isArray(json.live) ? json.live.flatMap((value) => readLive(value) ?? []) : [],
-    notes: Array.isArray(json.notes) ? json.notes.flatMap((value) => readNote(value) ?? []) : [],
+    notes: (Array.isArray(json.notes) ? json.notes : []).flatMap((value) => {
+      const note = readNote(value);
+      if (note === null) return [];
+      const lines = isObject(json.drawings) ? readLines(json.drawings[note.id]) : undefined;
+      return [lines === undefined ? note : { ...note, lines }];
+    }),
     appTheme: isText(json.appTheme) && json.appTheme.trim() !== "" ? json.appTheme : null,
     appThemeAt: isObject(json.appThemeAt)
       ? Object.fromEntries(
@@ -282,7 +305,14 @@ export const writeManifest = (before: string | null, next: DesignManifest): stri
             ...(screen === null ? {} : { screen }),
           }))
         : undefined,
-    notes: next.notes.length > 0 ? next.notes : undefined,
+    notes: next.notes.length > 0 ? next.notes.map(noteInFile) : undefined,
+    // Beside the notes, by their id, never in them: a Mate from before the Marker writes notes with
+    // the fields it knows and keeps every other key of the file whole.
+    drawings: next.notes.some((note) => note.lines !== undefined)
+      ? Object.fromEntries(
+          next.notes.flatMap(({ id, lines }) => (lines === undefined ? [] : [[id, lines]])),
+        )
+      : undefined,
     appTheme: next.appTheme ?? undefined,
     appThemeAt: Object.keys(next.appThemeAt).length > 0 ? next.appThemeAt : undefined,
     library: next.library ?? undefined,
