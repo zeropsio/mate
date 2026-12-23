@@ -61,12 +61,11 @@ import { NO_ACCOUNT_LINE } from "../../settings/teamSettings.logic";
 import {
   draftChoose,
   draftPeople,
-  draftPrefill,
   draftNames,
   draftReach,
+  draftShown,
   draftSpeaks,
   draftSummary,
-  draftView,
   type DraftPeople,
 } from "./accessDraft.logic";
 import {
@@ -132,7 +131,7 @@ function useAccessReads(projects: AccessProjects) {
   const projectIds = useMemo(() => projects.map(({ projectId }) => projectId), [projects]);
   const projectKey = projectIds.join(",");
 
-  // Each project's own row, held while the chips are drawn: everybody's grants come only with it.
+  // Each project's own row, held while the chips are drawn: everybody's grants as they are now.
   const demandDetail = useAtomValue(accountReadsAtom)?.demandDetail;
   useEffect(() => {
     if (demandDetail === undefined || projectKey === "") return;
@@ -685,7 +684,7 @@ function useDraftInput(groupId: string | null, kind: RoleProjectKind) {
     }),
     [base, kind, read],
   );
-  return { base, input };
+  return { base, input, people: useMemo(() => draftPeople(input), [input]) };
 }
 
 /**
@@ -693,11 +692,10 @@ function useDraftInput(groupId: string | null, kind: RoleProjectKind) {
  * at their level there (`draftPeople`) — what a creation that asks nothing sends.
  */
 export function useDraftPeople(groupId: string, kind: RoleProjectKind): DraftPeople {
-  const { input } = useDraftInput(groupId, kind);
+  const { input, people } = useDraftInput(groupId, kind);
   const retryDetail = useAccountDataOptional()?.retryDetail;
   const clientId = useZeropsSessionOptional()?.activeOrganization?.id ?? null;
   return useMemo(() => {
-    const people = draftPeople(input);
     if (people.kind !== "failed" || retryDetail === undefined) return people;
     // Only the reads that failed are asked again: the members, and each project whose grants did.
     const again = () => {
@@ -708,7 +706,7 @@ export function useDraftPeople(groupId: string, kind: RoleProjectKind): DraftPeo
           retryDetail({ family: "project", listing: "project", ownerId: projectId });
     };
     return { kind: "failed", again };
-  }, [clientId, input, retryDetail]);
+  }, [clientId, input, people, retryDetail]);
 }
 
 /**
@@ -746,14 +744,17 @@ export function ProjectAccessDraft({
   /** What was chosen, held by the form above it (`AccessHeld`); absent, held here. */
   readonly held?: AccessHeld | undefined;
 }) {
-  const { base, input } = useDraftInput(groupId, kind);
+  const { base, input, people } = useDraftInput(groupId, kind);
   const organization = useZeropsSessionOptional()?.activeOrganization?.name ?? null;
   const [own, setOwn] = useState<ReadonlyArray<ProjectGrant> | null>(null);
   const chosen = held === undefined ? own : held.chosen;
   const setChosen = held === undefined ? setOwn : held.choose;
-  const prefill = useMemo(() => draftPrefill(input), [input]);
-  const list = chosen ?? prefill ?? NO_GRANTS;
-  const view = useMemo(() => draftView({ ...input, list }), [input, list]);
+  // Read again under a draft on screen, the people stand as last read; the creation waits.
+  const [prefill, setPrefill] = useState<ReadonlyArray<ProjectGrant> | null>(null);
+  if (people.kind === "ready" && people.userRoles !== prefill) setPrefill(people.userRoles);
+  const begun = chosen ?? prefill;
+  const list = begun ?? NO_GRANTS;
+  const view = useMemo(() => draftShown(input, people, begun), [input, people, begun]);
 
   useEffect(() => {
     onChange(list);

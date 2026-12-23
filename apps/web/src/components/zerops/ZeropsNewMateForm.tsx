@@ -48,6 +48,7 @@ import {
   newMateRecipe,
   newMateWords,
   offeredBotName,
+  PEOPLE_UNREADABLE,
   READING_RECIPE,
 } from "./ZeropsEnvironmentCreationDialog.logic";
 import type {
@@ -58,6 +59,7 @@ import type {
 import { NewMatePersona } from "../persona/NewMatePersona";
 import { MateFaceRing } from "./MateFacePicker";
 import { MateNameText } from "./MateNameText";
+import type { DraftPeople } from "./projects/accessDraft.logic";
 import type { ProjectAccessSlot } from "./projects/ProjectAccessChips";
 import { PressLine } from "./PressLine";
 import { useMateShuffle } from "./useMateShuffle";
@@ -71,6 +73,14 @@ interface NewMateChoice {
   readonly userRoles?: ReadonlyArray<ProjectGrant>;
   /** How it works with its person, from the start: its stand-up already runs with it. */
   readonly persona?: MatePersona;
+}
+
+/** Who will reach the new Mate's project. */
+export interface NewMateAccess {
+  /** Everyone who reaches the app, as read now (`useDraftPeople`): Add waits for them. */
+  readonly people: DraftPeople;
+  /** The people as chips, which the person may change. */
+  readonly draw: ProjectAccessSlot;
 }
 
 interface ZeropsNewMateFormProps {
@@ -97,8 +107,7 @@ interface ZeropsNewMateFormProps {
   readonly onDoorAction?: ((action: NewMateDoorAction) => void) | undefined;
   readonly onCancel: () => void;
   readonly onCreate: (choice: NewMateChoice) => void;
-  /** Who will reach its project, as people chips; absent, the form says nothing of access. */
-  readonly access?: ProjectAccessSlot | undefined;
+  readonly access: NewMateAccess;
   /** The line on Zerops' project limit (`CreditForecastLine`): while it stands, Create waits. */
   readonly forecast?: ReactNode;
 }
@@ -112,6 +121,9 @@ interface ZeropsNewMateFormProps {
 const ROOM_CLASS =
   "grid min-h-0 transition-[grid-template-rows] duration-200 ease-(--ease-out-strong) motion-reduce:transition-none";
 const ROOM_OPEN = "minmax(0, 1fr)";
+
+/** The access list's each change, already held by the form (`held`): nothing more to keep. */
+const HELD = () => undefined;
 
 export function ZeropsNewMateForm({
   groupName,
@@ -131,7 +143,10 @@ export function ZeropsNewMateForm({
   forecast,
 }: ZeropsNewMateFormProps) {
   const id = useId();
-  const [userRoles, setUserRoles] = useState<ReadonlyArray<ProjectGrant>>([]);
+  // The grants the person chose; until then, the app's people as they are read now.
+  const [chosen, setChosen] = useState<ReadonlyArray<ProjectGrant> | null>(null);
+  const { people } = access;
+  const userRoles = chosen ?? (people.kind === "ready" ? people.userRoles : []);
   const [persona, setPersona] = useState<MatePersona | null>(null);
   const [typed, setTyped] = useState<string | null>(askedBotName ?? null);
   const [proposal, setProposal] = useState(defaultBotName);
@@ -177,15 +192,33 @@ export function ZeropsNewMateForm({
   });
   const recipe = newMateRecipe({ tier, tierLoading });
   const bot = botName.replace(/\s+/g, " ").trim();
-  const waiting = pressedFor !== null && submit.kind === "wait";
+  // A pressed Add whose name and recipe would do goes with the people, unless the recipe it was
+  // pressed for is not there: a project read as having none after Add was pressed for one with it
+  // says so, and waits for another press.
+  const due =
+    pressedFor !== null &&
+    submit.kind === "create" &&
+    (submit.recipe.kind === "tier" || pressedFor === "none");
+  const waiting =
+    (pressedFor !== null && submit.kind === "wait") || (due && people.kind === "reading");
   const words = newMateWords({
     groupName,
     botName,
     recipe,
     // Pressed with no name yet: it says what it waits on, and the person presses the name it offers.
-    waitingOn: submit.kind === "wait" && (waiting || (pressed && bot === "")) ? submit.on : null,
+    waitingOn:
+      due && people.kind === "reading"
+        ? "people"
+        : submit.kind === "wait" && (waiting || (pressed && bot === ""))
+          ? submit.on
+          : null,
   });
-  const refused = pressed && submit.kind === "refuse" ? submit.error : undefined;
+  const refused =
+    pressed && submit.kind === "refuse"
+      ? submit.error
+      : due && people.kind === "failed"
+        ? PEOPLE_UNREADABLE
+        : undefined;
   const limited = (forecast ?? null) !== null;
   const error = closed === undefined ? refused : undefined;
   const action = closed?.action;
@@ -214,19 +247,14 @@ export function ZeropsNewMateForm({
   const press = () => {
     if (closed !== undefined || limited) return;
     setPressed(true);
-    if (submit.kind === "create") create(submit.recipe);
-    else setPressedFor(submit.kind === "wait" && bot !== "" ? recipe : null);
+    if (submit.kind === "create" && people.kind === "ready") return create(submit.recipe);
+    // Pressed again where the people could not be read: they are read again, and it goes with them.
+    if (people.kind === "failed") people.again?.();
+    setPressedFor(submit.kind !== "refuse" && bot !== "" ? recipe : null);
   };
 
-  // The reads a press waited on have arrived: it goes, unless the recipe it was pressed for is
-  // not there — a project read as having no recipe after Add was pressed for one with it says
-  // so, and waits for another press. A name refused meanwhile is said instead.
-  const goes =
-    closed === undefined &&
-    !limited &&
-    pressedFor !== null &&
-    submit.kind === "create" &&
-    (submit.recipe.kind === "tier" || pressedFor === "none");
+  // The reads a press waited on have arrived: it goes. A name refused meanwhile is said instead.
+  const goes = closed === undefined && !limited && due && people.kind === "ready";
   const go = useEffectEvent(() => {
     if (submit.kind === "create") create(submit.recipe);
   });
@@ -479,11 +507,9 @@ export function ZeropsNewMateForm({
                   <NewMatePersona mate={bot} onChange={setPersona} persona={persona} />
                   {/* Who can work with it: 20 px under the persona's rule, its press 20 px under
                       its line. */}
-                  {access === undefined ? null : (
-                    <div className="*:mt-5 *:gap-5" data-mate-access>
-                      {access(setUserRoles, bot)}
-                    </div>
-                  )}
+                  <div className="*:mt-5 *:gap-5" data-mate-access>
+                    {access.draw(HELD, bot, undefined, { chosen, choose: setChosen })}
+                  </div>
                 </div>
               </div>
             </div>

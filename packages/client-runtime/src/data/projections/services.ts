@@ -34,11 +34,11 @@ const byName = (left: ServiceValue, right: ServiceValue) =>
 
 /**
  * Whether the organization's services listing — its Mate containers — read whole, speaks for this
- * project's containers: it names a
- * service of it, or the roster lists the project, so the listing was read with the project in it
- * (`adapters/zerops.ts` reads the services again with each newly listed project). A project known
- * only by its own row — a birth's project just made, which the roster's search still trails — is
- * one the listing was read without: its empty list there says nothing.
+ * project's containers: it names a service of the project, or the roster's search lists the
+ * project, so the listing was read with the project in it (`adapters/zerops.ts` reads the services
+ * again with each project the search newly lists). For any other project an empty list there says
+ * nothing: one known only by its own row (a birth's project just made), or one that only the
+ * plain first read lists (`unsearched`), because both searches trail Zerops.
  */
 export function servicesListingCovers(
   read: ProjectionReads,
@@ -48,6 +48,7 @@ export function servicesListingCovers(
   if (read.coverage(servicesScope(orgId)) !== "complete") return false;
   if (read.index("serviceProject", projectId).size > 0) return true;
   const roster = read.members(projectsScope(orgId));
+  if (roster.unsearched.includes(projectId)) return false;
   return roster.ids.includes(projectId) || roster.unverified.includes(projectId);
 }
 

@@ -26,6 +26,7 @@ import {
   type ZeropsOrgRole,
 } from "@t3tools/shared/zeropsRoles";
 
+import { PEOPLE_UNREADABLE } from "../ZeropsEnvironmentCreationDialog.logic";
 import { memberPicture } from "@t3tools/client-runtime/zerops/memberPicture";
 import {
   levelOf,
@@ -66,13 +67,13 @@ const roleGives = (orgRole: string | undefined, roleCode: string) =>
   levelOf(orgRole) === levelOf(roleCode);
 
 /**
- * The grants a new project of the app starts with; `null` while the app's places are still read.
+ * The grants a new project of the app starts with; `null` while the projects it starts from are still read.
  */
-export function draftPrefill(input: DraftInput): ReadonlyArray<ProjectGrant> | null {
+function draftPrefill(input: DraftInput): ReadonlyArray<ProjectGrant> | null {
   const { app } = input;
   const places = app.projects.filter(({ mate }) => !mate);
-  if (places.some(({ projectId }) => app.grants[projectId]?.grants === undefined)) return null;
   const judged = places.length > 0 ? places : app.projects;
+  if (judged.some(({ projectId }) => app.grants[projectId]?.grants === undefined)) return null;
   return input.members.list.flatMap((member): Array<ProjectGrant> => {
     if (isTokenMember(member) || member.id === input.creator?.membershipId) return [];
     const userId = member.user?.id ?? member.userId;
@@ -108,17 +109,34 @@ export function draftPeople(input: DraftInput): DraftPeople {
   if (!members.known && !members.refused)
     return members.status === "failed" ? { kind: "failed" } : { kind: "reading" };
   const places = app.projects.filter(({ mate }) => !mate);
-  const unread = (places.length > 0 ? places : app.projects).map(
+  const reads = (places.length > 0 ? places : app.projects).map(
     ({ projectId }) => app.grants[projectId],
   );
-  if (unread.some((read) => read?.grants === undefined && read?.status === "failed"))
-    return { kind: "failed" };
+  // Grants held from an earlier read may have changed since: only an answered read is sent.
+  if (reads.some((read) => read?.status === "failed")) return { kind: "failed" };
+  if (reads.some((read) => read?.status !== "ready")) return { kind: "reading" };
   const userRoles = draftPrefill(input);
   return userRoles === null ? { kind: "reading" } : { kind: "ready", userRoles };
 }
 
 const grantOf = (read: ProjectGrantsRead | undefined, clientUserId: string) =>
   read?.grants?.find((entry) => entry.clientUserId === clientUserId)?.roleCode;
+
+/**
+ * The draft as it is drawn: before anything is chosen it stands only on people read now (`list`),
+ * so nobody edits, or sends, a list begun on grants held from an earlier read.
+ */
+export function draftShown(
+  input: DraftInput,
+  people: DraftPeople,
+  list: ReadonlyArray<ProjectGrant> | null,
+): ProjectPeopleView {
+  const view = draftView({ ...input, list: list ?? [] });
+  if (list !== null || view.kind !== "people") return view;
+  return people.kind === "failed"
+    ? { kind: "unreadable", line: PEOPLE_UNREADABLE }
+    : { kind: "reading" };
+}
 
 /** The draft as chips: its creator first, then everyone the project will reach. */
 export function draftView(input: DraftInput): ProjectPeopleView {
@@ -249,7 +267,7 @@ export function draftSummary(input: {
   readonly view: ProjectPeopleView;
   /** The organization's name; `null` before it is read. */
   readonly organization: string | null;
-  /** Where the draft started (`draftPrefill`). */
+  /** Where the draft started (`draftPeople`). */
   readonly prefill: ReadonlyArray<ProjectGrant> | null;
   /** The draft now. */
   readonly list: ReadonlyArray<ProjectGrant>;

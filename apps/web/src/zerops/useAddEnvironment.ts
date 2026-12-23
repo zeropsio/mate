@@ -80,8 +80,10 @@ export function useEnvironmentOffers(): (
 ) => ReturnType<typeof environmentOffersOf> {
   const navigation = useAtomValue(hqNavigationAtom);
   return useCallback(
-    (groupId) =>
-      environmentOffersOf(navigation.structure?.apps.find((app) => app.id === groupId)?.can),
+    (groupId) => {
+      const app = navigation.structure?.apps.find((candidate) => candidate.id === groupId);
+      return environmentOffersOf(app?.can ?? app?.canBeforeProjects);
+    },
     [navigation],
   );
 }

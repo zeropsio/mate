@@ -21,7 +21,6 @@ import {
 } from "@t3tools/client-runtime/zerops";
 import { CHECKING_WHAT_RUNS, NOTHING_DEPLOYED } from "@t3tools/client-runtime/zerops/flow";
 import { projectShownInScope } from "~/zerops/mateScope";
-import type { Shown } from "@t3tools/client-runtime/zerops/knowledge";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 
 import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
@@ -33,7 +32,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import type { MateRowFacts } from "@t3tools/client-runtime/data/projections/mate";
 import type { ZeropsRowAction } from "../ZeropsProjectRow.logic";
-import { COMING_UP_LINE, NOT_SET_UP_LINE, type MenuTreeState } from "@t3tools/client-runtime/data";
+import { COMING_UP_LINE, NOT_SET_UP_LINE } from "@t3tools/client-runtime/data";
 
 /** What the page of every project and Mate is called, wherever it is named. */
 export const PROJECTS_PAGE_NAME = "Projects & Mates";
@@ -483,25 +482,4 @@ export function groupFlowInputOf(input: {
     ),
     pending: input.pending,
   };
-}
-
-/**
- * The overview paints once HQ has answered, as the menu does (`MenuTreeState`), and stays: HQ's word
- * once known is never taken back. It never waits for Zerops to list the account's projects: HQ names
- * each card's Mates (`useZeropsCandidates`'s `named`), and each card fills in its projects' names, services,
- * versions and addresses as those reads arrive. A failed read or an unresponsive Zerops
- * connection paints at once the page that says so.
- */
-export function overviewPaints(input: {
-  readonly listing: Shown<unknown>;
-  /** Where HQ's word on the organization stands, as the menu's tree says it. */
-  readonly menu: MenuTreeState;
-  /** The account's line says Zerops isn't answering. */
-  readonly troubled: boolean;
-}): boolean {
-  const { listing } = input;
-  if (input.troubled) return true;
-  if (listing.state === "failed" || listing.state === "withheld" || listing.state === "gone")
-    return true;
-  return input.menu !== "loading";
 }

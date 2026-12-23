@@ -9,7 +9,6 @@ import { useCodeStandings } from "../../zerops/useCodeStandings";
 import { codeStandingLine } from "@t3tools/client-runtime/zerops";
 import { useNewMateGate } from "../../zerops/useNewMateGates";
 import { placementWait } from "./projects/placementNotice.logic";
-import { overviewPaints } from "./projects/projectsView.logic";
 import { isChief } from "@t3tools/client-runtime/zerops/chief";
 import { usePlatformCapabilities } from "~/zerops/usePlatformCapabilities";
 import { useOpenMate } from "~/zerops/useOpenMate";
@@ -70,7 +69,7 @@ import {
   type KnownSurface,
   type Shown,
 } from "@t3tools/client-runtime/zerops/knowledge";
-import { STILL_READING_HOLD_MS } from "@t3tools/client-runtime/zerops/projections";
+import { heldCandidates, STILL_READING_HOLD_MS } from "@t3tools/client-runtime/zerops/projections";
 import { newMateView, useAddMate } from "~/zerops/newMate";
 import { useOpenAddStage } from "~/zerops/placeSheet";
 import { PROJECT_CHANGING } from "~/zerops/putLive.logic";
@@ -268,7 +267,7 @@ interface ProjectsListingNotice {
  * What the page says about the projects it does not hold in full (DESIGN
  * §3.4): a placeholder while they are unread or being read, the cause when the
  * read failed, "Still reading…" over a partial list, and nothing over a
- * current complete one, nor over one a lapse withholds, which the app's one banner
+ * complete one, read again or not, nor over one a lapse withholds, which the app's one banner
  * names. Copy, delay and affordance are `knownPresentation`'s; "Still reading…" waits the
  * menu's hold (`STILL_READING_HOLD_MS`), so the re-read after a delete never flashes it.
  */
@@ -279,7 +278,9 @@ function projectsListingNotice(
   if (
     listing.state === "known" &&
     listing.coverage === "complete" &&
-    (listing.freshness.kind === "live" || listing.freshness.kind === "settled")
+    (listing.freshness.kind === "live" ||
+      listing.freshness.kind === "settled" ||
+      listing.freshness.kind === "revalidating")
   )
     return null;
   const presentation = knownPresentation(listing, PROJECTS_SURFACE, {
@@ -309,18 +310,24 @@ function projectsListingNotice(
 }
 
 /**
- * What the title's row says of the list's freshness, where the list stands and is being read again,
- * not wholly read, or held from an earlier read: "Updating…" and its kin, with their retry. Syncing
- * is a small spinner on the title's row, never a line over the cards that pushes them down while it
- * stands and up when it goes (the cards jumped 40 px on every load). Nothing read yet, or a failed
- * read, is the page's own line (`projectsListingNotice`'s placeholder and message).
+ * Where the page says the listing's notice. The title's row says it while projects are drawn, which
+ * HQ's list draws whatever Zerops answers, so no line pushes the cards down. The page's body says
+ * it in the cards' place while none is drawn. A first read not answered yet waits the menu's hold.
  */
-function projectsFreshnessNotice(
-  listing: Shown<ReadonlyArray<ZeropsCandidate>>,
-  nowMs: number,
-): ProjectsListingNotice | null {
-  const notice = projectsListingNotice(listing, nowMs);
-  return notice?.region === "value" ? notice : null;
+function placedListingNotice(
+  notice: ProjectsListingNotice | null,
+  drawn: boolean,
+): { readonly title: ProjectsListingNotice | null; readonly body: ProjectsListingNotice | null } {
+  if (notice === null) return { title: null, body: null };
+  if (notice.region === "value") return { title: notice, body: null };
+  if (!drawn) return { title: null, body: notice };
+  return {
+    title:
+      notice.region === "placeholder"
+        ? { ...notice, message: { ...notice.message, afterMs: STILL_READING_HOLD_MS } }
+        : notice,
+    body: null,
+  };
 }
 
 /**
@@ -344,12 +351,10 @@ function projectsTroubleView(input: {
   const spoken = input.inventoryError !== null;
   const failed = input.listingNotice?.region === "message";
   const empty = spoken && input.rows === 0;
-  // Nothing listed yet, but HQ named the Mates: their cards stand, and need no shape in their place.
-  const stands = input.listingNotice?.region === "placeholder" && input.rows > 0;
   return {
     alert: input.connectError,
     // The empty words replace the listing's own line, its reading placeholder included: one says it.
-    listingNotice: stands || (spoken && (failed || empty)) ? null : input.listingNotice,
+    listingNotice: spoken && (failed || empty) ? null : input.listingNotice,
     empty: empty ? PROJECTS_WAIT_FOR_ZEROPS : null,
   };
 }
@@ -426,7 +431,7 @@ function SignedOutNotice({ message }: { readonly message: string }) {
 
 /**
  * The overview's title row: its name, its filters beside it on a desktop (on a phone they stand
- * under the bar), and the list's freshness while it is read again (`projectsFreshnessNotice`). The
+ * under the bar), and the list's freshness while it is read again (`placedListingNotice`). The
  * list keeps itself current. New project is the menu's `+`, its one press: the row has no action.
  */
 function ZeropsProjectsHeader({
@@ -462,7 +467,7 @@ function ZeropsProjectsHeader({
   );
 }
 
-/** The list's freshness on the title's row: a small spinner, its words, and its retry. */
+/** The list's freshness on the title's row: a small spinner while it is read, its words, its retry. */
 function ProjectsFreshness({
   notice,
   onRetry,
@@ -482,7 +487,7 @@ function ProjectsFreshness({
         notice.message.afterMs > 0 ? { animationDelay: `${notice.message.afterMs}ms` } : undefined
       }
     >
-      <Spinner size="sm" />
+      {notice.message.tone === "alert" ? null : <Spinner size="sm" />}
       <span>{notice.message.text}</span>
       {notice.affordance == null || onRetry === undefined ? null : (
         <Button onClick={onRetry} size="sm" variant="secondary">
@@ -670,7 +675,7 @@ export function ZeropsProjectsContent({
 }: {
   readonly search: ProjectsSearch;
   readonly onShow?: ((show: OverviewShow | undefined) => void) | undefined;
-  /** The page shows it now, past the overview's one wait (`overviewPaints`). */
+  /** The page shows it now, past the overview's one wait (`MenuTreeState`). */
   readonly painted?: boolean;
   /** One project's own page in place of the overview (`ProjectPageSlot`). */
   readonly project?: Omit<ProjectPageSlot, "addMateWhy"> | undefined;
@@ -684,10 +689,11 @@ export function ZeropsProjectsContent({
   const placeVault = usePlaceVaultDrawer(accountOrgId, mateVaultBody);
   const { activeOrganization, organizationStatus, status } = useZeropsSession();
   const inventory = useInventoryRead() ?? NOT_READ_INVENTORY;
-  // The rows read so far, HQ's own names among them until Zerops lists the organization; `listing`
-  // says whether they are all there are, and the page's notice says so while they are not
-  // (`projectsListingNotice`).
-  const { listing, named: candidates, error, refresh: refreshCandidates } = useZeropsCandidates();
+  const { listing, error, refresh: refreshCandidates } = useZeropsCandidates();
+  // The menu's rows: HQ's projects from its first answer, each joined to its Zerops facts as they
+  // come, then the projects HQ holds nowhere. `listing` says how far Zerops' own list is read.
+  const held = useMemo(() => heldCandidates(listing).rows, [listing]);
+  const { rows: candidates } = useMenuRows(held);
   const nowMs = useNowMs();
   const {
     opening,
@@ -1409,7 +1415,7 @@ export function ZeropsProjectsContent({
   // The overview's filter (`overviewKeeps`): what waits on the viewer is the menu's own list
   // (`useViewerWaits`) — a Mate of theirs that asks, its changes for their review, its sign-in, a
   // release they may make — and theirs is what HQ records as theirs.
-  const waiting = useViewerWaits({ text: true });
+  const waiting = useViewerWaits(candidates, { text: true });
   const releaseOffers = useReleaseOffers();
   const mineView = useMineMates();
   // What waits on the viewer in each project: Needs you's entries there, in its order
@@ -1552,7 +1558,8 @@ export function ZeropsProjectsContent({
     listingNotice: projectsListingNotice(listing, nowMs),
     rows: candidates.length,
   });
-  const listingNotice = troubleView.listingNotice;
+  const listingNotices = placedListingNotice(troubleView.listingNotice, candidates.length > 0);
+  const listingNotice = listingNotices.body;
   const pageError = troubleView.alert;
   // Every affordance this region carries asks for the list again: a failed or
   // stale read offers a retry, and the page it would go to is this one.
@@ -1604,7 +1611,9 @@ export function ZeropsProjectsContent({
     const projectTrouble =
       input.coming?.kind === "failed" ||
       candidate.group === "provisioning" ||
-      (candidate.group === "unavailable" && candidate.missingContainer !== true);
+      (candidate.group === "unavailable" &&
+        candidate.presence === "known" &&
+        candidate.missingContainer !== true);
     // A group environment says what it follows and what it runs — the
     // branch and the deployed commit, from the two parties that can
     // prove each (`groupDeploys.ts`). Anything else keeps the summary of
@@ -2167,12 +2176,12 @@ export function ZeropsProjectsContent({
   );
   return (
     <>
-      {/* Its head stands with the page's one wait (`overviewPaints`), never under it. */}
+      {/* Its head stands with the page's one wait (`painted`), never under it. */}
       {/* A project's own page heads itself (`ProjectPageBody`). */}
       {painted && project === undefined ? (
         <ZeropsProjectsHeader
           filters={filters}
-          notice={projectsFreshnessNotice(listing, nowMs)}
+          notice={listingNotices.title}
           onRetry={refreshCandidates}
         />
       ) : null}
@@ -2207,14 +2216,12 @@ export function ZeropsProjectsPage({ inPanel = false }: { readonly inPanel?: boo
       ? {}
       : { show: panelShow };
   useHomeLandingSettles(inPanel ? null : (routeSearch.show ?? "all"));
-  const { listing, error } = useZeropsCandidates();
   const scoped =
     status === "signed-in" && organizationStatus === "selected" && activeOrganization !== null;
-  // One wait, then the page whole (`overviewPaints`): HQ's first answer, as the menu's rows wait
-  // for it, so the menu and the overview land together. Content stays mounted under the wait: its
-  // reads go on.
+  // One wait, then the page whole: HQ's first answer, as the menu's rows wait for it, so the menu
+  // and the overview land together. Content stays mounted under the wait: its reads go on.
   const menu = useMenuRows(NO_ROWS).state;
-  const settled = !scoped || overviewPaints({ listing, menu, troubled: error !== null });
+  const settled = !scoped || menu !== "loading";
   // Its head and filters stand with the menu's fill (`loadFills`): settled on the menu's own state,
   // the page and the menu become ready in one frame and start together; its cards are then its
   // own fill. Beside a conversation (a Chief's panel) it is no page of the load: the conversation is.

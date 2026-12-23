@@ -4,9 +4,10 @@
  * receiver, starts reading frames before it registers anything, then registers each scope —
  * updates first — and commits the membership answer as that scope's baseline. Frames that arrive
  * while a baseline is read are staged by the reducer and replayed after it. A receiver slow to open
- * does not hold the first menu: past {@link SLOW_RECEIVER_MS} each scope never read yet is read
- * once over REST, and the receiver registers the scope once that read ended, never cutting it;
- * the registration's answer replaces it. After an outage
+ * does not hold the first menu: a family with a `firstRead` is read as the attempt starts, and
+ * past {@link SLOW_RECEIVER_MS} each other scope never read yet is read once over REST. The receiver
+ * registers the scope once that read ended, never cutting it, and the registration's answer
+ * replaces it. After an outage
  * nothing is replayed by Zerops: the next attempt registers again and its answers are the truth;
  * what went missing meanwhile is not invented.
  *
@@ -16,8 +17,8 @@
  * for the other scopes never say what it took away: the next attempt registers every scope again
  * and its answers are the truth.
  *
- * The adapter only translates and classifies. It never retries: an attempt ends by failing, and the
- * supervisor decides what follows.
+ * The adapter only translates and classifies. It retries only a dropped `firstRead`: an attempt ends
+ * by failing, and the supervisor decides what follows.
  *
  * @module data/adapters/zerops
  */
@@ -28,6 +29,7 @@ import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Random from "effect/Random";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
@@ -51,10 +53,17 @@ import { organizationUserFamily } from "../families/organizationUser.ts";
 import { projectsScope } from "../families/project.ts";
 import { servicesScope } from "../families/service.ts";
 import { servicesListingCovers } from "../projections/services.ts";
-import { factKey, linkKeys, type Family, type LinkKey, type ScopeKey } from "../model.ts";
+import {
+  factKey,
+  linkKeys,
+  type Family,
+  type LinkKey,
+  type Membership,
+  type ScopeKey,
+} from "../model.ts";
 import { factOf, isFinalDeletion, streamOf, type Row, type RuntimeDirective } from "../reducer.ts";
 import { readsOfState, type AccountStore, type ProjectionReads } from "../store.ts";
-import { scopeOf, type ScopeOwner } from "../families/spec.ts";
+import { scopeOf, type FirstReadViewer, type ScopeOwner } from "../families/spec.ts";
 import { retryDelayMs, type StreamEvent, type StreamFault } from "../streamMachine.ts";
 import type { LinkOptions } from "../supervisor.ts";
 
@@ -120,6 +129,12 @@ export interface ZeropsWire {
  * late does not read beside it.
  */
 const SLOW_RECEIVER_MS = 1_000;
+
+/** A plain first read ends here, unanswered: its scope's registration waits for it to end. */
+const PLAIN_READ_LIMIT_MS = 10_000;
+/** How often a plain first read whose connection dropped is asked again, and after how long. */
+const PLAIN_READ_RETRIES = 2;
+const PLAIN_READ_RETRY_MS = 500;
 
 /**
  * The handshake of the link and of every scope on its receiver: none has a deadline of its own.
@@ -240,6 +255,10 @@ const membersOf = (items: ReadonlyArray<unknown>): ReadonlyArray<string> =>
   items.flatMap((item) =>
     Option.match(decodeIdentified(item), { onNone: () => [], onSome: ({ id }) => [id] }),
   );
+
+/** Whether a search or its push, not only a `firstRead`, lists the id now. */
+const searchLists = (membership: Membership | undefined, id: string): boolean =>
+  membership?.members.get(id) === "member" && membership.unsearched?.has(id) !== true;
 
 /**
  * Whether an answer lists less than the whole: cut at its page limit, or holding a row its family
@@ -616,6 +635,65 @@ export function zeropsNavigationLink(options: {
       );
   };
 
+  /** The viewer's active membership here, as their own `/user/info` says it; `null` without one. */
+  const activeViewer = (): FirstReadViewer | null => {
+    const user = readsOfState(store.state()).fact("organizationUser", orgId);
+    if (user.kind !== "known") return null;
+    const membership = user.value.clientUserList?.find(
+      (entry) => (entry.clientId ?? entry.client?.id) === orgId,
+    );
+    return membership?.status === "ACTIVE" && membership.roleCode !== undefined
+      ? { orgId, membershipId: membership.id, roleCode: membership.roleCode }
+      : null;
+  };
+
+  /**
+   * The plain first read of a navigation scope whose family declares one
+   * (`ZeropsFamilySource.firstRead`), started with the attempt. It commits as
+   * {@link readFirstBaseline} does. `null` if the scope was read before, or if the viewer, who
+   * decides which rows are theirs, is not known.
+   */
+  const readPlainFirst = (scope: ScopeKey): Effect.Effect<void> | null => {
+    const read = options.wire.read;
+    const { family, zerops } = scopeSpec(scope);
+    const first = zerops?.firstRead;
+    const viewer = activeViewer();
+    const { phase, generation } = streamOf(store.state(), scope);
+    if (
+      read === undefined ||
+      first === undefined ||
+      viewer === null ||
+      phase === "refused" ||
+      (store.state().memberships.get(scope)?.coverage ?? "unknown") !== "unknown"
+    )
+      return null;
+    return read(first.path({ orgId, ownerId: null })).pipe(
+      // A read the network dropped is asked again; every answer, a refusal too, stands.
+      Effect.retry({
+        times: PLAIN_READ_RETRIES,
+        while: (fault) => fault.outcome === "transient",
+        schedule: Schedule.spaced(PLAIN_READ_RETRY_MS),
+      }),
+      Effect.map((answer) => {
+        const list = answer.status === 200 ? first.items(answer.body, viewer) : undefined;
+        if (list === undefined) return;
+        const rows = rowsOf(family, list.items);
+        store.dispatch({
+          kind: "baseline-commit",
+          scope,
+          generation,
+          via: "zerops-read",
+          members: membersOf(list.items),
+          rows,
+          partial: !list.whole || partialAnswer(list.items, rows, undefined),
+          unsearched: true,
+        });
+      }),
+      Effect.timeout(PLAIN_READ_LIMIT_MS),
+      Effect.ignore,
+    );
+  };
+
   const attempt = (): Effect.Effect<never, StreamFault, Scope.Scope> =>
     Effect.gen(function* () {
       const attemptScope = yield* Effect.scope;
@@ -624,6 +702,16 @@ export function zeropsNavigationLink(options: {
       const rest = options.wire.rest;
       /** Each first baseline read over REST this attempt began, by the scope it reads. */
       const firstReads = new Map<ScopeKey, Fiber.Fiber<void>>();
+      const beginFirstRead = (scope: ScopeKey, read: Effect.Effect<void>) =>
+        Effect.map(Effect.forkIn(read, attemptScope), (fiber) => void firstReads.set(scope, fiber));
+      yield* Effect.forEach(
+        scopes,
+        (scope) => {
+          const read = readPlainFirst(scope);
+          return read === null ? Effect.void : beginFirstRead(scope, read);
+        },
+        { discard: true },
+      );
       if (rest !== undefined)
         yield* Effect.sleep(SLOW_RECEIVER_MS).pipe(
           Effect.andThen(
@@ -638,13 +726,25 @@ export function zeropsNavigationLink(options: {
                   ? []
                   : scopes.flatMap((scope) => {
                       const read = readFirstBaseline(rest, scope);
-                      return read === null ? [] : [{ scope, read }];
+                      if (read === null) return [];
+                      const plain = firstReads.get(scope);
+                      // A plain read still under way is searched for only if it brings no list.
+                      return [
+                        {
+                          scope,
+                          read:
+                            plain === undefined
+                              ? read
+                              : Effect.andThen(
+                                  Fiber.await(plain),
+                                  Effect.suspend(
+                                    () => readFirstBaseline(rest, scope) ?? Effect.void,
+                                  ),
+                                ),
+                        },
+                      ];
                     }),
-                ({ scope, read }) =>
-                  Effect.map(
-                    Effect.forkIn(read, attemptScope),
-                    (fiber) => void firstReads.set(scope, fiber),
-                  ),
+                ({ scope, read }) => beginFirstRead(scope, read),
                 { discard: true },
               ),
             ),
@@ -962,7 +1062,7 @@ export function zeropsNavigationLink(options: {
               pending.again = false;
               const alsoRefreshServices = pending.refreshServices;
               pending.refreshServices = false;
-              const membersBefore = store.state().memberships.get(scope)?.members;
+              const before = store.state().memberships.get(scope);
               store.dispatch({ kind: "baseline-begin", scope, generation });
               const answer = yield* readAgain(
                 link.post(registration.path, {
@@ -981,7 +1081,7 @@ export function zeropsNavigationLink(options: {
                 (alsoRefreshServices ||
                   rows.some(
                     (row) =>
-                      membersBefore?.get(row.id) !== "member" &&
+                      !searchLists(before, row.id) &&
                       factOf(store.state(), "project", row.id)?.content.kind !== "purged",
                   ))
               ) {
@@ -1108,7 +1208,7 @@ export function zeropsNavigationLink(options: {
               registration.generation === streamOf(store.state(), scope).generation &&
               new Set(
                 (delta.add ?? []).filter(
-                  (id) => store.state().memberships.get(scope)?.members.get(id) !== "member",
+                  (id) => !searchLists(store.state().memberships.get(scope), id),
                 ),
               );
             // Some listStream frames carry rows too; admit them before resolving id-only adds.

@@ -61,6 +61,10 @@ export function projectPermissionFacts(
   );
 }
 
+/** The person's membership alone, for a verb no project decides: every project stays unknown. */
+export const memberPermissionFacts = (read: ProjectionReads, orgId: string) =>
+  factsOver(read, orgId, () => ({ kind: "unknown" }));
+
 function factsOver(
   read: ProjectionReads,
   orgId: string,

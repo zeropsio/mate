@@ -329,8 +329,8 @@ const hqMateRowAtom = Atom.family((projectId: string) =>
 
 /**
  * The listing's rows, and while Zerops has not listed the organization yet each Mate HQ names: the
- * overview's cards stand with the menu's rows, which wait for HQ alone, and fill in as the listing
- * arrives (its search took 0.6 to 11 s for one organization).
+ * Board's faces wait for HQ alone and fill in as the listing arrives. The Overview draws the menu's
+ * rows (`useMenuRows`).
  */
 const namedCandidateRowsAtom = Atom.make((get): ReadonlyArray<ZeropsCandidatePresentation> => {
   const listing = get(candidateListingAtom);

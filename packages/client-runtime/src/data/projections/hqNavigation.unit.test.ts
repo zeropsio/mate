@@ -920,6 +920,30 @@ it("PJ-STRUCTURE-AWAITED: An application's offer record waits for its `structure
   expect(offersOf(rows)?.can?.read_change).toEqual({ allow: true });
 });
 
+// witness: packages/client-runtime/src/data/projections/hqNavigation.ts | canBeforeProjects: applicationOffersBeforeProjects(memberFacts, appFacts) → canBeforeProjects: undefined
+it("PJ-OFFERS-BEFORE-PROJECTS: Before Zerops lists the organization's projects, an application says what the membership alone decides on adding a Mate, and leaves it unknown for a Guest who may create projects; the whole record takes its place; breaks: an Overview card offers a Basic user Add a Mate, then refuses it and grows", () => {
+  const appOf = (role: string, creates: boolean, listed = false) =>
+    navigation(
+      apply(read, [
+        ...(listed ? liveProjects(ORG, [{ id: "ada" }, { id: "stage" }]) : []),
+        ...membershipInputs(role, creates),
+      ]),
+    ).structure?.apps.find(({ id }) => id === "shop");
+  const early = (role: string, creates: boolean) => {
+    const app = appOf(role, creates);
+    expect(app?.can).toBeUndefined();
+    return app?.canBeforeProjects?.add_mate;
+  };
+  const refused = { allow: false, reason: "cannot_create_projects" };
+  expect(early("BASIC_USER", false)).toEqual(refused);
+  expect(early("BASIC_USER", true)).toEqual({ allow: true });
+  expect(early("NO_ACCESS", false)).toEqual(refused);
+  expect(early("NO_ACCESS", true)).toBeUndefined();
+  const whole = appOf("BASIC_USER", false, true);
+  expect(whole?.can?.add_mate).toEqual(refused);
+  expect(whole?.canBeforeProjects).toBeUndefined();
+});
+
 // witness: packages/client-runtime/src/data/projections/hqNavigation.ts | navigation.unreachable || →
 it("PJ-HQ-FIRST-ANSWER-FAILING: HQ whose socket opens and closes before its first answer has answered as unreachable once a first try's grace ran out, as the menu says it, never only when its retries cap", () => {
   const link = linkKeys.hq(ORG);

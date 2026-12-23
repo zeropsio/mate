@@ -274,7 +274,7 @@ export default function Sidebar() {
 
   // What waits on the viewer (`useViewerWaits`), the overview's tab and cards read the same: the
   // count on Overview's grid, the head's and the rail's; ⌥↓ goes to the next.
-  const zeropsWaiting = useViewerWaits();
+  const zeropsWaiting = useViewerWaits(zeropsCandidates);
   // Overview's door, as its grid's press: on Needs you while anything waits, else on All.
   const zeropsWaitingCount = zeropsWaiting.count;
   const navigateToZeropsProjects = useCallback(() => {

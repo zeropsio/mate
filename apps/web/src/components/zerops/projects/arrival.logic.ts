@@ -88,7 +88,7 @@ export function welcomeOwed(input: {
 
 /**
  * Where the welcome stands on a render, until it has decided for this visit. It decides under the
- * overview's one wait (`overviewPaints`), so it paints with the page; a page that painted before
+ * overview's one wait (HQ's first answer), so it paints with the page; a page that painted before
  * the welcome's reads settled stays as it painted, and the welcome is quiet on this visit — and
  * still owed on the next, since nobody saw it. With nothing shared yet it waits for a project.
  */

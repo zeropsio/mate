@@ -47,8 +47,16 @@ export const projectsGrants: Projection<
           case "withheld":
             break;
         }
+        // A link opening again keeps the fault it lost its socket with until every family of it is
+        // listed: this project's own row answers sooner.
+        const linkDown =
+          link !== null &&
+          link.fault !== null &&
+          link.phase !== "connecting" &&
+          link.phase !== "baselining";
         const failing =
-          (link?.fault ?? stream.fault) !== null ||
+          linkDown ||
+          stream.fault !== null ||
           stream.phase === "refused" ||
           link?.phase === "refused" ||
           fact.kind === "withheld" ||

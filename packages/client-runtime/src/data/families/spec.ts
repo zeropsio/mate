@@ -32,6 +32,13 @@ export interface ScopeOwner {
   readonly ownerId: string | null;
 }
 
+/** The viewer's active membership in the organization a first read lists. */
+export interface FirstReadViewer {
+  readonly orgId: string;
+  readonly membershipId: string;
+  readonly roleCode: string;
+}
+
 /** How a family is observed on Zerops: a registration pair per scope, and a decoder. */
 interface ZeropsFamilySource<Value> {
   /** The REST entity: registrations and reads by id go to `/{entity}/search`. */
@@ -51,6 +58,19 @@ interface ZeropsFamilySource<Value> {
    */
   readonly refreshOn?: (owner: ScopeOwner, row: Row, previous: ProjectionReads) => boolean;
   readonly decode: (raw: unknown) => ZeropsRow<Value> | null;
+  /**
+   * A plain `GET` of the scope's members, read as the link starts, because the search behind
+   * `membership` may answer late. Its answer is the scope's first baseline until the registration's
+   * replaces it. `items` keeps only what the search would list to `viewer`; `undefined` for an
+   * answer it cannot judge.
+   */
+  readonly firstRead?: {
+    readonly path: (owner: ScopeOwner) => string;
+    readonly items: (
+      answer: unknown,
+      viewer: FirstReadViewer,
+    ) => { readonly items: ReadonlyArray<unknown>; readonly whole: boolean } | undefined;
+  };
   /**
    * Whether the organization's search may be refused to a viewer who reads the rest of it (a
    * member without organization read answers 401 or 403 there): that refusal is this scope's

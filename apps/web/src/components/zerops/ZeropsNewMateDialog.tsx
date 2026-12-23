@@ -118,6 +118,7 @@ export function NewMateDialog({
   const dismiss = useNewMateDialog((state) => state.dismiss);
   const navigate = useNavigate();
   usePreloadMateViews();
+  const people = useDraftPeople(groupId, "mate");
 
   const addOffer = useAddMateOffer()(groupId);
   // Whether the organization holds the API key automated Mates run on: said in their dialog. An
@@ -224,6 +225,7 @@ export function NewMateDialog({
             forecast={forecast}
             groupId={group.groupId}
             groupName={group.name}
+            people={people}
             keyState={automatedKey}
             onCancel={dismiss}
             onCreate={(choice) => {
@@ -262,16 +264,20 @@ export function NewMateDialog({
     <ProjectLimit organizationId={activeOrganization?.id ?? null}>
       {(forecast) => (
         <ZeropsEnvironmentCreationDialog
-          access={(onChange, mate = "") => (
-            <ProjectAccessDraft
-              addLabel="Add people to this Mate"
-              groupId={group.groupId}
-              kind="mate"
-              label={`Who can work with ${mate.length === 0 ? "this Mate" : mate}`}
-              look="page"
-              onChange={onChange}
-            />
-          )}
+          access={{
+            people,
+            draw: (onChange, mate = "", _onOpen, held) => (
+              <ProjectAccessDraft
+                addLabel="Add people to this Mate"
+                groupId={group.groupId}
+                held={held}
+                kind="mate"
+                label={`Who can work with ${mate.length === 0 ? "this Mate" : mate}`}
+                look="page"
+                onChange={onChange}
+              />
+            ),
+          }}
           {...(forecast === undefined ? {} : { forecast })}
           closed={closed}
           // The Mate's own name, its project's built from it: started over, the name it was asked with.
@@ -324,15 +330,7 @@ function AutomatedMatesDialog({
   ...form
 }: Omit<
   AddAutomatedMatesFormProps,
-  | "firstName"
-  | "tier"
-  | "tierLoading"
-  | "sources"
-  | "keyState"
-  | "admin"
-  | "limits"
-  | "people"
-  | "boardLink"
+  "firstName" | "tier" | "tierLoading" | "sources" | "keyState" | "admin" | "limits" | "boardLink"
 > & {
   readonly groupId: string;
   readonly again: NewMateAgain;
@@ -340,7 +338,6 @@ function AutomatedMatesDialog({
   readonly keyState: AutomatedKeyState;
 }) {
   const setsKey = useOrgOffers()("add_automated_mate").kind === "allowed";
-  const people = useDraftPeople(groupId, "mate");
   const intake = useAppIntake(groupId).read.intake;
   const slack = useAppTaskSource("hqAppSlack", groupId).read.setting;
   const discord = useAppTaskSource("hqAppDiscord", groupId).read.setting;
@@ -380,7 +377,6 @@ function AutomatedMatesDialog({
           firstName={again.botName}
           keyState={keyState}
           limits={known(limits)}
-          people={people}
           sources={sources}
           tier={recipe.tier}
           tierLoading={creationRecipe(recipe) === "reading"}

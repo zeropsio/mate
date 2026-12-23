@@ -16,7 +16,12 @@ import { hqOffer, type HqOffers } from "@t3tools/shared/hqOffers";
 export function environmentOffersOf(can: HqOffers | undefined): EnvironmentOffers | null {
   if (can === undefined) return null;
   const offered = (verb: string) => hqOffer(can, verb).kind === "allowed";
-  const zerops = { stage: offered("add_stage"), production: offered("add_production") };
+  // Before the projects are read (`canBeforeProjects`) `add_stage` is not decided: no refusal yet.
+  const zerops = {
+    ...(can.add_stage === undefined ? {} : { stage: offered("add_stage") }),
+    production: offered("add_production"),
+  };
+  const tiers = { stage: offered("add_stage"), production: zerops.production };
   // HQ's Put it live verdict words a refusal, its code beside the sentence (`HqDecision`); where it
   // sends none, nothing is refused and no door offers production.
   const production = can.add_production;
@@ -26,5 +31,5 @@ export function environmentOffersOf(can: HqOffers | undefined): EnvironmentOffer
       : {};
   return offered("add_git_environment")
     ? { stage: true, production: true, git: true, zerops, ...refusal }
-    : { ...zerops, ...refusal };
+    : { ...tiers, ...refusal };
 }

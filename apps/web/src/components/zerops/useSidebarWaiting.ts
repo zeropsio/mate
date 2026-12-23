@@ -2,17 +2,16 @@ import { useAtomValue } from "@effect/atom-react";
 import { shownHqNavigationAtom, type NeedsYouItem } from "@t3tools/client-runtime/data";
 import { rowFace, rowName } from "~/zerops/mateRowFallback";
 import { hasMate } from "@t3tools/client-runtime/zerops";
+import type { ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
 import { crewRunStanding } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
-import { heldCandidates } from "@t3tools/client-runtime/zerops/projections";
 import { useCallback, useEffect, useMemo } from "react";
 
 import { useMateCrews } from "~/zerops/crew/useCrew";
 import { nextWaitingMate, useSidebarReveal } from "~/zerops/sidebarReveal";
-import { useMenuRows } from "~/zerops/useMenuRows";
 import { useMateRowActivity } from "~/zerops/useMenuMateReadings";
 import { useNeedsYou } from "~/zerops/useNeedsYou";
 import { useMatesActivity } from "~/zerops/useZeropsAgentActivity";
-import { ownChiefCandidateAtom, useZeropsCandidates } from "~/zerops/useZeropsCandidates";
+import { ownChiefCandidateAtom } from "~/zerops/useZeropsCandidates";
 import { useMateRows } from "~/zerops/useMateRows";
 import { needsYouList, waitingNextKey, type WaitingItem } from "~/zerops/waiting.logic";
 import { waitingProjectId } from "~/zerops/waitingKinds";
@@ -23,14 +22,15 @@ import { waitingRowOf, type WaitingRowFacts } from "~/zerops/waitingRow";
  * The count is the badge's number, the presses the list owes (`needsYouList`): none until every read
  * it sums answered (`NeedsYouRead.whole`), so it never counts up while the page loads.
  */
-export function useViewerWaits(options?: { readonly text?: boolean }): {
+export function useViewerWaits(
+  /** The menu's rows (`useMenuRows`), as the surface drawing the list holds them. */
+  rows: ReadonlyArray<ZeropsCandidate>,
+  options?: { readonly text?: boolean },
+): {
   readonly items: ReadonlyArray<WaitingItem>;
   readonly count: number;
 } {
   const needs = useNeedsYou();
-  const { listing } = useZeropsCandidates();
-  const held = useMemo(() => heldCandidates(listing).rows, [listing]);
-  const { rows } = useMenuRows(held);
   const chief = useAtomValue(ownChiefCandidateAtom);
   // The menu's rows and the person's own Chief, which heads the menu and is none of them: what it
   // asks says why, as any Mate's does.

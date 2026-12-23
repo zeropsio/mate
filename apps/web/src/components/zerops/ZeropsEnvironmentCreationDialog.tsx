@@ -17,8 +17,7 @@ import type {
   NewMateDoorAction,
   NewMateDoorClosed,
 } from "@t3tools/client-runtime/zerops/newMateDoor";
-import { ZeropsNewMateForm } from "./ZeropsNewMateForm";
-import type { ProjectAccessSlot } from "./projects/ProjectAccessChips";
+import { ZeropsNewMateForm, type NewMateAccess } from "./ZeropsNewMateForm";
 import type { EnvironmentCreationChoice } from "~/zerops/useEnvironmentCreation";
 
 interface ZeropsEnvironmentCreationFormProps {
@@ -48,8 +47,7 @@ interface ZeropsEnvironmentCreationFormProps {
   readonly onDoorAction?: ((action: NewMateDoorAction) => void) | undefined;
   readonly onCancel: () => void;
   readonly onCreate: (choice: EnvironmentCreationChoice) => void;
-  /** Who will reach the new project, as people chips; absent, the form says nothing of access. */
-  readonly access?: ProjectAccessSlot | undefined;
+  readonly access: NewMateAccess;
   /** The line on Zerops' project limit (`CreditForecastLine`): while it stands, Create waits. */
   readonly forecast?: ReactNode;
 }

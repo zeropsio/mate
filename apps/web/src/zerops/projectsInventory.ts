@@ -17,6 +17,7 @@ import { useMemo } from "react";
 
 import { comingMember, memberKeyOf, menuTreeAtom } from "./menuRows";
 import type { ProjectOrderOptions } from "./projectOrderPreference";
+import { useMenuRows } from "./useMenuRows";
 import { useZeropsCandidates, type ZeropsCandidatePresentation } from "./useZeropsCandidates";
 
 export interface ProjectsInventory extends CanonicalGroupTreeView<ZeropsCandidatePresentation> {
@@ -124,7 +125,8 @@ export function useProjectsInventory(
 /** A route's project as Overview draws it, including Mates that HQ is still creating. */
 export function useProjectInventoryEntry(groupId: string) {
   const { listing } = useZeropsCandidates();
-  const candidates = useMemo(() => heldCandidates(listing).rows, [listing]);
+  const held = useMemo(() => heldCandidates(listing).rows, [listing]);
+  const { rows: candidates } = useMenuRows<ZeropsCandidatePresentation>(held);
   const { groups } = useProjectsInventory(candidates, { order: "name" });
   return useMemo(() => groups.find(({ group }) => group.groupId === groupId), [groupId, groups]);
 }

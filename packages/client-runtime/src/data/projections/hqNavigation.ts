@@ -13,6 +13,7 @@ import { HQ_OFFER_SET_UP_MATE, type HqOffers } from "@t3tools/shared/hqOffers";
 import type { HqMateWork, HqNavigationEnvironment } from "@t3tools/shared/hqStream";
 import {
   applicationOffers,
+  applicationOffersBeforeProjects,
   environmentOffers,
   gitEnvironmentOffers,
   mateProjectOffers,
@@ -54,6 +55,7 @@ import {
   applicationProjects,
   decided,
   livePermissionFacts,
+  memberPermissionFacts,
   organizationOfferStates,
   projectPermissionFacts,
 } from "./permissionFacts.ts";
@@ -314,6 +316,7 @@ function structureOf(read: ProjectionReads, orgId: string): HqStructure | null {
   const facts = livePermissionFacts(read, orgId);
   // A Mate's own verbs wait for its project alone, never for the rest of the organization.
   const ownFacts = projectPermissionFacts(read, orgId);
+  const memberFacts = memberPermissionFacts(read, orgId);
   const placementCan = (projectId: string, kind: string, app: ApplicationFacts) =>
     decided(facts, [projectId, ...app.projectIds], (live) =>
       placementOffers(live, { projectId, kind }, app),
@@ -352,11 +355,15 @@ function structureOf(read: ProjectionReads, orgId: string): HqStructure | null {
       const setUpOffered =
         projects.some((row) => offersSetUp(row.placement)) &&
         !projects.some((row) => row.placement.mate != null && !offersSetUp(row.placement));
+      const can = applicationCan(facts, known, appFacts);
       return {
         id,
         name: app.name ?? "Unknown",
         ...(setUpOffered ? { setUpOffered: true as const } : {}),
-        ...offered(applicationCan(facts, known, appFacts)),
+        ...offered(can),
+        ...(can !== undefined || memberFacts === undefined
+          ? {}
+          : { canBeforeProjects: applicationOffersBeforeProjects(memberFacts, appFacts) }),
         ...(releases?.problems === undefined ? {} : { problems: releases.problems }),
         ...(structure.operation === undefined ? {} : { operation: structure.operation }),
         // Deleting: as HQ lists it, then each project the person's own Zerops list shows deleting.

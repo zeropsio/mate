@@ -88,6 +88,8 @@ export type AccountInput =
       readonly rows: ReadonlyArray<Row>;
       /** Cut at its page limit, or holding a row it could not read: its absences say nothing. */
       readonly partial?: boolean;
+      /** The family's `firstRead` answered, not its search. */
+      readonly unsearched?: true;
     }
   /** The owner proved the entity gone: the one input that deletes a fact. */
   | {
@@ -264,7 +266,8 @@ function admits(
     | undefined;
   if (supersedes(current.revision, row.revision, input.method))
     // A listing's revisioned row over a value read without one that the owner's own clock says
-    // is newer than it: a listing that trails that read, never news. A push is news.
+    // is newer than it: a listing that trails that read, never news. A push is news, and so is a
+    // row as current as the one its own scope's plain first read brought: it was asked after it.
     return !(
       readIsNewer !== undefined &&
       input.method !== "push" &&
@@ -273,7 +276,8 @@ function admits(
       current.revision.kind === "zerops" &&
       current.revision.version === null &&
       current.content.kind === "value" &&
-      readIsNewer(row.value, current.content.value)
+      readIsNewer(row.value, current.content.value) &&
+      !(current.scope === input.scope && readIsNewer(current.content.value, row.value))
     );
   // A read with no revision — a by-id read, or a detail listing's baseline read — newer by the
   // owner's own word (`FamilySpec.readIsNewer`). A push always carries its revision.
@@ -431,6 +435,7 @@ function reduceMembership(
     });
   const unresolved: string[] = [];
   let members: Map<string, MemberState> | null = null;
+  const unsearched = without(membership.unsearched, delta.add);
   for (const id of delta.add) {
     const fact = factOf(state, family, id);
     if (fact === undefined || fact.content.kind === "purged") unresolved.push(id);
@@ -450,13 +455,21 @@ function reduceMembership(
   if (unresolved.length > 0) directives.push({ kind: "resolve-rows", key: scope, ids: unresolved });
   if (leaving === "absent-unverified" && removed.length > 0)
     directives.push({ kind: "verify-absence", key: scope, ids: removed });
-  if (members === null) return state;
+  const next = members ?? membership.members;
   const membershipChanged = [...delta.add, ...removed].some(
-    (id) => members.get(id) !== membership.members.get(id),
+    (id) => next.get(id) !== membership.members.get(id),
   );
-  if (!membershipChanged) return state;
+  if (!membershipChanged && unsearched === membership.unsearched) return state;
   changed.add(`members:${scope}`);
-  return withMembership(state, scope, { ...membership, members });
+  return withMembership(state, scope, { ...membership, members: next, unsearched });
+}
+
+/** `ids` without `listed`: the same set if it held none of them. */
+function without(ids: ReadonlySet<string> | undefined, listed: ReadonlyArray<string>) {
+  if (ids === undefined || !listed.some((id) => ids.has(id))) return ids;
+  const left = new Set(ids);
+  for (const id of listed) left.delete(id);
+  return left;
 }
 
 const withMembership = (
@@ -491,11 +504,13 @@ function commitBaseline(
 ): AccountState {
   const { scope } = input;
   const membership = state.memberships.get(scope) ?? EMPTY_MEMBERSHIP;
-  const staged = membership.baseline?.staged ?? [];
-  const knownAtBegin = membership.baseline?.knownAtBegin ?? new Set<string>();
+  // The plain read answers no search under way: what one staged is its own answer's to use.
+  const answered = input.unsearched === true ? null : membership.baseline;
+  const staged = answered?.staged ?? [];
+  const knownAtBegin = answered?.knownAtBegin ?? new Set<string>();
   let next = reduceRows(state, { ...input, method: "baseline" }, changed, directives);
   const coverage = input.partial === true ? "partial" : "complete";
-  if (membership.baseline !== null) changed.add(`members:${scope}`);
+  if (answered !== null) changed.add(`members:${scope}`);
   if (membership.coverage !== coverage) {
     changed.add(`coverage:${scope}`);
     changed.add(`members:${scope}`);
@@ -503,6 +518,7 @@ function commitBaseline(
   next = withMembership(next, scope, {
     coverage,
     members: membership.members,
+    unsearched: membership.unsearched,
     excluded: next.memberships.get(scope)?.excluded ?? membership.excluded,
     baseline: null,
   });
@@ -521,7 +537,18 @@ function commitBaseline(
   );
   for (const delta of staged)
     next = reduceMembership(next, scope, delta, membershipChanges, directives);
-  const members = next.memberships.get(scope)!.members;
+  if (input.unsearched === true)
+    next = withMembership(next, scope, {
+      ...next.memberships.get(scope)!,
+      baseline: membership.baseline,
+      unsearched: new Set(
+        input.members.filter(
+          (id) => !membership.members.has(id) || membership.unsearched?.has(id) === true,
+        ),
+      ),
+    });
+  const { members, unsearched } = next.memberships.get(scope)!;
+  if (unsearched !== membership.unsearched) changed.add(`members:${scope}`);
   if (
     membershipChanges.size > 0 &&
     (members.size !== membership.members.size ||

@@ -77,6 +77,20 @@ function newStageOffer(facts: PermissionFacts, app: ApplicationFacts): HqDecisio
   });
 }
 
+/** The application's verbs that HQ admits by `structure`. */
+const structureOffers = (structure: HqDecision): HqOffers => ({
+  structure,
+  connect_remote: structure,
+  replace_remote_token: structure,
+  update_remote_address: structure,
+  disconnect_remote: structure,
+  add_git_environment: structure,
+});
+
+/** HQ's verdict on this reader's Put it live, the one way a production is made; absent where HQ sends none. */
+const putLiveOffer = (app: Pick<ApplicationFacts, "putLive">): HqOffers =>
+  app.putLive === undefined ? {} : { add_production: app.putLive };
+
 /**
  * An application's verbs: its Mates, structure and remotes, changes and environments. Releasing
  * is HQ's own answer, its navigation `releaseOffer.gate` (`projectRelease`).
@@ -86,23 +100,35 @@ export function applicationOffers(facts: PermissionFacts, app: ApplicationFacts)
   const creator = madeByReader(facts, app);
   return {
     add_mate: addMatePermission(facts, app.projectIds, creator),
-    structure,
+    ...structureOffers(structure),
     // HQ still refuses a member a repository it can't tell they may read (`origin_needs_admin`).
     follow_repository: structure.allow
       ? structure
       : appPermission(facts, "push_repo", app.projectIds, creator),
-    connect_remote: structure,
-    replace_remote_token: structure,
-    update_remote_address: structure,
-    disconnect_remote: structure,
     read_change: changePermission(facts, "read_change", app.projectIds, null, creator),
     comment_change: changePermission(facts, "comment_change", app.projectIds, null, creator),
     merge_change: changePermission(facts, "merge_change", app.projectIds, app.mergers, creator),
     add_stage: newStageOffer(facts, app),
-    // A production is made by Put it live alone: its offer is HQ's verdict on this reader's start
-    // (`putLive`), unsaid where HQ sends none, as where a production stands.
-    ...(app.putLive === undefined ? {} : { add_production: app.putLive }),
-    add_git_environment: structure,
+    ...putLiveOffer(app),
+  };
+}
+
+/**
+ * The application's verbs that wait for none of its projects: those the organization role decides
+ * alone, and HQ's Put it live verdict. `add_mate` is absent where only a project could show that
+ * the reader sees the application.
+ */
+export function applicationOffersBeforeProjects(
+  facts: PermissionFacts,
+  app: Pick<ApplicationFacts, "putLive">,
+): HqOffers {
+  const structure = structurePermission(facts);
+  const creator = createAppPermission(facts);
+  const addMate = creator.allow ? addMatePermission(facts, []) : creator;
+  return {
+    ...(!addMate.allow && addMate.reason === "app_not_seen" ? {} : { add_mate: addMate }),
+    ...structureOffers(structure),
+    ...putLiveOffer(app),
   };
 }
 

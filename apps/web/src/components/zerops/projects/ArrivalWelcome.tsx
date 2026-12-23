@@ -47,7 +47,7 @@ export function ArrivalWelcome({
   readonly apps: ReadonlyArray<ArrivalApp>;
   /** The projects, who started their Mates and what HQ offers are read: the welcome may decide. */
   readonly settled: boolean;
-  /** The overview shows now (`overviewPaints`); the welcome paints with it or not on this visit. */
+  /** The overview shows now, past HQ's first answer; the welcome paints with it or not on this visit. */
   readonly painted: boolean;
   readonly onStart: (groupId: string) => void;
   /** Why the project takes no Mate yet, where it takes none (`newMateGate`); `null` while it does. */

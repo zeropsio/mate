@@ -26,7 +26,8 @@ import { mateArrival } from "../projections/mateArrival.ts";
 import { mateRecovery } from "../projections/mateRecovery.ts";
 import { platformMembership } from "../projections/platformCapabilities.ts";
 import { platformInventory } from "../projections/platformInventory.ts";
-import { projectServices } from "../projections/services.ts";
+import { projectsGrants } from "../projections/projectGrants.ts";
+import { projectContainers, projectServices } from "../projections/services.ts";
 import { organizationProjects } from "../projections/projects.ts";
 import { accountReadsAtom } from "../reads.ts";
 import { factOf, streamOf } from "../reducer.ts";
@@ -1086,6 +1087,259 @@ it.effect(
       expect(cut).toBe(0);
       expect(asked()).toBe(2);
       expect(streamOf(store.state(), projectsScope(ORG)).phase).toBe("live");
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/families/project.ts | effectiveRole(own?.roleCode, viewer.roleCode) === "NO_ACCESS" → own?.roleCode === "NO_ACCESS"
+it.effect(
+  "AD-PLAIN-FIRST: An organization's projects stand from the plain list while every search hangs, and hold only the projects the viewer's role or own grant reaches; breaks: Overview waits for Zerops' search, or a member without access sees the names of other people's projects",
+  () =>
+    Effect.gen(function* () {
+      const listedTo = (roleCode: string, get: Record<string, unknown>) =>
+        Effect.gen(function* () {
+          const store = makeAccountStore(AtomRegistry.make());
+          const fixture = fixtureWire((request) =>
+            request.path.endsWith("/search") && request.body?.wsOutputType !== "updateStream"
+              ? Effect.never
+              : platform(
+                  () => ({ items: [] }),
+                  (path) =>
+                    path === `/client/${ORG}/project?limit=2000`
+                      ? { status: 200, body: get }
+                      : { status: 403, body: null },
+                )(request),
+          );
+          const { fiber } = yield* running(store, fixture, {
+            id: ZeropsUserId.make("person"),
+            email: "person@example.test",
+            clientUserList: [
+              { id: "member", clientId: ORG, roleCode, status: "ACTIVE", canCreateProjects: false },
+            ],
+          });
+          yield* settle;
+          const membership = store.state().memberships.get(projectsScope(ORG));
+          yield* Fiber.interrupt(fiber);
+          return { coverage: membership?.coverage, ids: [...(membership?.members.keys() ?? [])] };
+        });
+      const project = (id: string, clientUserId: string) => ({
+        id,
+        name: id,
+        clientId: ORG,
+        status: "ACTIVE",
+        userRoles: [{ clientUserId, roleCode: "BASIC_USER" }],
+      });
+      const list = [project("granted", "member"), project("foreign", "somebody")];
+
+      expect(yield* listedTo("NO_ACCESS", { total: 2, list })).toEqual({
+        coverage: "complete",
+        ids: ["granted"],
+      });
+      expect(yield* listedTo("OWNER", { total: 2, list })).toEqual({
+        coverage: "complete",
+        ids: ["granted", "foreign"],
+      });
+      expect((yield* listedTo("OWNER", { total: 3, list })).coverage).toBe("partial");
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/zerops.ts | navigationPhase !== "live" && → navigationPhase === "live" &&
+it.effect(
+  "AD-PLAIN-PEOPLE: While the plain list stands and Zerops has not taken up the projects' changes, who reaches a project on screen is still being read, after a dropped connection too; breaks: someone taken off the app while the page opened, or while the laptop slept, is let into the production set up from it",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      let roleCode = "OWNER";
+      let taken = yield* Deferred.make<void>();
+      const row = () => ({
+        id: "p1",
+        name: "p1",
+        clientId: ORG,
+        status: "ACTIVE",
+        lastUpdate: "2026-12-20T10:00:00Z",
+        userRoles: [{ clientUserId: "colleague", roleCode }],
+      });
+      const answers = platform(
+        (path) => ({
+          items: path === PROJECT_SEARCH ? [{ ...row(), userRoles: [], _version: 1 }] : [],
+        }),
+        (path) => ({
+          status: 200,
+          body: path.includes("limit=2000") ? { total: 1, list: [row()] } : row(),
+        }),
+      );
+      const fixture = fixtureWire((request) =>
+        request.path === PROJECT_SEARCH && request.body?.wsOutputType === "updateStream"
+          ? Effect.andThen(Deferred.await(taken), answers(request))
+          : answers(request),
+      );
+      const { fiber, link } = yield* running(store, fixture, {
+        id: ZeropsUserId.make("person"),
+        email: "person@example.test",
+        clientUserList: [
+          {
+            id: "member",
+            clientId: ORG,
+            roleCode: "OWNER",
+            status: "ACTIVE",
+            canCreateProjects: true,
+          },
+        ],
+      });
+      link.demandDetail({ family: "project", listing: "project", ownerId: "p1" });
+      const seen = () => {
+        const state = readsOfState(store.state());
+        const read = projectsGrants.derive(state, { orgId: ORG, projectIds: ["p1"] })["p1"];
+        return [state.fact("project", "p1").kind, read?.grants?.[0]?.roleCode, read?.status];
+      };
+      yield* settle;
+      expect(seen()).toEqual(["known", undefined, "loading"]);
+      roleCode = "ADMIN";
+      yield* Deferred.succeed(taken, undefined);
+      yield* settle;
+      expect(seen()).toEqual(["known", "ADMIN", "ready"]);
+      taken = yield* Deferred.make<void>();
+      roleCode = "NO_ACCESS";
+      yield* reopened(store, fixture);
+      expect(seen()).toEqual(["known", "ADMIN", "loading"]);
+      yield* Deferred.succeed(taken, undefined);
+      yield* settle;
+      expect(seen()).toEqual(["known", "NO_ACCESS", "ready"]);
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/projections/services.ts | if (roster.unsearched.includes(projectId)) return false; → if (roster.unsearched.length < 0) return false;
+it.effect(
+  "AD-PLAIN-UNSEARCHED: A project that only the plain list names has containers not known, whatever the services' search answers, until the project search lists it too; breaks: a person just let into an organization reads that a running Mate has no computer",
+  () =>
+    Effect.gen(function* () {
+      const containers = (searched: ReadonlyArray<unknown>) =>
+        Effect.gen(function* () {
+          const store = makeAccountStore(AtomRegistry.make());
+          const shop = { id: "p1", name: "Shop", clientId: ORG, status: "ACTIVE" };
+          const fixture = fixtureWire(
+            platform(
+              (path) => ({ items: path === PROJECT_SEARCH ? searched : [] }),
+              (path) =>
+                path === `/client/${ORG}/project?limit=2000`
+                  ? { status: 200, body: { total: 1, list: [{ ...shop, userRoles: [] }] } }
+                  : path === "/project/p1"
+                    ? { status: 200, body: shop }
+                    : { status: 403, body: null },
+            ),
+          );
+          const { fiber } = yield* running(store, fixture, {
+            id: ZeropsUserId.make("person"),
+            email: "person@example.test",
+            clientUserList: [
+              {
+                id: "member",
+                clientId: ORG,
+                roleCode: "BASIC_USER",
+                status: "ACTIVE",
+                canCreateProjects: false,
+              },
+            ],
+          });
+          yield* settle;
+          const read = readsOfState(store.state());
+          const listed = store.state().memberships.get(projectsScope(ORG))?.members.has("p1");
+          const { services } = projectContainers.derive(read, { orgId: ORG, projectId: "p1" });
+          yield* Fiber.interrupt(fiber);
+          return { listed, services };
+        });
+      expect(yield* containers([])).toEqual({ listed: true, services: undefined });
+      expect(
+        yield* containers([
+          { id: "p1", name: "Shop", clientId: ORG, status: "ACTIVE", _version: 1 },
+        ]),
+      ).toEqual({ listed: true, services: [] });
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/zerops.ts | times: PLAIN_READ_RETRIES → times: 0
+it.effect(
+  "AD-PLAIN-DROPPED: A plain list whose connection dropped is asked again while every search hangs; breaks: on a laptop changing its network the Overview waits for Zerops' search",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      let asked = 0;
+      const listed = platform(
+        () => ({ items: [] }),
+        (path) =>
+          path === `/client/${ORG}/project?limit=2000`
+            ? {
+                status: 200,
+                body: {
+                  total: 1,
+                  list: [
+                    { userRoles: [], id: "p1", name: "Shop", clientId: ORG, status: "ACTIVE" },
+                  ],
+                },
+              }
+            : { status: 403, body: null },
+      );
+      const fixture = fixtureWire((request) => {
+        if (request.path.endsWith("/search") && request.body?.wsOutputType !== "updateStream")
+          return Effect.never;
+        if (request.path.startsWith(`/client/${ORG}/project?`) && (asked += 1) === 1)
+          return Effect.fail({ outcome: "transient" as const, message: "Network changed." });
+        return listed(request);
+      });
+      const { fiber } = yield* running(store, fixture, {
+        id: ZeropsUserId.make("person"),
+        email: "person@example.test",
+        clientUserList: [
+          {
+            id: "member",
+            clientId: ORG,
+            roleCode: "OWNER",
+            status: "ACTIVE",
+            canCreateProjects: true,
+          },
+        ],
+      });
+      yield* settle;
+      yield* TestClock.adjust(500);
+      yield* settle;
+      expect(store.state().memberships.get(projectsScope(ORG))?.coverage).toBe("complete");
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/zerops.ts | Effect.timeout(PLAIN_READ_LIMIT_MS), → Effect.timeout(PLAIN_READ_LIMIT_MS * 1_000),
+it.effect(
+  "AD-PLAIN-HANGS: A plain list that never answers gives way to the search after ten seconds; breaks: a hung plain list keeps the organization's projects from ever being listed",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      const listed = platform(() => ({
+        items: [{ id: "p1", name: "Shop", clientId: ORG, status: "ACTIVE", _version: 1 }],
+      }));
+      const fixture = fixtureWire((request) =>
+        request.path.startsWith(`/client/${ORG}/project?`) ? Effect.never : listed(request),
+      );
+      const { fiber } = yield* running(store, fixture, {
+        id: ZeropsUserId.make("person"),
+        email: "person@example.test",
+        clientUserList: [
+          {
+            id: "member",
+            clientId: ORG,
+            roleCode: "OWNER",
+            status: "ACTIVE",
+            canCreateProjects: true,
+          },
+        ],
+      });
+      const phase = () => streamOf(store.state(), projectsScope(ORG)).phase;
+      yield* TestClock.adjust(9_000);
+      yield* settle;
+      expect(phase()).not.toBe("live");
+      yield* TestClock.adjust(1_000);
+      yield* settle;
+      expect(phase()).toBe("live");
       yield* Fiber.interrupt(fiber);
     }),
 );

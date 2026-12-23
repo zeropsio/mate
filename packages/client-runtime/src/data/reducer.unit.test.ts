@@ -121,6 +121,20 @@ it("ST2: A baseline is committed at once, and the changes that arrived while it 
   });
 });
 
+// witness: packages/client-runtime/src/data/reducer.ts | const answered = input.unsearched === true ? null : membership.baseline; → const answered = membership.baseline;
+it("ST-PLAIN-STAGED: The plain read uses nothing a search under way or cut off staged, and leaves it to that search; breaks: a project left in a dropped connection's last moments is hidden again by the list that names it", () => {
+  const cut = apply(attached(), [
+    { kind: "baseline-begin", scope, generation: 1 },
+    delta({ add: ["p1"], remove: [] }),
+    delta({ add: [], remove: ["p1"] }),
+  ]);
+  const plain = apply(cut, [
+    { ...commit(["p1"], [row("p1", 1)]), unsearched: true } as AccountInput,
+  ]);
+  expect(plain.memberships.get(scope)?.members.get("p1")).toBe("member");
+  expect(plain.memberships.get(scope)?.baseline).toBe(cut.memberships.get(scope)?.baseline);
+});
+
 // witness: packages/client-runtime/src/data/reducer.ts | content: { kind: "deleted", evidence: input.evidence }, → content: { kind: "purged" },
 it("ST3: A fact is deleted only on proof: transport events and absence keep it", () => {
   const held = apply(attached(), [

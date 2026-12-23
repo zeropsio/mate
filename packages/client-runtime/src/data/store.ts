@@ -41,6 +41,8 @@ interface MembershipRead {
   readonly coverage: Coverage;
   readonly ids: ReadonlyArray<string>;
   readonly unverified: ReadonlyArray<string>;
+  /** Those of `ids` and `unverified` that no search has named yet. */
+  readonly unsearched: ReadonlyArray<string>;
   readonly excluded: ReadonlyArray<string>;
   /** A whole read of the scope is under way: what it lists is not said yet. */
   readonly reading: boolean;
@@ -229,6 +231,7 @@ function valueOf(state: AccountState, key: ReadKey): unknown {
         coverage: membership?.coverage ?? "unknown",
         ids,
         unverified,
+        unsearched: [...(membership?.unsearched ?? [])],
         excluded: [...(membership?.excluded ?? [])],
         reading: membership?.baseline != null,
       } satisfies MembershipRead;

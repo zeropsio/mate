@@ -202,7 +202,7 @@ export interface EnvironmentOffers {
   /** HQ offers direct Git setup; it needs no Zerops recipe. */
   readonly git?: boolean;
   /** The Zerops path alone, where Git setup is offered beside it. */
-  readonly zerops?: { readonly stage: boolean; readonly production: boolean };
+  readonly zerops?: { readonly stage?: boolean; readonly production: boolean };
   /**
    * HQ's Put it live verdict where it refuses this reader production: its sentence, naming who can
    * or saying nothing is merged yet, and its code.
@@ -321,7 +321,7 @@ export function applicationEnvironments(
     environmentAddable({
       recipeRead: facts.recipeRead,
       recipeTiers: facts.recipeTiers,
-      offered: offered.zerops?.stage ?? offered.stage,
+      offered: offered.zerops === undefined ? offered.stage : offered.zerops.stage === true,
       gitOffered: offered.git === true,
       held: tiers,
     });

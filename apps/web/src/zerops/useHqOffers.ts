@@ -61,7 +61,10 @@ export function useOrgOffers(): (verb: string) => HqOfferState {
 export function useAddMateOffer(): (groupId: string) => HqOfferState {
   const structure = useHqStructure();
   return useCallback(
-    (groupId) => hqOffer(structure?.apps.find((app) => app.id === groupId)?.can, "add_mate"),
+    (groupId) => {
+      const app = structure?.apps.find((candidate) => candidate.id === groupId);
+      return hqOffer(app?.can ?? app?.canBeforeProjects, "add_mate");
+    },
     [structure],
   );
 }

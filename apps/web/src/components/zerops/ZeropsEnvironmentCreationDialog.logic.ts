@@ -265,7 +265,7 @@ export function newMateWords(input: {
   readonly botName: string;
   readonly recipe: NewMateRecipe;
   /** What a pressed Add waits on, if anything. */
-  readonly waitingOn: "names" | "recipe" | null;
+  readonly waitingOn: "names" | "recipe" | "people" | null;
 }): { readonly button: string; readonly line: string | undefined } {
   const { groupName, recipe } = input;
   const name = input.botName.replace(/\s+/g, " ").trim();
@@ -277,7 +277,9 @@ export function newMateWords(input: {
         ? CHECKING_NAMES
         : recipe === "reading"
           ? READING_RECIPE
-          : undefined,
+          : input.waitingOn === "people"
+            ? READING_PEOPLE
+            : undefined,
   };
 }
 

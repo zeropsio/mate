@@ -13,6 +13,8 @@
  *
  * @module data/families/project
  */
+import { effectiveRole } from "@t3tools/shared/zeropsRoles";
+
 import { projectStatusOf } from "../../zerops/platformStatus.ts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -20,7 +22,7 @@ import * as Schema from "effect/Schema";
 import type { ZeropsProject } from "../../zerops/api/project.ts";
 import type { ScopeKey } from "../model.ts";
 import { viewerMembershipChanged } from "./clientUser.ts";
-import { scopeOf, type FamilySpec } from "./spec.ts";
+import { scopeOf, type FamilySpec, type FirstReadViewer } from "./spec.ts";
 
 /**
  * A project as its row says it; where HQ places it is HQ's, never part of it. `viewerRoleCode` is
@@ -96,6 +98,48 @@ function valueOf(row: typeof Row.Type): ProjectValue {
       : { userRoles: everybody }),
     ...(own === undefined || everybody.length > 0 ? {} : { viewerRoleCode: own.roleCode }),
   } as unknown as ProjectValue;
+}
+
+/** Above the largest organization's projects; the plain list answers 20 rows unless asked for more. */
+const PLAIN_LIST_LIMIT = 2_000;
+
+const PlainList = Schema.Struct({
+  list: Schema.Array(Schema.Unknown),
+  total: Optional(Schema.Finite),
+});
+const decodePlainList = Schema.decodeUnknownOption(PlainList);
+const PlainGrants = Schema.Struct({
+  clientId: Schema.String,
+  userRoles: Schema.Array(Schema.Struct({ clientUserId: Schema.String, roleCode: Schema.String })),
+});
+const decodePlainGrants = Schema.decodeUnknownOption(PlainGrants);
+
+/**
+ * The plain list's rows as the search gives them to `viewer`. The plain list names every project
+ * of the organization, also to a member who has no access to them (ZEROPS-092), so a row stays only
+ * where the viewer's grant, or else their organization role, reaches the project. A row whose grants
+ * cannot be read is left out, and the answer is then not whole.
+ */
+function plainListItems(answer: unknown, viewer: FirstReadViewer) {
+  const list = Option.getOrUndefined(decodePlainList(answer));
+  if (list === undefined) return undefined;
+  let whole = list.total == null || list.total <= list.list.length;
+  const items = list.list.flatMap((item) => {
+    const grants = Option.getOrUndefined(decodePlainGrants(item));
+    if (grants === undefined) {
+      whole = false;
+      return [];
+    }
+    const own = grants.userRoles.find(({ clientUserId }) => clientUserId === viewer.membershipId);
+    if (
+      grants.clientId !== viewer.orgId ||
+      effectiveRole(own?.roleCode, viewer.roleCode) === "NO_ACCESS"
+    )
+      return [];
+    const userRoles = own === undefined ? [] : [{ mine: true, roleCode: own.roleCode }];
+    return [{ ...(item as object), userRoles }];
+  });
+  return { items, whole };
 }
 
 const organization = (orgId: string) => [{ name: "clientId", operator: "eq", value: orgId }];
@@ -184,6 +228,10 @@ export const projectFamily: FamilySpec<"project"> = {
     entity: "project",
     membership: ({ orgId }) => organization(orgId),
     updates: ({ orgId }) => organization(orgId),
+    firstRead: {
+      path: ({ orgId }) => `/client/${encodeURIComponent(orgId)}/project?limit=${PLAIN_LIST_LIMIT}`,
+      items: plainListItems,
+    },
     // A promotion from NO_ACCESS lists no project to the person (ZEROPS-073): any frame of their
     // own membership reads the roster again.
     refreshOn: ({ orgId }, row, previous) => viewerMembershipChanged(orgId, row, previous),

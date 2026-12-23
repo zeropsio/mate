@@ -21,12 +21,18 @@ it("ZV18: Adding a stage or a production is offered only on HQ's allowed decisio
 });
 
 // witness: packages/client-runtime/src/zerops/addEnvironment.ts | return offered("add_git_environment") → return false
-it("ZV19: HQ's offer of a Git environment offers both a stage and a production, its own Zerops offers kept beside it", () => {
+it("ZV19: HQ's offer of a Git environment offers both a stage and a production, its own Zerops offers kept beside it, a Zerops stage not decided yet said as no refusal", () => {
   const offered = environmentOffersOf({ add_git_environment: { allow: true } });
   expect(offered).toEqual({
     stage: true,
     production: true,
     git: true,
-    zerops: { stage: false, production: false },
+    zerops: { production: false },
   });
+  expect(
+    environmentOffersOf({
+      add_git_environment: { allow: true },
+      add_stage: { allow: false, reason: "slot_taken" },
+    })?.zerops?.stage,
+  ).toBe(false);
 });

@@ -557,7 +557,7 @@ it("SH4: The theme defines every colour role in both appearances at full alpha, 
   expect(contrastRatio(light.placeholder, light.input)).toBeGreaterThanOrEqual(4.5);
 });
 
-// witness: packages/shared/src/zeropsOffers.ts |     ...(app.putLive === undefined ? {} : { add_production: app.putLive }), →     ...{},
+// witness: packages/shared/src/zeropsOffers.ts |   app.putLive === undefined ? {} : { add_production: app.putLive }; →   ({});
 it("SH-PUT-LIVE-HQ: The doors' Put it live offer is HQ's verdict on the reader's start alone, refused with HQ's words and code or allowed, and unsaid to everyone where HQ sends none; breaks: a person HQ refuses the start is offered Put it live, and refused only after answering who production is for", () => {
   const facts: PermissionFacts = {
     member: { roleCode: "BASIC_USER", status: "ACTIVE", canCreateProjects: true, userId: "U1" },
