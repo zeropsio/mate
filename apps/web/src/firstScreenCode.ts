@@ -7,7 +7,7 @@
 import { preloadChatView } from "./components/ChatViewBoundary";
 import { preloadMateStage } from "./components/zerops/MateLinkStageLazy";
 import { warmAppChunksAfterSettling } from "./lib/appChunks";
-import { firstScreenStands, whenFirstScreenStands } from "./lib/firstScreen";
+import { firstScreenStands, idleAfterFirstScreen, whenFirstScreenStands } from "./lib/firstScreen";
 import type { AppRouter } from "./router";
 
 /** The latest the other code waits: a first screen that fills late or never must not keep it. */
@@ -42,12 +42,6 @@ const ONE_PRESS_AWAY = [
   "/_chat/group/$groupId/settings",
 ] as const satisfies ReadonlyArray<RouteId>;
 
-function idle(then: () => void): void {
-  if (typeof window.requestIdleCallback === "function")
-    window.requestIdleCallback(then, { timeout: 2_000 });
-  else window.setTimeout(then, 0);
-}
-
 /** Route chunks carry no Mate data: their guards and loaders run only when a person goes there. */
 export function fetchCodeInOrder(router: AppRouter): void {
   const loadRoute = (id: RouteId) => {
@@ -68,11 +62,9 @@ export function fetchCodeInOrder(router: AppRouter): void {
   });
   window.setTimeout(firstScreenStands, LATEST_MS);
 
-  whenFirstScreenStands(() => {
-    idle(() => {
-      loadConversation();
-      for (const id of ONE_PRESS_AWAY) loadRoute(id);
-    });
-    warmAppChunksAfterSettling();
+  idleAfterFirstScreen(() => {
+    loadConversation();
+    for (const id of ONE_PRESS_AWAY) loadRoute(id);
   });
+  whenFirstScreenStands(warmAppChunksAfterSettling);
 }

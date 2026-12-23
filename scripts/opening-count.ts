@@ -44,11 +44,18 @@ interface Opening {
   readonly words: string;
   /** What the person presses once that page is quiet, and the words it opens; the count starts there. */
   readonly press?: { readonly run: string; readonly words: string };
+  /** Opened on a phone's screen instead of a computer's. */
+  readonly phone?: true;
 }
 const go = (path: string) =>
   `history.pushState({}, "", ${JSON.stringify(path)}); dispatchEvent(new PopStateEvent("popstate", { state: history.state }));`;
 const openings: Readonly<Record<string, Opening>> = {
   overview: { path: "/", words: '[data-zerops-surface="project-cards"]' },
+  "overview on a phone": {
+    path: "/",
+    words: '[data-zerops-surface="project-cards"]',
+    phone: true,
+  },
   project: {
     path: `/group/${recording.app}`,
     words: '[data-zerops-surface="project-page"]',
@@ -326,6 +333,15 @@ async function open(
       await send("Page.enable", {});
       await send("Emulation.setCPUThrottlingRate", { rate: slowed });
       await send("Emulation.setFocusEmulationEnabled", { enabled: true });
+      if (opening.phone) {
+        await send("Emulation.setDeviceMetricsOverride", {
+          width: 390,
+          height: 844,
+          deviceScaleFactor: 3,
+          mobile: true,
+        });
+        await send("Emulation.setTouchEmulationEnabled", { enabled: true });
+      }
       // The recording's own: a report answers only the days it was asked for.
       await send("Emulation.setTimezoneOverride", { timezoneId: "Europe/Prague" });
       await send("Runtime.addBinding", { name: "openingSocket" });

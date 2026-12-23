@@ -19,6 +19,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { useResizeDrag } from "~/hooks/useResizeDrag";
 import { useIsMobile } from "~/hooks/useMediaQuery";
 import { setLocalStorageItem } from "~/hooks/useLocalStorage";
+import { idleAfterFirstScreen } from "~/lib/firstScreen";
 import { writeBrowserStorage } from "~/lib/storage";
 import { storedValue } from "~/lib/storedState";
 import {
@@ -302,6 +303,16 @@ function useSheetSwipeClose(side: "left" | "right", open: boolean, onClose: () =
   }, [onClose, side]);
 }
 
+/** Whether a phone's sheet is built: after the first screen, or from its first opening on. */
+function useSheetBuilt(isMobile: boolean, open: boolean): boolean {
+  const [built, setBuilt] = React.useState(false);
+  if (open && !built) setBuilt(true);
+  React.useEffect(() => {
+    if (isMobile) idleAfterFirstScreen(() => React.startTransition(() => setBuilt(true)));
+  }, [isMobile]);
+  return built || open;
+}
+
 function Sidebar({
   side = "left",
   variant = "sidebar",
@@ -343,6 +354,7 @@ function Sidebar({
   );
   const closeMobile = React.useCallback(() => setOpenMobile(false), [setOpenMobile]);
   const swipeClose = useSheetSwipeClose(side, openMobile, closeMobile);
+  const sheetBuilt = useSheetBuilt(isMobile, openMobile);
 
   if (collapsible === "none") {
     return (
@@ -378,9 +390,9 @@ function Sidebar({
             data-mobile="true"
             data-sidebar="sidebar"
             data-slot="sidebar"
-            // Drawn while closed, as the desktop's menu is: opening it only shows it. Built on
-            // each open, a phone waited for the whole menu, every row of it, before the sheet moved.
-            keepMounted
+            // Drawn while closed, so opening it only shows it, but after the first screen: the whole
+            // menu's build would hold that up.
+            keepMounted={sheetBuilt}
             showCloseButton={false}
             side={side}
             style={

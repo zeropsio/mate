@@ -12,5 +12,7 @@
   "git ×1": { "hq": 19, "zerops": 25, "mate": 0, "files": 117, "elements": 1862 },
   "git ×10": { "hq": 118, "zerops": 43, "mate": 0, "files": 117, "elements": 15227 },
   "settings ×1": { "hq": 6, "zerops": 21, "mate": 0, "files": 119, "elements": 1342 },
-  "settings ×10": { "hq": 6, "zerops": 39, "mate": 0, "files": 119, "elements": 8352 }
+  "settings ×10": { "hq": 6, "zerops": 39, "mate": 0, "files": 119, "elements": 8352 },
+  "overview on a phone ×1": { "hq": 9, "zerops": 19, "mate": 0, "files": 16, "elements": 385 },
+  "overview on a phone ×10": { "hq": 5, "zerops": 37, "mate": 0, "files": 16, "elements": 621 }
 }

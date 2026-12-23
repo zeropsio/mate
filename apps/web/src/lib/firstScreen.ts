@@ -18,3 +18,12 @@ export function whenFirstScreenStands(then: () => void): void {
   if (stands) then();
   else waiting.push(then);
 }
+
+/** Runs `then` in an idle moment after the first screen stands. */
+export function idleAfterFirstScreen(then: () => void): void {
+  whenFirstScreenStands(() => {
+    if (typeof window.requestIdleCallback === "function")
+      window.requestIdleCallback(then, { timeout: 2_000 });
+    else window.setTimeout(then, 0);
+  });
+}
