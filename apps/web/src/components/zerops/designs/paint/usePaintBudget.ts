@@ -3,6 +3,7 @@
  * `LIVE_SCREENS` pages move, the ones largest on screen; every other page shows its still. Each
  * page is also told how many device pixels a CSS pixel takes as shown, so a far-out view draws few,
  * and a page out of view draws its still small. The page under the pointer is told where it is.
+ * None moves while the canvas rests (`REST_MS`).
  */
 import type { ToPaint } from "@t3tools/shared/design/shaders/runtime";
 import { useEffect } from "react";
@@ -13,6 +14,11 @@ import { screenBox, type DesignSessionStore } from "../designSession";
 const LIVE_SCREENS = 12;
 /** Device pixels per CSS pixel a page out of view draws its still at. */
 const OUT_OF_VIEW_SCALE = 1 / 8;
+/**
+ * How long shaders keep moving once nobody works on the canvas and nothing changes: a canvas at rest
+ * costs nothing (one moving hero kept half a core busy for as long as the design stood open).
+ */
+const REST_MS = 8000;
 
 export function usePaintBudget(store: DesignSessionStore) {
   useEffect(() => {
@@ -26,6 +32,20 @@ export function usePaintBudget(store: DesignSessionStore) {
         shaded.set(text, known);
       }
       return known;
+    };
+    // At rest every page shows the frame it stood at; the next input or change moves them again.
+    let resting = false;
+    let restTimer: ReturnType<typeof setTimeout> | null = null;
+    const rest = () => {
+      resting = true;
+      queue();
+    };
+    const stir = () => {
+      if (restTimer !== null) clearTimeout(restTimer);
+      restTimer = setTimeout(rest, REST_MS);
+      if (!resting) return;
+      resting = false;
+      queue();
     };
     let queued = false;
     const update = () => {
@@ -61,7 +81,7 @@ export function usePaintBudget(store: DesignSessionStore) {
         // A page out of view keeps a small still: what it draws costs memory only once it shows.
         const message: ToPaint = {
           paint: "budget",
-          live: live.has(screen),
+          live: !resting && live.has(screen),
           scale: area > 0 ? scale : OUT_OF_VIEW_SCALE,
         };
         const key = `${message.live}|${scale}`;
@@ -120,12 +140,17 @@ export function usePaintBudget(store: DesignSessionStore) {
       }
     };
     const onPointer = (event: PointerEvent) => {
+      stir();
       pointer = { x: event.clientX, y: event.clientY };
       if (pointerQueued) return;
       pointerQueued = true;
       requestAnimationFrame(tellPointer);
     };
     window.addEventListener("pointermove", onPointer, { passive: true });
+    window.addEventListener("pointerdown", stir, { passive: true });
+    window.addEventListener("keydown", stir, { passive: true });
+    window.addEventListener("wheel", stir, { passive: true });
+    stir();
     queue();
     const stop = store.subscribe((state, previous) => {
       if (
@@ -135,13 +160,18 @@ export function usePaintBudget(store: DesignSessionStore) {
         state.files !== previous.files ||
         state.screens !== previous.screens
       ) {
+        if (state.files !== previous.files || state.view !== previous.view) stir();
         queue();
       }
     });
     return () => {
       stop();
+      if (restTimer !== null) clearTimeout(restTimer);
       window.removeEventListener("message", onMessage);
       window.removeEventListener("pointermove", onPointer);
+      window.removeEventListener("pointerdown", stir);
+      window.removeEventListener("keydown", stir);
+      window.removeEventListener("wheel", stir);
     };
   }, [store]);
 }

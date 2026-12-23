@@ -7,7 +7,7 @@ import { readManifest, writeManifest } from "@t3tools/shared/design/format";
 import type { Box, DesignText, Point } from "@t3tools/shared/design/model";
 import { copyName } from "@t3tools/shared/design/naming";
 
-import type { DesignSessionStore, FileChange } from "../designSession";
+import type { DesignSession, DesignSessionStore, FileChange } from "../designSession";
 import { freeScreenFile, screenFile } from "../io/bringIn";
 import { madeMeanwhileLine } from "../people/clashLines";
 
@@ -40,6 +40,22 @@ const created = (
  * A new screen of the box's size where it stands: empty where a frame was drawn on the ground, or
  * holding `body` under `title` (a picture of a page, beside it).
  */
+/**
+ * The look the design's own pages stand on (their paper, ink and font, as their bodies say it): the
+ * body class most of its screens share, so a new page wears it too. None: the design says none.
+ */
+function designBodyClass(session: DesignSession): string | null {
+  const counts = new Map<string, number>();
+  for (const screen of session.screens) {
+    const tree = session.tree(screen);
+    const look = tree?.nodes.get(tree.body)?.attributes.get("class")?.trim();
+    if (look) counts.set(look, (counts.get(look) ?? 0) + 1);
+  }
+  let best: string | null = null;
+  for (const [look, count] of counts) if (best === null || count > counts.get(best)!) best = look;
+  return best;
+}
+
 export function newScreenAt(
   store: DesignSessionStore,
   box: Box,
@@ -50,11 +66,13 @@ export function newScreenAt(
   const count = session.screens.length + 1;
   const title = made?.title ?? `Screen ${String(count)}`;
   const file = freeScreenFile(title, (candidate) => session.files.has(candidate));
+  const bodyClass = designBodyClass(session);
   const text = screenFile({
     title,
     width: Math.max(1, Math.round(box.width)),
     height: Math.max(1, Math.round(box.height)),
     body: made?.body ?? "",
+    ...(bodyClass === null ? {} : { bodyClass }),
   });
   const place = { x: Math.round(box.x), y: Math.round(box.y) };
   session.changeDesign({

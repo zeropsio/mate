@@ -6,6 +6,7 @@ import { countWords } from "@t3tools/shared/listWords";
 
 import { TooltipWhole } from "~/components/ui/tooltip";
 
+import { innerElement } from "../canvas/instanceSets";
 import { useDesignSession } from "../designSession";
 import { KindMark, type MarkKind } from "./KindMark";
 import { wordsShown } from "./wordsShown";
@@ -27,9 +28,11 @@ export function SelectionName() {
       }
       const node = s.tree(selection.screen)?.nodes.get(only);
       // A text whose words are a variable's is called by the words it shows.
-      return node === undefined
-        ? null
-        : `${node.layer.kind}\u0000${wordsShown(s, node) ?? node.label}`;
+      if (node !== undefined) return `${node.layer.kind}\u0000${wordsShown(s, node) ?? node.label}`;
+      // An element inside an instance is called as its component calls it.
+      const inner = innerElement(s, selection.screen, only);
+      const own = inner === null ? undefined : s.tree(inner.part)?.nodes.get(inner.partNode);
+      return own === undefined ? null : `${own.layer.kind}\u0000${own.label}`;
     }
     return null;
   });

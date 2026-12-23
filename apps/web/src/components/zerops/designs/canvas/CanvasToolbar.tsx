@@ -144,7 +144,8 @@ export const CanvasToolbar = memo(function CanvasToolbar({
       {onAsk && askLabel ? (
         <span className="ms-1 flex">
           <Tip keys={ASK_KEYS} label="About what is selected">
-            <Button onClick={() => onAsk()} size="sm" variant="primary">
+            {/* The bar's one main press, at the chrome's size, quieter than the selection it is about. */}
+            <Button onClick={() => onAsk()} size="xs" variant="secondary">
               {askLabel}
             </Button>
           </Tip>
@@ -221,7 +222,7 @@ function ZoomMenu() {
   return (
     <Menu>
       <Tip label="Zoom">
-        <MenuTrigger render={<Button aria-label="Zoom" size="sm" variant="ghost" />}>
+        <MenuTrigger render={<Button aria-label="Zoom" size="xs" variant="ghost" />}>
           <span className="inline-block min-w-9 text-center font-normal tabular-nums">
             {Math.round(zoom * 100)}%
           </span>

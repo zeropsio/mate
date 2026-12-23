@@ -13,6 +13,7 @@ import { failureWords } from "@t3tools/shared/failureWords";
 
 import type { DesignSessionStore } from "../designSession";
 import { bringFigma } from "./bringFigma";
+import { bringPen } from "./bringPen";
 import { openBringPage } from "./BringPage";
 import { cleanPastedHtml } from "./cleanHtml";
 import {
@@ -44,6 +45,7 @@ type Incoming =
   /** `own`: the canvas's own copy (its source as both HTML and words), put in as it is. */
   | { readonly kind: "html"; readonly html: string; readonly own: boolean }
   | { readonly kind: "figma-file"; readonly file: File }
+  | { readonly kind: "pen-file"; readonly file: File }
   | { readonly kind: "figma"; readonly html: string };
 
 export interface BringInHost {
@@ -66,6 +68,7 @@ const stemOf = (name: string) =>
 export function readIncoming(transfer: IncomingTransfer): Incoming[] {
   const files = transfer.files.flatMap((file): Incoming[] => {
     if (/\.(?:fig|jam|deck)$/iu.test(file.name)) return [{ kind: "figma-file", file }];
+    if (/\.pen$/iu.test(file.name)) return [{ kind: "pen-file", file }];
     if (isFontFile(file)) return [{ kind: "font", file }];
     if (file.type === "image/svg+xml" || /\.svg$/iu.test(file.name)) {
       return [{ kind: "svg-file", file }];
@@ -103,6 +106,7 @@ export function incomingTaker(host: BringInHost): IncomingTaker {
         entry.kind === "svg-file" ||
         entry.kind === "figma" ||
         entry.kind === "figma-file" ||
+        entry.kind === "pen-file" ||
         // A font is the design's, wherever on the canvas it was dropped.
         entry.kind === "font" ||
         entry.kind === "file" ||
@@ -246,6 +250,8 @@ async function bringOne(
       return bringFigma(store, place, { kind: "file", bytes: await entry.file.arrayBuffer() });
     case "figma":
       return bringFigma(store, place, { kind: "clipboard", html: entry.html });
+    case "pen-file":
+      return bringPen(store, entry.file);
     case "svg-file":
       return bringOne(
         store,

@@ -74,6 +74,7 @@ import { useCanvasHands } from "./useCanvasHands";
 import type { DesignRoom } from "~/zerops/designs/designRoom";
 import { useBringIn } from "../io/bringIn";
 import { BringPage } from "../io/BringPage";
+import { PenPicker } from "../io/PenPicker";
 import { Vectorise } from "../pictures/Vectorise";
 import { Player } from "../io/Player";
 import { setPlaying, type Playing } from "../io/playing";
@@ -84,6 +85,7 @@ import { CodeLinks } from "../code/CodeLinks";
 import { StartFromApp } from "../code/StartFromApp";
 import { LibraryGone } from "../libraries/LibraryPress";
 import { libraryStanding } from "../libraries/library.logic";
+import { partsKeyOf } from "../system/components.logic";
 import { composeLibraryOf } from "../panel/designFiles";
 import { MakePicture } from "../pictures/MakePicture";
 import { CanvasAskContext, CanvasMateContext } from "./canvasAsk";
@@ -257,6 +259,7 @@ export function DesignCanvas({
             />
             <Player />
             <BringPage />
+            <PenPicker />
             <Vectorise />
           </div>
         </CanvasMateContext>
@@ -818,16 +821,9 @@ function Notice() {
  */
 function useComposeInputs(source: DesignSource) {
   const theme = useDesignSession((s) => s.files.get("theme.css")?.text ?? null);
-  // By the parts' files and texts as shown, the person's own edits too: an edit in a component's
-  // card reaches every instance at once, not when the Mate's write comes back, and a renamed
-  // component (the same text under a new file) is found under its new name.
-  const partsKey = useDesignSession(
-    useShallow((s) =>
-      [...s.files.values()]
-        .filter((f) => f.file.startsWith("parts/"))
-        .map((f) => `${f.file}\u0000${f.text}`),
-    ),
-  );
+  // By the parts as shown, the person's own edits too: an edit in a component's card reaches
+  // every instance at once, not when the Mate's write comes back.
+  const partsKey = useDesignSession(useShallow((s) => partsKeyOf(s.files.values())));
   const codeKey = useDesignSession((s) =>
     [...s.files.values()]
       .filter((f) => codeKindOf(f.file) !== null)
@@ -1246,27 +1242,35 @@ function useFollowingFit(store: DesignSessionStore) {
 }
 
 /**
- * When the inspector or the list opens over the selection, the view glides sideways by just as
- * much as it takes for the selection to stand clear of them, once no hand is at work; it never
- * zooms, and a selection wider than the room shows its left side.
+ * When the inspector or the list opens over the selection, or something is selected under them,
+ * the view glides sideways by just as much as it takes for the selection to stand clear of them,
+ * once the press is over and no hand is at work; it never zooms, and a selection wider than the
+ * room shows its left side.
  */
 function useClearOfFloats(store: DesignSessionStore) {
   useEffect(() => {
-    return store.subscribe((state, previous) => {
-      if (state.insetLeft === previous.insetLeft && state.insetRight === previous.insetRight)
-        return;
-      if (state.drag !== null) return;
+    // A selection made, or a column opened, is set clear once the press is over and the
+    // selection's boxes stand: nothing moves under the pointer while it is down.
+    let pending = false;
+    let pressed = false;
+    const settle = () => {
+      const state = store.getState();
+      if (!pending || pressed || state.drag !== null) return;
       const { selection, view, viewport, insetLeft, insetRight } = state;
+      const place = selection.kind === "nodes" ? screenBox(state, selection.screen) : null;
+      const measured = selection.kind === "nodes" ? state.boxes.get(selection.screen) : undefined;
       const boxes =
         selection.kind === "nodes"
           ? selection.nodes.flatMap((node) => {
-              const box = state.boxes.get(selection.screen)?.[node];
-              const place = screenBox(state, selection.screen);
+              const box = measured?.[node];
               return box && place ? [{ ...box, x: box.x + place.x, y: box.y + place.y }] : [];
             })
           : selection.kind === "screens"
             ? selection.screens.flatMap((screen) => screenBox(state, screen) ?? [])
             : [];
+      // Not measured yet: the boxes' coming tries again.
+      if (selection.kind === "nodes" && boxes.length < selection.nodes.length) return;
+      pending = false;
       if (boxes.length === 0) return;
       const left = Math.min(...boxes.map((box) => view.x + box.x * view.zoom));
       const right = Math.max(...boxes.map((box) => view.x + (box.x + box.width) * view.zoom));
@@ -1275,9 +1279,36 @@ function useClearOfFloats(store: DesignSessionStore) {
       let by = 0;
       if (right - left > roomRight - roomLeft || left < roomLeft) by = roomLeft - left;
       else if (right > roomRight) by = roomRight - right;
-      if (Math.abs(by) < 1) return;
-      state.glideView({ ...view, x: view.x + by });
+      if (Math.abs(by) >= 1) state.glideView({ ...view, x: view.x + by });
+    };
+    const down = () => {
+      pressed = true;
+    };
+    const up = () => {
+      pressed = false;
+      settle();
+    };
+    window.addEventListener("pointerdown", down, { capture: true });
+    window.addEventListener("pointerup", up, { capture: true });
+    window.addEventListener("pointercancel", up, { capture: true });
+    const unsubscribe = store.subscribe((state, previous) => {
+      if (
+        state.insetLeft !== previous.insetLeft ||
+        state.insetRight !== previous.insetRight ||
+        state.selection !== previous.selection
+      ) {
+        pending = true;
+      }
+      if (pending && (state.boxes !== previous.boxes || state.drag !== previous.drag || !pressed)) {
+        settle();
+      }
     });
+    return () => {
+      unsubscribe();
+      window.removeEventListener("pointerdown", down, { capture: true });
+      window.removeEventListener("pointerup", up, { capture: true });
+      window.removeEventListener("pointercancel", up, { capture: true });
+    };
   }, [store]);
 }
 

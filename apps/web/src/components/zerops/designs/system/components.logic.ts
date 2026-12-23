@@ -17,7 +17,8 @@ import {
   partVariants,
   partWords,
 } from "@t3tools/shared/design/parts";
-import { readManifest, writeManifest } from "@t3tools/shared/design/format";
+import { applyEdit } from "@t3tools/shared/design/edit";
+import { designFileKind, readManifest, writeManifest } from "@t3tools/shared/design/format";
 import { nodeSource, readScreen, standsWide } from "@t3tools/shared/design/tree";
 
 import type { CanvasSelection, FileChange } from "../designSession";
@@ -158,7 +159,15 @@ export function madeComponent(input: {
       "block",
     input.parts,
   );
-  const made = makePart(name, nodeSource(input.text, tree, id));
+  // How it stood in its screen (its place, its margins, its share of a row) stays with the
+  // instance; the component is what it draws, so its card shows it whole.
+  const apart = placementApart(node);
+  const made = makePart(name, sourceWith(input.text, tree, id, apart.own));
+  const instance = made.instance.replace(
+    /^<([\w-]+)>/u,
+    (_, tag: string) =>
+      `<${tag}${apart.placed.class === "" ? "" : ` class="${apart.placed.class}"`}${apart.placed.style === "" ? "" : ` style="${apart.placed.style}"`}>`,
+  );
   return {
     file: made.file,
     name,
@@ -169,7 +178,7 @@ export function madeComponent(input: {
         kind: "insert",
         parent: parent.id,
         index: parent.children.indexOf(id),
-        html: made.instance,
+        html: instance,
       },
     ],
     files: [
@@ -181,6 +190,62 @@ export function madeComponent(input: {
     ],
   };
 }
+
+/** What says where an element stands in its parent, not what it draws: its utility, variants off. */
+const PLACEMENT_UTILITY =
+  /^-?(?:absolute|fixed|sticky|static|inset(?:-[xy])?-|top-|right-|bottom-|left-|start-|end-|translate-|z-|self-|justify-self-|place-self-|order-|col-(?:span|start|end)-|row-(?:span|start|end)-|grow|shrink|basis-|flex-(?:1|auto|initial|none)$|m[trblxyse]?-)/u;
+const PLACEMENT_PROPERTY =
+  /^(?:position|inset(?:-.+)?|top|right|bottom|left|translate|z-index|margin(?:-.+)?|align-self|justify-self|place-self|order|grid-(?:area|column|row)(?:-.+)?|flex|flex-grow|flex-shrink|flex-basis)$/u;
+
+/** A class's utility with its variants (`md:`, `[&>p]:`) and its `!` taken off. */
+const utilityOf = (token: string) =>
+  token.replace(/^(?:\[[^\]]*\]:|[^:[\]]+:)*/u, "").replace(/^!|!$/gu, "");
+
+/**
+ * An element's classes and declarations apart: those that place it in its parent (`absolute
+ * left-[120px]`, `mt-4`, `flex-1`), which an instance keeps, and its own, which its component
+ * draws. A `relative` stays the component's: what it holds is placed against it.
+ */
+export function placementApart(node: ScreenNode): {
+  readonly own: { readonly class: string; readonly style: string };
+  readonly placed: { readonly class: string; readonly style: string };
+} {
+  const tokens = (node.attributes.get("class") ?? "").split(/\s+/u).filter((token) => token !== "");
+  const declarations = (node.attributes.get("style") ?? "")
+    .split(";")
+    .map((each) => each.trim())
+    .filter((each) => each !== "");
+  const places = (declaration: string) =>
+    PLACEMENT_PROPERTY.test(/^([\w-]+)\s*:/u.exec(declaration)?.[1]?.toLowerCase() ?? "") &&
+    !/^position\s*:\s*relative/iu.test(declaration);
+  const join = (each: ReadonlyArray<string>) => each.join("; ");
+  return {
+    own: {
+      class: tokens.filter((token) => !PLACEMENT_UTILITY.test(utilityOf(token))).join(" "),
+      style: join(declarations.filter((each) => !places(each))),
+    },
+    placed: {
+      class: tokens.filter((token) => PLACEMENT_UTILITY.test(utilityOf(token))).join(" "),
+      style: join(declarations.filter(places)),
+    },
+  };
+}
+
+/** An element's source with its class and style set to these. */
+const sourceWith = (
+  text: string,
+  tree: ScreenTree,
+  id: NodeId,
+  own: { readonly class: string; readonly style: string },
+): string => {
+  let next = text;
+  for (const name of ["class", "style"] as const) {
+    const value = own[name] === "" ? null : own[name];
+    if ((tree.nodes.get(id)?.attributes.get(name) ?? null) === value) continue;
+    next = applyEdit(next, { kind: "attribute", nodes: [id], name, value })?.text ?? next;
+  }
+  return next === text ? nodeSource(text, tree, id) : nodeSource(next, readScreen(next), id);
+};
 
 /** How many variants a small picture shows at most, side by side; a bar shows its first alone. */
 const VARIANTS_SHOWN = 3;
@@ -253,13 +318,25 @@ export function variantsScreen(part: DesignPart, wide = false, word = ""): strin
     `<title>${part.name}</title>`,
     '<meta name="viewport" content="width=200, height=100" />',
     `<script>${FIT_VARIANTS}</script>`,
-    '<body class="flex min-h-screen items-center justify-center overflow-hidden">',
+    // As tall as the picture and no taller: a component taller than it is centred, not pushed down.
+    '<body class="flex h-screen items-center justify-center overflow-hidden">',
     '<div data-variants class="flex w-max shrink-0 items-center gap-3">',
     ...instances.map((instance) => `  ${instance}`),
     "</div>",
     "</body>",
   ].join("\n");
 }
+
+/**
+ * What every page is recomposed by: each component's file and its text. A rename keeps the text
+ * and changes the file, and the pages that use it must draw under the new name at once.
+ */
+export const partsKeyOf = (
+  files: Iterable<{ readonly file: string; readonly text: string }>,
+): ReadonlyArray<string> =>
+  [...files].flatMap((each) =>
+    designFileKind(each.file) === "part" ? [each.file, each.text] : [],
+  );
 
 /**
  * A component renamed: its file under its new name, and every instance's tag in every file that

@@ -5,7 +5,7 @@
  * being drawn. It follows the view through three CSS variables the stage sets each frame
  * (`--vx`, `--vy`, `--vz`), so a pan re-renders nothing.
  */
-import { memo, useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { LINE_GAP } from "@t3tools/shared/design/format";
 import type { Box, NodeId, Point } from "@t3tools/shared/design/model";
@@ -108,7 +108,64 @@ function ScreenTitles() {
       {screens.map((screen) => (
         <ScreenTitle key={screen} screen={screen} />
       ))}
+      <LineNames />
     </>
+  );
+}
+
+/** How many screens a line's name names before it counts the rest. */
+const LINE_NAMED = 3;
+
+/**
+ * Below the zoom where screens' names hide, each line of screens that starts at the design's left
+ * edge is named once, in the free ground left of that edge: its screens' names, the first few
+ * and how many more. Lines stand taller than a name at any zoom it shows at, so nothing overlaps.
+ */
+function LineNames() {
+  // Read again only when the screens, their places or their names change: a pan renders nothing.
+  const screens = useDesignSession((s) => s.screens);
+  const places = useDesignSession((s) => s.places);
+  const heights = useDesignSession((s) => s.heights);
+  const files = useDesignSession((s) => s.files);
+  const nameOf = useDesignSession((s) => s.screenName);
+  const lines = useMemo(() => {
+    const boxes = screens.flatMap((screen) => {
+      const box = places.get(screen);
+      return box ? [{ screen, box: { ...box, height: heights.get(screen) ?? box.height } }] : [];
+    });
+    if (boxes.length === 0) return [];
+    const left = Math.min(...boxes.map(({ box }) => box.x));
+    const byTop = new Map<number, Array<{ screen: string; x: number }>>();
+    for (const { screen, box } of boxes) {
+      const top = Math.round(box.y);
+      byTop.set(top, [...(byTop.get(top) ?? []), { screen, x: box.x }]);
+    }
+    return [...byTop]
+      .filter(([, members]) => members.some((member) => Math.abs(member.x - left) < 1))
+      .map(([top, members]) => {
+        const names = members.toSorted((a, b) => a.x - b.x).map(({ screen }) => nameOf(screen));
+        const more = names.length - LINE_NAMED;
+        return {
+          key: `${String(top)}`,
+          left,
+          top,
+          words: `${names.slice(0, LINE_NAMED).join(" · ")}${more > 0 ? ` · ${String(more)} more` : ""}`,
+        };
+      });
+    // The files name the screens.
+  }, [screens, places, heights, files, nameOf]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className="hidden group-data-[names=hidden]/overlay:contents">
+      {lines.map(({ key, left, top, words }) => (
+        <div
+          className="absolute top-0 left-0 flex w-56 -translate-x-full justify-end pe-3 text-caption font-medium text-muted-foreground"
+          key={key}
+          style={worldPoint(left, top)}
+        >
+          <span className="truncate">{words}</span>
+        </div>
+      ))}
+    </div>
   );
 }
 

@@ -34,7 +34,7 @@ function pictureType(bytes: Uint8Array): { type: string; extension: string } {
 }
 
 /** The design's theme with Figma's added: its imports first, as CSS needs them, then the rest. */
-function joinTheme(current: string | null, added: string): string {
+export function joinTheme(current: string | null, added: string): string {
   if (current === null || current.trim() === "") return added;
   const imports = added.match(/^@import[^\n]*\n?/gmu) ?? [];
   const rest = added.replace(/^@import[^\n]*\n?/gmu, "").trim();

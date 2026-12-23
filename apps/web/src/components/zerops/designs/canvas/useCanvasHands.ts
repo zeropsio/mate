@@ -140,6 +140,9 @@ const takesIn = (tree: ScreenTree, id: NodeId): boolean => {
   );
 };
 
+/** How far a thing is pulled across its parent's way, in the screen's pixels, before the canvas says it cannot go there. */
+const PULLED_ACROSS = 24;
+
 /** A parent as something carried from outside lands in it. */
 interface LandingTarget extends DropTarget {
   /** Whether it lays its children out (a row, a column, a grid): else they stand where put. */
@@ -190,6 +193,11 @@ type Gesture =
       duplicate: boolean;
       /** ⇧ on a selected element: it leaves the selection if the press ends without a drag. */
       unpick?: { readonly screen: string; readonly node: NodeId };
+      /**
+       * A plain press on what is already selected: what lies one level in under the pointer is
+       * selected if the press ends without a drag (a drag moves the selection).
+       */
+      goIn?: { readonly screen: string; readonly node: NodeId };
     }
   /**
    * A drag that has begun while what it needs is still asked of a frame (a frame busy drawing an
@@ -364,7 +372,12 @@ export function useCanvasHands(
     /** The room last asked of the dragged element's frame, so a still pointer asks nothing. */
     let arrangedKey = "";
     let pressToken = 0;
-    let lastPress: { at: number; x: number; y: number } | null = null;
+    /**
+     * The last press: when, where, and what was selected before it. The second press of a double
+     * one picks against that selection, so a double press goes as far as it always did, though
+     * its first press has gone one level in already.
+     */
+    let lastPress: { at: number; x: number; y: number; before: CanvasSelection } | null = null;
 
     // ── Hover ────────────────────────────────────────────────────────────────────────────────
     let hoverPoint: { local: Point; target: EventTarget | null; meta: boolean } | null = null;
@@ -668,8 +681,15 @@ export function useCanvasHands(
       then: Extract<Gesture, { kind: "press" }>["then"],
       duplicate: boolean,
       unpick?: Extract<Gesture, { kind: "press" }>["unpick"],
+      goIn?: Extract<Gesture, { kind: "press" }>["goIn"],
     ) => {
-      const settled = { ...press, then, duplicate, ...(unpick ? { unpick } : {}) };
+      const settled = {
+        ...press,
+        then,
+        duplicate,
+        ...(unpick ? { unpick } : {}),
+        ...(goIn ? { goIn } : {}),
+      };
       if (gesture === press) gesture = settled;
       else if (gesture?.kind === "waiting" && gesture.press === press) {
         void startFor(settled, gesture);
@@ -823,6 +843,8 @@ export function useCanvasHands(
         return;
       }
       if (event.button !== 0 && event.button !== 1) return;
+      // A press that only gives the canvas the keys back changes nothing that is selected.
+      const hadKeys = document.activeElement === stage;
       stage.focus({ preventScroll: true });
       const local = localOf(event);
       const world = worldOf(local);
@@ -1000,7 +1022,8 @@ export function useCanvasHands(
         lastPress !== null &&
         now - lastPress.at < DOUBLE_PRESS_MS &&
         Math.hypot(local.x - lastPress.x, local.y - lastPress.y) < DRAG_START * 2;
-      lastPress = double ? null : { at: now, x: local.x, y: local.y };
+      const before = double ? lastPress!.before : s().selection;
+      lastPress = double ? null : { at: now, x: local.x, y: local.y, before };
       const mode = event.metaKey || event.ctrlKey ? "deepest" : double ? "deeper" : "outer";
       const shift = event.shiftKey;
       const alt = event.altKey;
@@ -1017,9 +1040,12 @@ export function useCanvasHands(
           return;
         }
         const current = s().selection;
+        const offered =
+          mode === "deepest" ? chain.map((c) => c.node) : pressable(chain, tree, at.box);
         const node = pickNode({
-          chain: mode === "deepest" ? chain.map((c) => c.node) : pressable(chain, tree, at.box),
-          selection: current,
+          chain: offered,
+          // A double press picks against what was selected before its first press.
+          selection: mode === "deeper" ? before : current,
           screen: at.file,
           tree,
           mode,
@@ -1083,13 +1109,29 @@ export function useCanvasHands(
         // ⇧ on a selected element takes it out only once the press ends without a drag: a ⇧ or
         // ⇧⌥ drag moves or copies the selection, held to an axis.
         const unpick = shift && wasSelected.includes(node) ? { screen: at.file, node } : undefined;
+        // A second plain press on the one thing selected goes one level in when it ends without
+        // a drag; with several selected a press keeps them, as before.
+        const inward =
+          mode === "outer" &&
+          !shift &&
+          hadKeys &&
+          wasSelected.length === 1 &&
+          wasSelected[0] === node
+            ? pickNode({ chain: offered, selection: current, screen: at.file, tree, mode: "in" })
+            : null;
         const nodes = wasSelected.includes(node)
           ? wasSelected
           : shift
             ? [...wasSelected, node]
             : [node];
         s().select({ kind: "nodes", screen: at.file, nodes });
-        settlePress(press, s().mayEdit ? "move" : "none", alt, unpick);
+        settlePress(
+          press,
+          s().mayEdit ? "move" : "none",
+          alt,
+          unpick,
+          inward === null ? undefined : { screen: at.file, node: inward },
+        );
       });
     };
 
@@ -1347,6 +1389,10 @@ export function useCanvasHands(
             s().select(left.length > 0 ? { kind: "nodes", screen, nodes: left } : NOTHING_SELECTED);
             return;
           }
+          if (done.goIn && tool() === "move") {
+            s().select({ kind: "nodes", screen: done.goIn.screen, nodes: [done.goIn.node] });
+            return;
+          }
           if (tool() === "text" && s().mayEdit) placeText(world);
           else if (tool() === "note" && s().mayEdit) placeNote(world);
           return;
@@ -1538,6 +1584,22 @@ export function useCanvasHands(
         (drop.index === currentIndex || drop.index === currentIndex + done.nodes.length)
       ) {
         settleRoom();
+        // Pulled across the way its parent lays things out, it went nowhere: said, once.
+        const layout = done.looks[0]?.parentLayout;
+        const across = layout === "row" ? Math.abs(drag.by.y) : Math.abs(drag.by.x);
+        const along = layout === "row" ? Math.abs(drag.by.x) : Math.abs(drag.by.y);
+        if (
+          layout !== "grid" &&
+          layout !== undefined &&
+          across > PULLED_ACROSS &&
+          across > along * 2
+        ) {
+          const named =
+            done.nodes.length === 1 ? tree?.nodes.get(done.nodes[0]!)?.label : undefined;
+          session.say(
+            `${named ?? "It"} can only go ${layout === "row" ? "left or right" : "up or down"} here.`,
+          );
+        }
         return;
       }
       // Into another screen: its source goes in there and, unless ⌥ copied it, out of here.
@@ -1863,14 +1925,12 @@ export function useCanvasHands(
       };
       document.addEventListener("focusin", onFocus, true);
       const giveUp = setTimeout(handOver, 2000);
-      void insertAt(world, null, (place) => `<p class="${place} text-base">Text</p>`).then(
-        (made) => {
-          const node = made?.applied?.selection[0];
-          if (made && node) s().setEditingText({ screen: made.screen, node });
-          else handOver();
-          s().setTool("move");
-        },
-      );
+      void insertAt(world, null, (place) => `<p class="${place}">Text</p>`).then((made) => {
+        const node = made?.applied?.selection[0];
+        if (made && node) s().setEditingText({ screen: made.screen, node });
+        else handOver();
+        s().setTool("move");
+      });
     };
 
     const placeNote = (world: Point) => {

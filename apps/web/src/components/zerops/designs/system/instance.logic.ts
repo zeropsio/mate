@@ -16,20 +16,9 @@ const LOOKS: ReadonlyArray<{ readonly word: string; readonly properties: Readonl
       word: "Size",
       properties: ["width", "height", "min-width", "max-width", "min-height", "max-height"],
     },
-    {
-      word: "Place",
-      properties: [
-        "margin",
-        "margin-top",
-        "margin-right",
-        "margin-bottom",
-        "margin-left",
-        "left",
-        "top",
-        "position",
-        "rotate",
-      ],
-    },
+    // Where a use stands (its margins, its place) is its own and never a change of the component:
+    // pushed in, every other use would stand there too.
+    { word: "Rotation", properties: ["rotate"] },
     {
       word: "Padding",
       properties: ["padding", "padding-top", "padding-right", "padding-bottom", "padding-left"],

@@ -510,7 +510,7 @@ export function DefinitionSection({
     >
       {link}
       {part.props.length === 0 ? (
-        <Text variant="meta">No props: every instance draws it alike.</Text>
+        <Text variant="meta">Every use of it looks the same. Add a prop to let one differ.</Text>
       ) : null}
       {varying?.choices == null ? null : (
         <>
@@ -577,7 +577,7 @@ export function DefinitionSection({
       <InspectorRow label="Content">
         <Text variant="meta">
           {part.slots.length === 0
-            ? "None: an instance shows only what the component holds"
+            ? "None: each use shows only what the component holds"
             : part.slots.map((slot) => partWords(slot === "" ? "content" : slot)).join(", ")}
         </Text>
       </InspectorRow>

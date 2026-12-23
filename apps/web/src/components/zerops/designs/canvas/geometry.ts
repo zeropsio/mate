@@ -116,16 +116,17 @@ export function pressable(
 /**
  * What a press picks from the elements under it (`pressable`, outermost first). A plain press
  * picks the outermost, or, beside an element already selected, its sibling at the same depth:
- * the person went in, and stays in. `deeper` goes one level in from the selection (a double
- * press), and straight to the words under the pointer when the selection is not on its way to
- * them; `deepest` takes the innermost (⌘).
+ * the person went in, and stays in. `in` is a second press on what is selected: exactly one level
+ * in from it, towards the pointer, and nothing when it holds nothing there. `deeper` goes one
+ * level in from the selection (a double press), and straight to the words under the pointer when
+ * the selection is not on its way to them; `deepest` takes the innermost (⌘).
  */
 export function pickNode(input: {
   readonly chain: ReadonlyArray<NodeId>;
   readonly selection: CanvasSelection;
   readonly screen: string;
   readonly tree: ScreenTree;
-  readonly mode: "outer" | "deeper" | "deepest";
+  readonly mode: "outer" | "in" | "deeper" | "deepest";
 }): NodeId | null {
   const chain = input.chain;
   if (chain.length === 0) return null;
@@ -134,6 +135,10 @@ export function pickNode(input: {
     input.selection.kind === "nodes" && input.selection.screen === input.screen
       ? input.selection.nodes
       : [];
+  if (input.mode === "in") {
+    const at = chain.findIndex((node) => selected.includes(node));
+    return at === -1 ? null : (chain[at + 1] ?? null);
+  }
   if (input.mode === "deeper") {
     const at = chain.findIndex((node) => selected.includes(node));
     // Words already selected stay selected: the press types in them.

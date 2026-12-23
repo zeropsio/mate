@@ -14,6 +14,7 @@ import {
 } from "@t3tools/shared/design/format";
 import type { Box, NodeId, Point, ScreenEdit, ScreenTree } from "@t3tools/shared/design/model";
 import { THEME_FILE } from "@t3tools/shared/design/format";
+import { partFileOf, partNameOf } from "@t3tools/shared/design/parts";
 import { readTokens } from "@t3tools/shared/design/tokens";
 import { nodeSource } from "@t3tools/shared/design/tree";
 
@@ -59,7 +60,7 @@ import { BRING_PAGE_ACT } from "../io/BringPage";
 import { PLAY_ACTS } from "../io/playing";
 import { lieOf, unionOf } from "./geometry";
 import { wrapEdits } from "./wrapPlaced";
-import { innerElement, resetEdits } from "./instanceSets";
+import { innerElement, resetEdits, splitInner } from "./instanceSets";
 import { copyScreens } from "./screenCopies";
 
 /** What the canvas's host does for an act it cannot do itself. */
@@ -332,7 +333,18 @@ export function goIn(store: DesignSessionStore) {
     session.setEditingText({ screen: selection.screen, node: only.id });
     return;
   }
-  const children = selection.nodes.flatMap((node) => tree.nodes.get(node)?.children ?? []);
+  // Inside an instance, its component's elements: named `instance/node`, as a double press names them.
+  const inside = (node: NodeId): ReadonlyArray<NodeId> => {
+    const ids = splitInner(node);
+    const instance = tree.nodes.get(ids?.instance ?? node);
+    const name = instance === undefined ? null : partNameOf(instance.tag);
+    const partTree = name === null ? null : session.tree(partFileOf(name));
+    if (instance === undefined || partTree === null) return tree.nodes.get(node)?.children ?? [];
+    return (partTree.nodes.get(ids?.inner ?? partTree.body)?.children ?? []).map(
+      (child) => `${instance.id}/${child}`,
+    );
+  };
+  const children = selection.nodes.flatMap(inside);
   if (children.length > 0)
     session.select({ kind: "nodes", screen: selection.screen, nodes: children });
 }

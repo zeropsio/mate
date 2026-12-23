@@ -19,6 +19,7 @@ import {
 import { useDesignDrawers, useDesignsRead } from "~/zerops/designs/useDesign";
 import { designListMoving, type DesignMove } from "@t3tools/client-runtime/zerops/designList";
 import { useNowMs } from "~/zerops/useNowMs";
+import { copyName } from "@t3tools/shared/design/naming";
 import { create } from "zustand";
 
 import type { TerminalContextSelection } from "~/lib/terminalContext";
@@ -398,6 +399,13 @@ export function DesignPanel(props: DesignPanelProps) {
   const start = async (begin: DesignStart): Promise<string | null> => {
     if (list.state !== "known") return "The designs are still being read.";
     if (list.home === null) return `Update ${mate} to draw here.`;
+    // A name a design has already becomes the next free one ("Coffee subscription 2"), as a copy
+    // of a page is named: no two designs, and so no two tabs, read alike.
+    const names = new Set([...list.designs, ...list.elsewhere].map((design) => design.name));
+    const named = (wanted: string) => {
+      const called = designName(wanted);
+      return names.has(called) ? copyName(called, names) : called;
+    };
     const to = newDesignPath(
       list.home,
       begin.name,
@@ -407,7 +415,7 @@ export function DesignPanel(props: DesignPanelProps) {
     // while its chip and the person's words wait in the composer; its canvas says when its Mate
     // starts on it.
     if (begin.kind === "words") {
-      const called = designName(begin.name);
+      const called = named(begin.name);
       const answer = await write(to, newDesignFiles({ name: called, theme: null, screen: null }));
       if (answer.kind === "failed") return answer.message;
       if (answer.kind === "conflict")
@@ -432,7 +440,7 @@ export function DesignPanel(props: DesignPanelProps) {
     const answer = await write(
       to,
       newDesignFiles({
-        name: designName(begin.name || (look?.name ?? style?.name ?? "")),
+        name: named(begin.name || (look?.name ?? style?.name ?? "")),
         theme: look?.design.theme ?? style?.theme ?? null,
         screen: look?.sample ?? style?.sample ?? null,
         ...(look === undefined
@@ -444,7 +452,7 @@ export function DesignPanel(props: DesignPanelProps) {
     if (answer.kind === "failed") return answer.message;
     if (answer.kind === "conflict") return "A design of that name stands already: give it another.";
     setWayIn("list");
-    openDesign(to, designName(begin.name || (look?.name ?? style?.name ?? "")));
+    openDesign(to, named(begin.name || (look?.name ?? style?.name ?? "")));
     return null;
   };
 
@@ -571,6 +579,7 @@ export function DesignPanel(props: DesignPanelProps) {
         onMade={(to, called) => openDesign(to, called)}
         path={acting.path}
         taken={[...list.designs, ...list.elsewhere].map((design) => design.path)}
+        names={[...list.designs, ...list.elsewhere].map((design) => design.name)}
         write={write}
       />
     );

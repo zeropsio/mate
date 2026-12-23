@@ -1,10 +1,12 @@
 /**
  * What a design's card in the list does to the design itself: rename it (its design.json name, the
- * folder stays), duplicate it (a new folder of all its files, named "… copy"), delete it (every
+ * folder stays), duplicate it (a new folder of all its files, named as a copy of a page is: "Night
+ * train 2"), delete it (every
  * file it holds, after the person says yes in words that say so). Each reads the design as it
  * stands, writes once, and says why where it could not; the dialog stays to try again.
  */
 import { readManifest, writeManifest } from "@t3tools/shared/design/format";
+import { copyName } from "@t3tools/shared/design/naming";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { useState } from "react";
 
@@ -42,6 +44,8 @@ export function DesignActDialog(props: {
   /** Where new designs go, and the folders taken: a duplicate's place. */
   readonly home: string;
   readonly taken: ReadonlyArray<string>;
+  /** The names the Mate's designs have. */
+  readonly names: ReadonlyArray<string>;
   readonly write: (path: string, edits: ReadonlyArray<DesignEdit>) => Promise<DesignWriteAnswer>;
   readonly onClose: () => void;
   /** A duplicate made: its folder and name. */
@@ -49,7 +53,10 @@ export function DesignActDialog(props: {
 }) {
   const read = useDesignFilesOf(props.environmentId, props.path);
   const copy = useCopyDesignFiles(props.environmentId);
-  const [name, setName] = useState(props.act === "duplicate" ? `${props.name} copy` : props.name);
+  // A copy is named as a copy of a page is: "Night train 2", the next name no design has.
+  const [name, setName] = useState(
+    props.act === "duplicate" ? copyName(props.name, new Set(props.names)) : props.name,
+  );
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const files = read?.files;
@@ -62,6 +69,14 @@ export function DesignActDialog(props: {
         ? "Someone changed it meanwhile: try again."
         : answer.message;
 
+  // A name another design has becomes the next free one, so no two read alike.
+  const unique = (wanted: string) => {
+    const others = new Set(
+      props.names.filter((each) => each !== props.name || props.act !== "rename"),
+    );
+    const called = designName(wanted);
+    return others.has(called) ? copyName(called, others) : called;
+  };
   const go = async () => {
     if (!ready || files === undefined) return;
     setBusy(true);
@@ -70,7 +85,7 @@ export function DesignActDialog(props: {
       if (props.act === "rename") {
         const manifest = files.get("design.json");
         const text = manifest?.text ?? "{}\n";
-        const next = writeManifest(text, { ...readManifest(text), name: designName(name) });
+        const next = writeManifest(text, { ...readManifest(text), name: unique(name) });
         const problem = said(
           await props.write(props.path, [
             { file: "design.json", base: manifest?.revision ?? null, text: next },
@@ -92,7 +107,7 @@ export function DesignActDialog(props: {
         );
         if (problem !== null) return setRefusal(problem);
       } else {
-        const called = designName(name);
+        const called = unique(name);
         const to = newDesignPath(props.home, called, props.taken);
         const texts = [...files.values()].map((each) =>
           each.file === "design.json"

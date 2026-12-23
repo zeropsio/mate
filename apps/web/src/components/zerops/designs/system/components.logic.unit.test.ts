@@ -2,7 +2,7 @@ import { readPart } from "@t3tools/shared/design/parts";
 import { readScreen } from "@t3tools/shared/design/tree";
 import { expect, it } from "vite-plus/test";
 
-import { renamedProp, slotSuggestions } from "./components.logic";
+import { partsKeyOf, renamedComponent, renamedProp, slotSuggestions } from "./components.logic";
 import { changeWords, instanceChanges, pushedIntoComponent } from "./instance.logic";
 
 const CARD = `<!-- a product > its price -->
@@ -43,40 +43,23 @@ const BUTTON = `<template variant="solid | ghost" label="Buy">
 `;
 
 // witness: apps/web/src/components/zerops/designs/system/instance.logic.ts | const kept = before.filter((token) => !pushed.some((own) => classReplaces(theme, token, own))); → const kept = before;
-it("SYS-INSTANCE: An instance's own changes are its props set off their default and its own looks by what they set; pushed into its component they replace what the component's root set the same way and leave the instance plain; breaks: the root keeps both corners, or the instance keeps its change", () => {
+it("SYS-INSTANCE: An instance's own changes are its props set off their default and its own looks by what they set, never where it stands; pushed into its component they replace what the component's root set the same way and leave the instance only its place; breaks: the root keeps both corners, the instance keeps its change, or every use takes this one's margin", () => {
   const part = readPart("parts/button.html", BUTTON);
   const screen = readScreen(
     `<body><x-button variant="ghost" label="Buy" class="rounded-md mt-4"></x-button></body>`,
   );
   const instance = screen.nodes.get("n1")!;
   const changes = instanceChanges(instance, part, null);
-  expect(changes.map(changeWords)).toEqual(["Variant: ghost", "Place", "Corners"]);
+  expect(changes.map(changeWords)).toEqual(["Variant: ghost", "Corners"]);
   const pushed = pushedIntoComponent({ node: instance, part, changes, theme: null });
   expect(pushed.file.apply(BUTTON)).toBe(
     BUTTON.replace('variant="solid | ghost"', 'variant="ghost | solid"').replace(
       'class="rounded-full px-5 bg-brand"',
-      'class="px-5 bg-brand rounded-md mt-4"',
+      'class="px-5 bg-brand rounded-md"',
     ),
   );
   expect(pushed.edits).toEqual([
     { kind: "attribute", nodes: ["n1"], name: "variant", value: null },
-    {
-      kind: "style",
-      nodes: ["n1"],
-      set: Object.fromEntries(
-        [
-          "margin",
-          "margin-top",
-          "margin-right",
-          "margin-bottom",
-          "margin-left",
-          "left",
-          "top",
-          "position",
-          "rotate",
-        ].map((p) => [p, null]),
-      ),
-    },
     {
       kind: "style",
       nodes: ["n1"],
@@ -114,4 +97,22 @@ it("SYS-SLOT-FIT: An empty place in an instance suggests what other instances of
     slotSuggestions({ part: nav, slot: "actions", parts, files }).map((each) => each.name),
   ).toEqual(["button", "link-action"]);
   expect(slotSuggestions({ part: nav, slot: "nav", parts, files })).toEqual([]);
+});
+
+// witness: apps/web/src/components/zerops/designs/system/components.logic.ts | designFileKind(each.file) === "part" ? [each.file, each.text] : [], → designFileKind(each.file) === "part" ? [each.text] : [],
+it("SYS-RENAME-REDRAW: A component renamed changes what every page is composed by, though its text stays, so its instances draw under the new name at once; breaks: they say No component until the design is opened again", () => {
+  const part = readPart("parts/card.html", CARD);
+  const before = new Map([
+    ["parts/card.html", { file: "parts/card.html", text: CARD }],
+    ["home.html", { file: "home.html", text: HOME }],
+  ]);
+  const renamed = renamedComponent({ part, to: "Plant card", files: before })!;
+  const after = new Map(before);
+  for (const change of renamed.files) {
+    const next = change.apply(before.get(change.file)?.text ?? null);
+    if (next === null) after.delete(change.file);
+    else if (next !== undefined) after.set(change.file, { file: change.file, text: next });
+  }
+  expect(after.get("parts/plant-card.html")?.text).toBe(CARD);
+  expect(partsKeyOf(after.values())).not.toEqual(partsKeyOf(before.values()));
 });
