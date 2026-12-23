@@ -36,6 +36,7 @@ import { MateFace } from "~/components/zerops/primitives/MateFace";
 import { PersonAvatar } from "~/components/zerops/primitives/PersonAvatar";
 import { personMark } from "~/components/zerops/primitives/person.logic";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
+import { useNowMs } from "~/zerops/useNowMs";
 
 import { worldBox } from "../canvas/geometry";
 import {
@@ -48,6 +49,7 @@ import {
   type FrameWalk,
   type PlacedHand,
 } from "../designSession";
+import { changedLately } from "../people/changedLately";
 import { Pointer, type PointerMotion } from "../people/Pointer";
 import type { DesignHand } from "../source";
 import type { DesignRoom, RoomPerson, RoomPoint } from "~/zerops/designs/designRoom";
@@ -223,6 +225,7 @@ export const HandMarks = memo(function HandMarks({
       <FollowFrame people={people} />
       <DrawingNow
         hands={hands}
+        lately={<ChangedLately people={people} />}
         onStop={onStop}
         people={people.length === 0 ? null : <RoomFaces people={people} />}
       />
@@ -814,13 +817,39 @@ function stopWords({ lead, subagents }: { readonly lead: PlacedHand; readonly su
     : `Stop ${whose} and ${countWords(subagents, "subagent")}`;
 }
 
+/**
+ * With the room silent, who else changed the design a moment ago, from its last save: their face,
+ * and under the pointer "Ana changed this 2 minutes ago". Only what the saves know: a change and
+ * its time, never that they are here.
+ */
+function ChangedLately({ people }: { readonly people: ReadonlyArray<RoomPerson> }) {
+  const save = useDesignSession((s) => s.lastSave);
+  const viewer = useDesignSession((s) => s.personId);
+  const now = useNowMs(save !== null);
+  const here = useMemo(() => new Set(people.map((person) => person.id)), [people]);
+  const lately = changedLately({ save, viewer, here, now });
+  return lately.map((one) => (
+    <Tooltip key={one.id}>
+      <TooltipTrigger
+        render={<span aria-label={one.words} className="flex px-1" role="img" tabIndex={0} />}
+      >
+        <PersonAvatar name={one.name} size={20} />
+      </TooltipTrigger>
+      <TooltipPopup side="bottom">{one.words}</TooltipPopup>
+    </Tooltip>
+  ));
+}
+
 /** Everyone drawing now, each a press that follows them. */
 function DrawingNow({
   hands,
+  lately,
   onStop,
   people,
 }: {
   readonly hands: ReadonlyArray<PlacedHand>;
+  /** Who else changed the design a moment ago, from its saves (`ChangedLately`). */
+  readonly lately: ReactNode;
   readonly onStop: ((hand: PlacedHand) => void) | undefined;
   /** The people here, before the Mates: always shown, the way to each of them. */
   readonly people: ReactNode;
@@ -858,7 +887,8 @@ function DrawingNow({
     }
     return [...seen.values()];
   }, [hands, away]);
-  if (writers.length === 0 && people === null) return null;
+  const someoneLately = useDesignSession((s) => s.lastSave !== null);
+  if (writers.length === 0 && people === null && !someoneLately) return null;
   return (
     <div
       className="pointer-events-auto absolute top-3"
@@ -866,6 +896,7 @@ function DrawingNow({
       style={{ right: 12 + inset }}
     >
       <Toolbar aria-label="Here and drawing" size="stage">
+        {lately}
         {people}
         {writers.map((hand) => {
           const face = readMateFace(hand.face);

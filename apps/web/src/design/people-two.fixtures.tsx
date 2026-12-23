@@ -88,9 +88,8 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
   };
   /**
    * The project: what git holds of the design, and who saved each file last. A Mate's save reaches
-   * it late; where the file moved on since the save's base it merges element by element as the
-   * Mate's server does (`mergePage`), what it held standing where both changed one thing, and
-   * every viewer is told so. What it holds reaches each Mate late, maybe twice, an older one than
+   * it late; where the file moved on since the save's base it keeps what it held, and the Mate that
+   * saved tells its viewer so. What it holds reaches each Mate late, maybe twice, an older one than
    * the Mate took passed by.
    */
   const project = new Map<string, { text: string | null; by: number }>(
@@ -100,13 +99,14 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
     const [least, most] = kind === "late" ? LATE_MS.slow : LATE_MS.usual;
     return least + chance() * (most - least);
   };
-  type Clashes = NonNullable<DesignSource["clashes"]>["list"];
+  type Clashes = Omit<NonNullable<DesignSource["clashes"]>, "seq">;
   const deliver = (
     to: number,
     file: string,
     text: string | null,
     order: number,
-    clashes: Clashes,
+    who: string,
+    clashes: Clashes | null,
   ) => {
     const deliveries = chance() < TWICE ? 2 : 1;
     for (let one = 0; one < deliveries; one += 1) {
@@ -115,14 +115,14 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
         if ((side.seen.get(file) ?? 0) >= order) return;
         side.seen.set(file, order);
         // A clash comes with the change it is about, as the server tells it.
-        if (clashes.length > 0) side.clashes = { seq: (side.clashes?.seq ?? 0) + 1, list: clashes };
+        if (clashes) side.clashes = { seq: (side.clashes?.seq ?? 0) + 1, ...clashes };
         if ((side.files.get(file)?.text ?? null) === text) {
-          if (clashes.length > 0) side.session?.getState().sync(sourceOf(to));
+          if (clashes) side.session?.getState().sync(sourceOf(to));
           return;
         }
         const next = new Map(side.files);
         if (text === null) next.delete(file);
-        else next.set(file, { ...textOf(file, text), by: "project" });
+        else next.set(file, { ...textOf(file, text), by: "project", who: [{ name: who }] });
         side.files = next;
         side.session?.getState().sync(sourceOf(to));
       }, lateMs());
@@ -132,7 +132,8 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
     setTimeout(() => {
       const held = project.get(file) ?? { text: null, by: -1 };
       let taken = text;
-      let clashes: Clashes = [];
+      let clashes: Clashes | null = null;
+      let who = sides[from]!;
       if (
         held.text !== base &&
         held.text !== text &&
@@ -141,27 +142,25 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
         base !== null
       ) {
         // Both changed the screen since the save they shared: what the project held stands (the
-        // Mate's server merges element by element; this loop keeps the screen whole).
+        // Mate's server joins the two part by part; this loop keeps the screen whole).
         taken = held.text;
-        const stands = sides[held.by] ?? sides[1 - from]!;
-        const lost = sides[from]!;
-        clashes = [
-          {
-            file,
-            of: "all" as const,
-            label: "",
-            who: [{ kind: "person" as const, id: stands.name.toLowerCase(), name: stands.name }],
-            lost: [{ kind: "person" as const, id: lost.name.toLowerCase(), name: lost.name }],
-          },
-        ];
+        const person = ({ name }: { readonly name: string }) => ({
+          kind: "person" as const,
+          id: name.toLowerCase(),
+          name,
+        });
+        who = sides[held.by] ?? sides[1 - from]!;
+        clashes = {
+          list: [{ file, of: "all", label: "", who: [person(who)], lost: [person(sides[from]!)] }],
+          asides: [{ file, theirs: held.text, mine: text }],
+        };
       }
-      project.set(file, { text: taken, by: clashes.length > 0 ? held.by : from });
+      project.set(file, { text: taken, by: sides.indexOf(who) });
       written += 1;
       // The Mate that saved has it already, unless the merge made something of it.
       for (const to of [0, 1]) {
-        if (to === from && taken === text && clashes.length === 0)
-          sides[to]!.seen.set(file, written);
-        else deliver(to, file, taken, written, clashes);
+        if (to === from && taken === text && clashes === null) sides[to]!.seen.set(file, written);
+        else deliver(to, file, taken, written, who.name, to === from ? clashes : null);
       }
     }, lateMs());
   const writers = sides.map((_, index) =>

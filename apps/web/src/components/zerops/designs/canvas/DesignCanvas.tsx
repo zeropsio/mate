@@ -57,6 +57,7 @@ import { ScreenFrame } from "../frame/ScreenFrame";
 import { LayersFloat } from "../layers/LayersFloat";
 import { findLayer } from "../layers/layersState";
 import { SelectionName } from "../layers/SelectionName";
+import { BringBackOffers } from "../people/BringBackOffers";
 import { usePaintBudget } from "../paint/usePaintBudget";
 import type { PointedDesign } from "../pointed";
 import type { DesignHand, DesignSource } from "../source";
@@ -638,7 +639,11 @@ function CanvasStage({
           {inspector}
         </FloatingInspector>
       ) : null}
+      <div className="pointer-events-none absolute inset-x-0 top-14 flex justify-center">
+        <BringBackOffers at="head" />
+      </div>
       <div className="pointer-events-none absolute inset-x-0 bottom-3 flex flex-col items-center gap-2">
+        <BringBackOffers at="foot" />
         <Notice />
         {open ? (
           <div className="pointer-events-auto">
@@ -1105,7 +1110,8 @@ function useFrameWatching(store: DesignSessionStore) {
       if (state.selection.kind === "nodes")
         for (const node of state.selection.nodes) add(state.selection.screen, node);
       if (state.hover?.node) add(state.hover.screen, state.hover.node);
-      if (state.editingText) add(state.editingText.screen, state.editingText.node);
+      if (state.editingText && !state.editingText.gone)
+        add(state.editingText.screen, state.editingText.node);
       if (state.drag?.kind === "move" || state.drag?.kind === "resize") {
         for (const node of state.drag.nodes) add(state.drag.screen, node);
       }

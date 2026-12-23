@@ -527,6 +527,8 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     morphChildren(body, template.content, log);
     markMissing();
     if (editing && !editing.element.isConnected) editing = null;
+    // Drawn anew under the words being typed: left untyped, the element stands as it is now.
+    if (editing) editing = { ...editing, html: editing.element.innerHTML, typed: false };
     showPlaces();
     queueMeasure();
     // Tailwind writes its rules for new classes in this task's microtasks: the next frame's

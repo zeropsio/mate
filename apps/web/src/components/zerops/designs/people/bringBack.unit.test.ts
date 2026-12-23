@@ -1,0 +1,99 @@
+import { expect, it } from "vite-plus/test";
+
+import { joinFile } from "@t3tools/shared/design/join";
+import { readScreen } from "@t3tools/shared/design/tree";
+
+import { createDesignSession } from "../designSession";
+import type { DesignSource } from "../source";
+
+const HOME = "home.html";
+const page = (...lines: ReadonlyArray<string>) =>
+  `<title>Invite</title>\n<body>\n${lines.map((line) => `  <p>${line}</p>\n`).join("")}</body>\n`;
+const source = (text: string): DesignSource => ({
+  path: "app/design/invite",
+  state: "live",
+  files: new Map([[HOME, { file: HOME, text, revision: text }]]),
+  assets: new Map(),
+  mayEdit: true,
+  hands: [],
+  write: () => new Promise(() => {}),
+  putAsset: () => Promise.reject(new Error("no pictures here")),
+});
+const session = (text: string) => {
+  const store = createDesignSession(source(text));
+  store.getState().sync(source(text));
+  return store;
+};
+const line = (text: string, words: string) =>
+  [...readScreen(text).nodes.values()].find((node) => node.text === words)?.id;
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts | if (followed === undefined) return { editingText: { ...editingText, gone: true }, boxes }; → if (followed === undefined) return stays;
+it("PPL-TYPEDLINE: The line I write in stays mine to write in while others put lines before it, and taken away by somebody it is gone, never the line that stands there next; breaks: my sentence wipes a line I never touched", () => {
+  const store = session(page("Saturday", "Dress warm", "RSVP"));
+  store
+    .getState()
+    .setEditingText({ screen: HOME, node: line(page("Saturday", "Dress warm"), "Dress warm")! });
+
+  const later = page("Hello", "Saturday", "Dress warm", "RSVP");
+  store.getState().sync(source(later));
+  expect(store.getState().editingText).toMatchObject({ node: line(later, "Dress warm") });
+  expect(store.getState().editingText?.gone).toBeUndefined();
+
+  store.getState().sync(source(page("Hello", "Saturday", "RSVP")));
+  expect(store.getState().editingText?.gone).toBe(true);
+});
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts | again.met.length === 0 && → true &&
+it("PPL-BRINGBACK: A change of mine somebody else's stands in place of is offered back until I answer or the same thing changes again, whatever else changes meanwhile, and brought back it is one step of my own that leaves the rest as it is; breaks: bringing my words back takes later work with it, or an old offer writes over newer words", () => {
+  const [mine, stands] = [page("Mine", "RSVP"), page("Theirs", "RSVP")];
+  const offered = () => {
+    const store = session(stands);
+    store.getState().offerBack({
+      who: "Ben",
+      what: "the words",
+      line: "Ben changed the words as you did, and theirs stands.",
+      change: {
+        file: HOME,
+        theirs: stands,
+        mine: joinFile(HOME, page("Both", "RSVP"), stands, mine)!.text,
+      },
+    });
+    return store;
+  };
+
+  const store = offered();
+  store.getState().sync(source(page("Theirs", "RSVP by Friday")));
+  const [offer] = store.getState().offers;
+  store.getState().answerOffer(offer!.id, true);
+  expect(store.getState().files.get(HOME)?.text).toBe(page("Mine", "RSVP by Friday"));
+  expect(store.getState().offers).toEqual([]);
+  store.getState().undoChange();
+  expect(store.getState().files.get(HOME)?.text).toBe(page("Theirs", "RSVP by Friday"));
+
+  const again = offered();
+  again.getState().sync(source(page("Newer", "RSVP")));
+  expect(again.getState().offers).toEqual([]);
+});
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts | ? change.typing !== undefined && last.typing === change.typing → ? false
+it("PPL-TYPINGSTEP: However often one typing is saved while its field is open, Undo takes all of it back in one step, and what somebody else changed meanwhile stays; breaks: taking back a sentence takes as many presses as I paused in it", () => {
+  const between = "The garden is open from noon until the last lamp goes out by the gate";
+  const invite = (day: string, last: string) => page(day, between, last);
+  const store = session(invite("Saturday", "RSVP"));
+  const type = (typing: number, words: string) =>
+    store.getState().changeDesign({
+      screen: {
+        file: HOME,
+        edits: [{ kind: "text", node: line(page("Saturday"), "Saturday")!, text: words }],
+      },
+      typing,
+    });
+  type(1, "Sunday");
+  type(1, "Sunday, at noon");
+  type(2, "Sunday, at one");
+  store.getState().sync(source(invite("Saturday", "RSVP to Ana")));
+  store.getState().undoChange();
+  expect(store.getState().files.get(HOME)?.text).toBe(invite("Sunday, at noon", "RSVP to Ana"));
+  store.getState().undoChange();
+  expect(store.getState().files.get(HOME)?.text).toBe(invite("Saturday", "RSVP to Ana"));
+});

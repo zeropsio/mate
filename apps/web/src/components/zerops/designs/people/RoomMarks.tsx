@@ -7,7 +7,7 @@
  */
 import type { Box, NodeId } from "@t3tools/shared/design/model";
 import { readScreen } from "@t3tools/shared/design/tree";
-import { clashLine } from "./clashLines";
+import { clashWords } from "./clashLines";
 import { readMateFace } from "@t3tools/shared/mateFaces";
 import {
   memo,
@@ -38,6 +38,7 @@ import {
   type PlacedHand,
 } from "../designSession";
 import { Pointer, type PointerMotion } from "./Pointer";
+import { changedBy } from "./whoWrote";
 import { wordsAfterOwn, wordsTakenLine, wordsTakenOver, type OwnWords } from "./wordsKept";
 import {
   hereChanges,
@@ -130,7 +131,10 @@ export function useSayHere(
           selection.kind === "nodes"
             ? { s: selection.screen, n: selection.nodes.slice(0, 24) }
             : null,
-        typing: editingText ? { s: editingText.screen, n: [editingText.node] } : null,
+        typing:
+          editingText && !editingText.gone
+            ? { s: editingText.screen, n: [editingText.node] }
+            : null,
       });
     };
     say();
@@ -462,15 +466,21 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>) {
         state.clashes !== before.clashes &&
         state.clashes.seq !== before.clashes?.seq
       ) {
-        for (const clash of state.clashes.list) {
+        const { list, asides } = state.clashes;
+        for (const { file } of list) {
           // Any clash of a file is its one line; the words check stands down for it.
-          {
-            clashedAt.set(clash.file, performance.now());
-            clearTimeout(waiting.get(clash.file));
-            waiting.delete(clash.file);
-          }
-          state.say(clashLine(clash, state.screenName(clash.file), state.personId));
+          clashedAt.set(file, performance.now());
+          clearTimeout(waiting.get(file));
+          waiting.delete(file);
         }
+        const { mine, news } = clashWords(list, state.screenName, state.personId);
+        // Whoever is overruled is offered their own back; to anybody else it is news.
+        for (const { file, ...words } of mine) {
+          const change = asides.find((aside) => aside.file === file);
+          if (change) state.offerBack({ ...words, change });
+          else news.push(words.line);
+        }
+        if (news.length > 0) state.say(news.join("\n"));
       }
       if (state.files === before.files && state.ownTexts === before.ownTexts) return;
       for (const [file, text] of state.ownTexts) {
@@ -489,12 +499,7 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>) {
         );
         if (kept.size === 0) own.delete(file);
         else own.set(file, { text: now, words: kept });
-        // The Mate's own hand for a change found on disk; else whoever was there last.
-        const writer = state.writerOf(file);
-        const who =
-          (state.files.get(file)?.by === undefined
-            ? state.hands.find((hand) => hand.id === writer)?.name
-            : lastAt.current.get(file)) ?? null;
+        const who = changedBy(state, file) ?? lastAt.current.get(file) ?? null;
         const line = wordsTakenLine(who, taken);
         if (!line) continue;
         if (performance.now() - (clashedAt.get(file) ?? -Infinity) < CLASH_WINDOW_MS) continue;

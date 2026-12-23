@@ -38,6 +38,7 @@ import {
   writeManifest,
 } from "@t3tools/shared/design/format";
 import { applyEdit } from "@t3tools/shared/design/edit";
+import { joinFile } from "@t3tools/shared/design/join";
 import { fileWords } from "@t3tools/shared/design/naming";
 import { partWords } from "@t3tools/shared/design/parts";
 import { followNodes, readScreen } from "@t3tools/shared/design/tree";
@@ -51,7 +52,7 @@ import type { HitNode, NodeLook, ToFrame, WalkStep } from "./frame/protocol";
 import { madeMeanwhileLine } from "./people/clashLines";
 import { ownWrites } from "./people/ownWrites";
 import { whoWrote } from "./people/whoWrote";
-import type { DesignEdit, DesignHand, DesignLibrary, DesignSource } from "./source";
+import type { DesignEdit, DesignHand, DesignLastSave, DesignLibrary, DesignSource } from "./source";
 
 // ── Shape ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -204,6 +205,8 @@ export interface DesignChange {
   /** "You", a hand's name, or null when nobody known made it. */
   readonly by: string | null;
   readonly at: number;
+  /** The text field it was typed in (`EditingText.id`): what one typing saves is one step. */
+  readonly typing?: number;
   readonly files: ReadonlyArray<{
     readonly file: string;
     readonly before: string | null;
@@ -258,6 +261,8 @@ export interface DesignSessionState {
   readonly waitingHands: ReadonlyArray<DesignHand>;
   /** The design it uses as its library, as it stands; null for none. Never written through here. */
   readonly library: DesignLibrary | null;
+  /** The design's last save, for who else changed it lately (`changedLately`). */
+  readonly lastSave: DesignLastSave | null;
   /** What the conversation's last turn wrote of the app (`DesignSource.appWrites`). */
   readonly appWrites: DesignAppWrites | null;
   /** Every file as shown: the source's, with unconfirmed edits laid over. */
@@ -287,7 +292,9 @@ export interface DesignSessionState {
   readonly hover: CanvasHover | null;
   readonly drag: CanvasDrag | null;
   /** The element whose words are being typed in place. */
-  readonly editingText: { readonly screen: string; readonly node: NodeId } | null;
+  readonly editingText: EditingText | null;
+  /** The person's changes that did not stand, each until they bring it back or let it go. */
+  readonly offers: ReadonlyArray<BringBackOffer>;
   /** A field on the stage holds the person's keys (a note, the inspector): the view stays put. */
   readonly keysHeld: boolean;
   /** The note this person just put down: it takes their keys as it shows, nobody else's does. */
@@ -353,6 +360,34 @@ export interface DesignSessionState {
     | null;
 }
 
+/** An element whose words are being typed, followed from one text of its screen to the next. */
+export interface EditingText {
+  /** One a field opened: the element's name moves as the text around it does. */
+  readonly id: number;
+  readonly screen: string;
+  readonly node: NodeId;
+  /** Somebody took it away meanwhile: `node` names it in the last text it stood in. */
+  readonly gone?: true;
+}
+
+/**
+ * A file two people changed, as the source tells it: `theirs`, with the word that stands, and `mine`,
+ * with the word of the one overruled. Joined to what the file holds by now, `theirs` the base,
+ * `mine` comes back alone.
+ */
+type FileAside = NonNullable<DesignSource["clashes"]>["asides"][number];
+
+/** A change of the person's that somebody else's stands in place of, in one file. */
+export interface BringBackOffer {
+  readonly id: number;
+  readonly who: string;
+  /** What both changed, as it goes on a sentence: "the words of Home's heading". */
+  readonly what: string;
+  /** Both in one sentence, for one alone. */
+  readonly line: string;
+  readonly change: FileAside;
+}
+
 export interface DesignSessionActions {
   /** The host hands the session each new value of its source. */
   readonly sync: (source: DesignSource) => void;
@@ -379,7 +414,11 @@ export interface DesignSessionActions {
    * screen's row, and its closing.
    */
   readonly glideScreens: () => void;
-  readonly setEditingText: (editing: { screen: string; node: NodeId } | null) => void;
+  readonly setEditingText: (editing: Pick<EditingText, "screen" | "node"> | null) => void;
+  /** Offers back a change of the person's that did not stand. */
+  readonly offerBack: (offer: Omit<BringBackOffer, "id">) => void;
+  /** Brings it back as a change of the person's own, one undo step, or lets it go. */
+  readonly answerOffer: (id: number, back: boolean) => void;
   readonly setHeight: (screen: string, height: number) => void;
   readonly setBoxes: (screen: string, boxes: Readonly<Record<NodeId, Box>>) => void;
   readonly setLooks: (looks: ReadonlyArray<NodeLook>) => void;
@@ -462,6 +501,8 @@ export interface DesignSessionActions {
   readonly changeDesign: (change: {
     readonly screen?: { readonly file: string; readonly edits: ReadonlyArray<ScreenEdit> };
     readonly files?: ReadonlyArray<FileChange>;
+    /** Saved from a text field still open, or as it closes: one step with what it saved before. */
+    readonly typing?: number;
   }) => AppliedEdit | null;
   /** A value shown while it is dragged or scrubbed, never written; null takes it away. */
   readonly preview: (screen: string, edit: ScreenEdit | null) => void;
@@ -627,6 +668,8 @@ export function createDesignSession(
   let changeId = 0;
   let opId = 0;
   let noticeId = 0;
+  /** Names a text field and an offer each, by turns. */
+  let givenId = 0;
   /** What this canvas wrote: whether a change the source tells is the person's own. */
   const own = ownWrites();
   /** The ops of the write under way. */
@@ -925,11 +968,52 @@ export function createDesignSession(
     };
 
     /** Shows the files; screens, places and the selection follow. */
+    /**
+     * The words being typed stay with their element, never with its number, which the next one
+     * takes when it goes; its box goes with it until the frame measures anew.
+     */
+    const followTyping = (
+      files: ReadonlyMap<string, DesignText>,
+    ): Pick<DesignSessionState, "editingText" | "boxes"> => {
+      const { editingText, boxes, files: before } = get();
+      const stays = { editingText, boxes };
+      if (editingText === null || editingText.gone) return stays;
+      const was = before.get(editingText.screen)?.text;
+      const now = files.get(editingText.screen)?.text;
+      if (was === now || was === undefined) return stays;
+      const [own, inner] = editingText.node.split("/");
+      const followed =
+        now === undefined ? undefined : followNodes(treeOf(was), treeOf(now), [own!]).get(own!);
+      if (followed === undefined) return { editingText: { ...editingText, gone: true }, boxes };
+      const node = inner === undefined ? followed : `${followed}/${inner}`;
+      if (node === editingText.node) return stays;
+      const { [editingText.node]: box, ...rest } = boxes.get(editingText.screen) ?? {};
+      return {
+        editingText: { ...editingText, node },
+        boxes:
+          box === undefined
+            ? boxes
+            : new Map(boxes).set(editingText.screen, { ...rest, [node]: box }),
+      };
+    };
+
+    /** An offer stands until its own thing changes again, or is back by another way. */
+    const stillOffered = (files: ReadonlyMap<string, DesignText>) => {
+      const { offers, files: before } = get();
+      const left = offers.filter(({ change }) => {
+        const now = files.get(change.file)?.text;
+        return now === before.get(change.file)?.text || (now !== undefined && isOpen(change, now));
+      });
+      return left.length === offers.length ? offers : left;
+    };
+
     const show = (
       files: ReadonlyMap<string, DesignText>,
       extra: Partial<DesignSessionState> = {},
     ) => {
       const before = get();
+      const typing = followTyping(files);
+      const offers = stillOffered(files);
       const manifestNow = readManifest(files.get("design.json")?.text ?? null);
       const pages = manifestNow.pages;
       const page = extra.page !== undefined ? extra.page : before.page;
@@ -970,7 +1054,7 @@ export function createDesignSession(
         selection =
           screensLeft.length > 0 ? { ...selection, screens: screensLeft } : NOTHING_SELECTED;
       }
-      set({ ...extra, files, screens, manifest, places, livePlaces, selection });
+      set({ ...typing, offers, ...extra, files, screens, manifest, places, livePlaces, selection });
     };
 
     /** Records a change for undo; answers its id. */
@@ -981,8 +1065,9 @@ export function createDesignSession(
       const sameFile =
         last &&
         last.by === change.by &&
-        last.by !== "You" &&
-        now - last.at < ONE_CHANGE_MS &&
+        (last.by === "You"
+          ? change.typing !== undefined && last.typing === change.typing
+          : now - last.at < ONE_CHANGE_MS) &&
         last.files.length === 1 &&
         change.files.length === 1 &&
         last.files[0]!.file === change.files[0]!.file;
@@ -1160,6 +1245,7 @@ export function createDesignSession(
       path: source.path,
       sourceState: source.state,
       library: source.library ?? null,
+      lastSave: source.lastSave ?? null,
       appWrites: source.appWrites ?? null,
       mayEdit: source.mayEdit && source.state === "live",
       pagesOffered: source.bringPage !== undefined,
@@ -1181,6 +1267,7 @@ export function createDesignSession(
       hover: null,
       drag: null,
       editingText: null,
+      offers: [],
       keysHeld: false,
       writeNote: null,
       boxes: new Map(),
@@ -1270,6 +1357,7 @@ export function createDesignSession(
           waitingHands: notYetDrawing(next.hands),
           clashes: next.clashes ?? null,
           library: next.library ?? null,
+          lastSave: next.lastSave ?? null,
           appWrites: next.appWrites ?? null,
         });
         for (const words of dropped) say(words);
@@ -1395,7 +1483,34 @@ export function createDesignSession(
         heldHeights.clear();
         relayout(heights);
       },
-      setEditingText: (editingText) => set({ editingText }),
+      setEditingText: (editing) =>
+        set({ editingText: editing === null ? null : { ...editing, id: ++givenId } }),
+      // The offer says it all: what a line said of it a moment ago goes, and an older offer of the
+      // same thing.
+      offerBack: (offer) => {
+        const { file, mine } = offer.change;
+        const others = get().offers.filter(
+          ({ change }) => change.file !== file || isOpen(change, mine),
+        );
+        set({ offers: [...others, { ...offer, id: ++givenId }], notice: null });
+      },
+      answerOffer: (id, back) => {
+        const offer = get().offers.find((one) => one.id === id);
+        if (offer === undefined) return;
+        set({ offers: get().offers.filter((one) => one !== offer) });
+        if (!back) return;
+        const { file, theirs, mine } = offer.change;
+        get().changeDesign({
+          files: [
+            {
+              file,
+              apply: (text) =>
+                text === null ? undefined : joinFile(file, theirs, text, mine)?.text,
+              refused: "It changed again meanwhile. Recent changes still has yours.",
+            },
+          ],
+        });
+      },
       setHeight: (screen, measured) => {
         const { heights, drag, painted } = get();
         if (!painted.has(screen)) set({ painted: new Set(painted).add(screen) });
@@ -1615,7 +1730,7 @@ export function createDesignSession(
         if (applied && named.length > 0) get().select({ kind: "nodes", screen, nodes: named });
         return applied;
       },
-      changeDesign: ({ screen, files = [] }) => {
+      changeDesign: ({ screen, files = [], typing }) => {
         const state = get();
         if (!state.mayEdit) return null;
         const entries: Array<DesignChange["files"][number]> = [];
@@ -1660,7 +1775,11 @@ export function createDesignSession(
           });
         }
         if (entries.length === 0) return applied;
-        const id = record({ by: "You", files: entries });
+        const id = record({
+          by: "You",
+          files: entries,
+          ...(typing === undefined ? {} : { typing }),
+        });
         // A screen set as a whole (its name, size, theme) stays selected as a screen.
         const setsScreen =
           state.selection.kind === "screens" &&
@@ -1800,6 +1919,14 @@ export function createDesignSession(
 /** Which pictures and fonts a design holds, each as it stands: another key, another file or state of one. */
 const assetsKey = (assets: DesignSource["assets"]) =>
   [...assets].map(([file, asset]) => `${file}@${asset.revision}`).join("\n");
+
+/** Whether what was overruled is still so where the file reads `now`: neither back nor changed again. */
+function isOpen({ file, theirs, mine }: FileAside, now: string): boolean {
+  const again = joinFile(file, theirs, mine, now);
+  return (
+    again !== null && again.met.length === 0 && joinFile(file, theirs, now, mine)?.text !== now
+  );
+}
 
 /** The same edits with their elements named in a later text; null when one is gone. */
 function followEdits(

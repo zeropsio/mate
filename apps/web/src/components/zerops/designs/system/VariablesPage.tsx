@@ -4,6 +4,7 @@
  * A variable is added, renamed everywhere it is used, or deleted with its uses keeping its value;
  * a theme is added as a copy of another, and a column's head shows the canvas in that theme.
  */
+import { fontStackWith } from "@t3tools/shared/design/fonts";
 import { THEME_FILE } from "@t3tools/shared/design/format";
 import type { DesignToken, TokenKind } from "@t3tools/shared/design/model";
 import {
@@ -49,7 +50,8 @@ import {
 } from "../designSession";
 import { libraryStanding } from "../libraries/library.logic";
 import { IconPress } from "../inspector/InspectorParts";
-import { fontWords } from "../inspector/inspector.logic";
+import { FontSelect } from "../fonts/FontSelect";
+import { fontChoices, fontWords } from "../inspector/inspector.logic";
 import { AppTheme, useAppTheme } from "./AppTheme";
 import { VariablesInOut } from "./VariablesInOut";
 import {
@@ -797,6 +799,46 @@ function VariableCell({
   // A font shows its first family, as a person names it; its whole stack is under the pointer.
   const words = token.kind === "word" ? value.replace(/^(["'])(.*)\1$/su, "$2") : value;
   const said = token.kind === "font" ? fontWords(value) : words;
+  // A font is picked from the Font list, the same one an element's font is picked from: the
+  // design's own fonts, the other font variables, the fonts every machine has. Its whole stack
+  // can still be typed ("Type a stack"), which opens the field below.
+  if (token.kind === "font" && !open) {
+    return (
+      <FontSelect
+        fonts={fontChoices(
+          tokens.filter((each) => each.name !== token.name),
+          [],
+        )}
+        mayEdit={mayEdit}
+        onChoose={(picked) => set(fontStackWith(value, picked))}
+        onType={() => setOpen(true)}
+        tokens={tokens}
+        trigger={
+          <TooltipWhole
+            render={
+              <MenuTrigger
+                aria-label={name}
+                disabled={!mayEdit}
+                render={
+                  <Button
+                    className="w-full min-w-0 shrink justify-start"
+                    size="xs"
+                    variant="ghost"
+                  />
+                }
+              />
+            }
+            whole={words}
+          >
+            <span className={own === null ? "truncate text-muted-foreground" : "truncate"}>
+              {said}
+            </span>
+          </TooltipWhole>
+        }
+        value={value}
+      />
+    );
+  }
   return (
     <Popover onOpenChange={setOpen} open={open}>
       <TooltipWhole

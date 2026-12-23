@@ -1,16 +1,16 @@
 /**
- * The line a clash says (`DesignClash`: two people changed one thing at once, each their own way):
- * who changed what, whose stands, and that the other is kept in the design's history. "Your" only
- * to a person among those whose change does not stand.
+ * What a clash says (`DesignClash`: two people changed one thing at once, each their own way): who
+ * changed what and whose stands, "you" only to a person whose change does not.
  */
 import type { DesignSource } from "../source";
 
-import { designFileKind } from "@t3tools/shared/design/format";
+import { designFileKind, MANIFEST_FILE } from "@t3tools/shared/design/format";
 import type { DesignText } from "@t3tools/shared/design/model";
 import { partWords } from "@t3tools/shared/design/naming";
 import { listWords } from "@t3tools/shared/listWords";
 
 import { screenNameIn } from "../screenName";
+import { variableWords } from "../system/variables.logic";
 
 import { kindOfTag } from "./wordsKept";
 
@@ -31,8 +31,11 @@ export const madeMeanwhileLine = (
   return `Someone else made ${name} meanwhile, so yours was not saved.`;
 };
 
-const names = (who: DesignClash["who"]) =>
+export const names = (who: ReadonlyArray<{ readonly name: string }>) =>
   who.length === 0 ? "Someone" : listWords(who.map((one) => one.name));
+
+/** An element's label, which may be all its words, for a sentence. */
+const short = (label: string) => (label.length > 40 ? `${label.slice(0, 39).trimEnd()}…` : label);
 
 /** What the clash is about, in a person's words: "Home's heading", "where Home stands". */
 function about(clash: DesignClash, screen: string): string {
@@ -42,28 +45,65 @@ function about(clash: DesignClash, screen: string): string {
     case "look":
       return `the look of ${screen}'s ${kindOfTag(clash.tag ?? "")}`;
     case "place":
-      return `where ${screen} stands`;
+      return clash.tag === undefined
+        ? `where ${screen} stands`
+        : `where ${short(clash.label)} stands in ${screen}`;
     case "settings":
       return `${screen}'s settings`;
     case "note":
       return clash.label === "" ? "a note" : `the note "${clash.label}"`;
     case "variable":
-      return clash.label === "" ? "a variable" : `the variable ${clash.label}`;
+      return clash.label === "" ? "a variable" : `the variable ${variableWords(clash.label)}`;
     case "all":
       return screen;
   }
 }
 
-export function clashLine(clash: DesignClash, screen: string, viewer: string | null): string {
-  const mine =
-    viewer !== null && clash.lost.some((one) => one.kind === "person" && one.id === viewer);
-  const what = about(clash, screen);
-  // Nobody is named for what stands when it is the merged design's own (after "Bring it in").
-  const merged = clash.who.length === 0;
-  const stands = merged ? "The merged design" : names(clash.who);
-  if (mine)
-    return `${stands} changed ${what} as you did; theirs stands, yours is in the design's history.`;
-  return merged
-    ? `${names(clash.lost)} changed ${what} as the merged design did; the merged one stands, the other is in the design's history.`
-    : `${stands} and ${names(clash.lost)} both changed ${what}; ${stands}'s stands, the other is in the design's history.`;
+/** Named one by one up to this many. */
+const NAMED = 3;
+
+/** The file a clash is in: where a screen stands, a note and the design's own settings are its list's. */
+const fileOf = (clash: DesignClash) =>
+  clash.of === "place" && clash.tag === undefined ? MANIFEST_FILE : clash.file;
+
+/**
+ * What one saved change could keep of one side only, file by file: `mine` to a person whose own
+ * word does not stand, `news` to anybody else.
+ */
+export function clashWords(
+  clashes: ReadonlyArray<DesignClash>,
+  nameOf: (screen: string) => string,
+  viewer: string | null,
+): {
+  readonly mine: ReadonlyArray<{
+    readonly file: string;
+    readonly who: string;
+    readonly what: string;
+    readonly line: string;
+  }>;
+  readonly news: string[];
+} {
+  const mine: Array<{ file: string; who: string; what: string; line: string }> = [];
+  const news: string[] = [];
+  for (const file of new Set(clashes.map(fileOf))) {
+    const here = clashes.filter((clash) => fileOf(clash) === file);
+    const { who: stand, lost } = here[0]!;
+    const things = [...new Set(here.map((clash) => about(clash, nameOf(clash.file))))];
+    const what = things.length > NAMED ? `${String(things.length)} things` : listWords(things);
+    // Nobody is named for what stands when it is the merged design's own (after "Bring it in").
+    const merged = stand.length === 0;
+    const who = merged ? "The merged design" : names(stand);
+    if (viewer !== null && lost.some((one) => one.kind === "person" && one.id === viewer))
+      mine.push({
+        file,
+        who,
+        what,
+        line: `${who} changed ${what} as you did, and ${merged ? "it" : "theirs"} stands.`,
+      });
+    else
+      news.push(
+        `${who} and ${names(lost)} both changed ${what}. ${who}'s stands, the other is in Recent changes.`,
+      );
+  }
+  return { mine, news };
 }

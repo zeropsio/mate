@@ -13,24 +13,22 @@ import { agoWords } from "@t3tools/shared/timeWords";
 import { boxAt, type ElementBox } from "@t3tools/shared/design/io/elementBoxes";
 import { failureWords } from "@t3tools/shared/failureWords";
 import {
-  ArrowUpRightIcon,
   ArrowLeftIcon,
   ArrowRightIcon,
   CameraIcon,
-  ColumnsIcon,
   DownloadIcon,
+  EllipsisIcon,
   GlobeIcon,
   MonitorIcon,
   MessageSquareIcon,
   MousePointerClickIcon,
   SquareDashedMousePointerIcon,
-  ShapesIcon,
   RotateCwIcon,
   SmartphoneIcon,
   TabletIcon,
   XIcon,
 } from "lucide-react";
-import { memo, useEffect, useRef, useState, type PointerEvent } from "react";
+import { memo, useEffect, useId, useRef, useState, type PointerEvent } from "react";
 
 import { useNowMs } from "~/zerops/useNowMs";
 import { useFrameRefusal } from "~/zerops/useFrameRefusal";
@@ -38,6 +36,7 @@ import { useFrameRefusal } from "~/zerops/useFrameRefusal";
 import { Button } from "~/components/ui/button";
 import { EmptyState } from "~/components/ui/empty";
 import { Input } from "~/components/ui/input";
+import { Menu, MenuItem, MenuItemText, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
@@ -160,7 +159,7 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
     picture === null ? null : s.assetUrl(picture.file),
   );
   const shown = refusal !== undefined || pointing ? "picture" : "live";
-  const [why, setWhy] = useState(false);
+  const whyId = useId();
   const now = useNowMs(picture !== null);
 
   /** A picture of the page by the Mate's own browser, kept as the page's; `beside` puts it on the canvas too. */
@@ -288,6 +287,98 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
       change({ x: Math.round(placed.x + by.x), y: Math.round(placed.y + by.y), placed: true });
   };
 
+  const canTake = mayEdit && offered && url !== null;
+  const pickPress = !canTake ? null : (
+    <Button
+      aria-pressed={pointing}
+      disabled={working !== null && !pointing}
+      onClick={() => void point()}
+      size="2xs"
+      variant={pointing ? "secondary" : "ghost"}
+    >
+      <SquareDashedMousePointerIcon />
+      {pointing ? "Done picking" : "Pick an element"}
+    </Button>
+  );
+  const bringPress = !canTake ? null : (
+    <Button disabled={working !== null} onClick={() => void bring()} size="2xs" variant="ghost">
+      {working === "bringing" ? <Spinner /> : <DownloadIcon />}
+      Bring this in
+    </Button>
+  );
+  const askPress =
+    url === null ? null : (
+      <Button onClick={ask} size="2xs" variant="ghost">
+        <MessageSquareIcon />
+        Ask about this
+      </Button>
+    );
+  const refusedWhy =
+    refusal === undefined
+      ? null
+      : `It answers with “${refusal}”, which keeps it out of other sites' pages.`;
+  // Everything else the page offers, one press away and named where the person looks.
+  const more = (
+    <Menu>
+      <MenuTrigger
+        render={<Button aria-label={`More for ${name}`} size="icon-xs" variant="ghost" />}
+      >
+        <EllipsisIcon />
+      </MenuTrigger>
+      <MenuPopup align="end">
+        {url === null ? null : shown === "picture" ? (
+          <MenuItem
+            aria-describedby={refusedWhy === null ? undefined : whyId}
+            render={<a href={url} rel="noreferrer" target="_blank" />}
+          >
+            {refusedWhy === null ? (
+              "Open in a new tab"
+            ) : (
+              <MenuItemText
+                description={refusedWhy}
+                descriptionId={whyId}
+                label="Open in a new tab — it can't be shown live here"
+              />
+            )}
+          </MenuItem>
+        ) : (
+          <MenuItem onClick={() => app.openSite(url)}>Sign in in a tab</MenuItem>
+        )}
+        {url === null ? null : <MenuItem onClick={ask}>Ask about this</MenuItem>}
+        {!canTake ? null : (
+          <MenuItem disabled={working !== null} onClick={() => void take(true)}>
+            Take a picture beside it
+          </MenuItem>
+        )}
+        {!canTake || shown === "picture" ? null : (
+          <MenuItem onClick={() => void point()}>Pick an element</MenuItem>
+        )}
+        {!canTake || shown === "picture" ? null : (
+          <MenuItem disabled={working !== null} onClick={() => void bring()}>
+            Bring this in
+          </MenuItem>
+        )}
+        {page.url !== null ? null : page.screen === null ? (
+          <MenuItem onClick={() => app.drawAsScreen(page)}>Draw as a screen</MenuItem>
+        ) : (
+          <MenuItem onClick={() => app.compare(page)}>Compare with its screen</MenuItem>
+        )}
+        {!mayEdit ? null : (
+          <MenuItem
+            onClick={() =>
+              changeManifest((manifest) => ({
+                ...manifest,
+                live: manifest.live.filter((each) => each.id !== page.id),
+              }))
+            }
+          >
+            Take it off the canvas
+          </MenuItem>
+        )}
+      </MenuPopup>
+    </Menu>
+  );
+
   return (
     <div
       className={`absolute top-0 left-0 ${active ? "z-10" : ""}`}
@@ -326,210 +417,128 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
             )}
           </span>
         )}
-        {active && trail.at > 0 ? (
-          <Button
-            aria-label="Back"
-            onClick={() => step(-1)}
-            size="icon-xs"
-            title={`Back to ${trail.list[trail.at - 1] ?? ""}`}
-            variant="ghost"
-          >
-            <ArrowLeftIcon />
-          </Button>
-        ) : null}
-        {active && trail.at < trail.list.length - 1 ? (
-          <Button
-            aria-label="Forward"
-            onClick={() => step(1)}
-            size="icon-xs"
-            title={`Forward to ${trail.list[trail.at + 1] ?? ""}`}
-            variant="ghost"
-          >
-            <ArrowRightIcon />
-          </Button>
-        ) : null}
-        {!active || url === null ? null : (
-          <Button
-            aria-label="Reload"
-            onClick={() => setRevision((count) => count + 1)}
-            size="icon-xs"
-            title="Reload"
-            variant="ghost"
-          >
-            <RotateCwIcon />
-          </Button>
-        )}
-        {active && mayEdit ? (
-          <ToggleGroup
-            aria-label="Width"
-            onValueChange={([value]) => {
-              const picked = (Object.keys(LIVE_SIZES) as LiveSize[]).find((each) => each === value);
-              if (picked !== undefined && picked !== size) change(LIVE_SIZES[picked]);
-            }}
-            value={[size]}
-          >
-            {(Object.keys(LIVE_SIZES) as LiveSize[]).map((each) => {
-              const Icon = SIZE_ICONS[each];
-              return (
-                <Toggle
-                  aria-label={SIZE_WORDS[each]}
-                  key={each}
-                  title={SIZE_WORDS[each]}
-                  value={each}
-                >
-                  <Icon className="size-3.5" />
-                </Toggle>
-              );
-            })}
-          </ToggleGroup>
-        ) : null}
-        {!active || url === null ? null : used ? (
-          <Button onClick={() => setUsed(false)} size="2xs" variant="secondary">
-            Done
-          </Button>
-        ) : (
-          <Button
-            onClick={() => setUsed(true)}
-            size="2xs"
-            title="Presses and scrolling go into the page until Escape or Done. A double press on the page does it too."
-            variant="ghost"
-          >
-            <MousePointerClickIcon />
-            Use it
-          </Button>
-        )}
-        {active && shown === "picture" ? (
+        {!active ? null : element !== null ? (
+          // An element picked: what it is, and what can be done with it alone.
           <>
-            {refusal === undefined ? null : why ? (
-              <span className="max-w-96 text-caption">
-                {`It answers with “${refusal}”, which keeps it out of other sites' pages.`}
-              </span>
-            ) : (
-              <>
-                <span className="text-caption">Can't be shown live here</span>
-                <Button onClick={() => setWhy(true)} size="2xs" variant="ghost">
-                  Why?
-                </Button>
-              </>
-            )}
+            <Button
+              aria-label={`Let go of ${element.words || element.tag}`}
+              onClick={() => setElement(null)}
+              size="2xs"
+              title="Let go of it: the whole page again"
+              variant="outline"
+            >
+              <span className="max-w-40 truncate">{element.words || `<${element.tag}>`}</span>
+              <XIcon />
+            </Button>
+            {bringPress}
+            {askPress}
+          </>
+        ) : shown === "picture" ? (
+          // The page as a picture: when it was taken, taking it again, picking in it.
+          <>
             {picture === null ? null : (
               <span className="text-caption opacity-70">
                 {working === "taking"
-                  ? "Taking it again…"
+                  ? "Taking it…"
                   : `Taken ${agoWords(picture.at, now, { style: "sentence" }) ?? "earlier"}`}
               </span>
             )}
-            {picture === null || !offered ? null : (
+            {picture === null || !offered || !mayEdit ? null : (
               <Button
+                aria-label="Take it again"
                 disabled={working !== null}
                 onClick={() => void take(false)}
-                size="2xs"
+                size="icon-xs"
+                title="Take it again"
                 variant="ghost"
               >
-                Take it again
+                {working === "taking" ? <Spinner /> : <RotateCwIcon />}
               </Button>
             )}
-            {refusal === undefined || url === null ? null : (
-              <Button
-                render={<a href={url} rel="noreferrer" target="_blank" />}
-                size="2xs"
-                variant="ghost"
-              >
-                Open in a new tab
-                <ArrowUpRightIcon aria-hidden="true" />
-              </Button>
-            )}
+            {pickPress}
+            {bringPress}
+            {more}
           </>
-        ) : null}
-        {active && mayEdit && offered && url !== null ? (
-          <>
-            <Button
-              aria-label="Take a picture"
-              disabled={working !== null}
-              onClick={() => void take(true)}
-              size="icon-xs"
-              title="Take a picture of the whole page, beside it"
-              variant="ghost"
-            >
-              {working === "taking" ? <Spinner /> : <CameraIcon />}
-            </Button>
-            <Button
-              aria-pressed={pointing}
-              disabled={working !== null && !pointing}
-              onClick={() => void point()}
-              size="2xs"
-              variant={pointing ? "secondary" : "ghost"}
-            >
-              <SquareDashedMousePointerIcon />
-              {pointing ? "Done picking" : "Pick an element"}
-            </Button>
-            {element === null ? null : (
-              <Button
-                aria-label={`Let go of ${element.words || element.tag}`}
-                onClick={() => setElement(null)}
-                size="2xs"
-                title="Let go of it: the whole page again"
-                variant="outline"
-              >
-                <span className="max-w-40 truncate">{element.words || `<${element.tag}>`}</span>
-                <XIcon />
-              </Button>
-            )}
-            <Button
-              disabled={working !== null}
-              onClick={() => void bring()}
-              size="2xs"
-              variant="ghost"
-            >
-              {working === "bringing" ? <Spinner /> : <DownloadIcon />}
-              Bring this in
-            </Button>
-            <Button onClick={ask} size="2xs" variant="ghost">
-              <MessageSquareIcon />
-              Ask about this
-            </Button>
-          </>
-        ) : null}
-        {!active || page.url !== null ? null : page.screen === null ? (
-          <Button
-            onClick={() => app.drawAsScreen(page)}
-            size="2xs"
-            title="Ask for this page as a screen of the design"
-            variant="ghost"
-          >
-            <ShapesIcon />
-            Draw as screen
-          </Button>
         ) : (
-          <Button onClick={() => app.compare(page)} size="2xs" variant="ghost">
-            <ColumnsIcon />
-            Compare
-          </Button>
+          // The page live: where it is, its width, and using it.
+          <>
+            {trail.at > 0 ? (
+              <Button
+                aria-label="Back"
+                onClick={() => step(-1)}
+                size="icon-xs"
+                title={`Back to ${trail.list[trail.at - 1] ?? ""}`}
+                variant="ghost"
+              >
+                <ArrowLeftIcon />
+              </Button>
+            ) : null}
+            {trail.at < trail.list.length - 1 ? (
+              <Button
+                aria-label="Forward"
+                onClick={() => step(1)}
+                size="icon-xs"
+                title={`Forward to ${trail.list[trail.at + 1] ?? ""}`}
+                variant="ghost"
+              >
+                <ArrowRightIcon />
+              </Button>
+            ) : null}
+            {url === null ? null : (
+              <Button
+                aria-label="Reload"
+                onClick={() => setRevision((count) => count + 1)}
+                size="icon-xs"
+                title="Reload"
+                variant="ghost"
+              >
+                <RotateCwIcon />
+              </Button>
+            )}
+            {mayEdit ? (
+              <ToggleGroup
+                aria-label="Width"
+                onValueChange={([value]) => {
+                  const picked = (Object.keys(LIVE_SIZES) as LiveSize[]).find(
+                    (each) => each === value,
+                  );
+                  if (picked !== undefined && picked !== size) change(LIVE_SIZES[picked]);
+                }}
+                value={[size]}
+              >
+                {(Object.keys(LIVE_SIZES) as LiveSize[]).map((each) => {
+                  const Icon = SIZE_ICONS[each];
+                  return (
+                    <Toggle
+                      aria-label={SIZE_WORDS[each]}
+                      key={each}
+                      title={SIZE_WORDS[each]}
+                      value={each}
+                    >
+                      <Icon className="size-3.5" />
+                    </Toggle>
+                  );
+                })}
+              </ToggleGroup>
+            ) : null}
+            {url === null ? null : used ? (
+              <Button onClick={() => setUsed(false)} size="2xs" variant="secondary">
+                Done
+              </Button>
+            ) : (
+              <Button
+                onClick={() => setUsed(true)}
+                size="2xs"
+                title="Presses and scrolling go into the page until Escape or Done. A double press on the page does it too."
+                variant="ghost"
+              >
+                <MousePointerClickIcon />
+                Use it
+              </Button>
+            )}
+            {more}
+          </>
         )}
-        {!active || url === null ? null : (
-          // A sign-in inside the canvas does not stick (its cookies need a tab): the press says so
-          // in its own words, where the person looks, and leads out to the tab.
-          <Button onClick={() => app.openSite(url)} size="2xs" variant="ghost">
-            Sign in in a tab
-            <ArrowUpRightIcon aria-hidden="true" />
-          </Button>
-        )}
-        {active && mayEdit ? (
-          <Button
-            aria-label="Take it off the canvas"
-            onClick={() =>
-              changeManifest((manifest) => ({
-                ...manifest,
-                live: manifest.live.filter((each) => each.id !== page.id),
-              }))
-            }
-            size="icon-xs"
-            title="Take it off the canvas"
-            variant="ghost"
-          >
-            <XIcon />
-          </Button>
-        ) : null}
       </div>
       <div
         className={`flex flex-col overflow-hidden bg-background ${used ? "pointer-events-auto ring-2 ring-primary" : "pointer-events-none ring-1 ring-foreground/10"}`}

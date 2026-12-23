@@ -488,6 +488,16 @@ export function DesignPanel(props: DesignPanelProps) {
           drawing: source.hands[0]?.name ?? null,
         });
   const saved = shown?.saved?._tag === "saved" ? shown.saved : null;
+  // The canvas learns who saved last, for who else changed it lately when no room shows them.
+  const savedAt = saved?.at ?? null;
+  const savedBy = saved?.by;
+  const drawnSource = useMemo(
+    () =>
+      source === null || savedBy === undefined
+        ? source
+        : { ...source, lastSave: { at: savedAt, by: savedBy } },
+    [savedAt, savedBy, source],
+  );
   // Read while the sign is open, and once as the design opens: what changed while the person
   // was away is said then (`awayLine`), once.
   const [awayTold, setAwayTold] = useState<string | null>(null);
@@ -656,7 +666,7 @@ export function DesignPanel(props: DesignPanelProps) {
                       )
                     }
                     pageTool={<AddLivePage session={() => session.current} />}
-                    source={source}
+                    source={drawnSource ?? source}
                   />
                   {comparing === null ? null : (
                     <CompareView

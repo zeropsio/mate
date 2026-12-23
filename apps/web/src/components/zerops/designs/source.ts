@@ -6,6 +6,8 @@ import type { DesignAppWrites } from "@t3tools/shared/design/model";
 
 import type { DesignRead, useDesignHands } from "~/zerops/designs/useDesign";
 
+import type { SaveHand } from "./people/changedLately";
+
 /** Someone working on a screen now: a Mate, a crewmate. */
 export type DesignHand = ReturnType<typeof useDesignHands>[number];
 /** On `conflict` somebody wrote first: the canvas makes its edit again on the files as they stand. */
@@ -33,4 +35,11 @@ export interface DesignSource extends DesignRead {
    * file or the theme's stylesheet among them is read again where it shows. Absent or null: none.
    */
   readonly appWrites?: DesignAppWrites | null;
+  /** Its last save: when, and whose hands (`changedLately`). Absent or null: not saved yet. */
+  readonly lastSave?: DesignLastSave | null;
+}
+
+export interface DesignLastSave {
+  readonly at: string | null;
+  readonly by: ReadonlyArray<SaveHand>;
 }

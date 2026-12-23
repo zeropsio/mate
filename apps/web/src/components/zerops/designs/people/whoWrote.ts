@@ -5,7 +5,9 @@
  * then a subagent started for it ("Home · V2" for `home.v2.html`), then one that last touched it,
  * then the turn's own writer: the Mate itself, never nobody and never a guess at a subagent.
  */
+import type { DesignSession } from "../designSession";
 import type { DesignHand } from "../source";
+import { names } from "./clashLines";
 
 /**
  * Whether a subagent's words name a screen: its file, or its version ("V2", "version 2") when they
@@ -23,6 +25,18 @@ export function wordsNameScreen(words: string, file: string): boolean {
     .replace(/^.*\//u, "")
     .replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
   return stem.length > 2 && new RegExp(`(?:^|[^\\w.])${stem}(?:$|[^\\w.])`, "u").test(said);
+}
+
+/** Who made a screen's last change that no person made here, by name; null where nothing says. */
+export function changedBy(
+  state: Pick<DesignSession, "files" | "hands" | "writerOf">,
+  screen: string,
+): string | null {
+  const file = state.files.get(screen);
+  if (file?.who !== undefined && file.who.length > 0) return names(file.who);
+  if (file?.by !== undefined) return null;
+  const writer = state.writerOf(screen);
+  return state.hands.find((hand) => hand.id === writer)?.name ?? null;
 }
 
 export function whoWrote(hands: ReadonlyArray<DesignHand>, file: string): DesignHand | null {

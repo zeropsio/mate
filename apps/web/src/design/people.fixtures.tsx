@@ -22,6 +22,7 @@ import {
   noAssets,
   textOf,
 } from "./canvas.fixtures";
+import { NOW } from "./time.fixtures";
 
 export type PeopleSceneKind = "walk" | "several" | "live";
 
@@ -239,6 +240,15 @@ export function peopleScene(kind: PeopleSceneKind): DesignCanvasProps {
     write,
     putAsset: async (file) => `assets/${file.name}`,
     hands,
+    // Ana saved a minute ago through her own Mate, with no room to show her: the saves say it.
+    ...(kind === "walk"
+      ? {
+          lastSave: {
+            at: new Date(NOW - 70_000).toISOString(),
+            by: [{ kind: "person" as const, id: "ana", name: "Ana" }],
+          },
+        }
+      : {}),
   });
   const sync = () => session?.getState().sync(sourceNow());
   const write = memoryWrite(

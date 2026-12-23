@@ -7,7 +7,7 @@ import { fontFamilies } from "@t3tools/shared/design/fonts";
 import { THEME_FILE } from "@t3tools/shared/design/format";
 import type { DesignToken } from "@t3tools/shared/design/model";
 import { countWords } from "@t3tools/shared/listWords";
-import { useContext } from "react";
+import { useContext, type ReactNode } from "react";
 import { useStore } from "zustand";
 
 import {
@@ -44,6 +44,13 @@ export interface FontSelectProps {
   /** The value set now; null: the selected differ. */
   readonly value: string | null;
   readonly onChoose: (value: string) => void;
+  /**
+   * The press that opens the list, for a place with a press of its own look (a variable's cell):
+   * a `MenuTrigger`. By default a field's press reading the chosen font.
+   */
+  readonly trigger?: ReactNode;
+  /** Where a value can also be typed whole: the list's last line, "Type a stack". */
+  readonly onType?: () => void;
 }
 
 /** A family as a `font-family` value. */
@@ -86,6 +93,8 @@ function FontList({
   fonts,
   value,
   onChoose,
+  trigger,
+  onType,
   families,
   session,
 }: FontSelectProps & {
@@ -103,13 +112,15 @@ function FontList({
   const held = !mayEdit;
   return (
     <Menu>
-      <MenuTrigger
-        aria-label="Font"
-        disabled={held}
-        render={<SelectButton size="field" variant="flat" />}
-      >
-        <span className="truncate">{shown}</span>
-      </MenuTrigger>
+      {trigger ?? (
+        <MenuTrigger
+          aria-label="Font"
+          disabled={held}
+          render={<SelectButton size="field" variant="flat" />}
+        >
+          <span className="truncate">{shown}</span>
+        </MenuTrigger>
+      )}
       <MenuPopup align="start">
         {session === null || held ? null : (
           <>
@@ -144,6 +155,12 @@ function FontList({
             {choice.label}
           </MenuItem>
         ))}
+        {onType === undefined || held ? null : (
+          <>
+            <MenuSeparator />
+            <MenuItem onClick={onType}>Type a stack</MenuItem>
+          </>
+        )}
         {session === null || held || families.length === 0 ? null : (
           <>
             <MenuSeparator />
