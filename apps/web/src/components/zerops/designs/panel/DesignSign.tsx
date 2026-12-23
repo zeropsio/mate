@@ -53,7 +53,6 @@ export function DesignSign(props: {
         ) : (
           <CloudCheckIcon aria-hidden="true" />
         )}
-        <span className="hidden max-w-40 truncate text-foreground @3xl:block">{props.name}</span>
         <span className="hidden @xl:block">{standing.word}</span>
       </PopoverTrigger>
       <PopoverPopup align="start" side="bottom" sideOffset={8} width="lg">

@@ -11,7 +11,7 @@ import { useEffect } from "react";
 import { useRightPanelStore, type RightPanelSurface } from "~/rightPanelStore";
 
 import { designLinkSearch } from "../app/designLink";
-import { useDesignReveal } from "./designReveal";
+import { askedHere, useDesignReveal } from "./designReveal";
 import { useDesignOn } from "./useDesignOn";
 
 export function useDesignTabs(
@@ -45,7 +45,10 @@ export function useDesignTabs(
       replace: true,
     });
   }, [linkedDesign, linkedScreen, navigate, on, settingsKnown, threadRef]);
-  const asked = useDesignReveal((state) => state.asked);
+  // An ask aimed at another conversation is not this one's to open (`askedHere`).
+  const asked = useDesignReveal((state) =>
+    threadRef === null ? null : askedHere(state.asked, threadRef),
+  );
   useEffect(() => {
     if (!on || asked === null || threadRef === null) return;
     useRightPanelStore.getState().openDesign(threadRef, asked.design);

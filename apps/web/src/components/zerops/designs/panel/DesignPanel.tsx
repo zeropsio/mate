@@ -47,7 +47,7 @@ import { pointingContext, pointingKey } from "./designPointing";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { liveDoingKey, useLiveDoing } from "~/zerops/designs/liveDoing";
 
-import { useDesignReveal } from "./designReveal";
+import { askedHere, designOnItsWay, useDesignReveal } from "./designReveal";
 import { lookLine } from "../people/designDoor";
 import { useDesignDoor } from "../people/useDesignDoor";
 import type { VisitorHead } from "../canvas/DesignCanvas";
@@ -148,7 +148,17 @@ export function DesignPanel(props: DesignPanelProps) {
   // Everyone else who has this design open, each through their own Mate of the application.
   const room = useDesignRoom({ appId: props.app.groupId ?? null, path, environmentId });
   const read = useDesignList(environmentId);
-  const source = useDesignSource(environmentId, path, threadRef.threadId, props.codeFolder);
+  // A colleague's design asked here before this Mate has it waits, said so, and is read once it
+  // is listed: never another design in its place, never "gone" for one on its way.
+  const onItsWay = useDesignReveal((state) =>
+    designOnItsWay(askedHere(state.asked, threadRef), path, read),
+  );
+  const source = useDesignSource(
+    environmentId,
+    onItsWay === null ? path : null,
+    threadRef.threadId,
+    props.codeFolder,
+  );
   // On a colleague's Mate the design opens here to look at; its one line says whose it is and the
   // way on, to the same design in the person's own Mate of the project (`designDoor`).
   const door = useDesignDoor(environmentId);
@@ -166,13 +176,25 @@ export function DesignPanel(props: DesignPanelProps) {
           : {
               label: line.press,
               onPress: () => {
-                // The own Mate's conversation opens the same design when it stands.
-                useDesignReveal.getState().show({ design: path, file: null, lines: null });
-                openMate({ projectId: edit.projectId });
+                // The same design, in the conversation the own Mate opens: aimed there, so this
+                // canvas, open on it too, never takes the ask for its own.
+                const name =
+                  read.state === "known"
+                    ? [...read.designs, ...read.elsewhere].find((design) => design.path === path)
+                        ?.name
+                    : undefined;
+                openMate({ projectId: edit.projectId }, (conversation) =>
+                  useDesignReveal
+                    .getState()
+                    .show(
+                      { design: path, file: null, lines: null },
+                      { conversation, name: name ?? "The design", from: door.owner },
+                    ),
+                );
               },
             },
     };
-  }, [door, openMate, path]);
+  }, [door, openMate, path, read]);
   const screenFile = useScreenFileActs(threadRef, source?.path ?? null);
   const write = useWriteDesign(environmentId, threadRef.threadId);
   const moveDesign = useMoveDesign(environmentId);
@@ -377,7 +399,10 @@ export function DesignPanel(props: DesignPanelProps) {
   };
 
   // A sent chip pressed: its place is shown, without a new chip for it.
-  const asked = useDesignReveal((state) => (state.asked?.design === path ? state.asked : null));
+  const asked = useDesignReveal((state) => {
+    const here = askedHere(state.asked, threadRef);
+    return here?.design === path ? here : null;
+  });
 
   const start = async (begin: DesignStart): Promise<string | null> => {
     if (list.state !== "known") return "The designs are still being read.";
@@ -710,6 +735,7 @@ export function DesignPanel(props: DesignPanelProps) {
             fromApp={props.codeFolder !== null}
             onWayIn={showWayIn}
             open={source}
+            onItsWay={onItsWay}
             picture={(at) => <LiveDesignPicture environmentId={environmentId} path={at} />}
             wayIn={wayIn}
           />

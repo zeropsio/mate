@@ -72,6 +72,7 @@ import {
   wordsEverywhere,
 } from "./instanceSets";
 import { copyScreens } from "./screenCopies";
+import { focusProperties } from "./canvasFocus";
 
 /** What the canvas's host does for an act it cannot do itself. */
 export interface CanvasActHost {
@@ -1727,6 +1728,14 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
       else state.setColumnPage("layers");
     },
   },
+  {
+    id: "properties",
+    name: "Go to the properties",
+    group: "View",
+    keys: "⌥8",
+    can: (session) => session.selection.kind !== "none",
+    run: (store) => focusProperties(store),
+  },
   BRING_PAGE_ACT,
   ...PLAY_ACTS,
   ...EXPORT_ACTS,
@@ -1921,6 +1930,7 @@ export function actForKey({ code, meta, ctrl = false, shift, alt }: CanvasKey): 
   if (code === "Backspace" || code === "Delete") return "delete";
   if (code === "F2") return "rename";
   if (alt && !shift && code === "Digit1") return "layers";
+  if (alt && !shift && code === "Digit8") return "properties";
   if (alt && !shift && ALIGN_CODES[code]) return `align-${ALIGN_CODES[code]}`;
   if (shift && !alt) {
     if (code === "Digit1") return "zoom-fit";

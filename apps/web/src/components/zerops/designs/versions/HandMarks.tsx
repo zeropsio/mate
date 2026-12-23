@@ -2,8 +2,8 @@
  * Who is drawing, on the canvas, each said once: a ring in the writer's tint around the screen
  * being written, outside it so nothing is covered, and one pointer per writer with its face and
  * name, which walks each of its writes as the frame draws it in and rests where it ended (over the
- * screen's corner until its first write lands); its chip follows it. In the canvas's corner stand
- * only the faces of those whose screen is out of view: the way to them.
+ * screen's corner until its first write lands); its chip follows it. In the canvas's corner stands
+ * a face for each who draws, in view or not: the way to them.
  */
 import { readMateFace } from "@t3tools/shared/mateFaces";
 import type { Box } from "@t3tools/shared/design/model";
@@ -29,6 +29,7 @@ import {
   MenuTrigger,
 } from "~/components/ui/menu";
 import { Text } from "~/components/ui/text";
+import { Separator } from "~/components/ui/separator";
 import { Toolbar } from "~/components/ui/toolbar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
@@ -90,11 +91,14 @@ export function handWho(hand: PlacedHand): string {
 export const HandMarks = memo(function HandMarks({
   onStop,
   room,
+  view,
 }: {
   /** Stops one subagent, or a turn with its subagents; what they wrote stays. Absent: no stop here. */
   readonly onStop?: ((stop: DesignHandStop) => void) | undefined;
   /** Everyone else who has the design open; absent: nobody is met here. */
   readonly room?: DesignRoom | undefined;
+  /** How the design is looked at (play, zoom, the properties column): the end of the view's corner. */
+  readonly view?: ReactNode;
 }) {
   const hands = useDesignSession((s) => s.hands);
   const waitingHands = useDesignSession((s) => s.waitingHands);
@@ -234,6 +238,7 @@ export const HandMarks = memo(function HandMarks({
         lately={lately.length === 0 ? null : <ChangedLately lately={lately} />}
         onStop={onStop}
         people={people.length === 0 ? null : <RoomFaces people={people} />}
+        view={view}
       />
     </>
   );
@@ -326,7 +331,7 @@ function useHeldDoing(words: string | null): string | null {
 }
 
 /**
- * What a hand does, on its plate after its name ("Hana · reading your pages"): as wide as the
+ * What a hand does, on its plate after its name ("Juno · reading your pages"): as wide as the
  * widest it said, so the plate never jumps narrower and back.
  */
 function PlateDoing({ id, words }: { readonly id: string; readonly words: string }) {
@@ -843,27 +848,18 @@ function keepInView(store: DesignSessionStore, hand: string, screen: string, box
 export function StopMenu({
   hands,
   onStop,
-  worded = false,
 }: {
   readonly hands: ReadonlyArray<PlacedHand>;
   readonly onStop: (stop: DesignHandStop) => void;
-  /** Its press says "Stop": among the bar's drawing tools a bare square reads as a rectangle. */
-  readonly worded?: boolean;
 }) {
   const turns = turnsOf(hands);
   return (
     <Menu>
-      {worded ? (
-        <MenuTrigger render={<Button aria-label="Stop drawing" size="sm" variant="secondary" />}>
-          <StopGlyph />
-          {/* A narrow canvas keeps its square alone: the bar must fit its panel. */}
-          <span className="@max-2xl:sr-only">Stop</span>
-        </MenuTrigger>
-      ) : (
-        <MenuTrigger render={<Button aria-label="Stop drawing" size="icon-sm" variant="ghost" />}>
-          <StopGlyph />
-        </MenuTrigger>
-      )}
+      {/* The canvas's one stop says its word: a bare square beside faces reads as nothing. */}
+      <MenuTrigger render={<Button aria-label="Stop drawing" size="xs" variant="ghost" />}>
+        <StopGlyph />
+        <span className="@max-md:sr-only">Stop</span>
+      </MenuTrigger>
       <MenuPopup align="end">
         <MenuGroup>
           <MenuGroupLabel>What is drawn stays</MenuGroupLabel>
@@ -894,12 +890,6 @@ function StopGlyph() {
       <rect height="8" rx="1.5" width="8" x="2" y="2" />
     </svg>
   );
-}
-
-/** The bottom bar's stop while anyone draws: one turn, or everyone; nothing while nobody does. */
-export function StopDrawing({ onStop }: { readonly onStop: (stop: DesignHandStop) => void }) {
-  const hands = useDesignSession((s) => s.hands);
-  return hands.length === 0 ? null : <StopMenu hands={hands} onStop={onStop} worded />;
 }
 
 /** The turns drawing now, one per conversation: each stops whole, whoever of it draws. */
@@ -954,6 +944,7 @@ function DrawingNow({
   lately,
   onStop,
   people,
+  view,
 }: {
   readonly hands: ReadonlyArray<PlacedHand>;
   /** Who else changed the design a moment ago, from its saves (`ChangedLately`). */
@@ -961,49 +952,34 @@ function DrawingNow({
   readonly onStop: ((stop: DesignHandStop) => void) | undefined;
   /** The people here, before the Mates: always shown, the way to each of them. */
   readonly people: ReactNode;
+  readonly view: ReactNode;
 }) {
   const following = useDesignSession((s) => s.following);
   const follow = useDesignSession((s) => s.follow);
   const inset = useDesignSession((s) => s.insetRight);
   const nameOf = useDesignSession((s) => s.screenName);
-  // Which screens are out of view, as one word: a pan re-renders this only when one comes or goes.
-  const away = useDesignSession((s) => {
-    const { view, viewport } = s;
-    const out: string[] = [];
-    for (const hand of s.hands) {
-      const box = screenBox(s, hand.screen);
-      if (!box) continue;
-      const left = view.x + box.x * view.zoom;
-      const top = view.y + box.y * view.zoom;
-      const seen =
-        left < viewport.width - s.insetRight &&
-        left + box.width * view.zoom > s.insetLeft &&
-        top < viewport.height &&
-        top + box.height * view.zoom > 0;
-      if (!seen && !out.includes(hand.screen)) out.push(hand.screen);
-    }
-    return out.join("\n");
-  });
-  // One face per who, at the first screen they write that is out of view.
+  // One face per who draws now (a Mate, each subagent), in view or not: it comes and goes with
+  // its hand, at the first screen it writes.
   const writers = useMemo(() => {
-    const screens = new Set(away === "" ? [] : away.split("\n"));
     const seen = new Map<string, PlacedHand>();
     for (const hand of hands) {
-      if (!screens.has(hand.screen)) continue;
       const key = `${hand.by}\u0000${hand.of ?? ""}\u0000${hand.name}`;
       if (!seen.has(key)) seen.set(key, hand);
     }
     return [...seen.values()];
-  }, [hands, away]);
+  }, [hands]);
+  // The canvas's one stop stands here while anyone draws, in view or not.
+  const stop = onStop && hands.length > 0 ? <StopMenu hands={hands} onStop={onStop} /> : null;
+  const anyone = writers.length > 0 || people !== null || lately !== null || stop !== null;
   // Nobody to show, nothing at all: never an empty bar.
-  if (writers.length === 0 && people === null && lately === null) return null;
+  if (!anyone && (view === null || view === undefined)) return null;
   return (
     <div
       className="pointer-events-auto absolute top-3"
       data-canvas-chrome
       style={{ right: 12 + inset }}
     >
-      <Toolbar aria-label="Here and drawing" size="stage">
+      <Toolbar aria-label="Who is here, and the view" size="stage">
         {lately}
         {people}
         {writers.map((hand) => {
@@ -1037,7 +1013,9 @@ function DrawingNow({
             </Tooltip>
           );
         })}
-        {onStop && hands.length > 0 ? <StopMenu hands={hands} onStop={onStop} /> : null}
+        {stop}
+        {anyone && view ? <Separator className="mx-1 h-4" orientation="vertical" /> : null}
+        {view}
       </Toolbar>
     </div>
   );

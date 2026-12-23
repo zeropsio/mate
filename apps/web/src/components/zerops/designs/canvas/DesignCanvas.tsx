@@ -1,6 +1,7 @@
 /**
  * A design drawn on an endless canvas: every screen in its own frame, placed as `design.json` says,
- * with the layers beside it, the inspector a host hands in, and the tools at the bottom. The canvas
+ * with its two columns (the layers at the left, the properties a host hands in at the right) docked
+ * at its edges on a press, the selection's bar and the tools at the bottom. The canvas
  * holds no copy of the files: its session (`designSession.ts`) shows the source's, with the
  * person's own edits laid over until they are written.
  */
@@ -8,9 +9,8 @@ import bundledTailwind from "@tailwindcss/browser?url";
 import {
   ChevronDownIcon,
   ChevronLeftIcon,
-  ComponentIcon,
-  LayersIcon,
-  VariableIcon,
+  PanelLeftIcon,
+  PanelRightIcon,
   PlayIcon,
   PresentationIcon,
 } from "lucide-react";
@@ -56,6 +56,7 @@ import {
 } from "../designSession";
 import { FRAME_RUNTIME } from "../frame/runtime";
 import { ScreenFrame } from "../frame/ScreenFrame";
+import { propertiesOpenPreference } from "../designPreferences";
 import { LayersFloat } from "../layers/LayersFloat";
 import { findLayer } from "../layers/layersState";
 import { SelectionName } from "../layers/SelectionName";
@@ -68,7 +69,7 @@ import { CanvasNotes } from "./CanvasNotes";
 import { CanvasMenus } from "./CanvasMenus";
 import { CanvasOverlay } from "./CanvasOverlay";
 import { CanvasSheet, SheetValues } from "./CanvasSheet";
-import { CanvasToolbar } from "./CanvasToolbar";
+import { CanvasToolbar, UndoPresses, ZoomMenu } from "./CanvasToolbar";
 import { Tip } from "./Tip";
 import { play, present } from "../io/playing";
 import { nextPageName } from "./canvasActs";
@@ -83,7 +84,7 @@ import { PenPicker } from "../io/PenPicker";
 import { Vectorise } from "../pictures/Vectorise";
 import { Player } from "../io/Player";
 import { setPlaying, type Playing } from "../io/playing";
-import { HandMarks, StopDrawing } from "../versions/HandMarks";
+import { HandMarks } from "../versions/HandMarks";
 import { NamedMark } from "../versions/NamedMark";
 import { VersionBar } from "../versions/VersionBar";
 import { CodeLinks } from "../code/CodeLinks";
@@ -401,6 +402,16 @@ function CanvasStage({
   // Too narrow even for one column beside the screens: the one standing is a sheet at the foot.
   const roomForOne = stageWidth >= ONE_COLUMN;
   const selected = useDesignSession((s) => s.selection.kind !== "none");
+  // The properties column stands when the person asked for it, and stays as they left it.
+  // It is remembered where storage answers; the press works where it does not.
+  const [propertiesKept, keepProperties] = propertiesOpenPreference.useValue();
+  const [propertiesOpen, setPropertiesOpenNow] = useState(propertiesKept);
+  const setPropertiesOpen = (open: boolean) => {
+    setPropertiesOpenNow(open);
+    keepProperties(open);
+  };
+  const insetLeft = useDesignSession((s) => s.insetLeft);
+  const insetRight = useDesignSession((s) => s.insetRight);
   const [front, setFront] = useState<"list" | "inspector">("list");
   // A press in the list pulled up in the sheet selects with the list still in hand.
   const listUp = useRef(false);
@@ -432,6 +443,13 @@ function CanvasStage({
         : selected && inspector
           ? "inspector"
           : null;
+  const listShown =
+    layersOpen && roomForOne && (roomForBoth || front === "list" || !propertiesOpen);
+  const propertiesShown =
+    Boolean(inspector) &&
+    propertiesOpen &&
+    roomForOne &&
+    (roomForBoth || front === "inspector" || !layersOpen);
   // The list comes pulled up, as it was asked for; the inspector folded, as a tap is to look.
   const [sheetUp, setSheetUp] = useState(false);
   const [sheetOf, setSheetOf] = useState(sheet);
@@ -584,7 +602,36 @@ function CanvasStage({
         {beside}
       </div>
       {shown ? <CanvasOverlay /> : null}
-      <HandMarks onStop={onStopHand} room={room} />
+      <HandMarks
+        onStop={onStopHand}
+        room={room}
+        view={
+          open ? (
+            <>
+              {hasScreens ? <PlayPresses /> : null}
+              <PageChooser />
+              <ZoomMenu />
+              {inspector && roomForOne ? (
+                <Tip label="Properties" side="bottom">
+                  <Button
+                    aria-label="Properties"
+                    aria-pressed={propertiesOpen}
+                    data-pressed={propertiesOpen || undefined}
+                    onClick={() => {
+                      setPropertiesOpen(!propertiesOpen);
+                      if (!propertiesOpen) setFront("inspector");
+                    }}
+                    size="icon-sm"
+                    variant="ghost"
+                  >
+                    <PanelRightIcon aria-hidden />
+                  </Button>
+                </Tip>
+              ) : null}
+            </>
+          ) : null
+        }
+      />
       <NamedMark />
       <div className="pointer-events-none absolute inset-0 overflow-hidden *:pointer-events-auto">
         <CanvasNotes assets={assets} mate={mate} onAsk={onAsk} />
@@ -643,7 +690,10 @@ function CanvasStage({
             : "Nothing is drawn here yet."}
         </Standing>
       ) : null}
-      <div className="absolute top-3 left-3 empty:hidden">
+      <div
+        className="absolute top-3 transition-[left] duration-200 ease-out-strong empty:hidden motion-reduce:transition-none"
+        style={{ left: insetLeft + 12 }}
+      >
         {onBack || open || sign ? (
           <Toolbar aria-label="Design" data-canvas-chrome size="stage">
             {onBack ? (
@@ -653,48 +703,39 @@ function CanvasStage({
                 </Button>
               </Tip>
             ) : null}
-            {/* The column's three pages each stand in the bar, so a first look sees all three. */}
-            {open
-              ? COLUMN_PAGES.map((each) => {
-                  const shown =
-                    layersOpen && columnPage === each.page && (roomForBoth || front === "list");
-                  return (
-                    <Tip
-                      key={each.page}
-                      keys={each.page === "layers" ? actById("layers")?.keys : undefined}
-                      label={each.name}
-                      side="bottom"
-                    >
-                      <Button
-                        aria-label={each.name}
-                        aria-pressed={shown}
-                        data-pressed={shown || undefined}
-                        onClick={() => {
-                          if (shown) {
-                            setLayersOpen(false);
-                            return;
-                          }
-                          store.getState().setColumnPage(each.page);
-                          setFront("list");
-                        }}
-                        size="icon-sm"
-                        variant="ghost"
-                      >
-                        <each.Icon aria-hidden />
-                      </Button>
-                    </Tip>
-                  );
-                })
-              : null}
-            {open && hasScreens ? <PlayPresses /> : null}
-            {open ? <PageChooser /> : null}
+            {/* One press for the column; its own switch names its three pages. */}
+            {open ? (
+              <Tip
+                keys={actById("layers")?.keys}
+                label="Layers, components and variables"
+                side="bottom"
+              >
+                <Button
+                  aria-label="Layers, components and variables"
+                  aria-pressed={listShown}
+                  data-pressed={listShown || undefined}
+                  onClick={() => {
+                    if (listShown) {
+                      setLayersOpen(false);
+                      return;
+                    }
+                    setLayersOpen(true);
+                    setFront("list");
+                  }}
+                  size="xs"
+                  variant="ghost"
+                >
+                  <PanelLeftIcon aria-hidden />
+                  <span className="@max-md:hidden">Layers</span>
+                </Button>
+              </Tip>
+            ) : null}
+            {open && mayEdit ? <UndoPresses /> : null}
             {sign}
           </Toolbar>
         ) : null}
       </div>
-      {open ? (
-        <LayersFloat folded={!roomForOne || (!roomForBoth && front !== "list" && selected)} />
-      ) : null}
+      {open ? <LayersFloat folded={!listShown} /> : null}
       {past ? (
         <div className="absolute top-14 left-1/2 -translate-x-1/2 @5xl:top-3" data-canvas-chrome>
           {past}
@@ -702,14 +743,7 @@ function CanvasStage({
       ) : open ? (
         <StandingLine look={look} mate={mate} />
       ) : null}
-      {inspector ? (
-        <FloatingInspector
-          folded={!roomForOne || (!roomForBoth && front !== "inspector" && layersOpen)}
-          acts={inspectorActs}
-        >
-          {inspector}
-        </FloatingInspector>
-      ) : null}
+      {inspector ? <PropertiesColumn shown={propertiesShown}>{inspector}</PropertiesColumn> : null}
       <div className="pointer-events-none absolute inset-x-0 top-14 flex justify-center">
         <BringBackOffers at="head" />
       </div>
@@ -755,20 +789,35 @@ function CanvasStage({
         </CanvasSheet>
       ) : null}
       <div
-        className="pointer-events-none absolute inset-x-0 bottom-3 flex flex-col items-center gap-2 transition-transform duration-200 ease-out-strong motion-reduce:transition-none"
-        style={sheet === null ? undefined : { translate: `0 ${String(-footRoom)}px` }}
+        className="pointer-events-none absolute bottom-3 flex flex-col items-center gap-2 transition-[translate,left,right] duration-200 ease-out-strong motion-reduce:transition-none"
+        style={{
+          left: insetLeft,
+          right: insetRight,
+          ...(sheet === null ? {} : { translate: `0 ${String(-footRoom)}px` }),
+        }}
       >
         <BringBackOffers at="foot" />
         <Notice />
         {/* Under what comes and goes over it, so its presses never move. */}
         <VersionBar />
+        {/* What is in hand stands on the tools, at every width, while its column is away. */}
+        {open && selected && sheet === null && !propertiesShown ? (
+          <div className="pointer-events-auto max-w-full animate-arrive motion-reduce:animate-none">
+            <Toolbar aria-label="What is selected" data-canvas-chrome size="stage">
+              <span className="flex min-w-0 items-center gap-3 px-2">
+                <SelectionName />
+                <SheetValues onUp={() => setPropertiesOpen(true)} />
+              </span>
+              {inspectorActs}
+            </Toolbar>
+          </div>
+        ) : null}
         {open ? (
           <div className="pointer-events-auto">
             <CanvasToolbar
               askLabel={mate === undefined ? undefined : `Ask ${mate}`}
               onAsk={onAsk}
               pageTool={pageTool}
-              stop={onStopHand ? <StopDrawing onStop={onStopHand} /> : null}
             />
           </div>
         ) : null}
@@ -803,20 +852,16 @@ function Standing({
   );
 }
 
-/**
- * The inspector floats over the canvas's right edge while something is selected: the canvas keeps
- * its width, so nothing moves when it comes or goes, and a fit keeps clear of it. Its head names
- * the selection and holds what may be done with it as a whole.
- */
-const INSPECTOR_ROOM = 272;
-/** What the inspector is wider by under a finger (w-76 against w-65). */
+/** The properties column's width, and the canvas's room beside a column. */
+const INSPECTOR_ROOM = 264;
+/** What the column is wider by under a finger (its fields type at 16 px there). */
 const INSPECTOR_FINGER_MORE = 44;
 
-/** The column's pages, each a press in the corner bar. */
+/** The column's pages, as its own switch and the sheet's head name them. */
 const COLUMN_PAGES = [
-  { page: "layers", name: "Layers", Icon: LayersIcon },
-  { page: "components", name: "Components", Icon: ComponentIcon },
-  { page: "variables", name: "Variables", Icon: VariableIcon },
+  { page: "layers", name: "Layers" },
+  { page: "components", name: "Components" },
+  { page: "variables", name: "Variables" },
 ] as const;
 
 /** Where an element stands from the window's left, no glide it is in counted. */
@@ -824,54 +869,49 @@ const leftOf = (element: HTMLElement): number =>
   element.offsetLeft +
   (element.offsetParent instanceof HTMLElement ? leftOf(element.offsetParent) : 0);
 
-/** The least canvas width for the list and the inspector both, with 320 px of canvas between. */
+/** The least canvas width for the list and the properties both, with 320 px of canvas between. */
 const BOTH_COLUMNS = 272 + INSPECTOR_ROOM + 320;
-/** The least canvas width for one of them floating beside 320 px of canvas. */
+/** The least canvas width for one of them beside 320 px of canvas. */
 const ONE_COLUMN = INSPECTOR_ROOM + 320;
 
-function FloatingInspector({
-  acts,
+/**
+ * Everything about what is selected, docked at the canvas's right edge while the person has it
+ * open. The pages stand still as it comes and goes: it takes the room at the edge, the view keeps
+ * what is selected clear of it (`useClearOfFloats`) and a fit keeps to the room that is left.
+ */
+function PropertiesColumn({
   children,
-  folded,
+  shown,
 }: {
-  readonly acts: ReactNode;
   readonly children: ReactNode;
-  /** The list stands in its place for now, or the canvas is too narrow: the sheet holds it. */
-  readonly folded: boolean;
+  readonly shown: boolean;
 }) {
-  const shown = useDesignSession((s) => s.selection.kind !== "none") && !folded;
   const setInsetRight = useDesignSession((s) => s.setInsetRight);
-  // Its room is kept while it can stand, also before anything is selected: a fit (⇧1) never lays
-  // the design under the inspector the next press brings in. Under a finger its fields type at
-  // 16 px (the kit's, so a browser never zooms into one): it is wider by as much, or "1D1713"
-  // reads "1D171".
+  // Under a finger its fields type at 16 px (the kit's, so a browser never zooms into one): it is
+  // wider by as much, or "1D1713" reads "1D171".
   const coarse = useMediaQuery("(pointer: coarse)");
   useEffect(() => {
-    setInsetRight(folded ? 0 : INSPECTOR_ROOM + (coarse ? INSPECTOR_FINGER_MORE : 0));
-  }, [coarse, folded, setInsetRight]);
+    setInsetRight(shown ? INSPECTOR_ROOM + (coarse ? INSPECTOR_FINGER_MORE : 0) : 0);
+  }, [coarse, shown, setInsetRight]);
   useEffect(() => () => setInsetRight(0), [setInsetRight]);
   if (!shown) return null;
   return (
-    // As tall as what it holds, up to the room: a short inspector leaves the canvas in sight.
-    <div className="pointer-events-none absolute top-3 right-3 bottom-14 flex w-65 animate-arrive flex-col motion-reduce:animate-none pointer-coarse:w-76">
-      <Card
-        className="pointer-events-auto max-h-full min-h-0"
-        data-canvas-chrome
-        // A field left by Enter or Escape gives the keys back to the canvas: the next arrow nudges.
-        onBlur={(event) => {
-          if (event.relatedTarget !== null) return;
-          event.currentTarget
-            .closest<HTMLElement>('[role="application"]')
-            ?.focus({ preventScroll: true });
-        }}
-        variant="float"
-      >
-        <header className="flex h-10 shrink-0 items-center gap-2 border-b border-rule ps-3 pe-1.5">
-          <SelectionName />
-          <span className="flex shrink-0 items-center gap-1">{acts}</span>
-        </header>
-        <div className="flex min-h-0 flex-1 flex-col">{children}</div>
-      </Card>
+    <div
+      className="absolute inset-y-0 right-0 flex w-66 animate-arrive flex-col border-s border-rule bg-background motion-reduce:animate-none pointer-coarse:w-77"
+      data-canvas-chrome
+      // A field left by Enter or Escape gives the keys back to the canvas: the next arrow nudges.
+      onBlur={(event) => {
+        if (event.relatedTarget !== null) return;
+        event.currentTarget
+          .closest<HTMLElement>('[role="application"]')
+          ?.focus({ preventScroll: true });
+      }}
+    >
+      {/* Its head is the name alone, whole. */}
+      <header className="flex h-11 shrink-0 items-center border-b border-rule px-3.5 empty:hidden">
+        <SelectionName />
+      </header>
+      <div className="flex min-h-0 flex-1 flex-col">{children}</div>
     </div>
   );
 }
@@ -1188,13 +1228,9 @@ function PlayPresses() {
   return (
     <>
       <Tip keys="⌥⌘↵" label="Play" side="bottom">
-        <Button
-          aria-label="Play"
-          onClick={() => play(store.getState())}
-          size="icon-sm"
-          variant="ghost"
-        >
+        <Button aria-label="Play" onClick={() => play(store.getState())} size="xs" variant="ghost">
           <PlayIcon aria-hidden />
+          <span className="@max-md:hidden">Play</span>
         </Button>
       </Tip>
       {slides ? (
@@ -1581,8 +1617,8 @@ function useWritingHoldsView(store: DesignSessionStore, stage: HTMLElement | nul
 const FLOAT_CLEAR = 16;
 /** The corner bar and a screen's name over its top edge. */
 const CORNER_CLEAR = 88;
-/** The tools' bar standing on a sheet at the foot, with its gap. */
-const FOOT_TOOLS = 48;
+/** The tools and the selection's bar on them, standing at the foot, with their gaps. */
+const FOOT_TOOLS = 92;
 /** Of a selection taller than the room, this much in sight is enough. */
 const SHOWN_AT_LEAST = 96;
 

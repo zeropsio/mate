@@ -1,12 +1,11 @@
 /**
- * The layers, components and variables float over the canvas's left edge under the corner bar: the
- * canvas keeps its width, so no screen moves when they come or go, and a fit keeps clear of them
- * (`insetLeft`). Dragged by its far edge it grows as wide as its names need, and is as wide the
- * next time.
+ * The design's contents (its layers, its components, its variables) docked at the
+ * canvas's left edge while the person has them open. The screens stand still as the column comes
+ * and goes: it takes the room at the edge, and a fit keeps to the room that is left (`insetLeft`).
+ * Dragged by its far edge it grows as wide as its names need, and is as wide the next time.
  */
 import { useEffect, useRef } from "react";
 
-import { Card } from "~/components/ui/card";
 import { useResizableWidth } from "~/hooks/useResizableWidth";
 
 import { useDesignSession } from "../designSession";
@@ -14,7 +13,6 @@ import { SystemColumn } from "../system/SystemColumn";
 
 const WIDTH = { least: 240, most: 560, first: 260 } as const;
 /** The float stands 12 px from the canvas's edge and keeps 12 px clear of what a fit shows. */
-const ROOM = 24;
 
 /** One row the height of the room: a long list scrolls inside its card. */
 const ONE_ROW = { gridTemplateRows: "minmax(0, 1fr)" } as const;
@@ -30,12 +28,10 @@ export function LayersFloat({ folded = false }: { readonly folded?: boolean }) {
     maxWidth: WIDTH.most,
     edge: "right",
   });
-  const refit = useDesignSession((s) => s.refit);
   useEffect(() => {
-    setInsetLeft(shown ? width + ROOM : 0);
-    // A view that still follows the design makes room for the column; one the person set stays.
-    refit();
-  }, [shown, width, setInsetLeft, refit]);
+    // The screens stand still: the next fit keeps to the room that is left.
+    setInsetLeft(shown ? width : 0);
+  }, [shown, width, setInsetLeft]);
   useEffect(() => () => setInsetLeft(0), [setInsetLeft]);
   // Opened by a key (⌥1) the list takes the keyboard from the canvas, and gives it back on closing.
   const float = useRef<HTMLDivElement>(null);
@@ -54,19 +50,17 @@ export function LayersFloat({ folded = false }: { readonly folded?: boolean }) {
   if (!shown) return null;
   return (
     <div
-      className="absolute top-14 bottom-14 left-3 grid max-w-[calc(100%-1.5rem)] animate-arrive motion-reduce:animate-none"
+      className="absolute inset-y-0 left-0 grid max-w-[calc(100%-1.5rem)] animate-arrive border-e border-rule bg-background motion-reduce:animate-none"
       data-canvas-chrome
       data-layers
       ref={float}
       style={{ ...ONE_ROW, width }}
     >
-      <Card variant="float">
-        <SystemColumn />
-      </Card>
+      <SystemColumn />
       <div
         aria-label="Width of the layers"
         aria-orientation="vertical"
-        className="absolute inset-y-3 -right-1.5 w-3 cursor-col-resize touch-none"
+        className="absolute inset-y-0 -right-1.5 w-3 cursor-col-resize touch-none"
         role="separator"
         {...handlers}
       />

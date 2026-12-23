@@ -129,6 +129,12 @@ export function followIdentity(
 export const rowKey = (screen: string, uid: number | string | null) =>
   `${screen}\u0000${uid ?? ""}`;
 
+/**
+ * Whether a row's element stands inside a use of a component (`n4/n3`): what its component
+ * draws, which only the component names, moves or takes away.
+ */
+export const insideUse = (node: NodeId | null): boolean => node !== null && node.includes("/");
+
 /** The key of an element inside a use (`n4/n3`): its use's identity, then the component's node. */
 const innerKey = (screen: string, identity: RowIdentity, node: NodeId): string | null => {
   const [instance, inner] = node.split("/");
@@ -474,7 +480,15 @@ export function outlineRows(input: OutlineInput): ReadonlyArray<LayerRow> {
       const key = innerKey(listed.file, identity, inner);
       if (key === null) return;
       const rowOpen = input.open.has(key);
-      const dim = faint || isHidden(node) || node.layer.undrawn;
+      // What this use says of it (Hide, Lock) stands in its set for it, named as the component names it.
+      const named = node.attributes.get("data-name");
+      const use = tree.nodes.get(instance);
+      const set =
+        named === undefined || use === undefined
+          ? undefined
+          : setsOf(tree, use).find((each) => each.attributes.get("name") === named);
+      const hidden = set?.attributes.has("hidden") ?? isHidden(node);
+      const dim = faint || hidden || node.layer.undrawn;
       push({
         key,
         screen: listed.file,
@@ -487,9 +501,9 @@ export function outlineRows(input: OutlineInput): ReadonlyArray<LayerRow> {
         kind: node.layer.kind,
         open: rowOpen,
         hasChildren: node.children.length > 0,
-        hidden: isHidden(node),
+        hidden,
         faint: dim,
-        locked: false,
+        locked: set?.attributes.has("data-locked") ?? false,
         absolute: node.layer.absolute,
         within: false,
         version: false,
@@ -569,7 +583,7 @@ export function rowFor(
   const own = rowKey(screen, null);
   if (identity === null) return index.has(own) ? own : null;
   // Inside a use: its own row when listed, else the use's.
-  if (node !== null && node.includes("/")) {
+  if (node !== null && insideUse(node)) {
     const key = innerKey(screen, identity, node);
     if (key !== null && index.has(key)) return key;
     return rowFor(index, identity, screen, node.split("/")[0] ?? null);

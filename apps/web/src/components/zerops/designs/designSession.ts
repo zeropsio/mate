@@ -28,8 +28,10 @@ import type {
 } from "@t3tools/shared/design/model";
 
 import {
+  MANIFEST_FILE,
   THEME_FILE,
   layDesign,
+  rowArrivals,
   versionRows,
   designFileKind,
   leastHeight,
@@ -1273,9 +1275,55 @@ export function createDesignSession(
     };
 
     /** Every change of the person's own goes through here, an undo and a redo too: it is theirs. */
+    /** The row the screens last made here went in, and when: screens made together share it. */
+    let openRow: Parameters<typeof rowArrivals>[0]["open"] = null;
+    /**
+     * The row of the screens these ops make with neither a place nor a row, as one more op on
+     * design.json (`rowArrivals`, the rule the Mate gives its own screens a row by): a screen a
+     * person makes or brings in stands at once where it stays.
+     */
+    const rowsOf = (
+      ops: ReadonlyArray<PendingOp>,
+      files: ReadonlyMap<string, DesignText>,
+    ): PendingOp | null => {
+      const known = get().files;
+      const made = new Set(
+        ops.flatMap((op) =>
+          designFileKind(op.file) === "screen" && !known.has(op.file) && files.has(op.file)
+            ? [op.file]
+            : [],
+        ),
+      );
+      if (made.size === 0) return null;
+      const arrived = rowArrivals({
+        files: [...files.keys()].filter((file) => designFileKind(file) === "screen"),
+        manifest: readManifest(files.get(MANIFEST_FILE)?.text ?? null),
+        open: openRow,
+        now: Date.now(),
+      });
+      const rows = Object.fromEntries(
+        Object.entries(arrived.rows).filter(([file]) => made.has(file)),
+      );
+      if (Object.keys(rows).length === 0) return null;
+      openRow = arrived.open;
+      return {
+        id: ++opId,
+        kind: "transform",
+        file: MANIFEST_FILE,
+        refused: "The design changed meanwhile, so the new screen's place was not kept.",
+        apply: (text) => {
+          const manifest = readManifest(text);
+          return writeManifest(text, { ...manifest, rows: { ...manifest.rows, ...rows } });
+        },
+      };
+    };
     const queue = (ops: ReadonlyArray<PendingOp>, extra: Parameters<typeof show>[1] = {}) => {
       pending = [...pending, ...ops];
-      const { files, dropped } = fold();
+      const folded = fold();
+      const { dropped } = folded;
+      const rowed = rowsOf(ops, folded.files);
+      if (rowed !== null) pending = [...pending, rowed];
+      const files = rowed === null ? folded.files : fold().files;
       const before = get().files;
       const ownTexts = new Map(get().ownTexts);
       for (const { file } of ops) {

@@ -129,12 +129,13 @@ export function PressLines() {
             }}
           >
             {lines.map(({ key, line, open }) => (
+              // Where a screen leads is a quiet fact: the selection's colour stays the selection's.
               <path
-                className="fill-none stroke-info"
+                className="fill-none stroke-muted-foreground/60"
                 d={curveOf(line)}
                 key={key}
                 strokeDasharray={open ? "4 3" : undefined}
-                strokeWidth={1.5}
+                strokeWidth={1}
                 vectorEffect="non-scaling-stroke"
               />
             ))}
@@ -163,7 +164,7 @@ function LineEnd({ line }: { readonly line: Line }) {
   return (
     <svg
       aria-hidden
-      className="absolute top-0 left-0 -translate-y-1/2 overflow-visible text-info"
+      className="absolute top-0 left-0 -translate-y-1/2 overflow-visible text-muted-foreground/70"
       height={10}
       style={worldPoint(line.to.x, line.to.y)}
       viewBox="0 0 8 10"

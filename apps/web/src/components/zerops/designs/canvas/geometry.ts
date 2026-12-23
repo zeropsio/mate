@@ -685,13 +685,113 @@ export function pathBounds(points: ReadonlyArray<PathPoint>): Box {
 }
 
 /**
- * The points of a path written with absolute M, L, C and Z (as the pen writes them), scaled and
- * moved by `place`; null for any other path, which the pen does not edit.
+ * A path's data in absolute M, L, C and Z, as the pen writes it: relative steps made absolute,
+ * lines across and down (H, V) as lines, smooth and quadratic curves (S, Q, T) as cubic ones.
+ * Null for an arc or anything else the pen cannot hold.
+ */
+export function absolutePathData(d: string): string | null {
+  const tokens = d.match(/[a-zA-Z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gu);
+  if (!tokens) return null;
+  const out: string[] = [];
+  let index = 0;
+  let x = 0;
+  let y = 0;
+  let startX = 0;
+  let startY = 0;
+  // The last curve's second control, for a smooth curve's mirrored first.
+  const last: { cubic: Point | null; quadratic: Point | null } = { cubic: null, quadratic: null };
+  const at = (value: number) => Math.round(value * 1000) / 1000;
+  const number = () => {
+    const value = Number(tokens[index++]);
+    if (!Number.isFinite(value)) throw new Error("not a number");
+    return value;
+  };
+  const curve = (c1x: number, c1y: number, c2x: number, c2y: number, ex: number, ey: number) => {
+    out.push(`C${at(c1x)} ${at(c1y)} ${at(c2x)} ${at(c2y)} ${at(ex)} ${at(ey)}`);
+    last.cubic = { x: c2x, y: c2y };
+    x = ex;
+    y = ey;
+  };
+  try {
+    let command = "";
+    while (index < tokens.length) {
+      if (/^[a-zA-Z]$/u.test(tokens[index]!)) command = tokens[index++]!;
+      else if (command === "" || /^[zZ]$/u.test(command)) return null;
+      const relative = command === command.toLowerCase();
+      const ox = relative ? x : 0;
+      const oy = relative ? y : 0;
+      const kind = command.toUpperCase();
+      const wasCubic = last.cubic;
+      const wasQuadratic = last.quadratic;
+      last.cubic = null;
+      if (kind !== "Q" && kind !== "T") last.quadratic = null;
+      if (kind === "M") {
+        x = ox + number();
+        y = oy + number();
+        startX = x;
+        startY = y;
+        out.push(`M${at(x)} ${at(y)}`);
+        // Further pairs after a move are lines.
+        command = relative ? "l" : "L";
+      } else if (kind === "L") {
+        x = ox + number();
+        y = oy + number();
+        out.push(`L${at(x)} ${at(y)}`);
+      } else if (kind === "H") {
+        x = ox + number();
+        out.push(`L${at(x)} ${at(y)}`);
+      } else if (kind === "V") {
+        y = oy + number();
+        out.push(`L${at(x)} ${at(y)}`);
+      } else if (kind === "C") {
+        const c1x = ox + number();
+        const c1y = oy + number();
+        const c2x = ox + number();
+        const c2y = oy + number();
+        curve(c1x, c1y, c2x, c2y, ox + number(), oy + number());
+      } else if (kind === "S") {
+        const c1x = wasCubic ? 2 * x - wasCubic.x : x;
+        const c1y = wasCubic ? 2 * y - wasCubic.y : y;
+        const c2x = ox + number();
+        const c2y = oy + number();
+        curve(c1x, c1y, c2x, c2y, ox + number(), oy + number());
+      } else if (kind === "Q" || kind === "T") {
+        const qx = kind === "Q" ? ox + number() : wasQuadratic ? 2 * x - wasQuadratic.x : x;
+        const qy = kind === "Q" ? oy + number() : wasQuadratic ? 2 * y - wasQuadratic.y : y;
+        const ex = ox + number();
+        const ey = oy + number();
+        const [sx, sy] = [x, y];
+        curve(
+          sx + (2 / 3) * (qx - sx),
+          sy + (2 / 3) * (qy - sy),
+          ex + (2 / 3) * (qx - ex),
+          ey + (2 / 3) * (qy - ey),
+          ex,
+          ey,
+        );
+        last.quadratic = { x: qx, y: qy };
+      } else if (kind === "Z") {
+        out.push("Z");
+        x = startX;
+        y = startY;
+      } else return null;
+    }
+  } catch {
+    return null;
+  }
+  return out.join(" ");
+}
+
+/**
+ * The points of a path, its data read as the pen writes it (`absolutePathData`), scaled and
+ * moved by `place`; null for a path the pen does not edit (an arc, several outlines).
  */
 export function readPathData(
-  d: string,
+  written: string,
   place: { readonly x: number; readonly y: number; readonly scale: number },
 ): { readonly points: ReadonlyArray<PathPoint>; readonly closed: boolean } | null {
+  const d = absolutePathData(written);
+  if (d === null) return null;
   const tokens = d.match(/[MLCZ]|-?\d*\.?\d+(?:e-?\d+)?/giu);
   if (!tokens || tokens.some((t) => /[a-z]/u.test(t) && !/^[MLCZ]$/u.test(t))) return null;
   const points: Array<{ x: number; y: number; in: Point | null; out: Point | null }> = [];

@@ -10,6 +10,7 @@ import type { NodeId } from "@t3tools/shared/design/model";
 import type { DesignSessionStore } from "../designSession";
 import {
   followIdentity,
+  insideUse,
   rowKey,
   type KindGroup,
   type LayerFilter,
@@ -148,6 +149,10 @@ export function findLayer(session: DesignSessionStore) {
   layersOf(session).getState().focusFind();
 }
 
+/** Said when a name inside a use is asked to change: the use shows what its component calls it. */
+export const NAMED_BY_COMPONENT =
+  "Inside a component in use a layer is called as its component calls it: rename it there.";
+
 /** F2: the selected row's name is typed in place, the column opening on its layers for it. */
 export function renameSelected(session: DesignSessionStore) {
   const state = session.getState();
@@ -160,6 +165,10 @@ export function renameSelected(session: DesignSessionStore) {
         ? layers.keyOf(selection.screens[0], null)
         : null;
   if (key === null) return;
+  if (selection.kind === "nodes" && insideUse(selection.nodes[0] ?? null)) {
+    state.say(NAMED_BY_COMPONENT);
+    return;
+  }
   state.setColumnPage("layers");
   layers.setRenaming(key);
 }

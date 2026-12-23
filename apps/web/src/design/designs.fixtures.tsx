@@ -257,6 +257,8 @@ export interface DesignsScene {
   readonly at?: string;
   /** The panel maximized: the conversation is away. */
   readonly alone: boolean;
+  /** A colleague's design asked here before this Mate has it. */
+  readonly onItsWay?: { readonly name: string; readonly from: string | null };
 }
 
 /** The open design's canvas, as the panel fills it. */
@@ -388,6 +390,7 @@ export function DesignsSceneView(scene: DesignsScene) {
               fromApp
               onWayIn={ignore}
               open={open}
+              onItsWay={scene.onItsWay}
               picture={(path) => (
                 <DesignPicture assets={NO_ASSETS} files={PANEL_DESIGN_FILES[path] ?? new Map()} />
               )}
@@ -630,6 +633,7 @@ export const designsScenes = {
     list: { ...KNOWN, designs: DESIGNS.slice(0, 2), elsewhere: [LEFT_BEHIND] },
   }),
   "one-open": scene({ ...base, open: CHECKOUT_PATH }),
+  "on-its-way": scene({ ...base, onItsWay: { name: "Kiln days", from: "Ana" } }),
   alone: scene({ ...base, open: CHECKOUT_PATH, alone: true }),
   past: scene({
     ...base,

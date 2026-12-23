@@ -73,6 +73,8 @@ export interface DesignPanelViewProps {
   readonly fromApp?: boolean;
   /** The open design's canvas. */
   readonly canvas: ReactNode;
+  /** A colleague's design asked here before this Mate has it: said so until it is listed. */
+  readonly onItsWay?: { readonly name: string; readonly from: string | null } | null | undefined;
   /** Moves a design found elsewhere into the project; answers why it could not, or null once there. */
   /** Absent for one who only looks: a design only this Mate has is shown, never moved. */
   readonly onMove?: ((path: string) => Promise<string | null>) | undefined;
@@ -107,7 +109,9 @@ export function DesignPanelView(props: DesignPanelViewProps) {
   const stands = props.open !== null && props.open.state !== "reading";
   return (
     <div className="relative flex min-h-0 flex-1 flex-col" ref={root}>
-      {props.open !== null ? (
+      {props.onItsWay ? (
+        <OnItsWay {...props} coming={props.onItsWay} />
+      ) : props.open !== null ? (
         <OpenDesign {...props} source={props.open} />
       ) : (
         <div className="@container flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pt-5 pb-4">
@@ -546,6 +550,35 @@ function DesignCard(props: {
         />
       </Card>
       {acts}
+    </div>
+  );
+}
+
+/** The asked design, not in this Mate yet: it opens here by itself once it arrives. */
+function OnItsWay(
+  props: DesignPanelViewProps & {
+    readonly coming: { readonly name: string; readonly from: string | null };
+  },
+) {
+  const { coming } = props;
+  return (
+    <div className="flex flex-1 p-4">
+      <Card className="flex-1" size="md" variant="well">
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
+          <Spinner aria-hidden size="md" />
+          <Text render={<h2 />} variant="headline">
+            {coming.name} is on its way
+          </Text>
+          <Text render={<p />} variant="description">
+            {coming.from === null
+              ? `It opens here as soon as it reaches ${props.mate}.`
+              : `It opens here as soon as ${coming.from}'s save reaches ${props.mate}.`}
+          </Text>
+          <Button onClick={() => props.onWayIn("list")} size="sm" variant="secondary">
+            All designs
+          </Button>
+        </div>
+      </Card>
     </div>
   );
 }

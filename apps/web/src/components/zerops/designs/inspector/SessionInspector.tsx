@@ -15,7 +15,7 @@ import {
 import { propBindingsOf } from "@t3tools/shared/design/props";
 import { readTokens, themeAxes } from "@t3tools/shared/design/tokens";
 import { nodeSource, readScreen } from "@t3tools/shared/design/tree";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import { LinkLine } from "../code/LinkLine";
 import { useDesignSession, useDesignSessionStore } from "../designSession";
@@ -31,7 +31,21 @@ import { selectionFromCanvas, usedInDesign } from "./inspector.logic";
 
 export function SessionInspector() {
   const store = useDesignSessionStore();
-  const selection = useDesignSession((s) => s.selection);
+  // The selection shown is the one its looks were measured for: walking from one thing to the next,
+  // the last stays until the next one's looks are there, never "Select a screen…" in between.
+  const live = useDesignSession((s) => s.selection);
+  const measured = useDesignSession((s) => {
+    const now = s.selection;
+    const has = (node: NodeId) => s.looks.some((look) => look.node === node);
+    if (now.kind === "nodes") return now.nodes.every(has);
+    if (now.kind === "screens" && now.screens.length === 1) {
+      const body = s.tree(now.screens[0]!)?.body;
+      return body !== undefined && has(body);
+    }
+    return true;
+  });
+  const [selection, setSelection] = useState(live);
+  if (selection !== live && measured) setSelection(live);
   const looks = useDesignSession((s) => s.looks);
   const files = useDesignSession((s) => s.files);
   const assets = useDesignSession((s) => s.assets);

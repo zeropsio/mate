@@ -39,9 +39,10 @@ import { instanceChanges } from "../system/instance.logic";
 import { INDENT } from "./drop";
 import { KindMark } from "./KindMark";
 import { CHEVRON, ElementRow, ROW_START, ScreenRow, type RowActs } from "./LayerRows";
-import { layersOf, type LayersStore } from "./layersState";
+import { layersOf, NAMED_BY_COMPONENT, type LayersStore } from "./layersState";
 import {
   filtering,
+  insideUse,
   listScreens,
   KIND_GROUP_WORDS,
   KIND_GROUPS,
@@ -697,7 +698,9 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
         const row = rowOf(event.target);
         if (!row || (event.target as Element).closest("button,input")) return;
         if ((event.target as Element).closest("[data-row-name]")) {
-          if (mayEdit) layers.getState().setRenaming(row.key);
+          if (!mayEdit) return;
+          if (insideUse(row.node)) session.getState().say(NAMED_BY_COMPONENT);
+          else layers.getState().setRenaming(row.key);
           return;
         }
         // Its mark or its picture: the canvas goes to it.

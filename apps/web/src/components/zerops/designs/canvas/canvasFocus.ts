@@ -37,6 +37,29 @@ export function focusCanvas(store: DesignSessionStore) {
 }
 
 /**
+ * Gives the inspector the keys (⌥8, as Figma's design panel): its first field, or its first press
+ * where it has none. A sheet folded at a narrow canvas's foot opens first. Tab walks it from there.
+ */
+export function focusProperties(store: DesignSessionStore) {
+  const properties = stages.get(store)?.querySelector<HTMLElement>('[aria-label="Properties"]');
+  if (!properties) return;
+  const first = () =>
+    properties.querySelector<HTMLElement>("input:not([disabled]):not([type=hidden])") ??
+    properties.querySelector<HTMLElement>("button:not([disabled]), [tabindex='0']");
+  const folded = properties.closest("[inert]");
+  if (folded === null) {
+    first()?.focus();
+    return;
+  }
+  folded
+    .closest("[role=region]")
+    ?.querySelector<HTMLElement>("button[aria-expanded=false]")
+    ?.click();
+  // Open, the sheet takes keys at its next frame.
+  requestAnimationFrame(() => requestAnimationFrame(() => first()?.focus()));
+}
+
+/**
  * The canvas of `store` is `stage` until the returned call. It wears a ring (`data-tabbed`) only
  * while Tab brought the keys to it: a page load, Enter in a field or a closed menu give them back
  * with nothing to say, and Tab pressed on the canvas itself goes to the next element.

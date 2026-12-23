@@ -195,7 +195,7 @@ export function SheetValues({ onUp }: { readonly onUp: () => void }) {
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
         const press = own.current
-          ?.closest("[role=region]")
+          ?.closest('[role="application"]')
           ?.querySelector<HTMLElement>(`button[aria-label="${field}, pick a colour"]`);
         press?.scrollIntoView({ block: "center" });
         press?.click();

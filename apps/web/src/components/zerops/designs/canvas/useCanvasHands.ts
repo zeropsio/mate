@@ -406,6 +406,8 @@ export function useCanvasHands(
      * its first press has gone one level in already.
      */
     let lastPress: { at: number; x: number; y: number; before: CanvasSelection } | null = null;
+    /** Where the last press on a screen fell, in the world: where a paste from elsewhere lands. */
+    let pastesAt: Point | null = null;
 
     // ── Hover ────────────────────────────────────────────────────────────────────────────────
     let hoverPoint: { local: Point; target: EventTarget | null; meta: boolean } | null = null;
@@ -1169,6 +1171,7 @@ export function useCanvasHands(
         Math.hypot(local.x - lastPress.x, local.y - lastPress.y) < DRAG_START * 2;
       const before = double ? lastPress!.before : s().selection;
       lastPress = double ? null : { at: now, x: local.x, y: local.y, before };
+      pastesAt = worldOf(local);
       const mode = event.metaKey || event.ctrlKey ? "deepest" : double ? "deeper" : "outer";
       const shift = event.shiftKey;
       const alt = event.altKey;
@@ -2210,9 +2213,22 @@ export function useCanvasHands(
     // gives them back to the canvas once the field had them.
     const onRoomKeyCapture = (event: KeyboardEvent) => {
       const field = leavesField(event) ? event.target : null;
+      // Escape on a press of the inspector leaves it for the canvas, the selection as it was (⌥8
+      // came in): unless a list or popup of its own took that Escape first.
+      const press =
+        field === null && event.key === "Escape" && event.target instanceof Element
+          ? event.target.closest('[aria-label="Properties"]') === null
+            ? null
+            : event.target
+          : null;
       setTimeout(() => {
         const active = document.activeElement;
-        if (!active || active === document.body || (field !== null && active === field)) {
+        if (
+          !active ||
+          active === document.body ||
+          (field !== null && active === field) ||
+          (press !== null && active === press && !event.defaultPrevented)
+        ) {
           stage.focus({ preventScroll: true });
         }
       }, 0);
@@ -2332,13 +2348,43 @@ export function useCanvasHands(
         pasteScreens(store, screens);
         return;
       }
-      // A reader of what arrived (SVG, a page, a Figma frame) takes it first.
-      if (offerIncoming(store, { kind: "paste", transfer, place: target, at: middle })) return;
-      if (!target) {
-        s().say("Select a screen or an element to paste into.");
-        return;
+      void (async () => {
+        const place = copiedFromSelection(s().selection, transfer.words["text/html"] ?? "")
+          ? target
+          : await pasteLanding(target, middle);
+        // A reader of what arrived (SVG, a page, a Figma frame) takes it first.
+        if (offerIncoming(store, { kind: "paste", transfer, place, at: middle })) return;
+        if (!place) {
+          s().say("Select a screen or an element to paste into.");
+          return;
+        }
+        putIn(place, transfer);
+      })();
+    };
+
+    /**
+     * Where what comes from elsewhere lands in the screen it goes into: where the person last
+     * pressed in it, else where they look, standing free there as a dropped picture does (or in
+     * the gap there, where its parent lays its children out). The selection's place when neither
+     * point is on that screen.
+     */
+    const pasteLanding = async (
+      target: IncomingPlace | null,
+      middle: Point,
+    ): Promise<IncomingPlace | null> => {
+      if (!target) return null;
+      for (const world of [pastesAt, middle]) {
+        if (world === null || screenAt(world)?.file !== target.screen) continue;
+        const landing = await landingAt(world, "words");
+        if (landing?.screen !== target.screen) continue;
+        return {
+          screen: landing.screen,
+          parent: landing.parent,
+          index: landing.index,
+          ...(landing.free === undefined ? {} : { free: landing.free }),
+        };
       }
-      putIn(target, transfer);
+      return target;
     };
 
     /** What arrived, put in as it is: a picture as a picture, markup as markup, words as words. */
@@ -2664,6 +2710,18 @@ export function useCanvasHands(
         .catch((error: unknown) => s().say(failureWords(error, "The picture was not added.")));
     };
 
+    /** Whether the markup that arrived is the canvas's own copy of the selected itself. */
+    const copiedFromSelection = (selection: CanvasSelection, pasted: string) => {
+      if (selection.kind !== "nodes") return false;
+      const tree = treeOf(selection.screen);
+      const text = s().files.get(selection.screen)?.text;
+      return (
+        tree !== null &&
+        text !== undefined &&
+        pasted.trim() ===
+          selection.nodes.map((each) => nodeSource(text, tree, each).trim()).join("\n")
+      );
+    };
     const pasteTarget = (
       selection: CanvasSelection,
       /** The markup that arrived, when it is the canvas's own copy. */
@@ -2671,19 +2729,16 @@ export function useCanvasHands(
     ): { screen: string; parent: NodeId; index: number } | null => {
       if (selection.kind === "nodes") {
         const tree = treeOf(selection.screen);
-        const text = s().files.get(selection.screen)?.text;
         const last = selection.nodes.at(-1)!;
         const node = tree?.nodes.get(last);
         if (!tree || !node) return null;
         // What was copied from the selected itself is its copy: beside it, never inside it (a
         // shape pasted into itself stands at twice its place).
-        const own =
-          text !== undefined &&
-          pasted.trim() ===
-            selection.nodes.map((each) => nodeSource(text, tree, each).trim()).join("\n");
-        // Into an empty container, else after the last selected.
-        if (!own && node.children.length === 0 && node.text === null && CONTAINERS.has(node.tag)) {
-          return { screen: selection.screen, parent: last, index: 0 };
+        const own = copiedFromSelection(selection, pasted);
+        // Into the selected when it takes things in (a section, a frame), as its last; beside a
+        // text, a picture or a drawn shape, after it.
+        if (!own && takesIn(tree, last)) {
+          return { screen: selection.screen, parent: last, index: node.children.length };
         }
         const parent = node.parent ?? tree.body;
         return {

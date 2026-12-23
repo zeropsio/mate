@@ -29,7 +29,7 @@ import {
   type LayerDrop,
   type ScreenDrop,
 } from "./drop";
-import { canvasRows, placesAfterMove, rowsAfterMove, type LayerRow } from "./outline";
+import { canvasRows, insideUse, placesAfterMove, rowsAfterMove, type LayerRow } from "./outline";
 import type { LayersStore } from "./layersState";
 
 /** How far the pointer goes before a press is a drag, in pixels. */
@@ -314,6 +314,8 @@ export function useLayerDrag(input: {
           selection.nodes.includes(press.row.node)
             ? selection.nodes
             : [press.row.node];
+        // What a use's component draws is the component's to move: its rows are never in hand.
+        if (picked.some(insideUse)) return false;
         const whole = picked.map((node) => movedWhole(tree, node, input.everything));
         dragging.current = { screen: press.row.screen, nodes: movedNodes(tree, whole) };
         const keyOf = input.layers.getState().keyOf;
