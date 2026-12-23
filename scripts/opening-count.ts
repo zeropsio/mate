@@ -35,8 +35,16 @@ const sizes = [1, 10] as const;
 const pagesAtOnce = 4;
 /** An opening is over when its words stand and nothing was asked for this long. */
 const quietMs = 1_000;
-/** A page is drawn when its words stand and nothing was asked for this long. */
-const drawnMs = 300;
+/** A page rests when it draws nothing and asked nothing for this long. */
+const restMs = 40;
+/**
+ * Which answer comes first decides what a page asks next, so answers come one at a time, each once
+ * the page rests, in the order they were asked for. Those named here come once no other waits, the
+ * first named first: of the orders tried it is the one under which the pages ask the most.
+ */
+const lateAnswers: readonly RegExp[] = [/^hq scope navigation$/u, /^zerops POST .*\/search$/u];
+/** Answered at once: with its ticket in hand a page asks its Mate's descriptor twice. */
+const firstAnswer = /^hq POST \/api\/mates\/[^/]+\/ticket$/u;
 const budgetMs = 45_000;
 
 const recording = readRecording();
@@ -196,8 +204,22 @@ async function open(
   /** What the page told HQ of its opening. */
   let told: Array<Record<string, unknown>> = [];
   const problems = new Set<string>();
-  /** Zerops' searches the page waits for; `null` once it is drawn and they answer at once. */
-  let searches: Array<() => void> | null = [];
+  let held: Array<{ readonly late: number; readonly answer: () => void }> = [];
+  const turnOf = async (to: Question["to"], what: string) => {
+    const asked = `${to} ${what}`;
+    if (firstAnswer.test(asked)) return;
+    await new Promise<void>((answer) => {
+      held.push({ late: lateAnswers.findIndex((one) => one.test(asked)), answer });
+    });
+  };
+  /** Answers the one that comes next; false when none waits. */
+  const answerNext = () => {
+    const next = held.toSorted((one, other) => one.late - other.late)[0];
+    if (next === undefined) return false;
+    held = held.filter((one) => one !== next);
+    next.answer();
+    return true;
+  };
   const ask = (to: "hq" | "zerops" | "mate" | "files", what: string) => {
     last = performance.now();
     questions.push({ to, what });
@@ -221,8 +243,9 @@ async function open(
       expression: `openingHeard(${index}, ${JSON.stringify(event)}, ${JSON.stringify(data === undefined ? "" : JSON.stringify(data))})`,
     });
   const answerScopes = async (index: number, scopes: readonly { readonly kind: string }[]) => {
+    for (const scope of scopes) ask("hq", `scope ${scope.kind}`);
     for (const scope of scopes) {
-      ask("hq", `scope ${scope.kind}`);
+      await turnOf("hq", `scope ${scope.kind}`);
       const frames = stand.scope(scope, organisation);
       if (frames === null) problems.add(`HQ's scope ${JSON.stringify(scope)} was never recorded`);
       for (const one of frames ?? []) await hear(index, "message", one);
@@ -263,6 +286,7 @@ async function open(
     if (to === "mate" && frame?._tag === "Ping") return hear(index, "message", { _tag: "Pong" });
     if (to === "mate" && frame?._tag === "Request") {
       ask("mate", frame.tag);
+      await turnOf("mate", frame.tag);
       const replies = stand.call(frame.tag);
       if (replies === null) problems.add(`a Mate's ${frame.tag} was never recorded`);
       for (const reply of replies ?? [])
@@ -314,11 +338,7 @@ async function open(
     ask(to, `${request.method} ${url.pathname}`);
     if (to === "hq") organisation = organisationOf(request.headers["Authorization"]);
     const said = stand.http(question, organisation);
-    // Zerops' search answers seconds late: what a page asks meanwhile is always counted.
-    if (to === "zerops" && url.pathname.endsWith("/search"))
-      await new Promise<void>((answered) =>
-        searches === null ? answered() : searches.push(answered),
-      );
+    await turnOf(to, `${request.method} ${url.pathname}`);
     if (said === null) problems.add(`${to} was never recorded for ${JSON.stringify(question)}`);
     return answer(said?.status ?? 404, "application/json", JSON.stringify(said?.body ?? {}));
   };
@@ -371,26 +391,21 @@ async function open(
     const until = performance.now() + budgetMs * slowed;
     last = performance.now();
     let stands = false;
-    while (!stands || told.length === 0 || performance.now() - last < quietMs) {
+    while (!stands || told.length === 0 || held.length > 0 || performance.now() - last < quietMs) {
       if (performance.now() > until) {
         problems.add(
           `not over within ${(budgetMs * slowed) / 1000} s: ${!stands ? "its words never stood" : told.length === 0 ? "it never told HQ its opening" : "it keeps asking"}`,
         );
         return;
       }
-      await NodeTimersPromises.setTimeout(100);
+      await NodeTimersPromises.setTimeout(25);
       const asked = performance.now();
       stands =
         (await evaluate<boolean>(`document.querySelector(${JSON.stringify(words)}) !== null`)) ===
         true;
       // A page that answers late is still drawing: what it draws may ask.
       if (performance.now() - asked > 50) last = performance.now();
-      if (searches !== null && stands && performance.now() - last > drawnMs) {
-        const held = searches;
-        searches = null;
-        for (const answered of held) answered();
-        last = performance.now();
-      }
+      if (performance.now() - last > restMs && answerNext()) last = performance.now();
     }
   };
   let words = opening.words;
@@ -401,7 +416,6 @@ async function open(
     if (opening.press !== undefined) {
       questions = [];
       told = [];
-      searches = [];
       words = opening.press.words;
       await evaluate(opening.press.run);
       await quiet();
@@ -469,24 +483,8 @@ const ledger = NodeFS.existsSync(NodePath.join(import.meta.dirname, "..", openin
   ? readOpeningsLedger()
   : {};
 const opened = await count(names);
-// Two answers may race: an opening that grew is above its ceiling each time, a race is not.
-if (!writes)
-  for (let again = 0; again < 2; again++) {
-    const over = names.filter((name) =>
-      sizes.some((size) => {
-        const ceiling = ledger[`${name} ×${size}`];
-        const one = opened.get(`${name} ×${size}`)!;
-        return ceiling !== undefined && above(one.counts, ceiling).length > 0;
-      }),
-    );
-    if (over.length === 0) break;
-    for (const [name, one] of await count(over)) {
-      const ceiling = ledger[name];
-      if (ceiling && above(opened.get(name)!.counts, ceiling).length > 0) opened.set(name, one);
-    }
-  }
 if (writes)
-  // Two answers may race, and a slow machine changes who wins: the ceiling holds every outcome.
+  // What the page does by itself may race on a slow machine: the ceiling holds every outcome.
   for (const slowed of [1, 1, 3, 6])
     for (const [name, again] of await count(names, slowed)) {
       const before = opened.get(name)!;
