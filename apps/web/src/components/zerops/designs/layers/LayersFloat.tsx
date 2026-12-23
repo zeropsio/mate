@@ -68,7 +68,6 @@ export function LayersFloat({ folded = false }: { readonly folded?: boolean }) {
       data-canvas-chrome
       data-layers
       inert={!shown}
-      onTransitionEnd={slide.onTransitionEnd}
       ref={(element) => {
         float.current = element;
         slide.ref.current = element;

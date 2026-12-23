@@ -5,7 +5,14 @@
  * since both ways are one transition. With reduced motion it stands or is gone at once.
  */
 import { MOTION } from "@t3tools/shared/brand";
-import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type RefObject,
+} from "react";
 
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 
@@ -27,7 +34,7 @@ export const slideWith = (shown: boolean, properties: ReadonlyArray<string>): CS
 
 /**
  * `mounted`: the card is in the page, also while it leaves. `style` holds it on its way or in its
- * place; `ref` and `onTransitionEnd` go on its element.
+ * place; `ref` goes on its element.
  */
 export function useSlide(
   shown: boolean,
@@ -36,10 +43,6 @@ export function useSlide(
   readonly mounted: boolean;
   readonly ref: RefObject<HTMLDivElement | null>;
   readonly style: CSSProperties;
-  readonly onTransitionEnd: (event: {
-    readonly target: unknown;
-    readonly currentTarget: unknown;
-  }) => void;
 } {
   const ref = useRef<HTMLDivElement | null>(null);
   const [mounted, setMounted] = useState(shown);
@@ -56,6 +59,19 @@ export function useSlide(
     ref.current?.getBoundingClientRect();
     setInPlace(true);
   }, [shown, mounted]);
+  // Gone once nothing on it moves any more: a card closed before it began to open has no way out
+  // to wait for, and one whose way was cut short ends all the same.
+  useEffect(() => {
+    if (shown || inPlace || !mounted) return;
+    let turned = false;
+    const ways = ref.current?.getAnimations().map((way) => way.finished) ?? [];
+    void Promise.allSettled(ways).then(() => {
+      if (!turned) setMounted(false);
+    });
+    return () => {
+      turned = true;
+    };
+  }, [shown, inPlace, mounted]);
   return {
     mounted: still ? shown : mounted,
     ref,
@@ -67,8 +83,5 @@ export function useSlide(
           opacity: inPlace ? 1 : 0,
           ...slideWith(shown, ["transform", "opacity"]),
         },
-    onTransitionEnd: (event) => {
-      if (event.target === event.currentTarget && !shown) setMounted(false);
-    },
   };
 }

@@ -1281,7 +1281,6 @@ function PropertiesColumn({
       className="absolute flex w-66 flex-col pointer-coarse:w-77"
       data-canvas-chrome
       inert={!shown}
-      onTransitionEnd={slide.onTransitionEnd}
       ref={slide.ref}
       style={{
         top: CARD_TOP,

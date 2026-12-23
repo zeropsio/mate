@@ -135,7 +135,6 @@ export function HistoryCard(props: {
       data-canvas-chrome
       data-history
       inert={!shown}
-      onTransitionEnd={slide.onTransitionEnd}
       ref={slide.ref}
       style={{ top: CARD_TOP, left: CARD_EDGE, width, ...slide.style }}
     >
