@@ -603,7 +603,7 @@ export const layDesign = (input: {
    * A screen and what belongs to it, from its top left: in a line the screen, its phone and
    * tablet screens and the pages of the app built from them; under them the screen's versions.
    */
-  const block = (file: string, companions: ReadonlyArray<string>) => {
+  const block = (file: string, companions: ReadonlyArray<string>, room = 0) => {
     const along = [file, ...companions].flatMap((each) => [
       { kind: "screen" as const, id: each, ...shown(each) },
       ...(pairedTo.get(each) ?? []).map((page) => ({
@@ -617,20 +617,24 @@ export const layDesign = (input: {
     const top = Math.max(...along.map((item) => item.height));
     const row = sets.get(file) ?? [];
     const rowSizes = row.map(shown);
-    // The versions wrap under the screen within its own width, so their coming never widens its
-    // block and moves the screens beside it.
+    // The versions wrap under the screen within its own width, or within `room` where they stand
+    // clear of everything beside it: their coming never widens its block in its line, so no
+    // screen beside it moves.
     const width = Math.max(lineWidth, ...rowSizes.map((size) => size.width));
+    const wrapAt = Math.max(width, room);
     const offsets: Array<{ x: number; y: number }> = [];
     let lineX = 0;
     let lineY = 0;
     let lineHeight = 0;
+    let reach = 0;
     for (const size of rowSizes) {
-      if (lineX > 0 && lineX + size.width > width) {
+      if (lineX > 0 && lineX + size.width > wrapAt) {
         lineY += lineHeight + LINE_GAP;
         lineX = 0;
         lineHeight = 0;
       }
       offsets.push({ x: lineX, y: lineY });
+      reach = Math.max(reach, lineX + size.width);
       lineX += size.width + SCREEN_GAP;
       lineHeight = Math.max(lineHeight, size.height);
     }
@@ -638,6 +642,9 @@ export const layDesign = (input: {
     return {
       width,
       height: top + (row.length > 0 ? LINE_GAP + rowHeight : 0),
+      /** Where its versions stand, from its top left; null without any. */
+      versions:
+        row.length === 0 ? null : { x: 0, y: top + LINE_GAP, width: reach, height: rowHeight },
       put: (x: number, y: number) => {
         let at = x;
         for (const item of along) {
@@ -733,18 +740,44 @@ export const layDesign = (input: {
       const base = desktopOf(file, inRow);
       if (base !== null) companions.set(base, [...(companions.get(base) ?? []), file]);
     }
-    const blocks = new Map(
-      members
-        .filter((file) => desktopOf(file, inRow) === null)
-        .map((file) => [file, block(file, companions.get(file) ?? [])]),
-    );
-    const sizes = [...blocks].map(([file, each]) => ({
-      file,
-      width: each.width,
-      height: each.height,
-    }));
+    const heads = members.filter((file) => desktopOf(file, inRow) === null);
+    const blocks = new Map(heads.map((file) => [file, block(file, companions.get(file) ?? [])]));
+    const sizesOf = () =>
+      [...blocks].map(([file, each]) => ({ file, width: each.width, height: each.height }));
     let cursor = rowUnder(flowed);
-    let laid = layInRow(sizes, cursor, wraps.get(at));
+    const wrap = wraps.get(at) ?? ROW_WRAP;
+    // A screen's versions stand side by side under it, compared at a glance (3.15), as far right
+    // as they stand clear of the blocks beside it, of the row's wrap and of what stands at a
+    // place of its own: the widest such room, each block where it stands.
+    const first = layInRow(sizesOf(), cursor, wrap);
+    const boxOf = (file: string) => {
+      const each = blocks.get(file)!;
+      return { ...first.places.get(file)!, width: each.width, height: each.height };
+    };
+    for (const file of heads) {
+      if ((sets.get(file) ?? []).length === 0) continue;
+      const point = first.places.get(file)!;
+      const beside = heads.filter(
+        (other) => other !== file && first.places.get(other)!.y === point.y,
+      );
+      const rooms = [
+        cursor.left + wrap - point.x,
+        ...beside.flatMap((other) => {
+          const x = first.places.get(other)!.x;
+          return x > point.x ? [x - SCREEN_GAP - point.x] : [];
+        }),
+      ].toSorted((a, b) => b - a);
+      for (const room of rooms) {
+        const wide = block(file, companions.get(file) ?? [], room);
+        if (wide.versions === null) break;
+        const area = { ...wide.versions, x: point.x, y: point.y + wide.versions.y };
+        if ([...beside.map(boxOf), ...apart].some((box) => overlap(box, area))) continue;
+        blocks.set(file, wide);
+        break;
+      }
+    }
+    const sizes = sizesOf();
+    let laid = layInRow(sizes, cursor, wrap);
     // Each step down passes at least one thing that stands at its own place.
     for (let left = apart.length; left > 0; left -= 1) {
       const inWay = apart.filter((box) =>
@@ -755,7 +788,7 @@ export const layDesign = (input: {
         ...cursor,
         y: Math.max(...inWay.map((box) => box.y + box.height)) + SCREEN_GAP * 2,
       };
-      laid = layInRow(sizes, cursor, wraps.get(at));
+      laid = layInRow(sizes, cursor, wrap);
     }
     const before = standing.length;
     for (const [file, point] of laid.places) blocks.get(file)!.put(point.x, point.y);

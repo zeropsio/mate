@@ -824,7 +824,7 @@ function CanvasStage({
         className="pointer-events-none absolute inset-0 overflow-hidden *:pointer-events-auto"
         style={arrives(shown)}
       >
-        <CanvasNotes assets={assets} mate={mate} onAsk={onAsk} />
+        <CanvasNotes assets={assets} mate={mate} onAsk={onAsk} room={room} />
       </div>
       <CodeLinks />
       <StartFromApp />

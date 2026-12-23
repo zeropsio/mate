@@ -874,3 +874,50 @@ export const shapePoints = (
  */
 export const heldToAxis = (by: Point, held: boolean, along: Point = by): Point =>
   !held ? by : Math.abs(along.x) >= Math.abs(along.y) ? { x: by.x, y: 0 } : { x: 0, y: by.y };
+
+/** The room between two children of a layout, along the axis it lies across. */
+export interface LayoutGapSpan {
+  readonly axis: "x" | "y";
+  readonly box: Box;
+}
+
+/**
+ * The gaps between children laid out side by side (`x`) or one under another (`y`): between each
+ * child and the nearest one after it on that axis whose span across it meets its own.
+ */
+export function gapsBetween(
+  children: ReadonlyArray<Box>,
+  axes: { readonly x: boolean; readonly y: boolean },
+): ReadonlyArray<LayoutGapSpan> {
+  const spans: LayoutGapSpan[] = [];
+  for (const axis of ["x", "y"] as const) {
+    if (!axes[axis]) continue;
+    const across = axis === "x" ? "y" : "x";
+    const size = axis === "x" ? "width" : "height";
+    const side = axis === "x" ? "height" : "width";
+    for (const a of children) {
+      const end = a[axis] + a[size];
+      const next = children
+        .filter(
+          (b) =>
+            b !== a &&
+            b[axis] >= end - 0.5 &&
+            b[across] < a[across] + a[side] &&
+            a[across] < b[across] + b[side],
+        )
+        .toSorted((p, q) => p[axis] - q[axis])[0];
+      if (!next) continue;
+      const from = Math.max(a[across], next[across]);
+      const to = Math.min(a[across] + a[side], next[across] + next[side]);
+      const length = Math.max(0, next[axis] - end);
+      spans.push({
+        axis,
+        box:
+          axis === "x"
+            ? { x: end, y: from, width: length, height: to - from }
+            : { x: from, y: end, width: to - from, height: length },
+      });
+    }
+  }
+  return spans;
+}

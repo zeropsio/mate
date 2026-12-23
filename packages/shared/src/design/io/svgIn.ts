@@ -372,9 +372,37 @@ const textOf = (node: ChildNode): string =>
 
 // ── Ids ────────────────────────────────────────────────────────────────────────────────────────
 
+/** What only defines paint or a shape for others: its id is a reference, never a layer's name. */
+const DEFINES = new Set([
+  "lineargradient",
+  "radialgradient",
+  "clippath",
+  "mask",
+  "filter",
+  "pattern",
+  "symbol",
+  "marker",
+  "defs",
+  "stop",
+]);
+
+/**
+ * Every id, to be prefixed; and the drawing's own names (an element's id as its author wrote it,
+ * `Hills`, `Mark`) kept as its layer's name, which the prefix would otherwise hide.
+ */
 function collectIds(element: Element, prefix: string, ids: Map<string, string>) {
   const id = getAttribute(element, "id");
-  if (id) ids.set(id, `${prefix}${id}`);
+  if (id) {
+    ids.set(id, `${prefix}${id}`);
+    const named = id.replace(/[-_]+/gu, " ").trim();
+    if (
+      !DEFINES.has(element.tagName.toLowerCase()) &&
+      /^\p{L}[\p{L}\p{N} ]*$/u.test(named) &&
+      named.length > 1 &&
+      getAttribute(element, "data-name") === undefined
+    )
+      setAttribute(element, "data-name", named);
+  }
   for (const child of element.childNodes) if (isElement(child)) collectIds(child, prefix, ids);
 }
 

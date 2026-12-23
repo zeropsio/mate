@@ -164,6 +164,15 @@ export type CanvasDrag =
       readonly guides: ReadonlyArray<CanvasGuide>;
     }
   | { readonly kind: "screens"; readonly screens: ReadonlyArray<string>; readonly by: Point }
+  /** A row's, a column's or a grid's gap pulled on the canvas: its value now, by the pointer. */
+  | {
+      readonly kind: "gap";
+      readonly screen: string;
+      readonly node: NodeId;
+      readonly value: number;
+      /** The pointer, in the world's pixels: the value stands beside it. */
+      readonly at: Point;
+    }
   | {
       readonly kind: "draw";
       readonly tool: CanvasTool;

@@ -197,6 +197,29 @@ const pathOf = (tree: ScreenTree, node: NodeId): NodeId | null => {
   return paths.length === 1 ? paths[0]! : null;
 };
 
+/** A gap written as the Gap field writes it: the shorthand alone, or one axis of a grid's. */
+const gapEdit = (node: NodeId, property: string, value: number): ScreenEdit => ({
+  kind: "style",
+  nodes: [node],
+  set:
+    property === "gap"
+      ? { gap: `${String(value)}px`, "row-gap": null, "column-gap": null }
+      : { [property]: `${String(value)}px` },
+});
+
+/** A `position` that takes an element out of its parent's layout. */
+const FREE_POSITION = /^(?:absolute|fixed)$/u;
+
+/** How far from where its layout would put it a press may be and still go there, page px. */
+const FLOW_REACH = 40;
+
+/** From a point to the nearest point of a box: 0 inside it. */
+const distanceTo = (box: Box, point: Point) =>
+  Math.hypot(
+    Math.max(box.x - point.x, 0, point.x - (box.x + box.width)),
+    Math.max(box.y - point.y, 0, point.y - (box.y + box.height)),
+  );
+
 const axisOf = (layout: NodeLook["parentLayout"]): "row" | "column" =>
   layout === "column" || layout === "flow" ? "column" : "row";
 
@@ -322,6 +345,17 @@ type Gesture =
   | { kind: "link"; from: Point; screen: string; node: NodeId }
   /** A selected screen's foot pulled: its height, from what it stood at. */
   | { kind: "height"; from: Point; screen: string; start: number; height: number }
+  /** The gap of a selected row, column or grid pulled (`GapHandles`), from what it stood at. */
+  | {
+      kind: "gap";
+      from: Point;
+      screen: string;
+      node: NodeId;
+      axis: "x" | "y";
+      property: string;
+      start: number;
+      value: number;
+    }
   /** Pictures picked and held: a drag puts them in its box, a press alone in the view's middle. */
   | { kind: "pictures"; from: Point; files: ReadonlyArray<File> };
 
@@ -1132,6 +1166,22 @@ export function useCanvasHands(
         s().setDrag({ kind: "link", screen: picked.screen, node, to: world, over: null });
         return;
       }
+      // A gap between the children of the selected row, column or grid: pulled, as in Figma (1.41).
+      const gap = (event.target as Element).closest<HTMLElement>("[data-gap]");
+      if (gap && picked?.nodes.length === 1 && state.mayEdit && tool() === "move") {
+        const start = Number(gap.dataset.gapStart ?? "0");
+        gesture = {
+          kind: "gap",
+          from: local,
+          screen: picked.screen,
+          node: picked.nodes[0]!,
+          axis: gap.dataset.gap === "y" ? "y" : "x",
+          property: gap.dataset.gapProperty ?? "gap",
+          start,
+          value: start,
+        };
+        return;
+      }
       const handle = (event.target as Element)
         .closest("[data-handle]")
         ?.getAttribute("data-handle");
@@ -1628,6 +1678,13 @@ export function useCanvasHands(
           gesture.height = Math.max(1, Math.round(gesture.start + dy));
           s().previewHeight(gesture.screen, gesture.height);
           return;
+        case "gap": {
+          gesture.value = Math.max(0, Math.round(gesture.start + (gesture.axis === "x" ? dx : dy)));
+          const { screen, node, value } = gesture;
+          s().preview(screen, gapEdit(node, gesture.property, value));
+          s().setDrag({ kind: "gap", screen, node, value, at: worldOf(local) });
+          return;
+        }
         case "marker": {
           const next = worldOf(local);
           const last = gesture.points.at(-1)!;
@@ -1790,6 +1847,12 @@ export function useCanvasHands(
           });
           return;
         }
+        case "gap":
+          // As the Gap field writes it: one undo step.
+          s().preview(done.screen, null);
+          if (done.value !== done.start)
+            s().edit(done.screen, gapEdit(done.node, done.property, done.value));
+          return;
         case "height":
           // The screen's own height, as its Height field writes it: one undo step.
           s().previewHeight(done.screen, done.start);
@@ -2939,6 +3002,23 @@ export function useCanvasHands(
         };
       }
       const gap = dropAmong(target.children, target.axis, point, target.box);
+      // Where the layout would put it lies far from the press (a column's empty foot, a column
+      // whose things all stand free): it stands where it was put, as on a parent that lays
+      // nothing out (1.14). A component is always one of the layout's.
+      if (carried !== "component" && distanceTo(gap.line, point) > FLOW_REACH) {
+        return {
+          screen: target.screen,
+          parent: target.parent,
+          index: gap.index,
+          line: null,
+          outline: target.box,
+          free: {
+            x: point.x - target.box.x,
+            y: point.y - target.box.y,
+            anchor: target.position === "static",
+          },
+        };
+      }
       return {
         screen: target.screen,
         parent: target.parent,
@@ -3012,9 +3092,10 @@ export function useCanvasHands(
             : "column",
         flows: /flex|grid/u.test(display),
         position: own.position,
+        // What stands free takes no gap in the layout: a gap beside it means nothing.
         children: childIds.flatMap((node, index) => {
           const look = byNode.get(node);
-          return look ? [{ index, box: look.box }] : [];
+          return look && !FREE_POSITION.test(look.position) ? [{ index, box: look.box }] : [];
         }),
         fits: true,
         tree,

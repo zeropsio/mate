@@ -216,7 +216,7 @@ const DRAWN = new Set([
   "g",
   "use",
 ]);
-export const isDrawn = (tag: string) => DRAWN.has(tag);
+export const isDrawn = (tag: string) => DRAWN.has(tag.toLowerCase());
 
 const isFlexOrGrid = (element: InspectedElement) =>
   /flex|grid/u.test(element.computed.display ?? "");
@@ -416,15 +416,37 @@ export const placeOf = (element: InspectedElement): { readonly x: number; readon
   y: Math.round(element.box.y - (element.parent?.box.y ?? 0)),
 });
 
+/** A gap among a parent's children as they stand, where something goes into its layout. */
+export interface LayoutGap {
+  readonly parent: NodeId;
+  readonly index: number;
+}
+
 /**
- * Taking the elements out of their parent's layout where they stand, or putting them back. A
- * parent that places nothing (`static`) becomes `relative` first, so the place means its parent's.
+ * Taking the elements out of their parent's layout where they stand, or putting them back: into
+ * `back`, the gap of the layout where they stand, in the order they stand (1.27), else where the
+ * file has them. A parent that places nothing (`static`) becomes `relative` first, so the place
+ * means its parent's.
  */
 export function freePlacementEdits(
   elements: ReadonlyArray<InspectedElement>,
   free: boolean,
+  back: LayoutGap | null = null,
 ): ReadonlyArray<ScreenEdit> {
-  if (!free) return [styleEdit(elements, { position: null, left: null, top: null })];
+  if (!free) {
+    const flowing = styleEdit(elements, { position: null, left: null, top: null });
+    if (back === null) return [flowing];
+    const parent = elements[0]?.parent;
+    const row =
+      parent !== null &&
+      parent !== undefined &&
+      ((/flex/u.test(parent.display) && isRow(parent.flexDirection)) ||
+        /grid/u.test(parent.display));
+    const nodes = elements
+      .toSorted((a, b) => (row ? a.box.x - b.box.x : a.box.y - b.box.y))
+      .map((element) => element.node.id);
+    return [flowing, { kind: "move", nodes, parent: back.parent, index: back.index }];
+  }
   const parents = elements.flatMap((element) =>
     element.parent !== null && element.parent.position === "static" && element.node.parent !== null
       ? [element.node.parent]

@@ -130,7 +130,7 @@ export function KeepVersion({ solid = false }: { readonly solid?: boolean }) {
           return {
             file,
             apply: (now: string | null) => (now === was ? text : undefined),
-            refused: `${file} was changed meanwhile, so nothing was changed.`,
+            refused: "These pages changed meanwhile, so nothing was changed.",
           };
         }),
         ...(notesAfterKeep(state.manifest.notes, picked, gone) === null

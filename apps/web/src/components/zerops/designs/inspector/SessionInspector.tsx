@@ -3,8 +3,8 @@
  * and hands edits and previews back to it. The one place that knows the session; the inspector
  * itself stays on plain values, so its flow draws it with no canvas.
  */
-import { designFileKind, THEME_FILE } from "@t3tools/shared/design/format";
-import type { NodeId, ScreenEdit } from "@t3tools/shared/design/model";
+import { designFileKind, THEME_FILE, versionOfFile } from "@t3tools/shared/design/format";
+import type { NodeId, ScreenEdit, ScreenTree } from "@t3tools/shared/design/model";
 import {
   detachInstance,
   partFileOf,
@@ -18,17 +18,19 @@ import { nodeSource, readScreen } from "@t3tools/shared/design/tree";
 import { useMemo, useState } from "react";
 
 import { LinkLine } from "../code/LinkLine";
-import { useDesignSession, useDesignSessionStore } from "../designSession";
+import { useDesignSession, useDesignSessionStore, type DesignSessionStore } from "../designSession";
+import type { NodeLook } from "../frame/protocol";
 import { ExportSection } from "../io/ExportSection";
 import { PressSection } from "../io/PressSection";
 import { goToComponent } from "../libraries/goToComponent";
 import { editsForVariant, renamedProp, slotSuggestions } from "../system/components.logic";
 import { paintSlot } from "../paint/paintSlot";
 import { variableUses } from "../system/variables.logic";
+import { dropAmong } from "../canvas/geometry";
 import { withInnerNodes, wordsEverywhere } from "../canvas/instanceSets";
 import { DesignInspector } from "./DesignInspector";
 import { DesignLevel } from "./DesignLevel";
-import { selectionFromCanvas, usedInDesign } from "./inspector.logic";
+import { selectionFromCanvas, usedInDesign, type LayoutGap } from "./inspector.logic";
 
 export function SessionInspector() {
   const store = useDesignSessionStore();
@@ -60,6 +62,10 @@ export function SessionInspector() {
   const text = screen === null ? undefined : files.get(screen)?.text;
   const tree = useDesignSession((s) => (screen === null ? null : s.tree(screen)));
   const selected = selection.kind === "nodes" ? selection.nodes : null;
+  const versionOf = useDesignSession((s) => {
+    const base = screen === null ? undefined : versionOfFile(screen)?.base;
+    return base !== undefined && s.files.has(base) ? s.screenName(base) : null;
+  });
   const shownVariant = useDesignSession((s) =>
     screen === null ? null : (s.cardVariants[screen] ?? null),
   );
@@ -155,6 +161,11 @@ export function SessionInspector() {
               )?.id;
         if (node !== undefined) wordsEverywhere(store, screen, `${instance}/${node}`);
       }}
+      versionOf={versionOf}
+      gapWhereTheyStand={async () => {
+        if (screen === null || selected === null || tree === null) return null;
+        return gapWhereTheyStand(store, screen, tree, selected, looks);
+      }}
       usesOf={(variable) =>
         variableUses(variable, files).reduce((sum, each) => sum + each.count, 0)
       }
@@ -199,4 +210,41 @@ export function SessionInspector() {
       usedFonts={design.usedFonts}
     />
   );
+}
+
+/**
+ * The gap of their parent's layout where elements stand now, as a drop there would find it: among
+ * what the layout places, by where the first of them stands along its way. Null for elements of
+ * several parents.
+ */
+async function gapWhereTheyStand(
+  store: DesignSessionStore,
+  screen: string,
+  tree: ScreenTree,
+  nodes: ReadonlyArray<NodeId>,
+  looks: ReadonlyArray<NodeLook>,
+): Promise<LayoutGap | null> {
+  const parent = tree.nodes.get(nodes[0] ?? "")?.parent ?? null;
+  const children = parent === null ? undefined : tree.nodes.get(parent)?.children;
+  const own = looks.filter((look) => nodes.includes(look.node));
+  const around = own[0]?.parent;
+  if (parent === null || !children || !around) return null;
+  if (nodes.some((node) => tree.nodes.get(node)?.parent !== parent)) return null;
+  const others = children.filter((child) => !nodes.includes(child));
+  const measured = (await store.getState().frame(screen)?.looks(others)) ?? [];
+  const row =
+    (/flex/u.test(around.display) && !around.flexDirection.startsWith("column")) ||
+    /grid/u.test(around.display);
+  const along = (look: NodeLook) => (row ? look.box.x : look.box.y);
+  const first = own.toSorted((a, b) => along(a) - along(b))[0]!;
+  const gap = dropAmong(
+    measured
+      .filter((look) => !/^(?:absolute|fixed)$/u.test(look.position))
+      .map((look) => ({ index: children.indexOf(look.node), box: look.box }))
+      .toSorted((a, b) => a.index - b.index),
+    row ? "row" : "column",
+    { x: first.box.x + first.box.width / 2, y: first.box.y + first.box.height / 2 },
+    around.box,
+  );
+  return { parent, index: gap.index };
 }

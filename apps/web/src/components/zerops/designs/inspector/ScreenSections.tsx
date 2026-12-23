@@ -1,4 +1,5 @@
 /** A screen's own head (name, size, theme), and a component instance's props and slots. */
+import { ownVersionName } from "@t3tools/shared/design/format";
 import { partWords, SET_TAG } from "@t3tools/shared/design/parts";
 import {
   HIDDEN,
@@ -134,11 +135,14 @@ export function ScreenSection({
   head,
   body,
   themes,
+  versionOf,
 }: {
   readonly hands: InspectorHands;
   readonly head: ScreenHead;
   readonly body: InspectedElement;
   readonly themes: ReadonlyArray<string>;
+  /** The name of the screen this one is a version of; null for a screen of its own. */
+  readonly versionOf: string | null;
 }) {
   const { mayEdit } = hands;
   const preset = screenPresetOf(head);
@@ -182,8 +186,18 @@ export function ScreenSection({
         <WordsField
           disabled={!mayEdit}
           name="Screen name"
-          onCommit={(title) => hands.edit({ kind: "head", title })}
-          value={head.title}
+          // A version is called by its own name, as its line on the canvas and the head call it
+          // (3.16): "Home · Farmers Market" reads and is written as Farmers Market.
+          onCommit={(title) =>
+            hands.edit({
+              kind: "head",
+              title:
+                versionOf !== null && head.title.startsWith(`${versionOf} · `)
+                  ? `${versionOf} · ${title}`
+                  : title,
+            })
+          }
+          value={versionOf === null ? head.title : ownVersionName(head.title, versionOf)}
         />
       </InspectorRow>
       <InspectorRow row="screen.device">

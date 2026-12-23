@@ -4,6 +4,7 @@
  * variables: a colour changed here changes everywhere it is used, in one step that Undo takes
  * back. One who only looks reads the same, with nothing to press.
  */
+import { fontStackWith } from "@t3tools/shared/design/fonts";
 import { THEME_FILE } from "@t3tools/shared/design/format";
 import type { DesignToken } from "@t3tools/shared/design/model";
 import { baseThemeWords, readTokens, themeAxes } from "@t3tools/shared/design/tokens";
@@ -11,15 +12,17 @@ import { useMemo, useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import { ColorPicker, ColorSwatch } from "~/components/ui/color-picker";
+import { MenuTrigger } from "~/components/ui/menu";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
 import { useDesignSession, useDesignSessionStore } from "../designSession";
 import { sampleFamily } from "../fonts/designFonts";
+import { FontSelect } from "../fonts/FontSelect";
 import { useDesignFontFaces } from "../fonts/useDesignFontFaces";
 import { valueChange } from "../system/variables.logic";
-import { tokenLabel } from "./inspector.logic";
+import { fontChoices, tokenLabel } from "./inspector.logic";
 import { InspectorSection } from "./InspectorParts";
 
 /** A theme's name as a person reads it: `dark` is Dark. */
@@ -82,17 +85,54 @@ export function DesignLevel() {
         <InspectorSection title="Type">
           {faces.map((token) => {
             const family = familyOf(token.value);
-            return (
-              <div className="flex min-h-9 items-baseline gap-3" key={token.name}>
+            const face = (
+              <>
                 <span
                   aria-hidden
-                  className="w-9 shrink-0 text-emphasis text-foreground"
+                  className="w-9 shrink-0 text-start text-emphasis text-foreground"
                   style={{ fontFamily: `"${sampleFamily(family)}", ${token.value}` }}
                 >
                   Aa
                 </span>
-                <span className="min-w-0 flex-1 truncate text-line text-foreground">{family}</span>
+                <span className="min-w-0 flex-1 truncate text-start text-line text-foreground">
+                  {family}
+                </span>
                 <Text variant="meta">{tokenLabel(token.name)}</Text>
+              </>
+            );
+            // A face is changed everywhere from here, as a colour is: the same Font list as an
+            // element's, one step that Undo takes back.
+            return mayEdit ? (
+              // The press's ground reaches past the column's words; its letters stand on them.
+              <div className="-mx-3 flex flex-col" key={token.name}>
+                <FontSelect
+                  fonts={fontChoices(
+                    theme.tokens.filter((each) => each.name !== token.name),
+                    [],
+                  )}
+                  mayEdit
+                  onChoose={(picked) =>
+                    store.getState().changeDesign({
+                      files: [valueChange(token.name, null, fontStackWith(token.value, picked))],
+                    })
+                  }
+                  tokens={theme.tokens}
+                  trigger={
+                    <MenuTrigger
+                      aria-label={`${family}, change it everywhere`}
+                      render={<Button className="justify-start" variant="ghost" />}
+                    >
+                      <span className="flex min-h-7 min-w-0 flex-1 items-baseline gap-3">
+                        {face}
+                      </span>
+                    </MenuTrigger>
+                  }
+                  value={token.value}
+                />
+              </div>
+            ) : (
+              <div className="flex min-h-9 items-baseline gap-3" key={token.name}>
+                {face}
               </div>
             );
           })}

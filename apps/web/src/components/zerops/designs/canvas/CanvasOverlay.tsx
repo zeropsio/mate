@@ -20,6 +20,7 @@ import {
   useDesignSessionStore,
   useScreenBox,
   type CanvasGuide,
+  type DesignSession,
 } from "../designSession";
 import { HandedFrames } from "../frame/ScreenFrame";
 import { DrawnLines } from "./DrawnLines";
@@ -30,6 +31,7 @@ import {
   worldPoint,
   boxBetween,
   distances,
+  gapsBetween,
   pathData,
   RESIZE_HANDLES,
   unionOf,
@@ -351,6 +353,8 @@ function SelectionMark() {
         style={worldBox(shown)}
       />
       {kind === "nodes" && mayEdit ? <Handles box={shown} /> : null}
+      {kind === "nodes" && mayEdit && boxes.length === 1 && drag === null ? <GapHandles /> : null}
+      {drag?.kind === "gap" ? <GapLabel at={drag.at} value={drag.value} /> : null}
       {kind === "screens" && boxes.length === 1 && mayEdit && !screensBy ? (
         <HeightHandle box={shown} />
       ) : null}
@@ -434,6 +438,123 @@ function Handles({ box }: { readonly box: Box }) {
           />
         );
       })}
+    </>
+  );
+}
+
+/** A gap's value while a hand pulls it, beside the pointer, as a size is. */
+function GapLabel({ at, value }: { readonly at: Point; readonly value: number }) {
+  return (
+    <div className="absolute top-0 left-0" style={worldPoint(at.x, at.y)}>
+      <span className="block translate-x-3.5 translate-y-4.5 rounded-mark bg-info px-1.5 py-px text-2xs font-medium whitespace-nowrap text-stage-foreground tabular-nums">
+        {value}
+      </span>
+    </div>
+  );
+}
+
+/** A computed gap in pixels; `normal` is none. */
+const gapPixels = (value: string | undefined) => {
+  const parsed = Number.parseFloat(value ?? "");
+  return Number.isFinite(parsed) ? Math.round(parsed) : 0;
+};
+
+/**
+ * The gaps between the children of the one selected row, column or grid, each pulled to set the
+ * layout's gap, as in Figma (1.41): a strip over the gap, seen at least 8 px across, its line in
+ * the middle and its room tinted while the pointer is over it. What stands free takes no gap.
+ */
+function GapHandles() {
+  const store = useDesignSessionStore();
+  const one = (s: DesignSession) =>
+    s.selection.kind === "nodes" && s.selection.nodes.length === 1 ? s.selection : null;
+  const screen = useDesignSession((s) => one(s)?.screen ?? null);
+  const node = useDesignSession((s) => one(s)?.nodes[0] ?? null);
+  const place = useScreenBox(screen);
+  // Measured again whenever the screen's file changes or the element's box does.
+  const text = useDesignSession((s) => (screen === null ? null : s.files.get(screen)?.text));
+  const measured = useDesignSession((s) =>
+    screen === null || node === null ? null : s.boxes.get(screen)?.[node],
+  );
+  const [gaps, setGaps] = useState<{
+    readonly of: string;
+    readonly spans: ReadonlyArray<{
+      readonly axis: "x" | "y";
+      readonly box: Box;
+      readonly property: string;
+      readonly start: number;
+    }>;
+  } | null>(null);
+  const key = screen === null || node === null ? null : `${screen}\u0000${node}`;
+  useEffect(() => {
+    // Not drawn yet, or its file gone: nothing to measure.
+    if (screen === null || node === null || key === null || !measured || !text) return;
+    const state = store.getState();
+    const children = state.tree(screen)?.nodes.get(node)?.children ?? [];
+    const port = state.frame(screen);
+    if (!port || children.length < 2) return;
+    let live = true;
+    void port.looks([node, ...children]).then((looks) => {
+      if (!live) return;
+      const own = looks.find((look) => look.node === node);
+      const display = own?.style.display ?? "";
+      const flex = /flex/u.test(display);
+      const grid = /grid/u.test(display);
+      if (!own || (!flex && !grid)) {
+        setGaps({ of: key, spans: [] });
+        return;
+      }
+      const row = !(own.style["flex-direction"] ?? "").startsWith("column");
+      const wraps = flex && (own.style["flex-wrap"] ?? "nowrap") !== "nowrap";
+      const both = grid || wraps;
+      const laid = looks.filter(
+        (look) =>
+          look.node !== node &&
+          !/^(?:absolute|fixed)$/u.test(look.position) &&
+          look.box.width > 0 &&
+          look.box.height > 0,
+      );
+      const spans = gapsBetween(
+        laid.map((look) => look.box),
+        { x: both || row, y: both || !row },
+      ).map((span) => ({
+        ...span,
+        property: both ? (span.axis === "x" ? "column-gap" : "row-gap") : "gap",
+        start: gapPixels(own.style[span.axis === "x" ? "column-gap" : "row-gap"]),
+      }));
+      setGaps({ of: key, spans });
+    });
+    return () => {
+      live = false;
+    };
+  }, [key, measured, node, screen, store, text]);
+  if (!place || gaps === null || gaps.of !== key) return null;
+  return (
+    <>
+      {gaps.spans.map(({ axis, box, property, start }) => (
+        <div
+          className={`group pointer-events-auto absolute top-0 left-0 grid -translate-x-1/2 -translate-y-1/2 place-items-center hover:bg-info/15 ${axis === "x" ? "cursor-ew-resize" : "cursor-ns-resize"}`}
+          data-gap={axis}
+          data-gap-property={property}
+          data-gap-start={start}
+          key={`${axis} ${String(box.x)} ${String(box.y)}`}
+          style={{
+            ...worldPoint(place.x + box.x + box.width / 2, place.y + box.y + box.height / 2),
+            width:
+              axis === "x"
+                ? `max(8px, calc(${box.width}px * var(--vz)))`
+                : `calc(${box.width}px * var(--vz))`,
+            height:
+              axis === "y"
+                ? `max(8px, calc(${box.height}px * var(--vz)))`
+                : `calc(${box.height}px * var(--vz))`,
+          }}
+        >
+          <span
+            className={`rounded-full bg-info opacity-0 group-hover:opacity-100 ${axis === "x" ? "h-4 w-0.5" : "h-0.5 w-4"}`}
+          />
+        </div>
+      ))}
     </>
   );
 }

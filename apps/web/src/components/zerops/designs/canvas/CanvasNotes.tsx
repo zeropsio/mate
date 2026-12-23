@@ -7,7 +7,10 @@
  */
 import { ArrowUpIcon, CheckIcon, EllipsisIcon, XIcon } from "lucide-react";
 import {
+  createContext,
   memo,
+  use,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -35,6 +38,7 @@ import { Spinner } from "~/components/ui/spinner";
 import { Textarea } from "~/components/ui/textarea";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
 import { PersonAvatar } from "~/components/zerops/primitives/PersonAvatar";
+import type { DesignRoom } from "~/zerops/designs/designRoom";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { neededFile } from "~/lib/staleChunk";
 import { useNowMs } from "~/zerops/useNowMs";
@@ -67,7 +71,12 @@ export interface CanvasNotesProps {
     | undefined;
   /** The design's pictures as the canvas loads them, for a note's picture. */
   readonly assets?: ReadonlyMap<string, { readonly url: string }> | undefined;
+  /** The design's room: a writer's picture, as everywhere else (5.15). */
+  readonly room?: DesignRoom | undefined;
 }
+
+/** A person's picture by their id, from the design's room; none without one. */
+const PictureOf = createContext<(id: string) => string | null>(() => null);
 
 /**
  * A note stands at its world point at its own size, whatever the zoom: its words are never smaller
@@ -102,7 +111,7 @@ const named = (words: string, mate: string) =>
 const paintOf = (color: string | null): CardPaint =>
   CARD_PAINTS.find((paint) => paint === color) ?? "amber";
 
-export const CanvasNotes = memo(function CanvasNotes(props: CanvasNotesProps) {
+export const CanvasNotes = memo(function CanvasNotes({ room, ...props }: CanvasNotesProps) {
   const notes = useDesignSession((s) => s.manifest.notes);
   const path = useDesignSession((s) => s.path);
   // Leaving the design is the visit the next one is told against, notes and screens alike.
@@ -114,12 +123,13 @@ export const CanvasNotes = memo(function CanvasNotes(props: CanvasNotesProps) {
       leave();
     };
   }, [path]);
+  const pictureOf = useCallback((id: string) => room?.pictureOf(id) ?? null, [room]);
   return (
-    <>
+    <PictureOf value={pictureOf}>
       {notes.map((note) => (
         <NoteCard key={note.id} note={note} {...props} />
       ))}
-    </>
+    </PictureOf>
   );
 });
 
@@ -758,8 +768,9 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
 }
 
 /**
- * Who wrote a note or an answer: a person's disc by their name, a Mate's own face (the one its
- * hand wears while it is at work here, else the one its name asks for).
+ * Who wrote a note or an answer: a person by their picture (a letter only where none exists), a
+ * Mate by its own face (the one its hand wears while it is at work here, else the one its name
+ * asks for).
  */
 function NoteFace({
   who,
@@ -774,7 +785,8 @@ function NoteFace({
   const worn = useDesignSession((s) =>
     mate ? (s.hands.find((hand) => hand.name === by)?.face ?? null) : null,
   );
-  if (!mate) return <PersonAvatar name={by || "Someone"} size={size} />;
+  const picture = use(PictureOf)(who?.id ?? "");
+  if (!mate) return <PersonAvatar name={by || "Someone"} picture={picture} size={size} />;
   const face = worn === null ? undefined : readMateFace(worn);
   return (
     <MateFace

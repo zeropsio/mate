@@ -48,6 +48,7 @@ import {
   variableOf,
   type InspectedElement,
   type InspectedProperty,
+  type LayoutGap,
 } from "./inspector.logic";
 
 /** What every section is handed: the selected elements and the two ways to change them. */
@@ -65,6 +66,8 @@ export interface InspectorHands {
   readonly preview: (edit: ScreenEdit | null) => void;
   /** How many times the design's files use a variable. */
   readonly usesOf: (variable: string) => number;
+  /** The gap of their parent's layout where the elements stand now; null where none can say. */
+  readonly gapWhereTheyStand?: () => Promise<LayoutGap | null>;
 }
 
 /**

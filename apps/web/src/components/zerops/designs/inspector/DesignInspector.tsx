@@ -18,6 +18,7 @@ import {
   targetsOf,
   type InspectorSectionId,
   type InspectorSelection,
+  type LayoutGap,
 } from "./inspector.logic";
 import { InspectorInSheet, InspectorLooksOnly, type InspectorHands } from "./InspectorParts";
 import { LayerSection, PathSection, StrokeSection, TypeSection } from "./LookSections";
@@ -57,6 +58,10 @@ export interface DesignInspectorProps {
   readonly onRenameProp: (part: DesignPart, from: string, to: string) => void;
   /** How many times the design's files use a variable. */
   readonly usesOf: (variable: string) => number;
+  /** The name of the screen the one shown is a version of; null or absent for a screen of its own. */
+  readonly versionOf?: string | null;
+  /** The gap of their parent's layout where the chosen elements stand now. */
+  readonly gapWhereTheyStand?: () => Promise<LayoutGap | null>;
   /** What a use says of a line becomes what its component says, for every use. */
   readonly onWordsEverywhere?: (
     instance: NodeId,
@@ -95,6 +100,7 @@ export function DesignInspector(props: DesignInspectorProps) {
     change: (edits, files) => props.onChange(edits, files),
     preview: props.onPreview,
     usesOf: props.usesOf,
+    ...(props.gapWhereTheyStand ? { gapWhereTheyStand: props.gapWhereTheyStand } : {}),
   };
   // A new selection starts every section afresh: a per-side toggle is the selection's own.
   const key = hands.elements.map((element) => element.node.id).join(" ");
@@ -124,6 +130,7 @@ export function DesignInspector(props: DesignInspectorProps) {
             head={selection.head}
             key={name}
             themes={props.themes}
+            versionOf={props.versionOf ?? null}
           />
         ) : null;
       case "uses":

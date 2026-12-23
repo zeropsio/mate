@@ -26,7 +26,7 @@ it("DIO-SVGSAFE: A drawing brought in keeps its shapes, groups and words but not
   expect(drawn.match(/<use /gu)).toHaveLength(1);
 });
 
-// witness: packages/shared/src/design/io/svgIn.ts | if (id) ids.set(id, `${prefix}${id}`); → if (id) ids.set(id, id);
+// witness: packages/shared/src/design/io/svgIn.ts | ids.set(id, `${prefix}${id}`); → ids.set(id, id);
 it("DIO-SVGIDS: Every id of a drawing brought in takes the screen's own prefix and every reference to it follows, so two drawings on one screen never take each other's gradients", () => {
   const drawn = svgIn(ILLUSTRATOR, { idPrefix: "p1-" })!.markup;
   expect(drawn).toContain('<svg id="p1-Layer_1"');

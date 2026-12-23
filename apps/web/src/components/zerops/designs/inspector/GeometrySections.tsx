@@ -191,7 +191,16 @@ export function PositionSection({
           disabled={!mayEdit || !inLayout}
           icon={<PinIcon />}
           name={free ? "Back into its parent's layout" : "Place it freely"}
-          onPressedChange={(pressed) => editAll(hands, freePlacementEdits(elements, pressed))}
+          onPressedChange={(pressed) => {
+            if (pressed) {
+              hands.edit(freePlacementEdits(elements, true));
+              return;
+            }
+            // Back into the layout where they stand, never at its head (1.27): one change.
+            void (hands.gapWhereTheyStand?.() ?? Promise.resolve(null)).then((gap) =>
+              hands.edit(freePlacementEdits(elements, false, gap)),
+            );
+          }}
           pressed={free}
         />
       }

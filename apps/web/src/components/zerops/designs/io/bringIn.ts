@@ -45,6 +45,8 @@ type Incoming =
   /** `own`: the canvas's own copy (its source as both HTML and words), put in as it is. */
   | { readonly kind: "html"; readonly html: string; readonly own: boolean }
   | { readonly kind: "figma-file"; readonly file: File }
+  /** A page's file (`page.html`): it comes in as the same page pasted would. */
+  | { readonly kind: "html-file"; readonly file: File }
   | { readonly kind: "pen-file"; readonly file: File }
   | { readonly kind: "figma"; readonly html: string };
 
@@ -87,6 +89,8 @@ export function readIncoming(transfer: IncomingTransfer): Incoming[] {
   const files = transfer.files.flatMap((file): Incoming[] => {
     if (/\.(?:fig|jam|deck)$/iu.test(file.name)) return [{ kind: "figma-file", file }];
     if (/\.pen$/iu.test(file.name)) return [{ kind: "pen-file", file }];
+    if (/\.html?$/iu.test(file.name) || file.type === "text/html")
+      return [{ kind: "html-file", file }];
     if (isFontFile(file)) return [{ kind: "font", file }];
     if (file.type === "image/svg+xml" || /\.svg$/iu.test(file.name)) {
       return [{ kind: "svg-file", file }];
@@ -128,6 +132,7 @@ export function incomingTaker(host: BringInHost): IncomingTaker {
         entry.kind === "figma" ||
         entry.kind === "figma-file" ||
         entry.kind === "pen-file" ||
+        entry.kind === "html-file" ||
         // A font is the design's, wherever on the canvas it was dropped.
         entry.kind === "font" ||
         entry.kind === "file" ||
@@ -274,6 +279,13 @@ async function bringOne(
       return bringFigma(store, place, { kind: "clipboard", html: entry.html });
     case "pen-file":
       return bringPen(store, entry.file);
+    case "html-file":
+      return bringOne(
+        store,
+        place,
+        { kind: "html", html: await entry.file.text(), own: false },
+        host,
+      );
     case "svg-file":
       return bringOne(
         store,
@@ -305,7 +317,7 @@ async function bringOne(
     case "file":
       if (!(await isFontByBytes(entry.file))) {
         s().say(
-          `${entry.file.name} was not added: a design takes pictures, drawings, fonts and Figma files.`,
+          `${entry.file.name} was not added: a design takes pictures, drawings, pages, fonts and Figma files.`,
         );
         return false;
       }
