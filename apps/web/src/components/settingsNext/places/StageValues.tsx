@@ -35,9 +35,13 @@ export function StageValuesView({
   readonly values: StageValueSteps;
 }) {
   const readers = [...new Set(lacks.missing.flatMap((gap) => gap.readers))];
+  // The last value was taken in; HQ says it restarts a moment later.
+  const restarting =
+    lacks.restarting ||
+    (readers.length > 0 && values.steps.every(({ write }) => write.kind === "saved"));
   const note = values.readOnly
     ? `Only someone who can change ${name} can add ${oneOrMany(lacks.missing.length, "it", "them")}.`
-    : lacks.restarting
+    : restarting
       ? restartingWords(readers)
       : readers.length === 0
         ? undefined
