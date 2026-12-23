@@ -11,6 +11,7 @@ import type { DesignText } from "@t3tools/shared/design/model";
 import type { DesignCanvasProps } from "~/components/zerops/designs/canvas/DesignCanvas";
 import type { DesignSessionStore } from "~/components/zerops/designs/designSession";
 import { LEDGER_PAGE, LEDGER_THEME } from "./canvas.ledger.fixtures";
+import { minutesAgo } from "./time.fixtures";
 import { SessionInspector } from "~/components/zerops/designs/inspector/SessionInspector";
 import type {
   DesignEdit,
@@ -370,6 +371,92 @@ const ROWS_MANIFEST = `{
 }
 `;
 
+/**
+ * Talk about the design, as its file holds it: Ana's question on the headline with Juno's answer
+ * and Ben's, Juno's own note on the picture, a long one with no answer yet, one done, one by hand.
+ */
+const NOTES = [
+  {
+    id: "n1",
+    text: "Could the headline be bigger than the picture? People read the words first.",
+    by: "Ana",
+    who: { kind: "person", id: "ana" },
+    at: minutesAgo(26),
+    screen: "home.html",
+    x: 640,
+    y: 250,
+    replies: [
+      {
+        by: "Juno",
+        who: { kind: "mate", id: "juno" },
+        at: minutesAgo(24),
+        text: "Trying it at 72.",
+      },
+      {
+        by: "Ben",
+        who: { kind: "person", id: "ben" },
+        at: minutesAgo(4),
+        text: "72 reads well on my laptop. On the phone it wraps to three lines, is that fine?",
+      },
+    ],
+  },
+  {
+    id: "n2",
+    text: "The picture is drawn, not a photo: say if you would rather have the greenhouse.",
+    by: "Juno",
+    who: { kind: "mate", id: "juno" },
+    at: minutesAgo(38),
+    screen: "home.html",
+    x: 1180,
+    y: 420,
+    color: "sky",
+    replies: [],
+  },
+  {
+    id: "n3",
+    text: "Free delivery over €60 should stand here too, not only in the footer.",
+    by: "Mira",
+    who: { kind: "person", id: "mira" },
+    at: minutesAgo(130),
+    screen: "cart.html",
+    x: 980,
+    y: 330,
+    color: "rose",
+    replies: [],
+  },
+  {
+    id: "n4",
+    text: "Prices in one weight everywhere.",
+    by: "Ben",
+    who: { kind: "person", id: "ben" },
+    at: minutesAgo(1500),
+    screen: "product.html",
+    x: 900,
+    y: 300,
+    done: true,
+    replies: [
+      {
+        by: "Juno",
+        who: { kind: "mate", id: "juno" },
+        at: minutesAgo(1480),
+        text: "Done on all four screens.",
+      },
+    ],
+  },
+  {
+    id: "n5",
+    text: "Next: the gift flow.",
+    by: "Kit",
+    who: { kind: "person", id: "kit" },
+    at: minutesAgo(200),
+    screen: null,
+    x: 1560,
+    y: -220,
+    color: "olive",
+    replies: [],
+  },
+];
+
 export const DESIGN_FILES: Readonly<Record<string, string>> = {
   "design.json": MANIFEST,
   "theme.css": THEME,
@@ -564,7 +651,9 @@ export type CanvasSceneKind =
   | "words"
   | "use-words"
   | "grain"
-  | "tidied";
+  | "tidied"
+  | "notes"
+  | "notes-drawing";
 
 /** The ledger page as a design of its own; `count` of it side by side in rows of ten. */
 function ledgerFiles(count: number): Record<string, string> {
@@ -653,6 +742,12 @@ function initialFiles(kind: CanvasSceneKind): Record<string, string> {
       return ledgerFiles(1);
     case "rows":
       return { ...DESIGN_FILES, "design.json": ROWS_MANIFEST };
+    case "notes":
+    case "notes-drawing":
+      return {
+        ...DESIGN_FILES,
+        "design.json": JSON.stringify({ ...JSON.parse(ROWS_MANIFEST), notes: NOTES }, null, 2),
+      };
     case "use-words": {
       // The hero as a Mate draws it: a component used on the page, a slanted word and a line
       // break in its headline.
@@ -833,6 +928,8 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
     inspector: <SessionInspector />,
     // Ask stands in the bar as it does beside a conversation.
     mate: "Juno",
+    // Who reads the notes: their own say You.
+    ...(kind === "notes" || kind === "notes-drawing" ? { person: "Kit", personId: "kit" } : {}),
     // What a press puts in the composer, said on the canvas: the words and what the chip carries.
     onAsk: (prepared) =>
       session
@@ -853,7 +950,13 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
       // The canvas hands its session once; a second hand (a remount) changes nothing.
       if (session === store) return;
       session = store;
-      if (kind === "drawing" || kind === "many" || kind === "sixty-long") draw();
+      if (
+        kind === "drawing" ||
+        kind === "many" ||
+        kind === "sixty-long" ||
+        kind === "notes-drawing"
+      )
+        draw();
       if (kind === "selected" || kind === "several" || kind === "words") select(store);
       if (kind === "slow") slow(store);
     },

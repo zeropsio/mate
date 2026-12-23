@@ -12,10 +12,15 @@ import { useDesignSession } from "../designSession";
 import { SystemColumn } from "../system/SystemColumn";
 
 const WIDTH = { least: 240, most: 560, first: 260 } as const;
-/** The float stands 12 px from the canvas's edge and keeps 12 px clear of what a fit shows. */
 
-/** One row the height of the room: a long list scrolls inside its card. */
-const ONE_ROW = { gridTemplateRows: "minmax(0, 1fr)" } as const;
+/**
+ * One row the height of the room, so a long list scrolls inside it; one column of the width it was
+ * dragged to, so what stands in it gives way (a variable's two values) and never runs over the canvas.
+ */
+const ONE_CELL = {
+  gridTemplateColumns: "minmax(0, 1fr)",
+  gridTemplateRows: "minmax(0, 1fr)",
+} as const;
 
 /** `folded`: a canvas too narrow for both columns shows the inspector in its place for now. */
 export function LayersFloat({ folded = false }: { readonly folded?: boolean }) {
@@ -54,7 +59,7 @@ export function LayersFloat({ folded = false }: { readonly folded?: boolean }) {
       data-canvas-chrome
       data-layers
       ref={float}
-      style={{ ...ONE_ROW, width }}
+      style={{ ...ONE_CELL, width }}
     >
       <SystemColumn />
       <div

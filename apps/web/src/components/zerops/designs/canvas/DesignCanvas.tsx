@@ -9,11 +9,13 @@ import bundledTailwind from "@tailwindcss/browser?url";
 import {
   ChevronDownIcon,
   ChevronLeftIcon,
-  PanelLeftIcon,
+  ComponentIcon,
+  LayersIcon,
   PanelRightIcon,
   ShapesIcon,
   PlayIcon,
   PresentationIcon,
+  VariableIcon,
 } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import { memo, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
@@ -743,33 +745,39 @@ function CanvasStage({
                 </Button>
               </Tip>
             ) : null}
-            {/* One press for the column; its own switch names its three pages. */}
-            {open ? (
-              <Tip
-                keys={actById("layers")?.keys}
-                label="Layers, components and variables"
-                side="bottom"
-              >
-                <Button
-                  aria-label="Layers, components and variables"
-                  aria-pressed={listShown}
-                  data-pressed={listShown || undefined}
-                  onClick={() => {
-                    if (listShown) {
-                      setLayersOpen(false);
-                      return;
-                    }
-                    setLayersOpen(true);
-                    setFront("list");
-                  }}
-                  size="xs"
-                  variant="ghost"
-                >
-                  <PanelLeftIcon aria-hidden />
-                  <span className="@max-md:hidden">Layers</span>
-                </Button>
-              </Tip>
-            ) : null}
+            {/* Each of the column's three pages has its own press: it opens that page, and closes it
+                again. No press ever opens another page than the one it names. */}
+            {open
+              ? COLUMN_PAGES.map((each) => {
+                  const shown = listShown && columnPage === each.page;
+                  return (
+                    <Tip
+                      key={each.page}
+                      keys={each.page === "layers" ? actById("layers")?.keys : undefined}
+                      label={each.name}
+                      side="bottom"
+                    >
+                      <Button
+                        aria-label={each.name}
+                        aria-pressed={shown}
+                        data-pressed={shown || undefined}
+                        onClick={() => {
+                          if (shown) {
+                            setLayersOpen(false);
+                            return;
+                          }
+                          store.getState().setColumnPage(each.page);
+                          setFront("list");
+                        }}
+                        size="icon-sm"
+                        variant="ghost"
+                      >
+                        <each.Icon aria-hidden />
+                      </Button>
+                    </Tip>
+                  );
+                })
+              : null}
             {open && mayEdit ? <UndoPresses /> : null}
             {sign}
           </Toolbar>
@@ -929,9 +937,9 @@ const INSPECTOR_FINGER_MORE = 44;
 
 /** The column's pages, as its own switch and the sheet's head name them. */
 const COLUMN_PAGES = [
-  { page: "layers", name: "Layers" },
-  { page: "components", name: "Components" },
-  { page: "variables", name: "Variables" },
+  { page: "layers", name: "Layers", Icon: LayersIcon },
+  { page: "components", name: "Components", Icon: ComponentIcon },
+  { page: "variables", name: "Variables", Icon: VariableIcon },
 ] as const;
 
 /** Where an element stands from the window's left, no glide it is in counted. */

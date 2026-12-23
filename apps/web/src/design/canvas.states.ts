@@ -36,6 +36,12 @@ export default {
       group: standing,
       label: "Tidied: rows that wrap, Home's versions, an app page",
     },
+    {
+      id: "notes",
+      group: working,
+      label: "Five notes: a thread, a Mate's, one done, one beside the screens",
+    },
+    { id: "notes-drawing", group: working, label: "The same notes while Juno draws a screen" },
     { id: "played", group: played, label: "Home played: the way back, every screen, its devices" },
     { id: "played-phone", group: played, label: "Home's phone page played, in a phone's shape" },
   ],

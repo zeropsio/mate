@@ -25,6 +25,8 @@ export default defineFlow(states, {
     words: canvasScene("words"),
     "use-words": canvasScene("use-words"),
     tidied: canvasScene("tidied"),
+    notes: canvasScene("notes"),
+    "notes-drawing": canvasScene("notes-drawing"),
     played: { ...canvasScene("rows"), playing: PLAYED_HOME },
     "played-phone": { ...canvasScene("rows"), playing: PLAYED_HOME_PHONE },
   },

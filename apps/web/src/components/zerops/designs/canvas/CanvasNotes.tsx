@@ -5,7 +5,7 @@
  * the file) and marked done, which folds it to one line. A note written here goes into the file
  * when its field is left.
  */
-import { CheckIcon, EllipsisIcon, StickyNoteIcon } from "lucide-react";
+import { ArrowUpIcon, CheckIcon, EllipsisIcon, XIcon } from "lucide-react";
 import {
   memo,
   useEffect,
@@ -19,8 +19,11 @@ import {
 import { designFileKind, versionOfFile } from "@t3tools/shared/design/format";
 import type { Box, DesignNote, Point } from "@t3tools/shared/design/model";
 import { failureWords } from "@t3tools/shared/failureWords";
+import { preferredMateTint, readMateFace } from "@t3tools/shared/mateFaces";
+import { agoWords } from "@t3tools/shared/timeWords";
 
 import { Button } from "~/components/ui/button";
+import { ComposerFrame } from "~/components/ui/composer-frame";
 import { Dot } from "~/components/ui/dot";
 import { Card, CARD_PAINTS, type CardPaint } from "~/components/ui/card";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "~/components/ui/menu";
@@ -29,9 +32,11 @@ import { Text } from "~/components/ui/text";
 import { Sheet, SheetPopup } from "~/components/ui/sheet";
 import { Spinner } from "~/components/ui/spinner";
 import { Textarea } from "~/components/ui/textarea";
+import { MateFace } from "~/components/zerops/primitives/MateFace";
 import { PersonAvatar } from "~/components/zerops/primitives/PersonAvatar";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { neededFile } from "~/lib/staleChunk";
+import { useNowMs } from "~/zerops/useNowMs";
 
 import { screenBox, useDesignSession, useDesignSessionStore, useScreenBox } from "../designSession";
 import {
@@ -49,6 +54,7 @@ import { anchoredNode, noteAnchorAt } from "./noteAnchor";
 import { pointedBy } from "../panel/designPointing";
 import type { PointedDesign } from "../pointed";
 import { noteOnCopyAsk, type PreparedAsk } from "../asks";
+import { Tip } from "./Tip";
 import { nextVersionFiles } from "../versions/versions.logic";
 
 export interface CanvasNotesProps {
@@ -72,8 +78,8 @@ const noteAt = (x: number, y: number): CSSProperties => ({
 
 /** How far beside what it speaks about an open note stands, in the stage's pixels. */
 const NOTE_BESIDE_PX = 28;
-/** The folded mark's width, for where the line from it starts. */
-const MARK_PX = 32;
+/** The pin's width, for where the line from it starts. */
+const MARK_PX = 30;
 /** What an open note takes down to its press, with the bar at the canvas's foot under it. */
 const NOTE_REACH_PX = 280;
 /** An open note's width (`w-72`). */
@@ -455,12 +461,17 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
   const fold = () => store.getState().setOpenNote(null);
   const initials = whoWrote(note.by, note.who);
 
-  // Folded, the note is its mark where it is pinned: who wrote it, a dot for words unread, a tick
-  // once done. A press opens it.
+  // Folded, the note is a pin where it stands: its writer's face on the colour they picked, a dot
+  // on its corner for words unread, a tick once done. Under the pointer it says its first words;
+  // a press opens it. So many notes are a few faces on the design, never a wall over it.
+  const firstWords = note.text.trim() === "" ? "Note" : note.text.trim().split("\n")[0];
   const mark = (
     <div
-      className="absolute top-0 left-0 w-fit"
+      className="group/note absolute top-0 left-0 w-fit transition-opacity duration-150 ease-out-strong hover:z-10 data-open:z-10 data-settled:opacity-60 data-settled:hover:opacity-100 motion-reduce:transition-none"
       data-canvas-chrome
+      data-open={open ? "" : undefined}
+      // Done and folded, it recedes: still there to be opened again, no longer asking to be read.
+      data-settled={note.done && !open ? "" : undefined}
       onPointerDown={open ? drag : undefined}
       style={noteAt(x, y)}
     >
@@ -470,26 +481,27 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
         onClick={open ? fold : opening}
         paint={paintOf(note.color)}
         pressable
-        size="sm"
         variant="sticky"
       >
-        {/* Who wrote it and its first words: a note, read at a glance, not a letter in a square. */}
-        <span className="flex max-w-48 min-w-0 items-center gap-1.5">
+        <span className="flex h-7 items-center p-1">
           {note.done ? (
-            <CheckIcon aria-hidden className="size-3.5 shrink-0" />
-          ) : note.who?.kind === "mate" ? (
-            <StickyNoteIcon aria-hidden className="size-3.5 shrink-0" />
+            <span className="grid size-5 shrink-0 place-items-center">
+              <CheckIcon aria-hidden className="size-3.5" />
+            </span>
           ) : (
-            <PersonAvatar name={note.by || "Someone"} size={16} />
+            <NoteFace by={note.by} size={20} who={note.who} />
           )}
-          <Text truncate variant="remark">
-            {note.text.trim() === "" ? "Note" : note.text.trim().split("\n")[0]}
-          </Text>
-          {note.replies.length > 0 ? (
-            <Text variant="meta">{String(note.replies.length)}</Text>
-          ) : null}
-          {unread ? <Dot aria-label="Unread" size="sm" tone="info" /> : null}
+          {/* Its first words, only under the pointer and never while it stands open beside. */}
+          <span className="flex max-w-0 items-center gap-1.5 overflow-hidden opacity-0 transition-[max-width,opacity,padding] duration-200 ease-out-strong group-not-data-open/note:group-hover/note:max-w-56 group-not-data-open/note:group-hover/note:ps-1.5 group-not-data-open/note:group-hover/note:pe-1 group-not-data-open/note:group-hover/note:opacity-100 motion-reduce:transition-none">
+            <Text truncate variant="remark">
+              {firstWords}
+            </Text>
+            {note.replies.length > 0 ? (
+              <Text variant="meta">{String(note.replies.length)}</Text>
+            ) : null}
+          </span>
         </span>
+        {unread ? <Dot aria-label="Unread" corner="box-top-end" size="sm" tone="info" /> : null}
       </Card>
     </div>
   );
@@ -506,41 +518,65 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
       </>
     );
 
+  const done = () => {
+    change((n) => ({ ...n, done: !n.done }));
+    fold();
+  };
+  const canAsk = Boolean(onAsk && mate && (text || note.text || note.lines));
   const body = (
     <>
+      {/* Who wrote it and when; its presses at the head's end: done, more, close. */}
       <div
         className={
           mayEdit
-            ? "flex cursor-grab items-center justify-between gap-2 active:cursor-grabbing"
-            : "flex items-center justify-between gap-2"
+            ? "flex cursor-grab items-center gap-2 active:cursor-grabbing"
+            : "flex items-center gap-2"
         }
         onPointerDown={phone ? undefined : drag}
       >
-        {/* Where it is pinned shows by its mark and line; the head says only who wrote it. */}
-        <span className="flex min-w-0 items-center gap-1.5">
-          {unread ? <Dot aria-label="Unread" size="sm" tone="info" /> : null}
-          <Text truncate variant="label">
+        <NoteFace by={note.by} size={20} who={note.who} />
+        <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
+          <span className="truncate font-medium text-foreground">
             {whoWrote(note.by, note.who)}
-          </Text>
+          </span>
+          <NoteAge at={note.at} />
         </span>
-        {mayEdit ? (
-          <NoteMenu
-            color={paintOf(note.color)}
-            onColor={(color) => change((n) => ({ ...n, color }))}
-            onDelete={() => change(() => null)}
-            onPicture={addPicture}
-            onDone={() => {
-              change((n) => ({ ...n, done: !n.done }));
-              fold();
-            }}
-            done={note.done}
-            onAskOnCopy={
-              onAsk && mate && note.text && copy !== null
-                ? () => void ask(undefined, JSON.parse(copy) as PreparedAsk)
-                : undefined
-            }
-          />
-        ) : null}
+        <span className="flex shrink-0 items-center">
+          {mayEdit && note.text !== "" ? (
+            <Tip label={note.done ? "Open again" : "Done"}>
+              <Button
+                aria-label={note.done ? "Open again" : "Done"}
+                aria-pressed={note.done}
+                data-pressed={note.done || undefined}
+                onClick={done}
+                size="icon-xs"
+                variant="ghost"
+              >
+                <CheckIcon aria-hidden />
+              </Button>
+            </Tip>
+          ) : null}
+          {mayEdit ? (
+            <NoteMenu
+              color={paintOf(note.color)}
+              onColor={(color) => change((n) => ({ ...n, color }))}
+              onDelete={() => change(() => null)}
+              onPicture={addPicture}
+              onDone={done}
+              done={note.done}
+              onAskOnCopy={
+                onAsk && mate && note.text && copy !== null
+                  ? () => void ask(undefined, JSON.parse(copy) as PreparedAsk)
+                  : undefined
+              }
+            />
+          ) : null}
+          {phone ? null : (
+            <Button aria-label="Close the note" onClick={fold} size="icon-xs" variant="ghost">
+              <XIcon aria-hidden />
+            </Button>
+          )}
+        </span>
       </div>
       <Textarea
         aria-label="Note"
@@ -586,57 +622,61 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
       {note.replies.map((one, index) => (
         // Replies are only ever added at the end: their place names them.
         // eslint-disable-next-line react/no-array-index-key
-        <div className="flex flex-col" key={index}>
-          <Text variant="meta">{whoWrote(one.by, one.who)}</Text>
-          <Text variant="remark">{one.text}</Text>
+        <div className="flex gap-2" key={index}>
+          <NoteFace by={one.by} size={20} who={one.who} />
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="flex min-h-5 items-baseline gap-1.5">
+              <span className="truncate font-medium text-foreground">
+                {whoWrote(one.by, one.who)}
+              </span>
+              <NoteAge at={one.at} />
+            </span>
+            <p className="text-pretty whitespace-pre-wrap text-foreground">{one.text}</p>
+          </div>
         </div>
       ))}
-      {/* An answer among people, with its own Send; the Mate is asked by its own press below. */}
-      {mayEdit && note.text !== "" ? (
-        <div className="flex items-end gap-2">
-          <Textarea
-            aria-label="Reply"
-            onChange={(event) => setReply(event.target.value)}
-            onKeyDown={(event) => {
-              event.stopPropagation();
-              if (event.key === "Enter" && !event.shiftKey) {
-                event.preventDefault();
-                answer();
-              }
-              if (event.key === "Escape") event.currentTarget.blur();
-            }}
-            placeholder="Reply"
-            size={phone ? "default" : "sm"}
-            value={reply}
-          />
-          <span className="shrink-0">
-            <Button
-              disabled={reply.trim() === ""}
-              onClick={answer}
-              size={phone ? "lg" : "sm"}
-              variant="secondary"
-            >
-              Send
-            </Button>
-          </span>
-        </div>
-      ) : null}
-      {(mayEdit && note.text !== "") || (onAsk && mate && (text || note.text || note.lines)) ? (
-        <span className="flex gap-2">
+      {/* An answer among people is written here and sent with Enter or its arrow; the Mate is
+          asked by its own press beside, which takes the note to the conversation. */}
+      {(mayEdit && note.text !== "") || canAsk ? (
+        <div className="flex items-end gap-1.5">
           {mayEdit && note.text !== "" ? (
-            <Button
-              onClick={() => {
-                change((n) => ({ ...n, done: true }));
-                fold();
-              }}
-              size={phone ? "lg" : "sm"}
-              variant="ghost"
-            >
-              <CheckIcon aria-hidden />
-              Done
-            </Button>
-          ) : null}
-          {onAsk && mate && (text || note.text || note.lines) ? (
+            <ComposerFrame className="flex-1" size="card">
+              <Textarea
+                aria-label="Reply"
+                className="flex-1"
+                onChange={(event) => setReply(event.target.value)}
+                onKeyDown={(event) => {
+                  event.stopPropagation();
+                  if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                    event.preventDefault();
+                    answer();
+                  }
+                  // With words in it Escape only leaves the field, so none are lost; empty, it closes the note.
+                  if (event.key === "Escape") {
+                    if (reply.trim() === "") fold();
+                    else event.currentTarget.blur();
+                  }
+                }}
+                placeholder="Reply"
+                rows={1}
+                size="line"
+                value={reply}
+              />
+              <Button
+                aria-label="Send the reply"
+                disabled={reply.trim() === ""}
+                onClick={answer}
+                shape="round"
+                size="icon-xs"
+                variant="send"
+              >
+                <ArrowUpIcon aria-hidden />
+              </Button>
+            </ComposerFrame>
+          ) : (
+            <span className="flex-1" />
+          )}
+          {canAsk ? (
             <Button
               disabled={asking}
               onClick={() => void ask()}
@@ -647,7 +687,7 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
               Ask {mate}
             </Button>
           ) : null}
-        </span>
+        </div>
       ) : null}
     </>
   );
@@ -666,7 +706,9 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
           open
         >
           <SheetPopup aria-label={`Note by ${initials}`} grab showCloseButton={false} side="bottom">
-            <div className="flex min-h-0 flex-col gap-3 overflow-y-auto px-4 pb-2">{body}</div>
+            <div className="flex min-h-0 flex-col gap-3 overflow-y-auto px-4 pb-2 text-body">
+              {body}
+            </div>
           </SheetPopup>
         </Sheet>
       </>
@@ -696,12 +738,48 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
         onFocusCapture={read}
         onPointerDownCapture={read}
       >
-        <Card paint={paintOf(note.color)} size="sm" variant="sticky">
-          {body}
+        <Card variant="float">
+          <div className="flex flex-col gap-3 p-3 text-line">{body}</div>
         </Card>
       </OpenNote>
     </>
   );
+}
+
+/**
+ * Who wrote a note or an answer: a person's disc by their name, a Mate's own face (the one its
+ * hand wears while it is at work here, else the one its name asks for).
+ */
+function NoteFace({
+  who,
+  by,
+  size,
+}: {
+  readonly who: DesignNote["who"];
+  readonly by: string;
+  readonly size: 16 | 20;
+}) {
+  const mate = who?.kind === "mate";
+  const worn = useDesignSession((s) =>
+    mate ? (s.hands.find((hand) => hand.name === by)?.face ?? null) : null,
+  );
+  if (!mate) return <PersonAvatar name={by || "Someone"} size={size} />;
+  const face = worn === null ? undefined : readMateFace(worn);
+  return (
+    <MateFace
+      shape={face?.shape}
+      size={size}
+      state="idle"
+      tint={face?.tint ?? preferredMateTint(by)}
+    />
+  );
+}
+
+/** How long ago a note or an answer was written, beside its writer's name. */
+function NoteAge({ at }: { readonly at: string }) {
+  const now = useNowMs();
+  const ago = agoWords(at, now, { style: "compact" });
+  return ago === undefined ? null : <Text variant="meta">{ago}</Text>;
 }
 
 /**
@@ -779,7 +857,7 @@ function OpenNote({
         }}
       />
       <div
-        className="absolute top-0 left-0 grid w-72"
+        className="absolute top-0 left-0 z-20 grid w-72 animate-arrive motion-reduce:animate-none"
         data-canvas-chrome
         onFocusCapture={onFocusCapture}
         onPointerDownCapture={onPointerDownCapture}
