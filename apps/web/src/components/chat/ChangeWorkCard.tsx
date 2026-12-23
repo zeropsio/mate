@@ -81,6 +81,7 @@ import { useChangeReviewRead } from "~/zerops/useChangeSheet";
 import { useMergedGate, useProjectName } from "../../zerops/projectDoor";
 import type { ResultRow } from "./runResult.logic";
 import { TimelineRowCtx, type TimelineRowSharedState } from "./timelineContext";
+import { ChangeOnCanvas } from "../zerops/designs/review/ChangeOnCanvas";
 import {
   mainPreviewBuilding,
   matesWaitingForSignIn,
@@ -288,6 +289,12 @@ function useChangePresses({
       about: { kind: "change", appId: link.appId, number: link.number },
       onSent,
     });
+  // Its notes from the canvas: one message about it, sent at once in this conversation.
+  const askNotes = (message: string) =>
+    askMate(mateProjectId, message, {
+      threadId: timeline?.threadRef?.threadId,
+      about: { kind: "change", appId: link.appId, number: link.number },
+    });
   const hold = "hold" in card.process ? card.process.hold : undefined;
   // Unarchiving happens on GitHub: its settings page, from the repository's remote, read only
   // while the card offers it.
@@ -354,6 +361,7 @@ function useChangePresses({
     // HQ offers the reader Drop.
     mayDrop: actions?.some((action) => action.press === "drop") === true,
     onAct,
+    askNotes,
   };
 }
 
@@ -552,6 +560,7 @@ function SettledChatChangeCard({
   card,
   change,
   facts,
+  mateProjectId,
   reader,
   minimised,
   onMinimised,
@@ -563,28 +572,38 @@ function SettledChatChangeCard({
   const openReview = useOpenReview();
   const target = targetOf(change);
   return (
-    <ChangeCard
-      crew={crew}
-      crewActions={crewActions}
-      facts={facts}
-      minimised={minimised}
+    // Outside a session it sends nothing: its pages on the canvas are there to look at.
+    <ChangeOnCanvas
+      appId={change.link.appId}
+      links={facts.links}
+      mate={card.process.mate.name}
+      mateProjectId={mateProjectId}
       number={change.link.number}
-      onMinimised={onMinimised}
-      onOpen={() => openReview(target)}
-      onPress={() => openReview(target)}
-      process={card.process}
-      reader={reader}
-      onRelated={(number) =>
-        openReview({
-          kind: "change",
-          groupId: change.link.appId,
-          number,
-        })
-      }
       title={card.title}
-      waits={waits}
-      picked={picked}
-    />
+    >
+      <ChangeCard
+        crew={crew}
+        crewActions={crewActions}
+        facts={facts}
+        minimised={minimised}
+        number={change.link.number}
+        onMinimised={onMinimised}
+        onOpen={() => openReview(target)}
+        onPress={() => openReview(target)}
+        process={card.process}
+        reader={reader}
+        onRelated={(number) =>
+          openReview({
+            kind: "change",
+            groupId: change.link.appId,
+            number,
+          })
+        }
+        title={card.title}
+        waits={waits}
+        picked={picked}
+      />
+    </ChangeOnCanvas>
   );
 }
 
@@ -607,7 +626,7 @@ function PressingChatChangeCard({
   const openReview = useOpenReview();
   const hqAddress = useHqAddress();
   const { copyToClipboard } = useCopyToClipboard({ target: "link" });
-  const { pressing, busy, standingOf, said, mayDrop, onAct } = useChangePresses({
+  const { pressing, busy, standingOf, said, mayDrop, onAct, askNotes } = useChangePresses({
     card,
     change,
     mateProjectId,
@@ -617,32 +636,42 @@ function PressingChatChangeCard({
     [card.process, pressing],
   );
   return (
-    <ChangeCard
-      crew={crew}
-      crewActions={crewActions}
-      facts={facts}
-      minimised={minimised}
+    <ChangeOnCanvas
+      appId={link.appId}
+      links={facts.links}
+      mate={card.process.mate.name}
+      mateProjectId={mateProjectId}
       number={link.number}
-      onDrop={mayDrop ? () => openReview(target, { confirmDrop: true }) : undefined}
-      onCopyLink={() => copyToClipboard(changeUrl(hqAddress, link.appId, link.number), undefined)}
-      onMinimised={onMinimised}
-      onOpen={() => openReview(target)}
-      onPress={onAct}
-      standingOf={standingOf}
-      pressing={busy}
-      process={process}
-      said={said}
-      reader={reader}
-      onRelated={(number) =>
-        openReview({
-          kind: "change",
-          groupId: change.link.appId,
-          number,
-        })
-      }
+      onAsk={askNotes}
       title={card.title}
-      waits={waits}
-      picked={picked}
-    />
+    >
+      <ChangeCard
+        crew={crew}
+        crewActions={crewActions}
+        facts={facts}
+        minimised={minimised}
+        number={link.number}
+        onDrop={mayDrop ? () => openReview(target, { confirmDrop: true }) : undefined}
+        onCopyLink={() => copyToClipboard(changeUrl(hqAddress, link.appId, link.number), undefined)}
+        onMinimised={onMinimised}
+        onOpen={() => openReview(target)}
+        onPress={onAct}
+        standingOf={standingOf}
+        pressing={busy}
+        process={process}
+        said={said}
+        reader={reader}
+        onRelated={(number) =>
+          openReview({
+            kind: "change",
+            groupId: change.link.appId,
+            number,
+          })
+        }
+        title={card.title}
+        waits={waits}
+        picked={picked}
+      />
+    </ChangeOnCanvas>
   );
 }

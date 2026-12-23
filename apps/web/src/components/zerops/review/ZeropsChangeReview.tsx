@@ -1,4 +1,5 @@
 import { useHourClock } from "../../../hooks/useHourClock";
+import { ChangeOnCanvas } from "../designs/review/ChangeOnCanvas";
 import { RECONNECT_GITHUB } from "@t3tools/client-runtime/zerops/standingTable";
 import {
   changeSheetOf,
@@ -1294,28 +1295,39 @@ export function ChangeReviewView({
         {note}
       </>
     ) : (
-      <ChangeCardExpanded
-        facts={cardFacts}
-        note={note}
+      // Its pages on the canvas, from its tiles' one press, as on its card in the conversation:
+      // offered where a conversation's view stands the canvas; its notes are asked from the card.
+      <ChangeOnCanvas
+        appId={change.appId}
+        links={cardFacts.links}
+        mate={mateName}
+        mateProjectId={change.mateProjectId}
         number={change.number}
-        onPress={onProcessPress}
-        pressing={writeDisabled}
-        standingOf={standingOf}
-        process={process}
-        reader={reader}
-        steps={(run, yours) => (
-          <ProcessLine
-            onPress={onProcessPress}
-            process={process}
-            reader={reader}
-            run={run}
-            under={crewBuilt}
-            writing={writeDisabled}
-            held={writeHeld}
-            yours={yours}
-          />
-        )}
-      />
+        title={change.title}
+      >
+        <ChangeCardExpanded
+          facts={cardFacts}
+          note={note}
+          number={change.number}
+          onPress={onProcessPress}
+          pressing={writeDisabled}
+          standingOf={standingOf}
+          process={process}
+          reader={reader}
+          steps={(run, yours) => (
+            <ProcessLine
+              onPress={onProcessPress}
+              process={process}
+              reader={reader}
+              run={run}
+              under={crewBuilt}
+              writing={writeDisabled}
+              held={writeHeld}
+              yours={yours}
+            />
+          )}
+        />
+      </ChangeOnCanvas>
     );
   return (
     <WorkCardSheet {...sheet} card={cardBody}>

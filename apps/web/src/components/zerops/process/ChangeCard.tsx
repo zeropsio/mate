@@ -87,6 +87,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "~/component
 import { cn } from "~/lib/utils";
 import type { ChangeCardLinks } from "@t3tools/client-runtime/zerops/changeSites";
 import { ChangeSiteTiles } from "../addresses/ChangeSiteTiles";
+import { OnCanvasPress } from "../designs/review/ChangeOnCanvas";
 import {
   type CrewCardAct,
   type CrewCardActions,
@@ -1012,12 +1013,18 @@ const drawnLinks = ({ links }: ChangeCardModel): DrawnLinks | undefined =>
 
 /**
  * Where a change runs, as its card and its sheet both draw it: its tiles, its front door first, then
- * the parts it changed, what it runs beside folded behind +N.
+ * the parts it changed, what it runs beside folded behind +N; at the row's end the one press that
+ * stands the change's pages on the canvas (`OnCanvasPress`), where its host offers it.
  */
 function ChangeTiles({ links }: { readonly links: DrawnLinks }) {
   return (
     <ChangeSiteTiles
-      after={<HowLong links={links} />}
+      after={
+        <>
+          <HowLong links={links} />
+          <OnCanvasPress />
+        </>
+      }
       parts={links.parts}
       place={links.place}
       said={links.kind !== "copy"}

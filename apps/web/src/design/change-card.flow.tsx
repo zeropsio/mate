@@ -9,6 +9,11 @@ import {
 
 import { ComposerAim } from "~/components/chat/ComposerAim";
 import { DraftOpeningStill } from "~/components/zerops/process/__fixtures__/draftOpening";
+import {
+  ChangeCanvasHost,
+  ChangeOnCanvas,
+} from "~/components/zerops/designs/review/ChangeOnCanvas";
+import { ReviewCanvas } from "~/components/zerops/designs/review/ReviewCanvas";
 import { ChangeCard, type ChangeCardProps } from "~/components/zerops/process/ChangeCard";
 import type { QuotedRequestPictures } from "~/components/zerops/process/QuotedRequest";
 
@@ -332,7 +337,22 @@ function ChangeCardView({ opens = false, aimed = false, ...state }: CardState) {
         before={cardProps({ process: makingIt, making: REQUEST })}
       />
     );
-  return <ChangeCard {...cardProps(state)} />;
+  // As its conversation stands it: its tiles' row offers its pages on the canvas.
+  return (
+    <>
+      <ChangeCanvasHost addresses={[]} canvas={ReviewCanvas} />
+      <ChangeOnCanvas
+        appId="t1"
+        links={state.facts?.links}
+        mate={lark.name}
+        mateProjectId={lark.id}
+        number={NUMBER}
+        title={state.title ?? TITLE}
+      >
+        <ChangeCard {...cardProps(state)} />
+      </ChangeOnCanvas>
+    </>
+  );
 }
 
 const checked: WorkProcess = {

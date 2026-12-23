@@ -501,11 +501,13 @@ import {
   McpPanel,
   ExpressPanel,
   LazyDesignPanel,
+  LazyReviewCanvas,
   MatePersonaPanel,
   VaultPanelContainer,
   MateServicesTab,
   FilePreviewPanel,
 } from "./ConversationLazyPanels";
+import { ChangeCanvasHost } from "./zerops/designs/review/ChangeOnCanvas";
 import { Text } from "~/components/ui/text";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { noticeDoor } from "~/lib/notices";
@@ -6009,6 +6011,8 @@ function ConversationView(props: ChatViewProps) {
           />
         </WorkspacePageHeader>
         {watching ? null : zeropsSignInDialog.dialog}
+        {/* A change's pages on the canvas, from its card's one press, over the conversation. */}
+        <ChangeCanvasHost addresses={appAddresses} canvas={LazyReviewCanvas} />
 
         {/* Main content area with optional plan sidebar */}
         <div className="flex min-h-0 min-w-0 flex-1">
