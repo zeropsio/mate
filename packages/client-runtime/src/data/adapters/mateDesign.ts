@@ -1,0 +1,192 @@
+/**
+ * One demanded design of a Mate: its snapshot, then each change, folded into one fact. The fold
+ * reads the fact the store holds, so a write's answer committed into it (`mateDesignWrites.ts`)
+ * stands until the stream says something newer, and the stream's repeat of it changes nothing.
+ */
+import {
+  WS_METHODS,
+  type DesignAsset,
+  type DesignEvent,
+  type DesignFile,
+  type EnvironmentId,
+} from "@t3tools/contracts";
+import * as Stream from "effect/Stream";
+import type { DesignText } from "@t3tools/shared/design/model";
+import type { EnvironmentRegistry } from "../../connection/registry.ts";
+import {
+  mateDesignId,
+  mateDesignLink,
+  mateDesignScope,
+  type MateDesignKey,
+  type MateDesignValue,
+} from "../families/mateDesign.ts";
+import { streamOf, type Row } from "../reducer.ts";
+import type { AccountStore } from "../store.ts";
+import {
+  makeMateFrameSink,
+  makeMateFrameWire,
+  startMateFrameStream,
+  type MateFrameWire,
+} from "./mateFrameStream.ts";
+
+const NO_FILES: ReadonlyMap<string, DesignText> = new Map();
+const NO_ASSETS: ReadonlyMap<string, DesignAsset> = new Map();
+
+/** A file the fold already holds at this revision keeps its object, so its screen is not redrawn. */
+const sameText = (held: DesignText | undefined, next: DesignFile): DesignText =>
+  held !== undefined && held.revision === next.revision ? held : next;
+/** A renewed address is news though its revision is not. */
+const sameAsset = (held: DesignAsset | undefined, next: DesignAsset): DesignAsset =>
+  held !== undefined && held.revision === next.revision && held.url === next.url ? held : next;
+
+/** The same map when no entry moved, so a reader comparing it sees no change. */
+function unlessSame<V>(held: ReadonlyMap<string, V>, next: Map<string, V>): ReadonlyMap<string, V> {
+  if (held.size !== next.size) return next;
+  for (const [file, value] of next) if (held.get(file) !== value) return next;
+  return held;
+}
+
+/**
+ * A design after one of its events, or after a write's answer said as a change: a snapshot is the
+ * whole design, a change names what moved, `gone` says the folder is not there. What did not move
+ * keeps its object, and the value itself when nothing moved.
+ */
+export function foldDesign(held: MateDesignValue | undefined, event: DesignEvent): MateDesignValue {
+  if (event._tag === "gone") return held?.kind === "gone" ? held : { kind: "gone" };
+  const before = held?.kind === "files" ? held : null;
+  const heldFiles = before?.files ?? NO_FILES;
+  const heldAssets = before?.assets ?? NO_ASSETS;
+  let files: Map<string, DesignText>;
+  let assets: Map<string, DesignAsset>;
+  let skipped: ReadonlyArray<string>;
+  if (event._tag === "snapshot") {
+    files = new Map(
+      event.files.map((file) => [file.file, sameText(heldFiles.get(file.file), file)]),
+    );
+    assets = new Map(
+      event.assets.map((asset) => [asset.file, sameAsset(heldAssets.get(asset.file), asset)]),
+    );
+    skipped = event.skipped;
+  } else {
+    files = new Map(heldFiles);
+    assets = new Map(heldAssets);
+    for (const file of event.removed) {
+      files.delete(file);
+      assets.delete(file);
+    }
+    for (const file of event.files) files.set(file.file, sameText(heldFiles.get(file.file), file));
+    for (const asset of event.assets)
+      assets.set(asset.file, sameAsset(heldAssets.get(asset.file), asset));
+    const told = new Set([...event.removed, ...event.files.map((file) => file.file)]);
+    skipped = (before?.skipped ?? []).filter((file) => !told.has(file));
+  }
+  const nextFiles = unlessSame(heldFiles, files);
+  const nextAssets = unlessSame(heldAssets, assets);
+  const sameSkipped =
+    before !== null &&
+    before.skipped.length === skipped.length &&
+    before.skipped.every((file, index) => skipped[index] === file);
+  if (before !== null && nextFiles === heldFiles && nextAssets === heldAssets && sameSkipped)
+    return before;
+  return {
+    kind: "files",
+    files: nextFiles,
+    assets: nextAssets,
+    skipped: sameSkipped && before !== null ? before.skipped : skipped,
+  };
+}
+
+/**
+ * The row that puts `event` over the design the store holds now. Its sequence follows the fact's
+ * own, whoever wrote it last: the stream, or a write's answer.
+ */
+export function designRow(store: AccountStore, key: MateDesignKey, event: DesignEvent): Row {
+  const id = mateDesignId(key);
+  const fact = store.state().facts.get(`mateDesign:${id}`);
+  const held = fact?.content.kind === "value" ? (fact.content.value as MateDesignValue) : undefined;
+  return {
+    family: "mateDesign",
+    id,
+    value: foldDesign(held, event),
+    revision: {
+      kind: "mate-link",
+      sequence: (fact?.revision.kind === "mate-link" ? fact.revision.sequence : 0) + 1,
+    },
+  };
+}
+
+/** Puts an answer that names files as they stand into the design the account holds, at once. */
+export function commitDesignAnswer(
+  store: AccountStore,
+  key: MateDesignKey,
+  change: Extract<DesignEvent, { readonly _tag: "changed" }>,
+): void {
+  const scope = mateDesignScope(key);
+  // Held only while a view holds the design: nothing to show it in otherwise.
+  if (store.state().facts.get(`mateDesign:${mateDesignId(key)}`)?.content.kind !== "value") return;
+  store.dispatch({
+    kind: "rows",
+    scope,
+    generation: streamOf(store.state(), scope).generation,
+    method: "push",
+    via: "mate-direct",
+    rows: [designRow(store, key, change)],
+  });
+}
+
+export function makeMateDesignSink({
+  store,
+  key,
+}: {
+  readonly store: AccountStore;
+  readonly key: MateDesignKey;
+}) {
+  const id = mateDesignId(key);
+  return makeMateFrameSink<DesignEvent>(store, {
+    scope: mateDesignScope(key),
+    linkFact: `mateDesign:${id}`,
+    begin: () => {},
+    rowsOf: (event) => [designRow(store, key, event)],
+    deny: () => store.dispatch({ kind: "access", family: "mateDesign", id, access: "denied" }),
+  });
+}
+
+/**
+ * The design's subscription on the Mate's socket. A folder the Mate cannot find is gone; a path it
+ * will not read (outside the workspace, no design) is a refusal, never asked again by itself.
+ */
+export function makeMateDesignWire(options: {
+  readonly registry: EnvironmentRegistry["Service"];
+  readonly key: MateDesignKey;
+}): MateFrameWire<DesignEvent> {
+  return makeMateFrameWire<DesignEvent>({
+    registry: options.registry,
+    environmentId: options.key.environmentId as EnvironmentId,
+    subscribe: (client) =>
+      client[WS_METHODS.subscribeDesign]({ path: options.key.path }).pipe(
+        Stream.catchTag("DesignError", (error) =>
+          error.failure === "not_found"
+            ? Stream.succeed<DesignEvent>({ _tag: "gone" })
+            : error.failure === "unreadable"
+              ? Stream.fail({ message: error.message })
+              : Stream.fail({ message: error.message, refused: true as const }),
+        ),
+      ),
+  });
+}
+
+export function startMateDesign(options: {
+  readonly key: MateDesignKey;
+  readonly store: AccountStore;
+  readonly wire: MateFrameWire<DesignEvent>;
+}) {
+  const { store, key, wire } = options;
+  return startMateFrameStream({
+    key: mateDesignLink(key),
+    scope: mateDesignScope(key),
+    store,
+    sink: makeMateDesignSink({ store, key }),
+    wire,
+    ended: "The Mate stopped watching the design.",
+  });
+}

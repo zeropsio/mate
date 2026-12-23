@@ -521,6 +521,16 @@ export {
   type MateBrowserFrameRead,
 } from "./projections/mateBrowserFrame.ts";
 export { makeMateBrowserFrameWire, startMateBrowserFrames } from "./adapters/mateBrowserFrame.ts";
+export { mateDesignAtom, mateDesignsAtom } from "./mateDesignReads.ts";
+export { makeMateDesigns, type MateDesigns } from "./adapters/mateDesignHost.ts";
+export { type MateDesignKey } from "./families/mateDesign.ts";
+export { type MateDesignRead } from "./projections/mateDesign.ts";
+export {
+  mateDesignHands,
+  type MateDesignHand,
+  type MateDesignHandsKey,
+} from "./projections/mateDesignHands.ts";
+export { type MateDesignWriteAnswer } from "./operations/mateDesignWrite.ts";
 export { mateMacView } from "./projections/mateMacView.ts";
 export {
   makeMateMacViewWire,

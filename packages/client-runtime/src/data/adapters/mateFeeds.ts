@@ -301,6 +301,9 @@ export function makeMateFeedWire(
                         }),
                       );
                       break;
+                    case "mateDesigns":
+                      values = client[WS_METHODS.subscribeDesigns]({});
+                      break;
                     case "mateTerminal":
                       values = Stream.suspend(() => {
                         let based = false;

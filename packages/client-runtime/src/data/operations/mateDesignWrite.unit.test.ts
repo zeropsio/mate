@@ -1,0 +1,121 @@
+import { expect, it } from "vite-plus/test";
+import type { DesignWriteInput, DesignWriteResult } from "@t3tools/contracts";
+import * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
+import { AtomRegistry } from "effect/reactivity";
+import { makeMateDesignSink } from "../adapters/mateDesign.ts";
+import { makeDesignWrites } from "../adapters/mateDesignWrites.ts";
+import { mateDesign } from "../projections/mateDesign.ts";
+import { makeAccountStore } from "../store.ts";
+import type { DesignWriteSend } from "./executors/mateDesignWrite.ts";
+import { designWriteShown } from "./mateDesignWrite.ts";
+
+const key = { environmentId: "mate", path: "app/design/checkout" };
+const file = (name: string, revision: string, text: string) => ({ file: name, revision, text });
+const design = (...files: ReadonlyArray<ReturnType<typeof file>>) => ({
+  kind: "files" as const,
+  files: new Map(files.map((entry) => [entry.file, entry])),
+  assets: new Map(),
+  skipped: [],
+});
+
+// witness: packages/client-runtime/src/data/operations/mateDesignWrite.ts | if ((now?.revision ?? null) !== edit.base) moved = true; → if ((now?.revision ?? null) === edit.base) moved = true;
+it("OP-DESIGNLOST: An edit whose answer was lost reads as written once its files show it, as a conflict once one stands as neither its base nor the edit, and as nothing yet while they stand at their base", () => {
+  const edits = [
+    { file: "home.html", base: "h1", text: "<p>new</p>" },
+    { file: "old.html", base: "o1", text: null },
+  ];
+  expect(
+    designWriteShown(
+      design(file("home.html", "h1", "<p>old</p>"), file("old.html", "o1", "x")),
+      edits,
+    ),
+  ).toBeNull();
+  expect(designWriteShown(design(file("home.html", "h2", "<p>new</p>")), edits)).toEqual({
+    kind: "written",
+    files: [file("home.html", "h2", "<p>new</p>")],
+  });
+  expect(
+    designWriteShown(
+      design(file("home.html", "h3", "<p>theirs</p>"), file("old.html", "o1", "x")),
+      edits,
+    ),
+  ).toEqual({
+    kind: "conflict",
+    files: [file("home.html", "h3", "<p>theirs</p>"), file("old.html", "o1", "x")],
+    removed: [],
+  });
+});
+
+function rig(send: (sink: ReturnType<typeof makeMateDesignSink>) => ReturnType<DesignWriteSend>) {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  const sink = makeMateDesignSink({ store, key });
+  sink.session();
+  sink.event({
+    _tag: "snapshot",
+    path: key.path,
+    files: [file("home.html", "h1", "<p>old</p>")],
+    assets: [],
+    skipped: [],
+  });
+  const sent: Array<DesignWriteInput> = [];
+  let id = 0;
+  const writes = makeDesignWrites({
+    store,
+    current: () => true,
+    makeId: () => `request-${++id}`,
+    send: (_environmentId, input) => {
+      sent.push(input);
+      return send(sink);
+    },
+    sendAsset: () => Effect.die("no picture in this case"),
+  });
+  return {
+    sent,
+    writes,
+    read: () => registry.get(store.data.project(mateDesign, key)),
+    dispose: () => registry.dispose(),
+  };
+}
+
+// witness: packages/client-runtime/src/data/adapters/mateDesignWrites.ts | return result._tag === "written" → return result._tag !== "written"
+it("OP-DESIGNCONFLICT: An edit made on files somebody changed first answers a conflict with the files as they stand, and the design shows them at once", async () => {
+  const theirs = file("home.html", "h2", "<p>theirs</p>");
+  const r = rig(() =>
+    Effect.succeed<DesignWriteResult>({ _tag: "conflict", files: [theirs], removed: [] }),
+  );
+  try {
+    const answer = await r.writes.write(key, [
+      { file: "home.html", base: "h1", text: "<p>mine</p>" },
+    ]);
+    expect(answer).toEqual({ kind: "conflict", files: [theirs], removed: [] });
+    expect(r.read().files.get("home.html")?.revision).toBe("h2");
+  } finally {
+    r.dispose();
+  }
+});
+
+// witness: packages/client-runtime/src/data/adapters/mateDesignWrites.ts | if (record?.submission === "uncertain" || record?.submission === "uncertain-unasked") → if (record?.submission === "answered")
+it("OP-DESIGNNOTAGAIN: An edit whose answer was lost is never sent again, and the design's stream showing it answers it written", async () => {
+  const r = rig((sink) =>
+    Effect.suspend(() => {
+      sink.event({
+        _tag: "changed",
+        files: [file("home.html", "h2", "<p>mine</p>")],
+        assets: [],
+        removed: [],
+      });
+      return Effect.fail(new Cause.TimeoutError());
+    }),
+  );
+  try {
+    const answer = await r.writes.write(key, [
+      { file: "home.html", base: "h1", text: "<p>mine</p>" },
+    ]);
+    expect(answer).toEqual({ kind: "written", files: [file("home.html", "h2", "<p>mine</p>")] });
+    expect(r.sent).toHaveLength(1);
+  } finally {
+    r.dispose();
+  }
+});

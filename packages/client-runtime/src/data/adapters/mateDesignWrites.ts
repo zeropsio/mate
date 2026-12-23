@@ -1,0 +1,169 @@
+/**
+ * A canvas's writes to its design. An edit is recorded as an operation before it leaves; its
+ * answer, written or a conflict, names the files as they stand and goes into the design the account
+ * holds at once, so the canvas draws it before the stream repeats it. A lost answer is never sent
+ * again: the stream's next word on the edited files tells what happened, for a bounded while.
+ */
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import {
+  DESIGN_ASSET_MAX_BYTES,
+  DesignError,
+  EnvironmentAuthorizationError,
+  WS_METHODS,
+  type DesignFileEdit,
+  type DesignPutAssetInput,
+  type EnvironmentId,
+} from "@t3tools/contracts";
+import type { EnvironmentRegistry } from "../../connection/registry.ts";
+import { request } from "../../rpc/client.ts";
+import { neverLeft } from "../../rpc/link.ts";
+import { mateDesignId, type MateDesignKey, type MateDesignValue } from "../families/mateDesign.ts";
+import { operationResult } from "../model.ts";
+import { makeOperations } from "../operations/coordinator.ts";
+import {
+  DESIGN_WRITE_NOT_CONNECTED,
+  makeDesignWriteExecutor,
+  type DesignWriteSend,
+} from "../operations/executors/mateDesignWrite.ts";
+import { designWriteShown, type MateDesignWriteAnswer } from "../operations/mateDesignWrite.ts";
+import type { AccountStore } from "../store.ts";
+import { STREAM_POLICY } from "../streamMachine.ts";
+import { commitDesignAnswer } from "./mateDesign.ts";
+
+const isDesignError = Schema.is(DesignError);
+const isAuthorization = Schema.is(EnvironmentAuthorizationError);
+
+/** Said when no word on the edited files came in time after a lost answer. */
+const DESIGN_WRITE_LOST = "The Mate's answer to the edit was lost, and its files did not say it.";
+
+const sendDesignAsset = (
+  registry: EnvironmentRegistry["Service"],
+  environmentId: EnvironmentId,
+  input: DesignPutAssetInput,
+) =>
+  registry
+    .run(environmentId, request(WS_METHODS.designsPutAsset, input))
+    // A picture up to 10 MB goes up the Mate's socket: twice a read's window.
+    .pipe(Effect.timeout(STREAM_POLICY.baselineTimeoutMs * 2));
+
+export type DesignAssetSend = (
+  environmentId: EnvironmentId,
+  input: DesignPutAssetInput,
+) => ReturnType<typeof sendDesignAsset>;
+
+export const designAssetSend =
+  (registry: EnvironmentRegistry["Service"]): DesignAssetSend =>
+  (environmentId, input) =>
+    sendDesignAsset(registry, environmentId, input);
+
+export function makeDesignWrites(options: {
+  readonly store: AccountStore;
+  readonly send: DesignWriteSend;
+  readonly sendAsset: DesignAssetSend;
+  readonly current: () => boolean;
+  readonly makeId: () => string;
+}) {
+  const { store } = options;
+  const operations = makeOperations({
+    store,
+    makeId: options.makeId,
+    executors: { mate: makeDesignWriteExecutor({ current: options.current, send: options.send }) },
+  });
+
+  const designOf = (key: MateDesignKey): MateDesignValue | undefined => {
+    const fact = store.state().facts.get(`mateDesign:${mateDesignId(key)}`);
+    return fact?.content.kind === "value" ? (fact.content.value as MateDesignValue) : undefined;
+  };
+
+  /** Waits, bounded, for the design's stream to say what became of a write whose answer was lost. */
+  const shownLater = (key: MateDesignKey, edits: ReadonlyArray<DesignFileEdit>) =>
+    Effect.runPromise(
+      Effect.raceFirst(
+        Effect.callback<MateDesignWriteAnswer>((resume) => {
+          const look = () => {
+            const shown = designWriteShown(designOf(key), edits);
+            if (shown !== null) resume(Effect.succeed(shown));
+          };
+          const unlisten = store.subscribe(look);
+          look();
+          return Effect.sync(unlisten);
+        }),
+        Effect.as(Effect.sleep(STREAM_POLICY.baselineTimeoutMs), {
+          kind: "failed",
+          message: DESIGN_WRITE_LOST,
+        } satisfies MateDesignWriteAnswer),
+      ),
+    );
+
+  const write = async (
+    key: MateDesignKey,
+    edits: ReadonlyArray<DesignFileEdit>,
+  ): Promise<MateDesignWriteAnswer> => {
+    const requestId = await Effect.runPromise(
+      operations.submit({
+        kind: "mate-design-write",
+        environmentId: key.environmentId,
+        input: { path: key.path, edits },
+      }),
+    );
+    const record = store.state().operations.get(requestId);
+    const result = operationResult(record, "mate-design-write");
+    if (result !== undefined) {
+      if (!options.current())
+        return { kind: "failed", message: "This account is no longer active." };
+      const removed =
+        result._tag === "conflict"
+          ? result.removed
+          : edits.flatMap((edit) => (edit.text === null ? [edit.file] : []));
+      commitDesignAnswer(store, key, { _tag: "changed", files: result.files, assets: [], removed });
+      return result._tag === "written"
+        ? { kind: "written", files: result.files }
+        : { kind: "conflict", files: result.files, removed: result.removed };
+    }
+    if (record?.submission === "uncertain" || record?.submission === "uncertain-unasked")
+      return shownLater(key, edits);
+    return {
+      kind: "failed",
+      message:
+        (record?.receipt?.acceptance.kind === "refused"
+          ? record.receipt.acceptance.reason
+          : record?.unsentBecause) ?? DESIGN_WRITE_NOT_CONNECTED,
+    };
+  };
+
+  /**
+   * Puts a picture or font in the design; answers its name there. Its bytes never sit in an
+   * operation's record, and a Mate keeps no request ids: a lost answer is said, never sent again.
+   */
+  const putAsset = async (
+    key: MateDesignKey,
+    asset: {
+      readonly name: string;
+      readonly bytes: number;
+      /** Read only once the size is allowed. */
+      readonly base64: () => Promise<string>;
+    },
+  ): Promise<string> => {
+    if (asset.bytes > DESIGN_ASSET_MAX_BYTES)
+      throw new Error("A picture or font goes in up to 10 MB.");
+    const base64 = await asset.base64();
+    const answer = await Effect.runPromise(
+      Effect.result(
+        options.sendAsset(key.environmentId as EnvironmentId, {
+          path: key.path,
+          name: asset.name,
+          base64,
+        }),
+      ),
+    );
+    if (answer._tag === "Success") return answer.success.file;
+    const error = answer.failure;
+    if (neverLeft(error))
+      throw new Error("The Mate is not connected, so the picture was not added.");
+    if (isDesignError(error) || isAuthorization(error)) throw new Error(error.message);
+    throw new Error("The Mate's answer was lost: the picture may be in the design already.");
+  };
+
+  return { write, putAsset };
+}

@@ -2,6 +2,7 @@
 import type {
   CrewFiles,
   CrewSnapshot,
+  DesignList,
   StandUpVerdictReading,
   TerminalSummary,
   VoiceState,
@@ -30,6 +31,8 @@ export interface MateFeedValues {
   readonly mateCrew: CrewSnapshot;
   readonly mateCrewFiles: CrewFiles;
   readonly mateTerminal: ReadonlyArray<TerminalSummary>;
+  /** The designs in the Mate's working copies (`subscribeDesigns`). */
+  readonly mateDesigns: DesignList;
 }
 type MateFeedFacts = {
   readonly [F in keyof MateFeedValues]: {
@@ -81,4 +84,5 @@ export const MATE_FEED_FAMILIES = {
   // Read when an editor mounts, again after its own write or its reload; no timer reads it beside.
   mateCrewFiles: spec("mateCrewFiles", "once"),
   mateTerminal: spec("mateTerminal", "realtime"),
+  mateDesigns: spec("mateDesigns", "realtime"),
 };

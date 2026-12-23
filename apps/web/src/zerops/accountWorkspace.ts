@@ -10,6 +10,8 @@ import {
   fileWriteWire,
   makeWorkspaceActions,
   makeWorkspaceMutationWire,
+  makeMateDesigns,
+  mateDesignsAtom,
   type AccountStore,
 } from "@t3tools/client-runtime/data";
 import * as Effect from "effect/Effect";
@@ -55,11 +57,16 @@ export function useAccountWorkspace(store: AccountStore) {
       }),
     };
     atoms.set(workspaceHostAtom, host);
+    // The design canvas's files and writes: one stream per design a view observes.
+    const designs = makeMateDesigns({ store, registry: connection, makeId: randomUUID });
+    atoms.set(mateDesignsAtom, designs);
     const close = () => {
       active = false;
       reads.close();
       vcs.close();
+      designs.close();
       if (atoms.get(workspaceHostAtom) === host) atoms.set(workspaceHostAtom, null);
+      if (atoms.get(mateDesignsAtom) === designs) atoms.set(mateDesignsAtom, null);
     };
     const unlisten = onAccountLifetimeClose(close);
     return () => {

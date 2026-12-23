@@ -1,0 +1,46 @@
+/** One design's files as the account holds them, and where its stream stands. */
+import type { DesignAsset } from "@t3tools/contracts";
+import type { DesignText } from "@t3tools/shared/design/model";
+import { mateDesignId, mateDesignScope, type MateDesignKey } from "../families/mateDesign.ts";
+import { liveOrHeld } from "../streamMachine.ts";
+import type { Projection } from "../store.ts";
+
+export interface MateDesignRead {
+  /**
+   * `reading`: nothing read yet; `live`: the files stand as the Mate has them; `away`: the link is
+   * down, the files last read stand; `gone`: the folder is not there; `refused`: the Mate will not
+   * show it, or this reader may not see it.
+   */
+  readonly state: "reading" | "live" | "away" | "gone" | "refused";
+  readonly files: ReadonlyMap<string, DesignText>;
+  readonly assets: ReadonlyMap<string, DesignAsset>;
+}
+
+const NO_FILES: ReadonlyMap<string, DesignText> = new Map();
+const NO_ASSETS: ReadonlyMap<string, DesignAsset> = new Map();
+const nothing = (state: MateDesignRead["state"]): MateDesignRead => ({
+  state,
+  files: NO_FILES,
+  assets: NO_ASSETS,
+});
+
+/** Its maps are the fact's own, so a screen whose file did not change keeps its entry object. */
+export const mateDesign: Projection<MateDesignKey, MateDesignRead> = {
+  name: "mateDesign",
+  keyOf: mateDesignId,
+  equals: (left, right) =>
+    left.state === right.state && left.files === right.files && left.assets === right.assets,
+  derive: (read, key) => {
+    const stream = read.stream(mateDesignScope(key));
+    const fact = read.fact("mateDesign", mateDesignId(key));
+    if (stream.phase === "refused" || fact.kind === "withheld") return nothing("refused");
+    if (fact.kind !== "known")
+      return nothing(stream.fault !== null && !liveOrHeld(stream) ? "away" : "reading");
+    if (fact.value.kind === "gone") return nothing("gone");
+    return {
+      state: liveOrHeld(stream) ? "live" : "away",
+      files: fact.value.files,
+      assets: fact.value.assets,
+    };
+  },
+};

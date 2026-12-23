@@ -1,0 +1,51 @@
+/**
+ * One design of a Mate (`design/<name>` of a working copy), as its stream and our own writes say
+ * it: one fact per Mate and folder, its files folded from the snapshot and each change after it.
+ */
+import type { DesignAsset } from "@t3tools/contracts";
+import type { DesignText } from "@t3tools/shared/design/model";
+import { scopeOf, type FamilySpec } from "./spec.ts";
+
+export type MateDesignValue =
+  | {
+      readonly kind: "files";
+      /** In the order the snapshot named them, a later file after them. */
+      readonly files: ReadonlyMap<string, DesignText>;
+      readonly assets: ReadonlyMap<string, DesignAsset>;
+      /** Files the Mate left out for their size. */
+      readonly skipped: ReadonlyArray<string>;
+    }
+  /** The folder is not there: deleted, or its working copy is on a branch without it. */
+  | { readonly kind: "gone" };
+
+declare module "../model.ts" {
+  interface FamilyValues {
+    readonly mateDesign: MateDesignValue;
+  }
+}
+
+export const mateDesignFamily: FamilySpec<"mateDesign"> = {
+  family: "mateDesign",
+  authority: "mate",
+  scope: {
+    source: "mate",
+    suffix: "design",
+    leaving: "removed",
+    demand: "detail",
+    mode: "realtime",
+  },
+};
+
+const encode = (parts: ReadonlyArray<string>) => encodeURIComponent(JSON.stringify(parts));
+
+export interface MateDesignKey {
+  readonly environmentId: string;
+  /** The design's folder, relative to the Mate's workspace: `app/design/checkout`. */
+  readonly path: string;
+}
+
+export const mateDesignId = (key: MateDesignKey): string => encode([key.environmentId, key.path]);
+/** One link and one scope per design the account holds. */
+export const mateDesignLink = (key: MateDesignKey) => `mate:design-${mateDesignId(key)}` as const;
+export const mateDesignScope = (key: MateDesignKey) =>
+  scopeOf(mateDesignFamily, `design-${mateDesignId(key)}`);

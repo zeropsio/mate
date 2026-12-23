@@ -110,6 +110,8 @@ type MateFrameEvent<E> =
   | { readonly kind: "event"; readonly event: E };
 class MateFrameStreamLost extends Data.TaggedError("MateFrameStreamLost")<{
   readonly message: string;
+  /** The Mate refused the surface's own input (a path it will not read): never asked again by itself. */
+  readonly refused?: true;
 }> {}
 export interface MateFrameWire<E> {
   readonly open: Stream.Stream<
@@ -123,6 +125,12 @@ function classifyMateFrameFailure(cause: Cause.Cause<unknown>): StreamFault {
   for (const reason of cause.reasons) {
     if (Cause.isFailReason(reason) && isAuthorizationError(reason.error))
       return { outcome: "definitive-refusal", message: reason.error.message };
+    if (
+      Cause.isFailReason(reason) &&
+      reason.error instanceof MateFrameStreamLost &&
+      reason.error.refused === true
+    )
+      return { outcome: "definitive-refusal", message: reason.error.message };
   }
   return { outcome: "transient", message: textOf(Cause.squash(cause)) };
 }
@@ -133,7 +141,10 @@ export function makeMateFrameWire<E>(options: {
   readonly environmentId: EnvironmentId;
   readonly subscribe: (
     client: RpcSession["client"],
-  ) => Stream.Stream<E, EnvironmentAuthorizationError | { readonly message: string }>;
+  ) => Stream.Stream<
+    E,
+    EnvironmentAuthorizationError | { readonly message: string; readonly refused?: true }
+  >;
 }): MateFrameWire<E> {
   const sessions = Stream.unwrap(
     Effect.map(EnvironmentSupervisor, (supervisor) =>
@@ -149,7 +160,12 @@ export function makeMateFrameWire<E>(options: {
                   Stream.mapError((error) =>
                     isAuthorizationError(error)
                       ? error
-                      : new MateFrameStreamLost({ message: error.message }),
+                      : new MateFrameStreamLost({
+                          message: error.message,
+                          ...("refused" in error && error.refused === true
+                            ? { refused: true as const }
+                            : {}),
+                        }),
                   ),
                 ),
               ),

@@ -1,0 +1,141 @@
+import { expect, it } from "vite-plus/test";
+import { AtomRegistry } from "effect/reactivity";
+import { graceOver } from "../__fixtures__/account.ts";
+import { makeAccountStore } from "../store.ts";
+import { mateDesign } from "../projections/mateDesign.ts";
+import { commitDesignAnswer, makeMateDesignSink } from "./mateDesign.ts";
+
+const key = { environmentId: "mate", path: "app/design/checkout" };
+const file = (name: string, revision: string, text = `<title>${name}</title>`) => ({
+  file: name,
+  revision,
+  text,
+});
+const asset = (name: string, revision: string, url: string) => ({ file: name, revision, url });
+
+function rig() {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  const sink = makeMateDesignSink({ store, key });
+  sink.session();
+  sink.event({
+    _tag: "snapshot",
+    path: key.path,
+    files: [file("home.html", "h1"), file("cart.html", "c1"), file("theme.css", "t1")],
+    assets: [asset("assets/hero.png", "a1", "/api/assets/one")],
+    skipped: [],
+  });
+  return {
+    store,
+    sink,
+    read: () => registry.get(store.data.project(mateDesign, key)),
+    dispose: () => registry.dispose(),
+  };
+}
+
+// witness: packages/client-runtime/src/data/adapters/mateDesign.ts | held !== undefined && held.revision === next.revision ? held : next; → next;
+it("AD-DESIGNKEEPS: A change to one screen of a design keeps every other screen's file as the same object, so only that screen is drawn again", () => {
+  const r = rig();
+  try {
+    const before = r.read();
+    r.sink.event({ _tag: "changed", files: [file("cart.html", "c2")], assets: [], removed: [] });
+    const after = r.read();
+    expect(after.files.get("cart.html")?.revision).toBe("c2");
+    expect(after.files.get("home.html")).toBe(before.files.get("home.html"));
+    expect(after.files.get("theme.css")).toBe(before.files.get("theme.css"));
+    // A later snapshot naming the same revisions keeps them too, and drops what it no longer names.
+    r.sink.event({
+      _tag: "snapshot",
+      path: key.path,
+      files: [file("home.html", "h1"), file("cart.html", "c2")],
+      assets: [],
+      skipped: [],
+    });
+    expect(r.read().files.get("home.html")).toBe(before.files.get("home.html"));
+    expect(r.read().files.get("cart.html")).toBe(after.files.get("cart.html"));
+    expect([...r.read().files.keys()]).toEqual(["home.html", "cart.html"]);
+  } finally {
+    r.dispose();
+  }
+});
+
+// witness: packages/client-runtime/src/data/adapters/mateDesign.ts | if (store.state().facts.get(`mateDesign:${mateDesignId(key)}`)?.content.kind !== "value") return; → if (store.state().facts.get(`mateDesign:${mateDesignId(key)}`)?.content.kind === "value") return;
+it("AD-DESIGNOWN: The person's own edit shows as soon as the Mate answers it, a change to another screen never undoes it, and the stream repeating it draws nothing again", () => {
+  const r = rig();
+  try {
+    commitDesignAnswer(r.store, key, {
+      _tag: "changed",
+      files: [file("home.html", "h2", "<title>Home</title><p>new</p>")],
+      assets: [],
+      removed: [],
+    });
+    const written = r.read().files.get("home.html");
+    expect(written?.revision).toBe("h2");
+    r.sink.event({ _tag: "changed", files: [file("cart.html", "c2")], assets: [], removed: [] });
+    expect(r.read().files.get("home.html")).toBe(written);
+    const shown = r.read();
+    r.sink.event({
+      _tag: "changed",
+      files: [file("home.html", "h2", "<title>Home</title><p>new</p>")],
+      assets: [],
+      removed: [],
+    });
+    expect(r.read().files).toBe(shown.files);
+  } finally {
+    r.dispose();
+  }
+});
+
+// witness: packages/client-runtime/src/data/projections/mateDesign.ts | if (fact.value.kind === "gone") return nothing("gone"); → if (fact.value.kind === "gone") return nothing("live");
+it("AD-DESIGNGONE: A design whose folder is gone reads as gone with no screens, and shows its screens again when the folder returns", () => {
+  const r = rig();
+  try {
+    r.sink.event({ _tag: "gone" });
+    expect(r.read().state).toBe("gone");
+    expect(r.read().files.size).toBe(0);
+    r.sink.event({
+      _tag: "snapshot",
+      path: key.path,
+      files: [file("home.html", "h3")],
+      assets: [],
+      skipped: [],
+    });
+    expect(r.read().state).toBe("live");
+    expect([...r.read().files.keys()]).toEqual(["home.html"]);
+  } finally {
+    r.dispose();
+  }
+});
+
+// witness: packages/client-runtime/src/data/projections/mateDesign.ts | state: liveOrHeld(stream) ? "live" : "away", → state: "live",
+it("AD-DESIGNAWAY: A design whose Mate is not connected keeps its screens and says it is away; a refusal withholds them", () => {
+  const r = rig();
+  try {
+    r.sink.lost({ outcome: "transient", message: "The Mate's socket is not connected." });
+    for (const input of graceOver(r.store.state())) r.store.dispatch(input);
+    expect(r.read().state).toBe("away");
+    expect(r.read().files.get("home.html")?.revision).toBe("h1");
+    r.sink.session();
+    r.sink.lost({ outcome: "definitive-refusal", message: "No design here." });
+    expect(r.read().state).toBe("refused");
+    expect(r.read().files.size).toBe(0);
+  } finally {
+    r.dispose();
+  }
+});
+
+// witness: packages/client-runtime/src/data/adapters/mateDesign.ts | held !== undefined && held.revision === next.revision && held.url === next.url ? held : next; → held !== undefined && held.revision === next.revision ? held : next;
+it("AD-DESIGNASSET: A picture's renewed address replaces the one that lapses, though the picture did not change", () => {
+  const r = rig();
+  try {
+    r.sink.event({
+      _tag: "changed",
+      files: [],
+      assets: [asset("assets/hero.png", "a1", "/api/assets/two")],
+      removed: [],
+    });
+    expect(r.read().assets.get("assets/hero.png")?.url).toBe("/api/assets/two");
+  } finally {
+    r.dispose();
+  }
+});

@@ -7,6 +7,7 @@ import { takeOverToken } from "./hqTakeOver.ts";
 import { HQ_TASK_SOURCE_KINDS } from "./hqTaskSources.ts";
 import { WORKSPACE_MUTATION_KINDS } from "./mateWorkspace.ts";
 import { mateWriteFile } from "./mateWriteFile.ts";
+import { mateDesignWrite } from "./mateDesignWrite.ts";
 import { mateAction } from "./mateActions.ts";
 import { mateUpdate } from "./mateUpdate.ts";
 import { mateSendTurn } from "./mateSendTurn.ts";
@@ -74,6 +75,7 @@ export const OPERATION_KINDS = defineOperationKinds([
   ...HQ_TASK_SOURCE_KINDS,
   ...WORKSPACE_MUTATION_KINDS,
   mateWriteFile,
+  mateDesignWrite,
   mateSendTurn,
   ...MATE_ENGINE_KINDS,
   mateAction,
