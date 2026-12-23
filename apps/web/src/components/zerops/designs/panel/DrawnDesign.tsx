@@ -16,7 +16,7 @@ import type { PreparedAsk } from "../asks";
 import type { PointedDesign } from "../pointed";
 import type { DesignRoom } from "~/zerops/designs/designRoom";
 
-import type { DesignHand, DesignSource } from "../source";
+import type { DesignHandStop, DesignSource } from "../source";
 import { pointedBy, type PointedPlace } from "./designPointing";
 import { designTailwindUrl } from "./designTailwind";
 
@@ -29,7 +29,7 @@ export interface DrawnDesignProps {
   /** What the coding agent behind the composer can do. */
   readonly agent?: DesignAgent | undefined;
   /** Stops a hand's turn, its subagents with it. */
-  readonly onStopHand?: ((hand: DesignHand) => void) | undefined;
+  readonly onStopHand?: ((stop: DesignHandStop) => void) | undefined;
   /** The person by name, for the notes they sign. */
   readonly person?: string | null | undefined;
   /** The same person by their Zerops user id. */

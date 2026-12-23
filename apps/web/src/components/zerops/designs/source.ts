@@ -10,6 +10,7 @@ import type { SaveHand } from "./people/changedLately";
 
 /** Someone working on a screen now: a Mate, a crewmate. */
 export type DesignHand = ReturnType<typeof useDesignHands>[number];
+export type { DesignHandStop } from "~/zerops/designs/useDesign";
 /** On `conflict` somebody wrote first: the canvas makes its edit again on the files as they stand. */
 export type DesignWriteAnswer = Awaited<ReturnType<DesignRead["write"]>>;
 /** One file's new text and the revision it was made from. */

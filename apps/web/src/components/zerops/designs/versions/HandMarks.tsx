@@ -18,8 +18,6 @@ import {
   type ReactNode,
 } from "react";
 
-import { countWords } from "@t3tools/shared/listWords";
-
 import { Button } from "~/components/ui/button";
 import {
   Menu,
@@ -38,6 +36,7 @@ import { personMark } from "~/components/zerops/primitives/person.logic";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { useNowMs } from "~/zerops/useNowMs";
 
+import type { DesignHandStop } from "../source";
 import { worldBox } from "../canvas/geometry";
 import {
   screenBox,
@@ -79,8 +78,8 @@ export const HandMarks = memo(function HandMarks({
   onStop,
   room,
 }: {
-  /** Stops a hand's turn, its subagents with it; what it wrote stays. Absent: no stop here. */
-  readonly onStop?: ((hand: PlacedHand) => void) | undefined;
+  /** Stops one subagent, or a turn with its subagents; what they wrote stays. Absent: no stop here. */
+  readonly onStop?: ((stop: DesignHandStop) => void) | undefined;
   /** Everyone else who has the design open; absent: nobody is met here. */
   readonly room?: DesignRoom | undefined;
 }) {
@@ -208,14 +207,7 @@ export const HandMarks = memo(function HandMarks({
           lane={lanes.get(hand.id) ?? 0}
           onRest={onRest}
           stop={
-            onStop === undefined
-              ? null
-              : {
-                  words: stopWords(
-                    turnsOf(hands).get(hand.conversation) ?? { lead: hand, subagents: 0 },
-                  ),
-                  run: () => onStop(hand),
-                }
+            onStop === undefined ? null : { words: stopWords(hand, hands), run: () => onStop(hand) }
           }
           walkers={walkers}
         />
@@ -755,8 +747,8 @@ function keepInView(store: DesignSessionStore, hand: string, screen: string, box
 
 /**
  * Stops drawing: one turn at a time, or every one. A turn is a conversation's, the Mate's own or a
- * crewmate's: its subagents stop with it, so they stand under it rather than apart. What was
- * written stays.
+ * crewmate's: its subagents stop with it, so they stand under it rather than apart; one alone stops
+ * at its own plate. What was written stays.
  */
 export function StopMenu({
   hands,
@@ -764,7 +756,7 @@ export function StopMenu({
   worded = false,
 }: {
   readonly hands: ReadonlyArray<PlacedHand>;
-  readonly onStop: (hand: PlacedHand) => void;
+  readonly onStop: (stop: DesignHandStop) => void;
   /** Its press says "Stop": among the bar's drawing tools a bare square reads as a rectangle. */
   readonly worded?: boolean;
 }) {
@@ -785,15 +777,15 @@ export function StopMenu({
       <MenuPopup align="end">
         <MenuGroup>
           <MenuGroupLabel>What is drawn stays</MenuGroupLabel>
-          {[...turns.values()].map(({ lead, subagents }) => (
-            <MenuItem key={lead.conversation} onClick={() => onStop(lead)}>
-              {stopWords({ lead, subagents })}
+          {turns.map((turn) => (
+            <MenuItem key={turn.conversation} onClick={() => onStop(turn)}>
+              {stopWords(turn, hands)}
             </MenuItem>
           ))}
-          {turns.size > 1 ? (
+          {turns.length > 1 ? (
             <MenuItem
               onClick={() => {
-                for (const { lead } of turns.values()) onStop(lead);
+                for (const turn of turns) onStop(turn);
               }}
             >
               Stop everyone
@@ -815,32 +807,29 @@ function StopGlyph() {
 }
 
 /** The bottom bar's stop while anyone draws: one turn, or everyone; nothing while nobody does. */
-export function StopDrawing({ onStop }: { readonly onStop: (hand: PlacedHand) => void }) {
+export function StopDrawing({ onStop }: { readonly onStop: (stop: DesignHandStop) => void }) {
   const hands = useDesignSession((s) => s.hands);
   return hands.length === 0 ? null : <StopMenu hands={hands} onStop={onStop} worded />;
 }
 
-/** The turns drawing now, by conversation: the one who leads each and how many subagents it runs. */
-function turnsOf(hands: ReadonlyArray<PlacedHand>) {
-  const turns = new Map<string, { lead: PlacedHand; subagents: number }>();
+/** The turns drawing now, one per conversation: each stops whole, whoever of it draws. */
+function turnsOf(hands: ReadonlyArray<PlacedHand>): ReadonlyArray<PlacedHand> {
+  const turns = new Map<string, PlacedHand>();
   for (const hand of hands) {
     const turn = turns.get(hand.conversation);
-    if (!turn)
-      turns.set(hand.conversation, { lead: hand, subagents: hand.by === "subagent" ? 1 : 0 });
-    else {
-      if (turn.lead.by === "subagent" && hand.by !== "subagent") turn.lead = hand;
-      if (hand.by === "subagent") turn.subagents += 1;
-    }
+    if (!turn || (turn.by === "subagent" && hand.by !== "subagent"))
+      turns.set(hand.conversation, { ...hand, alone: null });
   }
-  return turns;
+  return [...turns.values()];
 }
 
-/** A turn's stop, said as it stops: its subagents stop with it. */
-function stopWords({ lead, subagents }: { readonly lead: PlacedHand; readonly subagents: number }) {
-  const whose = lead.by === "subagent" ? (lead.of ?? lead.name) : lead.name;
-  return subagents === 0
-    ? `Stop ${whose}`
-    : `Stop ${whose} and ${countWords(subagents, "subagent")}`;
+/** A stop, said as it stops: one subagent alone where it can be, else its turn, subagents and all. */
+function stopWords(hand: PlacedHand, hands: ReadonlyArray<PlacedHand>): string {
+  if (hand.alone !== null) return `Stop ${hand.name}`;
+  const whose = hand.by === "subagent" ? (hand.of ?? hand.name) : hand.name;
+  return hands.some((one) => one.by === "subagent" && one.conversation === hand.conversation)
+    ? `Stop ${whose} and its subagents`
+    : `Stop ${whose}`;
 }
 
 /**
@@ -876,7 +865,7 @@ function DrawingNow({
   readonly hands: ReadonlyArray<PlacedHand>;
   /** Who else changed the design a moment ago, from its saves (`ChangedLately`). */
   readonly lately: ReactNode;
-  readonly onStop: ((hand: PlacedHand) => void) | undefined;
+  readonly onStop: ((stop: DesignHandStop) => void) | undefined;
   /** The people here, before the Mates: always shown, the way to each of them. */
   readonly people: ReactNode;
 }) {

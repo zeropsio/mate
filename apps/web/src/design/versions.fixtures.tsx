@@ -131,6 +131,7 @@ const SUBAGENTS: ReadonlyArray<DesignHand> = [
   writing: true,
   waiting: false,
   conversation: "juno",
+  alone: `work-${screen!}`,
 }));
 
 /** Notes on Home and beside it: one asked of Juno and answered, one done, one beside the screens. */
@@ -298,7 +299,6 @@ export function versionsScene(kind: VersionsSceneKind): DesignCanvasProps {
   );
   let hands: ReadonlyArray<DesignHand> = [];
   let session: DesignSessionStore | null = null;
-  let stopped = false;
   const sourceNow = (): DesignSource => ({
     path: DESIGN_PATH,
     state: "live",
@@ -341,16 +341,13 @@ export function versionsScene(kind: VersionsSceneKind): DesignCanvasProps {
     const steps = new Map(VERSION_FILES.map((file) => [file, 0]));
     let tick = 0;
     const timer = setInterval(() => {
-      if (stopped) {
-        clearInterval(timer);
-        return;
-      }
       tick += 1;
       let left = false;
       for (const [index, file] of VERSION_FILES.entries()) {
         const total = VERSION_PARTS[file]!.parts.length;
         const done = steps.get(file)!;
-        if (done >= total) continue;
+        // Done, or its subagent stopped: what it drew stays as it is.
+        if (done >= total || !hands.some((hand) => hand.screen === file)) continue;
         left = true;
         // Each subagent starts a step after the one before it, and keeps a pace of its own.
         if (tick <= index || (tick + index) % (index + 2) === 0) continue;
@@ -430,10 +427,11 @@ export function versionsScene(kind: VersionsSceneKind): DesignCanvasProps {
         { id: "haiku", name: "Haiku" },
       ],
     },
-    // Stopped, the turn's subagents leave and what they drew stays.
-    onStopHand: (hand) => {
-      stopped = true;
-      hands = hands.filter((one) => one.conversation !== hand.conversation);
+    // Stopped, one subagent or the turn with all of them leaves, and what they drew stays.
+    onStopHand: (stop) => {
+      hands = hands.filter((one) =>
+        stop.alone === null ? one.conversation !== stop.conversation : one.alone !== stop.alone,
+      );
       sync();
     },
     onAsk: (prepared, about, how) => {

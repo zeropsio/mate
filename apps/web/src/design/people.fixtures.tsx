@@ -98,6 +98,7 @@ const JUNO: DesignHand = {
   writing: false,
   waiting: false,
   conversation: "juno",
+  alone: null,
 };
 
 const SUBAGENT: DesignHand = {
@@ -113,6 +114,8 @@ const SUBAGENT: DesignHand = {
   writing: false,
   waiting: false,
   conversation: "juno",
+  // Juno runs on an agent that stops only whole.
+  alone: null,
 };
 
 const ANA: DesignHand = {
@@ -128,6 +131,7 @@ const ANA: DesignHand = {
   writing: true,
   waiting: false,
   conversation: "ana",
+  alone: null,
 };
 
 /**

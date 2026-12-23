@@ -61,7 +61,7 @@ import { BringBackOffers } from "../people/BringBackOffers";
 import { SystemColumn } from "../system/SystemColumn";
 import { usePaintBudget } from "../paint/usePaintBudget";
 import type { PointedDesign } from "../pointed";
-import type { DesignHand, DesignSource } from "../source";
+import type { DesignHandStop, DesignSource } from "../source";
 import { CanvasNotes } from "./CanvasNotes";
 import { CanvasMenus } from "./CanvasMenus";
 import { CanvasOverlay } from "./CanvasOverlay";
@@ -117,7 +117,7 @@ export interface DesignCanvasProps {
     how?: { readonly send: true },
   ) => void;
   /** Stops a hand's turn (its subagents with it); what it wrote stays. */
-  readonly onStopHand?: ((hand: DesignHand) => void) | undefined;
+  readonly onStopHand?: ((stop: DesignHandStop) => void) | undefined;
   /** The person at the canvas by name: the notes they write are signed with it. */
   readonly person?: string | null | undefined;
   /** The same person by their Zerops user id: their own notes and replies say You. */

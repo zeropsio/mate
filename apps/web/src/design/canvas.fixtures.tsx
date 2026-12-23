@@ -412,6 +412,7 @@ export const AGENT: DesignHand & { readonly screen: string } = {
   writing: true,
   waiting: false,
   conversation: "juno",
+  alone: null,
 };
 
 // ── An in-memory design, guarded as the Mate guards its files ────────────────────────────────

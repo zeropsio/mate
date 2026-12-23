@@ -39,9 +39,10 @@ import { Atom } from "effect/reactivity";
 import { useCallback, useMemo } from "react";
 import { usePreparedConnection } from "../../state/session";
 import { serverEnvironment } from "../../state/server";
+import { threadEnvironment } from "../../state/threads";
 import { workspaceHostAtom } from "../../state/workspace";
 import { useProjection } from "../accountData";
-import { useMateOfEnvironment } from "../accountEnvironments";
+import { useMateCommand, useMateOfEnvironment } from "../accountEnvironments";
 import { useStopConversation } from "../conversationStop";
 import { useZeropsSessionOptional } from "../ZeropsSessionProvider";
 import { useHqPersonNames, usePersonNames } from "../useZeropsMateOwners";
@@ -547,19 +548,24 @@ export function useDesign(
 const NO_HANDS = Atom.make<ReadonlyArray<MateDesignHand>>([]);
 const NO_APP_WRITES = Atom.make<DesignAppWrites | null>(null);
 
+/** What a stop press of the canvas stops: a conversation's turn, or the one subagent it names. */
+export type DesignHandStop = Pick<MateDesignHand, "conversation" | "alone">;
+
 /**
- * Stops a hand: its conversation's turn, with the subagents it started (the one Stop every control
- * sends, `useStopConversation`); what it wrote stays. A single subagent has no Stop of its own.
+ * Stops one subagent where it says it can be stopped alone, its turn and the others going on;
+ * else its conversation's turn with the subagents it started (the one Stop every control sends,
+ * `useStopConversation`). What was written stays.
  */
-export function useStopDesignHand(
-  environmentId: EnvironmentId,
-): (hand: Pick<MateDesignHand, "conversation">) => void {
-  const stop = useStopConversation();
+export function useStopDesignHand(environmentId: EnvironmentId): (stop: DesignHandStop) => void {
+  const stopTurn = useStopConversation();
+  const stopWork = useMateCommand(threadEnvironment.stopWork);
   return useCallback(
-    (hand) => {
-      void stop({ environmentId, threadId: ThreadId.make(hand.conversation), turnId: null });
+    ({ conversation, alone }) => {
+      if (alone === null)
+        void stopTurn({ environmentId, threadId: ThreadId.make(conversation), turnId: null });
+      else void stopWork({ environmentId, input: { threadId: conversation, work: alone } });
     },
-    [environmentId, stop],
+    [environmentId, stopTurn, stopWork],
   );
 }
 
