@@ -670,10 +670,11 @@ it("RS29: A row whose latest ask is a task's brief is named by that task's title
   });
 });
 
-// witness: apps/server/src/engine/read/conversationRow.ts | "conflict" in notice.about && notice.settled === undefined → false
-it("RS31: A conflict notice's row says the notice came and names a change's standing only once its receipt is settled; breaks: the menu says a change conflicts with main after it was merged", () => {
+// witness: apps/server/src/engine/read/conversationRow.ts | ? `#${notice.about.number} needed a fix before merging` → ? mateMessageNoticeHeading(notice.about)
+it("RS31: A conflict or refusal notice's row says the notice came and names a change's standing only once its receipt is settled; breaks: the menu says a change conflicts with main, or couldn't be merged, after it was merged", () => {
   const change = { appId: "app-1", repo: "acme/shop", number: 7, branch: "mate/x", head: "abc" };
   const conflict = { ...change, conflict: { version: 2, paths: ["src/a.ts"] } };
+  const refusal = { ...change, refused: "too_large" };
   const check = { ...change, failed: ["github"] as const };
   type Notice = Extract<MateMessageItem, { kind: "notice" }>;
   const notice = (about: Notice["about"], settled?: Notice["settled"]): Notice => ({
@@ -689,15 +690,18 @@ it("RS31: A conflict notice's row says the notice came and names a change's stan
     ).subject,
     attributed: attributedLine("Fix the conflict", item),
   });
-  const unsettled = lines(notice(conflict));
-  expect(unsettled.said).toBe(unsettled.attributed);
-  expect(unsettled.said).toContain(`#${conflict.number}`);
-  expect(unsettled.said).not.toBe(mateMessageNoticeHeading(conflict));
+  for (const about of [conflict, refusal]) {
+    const unsettled = lines(notice(about));
+    expect(unsettled.said).toBe(unsettled.attributed);
+    expect(unsettled.said).toContain(`#${about.number}`);
+    expect(unsettled.said).not.toBe(mateMessageNoticeHeading(about));
+  }
 
   for (const item of [
     notice(conflict, "merged"),
     notice(conflict, "closed"),
     notice(conflict, "obsolete"),
+    notice(refusal, "merged"),
     notice(check),
   ]) {
     const heading = mateMessageNoticeHeading(item.about, undefined, item.settled);

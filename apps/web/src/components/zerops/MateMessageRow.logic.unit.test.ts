@@ -90,7 +90,7 @@ it("MN319: A delivered repair notice reads failure details only from the build i
 });
 
 // witness: apps/web/src/components/zerops/MateMessageRow.logic.ts |     ("refused" in about && moved != null && moved !== about.head) || noticeMoot(about, settled); →     noticeMoot(about, settled);
-it("MN-REFUSALHEAD: A refusal notice is drawn while its change stands at the head HQ refused, or is not read yet, and not once a push moved the change's branch on; a conflict notice keeps its own settlement; breaks: the person reads that HQ couldn't merge a change whose new head HQ has not judged yet", () => {
+it("MN-REFUSALHEAD: A refusal notice is drawn while its change stands at the head HQ refused, or is not read yet, and not once a push moved the change's branch on or the change merged; a conflict notice keeps its own settlement; breaks: the person reads that HQ couldn't merge a change whose new head HQ has not judged yet", () => {
   const head = "a".repeat(40);
   const refusal = {
     id: "setup-refused",
@@ -112,10 +112,21 @@ it("MN-REFUSALHEAD: A refusal notice is drawn while its change stands at the hea
   expect({
     atItsHead: hidden(refusal, at(head)),
     unread: hidden(refusal, undefined),
+    merged: hidden(refusal, {
+      ...at(head),
+      standing: noticeChanges.merged.standing,
+    }),
     noHead: hidden(refusal, at(null)),
     pushed: hidden(refusal, at("b".repeat(40))),
     conflict: hidden(repairNotice.item, at("b".repeat(40))),
-  }).toEqual({ atItsHead: false, unread: false, noHead: false, pushed: true, conflict: false });
+  }).toEqual({
+    atItsHead: false,
+    unread: false,
+    merged: true,
+    noHead: false,
+    pushed: true,
+    conflict: false,
+  });
 });
 
 // witness: apps/web/src/components/zerops/MateMessageRow.logic.ts | (settled === "merged" || settled === "closed" || settled === "not-asked"); → (settled === "merged" || settled === "closed");

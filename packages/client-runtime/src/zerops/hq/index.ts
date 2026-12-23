@@ -83,6 +83,7 @@ export {
   NOBODY_RELEASES,
   NOBODY_ROLLS_BACK,
   projectNameWords,
+  hqDisagreesOn,
 } from "./refusals.ts";
 export { EMPTY_REGISTRY, registryFromHq, type ZeropsRegistry } from "./registry.ts";
 

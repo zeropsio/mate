@@ -55,7 +55,7 @@ export function SidebarAccountLine({
  * How current the menu is while HQ is not answering it (`hqOutage`, SPEC §6.2.3), in the header
  * row: a spinner while HQ's first read catches up; a spinner and its words while HQ is slow on a
  * connection that holds, with nothing to try again; in words once HQ has been away past its budget
- * ("HQ has been restarting since … — showing what it last said") or it never answered ("HQ unavailable") —
+ * ("Mate's servers haven't been reachable since …. Showing the last read.") or it never answered —
  * the whole line opens beside it on hover and on a press, which tries again where that is offered. Never a line above
  * the list: the owner, 2026-10-05, of one that pushed the menu down and back on every reconnect.
  */

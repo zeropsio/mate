@@ -164,7 +164,7 @@ const isNotFound = (error: PlatformError.PlatformError) => error.reason._tag ===
 const sameFiles = (a: DesignFiles, b: DesignFiles): boolean =>
   a.size === b.size && [...a].every(([file, id]) => b.get(file) === id);
 
-const NO_ANSWER = "HQ did not answer: try again in a moment";
+const NO_ANSWER = "No answer yet: try again in a moment";
 const listed = new Intl.ListFormat("en", { type: "conjunction" });
 const NO_FILES: DesignFiles = new Map();
 const NO_CONTENTS: ReadonlySet<string> = new Set();

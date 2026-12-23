@@ -547,9 +547,9 @@ export function jobOf(
     case "failed":
       return { state: job.state, line: `${commit} failed ${ended}`, reason };
     case "refused":
-      return { state: job.state, line: `${commit} refused ${ended}`, reason };
+      return { state: job.state, line: `${commit} was refused ${ended}`, reason };
     case "skipped":
-      return { state: job.state, line: `${commit} skipped ${ended}`, reason };
+      return { state: job.state, line: `${commit} was skipped ${ended}`, reason };
     default:
       return undefined;
   }

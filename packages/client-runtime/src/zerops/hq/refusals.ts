@@ -135,7 +135,7 @@ type ZeropsRefusal = "unauthorized" | "forbidden" | "not_found" | "invalid";
  */
 const ZEROPS_REFUSAL_WORDS: { readonly [R in ZeropsRefusal]: string } = {
   unauthorized:
-    "Zerops no longer accepts Mate's access. An owner or admin of the organization sets Mate up again.",
+    "Zerops no longer accepts Mate's access. An owner or admin of the organization has to restore it.",
   forbidden:
     "Zerops does not let Mate read this. An owner or admin of the organization checks Mate's access in Platform.",
   not_found: "Zerops has no such project or service any more.",

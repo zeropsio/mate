@@ -19,7 +19,7 @@ export const noticeMoot = (
   (settled === "merged" || settled === "closed" || settled === "not-asked");
 
 /**
- * A conflict notice follows the change's current standing after it was delivered; it names the
+ * A conflict or refusal notice follows the change's current standing after it was delivered; it names the
  * change by the Work title on its own record (`workTitleOf`) once the change is read. A refusal
  * notice is of the head HQ refused (`about.head`): once the change's branch there stands at another
  * head, the push ended that refusal and it is `hidden`; before the change is read it stands. One
@@ -46,7 +46,7 @@ export function mateNoticeLook(
   const moved = there?.head ?? there?.headSha;
   const standing = change?.standing?.change?.kind;
   let settled = item.settled;
-  if ("conflict" in item.about) {
+  if ("conflict" in about || "refused" in about) {
     if (standing === "merged") settled = "merged";
     if (standing === "dropped") settled = "closed";
   }

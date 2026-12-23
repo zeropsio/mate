@@ -40,7 +40,7 @@ it("MN257: HQ's Create refusals have plain words and distinguish an edit, a retr
   const words = S13A.map(
     ([code, reason]) => birthRefusalWords({ code, reason }) ?? hqRefusalWords({ code, reason }),
   );
-  expect(words.filter((said) => said.includes("HQ refused this ("))).toEqual([]);
+  expect(words.filter((said) => said.startsWith("This was refused for a reason"))).toEqual([]);
   const ways = S13A.map(([code, reason], index) =>
     createRefusalWay({
       reason: words[index] ?? "",

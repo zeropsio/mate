@@ -412,7 +412,7 @@ const canvasOf = (
   sign: (
     <DesignSign
       name={name}
-      onStep={async () => "HQ did not answer: try again in a moment"}
+      onStep={async () => "No answer yet: try again in a moment"}
       standing={scene.standing}
     />
   ),
@@ -521,7 +521,7 @@ export function DesignsSceneView(scene: DesignsScene) {
               drawers={({ saved }) => (
                 <DesignDrawers by={saved?._tag === "saved" ? saved.by.map(drawerOf) : []} />
               )}
-              onBringBack={async () => "HQ did not answer: try again in a moment"}
+              onBringBack={async () => "No answer yet: try again in a moment"}
               onMove={async () => null}
               onOpen={ignore}
               // A start is the Mate writing the design's first files, which no fixture does: it stays

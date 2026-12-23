@@ -483,7 +483,7 @@ function Harness() {
             />
             <ChangeRow face={face("olive")} line="Nothing committed yet" title="main" />
             <ChangeRow
-              line="HQ didn't answer"
+              line="No answer. Try again in a moment."
               title="Could not read this repository"
               verb={
                 <Button size="sm" variant="secondary">

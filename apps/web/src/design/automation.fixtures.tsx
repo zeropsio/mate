@@ -367,7 +367,7 @@ export const automationFixtures = {
           ...githubProps(ONE).controls,
           read: controls<"hqGithub">(ONE, {
             kind: "failed",
-            words: "HQ refused it: GitHub says the bot is gone.",
+            words: "Refused: GitHub says the bot is gone.",
           }).read,
         }}
       />

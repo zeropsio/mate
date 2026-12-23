@@ -1481,7 +1481,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       return yield* failure(
         "not_saved",
         saved?._tag !== "waiting" || saved.why === "no-answer"
-          ? "HQ did not answer: try again in a moment"
+          ? "No answer yet: try again in a moment"
           : saved.why === "no-project"
             ? "This Mate is in no project yet"
             : refusedWords(saved.answer ?? "unknown"),

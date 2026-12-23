@@ -105,7 +105,7 @@ export const personaFixtures = {
   "org-loading": { ...unchosen, org: { ...org, state: "loading", templates: [] } },
   "org-failed": {
     ...unchosen,
-    org: { ...org, state: "failed", failure: "HQ did not answer in time.", templates: [] },
+    org: { ...org, state: "failed", failure: "There was no answer in time.", templates: [] },
   },
   "mate-loading": { ...unchosen, reading: null },
   unanswered: { ...unchosen, reading: null, unanswered: true },

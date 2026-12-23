@@ -187,7 +187,7 @@ export function hqNavigationTrouble(navigation: {
 }): string | null {
   if (navigation.refusal !== null) return `Couldn't read your projects: ${navigation.refusal}`;
   if (navigation.capped || navigation.retrying) {
-    return "Mate's servers aren't reachable. Check your connection, then try again.";
+    return "Mate's servers aren't reachable. Try again in a moment.";
   }
   return null;
 }

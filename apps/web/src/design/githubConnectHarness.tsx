@@ -324,9 +324,9 @@ function Upkeep({ kind }: { readonly kind: string }) {
           kind === "storage-reading"
             ? { state: "unread", busy: true }
             : kind === "storage-read-refused"
-              ? { state: "refused", reason: "role", words: "HQ refused the storage read." }
+              ? { state: "refused", reason: "role", words: "This read was refused." }
               : kind === "storage-read-failed"
-                ? { state: "failed", words: "HQ couldn't read the storage limit." }
+                ? { state: "failed", words: "The storage limit couldn't be read." }
                 : kind === "storage-withheld"
                   ? { state: "withheld" }
                   : {
@@ -346,7 +346,7 @@ function Upkeep({ kind }: { readonly kind: string }) {
           ? undefined
           : kind === "storage-refused"
             ? async () => {
-                throw new Error("HQ refused this change.");
+                throw new Error("This change was refused.");
               }
             : never,
       }}
@@ -354,7 +354,7 @@ function Upkeep({ kind }: { readonly kind: string }) {
         kind === "press"
           ? { kind: "working", press: held }
           : kind === "refused"
-            ? { kind: "refused", press: held, words: "HQ refused the disconnect." }
+            ? { kind: "refused", press: held, words: "The disconnect was refused." }
             : kind === "unconfirmed"
               ? {
                   kind: "unconfirmed",

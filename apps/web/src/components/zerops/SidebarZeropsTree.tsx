@@ -54,7 +54,7 @@ import {
   type ZeropsGroupPendingMember,
 } from "@t3tools/client-runtime/zerops";
 import { clusterFaces, groupLead, leadReading } from "@t3tools/client-runtime/zerops/groupLead";
-import { birthFaceOf } from "@t3tools/client-runtime/zerops/hq";
+import { birthFaceOf, hqDisagreesOn } from "@t3tools/client-runtime/zerops/hq";
 import type { EnvironmentConnectionPresentation } from "@t3tools/client-runtime/connection";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { shownHqMateIdentitiesAtom } from "@t3tools/client-runtime/data";
@@ -1851,7 +1851,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     >
       {structureView.updateRequired ? (
         <div className="px-4 pb-3 text-caption text-sidebar-muted-foreground" role="status">
-          Some of this menu can't be shown until Mate is updated.
+          {hqDisagreesOn("this menu")}
         </div>
       ) : null}
       <KeptGitQuestions />

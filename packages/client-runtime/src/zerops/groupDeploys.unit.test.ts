@@ -185,10 +185,15 @@ const stageRow = (jobs: ReadonlyArray<HqNavigationJob>, recipe = "a") =>
   })[0];
 
 // witness: packages/client-runtime/src/zerops/groupDeploys.ts |       if (seen.has(service)) continue; →       if (false) continue;
-it("ZV-STAGENOTCREATED: A Stage's service is not created by its newest creation alone, with HQ's reason; breaks: a service added since still reads as refused, or a refused one says nothing", () => {
+it("ZV-STAGENOTCREATED: A Stage's service is not created by its newest creation alone, with why in a person's words; breaks: a service added since still reads as refused, or a refused one says nothing or HQ's own text", () => {
   const refused = stageCreation({ reason: "HQ cannot build mailer" });
   expect(stageRow([refused])?.stageNotCreated).toEqual([
-    { service: "mailer", jobId: "1", refused: true, reason: "HQ cannot build mailer" },
+    {
+      service: "mailer",
+      jobId: "1",
+      refused: true,
+      reason: "Mate can't build mailer from what the setup files say.",
+    },
   ]);
   const added = stageCreation({ id: "2", state: "live", at: "2026-12-23T11:00:00Z" });
   expect(stageRow([refused, added])?.stageNotCreated).toBeUndefined();
@@ -253,9 +258,9 @@ it("ZV-STAGERECORDED: What HQ's own stream says of a Stage is read whole: a serv
 // witness: packages/client-runtime/src/zerops/groupDeploys.ts |   return said.replace(/\/\/[^/@\s]+@/gu, "//"); →   return said;
 it("ZV-CREATIONREASONSIGNIN: A creation's reason never shows the sign-in inside a build address; breaks: a token in a setup file is read on the Stage's page", () => {
   const row = stageRow([
-    stageCreation({ reason: "HQ cannot build mailer (https://user:token@git.test/mailer)" }),
+    stageCreation({ reason: "Import of mailer failed (https://user:token@git.test/mailer)" }),
   ]);
   expect(row?.stageNotCreated?.[0]?.reason).toBe(
-    "HQ cannot build mailer (https://git.test/mailer)",
+    "Import of mailer failed (https://git.test/mailer)",
   );
 });

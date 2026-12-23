@@ -189,9 +189,9 @@ export const howMatesWorkFixtures = {
   refused: {
     organization: {
       ...ready,
-      follow: follow({ ...RULES, alert: "HQ refused it: only Owners and Admins change these." }),
+      follow: follow({ ...RULES, alert: "Refused: only Owners and Admins change these." }),
       autoUpdate: autoUpdate({ error: "The change wasn't saved." }),
-      tierTags: tierTags({ ...TAGS, alert: "HQ refused the tags: try again in a moment." }),
+      tierTags: tierTags({ ...TAGS, alert: "The tags were refused: try again in a moment." }),
     },
   },
   stale: {
@@ -255,7 +255,7 @@ export const howMatesWorkFixtures = {
         opens: false,
         coreDay: null,
         core: null,
-        troubles: ["Mate's servers aren't reachable. Check your connection, then try again."],
+        troubles: ["Mate's servers aren't reachable. Try again in a moment."],
       }),
     },
   },

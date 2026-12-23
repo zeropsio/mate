@@ -110,7 +110,7 @@ export const READING = [{ ...organization([]), reading: true }];
 export const FAILED = [
   {
     ...organization([]),
-    failure: "Couldn’t read your Mates: HQ didn’t answer. Try again in a moment.",
+    failure: "Couldn’t read your Mates: no answer. Try again in a moment.",
   },
 ];
 

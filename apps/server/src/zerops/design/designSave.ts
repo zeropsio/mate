@@ -135,7 +135,7 @@ export const readSave = (message: string): DesignSaveRecord => {
 
 /** What a person is told where HQ refused a design, with HQ's own answer: pressing again seldom helps. */
 export const refusedWords = (reason: string): string =>
-  `HQ refused the design (“${reason.replaceAll("_", " ")}”): contact Zerops support with that answer if it continues`;
+  `The design was refused (“${reason.replaceAll("_", " ")}”): contact Zerops support with that answer if it continues`;
 
 /** Another Mate's save got in first, before this one or in the same instant: HQ's words, and git's own. */
 const BEHIND = /non_fast_forward|\bstale\b|ref_conflict|non-fast-forward|fetch first/iu;
