@@ -18,7 +18,9 @@ import { prefersReducedMotion } from "~/lib/reducedMotion";
 
 /** One turn: slow enough to stand in the corner of the eye. */
 const TURN_MS = 2400;
-const GAP_PX = 4;
+const GAP_PX = 2.5;
+/** The shared circle stands further out: nearer, the lower faces' own edges cut into it. */
+const CIRCLE_GAP_PX = 4;
 const LINE_PX = 1.5;
 
 /** The bright third, about the point the outline turns about. */
@@ -49,7 +51,7 @@ function lineMask(around: WorkRingOutline, size: number): string {
   if (known !== undefined) return known;
   const { d, origin } =
     around === "mark" ? MARK : around === "circle" ? CIRCLE : MATE_SHAPES[around];
-  const out = (size + 2 * GAP_PX) / size;
+  const out = (size + 2 * (around === "circle" ? CIRCLE_GAP_PX : GAP_PX)) / size;
   const [x, y] = origin;
   const width = (LINE_PX * 100) / size / out / (around === "mark" ? MARK.scale : 1);
   const svg =
@@ -96,7 +98,7 @@ export function WorkRing({
       aria-hidden="true"
       className={cn(
         "pointer-events-none absolute inset-[-30%] overflow-clip bg-current/20 transition-opacity duration-200 ease-out-strong motion-reduce:transition-none",
-        quiet ? "text-status-off" : "text-status-busy",
+        quiet ? "text-status-off" : "text-update-role",
         on ? "opacity-100" : "opacity-0",
       )}
       data-work-ring={on ? "on" : "off"}
