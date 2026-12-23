@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 
-import { liveFiles, type LiveWrite, takeLive } from "./designLive.ts";
+import { liveFiles, type LiveWrite, othersHeld, takeLive } from "./designLive.ts";
 
 const write = (path: string, text: string | null, over: Partial<LiveWrite> = {}): LiveWrite => ({
   path,
@@ -75,5 +75,33 @@ describe("a design's change on its fast way to the other Mates", () => {
       liveFiles(Array.from({ length: 65 }, (_, at) => write(`${String(at)}.html`, "z"))),
       { files: [], whole: false },
     );
+  });
+
+  // witness: apps/server/src/zerops/design/designLive.ts | (input.folder.get(file) ?? null) === id && → (input.folder.get(file) ?? null) !== null &&
+  it("DG-LIVEHELD: What only another Mate drew is never saved here: a file that stands exactly as their change left it waits for their save and goes back to what stood before it past the due time, while a file somebody here wrote on since is saved as it stands; breaks: an undo lost on its way comes back for everyone through the Mate that only received it", () => {
+    const within = 45_000;
+    const others = new Map([
+      ["home.html", { id: "rectangle", before: "plain", at: 1_000 }],
+      ["plans.html", { id: "theirs", before: "plans", at: 1_000 }],
+      ["old.html", { id: null, before: "old", at: 1_000 }],
+      ["new.html", { id: "made", before: null, at: 30_000 }],
+      // Their change put back what stood: nothing of theirs is left in it.
+      ["same.html", { id: "saved", before: "saved", at: 1_000 }],
+    ]);
+    const folder = new Map([
+      ["home.html", "rectangle"],
+      // Written on here since it came.
+      ["plans.html", "theirs and mine"],
+      ["new.html", "made"],
+      ["same.html", "saved"],
+    ]);
+    assert.deepStrictEqual(othersHeld({ folder, others, now: 20_000, within }), {
+      waits: ["home.html", "old.html", "new.html"],
+      late: [],
+    });
+    assert.deepStrictEqual(othersHeld({ folder, others, now: 50_000, within }), {
+      waits: ["home.html", "old.html", "new.html"],
+      late: ["home.html", "old.html"],
+    });
   });
 });

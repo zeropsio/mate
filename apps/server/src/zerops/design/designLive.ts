@@ -106,3 +106,34 @@ export const takeLive = (input: {
   // An edit against a removal, or two files made under one name, is the save's to settle.
   return mine === null || theirs === null || base === null ? "wait" : "join";
 };
+
+/**
+ * Other Mates' live changes that no save holds yet, in one file: what they left in it (null:
+ * removed), what stood before the first of them came, and when the last came.
+ */
+export interface OtherUnsaved {
+  readonly id: string | null;
+  readonly before: string | null;
+  readonly at: number;
+}
+
+/**
+ * What of other Mates' unsaved live changes this Mate holds out, files by git's names. A Mate never
+ * saves what only another drew: a file that stands exactly as their change left it `waits`, and a
+ * save holds what stood before it; past `within` it is `late` and goes back to that, to come again
+ * with their own save. A file somebody here wrote on since is theirs too and is saved as it stands.
+ */
+export const othersHeld = (input: {
+  readonly folder: ReadonlyMap<string, string>;
+  readonly others: ReadonlyMap<string, OtherUnsaved>;
+  readonly now: number;
+  readonly within: number;
+}): { readonly waits: ReadonlyArray<string>; readonly late: ReadonlyArray<string> } => {
+  const waits = [...input.others].filter(
+    ([file, { id, before }]) => (input.folder.get(file) ?? null) === id && before !== id,
+  );
+  return {
+    waits: waits.map(([file]) => file),
+    late: waits.flatMap(([file, { at }]) => (at + input.within <= input.now ? [file] : [])),
+  };
+};

@@ -51,6 +51,7 @@ import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
@@ -72,7 +73,14 @@ import {
   makeDesignGit,
 } from "./designGit.ts";
 import type { DesignFrame, DesignLink } from "./designLink.ts";
-import { isLiveName, liveFiles, takeLive, type LiveWrite } from "./designLive.ts";
+import {
+  isLiveName,
+  liveFiles,
+  othersHeld,
+  type LiveWrite,
+  type OtherUnsaved,
+  takeLive,
+} from "./designLive.ts";
 import type { DesignChanges, DesignDraft, DesignHq } from "./designHq.ts";
 import {
   againstMain,
@@ -99,8 +107,12 @@ import {
 import { nextPass } from "./designPace.ts";
 import { makeWatches } from "./designWatch.ts";
 
-/** How long another Mate's live change waits here for that Mate's own save, before this one saves it. */
-const SAVES_FOR_OTHERS_AFTER_MS = 45_000;
+/**
+ * How long another Mate's live change stands here without that Mate's own save. A Mate never saves
+ * what only another drew: past this it goes back to what the project holds, and comes again with
+ * that Mate's save, if that Mate still has it.
+ */
+const OTHERS_SAVE_WITHIN_MS = 45_000;
 /** How long a save HQ did not take waits to be tried again, doubling while it does not. */
 const RETRY_FIRST_MS = 30_000;
 const RETRY_LONGEST_MS = 5 * 60_000;
@@ -153,6 +165,7 @@ const sameFiles = (a: DesignFiles, b: DesignFiles): boolean =>
   a.size === b.size && [...a].every(([file, id]) => b.get(file) === id);
 
 const NO_ANSWER = "HQ did not answer: try again in a moment";
+const listed = new Intl.ListFormat("en", { type: "conjunction" });
 const NO_FILES: DesignFiles = new Map();
 const NO_CONTENTS: ReadonlySet<string> = new Set();
 /** No contents: what a file joined from two hands is to either. */
@@ -227,11 +240,32 @@ const withChanges = (
   return next;
 };
 
+/**
+ * Other Mates' live changes that no save holds yet, by design and file (`OtherUnsaved`), with the
+ * run the last came from (`take`'s sender). Kept beside the repository, so a restart here never
+ * takes them for this Mate's own work.
+ */
+const OthersHere = Schema.fromJsonString(
+  Schema.Record(
+    Schema.String,
+    Schema.Record(
+      Schema.String,
+      Schema.Struct({
+        id: Schema.NullOr(Schema.String),
+        before: Schema.NullOr(Schema.String),
+        at: Schema.Number,
+        from: Schema.String,
+      }),
+    ),
+  ),
+);
+type OtherHere = OtherUnsaved & { readonly from: string };
+const readOthers = Schema.decodeUnknownEffect(OthersHere);
+const writeOthers = Schema.encodeEffect(OthersHere);
+
 /** What came of one look at one design. */
 type Outcome =
   | { readonly _tag: "settled"; readonly saved: DesignSaved | null }
-  /** Only what another Mate drew is unsaved, and that Mate saves it: looked at again by `until`. */
-  | { readonly _tag: "theirs"; readonly until: number }
   /** Somebody still draws it: what HQ holds is in, and it is saved once they pause. */
   | { readonly _tag: "drawing" }
   /** The folder or the branch moved meanwhile: looked at again at once. */
@@ -277,7 +311,33 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   };
 
   /** What other Mates' live changes left in a folder that no save holds yet: by file, and since when. */
-  const theirsHere = new Map<string, Map<string, { readonly id: string | null; at: number }>>();
+  const theirsHere = new Map<string, Map<string, OtherHere>>();
+  const othersFile = path.join(options.state, "others.json");
+  let othersSaid = "";
+  {
+    const read = yield* fs
+      .readFileString(othersFile)
+      .pipe(Effect.flatMap(readOthers), Effect.option);
+    for (const [name, files] of Object.entries(Option.getOrElse(read, () => ({}))))
+      theirsHere.set(name, new Map(Object.entries(files)));
+  }
+  /** `theirsHere` as it stands, on disk: written whole, and only when it changed. */
+  const keepOthers = Effect.gen(function* () {
+    const said = yield* Effect.orDie(
+      writeOthers(
+        Object.fromEntries(
+          [...theirsHere].flatMap(([name, files]) =>
+            files.size === 0 ? [] : [[name, Object.fromEntries(files)] as const],
+          ),
+        ),
+      ),
+    );
+    if (said === othersSaid) return;
+    yield* fs.makeDirectory(options.state, { recursive: true });
+    yield* fs.writeFileString(`${othersFile}.new`, said);
+    yield* fs.rename(`${othersFile}.new`, othersFile);
+    othersSaid = said;
+  });
   /** The last change taken from each run of another Mate, and what of it still stands as taken. */
   const heardFrom = new Map<
     string,
@@ -285,7 +345,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   >();
   /** This run's own changes told, by design. */
   const toldSeq = new Map<string, number>();
-  /** When a change another Mate has not saved is due to be saved here; null for none. */
+  /** When a change another Mate has not saved is due to go back here; null for none. */
   let theirsDue: number | null = null;
 
   /** Designs made again what they were, and of when, until the save that says so stands at HQ. */
@@ -579,15 +639,18 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     Effect.gen(function* () {
       const folder = folderOf(name);
       const draws: Array<AgentDraw> = [];
+      // Another Mate's change is known by name past a restart, when what wrote each file is not.
+      const others = theirsHere.get(name);
       for (const [file, id] of ours) {
         if (file === MANIFEST_FILE || before.get(file) === id || theirs.get(file) === id) continue;
+        if (others?.get(file)?.id === id) continue;
         if (disk.originOf(folder, file, revisionOf(yield* bytesOf(id))) !== undefined) continue;
         const at = contentsById.get(path.join(folder, file))?.mtime;
         const how = before.has(file) ? "changed" : "added";
         draws.push({ design: name, file, how, at: at ?? (yield* Clock.currentTimeMillis) });
       }
       for (const file of before.keys()) {
-        if (file === MANIFEST_FILE || ours.has(file)) continue;
+        if (file === MANIFEST_FILE || ours.has(file) || others?.get(file)?.id === null) continue;
         if (disk.originOf(folder, file, null) !== undefined) continue;
         draws.push({ design: name, file, how: "removed", at: yield* takenAt(folder, file) });
       }
@@ -800,6 +863,62 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       return true;
     });
 
+  /** What other Mates' unsaved changes in a design hold out (`othersHeld`). */
+  const heldOut = (name: string, folder: DesignFiles, now: number) =>
+    othersHeld({
+      folder,
+      others: theirsHere.get(name) ?? new Map(),
+      now,
+      within: OTHERS_SAVE_WITHIN_MS,
+    });
+  /** `files` with these as they stood before other Mates' unsaved changes came. */
+  const withoutOthers = (name: string, files: DesignFiles, which: Iterable<string>) => {
+    const next = new Map(files);
+    for (const file of which) {
+      const before = theirsHere.get(name)?.get(file)?.before ?? null;
+      if (before === null) next.delete(file);
+      else next.set(file, before);
+    }
+    return next as DesignFiles;
+  };
+
+  /**
+   * Other Mates' live changes that their own save has not followed in time are taken back out: the
+   * file returns to what stood before they came. Asked under the folder's lock, which holds
+   * `files`; null where somebody wrote in the folder meanwhile.
+   */
+  const takeOthersBack = (name: string, files: DesignFiles) =>
+    Effect.gen(function* () {
+      const others = theirsHere.get(name);
+      const { late } = heldOut(name, files, yield* Clock.currentTimeMillis);
+      // A folder emptied here is a design deleted here, which no change of another's brings back.
+      if (late.length === 0 || files.size === 0) return files;
+      const next = withoutOthers(name, files, late);
+      const folder = folderOf(name);
+      const edits = yield* editsTo(folder, files, next);
+      if (edits === null) return null;
+      if (edits.length > 0 && (yield* disk.write(folder, edits, "project"))._tag === "conflict")
+        return null;
+      const hands = drawn.get(name);
+      const left = new Map(hands);
+      for (const file of late) {
+        const { from } = others!.get(file)!;
+        others!.delete(file);
+        left.delete(file);
+        // That Mate's next change of the file follows from what stands here now.
+        const heard = heardFrom.get(from);
+        if (heard !== undefined)
+          heardFrom.set(from, {
+            seq: heard.seq,
+            files: new Map(heard.files).set(file, next.get(file) ?? null),
+          });
+      }
+      if (others!.size === 0) theirsHere.delete(name);
+      if (left.size === 0) drawn.delete(name);
+      else if (hands !== undefined) drawn.set(name, left);
+      return next;
+    });
+
   /**
    * One design brought together: what HQ holds into the folder, then the folder's own work as a
    * save on top. The folder's lock is held only while its files are read and written.
@@ -845,12 +964,20 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             yield* tellDraws(name, ours, settledAs.get(name) ?? base, theirs);
 
           // Where a file another Mate's live change is in moved at HQ since, that change is what both
-          // sides share of it: it is no work of this folder's.
+          // sides share of it: it is no work of this folder's. Where the change still stands as it
+          // came and HQ holds something else, HQ moved under it (a save of theirs from before it, or
+          // another's): it is put together with that from what stood before it, and stays theirs.
           const shared = new Map(base);
-          for (const [file, { id }] of theirsHere.get(name) ?? []) {
-            if (theirs.get(file) === base.get(file)) continue;
-            if (id === null) shared.delete(file);
-            else shared.set(file, id);
+          const movedOn = new Set<string>();
+          const movedUnder = new Set<string>();
+          for (const [file, { id, before }] of theirsHere.get(name) ?? []) {
+            const now = theirs.get(file) ?? null;
+            if (now === (base.get(file) ?? null)) continue;
+            const under = now !== id && (ours.get(file) ?? null) === id;
+            (under ? movedUnder : movedOn).add(file);
+            const stands = under ? before : id;
+            if (stands === null) shared.delete(file);
+            else shared.set(file, stands);
           }
           // With no save in common, a file the design's history holds is an older one, not a clash.
           const older =
@@ -863,12 +990,23 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               ? { files: NO_FILES, met: [], asides: [] }
               : yield* fold({ name, ours, base: shared, theirs, from: source, older });
           if (folded === null) return null;
-          const { files: next, met, asides } = folded;
+          const { met, asides } = folded;
+          let next = folded.files;
+          // Saved by its own Mate, or moved on there: no longer this folder's to look after.
+          for (const file of movedOn) theirsHere.get(name)!.delete(file);
+          for (const file of movedUnder) {
+            const other = theirsHere.get(name)!.get(file)!;
+            const before = theirs.get(file) ?? null;
+            theirsHere.get(name)!.set(file, { ...other, id: next.get(file) ?? null, before });
+          }
+          // Unsure what HQ holds, it is no time to say another's change did not reach it.
+          if (remote._tag === "remote") {
+            const backed = yield* takeOthersBack(name, next);
+            if (backed === null) return null;
+            next = backed;
+          }
           if (next.size === 0 && held !== null) yield* removeEmpty(held.folders);
           if (source !== null) yield* git.share(name, source);
-          // Saved by its own Mate, or moved on there: no longer this folder's to look after.
-          for (const file of [...(theirsHere.get(name)?.keys() ?? [])])
-            if (theirs.get(file) !== base.get(file)) theirsHere.get(name)!.delete(file);
           return {
             files: next,
             ours,
@@ -903,9 +1041,24 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         });
       const kept = besides.get(name) ?? [];
 
-      if (sameFiles(merged, theirs) && kept.length === 0) {
-        drawn.delete(name);
-        theirsHere.delete(name);
+      // What only another Mate drew here is that Mate's to save: the save holds what the project
+      // holds of it. A file somebody here wrote on is theirs too, and goes as it stands.
+      const others = theirsHere.get(name);
+      const now = yield* Clock.currentTimeMillis;
+      const waits = new Set(heldOut(name, merged, now).waits);
+      const committed = withoutOthers(name, merged, waits);
+      /** What a save leaves of the hands known and the changes of others: those it did not hold. */
+      const leaveWaiting = (hands: Drawn | undefined, until: number) => {
+        for (const [file, { at }] of others ?? [])
+          if (at <= until && !waits.has(file)) others!.delete(file);
+        if (others?.size === 0) theirsHere.delete(name);
+        const left = new Map([...(hands ?? [])].filter(([file]) => waits.has(file)));
+        if (drawn.get(name) !== hands) return;
+        if (left.size === 0) drawn.delete(name);
+        else drawn.set(name, left);
+      };
+      if (sameFiles(committed, theirs) && kept.length === 0) {
+        leaveWaiting(drawn.get(name), Infinity);
         if (merged.size === 0) return { _tag: "settled", saved: null } as const;
         const saved = tip === null ? NEVER_SAVED : lastDrawn(yield* savesOf(tip, name, 20));
         return { _tag: "settled", saved } as const;
@@ -913,19 +1066,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       if (remote._tag === "none")
         return { _tag: "settled", saved: { _tag: "waiting", why: remote.why } } as const;
 
-      const touched = [...new Set([...merged.keys(), ...theirs.keys()])]
-        .filter((file) => merged.get(file) !== theirs.get(file))
+      const touched = [...new Set([...committed.keys(), ...theirs.keys()])]
+        .filter((file) => committed.get(file) !== theirs.get(file))
         .toSorted();
-      const others = theirsHere.get(name);
-      const now = yield* Clock.currentTimeMillis;
-      const dues = touched.map((file) => {
-        const other = others?.get(file);
-        return other !== undefined && other.id === (merged.get(file) ?? null)
-          ? other.at + SAVES_FOR_OTHERS_AFTER_MS
-          : now;
-      });
-      const due = kept.length > 0 ? now : Math.min(...dues);
-      if (due > now) return { _tag: "theirs", until: due } as const;
       if (midway && !hurried.has(name)) return { _tag: "drawing" } as const;
       hurried.delete(name);
 
@@ -933,12 +1076,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const people = drawnHere === undefined ? [] : handsOn(name, touched, drawnHere);
       const byHand = (file: string) => {
         const hand = drawnHere?.get(file);
-        return hand !== undefined && hand.id === (merged.get(file) ?? null);
+        return hand !== undefined && hand.id === (committed.get(file) ?? null);
       };
       // `design.json` alone is where screens stand: the server places new ones, which is no drawing.
       // A design a person deleted holds files others saved since: they are deleted by that person too.
       const byMate =
-        (merged.size > 0 || people.length === 0) &&
+        (committed.size > 0 || people.length === 0) &&
         touched.some((file) => file !== MANIFEST_FILE && !byHand(file));
       const by = [...people, ...(byMate ? [mate] : [])];
       const drawings = touched.filter((file) => file !== MANIFEST_FILE);
@@ -946,7 +1089,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         ...(drawnHere === undefined ? [] : handsOn(name, drawings, drawnHere)),
         ...(byMate ? [mate] : []),
       ].map(({ id }) => id);
-      const manifest = merged.get(MANIFEST_FILE);
+      const manifest = committed.get(MANIFEST_FILE);
       const called = manifest === undefined ? null : readManifest(yield* textOf(manifest)).name;
       // The save says its screens as every surface calls them (`screenNames`): each by what tells
       // it from the design's others, which takes every screen's title, not only the touched ones'.
@@ -956,7 +1099,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const listed: DesignFiles =
         screensTouched.length === 0
           ? NO_FILES
-          : new Map([...[...theirs].filter(([file]) => screensTouched.includes(file)), ...merged]);
+          : new Map([
+              ...[...theirs].filter(([file]) => screensTouched.includes(file)),
+              ...committed,
+            ]);
       yield* learnTitles(screensOf(listed));
       const names = namedThen(listed);
       const screens: ReadonlyArray<string> = screensTouched.map((file) => names.get(file) ?? file);
@@ -973,7 +1119,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const alone = tip !== null && main !== null && (yield* git.mergeBase(tip, main)) === null;
       const sha = yield* git.commit({
         name,
-        files: merged,
+        files: committed,
         parents: [
           ...(tip === null ? [] : [tip]),
           ...(tip === null || alone ? [main] : []),
@@ -1002,8 +1148,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       besides.delete(name);
       broughtBack.delete(name);
       // Edits made while it was sent belong to the next save.
-      if (drawn.get(name) === drawnHere) drawn.delete(name);
-      for (const [file, { at }] of others ?? []) if (at <= now) others!.delete(file);
+      leaveWaiting(drawnHere, now);
       return {
         _tag: "settled",
         saved: lastDrawn(yield* savesOf(sha, name, 20)),
@@ -1317,10 +1462,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             touchedNames.add(name);
             break;
           }
-          if (outcome._tag === "theirs") {
-            theirsDue = Math.min(theirsDue ?? outcome.until, outcome.until);
-            break;
-          }
           if (outcome._tag === "settled") {
             yield* setStanding(name, outcome.saved);
             waiting ||= outcome.saved?._tag === "waiting";
@@ -1343,6 +1484,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           }
         }
       }
+      yield* keepOthers;
+      const passed = yield* Clock.currentTimeMillis;
+      for (const others of theirsHere.values())
+        for (const { at } of others.values())
+          if (at + OTHERS_SAVE_WITHIN_MS > passed)
+            theirsDue = Math.min(theirsDue ?? Infinity, at + OTHERS_SAVE_WITHIN_MS);
       if (remote._tag === "remote") yield* placeAll(remote.remote, due, looking);
       for (const name of standings.keys())
         if (!found.names.has(name)) yield* setStanding(name, null);
@@ -1423,6 +1570,15 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         return yield* notNow(refusedWords(saved.answer));
       if (read._tag === "none" || saved?._tag !== "saved" || tip === undefined || now === null)
         return yield* notNow(NO_ANSWER);
+      // What the canvas shows of another's that the project does not hold yet is not taken along
+      // unsaid: it reaches the project with that Mate's save, or goes back within a minute.
+      const waiting = [...(theirsHere.get(name)?.keys() ?? [])];
+      if (waiting.length > 0) {
+        const who = handsOn(name, waiting).map((hand) => hand.name);
+        return yield* notNow(
+          `${who.length === 0 ? "Another Mate" : listed.format(who)}'s newest change has not reached the project yet: try again in a moment`,
+        );
+      }
       if (main === undefined || !(yield* git.holdsFiles(main)))
         return yield* notNow("The project is not set up yet: the design merges once it is");
       return { remote: read.remote, tip, main, now, place: saved.place };
@@ -1902,6 +2058,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const { design: name } = change;
       if (!opened || !isDesignName(name)) return;
       const sender = [change.mate, change.run, name].join("\n");
+      const mateOf = `${change.mate}\n`;
       const heard = heardFrom.get(sender) ?? { seq: 0, files: new Map<string, string | null>() };
       if (change.seq <= heard.seq) return;
       // Deleted whole: its save says so, and by whom.
@@ -1914,6 +2071,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const credits: Array<() => void> = [];
       const edits: Array<DiskEdit> = [];
       const taken: Array<string> = [];
+      /** What stood before another Mate's change first came: kept, to go back to. */
+      const stood: Array<string> = [];
       let behind = false;
       const now = yield* Clock.currentTimeMillis;
       const written = yield* disk.lockOf(folder).withPermits(1)(
@@ -1935,15 +2094,21 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             const mine = Option.isNone(held) ? null : contentId(held.value);
             const theirs = content === null ? null : remember(content);
             if (theirs !== null && theirs !== blob) continue;
+            // What stands is that Mate's own change no save holds yet: this one follows it.
+            const unsaved = theirsHere.get(name)?.get(file);
+            const own =
+              unsaved !== undefined && unsaved.id === mine && unsaved.from.startsWith(mateOf);
+            const before = unsaved !== undefined && unsaved.id === mine ? unsaved.before : mine;
             const how = takeLive({
               mine,
               theirs,
               base: base ?? null,
-              last: heard.files.get(file),
+              last: own ? mine : heard.files.get(file),
             });
             if (how === "none") stands.set(file, theirs);
             else stands.delete(file);
             if (how === "none" || how === "wait") continue;
+            if (before === mine && Option.isSome(held)) stood.push(decoder.decode(held.value));
             let id = theirs;
             let text = content;
             if (how === "join") {
@@ -1972,11 +2137,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                     }
                   : { kind: "person", id: by.userId, name: by.name };
               // Joined with an unsaved drawing of this Mate's own agent, the file is its as well.
-              const before = drawn.get(name)?.get(file);
-              const known = how === "take" || (before !== undefined && before.id === mine);
+              const agent = drawn.get(name)?.get(file);
+              const known = how === "take" || (agent !== undefined && agent.id === mine);
               drew(name, hand, new Map([[file, known ? id : NOBODYS]]));
               const others = theirsHere.get(name) ?? new Map();
-              others.set(file, { id: theirs, at: now });
+              others.set(file, { id: theirs, before, at: now, from: sender });
               theirsHere.set(name, others);
             });
           }
@@ -1990,9 +2155,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       if (!written) return;
       heardFrom.set(sender, { seq: change.seq, files: stands });
       for (const credit of credits) credit();
+      yield* keepOthers;
       if (behind) lookNow(name);
       // What both sides share from here on, held for as long as it takes a save to say so.
-      yield* Effect.forEach(taken, git.keepText, { discard: true });
+      yield* Effect.forEach([...taken, ...stood], git.keepText, { discard: true });
     });
 
   const relook = Effect.sync(() => {
