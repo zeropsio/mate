@@ -9,6 +9,7 @@ import {
   type ComposeLibrary,
 } from "@t3tools/shared/design/compose";
 import { designFileKind, UNMEASURED_SCREEN_HEIGHT } from "@t3tools/shared/design/format";
+import { rejoinedText } from "@t3tools/shared/design/joinedPath";
 import { readScreen } from "@t3tools/shared/design/tree";
 
 import { DESIGN_ROUTE_PREFIX } from "./designFiles.ts";
@@ -56,7 +57,9 @@ const composeIn = (
   script?: string,
 ) =>
   composeScreen({
-    text,
+    // A joined shape whose parts a Mate changed with no canvas open draws what they make now:
+    // the agent sees the outline its parts give, though the file says it only once a canvas opens.
+    text: rejoinedText(text),
     design: pageFilesOf(design.state),
     library: libraryOf(library),
     assetUrl: addressIn(design),
