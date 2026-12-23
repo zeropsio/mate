@@ -1776,7 +1776,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
             }}
             open={showPlatformProjects}
           >
-            {`${String(platformRows.length)} ${oneOrMany(platformRows.length, "project", "projects")} without a Mate`}
+            {`${String(platformRows.length)} Platform ${oneOrMany(platformRows.length, "project", "projects")}`}
           </SidebarLeftOutRow>
         )}
         {showPlatformProjects || platformMotion === "closing" ? (
