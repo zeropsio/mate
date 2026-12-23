@@ -230,6 +230,44 @@ it.effect(
     }).pipe(Effect.scoped),
 );
 
+// witness: apps/server/src/zerops/hqOverview/mateOverviewFeed.ts | ...(answersMates === undefined ? {} : { answersMates }), → ...(answersMates ? { answersMates } : {}),
+it.effect(
+  "HO-ANSWERSMATES: The overview says whether another Mate's ask would run here, and says nothing while that is unread; breaks: HQ tells an asker a Mate will answer whose sign-in is a colleague's, or that one still reading its sign-ins will not",
+  () =>
+    Effect.gen(function* () {
+      const verdict = yield* Ref.make<boolean | undefined>(undefined);
+      const feed = yield* mateOverviewFeed({
+        environmentId: IDENTITY.environmentId,
+        serverVersion: IDENTITY.serverVersion,
+        answersMates: Ref.get(verdict),
+        chats: Effect.succeed({ threads: [], conversations: [] }),
+        engine: { protocol: 1 },
+        crew: { snapshot: () => Stream.empty },
+        agentAuth: { latest: Effect.succeed(NO_LOGINS), changes: Stream.empty },
+        agentLogin: { latest: Effect.succeed({}), changes: Stream.empty },
+        logins: { latest: Effect.succeed([]), changes: Stream.empty },
+        update: { current: Effect.undefined, changes: Stream.empty },
+        domainEvents: Stream.empty,
+      });
+      for (const [said, sent] of [
+        [undefined, {}],
+        [true, { answersMates: true }],
+        [false, { answersMates: false }],
+      ] as const) {
+        yield* Ref.set(verdict, said);
+        const overview = Option.getOrThrow(yield* feed.report).summary;
+        const frame = decodeFrame(
+          encodeFrame({ type: "values", overview: { full: true, overview } }),
+        );
+        expect(
+          frame.type === "values" && frame.overview?.full
+            ? frame.overview.overview.identity
+            : undefined,
+        ).toStrictEqual({ ...IDENTITY, engine: { protocol: 1 }, ...sent });
+      }
+    }).pipe(Effect.scoped),
+);
+
 // witness: apps/server/src/zerops/hqOverview/mateOverviewFeed.ts | const defaultModel = yield* sources.providers.defaultModel; → const defaultModel = yield* Effect.orElseSucceed(sources.providers.defaultModel, () => null);
 it.effect(
   "HO-MODELUNREAD: While the Mate cannot read its default model it sends HQ no overview, and sends one again once the model reads; breaks: HQ shows a Mate whose settings could not be read as one with no model chosen, waiting on its person's sign-in",

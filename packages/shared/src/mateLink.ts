@@ -180,6 +180,13 @@ export const OverviewIdentity = Schema.Struct({
   signIn: Schema.optionalKey(Schema.Literals(["needed", "not-needed"])),
   /** Whether a stand-in or verified project token can run turns. Omitted without an answer. */
   runsWithoutSignIn: Schema.optionalKey(Schema.Boolean),
+  /**
+   * Whether an ask another Mate sends now would run here as far as sign-ins go, by the admission
+   * that would let it: on the main conversation's agent, or on any login where it has none. It says
+   * nothing of a busy, asleep or limited Mate. Omitted while its owner or a sign-in is unread, and
+   * by an older Mate.
+   */
+  answersMates: Schema.optionalKey(Schema.Boolean),
   environmentId: ExecutionEnvironmentDescriptor.fields.environmentId,
   serverVersion: ExecutionEnvironmentDescriptor.fields.serverVersion,
   /** The engine its conversation runs on, by the protocol its rows speak; absent on a V1 Mate. */

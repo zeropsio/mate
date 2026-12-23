@@ -1851,6 +1851,7 @@ export const layer = (
           Effect.forkScoped,
         );
       }
+      const messages = yield* ZeropsMateMessages;
       const feed = yield* mateOverviewFeed({
         providers: {
           probes: providers.probes,
@@ -1891,6 +1892,7 @@ export const layer = (
         // Here `runExecCommand` runs: the link exists only in a Zerops environment.
         command: { protocol: LINK_COMMAND_PROTOCOL },
         messages: { protocol: MATE_MESSAGES_PROTOCOL },
+        answersMates: messages.answersMates,
         board: { protocol: MATE_BOARD_PROTOCOL },
         // Previews only while zcp reads HQ's deliveries from the state file and its runs go up.
         ...(mateState === undefined || !relaysRuns
@@ -1948,7 +1950,7 @@ export const layer = (
         crewsHold: crew.heldTasks ?? NO_HELD_TASKS,
         crewsLetGo: crew.letGoOfTask ?? NOTHING_TO_LET_GO,
         ...(crew.giveTakenTask === undefined ? {} : { crewTakes: crew.giveTakenTask }),
-        messages: yield* ZeropsMateMessages,
+        messages,
         designs: yield* DesignLink,
         command: yield* makeLinkCommands,
         loaderWake: makeLoaderWake(yield* ProcessRunner.ProcessRunner),

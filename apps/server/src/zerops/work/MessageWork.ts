@@ -232,6 +232,10 @@ const TAKEN_BACK_WAIT_MS = 24 * 60 * 60_000;
 const COMMIT_BURST_MAX = 256;
 const COMMIT_BURST_MS = 50;
 
+/** The id of the ask `answersMates` asks admission about: the ledger holds none, so it reads as a peer's. */
+const UNSENT_ASK = "unsent-ask";
+const ANSWERS_MATES_READ_MS = 1_000;
+
 /**
  * What a message waits on before it is sent: admission, the stand-up's wait (its end), or HQ's
  * standing of a change's notice (asked again at the next merge or change's end HQ delivers, and
@@ -286,6 +290,8 @@ export interface MessageWork {
   readonly standingChanged: Effect.Effect<void>;
   /** Whether the link is up: HQ's standing of a change's notice is asked only then. */
   readonly linkUp: (up: Effect.Effect<boolean>) => Effect.Effect<void>;
+  /** Whether a peer's ask taken now would be let run (`OverviewIdentity.answersMates`); none while unread. */
+  readonly answersMates: Effect.Effect<boolean | undefined>;
 }
 
 /** Works every message the work owner holds, for the scope it runs in. */
@@ -1105,7 +1111,48 @@ export const makeMessageWork = Effect.gen(function* () {
     ),
   );
 
+  // The same reads and the same gate a message taken now meets (`start`), for one no ledger holds.
+  const answersMates = Effect.gen(function* () {
+    if (yield* automation.automated) return false;
+    const ownerUserId = yield* owner.owner;
+    if (typeof ownerUserId !== "string") return undefined;
+    const main = yield* mainConversation;
+    if (main === undefined) return undefined;
+    const view = main === null ? undefined : yield* engine.conversation(ConversationId.make(main));
+    let unread = false;
+    const { answer } = yield* admissionOf(view, (instanceId) =>
+      admission
+        .admitRun({
+          instanceId,
+          principal: {
+            kind: "mate",
+            messageId: UNSENT_ASK,
+            ownerUserId: ZeropsUserId.make(ownerUserId),
+          },
+        })
+        .pipe(
+          Effect.as<MessageAnswer>({ kind: "run" }),
+          Effect.catchTags({
+            TurnRefused: (refusal) => {
+              if (refusal.undetermined) unread = true;
+              return Effect.succeed<MessageAnswer>(
+                refusal.answer ?? { kind: "wait", until: "sign-in", reason: refusal.message },
+              );
+            },
+          }),
+        ),
+    );
+    return answer.kind === "run" ? true : unread ? undefined : false;
+  }).pipe(
+    // A conversation that cannot be read says nothing yet.
+    Effect.catchTags({ ViewUnreadable: () => Effect.succeed(undefined) }),
+    // A sign-in under way holds admission: the overview goes up without it, and again as it lands.
+    Effect.timeoutOption(ANSWERS_MATES_READ_MS),
+    Effect.map(Option.getOrUndefined),
+  );
+
   return {
+    answersMates,
     standingChanged: stir({ kind: "standing" }),
     linkUp: (up) =>
       Effect.sync(() => {

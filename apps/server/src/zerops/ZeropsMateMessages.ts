@@ -67,6 +67,8 @@ export class ZeropsMateMessages extends Context.Service<
       /** Whether the link is up: HQ's standing of a conflict is asked only then. */
       linkUp: Effect.Effect<boolean>,
     ) => Effect.Effect<MessageLink>;
+    /** Whether an ask another Mate sends now would run here; none while unread. */
+    readonly answersMates: Effect.Effect<boolean | undefined>;
   }
 >()("t3/zerops/ZeropsMateMessages") {}
 
@@ -216,7 +218,7 @@ export const make = Effect.gen(function* () {
       run: tellEnds(send),
     });
 
-  return ZeropsMateMessages.of({ open });
+  return ZeropsMateMessages.of({ open, answersMates: work.answersMates });
 });
 
 export const layer = Layer.effect(ZeropsMateMessages, make);

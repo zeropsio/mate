@@ -87,6 +87,8 @@ export interface OverviewSources {
   readonly command?: { readonly protocol: number };
   /** That it takes its person's other Mates' messages (`MATE_MESSAGES_PROTOCOL`); none where it cannot. */
   readonly messages?: { readonly protocol: number };
+  /** Whether an ask another Mate sends now would run here (`ZeropsMateMessages.answersMates`). */
+  readonly answersMates?: Effect.Effect<boolean | undefined>;
   /** The Board frames it reads (`MATE_BOARD_PROTOCOL`). */
   readonly board?: { readonly protocol: number };
   /**
@@ -128,6 +130,8 @@ export const mateOverviewFeed = (sources: OverviewSources) =>
       const previews = sources.previews === undefined ? undefined : yield* sources.previews;
       const changesProtocol =
         sources.changesProtocol === undefined ? undefined : yield* sources.changesProtocol;
+      const answersMates =
+        sources.answersMates === undefined ? undefined : yield* sources.answersMates;
       let signInAnswer: ReturnType<typeof signInIdentity> = {};
       if (sources.providers !== undefined) {
         const defaultModel = yield* sources.providers.defaultModel;
@@ -152,6 +156,7 @@ export const mateOverviewFeed = (sources: OverviewSources) =>
           ...(previews === undefined ? {} : { previews: { protocol: previews } }),
           ...(changesProtocol === undefined ? {} : { changes: { protocol: changesProtocol } }),
           ...signInAnswer,
+          ...(answersMates === undefined ? {} : { answersMates }),
         },
         ...(yield* sources.chats),
         auth: combineAgentAuth(snapshot, extras, logins),
