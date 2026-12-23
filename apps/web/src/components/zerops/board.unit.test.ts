@@ -27,7 +27,13 @@ import {
 import { poolMateMark, type RowPress } from "./projectAutomation/projectAutomation.logic.ts";
 import { takeMenu } from "./projectAutomation/takeMenu.logic.ts";
 import type { TakeCrew } from "../../zerops/crew/useBoardCrewGive.ts";
-import { APPROVAL_WORDS, sheetFacts, taskLife, taskSheetPath } from "./board/taskLife.logic.ts";
+import {
+  APPROVAL_WORDS,
+  sheetFacts,
+  taskAsker,
+  taskLife,
+  taskSheetPath,
+} from "./board/taskLife.logic.ts";
 import { taskSession } from "../../zerops/taskSession.logic.ts";
 import type { MateBoardPut } from "@t3tools/client-runtime/data/projections/work";
 import { boardAskState, taskBeside } from "./board/boardAsk.logic.ts";
@@ -521,7 +527,7 @@ it("MN567: A face in the Board's head shows its automated Mate free to take the 
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts | const change = taskWorkChange(task); → const change = task.pullRequest === null ? taskWorkChange(task) : null;
-it("MN489: A task's sheet says under its stops, in words, who holds it, opening its conversation, its change in Mate by the number its card tags, that change's pull request on GitHub as a link out, and where it came from only where that was outside the team; a task that has only a pull request is linked by that alone; breaks: a task GitHub mirrors names its pull request in place of its change in Mate, its sheet is not its change's, or a person's put is said in its head and again in its History", () => {
+it("MN489: A task's sheet says under its stops, in words, who holds it, opening its conversation, its change in Mate by the number its card tags, that change's pull request on GitHub as a link out, and where it came from only where that was outside the team, the person who put it named in its title row instead; a task that has only a pull request is linked by that alone; breaks: a task GitHub mirrors names its pull request in place of its change in Mate, its sheet is not its change's, or who put it is read only in its folded History", () => {
   const pr = { number: 386, url: "https://github.com/acme/shop/pull/386" };
   const source = { kind: "board" as const, putBy: "u-rhea", title: "Mirrored" };
   // Sol, a pool Mate, merged its change #20, which GitHub mirrors as PR #386; Rhea put the task.
@@ -567,6 +573,7 @@ it("MN489: A task's sheet says under its stops, in words, who holds it, opening 
       change: said.change,
       pullRequest: said.pullRequest?.href ?? null,
       put: said.put?.words ?? null,
+      asker: taskAsker(row.origin)?.words ?? null,
     };
   };
   expect({
@@ -581,6 +588,7 @@ it("MN489: A task's sheet says under its stops, in words, who holds it, opening 
       change: "#20",
       pullRequest: pr.url,
       put: null,
+      asker: "Rhea",
     },
     prOnly: {
       work: null,
@@ -588,9 +596,24 @@ it("MN489: A task's sheet says under its stops, in words, who holds it, opening 
       change: null,
       pullRequest: pr.url,
       put: null,
+      asker: "Rhea",
     },
-    queued: { work: null, holder: null, change: null, pullRequest: null, put: null },
-    issue: { work: null, holder: null, change: null, pullRequest: null, put: "Issue #31" },
+    queued: {
+      work: null,
+      holder: null,
+      change: null,
+      pullRequest: null,
+      put: null,
+      asker: "Rhea",
+    },
+    issue: {
+      work: null,
+      holder: null,
+      change: null,
+      pullRequest: null,
+      put: "Issue #31",
+      asker: null,
+    },
   });
 });
 

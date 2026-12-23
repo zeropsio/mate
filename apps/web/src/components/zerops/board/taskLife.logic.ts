@@ -284,7 +284,7 @@ export type SheetSubject =
  * by (`mate`) and the crew that builds it (`crew`), where known. A task's change is its change in
  * Mate, its pull request beside it; a change no task made is its Mate's, named as whose it is. A
  * task names where it came from only where that was outside the team (an issue, a channel, a
- * webhook): a person's put is its History's first moment, and is not said twice.
+ * webhook): the person who put it stands in the sheet's title row (`taskAsker`).
  */
 export function sheetFacts(
   subject: SheetSubject,
@@ -318,6 +318,17 @@ export function sheetFacts(
     pullRequest: row.pullRequest,
     put: row.origin.putBy === null ? { origin: row.origin, words: row.origin.full } : null,
   };
+}
+
+/**
+ * The person who put a task on the Board, as its sheet's title row names them beside their face:
+ * "You", their name, or "Someone"; `null` where a source outside the team sent it.
+ */
+export function taskAsker(
+  origin: Pick<BoardOrigin, "putBy" | "putter">,
+): { readonly userId: string | null; readonly named: string; readonly words: string } | null {
+  const { putBy, putter } = origin;
+  return putBy === null ? null : { userId: putter, named: putBy, words: capital(putBy) };
 }
 
 /** A cost worth saying: a pool Mate's report, never "—". */

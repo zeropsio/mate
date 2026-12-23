@@ -74,7 +74,7 @@ import { ChangeCardExpanded, HeadSeat, type PressStanding, WorkPath } from "../p
 import { ChangeTokenView } from "../ChangeToken";
 import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 import { ProcessLine } from "../process/ProcessLine";
-import { WorkCardSheet, type WorkCardSheetProps } from "./WorkSheet";
+import { WorkCardSheet, WorkSheetAskedBy, type WorkCardSheetProps } from "./WorkSheet";
 import { CrewBuiltPieces, CrewInDraftNote, CrewTellField } from "../../ask/CrewInDraft";
 import { PullRequestLinks } from "../system/ChangeRow";
 import { ReviewDescription } from "./ReviewDescription";
@@ -1310,16 +1310,16 @@ function AskedBy({
   readonly mate: ChangeSheetSources["mate"];
 }) {
   return (
-    <span className="flex min-w-0 items-center gap-1.5" data-change-asker={asker.words}>
-      {asker.kind === "person" ? (
-        <PersonAvatar name={asker.face.name} picture={asker.face.picture} size={16} />
-      ) : (
-        <MateFace shape={mate.shape} size={16} state="idle" tint={mate.tint ?? "slate"} />
-      )}
-      <Text className="truncate" render={<span />} variant="meta">
-        {asker.words}
-      </Text>
-    </span>
+    <WorkSheetAskedBy
+      face={
+        asker.kind === "person" ? (
+          <PersonAvatar name={asker.face.name} picture={asker.face.picture} size={16} />
+        ) : (
+          <MateFace shape={mate.shape} size={16} state="idle" tint={mate.tint ?? "slate"} />
+        )
+      }
+      words={asker.words}
+    />
   );
 }
 

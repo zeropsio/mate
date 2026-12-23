@@ -339,6 +339,27 @@ const STAGE_DEPLOY: HqNavigationJob = {
   supersededBy: null,
 };
 
+/** The studio's members, so a task's sheet names Rhea, who put it, and draws her face. */
+const PEOPLE = projectFixtureBaseline(`zerops:${projectFixtureOrg}:members:${projectFixtureOrg}`, [
+  {
+    family: "organizationMembers",
+    id: projectFixtureOrg,
+    revision: { kind: "zerops", version: 1 },
+    value: (
+      [
+        [DANA, "Dana Novak", "OWNER"],
+        ["u-rhea", "Rhea Stone", "ADMIN"],
+      ] as const
+    ).map(([userId, fullName, roleCode]) => ({
+      id: userId === DANA ? "studio-membership" : `cu-${userId}`,
+      userId,
+      status: "ACTIVE",
+      roleCode,
+      user: { id: userId, fullName },
+    })),
+  },
+]);
+
 /** HQ's reads of the plant shop as Dana reads them: its tasks (`tasks`) and its changes. */
 function plantShop(
   tasks: ReadonlyArray<HqAppTask>,
@@ -384,6 +405,7 @@ function plantShop(
     ),
     projects,
     commits: [
+      PEOPLE,
       projectDetail(APP, [{ kind: "changes", value: changes, unread: 0 }]),
       projectWork(APP),
       tasksRead,
