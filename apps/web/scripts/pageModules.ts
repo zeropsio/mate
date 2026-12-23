@@ -152,7 +152,11 @@ export async function pageModules(
  */
 function answerOf(modules: ReadonlyMap<string, string>) {
   const held = JSON.stringify([...modules].toSorted(([left], [right]) => (left < right ? -1 : 1)));
-  const version = NodeCrypto.createHash("sha256").update(held).digest("hex").slice(0, 16);
+  const version = NodeCrypto.createHash("sha256")
+    .update(held)
+    .update(answerOf.toString())
+    .digest("hex")
+    .slice(0, 16);
   const body = `{
 const imports = {};
 for (const [address, code] of ${held})
@@ -189,24 +193,24 @@ export function pageModulesPlugin(): Plugin {
     name: "mate:page-modules",
     apply: "serve",
     configureServer(server) {
-      // Vite runs a returned hook after its own check of the request's host.
-      return () =>
-        server.middlewares.use((request, response, next) => {
-          const { pathname, searchParams } = new URL(request.originalUrl ?? "/", ORIGIN);
-          if (pathname !== `/${ANSWER}`) return next();
-          pageModules(server, searchParams.get("page"), heldOf).then((modules) => {
-            const { version, body } = answerOf(modules);
-            const etag = `"${version}"`;
-            response.setHeader("Cache-Control", "no-cache");
-            response.setHeader("ETag", etag);
-            response.setHeader("Content-Type", "text/javascript");
-            if (request.headers["if-none-match"]?.includes(etag)) {
-              response.statusCode = 304;
-              return response.end();
-            }
-            return response.end(body);
-          }, next);
-        });
+      server.middlewares.use((request, response, next) => {
+        const { pathname, searchParams } = new URL(request.url ?? "/", ORIGIN);
+        if (pathname !== `/${ANSWER}`) return next();
+        pageModules(server, searchParams.get("page"), heldOf).then((modules) => {
+          const { version, body } = answerOf(modules);
+          const etag = `"${version}"`;
+          response.setHeader("Cache-Control", "no-cache");
+          response.setHeader("ETag", etag);
+          response.setHeader("Content-Type", "text/javascript");
+          // A script tag reads across sites: another site's page would get the sources.
+          response.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+          if (request.headers["if-none-match"]?.includes(etag)) {
+            response.statusCode = 304;
+            return response.end();
+          }
+          return response.end(body);
+        }, next);
+      });
     },
     transformIndexHtml(html, { originalUrl }) {
       const path = new URL(originalUrl ?? "/design/", ORIGIN).pathname;
