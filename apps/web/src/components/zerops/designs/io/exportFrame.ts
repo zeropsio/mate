@@ -23,13 +23,21 @@ const DRAW_TIMEOUT_MS = 60_000;
 export type PictureType = "image/png" | "image/jpeg" | "image/webp";
 
 /**
- * The screen's page as an export frame loads it, every design file it names (a picture, a font,
- * the library's too) inside as data: an export carries no address of ours, so a file is in it or
- * left out. `left`: the files that would not come, by their names.
+ * A screen's page with every design file it names (a picture, a font, the library's too) inside
+ * as data: what leaves the Mate carries no address of ours, so a file is in it or left out.
+ * `how`: the page as the export frame draws it (marked, its runtime at its end), or as it runs on
+ * its own in a folder or at a link, exactly as Play composes it but for the press runtime.
+ * `left`: the files that would not come, by their names.
  */
-async function exportPage(
+export async function pageWithFilesInside(
   session: DesignSession,
   screen: string,
+  how: {
+    readonly marked: boolean;
+    readonly moving: boolean;
+    readonly tailwindUrl: string;
+    readonly script?: string;
+  },
 ): Promise<{ readonly page: string; readonly left: ReadonlyArray<string> } | null> {
   const text = session.files.get(screen)?.text;
   if (text === undefined) return null;
@@ -43,10 +51,11 @@ async function exportPage(
       design: pageFilesOf(session.files),
       library: library && theirs ? { ...library, assetUrl: theirs } : library,
       assetUrl: own,
-      tailwindUrl: designTailwindUrl(),
-      marked: true,
+      tailwindUrl: how.tailwindUrl,
+      marked: how.marked,
+      moving: how.moving,
       showTheme: session.screenTheme,
-      script: exportRuntimeScript(NODE_ATTRIBUTE),
+      ...(how.script === undefined ? {} : { script: how.script }),
     }).document;
   // Which files the page names: composed once to hear them asked for.
   const named = new Map<string, string>();
@@ -84,7 +93,12 @@ export async function drawScreen(
   node: NodeId | ReadonlyArray<NodeId> | null,
   options: { readonly plain?: boolean; readonly vector?: boolean } = {},
 ): Promise<Drawn> {
-  const composed = await exportPage(session, screen);
+  const composed = await pageWithFilesInside(session, screen, {
+    marked: true,
+    moving: false,
+    tailwindUrl: designTailwindUrl(),
+    script: exportRuntimeScript(NODE_ATTRIBUTE),
+  });
   const tree = session.tree(screen);
   if (composed === null || tree === null) throw new Error("That screen is gone.");
   const { page, left } = composed;

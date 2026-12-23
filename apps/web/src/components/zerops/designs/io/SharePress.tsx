@@ -9,7 +9,7 @@
  */
 import { designLinkVersion, linkLeaves, siteForLink } from "@t3tools/shared/design/io/linkSite";
 import { failureWords } from "@t3tools/shared/failureWords";
-import { countWords } from "@t3tools/shared/listWords";
+import { countWords, listWords, oneOrMany } from "@t3tools/shared/listWords";
 import { LinkIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 
@@ -43,6 +43,7 @@ export function SharePress({
   const name = useDesignSession((s) => s.manifest.name ?? "Design");
   const files = useDesignSession((s) => s.files);
   const assets = useDesignSession((s) => s.assets);
+  const live = useDesignSession((s) => s.manifest.live.length);
   const hasScreens = useDesignSession((s) => s.screens.length > 0);
   const [open, setOpen] = useState(false);
   // The design's state, as the link's version, the same from every Mate: its texts by their
@@ -92,7 +93,10 @@ export function SharePress({
     },
   });
   // What will not come along, read only while the popover is open: it reads every text.
-  const leaves = useMemo(() => (open ? leavesWords(files, refused) : null), [open, files, refused]);
+  const leaves = useMemo(
+    () => (open ? leavesWords(files, live, refused) : null),
+    [open, files, live, refused],
+  );
   const view =
     !mayMake && (link.view.kind === "none" || link.view.kind === "made")
       ? { ...link.view, may: false }
@@ -152,14 +156,18 @@ const bytesOf = (files: ReadonlyMap<string, Uint8Array>) =>
 /** What the link will not carry, in one line before the press; or why it cannot be made. */
 function leavesWords(
   files: ReadonlyMap<string, { readonly text: string }>,
+  live: number,
   refused: string | null,
 ): { readonly words: string; readonly blocks: boolean } | null {
   if (refused !== null) return { words: `Too large for a link. ${refused}`, blocks: true };
-  const outside = linkLeaves([...files.values()].map((each) => each.text));
-  return outside === 0
-    ? null
-    : {
-        words: `${countWords(outside, "thing")} the screens load from other sites will not show.`,
-        blocks: false,
-      };
+  const { outside, forms } = linkLeaves([...files.values()].map((each) => each.text));
+  const said: string[] = [];
+  if (live > 0)
+    said.push(
+      `${oneOrMany(live, "the live page stays", "the live pages stay")} out, being the app's own`,
+    );
+  if (forms > 0) said.push("a form sends nothing, as in Play");
+  if (outside > 0)
+    said.push(`${countWords(outside, "thing")} the screens load from other sites will not show`);
+  return said.length === 0 ? null : { words: `${listWords(said)}.`, blocks: false };
 }

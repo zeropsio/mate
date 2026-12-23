@@ -4,14 +4,15 @@
  * is the browser's own drawing of the screen (`exportFrame.ts`).
  */
 import { composeScreen } from "@t3tools/shared/design/compose";
-import { designFileKind, THEME_FILE } from "@t3tools/shared/design/format";
+import { designFileKind, THEME_FILE, deviceHeight } from "@t3tools/shared/design/format";
 import { htmlFile, stylesAsClasses } from "@t3tools/shared/design/io/htmlOut";
 import { writePdf, type PdfPage } from "@t3tools/shared/design/io/pdf";
 import { toReact } from "@t3tools/shared/design/io/react";
 import {
+  sheetMostPx,
   siteFiles,
+  TAILWIND_FILE,
   zipSite,
-  type SitePicture,
   type SiteScreen,
 } from "@t3tools/shared/design/io/site";
 import type { NodeId } from "@t3tools/shared/design/model";
@@ -26,9 +27,16 @@ import type { CanvasAct } from "../canvas/canvasActs";
 import type { DesignSession, DesignSessionStore } from "../designSession";
 import { askDrawn } from "../paint/usePaintFrame";
 import { composeLibraryOf, pageFilesOf } from "../panel/designFiles";
-import { drawScreen, pictureScale, rasterize, type PictureType } from "./exportFrame";
+import { designTailwindUrl } from "../panel/designTailwind";
+import {
+  drawScreen,
+  pageWithFilesInside,
+  pictureScale,
+  rasterize,
+  type PictureType,
+} from "./exportFrame";
 import { slidesOf } from "./playing";
-import type { Drawn } from "./exportRuntime";
+import { designFileAsData, type Drawn } from "./exportRuntime";
 
 export const EXPORT_FORMATS = ["png", "jpeg", "webp", "svg", "pdf", "html"] as const;
 export type ExportFormat = (typeof EXPORT_FORMATS)[number];
@@ -491,23 +499,11 @@ export function copySelection(store: DesignSessionStore, format: CopyFormat): vo
 const leftOutWords = (left: ReadonlyArray<string>) =>
   `The SVG leaves out the ${listWords(left)}, which it cannot say; PNG and PDF keep ${oneOrMany(left.length, "it", "them")}.`;
 
-/** A data address's bytes and their kind of picture; null for any other address. */
-function pictureOfData(
-  url: string,
-): { readonly bytes: Uint8Array; readonly extension: string } | null {
-  const match = /^data:image\/([\w+.-]+);base64,(.*)$/su.exec(url);
-  if (!match) return null;
-  const binary = atob(match[2]!);
-  const bytes = new Uint8Array(binary.length);
-  for (let at = 0; at < binary.length; at++) bytes[at] = binary.charCodeAt(at);
-  return { bytes, extension: match[1]!.replace("jpeg", "jpg").replace("svg+xml", "svg") };
-}
-
 /**
- * The whole design as one folder of files (`siteFiles`): every screen a page, the slides' order
- * first, with its pictures, fonts and theme inside, its presses as in Play, and an index; with the
- * names of the files that would not come. Null for a design with no screen. A zip of it is the
- * export; a public link takes it as it is (`siteForLink`).
+ * The whole design as one folder of files (`siteFiles`): every screen the page Play runs, its
+ * files inside, the slides' order first, and an index; with the names of the files that would not
+ * come. Null for a design with no screen. A zip of it is the export; a public link takes it as it
+ * is (`siteForLink`).
  */
 export async function siteOf(store: DesignSessionStore): Promise<{
   readonly files: ReadonlyMap<string, Uint8Array>;
@@ -518,7 +514,9 @@ export async function siteOf(store: DesignSessionStore): Promise<{
   if (screens.length === 0) return null;
   const name = session.manifest.name ?? "Design";
   const missing = new Set<string>();
-  const pictures: SitePicture[] = [];
+  const tailwind = await designFileAsData(designTailwindUrl());
+  if (tailwind === null) throw new Error("Tailwind could not be put in the folder.");
+  const scale = (sheetMostPx(screens) * 2) / 1440;
   // Three screens drawn at a time: each is a page of its own to lay out and compile.
   const drawn: SiteScreen[] = Array.from({ length: screens.length });
   let next = 0;
@@ -531,26 +529,81 @@ export async function siteOf(store: DesignSessionStore): Promise<{
     }),
   );
   async function drawSite(screen: string): Promise<SiteScreen> {
+    // The page Play runs, as the folder runs it: the press runtime is the folder's own.
+    const composed = await pageWithFilesInside(session, screen, {
+      marked: false,
+      moving: true,
+      tailwindUrl: TAILWIND_FILE,
+    });
+    if (composed === null) throw new Error("That screen is gone.");
+    for (const file of composed.left) missing.add(file);
     const drawing = await drawScreen(session, screen, null);
-    for (const url of drawing.missing) missing.add(missingName(url));
-    for (const [url, data] of Object.entries(drawing.pictures)) {
-      const picture = pictureOfData(data);
-      if (picture) pictures.push({ url, ...picture });
-      else missing.add(missingName(url));
-    }
-    const preview = await rasterize(drawing, 0.4, "image/png");
+    const width = session.tree(screen)?.head.width ?? drawing.width;
+    const preview = await sheetPicture(drawing, { width, fold: deviceHeight(width), scale });
     const head = session.tree(screen)?.head;
     return {
       file: screen,
       title: session.screenName(screen),
-      body: drawing.html,
-      css: drawing.css,
-      theme: drawing.theme,
-      preview: new Uint8Array(await preview.arrayBuffer()),
+      page: composed.page,
+      preview,
       ...(head ? { size: { width: head.width, height: head.height } } : {}),
     };
   }
-  return { files: siteFiles({ name, screens: drawn, pictures }), missing: [...missing] };
+  return {
+    files: siteFiles({ name, screens: drawn, tailwind: scriptBytes(tailwind) }),
+    missing: [...missing],
+  };
+}
+
+/** A data address's bytes, whatever its kind (a script's). */
+function scriptBytes(url: string): Uint8Array {
+  const match = /^data:[^,]*?(;base64)?,(.*)$/su.exec(url);
+  if (!match) return new Uint8Array();
+  if (!match[1]) return new TextEncoder().encode(decodeURIComponent(match[2]!));
+  const binary = atob(match[2]!);
+  const bytes = new Uint8Array(binary.length);
+  for (let at = 0; at < binary.length; at++) bytes[at] = binary.charCodeAt(at);
+  return bytes;
+}
+
+/**
+ * A page's picture for the index of its folder: its head down to its fold, twice as wide as its
+ * sheet is ever drawn (a phone's was 156 px blown up to 500), as WebP where the browser makes one
+ * (a tenth of a PNG's weight for a page with a photograph; a link takes 20 MiB). Where the page
+ * goes on under the fold, the colour it stands on there: its sheet fades into it.
+ */
+async function sheetPicture(
+  drawn: Drawn,
+  /**
+   * The page's own width and its device's fold: what of the drawing the sheet shows. `scale`: how
+   * sharp, twice the widest its sheet is drawn in this design's index (`sheetMostPx`).
+   */
+  page: { readonly width: number; readonly fold: number; readonly scale: number },
+): Promise<NonNullable<SiteScreen["preview"]>> {
+  const whole = await rasterize(drawn, page.scale, "image/webp", 0.86);
+  const of = async (blob: Blob, ground: string | null) => ({
+    bytes: new Uint8Array(await blob.arrayBuffer()),
+    extension: blob.type === "image/webp" ? "webp" : "png",
+    ground,
+  });
+  const goesOn = drawn.height > page.fold * 1.05;
+  // A drawing is as wide as what runs past the page's edge: the sheet shows the page.
+  if (!goesOn && drawn.width <= page.width * 1.01) return of(whole, null);
+  const picture = await createImageBitmap(whole);
+  const scale = picture.width / drawn.width;
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(Math.min(drawn.width, page.width) * scale));
+  canvas.height = Math.max(1, Math.round(Math.min(drawn.height, page.fold) * scale));
+  const context = canvas.getContext("2d");
+  if (!context) return of(whole, null);
+  context.drawImage(picture, 0, 0);
+  picture.close();
+  // Its ground at the cut: the page's edge, where no content stands.
+  const [red, green, blue] = context.getImageData(1, canvas.height - 1, 1, 1).data;
+  const cut = await new Promise<Blob | null>((resolve) =>
+    canvas.toBlob(resolve, "image/webp", 0.86),
+  );
+  return of(cut ?? whole, goesOn ? `rgb(${String(red)} ${String(green)} ${String(blue)})` : null);
 }
 
 /**
