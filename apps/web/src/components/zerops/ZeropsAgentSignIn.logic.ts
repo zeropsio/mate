@@ -1,7 +1,7 @@
 /**
  * The sign-in, as one module everywhere a coding agent is signed in (the approved "Arrival" board,
- * S1): a card per agent with its own logo, each saying whose account it needs — the project's
- * usual agent first — and the chosen card opening in place into two numbered steps: open the
+ * S1): a tile per agent with its own logo, each saying whose account it needs — the project's
+ * usual agent first — and the chosen one's two numbered steps in the tiles' place: open the
  * provider's page, then finish there the way that agent does (`AGENT_SIGN_IN_CARDS[…].flow`).
  * Claude Code and Antigravity: paste the code the page shows, which signs in on paste. Codex and
  * Grok: confirm the short code shown here, which finishes by itself. Cursor: approve on its page,
@@ -30,8 +30,8 @@ import * as DateTime from "effect/DateTime";
 export const loginRunning = (login: ZeropsAgentLoginState | undefined): boolean =>
   loginInFlight(login?.phase);
 
-/** The order the sign-in offers them in, its first three before *Show more* (the owner, 2026-12-16). */
-const OFFERED_ORDER = { "claude-code": 0, codex: 1, grok: 2, antigravity: 3 } as const;
+/** The order the sign-in offers them in: by rough global popularity (the owner, 2026-12-22). */
+const OFFERED_ORDER = { "claude-code": 0, codex: 1, antigravity: 2, grok: 3 } as const;
 
 /**
  * The agents a sign-in offers, the usual one first: those that need a sign-in, and one whose login
@@ -259,13 +259,11 @@ export function agentSignInWords(agentId: ZeropsAgentId, mateName: string | null
   const { site, brand, name } = AGENT_SIGN_IN_CARDS[agentId];
   const it = mateName ?? "It";
   const them = mateName ?? "the sign-in";
+  // What it signs in with: Claude and ChatGPT are subscriptions, the rest accounts.
+  const account = `${brand} ${agentId === "claude-code" || agentId === "codex" ? "subscription" : "account"}`;
   return {
-    // The open card's title: Claude and ChatGPT are subscriptions, the rest accounts. Grok Build
-    // signs in to itself; Cursor's page is only where it happens.
-    connect:
-      agentId === "grok"
-        ? `Sign in to ${name}`
-        : `Connect your ${brand} ${agentId === "claude-code" || agentId === "codex" ? "subscription" : "account"}`,
+    // The open card's title. Grok Build signs in to itself; Cursor's page is only where it happens.
+    connect: agentId === "grok" ? `Sign in to ${name}` : `Connect your ${account}`,
     // The account is named only where the site's name does not already say it (OpenAI, xAI).
     open:
       agentId === "claude-code"

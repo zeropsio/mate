@@ -8,19 +8,46 @@ import { githubApi, newestGreen } from "../ci-blame.ts";
 const GitHubEvent = Schema.Struct({
   before: Schema.optional(Schema.String),
   ref: Schema.optional(Schema.String),
-  pull_request: Schema.optional(Schema.Struct({ base: Schema.Struct({ sha: Schema.String }) })),
+  pull_request: Schema.optional(
+    Schema.Struct({
+      base: Schema.Struct({ sha: Schema.String }),
+      head: Schema.Struct({ sha: Schema.String }),
+    }),
+  ),
 });
-export const decodeGitHubEvent = Schema.decodeUnknownSync(Schema.fromJsonString(GitHubEvent));
+const decodeGitHubEvent = Schema.decodeUnknownSync(Schema.fromJsonString(GitHubEvent));
 
 /**
- * What a GitHub run's ratchet compares with: a pull request's base, a push's previous head. A
- * new branch, tag or event without a previous SHA compares with `base`, main.
+ * What a GitHub run's ratchet compares with: the main a pull request's merge commit (`parents`,
+ * HEAD's own) merges it into, a push's previous head. The event's base stays where main stood when
+ * the pull request opened, so it is read only where HEAD is not that merge. A new branch, tag or
+ * event without a previous SHA compares with `base`, main.
  */
-export const githubRatchetRevision = (event: typeof GitHubEvent.Type, base: string): string => {
-  const revision = event.pull_request?.base.sha ?? event.before;
+export const githubRatchetRevision = (
+  event: typeof GitHubEvent.Type,
+  base: string,
+  parents: ReadonlyArray<string>,
+): string => {
+  const pull = event.pull_request;
+  const merged = pull !== undefined && parents.length === 2 && parents[1] === pull.head.sha;
+  const revision = merged ? parents[0] : (pull?.base.sha ?? event.before);
   if (revision !== undefined && /^[a-f0-9]{40}$/u.test(revision) && !/^0+$/u.test(revision))
     return revision;
   return base;
+};
+
+/** `githubRatchetRevision` of this run's event and HEAD, whose parents a shallow checkout names too. */
+export const readGitHubRatchetRevision = (root: string, base: string): string => {
+  const commit = NodeChildProcess.execFileSync("git", ["cat-file", "commit", "HEAD"], {
+    cwd: root,
+    encoding: "utf8",
+  });
+  const header = commit.slice(0, commit.indexOf("\n\n"));
+  return githubRatchetRevision(
+    decodeGitHubEvent(NodeFS.readFileSync(process.env.GITHUB_EVENT_PATH!, "utf8")),
+    base,
+    [...header.matchAll(/^parent ([a-f0-9]{40})$/gmu)].map((match) => match[1]!),
+  );
 };
 
 /**
@@ -107,8 +134,7 @@ export function ratchetBase(root: string, base: string): string {
     NodeChildProcess.execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
   let comparison = base;
   if (process.env.GITHUB_ACTIONS === "true") {
-    const event = decodeGitHubEvent(NodeFS.readFileSync(process.env.GITHUB_EVENT_PATH!, "utf8"));
-    comparison = githubRatchetRevision(event, base);
+    comparison = readGitHubRatchetRevision(root, base);
     const fetchComparison =
       comparison === "origin/main" ? "refs/heads/main:refs/remotes/origin/main" : comparison;
     if (git("rev-parse", "--is-shallow-repository") === "true")

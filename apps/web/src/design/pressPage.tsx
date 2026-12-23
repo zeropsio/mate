@@ -223,7 +223,7 @@ function HarnessMatePage({
   useEffect(() => {
     if (at !== "sign-in" || STEP !== "connect-open") return;
     const open = window.setTimeout(() => {
-      document.querySelector<HTMLElement>('[data-agent-id="claude-code"] button')?.click();
+      document.querySelector('[data-agent-id="claude-code"]')?.closest("button")?.click();
     }, 900);
     return () => window.clearTimeout(open);
   }, [at]);

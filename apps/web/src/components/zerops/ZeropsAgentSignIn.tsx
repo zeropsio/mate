@@ -9,14 +9,13 @@ import { useProjection } from "~/zerops/accountData";
  * picker, the band, the Crew tab's lock, the project panel's coding agents — it sits in a small
  * dialog (`ZeropsAgentSignInDialog`), opened on the agent that was asked for.
  *
- * A card per agent, with its own logo, says its name, the project's usual one
- * first, all of them shown. The chosen card opens into its numbered steps
- * where it stands, the others sitting back; one is open at a time, and its login starts that moment so the provider's page is ready by the time it is
- * asked for. *Open
+ * A tile per agent, its logo and its name, the project's usual one first, all of them shown. Choosing one swaps the tiles for its numbered
+ * steps, whose back arrow returns to the tiles. Its login starts that
+ * moment so the provider's page is ready by the time it is asked for. *Open
  * Claude* opens it in a new tab at once — a tab opened before the page's address is printed is
  * sent there when it is — and the code the page shows is pasted into the field, which sends it on
  * paste (Claude Code, Antigravity). Codex and Grok show their short code to confirm on the
- * provider's page; Cursor waits for the approval there; all three finish by themselves. Closing it
+ * provider's page; Cursor waits for the approval there; all three finish by themselves. Going back
  * stops the login it started. What the login prints stays behind *Show what's
  * happening*, in the theme's own colours.
  */
@@ -30,7 +29,7 @@ import type {
   ZeropsAgentLoginState,
   ZeropsUserId,
 } from "@t3tools/contracts";
-import { ArrowRightIcon, ArrowUpRightIcon, RotateCcwIcon, XIcon } from "lucide-react";
+import { ArrowLeftIcon, ArrowUpRightIcon, RotateCcwIcon } from "lucide-react";
 import {
   lazy,
   Suspense,
@@ -62,7 +61,6 @@ import { Input } from "~/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "~/components/ui/input-group";
 import { CodeFrame } from "~/components/ui/code-block";
 import { CopyLine } from "~/components/ui/copy-line";
-import { Row } from "~/components/ui/row";
 import {
   Dialog,
   DialogHeader,
@@ -99,6 +97,7 @@ import {
   signInFoot,
   type AgentSignInSteps,
 } from "./ZeropsAgentSignIn.logic";
+import { playSwap, popTiles, snapshot, SWAP_GLIDE, type SwapSnapshot } from "./agentSignInSwap";
 import { AGENT_SIGN_IN_CARDS } from "@t3tools/client-runtime/zerops/agentSignIn";
 import { Separator } from "~/components/ui/separator";
 
@@ -170,20 +169,28 @@ const OPENCODE_CONNECT = "Connect OpenCode";
 
 const OPENCODE = "opencode" as const;
 
+/** What a tile stands for: a coding agent with an account, or OpenCode, which asks for keys. */
+type OfferedAgent = ZeropsAgentId | typeof OPENCODE;
+
 /** A card's opening, or its press again: its login as it stood there, an earlier attempt's. */
 interface SignInOpening {
   readonly before: AgentSignInViewProps["agents"][number]["login"];
 }
 
-/** The cards, one under another, and the one that stands open among them. */
+/** The tiles, or in their place the steps of the one chosen. */
 export function AgentSignInView(props: AgentSignInViewProps) {
   const { agents, fixed = false } = props;
   const [chosen, setChosen] = useState<ZeropsAgentId | null>(() =>
     fixed ? (agents[0]?.agentId ?? null) : null,
   );
-  // The open card's opening: an outcome left from an attempt before it is not its own.
-  const open = openAgentOf(agents, chosen);
+  // The agent gone back from: its login, still reported while it stops, does not open it again.
+  const [left, setLeft] = useState<ZeropsAgentId | null>(null);
+  const open = openAgentOf(
+    agents.filter((agent) => agent.agentId !== left),
+    chosen,
+  );
   const openAgent = agents.find((agent) => agent.agentId === open);
+  // The open card's opening: an outcome left from an attempt before it is not its own.
   const [opening, setOpening] = useState<SignInOpening | null>(() =>
     fixed ? { before: openAgent?.login } : null,
   );
@@ -193,6 +200,7 @@ export function AgentSignInView(props: AgentSignInViewProps) {
   const fold = () => {
     props.onFold?.();
     if (openAgent !== undefined && loginRunning(openAgent.login)) props.onCancel(openAgent.agentId);
+    if (!fixed && open !== null) setLeft(open);
     setChosen(null);
     setOpening(null);
     setKeysOpen(false);
@@ -213,6 +221,7 @@ export function AgentSignInView(props: AgentSignInViewProps) {
     const agent = agents.find((item) => item.agentId === agentId);
     const replaces = agent !== undefined && !startsAtOnce(agent) && !loginRunning(agent.login);
     setKeysOpen(false);
+    setLeft(null);
     setChosen(agentId);
     setOpening({ before: agent?.login });
     setWaitsForPress(replaces);
@@ -228,25 +237,28 @@ export function AgentSignInView(props: AgentSignInViewProps) {
     props.onStart(chosen);
   }, [chosen, fixed, props, waitsForPress]);
 
-  const options: ReadonlyArray<ZeropsAgentId | typeof OPENCODE> = [
+  const options: ReadonlyArray<OfferedAgent> = [
     ...agents.map((agent) => agent.agentId),
     ...(props.openCode === undefined ? [] : [OPENCODE]),
   ];
   const opened = keysOpen && props.openCode !== undefined ? OPENCODE : open;
-  // Its close, where it stands among the others; a dialog opened on one agent has its own.
-  const onClose = fixed ? undefined : fold;
-  // The chosen option's steps, in its card's place.
-  function renderOpen(option: ZeropsAgentId | typeof OPENCODE) {
+  // Back to the tiles; a dialog opened on one agent has none.
+  const onBack = fixed ? undefined : fold;
+  function renderOpen(option: OfferedAgent) {
     if (option === OPENCODE)
       return (
-        <div>
-          <div className={OPEN_HEAD_CLASS}>
-            <LogoRoom />
+        <div className={OPEN_CLASS} data-agent-id={OPENCODE}>
+          <div className={OPEN_HEAD_CLASS} data-swap-lines>
+            <BackToTiles onBack={onBack} />
+            <LogoTile data-agent-logo={OPENCODE} data-swap-logo size="lg">
+              <OpenCodeIcon />
+            </LogoTile>
             <span className={OPEN_TITLE_CLASS}>{OPENCODE_CONNECT}</span>
-            <CloseCard onClose={onClose} />
           </div>
           <Separator />
-          <div className={OPEN_BODY_CLASS}>{props.openCode}</div>
+          <div className={OPEN_BODY_CLASS} data-swap-lines>
+            {props.openCode}
+          </div>
         </div>
       );
     if (openAgent === undefined || option !== openAgent.agentId) return null;
@@ -256,8 +268,7 @@ export function AgentSignInView(props: AgentSignInViewProps) {
       <OpenCard
         {...props}
         agent={openAgent}
-        inList={!fixed}
-        onClose={onClose}
+        onBack={onBack}
         opening={opening}
         replace={
           !waiting
@@ -283,32 +294,22 @@ export function AgentSignInView(props: AgentSignInViewProps) {
       />
     );
   }
-  function renderCard(option: ZeropsAgentId | typeof OPENCODE) {
-    if (option !== OPENCODE) {
-      const agent = agents.find((item) => item.agentId === option);
-      return (
-        <AgentCard
-          agentId={option}
-          disabled={props.available === false}
-          onChoose={() => choose(option)}
-          replaces={agent !== undefined && !startsAtOnce(agent)}
-        />
-      );
-    }
-    return (
-      <Row
-        aria-disabled={props.available === false || undefined}
-        className={CARD_ROW_CLASS}
-        lead={<LogoRoom />}
-        meta={<ArrowRightIcon aria-hidden="true" className="size-4" />}
-        onClick={() => {
-          fold();
-          setKeysOpen(true);
-        }}
-        pressable
-        render={<button disabled={props.available === false} type="button" />}
-        size="lg-line"
-        title="OpenCode"
+  function renderTile(option: OfferedAgent) {
+    return option === OPENCODE ? (
+      <AgentTile
+        disabled={props.available === false}
+        logo={<OpenCodeIcon aria-hidden="true" />}
+        name="OpenCode"
+        onChoose={() => setKeysOpen(true)}
+        option={option}
+      />
+    ) : (
+      <AgentTile
+        disabled={props.available === false}
+        logo={<ZeropsAgentLogo agentId={option} />}
+        name={AGENT_SIGN_IN_CARDS[option].name}
+        onChoose={() => choose(option)}
+        option={option}
       />
     );
   }
@@ -327,118 +328,128 @@ export function AgentSignInView(props: AgentSignInViewProps) {
       {fixed ? (
         <div className="flex w-full flex-col">{opened === null ? null : renderOpen(opened)}</div>
       ) : (
-        <div className="flex w-full max-w-96 flex-col gap-2">
-          {options.map((option) => (
-            <ListCard
-              back={opened !== null && option !== opened}
-              key={option}
-              logo={option === OPENCODE ? <OpenCodeLogoTile /> : <AgentLogoTile agentId={option} />}
-              open={option === opened ? renderOpen(option) : null}
-              option={option}
-              row={renderCard(option)}
-            />
-          ))}
-        </div>
+        <TilesOrSteps opened={opened}>
+          {opened === null ? (
+            <ul aria-label="Coding agents" className="flex flex-wrap justify-center gap-2">
+              {options.map((option) => (
+                <li className="flex" key={option}>
+                  {renderTile(option)}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="mx-auto w-full max-w-136">{renderOpen(opened)}</div>
+          )}
+        </TilesOrSteps>
       )}
     </div>
   );
 }
 
-/**
- * The sign-in's cards, to the owner's design (2026-11-23): on the raised ground, ringed. A card
- * lifts under the pointer and gives under a press.
- */
+/** The sign-in's cards, to the owner's design (2026-11-23): on the raised ground, ringed. */
 const CARD_GROUND_CLASS = "rounded-card bg-surface-raised ring-1 ring-border";
-const CARD_CLASS = `${CARD_GROUND_CLASS} transition-[box-shadow,scale] duration-150 ease-out-strong hover:shadow-(--zerops-shadow-card) hover:ring-foreground/16 active:scale-[0.985] motion-reduce:transition-none`;
 
 /**
- * How a card of the list opens and folds: on the curve and in the time a run's room opens in
- * (`--animate-room-in`), gentler at the start than the strong ease-out, so the cards under it and
- * the stage over it, which is centred, set off together and never leap.
+ * A tile: its logo and its name. It lifts under the pointer and gives under a press. Three fit a
+ * phone's row, five a computer's.
  */
-const LIST_CARD_GLIDE = { duration: 420, easing: "cubic-bezier(0.32, 0.72, 0, 1)" } as const;
+const TILE_CLASS = `${CARD_GROUND_CLASS} flex w-26 flex-col items-center px-1 pt-5.5 pb-4.5 text-center transition-[box-shadow,scale] duration-150 ease-out-strong group-hover/tile:shadow-(--zerops-shadow-card) group-hover/tile:ring-foreground/16 group-active/tile:scale-[0.985] motion-reduce:transition-none @[40rem]:w-30`;
 
-/**
- * A card of the list, one ground whether folded or open: it grows into its steps and back where it
- * stands, its logo staying put while the row and the steps fade over each other. What folds is
- * the card as it was last drawn, out of reach, until it is gone. Reduced motion keeps the fades.
- */
-function ListCard({
+function AgentTile({
   option,
+  name,
   logo,
-  row,
-  open,
-  back,
+  disabled,
+  onChoose,
 }: {
   readonly option: string;
+  readonly name: string;
   readonly logo: ReactNode;
-  readonly row: ReactNode;
-  /** Its steps while it is the open one; null folded. */
-  readonly open: ReactNode;
-  /** Another card is open: this one sits back. */
-  readonly back: boolean;
+  readonly disabled: boolean;
+  readonly onChoose: () => void;
 }) {
-  const isOpen = open !== null;
-  const box = useRef<HTMLDivElement>(null);
-  const drawn = useRef<ReactNode>(open);
-  const [shown, setShown] = useState<{
-    readonly open: boolean;
-    readonly moving: boolean;
-    readonly folding: ReactNode;
-  }>({ open: isOpen, moving: false, folding: null });
-  if (shown.open !== isOpen)
-    setShown({ open: isOpen, moving: true, folding: isOpen ? null : drawn.current });
-  useLayoutEffect(() => {
-    if (open !== null) drawn.current = open;
-  });
-  useStepGlide(box, isOpen ? "open" : "folded", LIST_CARD_GLIDE);
-  useEffect(() => {
-    if (!shown.moving) return;
-    const timer = window.setTimeout(
-      () => setShown((current) => ({ ...current, moving: false, folding: null })),
-      LIST_CARD_GLIDE.duration,
-    );
-    return () => window.clearTimeout(timer);
-  }, [shown]);
-
-  const layer = (holds: boolean) =>
-    cn(
-      holds ? null : "pointer-events-none absolute inset-x-0 top-0 animate-arrival-fade-out",
-      holds && shown.moving && "animate-arrival-slot-in",
-    );
-  const steps = open ?? shown.folding;
   return (
+    <Button className="group/tile" disabled={disabled} onClick={onChoose} variant="bare">
+      <span className={TILE_CLASS} data-agent-id={option}>
+        <span
+          className="flex size-9 items-center justify-center text-foreground [&_svg]:size-9"
+          data-swap-logo
+        >
+          {logo}
+        </span>
+        <Text className="mt-3" variant="heading">
+          {name}
+        </Text>
+      </span>
+    </Button>
+  );
+}
+
+/**
+ * The tiles and the chosen one's steps, one in the other's place (`agentSignInSwap.ts`): the room
+ * glides to the height of what it shows, and focus follows the press into the steps and back to
+ * the tile it came from.
+ */
+function TilesOrSteps({
+  opened,
+  children,
+}: {
+  readonly opened: string | null;
+  readonly children: ReactNode;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const live = useRef<HTMLDivElement>(null);
+  const layer = useRef<HTMLDivElement>(null);
+  const before = useRef<SwapSnapshot | null>(null);
+  const shown = useRef(opened);
+  useStepGlide(box, opened ?? "tiles", SWAP_GLIDE);
+  useLayoutEffect(() => {
+    if (shown.current === null && live.current !== null) popTiles(live.current);
+  }, []);
+  useLayoutEffect(() => {
+    const last = shown.current;
+    shown.current = opened;
+    if (last === opened || box.current === null || live.current === null) return;
+    const agent = opened ?? last;
+    if (layer.current !== null && before.current !== null && agent !== null)
+      playSwap({
+        agent,
+        before: before.current,
+        box: box.current,
+        layer: layer.current,
+        live: live.current,
+        opens: opened !== null,
+      });
+    before.current = null;
+    const target = opened === null ? `[data-agent-id="${last}"]` : "[data-sign-in-back]";
+    live.current
+      .querySelector(target)
+      ?.closest<HTMLElement>("button")
+      ?.focus({ preventScroll: true });
+  }, [opened]);
+  return (
+    // The hairline of room keeps the cards' rings inside what a glide clips.
     <div
-      className="transition-opacity duration-(--duration-slow) ease-out-strong data-back:opacity-50 hover:opacity-100 focus-within:opacity-100"
-      data-agent-id={option}
-      data-back={back ? "" : undefined}
+      className="relative w-full p-px [overflow-clip-margin:12px]"
+      onClickCapture={() => {
+        if (box.current !== null && live.current !== null && layer.current !== null)
+          before.current = snapshot(box.current, live.current, layer.current);
+      }}
+      ref={box}
     >
-      <div className={isOpen ? CARD_GROUND_CLASS : CARD_CLASS}>
-        <div className={cn("relative rounded-card", isOpen && "overflow-clip")} ref={box}>
-          {isOpen && !shown.moving ? null : (
-            <div aria-hidden={isOpen || undefined} className={layer(!isOpen)} inert={isOpen}>
-              {row}
-            </div>
-          )}
-          {steps === null ? null : (
-            <div aria-hidden={!isOpen || undefined} className={layer(isOpen)} inert={!isOpen}>
-              {steps}
-            </div>
-          )}
-          <span className="pointer-events-none absolute start-2.5 top-2.5">{logo}</span>
-        </div>
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 isolate"
+        data-swap-layer
+        inert
+        ref={layer}
+      />
+      <div className="relative" ref={live}>
+        {children}
       </div>
     </div>
   );
 }
-
-/** Where a list card's logo stands: the card holds the logo itself, through opening and folding. */
-function LogoRoom() {
-  return <span aria-hidden="true" className="block size-9 shrink-0" />;
-}
-
-/** A card's row keeps the same room around its logo above, below and beside it. */
-const CARD_ROW_CLASS = "py-2.5";
 
 /** An open card: its logo and title over a rule, its steps, its foot. */
 const OPEN_CLASS = `${CARD_GROUND_CLASS} overflow-hidden`;
@@ -458,66 +469,30 @@ const STEP_HINT_CLASS = "col-[2/-1] flex items-center gap-1.5 text-caption text-
 
 function AgentLogoTile({ agentId }: { agentId: ZeropsAgentId }) {
   return (
-    <LogoTile data-agent-logo={agentId} size="lg">
+    <LogoTile data-agent-logo={agentId} data-swap-logo size="lg">
       <ZeropsAgentLogo agentId={agentId} />
     </LogoTile>
   );
 }
 
-function OpenCodeLogoTile() {
-  return (
-    <LogoTile data-agent-logo="opencode" size="lg">
-      <OpenCodeIcon />
-    </LogoTile>
-  );
-}
-
-function CloseCard({ onClose }: { readonly onClose: (() => void) | undefined }) {
-  return onClose === undefined ? null : (
+function BackToTiles({ onBack }: { readonly onBack: (() => void) | undefined }) {
+  return onBack === undefined ? null : (
     <Button
-      aria-label="Close"
-      data-sign-in-close
-      onClick={onClose}
+      aria-label="All coding agents"
+      className="-me-1.5"
+      data-sign-in-back
+      onClick={onBack}
       size="icon-sm"
       type="button"
       variant="ghost-muted"
     >
-      <XIcon aria-hidden="true" />
+      <ArrowLeftIcon aria-hidden="true" />
     </Button>
-  );
-}
-
-function AgentCard({
-  agentId,
-  onChoose,
-  disabled,
-  replaces,
-}: {
-  readonly disabled: boolean;
-  readonly agentId: ZeropsAgentId;
-  readonly onChoose: () => void;
-  readonly replaces: boolean;
-}) {
-  const card = AGENT_SIGN_IN_CARDS[agentId];
-  return (
-    <Row
-      aria-disabled={disabled || undefined}
-      className={CARD_ROW_CLASS}
-      lead={<LogoRoom />}
-      line={replaces ? "Replaces current sign-in" : undefined}
-      meta={<ArrowRightIcon aria-hidden="true" className="size-4" />}
-      onClick={onChoose}
-      pressable
-      render={<button disabled={disabled} type="button" />}
-      size={replaces ? "lg" : "lg-line"}
-      title={card.name}
-    />
   );
 }
 
 function OpenCard({
   agent,
-  inList,
   mateName,
   title,
   codeField,
@@ -527,7 +502,7 @@ function OpenCard({
   replace,
   replacing,
   onAddLogin,
-  onClose,
+  onBack,
   onReplace,
   onDismiss,
   onRetry,
@@ -536,10 +511,8 @@ function OpenCard({
   watching: watchingFirst = false,
 }: AgentSignInViewProps & {
   readonly agent: SignInAgent;
-  /** One of the list: its card (`ListCard`) is its ground and holds its logo. */
-  readonly inList: boolean;
-  /** Folds the card back among the others; absent where it is the only one. */
-  readonly onClose: (() => void) | undefined;
+  /** Back to the tiles; absent where it is the only one. */
+  readonly onBack: (() => void) | undefined;
   readonly opening: SignInOpening | null;
   /** What signing in replaces, while the login waits for the person's press; null once it does not. */
   readonly replace: string | null;
@@ -635,8 +608,8 @@ function OpenCard({
     (watching || (steps.kind === "steps" && steps.second.kind === "terminal"));
   return (
     <div
-      className={inList ? undefined : OPEN_CLASS}
-      data-agent-id={inList ? undefined : agentId}
+      className={OPEN_CLASS}
+      data-agent-id={agentId}
       data-sign-in={
         steps.kind === "steps"
           ? steps.second.kind === "checking"
@@ -645,13 +618,13 @@ function OpenCard({
           : steps.kind
       }
     >
-      <div className={OPEN_HEAD_CLASS}>
-        {inList ? <LogoRoom /> : <AgentLogoTile agentId={agentId} />}
+      <div className={OPEN_HEAD_CLASS} data-swap-lines>
+        <BackToTiles onBack={onBack} />
+        <AgentLogoTile agentId={agentId} />
         <span className={OPEN_TITLE_CLASS}>{title ?? words.connect}</span>
-        <CloseCard onClose={onClose} />
       </div>
       <Separator />
-      <div aria-live="polite" className={OPEN_BODY_CLASS} ref={body}>
+      <div aria-live="polite" className={OPEN_BODY_CLASS} data-swap-lines ref={body}>
         {replace === null ? (
           <OpenCardSteps
             disabled={!available}
@@ -1135,9 +1108,14 @@ export function ZeropsAgentSignIn({
   const waited = useRef(!usual.settled);
   // A Mate that names no owner is claimed at the press, before its sign-in (`claimThenSignIn`).
   const claim = useMateClaim(project);
-  // The press waiting on the claim; a fold, a cancel or a closed card clears it.
-  const pressed = useRef<object | null>(null);
   const [refused, setRefused] = useState<{ readonly why: string | undefined } | undefined>();
+  // The press waiting on the claim; a fold, a cancel or a closed card clears it.
+  const pressed = useRef<{ readonly agentId: ZeropsAgentId; stopped: boolean } | null>(null);
+  const stopPress = useCallback(() => {
+    if (pressed.current !== null) pressed.current.stopped = true;
+    pressed.current = null;
+    setRefused(undefined);
+  }, []);
   useEffect(
     () => () => {
       pressed.current = null;
@@ -1147,7 +1125,7 @@ export function ZeropsAgentSignIn({
   const onStart = useCallback(
     (id: ZeropsAgentId) => {
       if (!available) return;
-      const press = {};
+      const press = { agentId: id, stopped: false };
       pressed.current = press;
       setRefused(undefined);
       void claimThenSignIn({
@@ -1156,23 +1134,21 @@ export function ZeropsAgentSignIn({
         start: () => {
           void start(id, loginId).then((outcome) => {
             if (outcome !== null && pressed.current === press) setRefused(outcome);
+            // Folded before the Mate said it started: nothing was running to stop yet.
+            if (outcome === null && press.stopped && pressed.current?.agentId !== id)
+              cancel(id, loginId);
           });
         },
       });
     },
-    [available, claim, loginId, start],
+    [available, cancel, claim, loginId, start],
   );
-  const onFold = useCallback(() => {
-    pressed.current = null;
-    setRefused(undefined);
-  }, []);
   const onCancel = useCallback(
     (id: ZeropsAgentId) => {
-      pressed.current = null;
-      setRefused(undefined);
+      stopPress();
       cancel(id, loginId);
     },
-    [cancel, loginId],
+    [cancel, loginId, stopPress],
   );
   const onSubmitCode = useCallback(
     (id: ZeropsAgentId, code: string) =>
@@ -1210,7 +1186,7 @@ export function ZeropsAgentSignIn({
       mateName={mateName}
       nameOf={nameOf}
       onCancel={onCancel}
-      onFold={onFold}
+      onFold={stopPress}
       onStart={onStart}
       onDismiss={onDismiss}
       onAddLogin={onAddLogin}
