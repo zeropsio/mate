@@ -9,6 +9,14 @@ const BUTTON = `<template variant="solid | ghost" size="md | sm" label="Save">
 `;
 const PRICE = `<template amount="24"><span class="font-medium">€{amount}</span></template>`;
 
+/** Names a module declares at its top more than once: a module that declares one twice is no module. */
+const declaredTwice = (module: string) => {
+  const names = [
+    ...module.matchAll(/^export (?:default )?(?:function|const|let|class) ([A-Za-z_$][\w$]*)/gmu),
+  ].map((found) => found[1]!);
+  return names.filter((name, index) => names.indexOf(name) !== index);
+};
+
 const MODULE = toReact({
   name: "Home",
   markup: `<body class="p-8"><h1 class="text-5xl" style="letter-spacing: -0.02em">Plants {that} settle</h1><x-button variant="ghost" class="mt-4"><svg slot="icon" viewBox="0 0 10 10" stroke-width="2"><path d="M0 0h10"/></svg>Buy</x-button><x-price amount="64"></x-price><label for="mail">Mail</label><input id="mail" disabled onclick="steal()"></body>`,
@@ -52,4 +60,30 @@ it("DIO-REACTPARTS: Each component a screen names becomes a component once, its 
   expect(MODULE).toContain(
     'export const themeCss = ":root {\\n  --color-brand: #2f6f4f;\\n}\\n[data-theme=\\"dark\\"] {\\n  --color-brand: #7cc79b;\\n}";',
   );
+});
+
+// witness: packages/shared/src/design/io/react.ts |     alone !== null && written.has(alone) →     false
+it("DIO-REACTALONE: A component copied alone as React is that component, the module's default, declared once; a screen named like one of its components takes another name, and the theme's CSS holds no Tailwind statement; breaks: a module that declares its component twice and calls itself", async () => {
+  const card = `<template title="Ready"><article class="p-6 rounded-2xl"><h2>{title}</h2></article></template>`;
+  const theme =
+    '@import "tailwindcss";\n@theme {\n  --color-ink: #222;\n}\n@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));\n';
+  const alone = toReact({
+    name: "Handover card",
+    markup: "<x-handover-card></x-handover-card>",
+    parts: new Map([["parts/handover-card.html", card]]),
+    theme,
+  });
+  await expect(transformWithOxc(alone, "card.tsx", { lang: "tsx" })).resolves.toBeDefined();
+  expect(declaredTwice(alone)).toEqual([]);
+  expect(alone).toContain("export default HandoverCard;");
+  expect(alone).not.toContain("@custom-variant");
+  const screen = toReact({
+    name: "Handover card",
+    markup: '<x-handover-card class="m-4"></x-handover-card>',
+    parts: new Map([["parts/handover-card.html", card]]),
+    theme: null,
+  });
+  expect(declaredTwice(screen)).toEqual([]);
+  expect(screen).toContain("export default function HandoverCardScreen()");
+  expect(declaredTwice(MODULE)).toEqual([]);
 });

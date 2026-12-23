@@ -473,9 +473,10 @@ export const placeScreens = (input: Parameters<typeof layDesign>[0]): ReadonlyMa
 
 /**
  * Where every screen and every page of the app stands, the canvas's one derivation. A screen a
- * person put somewhere stands at its place, its versions in a row under it. The others stand in
- * rows (`design.json`'s `rows`), each row under the lowest thing above it as the screens show
- * (`heights`, measured; else the sizes their files name), left edges aligned, in their order, each
+ * person put somewhere stands at its place, its versions in a row under it, and moves nothing
+ * else. The others stand in rows (`design.json`'s `rows`) that flow from the origin, each row
+ * under the row before it as the screens show (`heights`, measured; else the sizes their files
+ * name) and under whatever stands at a place of its own in its way, left edges aligned, in their order, each
  * phone screen after its desktop one, wrapping after about four desktop widths. In a row each
  * screen is a block with what belongs to it: its versions in a row under it and the page of the
  * app built from it at its right, so the next screen, line and row stand clear of them all. A
@@ -605,6 +606,12 @@ export const layDesign = (input: {
     stand(box);
   }
 
+  // The rows flow from the origin, each under the one before it. What stands at a place of its
+  // own moves no row, unless it lies in the row's way: then the row starts under it.
+  const apart = [...standing];
+  const flowed: Box[] = [];
+  const overlap = (a: Box, b: Box) =>
+    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
   const order = [...rows.keys()].toSorted((a, b) => a - b);
   const last = order.at(-1) ?? Number.POSITIVE_INFINITY;
   if (loose.length > 0) {
@@ -631,12 +638,28 @@ export const layDesign = (input: {
         .filter((file) => desktopOf(file, inRow) === null)
         .map((file) => [file, block(file, companions.get(file) ?? [])]),
     );
-    const laid = layInRow(
-      [...blocks].map(([file, each]) => ({ file, width: each.width, height: each.height })),
-      rowUnder(standing),
-      wraps.get(at),
-    );
+    const sizes = [...blocks].map(([file, each]) => ({
+      file,
+      width: each.width,
+      height: each.height,
+    }));
+    let cursor = rowUnder(flowed);
+    let laid = layInRow(sizes, cursor, wraps.get(at));
+    // Each step down passes at least one thing that stands at its own place.
+    for (let left = apart.length; left > 0; left -= 1) {
+      const inWay = apart.filter((box) =>
+        sizes.some((size) => overlap(box, { ...laid.places.get(size.file)!, ...size })),
+      );
+      if (inWay.length === 0) break;
+      cursor = {
+        ...cursor,
+        y: Math.max(...inWay.map((box) => box.y + box.height)) + SCREEN_GAP * 2,
+      };
+      laid = layInRow(sizes, cursor, wraps.get(at));
+    }
+    const before = standing.length;
     for (const [file, point] of laid.places) blocks.get(file)!.put(point.x, point.y);
+    flowed.push(...standing.slice(before));
   }
   // The app's pages that stand in the flow and belong to no screen: a line of their own.
   const flowing = unpaired.filter((page) => !page.placed);

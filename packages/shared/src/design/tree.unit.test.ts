@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import { applyEdit } from "./edit.ts";
-import { layerChildren, screenNames } from "./naming.ts";
+import { copyName, layerChildren, screenNames } from "./naming.ts";
 import { followNodes, readScreen } from "./tree.ts";
 
 // witness: packages/shared/src/design/tree.ts | startsTag(text, location.startTag.startOffset, child.tagName) && → true &&
@@ -283,4 +283,13 @@ it("DSG-SCREEN-SITE: A site's name is the part at least two screens' titles carr
     "b.html": "Cart",
     "c.html": "Home",
   });
+});
+
+// witness: packages/shared/src/design/naming.ts |   for (let n = numbered ? Number(numbered[2]) + 1 : 2; ; n += 1) { →   for (let n = 2; ; n += 1) {
+it("DSG-COPY-NAME: A copy of a screen is called by the screen's name and the next free number, and a copy of a numbered one counts on from its number; breaks: four copies in a row end as Board copy copy copy copy, or a copy of Board 3 is called Board 2 again", () => {
+  const taken = new Set(["Board", "Board 2", "Board 4"]);
+  expect(copyName("Board", taken)).toBe("Board 3");
+  expect(copyName("Board 2", taken)).toBe("Board 3");
+  expect(copyName("Board 4", taken)).toBe("Board 5");
+  expect(copyName("Home, phone", new Set())).toBe("Home, phone 2");
 });

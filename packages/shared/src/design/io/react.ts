@@ -268,10 +268,14 @@ ${single ? body[0]!.replace(/^ {6}/gmu, "    ") : `    <>\n${body.join("\n")}\n 
 /** The theme's variables as plain CSS: Tailwind's `@theme` as `:root`, each theme as it is. */
 function themeCssOf(theme: string | null): string {
   if (theme === null) return "";
-  return theme
-    .replace(/@import\s+["']tailwindcss[^;]*;\s*/gu, "")
-    .replace(/@theme\s*(?:inline\s*)?\{/gu, ":root {")
-    .trim();
+  return (
+    theme
+      .replace(/@import\s+["']tailwindcss[^;]*;\s*/gu, "")
+      // Tailwind's own statements are no CSS a page reads.
+      .replace(/@(?:custom-variant|plugin|source|config|reference)\b[^;{]*;\s*/gu, "")
+      .replace(/@theme\s*(?:inline\s*|static\s*)?\{/gu, ":root {")
+      .trim()
+  );
 }
 
 /**
@@ -315,7 +319,28 @@ export function toReact(input: {
     }
   }
   const theme = themeCssOf(input.theme);
-  const screen = `export default function ${componentName(input.name || "Screen")}() {
+  // One component standing alone with nothing of its own is that component: the module's default
+  // is it. Any other screen takes a name no component of it has.
+  const elements = fragment.childNodes.filter(
+    (child): child is DefaultTreeAdapterTypes.Element => "tagName" in child,
+  );
+  const alone =
+    elements.length === 1 &&
+    body.length === 1 &&
+    partNameOf(elements[0]!.tagName) !== null &&
+    elements[0]!.attrs.length === 0 &&
+    elements[0]!.childNodes.every(
+      (child) => !("tagName" in child) && (child as { value?: string }).value?.trim() === "",
+    )
+      ? partNameOf(elements[0]!.tagName)
+      : null;
+  const names = new Set([...written.keys()].map((name) => componentName(name)));
+  let own = componentName(input.name || "Screen");
+  while (names.has(own)) own = `${own}Screen`;
+  const screen =
+    alone !== null && written.has(alone)
+      ? `export default ${componentName(alone)};`
+      : `export default function ${own}() {
   return (
 ${body.length === 1 ? body[0]!.replace(/^ {6}/gmu, "    ") : `    <>\n${body.join("\n")}\n    </>`}
   );

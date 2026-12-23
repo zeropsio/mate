@@ -27,7 +27,7 @@ it("DSG-MANIFEST: design.json reads what it can and leaves the rest at its defau
 });
 
 // witness: packages/shared/src/design/format.ts |     return { width: size.width, height: Math.max(heights.get(file) ?? 0, size.height) }; →     return { width: size.width, height: size.height };
-it("DSG-PLACES: A screen stands at its own place, else where it was already shown, else in its row: each row under the lowest thing above as the screens show, left edges aligned, in its order, a phone screen after its desktop one, a screen without a row yet in the last row; breaks: a page taller than its file says lies under the row below it", () => {
+it("DSG-PLACES: A screen stands at its own place, else where it was already shown, else in its row: each row under the row before it and under what stands in its way, as the screens show, left edges aligned, in its order, a phone screen after its desktop one, a screen without a row yet in the last row; breaks: a page taller than its file says lies under the row below it", () => {
   const head = (width: number) => ({ title: "", width, height: null });
   const places = placeScreens({
     screens: [
@@ -64,6 +64,47 @@ it("DSG-PLACES: A screen stands at its own place, else where it was already show
     ["c.html", 0, first],
     ["e.html", 800 + SCREEN_GAP, second],
   ]);
+});
+
+// witness: packages/shared/src/design/format.ts |     let cursor = rowUnder(flowed); →     let cursor = rowUnder(standing);
+it("DSG-PLACES-APART: A screen at a place of its own moves no row it does not lie in the way of: a frame drawn on the free ground beside or below the rows, or a copy put at its row's end, leaves every other screen where it stood; breaks: duplicating one screen throws the whole design a thousand pixels down and to the right, and a frame drawn at the lower right ends up above everything", () => {
+  const head = { title: "", width: 1440, height: null };
+  const screens = ["a.html", "b.html", "c.html", "copy.html", "frame.html"].map((file) => ({
+    file,
+    head,
+  }));
+  const rows = {
+    "a.html": { at: 1, n: 0 },
+    "b.html": { at: 1, n: 1 },
+    "c.html": { at: 2, n: 0 },
+  };
+  const alone = placeScreens({
+    screens: screens.slice(0, 3),
+    manifest: { ...EMPTY_MANIFEST, rows },
+    held: new Map(),
+  });
+  const end = 2 * (1440 + SCREEN_GAP) + 40;
+  const below = 2 * 900 + SCREEN_GAP * 2 + 400;
+  const places = placeScreens({
+    screens,
+    manifest: {
+      ...EMPTY_MANIFEST,
+      rows,
+      places: { "copy.html": { x: end, y: 0 }, "frame.html": { x: end, y: below } },
+    },
+    held: new Map(),
+  });
+  for (const file of ["a.html", "b.html", "c.html"])
+    expect(places.get(file)).toEqual(alone.get(file));
+  expect([places.get("copy.html")!.x, places.get("frame.html")!.y]).toEqual([end, below]);
+  // In a row's way it is stepped past: the row starts under it.
+  const inWay = placeScreens({
+    screens: screens.slice(0, 4),
+    manifest: { ...EMPTY_MANIFEST, rows, places: { "copy.html": { x: 200, y: 950 } } },
+    held: new Map(),
+  });
+  expect(inWay.get("a.html")!.y).toBe(0);
+  expect(inWay.get("c.html")!.y).toBe(950 + 900 + SCREEN_GAP * 2);
 });
 
 // witness: packages/shared/src/design/format.ts |       height: top + (row.length > 0 ? LINE_GAP + rowHeight : 0), →       height: top,

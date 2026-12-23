@@ -920,3 +920,17 @@ export const screenNames = (
   }
   return names;
 };
+
+/**
+ * What a copy of a screen is called: the screen's name with the next free number (`Board`, then
+ * `Board 2`, `Board 3`); a copy of a numbered one counts on from it (`Board 2` gives `Board 3`).
+ * `taken` are the names the design's screens already have.
+ */
+export const copyName = (name: string, taken: ReadonlySet<string>): string => {
+  const numbered = /^(.*\S) (\d+)$/u.exec(name);
+  const base = numbered?.[1] ?? name;
+  for (let n = numbered ? Number(numbered[2]) + 1 : 2; ; n += 1) {
+    const candidate = `${base} ${String(n)}`;
+    if (!taken.has(candidate)) return candidate;
+  }
+};
