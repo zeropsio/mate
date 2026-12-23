@@ -441,10 +441,12 @@ export function laySheets(
   const lineCount = shown.length <= laid.across ? 1 : laid.lines;
   const first = Math.ceil(shown.length / lineCount);
   const split = lineCount === 1 ? [shown] : [shown.slice(0, first), shown.slice(first)];
-  // A sheet narrower than its name (a phone's page) has the name's room, up to `NAME_MOST`: laid
-  // in a full line it was cut to "Pay, ph…" while the wide sheets beside it had room to spare.
+  // A sheet narrower than its name (a phone's page) has the name's room, up to `NAME_MOST` and
+  // never past an even share of the fullest line: names that together outgrew it left no scale at
+  // which the line fits, and the pages over them shrank to specks.
+  const share = (room - 1 - SHEET_GAP * (first - 1)) / first;
   const roomOf = (sheet: DesignSheet, scale: number) =>
-    Math.max(NAME_LEAST, Math.min(NAME_MOST, namedPx(sheet)), sheet.width * scale);
+    Math.max(Math.min(share, Math.max(NAME_LEAST, namedPx(sheet)), NAME_MOST), sheet.width * scale);
   const taken = (line: ReadonlyArray<DesignSheet>, scale: number) =>
     line.reduce((sum, sheet) => sum + roomOf(sheet, scale), 0) + SHEET_GAP * (line.length - 1);
   // The largest scale at which the fullest line fits: a sheet held to a name's room stops
