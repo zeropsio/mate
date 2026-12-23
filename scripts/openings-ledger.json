@@ -3,8 +3,22 @@
   "overview ×10": { "hq": 4, "zerops": 39, "mate": 0, "files": 18, "elements": 2528 },
   "project ×1": { "hq": 17, "zerops": 23, "mate": 8, "files": 139, "elements": 1230 },
   "project ×10": { "hq": 14, "zerops": 41, "mate": 8, "files": 139, "elements": 2290 },
-  "conversation ×1": { "hq": 12, "zerops": 34, "mate": 14, "files": 174, "elements": 1735 },
-  "conversation ×10": { "hq": 12, "zerops": 52, "mate": 14, "files": 174, "elements": 2631 },
+  "conversation ×1": {
+    "hq": 12,
+    "zerops": 34,
+    "mate": 15,
+    "files": 174,
+    "elements": 1735,
+    "decision": "d_1d3581b4ee82663e2d9b5cf588ee0fd1"
+  },
+  "conversation ×10": {
+    "hq": 12,
+    "zerops": 52,
+    "mate": 15,
+    "files": 174,
+    "elements": 2631,
+    "decision": "d_1d3581b4ee82663e2d9b5cf588ee0fd1"
+  },
   "press on a Mate ×1": { "hq": 8, "zerops": 12, "mate": 15, "files": 160, "elements": 1735 },
   "press on a Mate ×10": { "hq": 8, "zerops": 12, "mate": 15, "files": 160, "elements": 2599 },
   "change of organisation ×1": { "hq": 10, "zerops": 22, "mate": 0, "files": 6, "elements": 1213 },
