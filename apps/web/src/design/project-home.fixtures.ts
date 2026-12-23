@@ -1317,7 +1317,22 @@ function almanac(
                 ...fixtureStage(source, head),
                 ...(demoJobs === undefined || projectId !== "almanac-demo"
                   ? {}
-                  : { held: demoHeld ? { change: 41 } : null }),
+                  : {
+                      held: demoHeld ? { change: 41 } : null,
+                      // The setup files Demo runs by, which adding a service to it reads.
+                      selection: [
+                        ...fixtureStage(source, head).selection,
+                        {
+                          repo: "group",
+                          sha: ALMANAC_HEAD,
+                          cause: "update",
+                          by: "user-cleo",
+                          at: minutesAgo(3 * 24 * 60),
+                          sourceSha: ALMANAC_HEAD,
+                          behind: false,
+                        },
+                      ],
+                    }),
               },
               environmentId: `env-${projectId}`,
               deleteProjectOnRemoval: true,

@@ -181,7 +181,6 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
         : appRecipeOf({
             stage: stage.state === "present" ? stage.importYaml : null,
             production: production.state === "present" ? production.importYaml : null,
-            stageHead: stage.state === "present" ? stage.mainHead : undefined,
           });
     const { environments, unread, rollouts, outside } = read.derived(appEnvironments, key);
     const projectIds = [

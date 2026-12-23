@@ -2,7 +2,9 @@ import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
 import type { HqNavigationEnvironment, HqNavigationJob } from "@t3tools/shared/hqStream";
 import { expect, it } from "vite-plus/test";
 
+import { recordedValue } from "../data/__fixtures__/recorded.ts";
 import { canonicalEnvironmentRowInputsOf } from "./groupDeploys.ts";
+import { readNavigationEnvironments } from "./hq/environments.ts";
 
 // witness: packages/client-runtime/src/zerops/groupDeploys.ts | job.state === "refused" ? { refused: true } : {} → job.state === "failed" ? { refused: true } : {}
 it("ZV188: A release's creation HQ refused is told apart from one Zerops failed or left unresolved, by HQ's job state alone; breaks: a person is told Zerops could not create a service HQ never asked Zerops for.", () => {
@@ -145,7 +147,16 @@ const stageCreation = (over: Partial<HqNavigationJob>): HqNavigationJob => ({
   services: ["mailer"],
   ...over,
 });
-const stageRow = (jobs: ReadonlyArray<HqNavigationJob>, stageHead?: string) =>
+const selected = (repo: string, sha: string) => ({
+  repo,
+  sha,
+  cause: "merge",
+  by: null,
+  at: "2026-12-23T10:00:00Z",
+  sourceSha: sha,
+  behind: false,
+});
+const stageRow = (jobs: ReadonlyArray<HqNavigationJob>, recipe = "a") =>
   canonicalEnvironmentRowInputsOf({
     environments: [
       {
@@ -160,12 +171,17 @@ const stageRow = (jobs: ReadonlyArray<HqNavigationJob>, stageHead?: string) =>
         jobs,
         release: null,
         birth: null,
+        stage: {
+          source: { kind: "main" },
+          follow: { afterMerge: "every-push", may: [] },
+          selection: [selected("api", "c"), selected("group", recipe)],
+          may: [],
+        },
       },
     ],
     projectNames: new Map(),
     services: [],
     versions: new Map(),
-    stageHead,
   })[0];
 
 // witness: packages/client-runtime/src/zerops/groupDeploys.ts |       if (seen.has(service)) continue; →       if (false) continue;
@@ -178,8 +194,8 @@ it("ZV-STAGENOTCREATED: A Stage's service is not created by its newest creation 
   expect(stageRow([refused, added])?.stageNotCreated).toBeUndefined();
 });
 
-// witness: packages/client-runtime/src/zerops/groupDeploys.ts | job.recipe !== recipeHead → false
-it("ZV-STAGELEFTOUT: A service a creation left out says why on its own, also where the rest was made, until a newer creation names it, and whether the setup files moved since; breaks: a part-made Stage says nothing of the service it lacks", () => {
+// witness: packages/client-runtime/src/zerops/groupDeploys.ts | find(({ repo }) => repo === RECIPE_REPO) → find(() => true)
+it("ZV-STAGELEFTOUT: A service a creation left out says why on its own, also where the rest was made, until a newer creation names it, and whether the Stage took other setup files since; breaks: a part-made Stage says nothing of the service it lacks, or offers an Add HQ refuses again", () => {
   const part = stageCreation({
     state: "live",
     services: ["api"],
@@ -199,6 +215,39 @@ it("ZV-STAGELEFTOUT: A service a creation left out says why on its own, also whe
   expect(stageRow([part], "b")?.stageNotCreated).toEqual([{ ...lacks, setup: "changed" }]);
   const added = stageCreation({ id: "2", state: "live", at: "2026-12-23T11:00:00Z" });
   expect(stageRow([part, added], "b")?.stageNotCreated).toBeUndefined();
+});
+
+// witness: packages/client-runtime/src/zerops/groupDeploys.ts |     for (const left of job.unbuildable ?? []) { →     for (const left of [] as NonNullable<typeof job.unbuildable>) {
+it("ZV-STAGERECORDED: What HQ's own stream says of a Stage is read whole: a service left out of a creation that made the rest, one left out of a creation that made nothing, and the change that holds its Update; breaks: the Stage's page is silent where HQ answers", () => {
+  const read = (name: "left-out" | "not-created" | "update-held") => {
+    const frame = recordedValue("scope-reset", `mate-hq/navigation.stage.${name}`) as {
+      readonly values: ReadonlyArray<{ readonly key: string; readonly value: object }>;
+    };
+    const { environments, unread } = readNavigationEnvironments(
+      frame.values.flatMap(({ key, value }) =>
+        key.startsWith("deploys:")
+          ? // The recorder replaces the closed words of a service's jobs, so none of them decodes.
+            (Reflect.get(value, "environments") as object[]).map((sent) => ({
+              ...sent,
+              services: [],
+            }))
+          : [],
+      ),
+    );
+    expect(unread).toEqual([]);
+    const stage = environments.find(({ tier }) => tier === "stage")!;
+    return {
+      left: stageRow([stage.delta!], stage.delta!.recipe!)?.stageNotCreated?.map(
+        ({ service, refused, setup }) => ({ service, refused, setup }),
+      ),
+      held: "stage" in stage ? stage.stage?.held : undefined,
+    };
+  };
+  expect([read("left-out"), read("not-created"), read("update-held")]).toEqual([
+    { left: [{ service: "v32", refused: true, setup: "same" }], held: null },
+    { left: [{ service: "v31", refused: true, setup: "same" }], held: null },
+    { left: [{ service: "v32", refused: true, setup: "same" }], held: { change: 3 } },
+  ]);
 });
 
 // witness: packages/client-runtime/src/zerops/groupDeploys.ts |   return said.replace(/\/\/[^/@\s]+@/gu, "//"); →   return said;

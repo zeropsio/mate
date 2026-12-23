@@ -1,0 +1,1295 @@
+{
+  "$provenance": {
+    "producer": "mate-hq",
+    "schema": "scope-reset",
+    "target": "a prepared test environment's HQ, the standing owner of the test organisation; fixtures in mate-hq docs/operations/alfa.md",
+    "command": "GOTOOLCHAIN=local go run ./cmd/live --hq \u003ctest environment\u003e --profile \u003ca second person's profile\u003e --owner-profile test-rw --answers-from \u003cjourney receipts\u003e --record-answers \u003cdir\u003e",
+    "steps": [
+      "On a prepared test environment run the manual journey: journey run --manual stage-variables --env \u003cenv\u003e --out \u003cjourney receipts\u003e. Its header names the steps: a recipe change whose Stage tier holds a service HQ cannot build beside one it can, one whose tier holds only the first kind, and a Merge of a change over two repositories held after its first landing.",
+      "Have the browser profiles of a second person of the test organisation and the standing owner (test-rw) signed in to Zerops, set HQ_LIVE_PROFILES to the directory holding them, and run GOTOOLCHAIN=local go run ./cmd/live --hq \u003ctest environment\u003e --profile \u003ca second person's profile\u003e --owner-profile test-rw --answers-from \u003cjourney receipts\u003e --record-answers \u003cdir\u003e.",
+      "The writer reads stage-variables/test-rw-hq-frames.json and takes the navigation delivery showing the run's first Stage with a half merged change holding the Update.",
+      "It writes the public form of the answers recorder (mate-hq docs/architecture/testing.md, Answers for the public repository) and refuses to write when the file still contains the two persons' organisations' ids and names, either person's user id, the HQ host or the Zerops app domain."
+    ],
+    "recordedAt": "2026-12-23T19:59:42Z"
+  },
+  "value": {
+    "type": "scope-reset",
+    "scope": {
+      "kind": "navigation"
+    },
+    "commitCursor": "1207",
+    "values": [
+      {
+        "key": "org",
+        "value": {
+          "build": "v1",
+          "viewer": {
+            "firstSignedInAt": "2026-11-13T18:27:10Z",
+            "founder": true
+          },
+          "ungroupedMates": []
+        }
+      },
+      {
+        "key": "status",
+        "value": {
+          "parts": {
+            "db": "up",
+            "git": "open",
+            "keys": "ok"
+          }
+        }
+      },
+      {
+        "key": "app:v2",
+        "value": {
+          "id": "v2",
+          "name": "v3"
+        }
+      },
+      {
+        "key": "tasks:v2",
+        "value": {
+          "id": "v2",
+          "intake": null,
+          "card": {
+            "making": 1,
+            "notStarted": 1,
+            "tasks": []
+          }
+        }
+      },
+      {
+        "key": "deploys:v2",
+        "value": {
+          "id": "v2",
+          "environments": []
+        }
+      },
+      {
+        "key": "releases:v2",
+        "value": {
+          "id": "v2",
+          "releaseOffer": {
+            "head": null,
+            "suggestion": "v4",
+            "gate": {
+              "allow": false,
+              "reason": "v5",
+              "code": "first-setup"
+            },
+            "releaser": {
+              "allow": false,
+              "reason": "v5",
+              "code": "first-setup"
+            },
+            "inFlight": null,
+            "repos": [],
+            "fromRoot": false,
+            "summary": {
+              "changeCount": 0,
+              "total": 0,
+              "atLeast": false
+            }
+          },
+          "putLive": {
+            "allow": false,
+            "reason": "v6",
+            "code": "nothing_merged"
+          },
+          "problems": []
+        }
+      },
+      {
+        "key": "changes:v2",
+        "value": {
+          "id": "v2",
+          "changes": [],
+          "asks": {}
+        }
+      },
+      {
+        "key": "structure:v2",
+        "value": {
+          "dropDeletesBranch": {
+            "value": false,
+            "may": true
+          },
+          "id": "v2",
+          "createdAt": "v7",
+          "contents": {
+            "empty": true,
+            "deletingProjectIds": []
+          },
+          "projectIds": [],
+          "mates": [],
+          "births": [],
+          "newWorkStart": {
+            "value": "ask"
+          }
+        }
+      },
+      {
+        "key": "app:v8",
+        "value": {
+          "id": "v8",
+          "name": "v9"
+        }
+      },
+      {
+        "key": "tasks:v8",
+        "value": {
+          "id": "v8",
+          "intake": null,
+          "card": {
+            "making": 1,
+            "notStarted": 1,
+            "tasks": []
+          }
+        }
+      },
+      {
+        "key": "deploys:v8",
+        "value": {
+          "id": "v8",
+          "environments": [
+            {
+              "birth": null,
+              "deleteProjectOnRemoval": true,
+              "environmentId": "v10",
+              "id": "v11",
+              "keyHeld": true,
+              "keyId": "v12",
+              "keyInvalid": false,
+              "name": "v13",
+              "order": 2,
+              "release": null,
+              "sources": [
+                "v14"
+              ],
+              "stage": {
+                "source": {
+                  "kind": "main"
+                },
+                "follow": {
+                  "afterMerge": "every-push",
+                  "may": [
+                    "set"
+                  ]
+                },
+                "selection": [
+                  {
+                    "repo": "v15",
+                    "sha": "effc935e19dc92024f00b8b65e3a519a080e1114",
+                    "cause": "follow",
+                    "by": "v17",
+                    "at": "v18",
+                    "sourceSha": "df671a13fffe98e27a8298250add093a09d21271",
+                    "behind": true
+                  },
+                  {
+                    "repo": "v20",
+                    "sha": "ce41b22d3824c11ef6f6e9f32e4ff0d27e095b72",
+                    "cause": "merge",
+                    "by": null,
+                    "at": "v22",
+                    "sourceSha": "ce41b22d3824c11ef6f6e9f32e4ff0d27e095b72",
+                    "behind": false
+                  }
+                ],
+                "missing": [],
+                "held": {
+                  "change": 3
+                },
+                "may": [
+                  "update"
+                ]
+              },
+              "state": "ready",
+              "target": {
+                "kind": "zerops",
+                "projectId": "v11"
+              },
+              "tier": "stage",
+              "services": [
+                {
+                  "service": "v15",
+                  "latest": {
+                    "id": "v23",
+                    "kind": "v24",
+                    "service": "v15",
+                    "sha": "effc935e19dc92024f00b8b65e3a519a080e1114",
+                    "state": "v25",
+                    "cause": "v26",
+                    "ref": null,
+                    "reason": null,
+                    "sourceArchiveBytes": 4,
+                    "appVersionId": "v27",
+                    "processId": "v28",
+                    "verifiedVersionId": "v27",
+                    "requestedBy": null,
+                    "at": "v29",
+                    "endedAt": "v30",
+                    "supersededBy": null,
+                    "change": null
+                  },
+                  "live": {
+                    "id": "v23",
+                    "kind": "v24",
+                    "service": "v15",
+                    "sha": "effc935e19dc92024f00b8b65e3a519a080e1114",
+                    "state": "v25",
+                    "cause": "v26",
+                    "ref": null,
+                    "reason": null,
+                    "sourceArchiveBytes": 4,
+                    "appVersionId": "v27",
+                    "processId": "v28",
+                    "verifiedVersionId": "v27",
+                    "requestedBy": null,
+                    "at": "v29",
+                    "endedAt": "v30",
+                    "supersededBy": null,
+                    "change": null
+                  }
+                }
+              ],
+              "delta": {
+                "id": "v31",
+                "kind": "delta",
+                "service": null,
+                "services": [
+                  "v32"
+                ],
+                "unbuildable": [
+                  {
+                    "hostname": "v32",
+                    "why": "no_setup",
+                    "address": "v33"
+                  }
+                ],
+                "recipe": "ce41b22d3824c11ef6f6e9f32e4ff0d27e095b72",
+                "sha": "ce41b22d3824c11ef6f6e9f32e4ff0d27e095b72",
+                "state": "refused",
+                "cause": "merge",
+                "ref": "ce41b22d3824c11ef6f6e9f32e4ff0d27e095b72",
+                "reason": "v34",
+                "sourceArchiveBytes": null,
+                "appVersionId": null,
+                "processId": null,
+                "verifiedVersionId": null,
+                "requestedBy": null,
+                "at": "v35",
+                "endedAt": "v36",
+                "supersededBy": null,
+                "change": {
+                  "number": 5,
+                  "title": "v37"
+                }
+              },
+              "inFlight": false,
+              "creationsFailed": []
+            }
+          ]
+        }
+      },
+      {
+        "key": "releases:v8",
+        "value": {
+          "id": "v8",
+          "releaseOffer": {
+            "head": "ce41b22d3824c11ef6f6e9f32e4ff0d27e095b72",
+            "suggestion": "v4",
+            "gate": {
+              "allow": false,
+              "reason": "v5",
+              "code": "first-setup"
+            },
+            "releaser": {
+              "allow": false,
+              "reason": "v5",
+              "code": "first-setup"
+            },
+            "inFlight": null,
+            "repos": [
+              {
+                "repo": "v15",
+                "inProduction": true,
+                "changeCount": 6
+              }
+            ],
+            "fromRoot": false,
+            "summary": {
+              "changeCount": 9,
+              "total": 10,
+              "atLeast": false
+            }
+          },
+          "putLive": {
+            "allow": true
+          },
+          "problems": [
+            {
+              "code": "deploy_refused",
+              "what": "v38",
+              "where": {
+                "appId": "v8",
+                "projectId": "v11",
+                "head": "ce41b22d3824c11ef6f6e9f32e4ff0d27e095b72",
+                "operationId": "v39"
+              },
+              "rule": {
+                "source": "v40",
+                "code": "deploy_refused"
+              },
+              "next": {
+                "actor": "person",
+                "action": "v41"
+              }
+            },
+            {
+              "code": "deploy_refused",
+              "what": "v38",
+              "where": {
+                "appId": "v8",
+                "projectId": "v11",
+                "head": "a836851bc371394c775ee41f4a70b1fb41da4fc6",
+                "operationId": "v43"
+              },
+              "rule": {
+                "source": "v40",
+                "code": "deploy_refused"
+              },
+              "next": {
+                "actor": "person",
+                "action": "v41"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "key": "changes:v8",
+        "value": {
+          "id": "v8",
+          "changes": [
+            {
+              "acceptedVersion": {
+                "number": 2,
+                "heads": {
+                  "app": "47ad20088202d8d803d6ab777f42c0acc0226e71",
+                  "group": "6dbd8220935a541383d456762c170d2c833ba088"
+                },
+                "title": "v46",
+                "acceptedAt": "v47",
+                "acceptedBy": "v17"
+              },
+              "previewBuild": {
+                "id": "v48",
+                "number": 3,
+                "repos": [
+                  {
+                    "repo": "v15",
+                    "head": "47ad20088202d8d803d6ab777f42c0acc0226e71",
+                    "main": "effc935e19dc92024f00b8b65e3a519a080e1114"
+                  },
+                  {
+                    "repo": "v20",
+                    "head": "6dbd8220935a541383d456762c170d2c833ba088",
+                    "main": "ce41b22d3824c11ef6f6e9f32e4ff0d27e095b72"
+                  }
+                ],
+                "origin": "accept",
+                "version": 2,
+                "state": "passed",
+                "steps": [
+                  {
+                    "part": "v49",
+                    "phase": "build",
+                    "state": "passed"
+                  },
+                  {
+                    "part": "v49",
+                    "phase": "deploy",
+                    "state": "passed"
+                  },
+                  {
+                    "part": "v49",
+                    "phase": "health",
+                    "state": "passed"
+                  }
+                ],
+                "parts": [
+                  {
+                    "repo": "v15",
+                    "part": "v49",
+                    "setup": "v15",
+                    "role": "v50",
+                    "service": "v51",
+                    "commit": "47ad20088202d8d803d6ab777f42c0acc0226e71",
+                    "main": "effc935e19dc92024f00b8b65e3a519a080e1114",
+                    "address": "v52",
+                    "outcome": "ok",
+                    "appVersionId": "v53",
+                    "probe": {
+                      "url": "v54",
+                      "status": 7,
+                      "at": "v55"
+                    }
+                  }
+                ],
+                "at": "v56"
+              },
+              "standing": {
+                "draft": null,
+                "change": {
+                  "kind": "merging",
+                  "reason": "v57",
+                  "repo": "v20"
+                }
+              },
+              "may": [
+                "review"
+              ],
+              "asks": false,
+              "next": {
+                "who": null,
+                "move": "wait-merge"
+              },
+              "open": {
+                "slot": "v58",
+                "address": "v52",
+                "state": "running",
+                "runs": [
+                  {
+                    "repo": "v15",
+                    "part": "v49",
+                    "setup": "v15",
+                    "host": "v51",
+                    "change": 3,
+                    "role": "v50"
+                  }
+                ]
+              },
+              "number": 3,
+              "repos": [
+                {
+                  "repo": "v15",
+                  "hasHead": true,
+                  "mergeRoute": {
+                    "via": "hq"
+                  }
+                },
+                {
+                  "repo": "v20",
+                  "hasHead": true,
+                  "mergeRoute": {
+                    "via": "hq"
+                  }
+                }
+              ],
+              "mateProjectId": "v59",
+              "title": "v46",
+              "state": "open",
+              "updatedAt": "v47",
+              "mergeability": "unknown",
+              "ready": true,
+              "merge": {
+                "id": "v60",
+                "version": 2,
+                "by": "v17",
+                "state": "v57",
+                "repo": "v20",
+                "repos": [
+                  {
+                    "repo": "v15",
+                    "via": "v40",
+                    "state": "v61",
+                    "mergedSha": "df671a13fffe98e27a8298250add093a09d21271"
+                  },
+                  {
+                    "repo": "v20",
+                    "via": "v40",
+                    "state": "v57"
+                  }
+                ]
+              },
+              "startPlace": "v62"
+            },
+            {
+              "revision": {
+                "heads": {
+                  "app": "a0fa17601044fbd7aa7e342932f308e6c2c4798b",
+                  "group": "d9fe88ea6d4b63a2844e5f4c3003492524b1cfbb"
+                },
+                "text": "3e8bb326d4b6bb97e90d0af9e9cf4ea6b8e4e609dff710e470819f1e51ba7d4d",
+                "try": [],
+                "state": "ready"
+              },
+              "standing": {
+                "draft": {
+                  "kind": "ready",
+                  "note": "v66",
+                  "repo": "v20"
+                },
+                "change": null
+              },
+              "may": [
+                "review",
+                "drop"
+              ],
+              "asks": true,
+              "next": {
+                "who": [
+                  "v17"
+                ],
+                "move": "review"
+              },
+              "open": null,
+              "number": 8,
+              "repos": [
+                {
+                  "repo": "v15",
+                  "hasHead": true,
+                  "mergeRoute": {
+                    "via": "hq"
+                  }
+                },
+                {
+                  "repo": "v20",
+                  "hasHead": true,
+                  "mergeRoute": {
+                    "via": "hq"
+                  }
+                }
+              ],
+              "mateProjectId": "v59",
+              "title": "v67",
+              "state": "open",
+              "updatedAt": "v68",
+              "mergeability": "unknown",
+              "ready": true,
+              "without": [
+                3
+              ],
+              "startPlace": "v62"
+            },
+            {
+              "revision": {
+                "heads": {
+                  "app": "d8f64f43b894626532adb10170366c8add56117d"
+                },
+                "text": "373b5cdb2a573d2dd1ecc455f2579ee972e820de12f3996b2791d2fc4aac2fad",
+                "try": [],
+                "state": "working"
+              },
+              "standing": {
+                "draft": {
+                  "kind": "working"
+                },
+                "change": null
+              },
+              "may": [
+                "review",
+                "drop"
+              ],
+              "asks": false,
+              "next": {
+                "who": "mate",
+                "move": "describe"
+              },
+              "open": null,
+              "number": 9,
+              "repos": [
+                {
+                  "repo": "v15",
+                  "hasHead": true,
+                  "mergeRoute": {
+                    "via": "hq"
+                  }
+                }
+              ],
+              "mateProjectId": "v59",
+              "title": "v71",
+              "state": "open",
+              "updatedAt": "v72",
+              "mergeability": "unknown",
+              "ready": false,
+              "without": [
+                3
+              ],
+              "startPlace": "v73"
+            }
+          ],
+          "asks": {
+            "c:12": {
+              "kind": "review",
+              "since": "v68",
+              "title": "v67",
+              "mate": "v59"
+            }
+          }
+        }
+      },
+      {
+        "key": "structure:v8",
+        "value": {
+          "dropDeletesBranch": {
+            "value": false,
+            "may": true
+          },
+          "id": "v8",
+          "createdAt": "v74",
+          "contents": {
+            "empty": false,
+            "deletingProjectIds": []
+          },
+          "projectIds": [
+            "v59",
+            "v11"
+          ],
+          "mates": [
+            {
+              "key": "v75",
+              "projectId": "v59",
+              "automated": false,
+              "coming": false,
+              "bornAt": "v76"
+            }
+          ],
+          "births": [],
+          "newWorkStart": {
+            "value": "ask"
+          }
+        }
+      },
+      {
+        "key": "app:v77",
+        "value": {
+          "id": "v77",
+          "name": "v78"
+        }
+      },
+      {
+        "key": "tasks:v77",
+        "value": {
+          "id": "v77",
+          "intake": null,
+          "card": {
+            "making": 1,
+            "notStarted": 1,
+            "tasks": []
+          }
+        }
+      },
+      {
+        "key": "deploys:v77",
+        "value": {
+          "id": "v77",
+          "environments": []
+        }
+      },
+      {
+        "key": "releases:v77",
+        "value": {
+          "id": "v77",
+          "releaseOffer": {
+            "head": null,
+            "suggestion": "v4",
+            "gate": {
+              "allow": false,
+              "reason": "v5",
+              "code": "first-setup"
+            },
+            "releaser": {
+              "allow": false,
+              "reason": "v5",
+              "code": "first-setup"
+            },
+            "inFlight": null,
+            "repos": [],
+            "fromRoot": false,
+            "summary": {
+              "changeCount": 0,
+              "total": 0,
+              "atLeast": false
+            }
+          },
+          "putLive": {
+            "allow": false,
+            "reason": "v79",
+            "code": "setup_not_merged"
+          },
+          "problems": []
+        }
+      },
+      {
+        "key": "changes:v77",
+        "value": {
+          "id": "v77",
+          "changes": [
+            {
+              "revision": {
+                "heads": {
+                  "review": "170dca0602f3205f6806964c29a778a410519080"
+                },
+                "text": "38cc872ff74e048c468cbd0b06202ce74b8eb20360a164564021d57a35e85797",
+                "try": [],
+                "state": "ready"
+              },
+              "standing": {
+                "draft": {
+                  "kind": "ready",
+                  "note": "v82"
+                },
+                "change": null
+              },
+              "may": [
+                "review",
+                "accept",
+                "accept-merge",
+                "force-merge",
+                "send-back",
+                "drop"
+              ],
+              "asks": true,
+              "next": {
+                "who": [
+                  "v17"
+                ],
+                "move": "accept"
+              },
+              "open": null,
+              "number": 10,
+              "repos": [
+                {
+                  "repo": "v83",
+                  "hasHead": true,
+                  "mergeRoute": {
+                    "via": "hq"
+                  }
+                }
+              ],
+              "mateProjectId": "v84",
+              "title": "v85",
+              "state": "open",
+              "updatedAt": "v86",
+              "mergeability": "clean",
+              "ready": true,
+              "startPlace": "v73"
+            }
+          ],
+          "asks": {
+            "c:2": {
+              "kind": "accept",
+              "since": "v86",
+              "title": "v85",
+              "mate": "v84"
+            }
+          }
+        }
+      },
+      {
+        "key": "structure:v77",
+        "value": {
+          "dropDeletesBranch": {
+            "value": false,
+            "may": true
+          },
+          "id": "v77",
+          "createdAt": "v87",
+          "contents": {
+            "empty": false,
+            "deletingProjectIds": []
+          },
+          "projectIds": [
+            "v84"
+          ],
+          "mates": [
+            {
+              "key": "v88",
+              "projectId": "v84",
+              "automated": false,
+              "coming": false,
+              "bornAt": "v89"
+            }
+          ],
+          "births": [],
+          "newWorkStart": {
+            "value": "ask"
+          },
+          "mergers": {
+            "people": [
+              "v17"
+            ],
+            "setBy": "v17",
+            "setAt": "v90"
+          }
+        }
+      },
+      {
+        "key": "project:v59",
+        "value": {
+          "appId": "v8",
+          "kind": "mate",
+          "mate": {
+            "birthId": "v75",
+            "importProcessId": "v91",
+            "face": "v92",
+            "madeBy": "v17",
+            "standupRequestedBy": null,
+            "serviceId": "v93",
+            "bornAt": "v76",
+            "asks": "v94",
+            "stage": {
+              "behind": false,
+              "follows": true,
+              "may": [
+                "v95"
+              ]
+            },
+            "work": {
+              "key": "v96",
+              "state": "v97",
+              "standing": {
+                "draft": {
+                  "kind": "v98",
+                  "note": "v66",
+                  "repo": "v20"
+                },
+                "change": null
+              },
+              "title": "v67",
+              "liveTag": null,
+              "busy": [],
+              "failed": []
+            },
+            "open": {
+              "making": [
+                "v96",
+                "v99"
+              ],
+              "checked": [
+                "v100"
+              ]
+            }
+          },
+          "name": "v101",
+          "person": {
+            "chiefProjectId": null,
+            "entry": "operates",
+            "mine": true,
+            "ownerUserId": "v17",
+            "role": "v102"
+          },
+          "projectId": "v59"
+        }
+      },
+      {
+        "key": "mate:v59",
+        "value": {
+          "identity": {
+            "environmentId": "v103",
+            "serverVersion": "v104",
+            "runsWithoutSignIn": true,
+            "signIn": "not-needed",
+            "board": {
+              "protocol": 11
+            },
+            "previews": {
+              "protocol": 12
+            }
+          },
+          "main": {
+            "id": "v105",
+            "title": "v106",
+            "refusal": null,
+            "session": {
+              "status": "ready",
+              "lastError": null
+            },
+            "liveStep": null,
+            "updatedAt": "v107",
+            "latestTurn": {
+              "state": "error",
+              "turnId": "v108",
+              "startedAt": "v109",
+              "completedAt": "v110",
+              "requestedAt": "v111"
+            },
+            "usagePause": null,
+            "planProgress": null,
+            "interactionMode": "default",
+            "pendingQuestion": "v112",
+            "backgroundLiveness": null,
+            "hasPendingApprovals": false,
+            "hasPendingUserInput": true,
+            "latestUserMessageAt": "v113",
+            "latestMessagePreview": {
+              "role": "assistant",
+              "text": "v114"
+            },
+            "latestUserMessagePreview": {
+              "text": "v115"
+            },
+            "hasActionableProposedPlan": false
+          },
+          "threads": {
+            "list": [
+              {
+                "id": "v105",
+                "kind": "input",
+                "title": "v106",
+                "turnId": "v108",
+                "turnState": "error",
+                "completedAt": "v110"
+              }
+            ],
+            "omitted": 1
+          },
+          "conversations": [
+            {
+              "activeRunId": null,
+              "agent": {
+                "driver": "v116",
+                "model": "v117"
+              },
+              "askedAt": 13,
+              "at": 14,
+              "conversationId": "v105",
+              "latestRun": {
+                "id": "v108",
+                "end": {
+                  "kind": "failed",
+                  "next": null,
+                  "reason": "v118"
+                },
+                "endedAt": 15,
+                "turnState": "error"
+              },
+              "snippet": null,
+              "state": {
+                "on": "board",
+                "kind": "waiting",
+                "words": "v112"
+              },
+              "subject": "v106",
+              "subjectNotice": true
+            }
+          ],
+          "crew": {
+            "status": "applied",
+            "attention": [
+              {
+                "id": "v119",
+                "crew": "v14",
+                "kind": "v120",
+                "title": "v121",
+                "handle": "v122"
+              }
+            ],
+            "crewmates": [
+              {
+                "lead": true,
+                "tint": "v123",
+                "handle": "v124",
+                "turnId": "v125",
+                "loginKey": "v126",
+                "threadId": "v127",
+                "threadKind": "idle",
+                "displayName": "v124"
+              },
+              {
+                "lead": false,
+                "tint": "v128",
+                "handle": "v129",
+                "turnId": "v130",
+                "loginKey": "v126",
+                "threadId": "v131",
+                "threadKind": "idle",
+                "displayName": "v129"
+              },
+              {
+                "lead": false,
+                "tint": "v132",
+                "handle": "v122",
+                "turnId": "v133",
+                "loginKey": "v126",
+                "threadId": "v134",
+                "threadKind": "idle",
+                "displayName": "v122"
+              }
+            ],
+            "readyTasks": [],
+            "personLands": true
+          },
+          "logins": {
+            "grok": {
+              "state": "not-authorized",
+              "token": false,
+              "present": false,
+              "signedInBy": null,
+              "lastSignedInBy": null
+            },
+            "codex": {
+              "state": "not-authorized",
+              "token": false,
+              "present": false,
+              "signedInBy": null,
+              "lastSignedInBy": null
+            },
+            "antigravity": {
+              "state": "not-authorized",
+              "token": false,
+              "present": false,
+              "signedInBy": null,
+              "lastSignedInBy": null
+            },
+            "claude-code": {
+              "state": "authorized",
+              "token": true,
+              "present": true,
+              "signedInBy": "v17",
+              "lastSignedInAt": "v135",
+              "lastSignedInBy": "v17"
+            }
+          },
+          "presence": {
+            "online": true,
+            "since": "v136",
+            "overview": "live"
+          },
+          "health": null,
+          "healthState": "live",
+          "attention": {
+            "source": {
+              "epoch": 16,
+              "revision": 1,
+              "incarnation": "v137",
+              "environmentId": "v103"
+            },
+            "results": [],
+            "waiting": 2,
+            "working": 1,
+            "questions": [
+              {
+                "id": "v138",
+                "kind": "input",
+                "turnId": "v108",
+                "threadId": "v105"
+              }
+            ],
+            "truncated": false,
+            "lastThreadId": "v105",
+            "mainThreadId": "v105"
+          },
+          "attentionState": "live",
+          "state": "online",
+          "waitsOnViewer": true,
+          "unseen": 0,
+          "origin": "v139",
+          "signedInNow": {},
+          "everSignedIn": {
+            "v126": "v17"
+          },
+          "inventoryWork": {
+            "at": "v140",
+            "lines": []
+          }
+        }
+      },
+      {
+        "key": "project:v11",
+        "value": {
+          "appId": "v8",
+          "kind": "stage",
+          "mate": null,
+          "person": {
+            "chiefProjectId": null,
+            "entry": "none",
+            "mine": false,
+            "ownerUserId": null
+          },
+          "projectId": "v11"
+        }
+      },
+      {
+        "key": "project:v84",
+        "value": {
+          "appId": "v77",
+          "kind": "mate",
+          "mate": {
+            "birthId": "v88",
+            "face": "",
+            "madeBy": "v17",
+            "standupRequestedBy": null,
+            "serviceId": null,
+            "bornAt": "v89",
+            "asks": "v94",
+            "stage": {
+              "behind": false,
+              "follows": true,
+              "may": [
+                "v95"
+              ]
+            },
+            "work": {
+              "key": "v141",
+              "state": "v97",
+              "standing": {
+                "draft": {
+                  "kind": "v98",
+                  "note": "v82"
+                },
+                "change": null
+              },
+              "title": "v85",
+              "liveTag": null,
+              "busy": [],
+              "failed": []
+            },
+            "open": {
+              "making": [
+                "v141"
+              ],
+              "checked": []
+            }
+          },
+          "name": "v142",
+          "offers": [
+            "v143"
+          ],
+          "person": {
+            "chiefProjectId": null,
+            "entry": "operates",
+            "mine": true,
+            "ownerUserId": "v17",
+            "role": "v102"
+          },
+          "projectId": "v84"
+        }
+      },
+      {
+        "key": "mate:v84",
+        "value": {
+          "identity": {
+            "environmentId": "v144",
+            "serverVersion": "v145",
+            "runsWithoutSignIn": false,
+            "signIn": "needed",
+            "board": {
+              "protocol": 11
+            },
+            "previews": {
+              "protocol": 12
+            }
+          },
+          "main": null,
+          "threads": {
+            "list": [],
+            "omitted": 1
+          },
+          "conversations": [],
+          "crew": {
+            "status": "none"
+          },
+          "logins": {
+            "grok": {
+              "state": "not-authorized",
+              "token": false,
+              "present": false,
+              "signedInBy": null,
+              "lastSignedInBy": null
+            },
+            "codex": {
+              "state": "not-authorized",
+              "token": false,
+              "present": false,
+              "signedInBy": null,
+              "lastSignedInBy": null
+            },
+            "antigravity": {
+              "state": "not-authorized",
+              "token": false,
+              "present": false,
+              "signedInBy": null,
+              "lastSignedInBy": null
+            },
+            "claude-code": {
+              "state": "not-authorized",
+              "token": false,
+              "present": false,
+              "signedInBy": null,
+              "lastSignedInBy": null
+            }
+          },
+          "presence": {
+            "online": false,
+            "since": "v146",
+            "overview": "stored"
+          },
+          "health": null,
+          "healthState": "stored",
+          "attention": {
+            "source": {
+              "epoch": 2,
+              "revision": 1,
+              "incarnation": "v147",
+              "environmentId": "v144"
+            },
+            "results": [],
+            "waiting": 1,
+            "working": 1,
+            "questions": [],
+            "truncated": false,
+            "lastThreadId": null,
+            "mainThreadId": null
+          },
+          "attentionState": "stored",
+          "state": "no_container",
+          "waitsOnViewer": false,
+          "unseen": 0,
+          "origin": "v148",
+          "signedInNow": {},
+          "everSignedIn": {},
+          "inventoryWork": {
+            "at": "v149",
+            "lines": []
+          }
+        }
+      },
+      {
+        "key": "keptGit:v2",
+        "value": {
+          "appId": "v2",
+          "appName": "v3",
+          "projectId": "v150",
+          "projectName": null,
+          "askedAt": "v151"
+        }
+      },
+      {
+        "key": "auto-update-policy",
+        "value": {
+          "orgId": "v152",
+          "enabled": true,
+          "revision": 0
+        }
+      },
+      {
+        "key": "bell",
+        "value": {
+          "mates": {}
+        }
+      },
+      {
+        "key": "persona-templates",
+        "value": {
+          "orgId": "v152",
+          "templates": []
+        }
+      }
+    ],
+    "removals": []
+  }
+}

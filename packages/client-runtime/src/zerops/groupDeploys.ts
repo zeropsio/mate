@@ -30,6 +30,7 @@ import type { HqEnvironmentIdentity } from "@t3tools/shared/hqEnvironment";
 import type { EnvironmentBirth } from "@t3tools/shared/hqDeploys";
 import type { ReleaseRollout, TierStop } from "@t3tools/shared/hqRelease";
 import type { HqStage } from "@t3tools/shared/hqStage";
+import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import { stageLacksOf, type StageLacks } from "./stageLacks.ts";
 import type { HqGitNavigationEnvironment } from "@t3tools/shared/hqStream";
 
@@ -79,7 +80,8 @@ export interface StageNotCreated {
   readonly reason: string | undefined;
   /**
    * Nobody can build it as the setup files declare it: `same` while they stand as its creation read
-   * them, so adding it would be refused again, `changed` once they moved. Absent for any other end.
+   * them, so adding it would be refused again, `changed` once the Stage took other ones. Absent for
+   * any other end.
    */
   readonly setup?: "same" | "changed";
 }
@@ -189,7 +191,7 @@ export interface GroupEnvironmentRowInput {
   readonly releaseCreations?: ReadonlyArray<ReleaseCreation>;
   /** A Stage's services whose newest creation did not go through. */
   readonly stageNotCreated?: ReadonlyArray<StageNotCreated>;
-  /** The commit the Stage's setup files stand at, where they are read. */
+  /** The commit of the setup files the Stage selected, which adding a service there reads. */
   readonly recipeHead?: string;
   /** HQ bringing it up (`HqEnvironment.birth`). */
   readonly birth?: EnvironmentBirth | null | undefined;
@@ -227,8 +229,6 @@ export interface AppRecipe {
   readonly productionSetups: ReadonlyMap<string, string>;
   /** The services each tier on `main` declares, by hostname, in its order. */
   readonly declared: ReadonlyMap<GroupEnvironmentTier, ReadonlyArray<string>>;
-  /** The commit the stage tier was read at, where the reader says it. */
-  readonly stageHead?: string | undefined;
 }
 
 /** `appdev` from `https://hq…/git/app-1/appdev.git`. */
@@ -242,7 +242,6 @@ function repositoryName(cloneUrl: string): string | undefined {
 export function appRecipeOf(files: {
   readonly stage: string | null;
   readonly production: string | null;
-  readonly stageHead?: string | undefined;
 }): AppRecipe {
   const tiers: Array<GroupEnvironmentTier> = [];
   const repositories = new Map<string, string>();
@@ -267,15 +266,7 @@ export function appRecipeOf(files: {
       productionSetups.set(hostname, setups.get(hostname) ?? hostname);
     }
   }
-  const { stageHead } = files;
-  return {
-    tiers,
-    repositories,
-    productionRepositories,
-    productionSetups,
-    declared,
-    ...(stageHead === undefined ? {} : { stageHead }),
-  };
+  return { tiers, repositories, productionRepositories, productionSetups, declared };
 }
 
 /**
@@ -303,7 +294,6 @@ export function canonicalEnvironmentRowInputsOf(input: {
   readonly repositories?: ReadonlyMap<string, string> | undefined;
   /** The services each tier declares (`AppRecipe.declared`); none while the recipe is unread. */
   readonly declared?: AppRecipe["declared"] | undefined;
-  readonly stageHead?: AppRecipe["stageHead"];
   /** Whether HQ restarts the project's services after a value was saved (`service_restarts`). */
   readonly restarting?: ((projectId: ProjectId) => boolean) | undefined;
 }): ReadonlyArray<CanonicalGroupEnvironmentRowInput> {
@@ -423,7 +413,7 @@ export function canonicalEnvironmentRowInputsOf(input: {
                     },
                   ];
             });
-      const recipeHead = environment.tier === "stage" ? input.stageHead : undefined;
+      const recipeHead = environment.stage?.selection.find(({ repo }) => repo === RECIPE_REPO)?.sha;
       const notCreated =
         environment.tier === "stage" ? stageNotCreatedOf(environment.jobs, recipeHead) : [];
       const missing = environment.stage?.missing;
@@ -522,7 +512,6 @@ export function canonicalGroupStopsOf(input: {
       activeVersions: hasZerops ? input.activeVersions : undefined,
       repositories: recipe?.repositories,
       declared: recipe?.declared,
-      stageHead: recipe?.stageHead,
       restarting: input.restarting,
     }),
   };
