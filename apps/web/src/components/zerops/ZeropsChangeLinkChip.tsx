@@ -95,7 +95,7 @@ export function UnreadChangeLink({
         <Text variant="description">{`There is no change #${String(number)}`}</Text>
       ) : read.kind === "refused" ? (
         // An answer, not a fault: asking again changes nothing.
-        <Text variant="description">HQ doesn't show you this change</Text>
+        <Text variant="description">You can't see this change</Text>
       ) : (
         <Tooltip>
           <TooltipTrigger render={<Text variant="description" />}>

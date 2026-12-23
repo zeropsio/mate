@@ -52,7 +52,7 @@ const own = <T>(table: Readonly<Record<string, T>>, key: string): T | undefined 
 function causeWords(cause: NonNullable<HqMergeRefusal["cause"]>): string | undefined {
   switch (cause.step) {
     case "remote":
-      return "The repository has no GitHub remote HQ can read.";
+      return "The repository has no GitHub remote that can be read.";
     case "token":
       return cause.access === undefined
         ? "GitHub gave no token."
@@ -60,8 +60,8 @@ function causeWords(cause: NonNullable<HqMergeRefusal["cause"]>): string | undef
     case "hq":
       // HQ's own step stopped it before GitHub was asked: "the history check on the box failed".
       return cause.message === undefined || cause.message === ""
-        ? "HQ stopped the merge before asking GitHub."
-        : `HQ stopped it: ${cause.message}.`;
+        ? "The merge stopped before GitHub was asked."
+        : `It stopped: ${cause.message}.`;
     case "github": {
       // No status: GitHub gave no usable answer; HQ says what it got ("the pull read got no answer").
       if (cause.status === undefined)

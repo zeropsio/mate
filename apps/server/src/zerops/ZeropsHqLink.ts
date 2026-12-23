@@ -734,7 +734,7 @@ export const refusedAboutOf = (kind: string | undefined, about: unknown): string
   return `${kind ?? "message"}: ${members}`.slice(0, REFUSED_ABOUT_MAX);
 };
 /** What HQ hears of a task the Mate could not read, and passes on to where it came from. */
-const UNREAD_TASK = "This Mate could not read the task as HQ sent it.";
+const UNREAD_TASK = "This Mate could not read the task as it was sent.";
 
 /** A frame answered this long after it was heard is logged. */
 const SLOW_FRAME_MS = 150;

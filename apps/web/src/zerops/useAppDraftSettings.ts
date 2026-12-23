@@ -62,7 +62,7 @@ export function useAppDraftSettings(
           {
             label: "",
             working: saving.word ?? SETTING_SAVING,
-            waitsOn: "HQ",
+            waitsOn: "Mate's servers",
             unconfirmed: "",
             failed: () => "",
           },
@@ -80,7 +80,7 @@ export function useAppDraftSettings(
     } catch (cause) {
       setRefusal({
         setting,
-        words: failureWords(cause, "HQ did not confirm the setting."),
+        words: failureWords(cause, "The setting isn't confirmed."),
       });
     } finally {
       inFlight.current = false;
@@ -101,7 +101,8 @@ export function useAppDraftSettings(
           { kind: "set-new-work-start", orgId, appId, value },
           {
             orgId,
-            unobserved: "HQ did not confirm where new work starts. Check it when HQ returns.",
+            unobserved:
+              "It isn't confirmed where new work starts. Check it before changing it again.",
           },
         );
         setStart({ over: heldStart, now: newWorkStart });
@@ -115,7 +116,7 @@ export function useAppDraftSettings(
           {
             orgId,
             unobserved:
-              "HQ did not confirm what Drop does to the GitHub branch. Check it when HQ returns.",
+              "It isn't confirmed what Drop does to the GitHub branch. Check it before changing it again.",
           },
         );
         setDrop({ over: heldDrop, now: dropDeletesBranch });

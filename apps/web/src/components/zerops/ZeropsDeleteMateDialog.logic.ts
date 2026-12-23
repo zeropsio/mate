@@ -191,7 +191,7 @@ export function landingAfterProjectDelete(place: "git" | "menu" | "gone", appId:
 /** Each thing an adopted birth's attempt left in the project, as its Delete dialog names it. */
 const LEFT_WORDS: Readonly<Record<HqBirthLeft, string>> = {
   zcp_service: "its zcp service",
-  mate_key: "the Mate key it made, which HQ no longer accepts",
+  mate_key: "the Mate key it made, which no longer works",
   mate_tag: "the project's mate tag",
   isolation: "the isolation settings it changed",
   owner_grant: "the owner access it granted",
@@ -202,12 +202,12 @@ const LEFT_WORDS: Readonly<Record<HqBirthLeft, string>> = {
 /** The setup's identified key and service are cleaned up; other recorded changes stay. */
 export function adoptedBirthDeleteBody(left: ReadonlyArray<HqBirthLeft> | undefined): string {
   const stops =
-    "This removes the unfinished setup. HQ deletes its identified Mate key and imported service; the project and its existing services stay.";
+    "This removes the unfinished setup. The Mate key and the service it made are deleted; the project and its existing services stay.";
   const check = "Check the project in Platform for any other changes the setup made.";
-  if (left === undefined) return `${stops} HQ no longer holds this setup open. ${check}`;
+  if (left === undefined) return `${stops} This setup is no longer open. ${check}`;
   const remaining = left.filter((thing) => thing !== "mate_key" && thing !== "zcp_service");
   if (remaining.length === 0) return `${stops} ${check}`;
-  return `${stops} HQ records these other changes in the project: ${remaining.map((thing) => LEFT_WORDS[thing]).join(", ")}. ${check}`;
+  return `${stops} It also left these changes in the project: ${remaining.map((thing) => LEFT_WORDS[thing]).join(", ")}. ${check}`;
 }
 
 /** What HQ says an open birth left now, by its id; `undefined` once HQ holds it open no more. */
@@ -220,15 +220,15 @@ export function openBirthLeft(
 }
 
 /** What each operation is called in a sentence, by HQ's operation kind. */
-const OPERATION_NOUNS: Readonly<Record<string, readonly [running: string, noun: string]>> = {
-  mate_deletion: ["deleting", "deletion"],
-  birth_deletion: ["deleting", "deletion"],
-  project_move: ["moving", "move"],
-  mate_restart: ["restarting", "restart"],
-  mate_stop: ["stopping", "stop"],
-  mate_start: ["starting", "start"],
-  mate_rename: ["renaming", "rename"],
-  mate_handover: ["handing over", "handover"],
+const OPERATION_NOUNS: Readonly<Record<string, string>> = {
+  mate_deletion: "deletion",
+  birth_deletion: "deletion",
+  project_move: "move",
+  mate_restart: "restart",
+  mate_stop: "stop",
+  mate_start: "start",
+  mate_rename: "rename",
+  mate_handover: "handover",
 };
 
 /**
@@ -241,15 +241,14 @@ const OPERATION_NOUNS: Readonly<Record<string, readonly [running: string, noun: 
 export function mateDeletionInFlightWords(
   operation: { readonly kind: string; readonly stopped: boolean } | undefined,
 ): string {
-  const words = operation === undefined ? undefined : OPERATION_NOUNS[operation.kind];
-  if (operation === undefined || words === undefined)
-    return "HQ is still finishing another change to this Mate. Delete it once that ends.";
-  const [running, noun] = words;
+  const noun = operation === undefined ? undefined : OPERATION_NOUNS[operation.kind];
+  if (operation === undefined || noun === undefined)
+    return "Another change to this Mate is still under way. Delete it once that ends.";
   if (noun === "deletion")
     return operation.stopped
       ? "This Mate's deletion stopped. Continue or end it from the Mate's page."
       : "This Mate is already being deleted.";
   return operation.stopped
     ? `This Mate's ${noun} stopped and still waits. End it, then delete the Mate.`
-    : `HQ is still ${running} this Mate. Delete it once the ${noun} ends.`;
+    : `This Mate's ${noun} is still under way. Delete it once that ends.`;
 }

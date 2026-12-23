@@ -848,7 +848,7 @@ export function useReleaseSheetData({
               ? RELEASE_CHECKING
               : reviewedRequest.refused,
           ...(planPending && reviewedRequest.refused === UNREVIEWED_CANDIDATE
-            ? { waitingOn: plan.waitingOn ?? "HQ's review of the release" }
+            ? { waitingOn: plan.waitingOn ?? "the review of the release" }
             : {}),
         }
       : planFailure !== undefined

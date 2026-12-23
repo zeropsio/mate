@@ -29,7 +29,7 @@ interface RevealAskCardProps {
   readonly mateName: string;
   /** The value, while it is shown on this screen; `null` otherwise. */
   readonly value: string | null;
-  /** Why the press cannot be pressed yet ("Reaching your organization's HQ…"). */
+  /** Why the press cannot be pressed yet ("Connecting to your organization…"). */
   readonly blocked?: string | undefined;
   /** `blocked` is a read under way: the press spins for it and the card says no line. */
   readonly waits?: boolean | undefined;

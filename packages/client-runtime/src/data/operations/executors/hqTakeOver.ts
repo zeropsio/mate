@@ -33,7 +33,7 @@ export function makeTakeOverExecutor(options: {
               ? refused(cause.message)
               : {
                   outcome: "uncertain-acceptance" as const,
-                  message: "HQ may have taken this change. Check it before trying again.",
+                  message: "This change may have gone through. Check it before trying again.",
                 },
         });
         if (!options.current())
@@ -48,7 +48,7 @@ export function makeTakeOverExecutor(options: {
           handles: [intent.tokenId],
           affected: [],
           acceptance: { kind: "accepted", result: { started } },
-          outcome: { kind: "succeeded", evidence: "HQ answered this change." },
+          outcome: { kind: "succeeded", evidence: "This change was answered." },
         };
       }),
   };

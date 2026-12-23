@@ -322,7 +322,7 @@ const CONNECTING: Record<ConnectingOn, string> = {
   budget: "Connecting…",
   descriptor: "Connecting…",
   exchange: "Connecting…",
-  "mate-link": "This Mate is not connected to HQ.",
+  "mate-link": "This Mate is not connected.",
 };
 
 /**

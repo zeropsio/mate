@@ -787,7 +787,7 @@ const REVEALED = ["Hk7q", "2mVz", "example", "only"].join("-");
 const REVEAL: Readonly<Record<RevealState, AskState>> = {
   waiting: { kind: "waiting" },
   confirm: { kind: "working", words: "Confirm on your signed-in device to reveal.", pressed: null },
-  revealed: { kind: "done", words: "Only on your screen · recorded at HQ", told: null },
+  revealed: { kind: "done", words: "Only on your screen · recorded", told: null },
   hidden: { kind: "done", words: "Revealed to Ada at 15:32 · hidden again", told: null },
   othersToAnswer: {
     kind: "othersToAnswer",

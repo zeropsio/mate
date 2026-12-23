@@ -91,7 +91,8 @@ const PHASE_WORDS: { readonly [P in Operation["phase"]]: string | null } = {
 };
 
 /** A read access grant HQ writes again because Zerops no longer shows the one it wrote. */
-const GRANT_LOST_RETRYING = "Giving the read access again: Zerops didn't show it after HQ gave it";
+const GRANT_LOST_RETRYING =
+  "Giving the read access again: Zerops didn't show it after it was given";
 
 const phaseWords = (kind: ChangeKind, operation: Operation | null): string => {
   if (operation === null) return KIND_WORDS[kind];
@@ -123,7 +124,7 @@ export function accessOperationRows(
         return {
           ...base,
           state: "failed",
-          failure: "HQ holds no state of this change.",
+          failure: "There is no record of this change.",
           details: null,
           mine: false,
         };

@@ -230,8 +230,8 @@ function Harness() {
   return (
     <div className="grid min-h-screen grid-cols-2 gap-8 bg-background p-8 text-foreground">
       <div className="grid content-start gap-6">
-        <Panel title="Settings › Zerops › HQ">
-          <SettingsSection title="HQ">
+        <Panel title="Settings › Zerops › Mate's servers">
+          <SettingsSection title="Mate's servers">
             <OrganizationKeyView
               onAgain={nothing}
               onRemove={nothing}
@@ -415,8 +415,8 @@ function Harness() {
             />
           </div>
         </Panel>
-        <Panel title="Settings › Zerops › HQ — tasks from elsewhere">
-          <SettingsSection title="HQ">
+        <Panel title="Settings › Zerops › Mate's servers — tasks from elsewhere">
+          <SettingsSection title="Mate's servers">
             <SlackSettingsView
               controls={controls(known(SLACK_OFF))}
               manifest={controls(known("{}"))}
@@ -464,7 +464,7 @@ function Harness() {
           </SettingsSection>
         </Panel>
         <Panel title="Tasks from elsewhere — reading">
-          <SettingsSection title="HQ">
+          <SettingsSection title="Mate's servers">
             <SlackSettingsView controls={controls({ state: "reading" })} />
             <ul className="grid gap-3 px-3 pb-3 sm:px-4">
               <AppChannelView controls={controls({ state: "reading" })} source="slack" />
@@ -481,7 +481,7 @@ function Settle({ landed }: { readonly landed: boolean }) {
   const at = (value: unknown) => controls(landed ? known(value) : { state: "reading" });
   return (
     <div className="max-w-4xl bg-background p-8 text-foreground">
-      <SettingsSection title="HQ">
+      <SettingsSection title="Mate's servers">
         <SlackSettingsView controls={at(SLACK_OFF)} manifest={controls(known("{}"))} />
         <DiscordSettingsView controls={at({ ...DISCORD_OFF, interactionsUrl: "" })} />
         <TaskLimitsView controls={at({ minutes: 60, costUsd: null })} />

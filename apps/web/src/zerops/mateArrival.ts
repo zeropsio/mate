@@ -296,7 +296,7 @@ export function pressStopped(press: ReadonlyArray<ArrivalSubstep> | undefined): 
  * so nothing waits on the tab that pressed it: every birth comes up with that tab closed a second
  * after the press.
  */
-export const TAB_MAY_CLOSE_LINE = "You can close this tab. HQ carries on without it.";
+export const TAB_MAY_CLOSE_LINE = "You can close this tab. The setup goes on without it.";
 
 /** Why a Mate's setup can't be read: the setup step's reason, read whole under the steps. */
 export const SETUP_FAILURE_WORDS: Readonly<Record<MateSetupFailure, string>> = {
@@ -306,11 +306,11 @@ export const SETUP_FAILURE_WORDS: Readonly<Record<MateSetupFailure, string>> = {
 
 /** Why HQ refused the new Mate's hello, by HQ's code (`HqLinkRefusal`), after "HQ could not link". */
 export const LINK_REFUSAL_WORDS: Readonly<Record<string, (name: string) => string>> = {
-  key_refused: (name) => `HQ could not link ${name}: Zerops refused its key.`,
+  key_refused: (name) => `${name} couldn't be connected: Zerops refused its key.`,
   key_not_sensitive: (name) =>
-    `HQ could not link ${name}: its key is in a variable Zerops does not mark sensitive.`,
-  key_too_wide: (name) => `HQ could not link ${name}: its key reaches more than this project.`,
-  not_a_mate: (name) => `HQ could not link ${name}: HQ does not hold this project as a Mate.`,
+    `${name} couldn't be connected: its key is in a variable Zerops does not mark sensitive.`,
+  key_too_wide: (name) => `${name} couldn't be connected: its key reaches more than this project.`,
+  not_a_mate: (name) => `${name} couldn't be connected: this project isn't set up as a Mate.`,
 };
 
 /** What a Mate's page says of HQ's link to it, where that differs from its arrival's own words. */
@@ -350,7 +350,7 @@ export function arrivalLink(
   const known = Object.hasOwn(LINK_REFUSAL_WORDS, refusal.code);
   const words = known
     ? LINK_REFUSAL_WORDS[refusal.code]!(mate.name)
-    : `HQ could not link ${mate.name}.`;
+    : `${mate.name} couldn't be connected.`;
   const ago = agoWords(refusal.at, input.nowMs, { style: "compact" });
   const line = ago === undefined ? words : `${words} ${ago[0]!.toUpperCase()}${ago.slice(1)}.`;
   return {

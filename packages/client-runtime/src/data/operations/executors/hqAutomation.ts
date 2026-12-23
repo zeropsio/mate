@@ -53,7 +53,7 @@ export function makeAutomationExecutor(options: {
                     throw new HqError({
                       kind: cause.kind,
                       code: cause.code,
-                      message: "HQ did not take this key.",
+                      message: "This key wasn't saved.",
                     });
                   throw cause;
                 },
@@ -75,7 +75,7 @@ export function makeAutomationExecutor(options: {
                 ? refused(cause.message)
                 : {
                     outcome: "uncertain-acceptance" as const,
-                    message: "HQ may have taken this change. Check it before trying again.",
+                    message: "This change may have gone through. Check it before trying again.",
                   },
         });
         if (!options.current())
@@ -93,7 +93,7 @@ export function makeAutomationExecutor(options: {
             kind: "accepted",
             ...(answer.result === undefined ? {} : { result: answer.result as never }),
           },
-          outcome: { kind: "succeeded", evidence: "HQ answered this change." },
+          outcome: { kind: "succeeded", evidence: "This change was answered." },
         };
       }),
   };

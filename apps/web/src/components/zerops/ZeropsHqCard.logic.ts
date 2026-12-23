@@ -85,19 +85,21 @@ const REFUSED_WORDS: Readonly<Record<UnavailableReason, string>> = {
  * recipes and Mate observation).
  */
 const KEYS_TROUBLES: Readonly<Partial<Record<HqKeys, string>>> = {
-  no_secret: "HQ has no key for its deploy tokens, so it can't deploy stages or production.",
-  bad_secret: "HQ's key for its deploy tokens is broken, so it can't deploy stages or production.",
-  other_secret: "Some deploy tokens are sealed under another key: HQ can't deploy with them.",
+  no_secret: "There is no key for the deploy tokens, so stages and production can't be deployed.",
+  bad_secret:
+    "The key for the deploy tokens is broken, so stages and production can't be deployed.",
+  other_secret:
+    "Some deploy tokens are sealed under another key, so nothing can be deployed with them.",
 };
 
 /** What HQ's own health says is wrong with its parts. */
 function partsTroubles(parts: HqParts): ReadonlyArray<string> {
   const keys = parts.keys === undefined ? undefined : KEYS_TROUBLES[parts.keys];
   return [
-    ...(parts.db === "down" ? ["HQ's database isn't answering."] : []),
+    ...(parts.db === "down" ? ["Mate's database isn't answering."] : []),
     // HQ's repositories wait for their boxes: no push, no Draft's code, no release reads them yet.
     ...(parts.git === "opening"
-      ? ["HQ's repositories are still opening, so code can't be pushed or read yet."]
+      ? ["The repositories are still opening, so code can't be pushed or read yet."]
       : []),
     ...(keys === undefined ? [] : [keys]),
   ];
@@ -183,9 +185,9 @@ export function hqNavigationTrouble(navigation: {
   readonly capped: boolean;
   readonly retrying: boolean;
 }): string | null {
-  if (navigation.refusal !== null) return `HQ read refused: ${navigation.refusal}`;
+  if (navigation.refusal !== null) return `Couldn't read your projects: ${navigation.refusal}`;
   if (navigation.capped || navigation.retrying) {
-    return "HQ is unavailable. Restore its connection or retry.";
+    return "Mate's servers aren't reachable. Check your connection, then try again.";
   }
   return null;
 }

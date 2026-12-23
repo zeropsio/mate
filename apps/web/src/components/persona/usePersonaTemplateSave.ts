@@ -29,7 +29,7 @@ export function usePersonaTemplateSave() {
       case "unconfirmed":
         return { kind: "failed", message: operation.reason, onCheck: writer.askAgain };
       case "conflict":
-        return { kind: "failed", message: "HQ already has a template at that address." };
+        return { kind: "failed", message: "There is already a template at that address." };
     }
   })();
   return {

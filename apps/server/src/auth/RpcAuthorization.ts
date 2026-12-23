@@ -300,9 +300,9 @@ const ROLE_DOOR_MESSAGES: Record<Exclude<MateDoor, "operate">, string> = {
 
 const KEY_UNSAFE_MESSAGES: Record<KeyUnsafe, string> = {
   key_too_wide:
-    "Nobody can act in this Mate: HQ does not accept its Zerops key, which reaches more than this Mate's project. Replace it with a key for this project only.",
+    "Nobody can act in this Mate: its Zerops key isn't accepted, because it reaches more than this Mate's project. Replace it with a key for this project only.",
   key_not_sensitive:
-    "Nobody can act in this Mate: HQ does not accept its Zerops key, which is not stored as a sensitive variable. Store the key as a sensitive variable again.",
+    "Nobody can act in this Mate: its Zerops key isn't accepted, because it is not stored as a sensitive variable. Store the key as a sensitive variable again.",
 };
 
 const rpcDoorError = (door: MateDoor, requiredScope: AuthEnvironmentScope, acting: MateActing) =>

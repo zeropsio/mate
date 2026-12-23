@@ -379,7 +379,7 @@ function ReviewVersionPages({
       ) : (
         <ReviewFailed
           what="The versions couldn't be read."
-          reason="HQ could not read these versions."
+          reason="These versions couldn't be read."
           onRetry={readAgain}
         />
       )}

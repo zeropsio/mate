@@ -141,7 +141,7 @@ export function ChiefStage({
           headline: stopped ? "Setting up your Chief stopped." : "Setting up your Chief.",
           sentence: stopped
             ? again
-              ? "Try again asks for the same Chief. HQ makes it once."
+              ? "Try again asks for the same Chief. Only one is ever made."
               : undefined
             : "Chief comes up on its own, whether this tab stays open or not.",
           pressed: true,

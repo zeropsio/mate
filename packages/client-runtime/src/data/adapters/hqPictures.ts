@@ -146,19 +146,19 @@ export const makeHqPictureReads = (options: {
             ) ??
             Effect.fail({
               outcome: "definitive-refusal",
-              message: "HQ cannot read live work.",
+              message: "Live work can't be read yet.",
             }))
           : isReview
             ? (options.releaseReview?.(link as ReleaseReviewRequest) ??
               Effect.fail({
                 outcome: "definitive-refusal",
-                message: "HQ cannot review production operations yet.",
+                message: "Production operations can't be reviewed yet.",
               }))
             : isChange
               ? (readChange?.(link as ChangeReadRequest) ??
                 Effect.fail({
                   outcome: "definitive-refusal",
-                  message: "HQ cannot read this change.",
+                  message: "This change can't be read yet.",
                 }))
               : options.read(link as HqPictureLink);
         const read = request.pipe(
@@ -188,12 +188,12 @@ export const makeHqPictureReads = (options: {
                 return yield* Effect.fail<StreamFault>({
                   outcome: "definitive-refusal",
                   message: isReview
-                    ? "HQ returned an invalid release plan."
+                    ? "The release plan couldn't be read."
                     : isLive
-                      ? "HQ returned an invalid page of live work."
+                      ? "This page of live work couldn't be read."
                       : isChange
-                        ? "HQ returned an invalid change."
-                        : "HQ returned no picture bytes.",
+                        ? "The change couldn't be read."
+                        : "The picture came back empty.",
                 });
               store.dispatch({
                 kind: "baseline-commit",

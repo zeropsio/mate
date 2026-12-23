@@ -55,7 +55,7 @@ export function gitEnvironmentSetup(input: {
         },
         {
           orgId: scope.orgId,
-          unobserved: "HQ isn't answering. Review the branch again when it returns.",
+          unobserved: "No answer. Review the branch again.",
         },
       ),
     add: async (request) => {
@@ -64,7 +64,7 @@ export function gitEnvironmentSetup(input: {
         {
           orgId: scope.orgId,
           unobserved:
-            "HQ isn't answering. It may have added the environment; check its record before trying again.",
+            "No answer. The environment may have been added, so check the project before trying again.",
         },
       );
     },

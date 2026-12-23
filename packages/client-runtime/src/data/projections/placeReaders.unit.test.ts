@@ -24,7 +24,7 @@ it("PJ287: Who reads a repository has one wording: Code's row and a Git Stage's 
   expect(readers.repositories).toEqual({
     "weather-web": "Read by: ada-git, bo-git",
     "weather-api": "Anyone can read it",
-    forecast: "The repository has too many readers for HQ to list here",
+    forecast: "The repository has too many readers to list here",
   });
   expect(readers.stages.weather?.repositories["weather-web"]).toBe(
     readers.repositories["weather-web"],

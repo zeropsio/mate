@@ -465,7 +465,7 @@ export function mateNoticeVoice(
     case "connecting":
       if (reachability.waitingOn === "mate-link")
         return say(
-          `${name} is not connected to HQ.`,
+          `${name} is not connected.`,
           "The conversation opens once it is.",
           "sleep",
           actions,

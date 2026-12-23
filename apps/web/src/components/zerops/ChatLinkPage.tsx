@@ -63,7 +63,7 @@ export function ChatLinkPage() {
       said({
         kind: "refused",
         words:
-          ("reason" in progress ? progress.reason : undefined) ?? "HQ did not link your account.",
+          ("reason" in progress ? progress.reason : undefined) ?? "Your account wasn't linked.",
       });
   }, [code, operations, orgId, said]);
 
@@ -126,7 +126,7 @@ export function ChatLinkView({
     }
     case "uncertain":
       return (
-        <StatusPage data-chat-link="uncertain" title="HQ's answer was lost">
+        <StatusPage data-chat-link="uncertain" title="The answer was lost">
           <p>
             Your account may be linked. Ask Mate in Slack or Discord again: if it is not linked,
             Mate answers with a new link.

@@ -142,7 +142,7 @@ export function serviceRestartsRead<Service extends RestartedService>(
         hostname: service.hostname,
         reason:
           restart === undefined
-            ? "HQ ended its restarts before restarting it"
+            ? "The restarts ended before it was restarted"
             : (restart.failReason ??
               restart.error?.message ??
               (restart.status === "CANCELED"

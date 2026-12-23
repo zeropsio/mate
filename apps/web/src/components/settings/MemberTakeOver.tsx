@@ -39,8 +39,8 @@ const kindWords = { "mate-key": "Mate key", "deploy-token": "Deploy token" } as 
 /** What a row says while the operation HQ started replaces its token. */
 const replacingWords: Readonly<Record<HqTakeOverStarted["kind"], string>> = {
   mate_handover:
-    "HQ is handing the Mate over with a new key; its row in the menu shows how it goes.",
-  deploy_key: "HQ is giving the environment a new deploy key; its project shows how it goes.",
+    "The Mate is being handed over with a new key; its row in the menu shows how it goes.",
+  deploy_key: "The environment is getting a new deploy key; its project shows how it goes.",
 };
 
 function TakeOverRow({
@@ -67,7 +67,7 @@ function TakeOverRow({
     replacing !== undefined
       ? replacingWords[replacing]
       : !item.inUse
-        ? "HQ no longer uses it: it is only deleted."
+        ? "Nothing uses it any more: it is only deleted."
         : item.kind === "deploy-token"
           ? "Replaced by one you mint; the environment deploys with yours."
           : owner !== null
@@ -138,14 +138,14 @@ export function MemberTakeOverView({
   return (
     <SettingsGroup
       bare
-      line={`Zerops refuses to remove ${memberName} while a token they made exists. Replace each one here: HQ makes its successor with your sign-in and deletes theirs.`}
+      line={`Zerops refuses to remove ${memberName} while a token they made exists. Replace each one here: a new one is made with your sign-in and theirs is deleted.`}
       title="Before removing"
     >
       {list.state === "known" ? (
         <>
           {list.list.items.length === 0 ? (
             <SettingsLines>
-              <EmptyState size="row">Nothing of theirs is in use by HQ.</EmptyState>
+              <EmptyState size="row">Nothing of theirs is in use.</EmptyState>
             </SettingsLines>
           ) : (
             <SettingsLines>
@@ -168,8 +168,8 @@ export function MemberTakeOverView({
             <Failure
               cause={`${oneOrMany(
                 list.list.otherTokens,
-                "They made 1 other token HQ does not use",
-                `They made ${list.list.otherTokens} other tokens HQ does not use`,
+                "They made 1 other token Mate does not use",
+                `They made ${list.list.otherTokens} other tokens Mate does not use`,
               )}; Zerops refuses the removal until it is deleted in Platform.`}
               role="status"
               size="line"

@@ -132,8 +132,7 @@ export const personaFixtures = {
     ...saving,
     orgSave: {
       kind: "failed",
-      message:
-        "HQ could not confirm this change. Check the list before you change it again: it shows what HQ holds.",
+      message: "This change isn't confirmed. Check the list before you change it again.",
       onCheck: ignore,
     },
   },

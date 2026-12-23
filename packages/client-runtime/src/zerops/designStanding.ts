@@ -95,15 +95,15 @@ export function designStanding(
           : saved.why === "name"
             ? `The project can't keep a design under its folder's name. Ask ${mate} to give it a plain one.`
             : saved.why === "refused"
-              ? `HQ refused it${saved.answer === undefined ? "" : ` (“${saved.answer.replaceAll("_", " ")}”)`}. The design is safe with ${mate}. Contact Zerops support with that answer if it continues.`
-              : `HQ doesn't answer. The design is safe with ${mate}, which tries again.`,
+              ? `It was refused${saved.answer === undefined ? "" : ` (“${saved.answer.replaceAll("_", " ")}”)`}. The design is safe with ${mate}. Contact Zerops support with that answer if it continues.`
+              : `No answer yet. The design is safe with ${mate}, which tries again.`,
       ),
       held: true,
     };
   const { place } = saved;
   if (place === undefined) return onlySaved();
   if (place.landing !== undefined)
-    return { ...at("Merging", "HQ is adding it to the merged code."), moving: true };
+    return { ...at("Merging", "It is being added to the merged code."), moving: true };
   if (place.draft !== undefined) {
     const { number, title, holds, newer } = place.draft;
     const draft = `Draft #${String(number)}`;

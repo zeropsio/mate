@@ -12,9 +12,9 @@ type Repository = Extract<StageRead, { readonly state: "known" }>["repositories"
 
 const UNLISTED = {
   internal: "Internal to the Git host's organization",
-  unsupported: "This Git host doesn’t provide a reader list to HQ",
-  unavailable: "HQ couldn’t read this repository’s access",
-  too_many: "The repository has too many readers for HQ to list here",
+  unsupported: "This Git host doesn’t give a list of readers",
+  unavailable: "This repository’s access couldn’t be read",
+  too_many: "The repository has too many readers to list here",
 } as const satisfies Record<Exclude<Repository["access"], "listed" | "public">, string>;
 
 function readersLine({ access, readers }: Repository): string {

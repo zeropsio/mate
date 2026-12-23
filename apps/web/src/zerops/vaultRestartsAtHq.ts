@@ -150,7 +150,7 @@ export async function restartAskAtHq(
       ...(tellAsk === null ? {} : { tell: { mateProjectId: ask.mateProjectId, ask: tellAsk } }),
     },
   });
-  if (!started.ok) return started.message ?? "HQ did not start the restarts.";
+  if (!started.ok) return started.message ?? "The restarts didn't start.";
   if (write === null) {
     onWritten();
     return null;
@@ -220,7 +220,7 @@ export async function restartReadersAtHq(
       const left = parts.slice(at).flat();
       refused = {
         hostname: left[0]?.hostname ?? "",
-        reason: answer.message ?? "HQ did not start the restarts",
+        reason: answer.message ?? "The restarts didn't start",
         left,
       };
       break;

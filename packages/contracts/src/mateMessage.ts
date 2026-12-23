@@ -257,12 +257,12 @@ export const mateMessageNoticeHeading = (
   // The change moved on before its Mate was told: what happened since, in the product's words.
   if (settled === "obsolete")
     return "refused" in about
-      ? `${reference} changed after HQ couldn’t merge it`
+      ? `${reference} changed after it couldn’t be merged`
       : "conflict" in about
         ? `${reference} changed after it conflicted with main`
         : `${reference} changed after its checks failed`;
   if ("conflict" in about) return `${change} conflicts with main`;
-  if ("refused" in about) return `HQ couldn’t merge ${change}`;
+  if ("refused" in about) return `${change} couldn’t be merged`;
   const previewBuild = about.failed.includes("preview-build");
   const github = about.failed.includes("github");
   if (previewBuild && github)

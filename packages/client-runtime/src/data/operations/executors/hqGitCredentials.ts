@@ -56,7 +56,7 @@ export function makeGitCredentialExecutor(options: {
           handles: result === undefined ? [] : [result.id],
           affected: [],
           acceptance: { kind: "accepted", ...(result === undefined ? {} : { result }) },
-          outcome: { kind: "succeeded", evidence: "HQ answered this credential action." },
+          outcome: { kind: "succeeded", evidence: "This credential action was answered." },
         };
       }),
   };

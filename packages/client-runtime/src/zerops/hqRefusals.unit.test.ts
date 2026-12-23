@@ -65,7 +65,7 @@ it("ZV-STAGEREFUSALS: A Stage's Update, source or rule HQ refuses is said in wor
   ).toEqual([
     "This Stage already runs its source's newest commit. There is nothing to update.",
     "A change is merged in only some of its repositories. Update this Stage once it is merged in all of them.",
-    "HQ does not accept this rule for a Stage. Reload the page and pick again.",
+    "This rule can't be used for a Stage. Reload the page and pick again.",
     "Only a Stage builds from a source by its own rule. Reload the page.",
   ]);
   expect(hqRefusalWords({ code: "invalid", reason: "bad_branch" })).toBe(

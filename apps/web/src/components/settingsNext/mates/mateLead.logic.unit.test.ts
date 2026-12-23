@@ -95,13 +95,13 @@ it("SNM22: Mate settings answers each update action in the version row with its 
     },
   );
   expect(mateVersionRow({ ...live, failure: startFailed })).toMatchObject({
-    line: "Start failed: HQ stopped it: fixture_stop",
+    line: "Start failed: It stopped: fixture_stop",
     dot: true,
     disabled: true,
   });
   const restartFailed = matePowerFailure(undefined, failed);
   expect(mateVersionRow({ ...live, failure: restartFailed })).toMatchObject({
-    line: "HQ stopped it: fixture_stop",
+    line: "It stopped: fixture_stop",
     dot: false,
     disabled: true,
   });

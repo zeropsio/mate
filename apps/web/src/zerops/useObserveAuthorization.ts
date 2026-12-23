@@ -53,7 +53,7 @@ export function useAuthorizeObserve(projectId: string | null): {
             projectId,
             value: {
               state: "refused",
-              words: failureWords(cause, "HQ did not authorize this Mate."),
+              words: failureWords(cause, "This Mate wasn't authorized."),
             },
           });
         },

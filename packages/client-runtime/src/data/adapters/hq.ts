@@ -123,7 +123,7 @@ export type HqComputersCompared = Omit<
 
 const WORK_READ_INCOMPLETE: StreamFault = {
   outcome: "definitive-refusal",
-  message: "HQ's Work answer was incomplete. Read Work again.",
+  message: "The answer about the work was incomplete. Read it again.",
 };
 
 /** One open segment: HQ's messages, and the requests sent on it. */
@@ -169,13 +169,14 @@ export interface HqWire {
 /** How an HQ socket's ending classifies, its planned segment end aside. */
 export function classifyHqClose(code: number): StreamFault {
   const failure = hqStreamCloseFailure(code);
-  const message = `HQ's stream closed (${failure.code}).`;
+  const message = `The connection closed (${failure.code}).`;
   switch (failure.disposition) {
     case "refused":
       return {
         outcome: "definitive-refusal",
         code: failure.code,
-        message: "Zerops refused HQ's access. Check HQ's access in Platform, then try again.",
+        message:
+          "Zerops refused Mate's access to this organization. Check it in Platform, then try again.",
       };
     case "reload-required":
       // HQ's client asked the page to load the build HQ serves; this one is never served again.
@@ -767,7 +768,7 @@ export function hqNavigationLink(options: {
           if (quietFor >= HQ_SILENCE_MS)
             return yield* Effect.fail<StreamFault>({
               outcome: "transient",
-              message: "HQ's stream said nothing for a minute.",
+              message: "The connection said nothing for a minute.",
             });
           yield* Effect.sleep(HQ_SILENCE_MS - quietFor);
         }
@@ -1180,7 +1181,7 @@ export function hqNavigationLink(options: {
                 return yield* Deferred.succeed(waiting, message.result);
               return yield* Deferred.fail(waiting, {
                 outcome: message.disposition === "refused" ? "definitive-refusal" : "transient",
-                message: message.reason ?? `HQ could not answer this (${message.code}).`,
+                message: message.reason ?? `This could not be answered (${message.code}).`,
                 code: message.code,
               });
             }
@@ -1308,7 +1309,7 @@ export function hqNavigationLink(options: {
           wire.releaseReview?.(request) ??
           Effect.fail({
             outcome: "definitive-refusal",
-            message: "HQ cannot review production operations yet.",
+            message: "Production operations can't be reviewed yet.",
           }),
         metadata: (request) =>
           readChange(() =>
@@ -1317,7 +1318,7 @@ export function hqNavigationLink(options: {
               wire.metadata?.(request) ??
                 Effect.fail<StreamFault>({
                   outcome: "definitive-refusal",
-                  message: "HQ cannot read change metadata.",
+                  message: "This change's details can't be read yet.",
                 }),
             ),
           ),
@@ -1327,7 +1328,7 @@ export function hqNavigationLink(options: {
               wire.liveWorkPage?.(path) ??
               Effect.fail({
                 outcome: "definitive-refusal",
-                message: "This HQ cannot read live work.",
+                message: "Live work can't be read yet.",
               }),
           ),
         commits: (request) =>
@@ -1336,7 +1337,7 @@ export function hqNavigationLink(options: {
               wire.commits?.(request) ??
               Effect.fail({
                 outcome: "definitive-refusal",
-                message: "HQ cannot read change history.",
+                message: "Change history can't be read yet.",
               }),
           ),
         orgId,
@@ -1349,7 +1350,7 @@ export function hqNavigationLink(options: {
               wire.picture?.(link) ??
               Effect.fail({
                 outcome: "definitive-refusal",
-                message: "This HQ cannot read pictures.",
+                message: "Pictures can't be read yet.",
               }),
           ),
       });
@@ -1372,7 +1373,7 @@ export function hqNavigationLink(options: {
             changeReadiness = Deferred.makeUnsafe<void, StreamFault>();
             const ready = changeReadiness;
             yield* Effect.addFinalizer(() =>
-              Deferred.fail(ready, { outcome: "transient", message: "HQ's stream closed." }),
+              Deferred.fail(ready, { outcome: "transient", message: "The connection closed." }),
             );
             // A segment after a planned end that does not open is HQ restarting, not HQ gone.
             const opened = yield* first
@@ -1394,7 +1395,7 @@ export function hqNavigationLink(options: {
                 // or not, none will, and the asker reads its fault and may ask on the next.
                 const closed = Effect.fail<StreamFault>({
                   outcome: "transient",
-                  message: "HQ's stream closed.",
+                  message: "The connection closed.",
                 });
                 for (const waiting of pendingOffers.values()) Deferred.doneUnsafe(waiting, closed);
                 pendingOffers.clear();
@@ -1507,7 +1508,7 @@ export function hqNavigationLink(options: {
       if (segment === null)
         return Effect.fail<StreamFault>({
           outcome: "transient",
-          message: "HQ's stream is not open.",
+          message: "The connection is not open.",
         });
       const requestId = `${type}-${(requests += 1)}`;
       const answer = Deferred.makeUnsafe<unknown, StreamFault>();

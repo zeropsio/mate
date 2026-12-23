@@ -101,9 +101,12 @@ One word for each thing:
 
 - **HQ** — the shared headquarters app, with one tenant per organization. Organizations do not create an HQ project.
   hq.zerops.io (billing, top-ups, tokens) is HQ too. Copy never says "Zerops" as a place: the
-  products are Platform (app.zerops.io), Box, Mate and HQ. Code, its repository pages, their dialogs and
-  the shared words for a failed read or press never name HQ: a person there does not know it, so they say
-  what happened ("Couldn't read this repository again.").
+  products are Platform (app.zerops.io), Box, Mate and HQ. A person in Mate does not know HQ, so no sentence
+  there names it: it says what happened and what to do ("Couldn't read this repository again.", "This may
+  have gone through. Check it before trying again."). HQ is named only on a link that opens it (**Top up in HQ**,
+  **Open in HQ**), and in what a Mate or a log reads.
+- **Mate's servers** — HQ's own state, where a person has to know it: the line while they cannot be reached or
+  restart, and their row in Settings. Who looks after them is **whoever runs Mate for your organization**.
 - **project** — what the menu lists. Source words: environment (a server connection), application, an HQ application.
   A Zerops project beside an application is called by its name. A Zerops-level part of a project is Dev (a Mate's
   project), a Stage, Production, or a Zerops project running no Mate that is neither Stage nor Production, called by
@@ -232,7 +235,7 @@ One word for each thing:
   (the platform's build message, HQ's refusal, its rollout's note, a service it left out) on every surface that
   says it; **Deploy status unknown** only where HQ itself could not tell how the deploy ended. Every surface reads
   one verdict, `releaseFailure` in client-runtime's `zerops/releaseFacts.ts`.
-- **key was refused**, **HQ doesn't accept the key**, **HQ couldn't check the key** — HQ's word on a Mate's key,
+- **key was refused**, **the key isn't accepted**, **the key couldn't be checked** — HQ's word on a Mate's key,
   told to the people in the Mate over its conversation with what its owner can do and, for a refusal, when the
   Mate asks HQ again (a refusal is redialled only on a change of its env store or a restart, never on a timer),
   until the key works again.
@@ -725,13 +728,13 @@ conversation is their process.
 it and draws it with `actView(words, state, nowMs)`; it keeps no flag and writes no words. The
 clock for the 1 s and 10 s words stays in the surface (§1's motion rule).
 
-| State       | The press                        | Under it, or on the object                                                                                   |
-| ----------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| ready       | its label                        | nothing                                                                                                      |
-| held        | disabled                         | why: the offer, or an excluding decision on the same subject under way                                       |
-| working     | its working word (Accepting…)    | after 1 s the wait cue; after 10 s whose wait and how long                                                   |
-| unconfirmed | the recovery the writer offers   | what is known ("HQ may have taken it") and that recovery: ask the writer by the same id, or nothing to press |
-| failed      | its label, or the writer's retry | `Failure size="line"`, from `failureWords`                                                                   |
+| State       | The press                        | Under it, or on the object                                                                                         |
+| ----------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| ready       | its label                        | nothing                                                                                                            |
+| held        | disabled                         | why: the offer, or an excluding decision on the same subject under way                                             |
+| working     | its working word (Accepting…)    | after 1 s the wait cue; after 10 s whose wait and how long                                                         |
+| unconfirmed | the recovery the writer offers   | what is known ("This may have gone through") and that recovery: ask the writer by the same id, or nothing to press |
+| failed      | its label, or the writer's retry | `Failure size="line"`, from `failureWords`                                                                         |
 
 Done is not a state of the press: the object draws what it now is. A process's own status and an
 ask's steps stay with their owners (§4); the owner draws only their presses.

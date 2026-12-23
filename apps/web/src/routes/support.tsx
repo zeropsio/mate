@@ -79,7 +79,7 @@ function SupportPage() {
 
   const line =
     hq === null || hq.address.length === 0 || status === "unavailable"
-      ? "HQ did not answer. Reload to try again."
+      ? "No answer. Reload to try again."
       : status === "denied"
         ? "This account has no operator access."
         : status === "signed-out"

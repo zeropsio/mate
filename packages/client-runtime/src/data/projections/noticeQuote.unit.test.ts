@@ -100,7 +100,7 @@ it('PJ-SHELLREASON: The words a turn quotes for a failed check keep a reason who
   ).toBe("failed its check: sh: line 1: exec: gunicorn: not found.");
 });
 
-// witness: packages/client-runtime/src/data/projections/work/noticeQuote.ts | if ("refused" in about) return "wasn’t merged: HQ asked for a fix."; → if ("refused" in about) return "failed its GitHub checks.";
+// witness: packages/client-runtime/src/data/projections/work/noticeQuote.ts | if ("refused" in about) return "wasn’t merged: it needs a fix."; → if ("refused" in about) return "failed its GitHub checks.";
 it("PJ-REFUSALQUOTE: The words a turn quotes for HQ's notice that Core refused to merge a setup change say it wasn't merged and HQ asked for a fix; breaks: the turn a refusal notice opens fails to render, reading a check failure the notice does not carry", () => {
   const store = makeAccountStore(AtomRegistry.make());
   expect(
@@ -115,5 +115,5 @@ it("PJ-REFUSALQUOTE: The words a turn quotes for HQ's notice that Core refused t
         refused: "unrelated",
       },
     }),
-  ).toBe("wasn’t merged: HQ asked for a fix.");
+  ).toBe("wasn’t merged: it needs a fix.");
 });

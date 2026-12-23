@@ -427,7 +427,7 @@ function Proposal({
     home === undefined
       ? "Reading your organization…"
       : unreachable
-        ? "Reaching your organization's HQ…"
+        ? "Connecting to your organization…"
         : !known
           ? decisionUnknownWords(decisionHandle)
           : proposal.kind === "chief.message" && chief.kind === "unknown"

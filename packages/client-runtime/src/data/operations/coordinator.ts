@@ -285,7 +285,7 @@ export function makeOperations(options: {
         {
           unobservable: {
             nextActor: "person",
-            nextAction: "Return to the original account and HQ to check this operation",
+            nextAction: "Return to the original account to check this operation",
           },
         },
         requestId,

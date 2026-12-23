@@ -193,7 +193,7 @@ const MODE_STATES = {
     current: null,
     editable: true,
     modes: draftSettingLiterals.all,
-    modeRefusal: { setting: "drop-branch", words: "HQ did not confirm the setting." },
+    modeRefusal: { setting: "drop-branch", words: "The setting isn't confirmed." },
   },
 } satisfies Readonly<Record<string, MergingState>>;
 

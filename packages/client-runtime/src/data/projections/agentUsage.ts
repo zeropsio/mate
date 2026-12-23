@@ -34,12 +34,12 @@ export const agentUsage: Projection<
     if (fact.kind === "withheld" || stream.fault !== null)
       return {
         kind: "unavailable",
-        reason: stream.fault?.message ?? "HQ usage access is unavailable. Retry HQ access.",
+        reason: stream.fault?.message ?? "Usage can't be read right now. Try again.",
       };
     // Usage rides HQ's navigation socket: a slow navigation is a slow usage read.
     if (scopeSlow(read, hqAppsScope(orgId)) || scopeSlow(read, agentUsageScope(orgId, owner)))
       return { kind: "reading", line: HQ_SLOW };
-    if (stream.generation === 0) return { kind: "reading", line: "Waiting for HQ…" };
+    if (stream.generation === 0) return { kind: "reading", line: "Waiting for an answer…" };
     return { kind: "reading" };
   },
   equals: sameValue,

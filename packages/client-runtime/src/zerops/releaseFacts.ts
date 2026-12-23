@@ -288,7 +288,7 @@ export function releaseOutcomeOf(input: {
       ...(tagged.problems === undefined ? {} : { problems: tagged.problems }),
       detail:
         failure.kind === "refused"
-          ? (failure.error ?? "HQ refused the release")
+          ? (failure.error ?? "The release was refused")
           : services.length === 0
             ? "Its production deploy failed"
             : oneOrMany(

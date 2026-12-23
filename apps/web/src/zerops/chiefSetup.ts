@@ -135,7 +135,7 @@ export function useChiefSetupRunner(): {
 
   const again = useCallback(() => {
     if (setup.phase !== "failed" || setup.action !== "try-again") return;
-    // The same Create, under the same birth id: HQ makes it once.
+    // The same Create, under the same birth id: only one is ever made.
     if (creation?.failed != null) tryCreationAgain(creation);
     dispatch({ type: "again" });
   }, [creation, setup]);

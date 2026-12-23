@@ -153,7 +153,7 @@ function GitRemovalAsk({
                   setNotice(
                     stoppedWords(
                       cause,
-                      "HQ couldn't confirm removal. Check its outcome before trying again.",
+                      "The removal isn't confirmed. Check its outcome before trying again.",
                     ),
                   );
                 } finally {

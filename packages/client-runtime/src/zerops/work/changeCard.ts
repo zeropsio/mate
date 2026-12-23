@@ -586,9 +586,9 @@ export function phaseTips(
         {
           passed: "It was ready to merge.",
           here: "It is ready to merge.",
-          ahead: "Ready to merge once HQ can merge it.",
+          ahead: "Ready to merge once nothing blocks it.",
         },
-        "HQ merges a design by itself: it changes nothing that runs.",
+        "A design merges by itself: it changes nothing that runs.",
         undefined,
       ),
       tip(
@@ -619,16 +619,16 @@ export function phaseTips(
         {
           passed: "It was ready to merge.",
           here: "It is ready to merge.",
-          ahead: "Ready to merge once HQ can merge it.",
+          ahead: "Ready to merge once nothing blocks it.",
         },
-        "HQ checks that its setup files are valid and merge cleanly, and merges it by itself unless it changes how Stage or Production is built: then someone who may merge it does.",
-        "HQ takes it here once its setup files are valid.",
+        "Its setup files are checked, and if they are valid and merge cleanly, it merges by itself unless it changes how Stage or Production is built: then someone who may merge it does.",
+        "It comes here once its setup files are valid.",
       ),
       tip(
         2,
         { passed: "It was merged.", here: "It is merged.", ahead: "Not merged yet." },
         setupMergedWhere(appProduction, process.setupVerdict) ?? "Merged",
-        "HQ, or someone who may merge it, takes it here.",
+        "It comes here by itself, or once someone who may merge it does.",
       ),
       goesLive(true),
     ];

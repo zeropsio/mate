@@ -47,7 +47,7 @@ export type ContainersLine =
   | { readonly kind: "one"; readonly because: string | undefined }
   | { readonly kind: "none" };
 
-/** The services with each runtime's line, as HQ's review of the release names them. */
+/** The services with each runtime's line, as the review of the release names them. */
 export const linesOn = (
   services: ReadonlyArray<PlanService>,
   containers: ReadonlyArray<ServiceContainers> | undefined,

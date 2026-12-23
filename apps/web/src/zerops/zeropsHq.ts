@@ -95,7 +95,7 @@ const deviceLoginFailure = (cause: unknown): DeviceLoginError["reason"] | null =
 
 /** Why a sudo prompt ended without sudo, as the reveal that asked for it says. */
 function sudoFailure(cause: unknown): string {
-  if (failedAs(cause, "BridgeUnavailable")) return "Can't reach Zerops HQ. Try again.";
+  if (failedAs(cause, "BridgeUnavailable")) return "Can't reach Zerops. Try again.";
   if (failedAs(cause, "SudoEnded")) return "Sign in to Zerops again.";
   const device = deviceLoginFailure(cause);
   if (device !== null)

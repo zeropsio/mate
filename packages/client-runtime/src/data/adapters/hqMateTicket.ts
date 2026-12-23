@@ -42,7 +42,7 @@ function attemptErrorOf(cause: unknown): ConnectionAttemptError {
   if (cause.code === "mate_not_found") {
     return new ConnectionBlockedError({
       reason: "not-found",
-      detail: "HQ has no Mate here you may open.",
+      detail: "There is no Mate here you may open.",
     });
   }
   if (cause.code === "network") {
@@ -54,7 +54,7 @@ function attemptErrorOf(cause: unknown): ConnectionAttemptError {
   if (cause.code === "mate_not_connected" && cause.reason === "no-link") {
     return new ConnectionTransientError({
       reason: "mate-not-linked",
-      detail: "Mate has no connection to HQ (no-link).",
+      detail: "This Mate is not connected (no-link).",
     });
   }
   if (cause.code === "mate_not_connected") {
@@ -87,7 +87,7 @@ function extensionErrorOf(cause: unknown): ConnectionAttemptError {
 const NO_HQ = new HqError({
   kind: "unavailable",
   code: "no_session",
-  message: "HQ is not signed in to for this organisation yet.",
+  message: "You aren't signed in to this organization yet.",
 });
 
 /**

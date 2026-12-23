@@ -93,17 +93,17 @@ it("WSA-PRESSAWAITED: A press awaiting the record goes the moment the record is 
 
 // witness: packages/client-runtime/src/zerops/work/changePress.ts |       return { line: outcome.why, failed: false }; →       return { line: outcome.why, failed: true };
 it("WSA-PRESSHELDSAYS: A held press, pressed, says why it did not go, never as a failure; breaks: Accept pressed while HQ's link is away reported as HQ refusing it", () => {
-  expect(changePressSaid({ kind: "held", cause: "hq-away", why: "Reconnecting to HQ…" })).toEqual({
-    line: "Reconnecting to HQ…",
+  expect(changePressSaid({ kind: "held", cause: "hq-away", why: "Reconnecting…" })).toEqual({
+    line: "Reconnecting…",
     failed: false,
   });
 });
 
 // witness: packages/client-runtime/src/zerops/work/changePress.ts |   return hold.kind === "held"; →   return true;
-it('WSA-PRESSHELDSTANDS: A held press\'s why is said while its hold lasts, and one HQ no longer offers says so until the next press; breaks: "Reconnecting to HQ…" left under Accept after HQ came back', () => {
+it('WSA-PRESSHELDSTANDS: A held press\'s why is said while its hold lasts, and one HQ no longer offers says so until the next press; breaks: "Reconnecting…" left under Accept after HQ came back', () => {
   const away = changePressState(settled, { ...idle, hqAway: true });
   const back = changePressState(settled, idle);
-  const said = { kind: "held", cause: "hq-away", why: "Reconnecting to HQ…" } as const;
+  const said = { kind: "held", cause: "hq-away", why: "Reconnecting…" } as const;
   const gone = { kind: "held", cause: "not-offered", why: "No longer offered" } as const;
   expect([
     changePressOutcomeStands(said, away),

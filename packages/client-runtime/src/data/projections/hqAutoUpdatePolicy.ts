@@ -58,9 +58,9 @@ export const autoUpdatePolicySettings: Projection<
       fact.kind === "known" ? { kind: "known", enabled: (confirmed ?? fact.value).enabled } : fact;
     const error =
       progress?.stage === "refused" || progress?.stage === "unsent"
-        ? (progress.reason ?? "HQ did not take this change.")
+        ? (progress.reason ?? "The change wasn't saved.")
         : progress?.stage === "uncertain" || progress?.stage === "unresolved"
-          ? "HQ could not confirm this change. You can send a new change once HQ confirms the current policy. The earlier receipt stays unconfirmed."
+          ? "This change isn't confirmed. You can change it again once the current setting is read."
           : (stream.fault?.message ?? null);
     return {
       policy,
@@ -77,7 +77,7 @@ export const autoUpdatePolicySettings: Projection<
             ? "Access refused"
             : stream.fault !== null
               ? "Policy unavailable"
-              : "Waiting for HQ…"
+              : "Waiting for an answer…"
           : `${stream.phase === "live" ? "" : "Last known: "}${policy.enabled ? "On" : "Off"}`,
       retryRead: stream.fault !== null,
       requestId: autoUpdatePolicyRequestId(orgId, attempt),

@@ -88,8 +88,8 @@ export function hqAwayAnswer(link: HqLink): string | null {
   if (link.kind === "live" || hqAwaySaidAt(link) === null) return null;
   switch (link.kind) {
     case "restarting":
-      return "HQ is restarting. Try again shortly.";
+      return "Mate's servers are restarting. Try again shortly.";
     case "unreachable":
-      return "HQ is not reachable. Try again shortly.";
+      return "Mate's servers aren't reachable. Try again shortly.";
   }
 }

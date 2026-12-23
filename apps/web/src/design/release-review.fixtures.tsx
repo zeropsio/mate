@@ -1264,7 +1264,7 @@ const RELEASE_SHEETS = [
     id: "release-code-unpinned",
     props: {
       over: {
-        gate: { allowed: false, reason: "HQ's review of the release blocks it." },
+        gate: { allowed: false, reason: "the review of the release blocks it." },
         problems: [
           {
             code: "release_code_unpinned",

@@ -24,9 +24,10 @@ export function usageLimitHistoryWords(
 /** While HQ refuses the key for a safety rule nobody acts in the Mate (`actingIn`). */
 const NOBODY_ACTS = "Until then, nobody can act here.";
 /** Any other refusal leaves who acts as it was; only the link is down, so tickets wait. */
-const SIGN_INS_WAIT = "New sign-ins wait until HQ accepts it.";
+const SIGN_INS_WAIT = "New sign-ins wait until the key is accepted.";
 /** A refused key is never tried again on a timer: the Mate asks HQ again only then. */
-const ASKS_AGAIN = "It asks HQ again when its variables change in Platform or it restarts.";
+const ASKS_AGAIN =
+  "The key is checked again when the Mate's variables change in Platform or it restarts.";
 
 /**
  * What HQ's word on the Mate's key tells the people in it: which part said no or did not answer,
@@ -38,35 +39,35 @@ export function hqKeyWords(
 ): { readonly headline: string; readonly secondary: string } {
   if (hqKey.state === "unresolved")
     return {
-      headline: `HQ couldn't check ${name}'s key.`,
+      headline: `${name}'s key couldn't be checked.`,
       secondary:
-        "Zerops or HQ didn't answer. The Mate tries again on its own; new sign-ins wait until then.",
+        "There was no answer. The Mate tries again on its own; new sign-ins wait until then.",
     };
   switch (hqKey.reason) {
     case "key_refused":
       return {
         headline: `${name}'s key was refused.`,
-        secondary: `Zerops or HQ no longer accepts its access token. Its owner can set a new one as ZCP_API_KEY on the Zerops Control Plane service. ${SIGN_INS_WAIT} ${ASKS_AGAIN}`,
+        secondary: `Its access token is no longer accepted. Its owner can set a new one as ZCP_API_KEY on the Zerops Control Plane service. ${SIGN_INS_WAIT} ${ASKS_AGAIN}`,
       };
     case "key_too_wide":
       return {
-        headline: `HQ doesn't accept ${name}'s key.`,
+        headline: `${name}'s key isn't accepted.`,
         secondary: `Its access token isn't limited to this one project. Its owner can set one that is as ZCP_API_KEY on the Zerops Control Plane service. ${NOBODY_ACTS} ${ASKS_AGAIN}`,
       };
     case "key_not_sensitive":
       return {
-        headline: `HQ doesn't accept ${name}'s key.`,
+        headline: `${name}'s key isn't accepted.`,
         secondary: `Its access token can be read in clear among the project's variables. Its owner can mark ZCP_API_KEY as sensitive in Platform. ${NOBODY_ACTS} ${ASKS_AGAIN}`,
       };
     case "not_a_mate":
       return {
-        headline: `HQ doesn't hold this project as a Mate.`,
-        secondary: `HQ holds ${name}'s project as neither a Mate nor a devstage, so it refuses the link. ${SIGN_INS_WAIT} ${ASKS_AGAIN}`,
+        headline: "This project isn't set up as a Mate.",
+        secondary: `${name}'s project is set up as neither a Mate nor a devstage, so it can't connect. ${SIGN_INS_WAIT} ${ASKS_AGAIN}`,
       };
     default:
       return {
-        headline: `HQ doesn't accept ${name}'s key.`,
-        secondary: `HQ's reason: ${hqKey.reason}. ${SIGN_INS_WAIT} ${ASKS_AGAIN}`,
+        headline: `${name}'s key isn't accepted.`,
+        secondary: `The reason given: ${hqKey.reason}. ${SIGN_INS_WAIT} ${ASKS_AGAIN}`,
       };
   }
 }

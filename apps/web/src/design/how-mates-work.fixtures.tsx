@@ -190,7 +190,7 @@ export const howMatesWorkFixtures = {
     organization: {
       ...ready,
       follow: follow({ ...RULES, alert: "HQ refused it: only Owners and Admins change these." }),
-      autoUpdate: autoUpdate({ error: "HQ did not take this change." }),
+      autoUpdate: autoUpdate({ error: "The change wasn't saved." }),
       tierTags: tierTags({ ...TAGS, alert: "HQ refused the tags: try again in a moment." }),
     },
   },
@@ -199,12 +199,12 @@ export const howMatesWorkFixtures = {
       ...ready,
       follow: follow({
         ...RULES,
-        note: "HQ is not answering right now: this is what it said before.",
+        note: "No answer right now. Showing the last read.",
       }),
       autoUpdate: autoUpdate({ words: "Last known: On", editable: false }),
       tierTags: tierTags({
         ...TAGS,
-        note: "HQ is not answering right now: this is what it said before.",
+        note: "No answer right now. Showing the last read.",
       }),
     },
   },
@@ -217,7 +217,7 @@ export const howMatesWorkFixtures = {
         recoverable: true,
         words: "Current policy: On; change unconfirmed",
         error:
-          "HQ could not confirm this change. You can send a new change once HQ confirms the current policy. The earlier receipt stays unconfirmed.",
+          "This change isn't confirmed. You can change it again once the current setting is read.",
       }),
     },
   },
@@ -228,7 +228,7 @@ export const howMatesWorkFixtures = {
       autoUpdate: autoUpdate({
         enabled: null,
         editable: false,
-        words: "Waiting for HQ…",
+        words: "Waiting for an answer…",
       }),
       tierTags: tierTags({ kind: "reading" }),
       hq: hq({ ...HQ_RUNNING, state: null, opens: false, counts: null, coreDay: null, core: null }),
@@ -255,7 +255,7 @@ export const howMatesWorkFixtures = {
         opens: false,
         coreDay: null,
         core: null,
-        troubles: ["HQ is unavailable. Restore its connection or retry."],
+        troubles: ["Mate's servers aren't reachable. Check your connection, then try again."],
       }),
     },
   },
@@ -298,8 +298,8 @@ export const howMatesWorkFixtures = {
         ...HQ_RUNNING,
         state: { kind: "degraded", tone: "attention", word: "Needs attention" },
         troubles: [
-          "HQ's database isn't answering.",
-          "HQ's key for its deploy tokens is broken, so it can't deploy stages or production.",
+          "Mate's database isn't answering.",
+          "The key for the deploy tokens is broken, so stages and production can't be deployed.",
         ],
       }),
     },

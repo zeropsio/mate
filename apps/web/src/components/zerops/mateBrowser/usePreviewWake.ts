@@ -13,7 +13,7 @@ import { copyStartView, type CopyStartView } from "../addresses/partMark.logic";
 import { previewWakeView, WAKE_WAIT_MS, type WakePress } from "./mateBrowser.logic";
 
 const UNPRESSED = Atom.make<OperationProgress>({ stage: "unknown" });
-const NOT_TAKEN = "HQ did not take the wake.";
+const NOT_TAKEN = "The wake didn't go through.";
 
 /** HQ's refusal of a wake in its words, or none while it took it or has not answered. */
 function refusalOf(progress: OperationProgress): string | undefined {

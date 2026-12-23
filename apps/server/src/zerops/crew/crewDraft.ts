@@ -359,7 +359,7 @@ export const startRefusalWords = (answer: StartRefusal): string =>
     ? "That Draft is no longer open."
     : answer.kind === "several-repos"
       ? "That Draft has code in several repositories. A crew works in a Draft of one."
-      : "This Mate can't read its open Drafts from HQ right now. Start again once it is connected.";
+      : "This Mate can't read its open Drafts right now. Start again once it is connected.";
 
 /** The start answers that refuse a run. */
 export type StartRefusal = Extract<

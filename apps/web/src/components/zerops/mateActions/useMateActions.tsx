@@ -266,17 +266,15 @@ function faceWords(progress: RepositoryPressRead | null): DialogPress {
         pending: false,
         error:
           progress.reason ??
-          (progress.taken
-            ? "HQ could not save this face."
-            : "HQ did not receive this face. Try again."),
+          (progress.taken ? "This face couldn't be saved." : "This face wasn't sent. Try again."),
       };
     case "unconfirmed":
       return {
         pending: false,
         error:
           progress.next === undefined
-            ? "HQ may have saved the face. Ask HQ again before changing it."
-            : (progress.next ?? "Ask HQ to confirm this face."),
+            ? "The face may be saved. Check it before changing it again."
+            : (progress.next ?? "Check whether this face is saved."),
       };
     default:
       return { pending: false, error: null };
@@ -544,7 +542,7 @@ export function useMateActions(input?: MateActionsInput): MateActions {
         replyToDialog({ kind: "move", candidate, ...stale, ...answer });
       };
       if (askMoveOffers === undefined) {
-        settle({ readError: "HQ is not available to read destinations.", retryRead: true });
+        settle({ readError: "Couldn't read where it can move.", retryRead: true });
         return;
       }
       askMoveOffers(candidate.project.id).then(
@@ -614,7 +612,7 @@ export function useMateActions(input?: MateActionsInput): MateActions {
         id,
       }));
       if (progress.stage === "uncertain" || progress.stage === "unresolved")
-        throw new Error("HQ may have taken the request. Try again to check.");
+        throw new Error("The request may have gone through. Try again to check.");
       const trouble = writeTrouble(progress, evidence);
       if (trouble !== null) throw new Error(trouble);
     },
@@ -787,8 +785,8 @@ export function useMateActions(input?: MateActionsInput): MateActions {
           pending: false,
           error:
             held === "plain"
-              ? "HQ does not offer moving this project."
-              : "HQ must read this Mate’s placement before Move.",
+              ? "This project can't be moved."
+              : "Still reading where this Mate stands.",
         });
         return;
       }
@@ -1032,7 +1030,7 @@ export function useMateActions(input?: MateActionsInput): MateActions {
             await operations.run(intent, {
               orgId: activeOrganization.id,
               requestId,
-              unobserved: "HQ may have saved the face. Ask HQ again before changing it.",
+              unobserved: "The face may be saved. Check it before changing it again.",
             });
           })();
         })

@@ -392,7 +392,7 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
             link.phase === "refused"
               ? hqRefusalWords({
                   code: link.fault?.code ?? "refused",
-                  reason: link.fault?.message ?? "HQ read refused",
+                  reason: link.fault?.message ?? "The read was refused",
                 })
               : HQ_CHANGES_UNANSWERED,
         },

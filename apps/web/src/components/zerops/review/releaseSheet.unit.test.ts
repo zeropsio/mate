@@ -494,8 +494,8 @@ it("RV-UNREAD: A reviewed release that can't tell what the setup changed, becaus
     tags: [],
   });
   expect(said.map(({ words }) => words)).toEqual([
-    "HQ can't tell whether the setup changed api's minimum containers and maximum containers, so this release leaves them as Production runs them. If they should change, set them on api in the Platform.",
-    "HQ can't tell whether the setup changed cache's eviction policy, so this release leaves it as Production runs it. If it should change, set it on cache in the Platform.",
+    "Mate can't tell whether the setup changed api's minimum containers and maximum containers, so this release leaves them as Production runs them. If they should change, set them on api in the Platform.",
+    "Mate can't tell whether the setup changed cache's eviction policy, so this release leaves it as Production runs it. If it should change, set it on cache in the Platform.",
   ]);
 });
 

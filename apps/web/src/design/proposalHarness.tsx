@@ -525,7 +525,7 @@ const CARDS: ReadonlyArray<{
   {
     proposal: { ...ASK_CHIEF, id: "ask-refused" },
     stage: "open",
-    refusal: "HQ could not keep your decision, so nothing ran. Try again.",
+    refusal: "Your decision couldn't be saved, so nothing ran. Try again.",
     chiefTarget: { kind: "chief", projectId: "p-chief" },
   },
   { proposal: DOMAIN, stage: "open" },

@@ -11,7 +11,7 @@ const Refusals = Schema.Struct({
   refusals: Schema.Record(Schema.String, Schema.Array(Schema.String)),
 });
 
-// witness: packages/client-runtime/src/zerops/hq/refusals.ts | mate_not_found: "HQ has no such Mate.", → mate_missing: "HQ has no such Mate.",
+// witness: packages/client-runtime/src/zerops/hq/refusals.ts | mate_not_found: "There is no such Mate.", → mate_missing: "There is no such Mate.",
 it("ZV-REFUSALS-WORDED: Every code and reason the pinned HQ refuses with (mate-hq's recorded refusals) has words, a reason that echoes its code as the code alone, save the pairs refusalWords.unworded.json still holds, and that list holds no pair that has words or that HQ no longer sends; breaks: a reason HQ added reaches a person as a bare code", () => {
   const pinned = Schema.decodeUnknownSync(Refusals)(recordedValue("refusals", "mate-hq/refusals"));
   const unsaid: Record<string, Array<string>> = {};
@@ -123,7 +123,7 @@ it("ZV-FINDING-ASKS-MATE: A review finding whose next actor is the change's auth
     "Production's setup files build mailpit from code this release doesn't carry, so mailpit can't be created.",
   ]);
   expect(unpinned.details.slice(0, 2)).toEqual([
-    { label: "HQ said", value: "release_code_unpinned as HQ says it" },
+    { label: "Finding", value: "release_code_unpinned as HQ says it" },
     { label: "Next", value: "the change's author: Include this runtime's main commit." },
   ]);
   const twice = problemSaid(finding("release_identity_ambiguous", "person", "Inspect Production."));
@@ -192,7 +192,7 @@ it("ZV-SETTINGS-ACCESS: A settings write HQ could not make because it could not 
     evidence: { settings },
   });
   expect(said.next).toBe(
-    "An administrator has to restore HQ's access to Production first. The next release tries again; to have it now, set it on the service in the Platform.",
+    "An administrator has to restore Mate's access to Production first. The next release tries again; to have it now, set it on the service in the Platform.",
   );
   expect(
     problemPresentation({

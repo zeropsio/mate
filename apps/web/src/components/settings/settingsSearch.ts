@@ -271,7 +271,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "zerops-hq",
-    title: "HQ",
+    title: "Mate's servers",
     to: "/settings/mates",
   },
   {

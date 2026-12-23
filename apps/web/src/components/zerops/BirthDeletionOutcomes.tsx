@@ -48,7 +48,7 @@ export function BirthDeletionOutcomes() {
           id: requestId,
           type: "warning",
           title: "Check the setup in Platform",
-          description: `HQ could not confirm ${names.length > 0 ? `the ${listWords(names)}` : "all setup resources"}${outcome.projectId === undefined ? "" : ` in project ${outcome.projectId}`}.`,
+          description: `Couldn't confirm the deletion of ${names.length > 0 ? `the ${listWords(names)}` : "everything the setup made"}${outcome.projectId === undefined ? "" : ` in project ${outcome.projectId}`}.`,
           timeout: 0,
         });
       } else if (outcome.operation.failure !== undefined) {
@@ -69,14 +69,14 @@ export function BirthDeletionOutcomes() {
           if (progress.stage === "done" && progress.outcome === "succeeded") return;
           noticeDoor.add({
             type: "error",
-            title: "HQ could not acknowledge the deletion result",
+            title: "Couldn't note that you saw this deletion",
             description: "The result may be shown again when you return.",
           });
         })
         .catch(() => {
           noticeDoor.add({
             type: "error",
-            title: "HQ could not acknowledge the deletion result",
+            title: "Couldn't note that you saw this deletion",
             description: "The result may be shown again when you return.",
           });
         });

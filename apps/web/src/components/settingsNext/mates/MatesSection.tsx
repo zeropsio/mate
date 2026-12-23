@@ -45,8 +45,8 @@ export function MatesSection({ groupId }: { readonly groupId: string }) {
         retry={retry}
         cause={
           tree.state === "refused"
-            ? "HQ refused the Mates list."
-            : "HQ couldn’t read the Mates list."
+            ? "The Mates list was refused."
+            : "The Mates list couldn’t be read."
         }
       />
     );

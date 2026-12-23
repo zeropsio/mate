@@ -242,7 +242,7 @@ function creditLine(billing: OrganizationBilling): CreditLine {
   if (refill !== null)
     return {
       kind: "keeps",
-      words: `Below ${formatUsd(refill.threshold)}, HQ adds ${formatUsd(refill.amount)}, at most ${formatUsd(refill.monthlyLimit)} a month`,
+      words: `Below ${formatUsd(refill.threshold)}, ${formatUsd(refill.amount)} is added, at most ${formatUsd(refill.monthlyLimit)} a month`,
     };
   if (billing.daysLeft !== null)
     return {

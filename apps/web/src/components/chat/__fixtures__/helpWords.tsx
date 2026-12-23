@@ -98,7 +98,7 @@ export function UnreadChanges() {
         The header went in with{" "}
         <UnreadChangeLink
           number={17}
-          read={{ kind: "unavailable", reason: "HQ did not answer.", readAgain: ignore }}
+          read={{ kind: "unavailable", reason: "No answer.", readAgain: ignore }}
         >
           {LINK}
         </UnreadChangeLink>{" "}

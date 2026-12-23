@@ -15,7 +15,7 @@ export function noticeQuoteOf(
   build: HqChange["previewBuild"] | undefined,
 ): string {
   if ("conflict" in about) return "conflicts with the merged code.";
-  if ("refused" in about) return "wasn’t merged: HQ asked for a fix.";
+  if ("refused" in about) return "wasn’t merged: it needs a fix.";
   if ("mergedChecks" in about) {
     const check = about.checks?.[0]?.name;
     return about.mergedChecks === "failed"

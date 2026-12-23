@@ -100,7 +100,7 @@ function orgNote(org: OrgPersonaTemplatesInput): PersonaGroupNote | null {
     case "failed":
       return {
         kind: "failed",
-        text: PERSONA_WORDS.orgFailed(org.orgName, org.failure ?? "HQ did not answer."),
+        text: PERSONA_WORDS.orgFailed(org.orgName, org.failure ?? "No answer."),
       };
     case "ready":
       if (org.failure !== null) return { kind: "stale", text: PERSONA_WORDS.orgStale(org.failure) };

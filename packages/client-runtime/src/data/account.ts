@@ -524,11 +524,11 @@ export function observeAccount(options: {
     },
     moveOffers: (projectId) =>
       hq === null
-        ? Promise.reject(new Error("No HQ is observed for the organization shown."))
+        ? Promise.reject(new Error("This organization isn't open here."))
         : hq.moveOffers(projectId),
     compare: (ask) =>
       hq === null
-        ? Promise.reject(new Error("No HQ is observed for the organization shown."))
+        ? Promise.reject(new Error("This organization isn't open here."))
         : hq.compare(ask),
     seen: (projectId, resultIds) => hq?.seen(projectId, resultIds),
     opened: (open) => hq?.opened(open),

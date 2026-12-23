@@ -62,7 +62,7 @@ export function useAppMergers(appId: string): AppMergers {
     operations
       .run(
         { kind: "set-mergers", orgId, appId, people },
-        { orgId, unobserved: "HQ isn't answering. Check who can merge when it returns." },
+        { orgId, unobserved: "No answer. Check who can merge before trying again." },
       )
       .then(
         ({ mergers }) => {
@@ -73,7 +73,7 @@ export function useAppMergers(appId: string): AppMergers {
         (cause: unknown) => {
           setPress({
             kind: "refused",
-            words: failureWords(cause, "HQ did not take this change."),
+            words: failureWords(cause, "The change wasn't saved."),
           });
         },
       );

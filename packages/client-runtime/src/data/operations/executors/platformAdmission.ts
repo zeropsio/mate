@@ -63,6 +63,6 @@ export function admitPlatformOperation(input: {
       intent.kind === "start-project" &&
       readsOfState(input.store.state()).fact("placement", projectId).kind === "known"
     )
-      return yield* refused("HQ now holds this project. Open it again to see its actions.");
+      return yield* refused("This project is now in Mate. Open it again to see its actions.");
   });
 }

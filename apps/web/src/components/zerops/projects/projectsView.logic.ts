@@ -246,7 +246,7 @@ const CONTAINER_STATE_WORD: ReadonlyArray<readonly [ContainerState, string]> = [
   ["coming-up", "coming up"],
   ["not-answering", "not answering"],
   ["stopped", "stopped"],
-  ["not-in-hq", "not in this HQ"],
+  ["not-in-hq", "not set up here"],
   ["other", "need a look"],
 ];
 

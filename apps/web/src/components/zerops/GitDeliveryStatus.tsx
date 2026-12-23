@@ -83,7 +83,7 @@ export function GitDeliveryStatus({
   return (
     <div data-zerops-surface="git-delivery-status" data-standing={delivery?.standing ?? "checking"}>
       <p className="text-body leading-5.5 text-pretty">
-        {delivery?.line ?? "Checking what HQ pushed…"}
+        {delivery?.line ?? "Checking what was pushed…"}
       </p>
       {!showDestination ? null : connected === undefined || connected.length === 0 ? (
         <Text className="mt-1.5" render={<p />} variant="description">
@@ -126,7 +126,7 @@ export function GitDeliveryStatus({
       ))}
       {delivery?.nextAction ? (
         <Text className="mt-1.5" render={<p />} variant="description">
-          {delivery.nextActor === "hq" ? "HQ: " : ""}
+          {delivery.nextActor === "hq" ? "Mate: " : ""}
           {delivery.nextAction}
         </Text>
       ) : null}

@@ -25,7 +25,7 @@ export interface OutsideProductionPress {
 }
 
 /** What a stopped press says where HQ gave no words: its answer was lost, or no longer followed. */
-const UNANSWERED = "HQ isn't answering. Check Production here when it returns.";
+const UNANSWERED = "No answer. Check Production here before trying again.";
 
 const requestIdOf = (orgId: string, appId: string, attempt: number) =>
   `outside-production/${encodeURIComponent(orgId)}/${encodeURIComponent(appId)}/${attempt}`;
@@ -61,7 +61,7 @@ export const outsideProductionPress: Projection<
       case "done":
         return progress.outcome === "succeeded"
           ? { last, next, press: { kind: "idle" } }
-          : refused(progress.reason ?? "HQ did not take this change.");
+          : refused(progress.reason ?? "The change wasn't saved.");
       default: {
         const intent = read.operation(last)?.intent;
         const lifting = intent?.kind === "set-outside-production" && intent.outside === null;

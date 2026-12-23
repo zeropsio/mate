@@ -308,7 +308,7 @@ export type MovedCommits =
     };
 
 /** What a comparison not answered yet waits on. */
-export const WAITING_ON_COMPARISON = "HQ's comparison of production with the merged code";
+export const WAITING_ON_COMPARISON = "the comparison of production with the merged code";
 /** What a release waits on while what production runs is not read. */
 export const WAITING_ON_PRODUCTION = "the versions production runs";
 

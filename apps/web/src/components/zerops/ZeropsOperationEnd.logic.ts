@@ -77,7 +77,7 @@ export function operationEndWords(
     case "mate_handover":
       return {
         title: `End handing over ${name}?`,
-        description: `${unable} Ending it frees ${name} for new work and deletes nothing: its new owner stays, and HQ keeps refusing the keys it replaced.`,
+        description: `${unable} Ending it frees ${name} for new work and deletes nothing: its new owner stays, and the keys it replaced stay refused.`,
       };
     case "project_move":
       return {

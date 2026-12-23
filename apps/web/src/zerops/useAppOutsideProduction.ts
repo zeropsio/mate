@@ -79,7 +79,7 @@ export function useAppOutsideProduction(appId: string): AppOutsideProduction {
         {
           orgId,
           requestId: recorded.next,
-          unobserved: "HQ isn't answering. Check Production here when it returns.",
+          unobserved: "No answer. Check Production here before trying again.",
         },
       )
       .then(

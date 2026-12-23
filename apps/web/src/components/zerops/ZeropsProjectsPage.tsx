@@ -744,7 +744,7 @@ export function ZeropsProjectsContent({
     mateFlags: candidateMateFlags,
     levels: containerLevels,
   } = useZeropsContainers();
-  // A Mate's state as the menu reads it (`mateState`): its row says "Not in this HQ" by that alone.
+  // A Mate's state as the menu reads it (`mateState`): its row says "Not set up here" by that alone.
   const stateOf = useMateStates(containerLevels);
   const [enablingCandidateKey, setEnablingCandidateKey] = useState<string | null>(null);
   const [restartingCandidateKey, setRestartingCandidateKey] = useState<string | null>(null);

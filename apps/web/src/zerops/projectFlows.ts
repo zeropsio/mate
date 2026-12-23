@@ -516,7 +516,7 @@ export function useProjectFlows(
             ? { allowed: true }
             : {
                 allowed: false,
-                reason: hqOfferWords(replacement) ?? "HQ has not offered token replacement.",
+                reason: hqOfferWords(replacement) ?? "The token can't be replaced yet.",
               },
       });
     }

@@ -209,7 +209,7 @@ export function routeGatePhrase(
           return { text: HQ_SLOW, actions: [] };
         case "unconfirmed":
           return {
-            text: "HQ hasn't confirmed where this conversation is yet.",
+            text: "It isn't known yet where this conversation is.",
             actions: ["go-to-projects"],
           };
         case "outage":

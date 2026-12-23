@@ -26,7 +26,7 @@ export const mateStage = (input: {
 
 export const MATE_STAGE_WORDS: Readonly<Record<MateStage, string>> = {
   unclaimed: "Installed — waiting for its owner",
-  linking: "Installed — linking to its HQ",
-  refused: "Installed — its HQ refused its key",
-  mate: "Linked to its HQ",
+  linking: "Installed — connecting",
+  refused: "Installed — its key was refused",
+  mate: "Connected",
 };

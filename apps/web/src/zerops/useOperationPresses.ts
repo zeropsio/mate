@@ -1,7 +1,7 @@
 /**
  * The Continue and End of an HQ operation that waits for its maker (design-system §9 Acts): the
  * press says its working word in the same frame and holds, both presses hold while either is on
- * its way, the wait cue comes at 1 s and "Waiting on HQ · N s" at 10 s, and HQ's refusal is said
+ * its way, the wait cue comes at 1 s and "Waiting on Mate's servers · N s" at 10 s, and HQ's refusal is said
  * under them in HQ's words until the next press. The state is the account's operations' own
  * (`actOf`, the last press of this very intent), so a sheet closed and opened again, or the row
  * beside it, draws the same press; a press after a lost answer asks HQ about it under its own id.
@@ -20,12 +20,12 @@ import { useSecondsNowMs } from "./useNowMs";
 const NO_PRESS = Atom.make<ActState | null>(null);
 
 /** What a refusal says where HQ gave no words of its own. */
-export const OPERATION_PRESS_REFUSED = "HQ didn't take it. Try again.";
+export const OPERATION_PRESS_REFUSED = "It didn't go through. Try again.";
 
 const wordsOf = (label: string, working: string): ActWords => ({
   label,
   working,
-  waitsOn: "HQ",
+  waitsOn: "Mate's servers",
   unconfirmed: HQ_UNFOLLOWED,
   failed: ({ reason }) => reason ?? OPERATION_PRESS_REFUSED,
 });

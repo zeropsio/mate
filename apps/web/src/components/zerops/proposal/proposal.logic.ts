@@ -75,7 +75,7 @@ const APPROVAL_ENDS: Readonly<Record<string, string>> = {
   domain_taken: "Another service already holds some of these addresses.",
   effect_failed: "Zerops could not finish it.",
   restart_failed: "Zerops could not restart a service that reads it.",
-  busy: "A service that reads it was busy in Zerops, so HQ stopped without restarting it.",
+  busy: "A service that reads it was busy in Zerops, so it wasn't restarted.",
   token_expired: "Your Zerops sign-in ran out before it finished.",
 };
 

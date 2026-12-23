@@ -127,7 +127,7 @@ it("CT-REFUSAL: A notice of Core's refusal to merge a setup change decodes with 
     "files_past_bound",
   );
   expect(item.kind === "notice" ? mateMessageNoticeHeading(item.about) : undefined).toBe(
-    "HQ couldn’t merge #13",
+    "#13 couldn’t be merged",
   );
 });
 

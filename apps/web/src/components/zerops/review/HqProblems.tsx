@@ -26,7 +26,7 @@ export function HqProblems({
 }) {
   if (problems === undefined || problems.length === 0) return null;
   return (
-    <section aria-label="What HQ found">
+    <section aria-label="What was found">
       <ol className="m-0 grid list-none gap-2 p-0">
         {problems.map((problem, index) => {
           const said = problemSaid(problem);

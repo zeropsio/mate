@@ -167,7 +167,7 @@ export function revealAskState(input: {
         pressed: null,
       };
     case "shown":
-      return { kind: "done", words: "Only on your screen · recorded at HQ", told: null };
+      return { kind: "done", words: "Only on your screen · recorded", told: null };
     case "failed":
     case "stuck":
       return { kind: "failed", words: phase.words };

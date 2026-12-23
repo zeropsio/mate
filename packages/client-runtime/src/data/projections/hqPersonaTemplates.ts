@@ -64,14 +64,14 @@ export const orgPersonaTemplates: Projection<string, OrgPersonaTemplates> = {
         templates,
         failure:
           refused !== undefined
-            ? (refused.fault?.message ?? "HQ refused the templates.")
+            ? (refused.fault?.message ?? "The templates were refused.")
             : unreadable.length === 0
               ? null
               : unreadableWords(unreadable.length),
       };
     }
     if (record.kind === "withheld")
-      return { state: "failed", failure: "HQ did not let this account read the templates." };
+      return { state: "failed", failure: "You can't see the templates." };
     const outage = outageOf(read, orgId);
     return outage === null ? { state: "loading" } : { state: "failed", failure: outage };
   },
@@ -128,12 +128,11 @@ export const personaTemplateWrite: Projection<string, PersonaTemplateWrite> = {
       case "unresolved":
         return {
           stage: "unconfirmed",
-          reason:
-            "HQ could not confirm this change. Check the list before you change it again: it shows what HQ holds.",
+          reason: "This change isn't confirmed. Check the list before you change it again.",
         };
       case "done": {
         if (progress.outcome !== "succeeded")
-          return { stage: "failed", reason: progress.reason ?? "HQ did not make this change." };
+          return { stage: "failed", reason: progress.reason ?? "The change wasn't saved." };
         // Answered: done once the list has moved past the revision this write saw, or at once
         // where no current list will show it.
         const current = personaTemplateIn(read, intent.orgId, intent.templateId);

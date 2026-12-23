@@ -94,7 +94,7 @@ export function gitCiLine(repo: GitRepositoryDelivery): GitCiLine | undefined {
   switch (ci.verdict) {
     case "unreadable":
       return {
-        words: `${what} unreadable: ${ci.reason ?? "HQ couldn't read it"}`,
+        words: `${what} unreadable: ${ci.reason ?? "no reason given"}`,
         failed: [],
         notes: [],
       };
@@ -264,7 +264,7 @@ export function gitDeliveryOf(
     .join("; ");
   const line =
     standing === "checking"
-      ? "Checking what HQ pushed…"
+      ? "Checking what was pushed…"
       : standing === "not-released"
         ? environment.tier === "production"
           ? "Not released yet"

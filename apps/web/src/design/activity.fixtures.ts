@@ -303,7 +303,7 @@ const feed = (pages: ReadonlyArray<ActivityPage>) =>
 export const crewActivity = feed([page(crewDay)]);
 export const readingActivity = feed([{ before: null, read: { state: "reading" } }]);
 export const failedActivity = feed([
-  { before: null, read: { state: "failed", words: "Couldn't read the activity from HQ." } },
+  { before: null, read: { state: "failed", words: "Couldn't read the activity." } },
 ]);
 export const withheldActivity = feed([{ before: null, read: { state: "withheld" } }]);
 export const emptyActivity = feed([page([])]);
@@ -317,5 +317,5 @@ export const olderReadingActivity = feed([
 ]);
 export const olderFailedActivity = feed([
   page(crewDay.slice(0, 4), null, "older"),
-  { before: "older", read: { state: "failed", words: "Couldn't read older activity from HQ." } },
+  { before: "older", read: { state: "failed", words: "Couldn't read older activity." } },
 ]);

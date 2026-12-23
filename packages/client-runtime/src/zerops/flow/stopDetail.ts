@@ -547,9 +547,9 @@ export function jobOf(
     case "failed":
       return { state: job.state, line: `${commit} failed ${ended}`, reason };
     case "refused":
-      return { state: job.state, line: `HQ refused ${commit} ${ended}`, reason };
+      return { state: job.state, line: `${commit} refused ${ended}`, reason };
     case "skipped":
-      return { state: job.state, line: `HQ skipped ${commit} ${ended}`, reason };
+      return { state: job.state, line: `${commit} skipped ${ended}`, reason };
     default:
       return undefined;
   }
@@ -581,8 +581,8 @@ export function driftOf(state: EnvironmentServiceState): StopServiceDrift | unde
   return {
     line:
       runs === undefined
-        ? `${state.hostname} runs a version HQ did not deploy`
-        : `${state.hostname} runs “${runs}”, which HQ did not deploy`,
+        ? `${state.hostname} runs a version Mate did not deploy`
+        : `${state.hostname} runs “${runs}”, which Mate did not deploy`,
     redeploy:
       newest.sha === live.sha
         ? { service: state.hostname, sha: live.sha, after: newest.id }

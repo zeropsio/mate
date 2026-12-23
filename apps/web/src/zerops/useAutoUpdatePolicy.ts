@@ -15,7 +15,7 @@ const UNREAD = Atom.make<AutoUpdatePolicySettings>({
   policy: { kind: "unknown" },
   editable: false,
   pending: false,
-  words: "Waiting for HQ…",
+  words: "Waiting for an answer…",
   error: null,
   retryRead: false,
   recoverable: false,

@@ -119,7 +119,8 @@ function StageSeatAt({ view }: { readonly view: SeatView }) {
               }}
               firstDeploy={{
                 kind: "unresolved",
-                reason: "HQ lost track of this deploy. Check it in Platform, or run it again.",
+                reason:
+                  "It isn't known how this deploy ended. Check it in Platform, or run it again.",
               }}
               groupId="almanac"
               notice={null}

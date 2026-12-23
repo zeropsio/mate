@@ -376,7 +376,7 @@ export const teamMemberFixtures = {
             action: {
               kind: "unresolved",
               words:
-                "HQ may have replaced this token. The list shows what is left once it is read again.",
+                "This token may have been replaced. The list shows what is left once it is read again.",
             },
             last: { tokenId: "key-spruce", answer: undefined },
           },

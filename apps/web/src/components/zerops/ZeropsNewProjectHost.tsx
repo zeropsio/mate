@@ -169,7 +169,7 @@ type NewProjectAnswer =
 /**
  * New project's reads and its Create, for a form drawn anywhere — the dialog over the view on
  * screen, or an account's first run (`FirstRunScreen`), whose page is the form. One birth id per
- * Create, a repeat after HQ's answer was lost included — what is asked after HQ refused the last
+ * Create, a repeat after a lost answer included — what is asked after HQ refused the last
  * for what it asked is another Create; once HQ accepts it the person lands on the first Mate's
  * view.
  */

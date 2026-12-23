@@ -356,7 +356,7 @@ it("ZV360: A failed change handover explains its failure class and offers a fix 
     ],
     [
       { code: "API_ERROR", class: "unreachable", error: "HQ request timed out." },
-      "Nova couldn't reach HQ to prepare the draft.",
+      "Nova couldn't prepare the draft: it had no connection.",
     ],
     [
       { code: "INTERNAL_ERROR", class: "failed", error: "Could not read the draft head." },

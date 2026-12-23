@@ -64,7 +64,7 @@ export type ZeropsRowCandidate = ZeropsCandidate & {
 const awaitsEnable = (input: ZeropsRowInput): boolean =>
   input.health === "predates-mate" && input.mateFlag === false;
 
-export const NOT_IN_HQ_LINE = "Not in this HQ";
+export const NOT_IN_HQ_LINE = "Not set up here";
 
 export interface ZeropsRowInput {
   readonly coming?: import("@t3tools/client-runtime/data").MateComing | undefined;
@@ -229,7 +229,7 @@ const RUNNING_PROCESS_DETAIL: Readonly<
 };
 
 /** The line under a Mate whose project is gone on Zerops while HQ still holds it. */
-const MATE_PROJECT_GONE_LINE = "Its project is gone on Platform. HQ still holds this Mate.";
+const MATE_PROJECT_GONE_LINE = "Its project is gone on Platform. This Mate is still listed here.";
 
 /**
  * The sentence `connection/errors.ts` gives a 500 from the door — an

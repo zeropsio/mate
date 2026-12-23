@@ -51,7 +51,7 @@ const progress = (store: AccountStore, id: string) =>
 
 type App = NonNullable<SeededHq["structure"]>["apps"][number];
 const shop: App = { id: "app-1", name: "Shop", projects: [], births: [], environments: [] };
-const lost = new HqError({ kind: "uncertain", code: "network", message: "HQ's answer was lost." });
+const lost = new HqError({ kind: "uncertain", code: "network", message: "The answer was lost." });
 const expiry = "2099-01-01T00:00:00.000Z";
 const hqLostAt = 1_000;
 
@@ -199,7 +199,7 @@ it.effect(
               requestId: "r1",
               action: "start",
             }).text,
-          ).toBe("HQ accepted the start request.");
+          ).toBe("The start request was accepted.");
       }
     }),
 );
@@ -864,7 +864,7 @@ it.effect(
           active: true,
           refuse: false,
           sent: false,
-          said: "HQ is not reachable. Try again shortly.",
+          said: "Mate's servers aren't reachable. Try again shortly.",
         },
         {
           name: "sign-in ended",

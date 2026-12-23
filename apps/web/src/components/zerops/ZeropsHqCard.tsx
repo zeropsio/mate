@@ -108,10 +108,10 @@ function ZeropsHqCardView({
             onClick={() => onOpenChange(!open)}
             size="xs"
           >
-            HQ
+            Mate's servers
           </FoldButton>
         ) : (
-          <span className="font-medium">HQ</span>
+          <span className="font-medium">Mate's servers</span>
         )}
         {view.state === null ? null : (
           <Badge dot tone={STATUS_BADGE_TONE[view.state.tone]}>

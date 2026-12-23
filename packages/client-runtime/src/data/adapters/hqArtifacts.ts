@@ -110,7 +110,7 @@ export function makeArtifacts(options: {
           handles: [orgId],
           affected: [],
           acceptance: { kind: "accepted" as const, result: { link: answer } },
-          outcome: { kind: "succeeded" as const, evidence: "HQ answered this change." },
+          outcome: { kind: "succeeded" as const, evidence: "This change was answered." },
         };
       });
     },

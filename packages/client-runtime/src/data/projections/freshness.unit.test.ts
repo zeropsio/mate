@@ -84,7 +84,7 @@ it("PJ109: A scope retrying its own failed read while its connection is open is 
 });
 
 // witness: packages/client-runtime/src/data/projections/freshness.ts | (stream.phase === "connecting" && stream.failures > 0) → (stream.phase === "connecting" && stream.failures < 0)
-it("PJ-RETRYSTEADY: A link that failed is catching up through each attempt it makes again, until it is live; its first connect is not; breaks: Reconnecting to HQ blinks off for the moment of every retry", () => {
+it("PJ-RETRYSTEADY: A link that failed is catching up through each attempt it makes again, until it is live; its first connect is not; breaks: Reconnecting blinks off for the moment of every retry", () => {
   const link = linkKeys.hq(ORG);
   const scope = hqAppsScope(ORG);
   const first = apply(emptyAccount, [

@@ -109,11 +109,11 @@ export function ZeropsHqSilent({
             {asking ? "Trying…" : "Try now"}
           </Button>
         }
-        cause="Can't reach Zerops HQ"
+        cause="Can't reach Zerops"
         mark={<MateMark className="size-12" />}
         size="page"
       >
-        Mate keeps trying and opens by itself once Zerops HQ answers.
+        Mate keeps trying and opens by itself once Zerops answers.
       </Failure>
     </div>
   );
@@ -142,7 +142,7 @@ function ZeropsHqSignInState({
       return (
         <div className="space-y-4 text-center">
           <p className="text-body font-medium" role="alert">
-            Can't reach Zerops HQ.
+            Can't reach Zerops.
           </p>
           <div className="flex flex-wrap justify-center gap-3">
             <Button onClick={prompts.retry}>Try again</Button>
@@ -150,7 +150,7 @@ function ZeropsHqSignInState({
               variant="secondary"
               render={<a href={zeropsHqLoginUrl(window.location.href)} />}
             >
-              Go to Zerops HQ
+              Open the Zerops sign-in
             </Button>
           </div>
         </div>

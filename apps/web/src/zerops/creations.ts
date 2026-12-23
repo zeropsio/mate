@@ -161,7 +161,7 @@ export function useCreationEnds(): {
       void letGoOfCreation({
         send: () => operations.submit({ kind: "delete-birth", orgId, ...birth, id: randomUUID() }),
         say: (description) =>
-          noticeDoor.add({ type: "error", title: "The setup stays in HQ", description }),
+          noticeDoor.add({ type: "error", title: "The setup is still there", description }),
         go,
       }).then(() => asked.delete(birthId));
     };

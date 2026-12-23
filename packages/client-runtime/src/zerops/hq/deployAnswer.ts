@@ -26,11 +26,11 @@ export function deployFollowText(
   const actor = job.evidence?.nextActor;
   const next =
     actor === "hq"
-      ? "HQ is checking its status."
+      ? "Its status is being checked."
       : actor === "none"
         ? "Check it in Platform."
         : "Check it in Platform, or run it again.";
-  return `HQ lost track of this deploy. ${next}`;
+  return `It isn't known how this deploy ended. ${next}`;
 }
 
 /** Only HQ's measurement of this job supplies its compressed source size. */
@@ -98,9 +98,7 @@ const jobText = (
     case "failed":
       return reason === undefined ? `${prefix}failed` : `${prefix}failed: ${reason}`;
     case "refused":
-      return reason === undefined
-        ? `HQ refused${subject === "" ? "" : ` ${subject}`}`
-        : `HQ refused${subject === "" ? "" : ` ${subject}`}: ${reason}`;
+      return reason === undefined ? `${prefix}refused` : `${prefix}refused: ${reason}`;
     case "unresolved":
       return `${subject === "" ? "" : `${subject}: `}${deployFollowText(outcome)}`;
     case "skipped":

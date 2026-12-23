@@ -16,7 +16,7 @@
  * next New task; Cancel drops it. The dialog stays open while HQ is
  * asked and until the Board read after HQ's answer holds the task (`appTaskPut` done): then it
  * closes, and the task stands in Backlog from HQ's own answer, never drawn ahead of it. HQ's refusal
- * is said in place, the draft kept to send again; where HQ's answer was lost, the draft is kept as
+ * is said in place, the draft kept to send again; where the answer was lost, the draft is kept as
  * it was sent, since its task may exist.
  */
 import { BACKLOG_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
@@ -273,7 +273,9 @@ function StatusLine({
     case "failed":
       return <Failure cause={put.words} role="alert" size="line" />;
     case "unresolved":
-      return <Failure cause="HQ may have it. Try again or cancel." role="alert" size="line" />;
+      return (
+        <Failure cause="It may have gone through. Try again or cancel." role="alert" size="line" />
+      );
     case "idle":
     case "done":
       if (refused !== null) return <Failure cause={refused} role="alert" size="line" />;
@@ -323,7 +325,7 @@ export function NewBoardTaskView({
   readonly onPut: (() => void) | undefined;
 }) {
   const putting = put.kind === "working";
-  // HQ's answer was lost: its task may exist under this draft's id, so the draft is what was sent.
+  // The answer was lost: its task may exist under this draft's id, so the draft is what was sent.
   const sent = put.kind === "unresolved";
   const [refused, setRefused] = useState<string | null>(null);
   const briefPictures = useBriefPictures({

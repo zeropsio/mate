@@ -72,7 +72,7 @@ export function TierTagsSetting({ row, save, again, wordsRequest }: TierTags) {
     ) : shown?.keeper === true && shown.note !== null ? (
       shown.note
     ) : (
-      "Only those HQ makes from now on; a tag removed there stays removed"
+      "Only those made from now on; a tag removed there stays removed"
     );
   return (
     <SettingsRow

@@ -396,7 +396,7 @@ function SlackReplaceKeys({
   const secret = (
     <KeyField
       autoFocus={secretFirst}
-      hint="Basic Information › App Credentials › Signing Secret. Empty keeps the one HQ holds."
+      hint="Basic Information › App Credentials › Signing Secret. Empty keeps the saved one."
       key="secret"
       label="New signing secret"
       onChange={setSigningSecret}
@@ -407,7 +407,7 @@ function SlackReplaceKeys({
   );
   const token = (
     <KeyField
-      hint="OAuth & Permissions › Bot User OAuth Token. Empty keeps the one HQ holds."
+      hint="OAuth & Permissions › Bot User OAuth Token. Empty keeps the saved one."
       key="token"
       label="New bot token"
       onChange={setBotToken}
@@ -479,7 +479,7 @@ function SlackSteps({
   return (
     <ConnectCard
       busy={working(controls.read.action)}
-      note="HQ keeps both keys sealed and never shows them again."
+      note="Both keys are kept sealed and never shown again."
       onCancel={onCancel}
       onSubmit={() => {
         controls.write(
@@ -494,8 +494,8 @@ function SlackSteps({
       <ConnectStep
         help={
           read.state === "failed"
-            ? "HQ's manifest is not at hand, so make the app by hand on Slack's page."
-            : "Slack fills in its name, permissions and the address below from HQ's manifest."
+            ? "The app's manifest isn't at hand, so make the app by hand on Slack's page."
+            : "Slack fills in its name, permissions and the address below from a ready-made manifest."
         }
         n={1}
         title="Create the Slack app"
@@ -652,7 +652,7 @@ function DiscordSteps({
   return (
     <ConnectCard
       busy={working(controls.read.action)}
-      note="HQ keeps the bot token sealed and never shows it again."
+      note="The bot token is kept sealed and never shown again."
       onCancel={onCancel}
       onSubmit={() => {
         controls.write(
@@ -707,11 +707,11 @@ function DiscordSteps({
       <ConnectStep
         help={
           view.interactionsUrl === ""
-            ? "After Connect, paste HQ's address into General Information, then invite the bot."
+            ? "After Connect, paste the address shown here into General Information, then invite the bot."
             : "After Connect, paste this into General Information, then invite the bot."
         }
         n={3}
-        title="Point Discord at HQ"
+        title="Point Discord at Mate"
       >
         {view.interactionsUrl === "" ? (
           <PendingAddress

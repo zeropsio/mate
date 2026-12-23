@@ -25,7 +25,7 @@ import { OPERATION_PRESS_REFUSED } from "./useOperationPresses";
 const words = (label: string, working: string): ActWords => ({
   label,
   working,
-  waitsOn: "HQ",
+  waitsOn: "Mate's servers",
   unconfirmed: HQ_UNFOLLOWED,
   failed: ({ reason }) => reason ?? OPERATION_PRESS_REFUSED,
 });

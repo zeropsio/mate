@@ -71,7 +71,7 @@ export type ChangePressOutcome =
 
 /**
  * Whether the last press's outcome is still said. A held press's why stands while its hold does,
- * so "Reconnecting to HQ…" never outlives the reconnection; one HQ no longer offers says so until
+ * so "Reconnecting…" never outlives the reconnection; one HQ no longer offers says so until
  * the next press.
  */
 export function changePressOutcomeStands(
@@ -96,7 +96,7 @@ export const CHANGE_PRESS_WORDS = {
   connecting: "Connecting to your account…",
   reading: "Reading it…",
   reconnecting: "Reconnecting. Try again in a moment.",
-  notAnswering: "HQ isn't answering. Try again in a moment.",
+  notAnswering: "No answer. Try again in a moment.",
   gone: "This change is gone.",
   unreadable: (reason: string) => `Couldn't read it: ${reason}`,
   notOffered: "This is no longer offered: it changed since. Its new state is on its way.",

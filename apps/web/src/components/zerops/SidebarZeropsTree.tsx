@@ -1851,7 +1851,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     >
       {structureView.updateRequired ? (
         <div className="px-4 pb-3 text-caption text-sidebar-muted-foreground" role="status">
-          HQ needs an update to show all navigation facts.
+          Some of this menu can't be shown until Mate is updated.
         </div>
       ) : null}
       <KeptGitQuestions />

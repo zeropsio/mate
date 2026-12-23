@@ -134,7 +134,7 @@ export function GitEnvironmentForm({
         if (current)
           setPreview({
             key: previewKey,
-            error: failureWords(cause, "HQ could not read the branch."),
+            error: failureWords(cause, "The branch couldn't be read."),
           });
       },
     );
@@ -151,7 +151,7 @@ export function GitEnvironmentForm({
       await run();
     } catch (cause) {
       if (!mounted.current) return;
-      setNotice(failureWords(cause, "HQ could not complete setup."));
+      setNotice(failureWords(cause, "The setup couldn't be completed."));
       if (
         cause !== null &&
         typeof cause === "object" &&
@@ -337,7 +337,7 @@ export function GitEnvironmentForm({
               Test
             </Button>
             <Text render={<p />} variant="note">
-              Mate keeps it in HQ. Agents and containers never see it.
+              Mate keeps it sealed. Agents and containers never see it.
             </Text>
             {pending === "connect" ? (
               <p role="status" className="text-body">
@@ -346,7 +346,7 @@ export function GitEnvironmentForm({
             ) : null}
             {tested && !connected ? (
               <p role="status" className="text-body">
-                Token verified. Waiting for HQ’s repository record.
+                Token verified. Connecting the repository…
               </p>
             ) : null}
             {connected ? (
@@ -400,7 +400,7 @@ export function GitEnvironmentForm({
             </Text>
             {reading ? (
               <p role="status" className="text-body">
-                Reading the remote branch and HQ main…
+                Reading the remote branch and main…
               </p>
             ) : null}
             {review === "ready"
@@ -454,13 +454,13 @@ export function GitEnvironmentForm({
         ) : null}
         {uncertain ? (
           <Text render={<p />} variant="description">
-            HQ may have accepted setup. Close this form and check the environment and repository
-            records before trying again.
+            The setup may have gone through. Close this form and check the environment and
+            repository records before trying again.
           </Text>
         ) : null}
         {pending === "add" ? (
           <Text render={<p />} variant="description" role="status">
-            Adding environment… HQ may accept it even if you close this form.
+            Adding environment… It may be added even if you close this form.
           </Text>
         ) : null}
         {!offered.add ? (

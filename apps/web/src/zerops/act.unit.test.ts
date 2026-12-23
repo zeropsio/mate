@@ -6,7 +6,7 @@ import { actView, type ActWords } from "./act";
 const W: ActWords<{ readonly state: string } | null> = {
   label: "Stop",
   working: "Stopping…",
-  waitsOn: "HQ",
+  waitsOn: "Mate's servers",
   unconfirmed: "HQ may have stopped it; its answer was lost. Press Stop to ask again.",
   failed: ({ code, reason }) =>
     (code === "build_not_found" ? "That work is no longer available to stop." : undefined) ??
@@ -28,7 +28,7 @@ it("CDS-ACTCLOCK: a press says its working word in the same frame, the wait cue 
   expect(actView(W, working, 1_999).cue).toBe(false);
   expect(actView(W, working, 2_000).cue).toBe(true);
   expect(actView(W, working, 10_999).line).toBeNull();
-  expect(actView(W, working, 13_500).line).toBe("Waiting on HQ · 12 s");
+  expect(actView(W, working, 13_500).line).toBe("Waiting on Mate's servers · 12 s");
   expect(actView(W, working, 45_000)).toMatchObject({ busy: true, failure: null });
 });
 

@@ -87,7 +87,7 @@ export type HqSettingChange = typeof HqSettingChange.Type;
  * Why a release leaves a setting the setup changed as production runs it: a managed service made
  * single-node or highly available (`variant`), moved to another version (`version`), a variable
  * production holds in any case (`held-value`), any other field (`unsupported`), or a setting
- * production runs otherwise than the setup asks where HQ can't tell whether the setup changed it, the
+ * production runs otherwise than the setup asks where Mate can't tell whether the setup changed it, the
  * setup production last took no longer reading (`unread`).
  */
 const NOT_CARRIED_WHYS = ["variant", "version", "held-value", "unsupported", "unread"] as const;

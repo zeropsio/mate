@@ -583,7 +583,7 @@ export const SUDO_REFUSAL = "notInSudoMode";
 export function revealRefusalWords(code: string | null): string {
   switch (code) {
     case REVEAL_UNRECORDABLE:
-      return "HQ won't record a reveal by you here, so it stays hidden.";
+      return "A reveal by you can't be recorded here, so it stays hidden.";
     case SUDO_REFUSAL:
       return "Zerops wants you to confirm it's you before it shows a secret.";
     case "notAuthorized":

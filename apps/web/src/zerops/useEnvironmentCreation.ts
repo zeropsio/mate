@@ -146,7 +146,7 @@ interface EnvironmentCreationRequest {
    * from it, where its view reads it (`creationSteps`).
    */
   readonly creationId?: string | undefined;
-  /** The HQ birth identity, the same for every Create of one Add: HQ makes it once. */
+  /** The HQ birth identity, the same for every Create of one Add: only one is ever made. */
   readonly birthId?: string | undefined;
 }
 

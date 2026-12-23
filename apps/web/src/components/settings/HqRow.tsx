@@ -18,10 +18,10 @@ import { searchableSetting } from "./settingsSearch";
 
 /** HQ's state in a few words, as its row's title says it. */
 function hqTitle(state: HqCardView["state"]): string {
-  if (state === null) return "HQ";
-  if (state.kind === "healthy") return "HQ is running";
-  if (state.kind === "degraded") return "HQ needs attention";
-  return `HQ · ${state.word}`;
+  if (state === null) return "Mate's servers";
+  if (state.kind === "healthy") return "Mate's servers are running";
+  if (state.kind === "degraded") return "Mate's servers need attention";
+  return `Mate's servers · ${state.word}`;
 }
 
 /**
@@ -50,7 +50,7 @@ export function HqRow({
           {view.opens ? (
             <Button
               aria-expanded={open}
-              aria-label={open ? "Close HQ's version" : "Open HQ's version"}
+              aria-label={open ? "Close the servers' version" : "Open the servers' version"}
               onClick={() => setOpen(!open)}
               size="icon-sm"
               variant="ghost"

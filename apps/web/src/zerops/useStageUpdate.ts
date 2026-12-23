@@ -35,7 +35,7 @@ export interface StageUpdates {
 const WORDS = {
   label: "Update",
   working: "Updating…",
-  waitsOn: "HQ",
+  waitsOn: "Mate's servers",
   unconfirmed: HQ_UNFOLLOWED,
   failed: ({ reason }: { readonly reason: string | null }) => reason ?? OPERATION_PRESS_REFUSED,
 };

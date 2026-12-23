@@ -95,7 +95,7 @@ export function useTeamResend({
         (cause: unknown) =>
           held({
             state: "refused",
-            trouble: failureWords(cause, "HQ didn't take it."),
+            trouble: failureWords(cause, "It didn't go through."),
           }),
       );
   };

@@ -88,7 +88,7 @@ function writeAction(
 }
 
 /** A write whose answer never came: HQ may hold it, and the Board says so once it hears. */
-const TASK_WRITE_UNRESOLVED = "HQ didn't answer. The Board updates once it does.";
+const TASK_WRITE_UNRESOLVED = "No answer. The Board updates once there is one.";
 
 export function taskSourceWriteAction(record: OperationRecord | undefined): TaskWriteAction {
   if (record?.intent.kind !== "task-source") return { kind: "idle" };

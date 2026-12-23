@@ -197,7 +197,7 @@ function LiveMcpProposal(
   const approveBlocked = !props.homeKnown
     ? "Reading your organization…"
     : handle.unreachable
-      ? "Reaching your organization's HQ…"
+      ? "Connecting to your organization…"
       : !handle.known
         ? decisionUnknownWords(handle)
         : list === null

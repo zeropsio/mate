@@ -391,7 +391,7 @@ export const PROCESS_STEP_WORDS = {
   /** Its Mate repairing what failed: a setup change HQ could not merge, a check that did not pass. */
   fix: "Fix",
   /** HQ itself, where it merges a setup change by itself. */
-  hq: "HQ",
+  hq: "Mate",
   /** HQ's merge of a setup change waiting for the setup it builds on: the change bringing it. */
   setupFirst: (number: number | undefined) =>
     number === undefined
@@ -854,7 +854,7 @@ export function notCarriedLines(left: ReadonlyArray<SettingLeft>): ReadonlyArray
         const they = oneOrMany(new Set(entries.map(({ field }) => field)).size, "it", "they");
         return {
           key,
-          words: `HQ can't tell whether the setup changed ${service}'s ${names(({ field }) => settingLabel(field))}, so this release leaves ${them} as Production runs ${them}. If ${they} should change, set ${them} on ${service} in the Platform.`,
+          words: `Mate can't tell whether the setup changed ${service}'s ${names(({ field }) => settingLabel(field))}, so this release leaves ${them} as Production runs ${them}. If ${they} should change, set ${them} on ${service} in the Platform.`,
         };
       }
     }
@@ -1274,22 +1274,19 @@ export const WORK_CELLS = {
     ),
   S1: ({ design }) =>
     running(
-      "HQ is merging it",
+      "merging by itself",
       design === true
-        ? "HQ merges the design by itself, or says why it can’t."
-        : "HQ checks its setup files and merges them by itself, or says why it can’t.",
+        ? "The design merges by itself. If it can’t, it says why here."
+        : "Its setup files are checked, then merge by themselves. If they can’t, it says why here.",
     ),
   S2: ({ mate }) =>
-    running(`${mate} is fixing it`, `HQ can’t merge it as it is. ${mate} is fixing it.`),
+    running(`${mate} is fixing it`, `It can’t be merged as it is. ${mate} is fixing it.`),
   S3: () =>
-    quiet(
-      "ready to merge",
-      "HQ doesn’t merge this one by itself. Merge adds it to the merged code.",
-    ),
+    quiet("ready to merge", "This one doesn’t merge by itself. Merge adds it to the merged code."),
   S4: ({ actor }) =>
     quiet(
       actor === undefined ? "waits for a merger" : `waits for ${actor}`,
-      "HQ doesn’t merge this one by itself: someone who may merge it does.",
+      "This one doesn’t merge by itself: someone who may merge it does.",
     ),
   S5: ({ design }) =>
     quiet(
@@ -1303,18 +1300,18 @@ export const WORK_CELLS = {
     quiet(
       "asks you to review it",
       canMerge === true && canDrop === true
-        ? "HQ can’t land it as it is. Review it: merge it, or drop it."
+        ? "It can’t be merged as it is. Review it: merge it, or drop it."
         : canMerge === true
-          ? "HQ can’t land it as it is. Review it, and merge it if it’s right."
+          ? "It can’t be merged as it is. Review it, and merge it if it’s right."
           : canDrop === true
-            ? "HQ can’t land it as it is. Review it, and drop it if it’s no longer needed."
-            : "HQ can’t land it as it is. Review it.",
+            ? "It can’t be merged as it is. Review it, and drop it if it’s no longer needed."
+            : "It can’t be merged as it is. Review it.",
     ),
   /** HQ can't land it and asks someone else to review it. */
   S7: ({ actor }) =>
     quiet(
       actor === undefined ? "waits for a merger" : `waits for ${actor}`,
-      "HQ can’t land it as it is: someone who may merge it reviews it.",
+      "It can’t be merged as it is: someone who may merge it reviews it.",
     ),
   /** HQ can't land it, its Mate won't repair it and HQ lets nobody merge it: Drop where HQ offers it. */
   S8: ({ canDrop }) =>

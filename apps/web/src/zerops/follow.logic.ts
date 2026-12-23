@@ -170,8 +170,7 @@ export function followRows(
 ): FollowRows {
   const { follow, action } = read;
   if (follow.state === "failed") return { kind: "failed", words: follow.words };
-  if (follow.state === "withheld")
-    return { kind: "failed", words: "HQ does not show you these rules." };
+  if (follow.state === "withheld") return { kind: "failed", words: "You can't see these rules." };
   if (follow.state !== "known") return { kind: "reading" };
   const writer = follow.follow.may.includes("set");
   const saving = action.kind === "working";
@@ -201,7 +200,7 @@ export function followRows(
     note: !writer
       ? FOLLOW_NOT_WRITER[level]
       : follow.stale
-        ? "HQ is not answering right now: this is what it said before."
+        ? "No answer right now. Showing the last read."
         : null,
     alert: action.kind === "failed" || action.kind === "unresolved" ? action.words : null,
   };

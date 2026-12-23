@@ -108,7 +108,7 @@ function gitSettled(
   if (refused !== undefined)
     return {
       kind: "failed",
-      reason: refused.reason ?? "HQ ended this delivery without a hand-over.",
+      reason: refused.reason ?? "This delivery ended without a hand-over.",
     };
   return jobs.every((job) => job?.state === "pushed") ? { kind: "succeeded" } : null;
 }

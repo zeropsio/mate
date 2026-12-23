@@ -300,7 +300,6 @@ export function readRecoveryOutcome(
   const terminal =
     progress.stage === "done" || progress.stage === "refused" || progress.stage === "unsent";
   const succeeded = progress.stage === "done" && progress.outcome === "succeeded";
-  const owner = action === "start" ? "HQ" : "Zerops";
   const label = action === "start" ? "Start" : "Restart";
   let text: string;
   let details: string | undefined;
@@ -314,7 +313,7 @@ export function readRecoveryOutcome(
       details = progress.reason;
       break;
     case "uncertain":
-      text = `${label} unconfirmed. ${owner} may have accepted the request.`;
+      text = `${label} unconfirmed. The request may have gone through.`;
       break;
     case "unresolved":
       text = `${label} outcome is unconfirmed.`;
@@ -325,7 +324,7 @@ export function readRecoveryOutcome(
     case "done":
       text = succeeded
         ? action === "start"
-          ? "HQ accepted the start request."
+          ? "The start request was accepted."
           : "Restart completed."
         : progress.outcome === "cancelled"
           ? `${label} was cancelled.`
@@ -334,10 +333,10 @@ export function readRecoveryOutcome(
       break;
     case "accepted":
     case "reflected":
-      text = `${owner} accepted the ${action}. Its outcome is not confirmed yet.`;
+      text = `The ${action} was accepted. Its outcome is not confirmed yet.`;
       break;
     default:
-      text = `Asking ${owner} to ${action}…`;
+      text = `Asking for the ${action}…`;
   }
   return {
     text,

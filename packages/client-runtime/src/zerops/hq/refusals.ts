@@ -35,8 +35,7 @@ import type { Reason } from "@t3tools/shared/zeropsPermissions";
 /** Every permission's refusal, in words: a reason left out does not compile. */
 const PERMISSION_WORDS: { readonly [R in Reason]: string } = {
   not_active_member: "You are not an active member of this organization in Zerops.",
-  unknown_kind:
-    "HQ and this version of Mate do not know the same kinds of project, so this one is left as it is.",
+  unknown_kind: "This version of Mate doesn't know this kind of project, so it is left as it is.",
   not_project_reader: "You have no access to this Zerops project.",
   not_mate_operator: "You need more than Read access to this Mate's Zerops project.",
   app_not_seen: "You have no access to that project.",
@@ -50,8 +49,8 @@ const PERMISSION_WORDS: { readonly [R in Reason]: string } = {
     "Only an owner or admin of the organization turns a Mate into a stage or production, or back.",
   project_gone: "This Zerops project is gone.",
   held_as_environment: "This Zerops project is its project's stage or production, not a Mate.",
-  not_a_mate: "HQ holds this Zerops project as no Mate.",
-  mate_not_in_app: "This Mate is in no project in HQ yet.",
+  not_a_mate: "This Zerops project isn't set up as a Mate.",
+  mate_not_in_app: "This Mate is in no project yet.",
   not_your_change: "Only the change's author, or its own Mate, can do this.",
   not_your_app: "A Mate reaches only its own project's repositories.",
   changes_not_seen:
@@ -136,11 +135,11 @@ type ZeropsRefusal = "unauthorized" | "forbidden" | "not_found" | "invalid";
  */
 const ZEROPS_REFUSAL_WORDS: { readonly [R in ZeropsRefusal]: string } = {
   unauthorized:
-    "Zerops no longer accepts HQ's access. An owner or admin of the organization sets HQ up again.",
+    "Zerops no longer accepts Mate's access. An owner or admin of the organization sets Mate up again.",
   forbidden:
-    "Zerops does not let HQ read this. An owner or admin of the organization checks HQ's access in Platform.",
+    "Zerops does not let Mate read this. An owner or admin of the organization checks Mate's access in Platform.",
   not_found: "Zerops has no such project or service any more.",
-  invalid: "Zerops did not accept HQ's request. Tell an owner or admin of the organization.",
+  invalid: "Zerops did not accept this request. Tell an owner or admin of the organization.",
 };
 
 const isZeropsRefusal = (reason: string): reason is ZeropsRefusal =>
@@ -159,11 +158,11 @@ export const zeropsRefusedWords = (code: string, words: string | null): string =
  * asked without the plan a person reviewed.
  */
 const SETTINGS_REVIEW =
-  "This release changes a setting of a service Production runs, or HQ can't tell what the setup changed. Review it, then release what you reviewed.";
+  "This release changes a setting of a service Production runs, or it isn't clear what the setup changed. Review it, then release what you reviewed.";
 
 /** A release of which HQ could not tell whether it changes a running service's settings. */
 const SETTINGS_UNKNOWN =
-  "HQ couldn't tell which of Production's settings this release changes, so nothing went out. Review it again in a minute.";
+  "It isn't clear which of Production's settings this release changes, so nothing went out. Review it again in a minute.";
 
 /**
  * Why HQ made no release or rollback (`RELEASE_REFUSALS`), in words: only a main or a plan that
@@ -283,15 +282,15 @@ const SIGN_IN_RAN_OUT = "Your Zerops sign-in ran out. Sign in again.";
 const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   // A change's "try" list, the pages its Mate offers a person to try (mate-hq internal/changes/routes.go):
   // the Mate writes them, so the words say whose to fix.
-  try: "The change's list of pages to try is not one HQ can read. Ask your Mate to write it again.",
-  try_repo: "A page to try names a repository HQ can't read. Ask your Mate to fix it.",
-  try_setup: "A page to try names a setup HQ can't read. Ask your Mate to fix it.",
+  try: "The change's list of pages to try can't be read. Ask your Mate to write it again.",
+  try_repo: "A page to try names a repository that can't be read. Ask your Mate to fix it.",
+  try_setup: "A page to try names a setup that can't be read. Ask your Mate to fix it.",
   try_item: "A page to try needs a page or a path, one of them. Ask your Mate to fix it.",
-  try_page: "A page to try names a page HQ can't read. Ask your Mate to fix it.",
-  try_path: "A page to try has a path HQ can't read. Ask your Mate to fix it.",
+  try_page: "A page to try names a page that can't be read. Ask your Mate to fix it.",
+  try_path: "A page to try has a path that can't be read. Ask your Mate to fix it.",
   try_port:
     "A page to try has a port outside 1 to 65535, or a port beside a page. Ask your Mate to fix it.",
-  try_caption: "A page to try has a caption HQ can't read. Ask your Mate to fix it.",
+  try_caption: "A page to try has a caption that can't be read. Ask your Mate to fix it.",
   // An ask between Mates, or its approval (`mate-hq spec/mate-link.md`, Who may ask a Mate): who lacks
   // access, and the way on.
   project_not_reached:
@@ -301,10 +300,10 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   not_owner: "Only this Mate's owner can set who may ask it.",
   // A task put as the answer to a Mate's question (`POST /api/apps/:id/tasks`, `answers`).
   answers:
-    "HQ has no such question of a Mate, so the task was not added. Reload the page and try again.",
+    "There is no such question of a Mate, so the task was not added. Reload the page and try again.",
   // Whether a Mate's questions ring one's devices (`PUT /api/me/bell/mates/:projectId`).
   rings:
-    "HQ could not read whether this Mate may ring you, so nothing changed. Reload the page and try again.",
+    "Couldn't check whether this Mate may ring you, so nothing changed. Reload the page and try again.",
   // Claiming a Mate (`POST /api/mates/:projectId/owner`) another person owns already.
   mate_owned: "Another person owns this Mate now.",
   // Put live before the project's setup is merged (`mate-hq spec/structure.md` S13d).
@@ -317,7 +316,7 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   change_half_merged:
     "A change is merged in only some of its repositories. Update this Stage once it is merged in all of them.",
   bad_branch: "Git does not accept this branch name. Enter another one.",
-  after_merge: "HQ does not accept this rule for a Stage. Reload the page and pick again.",
+  after_merge: "This rule can't be used for a Stage. Reload the page and pick again.",
   not_stage: "Only a Stage builds from a source by its own rule. Reload the page.",
   // Put live's start where production's setup files hold no production (`release_tier_absent`),
   // HQ's sentence as its reason.
@@ -336,15 +335,15 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   // A Mate's stage (`mate-hq spec/structure.md`, Stage): Hold on a Mate whose zcp cannot hold it, Update on one
   // that follows main.
   // A task given to a Mate with its crew (mate-hq internal/tasks/takers.go).
-  crew: "HQ can't read the crew this task names. Reload the page and give it again.",
+  crew: "The crew this task names can't be read. Reload the page and give it again.",
   mate_cannot_take_crew:
     "This Mate can't take a task with its crew yet: update the Mate, then try again.",
   // A vault change's restarts (mate-hq internal/structure/vault_restarts.go): the page sends them.
   service_ids:
-    "HQ can't read the services this vault change restarts. Reload the page and save again.",
-  writes: "HQ can't read where this vault change writes. Reload the page and save again.",
-  keys: "HQ can't read the names this vault change writes. Reload the page and save again.",
-  tell: "HQ can't read which Mate this vault change tells, or what. Reload the page and save again.",
+    "The services this vault change restarts can't be read. Reload the page and save again.",
+  writes: "Where this vault change writes can't be read. Reload the page and save again.",
+  keys: "The names this vault change writes can't be read. Reload the page and save again.",
+  tell: "Which Mate this vault change tells, or what, can't be read. Reload the page and save again.",
   mate_cannot_hold_stage:
     "This Mate's computer can't keep its merged app as it is yet: update the Mate, then try again.",
   stage_follows: "The merged app already stays up to date, so there is nothing to update.",
@@ -360,24 +359,23 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   tags_same: "Give stage and production different tags.",
   // A page of the Board's live work or of releases asked after a change or a tag HQ does not read as
   // one, or for a version that is none: the page is of an older read.
-  before: "Mate asked HQ for an earlier page it cannot read. Reload this page and try again.",
-  since:
-    "Mate asked HQ for the work of a version it does not know. Reload this page and try again.",
+  before: "This earlier page can't be read. Reload this page and try again.",
+  since: "The work of this version isn't known. Reload this page and try again.",
   // HQ's own project named where a write changes a project (a restart, a start, a rename, an
   // approved value or restart): HQ keeps it out of every project's writes.
-  hq_project: "That is HQ's own project, which Mate doesn't change.",
-  mate_record_missing: "HQ has no record of this Mate yet.",
+  hq_project: "That is Mate's own project, which isn't changed from here.",
+  mate_record_missing: "There is no record of this Mate yet.",
   app_name_taken: `Another project in this organization already has this name. ${NAMES_UNIQUE}`,
   app_not_found: "That project is gone.",
   app_has_mate:
     "A Mate still works on this project. Delete it first, or try again in a minute if it was just deleted.",
   // A write HQ sent to a Zerops project is not answered yet: a birth's create, a deploy's submit.
   project_write_in_flight:
-    "Zerops has not yet answered a change HQ sent to one of its projects. Try again in a few seconds.",
+    "Zerops has not yet answered a change sent to one of its projects. Try again in a few seconds.",
   // A birth whose job ended before HQ placed the project it made: only its own Delete reaches it.
   birth_project_unplaced:
-    "A Mate being set up here has a Zerops project HQ never took in. Delete that Mate on its own first, then delete this again.",
-  mate_not_found: "HQ has no such Mate.",
+    "A Mate being set up here has a Zerops project that was never taken in. Delete that Mate on its own first, then delete this again.",
+  mate_not_found: "There is no such Mate.",
   // A Stage's removal (mate-hq structure lifecycle, start admission, deploys reconcile).
   mate_inside: "This Stage holds its own Mate. Delete that Mate, and the Stage goes with it.",
   stage_rollout_running: "A deploy to this Stage is running. Remove it once the deploy ends.",
@@ -388,17 +386,17 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   tag_not_refused: PUSH_TAG_WORDS.tag_not_refused,
   not_kept_on_github: PUSH_TAG_WORDS.not_kept_on_github,
   release_tag_not_found: "This release has no tag in that repository.",
-  tag: "That is not a release tag HQ can push.",
+  tag: "That release tag can't be pushed.",
   // A Mate's ask naming a message it does not serve (mate-hq matelink chainOf).
-  serving: "The Mate named a message that was not sent to it, so HQ sent nothing.",
+  serving: "The Mate named a message that was not sent to it, so nothing was sent.",
   placed_or_production_taken:
     "This Zerops project is in a project already, or that project has its production.",
   production_taken:
     "That project has its production already. Close this form and open the existing production.",
   branch_taken: "An environment already uses this branch. Choose another branch.",
   class_move_receipt_required:
-    "This Move needs a credential and job migration that HQ cannot complete yet.",
-  held_changed: "Somebody changed this project in HQ meanwhile. Try again.",
+    "This Move needs a credential and job migration that can't be completed yet.",
+  held_changed: "Somebody changed this project meanwhile. Try again.",
   // A Mate's hand-over (`POST /api/mates/:projectId/hand-over`).
   not_owner_or_admin:
     "Only an owner or admin of the organization, or this Mate's owner, can hand it over.",
@@ -439,17 +437,17 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   recipe_too_large: "This project's recipe is too large to read here.",
   recipe_tier_absent: "This project's recipe no longer declares that tier. Read the recipe again.",
   recipe_declares_zcp:
-    "The recipe declares a zcp service. Remove it from the recipe before adding a Mate. HQ adds the Mate's own zcp service.",
+    "The recipe declares a zcp service. Remove it from the recipe before adding a Mate. The Mate brings its own zcp service.",
   service_not_buildable:
     "The setup files declare a service Mate can't build. It needs one of this project's repositories and a build setup.",
   repo_unavailable: REPO_UNREAD,
-  mate_service_unknown: "HQ could not identify the Mate's service in this project.",
+  mate_service_unknown: "The Mate's service in this project could not be identified.",
   // A scope HQ no longer shows the reader: they lost access to it, or it is gone.
   "no-access": "This is no longer open to you: your access to it ended, or it is gone.",
   base_one_repo: "A change built on another change stays in its base's repository.",
   ticket_refused:
     "This Mate's sign-in ticket was used already or has expired. Connect the Mate again.",
-  parts: "HQ could not read which parts this Mate asked for.",
+  parts: "The parts this Mate asked for couldn't be read.",
   // An application's environments and their deploy keys (`mate-hq spec/protocol.md` § Git remotes,
   // environments and delivery).
   environment_name_missing: "An environment needs a name.",
@@ -458,19 +456,19 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
     "An environment's name starts with a letter and has only small letters, digits and dashes.",
   environment_name_taken:
     "This project has an environment of that name already. Close this form and open Add again to get a new name.",
-  environment_not_found: "HQ has no such environment.",
+  environment_not_found: "There is no such environment.",
   // HQ keeps every secret it is given (a deploy key, an AI key, a webhook's, an intake's, Slack's,
   // Discord's) only sealed under its own key (`mate-hq spec/protocol.md` § Health, `keys`).
   no_key_secret:
-    "HQ has no key to keep secrets with yet. Whoever runs this HQ sets its HQ_KEY_SECRET.",
+    "There is no key to keep secrets with yet. Whoever runs Mate for your organization sets its HQ_KEY_SECRET.",
   // A deploy asked again ("Run again", `mate-hq spec/protocol.md` § Structure, lifecycle, deploys, recipes
   // and Mate observation).
-  deploy_not_found: "HQ has no such deploy.",
+  deploy_not_found: "There is no such deploy.",
   deploy_superseded: "A newer deploy took this one's place.",
-  deploy_running: "HQ is deploying it now.",
+  deploy_running: "It is being deployed now.",
   service_not_declared: "The recipe declares no such service here.",
   // A release rolled back to (`mate-hq spec/protocol.md` § Releases).
-  release_not_found: "HQ has no such release.",
+  release_not_found: "There is no such release.",
   // Asking for a release (`mate-hq spec/protocol.md` § Releases).
   release_not_offered: "There is nothing to release right now.",
   changes_not_waiting: "These changes no longer wait for a release: they are live or were dropped.",
@@ -502,7 +500,7 @@ const CHANGE_ACT_WORDS: Readonly<Record<string, string>> = {
   change_merging: "It is being merged right now.",
   mate_gone: "Its Mate is gone, so nothing can build it.",
   mate_repairs: "Its Mate is fixing it, so it cannot be merged yet.",
-  core_judging: "HQ is merging it by itself, so there is nothing to merge here yet.",
+  core_judging: "It is merging by itself, so there is nothing to merge here yet.",
   mate_needs_update: "Its Mate needs an update before it can take this change.",
   base_not_accepted: "Its base has not been accepted. Accept that change first.",
   base_dropped: "Its base was dropped, so it cannot go on.",
@@ -575,7 +573,7 @@ const AUTOMATION_WORDS = {
   bot_token: "That is not a bot token. Copy it again from the app's settings.",
   bot_token_refused: "Slack refused that bot token. Install the app again and copy its new token.",
   signing_secret: "That is not a signing secret. Copy it again from Basic Information.",
-  slack_unreachable: "HQ could not reach Slack. Try again in a moment.",
+  slack_unreachable: "Slack could not be reached. Try again in a moment.",
   slack_not_connected: "Connect Slack first.",
   channel: "That is not a Slack channel ID. Copy it from the channel's details.",
   not_in_channel: "Invite @Mate to the channel first, then try again.",
@@ -585,7 +583,7 @@ const AUTOMATION_WORDS = {
   channel_taken: "Another project takes tasks from that channel already.",
   // Discord.
   discord_application_taken: "Another organization uses this Discord application already.",
-  discord_unreachable: "HQ could not reach Discord. Try again in a moment.",
+  discord_unreachable: "Discord could not be reached. Try again in a moment.",
   application_id:
     "That application ID does not match the bot token. Copy both again from the Developer Portal.",
   public_key:
@@ -601,17 +599,17 @@ const AUTOMATION_WORDS = {
   webhook_not_found: "That webhook is gone already.",
   brief: "A brief has at most 16,000 characters.",
   day: "Choose the day of the week it runs on.",
-  time_zone: "HQ does not know that time zone. Use one like Europe/Prague.",
+  time_zone: "That time zone isn't known. Use one like Europe/Prague.",
   schedule_not_found: "That schedule is gone already.",
   // The limits on each task.
   minutes: "Minutes are a whole number from 1 to 1,440.",
   cost: "Cost is an amount above $0 and at most $10,000, or empty for none.",
   budget: "A budget is an amount above $0 and at most $1,000,000, or empty for none.",
-  model: "HQ offers no such model. Choose one from the list.",
+  model: "There is no such model. Choose one from the list.",
   // The organization's AI keys.
   key_value:
     "That is not a key: a key is up to 1,024 characters with no spaces. Copy it again from the provider.",
-  unknown_provider: "HQ keeps no keys for that provider.",
+  unknown_provider: "No keys are kept for that provider.",
   // A held organization: HQ opens none of its saved keys or tokens.
   held: "This organization is on hold, so none of its saved keys or tokens can be used. Whoever runs Mate for it lifts the hold.",
 } as const;
@@ -712,7 +710,7 @@ const isGitRequestRefusal = Schema.is(HqGitRequestRefusalReason);
  * The one sentence for an answer HQ gave in a shape this Mate does not decode: a version mismatch
  * about `what` ("the Slack app"), and either side may be the older one.
  */
-const DISAGREES_LEAD = "HQ and this Mate disagree on ";
+const DISAGREES_LEAD = "This page and Mate's servers disagree on ";
 
 export const hqDisagreesOn = (what: string): string =>
   `${DISAGREES_LEAD}${what}: one of them needs an update.`;
@@ -894,12 +892,12 @@ const ALREADY_SET_UP = "A Mate is already being set up here. Open it instead of 
 
 /** A Create's own words (`POST /api/births`), by HQ's reason or, where it names none, its code. */
 const BIRTH_WORDS = new Map<string, string>([
-  ["invalid", "Mate sent HQ a Create it does not accept. Reload this page and try again."],
+  ["invalid", "This Create can't be used as it was sent. Reload this page and try again."],
   [
     "intent_length",
     "Too many people are chosen for one Create. Choose fewer here and add the rest once the project stands.",
   ],
-  ["persona", "HQ does not accept this persona. Pick another one."],
+  ["persona", "This persona can't be used. Pick another one."],
   ["token_required", SIGN_IN_RAN_OUT],
   ["zerops_person_required", SIGN_IN_RAN_OUT],
   ["not_birth_maker", "Only the person who started this Create can continue it."],
@@ -912,7 +910,7 @@ const BIRTH_WORDS = new Map<string, string>([
     "Something else is still running on this project. Try again once it ends.",
   ],
   ["repo_unavailable", REPO_UNREAD],
-  ["unavailable", "HQ is not answering. Try again."],
+  ["unavailable", "No answer. Try again."],
 ]);
 
 /**
@@ -972,13 +970,12 @@ export function mergersRefusalWords(refusal: {
 }): string | undefined {
   const { code, reason } = refusal;
   if (code === "invalid")
-    return `HQ didn't take this list. Pick at most ${String(HQ_MERGERS_MAX)} people.`;
+    return `This list wasn't saved. Pick at most ${String(HQ_MERGERS_MAX)} people.`;
   // Beside `conflict` it is a person named, never the one asking (`forbidden`).
   if (code === "conflict" && reason === "not_active_member")
     return "Someone you picked is no longer an active member of this organization. Uncheck them and try again.";
   if (reason === "not_structure_writer") return MERGERS_WRITERS;
-  if (code === "app_not_found" || reason === "app_not_found")
-    return "This project is gone from HQ.";
+  if (code === "app_not_found" || reason === "app_not_found") return "This project is gone.";
   return undefined;
 }
 
@@ -994,12 +991,12 @@ export function outsideProductionRefusalWords(refusal: {
 }): string | undefined {
   const { code, reason } = refusal;
   if (code === "invalid" && reason === "address")
-    return "HQ didn't take this address. Give one that starts with https:// or http://.";
+    return "This address wasn't saved. Give one that starts with https:// or http://.";
   switch (reason ?? code) {
     case "not_structure_writer":
       return MERGERS_WRITERS;
     case "app_not_found":
-      return "This project is gone from HQ.";
+      return "This project is gone.";
     case "production_attached":
       return "This project already has a production in Mate. Remove it first to say production is deployed elsewhere.";
     default:

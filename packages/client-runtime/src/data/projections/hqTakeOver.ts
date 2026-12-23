@@ -54,7 +54,7 @@ export const memberTakeOver: Projection<TakeOverKey, MemberTakeOverRead> = {
       action: actionOf(
         record,
         () => "replace",
-        "HQ may have replaced this token. The list shows what is left once it is read again.",
+        "This token may have been replaced. The list shows what is left once it is read again.",
       ),
       last: {
         tokenId: request.value.tokenId,

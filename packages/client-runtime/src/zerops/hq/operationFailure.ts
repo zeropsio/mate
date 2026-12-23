@@ -30,12 +30,12 @@ const platformErrorWords = (step: string): string =>
 const ACCESS_LOST = "access_lost";
 
 const ACCESS_LOST_WORDS =
-  "HQ can no longer act for its maker on this project. Zerops may still be finishing it.";
+  "Mate can no longer act for its maker on this project. Zerops may still be finishing it.";
 
 /** Zerops stopped answering a read: nothing is known to have failed, and Continue reads again. */
 const ZEROPS_NOT_ANSWERING = "zerops_not_answering";
 
-const ZEROPS_NOT_ANSWERING_WORDS = "Zerops has not been answering, so HQ stopped asking.";
+const ZEROPS_NOT_ANSWERING_WORDS = "Zerops has not been answering, so Mate stopped asking.";
 
 /** Zerops let the operation's token delete no token of an Owner's (only an Owner deletes one). */
 const TOKEN_DELETE_REFUSED = "token_delete_refused";
@@ -63,14 +63,14 @@ const WAITING = new Map<string, WaitingWords>([
     {
       press: "Continue",
       why: "your Zerops sign-in ran out",
-      line: "Your Zerops sign-in ran out before it finished. Continue gives HQ your current one.",
+      line: "Your Zerops sign-in ran out before it finished. Continue uses your current one.",
     },
   ],
   [
     ACCESS_LOST,
     {
       press: "Continue",
-      why: "HQ can no longer act for you on this project",
+      why: "Mate can no longer act for you on this project",
       line: `${ACCESS_LOST_WORDS} Continue to check where it stands.`,
     },
   ],
@@ -146,9 +146,12 @@ const DEPLOY_TOKEN_STOPPED = new Map<string, string>([
   [TOKEN_DELETE_REFUSED, "Only an organization owner can delete this environment's deploy token."],
   [
     "deploy_token_mint_failed",
-    "HQ lost Zerops' answer about the new deploy token, and Zerops lists none.",
+    "Zerops' answer about the new deploy token was lost, and Zerops lists none.",
   ],
-  ["deploy_token_keep_failed", "HQ could not keep the deploy token and deleted it in Platform."],
+  [
+    "deploy_token_keep_failed",
+    "The deploy token could not be kept, so it was deleted in Platform.",
+  ],
 ]);
 
 /**
@@ -177,12 +180,12 @@ const HQ_STOPPED = new Map<string, string>([
   ["project_gone", "The project no longer exists in Platform."],
   [
     "project_in_other_organisation",
-    "Zerops has this project in another organization, so HQ did not delete it.",
+    "Zerops has this project in another organization, so it wasn't deleted.",
   ],
-  ["app_not_found", "HQ could no longer find the application."],
+  ["app_not_found", "The application could no longer be found."],
   [
     "app_has_mate",
-    "HQ kept the application because it still has a Mate, a plain project, or a Mate setup in progress.",
+    "The application was kept because it still has a Mate, a plain project, or a Mate setup in progress.",
   ],
   [
     "placed_or_production_taken",
@@ -197,11 +200,11 @@ const HQ_STOPPED = new Map<string, string>([
     "This page was open since before an update of Mate, so nothing was created. Start again.",
   ],
   ["environment_name_taken", "This application already has an environment with that name."],
-  ["environment_not_found", "HQ could no longer find the environment."],
-  ["invalid_recipe", "HQ could not use the recipe to set up the environment."],
+  ["environment_not_found", "The environment could no longer be found."],
+  ["invalid_recipe", "The recipe could not be used to set up the environment."],
   [
     "deploy_token_refused",
-    "HQ could not use the environment's deploy token to set up its services.",
+    "The environment's deploy token could not be used to set up its services.",
   ],
   [
     "project_write_in_flight",
@@ -221,21 +224,18 @@ const HQ_STOPPED = new Map<string, string>([
     "isolation_blocked",
     "The project's sshIsolation or envIsolation variable blocks the Mate's service by name (a -service@ rule). Remove that rule from the project's variables in Platform, then set up the Mate again.",
   ],
-  ["mate_service_unknown", "HQ could not find this Mate's service to give it a new key."],
-  [
-    "busy",
-    "The Mate's service is busy in Platform. HQ stopped the restart without sending another request.",
-  ],
+  ["mate_service_unknown", "This Mate's service could not be found to give it a new key."],
+  ["busy", "The Mate's service is busy in Platform. The restart stopped without another request."],
   [
     "renamed_since",
-    "The project's name changed in Platform after this rename was planned. HQ did not rename it.",
+    "The project's name changed in Platform after this rename was planned. It wasn't renamed.",
   ],
   [
     "rename_refused",
-    "HQ could not finish the rename. Zerops refused it or the project no longer has its Mate tag.",
+    "The rename couldn't be finished. Zerops refused it or the project no longer has its Mate tag.",
   ],
   ["renames_left", "Some projects could not be renamed. Check each project's result."],
-  ["effect_failed", "HQ stopped applying the proposal. See the proposal's outcome for the reason."],
+  ["effect_failed", "Applying the proposal stopped. See the proposal's outcome for the reason."],
   ["another_persons_chief", "The project is registered as another person's Chief."],
   ["chief_already_registered", CHIEF_ALREADY_REGISTERED],
   [
@@ -250,7 +250,7 @@ const HQ_STOPPED = new Map<string, string>([
   ["not_member", "They are no longer in the organization."],
   [
     "grant_lost",
-    "Zerops still didn't show the read access after HQ gave it several times. The request stays open, so an Owner or Admin can grant it again.",
+    "Zerops still didn't show the read access after it was given several times. The request stays open, so an Owner or Admin can grant it again.",
   ],
 ]);
 
@@ -262,7 +262,7 @@ const HQ_STOPPED = new Map<string, string>([
  */
 export function operationFailureWords(failure: HqOperationFailure, kind: string): string {
   if (failure.origin === "zerops" && failure.code === OBSERVATION_REFUSED)
-    return "Zerops would not let HQ check how this went, so its result may still change.";
+    return "Zerops would not let Mate check how this went, so its result may still change.";
   if (failure.origin === "zerops")
     return zeropsRefusedWords(failure.code, failure.zerops?.words ?? null);
   if (failure.origin === "zerops_process" && failure.code === ZEROPS_PLATFORM_ERROR)
@@ -271,8 +271,7 @@ export function operationFailureWords(failure: HqOperationFailure, kind: string)
     return PROCESS_FAILED.get(failure.code) ?? `Zerops could not finish it: ${failure.code}`;
   if (failure.origin === "hq") {
     const deployTokenWords = DEPLOY_TOKEN_STOPPED.get(failure.code);
-    const words =
-      deployTokenWords ?? HQ_STOPPED.get(failure.code) ?? `HQ stopped it: ${failure.code}`;
+    const words = deployTokenWords ?? HQ_STOPPED.get(failure.code) ?? `It stopped: ${failure.code}`;
     const restart =
       deployTokenWords !== undefined &&
       failure.code !== TOKEN_DELETE_REFUSED &&
@@ -285,7 +284,7 @@ export function operationFailureWords(failure: HqOperationFailure, kind: string)
     }
     return restart ? `${words} Start it again.` : words;
   }
-  return `HQ stopped it: ${failure.code}`;
+  return `It stopped: ${failure.code}`;
 }
 
 /**

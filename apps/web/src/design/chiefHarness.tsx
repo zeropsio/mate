@@ -48,7 +48,7 @@ function setupOf(name: string): ChiefSetup {
     return {
       phase: "failed",
       birthId: "b1",
-      reason: "HQ is not answering. Try again.",
+      reason: "No answer. Try again.",
       action: "try-again",
     };
   if (name === "refused")
@@ -102,7 +102,7 @@ function pageViewOf(setup: ChiefSetup): Exclude<ChiefPageView, { kind: "reading"
   if (setup.phase === "running" || setup.phase === "failed") return { kind: "steps", setup };
   return {
     kind: "offer",
-    blocked: PAGE === "blocked" ? "Reaching your organization's HQ…" : undefined,
+    blocked: PAGE === "blocked" ? "Connecting to your organization…" : undefined,
   };
 }
 

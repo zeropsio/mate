@@ -37,7 +37,7 @@ export function tierTagsRow(read: OrgTierTagsRead, admin: boolean): TierTagsRow 
     note: !admin
       ? `${tags.tags.auto ? "On" : "Off"} · ${TIER_TAGS_NOT_ADMIN}`
       : tags.stale
-        ? "HQ is not answering right now: this is what it said before."
+        ? "No answer right now. Showing the last read."
         : null,
     alert: action.kind === "failed" || action.kind === "unresolved" ? action.words : null,
   };

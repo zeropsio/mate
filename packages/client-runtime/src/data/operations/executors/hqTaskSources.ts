@@ -387,7 +387,7 @@ export function makeTaskSourceExecutor(options: {
                             ? installationRefusal(cause, "installation")
                             : undefined) ??
                       (typed.some((value) => cause.message.includes(value))
-                        ? "HQ did not take what was entered."
+                        ? "What was entered wasn't accepted."
                         : cause.message),
                   )
                 : {
@@ -395,7 +395,7 @@ export function makeTaskSourceExecutor(options: {
                     message:
                       write.kind === "task-message" && cause instanceof HqError
                         ? cause.message
-                        : "HQ may have taken this change. Check it before trying again.",
+                        : "This change may have gone through. Check it before trying again.",
                   },
         });
         if (!options.current())
@@ -410,7 +410,7 @@ export function makeTaskSourceExecutor(options: {
           handles: [intent.appId ?? intent.orgId],
           affected: [],
           acceptance: { kind: "accepted" },
-          outcome: { kind: "succeeded", evidence: "HQ answered this change." },
+          outcome: { kind: "succeeded", evidence: "This change was answered." },
         };
       }),
   };

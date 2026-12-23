@@ -389,10 +389,10 @@ export const CREW_GIVE_REFUSED = {
   noMain: (mate: string) =>
     `${crewPossessive(mate)} main conversation hasn't loaded yet. Try again in a moment.`,
   /** HQ never answered the take, so the crew let the task go. */
-  unanswered: "HQ didn't answer, so the crew let the task go. Take it again.",
+  unanswered: "There was no answer, so the crew let the task go. Take it again.",
   /** HQ never answered a Take onto the crew; if it took the task, the Mate starts the crew on it. */
   takeUnanswered:
-    "HQ hasn't answered yet. If the Board shows the task taken, the crew starts on it by itself.",
+    "No answer yet. If the Board shows the task taken, the crew starts on it by itself.",
 } as const;
 
 /** A crew's steps: its set-up's, its run's, and what their presses do on click. */

@@ -7,7 +7,7 @@
  * HQ's birth made, until the person's Chief is observed there.
  *
  * A Create that stops says why; where HQ may take it yet, *Try again* sends the same Create under the
- * same birth id: HQ makes it once.
+ * same birth id: only one is ever made.
  */
 import { birthStopped, type SharedBirth } from "@t3tools/client-runtime/data";
 import type { BirthLineStep } from "@t3tools/client-runtime/zerops/birthProgress";

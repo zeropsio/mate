@@ -69,7 +69,7 @@ it("MN140: Adding a Mate from a tier sends its recipe revision and none of the t
   await expect(api.createBirth({ id: "birth-1", ...birth })).rejects.toMatchObject({
     reason: "recipe_declares_zcp",
     message:
-      "The recipe declares a zcp service. Remove it from the recipe before adding a Mate. HQ adds the Mate's own zcp service.",
+      "The recipe declares a zcp service. Remove it from the recipe before adding a Mate. The Mate brings its own zcp service.",
   });
   expect(writes).toEqual([
     [

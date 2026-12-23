@@ -386,7 +386,7 @@ export function canonicalEnvironmentRow(
       commit: undefined,
       version: NO_VERSION,
       versionRepository: undefined,
-      line: input.git?.line ?? "Checking what HQ pushed…",
+      line: input.git?.line ?? "Checking what was pushed…",
       tone:
         input.git?.standing === "refused" || input.git?.standing === "partly"
           ? "bad"

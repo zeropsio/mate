@@ -268,7 +268,7 @@ export const RELEASE_TAKES = "Takes a minute or two";
  * carries or what production lacks.
  */
 export const RELEASE_READING = "Reading what production needs…";
-/** The same wait once it has lasted: what HQ's review of the release reads. */
+/** The same wait once it has lasted: what the review of the release reads. */
 export const RELEASE_READING_WORKING = "Reading each repository and production's services…";
 /** Past the read's own deadline, while it is asked again: beside the way to ask now. */
 export const RELEASE_READING_LATE = "This is taking longer than usual.";
@@ -387,8 +387,8 @@ function gitReleaseReview(
             : delivery?.standing === "pushed"
               ? "done"
               : "attention",
-        title: delivery?.line ?? "Checking what HQ pushed…",
-        why: delivery?.line ?? "Checking what HQ pushed…",
+        title: delivery?.line ?? "Checking what was pushed…",
+        why: delivery?.line ?? "Checking what was pushed…",
         fix: undefined,
       },
       consequence: "Mate's push is the hand-over. What happens next is up to that repository.",
@@ -615,7 +615,7 @@ function stalledModel(input: {
         fix: {
           verb: "fix it",
           problem: {
-            what: `HQ didn't put all of ${input.what} ${input.tag} live`,
+            what: `Not all of ${input.what} ${input.tag} went live`,
             ...at,
             error: input.error,
             ask: "Find out why, fix it, and release again.",
@@ -630,7 +630,7 @@ function stalledModel(input: {
       state: input.state,
       tone: "attention",
       title: `Deploy status unknown for ${input.tag}`,
-      why: "HQ couldn't confirm how the deploy ended",
+      why: "It isn't known how the deploy ended",
       fix: {
         verb: "check it",
         problem: {

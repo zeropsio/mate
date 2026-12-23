@@ -271,7 +271,7 @@ function releaseListed(
   if (listed === undefined) return null;
   return listed.state === "approved"
     ? { kind: "succeeded" }
-    : { kind: "failed", reason: listed.reason ?? "HQ refused this release." };
+    : { kind: "failed", reason: listed.reason ?? "This release was refused." };
 }
 
 const releaseWrite: OperationKind<"release"> = {

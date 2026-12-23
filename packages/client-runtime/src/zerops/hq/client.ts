@@ -2347,7 +2347,11 @@ export function makeHqApi(input: {
       init.signal?.throwIfAborted();
       const held = session ?? restore() ?? (sessionPolicy === "existing-once" ? null : enter());
       if (held === null)
-        throw new HqError({ kind: "refused", code: "no_session", message: "HQ has no session." });
+        throw new HqError({
+          kind: "refused",
+          code: "no_session",
+          message: "You aren't signed in.",
+        });
       const token = await held;
       init.signal?.throwIfAborted();
       if (sessionPolicy !== "existing-once" && !unproven.has(held)) await renewIfDue(token);
@@ -2705,7 +2709,7 @@ export function makeHqApi(input: {
       startWithCommit(`/api/projects/${encodeURIComponent(projectId)}/deletion`, start, {
         signIn: "Sign in with your Zerops account to delete this Mate.",
         // HQ's refusal names no kind: the web words it from the operation it reads.
-        inFlight: "HQ is still finishing another change to this Mate. Delete it once that ends.",
+        inFlight: "Another change to this Mate is still under way. Delete it once that ends.",
       }),
     approveProposal: (proposalId, approval) =>
       startOperation(
@@ -2716,7 +2720,7 @@ export function makeHqApi(input: {
           inFlight: "Another change on this project is running. Approve this once it ends.",
           refused: {
             hq_project:
-              "This value is read in HQ's own project, whose services Mate doesn't restart.",
+              "This value is read in Mate's own project, whose services aren't restarted from here.",
             // The approver is the one behind an approved ask: their own access decides.
             project_not_reached:
               "You can't open the asked Mate's project in Zerops, so your approval can't send this ask. Ask someone with access to that project to approve it, or to give you access.",
@@ -2730,7 +2734,7 @@ export function makeHqApi(input: {
         inFlight:
           "Another change on this project is still running, a save's restarts among them. Save once it ends.",
         refused: {
-          hq_project: "HQ's own project is not changed from here.",
+          hq_project: "Mate's own project is not changed from here.",
         },
       }),
     markRestartsWritten: async (projectId, id) => {
@@ -2750,17 +2754,17 @@ export function makeHqApi(input: {
     startMateRestart: (projectId, start) =>
       startOperation(`/api/projects/${encodeURIComponent(projectId)}/restart`, start, {
         signIn: "Sign in with your Zerops account to restart this Mate.",
-        inFlight: "HQ is still finishing its last change to this Mate. Restart it once that ends.",
+        inFlight: "The last change to this Mate is still finishing. Restart it once that ends.",
       }),
     startMatePower: (projectId, verb, start) =>
       startOperation(`/api/projects/${encodeURIComponent(projectId)}/${verb}`, start, {
         signIn: `Sign in with your Zerops account to ${verb} this Mate.`,
-        inFlight: "HQ is still finishing its last change to this Mate. Try again once that ends.",
+        inFlight: "The last change to this Mate is still finishing. Try again once that ends.",
       }),
     startMateRename: (projectId, start) =>
       startOperation(`/api/projects/${encodeURIComponent(projectId)}/rename`, start, {
         signIn: "Sign in with your Zerops account to rename this Mate.",
-        inFlight: "HQ is still finishing its last change to this Mate. Rename it once that ends.",
+        inFlight: "The last change to this Mate is still finishing. Rename it once that ends.",
       }),
     startProductionRemoval: (appId, projectId, start) =>
       startOperation(
@@ -2816,7 +2820,7 @@ export function makeHqApi(input: {
     startProjectMove: (projectId, start) =>
       startOperation(`/api/projects/${encodeURIComponent(projectId)}/move`, start, {
         signIn: "Sign in with your Zerops account to move this.",
-        inFlight: "HQ is still finishing its last change here. Move it once that ends.",
+        inFlight: "The last change here is still finishing. Move it once that ends.",
         heldChanged:
           "It was moved elsewhere since you opened this. Close this and open Move again to see where it is now.",
         refused: {
@@ -2827,8 +2831,7 @@ export function makeHqApi(input: {
     startAppRename: (appId, start) =>
       startOperation(`/api/apps/${encodeURIComponent(appId)}/rename`, start, {
         signIn: "Sign in with your Zerops account to rename this project.",
-        inFlight:
-          "HQ is still finishing its last change to this project. Rename it once that ends.",
+        inFlight: "The last change to this project is still finishing. Rename it once that ends.",
       }),
     startAccessChanges: async (changes) =>
       readStartedAccessChanges(
@@ -2858,8 +2861,7 @@ export function makeHqApi(input: {
     handOver: (projectId, start) =>
       startOperation(`/api/mates/${encodeURIComponent(projectId)}/hand-over`, start, {
         signIn: "Sign in with your Zerops account to hand this Mate over.",
-        inFlight:
-          "HQ is still finishing its last change to this Mate. Hand it over once that ends.",
+        inFlight: "The last change to this Mate is still finishing. Hand it over once that ends.",
       }),
     redeploy: async (appId, environment, deploy) =>
       (

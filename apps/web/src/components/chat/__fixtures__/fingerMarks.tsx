@@ -42,7 +42,7 @@ export function StateSigns() {
           <SidebarHqStatus
             compact
             kind="last-known"
-            line="HQ hasn't been reachable since 10:42. Showing what it last said. Reconnecting…"
+            line="Mate's servers haven't been reachable since 10:42. Showing the last read. Reconnecting…"
             onAgain={ignore}
           />
         </div>

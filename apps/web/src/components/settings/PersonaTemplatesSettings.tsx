@@ -294,7 +294,7 @@ function WriteProblem({
         action={
           onAskAgain === undefined ? undefined : (
             <Button size="sm" variant="secondary" onClick={onAskAgain}>
-              Ask HQ again
+              Check again
             </Button>
           )
         }

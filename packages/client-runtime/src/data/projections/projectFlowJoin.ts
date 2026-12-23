@@ -280,7 +280,7 @@ export const PRODUCTION_UNREAD: MovedCommits = {
   waitingOn: WAITING_ON_PRODUCTION,
 };
 /** What a release waits on while HQ has not said what it offers. */
-const WAITING_ON_OFFER = "HQ's offer of this release";
+const WAITING_ON_OFFER = "the check of what can be released";
 const NOT_ASKED: ReleaseLive = { moved: undefined, untold: [], runs: undefined };
 
 /** What a flow's key says of what goes live: the commits each comparison moves, or its state. */

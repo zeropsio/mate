@@ -1,6 +1,6 @@
 /**
  * What a place's services need from a person, under its list of services: a service whose newest
- * deploy did not make it run, one that runs a version HQ did not deploy, one its setup files declare
+ * deploy did not make it run, one that runs a version Mate did not deploy, one its setup files declare
  * and Zerops lacks, with the verb that fixes each where HQ offers it; and the press that turns on
  * the Zerops address of a part nothing reaches from outside.
  */

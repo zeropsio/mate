@@ -19,7 +19,7 @@ import { Failure } from "../ui/failure";
 import { Loading } from "../ui/loading";
 import { failureWords } from "@t3tools/shared/failureWords";
 
-const messageOf = (cause: unknown) => failureWords(cause, "HQ didn't take it.");
+const messageOf = (cause: unknown) => failureWords(cause, "It didn't go through.");
 
 /** What a stopped change says first: what it was doing, or the invitation a Send again lost. */
 function stoppedLead(operation: Row, address: string | null): string {

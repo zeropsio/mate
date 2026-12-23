@@ -288,7 +288,7 @@ function flowWrite(
             requestId,
             environmentHandle(intent),
             { deploys },
-            { kind: "succeeded", evidence: "HQ answered the write." },
+            { kind: "succeeded", evidence: "The request was answered." },
           ),
       );
     case "push-tag-again":
@@ -475,7 +475,7 @@ function chatLinkFault(cause: unknown): StreamFault | UncertainAcceptance {
 }
 
 /** An HQ that will not record a reveal by this person: someone HQ lets record it reveals it. */
-const HQ_REFUSES_REVEAL = "HQ won't record a reveal by you here, so it stays hidden.";
+const HQ_REFUSES_REVEAL = "A reveal by you can't be recorded here, so it stays hidden.";
 
 /** A creation's write HQ answered: done, its target the handle. */
 const answered = (
@@ -488,7 +488,7 @@ const answered = (
     requestId,
     target,
     result,
-    { kind: "succeeded", evidence: "HQ answered the write." },
+    { kind: "succeeded", evidence: "The request was answered." },
     committed,
   );
 
@@ -724,7 +724,7 @@ export function makeHqExecutor(ports: {
               throw new HqError({
                 kind: "uncertain",
                 code: "unreadable",
-                message: "HQ did not confirm this organization's policy change.",
+                message: "This organization's policy change isn't confirmed.",
               });
             return policy;
           }),
@@ -1105,7 +1105,7 @@ export function makeHqExecutor(ports: {
           return {
             ...answered(requestId, intent.appId),
             affected: [{ family: "hqKeptGit", id: intent.appId }],
-            outcome: { kind: "succeeded", evidence: "HQ answered the kept code question." },
+            outcome: { kind: "succeeded", evidence: "The kept code question was answered." },
           };
         }
         if (intent.kind === "save-persona-template" || intent.kind === "delete-persona-template") {
@@ -1214,7 +1214,7 @@ export function makeHqExecutor(ports: {
           return {
             ...answered(requestId, intent.appId),
             affected: [{ family: "hqAppDetail", id: `${intent.appId}/repos` }],
-            outcome: { kind: "succeeded", evidence: "HQ queued the repository's follow." },
+            outcome: { kind: "succeeded", evidence: "The repository's follow is queued." },
           };
         }
         if (intent.kind === "stop-following-github-repository") {

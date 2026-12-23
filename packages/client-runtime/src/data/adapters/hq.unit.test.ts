@@ -1019,7 +1019,7 @@ it.effect(
       });
       yield* settle;
       expect(streamOf(store.state(), hqAppWorkScope("org", workScope.appId))).toMatchObject({
-        fault: { message: "HQ's Work answer was incomplete. Read Work again." },
+        fault: { message: "The answer about the work was incomplete. Read it again." },
       });
       // The person's Read Work again.
       link.retryDetail({ family: "hqAppWork", ownerId: workScope.appId });
@@ -1368,7 +1368,10 @@ it.effect(
               answered = fixture.opens();
               yield* fixture.send(recorded("scope-reset", "mate-hq/navigation.scope-reset"));
               yield* settle;
-              yield* fixture.drop({ outcome: "transient", message: "HQ's stream closed (1006)." });
+              yield* fixture.drop({
+                outcome: "transient",
+                message: "The connection closed (1006).",
+              });
               yield* settle;
             }
             yield* TestClock.adjust("100 millis");
@@ -2057,7 +2060,7 @@ it.effect(
       yield* fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
       yield* settle;
 
-      yield* fixture.drop({ outcome: "transient", message: "HQ's stream closed (1006)." });
+      yield* fixture.drop({ outcome: "transient", message: "The connection closed (1006)." });
       yield* settle;
       link.accessChanged([]);
       for (let waited = 0; waited < 10 && fixture.opens() < 2; waited++) {

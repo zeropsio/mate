@@ -1327,7 +1327,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     (taskPut.kind === "failed"
       ? taskPut.words
       : taskPut.kind === "unresolved"
-        ? "HQ may have it already. Put on board again: it makes no second task."
+        ? "It may be on the board already. Put on board again: it makes no second task."
         : null);
   const leaveTaskMode = useCallback(() => {
     setComposerMode("chat");

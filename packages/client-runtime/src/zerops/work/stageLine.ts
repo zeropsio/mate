@@ -154,7 +154,7 @@ function gitLine(stage: GitStage, reader: StageReader): StageLine {
     };
   }
   if (unresolved !== undefined)
-    return { ...base, text: `HQ couldn’t confirm the push to ${branch}.`, link: "details" };
+    return { ...base, text: `The push to ${branch} isn’t confirmed.`, link: "details" };
   if (pushing)
     return {
       ...base,

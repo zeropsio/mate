@@ -30,7 +30,7 @@ it("MN-HQGITOPENING: an admin reads HQ's repositories still opening as a trouble
   ).toEqual([
     [
       "Needs attention",
-      ["HQ's repositories are still opening, so code can't be pushed or read yet."],
+      ["The repositories are still opening, so code can't be pushed or read yet."],
     ],
     ["Running", []],
   ]);

@@ -133,7 +133,7 @@ export function changeRefusalNotice(
     failureClass === "refused"
       ? `${mateName} couldn't get the draft ready for review.`
       : failureClass === "unreachable"
-        ? `${mateName} couldn't reach HQ to prepare the draft.`
+        ? `${mateName} couldn't prepare the draft: it had no connection.`
         : `${mateName} couldn't prepare the draft.`;
   return { title: "Draft needs attention", cause, press: `Ask ${mateName} to fix it` };
 }

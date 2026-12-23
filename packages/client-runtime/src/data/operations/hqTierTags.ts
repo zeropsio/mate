@@ -18,7 +18,7 @@ declare module "../model.ts" {
 
 /** A write HQ may have kept without an answer, in words. */
 export const TIER_TAGS_UNRESOLVED =
-  "HQ may have kept this change. The setting shows what HQ holds once it is read again.";
+  "This change may have been saved. The setting shows how it stands once it is read again.";
 
 export const setTierTags: OperationKind<"set-tier-tags"> = {
   kind: "set-tier-tags",

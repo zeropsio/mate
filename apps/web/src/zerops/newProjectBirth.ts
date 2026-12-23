@@ -185,7 +185,7 @@ function stateOf(birth: NewProjectBirth, own: NewProjectStep): ArrivalSubstep["s
 
 /** Why a project was refused for want of credit, and the way on (the owner: HQ takes the top-up). */
 const CREDIT_REFUSED_LINE =
-  "This organization needs credit before Zerops makes another project. Add it in HQ, then try again.";
+  "This organization needs credit before Zerops makes another project. Top up, then try again.";
 
 /**
  * Zerops refused the project for want of credit: a new organization's first project is free, and

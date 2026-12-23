@@ -122,7 +122,7 @@ it("PJ164: An HQ stop names the deploy token ids HQ sent and what the person doe
         origin: "hq",
         tokenId: "T9",
       },
-      "HQ lost Zerops' answer about the new deploy token, and Zerops lists none. Delete token T9 in Platform, then start it again.",
+      "Zerops' answer about the new deploy token was lost, and Zerops lists none. Delete token T9 in Platform, then start it again.",
     ],
     [
       {
@@ -180,7 +180,7 @@ it("PJ164: An HQ stop names the deploy token ids HQ sent and what the person doe
         at: "2026-11-27T15:00:00.000Z",
         origin: "hq",
       },
-      "HQ lost Zerops' answer about the new deploy token, and Zerops lists none. Start it again.",
+      "Zerops' answer about the new deploy token was lost, and Zerops lists none. Start it again.",
     ],
     [
       {
@@ -189,7 +189,7 @@ it("PJ164: An HQ stop names the deploy token ids HQ sent and what the person doe
         at: "2026-11-27T15:00:00.000Z",
         origin: "hq",
       },
-      "HQ could not keep the deploy token and deleted it in Platform. Start it again.",
+      "The deploy token could not be kept, so it was deleted in Platform. Start it again.",
     ],
     [
       {
@@ -199,7 +199,7 @@ it("PJ164: An HQ stop names the deploy token ids HQ sent and what the person doe
         origin: "hq",
         tokenId: "T1",
       },
-      "HQ lost Zerops' answer about the new deploy token, and Zerops lists none. Delete token T1 in Platform, then start it again.",
+      "Zerops' answer about the new deploy token was lost, and Zerops lists none. Delete token T1 in Platform, then start it again.",
     ],
     [
       {
@@ -209,7 +209,7 @@ it("PJ164: An HQ stop names the deploy token ids HQ sent and what the person doe
         origin: "hq",
         tokenIds: ["T1", "T2"],
       },
-      "HQ could not keep the deploy token and deleted it in Platform. Delete tokens T1, T2 in Platform, then start it again.",
+      "The deploy token could not be kept, so it was deleted in Platform. Delete tokens T1, T2 in Platform, then start it again.",
     ],
     [
       {
@@ -250,11 +250,11 @@ it("PJ164: An HQ stop names the deploy token ids HQ sent and what the person doe
         origin: "new_origin",
         tokenId: "T1",
       },
-      "HQ stopped it: token_delete_refused",
+      "It stopped: token_delete_refused",
     ],
     [
       { step: "key", code: "future_code", at: "2026-11-27T15:00:00.000Z", origin: "hq" },
-      "HQ stopped it: future_code",
+      "It stopped: future_code",
     ],
     [
       {
@@ -264,7 +264,7 @@ it("PJ164: An HQ stop names the deploy token ids HQ sent and what the person doe
         origin: "hq",
         tokenIds: ["T9", "T10"],
       },
-      "HQ stopped it: future_code Delete tokens T9, T10 in Platform.",
+      "It stopped: future_code Delete tokens T9, T10 in Platform.",
     ],
   ];
   for (const [input, words] of cases)
@@ -332,7 +332,7 @@ it("PJ-DEPLOY-TOKEN-RESTART: A deploy-token stop says to start it again only for
     tokenId: "T9",
   };
   const lost =
-    "HQ lost Zerops' answer about the new deploy token, and Zerops lists none. Delete token T9 in Platform";
+    "Zerops' answer about the new deploy token was lost, and Zerops lists none. Delete token T9 in Platform";
   expect(
     ["deploy_key", "environment", "put_live"].map((kind) => operationFailureWords(minted, kind)),
   ).toEqual([`${lost}, then start it again.`, `${lost}.`, `${lost}.`]);
@@ -372,7 +372,7 @@ it("PJ145: A birth waiting on lost access has its own line, which differs for a 
   expect(accessLostLine({ ...lost, origin: "zerops" }, true)).toBeNull();
 });
 
-// witness: packages/client-runtime/src/zerops/hq/operationFailure.ts | const ZEROPS_NOT_ANSWERING_WORDS = "Zerops has not been answering, so HQ stopped asking."; → const ZEROPS_NOT_ANSWERING_WORDS = "Zerops had an internal error.";
+// witness: packages/client-runtime/src/zerops/hq/operationFailure.ts | const ZEROPS_NOT_ANSWERING_WORDS = "Zerops has not been answering, so Mate stopped asking."; → const ZEROPS_NOT_ANSWERING_WORDS = "Zerops had an internal error.";
 it("PJ151: A read Zerops stopped answering is said as Zerops not answering, never as its internal error; breaks: a person is told Zerops broke when it was only silent.", () => {
   const silent = failure("hq", "zerops_not_answering");
   expect(operationFailureWords(silent, "birth")).not.toContain("internal error");

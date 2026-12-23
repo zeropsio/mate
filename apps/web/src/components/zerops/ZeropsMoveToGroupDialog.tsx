@@ -109,7 +109,7 @@ export function ZeropsMoveToGroupForm({
 
       <DialogPanel>
         <div className="flex flex-col gap-5">
-          {reading ? <p role="status">Reading destinations from HQ…</p> : null}
+          {reading ? <p role="status">Reading where it can move…</p> : null}
           {readError !== undefined ? (
             <div>
               <p role="alert">{readError}</p>
@@ -212,8 +212,7 @@ export function ZeropsMoveToGroupForm({
               </p>
             ))}
           <p className="text-body">
-            Move changes placement within this HQ and organization. Moving a container to another HQ
-            or organization is not supported.
+            You can move it only within this organization: its container can't go to another one.
           </p>
           {membership !== undefined ? (
             <div className="space-y-2 text-body" data-zerops-surface="move-review">
@@ -246,8 +245,7 @@ export function ZeropsMoveToGroupForm({
             </div>
           ) : null}
           <Text render={<p />} variant="description">
-            Moves across HQs, organizations or physical environments are not supported. Move changes
-            placement within this HQ; it cannot migrate files or credentials.
+            A move changes only where the Mate stands. It can't carry files or credentials over.
           </Text>
           {error !== null ? <p role="alert">{error}</p> : null}
         </div>

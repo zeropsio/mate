@@ -144,8 +144,8 @@ export function MateSettingsPage({
         <MatePageUnavailable
           cause={
             tree.state === "refused"
-              ? "HQ refused the Mates list."
-              : "HQ couldn’t read the Mates list."
+              ? "The Mates list was refused."
+              : "The Mates list couldn’t be read."
           }
           title="Mate settings are unavailable"
         />

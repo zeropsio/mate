@@ -348,7 +348,7 @@ function AskCard({
 
 /** HQ's answer to the start never came: its record says so if it took it, and a press asks the same. */
 const FOLLOW_UNSURE =
-  "HQ didn't answer in time. If it took this, the card shows the code coming in; if not, choose again.";
+  "No answer in time. If this went through, the card shows the code coming in; if not, choose again.";
 
 /** HQ's verdict on mounting, drawn per state: a yes only once its operations can be sent, a no only
  * when HQ refused, and not known yet while it is unread or unreadable. */

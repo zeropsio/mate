@@ -1052,7 +1052,7 @@ export default defineFlow(states, {
       title: "Design: Checkout",
       process: {
         ...work,
-        step: hqStep("checked", "HQ is merging it", { tone: "busy", cell: "S1" }),
+        step: hqStep("checked", "merging by itself", { tone: "busy", cell: "S1" }),
         at: "setup",
         by: "hq",
         merger: { kind: "mate" },

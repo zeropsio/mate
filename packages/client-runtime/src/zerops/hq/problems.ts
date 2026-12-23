@@ -43,8 +43,8 @@ const NEXT_ACTOR: Readonly<Record<string, string>> = {
   "application-mate": "a Mate of this project",
   author: "the change's author",
   administrator: "an administrator",
-  "hq-operator": "whoever runs HQ",
-  hq: "HQ",
+  "hq-operator": "whoever runs Mate for your organization",
+  hq: "Mate",
 };
 
 /**
@@ -90,7 +90,7 @@ const settingsAgain = (problem: HqProblem): string => {
   const where = byService.size > 1 ? listWords([...byService.keys()]) : "the service";
   const access =
     problem.next.actor === "administrator"
-      ? "An administrator has to restore HQ's access to Production first. "
+      ? "An administrator has to restore Mate's access to Production first. "
       : "";
   return `${access}The next release tries again; to have ${it} now, set ${it} on ${where} in the Platform.`;
 };
@@ -133,14 +133,14 @@ const PROBLEM_WORDS: Readonly<Record<string, PersonWords>> = {
   },
   release_validation_unavailable: {
     what: () => "Production's setup files can't be checked right now.",
-    next: "Whoever runs HQ has to restore the check; then review the release again.",
+    next: "Whoever runs Mate for your organization has to restore the check; then review the release again.",
   },
   release_platform_unavailable: {
     what: () => "The platform didn't answer a read this release needs.",
   },
   release_platform_refused: {
     what: () => "The platform refused a read this release needs.",
-    next: "An administrator has to restore HQ's access; then review the release again.",
+    next: "An administrator has to restore Mate's access; then review the release again.",
   },
   release_identity_ambiguous: {
     what: (s) => `Production has more than one ${s}.`,
@@ -159,7 +159,7 @@ const PROBLEM_WORDS: Readonly<Record<string, PersonWords>> = {
       `${s} is in the merged code, but ${tier === "stage" ? "Stage" : "Production"}'s setup has no service for it.`,
   },
   release_refused: {
-    what: () => "HQ refused this release without naming why.",
+    what: () => "This release was refused without a reason.",
     next: AGAIN,
   },
   service_settings_unverified: {
@@ -198,7 +198,7 @@ export function problemSaid(problem: HqProblem) {
   // HQ's instruction is folded wherever the body says something else: the Mate's press, or words.
   const folded = next.action !== "" && (said === undefined || wordsNext !== undefined);
   const details: ReadonlyArray<{ readonly label: string; readonly value: string }> = [
-    ...(what === problem.what ? [] : [{ label: "HQ said", value: problem.what }]),
+    ...(what === problem.what ? [] : [{ label: "Finding", value: problem.what }]),
     ...(folded ? [{ label: "Next", value: hqNext }] : []),
     { label: "Where", value: shown.where },
     { label: "Rule", value: shown.rule },

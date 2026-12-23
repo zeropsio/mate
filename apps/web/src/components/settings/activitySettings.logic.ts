@@ -146,7 +146,7 @@ function activityWho(actor: HqActivityActor, names: ActivityNames): string {
     case "github":
       return "GitHub";
     case "core":
-      return "HQ";
+      return "Mate";
     case "operator":
       return "A Zerops operator";
   }

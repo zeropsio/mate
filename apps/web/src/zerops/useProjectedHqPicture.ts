@@ -37,7 +37,7 @@ export interface HqPictureSource {
 const READING = Atom.make({ kind: "reading" } as const);
 const INVALID = Atom.make({
   kind: "failed",
-  reason: "That picture is not a change's picture at this HQ.",
+  reason: "There is no such picture.",
 } as const);
 
 export function useHqPictureSource(): HqPictureSource | undefined {

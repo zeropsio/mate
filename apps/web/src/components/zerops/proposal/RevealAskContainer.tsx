@@ -71,7 +71,7 @@ const UNREAD_MEMBERS = Atom.make<MembersRead>({
 });
 
 /** What the card says where HQ did not keep the record: nothing is shown without it. */
-const NOT_RECORDED = "HQ couldn't record the reveal, so it stays hidden. Try again.";
+const NOT_RECORDED = "The reveal couldn't be recorded, so it stays hidden. Try again.";
 
 export function RevealAsk({
   proposal,
@@ -137,7 +137,7 @@ export function RevealAsk({
     home === undefined || reveal === undefined
       ? "Reading your organization…"
       : unreachable || operations === null
-        ? "Reaching your organization's HQ…"
+        ? "Connecting to your organization…"
         : !known
           ? decisionUnknownWords(decisionHandle)
           : operates === undefined

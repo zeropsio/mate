@@ -17,7 +17,7 @@ it("CDS-RELEASE-WAITS: A release pressed while its candidate's review or HQ's pl
   expect([
     kindOf({}),
     kindOf({ reading: true }),
-    kindOf({ gate: { allowed: false, reason: "HQ's review of the release blocks it." } }),
+    kindOf({ gate: { allowed: false, reason: "the review of the release blocks it." } }),
   ]).toEqual(["ready", "awaits-review", "held"]);
 });
 

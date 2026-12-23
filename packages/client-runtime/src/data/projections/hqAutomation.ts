@@ -112,7 +112,7 @@ export const orgAiKeys: Projection<AiKeysKey, OrgAiKeysRead> = {
       action: actionOf(
         record,
         (kind) => (kind === "remove-ai-key" ? "remove" : "set"),
-        "HQ may have taken this change. The key list shows what HQ holds once it is read again.",
+        "This change may have gone through. The key list shows it once it is read again.",
       ),
     };
   },
@@ -141,7 +141,7 @@ export const appIntake: Projection<IntakeKey, AppIntakeRead> = {
       action: actionOf(
         read.operation(reveal.value.requestId),
         (kind) => (kind === "stop-intake" ? "stop" : "set"),
-        "HQ may have taken this change. What it holds shows here once HQ says it.",
+        "This change may have gone through. It shows here once it is read again.",
       ),
       answer: reveal.value.view,
     };

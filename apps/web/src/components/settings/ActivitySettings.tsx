@@ -25,6 +25,7 @@ import { useActivityPages } from "~/zerops/useActivity";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 
 import { GitHubIcon } from "../Icons";
+import { MateMark } from "../MateMark";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
@@ -119,7 +120,11 @@ function Face({ face }: { readonly face: ActivityFace }) {
         </LogoTile>
       );
     case "hq":
-      return <LogoTile>HQ</LogoTile>;
+      return (
+        <LogoTile>
+          <MateMark />
+        </LogoTile>
+      );
     case "operator":
       return <LogoTile>Z</LogoTile>;
   }
@@ -239,9 +244,7 @@ export function ActivityPagesView({
           <SettingsGroup
             key={day.key}
             line={
-              index === 0 && stale
-                ? "HQ could not be read again; this is what it said before."
-                : undefined
+              index === 0 && stale ? "Couldn't read this again. Showing the last read." : undefined
             }
             title={formatDayHeading(day.at)}
           >

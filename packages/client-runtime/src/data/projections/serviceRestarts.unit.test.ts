@@ -58,7 +58,7 @@ it("PJ-SRREAD: each service's restart Zerops lists after the start says how HQ's
   expect(serviceRestartsRead(onlyApp, before, [app, api], false).running).toBe(true);
   expect(serviceRestartsRead(onlyApp, before, [app, api], true)).toEqual({
     restarted: [app],
-    failed: { hostname: "api", reason: "HQ ended its restarts before restarting it", left: [api] },
+    failed: { hostname: "api", reason: "The restarts ended before it was restarted", left: [api] },
     running: false,
   });
 });
@@ -67,7 +67,7 @@ it("PJ-SRREAD: each service's restart Zerops lists after the start says how HQ's
 it("PJ-SRNONE: HQ's restarts over with no restart Zerops lists read as not restarted, never as done", () => {
   expect(serviceRestartsRead([], new Set(), [app], true)).toEqual({
     restarted: [],
-    failed: { hostname: "app", reason: "HQ ended its restarts before restarting it", left: [app] },
+    failed: { hostname: "app", reason: "The restarts ended before it was restarted", left: [app] },
     running: false,
   });
 });

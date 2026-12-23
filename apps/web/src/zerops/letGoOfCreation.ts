@@ -23,6 +23,6 @@ export async function letGoOfCreation(input: {
     if (trouble !== null) input.say(trouble);
     if (trouble === null || progress.stage === "refused") input.go();
   } catch (cause) {
-    input.say(failureWords(cause, "HQ was not asked. Try again."));
+    input.say(failureWords(cause, "Nothing was sent. Try again."));
   }
 }

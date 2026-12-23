@@ -144,7 +144,7 @@ export function FollowRules({
                   </Button>
                 }
                 description={<span role="alert">{rows.words}</span>}
-                title="HQ didn't answer"
+                title="No answer"
               />
             )}
           </SettingsGroup>

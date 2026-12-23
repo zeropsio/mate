@@ -41,7 +41,7 @@ it("MN360: Start again returns a definitely refused Chief setup to its initial o
       birthId: "second",
     });
   }
-  const retryable = failed({ reason: "HQ did not answer.", uncertain: false });
+  const retryable = failed({ reason: "No answer.", uncertain: false });
   expect(chiefSetupAfter(retryable, { type: "again" })).toEqual(first);
   expect(chiefSetupAfter(retryable, { type: "start-again" })).toBe(retryable);
   const uncertain = failed(unansweredProject);

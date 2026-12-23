@@ -69,7 +69,7 @@ export function hqOutage(
   if (navigation.refusal !== null)
     return {
       kind: "refused",
-      line: `${navigation.refusal}${read ? " Showing what HQ last said." : ""}`,
+      line: `${navigation.refusal}${read ? " Showing the last read." : ""}`,
       again: true,
     };
   if (navigation.slow) return { kind: "slow", line: HQ_SLOW, again: false };
@@ -83,17 +83,25 @@ export function hqOutage(
       timestampFormat,
       nowMs,
     );
-    const state = link.kind === "restarting" ? "has been restarting" : "hasn't been reachable";
+    const state = link.kind === "restarting" ? "have been restarting" : "haven't been reachable";
     return {
       kind: "last-known",
-      line: `HQ ${state} since ${since} — showing what it last said. Reconnecting…`,
+      line: `Mate's servers ${state} since ${since}. Showing the last read. Reconnecting…`,
       again: true,
     };
   }
   if (navigation.capped)
-    return { kind: "unavailable", line: "HQ unavailable. Retrying every minute.", again: true };
+    return {
+      kind: "unavailable",
+      line: "Mate's servers aren't reachable. Retrying every minute.",
+      again: true,
+    };
   if (menu === "unreachable")
-    return { kind: "unavailable", line: "HQ isn't reachable. Reconnecting…", again: true };
+    return {
+      kind: "unavailable",
+      line: "Mate's servers aren't reachable. Reconnecting…",
+      again: true,
+    };
   if (navigation.retrying) return { kind: "syncing", line: "Reconnecting…", again: false };
   return null;
 }

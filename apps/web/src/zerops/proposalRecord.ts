@@ -192,7 +192,7 @@ interface ProposalRecordDrawing {
   readonly entry: (id: string) => ProposalRecordEntry;
 }
 
-const HQ_DID_NOT_KEEP = "HQ could not keep your decision, so nothing ran. Try again.";
+const HQ_DID_NOT_KEEP = "Your decision couldn't be saved, so nothing ran. Try again.";
 
 /** HQ's words when it did not take an approval. */
 interface ApprovalRefusal {

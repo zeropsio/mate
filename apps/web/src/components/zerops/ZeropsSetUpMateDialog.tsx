@@ -20,11 +20,11 @@ import {
 const setUpMateWords = (name: string, effect: SetUpMateEffect): string => {
   switch (effect) {
     case "adds-container":
-      return `This adds a Mate container to ${name}, with its coding agent, and records the Mate in your HQ. Its key stays its own: none of the project's services can read it, and none of them restarts.`;
+      return `This adds a Mate container to ${name}, with its coding agent, and lists the Mate in your organization. Its key stays its own: none of the project's services can read it, and none of them restarts.`;
     case "restarts-container":
       return `This turns on the Mate in the zcp service ${name} already has: it writes a new key and Mate settings there and restarts that service. The project's other services do not restart.`;
     case "unread":
-      return `This records the Mate in your HQ. If ${name} already has a zcp service, it writes a new key and Mate settings there and restarts that service; otherwise it adds a Mate container. The project's other services do not restart.`;
+      return `This lists the Mate in your organization. If ${name} already has a zcp service, it writes a new key and Mate settings there and restarts that service; otherwise it adds a Mate container. The project's other services do not restart.`;
   }
 };
 

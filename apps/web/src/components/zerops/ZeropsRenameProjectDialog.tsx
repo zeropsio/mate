@@ -133,7 +133,7 @@ export function ZeropsRenameProjectDialog({
 
   return (
     <ZeropsRenameDialog
-      description="Mate shows the new name, and HQ renames its projects in Platform to match."
+      description="Mate shows the new name, and its projects in Platform are renamed to match."
       error={error}
       initialValue={hqName ?? ""}
       label="Project name"
