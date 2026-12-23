@@ -15,7 +15,8 @@ import { createRoot } from "react-dom/client";
 
 import { UsageMateTaskRowsView } from "~/components/usage/UsageAutomated";
 import "../index.css";
-import { Table, TableBody, TableCell, TableRow } from "~/components/ui/table";
+import { Card } from "~/components/ui/card";
+import { List } from "~/components/ui/list";
 
 const nothing = () => {};
 
@@ -55,13 +56,10 @@ const UNTIL = "2026-10-18T00:00:00.000Z";
 
 function MateRow({ name, cost }: { readonly name: string; readonly cost: string }) {
   return (
-    <TableRow>
-      <TableCell>
-        <span className="block ps-6">{name}</span>
-      </TableCell>
-      <TableCell align="end">{cost}</TableCell>
-      <TableCell className="w-8" />
-    </TableRow>
+    <div className="flex min-h-14 items-center gap-3 py-2 ps-5 pe-12 text-body">
+      <span className="flex-1">{name}</span>
+      <span className="tabular-nums">{cost}</span>
+    </div>
   );
 }
 
@@ -69,9 +67,9 @@ function Case({ title, children }: { readonly title: string; readonly children: 
   return (
     <section className="flex flex-col gap-2">
       <h2 className="text-caption font-medium text-muted-foreground">{title}</h2>
-      <Table size="md">
-        <TableBody>{children}</TableBody>
-      </Table>
+      <Card>
+        <List>{children}</List>
+      </Card>
     </section>
   );
 }
@@ -85,7 +83,7 @@ function Harness() {
           <UsageMateTaskRowsView
             again={nothing}
             mateProjectId="tea-raya"
-            nested={false}
+            nested={1}
             setting={known}
             since="2026-10-01T00:00:00.000Z"
             until={UNTIL}
@@ -96,7 +94,7 @@ function Harness() {
           <UsageMateTaskRowsView
             again={nothing}
             mateProjectId="tea-juno"
-            nested={false}
+            nested={1}
             setting={known}
             since="2026-07-20T00:00:00.000Z"
             until={UNTIL}
@@ -107,7 +105,7 @@ function Harness() {
           <UsageMateTaskRowsView
             again={nothing}
             mateProjectId="tea-juno"
-            nested={false}
+            nested={1}
             setting={known}
             since="2026-10-17T06:00:00.000Z"
             until={UNTIL}

@@ -139,6 +139,8 @@ export interface FlowEvidence {
     readonly commits: ReadonlyArray<StoreCommit>;
     readonly recoveryInvocations?: ReadonlyArray<RecoveryInvocation>;
     readonly usageReport?: Omit<UsageReport, "query">;
+    /** The report's groups by the grouping the page asks for; `usageReport`'s own without one. */
+    readonly usageGroups?: Partial<Record<UsageReportQuery["groupBy"], UsageReport["groups"]>>;
     /** When the usage report lands after it is asked for; at once without it. */
     readonly usageAtMs?: number;
   };
@@ -422,7 +424,8 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
     evidence.pictures === undefined ? null : drawnMateImages(store, evidence.pictures);
   let account: AccountData | null = null;
   if (evidence.account !== undefined) {
-    const { orgId, commits, recoveryInvocations, usageReport, usageAtMs } = evidence.account;
+    const { orgId, commits, recoveryInvocations, usageReport, usageGroups, usageAtMs } =
+      evidence.account;
     for (const commit of commits) store.dispatch(commit);
     if (recoveryInvocations !== undefined)
       registry.set(recoveryOwnerOf(store.data).invocations, recoveryInvocations);
@@ -439,6 +442,7 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
         if (family === "agentUsage" && usageReport !== undefined) {
           // Keep the literal report attached to the period and grouping the page asks for.
           const id = agentUsage.keyOf({ orgId, owner: ownerId });
+          const query = decodeUsageQuery(ownerId);
           const land = () =>
             store.dispatch({
               kind: "baseline-commit",
@@ -450,7 +454,11 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
                 {
                   family,
                   id,
-                  value: { ...usageReport, query: decodeUsageQuery(ownerId) },
+                  value: {
+                    ...usageReport,
+                    groups: usageGroups?.[query.groupBy] ?? usageReport.groups,
+                    query,
+                  },
                   revision: { kind: "hq", incarnation: "fixture", revision: 1 },
                 },
               ],

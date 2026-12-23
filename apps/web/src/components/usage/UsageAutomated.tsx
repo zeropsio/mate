@@ -20,10 +20,10 @@ import {
   type UsageTaskRow,
 } from "./usageAutomated.logic";
 import { Text } from "~/components/ui/text";
-import { TableCell, TableRow } from "~/components/ui/table";
 
-/** A task's title starts a step in from its Mate's name, nested under a person or a project or not. */
-const taskIndent = (nested: boolean) => (nested ? "ps-20" : "ps-12");
+/** A task stands a step in from its Mate's row: under a person's or a project's Mate, two. */
+type TaskDepth = 1 | 2;
+const taskIndent = (nested: TaskDepth) => (nested === 2 ? "ps-24" : "ps-16");
 
 function TaskTitle({ row }: { readonly row: UsageTaskRow }) {
   const target = row.target;
@@ -62,15 +62,13 @@ function TaskNote({
   nested,
   children,
 }: {
-  readonly nested: boolean;
+  readonly nested: TaskDepth;
   readonly children: ReactNode;
 }) {
   return (
-    <TableRow>
-      <TableCell colSpan={3} tone="muted">
-        <span className={cn("block text-caption", taskIndent(nested))}>{children}</span>
-      </TableCell>
-    </TableRow>
+    <div className={cn("flex min-h-10 items-center py-2 pe-12", taskIndent(nested))}>
+      <Text variant="note">{children}</Text>
+    </div>
   );
 }
 
@@ -87,8 +85,8 @@ export function UsageMateTaskRows({
 }: {
   readonly appId: string;
   readonly mateProjectId: string;
-  /** Its Mate's row sits under a person's or a project's. */
-  readonly nested: boolean;
+  /** How far in its Mate's row stands, plus one. */
+  readonly nested: TaskDepth;
   readonly since: string | null;
   readonly until: string;
 }) {
@@ -122,7 +120,7 @@ export function UsageMateTaskRowsView({
   /** Where a merged task's change stands in production (`useReleaseStanding`); none: merged. */
   readonly released?: ReleaseStandingOf;
   readonly mateProjectId: string;
-  readonly nested: boolean;
+  readonly nested: TaskDepth;
   readonly since: string | null;
   readonly until: string;
 }) {
@@ -144,13 +142,9 @@ export function UsageMateTaskRowsView({
       setting.held.some((task) => task.state === "merged" && released(task) === undefined))
   )
     return (
-      <TableRow aria-busy>
-        <TableCell colSpan={3}>
-          <span className={cn("block", taskIndent(nested))}>
-            <Skeleton className="h-5 w-2/3" />
-          </span>
-        </TableCell>
-      </TableRow>
+      <div aria-busy className={cn("flex min-h-10 items-center py-2 pe-12", taskIndent(nested))}>
+        <Skeleton className="h-4 w-2/3" />
+      </div>
     );
   const rows = usageMateTasks({
     tasks: setting.held,
@@ -168,21 +162,20 @@ export function UsageMateTaskRowsView({
       </TaskNote>
     );
   const listed = rows.map((row) => (
-    <TableRow key={row.id}>
-      <TableCell>
-        <span className={cn("flex min-w-0 items-baseline gap-2 text-caption", taskIndent(nested))}>
-          <TaskTitle row={row} />
-          <span className="shrink-0 text-muted-foreground">{row.state}</span>
-          <span className="ms-auto shrink-0 text-muted-foreground tabular-nums">
-            {row.worked === null ? "—" : `${row.worked} worked`}
-          </span>
-        </span>
-      </TableCell>
-      <TableCell align="end">
-        <span className="text-caption">{row.cost ?? "—"}</span>
-      </TableCell>
-      <TableCell />
-    </TableRow>
+    <div
+      className={cn(
+        "flex min-h-10 items-baseline gap-2 py-2 pe-12 text-caption",
+        taskIndent(nested),
+      )}
+      key={row.id}
+    >
+      <TaskTitle row={row} />
+      <Text variant="note">{row.state}</Text>
+      <span className="ms-auto shrink-0">
+        <Text variant="meta">{row.worked === null ? "—" : `${row.worked} worked`}</Text>
+      </span>
+      <span className="w-24 shrink-0 text-end tabular-nums">{row.cost ?? "—"}</span>
+    </div>
   ));
   return cut ? (
     <>

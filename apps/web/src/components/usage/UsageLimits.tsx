@@ -49,6 +49,8 @@ import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { getDriverOption } from "../settings/providerDriverMeta";
 import { RedactedSensitiveText } from "../settings/RedactedSensitiveText";
 import { Badge } from "../ui/badge";
+import { Card } from "../ui/card";
+import { EmptyState } from "../ui/empty";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { PersonAvatar } from "../zerops/primitives";
@@ -360,31 +362,33 @@ function AccountLimits({
   const limits = provider.usageLimits;
   if (!limits) return null;
   return (
-    <section className="flex flex-col gap-3">
-      <AccountHeading
-        driver={provider.driver}
-        label={getDriverOption(provider.driver)?.label ?? String(provider.driver)}
-        instanceLabel={providerLimitsLabel(provider, (driver) => getDriverOption(driver)?.label)}
-        plan={provider.auth.label}
-        email={provider.auth.email}
-        accentColor={provider.accentColor}
-      />
-      {places ? (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <PlaceChips places={places} />
-          {places.length > 1 ? <Text variant="note">newest of {places.length} reads</Text> : null}
-        </div>
-      ) : null}
-      <LimitWindows driver={provider.driver} windows={limits.windows} now={now} />
-      {limits.resetCredits ? (
-        <ResetCredits
-          environmentId={account.environmentId}
-          input={{ instanceId: provider.instanceId }}
-          credits={limits.resetCredits}
-          now={now}
+    <Card render={<section />}>
+      <div className="flex flex-col gap-3 px-5 py-4">
+        <AccountHeading
+          driver={provider.driver}
+          label={getDriverOption(provider.driver)?.label ?? String(provider.driver)}
+          instanceLabel={providerLimitsLabel(provider, (driver) => getDriverOption(driver)?.label)}
+          plan={provider.auth.label}
+          email={provider.auth.email}
+          accentColor={provider.accentColor}
         />
-      ) : null}
-    </section>
+        {places ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <PlaceChips places={places} />
+            {places.length > 1 ? <Text variant="note">newest of {places.length} reads</Text> : null}
+          </div>
+        ) : null}
+        <LimitWindows driver={provider.driver} windows={limits.windows} now={now} />
+        {limits.resetCredits ? (
+          <ResetCredits
+            environmentId={account.environmentId}
+            input={{ instanceId: provider.instanceId }}
+            credits={limits.resetCredits}
+            now={now}
+          />
+        ) : null}
+      </div>
+    </Card>
   );
 }
 
@@ -486,28 +490,30 @@ function SourceAccountLimits({
   const credits = account.usageLimits.resetCredits;
   const notice = limitsNotice(account.usageLimits);
   return (
-    <section className="flex flex-col gap-3">
-      <AccountHeading
-        driver={account.driver}
-        label={getDriverOption(account.driver)?.label ?? String(account.driver)}
-        instanceLabel={sourceKind}
-        plan={account.plan}
-        email={account.email}
-      />
-      {notice ? (
-        <Text variant="note">{notice}</Text>
-      ) : (
-        <LimitWindows driver={account.driver} windows={account.usageLimits.windows} now={now} />
-      )}
-      {credits?.nextCreditId ? (
-        <ResetCredits
-          environmentId={source.environmentId}
-          input={{ sourceId: source.id, accountId: account.id, creditId: credits.nextCreditId }}
-          credits={credits}
-          now={now}
+    <Card render={<section />}>
+      <div className="flex flex-col gap-3 px-5 py-4">
+        <AccountHeading
+          driver={account.driver}
+          label={getDriverOption(account.driver)?.label ?? String(account.driver)}
+          instanceLabel={sourceKind}
+          plan={account.plan}
+          email={account.email}
         />
-      ) : null}
-    </section>
+        {notice ? (
+          <Text variant="note">{notice}</Text>
+        ) : (
+          <LimitWindows driver={account.driver} windows={account.usageLimits.windows} now={now} />
+        )}
+        {credits?.nextCreditId ? (
+          <ResetCredits
+            environmentId={source.environmentId}
+            input={{ sourceId: source.id, accountId: account.id, creditId: credits.nextCreditId }}
+            credits={credits}
+            now={now}
+          />
+        ) : null}
+      </div>
+    </Card>
   );
 }
 
@@ -521,11 +527,13 @@ type LimitsSource = ReturnType<typeof collectLimitSources>[number];
 function SourceLimits({ source, now }: { readonly source: LimitsSource; readonly now: number }) {
   const kind = SOURCE_KIND_LABEL[source.kind];
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       {source.error ? (
-        <Text variant="note">{source.error}</Text>
+        <Text className="px-5" variant="note">
+          {source.error}
+        </Text>
       ) : source.accounts.length === 0 ? (
-        <Text variant="note">
+        <Text className="px-5" variant="note">
           {source.hiddenAccountCount > 0
             ? "All accounts are shown by connected providers."
             : "No accounts reported."}
@@ -612,40 +620,51 @@ export function UsageLimitsSection({
   if (state === "wait") {
     return (
       <Loading label={READING_LIMITS_LINE}>
-        <AccountLimitsStandIn />
+        <Card>
+          <div className="px-5 py-4">
+            <AccountLimitsStandIn />
+          </div>
+        </Card>
       </Loading>
     );
   }
   if (state === "unavailable" || (state === "none" && unavailableNames.length > 0)) {
     return (
-      <Text render={<p />} variant="description">
-        Subscription limits could not be read from every Mate.
-        {onRetry === undefined ? null : (
-          <>
-            {" "}
-            <InlineButton onClick={onRetry}>Try again</InlineButton>
-          </>
-        )}
-      </Text>
+      <Card>
+        <EmptyState
+          action={
+            onRetry === undefined ? undefined : (
+              <InlineButton onClick={onRetry}>Try again</InlineButton>
+            )
+          }
+          size="list"
+        >
+          Subscription limits could not be read from every Mate.
+        </EmptyState>
+      </Card>
     );
   }
   if (state === "none") {
     return (
-      <div className="flex flex-col gap-8">
-        <Text render={<p />} variant="description">
+      <Card>
+        <EmptyState size="list">
           {presentations.size === 0
             ? "Limits are read from the Mates you have open. Open one to see its agents' limits here."
             : "No coding agent on the Mates you have open reports subscription limits."}
-        </Text>
-        {readingLine ? <WaitLine text={READING_LIMITS_LINE} /> : null}
-      </div>
+        </EmptyState>
+        {readingLine ? (
+          <div className="px-5 pb-4">
+            <WaitLine text={READING_LIMITS_LINE} />
+          </div>
+        ) : null}
+      </Card>
     );
   }
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-4">
       {entryBlocks(entries).map((block) =>
         block.kind === "notices" ? (
-          <div className="flex flex-col gap-1" key={block.key}>
+          <div className="flex flex-col gap-1 px-5" key={block.key}>
             {block.notices.map((group) => (
               <Text render={<p />} variant="note" key={`${group.driver}:${group.notice}`}>
                 {limitsNoticeLine({
@@ -670,14 +689,18 @@ export function UsageLimitsSection({
         ) : null,
       )}
       {page.unread.length > 0 || unavailableNames.length > 0 ? (
-        <Text render={<p />} variant="note">
+        <Text className="px-5" render={<p />} variant="note">
           Limits unavailable from{" "}
           {[...unavailableNames, ...placesOf(page.unread).map((place) => place.name)].join(", ")}.
           Values from these Mates are not included.
         </Text>
       ) : null}
       {/* Under the cards while more are on their way: a late answer joins above it, at the end. */}
-      {readingLine ? <WaitLine text={READING_LIMITS_LINE} /> : null}
+      {readingLine ? (
+        <div className="px-5">
+          <WaitLine text={READING_LIMITS_LINE} />
+        </div>
+      ) : null}
     </div>
   );
 }

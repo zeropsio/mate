@@ -4,28 +4,20 @@ import { useNowMs } from "../../zerops/useNowMs";
 import { useZeropsSessionOptional } from "../../zerops/ZeropsSessionProvider";
 import { useAtomValue } from "@effect/atom-react";
 import { usageCostsHidden } from "@t3tools/client-runtime/data";
-import type { EnvironmentId, UsageProviderKind, UsageSummaryInput } from "@t3tools/contracts";
+import type { EnvironmentId, UsageSummaryInput } from "@t3tools/contracts";
 import { RefreshCwIcon, XIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 
-import {
-  isModelCostUnknown,
-  type DailyTotals,
-  type HourlyTotals,
-  type ModelTotals,
-  type MergedUsage,
-} from "@t3tools/shared/usageMerge";
+import type { DailyTotals, HourlyTotals, MergedUsage } from "@t3tools/shared/usageMerge";
 
-import { isElectron } from "../../env";
-import { cn } from "../../lib/utils";
 import { environmentPresentations } from "../../state/presentation";
 import { primaryServerKeybindingsAtom, serverEnvironment } from "../../state/server";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { isModelPickerOpen } from "../../modelPickerVisibility";
 import { shortcutLabelForCommand } from "../../keybindings";
 import { useEscapeToGoBack } from "../../hooks/useNavigateBack";
-import { SeriesSwatch } from "../ui/chart";
 import { Skeleton } from "../ui/skeleton";
+import { Spinner } from "../ui/spinner";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { useAgentUsage } from "../../state/usage";
 import { usageNativeCosts } from "../../state/usage.logic";
@@ -42,25 +34,18 @@ import {
   formatCount,
   formatDateTimeShort,
   formatDayShort,
-  formatPercent,
   formatTokens,
-  formatUsageTokens,
   formatUsd,
-  formatUsageCost,
   makeWindow,
 } from "@t3tools/shared/usageFormat";
+import { SettingsBarEnd } from "../settings/SettingsBar";
+import { SettingsRoutePage } from "../settings/SettingsRoutePage";
+import { SettingsGroup, SettingsPageContainer } from "../settings/settingsLayout";
+import { SettingsChoice, SettingsViews } from "../settings/settingsParts";
 import { Button, InlineButton } from "../ui/button";
-import { Page } from "../ui/page";
-import { ScrollArea } from "../ui/scroll-area";
+import { Card } from "../ui/card";
+import { EmptyState } from "../ui/empty";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
-import { SidebarInset } from "../ui/sidebar";
-import { Toggle, ToggleGroup } from "../ui/toggle-group";
-import {
-  WorkspaceBreadcrumb,
-  WorkspaceBreadcrumbItem,
-  WorkspaceBreadcrumbSeparator,
-} from "../WorkspaceBreadcrumb";
-import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { PersonAvatar } from "../zerops/primitives/PersonAvatar";
 import {
   usageDimensions,
@@ -69,7 +54,13 @@ import {
   type UsageScope,
 } from "./usageDimensions";
 import { UsageAutomatedBudget } from "./UsageAutomated";
-import { UsageDimensionTable, UsagePeopleSplit } from "./UsageDimensionViews";
+import {
+  UsageAgentRows,
+  UsageModelRows,
+  UsagePeriodRows,
+  UsageWhoRows,
+  type UsageSplitBy,
+} from "./UsageSplit";
 import { createUsageIdentityIndex, usagePageState } from "./usagePage.logic";
 import { UsageReadStatus } from "./UsageReadStatus";
 import { UsageCoverage } from "./UsageCoverage";
@@ -81,36 +72,23 @@ import {
   resolveUsageShortcut,
   type UsageMetric,
 } from "./usageShortcuts";
-import { modelShare, sortModelsByTokens } from "./usageBreakdown";
+import { sortModelsByTokens } from "./usageBreakdown";
 import { UsageModelDialog } from "./UsageModelDialog";
-import { PROVIDER_PRESENTATION, providersWithUsage } from "./usageProviders";
+import { providersWithUsage } from "./usageProviders";
 import {
   readUsagePagePreferences,
   saveUsagePagePreferences,
   type UsagePagePreferences,
 } from "./usagePagePreferences";
 import { Text } from "~/components/ui/text";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "~/components/ui/table";
-
-function isUsageMetric(value: string | null | undefined): value is UsageMetric {
-  return METRIC_OPTIONS.some((option) => option.value === value);
-}
 
 function isUsageWindowDays(value: number): value is UsagePagePreferences["windowDays"] {
   return WINDOW_OPTIONS.some((option) => option.days === value);
 }
 
-type UsageBreakdown = UsageDimension | "model" | "time";
-/** Who-dimensions in the order the Breakdown toggle offers them. */
+/** Who-dimensions in the order Where it went offers them. */
 const DIMENSION_OPTIONS = [
-  { value: "person", label: "Owner" },
+  { value: "person", label: "Person" },
   { value: "project", label: "Project" },
   { value: "mate", label: "Mate" },
 ] as const satisfies readonly { value: UsageDimension; label: string }[];
@@ -164,7 +142,7 @@ export function UsagePage({
     days: preferences.windowDays,
     window: makeWindow(preferences.windowDays, undefined, windowStep(preferences.windowDays)),
   }));
-  const [breakdownChoice, setBreakdown] = useState<UsageBreakdown | "auto">("auto");
+  const [splitChoice, setSplit] = useState<UsageSplitBy | "auto">("auto");
   const { days: windowDays, window } = windowSelection;
   const isPast24Hours = windowDays === 1;
   const identityRead = useUsageEnvironmentIdentities();
@@ -232,23 +210,26 @@ export function UsagePage({
       }),
     [dimensionMetric, overallIndex, overall.byEnvironment],
   );
-  const breakdownOptions: readonly { value: UsageBreakdown; label: string }[] = [
+  const splitOptions: readonly { value: UsageSplitBy; label: string }[] = [
     ...DIMENSION_OPTIONS.filter(
       (option) =>
         dimensions.visible[option.value] && (option.value !== "person" || canSeeOtherPeople),
     ),
+    { value: "agent", label: "Agent" },
     { value: "model", label: "Model" },
     { value: "time", label: isPast24Hours ? "Hour" : "Day" },
   ];
-  const breakdown: UsageBreakdown =
-    breakdownChoice !== "auto" &&
-    breakdownOptions.some((option) => option.value === breakdownChoice)
-      ? breakdownChoice
-      : (breakdownOptions[0]?.value ?? "model");
+  const split: UsageSplitBy =
+    splitChoice !== "auto" && splitOptions.some((option) => option.value === splitChoice)
+      ? splitChoice
+      : (splitOptions[0]?.value ?? "agent");
+  const people = dimensions.people.filter(
+    (person) => person.owner !== null && !isAutomatedMatesOwner(person.owner),
+  ).length;
   const whoSummary = [
-    dimensions.visible.mate ? ` · ${formatCount(dimensions.mates.length)} contributing Mates` : "",
+    dimensions.visible.mate ? ` · ${formatCount(dimensions.mates.length)} Mates` : "",
     canSeeOtherPeople && dimensions.visible.person
-      ? ` · ${formatCount(dimensions.people.filter((person) => person.owner !== null && !isAutomatedMatesOwner(person.owner)).length)} owners`
+      ? ` · ${formatCount(people)} ${oneOrMany(people, "person", "people")}`
       : "",
   ].join("");
   const presentations = useAtomValue(environmentPresentations.presentationsAtom);
@@ -277,26 +258,20 @@ export function UsagePage({
   );
   // Newest first: the window can run 90 periods, so the interesting end
   // belongs at the top of the table.
-  const breakdownPeriods = useMemo<readonly (DailyTotals | HourlyTotals)[]>(
+  const splitPeriods = useMemo<readonly (DailyTotals | HourlyTotals)[]>(
     () => (isPast24Hours ? merged.hourly : merged.daily).toReversed(),
     [isPast24Hours, merged.daily, merged.hourly],
   );
-  const [openModel, setOpenModel] = useState<ModelTotals | null>(null);
-  const breakdownModels = useMemo(
-    () =>
-      breakdown === "model" && metric === "tokens"
-        ? sortModelsByTokens(merged.models)
-        : merged.models,
-    [breakdown, merged.models, metric],
+  const [openModel, setOpenModel] = useState<(typeof merged.models)[number] | null>(null);
+  const splitModels = useMemo(
+    () => (metric === "tokens" ? sortModelsByTokens(merged.models) : merged.models),
+    [merged.models, metric],
   );
   const activeProviders = useMemo(() => providersWithUsage(merged.providers), [merged.providers]);
-  const timeValueColumnWidth = `${60 / (activeProviders.length + 2)}%`;
 
   const limitsNow = useNowMs();
   const windowValue = String(windowDays);
-  const selectPeriod = (value: string | null) => {
-    if (value !== null) selectWindow(Number(value));
-  };
+  const selectPeriod = (value: string) => selectWindow(Number(value));
   const selectWindow = (days: number) => {
     if (!isUsageWindowDays(days)) return;
     setPreferences({ metric: preferences.metric, windowDays: days });
@@ -365,19 +340,67 @@ export function UsagePage({
     isPast24Hours && window.sinceTime !== undefined && window.untilTime !== undefined
       ? `${formatDateTimeShort(window.sinceTime, clock, window.timeZone)} to ${formatDateTimeShort(window.untilTime, clock, window.timeZone)}`
       : `${formatDayShort(window.sinceDay)} to ${formatDayShort(window.untilDay)} · UTC days`;
-  const topbarContent = (
-    <div className="flex w-full min-w-0 items-center gap-3">
-      <WorkspaceBreadcrumb ariaLabel="Usage breadcrumb" className="min-w-0">
-        <WorkspaceBreadcrumbItem current>
-          <h1>Usage</h1>
-        </WorkspaceBreadcrumbItem>
-        {showingLimits ? null : (
-          <>
-            <WorkspaceBreadcrumbSeparator className="hidden md:flex" />
-            <WorkspaceBreadcrumbItem className="hidden min-w-0 shrink md:flex">
-              <span className="truncate">{windowLabel}</span>
-            </WorkspaceBreadcrumbItem>
-            <UsageScopeChips
+  const filters = scopeFilters({
+    scope,
+    identities: overallIndex.identities,
+    projects,
+    dimensions: overallDimensions,
+    canSeeOtherPeople,
+  });
+  const unpricedShare = merged.costQuality.unpricedShare;
+  const oneMate =
+    dimensions.mates.length === 1
+      ? [
+          dimensions.mates[0]!.mateName,
+          dimensions.mates[0]!.projectName,
+          dimensions.mates[0]!.owner?.name,
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : "";
+  type Read = typeof read;
+  const said = (read: Read) => !(read.kind === "reading" || (read.kind === "read" && !read.stale));
+  const sectionStatus = (section: Read, label: string) =>
+    settling ||
+    !said(section) ||
+    (read.kind === "read" && read.stale && section.kind === "read") ? null : (
+      <div className="px-5 py-3">
+        <UsageReadStatus read={section} label={label} onRetry={refresh} />
+      </div>
+    );
+
+  return (
+    <SettingsRoutePage>
+      <SettingsBarEnd>
+        <Button
+          onClick={refreshWindow}
+          aria-label={showingLimits ? "Refresh limits" : "Refresh usage"}
+          size="sm"
+          variant="ghost"
+        >
+          {settling && !showingLimits ? <Spinner /> : <RefreshCwIcon />}
+          <span className="max-sm:hidden">Refresh</span>
+        </Button>
+      </SettingsBarEnd>
+      <SettingsPageContainer>
+        <SettingsViews<UsageMetric>
+          label="Usage metric"
+          onChange={selectMetric}
+          value={metric}
+          views={METRIC_OPTIONS.filter((option) => !(costsHidden && option.value === "cost")).map(
+            (option) => ({
+              value: option.value,
+              label: (
+                <ShortcutHint shortcut={shortcutOf(option)}>
+                  <span>{option.label}</span>
+                </ShortcutHint>
+              ),
+            }),
+          )}
+        >
+          {showingLimits ? null : (
+            <UsageScopeFilters
+              filters={filters}
               scope={scope}
               identities={identities}
               projects={projects}
@@ -385,571 +408,250 @@ export function UsagePage({
               labels={labels}
               onScopeChange={onScopeChange}
             />
-          </>
-        )}
-      </WorkspaceBreadcrumb>
-      <div className="ms-auto hidden min-w-0 items-center justify-end gap-2 lg:flex">
-        {showingLimits ? null : (
-          <UsageScopeFilters
-            scope={scope}
-            identities={overallIndex.identities}
-            projects={projects}
-            dimensions={overallDimensions}
-            canSeeOtherPeople={canSeeOtherPeople}
-            onScopeChange={onScopeChange}
+          )}
+          {/* The period does not apply to Limits: it stays where it stands, off, so nothing moves. */}
+          <SettingsChoice
+            disabled={showingLimits}
+            label="Usage period"
+            onChange={selectPeriod}
+            options={WINDOW_OPTIONS.map((option) => ({
+              value: String(option.days),
+              label: (
+                <ShortcutHint shortcut={shortcutOf(option)}>
+                  <span>{option.label}</span>
+                </ShortcutHint>
+              ),
+            }))}
+            value={windowValue}
           />
-        )}
-        <ToggleGroup
-          aria-label="Usage metric"
-          variant="segmented"
-          value={[metric]}
-          onValueChange={(next) => {
-            const value = next[0];
-            if (isUsageMetric(value)) selectMetric(value);
-          }}
-        >
-          {METRIC_OPTIONS.map((option) => (
-            <ShortcutHint key={option.value} shortcut={shortcutOf(option)}>
-              <Toggle value={option.value} disabled={costsHidden && option.value === "cost"}>
-                {option.label}
-              </Toggle>
-            </ShortcutHint>
-          ))}
-        </ToggleGroup>
-        {/* The period does not apply to Limits, so it stays in place but
-            disabled; unmounting it shifted the metric toggle ~300px. */}
-        <ToggleGroup
-          aria-label="Usage period"
-          variant="segmented"
-          value={[windowValue]}
-          disabled={showingLimits}
-          onValueChange={(next) => {
-            const value = next[0];
-            if (value) selectPeriod(value);
-          }}
-        >
-          {WINDOW_OPTIONS.map((option) => (
-            <ShortcutHint key={option.days} shortcut={shortcutOf(option)}>
-              <Toggle value={String(option.days)}>{option.label}</Toggle>
-            </ShortcutHint>
-          ))}
-        </ToggleGroup>
-        <Button
-          onClick={refreshWindow}
-          aria-label={showingLimits ? "Refresh limits" : "Refresh usage"}
-          size="icon-sm"
-          variant="ghost"
-        >
-          <RefreshCwIcon />
-        </Button>
-      </div>
-      <div className="ms-auto flex min-w-0 items-center justify-end gap-1 lg:hidden">
-        <Select
-          value={metric}
-          onValueChange={(value) => {
-            if (isUsageMetric(value)) selectMetric(value);
-          }}
-        >
-          <SelectTrigger
-            aria-label="Usage metric"
-            size="compact"
-            variant="ghost"
-            className="w-auto min-w-0"
-          >
-            <SelectValue>
-              {METRIC_OPTIONS.find((option) => option.value === metric)?.label}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectPopup align="end" alignItemWithTrigger={false}>
-            {METRIC_OPTIONS.map((option) => (
-              <SelectItem
-                key={option.value}
-                value={option.value}
-                disabled={costsHidden && option.value === "cost"}
+        </SettingsViews>
+        {showingLimits ? (
+          baseline === "unavailable" ? (
+            <Card>
+              <EmptyState
+                action={<InlineButton onClick={identityRead.refresh}>Try again</InlineButton>}
+                size="list"
               >
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectPopup>
-        </Select>
-        <Select value={windowValue} disabled={showingLimits} onValueChange={selectPeriod}>
-          <SelectTrigger
-            aria-label="Usage period"
-            size="compact"
-            variant="ghost"
-            className="w-auto min-w-0"
-          >
-            <SelectValue>
-              {WINDOW_OPTIONS.find((option) => option.days === windowDays)?.label}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectPopup align="end" alignItemWithTrigger={false}>
-            {WINDOW_OPTIONS.map((option) => (
-              <SelectItem key={option.days} value={String(option.days)}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectPopup>
-        </Select>
-        <Button
-          onClick={refreshWindow}
-          aria-label={showingLimits ? "Refresh limits" : "Refresh usage"}
-          size="icon-sm"
-          variant="ghost"
-        >
-          <RefreshCwIcon />
-        </Button>
-      </div>
-    </div>
-  );
-
-  return (
-    <SidebarInset className="h-dvh min-h-0 overflow-hidden overscroll-y-none isolate">
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground">
-        <WorkspacePageHeader electron={isElectron}>{topbarContent}</WorkspacePageHeader>
-
-        <ScrollArea className="min-h-0 flex-1">
-          <Page width="wide">
-            {/* What the page reads and how, its lines together; its sections stand apart. */}
-            <div className="flex flex-col gap-6">
-              {showingLimits ? null : (
-                <div className="flex flex-col gap-2 lg:hidden">
-                  <Text className="md:hidden" render={<p />} variant="note">
-                    {windowLabel}
-                  </Text>
-                  <div className="flex min-w-0 flex-wrap gap-2">
-                    <UsageScopeFilters
-                      scope={scope}
-                      identities={overallIndex.identities}
-                      projects={projects}
-                      dimensions={overallDimensions}
-                      canSeeOtherPeople={canSeeOtherPeople}
-                      onScopeChange={onScopeChange}
-                    />
-                  </div>
-                </div>
-              )}
-              <Text render={<p />} variant="note">
-                {showingLimits
-                  ? "Limits are account-wide subscription quotas, shared across projects and Mates. Project and owner filters do not apply."
-                  : "Recorded consumption by agents and subagents running in Mate. Cost is an API-equivalent estimate; attribution uses the current Mate owner."}
-              </Text>
-              {showingLimits || noTotals ? null : (
-                <>
-                  {report?.coverageMore || report?.groupsMore ? (
-                    <Text render={<p />} variant="note" role="status">
-                      This report contains more sources or groups than can be shown.
-                    </Text>
-                  ) : null}
-                  {/* One reserved line: the read's state, and the month's automated spend beside it. */}
-                  <div className="flex min-h-5 flex-wrap items-center justify-between gap-x-6 gap-y-1">
-                    <UsageReadStatus read={read} label="usage" onRetry={refresh} />
-                    <UsageAutomatedBudget />
-                  </div>
-                </>
-              )}
-            </div>
-            {showingLimits ? (
-              baseline === "unavailable" ? (
-                <Text render={<p />} variant="description">
-                  Subscription limits could not be read.{" "}
-                  <InlineButton onClick={identityRead.refresh}>Try again</InlineButton>
-                </Text>
-              ) : (
-                <UsageLimitsSection
-                  now={limitsNow}
-                  identities={identityRead.identities}
-                  environmentIds={permitted}
-                  unavailableNames={[]}
-                  listed={listed && baseline === "resolved"}
-                  onRetry={refreshWindow}
-                />
-              )
-            ) : noTotals ? (
-              read.kind === "unavailable" ? (
-                <UsageReadStatus read={read} label="Usage" onRetry={refresh} />
-              ) : (
-                <Text render={<p />} variant="description">
-                  {state.message}
-                </Text>
-              )
-            ) : (
-              <>
-                <section className="grid min-h-80 gap-6 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
-                  {settling ? (
-                    <UsageSummarySkeleton />
-                  ) : (
-                    <div className="flex min-h-44 min-w-0 flex-col gap-5">
-                      <div className="flex flex-col gap-1">
-                        <span className="text-display font-semibold text-foreground tabular-nums">
-                          {metric === "cost"
-                            ? merged.costQuality.unpricedShare === 1
-                              ? "Unpriced"
-                              : formatUsd(merged.costUsd)
-                            : formatTokens(merged.totalTokens)}
+                Subscription limits could not be read.
+              </EmptyState>
+            </Card>
+          ) : (
+            <UsageLimitsSection
+              now={limitsNow}
+              identities={identityRead.identities}
+              environmentIds={permitted}
+              unavailableNames={[]}
+              listed={listed && baseline === "resolved"}
+              onRetry={refreshWindow}
+            />
+          )
+        ) : noTotals ? (
+          <Card>
+            <EmptyState
+              action={
+                read.kind === "unavailable" ? (
+                  <InlineButton onClick={refresh}>Try again</InlineButton>
+                ) : undefined
+              }
+              size="list"
+            >
+              {state.message}
+            </EmptyState>
+          </Card>
+        ) : (
+          <>
+            <Card>
+              <div className="flex min-w-0 flex-col gap-1 px-5 pt-4 pb-5">
+                {settling ? (
+                  <UsageSummarySkeleton />
+                ) : (
+                  <>
+                    <p className="m-0 text-display font-semibold text-foreground tabular-nums">
+                      {metric === "cost"
+                        ? unpricedShare === 1
+                          ? "Unpriced"
+                          : formatUsd(merged.costUsd)
+                        : formatTokens(merged.totalTokens)}
+                      {metric === "cost" && unpricedShare > 0 && unpricedShare < 1 ? (
+                        <span className="text-body font-normal text-muted-foreground">
+                          {" "}
+                          · partial
                         </span>
-                        <Text variant="note">
-                          {sessionsLabel}
-                          {metric === "cost" && (
-                            <>
-                              {merged.costQuality.unpricedShare > 0
-                                ? ` · ${merged.costQuality.unpricedShare >= 1 ? "No usable prices" : "Partial estimate"} · ${formatCount(Number(report?.pricing.unpricedModelEntries ?? 0))} unpriced model entries excluded`
-                                : " · API-equivalent estimate for priced usage"}
-                            </>
-                          )}
-                          {whoSummary}
-                          {costsHidden ? ` · ${COSTS_HIDDEN}` : ""}
-                        </Text>
-                      </div>
-
-                      {dimensions.mates.length === 1 ? (
-                        <Text render={<p />} variant="description">
-                          {[
-                            dimensions.mates[0]!.mateName,
-                            dimensions.mates[0]!.projectName,
-                            dimensions.mates[0]!.owner?.name,
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </Text>
                       ) : null}
-                      {canSeeOtherPeople && dimensions.visible.person ? (
-                        <UsagePeopleSplit people={dimensions.people} metric={dimensionMetric} />
-                      ) : null}
-
-                      {read.kind === "read" &&
-                      read.stale &&
-                      sections.providers.kind === "read" ? null : (
-                        <UsageReadStatus
-                          read={sections.providers}
-                          label="coding agent usage"
-                          onRetry={refresh}
-                        />
-                      )}
-                      {activeProviders.map((provider) => {
-                        const totals = merged.providers.find(
-                          (entry) => entry.provider === provider,
-                        );
-                        if (totals === undefined) return null;
-                        const share =
-                          metric === "cost" ? (totals?.costShare ?? 0) : (totals?.tokenShare ?? 0);
-                        const providerSessions = totals?.sessions ?? 0;
-                        const sessionLabel = `${formatCount(providerSessions)} ${oneOrMany(providerSessions, "turn", "turns")}`;
-                        return (
-                          <div key={provider} className="flex flex-col gap-1">
-                            <div className="flex items-baseline justify-between gap-4">
-                              <span className="flex min-w-0 items-center gap-2 text-body text-foreground">
-                                <SeriesSwatch color={PROVIDER_PRESENTATION[provider].color} />
-                                <ProviderMark provider={provider} className="size-4" />
-                                <span className="flex min-w-0 items-baseline gap-1.5">
-                                  <span className="truncate">
-                                    {PROVIDER_PRESENTATION[provider].label}
-                                  </span>
-                                  <span className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground tabular-nums max-sm:text-caption">
-                                    {sessionLabel}
-                                  </span>
-                                </span>
-                              </span>
-                              <span className="shrink-0 text-body font-medium text-foreground tabular-nums">
-                                {metric === "cost"
-                                  ? totals?.costKnown === false
-                                    ? unpriced
-                                    : formatUsageCost(totals)
-                                  : formatUsageTokens(totals ?? { totalTokens: 0 })}
-                              </span>
-                            </div>
-                            <Text variant="note">
-                              {metric === "cost"
-                                ? `${totals.costKnown === false ? unpriced : `${formatPercent(share)} of priced cost`} · ${totals.tokensKnown === false ? "tokens not reported" : `${formatTokens(totals.totalTokens)} tokens`}`
-                                : `${formatPercent(share)} of tokens · ${totals?.costKnown === false ? unpriced : formatUsageCost(totals)}`}
-                            </Text>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                  <div className="flex min-w-0 flex-col gap-3">
-                    <Text render={<h2 />} variant="heading">
-                      {isPast24Hours ? "Hourly" : "Daily"}{" "}
-                      {metric === "tokens" ? "processed tokens" : "priced cost"}
+                    </p>
+                    <Text render={<p />} variant="description">
+                      {metric === "cost"
+                        ? "What the agents’ work is worth at list prices. It is not what you pay."
+                        : "What the agents processed, in tokens."}
                     </Text>
-                    <div className="min-h-5">
-                      {settling ? null : read.kind === "read" &&
-                        read.stale &&
-                        sections.periods.kind === "read" ? null : (
-                        <UsageReadStatus
-                          read={sections.periods}
-                          label={isPast24Hours ? "hourly usage" : "daily usage"}
-                          onRetry={refresh}
-                        />
-                      )}
-                    </div>
-                    {settling || sections.periods.kind !== "read" ? (
-                      <div className="ml-16 flex flex-col gap-1" aria-hidden>
-                        <Skeleton className="h-56" />
-                        <span className="text-3xs">&nbsp;</span>
-                      </div>
-                    ) : metric === "cost" && merged.costQuality.unpricedShare === 1 ? (
-                      <Text render={<p />} variant="description">
-                        Recorded tokens have no usable prices.
+                    <Text render={<p />} variant="note">
+                      {[
+                        sessionsLabel,
+                        windowLabel,
+                        metric === "cost" && unpricedShare > 0
+                          ? unpricedShare >= 1
+                            ? "No usable prices"
+                            : `${formatCount(Number(report?.pricing.unpricedModelEntries ?? 0))} unpriced model entries excluded`
+                          : "",
+                        oneMate,
+                        costsHidden ? COSTS_HIDDEN : "",
+                      ]
+                        .filter((part) => part !== "")
+                        .join(" · ")}
+                      {whoSummary}
+                    </Text>
+                    {costsHidden
+                      ? null
+                      : nativeCosts.map((cost) => (
+                          <Text key={cost.key} render={<p />} variant="note">
+                            {cost.value}
+                          </Text>
+                        ))}
+                    {report?.coverageMore || report?.groupsMore ? (
+                      <Text render={<p />} variant="note" role="status">
+                        This report contains more sources or groups than can be shown.
                       </Text>
-                    ) : (
-                      <UsageProviderChart
-                        providers={activeProviders}
-                        days={days}
-                        daily={merged.daily}
-                        hours={hours}
-                        hourly={merged.hourly}
-                        metric={metric}
-                        resolution={isPast24Hours ? "hour" : "day"}
-                        timeZone={window.timeZone}
-                      />
-                    )}
+                    ) : null}
+                    {said(read) ? (
+                      <UsageReadStatus read={read} label="usage" onRetry={refresh} />
+                    ) : null}
+                    <UsageAutomatedBudget />
+                  </>
+                )}
+              </div>
+              {sectionStatus(sections.periods, isPast24Hours ? "hourly usage" : "daily usage")}
+              <div className="px-5 pb-4">
+                {settling || sections.periods.kind !== "read" ? (
+                  <div className="ml-16 flex flex-col gap-1" aria-hidden>
+                    <Skeleton className="h-56" surface="card" />
+                    <span className="text-3xs">&nbsp;</span>
                   </div>
-                </section>
-
-                <section className="flex flex-col gap-2">
-                  <Text render={<h2 />} variant="heading">
-                    Agent-reported costs
+                ) : metric === "cost" && unpricedShare === 1 ? (
+                  <Text render={<p />} variant="description">
+                    Recorded tokens have no usable prices.
                   </Text>
-                  <Text render={<p />} variant="note">
-                    Reported by the coding agent, separately from the API-equivalent token-price
-                    estimate.
-                  </Text>
-                  <div className="min-h-5 text-body tabular-nums">
-                    {settling ? (
-                      <Skeleton className="h-5 w-36" />
-                    ) : costsHidden ? (
-                      <p className="text-muted-foreground">{COSTS_HIDDEN}.</p>
-                    ) : nativeCosts.length === 0 ? (
-                      <p className="text-muted-foreground">
-                        No agent-reported amount is available in this report.
-                      </p>
-                    ) : (
-                      nativeCosts.map((cost) => <p key={cost.key}>{cost.value}</p>)
-                    )}
-                  </div>
-                </section>
+                ) : (
+                  <UsageProviderChart
+                    providers={activeProviders}
+                    days={days}
+                    daily={merged.daily}
+                    hours={hours}
+                    hourly={merged.hourly}
+                    metric={metric}
+                    resolution={isPast24Hours ? "hour" : "day"}
+                    timeZone={window.timeZone}
+                  />
+                )}
+              </div>
+              {metric === "tokens" ? (
                 <UsageTotals
                   totals={settling ? null : merged}
                   unknown={report?.totals.unknownComponents !== "0"}
                 />
-
-                <section className="flex flex-col gap-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <Text render={<h2 />} variant="heading">
-                      Breakdown
-                    </Text>
-                    <div className="hidden sm:block">
-                      <ToggleGroup
-                        aria-label="Usage breakdown"
-                        variant="segmented"
-                        value={[breakdown]}
-                        onValueChange={(next) => {
-                          const option = breakdownOptions.find((entry) => entry.value === next[0]);
-                          if (option !== undefined) setBreakdown(option.value);
-                        }}
-                      >
-                        {breakdownOptions.map((option) => (
-                          <Toggle key={option.value} value={option.value}>
-                            {option.label}
-                          </Toggle>
-                        ))}
-                      </ToggleGroup>
-                    </div>
-                    <div className="min-w-0 sm:hidden">
-                      <Select
-                        value={breakdown}
-                        onValueChange={(value) => {
-                          const option = breakdownOptions.find((entry) => entry.value === value);
-                          if (option !== undefined) setBreakdown(option.value);
-                        }}
-                      >
-                        <SelectTrigger aria-label="Usage breakdown" size="compact">
-                          <SelectValue>
-                            {breakdownOptions.find((option) => option.value === breakdown)?.label}
-                          </SelectValue>
-                        </SelectTrigger>
-                        <SelectPopup align="end" alignItemWithTrigger={false}>
-                          {breakdownOptions.map((option) => (
-                            <SelectItem key={option.value} value={option.value}>
-                              {option.label}
-                            </SelectItem>
-                          ))}
-                        </SelectPopup>
-                      </Select>
-                    </div>
-                  </div>
-
-                  {!settling &&
-                  breakdown === "model" &&
-                  !(read.kind === "read" && read.stale && sections.models.kind === "read") ? (
-                    <UsageReadStatus read={sections.models} label="model usage" onRetry={refresh} />
-                  ) : null}
-                  {!settling && breakdown === "model" ? (
-                    <Text render={<p />} variant="note">
-                      A turn can use several models. Each model row shows its own consumption.
-                    </Text>
-                  ) : null}
-                  {settling ? (
-                    <Skeleton className="h-44" />
-                  ) : breakdown === "person" || breakdown === "project" || breakdown === "mate" ? (
-                    <UsageDimensionTable
-                      dimension={breakdown}
-                      dimensions={dimensions}
-                      metric={dimensionMetric}
-                      period={
-                        report === null
-                          ? null
-                          : { since: report.query.since, until: report.query.until }
-                      }
-                      scope={scope}
-                      onScopeChange={onScopeChange}
+              ) : null}
+            </Card>
+            <SettingsGroup
+              action={
+                <>
+                  <span className="max-sm:hidden">
+                    <SettingsChoice
+                      label="Split by"
+                      onChange={setSplit}
+                      options={splitOptions}
+                      value={split}
                     />
-                  ) : breakdown === "model" ? (
-                    <Table className="table-fixed" size="md">
-                      <colgroup>
-                        <col className="w-2/5" />
-                        <col className="w-1/5" />
-                        <col className="w-1/5" />
-                        <col className="w-1/5" />
-                      </colgroup>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>Model</TableHead>
-                          <TableHead align="end">Priced cost</TableHead>
-                          <TableHead align="end">Share</TableHead>
-                          <TableHead align="end">Tokens</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {breakdownModels.length === 0 ? (
-                          <TableRow>
-                            <TableCell colSpan={4} tone="muted">
-                              <span className="block py-6 text-center">
-                                {sections.models.kind === "read"
-                                  ? "No recorded model data."
-                                  : "Model values are not available."}
-                              </span>
-                            </TableCell>
-                          </TableRow>
-                        ) : (
-                          breakdownModels.map((model) => {
-                            const share = modelShare(model, dimensionMetric);
-                            return (
-                              <TableRow key={`${model.provider}:${model.model}`}>
-                                <TableCell>
-                                  <InlineButton
-                                    tone="plain"
-                                    className="max-w-full"
-                                    aria-label={`Open ${model.model}`}
-                                    onClick={() => setOpenModel(model)}
-                                  >
-                                    <span className="flex min-w-0 items-center gap-2">
-                                      <ProviderMark
-                                        provider={model.provider}
-                                        className="size-3.5"
-                                      />
-                                      <span className="truncate">{model.model}</span>
-                                    </span>
-                                  </InlineButton>
-                                </TableCell>
-                                <TableCell align="end">
-                                  {isModelCostUnknown(model) ? (
-                                    <span className="text-muted-foreground">{unpriced}</span>
-                                  ) : (
-                                    formatUsageCost(model)
-                                  )}
-                                </TableCell>
-                                <TableCell align="end" tone="muted">
-                                  {share === null ? "—" : formatPercent(share)}
-                                </TableCell>
-                                <TableCell align="end" tone="muted">
-                                  {formatUsageTokens(model)}
-                                </TableCell>
-                              </TableRow>
-                            );
-                          })
-                        )}
-                      </TableBody>
-                    </Table>
-                  ) : (
-                    <Table className="table-fixed" size="md">
-                      <colgroup>
-                        <col className="w-2/5" />
-                        {activeProviders.map((provider) => (
-                          <col key={provider} style={{ width: timeValueColumnWidth }} />
+                  </span>
+                  <span className="sm:hidden">
+                    <Select
+                      value={split}
+                      onValueChange={(value) => {
+                        const option = splitOptions.find((entry) => entry.value === value);
+                        if (option !== undefined) setSplit(option.value);
+                      }}
+                    >
+                      <SelectTrigger aria-label="Split by" size="compact">
+                        <SelectValue>
+                          {splitOptions.find((option) => option.value === split)?.label}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectPopup align="end" alignItemWithTrigger={false}>
+                        {splitOptions.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
                         ))}
-                        <col style={{ width: timeValueColumnWidth }} />
-                        <col style={{ width: timeValueColumnWidth }} />
-                      </colgroup>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>{isPast24Hours ? "Hour" : "Day"}</TableHead>
-                          {activeProviders.map((provider) => (
-                            <TableHead align="end" key={provider}>
-                              {PROVIDER_PRESENTATION[provider].label} (
-                              {metric === "tokens" ? "tokens" : "cost"})
-                            </TableHead>
-                          ))}
-                          <TableHead align="end">Priced cost</TableHead>
-                          <TableHead align="end">Tokens</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {breakdownPeriods.length === 0 ? (
-                          <TableRow>
-                            <TableCell colSpan={activeProviders.length + 3} tone="muted">
-                              <span className="block py-6 text-center">
-                                {sections.periods.kind === "read"
-                                  ? "No recorded usage in this period."
-                                  : "Period values are not available."}
-                              </span>
-                            </TableCell>
-                          </TableRow>
-                        ) : (
-                          breakdownPeriods.map((period) => (
-                            <TableRow key={"hourStart" in period ? period.hourStart : period.day}>
-                              <TableCell>
-                                {"hourStart" in period
-                                  ? formatDateTimeShort(period.hourStart, clock, window.timeZone)
-                                  : formatDayShort(period.day)}
-                              </TableCell>
-                              {activeProviders.map((provider) => (
-                                <TableCell align="end" key={provider} tone="muted">
-                                  {period.byProvider.get(provider) === undefined
-                                    ? "No data"
-                                    : metric === "tokens"
-                                      ? formatUsageTokens(period.byProvider.get(provider)!)
-                                      : formatUsageCost(period.byProvider.get(provider)!)}
-                                </TableCell>
-                              ))}
-                              <TableCell align="end">
-                                {period.costKnown === false ? unpriced : formatUsageCost(period)}
-                              </TableCell>
-                              <TableCell align="end" tone="muted">
-                                {formatTokens(period.totalTokens)}
-                              </TableCell>
-                            </TableRow>
-                          ))
-                        )}
-                      </TableBody>
-                    </Table>
+                      </SelectPopup>
+                    </Select>
+                  </span>
+                </>
+              }
+              line={
+                split === "model"
+                  ? "A turn can use several models: each counts what it used."
+                  : undefined
+              }
+              title="Where it went"
+            >
+              {split === "model" ? sectionStatus(sections.models, "model usage") : null}
+              {split === "agent" ? sectionStatus(sections.providers, "coding agent usage") : null}
+              {settling ? (
+                <UsageSplitSkeleton />
+              ) : split === "person" || split === "project" || split === "mate" ? (
+                <UsageWhoRows
+                  dimension={split}
+                  dimensions={dimensions}
+                  metric={dimensionMetric}
+                  unpriced={unpriced}
+                  period={
+                    report === null
+                      ? null
+                      : { since: report.query.since, until: report.query.until }
+                  }
+                  scope={scope}
+                  onScopeChange={onScopeChange}
+                />
+              ) : split === "agent" ? (
+                <UsageAgentRows
+                  metric={dimensionMetric}
+                  providers={activeProviders.flatMap((provider) =>
+                    merged.providers.filter((entry) => entry.provider === provider),
                   )}
-                </section>
-              </>
-            )}
-            {!showingLimits && !settling && report !== null ? (
-              <UsageCoverage
-                report={report}
-                labels={labels}
-                now={limitsNow}
-                onMate={(mate) => onScopeChange({ ...scope, mate: mate as EnvironmentId })}
-              />
-            ) : null}
-          </Page>
-        </ScrollArea>
-      </div>
+                  unpriced={unpriced}
+                />
+              ) : split === "model" ? (
+                <UsageModelRows
+                  metric={dimensionMetric}
+                  models={splitModels}
+                  onOpen={setOpenModel}
+                  read={sections.models.kind === "read"}
+                  unpriced={unpriced}
+                />
+              ) : (
+                <UsagePeriodRows
+                  label={(period) =>
+                    "hourStart" in period
+                      ? formatDateTimeShort(period.hourStart, clock, window.timeZone)
+                      : formatDayShort(period.day)
+                  }
+                  metric={dimensionMetric}
+                  periods={splitPeriods}
+                  providers={activeProviders}
+                  read={sections.periods.kind === "read"}
+                  unpriced={unpriced}
+                />
+              )}
+            </SettingsGroup>
+          </>
+        )}
+        {!showingLimits && !settling && report !== null ? (
+          <UsageCoverage
+            report={report}
+            labels={labels}
+            now={limitsNow}
+            onMate={(mate) => onScopeChange({ ...scope, mate: mate as EnvironmentId })}
+          />
+        ) : null}
+      </SettingsPageContainer>
       {openModel === null ? null : (
         <UsageModelDialog
           model={openModel}
@@ -965,20 +667,8 @@ export function UsagePage({
           onClose={() => setOpenModel(null)}
         />
       )}
-    </SidebarInset>
+    </SettingsRoutePage>
   );
-}
-
-/** Brand mark for the harness a row belongs to. */
-function ProviderMark({
-  provider,
-  className,
-}: {
-  readonly provider: UsageProviderKind;
-  readonly className: string;
-}) {
-  const Mark = PROVIDER_PRESENTATION[provider].mark;
-  return <Mark className={cn("shrink-0", className)} aria-hidden />;
 }
 
 const USAGE_TOTALS = [
@@ -989,6 +679,7 @@ const USAGE_TOTALS = [
   ["Cache write", "cacheCreationTokens"],
 ] as const;
 
+/** The tokens by kind, at the total's card's foot. */
 function UsageTotals({
   totals,
   unknown,
@@ -997,135 +688,43 @@ function UsageTotals({
   readonly unknown: boolean;
 }) {
   return (
-    <section className="flex flex-col gap-2">
-      <Text render={<h2 />} variant="heading">
-        Totals
-      </Text>
-      <div className="grid grid-cols-2 gap-x-6 gap-y-4 py-1 md:grid-cols-5">
-        {USAGE_TOTALS.map(([label, key]) => (
-          <Metric
-            key={key}
-            label={label}
-            value={
-              totals === null ? (
-                <Skeleton aria-hidden className="h-6 w-16" />
-              ) : unknown && key !== "totalTokens" ? (
-                "Unknown"
-              ) : (
-                formatTokens(totals[key])
-              )
-            }
-          />
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function Metric({
-  label,
-  value,
-  detail,
-}: {
-  readonly label: string;
-  readonly value: React.ReactNode;
-  readonly detail?: string;
-}) {
-  return (
-    <div className="flex min-w-0 flex-col gap-0.5">
-      <Text variant="label">{label}</Text>
-      <span className="text-emphasis font-medium text-foreground tabular-nums">{value}</span>
-      {detail === undefined ? null : (
-        <Text truncate variant="meta">
-          {detail}
-        </Text>
-      )}
+    <div className="grid grid-cols-2 gap-x-6 gap-y-4 border-t border-rule px-5 py-4 md:grid-cols-5">
+      {USAGE_TOTALS.map(([label, key]) => (
+        <div className="flex min-w-0 flex-col gap-0.5" key={key}>
+          <Text variant="label">{label}</Text>
+          <span className="text-emphasis font-medium text-foreground tabular-nums">
+            {totals === null ? (
+              <Skeleton aria-hidden className="h-6 w-16" surface="card" />
+            ) : unknown && key !== "totalTokens" ? (
+              "Unknown"
+            ) : (
+              formatTokens(totals[key])
+            )}
+          </span>
+        </div>
+      ))}
     </div>
   );
 }
 
-/** The active scope as breadcrumb chips, each with its own clear button. */
-function UsageScopeChips({
-  scope,
-  identities,
-  projects,
-  dimensions,
-  labels,
-  onScopeChange,
-}: {
-  readonly scope: UsageScope;
-  readonly identities: UsageEnvironmentIdentities;
-  readonly projects: ReadonlyMap<string, string>;
-  readonly dimensions: UsageDimensions;
-  readonly labels: ReadonlyMap<EnvironmentId, string>;
-  readonly onScopeChange: (scope: UsageScope) => void;
-}) {
-  const chips: { dimension: UsageDimension; label: string; owner: UsageEnvironmentOwner | null }[] =
-    [];
-  if (scope.person !== undefined) {
-    const owner = scopeOwner(identities, scope.person);
-    chips.push({ dimension: "person", label: owner?.name ?? scope.person, owner });
-  }
-  if (scope.project !== undefined || scope.legacyProject !== undefined) {
-    chips.push({
-      dimension: "project",
-      label:
-        scope.legacyProject ??
-        projects.get(scope.project ?? "") ??
-        scope.project ??
-        "Unknown project",
-      owner: null,
-    });
-  }
-  if (scope.mate !== undefined) {
-    const mate = dimensions.mates.find((row) => row.environmentId === scope.mate);
-    chips.push({
-      dimension: "mate",
-      label: mate?.mateName ?? labels.get(scope.mate) ?? scope.mate,
-      owner: null,
-    });
-  }
-  return chips.map((chip) => (
-    <span key={chip.dimension} className="contents">
-      <WorkspaceBreadcrumbSeparator />
-      <WorkspaceBreadcrumbItem className="min-w-0 shrink">
-        <span className="flex min-w-0 items-center gap-1.5 text-foreground">
-          {chip.owner === null ? null : (
-            <PersonAvatar name={chip.owner.name} picture={chip.owner.avatarUrl} size={16} />
-          )}
-          <span className="truncate">{chip.label}</span>
-          <Button
-            variant="ghost-muted"
-            size="icon-2xs"
-            aria-label={`Clear ${chip.dimension} filter`}
-            onClick={() => onScopeChange(withoutScope(scope, chip.dimension))}
-          >
-            <XIcon aria-hidden />
-          </Button>
-        </span>
-      </WorkspaceBreadcrumbItem>
-    </span>
-  ));
+interface UsageScopeFilter {
+  readonly dimension: "person" | "project";
+  readonly all: string;
+  readonly options: ReadonlyArray<{ readonly value: string; readonly label: string }>;
 }
 
 /**
- * Owners are current attribution; project choices come from HQ identity rather than activity.
+ * Who and which project, as the page offers to narrow them: owners are current attribution;
+ * project choices come from HQ identity rather than activity.
  */
-function UsageScopeFilters({
-  scope,
-  identities,
-  projects,
-  dimensions,
-  canSeeOtherPeople,
-  onScopeChange,
-}: {
+function scopeFilters(input: {
   readonly scope: UsageScope;
   readonly identities: UsageEnvironmentIdentities;
   readonly projects: ReadonlyMap<string, string>;
   readonly dimensions: UsageDimensions;
   readonly canSeeOtherPeople: boolean;
-  readonly onScopeChange: (scope: UsageScope) => void;
-}) {
+}): ReadonlyArray<UsageScopeFilter> {
+  const { scope, identities, projects, dimensions } = input;
   const people = dimensions.people.flatMap((person) =>
     person.owner === null ? [] : [{ value: person.owner.id, label: person.owner.name }],
   );
@@ -1136,72 +735,142 @@ function UsageScopeFilters({
         ? `${name} (${id})`
         : name,
   }));
-  const filters = [
-    ...(canSeeOtherPeople && dimensions.visible.person
-      ? [{ dimension: "person" as const, all: "All owners", options: people }]
+  const filters: UsageScopeFilter[] = [
+    ...(input.canSeeOtherPeople && dimensions.visible.person
+      ? [{ dimension: "person" as const, all: "Everyone", options: people }]
       : []),
     ...(projects.size > 1 || scope.project !== undefined || scope.legacyProject !== undefined
-      ? [{ dimension: "project" as const, all: "All projects", options: projectOptions }]
+      ? [{ dimension: "project" as const, all: "Every project", options: projectOptions }]
       : []),
   ];
+  // A chosen value the lists no longer hold stays chosen, under its name where it is known.
   return filters.map((filter) => {
-    const value = scope[filter.dimension] ?? ALL;
-    const options =
-      value === ALL || filter.options.some((option) => option.value === value)
-        ? filter.options
-        : [
-            ...filter.options,
-            {
-              value,
-              label:
-                filter.dimension === "person"
-                  ? (scopeOwner(identities, value)?.name ?? value)
-                  : (projects.get(value) ?? value),
-            },
-          ];
-    return (
-      <Select
-        key={filter.dimension}
-        value={value}
-        onValueChange={(next) => {
-          onScopeChange(
-            next === ALL || next === null
-              ? withoutScope(scope, filter.dimension)
-              : {
-                  ...scope,
-                  ...(filter.dimension === "project" ? { legacyProject: undefined } : {}),
-                  [filter.dimension]: next,
-                },
-          );
-        }}
-      >
-        <SelectTrigger
-          aria-label={`Usage ${filter.dimension}`}
-          size="compact"
-          variant="ghost"
-          className="w-auto min-w-0"
-        >
-          <SelectValue>
-            {options.find((option) => option.value === value)?.label ?? filter.all}
-          </SelectValue>
-        </SelectTrigger>
-        <SelectPopup align="end" alignItemWithTrigger={false}>
-          <SelectItem value={ALL}>{filter.all}</SelectItem>
-          {options.map((option) => (
-            <SelectItem key={option.value} value={option.value}>
-              {option.label}
-            </SelectItem>
-          ))}
-        </SelectPopup>
-      </Select>
-    );
+    const value = scope[filter.dimension];
+    if (value === undefined || filter.options.some((option) => option.value === value))
+      return filter;
+    return {
+      ...filter,
+      options: [
+        ...filter.options,
+        {
+          value,
+          label:
+            filter.dimension === "person"
+              ? (scopeOwner(identities, value)?.name ?? value)
+              : (projects.get(value) ?? value),
+        },
+      ],
+    };
   });
 }
 
 /**
- * Static stand-in with the loaded page's shape. No shimmer; blocks fill in
- * exactly once when the last device answers.
+ * The scope at the views line's end: a choice of person and of project where the page offers one,
+ * and what else narrows it (a Mate, or a scope the address names that no choice offers) as a press
+ * that clears it.
  */
+function UsageScopeFilters({
+  filters,
+  scope,
+  identities,
+  projects,
+  dimensions,
+  labels,
+  onScopeChange,
+}: {
+  readonly filters: ReadonlyArray<UsageScopeFilter>;
+  readonly scope: UsageScope;
+  readonly identities: UsageEnvironmentIdentities;
+  readonly projects: ReadonlyMap<string, string>;
+  readonly dimensions: UsageDimensions;
+  readonly labels: ReadonlyMap<EnvironmentId, string>;
+  readonly onScopeChange: (scope: UsageScope) => void;
+}) {
+  const offered = new Set(filters.map((filter) => filter.dimension));
+  const chips: { dimension: UsageDimension; label: string; owner: UsageEnvironmentOwner | null }[] =
+    [];
+  if (scope.person !== undefined && !offered.has("person")) {
+    const owner = scopeOwner(identities, scope.person);
+    chips.push({ dimension: "person", label: owner?.name ?? scope.person, owner });
+  }
+  if ((scope.project !== undefined || scope.legacyProject !== undefined) && !offered.has("project"))
+    chips.push({
+      dimension: "project",
+      label:
+        scope.legacyProject ??
+        projects.get(scope.project ?? "") ??
+        scope.project ??
+        "Unknown project",
+      owner: null,
+    });
+  if (scope.mate !== undefined) {
+    const mate = dimensions.mates.find((row) => row.environmentId === scope.mate);
+    chips.push({
+      dimension: "mate",
+      label: mate?.mateName ?? labels.get(scope.mate) ?? scope.mate,
+      owner: null,
+    });
+  }
+  return (
+    <>
+      {chips.map((chip) => (
+        <Button
+          aria-label={`Clear ${chip.label}`}
+          key={chip.dimension}
+          onClick={() => onScopeChange(withoutScope(scope, chip.dimension))}
+          size="sm"
+          variant="ghost"
+        >
+          {chip.owner === null ? null : (
+            <PersonAvatar name={chip.owner.name} picture={chip.owner.avatarUrl} size={16} />
+          )}
+          <span className="max-w-40 truncate">{chip.label}</span>
+          <XIcon aria-hidden />
+        </Button>
+      ))}
+      {filters.map((filter) => {
+        const value = scope[filter.dimension] ?? ALL;
+        return (
+          <Select
+            key={filter.dimension}
+            value={value}
+            onValueChange={(next) => {
+              onScopeChange(
+                next === ALL || next === null
+                  ? withoutScope(scope, filter.dimension)
+                  : {
+                      ...scope,
+                      ...(filter.dimension === "project" ? { legacyProject: undefined } : {}),
+                      [filter.dimension]: next,
+                    },
+              );
+            }}
+          >
+            <SelectTrigger
+              aria-label={`Usage ${filter.dimension}`}
+              size="compact"
+              variant="ghost"
+              className="w-auto min-w-0"
+            >
+              <SelectValue>
+                {filter.options.find((option) => option.value === value)?.label ?? filter.all}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectPopup align="end" alignItemWithTrigger={false}>
+              <SelectItem value={ALL}>{filter.all}</SelectItem>
+              {filter.options.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectPopup>
+          </Select>
+        );
+      })}
+    </>
+  );
+}
+
 /** A control's keyboard shortcut in a tooltip, when it has one. */
 function ShortcutHint({
   shortcut,
@@ -1219,18 +888,28 @@ function ShortcutHint({
   );
 }
 
+/** The total's place while the report is read: its figure, its words and its line. */
 function UsageSummarySkeleton() {
   return (
-    <div className="flex min-h-44 flex-col gap-5" aria-hidden>
-      <div className="flex flex-col gap-1">
-        <Skeleton className="h-10 w-36" />
-        <Skeleton className="h-4 w-32" />
-      </div>
-      <Skeleton className="h-5 w-40" />
-      <div className="flex flex-col gap-1">
-        <Skeleton className="h-5 w-36" />
-        <Skeleton className="h-4 w-32" />
-      </div>
+    <div className="flex flex-col gap-2" aria-hidden>
+      <Skeleton className="h-9 w-40" surface="card" />
+      <Skeleton className="h-4 w-96 max-w-full" surface="card" />
+      <Skeleton className="h-3.5 w-64 max-w-full" surface="card" />
     </div>
   );
+}
+
+/** Where it went's rows while the report is read. */
+function UsageSplitSkeleton() {
+  return Array.from({ length: 4 }, (_, row) => (
+    <div aria-hidden className="flex min-h-14 items-center gap-3 px-5 py-2" key={row}>
+      <Skeleton className="size-8" shape="pill" surface="card" />
+      <Skeleton className="h-3.5 w-40" surface="card" />
+      <span className="flex min-w-0 flex-1 max-sm:hidden">
+        <Skeleton className="h-1.5 w-full" shape="pill" surface="card" />
+      </span>
+      <Skeleton className="h-3.5 w-16" surface="card" />
+      <span className="size-6" />
+    </div>
+  ));
 }
