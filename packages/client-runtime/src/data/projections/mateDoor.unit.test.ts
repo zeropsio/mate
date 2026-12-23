@@ -14,6 +14,7 @@ import { makeAccountStore } from "../store.ts";
 import {
   matePage,
   mateAsksSetting,
+  mateBells,
   mateRow,
   mateTakers,
   mentionableMates,
@@ -96,6 +97,39 @@ it("PJ256: The menu and the projects page read each Mate's up from its row, so t
       registry.get(store.data.project(mateRow, { orgId: "org", projectId })),
     );
   }
+  registry.dispose();
+});
+
+// witness: packages/client-runtime/src/data/projections/mate/index.ts | { rings: said ?? actsForViewer, → { rings: said ?? false,
+it("PJ-BELLWORD: A Mate rings the reader as they said, or as it waits for them where they said nothing, and which do is unknown until HQ said; breaks: a Mate the reader silenced rings, or their own never does", () => {
+  const registry = AtomRegistry.make();
+  const store = makeAccountStore(registry);
+  const bells = (waitsOnViewer: boolean, bell?: Readonly<Record<string, boolean>>) => {
+    seedHqNavigation(store, "org", {
+      structure: {
+        apps: [],
+        ungrouped: ["on", "off", "unsaid"].map((projectId) => ({
+          projectId,
+          name: projectId,
+          mate: { face: "" },
+        })),
+      },
+      person: { mine: waitsOnViewer, ownerUserId: null, waitsOnViewer, unseen: null },
+      ...(bell === undefined ? {} : { bell }),
+    });
+    return registry.get(store.data.project(mateBells, "org"));
+  };
+  expect(bells(true)).toBeNull();
+  expect(bells(true, { on: true, off: false })).toEqual({
+    on: { rings: true, silenced: false },
+    off: { rings: false, silenced: true },
+    unsaid: { rings: true, silenced: false },
+  });
+  expect(bells(false, { on: true, off: false })).toEqual({
+    on: { rings: true, silenced: false },
+    off: { rings: false, silenced: false },
+    unsaid: { rings: false, silenced: false },
+  });
   registry.dispose();
 });
 

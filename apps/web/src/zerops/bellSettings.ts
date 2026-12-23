@@ -170,9 +170,12 @@ export function useRingingMates() {
       }),
     [client, hq, organizations],
   );
+  // Each time the tab is shown, for the person's word on another device.
+  const shown = useTabShown();
   useEffect(() => {
+    if (!shown) return;
     for (const { orgId, api } of homes) void readBellMates(orgId, api);
-  }, [homes]);
+  }, [homes, shown]);
   const reads = useBellMates();
   const rows = useMateRows();
   const chief = useOwnChief();
@@ -201,19 +204,11 @@ export function useRingingMates() {
 
 export type RingingOrganization = ReturnType<typeof useRingingMates>[number];
 
-/**
- * Whether HQ rings this browser. While Mate is open the list of the Mates that ring the person is
- * read again as `listed`, the Mates known and whose they are, changes and each time the tab is
- * shown, for the person's word on another device.
- */
-export function useBellHere(listed: string): boolean {
+/** Whether HQ rings this browser. */
+export function useBellHere(): boolean {
   const mode = useClientSettings((settings) => settings.notificationMode);
   const updateSettings = useUpdateClientSettings();
   const hq = useOfficialHq();
-  const shown = useTabShown();
-  useEffect(() => {
-    if (hq !== null && shown) void readBellMates(hq.orgId, hq.api);
-  }, [hq, listed, shown]);
   // Alerts of an open tab were this browser's own; allowed once, HQ rings here instead, closed too.
   useEffect(() => {
     if (hq === null || !hasDesktopNotifications(mode)) return;

@@ -225,9 +225,9 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     answer: [
       "useRingsHere",
       "useBellHere",
+      "useMateBells",
       "useBellMates",
       "setBellMate",
-      "mateRings",
       "useBellDevices",
       "useRingingMates",
       "RingingOrganization",

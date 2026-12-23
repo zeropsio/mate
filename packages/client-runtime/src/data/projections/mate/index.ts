@@ -400,6 +400,38 @@ export const orgMateRows: Projection<string, Readonly<Record<string, MateRowFact
   equals: sameValue,
 };
 
+/** How the viewer's bell stands to one Mate. */
+export interface MateBell {
+  /** It rings the viewer, on every device of theirs. */
+  readonly rings: boolean;
+  /** It waits for the viewer, who told it not to ring. */
+  readonly silenced: boolean;
+}
+
+/**
+ * Facts: `mateRow` and `hqBell`. Question: does each Mate ring the viewer, by project id: as they
+ * said, or as it waits for them where they said nothing; `null` until HQ said their words. Demand:
+ * navigation.
+ */
+export const mateBells: Projection<string, Readonly<Record<string, MateBell>> | null> = {
+  name: "mateBells",
+  keyOf: (orgId) => orgId,
+  derive: (read, orgId) => {
+    const words = read.fact("hqBell", orgId);
+    if (words.kind !== "known") return null;
+    return Object.fromEntries(
+      Object.entries(read.derived(orgMateRows, orgId)).map(([projectId, { actsForViewer }]) => {
+        const said = words.value.mates[projectId];
+        return [
+          projectId,
+          { rings: said ?? actsForViewer, silenced: actsForViewer && said === false },
+        ];
+      }),
+    );
+  },
+  equals: sameValue,
+};
+
 /**
  * Facts: `mateLink` and `mateRow`. Question: which Mate serves each of these environments, as its
  * row draws it (its name, face and application), by environment id; an environment no Mate link

@@ -6,7 +6,7 @@ import { useCallback, useMemo, useState } from "react";
 
 import { useUiStateStore } from "~/uiStateStore";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
-import { useBellMates } from "~/zerops/bellMates";
+import { useMateBells } from "~/zerops/bellMates";
 import { useStopConversation } from "~/zerops/conversationStop";
 import { NO_MATE_ROWS, rowName } from "~/zerops/mateRowFallback";
 import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
@@ -110,7 +110,7 @@ export function useSidebarMateActions(threads: ReadonlyArray<EnvironmentThreadSh
   const targets = useAtomValue(shownMateActionTargetsAtom);
   const orgId = useAccountOrgId();
   const mateRows = useProjection(orgMateRows, orgId, NO_MATE_ROWS);
-  const bellMates = useBellMates()[orgId ?? ""]?.mates;
+  const bells = useMateBells();
   const [completedAtOf] = useState(createCompletedAtReader);
   const completedAt = useMemo(() => completedAtOf(threads), [completedAtOf, threads]);
   const [readActions] = useState(createActionReader);
@@ -127,10 +127,7 @@ export function useSidebarMateActions(threads: ReadonlyArray<EnvironmentThreadSh
           : (completedAt.get(activity.threadKey) ??
             (target?.threadId === activity.threadId ? target.completedAt : undefined));
       return readActions(candidate, {
-        muted:
-          bellMates?.some(
-            ({ own, projectId, rings }) => projectId === candidate.project.id && own && !rings,
-          ) === true,
+        muted: bells?.[candidate.project.id]?.silenced === true,
         // A failed hand-over's Hand over again stays in the row's menu: the row's narrow line end
         // holds End and Continue, and the failure words it would cover.
         operation: mateOperationPresses(actionsFor(candidate).entries).flatMap(
@@ -169,7 +166,7 @@ export function useSidebarMateActions(threads: ReadonlyArray<EnvironmentThreadSh
     },
     [
       actionsFor,
-      bellMates,
+      bells,
       completedAt,
       markThreadUnread,
       markThreadVisited,

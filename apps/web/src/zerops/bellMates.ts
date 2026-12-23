@@ -1,14 +1,23 @@
 /**
- * The Mates that ring the person, as each organization's HQ last said (mate-hq `spec/bell.md`): their
- * own, and a colleague's they set to. One copy for Settings, a Mate's menu and the open app's own
- * sound and notes; a change is shown once HQ has it.
+ * The Mates that ring the person (mate-hq `spec/bell.md`): their own, and a colleague's they set to.
+ * The open organization's stand in its navigation, for a Mate's menu and the open app's own sound and
+ * notes (`useMateBells`); Settings asks each organization's HQ for its list (`useBellMates`). A change
+ * is shown once HQ has it.
  */
+import { mateBells, type MateBell } from "@t3tools/client-runtime/data/projections/mate";
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import type { HqApi } from "@t3tools/client-runtime/zerops/hq";
 import type { HqBellMate } from "@t3tools/shared/hqIntake";
+import { Atom } from "effect/reactivity";
 import { create } from "zustand";
 
+import { useAccountOrgId, useProjection } from "./accountData";
 import { captureAccountLifetime, onAccountLifetimeClose } from "./accountLifetime";
+
+const UNSAID = Atom.make<Readonly<Record<string, MateBell>> | null>(null);
+
+/** How the person's bell stands to each Mate of the open organization; `null` until HQ said. */
+export const useMateBells = () => useProjection(mateBells, useAccountOrgId(), UNSAID);
 
 export interface BellMatesRead {
   /** `null` until HQ first answered. */
@@ -62,7 +71,8 @@ export async function setBellMate(
   if (!open()) return;
   changes.set(orgId, (changes.get(orgId) ?? 0) + 1);
   const { mates } = heldOf(orgId);
-  if (mates?.some((mate) => mate.projectId === projectId) !== true) {
+  if (mates === null) return;
+  if (!mates.some((mate) => mate.projectId === projectId)) {
     return readBellMates(orgId, api);
   }
   hold(orgId, {
@@ -70,7 +80,3 @@ export async function setBellMate(
     failed: null,
   });
 }
-
-/** Whether a Mate rings the person: a Mate HQ does not list is another person's. */
-export const mateRings = (read: BellMatesRead | undefined, projectId: string): boolean =>
-  read?.mates?.some((mate) => mate.projectId === projectId && mate.rings) ?? false;

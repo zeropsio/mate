@@ -129,7 +129,7 @@ import { hqNavigationAtom } from "~/state/zerops";
 import { useProjectDialog } from "~/zerops/inventoryContext";
 import { useOfficialHq } from "~/zerops/accountHq";
 import { captureAccountLifetime } from "~/zerops/accountLifetime";
-import { mateRings, setBellMate, useBellMates } from "~/zerops/bellMates";
+import { setBellMate, useMateBells } from "~/zerops/bellMates";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { useProjectOrderOptions } from "~/zerops/projectOrderPreference";
 import {
@@ -377,7 +377,7 @@ export function useMateActions(input?: MateActionsInput): MateActions {
   const { activeOrganization, user } = useZeropsSession();
   const operations = useAccountOperations();
   const hq = useOfficialHq();
-  const bellMates = useBellMates()[activeOrganization?.id ?? ""];
+  const bells = useMateBells();
   const atomRegistry = useContext(RegistryContext);
   const births = useSharedBirths();
   const birthActions = useBirthActions();
@@ -1156,23 +1156,14 @@ export function useMateActions(input?: MateActionsInput): MateActions {
           name: rowName(mateRows, candidate.project.id),
           version: mateRows[candidate.project.id]?.version,
         },
-        bellMates?.mates == null ? undefined : mateRings(bellMates, candidate.project.id),
+        bells === null ? undefined : bells[candidate.project.id]?.rings === true,
       );
       return {
         setupOnly,
         entries: entries.map(bindMenuOffer),
       };
     },
-    [
-      activeOrganization?.id,
-      bellMates,
-      bindMenuOffer,
-      births,
-      busyKey,
-      candidates,
-      mateRows,
-      stateOf,
-    ],
+    [activeOrganization?.id, bells, bindMenuOffer, births, busyKey, candidates, mateRows, stateOf],
   );
 
   const close = useCallback(() => {

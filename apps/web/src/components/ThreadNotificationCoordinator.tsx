@@ -19,7 +19,7 @@ import { getClientSettings, useClientSettings } from "../hooks/useSettings";
 import { hqMatesAtom } from "../state/zerops";
 import { isTabShown } from "../zerops/browserSignals";
 import { useRingsHere } from "../zerops/bellDevice";
-import { mateRings, useBellMates } from "../zerops/bellMates";
+import { useMateBells } from "../zerops/bellMates";
 import { useBellHere } from "../zerops/bellSettings";
 import { crewWaitingNeed } from "../zerops/waiting.logic";
 import { crewAskWords } from "../zerops/waitingKinds";
@@ -116,9 +116,7 @@ export function ThreadNotificationCoordinator() {
   const inAppNotificationsEnabled = useClientSettings(
     (settings) => settings.inAppNotificationsEnabled,
   );
-  // Which Mates ring the person changes with whose Mates they are.
-  const listed = projectIds.map((id) => `${id}:${mateRows[id]?.actsForViewer === true}`).join(" ");
-  const ringsHere = useBellHere(listed);
+  const ringsHere = useBellHere();
   const pending = useRef(
     new Map<string, { environmentId: EnvironmentId; notification: Notification }>(),
   );
@@ -195,8 +193,7 @@ function MatesNotifications({
   });
   // A Mate that does not ring the person is still watched, so turning it on rings for what happens
   // after and never for what it missed.
-  const orgId = useAccountOrgId();
-  const bellMates = useBellMates()[orgId ?? ""];
+  const bells = useMateBells();
   const ringsHere = useRingsHere() !== null;
   const previous = useRef<MatesBaseline | null>(null);
 
@@ -204,7 +201,7 @@ function MatesNotifications({
     const { next, rings } = watchMates(previous.current, mates, Date.now());
     previous.current = next;
     for (const ring of rings) {
-      if (bellMates?.mates != null && !mateRings(bellMates, ring.projectId)) continue;
+      if (bells !== null && bells[ring.projectId]?.rings !== true) continue;
       // A ring as it is told: its sound, its words, its glyph in the sidebar row's colour, where it
       // opens. A crew's ask, in the words Needs you says it in under its Mate's name, opens its
       // Mate's main chat, where its crews' asks stand.
@@ -331,7 +328,7 @@ function MatesNotifications({
   }, [
     activeEnvironmentId,
     activeThreadId,
-    bellMates,
+    bells,
     inAppNotificationsEnabled,
     mates,
     mode,

@@ -10,6 +10,7 @@ import { HqNavigationEnvironments } from "@t3tools/shared/hqStream";
 import * as Schema from "effect/Schema";
 import type { HqStructure } from "../../zerops/hq/client.ts";
 import { navigationEnvironmentsOf } from "../../zerops/__fixtures__/navigationDeploys.ts";
+import { hqBellFamily } from "../families/hqBell.ts";
 import { hqMateFamily, hqMatesScope } from "../families/hqMate.ts";
 import {
   hqMateDetailFamily,
@@ -74,6 +75,8 @@ export interface SeededHq {
   /** Who is signed in now on each Mate, by project and login id. */
   readonly signedInNow?: Readonly<Record<string, MatePartsValue["signedInNow"]>>;
   readonly releaseOffers?: Readonly<Record<string, HqAppReleasesValue["releaseOffer"]>>;
+  /** The reader's own word on whether each Mate rings them, by project; unsaid by an HQ before it. */
+  readonly bell?: Readonly<Record<string, boolean>>;
   /** Each application's open changes as the menu draws them, by its id. */
   readonly changes?: Readonly<Record<string, HqAppChangesValue["changes"]>>;
 }
@@ -150,6 +153,7 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
     hqMatesScope(orgId),
     scopeOf(matePartsFamily, orgId),
     scopeOf(mateAttentionFamily, orgId),
+    scopeOf(hqBellFamily, orgId),
   ];
   const live = (key: ScopeKey | ReturnType<typeof linkKeys.hq>) =>
     store.state().streams.get(key)?.phase === "live";
@@ -245,6 +249,9 @@ export function seedHqNavigation(store: AccountStore, orgId: string, seed: Seede
         parts: { db: "up", git: "open", keys: "ok" },
       },
     },
+    ...(seed.bell === undefined
+      ? []
+      : [{ family: hqBellFamily.family, id: orgId, revision, value: { mates: seed.bell } }]),
     ...(structure?.apps ?? []).flatMap((app): Row[] => [
       {
         family: "hqApp",
