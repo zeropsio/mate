@@ -244,6 +244,25 @@ it("MN67: A Mate restarting reads restarting on its row and card for the whole r
   expect(second(pastCap)).toBe("sign-in");
 });
 
+// witness: apps/web/src/components/zerops/mateFaceLine.logic.ts | if (input.away !== undefined && input.stop === undefined) → if (input.away !== undefined)
+it("MN-STOP-OVER-AWAY: A Mate whose computer stops, is off or starts says so while HQ still reads its closed link as a restart; breaks: a Mate somebody just stopped reads Restarting… for a minute", () => {
+  const second = (stop: "stopping" | "stopped" | "starting" | undefined) =>
+    mateLineOf({
+      view: { state: "idle", reply: undefined, slot: { kind: "none" } },
+      askLine: undefined,
+      away: "restarting",
+      stop,
+      outsideHq: false,
+      noContainer: false,
+      mine: true,
+      change: undefined,
+    });
+  expect(second(undefined).kind).toBe("restarting");
+  expect(second("stopping").kind).toBe("stop");
+  expect(second("starting").kind).toBe("stop");
+  expect(second("stopped")).toMatchObject({ kind: "stop", text: "Stopped" });
+});
+
 // witness: apps/web/src/zerops/mateMoments.logic.ts | return state.by === "update" ? "updating" : "restarting"; → return "restarting";
 it("MN-UPDATING: A Mate its release loader switches to a new version in place reads Updating… on its row and card, and a Restart its person pressed reads Restarting…; breaks: every version update says the Mate is restarting", () => {
   const key = "p1:s1" as TargetKey;

@@ -280,7 +280,9 @@ export function mateLineOf(input: {
     moveLine?.kind === "restart-failed" ||
     moveLine?.kind === "handover-failed";
   if (moveLine !== undefined && !moveEnded) return moveLine;
-  if (input.away !== undefined) return MATE_AWAY_LINE[input.away];
+  // A stop closes its link like a restart does, and HQ reads that as restarting for a minute: where
+  // its computer is said to stop, stand or start, that word is the true one.
+  if (input.away !== undefined && input.stop === undefined) return MATE_AWAY_LINE[input.away];
   // Its computer stopping or starting is on its way; one that is off is not (`offLine`).
   const stopLine = input.stop === "stopped" ? undefined : mateStopLine(input.stop);
   if (stopLine !== undefined) return stopLine;
