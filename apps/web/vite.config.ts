@@ -24,7 +24,7 @@ import {
 } from "vite-plus";
 import pkg from "./package.json" with { type: "json" };
 import { buildHasRoom, DESIGN_HARNESS_PASS } from "./scripts/designHarnessPass.ts";
-import { designPageModulesPlugin } from "./scripts/designPageModules.ts";
+import { pageModulesPlugin } from "./scripts/pageModules.ts";
 import { cacheReactCompiler } from "./scripts/reactCompilerCache.ts";
 
 import { normalizeBasePath } from "@t3tools/shared/basePath";
@@ -90,12 +90,6 @@ const configuredHostedAppUrl = (() => {
   return undefined;
 })();
 const sourcemapEnv = process.env.T3CODE_WEB_SOURCEMAP?.trim().toLowerCase();
-
-// Vite 8.1's experimental bundled dev mode: serves rolldown-bundled chunks in
-// dev for much faster startup/reload on large module graphs, with HMR served
-// as hot patches. Opt-in while experimental: T3CODE_BUNDLED_DEV=1 pnpm dev:web
-const bundledDevEnv = process.env.T3CODE_BUNDLED_DEV?.trim().toLowerCase();
-const bundledDev = bundledDevEnv === "1" || bundledDevEnv === "true";
 
 const buildSourcemap: boolean | "hidden" =
   sourcemapEnv === "0" || sourcemapEnv === "false"
@@ -181,12 +175,6 @@ function resolveDevProxyTarget(
 
 const devProxyTarget = resolveDevProxyTarget(process.env.T3CODE_PORT, configuredWsUrl);
 
-// Vite's dev server sends JS uncompressed. On localhost that is free; over a
-// shared origin (tailnet, LAN) it is the whole cold-start: bundled dev serves
-// one ~25 MB chunk, and a typical uplink moves that in about a minute while
-// both machines sit idle. Compressing turns it into a few seconds of CPU.
-// Brotli quality 5 keeps encode time in the hundreds of ms; the default
-// (quality 11) would trade the transfer stall for an equally long encode stall.
 /**
  * The boot shell's title, as the app will title the tab (`buildDocumentTitle`): the tab never
  * changes its name as the app starts (run 2: "Zerops Mate (Alpha)", then "Zerops Mate").
@@ -234,32 +222,6 @@ function preconnectPlugin(): Plugin {
         injectTo: "head-prepend" as const,
       }));
     },
-  };
-}
-
-/**
- * Bundled dev runs plugin-react's refresh preamble inside the entry chunk, after the chunks the entry
- * imports. Once an edit's rebuild moves components into such a chunk (the design harness page beside
- * the app makes shared ones), each throws "can't detect preamble" and the page stays blank until the
- * server restarts: the dev pool's preview after an agent's first edit. This classic script runs before
- * every chunk: the globals that guard reads, and a devtools hook that keeps react-dom's registration
- * for the refresh runtime the entry installs later, so Fast Refresh still applies edits.
- */
-function bundledDevRefreshGlobalsPlugin(): Plugin {
-  return {
-    name: "mate:bundled-dev-refresh-globals",
-    apply: "serve",
-    transformIndexHtml: () => [
-      {
-        tag: "script",
-        children: [
-          "window.$RefreshReg$ = () => {};",
-          "window.$RefreshSig$ = () => (type) => type;",
-          "window.__REACT_DEVTOOLS_GLOBAL_HOOK__ ??= { renderers: new Map(), supportsFiber: true, inject(renderer) { const id = this.renderers.size + 1; this.renderers.set(id, renderer); return id; }, onScheduleFiberRoot() {}, onCommitFiberRoot() {}, onCommitFiberUnmount() {} };",
-        ].join("\n"),
-        injectTo: "head-prepend",
-      },
-    ],
   };
 }
 
@@ -379,6 +341,11 @@ function workspacePackagesPlugin(workspace: WorkspacePackages, packages: string)
   };
 }
 
+// Vite's dev server sends JS uncompressed. On localhost that is free; over a
+// shared origin (tailnet, LAN) the page's modules and dependencies are most of
+// the cold start, so they are compressed. Brotli quality 5 keeps encode time in
+// the hundreds of ms; the default (quality 11) would trade the transfer stall for
+// an equally long encode stall.
 function devCompressionPlugin(): Plugin {
   return {
     name: "t3code:dev-compression",
@@ -400,8 +367,8 @@ function devCompressionPlugin(): Plugin {
  * the dev server bundles (`workspacePackagesPlugin`), moved. On a Mate's working copy every
  * read through the mount moves the file's change time (the platform's SFTP server does it on
  * open), the watcher reports that as a change, and Vite restarts on a change to its config or to
- * anything the config imports. A restart in bundled dev keeps about 1 GB, so a dozen searches by
- * the agent ran the working copy out of memory. A change that left such a file's modification
+ * anything the config imports. A restart can keep over 1 GB, so a dozen searches by the
+ * agent could run the working copy out of memory. A change that left such a file's modification
  * time and size as this server last saw them never reaches Vite or the workspace packages' bundle.
  */
 function realConfigChangesPlugin(bundled: ReadonlyArray<string>): Plugin {
@@ -642,8 +609,7 @@ function bootEntryPlugin(): Plugin {
       // 1024 bytes. It depends on nothing else in the page.
       const stylesheet = html.search(/<link\b[^>]*\brel="stylesheet"/u);
       if (stylesheet < 0) {
-        // A dev server that bundles the app (`experimental.bundledDev`) links no stylesheet in the
-        // page: its styles come with its script, which the head's end still runs ahead of.
+        // The design harness's page links no stylesheet: its styles come with its script.
         if (!serving) throw new Error("The boot entry found no stylesheet link to run before");
         return html.replace("</head>", `<script>${code}</script>\n  </head>`);
       }
@@ -675,8 +641,7 @@ const ALFA_HQ_ORIGIN = "https://hq-10-8080.prg1.zerops.app";
  * The design harness (`design*.html`: every state of a surface over fixtures, no account and no
  * Mate) is one page, `design/index.html` (`src/design/harnessPage.ts`): every `design*.html`
  * address answers with it, and it draws the harness that page names, or lists them all at
- * `/design/`. One entry, never one per harness: the dev server bundles every entry before it
- * answers, and an entry per harness cost it about a minute where one costs it about twenty seconds.
+ * `/design/`. One entry, never one per harness, so the dev server and a build read one page's graph.
  *
  * The dev server always serves it. A build carries it where `VITE_DESIGN_HARNESS` asks: `beside`
  * the app (every hosted setup in `zerops.yml`, production's included, for the kit's flows) or
@@ -743,7 +708,6 @@ function designHarnessPlugins({
       });
     },
   };
-  // The dev server's bundle names its pages otherwise, and serves them itself.
   const build: Plugin = {
     name: "mate:design-harness-build",
     apply: "build",
@@ -946,8 +910,7 @@ export default defineConfig(({ command, mode }) => {
             alone: designHarness === "alone" && !designHarnessPass,
             writesPage: harnessBuild,
           })),
-      // Bundled dev serves a page's modules in chunks of its own.
-      ...(base === "/" && !bundledDev ? [designPageModulesPlugin()] : []),
+      ...(base === "/" ? [pageModulesPlugin()] : []),
       // Without room, the harness pass is a process of its own after this build (`build:harness`).
       ...(designHarness === "beside" && !harnessBuild && buildHasRoom
         ? [designHarnessBesidePlugin()]
@@ -960,7 +923,6 @@ export default defineConfig(({ command, mode }) => {
       ...(base === "/" ? [bootEntryPlugin()] : []),
       // The app build has generated the route tree before it starts the harness worker.
       tanstackRouter({ autoCodeSplitting: true, enableRouteGeneration: !designHarnessPass }),
-      ...(bundledDev ? [bundledDevRefreshGlobalsPlugin()] : []),
       react(),
       ...(withoutCompiler
         ? []
@@ -1022,9 +984,6 @@ export default defineConfig(({ command, mode }) => {
       tsconfigPaths: true,
       dedupe: ["react", "react-dom"],
     },
-    experimental: {
-      bundledDev,
-    },
     server: {
       host,
       port,
@@ -1077,8 +1036,8 @@ export default defineConfig(({ command, mode }) => {
       manifest: true,
       sourcemap: buildSourcemap,
       rolldownOptions: {
-        // A build writes one page: the app's, or the harness's in its own pass. Bundled dev
-        // serves only its inputs' pages, so the dev server takes both.
+        // A build writes one page: the app's, or the harness's in its own pass. The dev
+        // server looks for dependencies to bundle in both.
         ...(harnessBuild || command === "serve"
           ? {
               input: [...(harnessBuild ? [] : ["index.html"]), DESIGN_HARNESS_PAGE].map((page) =>

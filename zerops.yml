@@ -232,8 +232,7 @@ zerops:
   # plain `vp dev` without the React Compiler: measured on this pool's 2-core,
   # 4 GB container, the compiler's first pass over the app took about 280 s of
   # the 314 s to load it whole (ChatView.tsx alone 59-67 s, which the compiler
-  # then refuses), and bundled dev (`T3CODE_BUNDLED_DEV`) was oom-killed at
-  # 4.9 GB. The Preview of a change in review is the production build, compiled.
+  # then refuses). The Preview of a change in review is the production build, compiled.
   - setup: webpool
     build:
       base: ubuntu/nodejs@24
