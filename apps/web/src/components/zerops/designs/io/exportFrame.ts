@@ -5,11 +5,10 @@
  * the page out once and draws it again from its own markup, so the picture is the screen.
  */
 import { composeScreen, NODE_ATTRIBUTE } from "@t3tools/shared/design/compose";
-import { designFileKind, THEME_FILE } from "@t3tools/shared/design/format";
 import type { NodeId } from "@t3tools/shared/design/model";
 
 import type { DesignSession } from "../designSession";
-import { composeLibraryOf } from "../panel/designFiles";
+import { composeLibraryOf, pageFilesOf } from "../panel/designFiles";
 import { designTailwindUrl } from "../panel/designTailwind";
 import { EXPORT_PROTOCOL, exportRuntimeScript, type Drawn } from "./exportRuntime";
 
@@ -22,14 +21,9 @@ export type PictureType = "image/png" | "image/jpeg" | "image/webp";
 function exportPage(session: DesignSession, screen: string): string | null {
   const text = session.files.get(screen)?.text;
   if (text === undefined) return null;
-  const parts = new Map<string, string>();
-  for (const [file, entry] of session.files) {
-    if (designFileKind(file) === "part") parts.set(file, entry.text);
-  }
   return composeScreen({
     text,
-    theme: session.files.get(THEME_FILE)?.text ?? null,
-    parts,
+    design: pageFilesOf(session.files),
     library: composeLibraryOf(session.library),
     assetUrl: session.assetUrl,
     tailwindUrl: designTailwindUrl(),

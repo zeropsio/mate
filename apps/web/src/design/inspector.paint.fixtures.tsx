@@ -13,6 +13,7 @@ const DESIGN: PaintDesign = {
   code: new Map(),
   assets: ASSETS,
   fileOf: (address) => address,
+  upload: null,
   change: (edits) => {
     for (const edit of edits) recordEdit(edit);
   },

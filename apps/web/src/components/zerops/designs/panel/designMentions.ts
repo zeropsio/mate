@@ -3,14 +3,15 @@
  * its components, each by its name with a picture, and the pointing a pick makes of it, the same
  * chip as pointing at it on the canvas.
  */
+import type { DesignPageFiles } from "@t3tools/shared/design/compose";
 import type { DesignText } from "@t3tools/shared/design/model";
 import { designFileKind } from "@t3tools/shared/design/format";
 import { partWords, readPart } from "@t3tools/shared/design/parts";
-import { readScreen } from "@t3tools/shared/design/tree";
 
 import type { PointedDesign } from "../pointed";
 import { variantsScreen } from "../system/components.logic";
 import { designScreens } from "./designFiles";
+import { screenNameIn } from "../screenName";
 
 /** One thing `@` offers: what it is, its name, and the screen its picture draws. */
 export interface DesignMention {
@@ -26,8 +27,7 @@ export interface DesignMention {
   /** What its picture draws: a screen's own text, a component's variants, a design's first screen. */
   readonly picture: {
     readonly text: string;
-    readonly parts: ReadonlyMap<string, string>;
-    readonly theme: string | null;
+    readonly design: DesignPageFiles;
   } | null;
 }
 
@@ -73,15 +73,12 @@ export function designMentions(
         designName: design.name,
         file: null,
         name: design.name,
-        picture:
-          first === undefined
-            ? null
-            : { text: first.text, parts: inputs.parts, theme: inputs.theme },
+        picture: first === undefined ? null : { text: first.text, design: inputs.page },
         rank: designRank * 3,
       });
     if (typed === "") return;
     for (const screen of screens) {
-      const name = readScreen(screen.text).head.title;
+      const name = screenNameIn(design.files, screen.file);
       const rank = rankOf(name);
       if (rank === null) continue;
       all.push({
@@ -91,7 +88,7 @@ export function designMentions(
         designName: design.name,
         file: screen.file,
         name,
-        picture: { text: screen.text, parts: inputs.parts, theme: inputs.theme },
+        picture: { text: screen.text, design: inputs.page },
         rank: rank * 3 + 1,
       });
     }
@@ -108,7 +105,7 @@ export function designMentions(
         designName: design.name,
         file: each.file,
         name,
-        picture: { text: variantsScreen(part), parts: inputs.parts, theme: inputs.theme },
+        picture: { text: variantsScreen(part), design: inputs.page },
         rank: rank * 3 + 2,
       });
     }

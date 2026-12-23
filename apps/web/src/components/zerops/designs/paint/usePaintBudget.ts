@@ -17,6 +17,16 @@ const OUT_OF_VIEW_SCALE = 1 / 8;
 export function usePaintBudget(store: DesignSessionStore) {
   useEffect(() => {
     const sent = new WeakMap<HTMLIFrameElement, string>();
+    // Whether a screen names a shader, kept per text: a pan asks it of every screen each frame.
+    const shaded = new WeakMap<object, boolean>();
+    const namesShader = (text: { readonly text: string }) => {
+      let known = shaded.get(text);
+      if (known === undefined) {
+        known = text.text.includes("data-shader");
+        shaded.set(text, known);
+      }
+      return known;
+    };
     let queued = false;
     const update = () => {
       queued = false;
@@ -24,7 +34,8 @@ export function usePaintBudget(store: DesignSessionStore) {
       const { view, viewport } = state;
       const shown: Array<{ readonly screen: string; readonly area: number }> = [];
       for (const screen of state.screens) {
-        if (!(state.files.get(screen)?.text ?? "").includes("data-shader")) continue;
+        const file = state.files.get(screen);
+        if (file === undefined || !namesShader(file)) continue;
         const box = screenBox(state, screen);
         if (!box) continue;
         const left = Math.max(0, box.x * view.zoom + view.x);

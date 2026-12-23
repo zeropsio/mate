@@ -9,13 +9,21 @@ import type { DesignToken, TokenKind } from "@t3tools/shared/design/model";
 import { aliasOf, readTokens } from "@t3tools/shared/design/tokens";
 import { countWords, oneOrMany } from "@t3tools/shared/listWords";
 import { CopyPlusIcon, DiamondIcon, EllipsisIcon, PlusIcon, SearchIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import { ColorPicker, ColorSwatch } from "~/components/ui/color-picker";
 import { EmptyState } from "~/components/ui/empty";
 import { Input } from "~/components/ui/input";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
+import {
+  Menu,
+  MenuItem,
+  MenuPopup,
+  MenuSub,
+  MenuSubPopup,
+  MenuSubTrigger,
+  MenuTrigger,
+} from "~/components/ui/menu";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { ScrubField } from "~/components/ui/scrub-field";
 import { Switch } from "~/components/ui/switch";
@@ -30,7 +38,9 @@ import {
 } from "../designSession";
 import { libraryStanding } from "../libraries/library.logic";
 import { IconPress } from "../inspector/InspectorParts";
+import { fontNameOf } from "../inspector/inspector.logic";
 import { AppTheme } from "./AppTheme";
+import { VariablesInOut } from "./VariablesInOut";
 import {
   deleteChanges,
   groupedTokens,
@@ -106,6 +116,7 @@ export function VariablesPage() {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [addingTheme, setAddingTheme] = useState<string | null | false>(false);
   const [find, setFind] = useState("");
+  const head = useRef<HTMLDivElement>(null);
   const found = (token: DesignToken) =>
     find.trim() === "" ||
     variableWords(token.name).toLowerCase().includes(find.trim().toLowerCase());
@@ -147,7 +158,7 @@ export function VariablesPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-2 ps-3 pe-1.5">
+      <div className="flex h-9 shrink-0 items-center gap-2 ps-3 pe-1.5" ref={head}>
         <SearchIcon aria-hidden className="size-3.5 shrink-0 text-icon-muted" />
         <Input
           aria-label="Find a variable"
@@ -163,35 +174,42 @@ export function VariablesPage() {
           unstyled
           value={find}
         />
-        <Menu>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <MenuTrigger
-                  disabled={!mayEdit}
-                  render={
-                    <Button aria-label="Add a variable or a theme" size="icon-xs" variant="ghost" />
-                  }
-                />
-              }
-            >
-              <PlusIcon aria-hidden />
-            </TooltipTrigger>
-            <TooltipPopup>Add a variable or a theme</TooltipPopup>
-          </Tooltip>
-          <MenuPopup align="end">
-            {KIND_ORDER.filter((each) => each.kind !== "other").map((each) => (
-              <MenuItem key={each.kind} onClick={() => add(each.kind)}>
-                {NEW_WORDS[each.kind]}
-              </MenuItem>
-            ))}
-            {columns.map((theme) => (
-              <MenuItem key={`theme-${theme ?? ""}`} onClick={() => setAddingTheme(theme)}>
-                A theme from {theme ?? "Base"}
-              </MenuItem>
-            ))}
-          </MenuPopup>
-        </Menu>
+        <span className="ms-auto flex shrink-0">
+          <Menu>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <MenuTrigger
+                    disabled={!mayEdit}
+                    render={
+                      <Button
+                        aria-label="Add a variable or a theme"
+                        size="icon-xs"
+                        variant="ghost"
+                      />
+                    }
+                  />
+                }
+              >
+                <PlusIcon aria-hidden />
+              </TooltipTrigger>
+              <TooltipPopup>Add a variable or a theme</TooltipPopup>
+            </Tooltip>
+            <MenuPopup align="end">
+              {KIND_ORDER.filter((each) => each.kind !== "other").map((each) => (
+                <MenuItem key={each.kind} onClick={() => add(each.kind)}>
+                  {NEW_WORDS[each.kind]}
+                </MenuItem>
+              ))}
+              {columns.map((theme) => (
+                <MenuItem key={`theme-${theme ?? ""}`} onClick={() => setAddingTheme(theme)}>
+                  A theme from {theme ?? "Base"}
+                </MenuItem>
+              ))}
+            </MenuPopup>
+          </Menu>
+          <VariablesInOut anchor={head} />
+        </span>
       </div>
       {/* The themes, one column each: a press shows the screens in it. */}
       <div className="flex h-7 shrink-0 items-center gap-1 px-3">
@@ -368,6 +386,11 @@ function VariableRow({
 }) {
   const files = useDesignSession((s) => s.files);
   const uses = variableUses(token.name, files).reduce((sum, use) => sum + use.count, 0);
+  // Any variable can point at another of its kind, in its base value; never at one that leads back.
+  const pointable = tokens.filter(
+    (each) =>
+      each.kind === token.kind && each.name !== token.name && !leadsTo(tokens, each, token.name),
+  );
   return (
     <div className="flex min-h-7 min-w-0 items-center gap-1">
       {renaming ? (
@@ -425,6 +448,25 @@ function VariableRow({
         </MenuTrigger>
         <MenuPopup align="end">
           <MenuItem onClick={onStartRename}>Rename</MenuItem>
+          {pointable.length === 0 ? null : (
+            <MenuSub>
+              <MenuSubTrigger>Point at another</MenuSubTrigger>
+              <MenuSubPopup>
+                {pointable.map((each) => (
+                  <MenuItem
+                    key={each.name}
+                    onClick={() =>
+                      store.getState().changeDesign({
+                        files: [valueChange(token.name, null, `var(${each.name})`)],
+                      })
+                    }
+                  >
+                    {variableWords(each.name)}
+                  </MenuItem>
+                ))}
+              </MenuSubPopup>
+            </MenuSub>
+          )}
           <MenuItem onClick={onRemove} variant="destructive">
             {uses === 0
               ? "Delete"
@@ -435,6 +477,21 @@ function VariableRow({
     </div>
   );
 }
+
+/** Whether a variable's base value leads, alias by alias, to `name`. */
+const leadsTo = (tokens: ReadonlyArray<DesignToken>, from: DesignToken, name: string): boolean => {
+  const seen = new Set<string>();
+  for (let at: DesignToken | undefined = from; at !== undefined && !seen.has(at.name);) {
+    seen.add(at.name);
+    const next = aliasOf(at.value);
+    if (next === name) return true;
+    at = next === null ? undefined : tokens.find((each) => each.name === next);
+  }
+  return false;
+};
+
+/** A value that is one number, with or without its unit. */
+const ONE_NUMBER = /^-?(?:\d+\.?\d*|\.\d+)[a-z%]*$/u;
 
 /** One variable's value in one theme; a theme that sets none shows the base value, quietly. */
 function VariableCell({
@@ -527,7 +584,8 @@ function VariableCell({
       </Popover>
     );
   }
-  if (token.kind === "length" || token.kind === "number") {
+  // One length or number is scrubbed; an uneven one (`22px 14px 26px 12px / …`) is typed whole.
+  if ((token.kind === "length" || token.kind === "number") && ONE_NUMBER.test(value.trim())) {
     return (
       <ScrubField
         disabled={!mayEdit}
@@ -551,7 +609,9 @@ function VariableCell({
     );
   }
   // A word, a font or any other value: on one line, whole under the pointer, typed in its popover.
+  // A font shows its first family, as a person names it; its whole stack is under the pointer.
   const words = token.kind === "word" ? value.replace(/^(["'])(.*)\1$/su, "$2") : value;
+  const said = token.kind === "font" ? fontNameOf(value) : words;
   return (
     <Popover onOpenChange={setOpen} open={open}>
       <TooltipWhole
@@ -565,9 +625,7 @@ function VariableCell({
         }
         whole={words}
       >
-        <span className={own === null ? "truncate text-muted-foreground" : "truncate"}>
-          {words}
-        </span>
+        <span className={own === null ? "truncate text-muted-foreground" : "truncate"}>{said}</span>
       </TooltipWhole>
       <PopoverPopup align="start" side="right" sideOffset={12}>
         <Input

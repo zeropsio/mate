@@ -5,19 +5,23 @@
  */
 import type { ScreenNode } from "@t3tools/shared/design/model";
 
-/** What may be asked of a picture: a new one, an editable drawing, another take, a cut-out. */
-export type PictureAct = "picture" | "drawing" | "another" | "cutout";
+/**
+ * What may be asked of a picture: a new one, an editable drawing, another take, a cut-out, the
+ * same scene made wider, or a change said in words.
+ */
+export type PictureAct = "picture" | "drawing" | "another" | "cutout" | "wider" | "edit";
 
 /**
  * What each coding agent can do with pictures, by its driver. Every agent writes an SVG as text.
  * Codex makes and edits pictures with its own image tool (`image_gen`, which edits a picture it
  * has looked at) and cuts a subject out with the helper its image skill brings
  * (`remove_chroma_key.py`). Antigravity makes and edits them with `generate_image`, which keeps no
- * transparency. Claude, OpenCode, Grok and Cursor have no image tool.
+ * transparency. Both edit a picture they have looked at, so both make one wider and change one
+ * by words. Claude, OpenCode, Grok and Cursor have no image tool.
  */
 const PICTURE_ACTS_BY_DRIVER: Readonly<Record<string, ReadonlyArray<PictureAct>>> = {
-  codex: ["picture", "drawing", "another", "cutout"],
-  antigravity: ["picture", "drawing", "another"],
+  codex: ["picture", "drawing", "another", "cutout", "wider", "edit"],
+  antigravity: ["picture", "drawing", "another", "wider", "edit"],
 };
 const DRAWING_ONLY: ReadonlyArray<PictureAct> = ["drawing"];
 
@@ -63,7 +67,7 @@ export function pictureTargetOf(node: ScreenNode): PictureTarget | null {
   return { kind: "box" };
 }
 
-/** Whether `act` can be asked of `target`: another take and a cut-out need a picture to start from. */
+/** Whether `act` can be asked of `target`: all but a new picture or drawing need one to start from. */
 export function pictureActFits(act: PictureAct, target: PictureTarget): boolean {
   if (act === "picture" || act === "drawing") return true;
   return target.kind !== "box" && target.file !== null;
@@ -105,5 +109,9 @@ export function pictureAsk({ act, target, width, height }: PictureAskInput): str
       return `Make another picture like ${file}, ${size}: look at it first, keep its subject, style and framing, and take it another way. ${saveBeside}; keep ${file}.`;
     case "cutout":
       return `Take the background away from ${file}: keep only its subject, on a transparent background, and check the edges. ${saveBeside}; keep ${file}.`;
+    case "wider":
+      return `Make ${file} wider: look at it first, then extend the scene past its left and right edges to ${Math.round(width * 1.5)} × ${Math.round(height)} px, keeping everything already in it exactly where and as it is, in the same light and style. ${saveBeside}; keep ${file}.`;
+    case "edit":
+      return `Change ${file} as said here, ${size}: look at it first and keep everything not named. ${saveBeside}; keep ${file}. What to change: `;
   }
 }

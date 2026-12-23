@@ -6,6 +6,7 @@
  *
  * Pure: the ChatView reads the thread and hands the pieces here.
  */
+import { subagentName } from "@t3tools/client-runtime/zerops/subagentName";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import {
   isActiveSubagentStatus,
@@ -349,9 +350,7 @@ function backgroundGroup(tasks: ReadonlyArray<DockBackgroundTask>): DockModel["b
 
 /** A helper's name in every helpers line and record. */
 export function helperTitle(agent: RuntimeSubagent): string {
-  const title = agent.title.trim();
-  if (title.length > 0) return title.charAt(0).toUpperCase() + title.slice(1);
-  return agent.role ? `A ${agent.role.replace(/[-_]/g, " ")} subagent` : "A subagent";
+  return subagentName(agent.title, agent.role);
 }
 
 function spanStart(agent: RuntimeSubagent): string {

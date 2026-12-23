@@ -16,7 +16,7 @@ export function SelectionName() {
       const [only, ...rest] = selection.screens;
       if (only === undefined) return null;
       if (rest.length > 0) return `several\u0000${countWords(selection.screens.length, "screen")}`;
-      return `screen\u0000${s.tree(only)?.head.title ?? only}`;
+      return `screen\u0000${s.screenName(only)}`;
     }
     if (selection.kind === "nodes") {
       const [only, ...rest] = selection.nodes;

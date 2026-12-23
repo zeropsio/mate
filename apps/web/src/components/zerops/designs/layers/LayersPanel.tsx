@@ -9,8 +9,9 @@ import { ListFilterIcon, SearchIcon } from "lucide-react";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "zustand";
 
-import type { NodeId } from "@t3tools/shared/design/model";
-import { versionSets } from "@t3tools/shared/design/format";
+import type { DesignPart, NodeId } from "@t3tools/shared/design/model";
+import { THEME_FILE, designFileKind, versionSets } from "@t3tools/shared/design/format";
+import { partFileOf, partNameOf, readPart } from "@t3tools/shared/design/parts";
 import { readMateFace } from "@t3tools/shared/mateFaces";
 
 import { Button } from "~/components/ui/button";
@@ -30,11 +31,13 @@ import { prefersReducedMotion } from "~/lib/reducedMotion";
 
 import { goIn, goOut } from "../canvas/canvasActs";
 import { screenBox, useDesignSession, useDesignSessionStore } from "../designSession";
+import { instanceChanges } from "../system/instance.logic";
 import { INDENT } from "./drop";
 import { CHEVRON, ElementRow, ROW_START, ScreenRow, type RowActs } from "./LayerRows";
 import { layersOf, type LayersStore } from "./layersState";
 import {
   filtering,
+  listScreens,
   KIND_GROUP_WORDS,
   KIND_GROUPS,
   keysAbove,
@@ -45,32 +48,22 @@ import {
   rowKey,
   type LayerRow,
   writtenIn,
-  type ListedScreen,
 } from "./outline";
 import { useLayerDrag } from "./useLayerDrag";
 
 /** Rows drawn beyond the view on each side, in pixels. */
 const OVERSCAN = 280;
+/**
+ * The list draws its rows again only when it has scrolled this far: a scroll event that leaves
+ * the window of rows as it is renders nothing.
+ */
+const WINDOW_STEP = 140;
 /** How long new and gone rows take to settle, and the most of them that do. */
 const SETTLES_MS = 260;
 const MOST_MOVING = 24;
 const NO_CHANGE = { arrived: new Set<string>(), gone: [] } as const;
 /** How long a hand's write glows on its row. */
 const GLOW_MS = 2200;
-
-/** Screens in the canvas's order, each one's versions straight under it. */
-function listScreens(screens: ReadonlyArray<string>): ReadonlyArray<ListedScreen> {
-  const sets = versionSets(screens);
-  const versions = new Set(sets.flatMap((set) => set.members.slice(1)));
-  return screens.flatMap((file): ListedScreen[] => {
-    if (versions.has(file)) return [];
-    const set = sets.find((each) => each.base === file);
-    return [
-      { file, version: false },
-      ...(set?.members.slice(1).map((member) => ({ file: member, version: true })) ?? []),
-    ];
-  });
-}
 
 export const LayersPanel = memo(function LayersPanel() {
   const session = useDesignSessionStore();
@@ -95,12 +88,17 @@ function FindRow({ layers }: { readonly layers: LayersStore }) {
   }, [finding]);
   const narrowed = filter.kinds.size > 0 || filter.onlySelected || everything;
   return (
-    <div className="flex h-9 shrink-0 items-center gap-2 border-y border-rule ps-3 pe-1.5">
+    <div className="flex h-9 shrink-0 items-center gap-2 ps-3 pe-1.5">
       <SearchIcon aria-hidden className="size-3.5 shrink-0 text-icon-muted" />
       <Input
         aria-label="Find a layer"
         onChange={(event) => layers.getState().setFind(event.target.value)}
         onKeyDown={(event) => {
+          // The column's own key closes it from here too; every other key is typed.
+          if (event.altKey && event.code === "Digit1") {
+            forwardKey(event);
+            return;
+          }
           event.stopPropagation();
           if (event.key !== "Escape" && event.key !== "Enter" && event.key !== "ArrowDown") return;
           event.preventDefault();
@@ -161,7 +159,7 @@ function FindRow({ layers }: { readonly layers: LayersStore }) {
             closeOnClick={false}
             onCheckedChange={(checked) => layers.getState().setEverything(checked)}
           >
-            Every box and run
+            Everything in the file
           </MenuCheckboxItem>
           {narrowed ? (
             <>
@@ -200,7 +198,16 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
   const [scrollTop, setScrollTop] = useState(0);
   const [height, setHeight] = useState(600);
 
-  const listed = useMemo(() => listScreens(screens), [screens]);
+  const places = useDesignSession((s) => s.places);
+  const listed = useMemo(
+    () => listScreens(screens, places, versionSets(screens)),
+    [screens, places],
+  );
+  // What each screen is called among the others: the session's one answer, as everywhere.
+  const names = useMemo(
+    () => new Map(screens.map((file) => [file, session.getState().screenName(file)])),
+    [screens, files, session], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const selected = useMemo(
     () =>
       selection.kind === "nodes"
@@ -212,6 +219,8 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
     () =>
       outlineRows({
         screens: listed,
+        tree: session.getState().tree,
+        names,
         identity: layers.getState().identity,
         open,
         everything,
@@ -219,7 +228,7 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
         filter,
       }),
     // The identities are asked for as the rows are built: again whenever the files change.
-    [listed, files, open, everything, selected, filter, layers], // eslint-disable-line react-hooks/exhaustive-deps
+    [listed, names, files, open, everything, selected, filter, layers, session], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const index = useMemo(() => new Map(rows.map((row, at) => [row.key, at])), [rows]);
   const total = rows.length === 0 ? 0 : rows.at(-1)!.top + rows.at(-1)!.height;
@@ -232,16 +241,19 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
   // The screen the view is on stands open when the list first shows: one page is read at a time.
   useEffect(() => {
     const state = session.getState();
-    if ([...layers.getState().open].some((key) => key.endsWith("\u0000"))) return;
+    const open = [...layers.getState().open].find((key) => key.endsWith("\u0000"));
     const chosen =
       state.selection.kind === "nodes"
         ? state.selection.screen
         : state.selection.kind === "screens"
           ? state.selection.screens[0]
-          : nearestScreen(state);
+          : open === undefined
+            ? nearestScreen(state)
+            : open.slice(0, -1);
     if (chosen === undefined) return;
-    layers.getState().openOnly(chosen);
-    revealed.current = rowKey(chosen, null);
+    if (open === undefined) layers.getState().openOnly(chosen);
+    // Shown again, the list stands where the person is: at what is selected, else at the open screen.
+    if (state.selection.kind !== "nodes") revealed.current = rowKey(chosen, null);
     setRevealing((count) => count + 1);
   }, [layers, session]);
 
@@ -385,14 +397,21 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
     const now = state.selection;
     if (row.node === null) {
       const already = now.kind === "screens" ? now.screens : [];
+      const from = keys.shift && anchor.current !== null ? index.get(anchor.current) : undefined;
+      const to = index.get(row.key);
       const picked =
-        keys.shift || keys.meta
-          ? already.includes(row.screen)
-            ? already.filter((screen) => screen !== row.screen)
-            : [...already, row.screen]
-          : [row.screen];
+        from !== undefined && to !== undefined
+          ? // A range: every screen between the two.
+            rows
+              .slice(Math.min(from, to), Math.max(from, to) + 1)
+              .flatMap((each) => (each.node === null ? [each.screen] : []))
+          : keys.meta
+            ? already.includes(row.screen)
+              ? already.filter((screen) => screen !== row.screen)
+              : [...already, row.screen]
+            : [row.screen];
       state.select(picked.length > 0 ? { kind: "screens", screens: picked } : { kind: "none" });
-      anchor.current = row.key;
+      if (!keys.shift) anchor.current = row.key;
       return;
     }
     const already = now.kind === "nodes" && now.screen === row.screen ? now.nodes : [];
@@ -417,25 +436,24 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
 
   const acts: RowActs = useMemo(
     () => ({
-      toggle: (row, all) => {
+      toggle: (row, all, also = false) => {
         const state = layers.getState();
         const identity = state.identity(row.screen);
+        // A screen opens alone, the others closing: one page is read at a time, unless asked.
+        const alone = row.node === null && !row.open && !also;
+        if (alone) state.openOnly(row.screen);
         if (all && identity !== null) {
           const inside = keysInside(identity, row.screen, row.node, {
             everything: state.everything,
             kept: new Set(),
           });
-          if (row.node === null && !row.open) state.openOnly(row.screen);
           state.setOpen(inside, !row.open);
-          return;
-        }
-        if (row.node === null && !row.open) state.openOnly(row.screen);
-        else state.setOpen([row.key], !row.open);
+        } else if (!alone) state.setOpen([row.key], !row.open);
       },
       rename: (row, name, next) => {
         const state = layers.getState();
         const trimmed = name?.trim() ?? null;
-        if (trimmed !== null && trimmed !== row.label) {
+        if (trimmed !== null && trimmed !== row.written) {
           if (row.node === null) {
             if (trimmed !== "")
               session.getState().edit(row.screen, { kind: "head", title: trimmed });
@@ -466,6 +484,40 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
 
   const drag = useLayerDrag({ layers, rows, scroller, everything });
 
+  // Which instances differ from their component: asked for the rows in view, once per text.
+  const changedOf = useMemo(() => {
+    // Read when the first instance is asked about: a list with none in view reads no component.
+    let parts: Map<string, DesignPart> | null = null;
+    const partOf = (file: string) => {
+      if (parts === null) {
+        parts = new Map();
+        for (const each of files.values()) {
+          if (designFileKind(each.file) === "part") {
+            parts.set(each.file, readPart(each.file, each.text));
+          }
+        }
+      }
+      return parts.get(file);
+    };
+    const theme = files.get(THEME_FILE)?.text ?? null;
+    const known = new Map<string, boolean>();
+    return (row: LayerRow): boolean => {
+      if (row.kind !== "component" || row.node === null) return false;
+      let changed = known.get(row.key);
+      if (changed === undefined) {
+        const node = layers.getState().identity(row.screen)?.tree.nodes.get(row.node);
+        const name = node === undefined ? null : partNameOf(node.tag);
+        const part = name === null ? undefined : partOf(partFileOf(name));
+        changed =
+          node !== undefined &&
+          part !== undefined &&
+          instanceChanges(node, part, theme).some((change) => change.kind === "look");
+        known.set(row.key, changed);
+      }
+      return changed;
+    };
+  }, [files, layers]);
+
   const rowOf = (target: EventTarget | null): LayerRow | null => {
     const key = (target as Element | null)?.closest?.("[data-row]")?.getAttribute("data-row");
     const at = key === null || key === undefined ? undefined : index.get(key);
@@ -476,9 +528,12 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
   const held = useRef<LayerRow | null>(null);
 
   // ── Keys ───────────────────────────────────────────────────────────────────────────────────
-  const moveTo = (at: number, shift: boolean) => {
-    const row = rows[Math.max(0, Math.min(rows.length - 1, at))];
-    if (!row) return;
+  const moveTo = (to: number, shift: boolean, step = 1) => {
+    let at = Math.max(0, Math.min(rows.length - 1, to));
+    // Among what was found the keys go from layer to layer, past the screens that hold them.
+    while (flat && rows[at]?.node === null && rows[at + step] !== undefined) at += step;
+    const row = rows[at];
+    if (!row || (flat && row.node === null)) return;
     select(row, { shift, meta: false });
     revealed.current = row.key;
   };
@@ -489,8 +544,12 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
         : selection.kind === "screens" && selection.screens[0] !== undefined
           ? rowKey(selection.screens.at(-1)!, null)
           : null;
-    return key === null ? undefined : index.get(key);
+    const at = key === null ? undefined : index.get(key);
+    if (at !== undefined) lastAt.current = at;
+    return at;
   };
+  /** Where the keys last stood: they go on from there when what was selected is gone (deleted). */
+  const lastAt = useRef<number | null>(null);
   const onKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const meta = event.metaKey || event.ctrlKey;
     const at = cursor();
@@ -504,7 +563,13 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
       const step = event.key === "ArrowDown" ? 1 : -1;
       // With nothing selected the keys start at the first layer found, or at the list's end.
       const first = flat ? rows.findIndex((each) => each.node !== null) : 0;
-      moveTo(at === undefined ? (step > 0 ? first : rows.length - 1) : at + step, event.shiftKey);
+      const start =
+        lastAt.current === null || flat ? null : Math.min(lastAt.current, rows.length - 1);
+      moveTo(
+        at !== undefined ? at + step : (start ?? (step > 0 ? first : rows.length - 1)),
+        event.shiftKey,
+        step,
+      );
       return;
     }
     if (!meta && row && at !== undefined && event.key === "ArrowRight") {
@@ -532,6 +597,19 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
       }
       return;
     }
+    if (row && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) {
+      handled();
+      const stage = event.currentTarget.closest<HTMLElement>("[role=application]");
+      const drawn = event.currentTarget.querySelector(`[data-row="${CSS.escape(row.key)}"]`);
+      if (!stage || !drawn) return;
+      const at = drawn.getBoundingClientRect();
+      const rect = stage.getBoundingClientRect();
+      session.getState().setMenu({
+        kind: "context",
+        at: { x: at.left - rect.left + 40, y: at.bottom - rect.top },
+      });
+      return;
+    }
     if (event.key === "Escape" && flat) {
       handled();
       layers.getState().clearFilter();
@@ -543,11 +621,12 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
 
   // ── Drawing ────────────────────────────────────────────────────────────────────────────────
   const from = Math.max(0, rowAt(rows, scrollTop - OVERSCAN));
-  const to = Math.min(rows.length, rowAt(rows, scrollTop + height + OVERSCAN) + 1);
+  const to = Math.min(rows.length, rowAt(rows, scrollTop + WINDOW_STEP + height + OVERSCAN) + 1);
   const sections = useMemo(() => openSections(rows), [rows]);
   const shared = (row: LayerRow) => ({
     acts,
     arriving: changed.arrived.has(row.key),
+    changed: changedOf(row),
     dragged: drag.dragged?.has(row.key) ?? false,
     glow: glowing.get(row.key) ?? null,
     lit: litKey === row.key && drag.drop === null,
@@ -558,35 +637,11 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
     taking: drag.drop?.into === row.key,
   });
 
-  if (rows.length === 0) {
-    return (
-      <div className="flex min-h-0 flex-1 flex-col p-3">
-        {flat ? (
-          <EmptyState
-            action={
-              <Button onClick={() => layers.getState().clearFilter()} size="xs" variant="secondary">
-                Show all layers
-              </Button>
-            }
-            size="list"
-            title="Nothing found"
-          >
-            No layer of this design matches.
-          </EmptyState>
-        ) : (
-          <EmptyState size="list" title="No screens yet">
-            A screen shows here once it is drawn.
-          </EmptyState>
-        )}
-      </div>
-    );
-  }
-
   return (
     <div
       aria-label="Layers"
       aria-multiselectable
-      className="group/tree relative min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none"
+      className="group/tree relative min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-ring/50"
       onContextMenu={(event) => {
         const row = rowOf(event.target);
         const stage = event.currentTarget.closest<HTMLElement>("[role=application]");
@@ -642,12 +697,39 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
         held.current = null;
         if (!dragged && row) select(row, { shift: false, meta: false });
       }}
-      onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
+      onScroll={(event) =>
+        setScrollTop(Math.floor(event.currentTarget.scrollTop / WINDOW_STEP) * WINDOW_STEP)
+      }
       ref={scroller}
       role="tree"
       tabIndex={0}
     >
-      <div className="relative" style={{ height: total + 8 }}>
+      {rows.length === 0 ? (
+        <div className="p-3">
+          {flat ? (
+            <EmptyState
+              action={
+                <Button
+                  onClick={() => layers.getState().clearFilter()}
+                  size="xs"
+                  variant="secondary"
+                >
+                  Show all layers
+                </Button>
+              }
+              size="list"
+              title="Nothing found"
+            >
+              No layer of this design matches.
+            </EmptyState>
+          ) : (
+            <EmptyState size="list" title="No screens yet">
+              A screen shows here once it is drawn.
+            </EmptyState>
+          )}
+        </div>
+      ) : null}
+      <div className="relative" style={{ height: rows.length === 0 ? 0 : total + 8 }}>
         {rows.slice(from, to).map((row) =>
           row.node !== null ? (
             <ElementRow key={row.key} {...shared(row)} />
@@ -660,7 +742,7 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
         {sections
           .filter(
             (section) =>
-              section.top < scrollTop + height + OVERSCAN &&
+              section.top < scrollTop + WINDOW_STEP + height + OVERSCAN &&
               section.top + section.height > scrollTop - OVERSCAN,
           )
           .map((section) => (
@@ -766,6 +848,7 @@ function nextRowKey(scroller: HTMLElement | null, key: string): string | undefin
 function forwardKey(event: React.KeyboardEvent<HTMLElement>) {
   const stage = event.currentTarget.closest<HTMLElement>("[role=application]");
   if (!stage || event.target !== event.currentTarget) return;
+  event.stopPropagation();
   const copy = new KeyboardEvent(event.type, {
     key: event.key,
     code: event.code,

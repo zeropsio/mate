@@ -215,7 +215,7 @@ const HISTORY_SHOWN = 8;
 function ChangeHistory() {
   const changes = useDesignSession((s) => s.undo);
   const takeBack = useDesignSession((s) => s.takeBackChange);
-  const titleOf = useDesignSession((s) => s.tree);
+  const nameOf = useDesignSession((s) => s.screenName);
   const shown = changes.slice(-HISTORY_SHOWN).toReversed();
   // Ages are read when the menu opens.
   const [now, setNow] = useState(0);
@@ -238,7 +238,7 @@ function ChangeHistory() {
       <MenuPopup align="center" side="top">
         <MenuGroupLabel>Take back a change</MenuGroupLabel>
         {shown.map((change) => {
-          const files = change.files.map((f) => titleOf(f.file)?.head.title ?? f.file);
+          const files = change.files.map((f) => nameOf(f.file));
           return (
             <MenuItem key={change.id} onClick={() => takeBack(change.id)}>
               <span className="min-w-0 flex-1 truncate">

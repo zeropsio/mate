@@ -18,16 +18,18 @@ import { galleryScriptFile, SCRIPT_GALLERY } from "@t3tools/shared/design/script
 import {
   ArrowDownIcon,
   ArrowUpIcon,
+  CropIcon,
   EllipsisIcon,
   LayersIcon,
   MinusIcon,
   PlusIcon,
   SparklesIcon,
+  UploadIcon,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
-import { ColorSwatch } from "~/components/ui/color-picker";
+import { ColorPicker, ColorSwatch } from "~/components/ui/color-picker";
 import {
   Menu,
   MenuGroupLabel,
@@ -59,6 +61,7 @@ import {
 } from "../inspector/InspectorParts";
 import { CodeInputs, ShaderGallery } from "./CodeParts";
 import { FillHandles } from "./FillHandles";
+import { PictureCrop } from "./PictureCrop";
 import {
   fillName,
   fillSwatch,
@@ -69,10 +72,41 @@ import {
   writeFills,
   type Fill,
   type FillLayer,
+  type MeshPoint,
   type PictureFit,
 } from "./fills.logic";
 import { usePaint } from "./paintDesign";
 import { usePaintPreview, useScriptDrawn } from "./usePaintFrame";
+
+/** A picture fill of `file`, covering its box. */
+const newPicture = (file: string): Fill => ({
+  kind: "picture",
+  file,
+  fit: "cover",
+  position: { x: 50, y: 50 },
+  tile: 0,
+  zoom: 1,
+});
+
+/**
+ * Picks a picture from the person's disk and puts it in the design, then hands its file on. The
+ * browser's own file chooser: one input made for the press, never in the page.
+ */
+function useUpload() {
+  const design = usePaint();
+  return (then: (file: string) => void) => {
+    const put = design.upload;
+    if (put === null) return;
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/*";
+    input.addEventListener("change", () => {
+      const picked = input.files?.[0];
+      if (picked) void put(picked).then((file) => then(file));
+    });
+    input.click();
+  };
+}
 
 const BLEND_NAMES = (mode: string) => mode[0]!.toUpperCase() + mode.slice(1).replaceAll("-", " ");
 
@@ -88,6 +122,7 @@ const FITS: ReadonlyArray<{ readonly value: PictureFit; readonly label: string }
   { value: "contain", label: "Fit" },
   { value: "stretch", label: "Stretch" },
   { value: "tile", label: "Tile" },
+  { value: "crop", label: "Crop" },
 ];
 
 /** The attributes code puts on an element: its file and each input's value. */
@@ -348,6 +383,8 @@ function FillLayers({
 }) {
   const { elements, mayEdit } = hands;
   const [galleryOpen, setGalleryOpen] = useState(false);
+  const canUpload = usePaint().upload !== null;
+  const upload = useUpload();
   const [active, setActive] = useState<number | null>(null);
   const first = elements[0];
   const valuesOf = (element: NonNullable<typeof first>) => ({
@@ -419,21 +456,18 @@ function FillLayers({
               </MenuItem>
               <MenuItem onClick={() => add(newMesh(colors))}>Mesh gradient</MenuItem>
               <MenuSub>
-                <MenuSubTrigger disabled={assets.length === 0}>Picture</MenuSubTrigger>
+                <MenuSubTrigger>Picture</MenuSubTrigger>
                 <MenuSubPopup>
+                  <MenuItem
+                    disabled={!canUpload}
+                    onClick={() => upload((file) => add(newPicture(file)))}
+                  >
+                    <UploadIcon />
+                    Upload…
+                  </MenuItem>
+                  {assets.length > 0 ? <MenuSeparator /> : null}
                   {assets.map((file) => (
-                    <MenuItem
-                      key={file}
-                      onClick={() =>
-                        add({
-                          kind: "picture",
-                          file,
-                          fit: "cover",
-                          position: { x: 50, y: 50 },
-                          tile: 0,
-                        })
-                      }
-                    >
+                    <MenuItem key={file} onClick={() => add(newPicture(file))}>
                       {file.replace(/^assets\//u, "")}
                     </MenuItem>
                   ))}
@@ -487,6 +521,7 @@ function FillLayers({
               value={sharedOf(elements, (element) => element.node.attributes.get("src") ?? "")}
             />
           </InspectorRow>
+          {screen === null ? null : <PictureCrop hands={hands} screen={screen} />}
           <InspectorRow label="Fit">
             <Choices
               choices={OBJECT_FITS}
@@ -696,6 +731,8 @@ function FillEditor({
   readonly fill: Fill;
   readonly onSet: (fill: Fill, final: boolean) => void;
 }) {
+  const design = usePaint();
+  const upload = useUpload();
   switch (fill.kind) {
     case "solid":
     case "gradient": {
@@ -746,40 +783,7 @@ function FillEditor({
       );
     }
     case "mesh":
-      return (
-        <div className="flex w-64 flex-col gap-2">
-          <Text variant="meta">
-            Drag the points on the canvas; each point's colour fades out at its reach.
-          </Text>
-          {fill.points.map((point, index) => (
-            <div className="grid grid-cols-[auto_1fr_1fr_1fr] items-center gap-1.5" key={index}>
-              <ColorSwatch value={point.color} />
-              {(["x", "y", "reach"] as const).map((key) => (
-                <ScrubField
-                  key={key}
-                  label={key === "reach" ? "R" : key.toUpperCase()}
-                  max={key === "reach" ? 150 : 100}
-                  min={0}
-                  name={`Point ${index + 1} ${key}`}
-                  onCommit={(value) =>
-                    onSet(
-                      {
-                        ...fill,
-                        points: fill.points.map((each, at) =>
-                          at === index ? { ...each, [key]: Number.parseFloat(value) } : each,
-                        ),
-                      },
-                      true,
-                    )
-                  }
-                  unit="%"
-                  value={`${Math.round(point[key])}%`}
-                />
-              ))}
-            </div>
-          ))}
-        </div>
-      );
+      return <MeshEditor fill={fill} hands={hands} onSet={onSet} />;
     case "picture":
       return (
         <div className="flex w-60 flex-col gap-2">
@@ -790,6 +794,14 @@ function FillEditor({
               {fillName(fill)}
             </MenuTrigger>
             <MenuPopup align="start">
+              <MenuItem
+                disabled={!design.upload}
+                onClick={() => upload((file) => onSet({ ...fill, file }, true))}
+              >
+                <UploadIcon />
+                Upload…
+              </MenuItem>
+              {assets.length > 0 ? <MenuSeparator /> : null}
               {assets.map((file) => (
                 <MenuItem key={file} onClick={() => onSet({ ...fill, file }, true)}>
                   {file.replace(/^assets\//u, "")}
@@ -812,9 +824,144 @@ function FillEditor({
               value={`${fill.tile || 100}px`}
             />
           ) : null}
+          {fill.fit === "crop" ? (
+            <ScrubField
+              label={<CropIcon />}
+              max={800}
+              min={100}
+              name="Zoom inside its box"
+              onCommit={(value) => onSet({ ...fill, zoom: Number.parseFloat(value) / 100 }, true)}
+              onPreview={(value) =>
+                value === null
+                  ? hands.preview(null)
+                  : onSet({ ...fill, zoom: Number.parseFloat(value) / 100 }, false)
+              }
+              unit="%"
+              value={`${Math.round(fill.zoom * 100)}%`}
+            />
+          ) : null}
+          {fill.fit === "crop" || fill.fit === "cover" ? (
+            <Text variant="meta">Drag the picture's handle on the canvas to place it.</Text>
+          ) : null}
         </div>
       );
     case "other":
       return null;
   }
+}
+
+/** How far a new point reaches, and where it stands: the middle, nudged off the last one. */
+const NEW_POINT_REACH = 55;
+
+/** A mesh's points: each one's colour (its swatch opens the picker), place and reach; add, remove. */
+function MeshEditor({
+  hands,
+  fill,
+  onSet,
+}: {
+  readonly hands: InspectorHands;
+  readonly fill: Extract<Fill, { kind: "mesh" }>;
+  readonly onSet: (fill: Fill, final: boolean) => void;
+}) {
+  const withPoint = (index: number, change: Partial<MeshPoint>): Fill => ({
+    ...fill,
+    points: fill.points.map((each, at) => (at === index ? { ...each, ...change } : each)),
+  });
+  const swatches = [
+    {
+      label: "Variables",
+      colors: hands.tokens
+        .filter((token) => token.kind === "color")
+        .map((token) => ({ value: `var(${token.name})`, drawn: token.value, name: token.name })),
+    },
+    { label: "In this design", colors: hands.usedColors.map((value) => ({ value })) },
+  ];
+  const last = fill.points.at(-1);
+  return (
+    <div className="flex w-72 flex-col gap-2">
+      <Text variant="meta">
+        Drag the points on the canvas; each point's colour fades out at its reach.
+      </Text>
+      {fill.points.map((point, index) => (
+        <div className="grid grid-cols-[auto_1fr_1fr_1fr_auto] items-center gap-1.5" key={index}>
+          <Popover>
+            <PopoverTrigger
+              render={
+                <Button
+                  aria-label={`Point ${index + 1}, pick a colour`}
+                  size="icon-xs"
+                  variant="ghost"
+                />
+              }
+            >
+              <ColorSwatch value={point.color} />
+            </PopoverTrigger>
+            <PopoverPopup align="start" side="left" sideOffset={12}>
+              <ColorPicker
+                onValueChange={(color) => onSet(withPoint(index, { color }), false)}
+                onValueCommit={(color) => onSet(withPoint(index, { color }), true)}
+                swatches={swatches}
+                value={point.color}
+              />
+            </PopoverPopup>
+          </Popover>
+          {(["x", "y", "reach"] as const).map((key) => (
+            <ScrubField
+              key={key}
+              label={key === "reach" ? "R" : key.toUpperCase()}
+              max={key === "reach" ? 150 : 100}
+              min={0}
+              name={`Point ${index + 1} ${key}`}
+              onCommit={(value) =>
+                onSet(withPoint(index, { [key]: Number.parseFloat(value) }), true)
+              }
+              onPreview={(value) =>
+                value === null
+                  ? hands.preview(null)
+                  : onSet(withPoint(index, { [key]: Number.parseFloat(value) }), false)
+              }
+              unit="%"
+              value={`${Math.round(point[key])}%`}
+            />
+          ))}
+          <IconPress
+            disabled={fill.points.length <= 2}
+            icon={<MinusIcon />}
+            name={`Remove point ${index + 1}`}
+            onPress={() =>
+              onSet({ ...fill, points: fill.points.filter((_, at) => at !== index) }, true)
+            }
+            reason="A mesh keeps two points at least"
+          />
+        </div>
+      ))}
+      <Button
+        className="self-start"
+        onClick={() =>
+          onSet(
+            {
+              ...fill,
+              points: [
+                ...fill.points,
+                {
+                  x: last === undefined ? 50 : (last.x + 37) % 100,
+                  y: last === undefined ? 50 : (last.y + 23) % 100,
+                  color:
+                    hands.usedColors[fill.points.length % Math.max(1, hands.usedColors.length)] ??
+                    "#7b5cff",
+                  reach: NEW_POINT_REACH,
+                },
+              ],
+            },
+            true,
+          )
+        }
+        size="xs"
+        variant="ghost"
+      >
+        <PlusIcon />
+        Add a point
+      </Button>
+    </div>
+  );
 }

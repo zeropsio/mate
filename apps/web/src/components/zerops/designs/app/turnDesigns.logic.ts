@@ -5,12 +5,11 @@
 import { designLookOf, screenWords } from "@t3tools/client-runtime/zerops/designLooks";
 import { designFileKind } from "@t3tools/shared/design/format";
 import type { DesignText } from "@t3tools/shared/design/model";
-import { readScreen } from "@t3tools/shared/design/tree";
+import { screenNameIn } from "../screenName";
 
-/** A screen's name: its `<title>`, else its file said as words; the one name every surface says. */
+/** A screen's name as every surface says it: the design's one rule (`screenName.ts`). */
 export function screenTitleOf(files: ReadonlyMap<string, DesignText>, screen: string): string {
-  const text = files.get(screen)?.text;
-  return (text === undefined ? null : readScreen(text).head.title) ?? screenWords(screen);
+  return screenNameIn(files, screen);
 }
 
 /** A file of a design the server saw a run's agent change: the design's folder name and the file. */
@@ -181,3 +180,23 @@ export function endsOnName(words: string, name: string): boolean {
     .toLowerCase();
   return name.length > 0 && said.endsWith(name.toLowerCase());
 }
+
+/**
+ * The designs, by folder name, a turn drew in: those its calls' paths write into
+ * (`…/design/<name>/<screen>.html`) and those the server saw its agent change (`drew`).
+ */
+export function designsDrawnIn(
+  wrote: ReadonlyArray<string>,
+  drew: ReadonlyArray<DrawnFile> = [],
+): ReadonlyArray<string> {
+  const names = new Set<string>();
+  for (const path of wrote) {
+    const name = /(?:^|\/)design\/([^/]+)\/[^/]+\.html?$/u.exec(path)?.[1];
+    if (name !== undefined) names.add(name);
+  }
+  for (const drawn of drew) if (designFileKind(drawn.file) === "screen") names.add(drawn.design);
+  return [...names];
+}
+
+/** A design's folder name as `designsDrawnIn` names it: `app/design/checkout` is `checkout`. */
+export const designFolderOf = (path: string): string => folderName(path);

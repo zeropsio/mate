@@ -16,7 +16,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Button } from "~/components/ui/button";
 import { Text } from "~/components/ui/text";
 
-import { useDesignSession, useDesignSessionStore } from "../designSession";
+import { useDesignSession, useDesignSessionStore, type DesignSessionStore } from "../designSession";
 import { ChoiceSelect } from "../inspector/InspectorParts";
 import { variableWords } from "./variables.logic";
 
@@ -36,6 +36,24 @@ const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 /** How many differences are listed under the line; the rest are brought in alike. */
 const LISTED = 4;
+
+/** The app's stylesheet's theme into the design's, and its file remembered: one change. */
+export function bringInAppTheme(store: DesignSessionStore, file: string, css: string) {
+  store.getState().changeDesign({
+    files: [
+      {
+        file: THEME_FILE,
+        apply: (text) => bringInTheme(text ?? "", css),
+        refused: "The theme could not be saved.",
+      },
+      {
+        file: MANIFEST_FILE,
+        apply: (text) => writeManifest(text, { ...readManifest(text), appTheme: file }),
+        refused: "The design's settings could not be saved.",
+      },
+    ],
+  });
+}
 
 export function AppTheme() {
   const store = useDesignSessionStore();
@@ -78,22 +96,7 @@ export function AppTheme() {
     return <Text variant="meta">Your app has no stylesheet with a theme to bring in.</Text>;
   }
   const bringIn = () => {
-    if (found.css === null) return;
-    const css = found.css;
-    store.getState().changeDesign({
-      files: [
-        {
-          file: THEME_FILE,
-          apply: (text) => bringInTheme(text ?? "", css),
-          refused: "The theme could not be saved.",
-        },
-        {
-          file: MANIFEST_FILE,
-          apply: (text) => writeManifest(text, { ...readManifest(text), appTheme: found.file }),
-          refused: "The design's settings could not be saved.",
-        },
-      ],
-    });
+    if (found.css !== null) bringInAppTheme(store, found.file, found.css);
   };
   return (
     <div className="flex flex-col gap-1.5">

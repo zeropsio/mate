@@ -66,6 +66,8 @@ export function wordsTakenOver(
   mine: ScreenTree,
   own: OwnWords,
   theirs: ScreenTree,
+  /** What the screen is called among the design's others. */
+  screen: string,
 ): {
   readonly taken: ReadonlyArray<{ readonly what: string; readonly gone: boolean }>;
   readonly kept: OwnWords;
@@ -73,7 +75,6 @@ export function wordsTakenOver(
   const followed = followNodes(mine, theirs, [...own.keys()]);
   const taken: Array<{ what: string; gone: boolean }> = [];
   const kept = new Map<NodeId, string>();
-  const screen = mine.head.title;
   for (const [node, typed] of own) {
     const what = `${screen}'s ${kindOf(mine, node)}`;
     const now = followed.get(node);

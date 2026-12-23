@@ -4,9 +4,16 @@
  * Mate's data; the kit's flow gives it fixtures.
  */
 import type { DesignListView } from "@t3tools/client-runtime/zerops/designList";
+import { designStanding } from "@t3tools/client-runtime/zerops/designStanding";
 import { countWords } from "@t3tools/shared/listWords";
 import { agoWords } from "@t3tools/shared/timeWords";
-import { ChevronLeftIcon, MessageSquareTextIcon, PlusIcon, SquareDashedIcon } from "lucide-react";
+import {
+  AppWindowIcon,
+  ChevronLeftIcon,
+  MessageSquareTextIcon,
+  PlusIcon,
+  SquareDashedIcon,
+} from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -23,6 +30,7 @@ import { prefersReducedMotion } from "~/lib/reducedMotion";
 
 import type { DesignSource } from "../source";
 import { ScreenPicture } from "./ScreenPicture";
+import { stylePageFiles } from "./designFiles";
 import { StylePicker, type PickedStyle } from "./StylePicker";
 
 export type { DesignListView };
@@ -34,6 +42,8 @@ export type DesignStart = {
   | { readonly kind: "style"; readonly style: string }
   | { readonly kind: "words" }
   | { readonly kind: "empty" }
+  /** The app's theme, its components and its first page, brought in once the canvas stands. */
+  | { readonly kind: "app" }
 );
 
 /** The way in's own pages: the Mate's designs, and a new one (its name and the wall it starts from). */
@@ -51,6 +61,8 @@ export interface DesignPanelViewProps {
   readonly onOpen: (path: string) => void;
   /** Answers why it could not, or null once the design stands. */
   readonly onStart: (start: DesignStart) => Promise<string | null>;
+  /** This conversation's code holds an app a design can start from. */
+  readonly fromApp?: boolean;
   /** The open design's canvas. */
   readonly canvas: ReactNode;
   /** Moves a design found elsewhere into the project; answers why it could not, or null once there. */
@@ -113,7 +125,6 @@ interface GrownStyle {
   readonly room: { readonly width: number; readonly height: number };
 }
 
-const NO_PARTS: ReadonlyMap<string, string> = new Map();
 const NO_ASSETS = () => null;
 
 /**
@@ -191,9 +202,8 @@ function StyleGrowing(props: {
             assetUrl={NO_ASSETS}
             className="size-full"
             onDrawn={() => setDrawn(true)}
-            parts={NO_PARTS}
+            design={stylePageFiles(picked.body.theme)}
             text={picked.body.sample}
-            theme={picked.body.theme}
             title={picked.name}
           />
         )}
@@ -223,7 +233,7 @@ function WayIn(
   // Said where it was pressed: a write that could not reach the Mate fails at once.
   const start = (
     begin:
-      | { readonly kind: "words" | "empty" }
+      | { readonly kind: "words" | "empty" | "app" }
       | { readonly kind: "style"; readonly style: string },
   ) => {
     if (list.home === null) return;
@@ -245,6 +255,7 @@ function WayIn(
     return (
       <StartDesign
         back={back}
+        fromApp={props.fromApp === true}
         kept={list.home !== null}
         mate={props.mate}
         name={name}
@@ -275,6 +286,7 @@ function WayIn(
           {list.designs.map((design) => (
             <DesignCard
               design={design}
+              mate={props.mate}
               drawers={props.drawers(design)}
               key={design.path}
               now={props.now}
@@ -318,7 +330,9 @@ function StartDesign(props: {
   readonly onName: (name: string) => void;
   /** The Mate's server keeps designs in the project; an older one has nowhere for a new one. */
   readonly kept: boolean;
-  readonly onStart: (begin: { readonly kind: "words" | "empty" }) => void;
+  readonly onStart: (begin: { readonly kind: "words" | "empty" | "app" }) => void;
+  /** The conversation's code holds an app to start from. */
+  readonly fromApp: boolean;
   readonly onPick: (picked: PickedStyle) => void;
   readonly starting: boolean;
   readonly said: ReactNode;
@@ -329,8 +343,17 @@ function StartDesign(props: {
     <StylePicker
       disabled={blocked}
       first={
-        // One place of the wall for the two ways that are no style, so its first row shows styles.
-        <div className="grid grid-rows-2 gap-4">
+        // One place of the wall for the ways that are no style, so its first row shows styles.
+        <div className={`grid gap-4 ${props.fromApp ? "grid-rows-3" : "grid-rows-2"}`}>
+          {props.fromApp ? (
+            <StartCard
+              disabled={blocked}
+              icon={<AppWindowIcon />}
+              line="Its theme, components and a page"
+              onClick={() => props.onStart({ kind: "app" })}
+              title="From your app"
+            />
+          ) : null}
           <StartCard
             disabled={blocked}
             icon={<MessageSquareTextIcon />}
@@ -357,12 +380,12 @@ function StartDesign(props: {
           )}
           <div className="flex w-72 max-w-full min-w-0 flex-col gap-1.5">
             <Text render={<label htmlFor={nameId} />} variant="label">
-              Name
+              Name your design
             </Text>
             <Input
               id={nameId}
               onChange={(event) => props.onName(event.target.value)}
-              placeholder="Checkout"
+              placeholder="Untitled"
               value={props.name}
             />
           </div>
@@ -437,6 +460,7 @@ function ElsewhereCard(props: {
 
 function DesignCard(props: {
   readonly design: ListedDesign;
+  readonly mate: string;
   /** Who drew it last. */
   readonly drawers: ReactNode;
   readonly picture: ReactNode;
@@ -444,12 +468,18 @@ function DesignCard(props: {
   readonly onOpen: () => void;
 }) {
   const { design } = props;
+  // Where it stands, in its word alone (`designStanding`): a colleague sees which is merged.
+  const standing = designStanding(design, props.mate, false);
   return (
     <Card className="overflow-hidden" onClick={props.onOpen} pressable>
       <span className="block aspect-[16/10] border-b bg-foreground/4">{props.picture}</span>
       <Row
         lead={props.drawers}
-        line={countWords(design.screens, "screen")}
+        line={
+          standing === null || !standing.listed
+            ? countWords(design.screens, "screen")
+            : `${countWords(design.screens, "screen")} · ${standing.word}`
+        }
         meta={agoWords(design.changedAt, props.now, { style: "compact" })}
         title={design.name}
       />

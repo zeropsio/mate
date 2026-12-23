@@ -14,7 +14,7 @@ import type { DesignSource } from "~/components/zerops/designs/source";
 import { memoryFiles, memoryWrite } from "./canvas.fixtures";
 import { FIXTURE_SCRIPTS, FIXTURE_SHADERS } from "./paint.code.fixtures";
 
-export type PaintSceneKind = "hero" | "layers" | "picture" | "chart" | "forty";
+export type PaintSceneKind = "hero" | "layers" | "picture" | "photo" | "chart" | "forty";
 
 const THEME = `@import url("https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=Inter:wght@400;500;600&display=swap");
 @theme {
@@ -92,6 +92,7 @@ const STUDIO = `<!doctype html>
     <div class="flex flex-col gap-4">
       <h2 class="font-display text-3xl">Next evenings</h2>
       <p class="text-paper/70">Doors at seven. The last blowing is at nine.</p>
+      <img data-name="Kiln photo" src="assets/brass.png" alt="The kiln's mouth at night" class="mt-6 h-64 w-full rounded-2xl object-cover" />
     </div>
     <div data-name="Calendar" data-script="scripts/calendar.js" data-month="4" data-marked="1, 15, 29" data-ink="var(--color-paper)" class="rounded-2xl bg-[rgb(255_255_255/0.06)] p-6"></div>
   </section>
@@ -145,6 +146,7 @@ const ASSETS: DesignSource["assets"] = new Map([
 const SELECTED: Readonly<Record<PaintSceneKind, { screen: string; name: string } | null>> = {
   hero: { screen: "home.html", name: "Hero" },
   picture: { screen: "home.html", name: "Brass" },
+  photo: { screen: "studio.html", name: "Kiln photo" },
   layers: { screen: "home.html", name: "Glass" },
   chart: { screen: "home.html", name: "Chart" },
   forty: null,

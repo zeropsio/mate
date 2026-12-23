@@ -13,6 +13,7 @@ export default defineFlow(states, {
     hero: scene("hero"),
     layers: scene("layers"),
     picture: scene("picture"),
+    photo: scene("photo"),
     chart: scene("chart"),
     forty: scene("forty"),
   },

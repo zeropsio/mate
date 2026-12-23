@@ -16,6 +16,6 @@ export default {
     { id: "look-only", group: standing, label: "Look only" },
     { id: "slow", group: standing, label: "A busy Mate: late answers, writes meanwhile" },
     { id: "ledger", group: real, label: "A long page: a ledger with tables" },
-    { id: "sixty-long", group: real, label: "Sixty long screens" },
+    { id: "sixty-long", group: real, label: "Sixty long screens while Juno draws one more" },
   ],
 } as const;

@@ -264,7 +264,7 @@ export function ChoiceSelect<Value extends string>({
 }
 
 /** The design's variables a value can take, in a menu at its field's end. */
-function VariableMenu({
+export function VariableMenu({
   tokens,
   onPick,
   trigger,

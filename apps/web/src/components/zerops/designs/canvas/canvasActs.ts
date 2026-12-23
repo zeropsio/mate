@@ -3,7 +3,16 @@
  * the command list (⌘P) and the menu under a right press all read this list, so an act is named
  * and keyed the same wherever it is found.
  */
+import {
+  designFileKind,
+  layInRow,
+  readManifest,
+  versionOfFile,
+  withCompanions,
+} from "@t3tools/shared/design/format";
 import type { Box, NodeId, Point, ScreenEdit, ScreenTree } from "@t3tools/shared/design/model";
+import { THEME_FILE } from "@t3tools/shared/design/format";
+import { readTokens } from "@t3tools/shared/design/tokens";
 import { nodeSource } from "@t3tools/shared/design/tree";
 
 import {
@@ -22,13 +31,20 @@ import {
   type PictureAct,
   type PictureTarget,
 } from "../pictures/pictures.logic";
-import { takeableText, takeInComponent } from "../libraries/takeIn";
+import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
+
+import { tokenLabel } from "../inspector/inspector.logic";
+import { variableOfColour } from "../paint/eyedropper.logic";
+import { makeMask, maskedOf, maskGroupOf, releaseMask } from "../paint/masks";
+import { startCrop, turnIntoShapes } from "../paint/pictureActs";
+import { takeable, takeInComponent } from "../libraries/takeIn";
 import { openNotesAsk } from "../versions/notesAsk";
 import { screensSplitAsk, versionsOfAsk } from "../versions/versions.logic";
 import { renameSelected } from "../layers/layersState";
 import { EXPORT_ACTS } from "../io/exportActs";
 import { PLAY_ACTS } from "../io/playing";
 import { unionOf } from "./geometry";
+import { copyScreens } from "./screenCopies";
 
 /** What the canvas's host does for an act it cannot do itself. */
 export interface CanvasActHost {
@@ -119,6 +135,14 @@ export function pictureTarget(session: DesignSession): PictureTarget | null {
   if (!nodes || nodes.nodes.length !== 1) return null;
   const node = session.tree(nodes.screen)?.nodes.get(nodes.nodes[0]!);
   return node === undefined ? null : pictureTargetOf(node);
+}
+
+/** The one picture element selected, with a file: what a picture's own acts work on. */
+function pictureElement(session: DesignSession): { screen: string; node: NodeId } | null {
+  const target = pictureTarget(session);
+  const nodes = picked(session);
+  if (!nodes || target?.kind !== "image" || target.file === null) return null;
+  return { screen: nodes.screen, node: nodes.nodes[0]! };
 }
 
 /** Puts the picture ask for the selected element in the composer, with its size on its screen. */
@@ -368,12 +392,11 @@ interface EyeDropperLike {
 declare const EyeDropper: (new () => EyeDropperLike) | undefined;
 
 /**
- * I: a colour picked anywhere on the screen becomes the selected elements' own: their words' for
- * an element of words, else their ground.
+ * I: a colour picked anywhere on the screen. With elements selected it becomes their own (their
+ * words' for an element of words, else their ground), as the variable that has it when one does;
+ * with none, it is copied. Either way the person is told what it is.
  */
 async function pickColour(store: DesignSessionStore) {
-  const nodes = picked(store.getState());
-  if (!nodes) return;
   if (typeof EyeDropper === "undefined") {
     store.getState().say("This browser cannot pick a colour from the screen.");
     return;
@@ -386,13 +409,27 @@ async function pickColour(store: DesignSessionStore) {
     return;
   }
   const session = store.getState();
+  const tokens = readTokens(session.files.get(THEME_FILE)?.text ?? "").tokens;
+  const variable = variableOfColour(hex, tokens, session.screenTheme);
+  const value = variable === null ? hex : `var(${variable.name})`;
+  const named =
+    variable === null ? hex.toUpperCase() : `${tokenLabel(variable.name)} (${hex.toUpperCase()})`;
+  const nodes = picked(session);
+  if (!nodes || !session.mayEdit) {
+    void writeTextToClipboard(value, "colour").then(
+      () => session.say(`Copied ${named}.`),
+      () => session.say(`Picked ${named}.`),
+    );
+    return;
+  }
   const tree = session.tree(nodes.screen);
   const words = nodes.nodes.every((node) => tree?.nodes.get(node)?.typable);
   session.edit(nodes.screen, {
     kind: "style",
     nodes: nodes.nodes,
-    set: { [words ? "color" : "background-color"]: hex },
+    set: { [words ? "color" : "background-color"]: value },
   });
+  session.say(`Picked ${named}${variable === null ? "; no variable has it" : ""}.`);
 }
 
 /** Equal gaps between three or more elements (free ones) or screens along one axis. */
@@ -529,45 +566,70 @@ function distributeScreens(store: DesignSessionStore, axis: "x" | "y") {
   session.placeScreens(moves);
 }
 
-/** The gap tidy screens stand apart by. */
-const TIDY_GAP = 120;
+/** A design's first screen, which a tidy puts first: its home (`home.html`, `index.html`). */
+const isHome = (file: string) => /^(?:home|index)\.html?$/iu.test(file);
 
 /**
- * Tidy up: the selected screens (or all) in rows by where they stand, top to bottom and left to
- * right, a gap apart; desktop and phone screens keep their own rows as they had them.
+ * Tidy up: the screens by the rule new screens arrive by (`placeScreens`), the home first, then
+ * in the reading order they stand in, each phone screen right after its desktop one, a version
+ * back under its screen. The whole design leaves its places for rows, laid out as the screens
+ * show; a selection is laid the same way from where its first stands, at places. One change,
+ * gliding there.
  */
 function tidyScreens(store: DesignSessionStore) {
   const session = store.getState();
-  const all = session.selection.kind === "screens" && session.selection.screens.length > 1;
-  const screens = (
-    all
+  const some = session.selection.kind === "screens" && session.selection.screens.length > 1;
+  const all = (
+    some
       ? pickedScreens(session)
       : session.screens.flatMap((file) => {
           const box = screenBox(session, file);
           return box ? [{ file, box }] : [];
         })
-  ).toSorted((a, b) => a.box.y - b.box.y || a.box.x - b.box.x);
+  ).filter(({ file }) => designFileKind(file) === "screen");
+  if (all.length === 0) return;
+  const files = new Set(session.screens);
+  const versions = all.filter(({ file }) => {
+    const version = versionOfFile(file);
+    return version !== null && files.has(version.base);
+  });
+  const screens = all.filter((screen) => !versions.includes(screen));
   if (screens.length === 0) return;
-  // A screen whose top is below the middle of the row so far starts a new row.
+  // Reading order: rows as they stand (a screen whose top is above the middle of the row so far
+  // is in it), left to right.
+  const byTop = screens.toSorted((a, b) => a.box.y - b.box.y || a.box.x - b.box.x);
   const rows: Array<Array<{ file: string; box: Box }>> = [];
-  for (const screen of screens) {
+  for (const screen of byTop) {
     const row = rows.at(-1);
     const middle = row ? row[0]!.box.y + row[0]!.box.height / 2 : -Infinity;
     if (row && screen.box.y < middle) row.push(screen);
     else rows.push([screen]);
   }
-  const origin = unionOf(screens.map((s) => s.box))!;
-  const moves = new Map<string, Point>();
-  let y = origin.y;
-  for (const row of rows) {
-    let x = origin.x;
-    for (const { file, box } of row.toSorted((a, b) => a.box.x - b.box.x)) {
-      moves.set(file, roundPoint({ x, y }));
-      x += box.width + TIDY_GAP;
-    }
-    y += Math.max(...row.map((s) => s.box.height)) + TIDY_GAP;
+  const reading = rows.flatMap((row) => row.toSorted((a, b) => a.box.x - b.box.x));
+  const ordered = withCompanions([
+    ...reading.filter(({ file }) => isHome(file)).map(({ file }) => file),
+    ...reading.filter(({ file }) => !isHome(file)).map(({ file }) => file),
+  ]);
+  const versionPlaces = versions
+    .map(({ file }) => file)
+    .filter((file) => readManifest(session.files.get("design.json")?.text ?? null).places[file]);
+  // The whole design: its screens leave their places for rows, laid out as they show.
+  if (!some) {
+    session.placeScreens(new Map(), { glide: true, flow: ordered, unplace: versionPlaces });
+    return;
   }
-  session.placeScreens(moves);
+  const boxes = new Map(screens.map(({ file, box }) => [file, box]));
+  const origin = unionOf(screens.map((s) => s.box))!;
+  const laid = layInRow(
+    ordered.map((file) => ({
+      file,
+      width: boxes.get(file)!.width,
+      height: boxes.get(file)!.height,
+    })),
+    { left: origin.x, x: origin.x, y: origin.y, height: 0 },
+  );
+  const moves = new Map([...laid.places].map(([file, at]) => [file, roundPoint(at)]));
+  session.placeScreens(moves, { glide: true, unplace: versionPlaces });
 }
 
 const roundPoint = (point: Point): Point => ({ x: Math.round(point.x), y: Math.round(point.y) });
@@ -659,7 +721,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     name: "Pick a colour from the screen",
     group: "Tools",
     keys: "I",
-    can: editsPicked,
+    can: always,
     run: (store) => void pickColour(store),
   },
   {
@@ -678,7 +740,23 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     can: (session) => session.mayEdit && session.redo.length > 0,
     run: (store) => store.getState().redoChange(),
   },
-  edit("duplicate", "Duplicate", "⌘D", (nodes) => ({ kind: "duplicate", nodes })),
+  {
+    // Elements stand twice in their parent; screens get copies of their own, named so.
+    id: "duplicate",
+    name: "Duplicate",
+    group: "Edit",
+    keys: "⌘D",
+    can: (session) => editsPicked(session) || screensPicked(session, 1),
+    run: (store) => {
+      const session = store.getState();
+      if (session.selection.kind === "screens") {
+        copyScreens(store, session.selection.screens);
+        return;
+      }
+      const nodes = picked(session);
+      if (nodes) session.edit(nodes.screen, { kind: "duplicate", nodes: nodes.nodes });
+    },
+  },
   {
     id: "delete",
     name: "Delete",
@@ -707,6 +785,22 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
   },
   edit("group", "Group", "⌘G", (nodes) => ({ kind: "wrap", nodes, style: {} })),
   edit("ungroup", "Ungroup", "⇧⌘G", (nodes) => nodes.map((node) => ({ kind: "unwrap", node }))),
+  {
+    id: "mask-make",
+    name: "Use as mask",
+    group: "Edit",
+    keys: "⌃⌘M",
+    can: (session) => maskedOf(session) !== null,
+    run: (store) => void makeMask(store),
+  },
+  {
+    id: "mask-release",
+    name: "Release mask",
+    group: "Edit",
+    keys: null,
+    can: (session) => maskGroupOf(session) !== null,
+    run: (store) => releaseMask(store),
+  },
   edit("frame-selection", "Frame selection", "⌥⌘G", (nodes) => ({
     kind: "wrap",
     nodes,
@@ -943,7 +1037,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     name: "Take this component in as its own",
     group: "Edit",
     keys: null,
-    can: (session) => session.mayEdit && takeableText(session) !== null,
+    can: (session) => session.mayEdit && takeable(session) !== null,
     offered: (_host, session) => session.manifest.library !== null,
     run: (store) => takeInComponent(store),
   },
@@ -968,7 +1062,34 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
   pictureAct("picture", "Make a picture…"),
   pictureAct("drawing", "Draw an icon or illustration…"),
   pictureAct("another", "Make another like this"),
-  pictureAct("cutout", "Take its background away"),
+  pictureAct("cutout", "Remove background"),
+  pictureAct("wider", "Make it wider"),
+  pictureAct("edit", "Change it by words…"),
+  {
+    id: "picture-crop",
+    name: "Crop",
+    group: "Pictures",
+    keys: null,
+    can: (session) => session.mayEdit && pictureElement(session) !== null,
+    run: (store) => {
+      const picture = pictureElement(store.getState());
+      if (picture) startCrop(store, picture.screen, picture.node);
+    },
+  },
+  {
+    id: "picture-shapes",
+    name: "Turn into shapes",
+    group: "Pictures",
+    keys: null,
+    can: (session) => session.mayEdit && pictureElement(session) !== null,
+    run: (store) => {
+      const picture = pictureElement(store.getState());
+      if (!picture) return;
+      void turnIntoShapes(store, picture.screen, picture.node).then((failed) => {
+        if (failed !== null) store.getState().say(failed);
+      });
+    },
+  },
   {
     id: "find",
     name: "Find a layer",
@@ -1021,7 +1142,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     id: "layers",
     name: "Show layers",
     group: "View",
-    keys: null,
+    keys: "⌥1",
     can: always,
     run: (store) => store.getState().setLayersOpen(!store.getState().layersOpen),
   },
@@ -1089,6 +1210,7 @@ export function actForKey({ code, meta, ctrl = false, shift, alt }: CanvasKey): 
   }
   if (code === "Backspace" || code === "Delete") return "delete";
   if (code === "F2") return "rename";
+  if (alt && !shift && code === "Digit1") return "layers";
   if (alt && !shift && ALIGN_CODES[code]) return `align-${ALIGN_CODES[code]}`;
   if (shift && !alt) {
     if (code === "Digit1") return "zoom-fit";

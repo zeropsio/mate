@@ -1,11 +1,11 @@
 /** A design's first screens, small: the first fills the picture, the next two stand beside it. */
 import type { DesignText } from "@t3tools/shared/design/model";
-import { readScreen } from "@t3tools/shared/design/tree";
 import { useMemo } from "react";
 
 import type { DesignLibrary } from "../source";
 import { assetUrlOf, composeLibraryOf, designScreens } from "./designFiles";
 import { ScreenPicture } from "./ScreenPicture";
+import { screenNameIn } from "../screenName";
 
 export function DesignPicture(props: {
   readonly files: ReadonlyMap<string, DesignText>;
@@ -26,10 +26,9 @@ export function DesignPicture(props: {
       className="size-full"
       key={entry.file}
       library={library}
-      parts={design.parts}
+      design={design.page}
       text={entry.text}
-      theme={design.theme}
-      title={readScreen(entry.text).head.title}
+      title={screenNameIn(props.files, entry.file)}
     />
   );
   const [first, ...rest] = shown;

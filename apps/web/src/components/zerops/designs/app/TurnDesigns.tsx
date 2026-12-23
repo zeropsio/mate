@@ -22,6 +22,7 @@ import { useDesignReveal } from "../panel/designReveal";
 import { useDesignOn } from "../panel/useDesignOn";
 import { ScreenPicture } from "../panel/ScreenPicture";
 import {
+  designFolderOf,
   screenTitleOf,
   touchesDesigns,
   turnDesigns,
@@ -32,6 +33,9 @@ import {
 import { noDoorWords } from "../people/designDoor";
 import { useDesignDoor } from "../people/useDesignDoor";
 import { useTurnThread, type TurnThread } from "./turnThread";
+import { followUpsOf } from "./turnFollowUps.logic";
+import { pointingContext } from "../panel/designPointing";
+import { useComposerHandleContext } from "~/composerHandleContext";
 
 /** At most this many screens stand in a row; then how many more. */
 const ROW_SCREENS = 4;
@@ -71,6 +75,11 @@ export function TurnDesigns(props: {
   readonly writing?: ReadonlyArray<string>;
   /** What the server saw the turn's agent draw, however it wrote it (`OutcomeModel.drew`). */
   readonly drew?: ReadonlyArray<DrawnFile>;
+  /**
+   * Its reply: each design's line offers what comes next (`followUpsOf`), but for the designs a
+   * later turn drew in, by folder name, whose newest reply offers it.
+   */
+  readonly followUps?: ReadonlyArray<string>;
 }) {
   if (!useDesignOn() || !touchesDesigns(props.wrote, props.looked, props.drew)) return null;
   return <TurnDesignRows {...props} />;
@@ -121,6 +130,7 @@ function TurnDesignRows(props: {
   readonly looked: ReadonlyArray<string>;
   readonly writing?: ReadonlyArray<string>;
   readonly drew?: ReadonlyArray<DrawnFile>;
+  readonly followUps?: ReadonlyArray<string>;
 }) {
   const given = use(GivenDesignsContext);
   const list = useDesignList(props.threadRef.environmentId);
@@ -142,7 +152,15 @@ function TurnDesignRows(props: {
   return (
     <div className="flex min-w-0 flex-col gap-4" data-turn-designs>
       {designs.map((design) => (
-        <DesignRow design={design} key={design.path} threadRef={props.threadRef} />
+        <DesignRow
+          design={design}
+          followUps={
+            props.followUps !== undefined && !props.followUps.includes(designFolderOf(design.path))
+          }
+          guide={list.state === "known" ? list.guide : null}
+          key={design.path}
+          threadRef={props.threadRef}
+        />
       ))}
     </div>
   );
@@ -151,18 +169,39 @@ function TurnDesignRows(props: {
 function DesignRow({
   design,
   threadRef,
+  followUps,
+  guide,
 }: {
   readonly design: TurnDesign;
   readonly threadRef: TurnThread;
+  readonly followUps: boolean;
+  readonly guide: string | null;
 }) {
   const given = use(GivenDesignsContext);
   const source = useDesignSource(threadRef.environmentId, design.path);
   // On a colleague's Mate the design opens in the person's own Mate, or nowhere.
   const door = useDesignDoor(threadRef.environmentId);
+  const composer = useComposerHandleContext();
+  const files = given?.files[design.path] ?? source?.files ?? NO_FILES;
+  // Only the person using this Mate asks it for more, from the composer they send it with.
+  const next =
+    !followUps || door.kind !== "here"
+      ? NO_FOLLOW_UPS
+      : followUpsOf({ design, files, guide }).map((follow) => ({
+          label: follow.label,
+          onPress: () => {
+            const handle = composer?.current ?? null;
+            if (handle === null) return;
+            handle.pointDesign(pointingContext(follow.pointed, guide), {});
+            handle.insertTextAtEnd(follow.words, { ensureLeadingBoundary: true });
+            handle.focusAtEnd();
+          },
+        }));
   return (
     <TurnDesignRow
+      followUps={next}
       assets={source?.assets ?? NO_ASSETS}
-      files={given?.files[design.path] ?? source?.files ?? NO_FILES}
+      files={files}
       library={source?.library}
       name={design.name}
       closed={door.kind === "none" ? noDoorWords(door) : undefined}
@@ -183,6 +222,7 @@ function DesignRow({
 }
 
 const NO_FILES: ReadonlyMap<string, DesignText> = new Map();
+const NO_FOLLOW_UPS: ReadonlyArray<{ readonly label: string; readonly onPress: () => void }> = [];
 const NO_ASSETS: ReadonlyMap<string, { readonly url: string }> = new Map();
 
 /**
@@ -205,6 +245,8 @@ export function TurnDesignRow(props: {
    */
   readonly onOpen?: ((screen: string) => void) | undefined;
   readonly closed?: string | undefined;
+  /** What comes next, at the end of the design's line: each puts its ask in the composer. */
+  readonly followUps?: ReadonlyArray<{ readonly label: string; readonly onPress: () => void }>;
 }) {
   const open = props.onOpen;
   const { files } = props;
@@ -219,15 +261,26 @@ export function TurnDesignRow(props: {
   return (
     <div className="@container flex min-w-0 flex-col gap-2">
       {open ? (
-        <InlineButton
-          className="self-start"
-          onClick={() => open(shown[0]!)}
-          title={`Open ${props.name} in the Design tab`}
-          tone="plain"
-        >
-          <ShapesIcon aria-hidden="true" />
-          {props.name}
-        </InlineButton>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-1">
+          <InlineButton
+            onClick={() => open(shown[0]!)}
+            title={`Open ${props.name} in the Design tab`}
+            tone="plain"
+          >
+            {/* Apart from the name as a file chip's sign stands: 0.33em with the press's own gap. */}
+            <ShapesIcon aria-hidden="true" className="me-[0.2em]" />
+            {props.name}
+          </InlineButton>
+          {props.followUps === undefined || props.followUps.length === 0 ? null : (
+            <div className="ms-auto flex flex-wrap items-center gap-1" data-design-follow-ups="">
+              {props.followUps.map((follow) => (
+                <Button key={follow.label} onClick={follow.onPress} size="xs" variant="ghost-muted">
+                  {follow.label}
+                </Button>
+              ))}
+            </div>
+          )}
+        </div>
       ) : (
         <div className="flex flex-col gap-0.5">
           <Text variant="label">{props.name}</Text>
@@ -252,9 +305,8 @@ export function TurnDesignRow(props: {
                       assetUrl={assetUrl}
                       className="size-full"
                       library={library}
-                      parts={inputs.parts}
+                      design={inputs.page}
                       text={text}
-                      theme={inputs.theme}
                       title={title}
                     />
                   )}

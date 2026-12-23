@@ -93,6 +93,7 @@ const JUNO: DesignHand = {
   of: null,
   copy: false,
   writing: false,
+  waiting: false,
   conversation: "juno",
 };
 
@@ -107,6 +108,7 @@ const SUBAGENT: DesignHand = {
   of: "Juno",
   copy: false,
   writing: false,
+  waiting: false,
   conversation: "juno",
 };
 
@@ -121,6 +123,7 @@ const ANA: DesignHand = {
   of: null,
   copy: false,
   writing: true,
+  waiting: false,
   conversation: "ana",
 };
 

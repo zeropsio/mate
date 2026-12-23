@@ -18,6 +18,10 @@ ${body}
 </body>
 `;
 
+/** A slide's speaker notes, as its file carries them. */
+const noted = (text: string, notes: string) =>
+  text.replace(/(<meta name="viewport"[^>]*>\n)/u, `$1<meta name="notes" content="${notes}" />\n`);
+
 const NAV = `  <header class="flex items-center justify-between border-b border-stone-200 px-10 py-5">
     <a href="home.html" class="font-serif text-xl">Fernwood</a>
     <button data-open="menu.html" data-motion="up" class="rounded-full border border-stone-300 px-4 py-1.5 text-sm hover:bg-stone-100">Menu</button>
@@ -43,10 +47,11 @@ const FILES: Readonly<Record<string, string>> = {
     </div>
   </main>`,
   ),
-  "product.html": screen(
-    "Product",
-    1440,
-    `${NAV}
+  "product.html": noted(
+    screen(
+      "Product",
+      1440,
+      `${NAV}
   <main class="mx-auto grid max-w-5xl grid-cols-2 gap-12 px-10 py-20">
     <div class="aspect-square rounded-2xl bg-emerald-100"></div>
     <div class="flex flex-col gap-5">
@@ -56,6 +61,8 @@ const FILES: Readonly<Record<string, string>> = {
       <button data-go="checkout.html" data-motion="fade" class="self-start rounded-full bg-emerald-800 px-6 py-3 text-white hover:bg-emerald-700">Add to cart</button>
     </div>
   </main>`,
+    ),
+    "The fig sells itself: say it is grown here, then show the price.\nPause on Add to cart.",
   ),
   "checkout.html": screen(
     "Checkout",
@@ -90,7 +97,7 @@ const FILES: Readonly<Record<string, string>> = {
   ),
 };
 
-export type PlaySceneKind = "home" | "open" | "phone" | "present";
+export type PlaySceneKind = "home" | "open" | "phone" | "present" | "presenter" | "slides";
 
 const on = (screen: string) => ({ screen, motion: "none" as const });
 
@@ -107,7 +114,15 @@ const startOf = (kind: PlaySceneKind): Playing => {
     case "phone":
       return at("home-phone.html");
     case "present":
-      return { kind: "present", slides: ["home.html", "product.html", "checkout.html"], index: 1 };
+    case "presenter":
+      return {
+        kind: "present",
+        slides: ["home.html", "product.html", "checkout.html"],
+        index: 1,
+        presenter: kind === "presenter",
+      };
+    case "slides":
+      return { kind: "slides" };
   }
 };
 

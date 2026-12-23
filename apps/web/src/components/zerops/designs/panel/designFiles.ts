@@ -1,7 +1,10 @@
 /** What the panel reads of a design's files: its screens in order, its theme and its parts. */
-import type { ComposeLibrary } from "@t3tools/shared/design/compose";
+import {
+  designPageFiles,
+  type ComposeLibrary,
+  type DesignPageFiles,
+} from "@t3tools/shared/design/compose";
 import type { DesignText } from "@t3tools/shared/design/model";
-import { codeKindOf } from "@t3tools/shared/design/shaders/code";
 import {
   designFileKind,
   readManifest,
@@ -14,8 +17,8 @@ import type { DesignLibrary } from "../source";
 export interface DesignScreens {
   /** Screen files, the slides' order first, then home, then by name. */
   readonly screens: ReadonlyArray<string>;
-  readonly theme: string | null;
-  readonly parts: ReadonlyMap<string, string>;
+  /** Its theme, components and code, as every page of it draws with them. */
+  readonly page: DesignPageFiles;
   /** `design.json`'s name, when it gives one. */
   readonly name: string | null;
 }
@@ -26,13 +29,13 @@ export const assetUrlOf =
   (file: string): string | null =>
     assets.get(file)?.url ?? null;
 
-/** Its parts: `parts/button.html` → its text. */
-const partsIn = (files: ReadonlyMap<string, DesignText>) => {
-  const parts = new Map<string, string>();
-  for (const [file, entry] of files)
-    if (designFileKind(file) === "part") parts.set(file, entry.text);
-  return parts;
-};
+/** A design's page files from its files as they stand: the one way a page of it is made whole. */
+export const pageFilesOf = (files: ReadonlyMap<string, DesignText>): DesignPageFiles =>
+  designPageFiles([...files.values()].map((file) => [file.file, file.text] as const));
+
+/** A style's page files: its theme alone. */
+export const stylePageFiles = (theme: string): DesignPageFiles =>
+  designPageFiles([[THEME_FILE, theme]]);
 
 /**
  * A design's library as `composeScreen` reads it; null for none, and for one that is gone or not
@@ -47,15 +50,7 @@ export function composeLibraryOf(
     | undefined,
 ): ComposeLibrary | null {
   if (!library || library.files.size === 0) return null;
-  const code = new Map<string, string>();
-  for (const [file, entry] of library.files)
-    if (codeKindOf(file) !== null) code.set(file, entry.text);
-  return {
-    parts: partsIn(library.files),
-    theme: library.files.get(THEME_FILE)?.text ?? null,
-    code,
-    assetUrl: assetUrlOf(library.assets),
-  };
+  return { ...pageFilesOf(library.files), assetUrl: assetUrlOf(library.assets) };
 }
 
 export function designScreens(files: ReadonlyMap<string, DesignText>): DesignScreens {
@@ -69,8 +64,7 @@ export function designScreens(files: ReadonlyMap<string, DesignText>): DesignScr
     .toSorted((a, b) => lead(a) - lead(b) || a.localeCompare(b));
   return {
     screens: [...slides, ...rest],
-    theme: files.get(THEME_FILE)?.text ?? null,
-    parts: partsIn(files),
+    page: pageFilesOf(files),
     name: manifest.name,
   };
 }

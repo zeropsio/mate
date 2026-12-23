@@ -1,0 +1,69 @@
+/**
+ * Start from your app, once the new design's canvas stands: the app's theme is brought in by the
+ * canvas itself (as the Variables page does), its components found as Bring in from the app finds
+ * them, and one ask goes in the composer: bring those in, then draw the app's first page of them.
+ * The start page marks the design; the first canvas that opens it takes the mark. Draws nothing.
+ */
+import { themeCandidates } from "@t3tools/shared/design/tokens";
+import { useEffect } from "react";
+import { create } from "zustand";
+
+import { useCanvasAsk } from "../canvas/canvasAsk";
+import { useDesignSession, useDesignSessionStore } from "../designSession";
+import { bringInAppTheme } from "../system/AppTheme";
+import { findAppComponents } from "./BringInFromApp";
+import { startFromAppAsk } from "./code.logic";
+
+/** The components the first ask brings in: the app's top ones, so one turn can finish them. */
+const STARTED_WITH = 6;
+
+interface StartsFromApp {
+  /** Designs just started from the app whose canvas has not run the start yet. */
+  readonly pending: ReadonlySet<string>;
+  readonly mark: (path: string) => void;
+  /** True once, for the canvas that runs it. */
+  readonly take: (path: string) => boolean;
+}
+
+export const useStartsFromApp = create<StartsFromApp>()((set, get) => ({
+  pending: new Set(),
+  mark: (path) => set((state) => ({ pending: new Set(state.pending).add(path) })),
+  take: (path) => {
+    if (!get().pending.has(path)) return false;
+    const pending = new Set(get().pending);
+    pending.delete(path);
+    set({ pending });
+    return true;
+  },
+}));
+
+export function StartFromApp() {
+  const store = useDesignSessionStore();
+  const ask = useCanvasAsk();
+  const path = useDesignSession((s) => s.path);
+  const ready = useDesignSession((s) => s.mayEdit && s.files.size > 0);
+  const marked = useStartsFromApp((state) => state.pending.has(path));
+  useEffect(() => {
+    if (!ready || !marked || ask === undefined || !useStartsFromApp.getState().take(path)) return;
+    void (async () => {
+      const state = store.getState();
+      const [theme, found] = await Promise.all([
+        (async () => {
+          const file = themeCandidates(await state.appFiles("css"))[0];
+          const css = file === undefined ? null : await state.appFile(file);
+          return file === undefined || css === null ? null : { file, css };
+        })(),
+        findAppComponents(store),
+      ]);
+      if (theme !== null) bringInAppTheme(store, theme.file, theme.css);
+      ask(
+        startFromAppAsk({
+          design: path,
+          theme: theme?.file ?? null,
+          files: found.components.slice(0, STARTED_WITH).map((each) => each.file),
+        }),
+      );
+    })();
+  }, [ask, marked, path, ready, store]);
+  return null;
+}

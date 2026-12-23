@@ -1,6 +1,8 @@
 /** How the selection looks: its words, fill, stroke, effects, opacity and whether it shows. */
 import type { ScreenEdit } from "@t3tools/shared/design/model";
+import { SHOW_ATTRIBUTE } from "@t3tools/shared/design/compose";
 import { partWords } from "@t3tools/shared/design/parts";
+import { aliasOf } from "@t3tools/shared/design/tokens";
 import {
   AlignCenterIcon,
   AlignJustifyIcon,
@@ -17,7 +19,13 @@ import {
   SpaceIcon,
   StrikethroughIcon,
   UnderlineIcon,
+  DiamondIcon,
+  UnlinkIcon,
 } from "lucide-react";
+
+import { Button } from "~/components/ui/button";
+import { MenuTrigger } from "~/components/ui/menu";
+import { Text } from "~/components/ui/text";
 
 import {
   attributeEdit,
@@ -29,6 +37,7 @@ import {
   isHidden,
   sharedOf,
   styleEdit,
+  tokenLabel,
   variableOf,
   addStrokeEdit,
   removeStrokeEdit,
@@ -42,6 +51,7 @@ import {
   InspectorSection,
   NumberProp,
   TogglePress,
+  VariableMenu,
   type InspectorHands,
 } from "./InspectorParts";
 import { SidesRow } from "./GeometrySections";
@@ -98,11 +108,23 @@ export function TypeSection({
       </InspectorRow>
       <InspectorRow label="Weight">
         <ChoiceSelect
-          choices={FONT_WEIGHTS.map(([value, label]) => ({ value, label }))}
+          choices={[
+            // The design's weights first, as the fonts list its font variables.
+            ...hands.tokens
+              .filter((token) => token.kind === "number" && token.name.startsWith("--font-weight-"))
+              .map((token) => ({ value: `var(${token.name})`, label: tokenLabel(token.name) })),
+            ...FONT_WEIGHTS.map(([value, label]) => ({ value, label })),
+          ]}
           disabled={!mayEdit}
           name="Weight"
           onChoose={(value) => hands.edit(styleEdit(elements, { "font-weight": value }))}
-          value={sharedOf(elements, (element) => element.computed["font-weight"] ?? "400")}
+          value={sharedOf(elements, (element) => {
+            // Tailwind's own weights (`font-medium`) are variables too, but not the design's.
+            const variable = variableOf(element, "font-weight");
+            return variable !== null && hands.tokens.some((token) => token.name === variable)
+              ? `var(${variable})`
+              : (element.computed["font-weight"] ?? "400");
+          })}
         />
         <span className="w-20 shrink-0">
           <NumberProp
@@ -123,6 +145,7 @@ export function TypeSection({
           min={0}
           name="Line height"
           property="line-height"
+          variables="number"
         />
         <NumberProp
           hands={hands}
@@ -242,21 +265,63 @@ const SCREENS_THEME = "(screen)";
 export function LayerSection({ hands }: { readonly hands: InspectorHands }) {
   const { elements, mayEdit } = hands;
   const hidden = elements.every(isHidden);
+  // Shown only while a switch variable is on: the theme shown decides, as for a followed variant.
+  const switches = hands.tokens.filter((token) => token.kind === "switch");
+  const shownBy = sharedOf(elements, (element) => {
+    const said = element.node.attributes.get(SHOW_ATTRIBUTE);
+    return said === undefined ? null : aliasOf(said);
+  });
+  const showWhile = (name: string | null) =>
+    hands.edit(attributeEdit(elements, SHOW_ATTRIBUTE, name === null ? null : `var(${name})`));
   return (
     <InspectorSection
       actions={
-        <TogglePress
-          disabled={!mayEdit}
-          icon={hidden ? <EyeOffIcon /> : <EyeIcon />}
-          name={hidden ? "Show" : "Hide"}
-          onPressedChange={(pressed) =>
-            hands.edit(attributeEdit(elements, "hidden", pressed ? "" : null))
-          }
-          pressed={hidden}
-        />
+        <>
+          {switches.length === 0 || !mayEdit || shownBy !== null ? null : (
+            <VariableMenu
+              onPick={(token) => showWhile(token.name)}
+              tokens={switches}
+              trigger={
+                <MenuTrigger
+                  render={
+                    <Button
+                      aria-label="Show while a variable is on"
+                      size="icon-xs"
+                      variant="ghost"
+                    />
+                  }
+                >
+                  <DiamondIcon />
+                </MenuTrigger>
+              }
+            />
+          )}
+          <TogglePress
+            disabled={!mayEdit}
+            icon={hidden ? <EyeOffIcon /> : <EyeIcon />}
+            name={hidden ? "Show" : "Hide"}
+            onPressedChange={(pressed) =>
+              hands.edit(attributeEdit(elements, "hidden", pressed ? "" : null))
+            }
+            pressed={hidden}
+          />
+        </>
       }
       title="Layer"
     >
+      {shownBy === null ? null : (
+        <InspectorRow label="Shown">
+          <Text className="min-w-0 flex-1" truncate variant="meta">
+            While {tokenLabel(shownBy)} is on
+          </Text>
+          <IconPress
+            disabled={!mayEdit}
+            icon={<UnlinkIcon />}
+            name="Show it whatever the variable says"
+            onPress={() => showWhile(null)}
+          />
+        </InspectorRow>
+      )}
       <InspectorRow label="Opacity">
         <span className="w-20 shrink-0">
           <NumberProp
@@ -270,7 +335,10 @@ export function LayerSection({ hands }: { readonly hands: InspectorHands }) {
               `${Math.round(Number.parseFloat(element.computed.opacity ?? "1") * 100)}%`
             }
             unit="%"
+            variables="number"
             write={(value): ScreenEdit => {
+              // A number variable is its fraction already: written as it is.
+              if (value.startsWith("var(")) return styleEdit(elements, { opacity: value });
               const percent = Number.parseFloat(value);
               return styleEdit(elements, {
                 opacity: percent >= 100 ? null : String(percent / 100),

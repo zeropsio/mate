@@ -47,9 +47,7 @@ function versionedScreen(session: DesignSession): string | null {
 
 export function VersionsAsk({ onAsk }: { readonly onAsk: (words: string) => void }) {
   const screen = useDesignSession(versionedScreen);
-  const title = useDesignSession((s) =>
-    screen === null ? null : (s.tree(screen)?.head.title ?? screen),
-  );
+  const title = useDesignSession((s) => (screen === null ? null : s.screenName(screen)));
   const mayEdit = useDesignSession((s) => s.mayEdit);
   const [open, setOpen] = useState(false);
   const [count, setCount] = useState(3);

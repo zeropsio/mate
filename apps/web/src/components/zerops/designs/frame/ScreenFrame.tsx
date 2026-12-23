@@ -9,7 +9,7 @@ import type { ComposedScreen } from "@t3tools/shared/design/compose";
 import type { Box, NodeId, Point, ScreenTree } from "@t3tools/shared/design/model";
 import { followNodes, readScreen } from "@t3tools/shared/design/tree";
 
-import { useDesignSessionStore, type FramePort } from "../designSession";
+import { SCREENS_GLIDE_MS, useDesignSessionStore, type FramePort } from "../designSession";
 import {
   frameEnvelope,
   readFrameMessage,
@@ -34,6 +34,8 @@ export interface ScreenFrameProps {
   readonly marked: boolean;
   readonly place: Box;
   readonly height: number;
+  /** It glides to a new place (a tidy) rather than standing there at once. */
+  readonly glide: boolean;
 }
 
 export const ScreenFrame = memo(function ScreenFrame({
@@ -46,6 +48,7 @@ export const ScreenFrame = memo(function ScreenFrame({
   marked,
   place,
   height,
+  glide,
 }: ScreenFrameProps) {
   const store = useDesignSessionStore();
   const frameRef = useRef<HTMLIFrameElement>(null);
@@ -217,7 +220,7 @@ export const ScreenFrame = memo(function ScreenFrame({
           if (!failedUrls.has(message.url)) {
             failedUrls.add(message.url);
             const name = decodeURIComponent(message.url.split("?")[0]!.split("/").at(-1) ?? "");
-            const named = store.getState().tree(screen)?.head.title ?? screen;
+            const named = store.getState().screenName(screen);
             store.getState().say(`${name || "A picture"} did not load in ${named}.`);
           }
           break;
@@ -263,6 +266,7 @@ export const ScreenFrame = memo(function ScreenFrame({
         width: place.width,
         height,
         transform: `translate(${place.x}px, ${place.y}px)`,
+        transition: glide ? `transform ${String(SCREENS_GLIDE_MS)}ms ease-out` : undefined,
       }}
       tabIndex={-1}
       title={title}

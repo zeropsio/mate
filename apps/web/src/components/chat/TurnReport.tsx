@@ -769,6 +769,8 @@ function Report({
             {designs && designThread !== null ? (
               <div className="pt-1">
                 <TurnDesigns
+                  // Only the newest reply that drew a design offers what comes next for it.
+                  followUps={outcome.later.designs ?? NO_PATHS}
                   looked={looked}
                   threadRef={designThread}
                   wrote={wrote}

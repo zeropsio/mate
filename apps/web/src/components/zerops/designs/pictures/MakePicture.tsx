@@ -12,7 +12,17 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { actById, pictureTarget, type CanvasActHost } from "../canvas/canvasActs";
 import { useDesignSession, useDesignSessionStore } from "../designSession";
 
-const PICTURE_ACT_IDS = ["picture-picture", "picture-drawing", "picture-another", "picture-cutout"];
+/** Made here first (crop, shapes), then asked of the Mate. */
+const PICTURE_ACT_IDS = [
+  "picture-crop",
+  "picture-shapes",
+  "picture-picture",
+  "picture-drawing",
+  "picture-another",
+  "picture-cutout",
+  "picture-wider",
+  "picture-edit",
+];
 
 export function MakePicture({ host }: { readonly host: CanvasActHost }) {
   const store = useDesignSessionStore();
@@ -39,7 +49,7 @@ export function MakePicture({ host }: { readonly host: CanvasActHost }) {
         >
           <ImagePlusIcon aria-hidden />
         </TooltipTrigger>
-        <TooltipPopup side="bottom">A picture made by the Mate</TooltipPopup>
+        <TooltipPopup side="bottom">Picture</TooltipPopup>
       </Tooltip>
       <MenuPopup align="end" side="bottom">
         {acts.map((act) => (

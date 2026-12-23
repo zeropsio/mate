@@ -42,6 +42,7 @@ import {
   writeGlass,
   type FadeSide,
 } from "./effects.logic";
+import { readCrop } from "./crop.logic";
 
 const SHADOW = "rgb(0 0 0 / 15%)";
 
@@ -75,7 +76,10 @@ export function PaintEffects({ hands }: { readonly hands: InspectorHands }) {
   const backdropBlur = glass === null ? readBlur(backdrop) : null;
   const grain = Number.parseFloat(first.node.attributes.get(GRAIN_ATTRIBUTE) ?? "");
   const fade = readFade(first.computed["mask-image"] ?? "none");
-  const clip = readClip(first.computed["clip-path"] ?? "none");
+  // A cropped picture's inset is its crop, shown in Fill: no clip of its own.
+  const cropped =
+    readCrop(first.computed.scale, first.computed["transform-origin"], first.box) !== null;
+  const clip = cropped ? null : readClip(first.computed["clip-path"] ?? "none");
 
   const setShadows = (next: ReadonlyArray<Shadow>) =>
     styleEdit(elements, { "box-shadow": writeShadows(next) });

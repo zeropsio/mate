@@ -33,6 +33,8 @@ export const INSPECTED_PROPERTIES = [
   "left",
   "top",
   "rotate",
+  "scale",
+  "transform-origin",
   "margin-left",
   "margin-right",
   "padding-top",

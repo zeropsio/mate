@@ -24,9 +24,8 @@ export function DesignMentionPicture({ mention }: { readonly mention: DesignMent
         <ScreenPicture
           assetUrl={noAsset}
           className="size-full"
-          parts={mention.picture.parts}
+          design={mention.picture.design}
           text={mention.picture.text}
-          theme={mention.picture.theme}
           title={mention.name}
         />
       </PictureFrame>

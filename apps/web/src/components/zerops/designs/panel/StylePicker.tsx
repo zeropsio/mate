@@ -20,9 +20,9 @@ import { Row } from "~/components/ui/row";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 
 import { ScreenPicture } from "./ScreenPicture";
+import { stylePageFiles } from "./designFiles";
 import { feelsOf, STYLE_FEELS, type StyleFeel } from "./styleFeels";
 
-const NO_PARTS: ReadonlyMap<string, string> = new Map();
 const NO_ASSETS = () => null;
 const EVERY = "every";
 
@@ -170,9 +170,8 @@ function StyleCard(props: {
           <ScreenPicture
             assetUrl={NO_ASSETS}
             className="size-full"
-            parts={NO_PARTS}
+            design={stylePageFiles(style.theme)}
             text={style.sample}
-            theme={style.theme}
             title={props.name}
           />
         )}

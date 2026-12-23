@@ -1,0 +1,106 @@
+/**
+ * Screens made by hand: a frame drawn on the empty ground becomes a new screen of its size where
+ * it was drawn, and a copy of a screen (⌘D, or a drag with ⌥) is a new file whose name says it is
+ * a copy. Each is one change with its place in `design.json`: one undo takes back both.
+ */
+import { readManifest, writeManifest } from "@t3tools/shared/design/format";
+import type { Box, Point } from "@t3tools/shared/design/model";
+
+import type { DesignSessionStore, FileChange } from "../designSession";
+import { freeScreenFile, screenFile } from "../io/bringIn";
+
+/** The room a copy made beside its screen leaves between them, as screens stand in a row. */
+const COPY_GAP = 120;
+
+const placesChange = (places: ReadonlyMap<string, Point>): FileChange => ({
+  file: "design.json",
+  apply: (text) => {
+    const manifest = readManifest(text);
+    return writeManifest(text, {
+      ...manifest,
+      places: { ...manifest.places, ...Object.fromEntries(places) },
+    });
+  },
+  refused: "The design's places could not be saved.",
+});
+
+const created = (file: string, text: string): FileChange => ({
+  file,
+  apply: (current) => (current === null ? text : undefined),
+  refused: `${file} was made meanwhile by someone else, so yours was not saved.`,
+});
+
+/** A new, empty screen of the frame's size where the frame was drawn on the ground. */
+export function newScreenAt(store: DesignSessionStore, box: Box): string | null {
+  const session = store.getState();
+  if (!session.mayEdit) return null;
+  const count = session.screens.length + 1;
+  const title = `Screen ${String(count)}`;
+  const file = freeScreenFile(title, (candidate) => session.files.has(candidate));
+  const text = screenFile({
+    title,
+    width: Math.max(1, Math.round(box.width)),
+    height: Math.max(1, Math.round(box.height)),
+    body: "",
+  });
+  const place = { x: Math.round(box.x), y: Math.round(box.y) };
+  session.changeDesign({ files: [created(file, text), placesChange(new Map([[file, place]]))] });
+  session.select({ kind: "screens", screens: [file] });
+  return file;
+}
+
+/** A screen's file with its title saying it is a copy (`Home copy`). */
+const copyText = (text: string, title: string) => {
+  const named = `${title} copy`;
+  const escaped = named.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
+  return /<title>[^<]*<\/title>/u.test(text)
+    ? text.replace(/<title>[^<]*<\/title>/u, `<title>${escaped}</title>`)
+    : text.replace(/<body/u, `<title>${escaped}</title>\n<body`);
+};
+
+/**
+ * Copies of the screens, each at the place `at` gives for it (by default at the free end of its
+ * screen's row), all as one change; the copies are selected.
+ */
+export function copyScreens(
+  store: DesignSessionStore,
+  screens: ReadonlyArray<string>,
+  at?: (screen: string, place: Box) => Point,
+): ReadonlyArray<string> {
+  const session = store.getState();
+  if (!session.mayEdit) return [];
+  const taken = new Set(session.files.keys());
+  const files: FileChange[] = [];
+  const places = new Map<string, Point>();
+  const copies: string[] = [];
+  /** Past the last screen (or copy) standing level with this height: free room in its row. */
+  const rowEnd = (y: number, height: number) => {
+    let end = -Infinity;
+    for (const [file, place] of session.places) {
+      const bottom = place.y + (session.heights.get(file) ?? place.height);
+      if (place.y < y + height && y < bottom) end = Math.max(end, place.x + place.width);
+    }
+    for (const [file, place] of places) {
+      const width = session.places.get(screens[copies.indexOf(file)] ?? "")?.width ?? 0;
+      if (place.y === Math.round(y)) end = Math.max(end, place.x + width);
+    }
+    return end + COPY_GAP;
+  };
+  for (const screen of screens) {
+    const text = session.files.get(screen)?.text;
+    const place = session.places.get(screen);
+    if (text === undefined || !place) continue;
+    const title = session.tree(screen)?.head.title ?? screen.replace(/\.html?$/u, "");
+    const file = freeScreenFile(`${title} copy`, (candidate) => taken.has(candidate));
+    taken.add(file);
+    const height = session.heights.get(screen) ?? place.height;
+    const where = at?.(screen, { ...place, height }) ?? { x: rowEnd(place.y, height), y: place.y };
+    files.push(created(file, copyText(text, title)));
+    places.set(file, { x: Math.round(where.x), y: Math.round(where.y) });
+    copies.push(file);
+  }
+  if (copies.length === 0) return [];
+  session.changeDesign({ files: [...files, placesChange(places)] });
+  session.select({ kind: "screens", screens: copies });
+  return copies;
+}

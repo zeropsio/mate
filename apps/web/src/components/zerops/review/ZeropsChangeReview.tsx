@@ -81,6 +81,8 @@ import { ReviewDescription } from "./ReviewDescription";
 import { ReviewConversation } from "./ReviewConversation";
 import { ReviewCommits } from "./ReviewCommits";
 import { sheetFilesOpen, sheetFoldsOpen, versionTime } from "./ZeropsChangeReview.logic";
+import { changesScreens, ReviewScreens } from "../designs/app/ReviewScreens";
+import { useDesignOn } from "../designs/panel/useDesignOn";
 import { actPress, pressRoute } from "@t3tools/client-runtime/zerops/work/actPresses";
 import { githubConnectLocation, githubSettingsOf, repoPageLocation } from "../gitMirror.logic";
 import { projectRepositories } from "@t3tools/client-runtime/data/projections/project";
@@ -595,6 +597,9 @@ export function ChangeReviewView({
   // A Mate has the task once it has a change: its brief folds away, as the Board's does then.
   const briefFold = useReviewFold();
   const files = useReviewFold((props.openFiles?.length ?? 0) > 0 || foldsOpen.files);
+  const designOn = useDesignOn();
+  // A change to a design opens on its screens: they are what changed.
+  const screensFold = useReviewFold(true);
   // Opened from its Description press, the sheet stands open on it: its checks with its first file.
   const fromWhatChanged = props.openFold === "what-changed";
   const checks = useReviewFold(fromWhatChanged);
@@ -1069,6 +1074,28 @@ export function ChangeReviewView({
         <RepoChoice choice={props.repoChoice} repos={change.repos.map(({ repo }) => repo)} />
       </div>
     );
+  // The screens of the Mate's designs it changes, each before and after, beside its files.
+  const screensShown =
+    designOn &&
+    repoAt !== undefined &&
+    readout.filesKnown &&
+    readout.files.length > 0 &&
+    changesScreens(readout.files);
+  const screensSection =
+    !screensShown || repoAt === undefined ? null : (
+      <ReviewSection fold={screensFold} title="Screens">
+        <ReviewScreens
+          appId={repoAt.appId}
+          base={readout.diffBase}
+          diffOf={props.diffs?.diffOf ?? DIFF_READING}
+          fileAt={(path) => gitFileLink(repoAt, repoAt.sha, path)}
+          files={readout.files}
+          head={repoAt.sha}
+          onOpen={props.diffs?.ask}
+          repo={repoAt.repo}
+        />
+      </ReviewSection>
+    );
   const filesSection = (
     <ReviewSection
       title="Files"
@@ -1185,6 +1212,7 @@ export function ChangeReviewView({
           <TaskBrief surface={false} text={brief} />
         </ReviewSection>
       )}
+      {screensSection}
       {wide ? null : filesSection}
       {checkCount === 0 ? null : (
         <ReviewSection

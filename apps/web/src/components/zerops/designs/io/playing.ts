@@ -7,13 +7,22 @@ import { useSyncExternalStore } from "react";
 
 import { designFileKind } from "@t3tools/shared/design/format";
 import { startPlay, type PlayState } from "@t3tools/shared/design/io/play";
+import { deckOf } from "@t3tools/shared/design/io/slides";
 
 import type { CanvasAct } from "../canvas/canvasActs";
 import type { DesignSession } from "../designSession";
 
 export type Playing =
   | { readonly kind: "play"; readonly state: PlayState }
-  | { readonly kind: "present"; readonly slides: ReadonlyArray<string>; readonly index: number };
+  | {
+      readonly kind: "present";
+      readonly slides: ReadonlyArray<string>;
+      readonly index: number;
+      /** The presenter's own view: this slide, the next, the notes and the time. */
+      readonly presenter?: boolean;
+    }
+  /** The slides laid out to be put in order, given notes, added and taken out. */
+  | { readonly kind: "slides" };
 
 let playing: Playing | null = null;
 const listeners = new Set<() => void>();
@@ -49,8 +58,7 @@ export function playFrom(session: DesignSession): string | null {
 /** The deck: `design.json`'s slides, else every screen in the canvas's order. */
 export function slidesOf(session: DesignSession): ReadonlyArray<string> {
   const screens = session.screens.filter((screen) => designFileKind(screen) === "screen");
-  const slides = session.manifest.slides.filter((screen) => screens.includes(screen));
-  return slides.length > 0 ? slides : screens;
+  return deckOf(session.manifest.slides, screens);
 }
 
 export function play(session: DesignSession) {
@@ -62,7 +70,11 @@ export function present(session: DesignSession) {
   const slides = slidesOf(session);
   if (slides.length === 0) return;
   const selected = session.selection.kind === "screens" ? session.selection.screens[0] : undefined;
-  setPlaying({ kind: "present", slides, index: Math.max(0, slides.indexOf(selected ?? "")) });
+  setPlaying({
+    kind: "present",
+    slides,
+    index: Math.max(0, slides.indexOf(selected ?? "")),
+  });
 }
 
 /** Play and Present as acts of the canvas: ⌘P, the right press on a screen, their keys. */
@@ -82,5 +94,13 @@ export const PLAY_ACTS: ReadonlyArray<CanvasAct> = [
     keys: null,
     can: (session) => slidesOf(session).length > 0,
     run: (store) => present(store.getState()),
+  },
+  {
+    id: "slides",
+    name: "Arrange slides",
+    group: "View",
+    keys: null,
+    can: (session) => slidesOf(session).length > 0,
+    run: () => setPlaying({ kind: "slides" }),
   },
 ];

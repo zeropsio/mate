@@ -273,8 +273,9 @@ export function ComponentSection({
   const { elements, mayEdit } = hands;
   const single = elements.length === 1 ? elements[0] : undefined;
   const changes = single === undefined ? [] : instanceChanges(single.node, part, theme);
+  // The inspector's head names the component already: the section says what it is.
   return (
-    <InspectorSection title={partWords(part.name)}>
+    <InspectorSection title="Component">
       {part.props.map((prop) => {
         const value = sharedOf(elements, (element) =>
           propValueOf(element.node, prop.name, prop.fallback),
@@ -299,8 +300,9 @@ export function ComponentSection({
             </InspectorRow>
           );
         }
+        // A choice and a text alike can follow a word variable: the theme shown says which.
         const follow =
-          prop.choices === null || words.length === 0 ? null : (
+          words.length === 0 ? null : (
             <Menu>
               <MenuTrigger
                 disabled={!mayEdit}
@@ -467,6 +469,8 @@ export function ComponentSection({
  * (choices `solid | ghost`, the first the default, or a default word), its slots, and the press
  * that takes the card off the canvas.
  */
+const EVERY_VARIANT = "";
+
 export function DefinitionSection({
   part,
   template,
@@ -476,9 +480,14 @@ export function DefinitionSection({
   onCloseCard,
   onRenameProp,
   onBack,
+  shownVariant,
+  onShowVariant,
 }: {
   readonly part: DesignPart;
   readonly template: ScreenNode;
+  /** The variant the card draws and edits; null: its default drawn, every variant edited. */
+  readonly shownVariant: string | null;
+  readonly onShowVariant: (value: string | null) => void;
   /** Where it stands against the app's file it is linked to. */
   readonly link: ReactNode;
   readonly mayEdit: boolean;
@@ -491,6 +500,8 @@ export function DefinitionSection({
   const [renaming, setRenaming] = useState<string | null>(null);
   const setProp = (name: string, value: string | null) =>
     onEdit({ kind: "attribute", nodes: [template.id], name, value });
+  // The prop whose choices are its variants: the first with choices, as the card draws them.
+  const varying = part.props.find((prop) => prop.choices !== null);
   return (
     <InspectorSection
       actions={
@@ -508,6 +519,27 @@ export function DefinitionSection({
       {part.props.length === 0 ? (
         <Text variant="meta">No props: every instance draws it alike.</Text>
       ) : null}
+      {varying?.choices == null ? null : (
+        <>
+          <InspectorRow label="Editing">
+            <ChoiceSelect
+              choices={[
+                { value: EVERY_VARIANT, label: "Every variant" },
+                ...varying.choices.map((choice) => ({ value: choice, label: partWords(choice) })),
+              ]}
+              disabled={false}
+              name="Which variant the edits go to"
+              onChoose={(value) => onShowVariant(value === EVERY_VARIANT ? null : value)}
+              value={shownVariant ?? EVERY_VARIANT}
+            />
+          </InspectorRow>
+          {shownVariant === null ? null : (
+            <Text variant="note">
+              {`Style edits go to ${partWords(shownVariant)} only; the other variants keep theirs.`}
+            </Text>
+          )}
+        </>
+      )}
       {part.props.map((prop) => (
         <InspectorRow key={prop.name} label={partWords(prop.name)}>
           {renaming === prop.name ? (

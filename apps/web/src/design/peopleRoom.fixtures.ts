@@ -4,7 +4,7 @@
  * others at most once a tick, only when someone moved; never to oneself; one person in two tabs is
  * one entry; leaving takes them away.
  */
-import type { DesignRoom, RoomHere, RoomPerson } from "~/components/zerops/designs/people/room";
+import type { DesignRoom, RoomHere, RoomPerson } from "~/zerops/designs/designRoom";
 
 /** As HQ merges what a person says: member by member, null taking one away. */
 function mergeHere(was: RoomHere, said: RoomHere): RoomHere {

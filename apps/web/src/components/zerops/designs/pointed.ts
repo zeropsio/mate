@@ -6,6 +6,8 @@ export interface PointedDesign {
   readonly note?: { readonly id: string; readonly by: string; readonly text: string };
   /** Its design.json name, where the whole design is pointed at; its folder's when none. */
   readonly name?: string;
+  /** No screen of it is drawn yet: the person asks for a new design in this folder. */
+  readonly fresh?: true;
   /** Screens, elements or a component, in the order they were selected; none: the whole design. */
   readonly at: ReadonlyArray<
     | { readonly kind: "screen"; readonly file: string; readonly title: string }

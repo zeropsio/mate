@@ -51,13 +51,15 @@ function cutSource(source: string): string {
 export function pointedBy(
   design: string,
   selection: CanvasSelection,
-  read: (screen: string) => { readonly text: string; readonly tree: ScreenTree } | null,
+  read: (
+    screen: string,
+  ) => { readonly text: string; readonly tree: ScreenTree; readonly name: string } | null,
 ): PointedDesign | null {
   const screens = selection.kind === "screens" ? selection.screens : [];
   const nodes = selection.kind === "nodes" ? selection.nodes : [];
   const at: Pointed[] = screens.flatMap((file) => {
     const screen = read(file);
-    return screen === null ? [] : [{ kind: "screen", file, title: screen.tree.head.title }];
+    return screen === null ? [] : [{ kind: "screen", file, title: screen.name }];
   });
   if (selection.kind === "nodes") {
     const screen = read(selection.screen);
@@ -67,7 +69,7 @@ export function pointedBy(
       at.push({
         kind: "element",
         file: selection.screen,
-        title: screen.tree.head.title,
+        title: screen.name,
         label: node.label,
         lines: nodeLines(screen.text, screen.tree, id),
         source: cutSource(nodeSource(screen.text, screen.tree, id)),
@@ -138,6 +140,11 @@ export function pointingContext(
 ): TerminalContextSelection {
   const text = [
     `Design: ${pointed.design}`,
+    ...(pointed.fresh === true
+      ? [
+          `A new design${pointed.name === undefined ? "" : `, ${pointed.name}`}: nothing is drawn yet.`,
+        ]
+      : []),
     ...(pointed.note === undefined
       ? []
       : [

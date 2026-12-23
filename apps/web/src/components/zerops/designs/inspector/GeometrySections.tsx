@@ -42,6 +42,7 @@ import {
   paddingOf,
   placeOf,
   sharedOf,
+  variableOf,
   sidesShapeOf,
   sizingEdit,
   strokeWidthEdit,
@@ -337,6 +338,7 @@ const SIDES = {
     read: paddingOf,
     write: paddingEdit,
     property: "padding-top",
+    properties: ["padding-top", "padding-right", "padding-bottom", "padding-left"],
     name: "Padding",
     icon: <ScanIcon />,
     apart: "Padding per side",
@@ -351,6 +353,12 @@ const SIDES = {
     read: cornersOf,
     write: cornersEdit,
     property: "border-top-left-radius",
+    properties: [
+      "border-top-left-radius",
+      "border-top-right-radius",
+      "border-bottom-right-radius",
+      "border-bottom-left-radius",
+    ],
     name: "Radius",
     icon: <SquareDashedIcon />,
     apart: "Radius per corner",
@@ -365,6 +373,12 @@ const SIDES = {
     read: strokeWidthsOf,
     write: strokeWidthEdit,
     property: "border-top-width",
+    properties: [
+      "border-top-width",
+      "border-right-width",
+      "border-bottom-width",
+      "border-left-width",
+    ],
     name: "Width",
     icon: <SquareIcon />,
     apart: "Width per side",
@@ -391,10 +405,18 @@ export function SidesRow({
   const { elements, mayEdit } = hands;
   const read = SIDES[kind].read;
   const write = SIDES[kind].write;
-  const sides = sharedOf(elements, (element) => read(element).join(" "))?.split(" ") as
+  // A side's value may hold a space (an uneven corner reads `22px 16px`): joined apart from it.
+  const sides = sharedOf(elements, (element) => read(element).join("|"))?.split("|") as
     | [string, string, string, string]
     | undefined;
-  const shape = sides === undefined ? "one" : sidesShapeOf(sides);
+  // Every side set by one variable (`rounded-pot`: the four corners from one radius) is one field
+  // that names it, whatever the variable's value spreads over the sides.
+  const oneVariable =
+    sharedOf(elements, (element) => {
+      const each = SIDES[kind].properties.map((property) => variableOf(element, property));
+      return each[0] !== null && each.every((variable) => variable === each[0]) ? each[0] : null;
+    }) ?? null;
+  const shape = oneVariable !== null || sides === undefined ? "one" : sidesShapeOf(sides);
   const [apart, setApart] = useState(shape === "four");
   // Only padding has a two-value form; a stroke or corners set two ways show each side.
   const each = apart || shape === "four" || (kind !== "padding" && shape === "two");

@@ -11,7 +11,8 @@ import { colorFormatOf, formatColor, parseColor } from "~/components/ui/color.lo
 
 import { readGradient, splitTopLevel, writeGradient, type Gradient } from "../inspector/css.logic";
 
-export type PictureFit = "cover" | "contain" | "stretch" | "tile";
+/** Fill covers the box; Crop draws it `zoom` times the box's width, placed by `position`. */
+export type PictureFit = "cover" | "contain" | "stretch" | "tile" | "crop";
 
 /** One point of a mesh: where it stands (percent of the element), its colour, how far it reaches. */
 export interface MeshPoint extends Point {
@@ -33,6 +34,8 @@ export type Fill =
       readonly position: Point;
       /** A tiled picture's width in px. */
       readonly tile: number;
+      /** A cropped picture's width as a share of its box's: 1.5 draws it half again as wide. */
+      readonly zoom: number;
     }
   /** A layer CSS draws that no control here reads: it is kept exactly as written. */
   | { readonly kind: "other"; readonly css: string };
@@ -84,7 +87,14 @@ const isMeshPoint = (gradient: Gradient, css: string) =>
 const readLayer = (css: string): Fill => {
   const url = /^url\((['"]?)(.*)\1\)$/su.exec(css);
   if (url !== null) {
-    return { kind: "picture", file: url[2] ?? "", fit: "cover", position: CENTRE, tile: 0 };
+    return {
+      kind: "picture",
+      file: url[2] ?? "",
+      fit: "cover",
+      position: CENTRE,
+      tile: 0,
+      zoom: 1,
+    };
   }
   if (css.startsWith("repeating-")) return { kind: "other", css };
   const gradient = readGradient(css);
@@ -117,6 +127,7 @@ export function readFills(values: BackgroundValues): ReadonlyArray<FillLayer> {
       const repeat = nth(repeats, index, "repeat");
       const [x, y] = splitTopLevel(nth(positions, index, "0% 0%"), " ");
       const tile = Number.parseFloat(size);
+      const crop = /^(\d*\.?\d+)%(?:\s+auto)?$/u.exec(size);
       fill = {
         ...fill,
         fit:
@@ -126,11 +137,14 @@ export function readFills(values: BackgroundValues): ReadonlyArray<FillLayer> {
               ? "contain"
               : size === "100% 100%"
                 ? "stretch"
-                : repeat.startsWith("no-repeat")
-                  ? "cover"
-                  : "tile",
+                : crop !== null && repeat.startsWith("no-repeat")
+                  ? "crop"
+                  : repeat.startsWith("no-repeat")
+                    ? "cover"
+                    : "tile",
         position: { x: percentOf(x, 50), y: percentOf(y ?? x, 50) },
         tile: Number.isFinite(tile) ? tile : 0,
+        zoom: crop === null ? 1 : Number(crop[1]) / 100,
       };
     }
     if (fill.kind === "gradient" && isMeshPoint(fill.gradient, css)) {
@@ -211,6 +225,15 @@ const writeFill = (
           return [{ image, size: fill.fit, position, repeat: "no-repeat" }];
         case "stretch":
           return [{ image, size: "100% 100%", position: "0% 0%", repeat: "no-repeat" }];
+        case "crop":
+          return [
+            {
+              image,
+              size: `${round(Math.max(1, fill.zoom) * 100)}% auto`,
+              position,
+              repeat: "no-repeat",
+            },
+          ];
         case "tile":
           return [
             {

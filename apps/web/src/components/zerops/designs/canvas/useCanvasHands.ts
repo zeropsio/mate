@@ -8,7 +8,8 @@ import { useEffect } from "react";
 import type { Box, NodeId, Point, ScreenEdit, ScreenTree } from "@t3tools/shared/design/model";
 import { applyEdit } from "@t3tools/shared/design/edit";
 import { pressEdits, pressOf } from "@t3tools/shared/design/io/play";
-import { followNodes, nodeSource } from "@t3tools/shared/design/tree";
+import { readTokens } from "@t3tools/shared/design/tokens";
+import { DEFAULT_SCREEN_WIDTH, followNodes, nodeSource } from "@t3tools/shared/design/tree";
 import { failureWords } from "@t3tools/shared/failureWords";
 
 import {
@@ -22,7 +23,10 @@ import type { NodeLook } from "../frame/protocol";
 import { COMPONENT_TYPE } from "../system/components.logic";
 import { actById, actForKey, goIn, goOut, nudge } from "./canvasActs";
 import { offerIncoming, readTransfer, type IncomingTransfer } from "./incoming";
+import { componentFieldOf } from "./componentField";
+import { noteAnchorAt } from "./noteAnchor";
 import { pressTargets } from "./presses";
+import { copyScreens, newScreenAt } from "./screenCopies";
 import {
   boxBetween,
   contains,
@@ -164,7 +168,8 @@ type Gesture =
       /** What its edges snap to: its siblings and its parent. */
       others: ReadonlyArray<Box>;
     }
-  | { kind: "screens"; from: Point; screens: ReadonlyArray<string> }
+  /** Screens dragged; with ⌥ at the press, copies of them land where they are let go. */
+  | { kind: "screens"; from: Point; screens: ReadonlyArray<string>; duplicate: boolean }
   | {
       kind: "marquee";
       from: Point;
@@ -185,6 +190,29 @@ type Gesture =
   | { kind: "pen"; from: Point; index: number; part: "new" | "point" | "in" | "out" }
   /** An element's link handle pulled: dropped on a screen it leads there, on the ground nowhere. */
   | { kind: "link"; from: Point; screen: string; node: NodeId };
+
+/** The theme's colour a new shape fills with, the first it has; else a plain grey. */
+const SHAPE_FILLS = ["line", "muted", "border", "faint"] as const;
+/** The theme's colour a new frame stands on, the first it has; else plain white. */
+const FRAME_GROUNDS = ["surface", "card", "paper", "ground", "background"] as const;
+
+/**
+ * What a new shape is coloured with: a design's styles reset Tailwind's own colours, so a shape
+ * drawn `bg-neutral-300` would draw nothing; it takes the theme's own colours, else plain values.
+ */
+function shapeColours(theme: string | null): { readonly fill: string; readonly ground: string } {
+  const named = new Set(
+    (theme === null ? [] : readTokens(theme).tokens)
+      .filter((token) => token.kind === "color" && token.name.startsWith("--color-"))
+      .map((token) => token.name.slice("--color-".length)),
+  );
+  const fill = SHAPE_FILLS.find((name) => named.has(name));
+  const ground = FRAME_GROUNDS.find((name) => named.has(name));
+  return {
+    fill: fill === undefined ? "bg-[#d4d4d4]" : `bg-${fill}`,
+    ground: ground === undefined ? "bg-[#ffffff]" : `bg-${ground}`,
+  };
+}
 
 /** A length as written into a file: whole pixels, as a designer sets them. */
 const px = (value: number) => `${Math.round(value)}px`;
@@ -555,7 +583,12 @@ export function useCanvasHands(
       } else if (press.then === "screens") {
         const selection = s().selection;
         if (selection.kind === "screens") {
-          built = { kind: "screens", from: press.from, screens: selection.screens };
+          built = {
+            kind: "screens",
+            from: press.from,
+            screens: selection.screens,
+            duplicate: press.duplicate,
+          };
         }
       }
       resume(waiting, built);
@@ -818,7 +851,7 @@ export function useCanvasHands(
           world,
           then: state.mayEdit ? "screens" : "none",
           screen: title,
-          duplicate: false,
+          duplicate: event.altKey,
         };
         return;
       }
@@ -907,7 +940,8 @@ export function useCanvasHands(
         if (
           mode === "deeper" &&
           wasSelected.includes(node) &&
-          tree.nodes.get(node)?.typable === true &&
+          (tree.nodes.get(node)?.typable === true ||
+            componentFieldOf(s().files.get(at.file)?.text ?? "", tree, node) !== null) &&
           s().mayEdit
         ) {
           s().setEditingText({ screen: at.file, node });
@@ -1173,7 +1207,12 @@ export function useCanvasHands(
           }
           return;
         case "screens":
-          if (drag?.kind === "screens") {
+          if (drag?.kind === "screens" && done.duplicate) {
+            copyScreens(store, done.screens, (_, place) => ({
+              x: place.x + drag.by.x,
+              y: place.y + drag.by.y,
+            }));
+          } else if (drag?.kind === "screens") {
             const state = s();
             const moves = new Map<string, Point>();
             for (const file of done.screens) {
@@ -1597,19 +1636,32 @@ export function useCanvasHands(
 
     const placeShape = async (shape: CanvasTool, from: Point, to: Point) => {
       const at = screenAt(from);
+      // A frame on the empty ground is a new screen of its size there; a press alone, a desktop's.
+      if (!at && shape === "frame") {
+        const box = boxBetween(from, to);
+        newScreenAt(
+          store,
+          box.width < 2 || box.height < 2
+            ? { x: from.x, y: from.y, width: DEFAULT_SCREEN_WIDTH, height: 900 }
+            : box,
+        );
+        s().setTool("move");
+        return;
+      }
       if (!at) {
-        s().say("Draw inside a screen.");
+        s().say("Draw inside a screen, or draw a frame on the ground for a new screen.");
         return;
       }
       const box = boxBetween(inScreen(at.file, from), inScreen(at.file, to));
       const width = Math.max(8, Math.round(box.width < 2 ? 100 : box.width));
       const height = Math.max(8, Math.round(box.height < 2 ? 100 : box.height));
+      const colours = shapeColours(s().files.get("theme.css")?.text ?? null);
       const look =
         shape === "ellipse"
-          ? "rounded-full bg-neutral-300"
+          ? `rounded-full ${colours.fill}`
           : shape === "frame"
-            ? "flex flex-col bg-white"
-            : "bg-neutral-300";
+            ? `flex flex-col ${colours.ground}`
+            : colours.fill;
       const name = shape === "frame" ? "Frame" : shape === "ellipse" ? "Ellipse" : "Rectangle";
       await insertAt(
         from,
@@ -1632,28 +1684,38 @@ export function useCanvasHands(
 
     const placeNote = (world: Point) => {
       const id = `note-${Date.now().toString(36)}`;
-      // A note put on a screen is pinned to it: it moves with the screen, and says what it is about.
+      // A note put on a screen is pinned to it, and to the element under it: it moves with them, and
+      // says what it is about.
       const on = screenAt(world);
-      s().changeManifest((manifest) => ({
-        ...manifest,
-        notes: [
-          ...manifest.notes,
-          {
-            id,
-            text: "",
-            by: s().person ?? "Someone",
-            at: new Date().toISOString(),
-            screen: on?.file ?? null,
-            x: Math.round(world.x - (on?.box.x ?? 0)),
-            y: Math.round(world.y - (on?.box.y ?? 0)),
-            done: false,
-            color: null,
-            picture: null,
-            replies: [],
-          },
-        ],
-      }));
+      const local = {
+        x: Math.round(world.x - (on?.box.x ?? 0)),
+        y: Math.round(world.y - (on?.box.y ?? 0)),
+      };
+      const personId = s().personId;
       s().setTool("move");
+      void (on === null ? Promise.resolve(null) : noteAnchorAt(store, on.file, local)).then(
+        (anchor) =>
+          s().changeManifest((manifest) => ({
+            ...manifest,
+            notes: [
+              ...manifest.notes,
+              {
+                id,
+                text: "",
+                by: s().person ?? "Someone",
+                ...(personId === null ? {} : { who: { kind: "person" as const, id: personId } }),
+                ...(anchor === null ? {} : { anchor }),
+                at: new Date().toISOString(),
+                screen: on?.file ?? null,
+                ...local,
+                done: false,
+                color: null,
+                picture: null,
+                replies: [],
+              },
+            ],
+          })),
+      );
     };
 
     // ── Wheel and pinch ──────────────────────────────────────────────────────────────────────

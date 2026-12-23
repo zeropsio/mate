@@ -1,8 +1,8 @@
 /**
  * Everyone who has a design open, as the canvas meets them: the people (each through their own
  * Mate, joined by HQ) and those people's Mates drawing. One interface, `DesignRoom`, in the
- * canvas's words; what answers it (HQ's structure socket, the test page's loop) is chosen where the
- * canvas is mounted. Nothing in it is stored or is a record: a room is who is here now, and after a
+ * canvas's words; what answers it (HQ's structure socket, `useDesignRoom`; the test page's loop) is
+ * chosen where the canvas is mounted. Nothing in it is stored or is a record: a room is who is here now, and after a
  * gap the next word sets it right. Files never travel here: each person's own Mate takes the
  * others' changes and the design's stream brings them.
  */
@@ -74,4 +74,61 @@ export function hereChanges(was: RoomHere, now: RoomHere): RoomHere | null {
     changes[member] = after ?? null;
   }
   return Object.keys(changes).length === 0 ? null : (changes as RoomHere);
+}
+
+const MAX_NODES = 24;
+const MAX_HANDS = 6;
+const HAND_BY = new Set(["mate", "subagent", "crewmate"]);
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+const short = (value: unknown, most: number): string | null =>
+  typeof value === "string" && value.length > 0 && value.length <= most ? value : null;
+const number = (value: unknown): number | null =>
+  typeof value === "number" && Number.isFinite(value) ? value : null;
+
+function readPoint(value: unknown): RoomPoint | null {
+  if (!isRecord(value)) return null;
+  const s = short(value.s, 256);
+  const x = number(value.x);
+  const y = number(value.y);
+  return s === null || x === null || y === null ? null : { s, x, y };
+}
+
+function readElements(value: unknown): RoomElements | null {
+  if (!isRecord(value) || !Array.isArray(value.n)) return null;
+  const s = short(value.s, 256);
+  const n = value.n.slice(0, MAX_NODES).flatMap((node) => short(node, 128) ?? []);
+  return s === null ? null : { s, n };
+}
+
+function readHand(value: unknown): RoomHand | null {
+  if (!isRecord(value)) return null;
+  const id = short(value.id, 200);
+  const name = short(value.name, 120);
+  const face = short(value.face, 40);
+  const at = readPoint(value.at);
+  const by =
+    typeof value.by === "string" && HAND_BY.has(value.by) ? (value.by as RoomHand["by"]) : null;
+  const of = value.of === null ? null : short(value.of, 120);
+  if (id === null || name === null || face === null || at === null || by === null) return null;
+  return { id, name, face, by, of, at };
+}
+
+/**
+ * What another person's tab said of them, as HQ relays it unread: each member the canvas knows,
+ * read whole or left out, so nothing a peer sends can break the canvas.
+ */
+export function readHere(value: Readonly<Record<string, unknown>>): RoomHere {
+  const here: { -readonly [K in keyof RoomHere]: RoomHere[K] } = {};
+  const p = readPoint(value.p);
+  if (p) here.p = p;
+  const sel = readElements(value.sel);
+  if (sel) here.sel = sel;
+  const typing = readElements(value.typing);
+  if (typing) here.typing = typing;
+  if (Array.isArray(value.hands)) {
+    here.hands = value.hands.slice(0, MAX_HANDS).flatMap((hand) => readHand(hand) ?? []);
+  }
+  return here;
 }

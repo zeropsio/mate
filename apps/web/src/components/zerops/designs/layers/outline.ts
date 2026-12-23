@@ -126,6 +126,10 @@ export interface LayerRow {
   readonly node: NodeId | null;
   readonly depth: number;
   readonly label: string;
+  /** Its name as the file has it, where the list shows a shorter one: a screen's whole title. */
+  readonly written: string;
+  /** Which of several alike this is: a component instance's own words, said quietly after its name. */
+  readonly words: string | null;
   readonly kind: LayerKind | "screen";
   readonly open: boolean;
   readonly hasChildren: boolean;
@@ -149,6 +153,58 @@ export interface ListedScreen {
   readonly version: boolean;
 }
 
+/** How far apart two screens' tops may be and still stand in one row of the canvas, in its pixels. */
+const ROW_BAND = 320;
+const DEVICE_TAIL = /[-_.](?:phone|mobile|tablet)$/iu;
+const stemOf = (file: string) => file.replace(/\.html?$/iu, "");
+
+/**
+ * The screens as the canvas is read: its rows from the top, each from the left, by where the
+ * screens stand (`places`), not by their files' names. A screen's versions stand under it, and a
+ * phone's screen straight after the desktop screen it is the phone of, wherever it was put.
+ */
+export function listScreens(
+  screens: ReadonlyArray<string>,
+  places: ReadonlyMap<string, { readonly x: number; readonly y: number }>,
+  versions: ReadonlyArray<{ readonly base: string; readonly members: ReadonlyArray<string> }>,
+): ReadonlyArray<ListedScreen> {
+  const under = new Map(versions.map((set) => [set.base, set.members.slice(1)]));
+  const isVersion = new Set(versions.flatMap((set) => set.members.slice(1)));
+  const bases = screens.filter((file) => !isVersion.has(file));
+  const placed = bases
+    .filter((file) => places.has(file))
+    .toSorted((a, b) => places.get(a)!.y - places.get(b)!.y);
+  const ordered: string[] = [];
+  for (let from = 0; from < placed.length;) {
+    const top = places.get(placed[from]!)!.y;
+    let to = from;
+    while (to < placed.length && places.get(placed[to]!)!.y <= top + ROW_BAND) to += 1;
+    ordered.push(...placed.slice(from, to).toSorted((a, b) => places.get(a)!.x - places.get(b)!.x));
+    from = to;
+  }
+  ordered.push(...bases.filter((file) => !places.has(file)));
+  // A phone's screen follows its desktop's.
+  const stems = new Map(ordered.map((file) => [stemOf(file).toLowerCase(), file]));
+  const after = new Map<string, string[]>();
+  const kept = ordered.filter((file) => {
+    const stem = stemOf(file);
+    const desktop = DEVICE_TAIL.test(stem)
+      ? stems.get(stem.replace(DEVICE_TAIL, "").toLowerCase())
+      : undefined;
+    if (desktop === undefined || desktop === file) return true;
+    after.set(desktop, [...(after.get(desktop) ?? []), file]);
+    return false;
+  });
+  const withVersions = (file: string): ListedScreen[] => [
+    { file, version: false },
+    ...(under.get(file) ?? []).map((member) => ({ file: member, version: true })),
+  ];
+  return kept.flatMap((file) => [
+    ...withVersions(file),
+    ...(after.get(file) ?? []).flatMap(withVersions),
+  ]);
+}
+
 export interface LayerFilter {
   readonly find: string;
   readonly kinds: ReadonlySet<KindGroup>;
@@ -160,6 +216,11 @@ export const filtering = (filter: LayerFilter) =>
 
 export interface OutlineInput {
   readonly screens: ReadonlyArray<ListedScreen>;
+  /** A screen's tree: all a closed screen's row needs (its name, whether it holds anything). */
+  readonly tree: (screen: string) => ScreenTree | null;
+  /** What each screen is called among the others (`screenNames`). */
+  readonly names: ReadonlyMap<string, string>;
+  /** Asked only for a screen whose elements are listed: identities cost a pass over its elements. */
   readonly identity: (screen: string) => RowIdentity | null;
   /** Row keys that stand open. */
   readonly open: ReadonlySet<string>;
@@ -171,6 +232,12 @@ export interface OutlineInput {
 
 const isHidden = (node: ScreenNode) => node.attributes.has("hidden");
 
+/** A component instance is named by its component: the words it holds tell two of them apart. */
+const wordsBeside = (node: ScreenNode): string | null =>
+  node.layer.kind === "component" && node.text !== null && node.text !== node.label
+    ? node.text
+    : null;
+
 export function outlineRows(input: OutlineInput): ReadonlyArray<LayerRow> {
   const rows: LayerRow[] = [];
   let top = 0;
@@ -181,9 +248,8 @@ export function outlineRows(input: OutlineInput): ReadonlyArray<LayerRow> {
   const flat = filtering(input.filter);
   const needle = input.filter.find.trim().toLowerCase();
   for (const listed of input.screens) {
-    const identity = input.identity(listed.file);
-    if (identity === null) continue;
-    const { tree } = identity;
+    const tree = input.tree(listed.file);
+    if (tree === null) continue;
     const selected = input.selected?.screen === listed.file ? input.selected.nodes : NONE;
     const listing: LayerListing = { everything: input.everything, kept: selected };
     const key = rowKey(listed.file, null);
@@ -193,7 +259,9 @@ export function outlineRows(input: OutlineInput): ReadonlyArray<LayerRow> {
       screen: listed.file,
       node: null,
       depth: base,
-      label: tree.head.title === "" ? listed.file.replace(/\.html?$/iu, "") : tree.head.title,
+      label: input.names.get(listed.file) ?? tree.head.title,
+      written: tree.head.title,
+      words: null,
       kind: "screen",
       hidden: false,
       faint: false,
@@ -205,11 +273,20 @@ export function outlineRows(input: OutlineInput): ReadonlyArray<LayerRow> {
     } as const;
 
     if (flat) {
+      const identity = input.identity(listed.file);
+      if (identity === null) continue;
       const found: Array<Omit<LayerRow, "top">> = [];
       for (const node of tree.nodes.values()) {
         if (node.id === tree.body) continue;
         if (!input.everything && node.layer.folded !== null && !selected.has(node.id)) continue;
-        if (needle !== "" && !node.label.toLowerCase().includes(needle)) continue;
+        // By its name or by the words it says: a button is looked for by what stands on it.
+        if (
+          needle !== "" &&
+          !node.label.toLowerCase().includes(needle) &&
+          !(node.text ?? "").toLowerCase().includes(needle)
+        ) {
+          continue;
+        }
         if (input.filter.kinds.size > 0 && !input.filter.kinds.has(GROUP_OF[node.layer.kind])) {
           continue;
         }
@@ -220,6 +297,8 @@ export function outlineRows(input: OutlineInput): ReadonlyArray<LayerRow> {
           node: node.id,
           depth: base + 1,
           label: node.label,
+          written: node.label,
+          words: wordsBeside(node),
           kind: node.layer.kind,
           open: false,
           hasChildren: false,
@@ -241,7 +320,8 @@ export function outlineRows(input: OutlineInput): ReadonlyArray<LayerRow> {
     const under = layerChildren(tree, tree.body, listing);
     const open = input.open.has(key);
     push({ ...head, open, hasChildren: under.length > 0 });
-    if (!open) continue;
+    const identity = open ? input.identity(listed.file) : null;
+    if (identity === null) continue;
     const visit = (id: NodeId, depth: number, faint: boolean, within: boolean) => {
       const node = tree.nodes.get(id);
       if (node === undefined) return;
@@ -254,6 +334,8 @@ export function outlineRows(input: OutlineInput): ReadonlyArray<LayerRow> {
         node: id,
         depth,
         label: node.label,
+        written: node.label,
+        words: wordsBeside(node),
         kind: node.layer.kind,
         open: rowOpen,
         hasChildren: children.length > 0,

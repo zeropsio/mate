@@ -12,7 +12,7 @@
  *
  * Pure: no React, no clock except the `nowMs` a caller passes.
  */
-import { touchesDesigns } from "../zerops/designs/app/turnDesigns.logic";
+import { designsDrawnIn, touchesDesigns } from "../zerops/designs/app/turnDesigns.logic";
 import {
   bareStatus,
   type BareServiceWord,
@@ -2005,6 +2005,8 @@ export interface OutcomeLater {
   readonly views: ReadonlyArray<string>;
   /** Pictures a later run looked at, by path: the file shows what that run saw now. */
   readonly files: ReadonlyArray<string>;
+  /** The Mate's designs, by folder name, a later run drew in; absent: none. */
+  readonly designs?: ReadonlyArray<string>;
   readonly answered: boolean;
 }
 
@@ -2376,8 +2378,13 @@ function turnClaims(turn: ConversationTurn): TurnClaims {
 }
 
 /** What the runs after one took over, and whether the person wrote since. */
-function laterClaims(turns: ReadonlyArray<ConversationTurn>): OutcomeLater {
+function laterClaims(
+  turns: ReadonlyArray<ConversationTurn>,
+  /** What the server saw later runs draw (`EngineRunCard.drew`). */
+  laterDrew: ReadonlyArray<DesignDrawn> = [],
+): OutcomeLater {
   if (turns.length === 0) return NOTHING_LATER;
+  const designs = new Set(designsDrawnIn([], laterDrew));
   const services = new Set<string>();
   const tasks = new Set<number>();
   const pages = new Set<string>();
@@ -2390,6 +2397,7 @@ function laterClaims(turns: ReadonlyArray<ConversationTurn>): OutcomeLater {
     for (const page of claims.pages) pages.add(page);
     for (const view of claims.views) views.add(view);
     for (const file of claims.files) files.add(file);
+    for (const design of designsDrawnIn(wroteOf(turn).wrote ?? [])) designs.add(design);
     if (claims.task !== null) tasks.add(claims.task);
     answered ||= claims.answers;
   }
@@ -2399,6 +2407,7 @@ function laterClaims(turns: ReadonlyArray<ConversationTurn>): OutcomeLater {
     pages: [...pages],
     views: [...views],
     files: [...files],
+    ...(designs.size === 0 ? {} : { designs: [...designs] }),
     answered,
   };
 }
@@ -2621,6 +2630,8 @@ export function deriveOutcome(input: {
   readonly unheld?: boolean;
   /** What its runs drew in the Mate's designs (`EngineRunCard.drew`). */
   readonly drew?: ReadonlyArray<DesignDrawn>;
+  /** What the runs after it drew (`EngineRunCard.drew` of `later`'s cards). */
+  readonly laterDrew?: ReadonlyArray<DesignDrawn>;
 }): OutcomeModel | null {
   const { turn } = input;
   // A run the limit refused before it did anything has no outcome; one whose work is not held
@@ -2838,7 +2849,7 @@ export function deriveOutcome(input: {
     changes: turnChanges(turn),
     crewTask: crewTaskOf(turn),
     activity: input.activity ?? [],
-    later: laterClaims(input.later ?? []),
+    later: laterClaims(input.later ?? [], input.laterDrew),
     ...(input.cards === undefined || input.cards.length === 0 ? {} : { cards: input.cards }),
     ...asksOf(settled),
     ...wroteOf(turn),

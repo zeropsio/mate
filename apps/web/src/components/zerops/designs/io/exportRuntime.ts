@@ -319,6 +319,41 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
    * The element with its look written on each element as plain CSS (`style`), no class and no
    * stylesheet: a page it is pasted into shows it as drawn here, and keeps its own look.
    */
+  /**
+   * What the page's paint runtime drew in shadow roots (a shader's picture, grain, a script's
+   * drawing) put into a copy of the page as plain elements, for every element of `original` that
+   * has one: a copy of the markup carries no shadow root. `copy` is `original` cloned, untouched.
+   */
+  const withPaint = (original: Element, copy: Element) => {
+    const originals = [original, ...original.querySelectorAll("*")];
+    const copies = [copy, ...copy.querySelectorAll("*")];
+    originals.forEach((element, index) => {
+      const root = element.shadowRoot;
+      const into = copies[index];
+      if (!root || !into) return;
+      const pieces: string[] = [];
+      const shader = root.querySelector("canvas.paint") as HTMLCanvasElement | null;
+      if (shader && shader.style.display !== "none" && shader.width > 0) {
+        pieces.push(
+          `<img alt="" src="${shader.toDataURL()}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:fill;border-radius:inherit;z-index:-1;pointer-events:none">`,
+        );
+      }
+      const grain = root.querySelector(".grain") as HTMLElement | null;
+      if (grain && grain.style.display === "block") {
+        pieces.push(
+          `<div style="position:absolute;inset:0;border-radius:inherit;z-index:-1;pointer-events:none;mix-blend-mode:overlay;background-size:160px 160px;background-image:${grain.style.backgroundImage.replaceAll('"', "'")};opacity:${grain.style.opacity}"></div>`,
+        );
+      }
+      const drawn = root.querySelector(".drawn");
+      if (drawn && drawn.innerHTML.trim() !== "") pieces.push(drawn.innerHTML);
+      if (pieces.length === 0) return;
+      into.insertAdjacentHTML("afterbegin", pieces.join(""));
+      const style = getComputedStyle(element);
+      if (style.position === "static") (into as HTMLElement).style.position = "relative";
+      (into as HTMLElement).style.isolation = "isolate";
+    });
+  };
+
   const plainHtml = (target: Element) => {
     const probeFrame = document.createElement("iframe");
     probeFrame.style.cssText = "position:fixed;width:0;height:0;border:0;visibility:hidden";
@@ -398,6 +433,7 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
       else copy.removeAttribute("style");
     }
     probeFrame.remove();
+    withPaint(target, clone);
     return clone.outerHTML;
   };
 
@@ -731,6 +767,7 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
 
     const css = await pageCss();
     const clone = page.cloneNode(true) as HTMLElement;
+    withPaint(page, clone);
     for (const element of clone.querySelectorAll("script, style, link, meta, title"))
       element.remove();
     const marked = clone.querySelectorAll(`[${nodeAttribute}]`);
@@ -767,6 +804,7 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${origin.left} ${origin.top} ${width} ${height}"><foreignObject x="0" y="0" width="${pageWidth}" height="${pageHeight}">${xhtml}</foreignObject></svg>`;
 
     const markup = target.cloneNode(true) as Element;
+    withPaint(target, markup);
     for (const element of [markup, ...markup.querySelectorAll(`[${nodeAttribute}]`)]) {
       element.removeAttribute(nodeAttribute);
     }

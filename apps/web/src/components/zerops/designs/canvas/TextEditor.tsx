@@ -2,7 +2,8 @@
  * Words typed in place: a field laid exactly over the element in its own font, while the frame
  * hides the element's words and follows the field's, so the page reflows as the person types.
  * Enter, Escape and leaving all keep the words (⇧Enter breaks the line); ⌘Z takes them back.
- * Inline elements (a link, an emphasis) stand in the editor and stay in the file as written.
+ * Inline elements (a link, an emphasis) stand in the editor and stay in the file as written. Words
+ * that are one of a component's fields set that field's default (`componentField.ts`).
  */
 import { memo, useEffect, useRef, useState } from "react";
 
@@ -11,6 +12,7 @@ import { nodeSource } from "@t3tools/shared/design/tree";
 
 import { useDesignSession, useDesignSessionStore, useScreenBox } from "../designSession";
 import type { NodeLook } from "../frame/protocol";
+import { componentFieldOf } from "./componentField";
 
 const FONT_PROPERTIES = [
   "font-family",
@@ -148,22 +150,25 @@ function Field({ screen, node }: { readonly screen: string; readonly node: strin
     };
   }, [screen, node, store]);
 
-  // The words go in once, and every word is selected.
+  // The words go in once the field stands (its look and its box may come in either order), and
+  // every word is selected.
+  const stands = place !== null && box !== null && look !== null;
   useEffect(() => {
     const element = field.current;
-    if (!look || !element || element.childNodes.length > 0) return;
+    if (!stands || !element || element.childNodes.length > 0) return;
     const session = store.getState();
     const text = session.files.get(screen)?.text;
     const tree = session.tree(screen);
     if (text === undefined || !tree) return;
-    element.appendChild(wordsOf(text, tree, node));
+    const named = componentFieldOf(text, tree, node);
+    element.appendChild(named ? document.createTextNode(named.value) : wordsOf(text, tree, node));
     element.focus({ preventScroll: true });
     const range = document.createRange();
     range.selectNodeContents(element);
     const selection = window.getSelection();
     selection?.removeAllRanges();
     selection?.addRange(range);
-  }, [look, node, screen, store]);
+  }, [stands, node, screen, store]);
 
   /** Keeps what was typed; unchanged words come back as the same text: no write, no undo step. */
   const finish = () => {
@@ -172,8 +177,20 @@ function Field({ screen, node }: { readonly screen: string; readonly node: strin
     const session = store.getState();
     const element = field.current;
     if (element) {
-      session.frame(screen)?.post({ kind: "text-edit", node: null, text: plainOf(element) });
-      session.edit(screen, { kind: "words", node, runs: runsOf(element) });
+      const plain = plainOf(element);
+      session.frame(screen)?.post({ kind: "text-edit", node: null, text: plain });
+      const text = session.files.get(screen)?.text;
+      const tree = session.tree(screen);
+      const named = text === undefined || !tree ? null : componentFieldOf(text, tree, node);
+      if (named === null) session.edit(screen, { kind: "words", node, runs: runsOf(element) });
+      else if (plain !== named.value) {
+        session.edit(screen, {
+          kind: "attribute",
+          nodes: [named.template],
+          name: named.name,
+          value: plain,
+        });
+      }
     }
     if (session.editingText?.node === node) session.setEditingText(null);
   };
@@ -184,9 +201,14 @@ function Field({ screen, node }: { readonly screen: string; readonly node: strin
     style[property.replace(/-(\w)/gu, (_, letter: string) => letter.toUpperCase())] =
       look.style[property] ?? "";
   }
+  // Words a row centres (a button's) stand in the field's middle too, as they do on the page.
+  const centred =
+    (look.style["display"] ?? "").includes("flex") &&
+    !(look.style["flex-direction"] ?? "").startsWith("column") &&
+    look.style["align-items"] === "center";
   return (
     <div
-      className="absolute top-0 left-0 origin-top-left ring-1 ring-info"
+      className={`absolute top-0 left-0 origin-top-left ring-1 ring-info ${centred ? "flex flex-col justify-center" : ""}`}
       data-canvas-chrome
       style={{
         transform: `translate(calc(var(--vx) * 1px + ${place.x + box.x}px * var(--vz)), calc(var(--vy) * 1px + ${place.y + box.y}px * var(--vz))) scale(var(--vz))`,

@@ -72,7 +72,8 @@ function NamedDesignFile(props: {
       }
       tone="token"
     >
-      <ShapesIcon aria-hidden="true" />
+      {/* Apart from its name as a file chip's sign stands (0.33em). */}
+      <ShapesIcon aria-hidden="true" className={said ? undefined : "me-[0.33em]"} />
       {said ? null : name}
     </InlineButton>
   );

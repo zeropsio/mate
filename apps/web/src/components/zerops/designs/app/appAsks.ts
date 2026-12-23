@@ -70,3 +70,12 @@ export function liveId(taken: ReadonlyArray<string>): string {
     if (!taken.includes(id)) return id;
   }
 }
+
+/** The screens a turn drew drawn again for a phone, each beside its own. */
+export function phoneTooAsk(input: { readonly guide: string | null }): string {
+  return (
+    `Draw each of these screens for a phone too, 390 wide, as <name>-phone.html beside its own, ` +
+    `titled with the screen's name and ", phone", with the same components and variables.` +
+    readFirst(input.guide)
+  );
+}

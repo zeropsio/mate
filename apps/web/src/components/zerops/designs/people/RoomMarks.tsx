@@ -43,7 +43,7 @@ import {
   type RoomHere,
   type RoomPerson,
   type RoomPoint,
-} from "./room";
+} from "~/zerops/designs/designRoom";
 
 /** The least time between two of the person's own words to the room: about 20 a second. */
 const SAY_EVERY_MS = 50;
@@ -476,7 +476,12 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>) {
       for (const [file, mine] of own) {
         const now = state.files.get(file)?.text;
         if (now === undefined || now === mine.text || now === state.ownTexts.get(file)) continue;
-        const { taken, kept } = wordsTakenOver(readScreen(mine.text), mine.words, readScreen(now));
+        const { taken, kept } = wordsTakenOver(
+          readScreen(mine.text),
+          mine.words,
+          readScreen(now),
+          state.screenName(file),
+        );
         if (kept.size === 0) own.delete(file);
         else own.set(file, { text: now, words: kept });
         // The Mate's own hand for a change found on disk; else whoever was there last.

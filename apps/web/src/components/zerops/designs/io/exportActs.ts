@@ -4,9 +4,10 @@
  * is the browser's own drawing of the screen (`exportFrame.ts`).
  */
 import { composeScreen } from "@t3tools/shared/design/compose";
-import { designFileKind, THEME_FILE } from "@t3tools/shared/design/format";
+import { designFileKind } from "@t3tools/shared/design/format";
 import { htmlFile } from "@t3tools/shared/design/io/htmlOut";
 import { writePdf, type PdfPage } from "@t3tools/shared/design/io/pdf";
+import { deckOf } from "@t3tools/shared/design/io/slides";
 import type { NodeId } from "@t3tools/shared/design/model";
 import { nodeSource } from "@t3tools/shared/design/tree";
 import { failureWords } from "@t3tools/shared/failureWords";
@@ -16,7 +17,7 @@ import { writeItemsToClipboard, writeTextToClipboard } from "~/hooks/useCopyToCl
 
 import type { CanvasAct } from "../canvas/canvasActs";
 import type { DesignSession, DesignSessionStore } from "../designSession";
-import { composeLibraryOf } from "../panel/designFiles";
+import { composeLibraryOf, pageFilesOf } from "../panel/designFiles";
 import { drawScreen, rasterize, type PictureType } from "./exportFrame";
 import type { Drawn } from "./exportRuntime";
 
@@ -88,7 +89,7 @@ export function exportedOf(session: DesignSession): ReadonlyArray<Exported> {
   const screens = selection.kind === "screens" ? selection.screens : session.screens;
   return screens
     .filter((screen) => designFileKind(screen) === "screen")
-    .map((screen) => ({ screen, node: null, name: session.tree(screen)?.head.title || screen }));
+    .map((screen) => ({ screen, node: null, name: session.screenName(screen) }));
 }
 
 /** The words an export's press says: `Home`, `3 screens`, `Hero`. */
@@ -147,9 +148,11 @@ function missingName(url: string): string {
 export async function exportSelection(
   store: DesignSessionStore,
   settings: ReadonlyArray<ExportSetting>,
+  only?: ReadonlyArray<Exported>,
+  deckName?: string,
 ): Promise<void> {
   const session = store.getState();
-  const exported = exportedOf(session);
+  const exported = only ?? exportedOf(session);
   if (exported.length === 0 || settings.length === 0) return;
   const missing = new Set<string>();
   try {
@@ -169,7 +172,8 @@ export async function exportSelection(
           drawings.map((drawn) => pdfPage(drawn, Math.max(2, setting.scale))),
         );
         const name =
-          exported.length === 1 ? exported[0]!.name : (session.manifest.name ?? "Design");
+          deckName ??
+          (exported.length === 1 ? exported[0]!.name : (session.manifest.name ?? "Design"));
         download(new Blob([writePdf(pages)], { type: "application/pdf" }), `${fileStem(name)}.pdf`);
         continue;
       }
@@ -229,15 +233,11 @@ export const COPY_NAMES: Readonly<Record<CopyFormat, string>> = {
  */
 export function tailwindOf(session: DesignSession): string | null {
   const selection = session.selection;
-  const parts = new Map<string, string>();
-  for (const [file, entry] of session.files) {
-    if (designFileKind(file) === "part") parts.set(file, entry.text);
-  }
+  const design = pageFilesOf(session.files);
   const compose = (text: string) =>
     composeScreen({
       text,
-      theme: session.files.get(THEME_FILE)?.text ?? null,
-      parts,
+      design,
       library: composeLibraryOf(session.library),
       assetUrl: () => null,
       tailwindUrl: "",
@@ -309,6 +309,25 @@ export function copySelection(store: DesignSessionStore, format: CopyFormat): vo
   ).then(() => say("Copied as HTML."), failed);
 }
 
+/** The slides, in their order, as one PDF: a page each. */
+export function exportDeck(store: DesignSessionStore): Promise<void> {
+  const session = store.getState();
+  const slides = deckOf(
+    session.manifest.slides,
+    session.screens.filter((screen) => designFileKind(screen) === "screen"),
+  );
+  return exportSelection(
+    store,
+    [{ format: "pdf", scale: 2 }],
+    slides.map((screen) => ({
+      screen,
+      node: null,
+      name: session.screenName(screen),
+    })),
+    `${session.manifest.name ?? "Design"} slides`,
+  );
+}
+
 // ── As acts of the canvas: ⌘P and the menu under a right press ───────────────────────────────
 
 const exportsSomething = (session: DesignSession) => exportedOf(session).length > 0;
@@ -343,6 +362,14 @@ export const EXPORT_ACTS: ReadonlyArray<CanvasAct> = [
     run: (store) => void exportSelection(store, readExportRows()),
   },
   ...EXPORT_FORMATS.map(exportAs),
+  {
+    id: "export-deck",
+    name: "Export the slides as a PDF",
+    group: "Export",
+    keys: null,
+    can: (session) => session.screens.some((screen) => designFileKind(screen) === "screen"),
+    run: (store) => void exportDeck(store),
+  },
   copyAs("png"),
   copyAs("svg"),
   copyAs("html"),

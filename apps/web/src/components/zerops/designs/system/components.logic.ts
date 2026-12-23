@@ -14,6 +14,7 @@ import {
   INSTANCE_PREFIX,
   makePart,
   partFileOf,
+  partVariants,
   partWords,
 } from "@t3tools/shared/design/parts";
 import { readManifest, writeManifest } from "@t3tools/shared/design/format";
@@ -95,29 +96,31 @@ const slugOf = (words: string) =>
     .replace(/[^a-z0-9]+/gu, "-")
     .replace(/^-+|-+$/gu, "");
 
-/** What a new component is called before the person names it: by its kind, not its words. */
-const KIND_NAMES: Readonly<Record<string, string>> = {
-  h1: "heading",
-  h2: "heading",
-  h3: "heading",
-  h4: "heading",
-  h5: "heading",
-  h6: "heading",
-  p: "text",
-  span: "text",
-  a: "link",
-  img: "picture",
-  ul: "list",
-  ol: "list",
-  li: "item",
-  div: "block",
+/**
+ * What a new component is called before the person names it: by the part of a page its tag makes
+ * it, else by the kind the layers see in it (a link drawn as a button is a button), never its words.
+ */
+const TAG_NAMES: Readonly<Record<string, string>> = {
   section: "section",
   article: "card",
   header: "header",
   footer: "footer",
   nav: "navigation",
   form: "form",
+  ul: "list",
+  ol: "list",
+  li: "item",
+};
+const KIND_NAMES: Readonly<Partial<Record<ScreenNode["layer"]["kind"], string>>> = {
   button: "button",
+  link: "link",
+  heading: "heading",
+  text: "text",
+  picture: "picture",
+  icon: "icon",
+  field: "field",
+  table: "table",
+  shape: "shape",
 };
 
 /** A name no component has yet: `card`, then `card-2`. */
@@ -149,7 +152,10 @@ export function madeComponent(input: {
   const parent = node?.parent == null ? undefined : tree.nodes.get(node.parent);
   if (node === undefined || parent === undefined || id === tree.body) return null;
   const name = freePartName(
-    node.attributes.get("data-name") ?? KIND_NAMES[node.tag] ?? node.tag,
+    node.attributes.get("data-name") ??
+      TAG_NAMES[node.tag] ??
+      KIND_NAMES[node.layer.kind] ??
+      "block",
     input.parts,
   );
   const made = makePart(name, nodeSource(input.text, tree, id));
@@ -179,10 +185,13 @@ export function madeComponent(input: {
 /** How many variants a small picture shows at most, side by side; a bar shows its first alone. */
 const VARIANTS_SHOWN = 3;
 
-/** Roots that stand the width of what holds them: a bar, a section, a form, a table. */
-const WIDE_TAGS = new Set(["nav", "header", "footer", "section", "form", "table", "main", "aside"]);
-const WIDE_CLASSES =
-  /(?:^|\s)(?:w-full|w-screen|justify-between|grid|grid-cols-\S+|container)(?:\s|$)/u;
+/**
+ * Roots that stand the width of what holds them: a bar, a section, a form, a table. A `nav` is not
+ * one by its tag (a breadcrumb is a nav), nor a `grid` (an icon centred in a square is one): a bar
+ * says it by spreading its links apart, a layout by its columns.
+ */
+const WIDE_TAGS = new Set(["header", "footer", "section", "form", "table", "main", "aside"]);
+const WIDE_CLASSES = /(?:^|\s)(?:w-full|w-screen|justify-between|grid-cols-\S+|container)(?:\s|$)/u;
 
 /** Whether a component is wide: its card spans the column, a small one stands two to a row. */
 export function partIsWide(partText: string): boolean {
@@ -231,7 +240,7 @@ export function variantsScreen(part: DesignPart, wide = false): string {
     `<script>${FIT_VARIANTS}</script>`,
     '<body class="flex min-h-screen items-center justify-center overflow-hidden">',
     // A bar stands the page's width, as it stands a screen's; small ones keep their own.
-    `<div data-variants class="flex ${wide ? "w-full" : "w-max"} shrink-0 items-center gap-3">`,
+    `<div data-variants class="${wide ? "grid w-full" : "flex w-max"} shrink-0 items-center gap-3">`,
     ...instances.map((instance) => `  ${instance}`),
     "</div>",
     "</body>",
@@ -475,4 +484,29 @@ export function slotSuggestions(input: {
   const words = PLACE_WORDS[slot.toLowerCase()] ?? (slot === "" ? [] : [slot.toLowerCase()]);
   const named = parts.filter((each) => words.some((word) => each.name.includes(word)));
   return [...new Set([...used, ...named])].filter((each) => each.name !== part.name).slice(0, 3);
+}
+
+/**
+ * Edits on a component's card while one variant is chosen: each style written for that variant
+ * alone (`data-[variant=ghost]:`), the rest as they are. A template whose elements carry no
+ * `data-<prop>` first gets one on its outermost element, so the state has somewhere to stand.
+ */
+export function editsForVariant(
+  edits: ReadonlyArray<ScreenEdit>,
+  tree: ScreenTree,
+  partText: string,
+  value: string,
+): ReadonlyArray<ScreenEdit> {
+  const prop = partVariants(partText, value)[0]?.prop;
+  if (prop === undefined) return edits;
+  const scoped = edits.map((edit): ScreenEdit =>
+    edit.kind === "style" ? { ...edit, when: { prop, value } } : edit,
+  );
+  if (!scoped.some((edit) => edit.kind === "style")) return scoped;
+  const attribute = `data-${prop}`;
+  if ([...tree.nodes.values()].some((node) => node.attributes.has(attribute))) return scoped;
+  const root = tree.nodes.get(tree.body)?.children[0];
+  return root === undefined
+    ? scoped
+    : [{ kind: "attribute", nodes: [root], name: attribute, value: `{${prop}}` }, ...scoped];
 }

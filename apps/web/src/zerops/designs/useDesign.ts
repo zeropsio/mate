@@ -87,10 +87,25 @@ export interface DesignRead {
   readonly write: (edits: ReadonlyArray<DesignFileEdit>) => Promise<MateDesignWriteAnswer>;
   readonly putAsset: (file: File) => Promise<string>;
   /**
+   * Copies files of the design at `from` into this one (a library's component and its pictures);
+   * answers where each landed: a name taken here gets the next free one, the copied texts follow.
+   */
+  readonly copyFrom?: (
+    from: string,
+    files: ReadonlyArray<string>,
+  ) => Promise<ReadonlyArray<{ readonly from: string; readonly file: string }>>;
+  /**
    * The app's own files beside the design (its folder's, the design's own left out) whose paths
    * match `query`, as the Mate's file search answers them; absent where there is no app to read.
    */
   readonly appFiles?: (query: string) => Promise<ReadonlyArray<string>>;
+  /**
+   * The lines of the app's own files a regular expression matches, as the Mate's content search
+   * answers them (up to 500 lines); absent where there is no app to read.
+   */
+  readonly appMatches?: (
+    pattern: string,
+  ) => Promise<ReadonlyArray<{ readonly path: string; readonly line: string }>>;
   /** One of the app's files, whole; null when it cannot be read or is cut short. */
   readonly appFile?: (path: string) => Promise<string | null>;
 }
@@ -227,6 +242,13 @@ export function useDesign(
           ),
     [host, key, writer],
   );
+  const copyFrom = useCallback(
+    (from: string, files: ReadonlyArray<string>) =>
+      host === null || key === null
+        ? Promise.reject(new Error("The Mate is not connected, so nothing was copied."))
+        : host.copy(key, from, files, writer),
+    [host, key, writer],
+  );
   // The app is the conversation's code folder; without one, the folder a design stands in
   // (`app/design/checkout` belongs to `app/`). A project's designs stand together in their own
   // folder (`app-designs/`), which holds no app.
@@ -257,6 +279,34 @@ export function useDesign(
     },
     [appFolder, designsFolder, environmentId, root, workspace],
   );
+  const appMatches = useCallback(
+    async (
+      pattern: string,
+    ): Promise<ReadonlyArray<{ readonly path: string; readonly line: string }>> => {
+      if (workspace === null || environmentId === null || root === null || appFolder === null)
+        return [];
+      const answer = await workspace.reads.sample("contents", {
+        environmentId,
+        input: {
+          cwd: root,
+          query: pattern,
+          limit: 500,
+          caseSensitive: true,
+          wholeWord: false,
+          useRegex: true,
+        },
+      });
+      if (answer._tag !== "Success") return [];
+      return answer.value.matches
+        .filter(
+          (match) =>
+            match.path.startsWith(appFolder) &&
+            !match.path.startsWith(`${designsFolder ?? ""}design/`),
+        )
+        .map((match) => ({ path: match.path, line: match.lineContent }));
+    },
+    [appFolder, designsFolder, environmentId, root, workspace],
+  );
   const appFile = useCallback(
     async (file: string): Promise<string | null> => {
       if (workspace === null || environmentId === null || root === null) return null;
@@ -269,8 +319,18 @@ export function useDesign(
     [environmentId, root, workspace],
   );
   return useMemo(
-    () => ({ state: read.state, files: read.files, assets, write, putAsset, appFiles, appFile }),
-    [appFile, appFiles, assets, putAsset, read.files, read.state, write],
+    () => ({
+      state: read.state,
+      files: read.files,
+      assets,
+      write,
+      putAsset,
+      copyFrom,
+      appFiles,
+      appMatches,
+      appFile,
+    }),
+    [appFile, appFiles, appMatches, assets, copyFrom, putAsset, read.files, read.state, write],
   );
 }
 

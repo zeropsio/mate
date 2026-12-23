@@ -47,7 +47,7 @@ import {
   type PlacedHand,
 } from "../designSession";
 import { Pointer, type PointerMotion } from "../people/Pointer";
-import type { DesignRoom, RoomPoint } from "../people/room";
+import type { DesignRoom, RoomPoint } from "~/zerops/designs/designRoom";
 import {
   RoomFaces,
   RoomMarks,
@@ -82,7 +82,8 @@ export const HandMarks = memo(function HandMarks({
   const hands = useDesignSession((s) => s.hands);
   const store = useDesignSessionStore();
   const walkers = useWalksToHands(store);
-  const recent = useRecentlyWalked(store);
+  const lastWalk = useRef(new Map<string, number>()).current;
+  const recent = useRecentlyWalked(store, lastWalk);
   // What the room hears of this canvas, and whom it shows.
   const anchor = useRef<HTMLSpanElement>(null);
   const rests = useRef<HandRests>(new Map()).current;
@@ -98,6 +99,50 @@ export const HandMarks = memo(function HandMarks({
   );
   useSayHere(room, anchor, hands, rests, restsChanged);
   const people = useRoomPeople(room);
+  // Who is writing this moment: a call that names their screen runs, or their screen just changed.
+  const writingNow = (hand: PlacedHand) =>
+    hand.writing || (recent.has(hand.screen) && store.getState().writerOf(hand.screen) === hand.id);
+  // A Mate waiting for its subagents is no hand on the canvas: they are, each where it writes.
+  const drawn = hands.filter(
+    (hand) =>
+      !hand.copy &&
+      /\.html?$/iu.test(hand.screen) &&
+      !hand.screen.includes("/") &&
+      !(hand.waiting && !writingNow(hand)),
+  );
+  // Pointers near each other at a small zoom give way: only the one writing now keeps its name;
+  // the others stand as their arrow and face, named under the hand.
+  const compactKey = useDesignSession((s) => {
+    const at = drawn.flatMap((hand) => {
+      const rest = rests.get(hand.id);
+      const place = s.places.get(hand.screen);
+      return rest && place
+        ? [
+            {
+              hand,
+              x: s.view.x + (place.x + rest.x) * s.view.zoom,
+              y: s.view.y + (place.y + rest.y) * s.view.zoom,
+            },
+          ]
+        : [];
+    });
+    // Of pointers whose names would touch, the one writing latest keeps its name.
+    const rank = (hand: PlacedHand) => (hand.writing ? 1e12 : 0) + (lastWalk.get(hand.id) ?? 0);
+    return at
+      .filter((one) =>
+        at.some(
+          (other) =>
+            other !== one &&
+            Math.abs(other.x - one.x) < CHIP_ROOM &&
+            Math.abs(other.y - one.y) < CHIP_CLEAR &&
+            (rank(other.hand) > rank(one.hand) ||
+              (rank(other.hand) === rank(one.hand) && other.hand.id < one.hand.id)),
+        ),
+      )
+      .map((one) => one.hand.id)
+      .join("\n");
+  });
+  const compact = useMemo(() => new Set(compactKey.split("\n")), [compactKey]);
   const [followingPerson, followPerson] = useFollowPerson(people, anchor);
   useWordsKept(people);
   const byScreen = useMemo(() => {
@@ -120,11 +165,15 @@ export const HandMarks = memo(function HandMarks({
           ? []
           : [<WritingRing hands={writing} key={screen} screen={screen} />];
       })}
-      {hands.map((hand) =>
-        hand.copy || !/\.html?$/iu.test(hand.screen) || hand.screen.includes("/") ? null : (
-          <HandPointer hand={hand} key={hand.id} onRest={onRest} walkers={walkers} />
-        ),
-      )}
+      {drawn.map((hand) => (
+        <HandPointer
+          compact={compact.has(hand.id)}
+          hand={hand}
+          key={hand.id}
+          onRest={onRest}
+          walkers={walkers}
+        />
+      ))}
       <span hidden ref={anchor} />
       <RoomMarks people={people} />
       <DrawingNow
@@ -154,7 +203,7 @@ function WritingRing({
   const style: CSSProperties = {
     ...worldBox(box),
     // The tint of whoever writes: a person's eye finds its own Mate's screen by colour.
-    outline: `2px ${copy ? "dashed" : "solid"} var(--zerops-mate-tint-${tintOf(first)})`,
+    outline: `1.5px ${copy ? "dashed" : "solid"} var(--zerops-mate-tint-${tintOf(first)})`,
     outlineOffset: RING_ROOM,
   };
   return (
@@ -173,6 +222,8 @@ type WalkTo = (screen: string, walk: FrameWalk) => void;
 
 /** The stage's pixels a writer's chip needs to the right of its pointer. */
 const CHIP_ROOM = 180;
+/** How far apart, up and down, two pointers' chips stand clear of each other. */
+const CHIP_CLEAR = 30;
 
 /** How long a screen counts as being written after its last walked change. */
 const WRITTEN_LINGER_MS = 2400;
@@ -181,12 +232,17 @@ const WRITTEN_LINGER_MS = 2400;
  * Screens whose file changed under a turn a moment ago: a writer whose calls do not name the file
  * (a shell write) is writing there all the same.
  */
-function useRecentlyWalked(store: DesignSessionStore): ReadonlySet<string> {
+function useRecentlyWalked(
+  store: DesignSessionStore,
+  lastWalk: Map<string, number>,
+): ReadonlySet<string> {
   const [recent, setRecent] = useState<ReadonlySet<string>>(() => new Set());
   useEffect(() => {
     const timers = new Map<string, ReturnType<typeof setTimeout>>();
     const off = store.getState().onWalk((screen) => {
-      if (store.getState().writerOf(screen) === null) return;
+      const writer = store.getState().writerOf(screen);
+      if (writer === null) return;
+      lastWalk.set(writer, performance.now());
       clearTimeout(timers.get(screen));
       setRecent((was) => (was.has(screen) ? was : new Set(was).add(screen)));
       timers.set(
@@ -205,7 +261,7 @@ function useRecentlyWalked(store: DesignSessionStore): ReadonlySet<string> {
       off();
       for (const timer of timers.values()) clearTimeout(timer);
     };
-  }, [store]);
+  }, [lastWalk, store]);
   return recent;
 }
 
@@ -235,8 +291,11 @@ function HandPointer({
   hand,
   walkers,
   onRest,
+  compact,
 }: {
   readonly hand: PlacedHand;
+  /** Among others close by: its arrow and face alone, its name under the hand. */
+  readonly compact: boolean;
   readonly walkers: Map<string, WalkTo>;
   /** Where it now rests on its screen, for the others in the room. */
   readonly onRest: (hand: string, point: RoomPoint) => void;
@@ -313,10 +372,10 @@ function HandPointer({
               }
             >
               <MateFace shape={face?.shape} size={16} state="working" tint={face?.tint ?? "sky"} />
-              {hand.name}
+              {compact ? null : hand.name}
             </TooltipTrigger>
             <TooltipPopup>
-              {followed ? `Stop following ${hand.name}` : `Follow ${hand.name}`}
+              {followed ? `Stop following ${handWho(hand)}` : `Follow ${handWho(hand)}`}
             </TooltipPopup>
           </Tooltip>
         </Toolbar>
@@ -413,7 +472,7 @@ function DrawingNow({
   const following = useDesignSession((s) => s.following);
   const follow = useDesignSession((s) => s.follow);
   const inset = useDesignSession((s) => s.insetRight);
-  const titleOf = useDesignSession((s) => s.tree);
+  const nameOf = useDesignSession((s) => s.screenName);
   // Which screens are out of view, as one word: a pan re-renders this only when one comes or goes.
   const away = useDesignSession((s) => {
     const { view, viewport } = s;
@@ -455,7 +514,7 @@ function DrawingNow({
         {writers.map((hand) => {
           const face = readMateFace(hand.face);
           const on = following === hand.id;
-          const where = titleOf(hand.screen)?.head.title ?? hand.screen;
+          const where = nameOf(hand.screen);
           return (
             <Tooltip key={hand.id}>
               <TooltipTrigger

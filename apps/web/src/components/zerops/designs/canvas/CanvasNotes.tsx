@@ -8,6 +8,7 @@
 import { CheckIcon, EllipsisIcon } from "lucide-react";
 import {
   memo,
+  useEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -18,6 +19,7 @@ import type { DesignNote } from "@t3tools/shared/design/model";
 import { failureWords } from "@t3tools/shared/failureWords";
 
 import { Button } from "~/components/ui/button";
+import { Dot } from "~/components/ui/dot";
 import { Card, CARD_PAINTS, type CardPaint } from "~/components/ui/card";
 import { Input } from "~/components/ui/input";
 import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "~/components/ui/menu";
@@ -26,6 +28,14 @@ import { Text } from "~/components/ui/text";
 import { Textarea } from "~/components/ui/textarea";
 
 import { screenBox, useDesignSession, useDesignSessionStore, useScreenBox } from "../designSession";
+import {
+  markDesignVisited,
+  markNoteRead,
+  noteNewest,
+  useDesignVisitedAt,
+  useNoteReadAt,
+} from "./designVisits";
+import { anchoredNode, noteAnchorAt } from "./noteAnchor";
 import { pointedBy } from "../panel/designPointing";
 import type { PointedDesign } from "../pointed";
 
@@ -49,11 +59,28 @@ const noteAt = (x: number, y: number): CSSProperties => ({
   transformOrigin: "0 0",
 });
 
+/** Whether words call a Mate by name: "@Juno". */
+const named = (words: string, mate: string) =>
+  new RegExp(
+    `(?:^|\\s)@${mate.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}(?:$|[\\s,.:;!?])`,
+    "iu",
+  ).test(words);
+
 const paintOf = (color: string | null): CardPaint =>
   CARD_PAINTS.find((paint) => paint === color) ?? "amber";
 
 export const CanvasNotes = memo(function CanvasNotes(props: CanvasNotesProps) {
   const notes = useDesignSession((s) => s.manifest.notes);
+  const path = useDesignSession((s) => s.path);
+  // Leaving the design is the visit the next one is told against, notes and screens alike.
+  useEffect(() => {
+    const leave = () => markDesignVisited(path, new Date().toISOString());
+    window.addEventListener("pagehide", leave);
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      leave();
+    };
+  }, [path]);
   return (
     <>
       {notes.map((note) => (
@@ -63,11 +90,78 @@ export const CanvasNotes = memo(function CanvasNotes(props: CanvasNotesProps) {
   );
 });
 
+/**
+ * Where a note pinned to an element stands now: at the element as this text of its screen draws it
+ * (`anchoredNode`), asked again at each change the frame draws; null where it has no element or the
+ * element is gone, so it stands at its own place.
+ */
+function useAnchoredAt(note: DesignNote): { x: number; y: number } | null {
+  const store = useDesignSessionStore();
+  const screen = note.screen;
+  const anchor = note.anchor;
+  const drawn = useDesignSession((s) => (screen === null ? 0 : (s.drawn.get(screen) ?? 0)));
+  const node = useDesignSession((s) => {
+    if (screen === null || anchor === undefined) return null;
+    const tree = s.tree(screen);
+    return tree === null ? null : anchoredNode(tree, anchor);
+  });
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    if (screen === null || node === null || anchor === undefined) {
+      setAt(null);
+      return;
+    }
+    let live = true;
+    void store
+      .getState()
+      .frame(screen)
+      ?.looks([node])
+      .then((looks) => {
+        const box = looks[0]?.box;
+        if (live) setAt(box ? { x: box.x + anchor.dx, y: box.y + anchor.dy } : null);
+      });
+    return () => {
+      live = false;
+    };
+  }, [anchor, drawn, node, screen, store]);
+  return at;
+}
+
 function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } & CanvasNotesProps) {
+  const path = useDesignSession((s) => s.path);
+  // A note with no word read is read as far as the person's last visit of the design: the first
+  // visit finds nothing unread, a word since their last one is.
+  const noteReadAt = useNoteReadAt(path, note.id);
+  const designReadAt = useDesignVisitedAt(path);
+  const readAt = noteReadAt ?? designReadAt;
   const pinned = useScreenBox(note.screen);
   const person = useDesignSession((s) => s.person);
-  /** A writer as this person reads it: their own notes say You. */
-  const whoWrote = (by: string) => (by === "" ? "Someone" : by === person ? "You" : by);
+  const personId = useDesignSession((s) => s.personId);
+  /** A writer as this person reads it: their own notes say You, by who they are, else by name. */
+  const whoWrote = (by: string, who: DesignNote["who"]) =>
+    who !== undefined
+      ? who.kind === "person" && who.id === personId
+        ? "You"
+        : by || "Someone"
+      : by === ""
+        ? "Someone"
+        : by === person
+          ? "You"
+          : by;
+  const mine = (who: DesignNote["who"], by: string) =>
+    who !== undefined ? who.kind === "person" && who.id === personId : by !== "" && by === person;
+  const writer = personId === null ? undefined : ({ kind: "person", id: personId } as const);
+  // Unread: a word since the newest this person read, not their own.
+  const newest = noteNewest(note);
+  const unread =
+    newest.at !== "" &&
+    readAt !== undefined &&
+    newest.at > readAt &&
+    !mine(newest.who as DesignNote["who"], newest.by);
+  const read = () => {
+    if (unread) markNoteRead(path, note.id, newest.at);
+  };
+  const anchored = useAnchoredAt(note);
   const mayEdit = useDesignSession((s) => s.mayEdit);
   const changeManifest = useDesignSession((s) => s.changeManifest);
   const store = useDesignSessionStore();
@@ -75,8 +169,8 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
   const [reply, setReply] = useState("");
   // Dragged by its head: shown where the hand is, written where it lets go.
   const [moved, setMoved] = useState<{ x: number; y: number } | null>(null);
-  const x = (pinned?.x ?? 0) + note.x + (moved?.x ?? 0);
-  const y = (pinned?.y ?? 0) + note.y + (moved?.y ?? 0);
+  const x = (pinned?.x ?? 0) + (anchored?.x ?? note.x) + (moved?.x ?? 0);
+  const y = (pinned?.y ?? 0) + (anchored?.y ?? note.y) + (moved?.y ?? 0);
   const drag = (event: ReactPointerEvent<HTMLElement>) => {
     if (!mayEdit || event.button !== 0) return;
     event.stopPropagation();
@@ -109,12 +203,23 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
         );
       });
       const box = on === undefined ? null : screenBox(state, on);
-      change((n) => ({
-        ...n,
-        screen: on ?? null,
+      const local = {
         x: Math.round(world.x - (box?.x ?? 0)),
         y: Math.round(world.y - (box?.y ?? 0)),
-      }));
+      };
+      // Let go on an element, it is pinned to it: a redrawn screen carries it along.
+      void (on === undefined ? Promise.resolve(null) : noteAnchorAt(store, on, local)).then(
+        (anchor) =>
+          change((n) => {
+            const { anchor: _was, ...rest } = n;
+            return {
+              ...rest,
+              screen: on ?? null,
+              ...local,
+              ...(anchor === null ? {} : { anchor }),
+            };
+          }),
+      );
     };
     head.addEventListener("pointermove", move);
     head.addEventListener("pointerup", up);
@@ -130,7 +235,10 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
       }),
     }));
   const save = (words: string) => {
-    if (words !== note.text) change((n) => ({ ...n, text: words }));
+    if (words === note.text) return;
+    change((n) => ({ ...n, text: words }));
+    // "@Juno, do it" in the person's own note hands it to their Mate as the composer's chip.
+    if (mate && onAsk && named(words, mate) && !named(note.text, mate)) void ask(words);
   };
   const addPicture = (file: File) => {
     void store
@@ -150,13 +258,18 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
       ...n,
       replies: [
         ...n.replies,
-        { by: store.getState().person ?? "Someone", at: new Date().toISOString(), text: words },
+        {
+          by: store.getState().person ?? "Someone",
+          ...(writer === undefined ? {} : { who: writer }),
+          at: new Date().toISOString(),
+          text: words,
+        },
       ],
     }));
   };
 
   /** The note, and the element under it on its screen (else the screen), as the composer's chip. */
-  const ask = async () => {
+  const ask = async (words?: string) => {
     if (!onAsk) return;
     const state = store.getState();
     const screen = note.screen;
@@ -167,7 +280,9 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
         const now = store.getState();
         const fileText = now.files.get(file)?.text;
         const tree = now.tree(file);
-        return fileText === undefined || tree === null ? null : { text: fileText, tree };
+        return fileText === undefined || tree === null
+          ? null
+          : { text: fileText, tree, name: now.screenName(file) };
       };
       const node = hits[0]?.node;
       at =
@@ -181,7 +296,7 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
     }
     onAsk(undefined, {
       design: state.path,
-      note: { id: note.id, by: note.by || "Someone", text: text || note.text },
+      note: { id: note.id, by: note.by || "Someone", text: words ?? (text || note.text) },
       at,
     });
   };
@@ -209,7 +324,13 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
   }
 
   return (
-    <div className="absolute top-0 left-0 grid w-64" data-canvas-chrome style={noteAt(x, y)}>
+    <div
+      className="absolute top-0 left-0 grid w-64"
+      data-canvas-chrome
+      onFocusCapture={read}
+      onPointerDownCapture={read}
+      style={noteAt(x, y)}
+    >
       <Card paint={paintOf(note.color)} size="sm" variant="sticky">
         <div
           className={
@@ -220,9 +341,12 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
           onPointerDown={drag}
         >
           {/* Where it is pinned shows by where it stands; the head says only who wrote it. */}
-          <Text truncate variant="label">
-            {whoWrote(note.by)}
-          </Text>
+          <span className="flex min-w-0 items-center gap-1.5">
+            {unread ? <Dot aria-label="Unread" size="sm" tone="info" /> : null}
+            <Text truncate variant="label">
+              {whoWrote(note.by, note.who)}
+            </Text>
+          </span>
           {mayEdit ? (
             <NoteMenu
               color={paintOf(note.color)}
@@ -254,7 +378,7 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
           // Replies are only ever added at the end: their place names them.
           // eslint-disable-next-line react/no-array-index-key
           <div className="flex flex-col" key={index}>
-            <Text variant="meta">{whoWrote(one.by)}</Text>
+            <Text variant="meta">{whoWrote(one.by, one.who)}</Text>
             <Text variant="remark">{one.text}</Text>
           </div>
         ))}

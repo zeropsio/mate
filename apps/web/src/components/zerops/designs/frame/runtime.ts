@@ -56,6 +56,7 @@ const LOOK_PROPERTIES = Object.values({
     "rotate",
     "scale",
     "transform",
+    "transform-origin",
     "object-fit",
   ],
   type: [

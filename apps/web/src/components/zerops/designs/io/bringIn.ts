@@ -12,6 +12,7 @@ import { failureWords } from "@t3tools/shared/failureWords";
 
 import type { DesignSessionStore } from "../designSession";
 import { bringFigma } from "./bringFigma";
+import { cleanPastedHtml } from "./cleanHtml";
 import {
   takeIncoming,
   type Incoming as IncomingOffer,
@@ -28,7 +29,8 @@ type Incoming =
   | { readonly kind: "picture"; readonly file: File }
   | { readonly kind: "picture-url"; readonly url: string }
   | { readonly kind: "page"; readonly url: string }
-  | { readonly kind: "html"; readonly html: string }
+  /** `own`: the canvas's own copy (its source as both HTML and words), put in as it is. */
+  | { readonly kind: "html"; readonly html: string; readonly own: boolean }
   | { readonly kind: "figma-file"; readonly file: File }
   | { readonly kind: "figma"; readonly html: string };
 
@@ -67,8 +69,10 @@ export function readIncoming(transfer: IncomingTransfer): Incoming[] {
       { kind: PICTURE_ADDRESS.test(new URL(text).pathname) ? "picture-url" : "page", url: text },
     ];
   }
-  if (html.trim() !== "") return [{ kind: "html", html: cleanCopiedHtml(html) }];
-  if (text.startsWith("<")) return [{ kind: "html", html: text }];
+  if (html.trim() !== "") {
+    return [{ kind: "html", html: cleanCopiedHtml(html), own: html.trim() === text }];
+  }
+  if (text.startsWith("<")) return [{ kind: "html", html: text, own: true }];
   return [];
 }
 
@@ -87,6 +91,7 @@ export function incomingTaker(host: BringInHost): IncomingTaker {
         entry.kind === "figma-file" ||
         entry.kind === "page" ||
         entry.kind === "picture-url" ||
+        (entry.kind === "html" && !entry.own) ||
         place === null,
     );
     if (mine.length === 0 || !store.getState().mayEdit) return false;
@@ -118,7 +123,7 @@ function freePrefix(text: string): string {
 }
 
 /** A screen file the design does not have yet, named after what it holds. */
-function freeScreenFile(name: string, taken: (file: string) => boolean): string {
+export function freeScreenFile(name: string, taken: (file: string) => boolean): string {
   const stem =
     name
       .normalize("NFKD")
@@ -275,9 +280,15 @@ async function bringOne(
         return true;
       }
       return insert(`<a href="${escapeAttribute(entry.url)}">${escapeText(entry.url)}</a>`);
-    case "html":
-      if (place) return insert(entry.html);
-      return newScreen("Pasted", screenFile({ title: "Pasted", width: 1440, body: entry.html }));
+    case "html": {
+      const width = place ? (s().tree(place.screen)?.head.width ?? 1440) : 1440;
+      // From elsewhere it is cleaned as a page is; the canvas's own copy is its words already.
+      const html = entry.own
+        ? entry.html
+        : ((await cleanPastedHtml(store, entry.html, width)) ?? entry.html);
+      if (place) return insert(html);
+      return newScreen("Pasted", screenFile({ title: "Pasted", width: 1440, body: html }));
+    }
   }
 }
 

@@ -9,13 +9,13 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   MaximizeIcon,
+  PresentationIcon,
   RotateCcwIcon,
   XIcon,
 } from "lucide-react";
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from "react";
 
 import { composeScreen } from "@t3tools/shared/design/compose";
-import { designFileKind, THEME_FILE } from "@t3tools/shared/design/format";
 import {
   playedScreen,
   playStep,
@@ -23,6 +23,7 @@ import {
   startPlay,
   type PlayMotion,
 } from "@t3tools/shared/design/io/play";
+import { screenNotes } from "@t3tools/shared/design/io/slides";
 
 import { Button } from "~/components/ui/button";
 import { PictureFrame } from "~/components/ui/picture-frame";
@@ -30,12 +31,16 @@ import { Text } from "~/components/ui/text";
 import { Toolbar } from "~/components/ui/toolbar";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 
+import { useSecondsNowMs } from "~/zerops/useNowMs";
+
 import { Tip } from "../canvas/CanvasToolbar";
 import { useDesignSession, useDesignSessionStore } from "../designSession";
-import { composeLibraryOf } from "../panel/designFiles";
+import { composeLibraryOf, pageFilesOf } from "../panel/designFiles";
+import { ScreenPicture } from "../panel/ScreenPicture";
 import { designTailwindUrl } from "../panel/designTailwind";
 import { PLAY_RUNTIME, readPlayed } from "./playRuntime";
 import { setPlaying, usePlaying, type Playing } from "./playing";
+import { SlideSorter } from "./SlideSorter";
 
 /** How long a screen takes to come in. */
 const MOTION_MS = 260;
@@ -47,7 +52,8 @@ const OVER_HEIGHT = 480;
 
 export const Player = memo(function Player() {
   const playing = usePlaying();
-  return playing === null ? null : <PlayerView playing={playing} />;
+  if (playing === null) return null;
+  return playing.kind === "slides" ? <SlideSorter /> : <PlayerView playing={playing} />;
 });
 
 /** A screen's page as the player loads it. */
@@ -59,13 +65,11 @@ function usePlayedPage() {
     (screen: string) => {
       const text = files.get(screen)?.text;
       if (text === undefined) return null;
-      const parts = new Map<string, string>();
-      for (const [file, entry] of files)
-        if (designFileKind(file) === "part") parts.set(file, entry.text);
       return composeScreen({
         text,
-        theme: files.get(THEME_FILE)?.text ?? null,
-        parts,
+        design: pageFilesOf(files),
+        // Play shows the design as it will be: its shaders move.
+        moving: true,
         library: composeLibraryOf(store.getState().library),
         assetUrl: store.getState().assetUrl,
         tailwindUrl: designTailwindUrl(),
@@ -101,12 +105,18 @@ const away = (motion: PlayMotion): Keyframe => {
   }
 };
 
-function PlayerView({ playing }: { readonly playing: Playing }) {
+function PlayerView({ playing }: { readonly playing: Exclude<Playing, { kind: "slides" }> }) {
   const store = useDesignSessionStore();
   const pageOf = usePlayedPage();
   const screens = useDesignSession((s) => s.screens);
   const root = useRef<HTMLDivElement | null>(null);
+  /** Where the screen stands: the whole player, or the presenter's left side. */
+  const stage = useRef<HTMLDivElement | null>(null);
   const [room, setRoom] = useState({ width: 0, height: 0 });
+  const presenter = playing.kind === "present" && playing.presenter === true;
+  // The talk's clock starts as the player opens.
+  const now = useSecondsNowMs(presenter);
+  const [began] = useState(now);
 
   const base =
     playing.kind === "play" ? playedScreen(playing.state) : (playing.slides[playing.index] ?? null);
@@ -134,7 +144,7 @@ function PlayerView({ playing }: { readonly playing: Playing }) {
   }, [base, playing]);
 
   useLayoutEffect(() => {
-    const element = root.current;
+    const element = stage.current;
     if (!element) return;
     const observer = new ResizeObserver(() =>
       setRoom({ width: element.clientWidth, height: element.clientHeight }),
@@ -168,7 +178,8 @@ function PlayerView({ playing }: { readonly playing: Playing }) {
         if (playing.kind === "play" && playing.state.over.length > 0) back();
         else close();
       } else if (playing.kind === "present") {
-        if (key === "ArrowLeft" || key === "PageUp") back();
+        if (key === "p" || key === "P") setPlaying({ ...playing, presenter: !playing.presenter });
+        else if (key === "ArrowLeft" || key === "PageUp") back();
         else forward();
       }
     },
@@ -196,7 +207,7 @@ function PlayerView({ playing }: { readonly playing: Playing }) {
     };
     const onWindowKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
-      if (/^(Escape|ArrowLeft|ArrowRight| |PageDown|PageUp)$/u.test(event.key)) {
+      if (/^(Escape|ArrowLeft|ArrowRight| |PageDown|PageUp|p|P)$/u.test(event.key)) {
         event.preventDefault();
         event.stopPropagation();
         onKey(event.key);
@@ -245,50 +256,59 @@ function PlayerView({ playing }: { readonly playing: Playing }) {
       ref={root}
       role="dialog"
     >
-      <div className="relative min-h-0 flex-1 overflow-hidden">
-        <div
-          className="absolute top-1/2 left-1/2"
-          style={{
-            width: width * scale,
-            height: shownHeight * scale,
-            transform: "translate(-50%, -50%)",
-          }}
-        >
-          <PictureFrame className="size-full" render={<div />}>
-            {layers.map((layer, index) => {
-              const page = pageOf(layer.screen);
-              return page === null ? null : (
-                <PlayedLayer
-                  height={shownHeight}
-                  key={layer.id}
-                  layer={layer}
-                  leaving={index < layers.length - 1}
-                  onDone={settle}
-                  page={page}
-                  register={register(layer.id)}
-                  scale={scale}
-                  top={layers.at(-1)?.id === layer.id}
-                  width={width}
-                  incoming={layers.at(-1)!}
-                />
-              );
-            })}
-          </PictureFrame>
-        </div>
-        {over.map((entry, index) => (
-          <OverScreen
-            key={`${index}:${entry.screen}`}
-            motion={entry.motion}
-            onClose={() => back()}
-            page={pageOf(entry.screen)}
-            register={(element) => {
-              const window_ = element?.contentWindow;
-              if (window_) frames.current.set(window_, -1 - index);
+      <div className="flex min-h-0 flex-1">
+        <div className="relative min-w-0 flex-1 overflow-hidden" ref={stage}>
+          <div
+            className="absolute top-1/2 left-1/2"
+            style={{
+              width: width * scale,
+              height: shownHeight * scale,
+              transform: "translate(-50%, -50%)",
             }}
-            room={room}
-            size={store.getState().tree(entry.screen)?.head ?? null}
+          >
+            <PictureFrame className="size-full" render={<div />}>
+              {layers.map((layer, index) => {
+                const page = pageOf(layer.screen);
+                return page === null ? null : (
+                  <PlayedLayer
+                    height={shownHeight}
+                    key={layer.id}
+                    layer={layer}
+                    leaving={index < layers.length - 1}
+                    onDone={settle}
+                    page={page}
+                    register={register(layer.id)}
+                    scale={scale}
+                    top={layers.at(-1)?.id === layer.id}
+                    width={width}
+                    incoming={layers.at(-1)!}
+                  />
+                );
+              })}
+            </PictureFrame>
+          </div>
+          {over.map((entry, index) => (
+            <OverScreen
+              key={`${index}:${entry.screen}`}
+              motion={entry.motion}
+              onClose={() => back()}
+              page={pageOf(entry.screen)}
+              register={(element) => {
+                const window_ = element?.contentWindow;
+                if (window_) frames.current.set(window_, -1 - index);
+              }}
+              room={room}
+              size={store.getState().tree(entry.screen)?.head ?? null}
+            />
+          ))}
+        </div>
+        {presenter && playing.kind === "present" ? (
+          <PresenterSide
+            began={began}
+            next={playing.slides[playing.index + 1] ?? null}
+            slide={base}
           />
-        ))}
+        ) : null}
       </div>
       <div className="absolute top-3 left-3">
         <Toolbar aria-label="Player" size="stage">
@@ -334,6 +354,20 @@ function PlayerView({ playing }: { readonly playing: Playing }) {
                 variant="ghost"
               >
                 <RotateCcwIcon aria-hidden />
+              </Button>
+            </Tip>
+          ) : null}
+          {playing.kind === "present" ? (
+            <Tip keys="P" label="Presenter view" side="bottom">
+              <Button
+                aria-label="Presenter view"
+                aria-pressed={presenter}
+                data-pressed={presenter || undefined}
+                onClick={() => setPlaying({ ...playing, presenter: !presenter })}
+                size="icon-sm"
+                variant="ghost"
+              >
+                <PresentationIcon aria-hidden />
               </Button>
             </Tip>
           ) : null}
@@ -484,5 +518,50 @@ function OverScreen(props: {
         </PictureFrame>
       </div>
     </div>
+  );
+}
+
+/** The presenter's side: the time since the talk began, the next slide, and this one's notes. */
+function PresenterSide(props: {
+  readonly slide: string | null;
+  readonly next: string | null;
+  readonly began: number;
+}) {
+  const store = useDesignSessionStore();
+  const files = useDesignSession((s) => s.files);
+  const now = useSecondsNowMs(true);
+  const seconds = Math.max(0, Math.floor((now - props.began) / 1000));
+  const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+  const notes = props.slide === null ? "" : screenNotes(files.get(props.slide)?.text ?? "");
+  const design = useMemo(() => pageFilesOf(files), [files]);
+  const nextText = props.next === null ? undefined : files.get(props.next)?.text;
+  return (
+    <aside
+      aria-label="Presenter"
+      className="flex w-96 shrink-0 flex-col gap-4 overflow-auto border-border border-s bg-background p-5"
+    >
+      <Text variant="title">{clock}</Text>
+      <div className="flex flex-col gap-1.5">
+        <Text variant="meta">Next</Text>
+        {nextText === undefined ? (
+          <Text variant="remark">The last slide.</Text>
+        ) : (
+          <div className="aspect-video overflow-hidden rounded-control">
+            <ScreenPicture
+              assetUrl={store.getState().assetUrl}
+              className="size-full"
+              design={design}
+              library={composeLibraryOf(store.getState().library)}
+              text={nextText}
+              title={store.getState().screenName(props.next!)}
+            />
+          </div>
+        )}
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Text variant="meta">Notes</Text>
+        <Text variant="description">{notes === "" ? "No notes for this slide." : notes}</Text>
+      </div>
+    </aside>
   );
 }

@@ -178,6 +178,7 @@ export function ZeropsAccountData({ children }: { readonly children: ReactNode }
       logs,
       reveal,
       compare: observation.compare,
+      room: observation.room,
     }),
     [viewer, database, logs, observation, organization, orgId, reveal, store],
   );

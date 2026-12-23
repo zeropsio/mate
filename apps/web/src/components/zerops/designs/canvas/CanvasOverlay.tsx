@@ -10,7 +10,12 @@ import { memo, useEffect, useState } from "react";
 import type { Box, NodeId, Point } from "@t3tools/shared/design/model";
 import { Dot } from "~/components/ui/dot";
 
-import { useDesignSession, useScreenBox, type CanvasGuide } from "../designSession";
+import {
+  SCREENS_GLIDE_MS,
+  useDesignSession,
+  useScreenBox,
+  type CanvasGuide,
+} from "../designSession";
 import { useOverlaySlot } from "./OnCanvas";
 import { PressLines } from "./PressLines";
 import {
@@ -23,6 +28,8 @@ import {
   unionOf,
   type ResizeHandle,
 } from "./geometry";
+
+const GLIDE = `transform ${String(SCREENS_GLIDE_MS)}ms ease-out`;
 
 const offset = (box: Box, by: { x: number; y: number }): Box => ({
   ...box,
@@ -87,7 +94,7 @@ function ScreenTitles() {
 
 const ScreenTitle = memo(function ScreenTitle({ screen }: { readonly screen: string }) {
   const place = useDesignSession((s) => s.places.get(screen));
-  const title = useDesignSession((s) => s.tree(screen)?.head.title ?? screen);
+  const title = useDesignSession((s) => s.screenName(screen));
   const selected = useDesignSession(
     (s) => s.selection.kind === "screens" && s.selection.screens.includes(screen),
   );
@@ -95,6 +102,8 @@ const ScreenTitle = memo(function ScreenTitle({ screen }: { readonly screen: str
     s.drag?.kind === "screens" && s.drag.screens.includes(screen) ? s.drag.by : null,
   );
   const height = useDesignSession((s) => s.heights.get(screen));
+  // A tidy glides the screens; their edge and name go with them.
+  const glide = useDesignSession((s) => (s.gliding ? GLIDE : undefined));
   if (!place) return null;
   const at = by ? offset(place, by) : place;
   return (
@@ -102,7 +111,7 @@ const ScreenTitle = memo(function ScreenTitle({ screen }: { readonly screen: str
       {/* The screen's edge, one stage pixel at any zoom: a pale screen still ends somewhere. */}
       <div
         className="absolute top-0 left-0 ring-1 ring-foreground/10"
-        style={worldBox({ ...at, height: height ?? at.height })}
+        style={{ ...worldBox({ ...at, height: height ?? at.height }), transition: glide }}
       />
       <div
         className="absolute top-0 left-0 flex h-6 items-end pb-1"
@@ -110,6 +119,7 @@ const ScreenTitle = memo(function ScreenTitle({ screen }: { readonly screen: str
           ...worldPoint(at.x, at.y),
           width: `calc(${at.width}px * var(--vz))`,
           translate: "0 -100%",
+          transition: glide,
         }}
       >
         {/* A name the canvas's hands read (select, drag): no control of its own. */}

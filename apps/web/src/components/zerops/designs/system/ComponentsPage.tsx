@@ -1,11 +1,11 @@
 /**
- * The design's components: each drawn live with its variants, two to a row where the column has
- * the room, a wide one (a bar) across it. A press puts an instance in (into the selected container,
+ * The design's components: each drawn live with its variants, as many to a row as the column has
+ * room for at 140 px (one under about 300 px), a wide one (a bar) across it. A press puts an instance in (into the selected container,
  * after the selected element, else at the end of the screen); Make component, in the head's one +
  * menu, turns the selected element into one and asks its name in place.
  */
-import { designFileKind, THEME_FILE } from "@t3tools/shared/design/format";
-import type { ComposeLibrary } from "@t3tools/shared/design/compose";
+import { designFileKind } from "@t3tools/shared/design/format";
+import type { ComposeLibrary, DesignPageFiles } from "@t3tools/shared/design/compose";
 import type { DesignPart } from "@t3tools/shared/design/model";
 import { INSTANCE_PREFIX, partWords, readPart } from "@t3tools/shared/design/parts";
 import { countWords } from "@t3tools/shared/listWords";
@@ -38,6 +38,7 @@ import { PictureFrame } from "~/components/ui/picture-frame";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
+import { pageFilesOf } from "../panel/designFiles";
 import { libraryStanding } from "../libraries/library.logic";
 import { useDesignSession, useDesignSessionStore, type DesignSessionStore } from "../designSession";
 import { BringInFromApp } from "../code/BringInFromApp";
@@ -45,6 +46,7 @@ import { LinkLine, useLinkState } from "../code/LinkLine";
 import { useDesignApp } from "../app/DesignApp";
 import { useCanvasAsk } from "../canvas/canvasAsk";
 import { goToComponent } from "../libraries/goToComponent";
+import { takeablePart, takeInPart } from "../libraries/takeIn";
 import { LibraryMenuItems, useLibraryWords } from "../libraries/LibraryPress";
 import { composeLibraryOf } from "../panel/designFiles";
 import { ScreenPicture } from "../panel/ScreenPicture";
@@ -179,16 +181,8 @@ export function ComponentsPage() {
   const [bringing, setBringing] = useState(false);
   const head = useRef<HTMLDivElement>(null);
 
-  const theme = files.get(THEME_FILE)?.text ?? null;
-  const partTexts = useMemo(
-    () =>
-      new Map(
-        [...files.values()]
-          .filter((each) => designFileKind(each.file) === "part")
-          .map((each) => [each.file, each.text]),
-      ),
-    [files],
-  );
+  const pageFiles = useMemo(() => pageFilesOf(files), [files]);
+  const partTexts = pageFiles.parts;
   const libraryTexts = library?.files;
   const found = (part: DesignPart) =>
     find.trim() === "" || partWords(part.name).toLowerCase().includes(find.trim().toLowerCase());
@@ -253,21 +247,8 @@ export function ComponentsPage() {
                 Go to component in {libraryName ?? library.name}
               </MenuItem>
               <MenuItem
-                disabled={!mayEdit}
-                onClick={() => {
-                  const taken = library.files.get(part.file)?.text;
-                  if (taken === undefined) return;
-                  // The same tag: every instance draws the design's own copy from now on.
-                  store.getState().changeDesign({
-                    files: [
-                      {
-                        file: part.file,
-                        apply: (now) => (now === null ? taken : undefined),
-                        refused: `The design has its own ${partWords(part.name)} already.`,
-                      },
-                    ],
-                  });
-                }}
+                disabled={!mayEdit || takeablePart(store.getState(), part.file) === null}
+                onClick={() => void takeInPart(store, part.file)}
               >
                 Take in as its own
               </MenuItem>
@@ -316,8 +297,7 @@ export function ComponentsPage() {
         }
         onPut={() => putIn(part)}
         part={part}
-        parts={partTexts}
-        theme={theme}
+        design={pageFiles}
         uses={uses}
         wide={partIsWide(text)}
       />
@@ -343,18 +323,20 @@ export function ComponentsPage() {
           unstyled
           value={find}
         />
-        <AddMenu mayEdit={mayEdit} mayMake={mayMake} onBring={() => setBringing(true)} />
+        <span className="ms-auto flex shrink-0">
+          <AddMenu mayEdit={mayEdit} mayMake={mayMake} onBring={() => setBringing(true)} />
+        </span>
       </div>
       <BringInFromApp anchor={head} onOpenChange={setBringing} open={bringing} />
       {nothing ? (
         <NoComponents mayEdit={mayEdit} mayMake={mayMake} onBring={() => setBringing(true)} />
       ) : (
-        <div className="@container flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 pt-1 pb-3">
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 pt-1 pb-3">
           {own.length === 0 && fromLibrary.length === 0 ? (
             <EmptyState size="line">No component is called that.</EmptyState>
           ) : null}
           {own.length === 0 ? null : (
-            <ul className="grid grid-cols-1 gap-x-2 gap-y-3 @min-[300px]:grid-cols-2">
+            <ul className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-x-2 gap-y-3">
               {own.map((part) => card(part, false))}
             </ul>
           )}
@@ -366,7 +348,7 @@ export function ComponentsPage() {
               <div className="flex h-7 items-center">
                 <Text variant="label">From {libraryName ?? library.name}</Text>
               </div>
-              <ul className="grid grid-cols-1 gap-x-2 gap-y-3 @min-[300px]:grid-cols-2">
+              <ul className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-x-2 gap-y-3">
                 {fromLibrary.map((part) => card(part, true))}
               </ul>
             </section>
@@ -491,8 +473,7 @@ function NoComponents(props: {
  */
 function ComponentCard(props: {
   readonly part: DesignPart;
-  readonly parts: ReadonlyMap<string, string>;
-  readonly theme: string | null;
+  readonly design: DesignPageFiles;
   readonly library: ComposeLibrary | null;
   readonly mayEdit: boolean;
   readonly wide: boolean;
@@ -533,9 +514,8 @@ function ComponentCard(props: {
                 assetUrl={noAsset}
                 className="size-full"
                 library={props.library}
-                parts={props.parts}
+                design={props.design}
                 text={variantsScreen(part, props.wide)}
-                theme={props.theme}
                 title={words}
               />
             </PictureFrame>

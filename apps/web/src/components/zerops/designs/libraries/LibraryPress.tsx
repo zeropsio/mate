@@ -2,21 +2,17 @@
  * Choosing a design's library, and offering the design as one: the press at the head of the
  * Components page. The line over the canvas says when the library it uses is gone.
  */
-import { LibraryBigIcon } from "lucide-react";
 import { createContext, use } from "react";
 import { useShallow } from "zustand/react/shallow";
 
 import { Button } from "~/components/ui/button";
 import {
-  Menu,
   MenuGroup,
   MenuGroupLabel,
   MenuItem,
-  MenuPopup,
   MenuRadioGroup,
   MenuRadioItem,
   MenuSeparator,
-  MenuTrigger,
 } from "~/components/ui/menu";
 import { Text } from "~/components/ui/text";
 import { Toolbar } from "~/components/ui/toolbar";
@@ -85,25 +81,6 @@ export function LibraryMenuItems() {
         {isLibrary ? "Stop offering it as a library" : "Make this design a library"}
       </MenuItem>
     </>
-  );
-}
-
-export function LibraryPress() {
-  const mayEdit = useDesignSession((s) => s.mayEdit);
-  const label = useLibraryWords();
-  return (
-    <Menu>
-      <MenuTrigger
-        disabled={!mayEdit}
-        render={<Button className="w-full" size="xs" variant="secondary" />}
-      >
-        <LibraryBigIcon />
-        {label}
-      </MenuTrigger>
-      <MenuPopup align="start">
-        <LibraryMenuItems />
-      </MenuPopup>
-    </Menu>
   );
 }
 

@@ -3,7 +3,11 @@
  * the room it is given. The same page the canvas and the agent's picture draw, so the picture is the
  * screen. A wide screen fills the width from its top; a narrow one (a phone) stands whole.
  */
-import { composeScreen, type ComposeLibrary } from "@t3tools/shared/design/compose";
+import {
+  composeScreen,
+  type ComposeLibrary,
+  type DesignPageFiles,
+} from "@t3tools/shared/design/compose";
 import { readScreen } from "@t3tools/shared/design/tree";
 import { useLayoutEffect, useMemo, useState } from "react";
 
@@ -21,8 +25,8 @@ const NARROW_SCREEN = 900;
 
 export interface ScreenPictureProps {
   readonly text: string;
-  readonly theme: string | null;
-  readonly parts: ReadonlyMap<string, string>;
+  /** Its design's theme, components and code: `pageFilesOf` / `stylePageFiles`. */
+  readonly design: DesignPageFiles;
   /** Its design's library, whose components draw what its own parts lack. */
   readonly library?: ComposeLibrary | null | undefined;
   readonly assetUrl: (file: string) => string | null;
@@ -34,29 +38,30 @@ export interface ScreenPictureProps {
 }
 
 export function ScreenPicture(props: ScreenPictureProps) {
-  const { text, theme, parts, assetUrl, library } = props;
+  const { text, design, assetUrl, library } = props;
+  // Drawn only once near the view: a list of designs or styles pays for the pictures it shows, and
+  // composes none of the others (a long page takes a tenth of a second to compose).
+  const { ref: box, near } = useNearViewport<HTMLDivElement>();
   const page = useMemo(() => {
+    if (!near) return null;
     const head = readScreen(text).head;
     const document = composeScreen({
       text,
-      theme,
-      parts,
+      design,
       library: library ?? null,
       assetUrl,
       tailwindUrl: designTailwindUrl(),
       marked: false,
     }).document;
     return { document, width: head.width, height: head.height };
-  }, [assetUrl, library, parts, text, theme]);
-  // Drawn only once near the view: a list of designs or styles pays for the pictures it shows.
-  const { ref: box, near } = useNearViewport<HTMLDivElement>();
+  }, [assetUrl, design, library, near, text]);
   const [room, setRoom] = useState<{ width: number; height: number } | null>(null);
   // A screen that changes (an agent writing it) loads its new page behind the one standing, which
   // gives way only once the new one has drawn: the picture fills in, never blinks.
   const [frames, setFrames] = useState<ReadonlyArray<{ key: number; document: string }>>([]);
   const [drawnKey, setDrawnKey] = useState(-1);
   const latest = frames.at(-1);
-  if (latest?.document !== page.document) {
+  if (page !== null && latest?.document !== page.document) {
     setFrames([
       ...frames.filter((frame) => frame.key <= drawnKey),
       { key: (latest?.key ?? -1) + 1, document: page.document },
@@ -79,15 +84,16 @@ export function ScreenPicture(props: ScreenPictureProps) {
     return () => observer.disconnect();
   }, [box]);
 
-  const narrow = page.width < NARROW_SCREEN;
-  const frameHeight = page.height ?? Math.round(page.width * (narrow ? 2.16 : 0.625));
+  const width = page?.width ?? 0;
+  const narrow = width < NARROW_SCREEN;
+  const frameHeight = page?.height ?? Math.round(width * (narrow ? 2.16 : 0.625));
   const scale =
-    room === null
+    room === null || page === null
       ? 0
       : narrow
-        ? Math.min(room.width / page.width, room.height / frameHeight)
-        : room.width / page.width;
-  const left = room === null ? 0 : (room.width - page.width * scale) / 2;
+        ? Math.min(room.width / width, room.height / frameHeight)
+        : room.width / width;
+  const left = room === null ? 0 : (room.width - width * scale) / 2;
 
   return (
     <div
@@ -96,7 +102,7 @@ export function ScreenPicture(props: ScreenPictureProps) {
       ref={box}
       role="img"
     >
-      {room === null || !near
+      {room === null || page === null
         ? null
         : frames.map((frame) => (
             <iframe

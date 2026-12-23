@@ -170,6 +170,11 @@ interface RightPanelStoreState {
   openDesign: (ref: ScopedThreadRef, path: string, name?: string) => void;
   /** A design's tab takes the name its design.json says, once read. */
   nameDesign: (ref: ScopedThreadRef, path: string, name: string) => void;
+  /**
+   * A design moved: its tab, in every conversation of the Mate (`ref`'s environment), becomes the
+   * tab of its new place, where the old one stood.
+   */
+  designMoved: (ref: ScopedThreadRef, from: string, to: string, name?: string) => void;
   openFile: (ref: ScopedThreadRef, relativePath: string, line?: number) => void;
   /** Drops a file tab's line reveal once the person dismisses it, only while it is still `revealRequestId`. */
   settleFileReveal: (ref: ScopedThreadRef, relativePath: string, revealRequestId: number) => void;
@@ -394,6 +399,38 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
                 }
               : current,
           ),
+        })),
+      designMoved: (ref, from, to, name) =>
+        set((state) => ({
+          // Every conversation of the Mate whose panel holds the old place's tab.
+          byThreadKey: Object.keys(state.byThreadKey)
+            .filter((key) => key.startsWith(`${ref.environmentId}:`))
+            .reduce(
+              (panels, key) =>
+                updateThread(panels, key, (current) => {
+                  const oldId = `design:${from}`;
+                  if (!current.surfaces.some((entry) => entry.id === oldId)) return current;
+                  const surface: RightPanelSurface = {
+                    id: `design:${to}`,
+                    kind: "design",
+                    path: to,
+                    ...(name === undefined ? {} : { name }),
+                  };
+                  // Where the old one stood; a tab already open at the new place gives way to it.
+                  const surfaces = current.surfaces
+                    .filter((entry) => entry.id !== surface.id)
+                    .map((entry) => (entry.id === oldId ? surface : entry));
+                  return {
+                    ...current,
+                    activeSurfaceId:
+                      current.activeSurfaceId === oldId || current.activeSurfaceId === surface.id
+                        ? surface.id
+                        : current.activeSurfaceId,
+                    surfaces,
+                  };
+                }),
+              state.byThreadKey,
+            ),
         })),
       openDesign: (ref, path, name) =>
         set((state) => ({

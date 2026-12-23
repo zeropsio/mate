@@ -250,7 +250,10 @@ export function DesignsSceneView(scene: DesignsScene) {
               )}
               onMove={async () => null}
               onOpen={ignore}
-              onStart={async () => null}
+              // A start is the Mate writing the design's first files, which no fixture does: it stays
+              // on its way, as a person sees it until the design's tab opens.
+              onStart={() => new Promise<string | null>(() => undefined)}
+              fromApp
               onWayIn={ignore}
               open={open}
               picture={(path) => (
@@ -307,8 +310,7 @@ const AT_ITEMS: ReadonlyArray<ComposerCommandItem> = [
       name: "Bag",
       picture: {
         text: CHECKOUT.get("cart.html")?.text ?? "",
-        parts: CHECKOUT_PARTS,
-        theme: CHECKOUT_THEME,
+        design: { theme: CHECKOUT_THEME, parts: CHECKOUT_PARTS, code: new Map() },
       },
     },
     label: "Bag",
@@ -334,8 +336,7 @@ const AT_ITEMS: ReadonlyArray<ComposerCommandItem> = [
           '  <x-button variant="ghost"></x-button>',
           "</body>",
         ].join("\n"),
-        parts: CHECKOUT_PARTS,
-        theme: CHECKOUT_THEME,
+        design: { theme: CHECKOUT_THEME, parts: CHECKOUT_PARTS, code: new Map() },
       },
     },
     label: "Button",
@@ -464,6 +465,7 @@ const base: DesignsScene = {
     step: { does: "merge", label: "Merge" },
     moving: false,
     held: false,
+    listed: true,
   },
   pointed: null,
   chip: false,
@@ -488,6 +490,7 @@ export const designsScenes = {
       step: { does: "add-to-draft", label: "Add to Draft #12" },
       moving: false,
       held: false,
+      listed: true,
     },
   }),
   chip: scene({ ...base, open: CHECKOUT_PATH, pointed: HERO, chip: true }),

@@ -13,6 +13,8 @@ import { LivePages } from "../app/LivePages";
 import { SessionInspector } from "../inspector/SessionInspector";
 import type { PictureAct } from "../pictures/pictures.logic";
 import type { PointedDesign } from "../pointed";
+import type { DesignRoom } from "~/zerops/designs/designRoom";
+
 import type { DesignHand, DesignSource } from "../source";
 import { pointedBy, type PointedPlace } from "./designPointing";
 import { designTailwindUrl } from "./designTailwind";
@@ -29,6 +31,10 @@ export interface DrawnDesignProps {
   readonly onStopHand?: ((hand: DesignHand) => void) | undefined;
   /** The person by name, for the notes they sign. */
   readonly person?: string | null | undefined;
+  /** The same person by their Zerops user id. */
+  readonly personId?: string | null | undefined;
+  /** Everyone else who has the design open, each through their own Mate. */
+  readonly room?: DesignRoom | undefined;
   readonly onBack: () => void;
   readonly pageTool?: ReactNode;
   /** The design's name and where it stands, in the corner bar. */
@@ -52,7 +58,9 @@ const pointedIn = (session: DesignSession): PointedDesign | null =>
   pointedBy(session.path, session.selection, (screen) => {
     const text = session.files.get(screen)?.text;
     const tree = session.tree(screen);
-    return text === undefined || tree === null ? null : { text, tree };
+    return text === undefined || tree === null
+      ? null
+      : { text, tree, name: session.screenName(screen) };
   });
 
 export function DrawnDesign(props: DrawnDesignProps) {
@@ -106,7 +114,9 @@ export function DrawnDesign(props: DrawnDesignProps) {
       inspector={<SessionInspector />}
       mate={props.mate}
       person={props.person}
+      personId={props.personId}
       pictures={props.pictures}
+      room={props.room}
       onStopHand={props.onStopHand}
       acts={props.acts}
       pageTool={props.pageTool}

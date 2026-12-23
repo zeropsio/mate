@@ -11,38 +11,28 @@ import {
   LockOpenIcon,
   PinIcon,
 } from "lucide-react";
-import { createContext, memo, useContext, useEffect, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 
 import { Button } from "~/components/ui/button";
+import { Dot } from "~/components/ui/dot";
 import { Input } from "~/components/ui/input";
 import { PictureFrame } from "~/components/ui/picture-frame";
 import { Text } from "~/components/ui/text";
 import { TooltipWhole } from "~/components/ui/tooltip";
 
-import { useDesignSession } from "../designSession";
-import { ScreenPicture } from "../panel/ScreenPicture";
+import { useDesignSession, useDesignSessionStore } from "../designSession";
 import { INDENT } from "./drop";
 import { KindMark } from "./KindMark";
 import type { LayerRow } from "./outline";
+import { pictureTurn, useScreenPage } from "./screenPages";
 
 /** Where a row's content starts at depth 0, and how wide its chevron's seat is. */
 export const ROW_START = 4;
 export const CHEVRON = 20;
 
-/** What every screen's picture is drawn with: the design's theme, components and pictures. */
-export interface LayerPictures {
-  readonly theme: string | null;
-  readonly parts: ReadonlyMap<string, string>;
-  readonly assetUrl: (file: string) => string | null;
-}
-export const LayerPicturesContext = createContext<LayerPictures>({
-  theme: null,
-  parts: new Map(),
-  assetUrl: () => null,
-});
-
 export interface RowActs {
-  readonly toggle: (row: LayerRow, all: boolean) => void;
+  /** `all`: everything inside too (⌥). `also`: a screen opens beside the ones open (⇧ or ⌘). */
+  readonly toggle: (row: LayerRow, all: boolean, also?: boolean) => void;
   readonly rename: (row: LayerRow, name: string | null, next: boolean) => void;
   readonly setAttribute: (row: LayerRow, name: "hidden" | "data-locked", on: boolean) => void;
 }
@@ -61,8 +51,40 @@ interface RowProps {
   readonly dragged: boolean;
   /** A write just brought it: it fades in. */
   readonly arriving: boolean;
+  /** A component's instance that differs from its component here. */
+  readonly changed: boolean;
   readonly mayEdit: boolean;
   readonly acts: RowActs;
+}
+
+/**
+ * The list builds its rows anew whenever what is selected changes: a row draws again only when
+ * what it shows did, not because its record is a new one.
+ */
+function sameRow<Props extends RowProps>(before: Props, now: Props): boolean {
+  for (const key of Object.keys(now) as Array<keyof Props>) {
+    if (key !== "row" && before[key] !== now[key]) return false;
+  }
+  const a = before.row;
+  const b = now.row;
+  return (
+    a === b ||
+    (a.key === b.key &&
+      a.top === b.top &&
+      a.depth === b.depth &&
+      a.label === b.label &&
+      a.written === b.written &&
+      a.words === b.words &&
+      a.kind === b.kind &&
+      a.open === b.open &&
+      a.hasChildren === b.hasChildren &&
+      a.hidden === b.hidden &&
+      a.faint === b.faint &&
+      a.locked === b.locked &&
+      a.absolute === b.absolute &&
+      a.within === b.within &&
+      a.node === b.node)
+  );
 }
 
 const ground = (props: Pick<RowProps, "selected" | "lit" | "row">) =>
@@ -73,7 +95,7 @@ function Chevron({ row, acts }: Pick<RowProps, "row" | "acts">) {
   return (
     <Button
       aria-label={row.open ? "Close" : "Open"}
-      onClick={(event) => acts.toggle(row, event.altKey)}
+      onClick={(event) => acts.toggle(row, event.altKey, event.shiftKey || event.metaKey)}
       size="icon-2xs"
       tabIndex={-1}
       variant="ghost-muted"
@@ -88,7 +110,7 @@ function NameField({ row, acts }: Pick<RowProps, "row" | "acts">) {
     <Input
       aria-label={row.node === null ? "Screen name" : "Layer name"}
       autoFocus
-      defaultValue={row.label}
+      defaultValue={row.written}
       onBlur={(event) => acts.rename(row, event.currentTarget.value, false)}
       onFocus={(event) => event.currentTarget.select()}
       onKeyDown={(event) => {
@@ -128,6 +150,9 @@ export const ElementRow = memo(function ElementRow(props: RowProps) {
   const { row, selected, renaming, mayEdit, acts } = props;
   // What builds the page reads a step stronger than what is written or drawn on it.
   const structure = STRUCTURE.has(row.kind);
+  // Lock and eye stand on the row under the pointer and on a selected one (a finger selects);
+  // a row at rest draws only what is set, so a long list is light to draw.
+  const inHand = props.lit || selected;
   return (
     <div
       aria-expanded={row.hasChildren ? row.open : undefined}
@@ -152,28 +177,20 @@ export const ElementRow = memo(function ElementRow(props: RowProps) {
         {renaming ? (
           <NameField acts={acts} row={row} />
         ) : (
-          <TooltipWhole
-            render={
-              <span
-                className={`min-w-0 flex-1 overflow-hidden text-caption whitespace-nowrap mask-r-from-90% ${row.kind === "component" ? "font-medium text-component" : structure ? "font-medium text-foreground" : "text-foreground/80"}`}
-                data-row-name
-              />
-            }
-            side="right"
-            whole={row.label}
-          >
-            {row.label}
-          </TooltipWhole>
+          <RowName row={row} structure={structure} under={props.lit} />
         )}
       </span>
       {renaming ? null : (
         <span className="flex shrink-0 items-center text-icon-muted">
+          {props.changed ? (
+            <span className="mx-1 flex text-component">
+              <Dot aria-label="Changed here" size="sm" tone="current" />
+            </span>
+          ) : null}
           {row.absolute ? <PinIcon aria-label="Placed by itself" className="size-3" /> : null}
           {mayEdit ? (
             <>
-              <span
-                className={row.locked ? "flex" : "hidden group-hover/row:flex pointer-coarse:flex"}
-              >
+              {row.locked || inHand ? (
                 <Button
                   aria-label={row.locked ? "Unlock" : "Lock"}
                   onClick={() => acts.setAttribute(row, "data-locked", !row.locked)}
@@ -183,10 +200,8 @@ export const ElementRow = memo(function ElementRow(props: RowProps) {
                 >
                   {row.locked ? <LockIcon aria-hidden /> : <LockOpenIcon aria-hidden />}
                 </Button>
-              </span>
-              <span
-                className={row.hidden ? "flex" : "hidden group-hover/row:flex pointer-coarse:flex"}
-              >
+              ) : null}
+              {row.hidden || inHand ? (
                 <Button
                   aria-label={row.hidden ? "Show" : "Hide"}
                   onClick={() => acts.setAttribute(row, "hidden", !row.hidden)}
@@ -196,7 +211,7 @@ export const ElementRow = memo(function ElementRow(props: RowProps) {
                 >
                   {row.hidden ? <EyeOffIcon aria-hidden /> : <EyeIcon aria-hidden />}
                 </Button>
-              </span>
+              ) : null}
             </>
           ) : (
             <>
@@ -208,7 +223,46 @@ export const ElementRow = memo(function ElementRow(props: RowProps) {
       )}
     </div>
   );
-});
+}, sameRow);
+
+/**
+ * A row's name: its words, the end fading where they are cut. Under the pointer it is also the
+ * whole name's tooltip (only while cut); a row at rest carries no tooltip of its own.
+ */
+function RowName({
+  row,
+  structure,
+  under,
+}: {
+  readonly row: LayerRow;
+  readonly structure: boolean;
+  readonly under: boolean;
+}) {
+  const name = (
+    <span
+      className={`min-w-0 flex-1 overflow-hidden text-caption whitespace-nowrap mask-r-from-90% ${row.kind === "component" ? "font-medium text-component" : structure ? "font-medium text-foreground" : "text-foreground/80"}`}
+      data-row-name
+    />
+  );
+  const words = (
+    <>
+      {row.label}
+      {row.words === null ? null : (
+        <span className="ps-2 font-normal text-muted-foreground">{row.words}</span>
+      )}
+    </>
+  );
+  if (!under) return <span {...name.props}>{words}</span>;
+  return (
+    <TooltipWhole
+      render={name}
+      side="right"
+      whole={row.words === null ? row.label : `${row.label}: ${row.words}`}
+    >
+      {words}
+    </TooltipWhole>
+  );
+}
 
 /** One hairline per level above a row, where that level's chevrons stand: shown under the pointer. */
 function Guides({ depth }: { readonly depth: number }) {
@@ -227,44 +281,92 @@ function Guides({ depth }: { readonly depth: number }) {
   );
 }
 
-/** A screen's text as its picture follows it: once writes have paused, so a Mate at work costs one page, not one per write. */
-function useRested<T>(value: T, ms: number): T {
-  const [rested, setRested] = useState(value);
-  useEffect(() => {
-    if (Object.is(value, rested)) return;
-    const timer = setTimeout(() => setRested(value), ms);
-    return () => clearTimeout(timer);
-  }, [value, rested, ms]);
-  return rested;
-}
-
 /** How long a screen's row stands before its picture is drawn: a list scrolled past draws none. */
 const PICTURE_REST_MS = 160;
+/** How long a screen's page stands unchanged before its picture follows it: a Mate at work costs one page, not one per write. */
 const PICTURE_FOLLOWS_MS = 900;
+/** How long a loaded page is given to draw its styles before it takes the one before's place. */
+const STYLES_SETTLE_MS = 120;
+/** The picture's room in a screen's row, in pixels. */
+const THUMB = { width: 56, height: 36 } as const;
+/** Below this width a screen is a phone's or a tablet's, and stands whole. */
+const NARROW_SCREEN = 900;
 
+/**
+ * A screen as a small live picture: the page the canvas composed for it (`screenPages.ts`), in a
+ * sandboxed frame of its own scaled into the row. A new page loads behind the one standing and
+ * takes its place once drawn, so the picture never blinks.
+ */
 function ScreenThumb({ screen, title }: { readonly screen: string; readonly title: string }) {
-  const pictures = useContext(LayerPicturesContext);
-  const text = useRested(
-    useDesignSession((s) => s.files.get(screen)?.text ?? null),
-    PICTURE_FOLLOWS_MS,
-  );
-  const [stood, setStood] = useState(false);
+  const session = useDesignSessionStore();
+  const page = useScreenPage(session, screen);
+  const width = useDesignSession((s) => s.places.get(screen)?.width ?? null);
+  const [shown, setShown] = useState<ReadonlyArray<{ key: number; document: string }>>([]);
+  const [drawn, setDrawn] = useState(-1);
+  const latest = shown.at(-1);
+  /** What the frame now loading calls once it has drawn: it gives the turn to the next picture. */
+  const turnDone = useRef<(() => void) | null>(null);
   useEffect(() => {
-    const timer = setTimeout(() => setStood(true), PICTURE_REST_MS);
-    return () => clearTimeout(timer);
-  }, []);
+    if (page === null || page === latest?.document) return;
+    let giveUp: (() => void) | null = null;
+    const timer = setTimeout(
+      () => {
+        giveUp = pictureTurn((done) => {
+          turnDone.current = done;
+          setShown((all) => [
+            ...all.filter((each) => each.key <= drawn),
+            { key: (all.at(-1)?.key ?? -1) + 1, document: page },
+          ]);
+        });
+      },
+      latest === undefined ? PICTURE_REST_MS : PICTURE_FOLLOWS_MS,
+    );
+    return () => {
+      clearTimeout(timer);
+      // Still waiting for its turn: it gives it up. Once loading, the frame's own load ends it.
+      if (turnDone.current === null) giveUp?.();
+    };
+  }, [page, latest, drawn]);
+  // A row that goes mid-load gives the turn on.
+  useEffect(() => () => turnDone.current?.(), []);
+  const narrow = width !== null && width < NARROW_SCREEN;
+  const tall = width === null ? 0 : narrow ? Math.round(width * 2.16) : 0;
+  const scale =
+    width === null
+      ? 0
+      : narrow
+        ? Math.min(THUMB.width / width, THUMB.height / tall)
+        : THUMB.width / width;
   return (
     <PictureFrame className="h-9 w-14 shrink-0" size="mark">
-      {stood && text !== null ? (
-        <ScreenPicture
-          assetUrl={pictures.assetUrl}
-          className="size-full"
-          parts={pictures.parts}
-          text={text}
-          theme={pictures.theme}
-          title={title}
-        />
-      ) : null}
+      {width === null
+        ? null
+        : shown.map((frame) => (
+            <iframe
+              aria-hidden="true"
+              className={`pointer-events-none absolute top-0 origin-top-left border-0 bg-transparent transition-opacity duration-200 ease-out motion-reduce:transition-none ${frame.key <= drawn ? "opacity-100" : "opacity-0"}`}
+              key={frame.key}
+              onLoad={() => {
+                // Tailwind's browser build writes the page's styles just after it loads.
+                setTimeout(() => {
+                  setDrawn((before) => Math.max(before, frame.key));
+                  setShown((all) => all.filter((each) => each.key >= frame.key));
+                  turnDone.current?.();
+                  turnDone.current = null;
+                }, STYLES_SETTLE_MS);
+              }}
+              sandbox="allow-scripts"
+              srcDoc={frame.document}
+              style={{
+                left: (THUMB.width - width * scale) / 2,
+                width,
+                height: narrow ? tall : Math.ceil(THUMB.height / scale),
+                transform: `scale(${String(scale)})`,
+              }}
+              tabIndex={-1}
+              title={title}
+            />
+          ))}
     </PictureFrame>
   );
 }
@@ -308,7 +410,7 @@ export const ScreenRow = memo(function ScreenRow(props: RowProps & { readonly pi
                 />
               }
               side="right"
-              whole={row.label}
+              whole={row.written === "" ? row.label : row.written}
             >
               {row.label}
             </TooltipWhole>
@@ -318,4 +420,4 @@ export const ScreenRow = memo(function ScreenRow(props: RowProps & { readonly pi
       </span>
     </div>
   );
-});
+}, sameRow);

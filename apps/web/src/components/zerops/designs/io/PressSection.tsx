@@ -50,7 +50,7 @@ export function PressSection() {
   const kind: PressKind = press?.kind ?? "none";
   const target = press?.kind === "go" || press?.kind === "open" ? press.screen : null;
   const motion = press?.motion ?? "none";
-  const titleOf = (file: string) => store.getState().tree(file)?.head.title || file;
+  const titleOf = (file: string) => store.getState().screenName(file);
 
   const set = (next: PlayPress | null) => {
     const edits = pressEdits(node, next);

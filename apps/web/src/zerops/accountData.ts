@@ -46,6 +46,8 @@ export interface AccountData extends AccountReads {
   readonly readAfresh: AccountObservation["readAfresh"];
   /** Asks HQ what lies between two commits, while a surface shows it. */
   readonly compare: AccountObservation["compare"];
+  /** A design's room in the organization's HQ (`useDesignRoom`); absent where no HQ is reached. */
+  readonly room?: AccountObservation["room"];
 }
 
 /** The mounted account's data; a test mounts its own account's here. */

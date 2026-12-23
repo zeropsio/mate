@@ -67,10 +67,23 @@ export function DesignSign(props: {
             )}
           </div>
           {standing.step === null ? null : (
-            <Button aria-busy={going} disabled={going} onClick={step} size="sm" variant="secondary">
-              {going ? <Spinner size="xs" /> : null}
-              {standing.step.label}
-            </Button>
+            <div className="flex flex-col gap-1.5">
+              <Button
+                aria-busy={going}
+                disabled={going || standing.step.waits !== undefined}
+                onClick={step}
+                size="sm"
+                variant="secondary"
+              >
+                {going ? <Spinner size="xs" /> : null}
+                {standing.step.label}
+              </Button>
+              {standing.step.waits === undefined ? null : (
+                <Text render={<p />} variant="meta">
+                  {standing.step.waits}
+                </Text>
+              )}
+            </div>
           )}
           {failure === null ? null : <Failure cause={failure} />}
         </div>

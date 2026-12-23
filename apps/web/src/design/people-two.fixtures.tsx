@@ -12,7 +12,7 @@ import type { DesignText } from "@t3tools/shared/design/model";
 import type { DesignCanvasProps } from "~/components/zerops/designs/canvas/DesignCanvas";
 import { DesignCanvas } from "~/components/zerops/designs/canvas/DesignCanvas";
 import type { DesignSessionStore } from "~/components/zerops/designs/designSession";
-import type { DesignRoom } from "~/components/zerops/designs/people/room";
+import type { DesignRoom } from "~/zerops/designs/designRoom";
 import type { DesignSource } from "~/components/zerops/designs/source";
 import { Text } from "~/components/ui/text";
 

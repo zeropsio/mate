@@ -378,6 +378,7 @@ export const AGENT: DesignHand & { readonly screen: string } = {
   of: null,
   copy: false,
   writing: true,
+  waiting: false,
   conversation: "juno",
 };
 
@@ -630,7 +631,7 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
       // The canvas hands its session once; a second hand (a remount) changes nothing.
       if (session === store) return;
       session = store;
-      if (kind === "drawing" || kind === "many") draw();
+      if (kind === "drawing" || kind === "many" || kind === "sixty-long") draw();
       if (kind === "selected" || kind === "several") select(store);
       if (kind === "slow") slow(store);
     },

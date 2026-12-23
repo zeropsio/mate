@@ -98,7 +98,7 @@ export function NewScreens() {
     });
   }, [store]);
   if (marks.length === 0) return null;
-  const titleOf = (screen: string) => store.getState().tree(screen)?.head.title ?? screen;
+  const titleOf = (screen: string) => store.getState().screenName(screen);
   const goTo = (screens: ReadonlyArray<string>) => {
     const state = store.getState();
     state.fit(

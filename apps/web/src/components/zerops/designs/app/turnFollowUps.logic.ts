@@ -1,0 +1,59 @@
+/**
+ * What a reply that drew screens offers next, on its design's line: three more versions of what it
+ * drew, the same for a phone where none of it is a phone's, and Build this where it drew one
+ * screen. Each is the design's chip of those screens and a finished ask the person reads and sends.
+ */
+import type { DesignText } from "@t3tools/shared/design/model";
+import { readScreen } from "@t3tools/shared/design/tree";
+
+import type { PointedDesign } from "../pointed";
+import { versionsOfAsk } from "../versions/versions.logic";
+import { buildAsk, phoneTooAsk } from "./appAsks";
+import { screenTitleOf, type TurnDesign } from "./turnDesigns.logic";
+
+export interface FollowUp {
+  readonly label: string;
+  readonly pointed: PointedDesign;
+  readonly words: string;
+}
+
+/** Below this width a screen is a phone's. */
+const PHONE_WIDTH = 900;
+
+export function followUpsOf(input: {
+  readonly design: TurnDesign;
+  readonly files: ReadonlyMap<string, DesignText>;
+  readonly guide: string | null;
+}): ReadonlyArray<FollowUp> {
+  const { design, files } = input;
+  const drawn = design.screens.flatMap((file) => {
+    const text = files.get(file)?.text;
+    return text === undefined
+      ? []
+      : [{ file, title: screenTitleOf(files, file), width: readScreen(text).head.width }];
+  });
+  if (drawn.length === 0) return [];
+  const pointed: PointedDesign = {
+    design: design.path,
+    at: drawn.map(({ file, title }) => ({ kind: "screen", file, title })),
+  };
+  const phones = drawn.some((screen) => screen.width < PHONE_WIDTH);
+  const only = drawn.length === 1 ? drawn[0] : undefined;
+  return [
+    {
+      label: "Three more versions",
+      pointed,
+      words: versionsOfAsk({ count: 4, kind: "layout" }),
+    },
+    ...(phones ? [] : [{ label: "On a phone too", pointed, words: phoneTooAsk(input) }]),
+    ...(only === undefined
+      ? []
+      : [
+          {
+            label: "Build this",
+            pointed,
+            words: buildAsk({ design: design.path, screen: only, part: false, guide: input.guide }),
+          },
+        ]),
+  ];
+}

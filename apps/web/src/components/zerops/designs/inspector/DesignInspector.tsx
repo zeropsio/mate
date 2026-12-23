@@ -55,6 +55,9 @@ export interface DesignInspectorProps {
   readonly onChange: (edits: ReadonlyArray<ScreenEdit>, files?: ReadonlyArray<FileChange>) => void;
   /** Back from a component's card to where it was gone to from; null when there is no way back. */
   readonly onBackFromCard: ((file: string) => void) | null;
+  /** The variant the selected card draws and edits; null for its default and every variant. */
+  readonly shownVariant?: string | null;
+  readonly onShowVariant?: (file: string, value: string | null) => void;
   /** The design's `theme.css`, whose names say which classes set what. */
   readonly themeText: string | null;
   /** The components that fit one of a component's places for content: an empty one offers them. */
@@ -98,7 +101,9 @@ export function DesignInspector(props: DesignInspectorProps) {
             }
             onEdit={props.onEdit}
             link={props.partLink?.(selection.part)}
+            onShowVariant={(value) => props.onShowVariant?.(selection.part.file, value)}
             part={selection.part}
+            shownVariant={props.shownVariant ?? null}
             template={selection.template}
           />
         ) : null;

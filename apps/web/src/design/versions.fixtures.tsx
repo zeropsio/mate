@@ -129,6 +129,7 @@ const SUBAGENTS: ReadonlyArray<DesignHand> = [
   of: "Juno",
   copy: false,
   writing: true,
+  waiting: false,
   conversation: "juno",
 }));
 
@@ -212,15 +213,29 @@ const BRAND: DesignLibrary = {
 /** The app's code beside the checkout: three components, one of them gone since it was linked. */
 const APP_FILES: Readonly<Record<string, string>> = {
   "appdev/src/components/Button.tsx":
-    'export function Button() { return <button className="rounded-full" />; }\n',
-  "appdev/src/components/Nav.tsx": "export function Nav() { return <nav />; }\n",
-  "appdev/src/components/ui/Badge.tsx": "export function Badge() { return <span />; }\n",
-  "appdev/src/components/ProductCard.vue": "<template><article /></template>\n",
+    'export function Button() {\n  return <button className="rounded-full" />;\n}\n',
+  "appdev/src/components/Nav.tsx":
+    'import { Button } from "./Button";\nexport function Nav() {\n  return (\n    <nav><Button /></nav>\n  );\n}\n',
+  "appdev/src/app/header.tsx":
+    'import { Button } from "@/components/Button";\nexport default function header() {\n  return (\n    <header><Button /></header>\n  );\n}\n',
+  "appdev/src/features/cart/Row.vue": "<template><li /></template>\n",
+  "appdev/src/lib/format.ts": "export const price = (n: number) => `€${n}`;\n",
+  "appdev/src/pages/index.tsx":
+    'import { Button } from "../components/Button";\nexport default function Home() {\n  return <main><Button /></main>;\n}\n',
   "appdev/src/components/Button.test.tsx": "test('button', () => {});\n",
 };
-const APP_CODE: Pick<DesignSource, "appFiles" | "appFile"> = {
+const APP_CODE: Pick<DesignSource, "appFiles" | "appFile" | "appMatches"> = {
   appFiles: async () => Object.keys(APP_FILES),
   appFile: async (path) => APP_FILES[path] ?? null,
+  appMatches: async (pattern) => {
+    const matcher = new RegExp(pattern, "u");
+    return Object.entries(APP_FILES).flatMap(([path, text]) =>
+      text
+        .split("\n")
+        .filter((line) => matcher.test(line))
+        .map((line) => ({ path, line })),
+    );
+  },
 };
 
 /** The checkout with components linked to the app: one changed on both sides, one just linked, one gone. */
@@ -295,6 +310,17 @@ export function versionsScene(kind: VersionsSceneKind): DesignCanvasProps {
           ? { ...BRAND, state: "gone", files: new Map() }
           : null,
     ...(kind === "code" ? APP_CODE : {}),
+    // A take-in copies the library's files over, as the Mate's server does.
+    copyFrom: async (_from, copied) => {
+      const next = new Map(files);
+      for (const file of copied) {
+        const text = BRAND.files.get(file)?.text;
+        if (text !== undefined) next.set(file, textOf(file, text));
+      }
+      files = next;
+      sync();
+      return copied.map((file) => ({ from: file, file }));
+    },
     mayEdit: true,
     write,
     putAsset: async (file) => `assets/${file.name}`,

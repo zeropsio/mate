@@ -5,7 +5,6 @@
  */
 import { composeScreen } from "@t3tools/shared/design/compose";
 import type { DesignText, LiveScreen } from "@t3tools/shared/design/model";
-import { readScreen } from "@t3tools/shared/design/tree";
 import { XIcon } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
@@ -22,6 +21,7 @@ import type { DesignLibrary } from "../source";
 import { designTailwindUrl } from "../panel/designTailwind";
 import { useDesignApp } from "./DesignApp";
 import { liveAt } from "./livePage.logic";
+import { screenNameIn } from "../screenName";
 
 export type CompareMode = "side" | "slider" | "difference";
 
@@ -70,11 +70,10 @@ export function CompareView(props: {
     if (screenText === undefined) return null;
     const design = designScreens(props.files);
     return {
-      title: readScreen(screenText).head.title,
+      title: page.screen === null ? "" : screenNameIn(props.files, page.screen),
       document: composeScreen({
         text: screenText,
-        theme: design.theme,
-        parts: design.parts,
+        design: design.page,
         library: composeLibraryOf(props.library),
         assetUrl: assetUrlOf(props.assets),
         tailwindUrl: designTailwindUrl(),

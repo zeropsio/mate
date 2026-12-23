@@ -66,13 +66,3 @@ export function newDesignFiles(input: {
     { file: "home.html", base: null, text: input.screen ?? BLANK_SCREEN },
   ];
 }
-
-/** What the composer gets for a design from words: the person says what it shows, then sends. */
-export function askForDesign(input: {
-  readonly path: string;
-  readonly name: string;
-  readonly guide: string | null;
-}): string {
-  const read = input.guide === null ? "" : ` Read ${input.guide} first.`;
-  return `Draw a new design, ${designName(input.name)}, in ${input.path}.${read} It shows `;
-}

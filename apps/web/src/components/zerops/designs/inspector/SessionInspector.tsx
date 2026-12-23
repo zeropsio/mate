@@ -15,7 +15,7 @@ import { useDesignSession, useDesignSessionStore } from "../designSession";
 import { ExportSection } from "../io/ExportSection";
 import { PressSection } from "../io/PressSection";
 import { goToComponent } from "../libraries/goToComponent";
-import { renamedProp, slotSuggestions } from "../system/components.logic";
+import { editsForVariant, renamedProp, slotSuggestions } from "../system/components.logic";
 import { paintSlot } from "../paint/paintSlot";
 import { DesignInspector } from "./DesignInspector";
 import { selectionFromCanvas, usedInDesign } from "./inspector.logic";
@@ -37,6 +37,9 @@ export function SessionInspector() {
   const text = screen === null ? undefined : files.get(screen)?.text;
   const tree = useDesignSession((s) => (screen === null ? null : s.tree(screen)));
   const selected = selection.kind === "nodes" ? selection.nodes : null;
+  const shownVariant = useDesignSession((s) =>
+    screen === null ? null : (s.cardVariants[screen] ?? null),
+  );
 
   const design = useMemo(() => {
     const texts = [...files.values()];
@@ -59,7 +62,16 @@ export function SessionInspector() {
 
   const edit = (one: ScreenEdit | ReadonlyArray<ScreenEdit>) => {
     if (screen === null) return;
-    store.getState().edit(screen, one);
+    const edits: ReadonlyArray<ScreenEdit> = Array.isArray(one) ? one : [one as ScreenEdit];
+    // On a card drawing one variant, its looks are written for that variant alone.
+    store
+      .getState()
+      .edit(
+        screen,
+        shownVariant === null || tree === null || text === undefined
+          ? edits
+          : editsForVariant(edits, tree, text, shownVariant),
+      );
     // A screen's or a component's own property (its name, a prop) leaves the screen selected.
     if (selected === null) store.getState().select({ kind: "screens", screens: [screen] });
   };
@@ -109,6 +121,8 @@ export function SessionInspector() {
         });
       }}
       onCloseCard={(file) => store.getState().closePart(file)}
+      onShowVariant={(file, value) => store.getState().chooseCardVariant(file, value)}
+      shownVariant={shownVariant}
       onRenameProp={(part, from, to) => {
         const state = store.getState();
         const changes = renamedProp({ part, from, to, files: state.files });

@@ -4190,6 +4190,7 @@ export function deriveMessagesTimelineRows(input: {
       !turn.live &&
       input.limit !== undefined &&
       input.limit.kind !== "none";
+    const later = turn.live ? [] : turnsAfter(structure, turn.key);
     const outcome = turn.live
       ? null
       : deriveOutcome({
@@ -4197,7 +4198,8 @@ export function deriveMessagesTimelineRows(input: {
           landed: landedByTurnKey.get(turn.key) ?? [],
           // Its records' count; a turn no record names yet has done nothing.
           activity: engineCard === undefined ? NO_EFFORT : engineCardEffort(engineCard.runs),
-          later: turnsAfter(structure, turn.key),
+          later,
+          laterDrew: later.flatMap((each) => input.runCards[each.turnId ?? ""]?.drew ?? []),
           stoodBy,
           cards: placement.cards.get(turn.key),
           ...(unheld ? { unheld } : {}),

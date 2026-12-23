@@ -5,9 +5,10 @@
  * person's own edits laid over until they are written.
  */
 import bundledTailwind from "@tailwindcss/browser?url";
-import { ChevronLeftIcon, LayersIcon } from "lucide-react";
+import { ChevronLeftIcon, LayersIcon, PlayIcon, PresentationIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 
 import { composeScreen } from "@t3tools/shared/design/compose";
 import type { Box } from "@t3tools/shared/design/model";
@@ -34,6 +35,7 @@ import { FRAME_RUNTIME } from "../frame/runtime";
 import { ScreenFrame } from "../frame/ScreenFrame";
 import { LayersFloat } from "../layers/LayersFloat";
 import { findLayer } from "../layers/layersState";
+import { showPage } from "../layers/screenPages";
 import { SelectionName } from "../layers/SelectionName";
 import { usePaintBudget } from "../paint/usePaintBudget";
 import type { PointedDesign } from "../pointed";
@@ -42,11 +44,12 @@ import { CanvasNotes } from "./CanvasNotes";
 import { CanvasMenus } from "./CanvasMenus";
 import { CanvasOverlay } from "./CanvasOverlay";
 import { CanvasToolbar, Tip } from "./CanvasToolbar";
+import { play, present } from "../io/playing";
 import { NewScreens } from "./NewScreens";
 import { selectedWays } from "./presses";
 import { TextEditor } from "./TextEditor";
 import { useCanvasHands } from "./useCanvasHands";
-import type { DesignRoom } from "../people/room";
+import type { DesignRoom } from "~/zerops/designs/designRoom";
 import { useBringIn } from "../io/bringIn";
 import { Player } from "../io/Player";
 import { setPlaying, type Playing } from "../io/playing";
@@ -54,6 +57,7 @@ import { HandMarks } from "../versions/HandMarks";
 import { NamedMark } from "../versions/NamedMark";
 import { VersionBar } from "../versions/VersionBar";
 import { CodeLinks } from "../code/CodeLinks";
+import { StartFromApp } from "../code/StartFromApp";
 import { LibraryGone } from "../libraries/LibraryPress";
 import { libraryStanding } from "../libraries/library.logic";
 import { composeLibraryOf } from "../panel/designFiles";
@@ -82,6 +86,8 @@ export interface DesignCanvasProps {
   readonly onStopHand?: ((hand: DesignHand) => void) | undefined;
   /** The person at the canvas by name: the notes they write are signed with it. */
   readonly person?: string | null | undefined;
+  /** The same person by their Zerops user id: their own notes and replies say You. */
+  readonly personId?: string | null | undefined;
   /** The Mate the canvas asks, by name, for its presses ("Ask Juno"). */
   readonly mate?: string | undefined;
   /** What the coding agent behind the composer can do with pictures; none: no picture asks. */
@@ -122,6 +128,7 @@ export function DesignCanvas({
   beside,
   mate,
   person,
+  personId,
   onStopHand,
   playing,
   room,
@@ -135,8 +142,8 @@ export function DesignCanvas({
     return () => setPlaying(null);
   }, [opening]);
   useEffect(() => {
-    store.getState().setPerson(person ?? null);
-  }, [person, store]);
+    store.getState().setPerson(person ?? null, personId ?? null);
+  }, [person, personId, store]);
   useEffect(() => {
     store.getState().sync(source);
   }, [source, store]);
@@ -313,6 +320,7 @@ function CanvasStage({
       </div>
       <VersionBar />
       <CodeLinks />
+      <StartFromApp />
       <NewScreens />
       <TextEditor />
       <CanvasMenus
@@ -368,11 +376,12 @@ function CanvasStage({
                 </Button>
               </Tip>
             ) : null}
+            {open && hasScreens ? <PlayPresses /> : null}
             {sign}
           </Toolbar>
         ) : null}
       </div>
-      {open ? <LayersFloat assets={source.assets} /> : null}
+      {open ? <LayersFloat /> : null}
       {open ? <StandingLine mate={mate} /> : null}
       {inspector ? (
         <FloatingInspector
@@ -543,11 +552,12 @@ function Notice() {
  */
 function useComposeInputs(source: DesignSource) {
   const theme = useDesignSession((s) => s.files.get("theme.css")?.text ?? null);
-  const partsKey = useDesignSession((s) =>
-    [...s.files.values()]
-      .filter((f) => f.file.startsWith("parts/"))
-      .map((f) => `${f.file}@${f.revision}`)
-      .join("\n"),
+  // By the parts' texts as shown, the person's own edits too: an edit in a component's card
+  // reaches every instance at once, not when the Mate's write comes back.
+  const partsKey = useDesignSession(
+    useShallow((s) =>
+      [...s.files.values()].filter((f) => f.file.startsWith("parts/")).map((f) => f.text),
+    ),
   );
   const codeKey = useDesignSession((s) =>
     [...s.files.values()]
@@ -562,7 +572,7 @@ function useComposeInputs(source: DesignSource) {
       if (file.file.startsWith("parts/")) map.set(file.file, file.text);
     }
     return map;
-    // Rebuilt only when a part's revision changes.
+    // Rebuilt only when a part's text changes.
   }, [partsKey, store]); // eslint-disable-line react-hooks/exhaustive-deps
   // The design's shaders and scripts, which a page carries when it names them.
   const code = useMemo(() => {
@@ -585,7 +595,9 @@ function useComposeInputs(source: DesignSource) {
     () => (libraryFiles ? composeLibraryOf({ files: libraryFiles, assets: theirs.assets }) : null),
     [libraryFiles, theirs.key], // eslint-disable-line react-hooks/exhaustive-deps
   );
-  return { theme, parts, code, assetUrl, library };
+  // One whole set of page files, rebuilt only when one of them changes.
+  const design = useMemo(() => ({ theme, parts, code }), [theme, parts, code]);
+  return { design, assetUrl, library };
 }
 
 const NO_ASSETS: DesignSource["assets"] = new Map();
@@ -617,15 +629,85 @@ function ScreenFrames({
   readonly source: DesignSource;
   readonly tailwindUrl: string;
 }) {
+  const store = useDesignSessionStore();
   const screens = useDesignSession((s) => s.screens);
   const inputs = useComposeInputs(source);
+  // Screens come in a few at a time, nearest the view first: sixty composed and loaded in one
+  // task held the page for a second.
+  const [mounted, setMounted] = useState<ReadonlySet<string>>(
+    () => new Set(nearestFirst(store.getState(), screens).slice(0, SCREENS_PER_TASK)),
+  );
+  useEffect(() => {
+    const waiting = screens.filter((screen) => !mounted.has(screen));
+    if (waiting.length === 0) return;
+    const timer = setTimeout(() => {
+      const next = nearestFirst(store.getState(), waiting).slice(0, SCREENS_PER_TASK);
+      setMounted((before) => new Set([...before, ...next]));
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [screens, mounted, store]);
   return (
     <>
-      {screens.map((screen) => (
-        <CanvasScreen inputs={inputs} key={screen} screen={screen} tailwindUrl={tailwindUrl} />
-      ))}
+      {screens.map((screen) =>
+        mounted.has(screen) ? (
+          <CanvasScreen inputs={inputs} key={screen} screen={screen} tailwindUrl={tailwindUrl} />
+        ) : null,
+      )}
     </>
   );
+}
+
+/** Play and Present, one press each: the canvas's own acts, as ⌘P and the right press run them. */
+function PlayPresses() {
+  const store = useDesignSessionStore();
+  return (
+    <>
+      <Tip keys="⌥⌘↵" label="Play" side="bottom">
+        <Button
+          aria-label="Play"
+          onClick={() => play(store.getState())}
+          size="icon-sm"
+          variant="ghost"
+        >
+          <PlayIcon aria-hidden />
+        </Button>
+      </Tip>
+      <Tip label="Present" side="bottom">
+        <Button
+          aria-label="Present"
+          onClick={() => present(store.getState())}
+          size="icon-sm"
+          variant="ghost"
+        >
+          <PresentationIcon aria-hidden />
+        </Button>
+      </Tip>
+    </>
+  );
+}
+
+/** How many screens are composed and loaded in one task. */
+const SCREENS_PER_TASK = 3;
+
+/** The screens by how far they stand from the middle of the view, nearest first. */
+function nearestFirst(
+  state: ReturnType<DesignSessionStore["getState"]>,
+  screens: ReadonlyArray<string>,
+): ReadonlyArray<string> {
+  const { view, viewport } = state;
+  const middle = {
+    x: (viewport.width / 2 - view.x) / view.zoom,
+    y: (viewport.height / 2 - view.y) / view.zoom,
+  };
+  const away = (screen: string) => {
+    const place = state.places.get(screen);
+    if (!place) return Infinity;
+    return Math.hypot(
+      place.x + place.width / 2 - middle.x,
+      place.y + Math.min(place.height, viewport.height) / 2 - middle.y,
+    );
+  };
+  return screens.toSorted((a, b) => away(a) - away(b));
 }
 
 const CanvasScreen = memo(function CanvasScreen({
@@ -645,26 +727,30 @@ const CanvasScreen = memo(function CanvasScreen({
     s.drag?.kind === "screens" && s.drag.screens.includes(screen) ? s.drag.by : null,
   );
   const theme = useDesignSession((s) => s.screenTheme);
-  const title = useDesignSession((s) => s.tree(screen)?.head.title ?? screen);
-  const { theme: themeText, parts, code, assetUrl, library } = inputs;
+  const variant = useDesignSession((s) => s.cardVariants[screen] ?? null);
+  const title = useDesignSession((s) => s.screenName(screen));
+  const glide = useDesignSession((s) => s.gliding);
+  const { design, assetUrl, library } = inputs;
   const composed = useMemo(
     () =>
       composeScreen({
         text,
-        theme: themeText,
-        parts,
+        design,
         library,
-        code,
         assetUrl,
         tailwindUrl,
         marked: true,
         script: FRAME_RUNTIME,
         showTheme: theme,
+        showVariant: variant,
       }),
     // The frame keeps the page it first loaded; each later one (a theme shown too: a variant can
     // follow it) reaches it as a morph, never a reload.
-    [text, themeText, parts, library, code, assetUrl, tailwindUrl, theme],
+    [text, design, library, assetUrl, tailwindUrl, theme, variant],
   );
+  // Whoever else draws this screen (the layers' small picture) takes the page composed here.
+  const store = useDesignSessionStore();
+  useEffect(() => showPage(store, screen, composed.document), [store, screen, composed]);
   if (!place) return null;
   const at: Box = by ? { ...place, x: place.x + by.x, y: place.y + by.y } : place;
   return (
@@ -672,6 +758,7 @@ const CanvasScreen = memo(function CanvasScreen({
       animate={!own && !prefersReducedMotion()}
       marked={!own}
       composed={composed}
+      glide={glide}
       height={height ?? place.height}
       place={at}
       screen={screen}
@@ -795,8 +882,8 @@ function useFrameSleep(store: DesignSessionStore) {
 const REFIT_AFTER_MS = 150;
 
 /**
- * While the view follows the whole design (`fitting`), screens that come, go or grow, pages of the
- * app placed beside them and the stage settling its size (the panel beside it) refit it: a short
+ * While the view follows the design (`fitting`, `openingView`), screens that come, go or grow, the
+ * hands drawing, pages of the app placed beside them and the stage settling its size refit it: a short
  * while after the first change, so a stream of an agent's writes moves it in steps, never on each
  * write and never not at all. Never while the person types in a text or drags: it follows once
  * they let go. A pan or zoom of the person's own stops it; Zoom to fit starts it again.
@@ -815,6 +902,7 @@ function useFollowingFit(store: DesignSessionStore) {
         state.places === previous.places &&
         state.heights === previous.heights &&
         state.manifest.live === previous.manifest.live &&
+        state.hands === previous.hands &&
         state.viewport === previous.viewport &&
         state.insetLeft === previous.insetLeft &&
         state.insetRight === previous.insetRight

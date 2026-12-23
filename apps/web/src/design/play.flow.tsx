@@ -12,5 +12,7 @@ export default defineFlow(states, {
     open: playScene("open"),
     phone: playScene("phone"),
     present: playScene("present"),
+    presenter: playScene("presenter"),
+    slides: playScene("slides"),
   },
 });
