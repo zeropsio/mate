@@ -1,6 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import type { DesignEvent } from "@t3tools/contracts";
+import type { DesignEvent, SpiEvent } from "@t3tools/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -605,3 +605,14 @@ it.effect(
       }),
     ),
 );
+
+// witness: apps/server/src/zerops/design/Designs.ts |   event.type === "turn.started" || →   false ||
+it("DG-DRAFTMOVES: The Designs are looked at again when a turn starts or ends and after zcp's call on a Draft, by no other call; breaks: a returned Draft is handed over again without the newest saved Design", () => {
+  const event = (type: string, name?: string) =>
+    ({ type, ...(name === undefined ? {} : { toolCall: { name } }) }) as unknown as SpiEvent;
+  assert.isTrue(Designs.mayMoveDrafts(event("turn.started")));
+  assert.isTrue(Designs.mayMoveDrafts(event("turn.completed")));
+  assert.isTrue(Designs.mayMoveDrafts(event("item.completed", "zerops_workflow")));
+  assert.isFalse(Designs.mayMoveDrafts(event("item.completed", "Read")));
+  assert.isFalse(Designs.mayMoveDrafts(event("item.started", "zerops_workflow")));
+});

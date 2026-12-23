@@ -44,6 +44,7 @@ import {
   type DesignSummary,
   type DesignWriteInput,
   type DesignWriteResult,
+  type SpiEvent,
 } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -123,7 +124,7 @@ import {
 } from "./designFiles.ts";
 import { AgentDraws } from "./agentDraws.ts";
 import { DesignLink } from "./designLink.ts";
-import { LIST_OPEN, type LiveWrite, OPEN_AT_MOST } from "./designLive.ts";
+import { isLiveName, LIST_OPEN, type LiveWrite, OPEN_AT_MOST } from "./designLive.ts";
 import { type DesignDisk, makeDesignDisk } from "./designDisk.ts";
 import { isDesignName, refusedWords, sameSaved } from "./designSave.ts";
 import { vectorise as traceToSvg } from "./designVectorise.ts";
@@ -491,7 +492,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     if (project === undefined) return Effect.void;
     const names = [...watched.keys()].flatMap((folder) => {
       const name = projectName(path.relative(root, folder));
-      return name === null ? [] : [name];
+      return name === null || !isLiveName(name) ? [] : [name];
     });
     return project.link.open([...(listOpen ? [LIST_OPEN] : []), ...names].slice(-OPEN_AT_MOST));
   });
@@ -1866,6 +1867,12 @@ const designsNamed = (value: unknown, depth = 0, found = new Set<string>()): Set
   return found;
 };
 
+/** Whether the Mate's Drafts may stand elsewhere after this: a turn's start or end, zcp's call on one. */
+export const mayMoveDrafts = (event: SpiEvent): boolean =>
+  event.type === "turn.started" ||
+  event.type === "turn.completed" ||
+  (event.type === "item.completed" && event.toolCall?.name === "zerops_workflow");
+
 /** What the engine knows of who draws: handed in by the wiring, which alone reaches it. */
 export interface DesignConversations {
   /** The conversation a provider's thread belongs to; none for any other thread. */
@@ -1997,10 +2004,10 @@ export const layer = (conversations: DesignConversations) =>
               disk,
               conversations.branchOf,
             );
-      // A turn may have opened a Draft or handed one over, which HQ says to nobody by itself.
+      // HQ says to nobody that a Draft was opened, returned or handed over: a turn does each.
       if (project !== undefined)
         yield* bus.events.pipe(
-          Stream.filter((event) => event.type === "turn.completed"),
+          Stream.filter(mayMoveDrafts),
           Stream.runForEach(() => project.designs.relook),
           Effect.forkScoped,
         );

@@ -342,6 +342,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   let lookers = 0;
   let unsaved = false;
   let retryMs = RETRY_FIRST_MS;
+  /** HQ was last asked in vain: it is asked at the even pace until it answers. */
+  let unanswered = false;
   const clock = yield* Clock.Clock;
   const watches = makeWatches((folder) => {
     wrote(clock.currentTimeMillisUnsafe());
@@ -1201,10 +1203,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   let opened = false;
 
   /** Places the designs a pass touched, and all of them where main or the Mate's changes moved. */
-  const placeAll = (remote: DesignRemote, due: ReadonlyArray<string>, looking: boolean) =>
-    Effect.gen(function* () {
-      const before = changes;
-      if (looking || due.length > 0) changes = (yield* readChanges(remote)) ?? changes;
+  const placeAll = (remote: DesignRemote, due: ReadonlyArray<string>, looking: boolean) => {
+    const before = changes;
+    return Effect.gen(function* () {
+      if (looking || due.length > 0) {
+        const read = yield* readChanges(remote);
+        if (looking && read === null) unanswered = true;
+        changes = read ?? changes;
+      }
       if (changes === null) return;
       const moved = sameChanges(before, changes) ? due : [...standings.keys()];
       const tracked = yield* git.tracked;
@@ -1219,15 +1225,19 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       }
     }).pipe(
       Effect.catchTags({
-        // Where it stands is asked again at the next look; the save itself is done.
-        DesignGitError: (error) =>
-          error.kind === "broken"
-            ? Effect.fail(error)
-            : Effect.logWarning("Where the project's designs stand could not be read", {
-                cause: error,
-              }),
+        // Where it stands is asked again soon; the save itself is done.
+        DesignGitError: (error) => {
+          if (error.kind === "broken") return Effect.fail(error);
+          if (looking) unanswered = true;
+          // Taken as not read, so every design is placed once it can be.
+          changes = before;
+          return Effect.logWarning("Where the project's designs stand could not be read", {
+            cause: error,
+          });
+        },
       }),
     );
+  };
 
   /** `midway`: a look while somebody draws, which brings in and saves nothing of theirs yet. */
   const pass = (looking: boolean, midway = false) =>
@@ -1258,6 +1268,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         // The key or the project may have changed: read again, once.
         if (answer === "denied") answer = yield* looked(yield* options.remote(true));
         remote = answer === "denied" ? { _tag: "none", why: "no-answer" } : answer;
+        unanswered = remote._tag === "none" && remote.why === "no-answer";
       }
 
       const names = Effect.gen(function* () {
@@ -2007,7 +2018,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           writing,
           lookWanted,
           watched: lookers > 0,
-          hears,
+          hears: hears && !unanswered,
           lookedAt,
           againAt: again.length === 0 ? null : Math.min(...again),
         },
@@ -2132,7 +2143,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           ? relook
           : Effect.gen(function* () {
               const { branch, head } = frame;
-              const known = branch !== undefined && (yield* git.tracked).get(branch) === head;
+              const tracked = yield* git.tracked.pipe(Effect.option);
+              const known =
+                branch !== undefined &&
+                Option.isSome(tracked) &&
+                tracked.value.get(branch) === head;
               if (opened && !known) lookNow(null);
             })
       ).pipe(
