@@ -6,7 +6,7 @@
  * @module data/projections/mate
  */
 import { mateDetailDemand, mateDetailOwner, mateRunsRead } from "../../families/hqMateDetail.ts";
-import type { MessageAbout, PersonAttachment } from "@t3tools/contracts";
+import type { MessageAbout, PersonAttachment, ZeropsAgentId } from "@t3tools/contracts";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { ZeropsMateFace } from "@t3tools/shared/mateFaces";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
@@ -46,7 +46,7 @@ import { hqProjectPerson } from "../hqProjectPeople.ts";
 import { menuTree, type MenuMate } from "../menuTree.ts";
 import { mateDeletionOf, mateGoing } from "../mateDeletion.ts";
 import { mateSignIn } from "./mateSignIn.ts";
-import { mateSignInWaitsOnViewer } from "../../../zerops/mateSignIn.ts";
+import { mateSignInNeeded, mateSignInWaitsOnViewer } from "../../../zerops/mateSignIn.ts";
 import { mateMomentOf } from "./mateMoment.ts";
 import { projectServices } from "../services.ts";
 import { PROJECT_SERVICES } from "../../families/service.ts";
@@ -857,6 +857,31 @@ export const matesWaitingForSignIn: Projection<
       if (mateSignInWaitsOnViewer(read.derived(mateSignIn, { orgId, projectId, viewer })))
         waiting[projectId] = true;
     return waiting;
+  },
+  equals: sameValue,
+};
+
+/**
+ * Facts: each placed Mate's sign-in standing (`mateSignIn`). Question: which agents each Mate runs
+ * on as HQ records them, those a person signed in first and then those on an API key, by project
+ * id, none where it names none (a Mate that waits for a sign-in, or not read yet)? Demand:
+ * navigation.
+ */
+export const matesRecordedAgents: Projection<
+  MateSignInAsksKey,
+  Readonly<Record<string, ReadonlyArray<ZeropsAgentId>>>
+> = {
+  name: "matesRecordedAgents",
+  keyOf: ({ orgId, viewer }) => `${orgId}/${viewer}`,
+  derive: (read, { orgId, viewer }) => {
+    const agents: Record<string, ReadonlyArray<ZeropsAgentId>> = {};
+    for (const projectId of read.members(placementsScope(orgId)).ids) {
+      const standing = read.derived(mateSignIn, { orgId, projectId, viewer });
+      if (mateSignInNeeded(standing)) continue;
+      const named = [...(standing.signedInAgents ?? []), ...(standing.keyAgents ?? [])];
+      if (named.length > 0) agents[projectId] = named;
+    }
+    return agents;
   },
   equals: sameValue,
 };

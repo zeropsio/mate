@@ -1,18 +1,12 @@
 import type { ServerProvider } from "@t3tools/contracts";
+import { useNavigate } from "@tanstack/react-router";
 import { CollectionRead } from "../CollectionRead";
 import { collectionPresentation, useEnvironmentQuery } from "../../state/query";
 import { usePlatformCapabilities } from "../../zerops/usePlatformCapabilities";
 import { useEnvironmentProjectRef } from "../../zerops/useZeropsFeeds";
 import { zeropsMateAt } from "../../zerops/mateIdentities";
-import { matesWaitingForSignIn } from "@t3tools/client-runtime/data/projections/mate";
-import { Atom } from "effect/reactivity";
-import { useAccountOrgId, useProjection } from "../../zerops/accountData";
-import { useZeropsSession } from "../../zerops/sessionContext";
 import { useZeropsMateDirectory } from "../../zerops/useZeropsMates";
-import {
-  connectionStatusText,
-  type EnvironmentConnectionPhase,
-} from "@t3tools/client-runtime/connection";
+import { connectionStatusText } from "@t3tools/client-runtime/connection";
 import { safeErrorLogAttributes } from "@t3tools/client-runtime/errors";
 import {
   isAtomCommandInterrupted,
@@ -29,16 +23,12 @@ import {
 } from "@t3tools/contracts";
 import * as Arr from "effect/Array";
 import * as Result from "effect/Result";
-import { CloudIcon, MonitorIcon, PlusIcon, RefreshCwIcon, TerminalIcon } from "lucide-react";
-import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { PlusIcon, RefreshCwIcon } from "lucide-react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import { usePrimarySessionState } from "../../environments/primary";
 import { useEnvironmentSettings, useUpdateEnvironmentSettings } from "../../hooks/useSettings";
-import {
-  useEnvironments,
-  usePrimaryEnvironmentId,
-  type EnvironmentPresentation,
-} from "../../state/environments";
+import { useEnvironments, type EnvironmentPresentation } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
 import { useEnvironmentSessionState } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -49,26 +39,25 @@ import {
   isProviderUpdateActive,
   type ProviderSettingsUpdateCandidate,
 } from "../ProviderUpdateLaunchNotification.logic";
+import { SettingsSubPage } from "../settingsNext/SettingsSubPage";
 import { PanelBar } from "../ui/panel-bar";
 import { Spinner } from "../ui/spinner";
-import { Badge, type BadgeTone } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { AddProviderInstanceDialog } from "./AddProviderInstanceDialog";
+import { CodingAgentsList } from "./CodingAgentsList";
 import { ProviderInstanceCard } from "./ProviderInstanceCard";
 import { UsageProviderSettings } from "./UsageProviderSettings";
 import { OpenCodeProviderKeys } from "./OpenCodeProviderKeys";
+import { SettingsBarEnd } from "./SettingsBar";
 import { DRIVER_OPTIONS, getDriverOption } from "./providerDriverMeta";
-import { Tab, TabStrip } from "../ui/tab-strip";
-import { searchableSetting } from "./settingsSearch";
 import {
   SettingResetButton,
+  SettingsLines,
   SettingsPageContainer,
   SettingsRow,
-  SettingsSection,
 } from "./settingsLayout";
 import {
-  buildProviderEnvironmentOptions,
   classifyProviderEnvironmentAccess,
   namedProviderEnvironment,
   providerEditorEmpty,
@@ -76,26 +65,13 @@ import {
   type ProviderOperateAccess,
   resolvePrimaryOperateAccess,
   resolveRemoteOperateAccess,
-  resolveSelectedProviderEnvironmentId,
 } from "./ProviderSettingsPanel.logic";
 import { Loading } from "../ui/loading";
-import { NoOpenMate, type NoOpenMateWords } from "./NoOpenMate";
-import { matesWithoutOpenMate } from "./NoOpenMate.logic";
 import { Text } from "~/components/ui/text";
 import { Card } from "~/components/ui/card";
 import { List } from "~/components/ui/list";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { noticeDoor } from "~/lib/notices";
-
-/** An environment's connection as its tab's dot: work under way while it connects. */
-const CONNECTION_TONE: Readonly<Record<EnvironmentConnectionPhase, BadgeTone>> = {
-  connected: "success",
-  connecting: "info",
-  reconnecting: "info",
-  error: "danger",
-  available: "neutral",
-  offline: "neutral",
-};
 
 function withoutProviderInstanceKey<V>(
   record: Readonly<Record<ProviderInstanceId, V>> | undefined,
@@ -112,16 +88,6 @@ function withoutProviderInstanceFavorites(
 ) {
   return favorites.filter((favorite) => favorite.provider !== instanceId);
 }
-
-const NO_SIGN_INS = Atom.make<ReturnType<typeof matesWaitingForSignIn.derive>>({});
-
-/** Each Mate has its own coding agents: with none open, the ones that wait for a sign-in. */
-const PROVIDERS_WITHOUT_OPEN_MATE: NoOpenMateWords = {
-  finding: "Each Mate has its own coding agents.",
-  connecting: "Their coding agents show here once connected.",
-  none: "Each Mate's coding agents are on its own page.",
-  some: "Open one to sign in its coding agent.",
-};
 
 const PROVIDER_SETTINGS = DRIVER_OPTIONS.map((definition) => ({
   provider: definition.value,
@@ -153,42 +119,32 @@ function ProviderLastChecked({ lastCheckedAt }: { lastCheckedAt: string | null }
   );
 }
 
-function providerEnvironmentIcon(environment: EnvironmentPresentation) {
-  if (environment.entry.target._tag === "PrimaryConnectionTarget") return MonitorIcon;
-  if (environment.entry.target._tag === "SshConnectionTarget") return TerminalIcon;
-  return CloudIcon;
-}
-
-function providerEnvironmentDetail(environment: EnvironmentPresentation): string {
-  if (environment.entry.target._tag === "PrimaryConnectionTarget") return "Primary device";
-  if (environment.entry.target._tag === "SshConnectionTarget") return "SSH";
-  return environment.displayUrl ?? "Remote device";
-}
-
+/** Its agents while they cannot be read or set: read still, refused, or their Mate not answering. */
 function EnvironmentUnavailableRow({
   environment,
   access,
-  deviceTabs,
 }: {
   readonly environment: EnvironmentPresentation;
   readonly access: Exclude<ProviderEnvironmentAccess, { kind: "editable" | "read-only" }>;
-  readonly deviceTabs?: ReactNode;
 }) {
   if (access.kind === "loading") {
     return (
-      <SettingsSection title="Coding agents">
-        {deviceTabs}
+      <Card size="rows">
         <Loading count={3} label="Coding agents" shape="rows" />
-      </SettingsSection>
+      </Card>
     );
   }
-  const title =
-    access.kind === "error" ? "Could not connect to this device" : "Coding agents are unavailable";
   return (
-    <SettingsSection title="Coding agents">
-      {deviceTabs}
-      <SettingsRow title={title} description={connectionStatusText(environment.connection)} />
-    </SettingsSection>
+    <SettingsLines>
+      <SettingsRow
+        title={
+          access.kind === "error"
+            ? "Could not connect to this Mate"
+            : "Coding agents are unavailable"
+        }
+        description={connectionStatusText(environment.connection)}
+      />
+    </SettingsLines>
   );
 }
 
@@ -197,187 +153,82 @@ interface ProviderSettingsTarget {
   readonly instanceId?: ProviderInstanceId;
 }
 
+/** The person's Mates; with one named in the address, that Mate's coding agents. */
 export function ProviderSettingsPanel(target: ProviderSettingsTarget) {
   return (
     <SettingsPageContainer>
-      <ProviderSettingsPanelContent
-        key={`${target.environmentId ?? ""}:${target.instanceId ?? ""}`}
-        {...target}
-      />
+      {target.environmentId === undefined ? (
+        <CodingAgentsList />
+      ) : (
+        <MateCodingAgents
+          {...target}
+          environmentId={target.environmentId}
+          key={`${target.environmentId}:${target.instanceId ?? ""}`}
+        />
+      )}
     </SettingsPageContainer>
   );
 }
 
-function ProviderSettingsPanelContent(target: ProviderSettingsTarget) {
+/**
+ * One Mate's coding agents, under a trail back to the list. The address holds the Mate, so the app
+ * dials it while this page is open (`__root`); its agents show once it answers.
+ */
+function MateCodingAgents({
+  environmentId,
+  instanceId,
+}: Required<Pick<ProviderSettingsTarget, "environmentId">> &
+  Pick<ProviderSettingsTarget, "instanceId">) {
   const { environments, isReady } = useEnvironments();
-  const primaryEnvironmentId = usePrimaryEnvironmentId();
-  const mates = useZeropsMateDirectory();
-  const orgId = useAccountOrgId();
-  const viewer = useZeropsSession().user?.id;
-  const signIns = useProjection(
-    matesWaitingForSignIn,
-    orgId === null || viewer === undefined ? null : { orgId, viewer },
-    NO_SIGN_INS,
+  const at = zeropsMateAt(useZeropsMateDirectory(), environmentId);
+  const environment = environments.find((candidate) => candidate.environmentId === environmentId);
+  const navigate = useNavigate();
+  const named = useMemo(
+    () => (environment === undefined ? null : namedProviderEnvironment(environment, at)),
+    [at, environment],
   );
-  // Only the Mates the app is connected to: a tab never wakes one to read
-  // its agents (the root holds the one a link to this page names). Each is called by its
-  // Mate's name, never its server's address.
-  const { options, targetNamed } = useMemo(() => {
-    const mateOf = (environmentId: NonNullable<ProviderSettingsTarget["environmentId"]>) =>
-      zeropsMateAt(mates, environmentId);
-    return {
-      options: buildProviderEnvironmentOptions(
-        environments
-          .filter((environment) => environment.connection.phase === "connected")
-          .map((environment) =>
-            namedProviderEnvironment(environment, mateOf(environment.environmentId)),
-          ),
-        primaryEnvironmentId,
-      ),
-      // A Mate the listing names that is not connected yet is on its way, never unavailable.
-      targetNamed:
-        target.environmentId !== undefined && mateOf(target.environmentId).kind === "mate",
-    };
-  }, [environments, mates, primaryEnvironmentId, target.environmentId]);
-  // Raw user intent; the effective selection is re-derived every render so a
-  // device that drops out of the list (it leaves the catalog, or its socket
-  // closes) falls back without erasing the pick — if it reappears the
-  // selection is restored.
-  const [selectedEnvironmentId, setSelectedEnvironmentId] = useState<EnvironmentId | null>(
-    target.environmentId ?? primaryEnvironmentId,
-  );
-  const targetEnvironmentMissing =
-    target.environmentId !== undefined &&
-    selectedEnvironmentId === target.environmentId &&
-    !options.some((environment) => environment.environmentId === target.environmentId);
-  const targetPhase = environments.find(
-    (environment) => environment.environmentId === target.environmentId,
-  )?.connection.phase;
-  const targetDialing =
-    targetEnvironmentMissing &&
-    (targetPhase === undefined
-      ? !isReady || targetNamed
-      : targetPhase === "connecting" ||
-        targetPhase === "reconnecting" ||
-        targetPhase === "available");
-  const effectiveEnvironmentId = targetEnvironmentMissing
-    ? target.environmentId
-    : resolveSelectedProviderEnvironmentId(options, selectedEnvironmentId, primaryEnvironmentId);
-  const selectedEnvironment =
-    options.find((environment) => environment.environmentId === effectiveEnvironmentId) ?? null;
-  const onlyPrimaryDevice =
-    options.length === 1 && options[0]?.entry.target._tag === "PrimaryConnectionTarget";
-  const deviceTabs =
-    !onlyPrimaryDevice && options.length > 0 ? (
-      <>
-        <PanelBar aria-label="Devices" role="group" size="lg">
-          <TabStrip
-            activeId={effectiveEnvironmentId}
-            items={options.map((environment) => ({
-              id: environment.environmentId,
-              label: environment.label,
-            }))}
-            onSelect={(id) => {
-              const found = options.find((environment) => environment.environmentId === id);
-              if (found !== undefined) setSelectedEnvironmentId(found.environmentId);
-            }}
-          >
-            {options.map((environment) => {
-              const Icon = providerEnvironmentIcon(environment);
-              const selected = environment.environmentId === effectiveEnvironmentId;
-              const detail = environment.project ?? providerEnvironmentDetail(environment);
-              const statusText = connectionStatusText(environment.connection);
-              return (
-                <Tooltip key={environment.environmentId}>
-                  <TooltipTrigger
-                    render={
-                      <Tab
-                        active={selected}
-                        aria-pressed={selected}
-                        onClick={() => setSelectedEnvironmentId(environment.environmentId)}
-                        render={<button type="button" />}
-                        tabId={environment.environmentId}
-                      />
-                    }
-                  >
-                    <Icon className="size-3.5 shrink-0" aria-hidden />
-                    <span className="max-w-40 truncate">{environment.label}</span>
-                    <span className="sr-only">{detail}</span>
-                    <Badge
-                      aria-label={statusText}
-                      dot
-                      tone={CONNECTION_TONE[environment.connection.phase]}
-                    />
-                  </TooltipTrigger>
-                  <TooltipPopup side="top">
-                    {detail} · {statusText}
-                  </TooltipPopup>
-                </Tooltip>
-              );
-            })}
-          </TabStrip>
-        </PanelBar>
-        <Text className="px-3 pt-2 sm:px-4" render={<p />} variant="note">
-          Only Mates the app is connected to.
-        </Text>
-      </>
-    ) : null;
-
+  const phase = environment?.connection.phase;
+  // A Mate the listing names that is not connected yet is on its way, never unavailable.
+  const dialing =
+    phase === undefined
+      ? !isReady || at.kind === "mate"
+      : phase === "connecting" || phase === "reconnecting" || phase === "available";
+  const title =
+    at.kind === "mate"
+      ? at.mate.project === undefined
+        ? at.mate.name
+        : `${at.mate.project} · ${at.mate.name}`
+      : (named?.label ?? "A Mate");
   return (
-    <>
-      {targetEnvironmentMissing ? (
-        <SettingsSection {...searchableSetting("providers")}>
-          {deviceTabs}
-          {targetDialing ? (
-            <SettingsRow
-              title="Connecting…"
-              description="This Mate's coding agents show once it answers."
-            />
-          ) : (
-            <SettingsRow
-              title="Device unavailable"
-              description="Reconnect this device to set up its coding agent, or select another device."
-            />
-          )}
-        </SettingsSection>
-      ) : null}
-      {options.length === 0 && !targetEnvironmentMissing ? (
-        <NoOpenMate
-          setting={searchableSetting("providers")}
-          words={PROVIDERS_WITHOUT_OPEN_MATE}
-          state={matesWithoutOpenMate({
-            isReady,
-            phases: environments.map((environment) => environment.connection.phase),
-            directory: mates,
-            signIns,
-          })}
-        />
-      ) : null}
-
-      {selectedEnvironment ? (
-        <SelectedEnvironmentProviderSettings
-          key={selectedEnvironment.environmentId}
-          environment={selectedEnvironment}
-          deviceTabs={deviceTabs}
-          targetInstanceId={
-            target.environmentId === undefined ||
-            selectedEnvironment.environmentId === target.environmentId
-              ? target.instanceId
-              : undefined
-          }
-        />
-      ) : null}
-    </>
+    <SettingsSubPage
+      trail={[
+        { label: "Coding agents", onClick: () => void navigate({ to: "/settings/providers" }) },
+        { label: title },
+      ]}
+    >
+      {named !== null && phase === "connected" ? (
+        <SelectedEnvironmentProviderSettings environment={named} targetInstanceId={instanceId} />
+      ) : dialing ? (
+        <Card size="rows">
+          <Loading count={3} label={`Connecting to ${title}`} shape="rows" />
+        </Card>
+      ) : (
+        <SettingsLines>
+          <SettingsRow
+            title="Not answering"
+            description="Its coding agents show once it answers again."
+          />
+        </SettingsLines>
+      )}
+    </SettingsSubPage>
   );
 }
 
 function SelectedEnvironmentProviderSettings({
   environment,
-  deviceTabs,
   targetInstanceId,
 }: {
   readonly environment: EnvironmentPresentation;
-  readonly deviceTabs?: ReactNode;
   readonly targetInstanceId?: ProviderInstanceId | undefined;
 }) {
   const isPrimary = environment.entry.target._tag === "PrimaryConnectionTarget";
@@ -385,7 +236,6 @@ function SelectedEnvironmentProviderSettings({
     return (
       <PrimarySessionGatedProviderSettings
         environment={environment}
-        deviceTabs={deviceTabs}
         targetInstanceId={targetInstanceId}
       />
     );
@@ -393,7 +243,6 @@ function SelectedEnvironmentProviderSettings({
   return (
     <RemoteSessionGatedProviderSettings
       environment={environment}
-      deviceTabs={deviceTabs}
       targetInstanceId={targetInstanceId}
     />
   );
@@ -401,11 +250,9 @@ function SelectedEnvironmentProviderSettings({
 
 function PrimarySessionGatedProviderSettings({
   environment,
-  deviceTabs,
   targetInstanceId,
 }: {
   readonly environment: EnvironmentPresentation;
-  readonly deviceTabs?: ReactNode;
   readonly targetInstanceId?: ProviderInstanceId | undefined;
 }) {
   const primarySessionState = usePrimarySessionState();
@@ -419,7 +266,6 @@ function PrimarySessionGatedProviderSettings({
     <AccessGatedProviderSettings
       environment={environment}
       operateAccess={operateAccess}
-      deviceTabs={deviceTabs}
       targetInstanceId={targetInstanceId}
     />
   );
@@ -427,11 +273,9 @@ function PrimarySessionGatedProviderSettings({
 
 function RemoteSessionGatedProviderSettings({
   environment,
-  deviceTabs,
   targetInstanceId,
 }: {
   readonly environment: EnvironmentPresentation;
-  readonly deviceTabs?: ReactNode;
   readonly targetInstanceId?: ProviderInstanceId | undefined;
 }) {
   const sessionState = useEnvironmentSessionState(environment.environmentId);
@@ -444,7 +288,6 @@ function RemoteSessionGatedProviderSettings({
     <AccessGatedProviderSettings
       environment={environment}
       operateAccess={operateAccess}
-      deviceTabs={deviceTabs}
       targetInstanceId={targetInstanceId}
     />
   );
@@ -453,12 +296,10 @@ function RemoteSessionGatedProviderSettings({
 function AccessGatedProviderSettings({
   environment,
   operateAccess,
-  deviceTabs,
   targetInstanceId,
 }: {
   readonly environment: EnvironmentPresentation;
   readonly operateAccess: ProviderOperateAccess;
-  readonly deviceTabs?: ReactNode;
   readonly targetInstanceId?: ProviderInstanceId | undefined;
 }) {
   const nativeProject = useEnvironmentProjectRef(environment.environmentId);
@@ -469,20 +310,13 @@ function AccessGatedProviderSettings({
     operateAccess: nativeProject !== null && !capabilities.operate ? "denied" : operateAccess,
   });
   if (access.kind !== "editable" && access.kind !== "read-only") {
-    return (
-      <EnvironmentUnavailableRow
-        environment={environment}
-        access={access}
-        deviceTabs={deviceTabs}
-      />
-    );
+    return <EnvironmentUnavailableRow environment={environment} access={access} />;
   }
   return (
     <EnvironmentProviderSettings
       environmentId={environment.environmentId}
       environmentLabel={environment.label}
       readOnly={access.kind === "read-only"}
-      deviceTabs={deviceTabs}
       targetInstanceId={targetInstanceId}
     />
   );
@@ -491,7 +325,6 @@ function AccessGatedProviderSettings({
 interface EnvironmentProviderSettingsProps {
   readonly environmentId: EnvironmentId;
   readonly environmentLabel: string;
-  readonly deviceTabs?: ReactNode;
   readonly targetInstanceId?: ProviderInstanceId | undefined;
   /**
    * Render the full provider layout, greyed out and inert, when this session's
@@ -517,19 +350,15 @@ function EnvironmentProviderSettings(props: EnvironmentProviderSettingsProps) {
     return <EnvironmentProviderSettingsBody {...props} serverProviders={providers.items} />;
   }
   return (
-    <SettingsSection title="Agents">
-      {props.deviceTabs}
-      <CollectionRead presentation={providers}>
-        {(items) => <EnvironmentProviderSettingsBody {...props} serverProviders={items} readOnly />}
-      </CollectionRead>
-    </SettingsSection>
+    <CollectionRead presentation={providers}>
+      {(items) => <EnvironmentProviderSettingsBody {...props} serverProviders={items} readOnly />}
+    </CollectionRead>
   );
 }
 
 function EnvironmentProviderSettingsBody({
   environmentId,
   environmentLabel,
-  deviceTabs,
   targetInstanceId,
   readOnly = false,
   serverProviders,
@@ -853,68 +682,29 @@ function EnvironmentProviderSettingsBody({
 
   return (
     <>
-      <SettingsSection
-        {...searchableSetting("providers")}
-        headerAction={
-          <div className="flex min-w-0 items-center gap-2">
-            {readOnly ? (
-              <Text className="min-w-0" truncate variant="meta">
-                <ProviderLastChecked lastCheckedAt={lastCheckedAt} />
-              </Text>
-            ) : (
-              <>
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={isRefreshingProviders}
-                        aria-busy={isRefreshingProviders}
-                        onClick={() => void refreshProviders()}
-                      >
-                        <RefreshCwIcon />
-                        <span className="sr-only">Check coding agents again</span>
-                        <span className="hidden min-w-0 truncate sm:inline">
-                          {isRefreshingProviders ? (
-                            "Checking coding agents"
-                          ) : (
-                            <ProviderLastChecked lastCheckedAt={lastCheckedAt} />
-                          )}
-                        </span>
-                      </Button>
-                    }
-                  />
-                  <TooltipPopup side="top">Check coding agents again</TooltipPopup>
-                </Tooltip>
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        onClick={() => setIsAddInstanceDialogOpen(true)}
-                        aria-label="Add coding agent"
-                      >
-                        <PlusIcon />
-                      </Button>
-                    }
-                  />
-                  <TooltipPopup side="top">Add coding agent</TooltipPopup>
-                </Tooltip>
-              </>
-            )}
-          </div>
-        }
-      >
-        {deviceTabs}
-        {readOnly ? (
-          <SettingsRow
-            title="Limited permissions"
-            description={`This session can view ${environmentLabel}'s coding agents, but its credential does not allow changing them.`}
-          />
-        ) : null}
-        <div className="space-y-1">
+      {readOnly ? null : (
+        <SettingsBarEnd>
+          <Button
+            aria-label="Add coding agent"
+            onClick={() => setIsAddInstanceDialogOpen(true)}
+            size="sm"
+            variant="secondary"
+          >
+            <PlusIcon />
+            <span className="max-sm:hidden">Add</span>
+          </Button>
+        </SettingsBarEnd>
+      )}
+      <div className="grid gap-12">
+        <div className="grid gap-3">
+          {readOnly ? (
+            <SettingsLines>
+              <SettingsRow
+                title="Limited permissions"
+                description={`This session can view ${environmentLabel}'s coding agents, but its credential does not allow changing them.`}
+              />
+            </SettingsLines>
+          ) : null}
           <Card className="overflow-hidden lg:grid lg:h-[min(38rem,calc(100dvh-16rem))] lg:min-h-[30rem] lg:grid-cols-[20rem_minmax(0,1fr)]">
             <div className="border-b border-rule lg:flex lg:min-h-0 lg:flex-col lg:border-r lg:border-b-0">
               <PanelBar className="justify-between">
@@ -965,16 +755,16 @@ function EnvironmentProviderSettingsBody({
               )}
             </div>
           </Card>
-
-          <UsageProviderSettings
-            key={environmentId}
-            environmentId={environmentId}
-            environmentLabel={environmentLabel}
-            sources={settings.usageLimitSources}
-            readOnly={readOnly}
-          />
         </div>
-      </SettingsSection>
+
+        <UsageProviderSettings
+          key={environmentId}
+          environmentId={environmentId}
+          environmentLabel={environmentLabel}
+          sources={settings.usageLimitSources}
+          readOnly={readOnly}
+        />
+      </div>
 
       {isAddInstanceDialogOpen ? (
         <AddProviderInstanceDialog

@@ -178,6 +178,26 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // Settings › Coding agents lists the person's Mates: whose sign-in waits on them, the rest of
+    // theirs and any the app is connected to, each on the agent HQ records and the page it signs in
+    // on. The page renders this answer and reads no environment, sign-in or menu itself.
+    concept: "the Mates on Coding agents",
+    owner: [
+      `${WEB}/components/settings/codingAgentMates.logic.ts`,
+      `${WEB}/components/settings/useCodingAgentMates.ts`,
+    ],
+    answer: [
+      "useCodingAgentMates",
+      "codingAgentMates",
+      "CodingAgentMates",
+      "CodingAgentMate",
+      "CodingAgentDevice",
+      "CodingAgentPlace",
+      "CodingAgentName",
+    ],
+    derive: [],
+  },
+  {
     // What was asked, and the files begun for its answer, outlive the question's own id: the Mate
     // asks the same one anew when it goes on.
     concept: "a question's half-made answer",

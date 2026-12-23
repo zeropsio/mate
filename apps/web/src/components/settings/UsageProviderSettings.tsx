@@ -7,7 +7,12 @@ import { useUpdateEnvironmentSettings } from "../../hooks/useSettings";
 import { Button } from "../ui/button";
 import { AddUsageLimitSourceDialog } from "./AddUsageLimitSourceDialog";
 import { searchableSetting } from "./settingsSearch";
-import { SettingsRow, SettingsSection } from "./settingsLayout";
+import {
+  SettingsGroup,
+  SettingsLines,
+  SettingsRow,
+  useSettingsSearchTarget,
+} from "./settingsLayout";
 
 /** Hub management follows the selected device and access rules of provider settings. */
 export function UsageProviderSettings({
@@ -27,21 +32,22 @@ export function UsageProviderSettings({
 
   return (
     <>
-      <SettingsSection
-        {...searchableSetting("usage-providers")}
-        headerAction={
-          !readOnly ? (
-            <Button size="sm" variant="secondary" onClick={() => setAdding(true)}>
-              <PlusIcon aria-hidden />
-              Add hub
-            </Button>
-          ) : null
-        }
-      >
-        {entries.length === 0 ? (
-          <SettingsRow title="No usage providers configured." />
-        ) : (
-          entries.map(([id, source]) => {
+      {entries.length === 0 ? (
+        // Nothing yet: the card says so, with no heading over nothing.
+        <UsageProvidersNone add={readOnly ? undefined : () => setAdding(true)} />
+      ) : (
+        <SettingsGroup
+          {...searchableSetting("usage-providers")}
+          action={
+            readOnly ? undefined : (
+              <Button onClick={() => setAdding(true)} size="xs" variant="secondary">
+                <PlusIcon aria-hidden />
+                Add hub
+              </Button>
+            )
+          }
+        >
+          {entries.map(([id, source]) => {
             const label = source.label?.trim() || source.url;
             return (
               <SettingsRow
@@ -63,9 +69,9 @@ export function UsageProviderSettings({
                 }
               />
             );
-          })
-        )}
-      </SettingsSection>
+          })}
+        </SettingsGroup>
+      )}
       {adding && !readOnly ? (
         <AddUsageLimitSourceDialog
           open
@@ -102,5 +108,29 @@ function RemoveUsageProviderButton({
         onConfirm={onConfirm}
       />
     </>
+  );
+}
+
+/** No usage provider yet: one row on its card, which adds the first. */
+function UsageProvidersNone({ add }: { readonly add: (() => void) | undefined }) {
+  const setting = searchableSetting("usage-providers");
+  const anchor = useSettingsSearchTarget<HTMLDivElement>(setting.id);
+  return (
+    <div id={setting.id} ref={anchor} tabIndex={-1}>
+      <SettingsLines>
+        <SettingsRow
+          control={
+            add === undefined ? undefined : (
+              <Button onClick={add} size="sm" variant="secondary">
+                <PlusIcon aria-hidden />
+                Add hub
+              </Button>
+            )
+          }
+          description="A hub that reports how much of each subscription is left"
+          title="No usage providers"
+        />
+      </SettingsLines>
+    </div>
   );
 }
