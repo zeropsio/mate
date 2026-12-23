@@ -1,0 +1,91 @@
+import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
+import type {
+  ArchiveMate,
+  ArchivedChat,
+  ArchiveViewProps,
+} from "~/components/settings/ArchiveSettings";
+
+type ArchiveProps = ArchiveViewProps;
+
+const lark: ArchiveMate = {
+  name: "Lark",
+  face: { tint: "sky", shape: "hexagon" },
+  project: "Plant shop",
+};
+const wren: ArchiveMate = {
+  name: "Wren",
+  face: { tint: "violet", shape: "flower" },
+  project: "Northwind",
+};
+const fen: ArchiveMate = {
+  name: "Fen",
+  face: { tint: "slate", shape: "squircle" },
+  project: "Ferry times",
+};
+
+const thread = (environment: string, id: string): ScopedThreadRef => ({
+  environmentId: environment as EnvironmentId,
+  threadId: id as ThreadId,
+});
+
+const chat = (
+  environment: string,
+  id: string,
+  title: string,
+  mate: ArchiveMate,
+  when: string,
+): ArchivedChat => ({ thread: thread(environment, id), title, mate, when });
+
+const CHATS: ReadonlyArray<ArchivedChat> = [
+  chat("env-lark", "t1", "First ideas for the shop", lark, "2 weeks ago"),
+  chat("env-wren", "t2", "Opening hours, first try", wren, "3 weeks ago"),
+  chat("env-fen", "t3", "Old photo import", fen, "2 months ago"),
+  chat("env-lark", "t4", "Try a darker header", lark, "2 months ago"),
+];
+
+const base: ArchiveProps = {
+  reading: false,
+  chats: CHATS,
+  unread: [],
+  notConnected: 0,
+  onBringBack: async () => null,
+  onReadAgain: () => {},
+};
+
+export const archiveMany: ArchiveProps = { ...base, notConnected: 2 };
+export const archiveOne: ArchiveProps = { ...base, chats: CHATS.slice(0, 1) };
+export const archiveNothing: ArchiveProps = { ...base, chats: [] };
+export const archiveReading: ArchiveProps = { ...base, chats: [], reading: true };
+export const archiveUnread: ArchiveProps = {
+  ...base,
+  chats: CHATS.slice(0, 2),
+  unread: [
+    {
+      environmentId: "env-fen" as EnvironmentId,
+      mate: fen,
+      message: "The Mate did not answer in time.",
+    },
+  ],
+};
+export const archiveRefused: ArchiveProps = {
+  ...base,
+  onBringBack: async () => "The Mate refused: the chat's Mate is being restarted.",
+};
+export const archiveLongNames: ArchiveProps = {
+  ...base,
+  chats: [
+    chat(
+      "env-wren",
+      "t5",
+      "Rework the whole booking flow so that a returning guest sees their last table, their usual time and the menu they liked",
+      {
+        name: "Wren of the north wing",
+        face: wren.face,
+        project: "Northwind seasonal reservations and catering",
+      },
+      "2 weeks ago",
+    ),
+    ...CHATS.slice(1, 3),
+  ],
+};
+export const archiveNoneConnected: ArchiveProps = { ...base, chats: [], notConnected: 3 };

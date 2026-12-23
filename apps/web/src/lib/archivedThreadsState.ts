@@ -11,7 +11,7 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { useCallback, useContext, useEffect, useMemo } from "react";
+import { useContext, useEffect, useMemo } from "react";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 import { environmentPresentations } from "../state/presentation";
@@ -36,10 +36,17 @@ export function refreshArchivedThreadsForEnvironment(environmentId: EnvironmentI
   appAtomRegistry.get(hostAtom)?.reads.again(environmentId);
 }
 
-/** Archives are retained in account memory. Only connected Mates receive read demand. */
+/**
+ * Archives are retained in account memory. Only connected Mates receive read demand; `notConnected`
+ * counts the Mates asked for that are not connected, whose archives are therefore not read, and
+ * `readAgain` reads one connected Mate's archive again.
+ */
 export function useArchivedThreadSnapshots(
   requestedEnvironmentIds: ReadonlyArray<EnvironmentId>,
-): ArchiveReading & { readonly refresh: () => void } {
+): ArchiveReading & {
+  readonly notConnected: number;
+  readonly readAgain: typeof refreshArchivedThreadsForEnvironment;
+} {
   const atoms = useContext(RegistryContext);
   const store = useAccountStoreForAdapters();
   const connection = Option.getOrUndefined(AsyncResult.value(useAtomValue(registryAtom)));
@@ -83,9 +90,6 @@ export function useArchivedThreadSnapshots(
       for (const release of releases) release();
     };
   }, [environmentIds, host, store]);
-  const refresh = useCallback(() => {
-    if (host?.store !== store) return;
-    for (const environmentId of environmentIds) host?.reads.again(environmentId);
-  }, [environmentIds, host, store]);
-  return { ...result, refresh };
+  const notConnected = new Set(requestedEnvironmentIds).size - new Set(environmentIds).size;
+  return { ...result, notConnected, readAgain: refreshArchivedThreadsForEnvironment };
 }

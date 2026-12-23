@@ -38,7 +38,7 @@ import { sameValue } from "../equal.ts";
 import { hqAppDetail, mateTierHosts } from "../hqAppDetail.ts";
 import { hqMateLink, hqMateOverview, hqMatePresence } from "../hqMates.ts";
 import type { MateProjectKey } from "../mateAttention.ts";
-import { mateLink } from "../mateLinks.ts";
+import { mateLink, mateOfEnvironment } from "../mateLinks.ts";
 import { mateBackBeforeHq } from "../mateRestart.ts";
 import { mateSignersOf } from "./mateSignIn.ts";
 import { hqMateIdentities } from "../hqMateIdentity.ts";
@@ -394,6 +394,34 @@ export const orgMateRows: Projection<string, Readonly<Record<string, MateRowFact
       [...ids].map((projectId) => [projectId, read.derived(mateRow, { orgId, projectId })]),
     );
   },
+  equals: sameValue,
+};
+
+/**
+ * Facts: `mateLink` and `mateRow`. Question: which Mate serves each of these environments, as its
+ * row draws it (its name, face and application), by environment id; an environment no Mate link
+ * an organization lists names is left out? Demand: navigation and the organization's Zerops listing.
+ */
+export const environmentMates: Projection<
+  ReadonlyArray<string>,
+  Readonly<Record<string, MateRowFacts>>
+> = {
+  name: "environmentMates",
+  keyOf: (environmentIds) => environmentIds.join(" "),
+  derive: (read, environmentIds) =>
+    Object.fromEntries(
+      environmentIds.flatMap((environmentId) => {
+        const link = read.derived(mateOfEnvironment, environmentId);
+        return link === null || link.orgId === null
+          ? []
+          : [
+              [
+                environmentId,
+                read.derived(mateRow, { orgId: link.orgId, projectId: link.projectId }),
+              ] as const,
+            ];
+      }),
+    ),
   equals: sameValue,
 };
 

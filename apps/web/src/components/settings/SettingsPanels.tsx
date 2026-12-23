@@ -1,19 +1,8 @@
-import { ArchiveIcon, ArchiveX, ChevronDownIcon, SlidersHorizontalIcon } from "lucide-react";
+import { ChevronDownIcon, SlidersHorizontalIcon } from "lucide-react";
 import { ConfirmDialog } from "~/components/ConfirmDialog";
-import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type {
-  BackgroundActivityProfile,
-  ScopedThreadRef,
-  UnifiedSettings,
-} from "@t3tools/contracts";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import {
-  isAtomCommandInterrupted,
-  settlePromise,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+import type { BackgroundActivityProfile, UnifiedSettings } from "@t3tools/contracts";
 import {
   DEFAULT_UNIFIED_SETTINGS,
   MAX_APPEARANCE_CONTRAST,
@@ -43,16 +32,8 @@ import {
 import { getThemeColorsForAppearance, ZEROPS_THEME } from "@t3tools/shared/themePalettes";
 import { usePrimarySettings, useUpdatePrimarySettings } from "../../hooks/useSettings";
 import { expressClientId } from "../express/expressSdk";
-import { useThreadActions } from "../../hooks/useThreadActions";
 import { askConfirm } from "../../confirmDialog";
-import { readLocalApi } from "../../localApi";
 import { cn, isMacPlatform } from "../../lib/utils";
-import { useProjects } from "../../state/entities";
-import { useArchivedThreadSnapshots } from "../../lib/archivedThreadsState";
-import { buildThreadRouteParams } from "../../threadRoutes";
-import { agoWords } from "@t3tools/shared/timeWords";
-import { EmptyState } from "../ui/empty";
-import { Loading } from "../ui/loading";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -101,7 +82,6 @@ import {
   SettingsGroup,
   SettingsPageContainer,
   SettingsRow,
-  SettingsSection,
   useSettingsSearchTarget,
   useSettingsSearchTargetId,
 } from "./settingsLayout";
@@ -111,11 +91,9 @@ import { Radio, RadioGroup } from "../ui/radio-group";
 import { Row } from "../ui/row";
 import { SettingsChoice, type SettingsOption } from "./settingsParts";
 import { searchableSetting } from "./settingsSearch";
-import { ProjectFavicon } from "../ProjectFavicon";
 import { Text } from "~/components/ui/text";
 import { Card } from "~/components/ui/card";
 import { List } from "~/components/ui/list";
-import { failureWords } from "@t3tools/shared/failureWords";
 import { noticeDoor } from "~/lib/notices";
 import { Version } from "~/components/ui/version";
 import {
@@ -1491,259 +1469,6 @@ export function GeneralSettingsPanel() {
           }
         />
       </SettingsGroup>
-    </SettingsPageContainer>
-  );
-}
-
-export function ArchivedThreadsPanel() {
-  const projects = useProjects();
-  const { unarchiveThread } = useThreadActions();
-  const environmentIds = useMemo(
-    () => [...new Set(projects.map((project) => project.environmentId))],
-    [projects],
-  );
-  const {
-    snapshots: archivedSnapshots,
-    failures: archiveFailures,
-    isLoading: isLoadingArchive,
-    refresh: refreshArchivedThreads,
-  } = useArchivedThreadSnapshots(environmentIds);
-  // Each Mate whose archive could not be read gets its own row, titled like the archive's groups.
-  const failedArchives = useMemo(
-    () =>
-      archiveFailures.map((failure) => ({
-        ...failure,
-        name: projects
-          .filter((project) => project.environmentId === failure.environmentId)
-          .map((project) => project.title)
-          .join(", "),
-      })),
-    [archiveFailures, projects],
-  );
-
-  const archivedGroups = useMemo(() => {
-    const projectsByEnvironmentAndId = new Map(
-      archivedSnapshots.flatMap(({ environmentId, snapshot }) =>
-        snapshot.projects.map(
-          (project) =>
-            [
-              `${environmentId}:${project.id}`,
-              {
-                id: project.id,
-                environmentId,
-                name: project.title,
-                cwd: project.workspaceRoot,
-                faviconPath: project.faviconPath,
-              },
-            ] as const,
-        ),
-      ),
-    );
-    const threads = archivedSnapshots.flatMap(({ environmentId, snapshot }) =>
-      snapshot.threads.map((thread) => ({
-        ...thread,
-        environmentId,
-      })),
-    );
-
-    const archivedProjects = Array.from(projectsByEnvironmentAndId.values());
-    const groups: Array<{
-      readonly project: (typeof archivedProjects)[number];
-      readonly threads: Array<(typeof threads)[number]>;
-    }> = [];
-    for (const project of archivedProjects) {
-      const projectThreads: Array<(typeof threads)[number]> = [];
-      for (const thread of threads) {
-        if (thread.projectId === project.id && thread.environmentId === project.environmentId) {
-          projectThreads.push(thread);
-        }
-      }
-      if (projectThreads.length > 0) {
-        groups.push({
-          project,
-          threads: projectThreads.toSorted((left, right) => {
-            const leftKey = left.archivedAt ?? left.createdAt;
-            const rightKey = right.archivedAt ?? right.createdAt;
-            return rightKey.localeCompare(leftKey) || right.id.localeCompare(left.id);
-          }),
-        });
-      }
-    }
-    return groups;
-  }, [archivedSnapshots]);
-
-  const handleArchivedThreadContextMenu = useCallback(
-    async (threadRef: ScopedThreadRef, position: { x: number; y: number }) => {
-      const api = readLocalApi();
-      if (!api) return;
-      const clicked = await api.contextMenu.show(
-        [{ id: "unarchive", label: "Unarchive" }],
-        position,
-      );
-
-      if (clicked === "unarchive") {
-        const result = await unarchiveThread(threadRef);
-        if (result._tag === "Success") {
-          refreshArchivedThreads();
-        } else if (!isAtomCommandInterrupted(result)) {
-          const error = squashAtomCommandFailure(result);
-          noticeDoor.add(
-            noticeDoor.stacked({
-              type: "error",
-              title: "Failed to unarchive thread",
-              description: failureWords(error, "An error occurred."),
-            }),
-          );
-        }
-        return;
-      }
-    },
-    [refreshArchivedThreads, unarchiveThread],
-  );
-  // Nothing read and some Mate refused: its row below says it, never an empty archive.
-  const onlyFailures = archivedSnapshots.length === 0 && failedArchives.length > 0;
-
-  return (
-    <SettingsPageContainer>
-      <Text className="max-sm:px-3" render={<p />} variant="note">
-        Only Mates the app is connected to.
-      </Text>
-      {archivedGroups.length === 0 && (isLoadingArchive || !onlyFailures) ? (
-        <SettingsSection
-          id={isLoadingArchive ? undefined : searchableSetting("archive").id}
-          title={searchableSetting("archive").title}
-        >
-          {isLoadingArchive ? (
-            <Loading count={2} label="Archived chats" shape="rows" />
-          ) : archivedSnapshots.length > 0 || environmentIds.length === 0 ? (
-            <EmptyState mark={<ArchiveIcon />} size="row">
-              No archived chats. A chat you archive shows up here.
-            </EmptyState>
-          ) : (
-            <EmptyState mark={<ArchiveIcon />} size="row">
-              Archived chats show here once a Mate connects.
-            </EmptyState>
-          )}
-        </SettingsSection>
-      ) : null}
-      {archivedGroups.map(({ project, threads: projectThreads }, index) => (
-        <SettingsSection
-          key={project.id}
-          id={index === 0 ? searchableSetting("archive").id : undefined}
-          title={project.name}
-          icon={
-            <ProjectFavicon
-              environmentId={project.environmentId}
-              cwd={project.cwd}
-              faviconPath={project.faviconPath}
-            />
-          }
-        >
-          {projectThreads.map((thread) => (
-            <SettingsRow
-              key={thread.id}
-              onContextMenu={(event) => {
-                event.preventDefault();
-                void (async () => {
-                  const result = await settlePromise(() =>
-                    handleArchivedThreadContextMenu(
-                      scopeThreadRef(thread.environmentId, thread.id),
-                      {
-                        x: event.clientX,
-                        y: event.clientY,
-                      },
-                    ),
-                  );
-                  if (result._tag === "Failure") {
-                    const error = squashAtomCommandFailure(result);
-                    noticeDoor.add(
-                      noticeDoor.stacked({
-                        type: "error",
-                        title: "Archived thread action failed",
-                        description: failureWords(error, "An error occurred."),
-                      }),
-                    );
-                  }
-                })();
-              }}
-              title={
-                <Link
-                  to="/$environmentId/$threadId"
-                  params={buildThreadRouteParams(scopeThreadRef(thread.environmentId, thread.id))}
-                  className="hover:underline"
-                >
-                  {thread.title}
-                </Link>
-              }
-              description={
-                <>
-                  Archived{" "}
-                  {agoWords(thread.archivedAt ?? thread.createdAt, Date.now(), {
-                    style: "compact",
-                  })}
-                  {" \u00b7 Created "}
-                  {agoWords(thread.createdAt, Date.now(), { style: "compact" })}
-                </>
-              }
-              control={
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  className="shrink-0"
-                  onClick={() => {
-                    void (async () => {
-                      const result = await unarchiveThread(
-                        scopeThreadRef(thread.environmentId, thread.id),
-                      );
-                      if (result._tag === "Success") {
-                        refreshArchivedThreads();
-                        return;
-                      }
-                      if (!isAtomCommandInterrupted(result)) {
-                        const error = squashAtomCommandFailure(result);
-                        noticeDoor.add(
-                          noticeDoor.stacked({
-                            type: "error",
-                            title: "Failed to unarchive thread",
-                            description: failureWords(error, "An error occurred."),
-                          }),
-                        );
-                      }
-                    })();
-                  }}
-                >
-                  <ArchiveX />
-                  <span>Unarchive</span>
-                </Button>
-              }
-            />
-          ))}
-        </SettingsSection>
-      ))}
-      {failedArchives.length > 0 ? (
-        <SettingsSection
-          id={
-            archivedGroups.length === 0 && !isLoadingArchive && onlyFailures
-              ? searchableSetting("archive").id
-              : undefined
-          }
-          title="Could not read"
-        >
-          {failedArchives.map((failure) => (
-            <SettingsRow
-              key={failure.environmentId}
-              title={
-                <span className="inline-flex items-center gap-2">
-                  <ArchiveIcon className="size-3.5 text-muted-foreground" />
-                  {failure.name}
-                </span>
-              }
-              description={failure.message}
-            />
-          ))}
-        </SettingsSection>
-      ) : null}
     </SettingsPageContainer>
   );
 }
