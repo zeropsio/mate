@@ -255,6 +255,8 @@ type WalkTo = (screen: string, walk: FrameWalk) => void;
 
 /** The stage's pixels a writer's chip needs to the right of its pointer. */
 const CHIP_ROOM = 180;
+/** Where a chip stands from its pointer's tip, in the stage's pixels (`Pointer`'s chip). */
+const CHIP_OFFSET = { x: 14, y: 20 };
 /** How far apart, up and down, two pointers' chips stand clear of each other. */
 const CHIP_CLEAR = 30;
 
@@ -351,15 +353,19 @@ function HandPointer({
   // Between writes the arrow rests; only a pause that lasts is said, quietly, on the plate.
   const [idle, setIdle] = useState(false);
   const idleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const restAgain = useCallback(() => {
-    setIdle(false);
+  const waitIdle = useCallback(() => {
     clearTimeout(idleTimer.current);
     idleTimer.current = setTimeout(() => setIdle(true), IDLE_SAID_MS);
   }, []);
+  const restAgain = useCallback(() => {
+    setIdle(false);
+    waitIdle();
+  }, [waitIdle]);
+  // A writing call ends: the pause counts from then (while it writes, nothing is said anyway).
   useEffect(() => {
-    if (!hand.writing) restAgain();
+    if (!hand.writing) waitIdle();
     return () => clearTimeout(idleTimer.current);
-  }, [hand.writing, restAgain]);
+  }, [hand.writing, waitIdle]);
   // Where it rests, on which screen and from that screen's corner: a screen moved carries it.
   const rest = useRef<{ screen: string; x: number; y: number } | null>(null);
 
@@ -417,8 +423,30 @@ function HandPointer({
     const { view, viewport, insetRight } = store.getState();
     return view.x + x * view.zoom < viewport.width - insetRight - CHIP_ROOM;
   };
+  // The plate stays over its own page: where it would cross the page's edge (or the stage's), it
+  // turns to the pointer's left, or stands above it.
+  const chipFits = (
+    tip: { readonly x: number; readonly y: number },
+    size: { readonly width: number; readonly height: number },
+  ) => {
+    const state = store.getState();
+    const { view, viewport, insetRight } = state;
+    const box = screenBox(state, hand.screen);
+    const x = view.x + tip.x * view.zoom;
+    const y = view.y + tip.y * view.zoom;
+    const right = Math.min(
+      box ? view.x + (box.x + box.width) * view.zoom : Number.POSITIVE_INFINITY,
+      viewport.width - insetRight,
+    );
+    const bottom = box ? view.y + (box.y + box.height) * view.zoom : Number.POSITIVE_INFINITY;
+    return {
+      right: x + CHIP_OFFSET.x + size.width <= right,
+      below: y + CHIP_OFFSET.y + size.height <= bottom,
+    };
+  };
   return (
     <Pointer
+      chipFits={chipFits}
       colour={`var(--zerops-mate-tint-${tintOf(hand)})`}
       label={handWho(hand)}
       lane={lane}

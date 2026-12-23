@@ -809,11 +809,14 @@ function Notice() {
  */
 function useComposeInputs(source: DesignSource) {
   const theme = useDesignSession((s) => s.files.get("theme.css")?.text ?? null);
-  // By the parts' texts as shown, the person's own edits too: an edit in a component's card
-  // reaches every instance at once, not when the Mate's write comes back.
+  // By the parts' files and texts as shown, the person's own edits too: an edit in a component's
+  // card reaches every instance at once, not when the Mate's write comes back, and a renamed
+  // component (the same text under a new file) is found under its new name.
   const partsKey = useDesignSession(
     useShallow((s) =>
-      [...s.files.values()].filter((f) => f.file.startsWith("parts/")).map((f) => f.text),
+      [...s.files.values()]
+        .filter((f) => f.file.startsWith("parts/"))
+        .map((f) => `${f.file}\u0000${f.text}`),
     ),
   );
   const codeKey = useDesignSession((s) =>

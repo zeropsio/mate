@@ -124,11 +124,12 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
   ] as const;
   type Eased = Partial<Record<(typeof EASED_PROPERTIES)[number], string>>;
 
-  // The frame never gets real pointer events, so every element answers a hit test.
+  // A hit test answers as the page would: what the page lets presses through (a style's grain or
+  // shade laid over everything, `pointer-events-none`) is passed through to what lies under it.
   // A component the design does not have draws as a named placeholder, so a typo is seen.
   const hitStyle = document.createElement("style");
   hitStyle.textContent =
-    "*{pointer-events:auto!important}html{background:Canvas}" +
+    "html{background:Canvas}" +
     "[data-mate-missing]{display:flex!important;align-items:center;justify-content:center;min-width:120px;min-height:40px;padding:8px 12px;border:1px dashed #e5267a;border-radius:6px;background:rgb(229 38 122/0.06);color:#c21d66;font:500 12px/16px ui-sans-serif,system-ui,sans-serif}" +
     "[data-mate-missing]>*{display:none!important}" +
     "[data-mate-missing]::before{content:attr(data-mate-missing)}" +
@@ -213,7 +214,8 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     if (watched.length > 0 || lastBoxes !== "") {
       const boxes: Record<string, object> = {};
       for (const node of watched) {
-        const box = boxOf(elementsOf(node));
+        // A copy on its way is where its outline goes.
+        const box = boxOf(elementsOf(node).map((element) => standIns.get(element) ?? element));
         if (box) boxes[node] = box;
       }
       const said = JSON.stringify(boxes);
@@ -460,6 +462,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
   const morph = (message: MorphMessage) => {
     version = message.version;
     clearPreview();
+    clearStandIns();
     clearArranged();
     const body = document.body;
     const animate = message.animate;
@@ -975,19 +978,70 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     followFor(260);
   };
 
-  const preview = (nodes: string[], set: Record<string, string | null>) => {
+  // A copy dragged with ⌥: its element stays, and a stand-in of it, nameless and out of the
+  // flow where it stood, travels in its place.
+  const standIns = new Map<Element, HTMLElement | SVGElement>();
+  const clearStandIns = () => {
+    for (const standIn of standIns.values()) standIn.remove();
+    standIns.clear();
+  };
+  const standInOf = (element: HTMLElement | SVGElement) => {
+    const known = standIns.get(element);
+    if (known) return known;
+    const box = element.getBoundingClientRect();
+    const standIn = element.cloneNode(true) as HTMLElement | SVGElement;
+    for (const named of [standIn, ...standIn.querySelectorAll("[data-node], [data-part-node]")]) {
+      named.removeAttribute("data-node");
+      named.removeAttribute("data-part-node");
+    }
+    standIn.setAttribute("aria-hidden", "true");
+    standIn.setAttribute("data-mate-stand-in", "");
+    for (const [name, value] of Object.entries({
+      position: "fixed",
+      left: `${box.left}px`,
+      top: `${box.top}px`,
+      width: `${box.width}px`,
+      height: `${box.height}px`,
+      margin: "0",
+      "box-sizing": "border-box",
+      "pointer-events": "none",
+    })) {
+      standIn.style.setProperty(name, value, "important");
+    }
+    element.before(standIn);
+    standIns.set(element, standIn);
+    return standIn;
+  };
+
+  const preview = (nodes: string[], set: Record<string, string | null>, copy: boolean) => {
     clearPreview();
+    const moving = new Set<Element>();
     for (const node of nodes) {
       for (const element of elementsOf(node)) {
         if (!(element instanceof HTMLElement || element instanceof SVGElement)) continue;
         // A component's elements all answer for its instance: only the outermost take the
         // value, or a nested one would move twice.
         if (element.parentElement?.closest(`[data-node="${CSS.escape(node)}"]`)) continue;
+        if (copy) {
+          moving.add(element);
+          const standIn = standInOf(element);
+          for (const [name, value] of Object.entries(set)) {
+            // Out of the flow already: only how it travels and shows.
+            if (name === "position") continue;
+            standIn.style.setProperty(name, value ?? "unset", "important");
+          }
+          continue;
+        }
         if (!previewed.has(element)) previewed.set(element, element.getAttribute("style"));
         for (const [name, value] of Object.entries(set)) {
           element.style.setProperty(name, value ?? "unset", "important");
         }
       }
+    }
+    for (const [element, standIn] of standIns) {
+      if (moving.has(element)) continue;
+      standIn.remove();
+      standIns.delete(element);
     }
     queueMeasure();
   };
@@ -1310,7 +1364,11 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
         post({ kind: "styles", id: message.id, looks: looks(message.nodes as string[]) });
         break;
       case "preview":
-        preview(message.nodes as string[], message.set as Record<string, string | null>);
+        preview(
+          message.nodes as string[],
+          message.set as Record<string, string | null>,
+          message.copy === true,
+        );
         break;
       case "arrange":
         arrange(message.moves as Record<string, readonly [number, number]>);

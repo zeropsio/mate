@@ -346,3 +346,33 @@ export function useBringBack(
     [environmentId, host, thread, writer],
   );
 }
+
+/**
+ * One design a message points at, as it stands now: its name from the Mate's list and its files,
+ * for the pictures a message's attachments draw. Null while unread or where it is not there.
+ */
+export function usePointedDesign(
+  environmentId: EnvironmentId | null,
+  path: string | null,
+): MentionedDesign | null {
+  const read = useDesigns(environmentId);
+  const list = useMemo(() => designListView(read), [read]);
+  const listed =
+    path === null || list.state !== "known"
+      ? undefined
+      : [...list.designs, ...list.elsewhere].find((design) => design.path === path);
+  const paths = useMemo(() => (listed === undefined ? [] : [listed.path]), [listed]);
+  const files = useDesignsRead(environmentId, paths)[0];
+  return useMemo(
+    () =>
+      listed === undefined
+        ? null
+        : {
+            path: listed.path,
+            name: listed.name,
+            files: files?.files ?? NO_FILES,
+            assets: files?.assets ?? NO_ASSETS,
+          },
+    [files, listed],
+  );
+}

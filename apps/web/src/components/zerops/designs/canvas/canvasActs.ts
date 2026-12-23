@@ -57,7 +57,8 @@ import { renameSelected } from "../layers/layersState";
 import { EXPORT_ACTS } from "../io/exportActs";
 import { BRING_PAGE_ACT } from "../io/BringPage";
 import { PLAY_ACTS } from "../io/playing";
-import { unionOf } from "./geometry";
+import { lieOf, unionOf } from "./geometry";
+import { wrapEdits } from "./wrapPlaced";
 import { innerElement, resetEdits } from "./instanceSets";
 import { copyScreens } from "./screenCopies";
 
@@ -342,28 +343,66 @@ export async function nudge(store: DesignSessionStore, dx: number, dy: number) {
   order(store, dx + dy > 0 ? 1 : -1, false);
 }
 
+/**
+ * ⇧A: the selected things in one layout that keeps how they lie (`lieOf`): their direction, the
+ * room between them, and its own width no wider than they need unless one of them fills its
+ * parent. Things placed freely are wrapped where they stand: the layout takes their place and
+ * they flow inside it. One container alone becomes that layout itself, or stops being one.
+ */
 async function addFlexLayout(store: DesignSessionStore) {
   const nodes = picked(store.getState());
   if (!nodes) return;
   const tree = store.getState().tree(nodes.screen);
   const only = nodes.nodes.length === 1 ? tree?.nodes.get(nodes.nodes[0]!) : undefined;
   if (only && only.children.length > 0) {
-    const [look] = await looksOf(store, nodes.screen, nodes.nodes);
+    const [look, ...inside] = await looksOf(store, nodes.screen, [only.id, ...only.children]);
     const flex = look?.style.display?.includes("flex");
+    const lie = lieOf(inside.filter((each) => !isFree(each)).map((each) => each.box));
     store.getState().edit(nodes.screen, {
       kind: "style",
       nodes: nodes.nodes,
       set: flex
         ? { display: null, "flex-direction": null, gap: null }
-        : { display: "flex", "flex-direction": "column", gap: "8px" },
+        : { display: "flex", "flex-direction": lie.direction, gap: px(lie.gap) },
     });
     return;
   }
-  store.getState().edit(nodes.screen, {
-    kind: "wrap",
-    nodes: nodes.nodes,
-    style: { display: "flex", "flex-direction": "column", gap: "8px" },
-  });
+  const looks = await looksOf(store, nodes.screen, nodes.nodes);
+  const boxes = looks.map((look) => look.box);
+  const lie = lieOf(boxes);
+  const parent = looks[0]?.parent?.box;
+  const fills = parent !== undefined && boxes.some((box) => box.width >= parent.width - 1);
+  store.getState().edit(
+    nodes.screen,
+    wrapEdits(
+      looks,
+      nodes.nodes,
+      {
+        display: "flex",
+        "flex-direction": lie.direction,
+        gap: px(lie.gap),
+        ...(fills ? {} : { width: "fit-content" }),
+      },
+      "flow",
+    ),
+  );
+}
+
+/**
+ * ⌘G and ⌥⌘G: the selected things in one group, or one frame. Things placed freely keep their
+ * places in it and it is the box around them (`wrapEdits`); a frame around things in the flow
+ * keeps how they lie.
+ */
+async function wrapSelection(store: DesignSessionStore, as: "group" | "frame") {
+  const nodes = picked(store.getState());
+  if (!nodes) return;
+  const looks = await looksOf(store, nodes.screen, nodes.nodes);
+  const free = looks.length > 0 && looks.every(isFree);
+  const style: Record<string, string> =
+    as === "group" || free
+      ? {}
+      : { display: "flex", "flex-direction": lieOf(looks.map((look) => look.box)).direction };
+  store.getState().edit(nodes.screen, wrapEdits(looks, nodes.nodes, style));
 }
 
 async function flip(store: DesignSessionStore, axis: "x" | "y") {
@@ -930,7 +969,14 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
         (session.selection.kind === "screens" && session.selection.screens.length === 1)),
     run: (store) => renameSelected(store),
   },
-  edit("group", "Group", "⌘G", (nodes) => ({ kind: "wrap", nodes, style: {} })),
+  {
+    id: "group",
+    name: "Group",
+    group: "Edit",
+    keys: "⌘G",
+    can: editsPicked,
+    run: (store) => void wrapSelection(store, "group"),
+  },
   edit("ungroup", "Ungroup", "⇧⌘G", (nodes) => nodes.map((node) => ({ kind: "unwrap", node }))),
   {
     id: "mask-make",
@@ -948,11 +994,14 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     can: (session) => maskGroupOf(session) !== null,
     run: (store) => releaseMask(store),
   },
-  edit("frame-selection", "Frame selection", "⌥⌘G", (nodes) => ({
-    kind: "wrap",
-    nodes,
-    style: { display: "flex", "flex-direction": "column" },
-  })),
+  {
+    id: "frame-selection",
+    name: "Frame selection",
+    group: "Edit",
+    keys: "⌥⌘G",
+    can: editsPicked,
+    run: (store) => void wrapSelection(store, "frame"),
+  },
   {
     id: "make-component",
     name: "Make component",

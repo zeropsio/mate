@@ -10,6 +10,7 @@ import type { Box, NodeId, ScreenNode } from "@t3tools/shared/design/model";
 import { isMaskGroup, MASK_ATTRIBUTE } from "@t3tools/shared/design/naming";
 
 import type { DesignSession, DesignSessionStore } from "../designSession";
+import { wrapEdits } from "../canvas/wrapPlaced";
 import type { NodeLook } from "../frame/protocol";
 
 /** What a mask is drawn from: a picture's file, or a shape's box and corner radius. */
@@ -113,16 +114,16 @@ export async function makeMask(store: DesignSessionStore): Promise<void> {
   const maskLook = byNode.get(masked.nodes[0]!);
   if (!tree || !mask || !maskLook || looks.length !== masked.nodes.length) return;
   const group = around(looks.map((look) => look.box));
-  const source = sourceOf(mask, maskLook, mask.typable && mask.text?.trim() !== "");
-  store
-    .getState()
-    .edit(masked.screen, [
-      { kind: "style", nodes: [mask.id], set: { visibility: "hidden" } },
-      ...(source.kind === "outline"
-        ? [{ kind: "attribute" as const, nodes: [mask.id], name: MASK_ATTRIBUTE, value: "" }]
-        : []),
-      { kind: "wrap", nodes: masked.nodes, style: maskStyle(source, group) },
-    ]);
+  // A shape holds no words: an element that could take some and has none masks by its box.
+  const source = sourceOf(mask, maskLook, mask.typable && (mask.text ?? "").trim() !== "");
+  store.getState().edit(masked.screen, [
+    { kind: "style", nodes: [mask.id], set: { visibility: "hidden" } },
+    ...(source.kind === "outline"
+      ? [{ kind: "attribute" as const, nodes: [mask.id], name: MASK_ATTRIBUTE, value: "" }]
+      : []),
+    // Freely placed things get a group that stands where they stood, as large as `group`.
+    ...wrapEdits(looks, masked.nodes, maskStyle(source, group)),
+  ]);
 }
 
 /** Releases the mask: its group taken away, its shape seen again. */

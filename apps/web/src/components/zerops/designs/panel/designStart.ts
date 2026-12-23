@@ -42,11 +42,11 @@ const BLANK_THEME = `@theme {
 }
 `;
 
+/** One blank screen: nothing in it, so the first thing drawn is the first layer. */
 const BLANK_SCREEN = `<!doctype html>
 <title>Home</title>
 <meta name="viewport" content="width=1440" />
 <body class="bg-page text-ink">
-  <main class="mx-auto max-w-5xl p-12"></main>
 </body>
 `;
 

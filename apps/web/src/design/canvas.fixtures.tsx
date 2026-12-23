@@ -523,6 +523,7 @@ export type CanvasSceneKind =
   | "sixty-long"
   | "rows"
   | "words"
+  | "grain"
   | "tidied";
 
 /** The ledger page as a design of its own; `count` of it side by side in rows of ten. */
@@ -627,6 +628,15 @@ function initialFiles(kind: CanvasSceneKind): Record<string, string> {
       };
     case "sixty-long":
       return ledgerFiles(60);
+    case "grain":
+      // A style's grain over the whole page, as Riso lays it: it lets every press through.
+      return {
+        ...DESIGN_FILES,
+        "home.html": HOME.replace(
+          "</body>",
+          '<svg aria-hidden="true" class="pointer-events-none absolute inset-0 z-50 h-full w-full opacity-25 mix-blend-multiply"><filter id="grain"><feTurbulence baseFrequency="0.9" numOctaves="2" type="fractalNoise" /></filter><rect width="100%" height="100%" filter="url(#grain)" /></svg>\n</body>',
+        ),
+      };
     case "tidied":
       return tidiedFiles();
     default:

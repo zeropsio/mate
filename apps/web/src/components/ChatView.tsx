@@ -3080,6 +3080,7 @@ function ConversationView(props: ChatViewProps) {
   const mateHereName = admissionMate.kind === "mate" ? admissionMate.mate.name : null;
   const composerPlaceholders = resolveComposerPlaceholders({
     whoLivesHere: whoLivesHereKind,
+    mate: mateHereName,
     zeropsAvailable: zeropsChrome.projectAvailability === "available",
     chief: chiefConversation,
     ...(composerAimed ? { aimed: { mate: mateHereName } } : {}),
@@ -6358,6 +6359,7 @@ function ConversationView(props: ChatViewProps) {
                                 crewComposerPlaceholder ?? composerPlaceholders.connected
                               }
                               idlePlaceholder={crewComposerPlaceholder ?? composerPlaceholders.idle}
+                              drawPlaceholder={composerPlaceholders.draw}
                               mentionCrewmates={crewMentions}
                               // A crewmate's chat from its first paint: never the saved model.
                               crewmateModel={

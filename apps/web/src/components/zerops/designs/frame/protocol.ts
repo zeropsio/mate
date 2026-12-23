@@ -54,6 +54,8 @@ export type ToFrame =
       readonly kind: "preview";
       readonly nodes: ReadonlyArray<NodeId>;
       readonly set: Readonly<Record<string, string | null>>;
+      /** A copy is dragged (⌥): the elements stay as they are, and a stand-in of each takes `set`. */
+      readonly copy?: boolean;
     }
   /**
    * Elements a drag makes room among, by their offsets: each eases there, one left out eases

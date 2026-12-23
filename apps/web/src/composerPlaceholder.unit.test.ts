@@ -6,7 +6,14 @@ import { resolveComposerPlaceholders } from "./composerPlaceholder";
 it("RP-AIMEDWORDS: A composer aimed at a Draft asks what its Mate should change, a task's conversation too, before and after its link is made; breaks: Reply on a change's card leaves the composer asking what to build, so the reader writes a new task into the change", () => {
   const said = (
     more: Pick<Parameters<typeof resolveComposerPlaceholders>[0], "aimed" | "task"> = {},
-  ) => resolveComposerPlaceholders({ whoLivesHere: "mate", zeropsAvailable: true, ...more });
+  ) => {
+    const { connected, idle } = resolveComposerPlaceholders({
+      whoLivesHere: "mate",
+      zeropsAvailable: true,
+      ...more,
+    });
+    return { connected, idle };
+  };
   const change = { connected: "What should Lark change?", idle: "What should Lark change?" };
   expect([
     said({ aimed: { mate: "Lark" } }),

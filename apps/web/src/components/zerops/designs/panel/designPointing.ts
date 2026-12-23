@@ -1,6 +1,6 @@
 /**
- * What a person points at on a design's canvas, as a message to a Mate carries it: one chip in the
- * composer ("Hero in Home") and a `<design_context>` block after the words, which every coding agent
+ * What a person points at on a design's canvas, as a message to a Mate carries it: one attachment
+ * above the composer's words ("Hero in Home") and a `<design_context>` block after the words, which every coding agent
  * reads with no tool of ours. The block says the design's folder, each screen or element with its
  * file, lines and source, and where the Mate's server tells how to write a design.
  */
@@ -8,12 +8,7 @@ import { countWords, listWords } from "@t3tools/shared/listWords";
 
 import { formatShortcutLabel } from "~/keybindings";
 
-import {
-  insertInlineTerminalContextPlaceholder,
-  type ParsedTerminalContextEntry,
-  type TerminalContextDraft,
-  type TerminalContextSelection,
-} from "~/lib/terminalContext";
+import type { ParsedTerminalContextEntry, TerminalContextSelection } from "~/lib/terminalContext";
 
 import type { ScreenTree } from "@t3tools/shared/design/model";
 import { nodeLines, nodeSource } from "@t3tools/shared/design/tree";
@@ -128,6 +123,13 @@ function pointedLines(entry: Pointed): string[] {
 }
 
 const DESIGN_LINE = /^Design: (.+)$/;
+const NEW_DESIGN_LINE = /^A new design(?:, (.+))?: nothing is drawn yet\.$/mu;
+
+/** The new design with nothing drawn yet that a pointing's block names, by its name; null for none. */
+export function newDesignOf(body: string): { readonly name: string | null } | null {
+  const found = NEW_DESIGN_LINE.exec(body);
+  return found === null ? null : { name: found[1] ?? null };
+}
 const GUIDE_LINE_START = "How to write a design, read once: ";
 
 /**
@@ -197,47 +199,4 @@ export function pointedPlace(entry: ParsedTerminalContextEntry): PointedPlace | 
     }
   }
   return { design, file: null, lines: null };
-}
-
-/** How the composer's one design chip follows the canvas. */
-export type DesignChipChange =
-  | { readonly kind: "none" }
-  | { readonly kind: "remove"; readonly contextId: string }
-  /** Every context as it stands, the design chip's changed in its place. */
-  | { readonly kind: "replace"; readonly contexts: ReadonlyArray<TerminalContextDraft> }
-  | {
-      readonly kind: "insert";
-      readonly prompt: string;
-      readonly cursor: number;
-      readonly index: number;
-    };
-
-/**
- * The chip for what the canvas points at now: the one standing is changed in place, a new one goes
- * after the words, and nothing pointed at takes it away.
- */
-export function designChipChange(
-  prompt: string,
-  contexts: ReadonlyArray<TerminalContextDraft>,
-  selection: TerminalContextSelection | null,
-): DesignChipChange {
-  const standing = contexts.find((context) => context.kind === "design");
-  if (selection === null) {
-    return standing === undefined ? { kind: "none" } : { kind: "remove", contextId: standing.id };
-  }
-  if (standing !== undefined) {
-    return {
-      kind: "replace",
-      contexts: contexts.map((context) =>
-        context === standing ? { ...standing, ...selection } : context,
-      ),
-    };
-  }
-  const insertion = insertInlineTerminalContextPlaceholder(prompt, prompt.length);
-  return {
-    kind: "insert",
-    prompt: insertion.prompt,
-    cursor: insertion.cursor,
-    index: insertion.contextIndex,
-  };
 }

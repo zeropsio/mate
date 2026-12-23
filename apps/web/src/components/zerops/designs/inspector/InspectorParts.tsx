@@ -31,6 +31,7 @@ import {
   sharedOf,
   styleEdit,
   tokenLabel,
+  tokensFor,
   variableOf,
   type InspectedElement,
   type InspectedProperty,
@@ -321,6 +322,18 @@ const variableTrigger = (
   </Tooltip>
 );
 
+/**
+ * The design's own variable the selection's value is set to. Tailwind's scale (`text-base`,
+ * `rounded-2xl`, `text-gray-500`) is variables too, but not the design's: those values stand as
+ * the number or the colour they draw.
+ */
+const ownVariableOf = (hands: InspectorHands, property: InspectedProperty): string | null => {
+  const variable = sharedOf(hands.elements, (element) => variableOf(element, property));
+  return variable !== null && hands.tokens.some((token) => token.name === variable)
+    ? variable
+    : null;
+};
+
 /** A value set to a variable: its name, a press to pick another, and one to detach it. */
 function VariableValue({
   name,
@@ -415,9 +428,8 @@ export function NumberProp({
 }: NumberPropProps) {
   const { elements } = hands;
   const set = write ?? ((value: string) => styleEdit(elements, { [property]: value }));
-  const tokens =
-    variables === undefined ? [] : hands.tokens.filter((token) => token.kind === variables);
-  const variable = sharedOf(elements, (element) => variableOf(element, property));
+  const tokens = variables === undefined ? [] : tokensFor(hands.tokens, variables, property);
+  const variable = ownVariableOf(hands, property);
   const held = disabled || !hands.mayEdit;
   const pick = (token: DesignToken) => hands.edit(set(`var(${token.name})`));
   if (variable !== null) {
@@ -477,7 +489,7 @@ export function ColorProp({
   const { elements } = hands;
   const set = write ?? ((value: string) => styleEdit(elements, { [property]: value }));
   const value = sharedOf(elements, (element) => element.computed[property] ?? "");
-  const variable = sharedOf(elements, (element) => variableOf(element, property));
+  const variable = ownVariableOf(hands, property);
   const colorTokens = hands.tokens.filter((token) => token.kind === "color");
   const held = !hands.mayEdit;
   const [open, setOpen] = useState(false);

@@ -138,7 +138,8 @@ export function TypeSection({
               : (element.computed["font-weight"] ?? "400");
           })}
         />
-        <span className="w-16 shrink-0">
+        {/* Room for a type size's own name (`base`, `2xl`) beside the press that lets go of it. */}
+        <span className="w-20 shrink-0">
           <NumberProp
             hands={hands}
             label={null}

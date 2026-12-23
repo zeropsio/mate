@@ -427,12 +427,13 @@ export function SidesRow({
   const sides = sharedOf(elements, (element) => read(element).join("|"))?.split("|") as
     | [string, string, string, string]
     | undefined;
-  // Every side set by one variable (`rounded-pot`: the four corners from one radius) is one field
-  // that names it, whatever the variable's value spreads over the sides.
+  // Every side set by one of the design's variables (`rounded-pot`: the four corners from one
+  // radius) is one field that names it, whatever the variable's value spreads over the sides.
   const oneVariable =
     sharedOf(elements, (element) => {
       const each = SIDES[kind].properties.map((property) => variableOf(element, property));
-      return each[0] !== null && each.every((variable) => variable === each[0]) ? each[0] : null;
+      const own = each[0] !== null && hands.tokens.some((token) => token.name === each[0]);
+      return own && each.every((variable) => variable === each[0]) ? each[0]! : null;
     }) ?? null;
   const shape = oneVariable !== null || sides === undefined ? "one" : sidesShapeOf(sides);
   const [apart, setApart] = useState(shape === "four");

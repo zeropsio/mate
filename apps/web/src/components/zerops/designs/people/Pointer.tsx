@@ -54,6 +54,7 @@ export function Pointer({
   children,
   label,
   roomRight,
+  chipFits,
   lane = 0,
   ref,
 }: {
@@ -69,6 +70,16 @@ export function Pointer({
   /** Whether the chip fits to the right of a world x; at the stage's edge it turns to the left. */
   readonly roomRight: (x: number) => boolean;
   /**
+   * Where the chip may stand for a tip at a world point, given its size in the stage's pixels: to
+   * the right, and below. Absent: right where `roomRight` says, always below.
+   */
+  readonly chipFits?:
+    | ((
+        tip: { readonly x: number; readonly y: number },
+        size: { readonly width: number; readonly height: number },
+      ) => { readonly right: boolean; readonly below: boolean })
+    | undefined;
+  /**
    * Among pointers standing close: 0 keeps its chip where it fits; 1 and more turn it to the left
    * and step it down a chip's height each, so no two chips cover each other.
    */
@@ -79,25 +90,47 @@ export function Pointer({
   const pulse = useRef<HTMLSpanElement>(null);
   const chip = useRef<HTMLDivElement>(null);
   const room = useRef(roomRight);
+  const fits = useRef(chipFits);
   useEffect(() => {
     room.current = roomRight;
-  }, [roomRight]);
+    fits.current = chipFits;
+  }, [chipFits, roomRight]);
   const position = useRef<{ x: number; y: number } | null>(null);
   const frame = useRef(0);
   const walkingNow = useRef(false);
   const laneNow = useRef(lane);
   // The chip's side is chosen where the pointer is going, never while it travels: it never flickers.
-  const sideFor = useCallback((x: number) => {
-    const side = laneNow.current > 0 || !room.current(x) ? "left" : "right";
-    if (chip.current && chip.current.dataset.side !== side) chip.current.dataset.side = side;
+  const sideFor = useCallback((x: number, y: number) => {
+    const element = chip.current;
+    if (!element) return;
+    const size = { width: element.offsetWidth, height: element.offsetHeight };
+    const fit = fits.current?.({ x, y }, size) ?? { right: room.current(x), below: true };
+    const side = laneNow.current > 0 || !fit.right ? "left" : "right";
+    if (element.dataset.side !== side) element.dataset.side = side;
+    const above = fit.below ? undefined : "";
+    if (element.dataset.above !== above) {
+      if (above === undefined) delete element.dataset.above;
+      else element.dataset.above = above;
+    }
   }, []);
   useEffect(() => {
     laneNow.current = lane;
     const down = Math.max(0, lane - 1) * LANE_PX;
     if (chip.current) chip.current.style.translate = down === 0 ? "" : `0 ${String(down)}px`;
     const at = position.current;
-    if (at) sideFor(at.x);
+    if (at) sideFor(at.x, at.y);
   }, [lane, sideFor]);
+  // A chip that grows where it rests (a pause said on it) is placed again for its new size.
+  useEffect(() => {
+    const element = chip.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      const at = position.current;
+      if (at && !walkingNow.current) sideFor(at.x, at.y);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [sideFor]);
 
   useImperativeHandle(ref, () => {
     const draw = (x: number, y: number) => {
@@ -185,13 +218,13 @@ export function Pointer({
       walking: () => walkingNow.current,
       set: (x, y) => {
         stop();
-        sideFor(x);
+        sideFor(x, y);
         motion.vx = 0;
         motion.vy = 0;
         draw(x, y);
       },
       glide: (x, y) => {
-        sideFor(x);
+        sideFor(x, y);
         if (!position.current || prefersReducedMotion()) {
           stop();
           draw(x, y);
@@ -211,7 +244,7 @@ export function Pointer({
         const end = path.at(-1);
         if (!end) return;
         const o = origin();
-        sideFor(o.x + end.x);
+        sideFor(o.x + end.x, o.y + end.y);
         const here = position.current ?? { x: o.x + path[0]!.x, y: o.y + path[0]!.y };
         if (!position.current) draw(here.x, here.y);
         // The path is the screen's; where it started from is too, so a screen moved meanwhile
@@ -266,9 +299,10 @@ export function Pointer({
           strokeWidth="1"
         />
       </svg>
-      {/* Lower right of the tip, clear of the line it writes; turned left at the stage's edge. */}
+      {/* Lower right of the tip, clear of the line it writes; turned left, or above the tip, where
+          it would leave its page or the stage. */}
       <div
-        className="absolute top-5 left-3.5 data-[side=left]:right-1.5 data-[side=left]:left-auto"
+        className="absolute top-5 left-3.5 data-[side=left]:right-1.5 data-[side=left]:left-auto data-above:top-auto data-above:bottom-1"
         data-side="right"
         ref={chip}
       >

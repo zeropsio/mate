@@ -14,8 +14,8 @@ import {
   type MateDesignHand,
   type MateDesignRead,
   type MateFeedReading,
-  type PictureBoxes,
 } from "@t3tools/client-runtime/data";
+import type { ElementBox } from "@t3tools/shared/design/io/elementBoxes";
 import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
 import { designListView } from "@t3tools/client-runtime/zerops/designList";
 import { recordedMateFace } from "@t3tools/client-runtime/zerops";
@@ -141,7 +141,7 @@ export interface DesignRead {
     readonly selector?: string;
   }) => Promise<DesignBrought>;
   /** The boxes an asset picture of a page carries (`elementBoxes.ts`), or that they could not be read. */
-  readonly pictureBoxes?: (file: string) => Promise<PictureBoxes>;
+  readonly pictureBoxes?: (file: string) => Promise<DesignPictureBoxes>;
   /** Takes a picture of a page of the web into the assets, where `bringPage` is offered. */
   readonly takePicture?: (page: {
     readonly url: string;
@@ -149,6 +149,11 @@ export interface DesignRead {
     readonly name: string;
   }) => Promise<DesignPictured>;
 }
+
+/** A page picture's boxes as read from it, or that they could not be. */
+export type DesignPictureBoxes =
+  | { readonly kind: "read"; readonly boxes: ReadonlyArray<ElementBox> }
+  | { readonly kind: "unread" };
 
 const NOT_READ = Atom.make<MateDesignRead>({
   state: "reading",
@@ -417,7 +422,7 @@ export function useDesign(
     [host, key, writer],
   );
   const pictureBoxes = useCallback(
-    (file: string): Promise<PictureBoxes> => {
+    (file: string): Promise<DesignPictureBoxes> => {
       const address = assets.get(file)?.url;
       return host === null || address === undefined
         ? Promise.resolve({ kind: "unread" })

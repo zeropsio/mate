@@ -734,11 +734,35 @@ export function tokenLabel(name: string): string {
   return (known?.[2] ?? bare).replaceAll("-", " ");
 }
 
-/** Variables that fit a kind of value. */
+/** The namespaces whose variables only one property takes: a type size only `--text-*`. */
+const OWN_NAMESPACES: ReadonlyArray<readonly [test: RegExp, prefix: string]> = [
+  [/^font-size$/u, "--text-"],
+  [/radius$/u, "--radius-"],
+  [/^line-height$/u, "--leading-"],
+  [/^letter-spacing$/u, "--tracking-"],
+  [/^font-weight$/u, "--font-weight-"],
+];
+
+/**
+ * The variables a field offers: of its kind, and of its property's own namespace where it has one
+ * (a type size offers the design's type sizes, never its corners); a padding or a width offers
+ * the lengths no other property owns. The spacing step itself (`--spacing`) is no value.
+ */
 export const tokensFor = (
   tokens: ReadonlyArray<DesignToken>,
   kind: DesignToken["kind"],
-): ReadonlyArray<DesignToken> => tokens.filter((token) => token.kind === kind);
+  property: string,
+): ReadonlyArray<DesignToken> => {
+  const own = OWN_NAMESPACES.find(([test]) => test.test(property))?.[1];
+  return tokens.filter(
+    (token) =>
+      token.kind === kind &&
+      token.name !== "--spacing" &&
+      (own === undefined
+        ? OWN_NAMESPACES.every(([, prefix]) => !token.name.startsWith(prefix))
+        : token.name.startsWith(own)),
+  );
+};
 
 // ── Screen ─────────────────────────────────────────────────────────────────────────────────────
 

@@ -154,6 +154,33 @@ export function pickNode(input: {
   return chain[0]!;
 }
 
+/**
+ * How things lie, read from their boxes: side by side (a row) when their middles spread wider
+ * than tall, else one under another, and the room between neighbours along that line (the middle
+ * one of the gaps, never less than nothing). One thing alone lies in a column.
+ */
+export function lieOf(boxes: ReadonlyArray<Box>): {
+  readonly direction: "row" | "column";
+  readonly gap: number;
+} {
+  if (boxes.length < 2) return { direction: "column", gap: 0 };
+  const middles = boxes.map((box) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 }));
+  const spread = (axis: "x" | "y") =>
+    Math.max(...middles.map((each) => each[axis])) - Math.min(...middles.map((each) => each[axis]));
+  const row = spread("x") > spread("y");
+  const start = (box: Box) => (row ? box.x : box.y);
+  const end = (box: Box) => (row ? box.x + box.width : box.y + box.height);
+  const along = boxes.toSorted((a, b) => start(a) - start(b));
+  const gaps = along
+    .slice(1)
+    .map((box, index) => start(box) - end(along[index]!))
+    .toSorted((a, b) => a - b);
+  return {
+    direction: row ? "row" : "column",
+    gap: Math.max(0, Math.round(gaps[Math.floor((gaps.length - 1) / 2)]!)),
+  };
+}
+
 export interface DropPlace {
   readonly index: number;
   /** The insertion line, in the screen's pixels. */

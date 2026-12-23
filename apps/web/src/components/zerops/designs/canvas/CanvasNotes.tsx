@@ -131,6 +131,9 @@ function useAnchoredAt(note: DesignNote): { x: number; y: number } | null {
   return at;
 }
 
+/** How long after the last key a note's words are saved while it is still being written. */
+const NOTE_SAVE_MS = 900;
+
 function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } & CanvasNotesProps) {
   const path = useDesignSession((s) => s.path);
   // A note with no word read is read as far as the person's last visit of the design: the first
@@ -178,7 +181,15 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
     field.current.focus({ preventScroll: true });
     store.getState().setWriteNote(null);
   });
-  const [text, setText] = useState(note.text);
+  // What this person writes now; null while they do not, and the note shows its words as they
+  // arrive, another's too.
+  const [draft, setDraft] = useState<string | null>(null);
+  const text = draft ?? note.text;
+  // The words as they stood when this person began writing, then as last saved: only what they
+  // changed is written, so somebody else's words that arrived meanwhile are never put back.
+  const base = useRef<string | null>(null);
+  /** The words when the note was opened for writing: whether it newly names the Mate. */
+  const opened = useRef<string | null>(null);
   const [reply, setReply] = useState("");
   // Dragged by its head: shown where the hand is, written where it lets go.
   const [moved, setMoved] = useState<{ x: number; y: number } | null>(null);
@@ -255,11 +266,33 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
         return changed === null ? [] : [changed];
       }),
     }));
-  const save = (words: string) => {
-    if (words === note.text) return;
+  /** Writes what this person changed of the words; true when it wrote. */
+  const write = (words: string) => {
+    const was = base.current ?? note.text;
+    if (words === was || words === note.text) return false;
+    base.current = words;
     change((n) => ({ ...n, text: words }));
+    return true;
+  };
+  // What stands is saved a moment after the last key and when the page goes, not only on leaving
+  // the note: a closed tab loses nothing.
+  useEffect(() => {
+    if (draft === null || draft === (base.current ?? note.text)) return;
+    const timer = setTimeout(() => write(draft), NOTE_SAVE_MS);
+    return () => clearTimeout(timer);
+  });
+  useEffect(() => {
+    const leave = () => {
+      if (draft !== null) write(draft);
+    };
+    window.addEventListener("pagehide", leave);
+    return () => window.removeEventListener("pagehide", leave);
+  });
+  const save = (words: string) => {
+    const before = opened.current ?? note.text;
+    write(words);
     // "@Juno, do it" in the person's own note hands it to their Mate as the composer's chip.
-    if (mate && onAsk && named(words, mate) && !named(note.text, mate)) void ask(words);
+    if (mate && onAsk && named(words, mate) && !named(before, mate)) void ask(words);
   };
   const addPicture = (file: File) => {
     void store
@@ -405,8 +438,18 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
         <Textarea
           aria-label="Note"
           ref={field}
-          onBlur={(event) => save(event.target.value)}
-          onChange={(event) => setText(event.target.value)}
+          onBlur={(event) => {
+            save(event.target.value);
+            base.current = null;
+            opened.current = null;
+            setDraft(null);
+          }}
+          onChange={(event) => setDraft(event.target.value)}
+          onFocus={() => {
+            base.current = note.text;
+            opened.current = note.text;
+            setDraft(note.text);
+          }}
           onKeyDown={(event) => {
             event.stopPropagation();
             if (event.key === "Escape") event.currentTarget.blur();

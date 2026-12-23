@@ -6,6 +6,7 @@ import ChatMarkdown, { MESSAGE_HEADING_LEVEL } from "../ChatMarkdown";
 import { Card } from "../ui/card";
 import { TerminalContextInlineChip } from "./TerminalContextInlineChip";
 import { pointedPlace } from "../zerops/designs/panel/designPointing";
+import { PointedThing } from "../zerops/designs/panel/PointedThing";
 import { useDesignReveal } from "../zerops/designs/panel/designReveal";
 import { useTurnThread } from "../zerops/designs/app/turnThread";
 import { useDesignOpens } from "../zerops/designs/people/useDesignDoor";
@@ -122,15 +123,46 @@ interface UserMessageBodyProps {
   markdownCwd: string | undefined;
 }
 
-/** A person's words: each `@Name` of one of their other Mates draws as that Mate. */
+/**
+ * A person's words: each `@Name` of one of their other Mates draws as that Mate. What they pointed
+ * at on a design's canvas (a design's context named nowhere in the words) stands on top, larger.
+ */
 export const UserMessageBody = memo(function UserMessageBody(props: UserMessageBodyProps) {
   const { mateMentions } = use(TimelineRowCtx);
+  const pointed = props.terminalContexts.filter(
+    (context) =>
+      context.kind === "design" && !props.text.includes(formatInlineTerminalContextLabel(context)),
+  );
+  const named = props.terminalContexts.filter((context) => !pointed.includes(context));
   return (
     <MateMentionsContext value={mateMentions ?? null}>
-      <UserMessageWords {...props} />
+      {pointed.length === 0 ? null : (
+        <div className="mb-2 flex flex-wrap gap-3" data-user-message-pointed="">
+          {pointed.map((context) => (
+            <SentPointedThing context={context} key={context.header} />
+          ))}
+        </div>
+      )}
+      <UserMessageWords {...props} terminalContexts={named} />
     </MateMentionsContext>
   );
 });
+
+/** One thing a sent message pointed at, as its design stands now; pressed, it shows on the canvas. */
+function SentPointedThing({ context }: { readonly context: ParsedTerminalContextEntry }) {
+  const environmentId = useTurnThread()?.environmentId ?? null;
+  const designOn = useDesignOpens(environmentId);
+  const place = designOn ? pointedPlace(context) : null;
+  return (
+    <PointedThing
+      body={context.body}
+      environmentId={environmentId}
+      label={context.header}
+      size="message"
+      {...(place === null ? {} : { onOpen: () => useDesignReveal.getState().show(place) })}
+    />
+  );
+}
 
 function UserMessageWords(props: UserMessageBodyProps) {
   const ctx = use(TimelineRowCtx);

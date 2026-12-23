@@ -258,6 +258,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "useDesignList",
       "useDesignSource",
       "useDesignFiles",
+      "usePointedDesign",
       "useDesignMentions",
       "useMentionedDesigns",
       "useScreenFileActs",
@@ -346,7 +347,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     // <design_context> block, and that block read back when its chip is pressed.
     concept: "what a design's canvas points at, as a message carries it",
     owner: [`${WEB}/components/zerops/designs/panel/designPointing.ts`],
-    answer: ["designChipChange", "pointingContext", "pointingKey", "pointedPlace", "ASK_KEYS"],
+    answer: ["pointingContext", "pointingKey", "pointedPlace", "ASK_KEYS"],
     derive: [],
   },
   {

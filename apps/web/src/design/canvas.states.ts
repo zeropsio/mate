@@ -19,6 +19,11 @@ export default {
     { id: "ledger", group: real, label: "A long page: a ledger with tables" },
     { id: "sixty-long", group: real, label: "Sixty long screens while Juno draws one more" },
     { id: "rows", group: real, label: "Screens that stand in rows, as a Mate drew them" },
+    {
+      id: "grain",
+      group: real,
+      label: "A style's grain over the whole page: a press goes through",
+    },
     { id: "words", group: working, label: "A headline whose words follow a variable" },
     {
       id: "tidied",

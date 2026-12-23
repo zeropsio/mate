@@ -36,6 +36,21 @@ export function resolveComposerPlaceholders(input: {
   readonly task?: { readonly mate: string | null };
   /** The composer is aimed at a Draft (`ComposerAim`), of the Mate named, when known. */
   readonly aimed?: { readonly mate: string | null };
+  /** The Mate living here, by name, when known. */
+  readonly mate?: string | null;
+}): { readonly connected: string; readonly idle: string; readonly draw: string } {
+  // A new design waits above the words with nothing drawn yet: the words say what to draw.
+  const draw = `Tell ${input.mate ?? "this Mate"} what to draw`;
+  const said = resolveWaitingWords(input);
+  return { ...said, draw };
+}
+
+function resolveWaitingWords(input: {
+  readonly whoLivesHere: "mate" | "nobody" | "unknown";
+  readonly zeropsAvailable: boolean;
+  readonly chief?: boolean;
+  readonly task?: { readonly mate: string | null };
+  readonly aimed?: { readonly mate: string | null };
 }): { readonly connected: string; readonly idle: string } {
   if (input.whoLivesHere === "mate" && input.aimed !== undefined) {
     const said = draftComposerPlaceholder(input.aimed.mate);

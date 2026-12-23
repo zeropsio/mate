@@ -66,6 +66,14 @@ import {
   toWorld,
   type ResizeHandle,
 } from "./geometry";
+import {
+  canvasHears,
+  holdStage,
+  isTyping,
+  leavesField,
+  designRoomOf,
+  takesKeysOnArrival,
+} from "./canvasFocus";
 
 /** The act a pressed key means on the canvas, or null. */
 const actOfKey = (event: KeyboardEvent) =>
@@ -164,6 +172,8 @@ type Gesture =
       then: "move" | "marquee" | "screens" | "none" | "unknown";
       screen: string | null;
       duplicate: boolean;
+      /** ⇧ on a selected element: it leaves the selection if the press ends without a drag. */
+      unpick?: { readonly screen: string; readonly node: NodeId };
     }
   /**
    * A drag that has begun while what it needs is still asked of a frame (a frame busy drawing an
@@ -258,10 +268,6 @@ function shapeColours(theme: string | null): { readonly fill: string; readonly g
 const px = (value: number) => `${Math.round(value)}px`;
 const escapeText = (text: string) =>
   text.replace(/&/gu, "&amp;").replace(/</gu, "&lt;").replace(/>/gu, "&gt;");
-
-const isTyping = (target: EventTarget | null) =>
-  target instanceof HTMLElement &&
-  (target.isContentEditable || target.tagName === "INPUT" || target.tagName === "TEXTAREA");
 
 export interface CanvasHandsOptions {
   /** ⌘K: ask the Mate about what is selected. */
@@ -639,8 +645,9 @@ export function useCanvasHands(
       press: Extract<Gesture, { kind: "press" }>,
       then: Extract<Gesture, { kind: "press" }>["then"],
       duplicate: boolean,
+      unpick?: Extract<Gesture, { kind: "press" }>["unpick"],
     ) => {
-      const settled = { ...press, then, duplicate };
+      const settled = { ...press, then, duplicate, ...(unpick ? { unpick } : {}) };
       if (gesture === press) gesture = settled;
       else if (gesture?.kind === "waiting" && gesture.press === press) {
         void startFor(settled, gesture);
@@ -1036,14 +1043,16 @@ export function useCanvasHands(
           if (gesture === press) gesture = null;
           return;
         }
-        let nodes: ReadonlyArray<NodeId>;
-        if (shift) {
-          nodes = wasSelected.includes(node)
-            ? wasSelected.filter((n) => n !== node)
-            : [...wasSelected, node];
-        } else nodes = wasSelected.includes(node) ? wasSelected : [node];
-        s().select(nodes.length > 0 ? { kind: "nodes", screen: at.file, nodes } : NOTHING_SELECTED);
-        settlePress(press, nodes.includes(node) && s().mayEdit ? "move" : "none", alt);
+        // ⇧ on a selected element takes it out only once the press ends without a drag: a ⇧ or
+        // ⇧⌥ drag moves or copies the selection, held to an axis.
+        const unpick = shift && wasSelected.includes(node) ? { screen: at.file, node } : undefined;
+        const nodes = wasSelected.includes(node)
+          ? wasSelected
+          : shift
+            ? [...wasSelected, node]
+            : [node];
+        s().select({ kind: "nodes", screen: at.file, nodes });
+        settlePress(press, s().mayEdit ? "move" : "none", alt, unpick);
       });
     };
 
@@ -1109,6 +1118,8 @@ export function useCanvasHands(
           return;
         }
         case "move": {
+          // ⌥ held now makes it a copy, pressed before the press or on the way, as in Figma.
+          gesture.duplicate = keys.altKey;
           const by = { x: dx, y: dy };
           const port = s().frame(gesture.screen);
           if (gesture.free) {
@@ -1126,6 +1137,7 @@ export function useCanvasHands(
               kind: "preview",
               nodes: gesture.nodes,
               set: { translate: `${total.x}px ${total.y}px`, "z-index": "2147483647" },
+              copy: gesture.duplicate,
             });
             s().setDrag({
               kind: "move",
@@ -1147,6 +1159,7 @@ export function useCanvasHands(
               position: "relative",
               "z-index": "2147483647",
             },
+            copy: gesture.duplicate,
           });
           // The parent under the pointer, in whichever screen it is over.
           const world = worldOf(local);
@@ -1283,11 +1296,19 @@ export function useCanvasHands(
       const world = worldOf(local);
       switch (done.kind) {
         case "press":
+          if (done.unpick) {
+            const { screen, node } = done.unpick;
+            const now = s().selection;
+            const left = now.kind === "nodes" ? now.nodes.filter((n) => n !== node) : [];
+            s().select(left.length > 0 ? { kind: "nodes", screen, nodes: left } : NOTHING_SELECTED);
+            return;
+          }
           if (tool() === "text" && s().mayEdit) placeText(world);
           else if (tool() === "note" && s().mayEdit) placeNote(world);
           return;
         case "move":
-          finishMove(done, drag);
+          // ⌥ as the pointer lets go decides: a copy, or the thing itself.
+          finishMove({ ...done, duplicate: keys.altKey }, drag);
           return;
         case "link":
           finishLink(done, world);
@@ -1353,7 +1374,9 @@ export function useCanvasHands(
           return;
         }
         case "draw":
-          if (drag?.kind === "draw") void placeShape(done.tool, drag.from, drag.to);
+          // From the press to where it let go: a press alone, or a drag too quick to be seen
+          // moving, still draws (a click, the tool's own size).
+          void placeShape(done.tool, drag?.kind === "draw" ? drag.from : worldOf(done.from), world);
           return;
         case "pan":
         case "waiting":
@@ -1897,6 +1920,31 @@ export function useCanvasHands(
     // ── Keys ─────────────────────────────────────────────────────────────────────────────────
     const onKeyDown = (event: KeyboardEvent) => {
       if (isTyping(event.target) || event.target !== stage) return;
+      handleKey(event);
+    };
+    // A key pressed on a control of the design's room (a heading, a layer row, a tab) that works
+    // nothing there is the canvas's, and the canvas takes the keys. Heard on the document, after
+    // the controls' own handlers had their say.
+    const room = designRoomOf(stage);
+    const onRoomKeyDown = (event: KeyboardEvent) => {
+      const target = event.target;
+      if (target === stage || !(target instanceof Node) || !room.contains(target)) return;
+      if (!canvasHears(stage, event) || actOfKey(event) === null) return;
+      handleKey(event);
+      stage.focus({ preventScroll: true });
+    };
+    // Whatever a key in the room does, the keys never end up nowhere; Enter or Escape in a field
+    // gives them back to the canvas once the field had them.
+    const onRoomKeyCapture = (event: KeyboardEvent) => {
+      const field = leavesField(event) ? event.target : null;
+      setTimeout(() => {
+        const active = document.activeElement;
+        if (!active || active === document.body || (field !== null && active === field)) {
+          stage.focus({ preventScroll: true });
+        }
+      }, 0);
+    };
+    const handleKey = (event: KeyboardEvent) => {
       const meta = event.metaKey || event.ctrlKey;
       const code = event.code;
       const stop = () => {
@@ -1942,6 +1990,8 @@ export function useCanvasHands(
         );
         return;
       }
+      // With nothing selected Tab leaves the canvas, as the browser walks the page.
+      if (code === "Tab" && s().selection.kind === "none") return;
       const id = actOfKey(event);
       const act = id ? actById(id) : undefined;
       if (!act) return;
@@ -1993,7 +2043,7 @@ export function useCanvasHands(
     const onPaste = (event: ClipboardEvent) => {
       if (isTyping(event.target) || !s().mayEdit) return;
       const transfer = readTransfer(event.clipboardData);
-      const target = pasteTarget(s().selection);
+      const target = pasteTarget(s().selection, transfer.words["text/html"] ?? "");
       const view = s().view;
       const viewport = s().viewport;
       const middle = {
@@ -2349,14 +2399,23 @@ export function useCanvasHands(
 
     const pasteTarget = (
       selection: CanvasSelection,
+      /** The markup that arrived, when it is the canvas's own copy. */
+      pasted: string,
     ): { screen: string; parent: NodeId; index: number } | null => {
       if (selection.kind === "nodes") {
         const tree = treeOf(selection.screen);
+        const text = s().files.get(selection.screen)?.text;
         const last = selection.nodes.at(-1)!;
         const node = tree?.nodes.get(last);
         if (!tree || !node) return null;
+        // What was copied from the selected itself is its copy: beside it, never inside it (a
+        // shape pasted into itself stands at twice its place).
+        const own =
+          text !== undefined &&
+          pasted.trim() ===
+            selection.nodes.map((each) => nodeSource(text, tree, each).trim()).join("\n");
         // Into an empty container, else after the last selected.
-        if (node.children.length === 0 && node.text === null && CONTAINERS.has(node.tag)) {
+        if (!own && node.children.length === 0 && node.text === null && CONTAINERS.has(node.tag)) {
           return { screen: selection.screen, parent: last, index: 0 };
         }
         const parent = node.parent ?? tree.body;
@@ -2440,7 +2499,16 @@ export function useCanvasHands(
     stage.addEventListener("wheel", onWheel, { passive: false });
     stage.addEventListener("gesturestart", stopGesture);
     stage.addEventListener("keydown", onKeyDown);
-    const giveKeysBack = takeKeys(stage, (event) => actOfKey(event) !== null);
+    document.addEventListener("keydown", onRoomKeyDown);
+    room.addEventListener("keydown", onRoomKeyCapture, true);
+    const giveKeysBack = takeKeys(
+      room,
+      (event) =>
+        (event.target === stage || canvasHears(stage, event)) &&
+        !(event.code === "Tab" && s().selection.kind === "none") &&
+        actOfKey(event) !== null,
+    );
+    const letStageGo = holdStage(store, stage);
     stage.addEventListener("keyup", onKeyUp);
     stage.addEventListener("blur", onBlur);
     stage.addEventListener("copy", onCopy);
@@ -2464,7 +2532,10 @@ export function useCanvasHands(
       stage.removeEventListener("wheel", onWheel);
       stage.removeEventListener("gesturestart", stopGesture);
       stage.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("keydown", onRoomKeyDown);
+      room.removeEventListener("keydown", onRoomKeyCapture, true);
       giveKeysBack();
+      letStageGo();
       stage.removeEventListener("keyup", onKeyUp);
       stage.removeEventListener("blur", onBlur);
       stage.removeEventListener("copy", onCopy);
@@ -2473,6 +2544,12 @@ export function useCanvasHands(
       stage.removeEventListener("pointerleave", onLeave);
     };
   }, [stage, store, onAsk, onFind]);
+
+  // A canvas coming into view (its tab, a new design, back to it, a page load) has the keys,
+  // unless the person is at work elsewhere.
+  useEffect(() => {
+    if (stage && takesKeysOnArrival(stage)) stage.focus({ preventScroll: true });
+  }, [stage]);
 }
 
 function unionBoxes(boxes: ReadonlyArray<Box>): Box {

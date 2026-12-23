@@ -170,9 +170,11 @@ import {
   insertInlineTerminalContextPlaceholder,
   replaceMentionWithInlineContextPlaceholder,
   removeInlineTerminalContextPlaceholder,
+  inlineContexts,
   stripInlineTerminalContextPlaceholders,
 } from "../../lib/terminalContext";
-import { designChipChange, pointingContext } from "../zerops/designs/panel/designPointing";
+import { newDesignOf, pointingContext } from "../zerops/designs/panel/designPointing";
+import { PointedThing } from "../zerops/designs/panel/PointedThing";
 import { useDesignMentions } from "../zerops/designs/panel/designData";
 import { mentionPointed, type DesignMention } from "../zerops/designs/panel/designMentions";
 import { useDesignOn } from "../zerops/designs/panel/useDesignOn";
@@ -351,7 +353,7 @@ export interface ChatComposerHandle {
   /** Insert a terminal context from the terminal drawer. */
   addTerminalContext: (selection: TerminalContextSelection) => void;
   /**
-   * What the design canvas points at, as the composer's one design chip (`designChipChange`); null
+   * What the design canvas points at, as the message's one attachment above its words; null
    * takes it away. The caret stays where it is unless `focus` puts it after the chip.
    */
   pointDesign: (
@@ -415,6 +417,8 @@ interface ChatComposerProps {
    * or not its session started, so its conversation says the same both ways.
    */
   idlePlaceholder?: string;
+  /** What the box invites while a new design with nothing drawn yet waits above it, without words. */
+  drawPlaceholder?: string | undefined;
   /**
    * The lead's chat (PRD §4.6, §5.3): `@` offers these crewmates, then files.
    * Absent in every other chat — a person's or a crewmate's — whose `@` keeps
@@ -617,6 +621,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     projectSelectionRequired,
     connectedPlaceholder = DEFAULT_CONNECTED_COMPOSER_PLACEHOLDER,
     idlePlaceholder = DISCONNECTED_COMPOSER_PLACEHOLDER,
+    drawPlaceholder,
     mentionCrewmates,
     mentionMates,
     crewRunsOn,
@@ -703,6 +708,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const composerImages = composerDraft.images;
   const composerFiles = composerDraft.files;
   const composerTerminalContexts = composerDraft.terminalContexts;
+  // The chips that stand in the words, each at its place; what the canvas points at stands above
+  // them, an attachment of the message (`pointed`).
+  const wordContexts = useMemo(
+    () => inlineContexts(composerTerminalContexts),
+    [composerTerminalContexts],
+  );
+  const pointedContext = composerTerminalContexts.find((context) => context.pointed === true);
   const composerReviewComments = composerDraft.reviewComments;
   const nonPersistedComposerImageIds = composerDraft.nonPersistedImageIds;
   const uploadsByImageId = useAttachmentUploadStore((state) => state.uploadsByImageId);
@@ -1630,9 +1642,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
 
   const removeComposerTerminalContextFromDraft = useCallback(
     (contextId: string) => {
-      const contextIndex = composerTerminalContexts.findIndex(
-        (context) => context.id === contextId,
-      );
+      if (composerTerminalContexts.some((context) => context.id === contextId && context.pointed)) {
+        removeComposerDraftTerminalContext(composerDraftTarget, contextId);
+        return;
+      }
+      const contextIndex = wordContexts.findIndex((context) => context.id === contextId);
       if (contextIndex < 0) return;
       const removal = removeInlineTerminalContextPlaceholder(promptRef.current, contextIndex);
       promptRef.current = removal.prompt;
@@ -1886,11 +1900,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       if (promptHistoryPositionRef.current?.recalled !== nextPrompt) {
         promptHistoryPositionRef.current = null;
       }
-      if (!terminalContextIdListsEqual(composerTerminalContexts, terminalContextIds)) {
-        setComposerDraftTerminalContexts(
-          composerDraftTarget,
-          syncTerminalContextsByIds(composerTerminalContexts, terminalContextIds),
-        );
+      if (!terminalContextIdListsEqual(wordContexts, terminalContextIds)) {
+        setComposerDraftTerminalContexts(composerDraftTarget, [
+          ...syncTerminalContextsByIds(wordContexts, terminalContextIds),
+          ...(pointedContext === undefined ? [] : [pointedContext]),
+        ]);
       }
       setComposerCursor(nextCursor);
       setComposerTrigger(
@@ -1986,7 +2000,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       value: promptRef.current,
       cursor: composerCaret.read(),
       expandedCursor: expandCollapsedComposerCursor(promptRef.current, composerCaret.read()),
-      terminalContextIds: composerTerminalContexts.map((context) => context.id),
+      terminalContextIds: wordContexts.map((context) => context.id),
       pictureIds: composerImages.map((image) => image.id),
       fileIds: composerFiles.map((file) => file.id),
     };
@@ -2107,10 +2121,35 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     ],
   );
 
-  // A selection on the canvas waits here until the person turns to the box (`turnToBox`); the chip
-  // it put in on that turn is taken back when they turn away without a word.
+  // A selection on the canvas waits here until the person turns to the box (`turnToBox`); what it
+  // put in on that turn is taken back when they turn away without a word.
   const pendingDesignRef = useRef<TerminalContextSelection | null>(null);
   const joinedOnTurnRef = useRef(false);
+  /** What the canvas points at, as the message's attachment: after the words' chips, none in them. */
+  const joinPointed = useCallback(
+    (selection: TerminalContextSelection): boolean => {
+      if (!activeThread) return false;
+      return insertComposerDraftTerminalContext(
+        composerDraftTarget,
+        promptRef.current,
+        {
+          id: randomUUID(),
+          threadId: activeThread.id,
+          createdAt: new Date().toISOString(),
+          ...selection,
+          pointed: true,
+        },
+        composerTerminalContextsRef.current.length,
+      );
+    },
+    [
+      activeThread,
+      composerDraftTarget,
+      composerTerminalContextsRef,
+      insertComposerDraftTerminalContext,
+      promptRef,
+    ],
+  );
   const pointDesign = useCallback(
     (
       selection: TerminalContextSelection | null,
@@ -2122,28 +2161,20 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         pendingDesignRef.current = null;
         joinedOnTurnRef.current = false;
       }
-      const change = designChipChange(
-        promptRef.current,
-        composerTerminalContextsRef.current,
-        selection,
-      );
-      if (change.kind === "remove") removeComposerTerminalContextFromDraft(change.contextId);
-      if (change.kind === "replace") {
-        setComposerDraftTerminalContexts(composerDraftTarget, [...change.contexts]);
-      }
-      if (change.kind === "insert" && selection !== null && !options?.held && !options?.pending) {
-        const inserted = insertComposerDraftTerminalContext(
+      const contexts = composerTerminalContextsRef.current;
+      const standing = contexts.find((context) => context.pointed === true);
+      if (selection === null) {
+        if (standing !== undefined)
+          removeComposerDraftTerminalContext(composerDraftTarget, standing.id);
+      } else if (standing !== undefined) {
+        setComposerDraftTerminalContexts(
           composerDraftTarget,
-          change.prompt,
-          {
-            id: randomUUID(),
-            threadId: activeThread.id,
-            createdAt: new Date().toISOString(),
-            ...selection,
-          },
-          change.index,
+          contexts.map((context) =>
+            context === standing ? { ...standing, ...selection, pointed: true } : context,
+          ),
         );
-        if (inserted) promptRef.current = change.prompt;
+      } else if (!options?.held && !options?.pending) {
+        joinPointed(selection);
       }
       if (options?.focus && editorHolds(composerWaits) === "draft") {
         window.requestAnimationFrame(() => composerEditorRef.current?.focusAtEnd());
@@ -2154,10 +2185,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       composerDraftTarget,
       composerTerminalContextsRef,
       composerWaits,
-      insertComposerDraftTerminalContext,
       isChoiceOnlyPendingQuestion,
-      promptRef,
-      removeComposerTerminalContextFromDraft,
+      joinPointed,
+      removeComposerDraftTerminalContext,
       setComposerDraftTerminalContexts,
     ],
   );
@@ -2165,45 +2195,23 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   /** The person turns to the box: what the canvas points at joins the message now. */
   const turnToBox = useCallback(() => {
     const selection = pendingDesignRef.current;
-    if (selection === null || !activeThread) return;
-    const change = designChipChange(
-      promptRef.current,
-      composerTerminalContextsRef.current,
-      selection,
-    );
-    if (change.kind !== "insert") return;
-    const inserted = insertComposerDraftTerminalContext(
-      composerDraftTarget,
-      change.prompt,
-      {
-        id: randomUUID(),
-        threadId: activeThread.id,
-        createdAt: new Date().toISOString(),
-        ...selection,
-      },
-      change.index,
-    );
-    if (!inserted) return;
-    promptRef.current = change.prompt;
-    joinedOnTurnRef.current = true;
-  }, [
-    activeThread,
-    composerDraftTarget,
-    composerTerminalContextsRef,
-    insertComposerDraftTerminalContext,
-    promptRef,
-  ]);
-  /** Turned away from the box without a word: the chip that joined on the turn leaves again. */
+    if (selection === null) return;
+    if (composerTerminalContextsRef.current.some((context) => context.pointed === true)) return;
+    if (joinPointed(selection)) joinedOnTurnRef.current = true;
+  }, [composerTerminalContextsRef, joinPointed]);
+  /** Turned away from the box without a word: what joined on the turn leaves again. */
   const turnAwayFromBox = useCallback(() => {
     if (!joinedOnTurnRef.current) return;
-    if (stripInlineTerminalContextPlaceholders(promptRef.current).trim() !== "") {
-      joinedOnTurnRef.current = false;
-      return;
-    }
-    const chip = composerTerminalContextsRef.current.find((context) => context.kind === "design");
     joinedOnTurnRef.current = false;
-    if (chip !== undefined) removeComposerTerminalContextFromDraft(chip.id);
-  }, [composerTerminalContextsRef, promptRef, removeComposerTerminalContextFromDraft]);
+    if (stripInlineTerminalContextPlaceholders(promptRef.current).trim() !== "") return;
+    const joined = composerTerminalContextsRef.current.find((context) => context.pointed === true);
+    if (joined !== undefined) removeComposerDraftTerminalContext(composerDraftTarget, joined.id);
+  }, [
+    composerDraftTarget,
+    composerTerminalContextsRef,
+    promptRef,
+    removeComposerDraftTerminalContext,
+  ]);
 
   /**
    * The typed `@words` between `rangeStart` and `rangeEnd` become a context's chip where they
@@ -3445,7 +3453,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       "choose-project": "Choose a project above to start a thread",
       "sign-in": SIGN_IN_WORDS.needs,
       "enable-provider": "Enable a provider in Settings to send a message",
-      idle: idlePlaceholder,
+      idle:
+        drawPlaceholder !== undefined &&
+        pointedContext !== undefined &&
+        newDesignOf(pointedContext.text) !== null
+          ? drawPlaceholder
+          : idlePlaceholder,
       connected: connectedPlaceholder,
     } satisfies Record<PromptFieldSays, string>
   )[
@@ -3784,6 +3797,22 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   />
                 )}
 
+                {pointedContext === undefined ||
+                isComposerCollapsedMobile ||
+                isComposerApprovalState ? null : (
+                  <div className="mb-3" data-composer-pointed="">
+                    <PointedThing
+                      body={pointedContext.text}
+                      environmentId={environmentId}
+                      label={pointedContext.terminalLabel}
+                      onRemove={() =>
+                        removeComposerDraftTerminalContext(composerDraftTarget, pointedContext.id)
+                      }
+                      size="row"
+                    />
+                  </div>
+                )}
+
                 {composerMode === "manual" ? (
                   <Text render={<div />} variant="headline">
                     <Textarea
@@ -3827,7 +3856,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       }
                       editorRef={composerEditorRef}
                       words={editorWords}
-                      terminalContexts={fieldCarriesDraft ? composerTerminalContexts : []}
+                      terminalContexts={fieldCarriesDraft ? wordContexts : []}
                       skills={selectedProviderSkills}
                       crewmates={editorMentionChips}
                       pictures={fieldCarriesDraft ? composerPictureChips : NO_PICTURES}

@@ -17,6 +17,16 @@ export interface TerminalContextSelection {
   text: string;
   kind?: TerminalContextKind;
   token?: string;
+  /**
+   * What the person points at on a design's canvas: an attachment of the message, drawn above its
+   * words, never a word in them (no placeholder in the prompt). It follows the inline contexts.
+   */
+  pointed?: true;
+}
+
+/** The contexts that stand in the words, each at its placeholder, in order. */
+export function inlineContexts<T extends { pointed?: true }>(contexts: ReadonlyArray<T>): T[] {
+  return contexts.filter((context) => context.pointed !== true);
 }
 
 export type TerminalContextKind = "terminal" | "data" | "design";

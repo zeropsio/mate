@@ -38,6 +38,7 @@ import { DEFAULT_RUNTIME_MODE, type ChatImageAttachment } from "./types";
 import {
   type TerminalContextDraft,
   ensureInlineTerminalContextPlaceholders,
+  inlineContexts,
   normalizeTerminalContextText,
   stripInlineTerminalContextPlaceholders,
 } from "./lib/terminalContext";
@@ -880,7 +881,11 @@ function createEmptyThreadDraft(): ComposerThreadDraftState {
  * changed must still be the same chip, not a second one.
  */
 function terminalContextDedupKey(context: TerminalContextDraft): string {
-  // One design chip a draft: what the canvas points at now.
+  // One attachment a draft for what the canvas points at now; a design named in the words is its
+  // own chip.
+  if (context.pointed === true) {
+    return "pointed";
+  }
   if (context.kind === "design") {
     return "design";
   }
@@ -1703,7 +1708,8 @@ function persistedComposerContent(draft: ComposerContent) {
       : {}),
     ...(draft.terminalContexts.length > 0
       ? {
-          terminalContexts: draft.terminalContexts.map((context) => ({
+          // What the canvas points at stands for this visit: its words are not kept, so it is not.
+          terminalContexts: inlineContexts(draft.terminalContexts).map((context) => ({
             id: context.id,
             threadId: context.threadId,
             createdAt: context.createdAt,
@@ -2608,7 +2614,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               ...existing,
               prompt: ensureInlineTerminalContextPlaceholders(
                 existing.prompt,
-                normalizedContexts.length,
+                inlineContexts(normalizedContexts).length,
               ),
               terminalContexts: normalizedContexts,
             };
@@ -3197,7 +3203,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
                   ...existing,
                   prompt: ensureInlineTerminalContextPlaceholders(
                     existing.prompt,
-                    existing.terminalContexts.length + acceptedContexts.length,
+                    inlineContexts([...existing.terminalContexts, ...acceptedContexts]).length,
                   ),
                   terminalContexts: [...existing.terminalContexts, ...acceptedContexts],
                 },
@@ -3460,7 +3466,10 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               ...current,
               // Files stay, as contexts do: the stash cannot carry them.
               prompt: reconcileInlineFilePlaceholders(
-                ensureInlineTerminalContextPlaceholders("", current.terminalContexts.length),
+                ensureInlineTerminalContextPlaceholders(
+                  "",
+                  inlineContexts(current.terminalContexts).length,
+                ),
                 current.files.length,
               ),
               images: [],
@@ -3497,7 +3506,7 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
               ensureInlinePicturePlaceholders(
                 ensureInlineTerminalContextPlaceholders(
                   stripInlineTerminalContextPlaceholders(source.prompt),
-                  destination.terminalContexts.length,
+                  inlineContexts(destination.terminalContexts).length,
                 ),
                 destination.images.length + source.images.length,
               ),
@@ -3522,7 +3531,10 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
             // are still referenced from the destination.
             const nextSource: ComposerThreadDraftState = {
               ...source,
-              prompt: ensureInlineTerminalContextPlaceholders("", source.terminalContexts.length),
+              prompt: ensureInlineTerminalContextPlaceholders(
+                "",
+                inlineContexts(source.terminalContexts).length,
+              ),
               images: [],
               nonPersistedImageIds: [],
               persistedAttachments: [],

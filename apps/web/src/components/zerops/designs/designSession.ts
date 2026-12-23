@@ -535,12 +535,17 @@ const CORNER_BAR_CLEAR = 64;
 const SCREEN_NAME_HEIGHT = 24;
 /** The least zoom a whole design opens at; smaller, the rows that came last show. */
 const READABLE_ZOOM = 0.12;
-/** The least zoom a turn's drawing is followed at: its screens can still be read. */
-const WATCHED_ZOOM = 0.2;
 /** How long screens take to glide to places a tidy gave them. */
 export const SCREENS_GLIDE_MS = 260;
 /** A view that follows arriving screens moves quicker than one the person asked for. */
 const REFIT_GLIDE_MS = 250;
+/** A view watching a turn draw glides out to a new page in the pointer's own unhurried ease. */
+const WATCH_GLIDE_MS = 600;
+/** The room a watching view keeps at its edges, in the stage's pixels; more at the bottom. */
+const WATCH_EDGE = 48;
+const WATCH_BOTTOM = 120;
+/** A first page drawn into an empty view takes at most this share of the window's width. */
+const FIRST_PAGE_SHARE = 0.6;
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
 
 /** How long changes by the same hand to the same file count as one for undo. */
@@ -620,6 +625,8 @@ export function createDesignSession(
    * follows holds them (`openingView`). Forgotten once no hand is left.
    */
   const turnScreens: string[] = [];
+  /** A turn drew while the view was the canvas's own: once it ends, nothing moves by itself. */
+  let watched = false;
   const placeHands = (hands: ReadonlyArray<DesignHand>): ReadonlyArray<PlacedHand> => {
     for (const id of claims.keys()) if (!hands.some((hand) => hand.id === id)) claims.delete(id);
     const placed = hands.flatMap((hand) => {
@@ -628,8 +635,10 @@ export function createDesignSession(
       return screen === null ? [] : [{ ...hand, screen }];
     });
     if (hands.length === 0) turnScreens.length = 0;
-    for (const hand of placed)
+    for (const hand of placed) {
       if (!turnScreens.includes(hand.screen)) turnScreens.push(hand.screen);
+      watched = true;
+    }
     return placed;
   };
   /** Places already shown, so a new screen never moves another. */
@@ -691,8 +700,11 @@ export function createDesignSession(
      * rows go under the rest).
      */
     const openingView = (state: DesignSessionState, opening = false): CanvasView | null => {
+      // While a turn draws, the view holds all it drew so far; a first page alone never fills the
+      // window, so the next ones have room beside it.
       const drawn = turnScreens.flatMap((screen) => screenBox(state, screen) ?? []);
-      if (drawn.length > 0) return latestThatFit(drawn.toReversed(), WATCHED_ZOOM);
+      const watching = unionBox(drawn);
+      if (watching) return viewToFit(watching, drawn.length === 1 ? FIRST_PAGE_SHARE : 1, true);
       const boxes = wholeDesign(state);
       const all = unionBox(boxes);
       if (!all) return null;
@@ -702,6 +714,29 @@ export function createDesignSession(
         boxes.toSorted((a, b) => b.y - a.y || a.x - b.x),
         READABLE_ZOOM,
       );
+    };
+
+    /**
+     * The view at `zoom` that holds what the turns drew, moved as little as it takes; null when it
+     * holds it already.
+     */
+    const holdAt = (state: DesignSessionState, zoom: number): CanvasView | null => {
+      const box = unionBox(turnScreens.flatMap((screen) => screenBox(state, screen) ?? []));
+      if (!box) return null;
+      const { view, viewport, insetLeft, insetRight } = state;
+      const pad = WATCH_EDGE;
+      const left = insetLeft + pad;
+      const right = viewport.width - insetRight - pad;
+      const top = CORNER_BAR_CLEAR + SCREEN_NAME_HEIGHT;
+      // The bottom bar and a writer's plate under its pointer stand there.
+      const bottom = viewport.height - WATCH_BOTTOM;
+      const x0 = view.x + box.x * zoom;
+      const x1 = view.x + (box.x + box.width) * zoom;
+      const y0 = view.y + box.y * zoom;
+      const y1 = view.y + (box.y + box.height) * zoom;
+      const dx = x0 < left ? left - x0 : x1 > right ? right - x1 : 0;
+      const dy = y0 < top ? top - y0 : y1 > bottom ? bottom - y1 : 0;
+      return dx === 0 && dy === 0 ? null : { zoom, x: view.x + dx, y: view.y + dy };
     };
 
     /** The first boxes, and each after while all still fit at `least`; at least the first. */
@@ -989,7 +1024,8 @@ export function createDesignSession(
       }
     };
 
-    const viewToFit = (box: Box, upTo: number): CanvasView => {
+    /** `upTo` the most zoom; `share`, the box's width as a share of the room at most instead. */
+    const viewToFit = (box: Box, upTo: number, share = false): CanvasView => {
       const { viewport: whole, insetRight, insetLeft } = get();
       // What floats over an edge is not room to fit into; too narrow for both, the left gives way.
       const left = whole.width - insetRight - insetLeft < 240 ? 0 : insetLeft;
@@ -1004,7 +1040,7 @@ export function createDesignSession(
         Math.min(
           (viewport.width - pad * 2) / Math.max(1, box.width),
           (viewport.height - top - pad) / Math.max(1, box.height),
-          upTo,
+          share ? (viewport.width * upTo) / Math.max(1, box.width) : upTo,
         ),
         MIN_ZOOM,
         MAX_ZOOM,
@@ -1447,9 +1483,17 @@ export function createDesignSession(
         const state = get();
         // Never under a hand at work: the view follows once the words or the drag are let go.
         if (!state.fitting || state.drag !== null || state.editingText !== null) return;
-        const view = openingView(state);
-        if (!view) return;
+        // A turn's end moves nothing: the view stays where its drawing left it.
+        if (watched && state.hands.length === 0) return;
+        const fit = openingView(state);
+        if (!fit) return;
         const now = get().view;
+        // While a turn draws the view only ever goes out, to hold a page that would stand outside
+        // it; it never comes in again until the turn ends.
+        const drawing = state.hands.length > 0 && turnScreens.length > 0;
+        const moved = drawing ? holdAt(state, now.zoom) : fit;
+        if (!moved) return;
+        const view = drawing && fit.zoom <= now.zoom ? fit : moved;
         if (
           Math.abs(view.zoom - now.zoom) < 0.001 &&
           Math.abs(view.x - now.x) < 1 &&
@@ -1457,7 +1501,7 @@ export function createDesignSession(
         ) {
           return;
         }
-        glideView(view, REFIT_GLIDE_MS);
+        glideView(view, drawing ? WATCH_GLIDE_MS : REFIT_GLIDE_MS);
       },
       putAsset: (file) => latest.putAsset(file),
       vectorise: (file, look) =>

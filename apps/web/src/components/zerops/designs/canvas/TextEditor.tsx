@@ -155,7 +155,21 @@ function Field({ screen, node }: { readonly screen: string; readonly node: strin
 
   // The words go in once the field stands (its look and its box may come in either order), and
   // every word is selected.
-  const stands = place !== null && box !== null && look !== null;
+  // Once it stood it keeps standing where it last stood: a place, box or look missing for a moment
+  // (a write coming back) never makes the field anew under the typing, which lost its first letters.
+  const now = place !== null && box !== null && look !== null ? { place, box, look } : null;
+  const [stood, setStood] = useState(now);
+  if (
+    now !== null &&
+    (stood === null ||
+      now.place !== stood.place ||
+      now.box !== stood.box ||
+      now.look !== stood.look)
+  ) {
+    setStood(now);
+  }
+  const shown = now ?? stood;
+  const stands = shown !== null;
   useEffect(() => {
     const element = field.current;
     if (!stands || !element || element.childNodes.length > 0) return;
@@ -209,25 +223,26 @@ function Field({ screen, node }: { readonly screen: string; readonly node: strin
     if (session.editingText?.node === node) session.setEditingText(null);
   };
 
-  if (!place || !box || !look) return null;
+  if (shown === null) return null;
+  const { place: at, box: where, look: seen } = shown;
   const style: Record<string, string> = {};
   for (const property of FONT_PROPERTIES) {
     style[property.replace(/-(\w)/gu, (_, letter: string) => letter.toUpperCase())] =
-      look.style[property] ?? "";
+      seen.style[property] ?? "";
   }
   // Words a row centres (a button's) stand in the field's middle too, as they do on the page.
   const centred =
-    (look.style["display"] ?? "").includes("flex") &&
-    !(look.style["flex-direction"] ?? "").startsWith("column") &&
-    look.style["align-items"] === "center";
+    (seen.style["display"] ?? "").includes("flex") &&
+    !(seen.style["flex-direction"] ?? "").startsWith("column") &&
+    seen.style["align-items"] === "center";
   return (
     <div
       className={`absolute top-0 left-0 origin-top-left ring-1 ring-info ${centred ? "flex flex-col justify-center" : ""}`}
       data-canvas-chrome
       style={{
-        transform: `translate(calc(var(--vx) * 1px + ${place.x + box.x}px * var(--vz)), calc(var(--vy) * 1px + ${place.y + box.y}px * var(--vz))) scale(var(--vz))`,
-        width: box.width,
-        minHeight: box.height,
+        transform: `translate(calc(var(--vx) * 1px + ${at.x + where.x}px * var(--vz)), calc(var(--vy) * 1px + ${at.y + where.y}px * var(--vz))) scale(var(--vz))`,
+        width: where.width,
+        minHeight: where.height,
       }}
     >
       <div
@@ -282,7 +297,7 @@ function Field({ screen, node }: { readonly screen: string; readonly node: strin
         role="textbox"
         spellCheck={false}
         // The element's own type, so the words stand exactly where the page draws them.
-        style={{ ...style, caretColor: look.style.color }}
+        style={{ ...style, caretColor: seen.style.color }}
         suppressContentEditableWarning
         tabIndex={0}
       />
