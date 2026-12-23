@@ -211,6 +211,21 @@ function freshUntil(
   return sampled.freshMs !== null && sampled.freshMs > 0 ? readAt + sampled.freshMs : undefined;
 }
 
+/** How many plain reads of one set go at once. */
+const SET_READS_AT_ONCE = 8;
+
+/**
+ * The plain read of a listing that also names a registration: such a listing stands from it, never
+ * from Zerops' search. A set is read as its owners' own listings are.
+ */
+function plainPathOf(scope: ScopeKey) {
+  const { detail } = scopeListing(scope);
+  if (detail?.zerops.subscription === undefined) return undefined;
+  return detail.setOf === undefined
+    ? detail.zerops.path
+    : scopeListing(`zerops::${detail.setOf}:`).detail?.zerops.path;
+}
+
 /** How soon a followed member is read again, at least and at most (`DetailListing.follow`). */
 const FOLLOW_MIN_MS = 1_000;
 const FOLLOW_MAX_MS = 10_000;
@@ -218,7 +233,7 @@ const FOLLOW_MAX_MS = 10_000;
 /** Each row its family decodes; a damaged row is refused alone, its neighbours admitted. */
 function rowsOf(family: Family, raw: ReadonlyArray<unknown>): ReadonlyArray<Row> {
   const spec = familySpec(family);
-  const decode = spec.zerops?.decode ?? spec.zeropsQuery?.decode;
+  const decode = spec.zerops?.decode ?? spec.zeropsQuery?.decode ?? spec.zeropsReads?.decode;
   if (decode === undefined) return [];
   return raw.flatMap((input): Row[] => {
     const row = decode(input);
@@ -870,8 +885,34 @@ export function zeropsNavigationLink(options: {
           return Effect.gen(function* () {
             // A damaged fallback row cannot be resolved through the search already refused to
             // this viewer. Keep it unknown until the next owner-triggered project read.
-            if (refusedPairs.has(scope)) return;
             const family = familyOf(scope);
+            const verifyPath = familySpec(family).zerops?.verifyPath;
+            if (plainPathOf(scope) !== undefined) {
+              // The search trails a row just made: it is read by its id, else with its listing.
+              const owner = { orgId, ownerId: ownerOf(scope) };
+              const items =
+                verifyPath === undefined
+                  ? scopeListing(scope).detail?.zerops.items?.(
+                      (yield* readAgain(link.get(plainPathOf(scope)?.(owner) ?? ""))).body,
+                      owner,
+                    )
+                  : (yield* Effect.forEach(
+                      asked,
+                      (id) => readAgain(getMember(link.get, scope, id, verifyPath(id))),
+                      { concurrency: SET_READS_AT_ONCE },
+                    )).flatMap(({ status, body }) => (status === 200 ? [body] : []));
+              yield* carryOut(
+                store.dispatch({
+                  kind: "rows",
+                  scope,
+                  generation: generationOf(scope),
+                  method: "read",
+                  via: "zerops-read",
+                  rows: rowsOf(family, items ?? []).filter(({ id }) => asked.includes(id)),
+                }),
+              );
+              return;
+            }
             const entity = familySpec(family).zerops?.entity;
             if (entity === undefined) return;
             if (
@@ -937,6 +978,9 @@ export function zeropsNavigationLink(options: {
 
       const subscriptions = new Map<string, Registration & { readonly generation: number }>();
       const dirtyDetails = new Set<ScopeKey>();
+      /** Each plainly read listing whose registrations were asked for, and those that stand. */
+      const following = new Map<ScopeKey, object>();
+      const followed = new Set<ScopeKey>();
       const acceptRows = (scope: ScopeKey, generation: number, rows: ReadonlyArray<Row>) => {
         const before = store.state();
         const directives = store.dispatch({
@@ -976,14 +1020,14 @@ export function zeropsNavigationLink(options: {
           (only === undefined || only.has(familyOf(scope))) &&
           changed.some((row) => refresh({ orgId, ownerId }, row, previous));
         for (const detailScope of demands.scopes()) {
-          if (!refusedPairs.has(detailScope)) continue;
-          if (
-            says(
-              detailScope,
-              scopeListing(detailScope).detail?.zerops.refreshOn,
-              ownerOf(detailScope),
-            )
-          ) {
+          const { spec, detail } = scopeListing(detailScope);
+          const refreshOn =
+            detail === null
+              ? spec.zeropsReads?.refreshOn
+              : followed.has(detailScope)
+                ? undefined
+                : detail.zerops.refreshOn;
+          if (says(detailScope, refreshOn, ownerOf(detailScope))) {
             dirtyDetails.add(detailScope);
             wakeAttempt?.();
           }
@@ -1340,6 +1384,53 @@ export function zeropsNavigationLink(options: {
           while (held.length > 0) yield* onQueryFrame({ ...query, held: null }, held.shift());
           query.held = null;
         });
+      /**
+       * A demanded detail family read whole by plain reads: their rows are the scope's baseline.
+       * What it was refused, refuses that scope alone; a session that ended ends the attempt.
+       */
+      const observeReads = (scope: ScopeKey): Effect.Effect<void, StreamFault> =>
+        Effect.gen(function* () {
+          const source = scopeListing(scope).spec.zeropsReads;
+          if (source === undefined) return;
+          yield* signal(scope, { kind: "attempt" });
+          const generation = streamOf(store.state(), scope).generation;
+          generations.set(scope, generation);
+          yield* signal(scope, ON_OPEN_RECEIVER);
+          store.dispatch({ kind: "baseline-begin", scope, generation });
+          const get = (path: string, missing?: { readonly body: unknown }) =>
+            Effect.flatMap(link.get(path), ({ status, body }) =>
+              status === 404 && missing !== undefined
+                ? Effect.succeed(missing.body)
+                : status === 403 || status === 404
+                  ? Effect.fail(status === 404 ? detailNotFound(false) : classifyHttp(status))
+                  : Effect.succeed(body),
+            );
+          const answer = yield* source
+            .read({ orgId, ownerId: scope.split(":").slice(3).join(":") }, get)
+            .pipe(
+              Effect.map((items) => items ?? corrupt("A detail baseline answer is malformed.")),
+              Effect.catchIf((fault) => fault.outcome !== "recoverable-session", Effect.succeed),
+            );
+          if ("outcome" in answer)
+            return yield* signal(scope, {
+              kind: "fault",
+              fault: answer,
+              jitter: yield* Random.next,
+            });
+          const rows = rowsOf(scopeListing(scope).spec.family, answer);
+          yield* carryOut(
+            store.dispatch({
+              kind: "baseline-commit",
+              scope,
+              generation,
+              via: "zerops-read",
+              members: membersOf(answer),
+              rows,
+              partial: partialAnswer(answer, rows, undefined),
+            }),
+          );
+          yield* signal(scope, { kind: "baseline-committed" });
+        });
       /** The query registrations this receiver let go, still subscribed on the platform. */
       let released = 0;
       /**
@@ -1348,6 +1439,8 @@ export function zeropsNavigationLink(options: {
        */
       const forgetQueries = (scope: ScopeKey): Effect.Effect<void> =>
         Effect.suspend(() => {
+          following.delete(scope);
+          followed.delete(scope);
           for (const [name, query] of queries)
             if (query.scope === scope) {
               queries.delete(name);
@@ -1368,10 +1461,99 @@ export function zeropsNavigationLink(options: {
             : Effect.void;
         });
 
+      /** Several owners' listing: each owner's own plain read, one refused or gone lists nothing. */
+      const readSet = (scope: ScopeKey, one: string) =>
+        Effect.gen(function* () {
+          const listing = scopeListing(`zerops:${orgId}:${one}:`).detail?.zerops;
+          const answers = yield* Effect.forEach(
+            ownerOf(scope).split(","),
+            (ownerId) =>
+              Effect.map(
+                link.get(listing?.path?.({ orgId, ownerId }) ?? ""),
+                ({ status, body }) => ({
+                  status,
+                  items: status === 200 ? listing?.items?.(body, { orgId, ownerId }) : [],
+                }),
+              ),
+            { concurrency: SET_READS_AT_ONCE },
+          );
+          const body = answers.some(({ items }) => items === undefined)
+            ? undefined
+            : answers.flatMap(({ items }) => items ?? []);
+          return { status: answers.every(({ status }) => status === 403) ? 403 : 200, body };
+        });
+      /**
+       * Registers a listing's updates, then its membership, once its plain read stands: Zerops'
+       * search is seconds late, so its answer is no baseline and only says the frames come from now
+       * on. One more plain read then holds what changed before that. The registrations outlive the
+       * listing's later reads, until it is let go; a refusal leaves it to its reads (`refreshOn`).
+       */
+      const followListing = (
+        scope: ScopeKey,
+        entity: string,
+        search: Registration["search"],
+      ): Effect.Effect<void, StreamFault> =>
+        Effect.gen(function* () {
+          if (following.has(scope)) return;
+          const token = {};
+          following.set(scope, token);
+          const { family } = scopeListing(scope).spec;
+          const navigation = scopeOf(familySpec(family), orgId);
+          yield* navigationReady.get(navigation) === undefined
+            ? Effect.void
+            : Deferred.await(navigationReady.get(navigation)!);
+          const navigationGeneration = streamOf(store.state(), navigation).generation;
+          if (refusedPairs.get(scope) === navigationGeneration) return;
+          refusedPairs.delete(scope);
+          const path = `/${entity}/search`;
+          for (const role of ["updates", "membership"] as const) {
+            if (following.get(scope) !== token) return;
+            const subscriptionName = options.makeId();
+            subscriptions.set(subscriptionName, {
+              scope,
+              family,
+              role,
+              path,
+              search,
+              get generation() {
+                return generationOf(scope);
+              },
+            });
+            const held = Effect.suspend(() =>
+              following.get(scope) === token
+                ? link.post(path, {
+                    search,
+                    sort: [],
+                    receiverId: link.receiverId,
+                    subscriptionName,
+                    ...(role === "membership"
+                      ? { wsOutputType: "listStream", limit: ORGANIZATION_SEARCH_LIMIT }
+                      : { wsOutputType: "updateStream", disableOutput: true }),
+                  })
+                : Effect.succeed(null),
+            );
+            const refused = yield* readAgain(held).pipe(
+              Effect.as(false),
+              Effect.catch(() => Effect.succeed(true)),
+            );
+            if (following.get(scope) !== token) return;
+            if (refused) {
+              yield* forgetQueries(scope);
+              following.set(scope, token);
+              refusedPairs.set(scope, navigationGeneration);
+              break;
+            }
+          }
+          if (!refusedPairs.has(scope)) followed.add(scope);
+          dirtyDetails.add(scope);
+          wake();
+        });
+
       const observeDetail = (scope: ScopeKey): Effect.Effect<void, StreamFault> =>
         Effect.gen(function* () {
           const { spec, detail } = scopeListing(scope);
           const sampled = detail === null ? spec.sampled : undefined;
+          if (detail === null && spec.zeropsReads !== undefined) return yield* observeReads(scope);
           if (detail === null && sampled === undefined) return yield* observeQuery(scope);
           yield* signal(scope, { kind: "attempt" });
           const generation = streamOf(store.state(), scope).generation;
@@ -1395,14 +1577,9 @@ export function zeropsNavigationLink(options: {
               readAt,
             });
           store.dispatch({ kind: "baseline-begin", scope, generation: generationOf(scope) });
-          const navigationGeneration = streamOf(store.state(), scopeOf(spec, orgId)).generation;
           const search = detail?.zerops.subscription?.({ orgId, ownerId });
-          if (
-            search !== undefined &&
-            refusedPairs.get(scope) !== navigationGeneration &&
-            spec.zerops !== undefined
-          ) {
-            refusedPairs.delete(scope);
+          const plain = plainPathOf(scope) !== undefined;
+          if (search !== undefined && !plain && spec.zerops !== undefined) {
             yield* forgetQueries(scope);
             for (const role of ["updates", "membership"] as const) {
               const subscriptionName = options.makeId();
@@ -1427,18 +1604,12 @@ export function zeropsNavigationLink(options: {
                 })
                 .pipe(Effect.catch(Effect.succeed));
               if (typeof answer === "object" && answer !== null && "outcome" in answer) {
-                const fault = answer as StreamFault;
                 yield* forgetQueries(scope);
-                if (
-                  detail?.zerops.path !== undefined &&
-                  (fault.outcome === "recoverable-session" ||
-                    fault.outcome === "authoritative-denial" ||
-                    fault.outcome === "definitive-refusal")
-                ) {
-                  refusedPairs.set(scope, navigationGeneration);
-                  break;
-                }
-                return yield* signal(scope, { kind: "fault", fault, jitter: yield* Random.next });
+                return yield* signal(scope, {
+                  kind: "fault",
+                  fault: answer as StreamFault,
+                  jitter: yield* Random.next,
+                });
               }
               if (role !== "membership") continue;
               const list = Option.getOrUndefined(decodeList(answer));
@@ -1484,7 +1655,9 @@ export function zeropsNavigationLink(options: {
                 ? link.post(path, sampledSearch).pipe(Effect.map((body) => ({ status: 200, body })))
                 : detail?.member === true
                   ? getMember(link.get, scope, ownerId, path)
-                  : link.get(path);
+                  : detail?.setOf !== undefined
+                    ? readSet(scope, detail.setOf)
+                    : link.get(path);
           const answer = yield* read.pipe(
             Effect.map((read) => {
               if (detail?.member === true && read.status === 403)
@@ -1543,7 +1716,10 @@ export function zeropsNavigationLink(options: {
               readAt: answeredAt,
             });
           }
-          const items = detail?.zerops.items?.(answer.body, owner);
+          const items =
+            detail?.setOf === undefined
+              ? detail?.zerops.items?.(answer.body, owner)
+              : (answer.body as ReadonlyArray<unknown> | undefined);
           if (items === undefined) return yield* malformed;
           const rows = rowsOf(spec.family, items);
           yield* carryOut(
@@ -1568,6 +1744,11 @@ export function zeropsNavigationLink(options: {
             kind: "baseline-committed",
             ...(next === null ? {} : { freshUntil: next }),
           });
+          if (search !== undefined && spec.zerops !== undefined)
+            yield* Effect.forkIn(
+              followListing(scope, spec.zerops.entity, search).pipe(Effect.catch(sessionEnds)),
+              attemptScope,
+            );
         });
 
       /**
@@ -1634,6 +1815,8 @@ export function zeropsNavigationLink(options: {
           const navigationPhase = streamOf(store.state(), navigation).phase;
           if (
             !ahead &&
+            // A listing read plainly waits for no search.
+            plainPathOf(scope) === undefined &&
             scopes.includes(navigation) &&
             navigationPhase !== "live" &&
             navigationPhase !== "refused"

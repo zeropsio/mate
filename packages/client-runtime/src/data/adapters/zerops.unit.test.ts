@@ -20,6 +20,7 @@ import {
   ROUTE_SERVICES,
   servicesScope,
 } from "../families/service.ts";
+import { serviceVariablesScope } from "../families/serviceVariables.ts";
 import { activeScope, PROJECT_VERSIONS } from "../families/version.ts";
 import { linkKeys } from "../model.ts";
 import { mateArrival } from "../projections/mateArrival.ts";
@@ -1403,42 +1404,63 @@ it.effect(
     }),
 );
 
+/** Three projects, whose searches answer late or trail; each one's services are its plain read. */
+const servicesListed = (searches: boolean) =>
+  Effect.gen(function* () {
+    const store = makeAccountStore(AtomRegistry.make());
+    const service = (id: string, name: string) => ({
+      id,
+      projectId: "p1",
+      name,
+      status: "ACTIVE",
+    });
+    const fixture = fixtureWire((request) =>
+      request.path === SERVICE_SEARCH && !searches
+        ? Effect.never
+        : platform(
+            (path) => ({
+              items:
+                path === PROJECT_SEARCH
+                  ? ["p1", "p2", "p3"].map((id) => ({
+                      id,
+                      name: id,
+                      clientId: ORG,
+                      status: "ACTIVE",
+                      _version: 1,
+                    }))
+                  : path === SERVICE_SEARCH &&
+                      JSON.stringify(request.body?.search).includes("projectId")
+                    ? [{ ...service("s-deleted", "gone"), _version: 1 }]
+                    : [],
+            }),
+            (path) =>
+              path === "/service-stack/s-new"
+                ? { status: 200, body: service("s-new", "worker") }
+                : path.startsWith("/project/p")
+                  ? {
+                      status: 200,
+                      body: { list: path.includes("/p1/") ? [service("s1", "api")] : [] },
+                    }
+                  : { status: 403, body: null },
+          )(request),
+    );
+    return { store, fixture, ...(yield* running(store, fixture)) };
+  });
+const serviceNames = (store: AccountStore, projectId: string) =>
+  projectServices
+    .derive(readsOfState(store.state()), { orgId: ORG, projectId })
+    .services?.map(({ name }) => name);
+
 // witness: packages/client-runtime/src/data/adapters/zerops.ts | if (coverageOf(scope) !== "unknown") return false; → if (coverageOf(scope) === "unknown") return false;
 it.effect(
   "AD-SET-ASKS: While one listing of several projects' services is demanded, a project of it and a smaller set of them ask nothing of their own and read its answer, and ask once it is let go; breaks: every application's card asks Zerops again for the services the menu's listing holds",
   () =>
     Effect.gen(function* () {
-      const store = makeAccountStore(AtomRegistry.make());
-      const fixture = fixtureWire(
-        platform((path) => ({
-          items:
-            path === PROJECT_SEARCH
-              ? ["p1", "p2", "p3"].map((id) => ({
-                  id,
-                  name: id,
-                  clientId: ORG,
-                  status: "ACTIVE",
-                  _version: 1,
-                }))
-              : path === SERVICE_SEARCH
-                ? [{ id: "s1", projectId: "p1", name: "api", status: "ACTIVE", _version: 1 }]
-                : [],
-        })),
-      );
-      const { fiber, link } = yield* running(store, fixture);
+      const { fixture, fiber, link, store } = yield* servicesListed(false);
       const asked = () =>
-        fixture.requests.flatMap(({ path, body }) => {
-          const search = (body?.search ?? []) as ReadonlyArray<{
-            readonly name: string;
-            readonly value: unknown;
-          }>;
-          const named = search.find(({ name }) => name === "projectId")?.value;
-          return path === SERVICE_SEARCH &&
-            body?.wsOutputType === "listStream" &&
-            named !== undefined
-            ? [named]
-            : [];
-        });
+        fixture.requests.flatMap(
+          ({ path }) => /^\/project\/(p\d)\/service-stack/.exec(path)?.[1] ?? [],
+        );
       const release = link.demandDetail({
         family: "service",
         listing: PROJECTS_SERVICES,
@@ -1447,18 +1469,44 @@ it.effect(
       link.demandDetail({ family: "service", listing: PROJECTS_SERVICES, ownerId: "p1,p2" });
       link.demandDetail({ family: "service", listing: PROJECT_SERVICES, ownerId: "p1" });
       yield* settle;
-      expect(asked()).toEqual([["p1", "p2", "p3"]]);
-      expect(
-        projectServices
-          .derive(readsOfState(store.state()), { orgId: ORG, projectId: "p1" })
-          .services?.map(({ id }) => id),
-      ).toEqual(["s1"]);
+      expect(asked()).toEqual(["p1", "p2", "p3"]);
+      expect(serviceNames(store, "p1")).toEqual(["api"]);
       release();
       yield* settle;
-      expect(asked()).toEqual([
-        ["p1", "p2", "p3"],
-        ["p1", "p2"],
-      ]);
+      expect(asked()).toEqual(["p1", "p2", "p3", "p1", "p2"]);
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/zerops.ts | plainPathOf(scope) === undefined && → true &&
+it.effect(
+  "AD-PLAINLIST: A project's services stand from their plain read while every search hangs; breaks: a place or a vault waits seconds for Zerops' search",
+  () =>
+    Effect.gen(function* () {
+      const { fiber, link, store } = yield* servicesListed(false);
+      link.demandDetail({ family: "service", listing: PROJECT_SERVICES, ownerId: "p1" });
+      yield* settle;
+      expect(serviceNames(store, "p1")).toEqual(["api"]);
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/zerops.ts | if (following.has(scope)) return; → if (false) return;
+it.effect(
+  "AD-PLAINFOLLOWS: Once a listing's search registrations stand, it is read plainly once more, holds what that read says and not the search's late rows, and follows their frames; breaks: a deleted service comes back, a change made while the page opened stays unseen, or Zerops is asked over and over",
+  () =>
+    Effect.gen(function* () {
+      const { fixture, fiber, link, store } = yield* servicesListed(true);
+      link.demandDetail({ family: "service", listing: PROJECT_SERVICES, ownerId: "p1" });
+      yield* settle;
+      const reads = () =>
+        fixture.requests.filter(({ path }) => path.startsWith("/project/p1/service-stack")).length;
+      expect(reads()).toBe(2);
+      expect(serviceNames(store, "p1")).toEqual(["api"]);
+      yield* fixture.push(fixture.subscription(SERVICE_SEARCH, "listStream"), { add: ["s-new"] });
+      yield* settle;
+      expect(serviceNames(store, "p1")).toEqual(["api", "worker"]);
+      expect(reads()).toBe(2);
       yield* Fiber.interrupt(fiber);
     }),
 );
@@ -1924,5 +1972,134 @@ it.effect(
       }).services;
       expect(services?.map((service) => service.id)).toEqual(["v10"]);
       yield* Fiber.interrupt(fiber);
+    }),
+);
+
+/** A project's variables as Zerops' plain reads answer them, its services one read each. */
+const readVault = Effect.gen(function* () {
+  const store = makeAccountStore(AtomRegistry.make());
+  const variable = (id: string, content: string) => ({
+    id,
+    key: id.toUpperCase(),
+    content,
+    type: "USER",
+    editable: true,
+    sensitive: false,
+  });
+  const zerops = { api: "v-old", total: 2 };
+  const fixture = fixtureWire(
+    platform(
+      () => ({ items: [] }),
+      (path) => {
+        const answers: Readonly<Record<string, unknown>> = {
+          "/project/v2/env": { items: [variable("v-shared", "v-1")] },
+          "/project/v2/service-stack?limit=500": {
+            list: [{ id: "v-api" }, { id: "v-core", isSystem: true }, { id: "v-deleted" }],
+          },
+          "/service-stack/v-api/user-data?limit=1000": {
+            total: zerops.total,
+            list: [
+              { ...variable("v-token", zerops.api), serviceStackId: "v-api" },
+              { ...variable("v-inner", "v-2"), serviceStackId: "v-api", internal: true },
+            ],
+          },
+        };
+        return path in answers
+          ? { status: 200, body: answers[path] }
+          : { status: 404, body: { error: { code: "serviceStackNotFound" } } };
+      },
+    ),
+  );
+  const { fiber, link } = yield* running(store, fixture);
+  const demand = { family: "serviceVariable", ownerId: "v2" } as const;
+  link.demandDetail({ family: "projectVariables", ownerId: "v2" });
+  link.demandDetail(demand);
+  yield* settle;
+  return {
+    link,
+    demand,
+    zerops,
+    requests: fixture.requests,
+    shared: () => readsOfState(store.state()).fact("projectVariables", "v2"),
+    values: () => {
+      const read = readsOfState(store.state());
+      return read.members(serviceVariablesScope(ORG, "v2")).ids.map((id) => {
+        const fact = read.fact("serviceVariable", id);
+        return [id, fact.kind === "known" ? fact.value.value : fact.kind];
+      });
+    },
+    phase: () => streamOf(store.state(), serviceVariablesScope(ORG, "v2")).phase,
+    processSays: (status: string, version: number) =>
+      fixture
+        .push(fixture.subscription("/process/search", "updateStream"), {
+          update: [
+            {
+              id: "v-proc",
+              projectId: "v2",
+              status,
+              actionName: "stack.userData.update",
+              created: "2026-12-22T01:00:01Z",
+              serviceStacks: [{ id: "v-api" }],
+              _version: version,
+            },
+          ],
+        })
+        .pipe(Effect.andThen(settle)),
+    stop: Fiber.interrupt(fiber),
+  };
+});
+
+// witness: packages/client-runtime/src/data/families/serviceVariables.ts | read.list.filter((row) => !isInternal(row)) → read.list
+it.effect(
+  "AD-VAULTREADS: A project's vault is read by plain reads of the project and of each service it lists, without Zerops' own rows, its system services or a service deleted meanwhile, and asks no search; breaks: the vault waits on a search of seconds, or shows rows a person cannot use",
+  () =>
+    Effect.gen(function* () {
+      const vault = yield* readVault;
+      expect(vault.values()).toEqual([["v-token", "v-old"]]);
+      expect(vault.shared()).toMatchObject({
+        kind: "known",
+        value: { complete: true, rows: [{ id: "v-shared", value: "v-1" }] },
+      });
+      const asked = vault.requests.map(({ path }) => path);
+      expect(asked).not.toContain("/service-stack/v-core/user-data?limit=1000");
+      expect(
+        asked.filter((path) => /(user-data|env)\/search|^\/project\/v2\/search/.test(path)),
+      ).toEqual([]);
+      yield* vault.stop;
+    }),
+);
+
+// witness: packages/client-runtime/src/data/families/serviceVariables.ts | read.list.length < read.total → false
+it.effect(
+  "AD-VAULTSHORT: A service's variables answered shorter than Zerops counts them are no answer, and the vault keeps what it held; breaks: a variable past the first page reads as removed",
+  () =>
+    Effect.gen(function* () {
+      const vault = yield* readVault;
+      vault.zerops.total = 3;
+      vault.zerops.api = "v-new";
+      vault.link.revalidate(vault.demand);
+      yield* settle;
+      expect(vault.phase()).not.toBe("live");
+      expect(vault.values()).toEqual([["v-token", "v-old"]]);
+      yield* vault.stop;
+    }),
+);
+
+// witness: packages/client-runtime/src/data/families/serviceVariables.ts | refreshOn: ({ ownerId }, row, previous) => projectProcessEnded(ownerId, row, previous), → refreshOn: () => false,
+it.effect(
+  "AD-VAULTFOLLOWS: A process of the project that ends has its vault read again, once, and one still running does not; breaks: a variable another person or a Mate saved stays unseen until the page is opened again",
+  () =>
+    Effect.gen(function* () {
+      const vault = yield* readVault;
+      vault.zerops.api = "v-new";
+      const reads = () =>
+        vault.requests.filter(({ path }) => path.startsWith("/service-stack/v-api/")).length;
+      yield* vault.processSays("RUNNING", 1);
+      expect(reads()).toBe(1);
+      yield* vault.processSays("FINISHED", 2);
+      expect(vault.values()).toEqual([["v-token", "v-new"]]);
+      yield* vault.processSays("FINISHED", 3);
+      expect(reads()).toBe(2);
+      yield* vault.stop;
     }),
 );

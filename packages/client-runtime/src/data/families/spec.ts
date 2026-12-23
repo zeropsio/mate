@@ -8,11 +8,13 @@
  * @module data/families/spec
  */
 import type { HqScope } from "@t3tools/shared/hqStream";
+import type * as Effect from "effect/Effect";
 
 import type { Authority, Family, FamilyValues, MemberState, ScopeKey, Source } from "../model.ts";
 
 import type { Row } from "../reducer.ts";
 import type { ProjectionReads } from "../store.ts";
+import type { StreamFault } from "../streamMachine.ts";
 
 export type SearchTerms = ReadonlyArray<Readonly<Record<string, unknown>>>;
 
@@ -139,6 +141,29 @@ interface ZeropsQuerySource<Value> {
 }
 
 /**
+ * A detail family read whole for its owner by plain reads by id, never by a search: the search runs
+ * seconds behind what was written. Read when a screen demands it, again after our own write, and
+ * again when a pushed row says it changed.
+ */
+interface ZeropsReadsSource<Value> {
+  /**
+   * Every item of the scope, over as many `GET`s as they take; `null` for an answer it cannot
+   * read. `get` answers a body; one Zerops does not have is `missing` where it is given, and fails
+   * the read otherwise.
+   */
+  readonly read: (
+    owner: { readonly orgId: string; readonly ownerId: string },
+    get: (
+      path: string,
+      missing?: { readonly body: unknown },
+    ) => Effect.Effect<unknown, StreamFault>,
+  ) => Effect.Effect<ReadonlyArray<unknown> | null, StreamFault>;
+  readonly decode: (raw: unknown) => ZeropsRow<Value> | null;
+  /** A pushed row, or one its membership let go (as it was held), after which it is read again. */
+  readonly refreshOn: (owner: ScopeOwner, row: Row, previous: ProjectionReads) => boolean;
+}
+
+/**
  * A further listing of a family's members, observed only while a screen demands it for one owner
  * (one project's newest processes): its own scope under the link, `…:<suffix>:<ownerId>`. Its
  * baseline is one read; its members' later changes reach the family through its own scope's
@@ -187,11 +212,12 @@ export interface DetailListing {
     readonly path?: (owner: ScopeOwner) => string;
     readonly items?: (answer: unknown, owner?: ScopeOwner) => ReadonlyArray<unknown> | undefined;
     /**
-     * Try a project-filtered list/update pair before falling back to the GET. A listing with no
-     * GET is the pair alone: the pair refused refuses it.
+     * A project-filtered list/update pair, registered once the GET stands: its frames follow the
+     * listing, its answer is no baseline. A listing with no GET is the pair alone: the pair
+     * refused refuses it.
      */
     readonly subscription?: (owner: ScopeOwner) => SearchTerms;
-    /** Owner evidence that refreshes a GET fallback after its subscription was refused. */
+    /** Owner evidence that reads the GET again while no subscription follows the listing. */
     readonly refreshOn?: (owner: ScopeOwner, row: Row, previous: ProjectionReads) => boolean;
   };
 }
@@ -271,6 +297,8 @@ export interface FamilySpec<F extends Family> {
   readonly hq?: HqFamilySource<FamilyValues[F]>;
   /** For a detail family Zerops observes as one query per owner, instead of `zerops`. */
   readonly zeropsQuery?: ZeropsQuerySource<FamilyValues[F]>;
+  /** For a detail family of several members read whole per owner by plain reads. */
+  readonly zeropsReads?: ZeropsReadsSource<FamilyValues[F]>;
   /** A family read whole per owner, never registered: its scope's demand is `detail`. */
   readonly sampled?: SampledSource<FamilyValues[F]>;
   /**

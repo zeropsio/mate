@@ -8,6 +8,7 @@
  *
  * @module data/families/service
  */
+import { projectProcessEnded } from "./process.ts";
 import { serviceStatusOf } from "../../zerops/platformStatus.ts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -207,23 +208,41 @@ export const PROJECT_SERVICES = "project-services";
  */
 export const PROJECTS_SERVICES = "projects-services";
 
-/** One project's services as Zerops lists them under the project. */
+/** Every service of one project, as Zerops lists them under the project. */
+export const projectServicesPath = (projectId: string): string =>
+  `/project/${encodeURIComponent(projectId)}/service-stack?limit=500`;
+
+/** That answer's rows: under `list`, not the search's `items` (measured 2026-09-18). */
+function listedRows(answer: unknown): ReadonlyArray<unknown> | undefined {
+  if (typeof answer !== "object" || answer === null) return undefined;
+  if ("list" in answer && Array.isArray(answer.list)) return answer.list;
+  return "items" in answer && Array.isArray(answer.items) ? answer.items : undefined;
+}
+
+const Listed = Schema.Struct({
+  id: Schema.NonEmptyString,
+  isSystem: Schema.optionalKey(Schema.Boolean),
+});
+const decodeListed = Schema.decodeUnknownOption(Listed);
+
+/** The ids of the project's own services in that answer; `undefined` for one it cannot read. */
+export function listedServices(answer: unknown): ReadonlyArray<string> | undefined {
+  const ids: string[] = [];
+  for (const row of listedRows(answer) ?? [null]) {
+    const service = Option.getOrUndefined(decodeListed(row));
+    if (service === undefined) return undefined;
+    if (service.isSystem !== true) ids.push(service.id);
+  }
+  return ids;
+}
+
+/** One project's services: each row is the project's, named or not. */
 const projectListing: Pick<DetailListing["zerops"], "path" | "items"> = {
-  path: ({ ownerId }) => `/project/${encodeURIComponent(ownerId ?? "")}/service-stack?limit=500`,
-  // Answered under `list`, not the search's `items` (measured 2026-09-18);
-  // each row is the project's, named or not.
-  items: (answer, owner) => {
-    if (typeof answer !== "object" || answer === null) return undefined;
-    const list =
-      "list" in answer && Array.isArray(answer.list)
-        ? answer.list
-        : "items" in answer && Array.isArray(answer.items)
-          ? answer.items
-          : undefined;
-    return list?.map((row: unknown) =>
+  path: ({ ownerId }) => projectServicesPath(ownerId ?? ""),
+  items: (answer, owner) =>
+    listedRows(answer)?.map((row: unknown) =>
       typeof row === "object" && row !== null ? { projectId: owner?.ownerId, ...row } : row,
-    );
-  },
+    ),
 };
 
 const serviceById = {
@@ -280,7 +299,8 @@ export const serviceFamily: FamilySpec<"service"> = {
     },
     {
       // One project's services, every kind, read while a screen draws them: the organization's
-      // listing holds only its Mate containers. Live through a project-filtered list/update pair.
+      // listing holds only its Mate containers. Read plainly, then live through a project-filtered
+      // list/update pair.
       suffix: PROJECT_SERVICES,
       leaving: "absent-unverified",
       zerops: {
@@ -289,12 +309,13 @@ export const serviceFamily: FamilySpec<"service"> = {
           ...organization(orgId),
           { name: "projectId", operator: "eq", value: ownerId },
         ],
+        refreshOn: ({ ownerId }, row, previous) => projectProcessEnded(ownerId, row, previous),
       },
     },
     {
-      // Several projects' services read together (the menu's applications): one list/update
-      // pair filtered by the set, never one per project. No GET reads a set: refused, its readers
-      // ask each project's own listing (`projectsServices`).
+      // Several projects' services read together (the menu's applications): each project's plain
+      // read, then one list/update pair filtered by the set, never one per project. Refused, its
+      // readers ask each project's own listing (`projectsServices`).
       suffix: PROJECTS_SERVICES,
       leaving: "absent-unverified",
       setOf: PROJECT_SERVICES,
@@ -303,6 +324,8 @@ export const serviceFamily: FamilySpec<"service"> = {
           ...organization(orgId),
           { name: "projectId", operator: "in", value: (ownerId ?? "").split(",") },
         ],
+        refreshOn: ({ ownerId }, row, previous) =>
+          (ownerId ?? "").split(",").some((id) => projectProcessEnded(id, row, previous)),
       },
     },
   ],

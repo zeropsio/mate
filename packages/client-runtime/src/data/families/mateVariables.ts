@@ -1,7 +1,8 @@
 /**
- * A Mate's enable flag, read by key (`POST /user-data/search`) rather than its secrets.
- * One read per service a screen or flow asks about, sampled while demanded. Setup marker
- * evidence is owned by HQ navigation and is never sampled here.
+ * A Mate's enable flag, from its container's variables (`GET /service-stack/{id}/user-data`): the
+ * flag is kept, every other row dropped as it is read. One read per service a screen or flow asks
+ * about, sampled while demanded. Setup marker evidence is owned by HQ navigation and is never
+ * sampled here.
  *
  * What a service runs needs none of these: it rides the service's own row
  * (`projections/serviceRuns`).
@@ -19,7 +20,7 @@ import { scopeOf, type FamilySpec } from "./spec.ts";
 const MATE_ENABLED = "ZCP_MATE_ENABLED";
 const KEYS: ReadonlyArray<string> = [MATE_ENABLED];
 
-/** One container's flag as its search answered: `null` where it has no row. */
+/** One container's flag as its read answered: `null` where it has no row. */
 export interface MateVariablesValue {
   readonly flag: boolean | "unknown" | null;
 }
@@ -36,8 +37,8 @@ const Variable = Schema.Struct({
   sensitive: Schema.optionalKey(Schema.Boolean),
 });
 const Answer = Schema.Struct({
-  items: Schema.Array(Schema.Unknown),
-  totalHits: Schema.optionalKey(Schema.Number),
+  list: Schema.Array(Schema.Unknown),
+  total: Schema.optionalKey(Schema.Number),
 });
 const decodeAnswer = Schema.decodeUnknownOption(Answer);
 const decodeVariable = Schema.decodeUnknownOption(Variable);
@@ -56,24 +57,16 @@ export const mateVariablesFamily: FamilySpec<"mateVariables"> = {
   authority: "zerops",
   scope: { source: "zerops", suffix: "mate-variables", leaving: "removed", demand: "detail" },
   sampled: {
-    path: () => "/user-data/search",
-    search: ({ orgId, ownerId }) => ({
-      search: [
-        { name: "clientId", operator: "eq", value: orgId },
-        { name: "serviceStackId", operator: "eq", value: ownerId },
-        { name: "key", operator: "in", value: KEYS },
-      ],
-      sort: [],
-      limit: KEYS.length,
-    }),
+    // Zerops answers 20 rows when a read names no number.
+    path: ({ ownerId }) => `/service-stack/${encodeURIComponent(ownerId)}/user-data?limit=1000`,
     decode: (answer) =>
       Option.match(decodeAnswer(answer), {
         onNone: () => null,
-        onSome: ({ items, totalHits }) => {
-          if (totalHits !== undefined && totalHits > items.length) return null;
+        onSome: ({ list, total }) => {
+          if (total !== undefined && total > list.length) return null;
           let flag: MateVariablesValue["flag"] = null;
           const seen = new Set<string>();
-          for (const raw of items) {
+          for (const raw of list) {
             const variable = Option.getOrUndefined(decodeVariable(raw));
             if (variable === undefined) return null;
             if (!KEYS.includes(variable.key)) continue;

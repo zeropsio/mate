@@ -174,7 +174,7 @@ const answered = (
   items: ReadonlyArray<unknown>,
 ): ReadonlyArray<AccountInput> => {
   const decode = (family === "projectVariables" ? projectVariablesFamily : serviceVariableFamily)
-    .zeropsQuery!.decode;
+    .zeropsReads!.decode;
   return committed(
     scope,
     items.flatMap((item): Row[] => {
@@ -214,7 +214,7 @@ const base = [
   ),
 ];
 const sharedAnswer = answered(SHARED_SCOPE, "projectVariables", [
-  { id: PROJECT, envList: SHARED_ROWS },
+  { id: PROJECT, items: SHARED_ROWS },
 ]);
 const servicesAnswer = answered(SERVICES_SCOPE, "serviceVariable", SERVICE_ROWS);
 
@@ -265,7 +265,7 @@ it("PJ55: The vault never lists the Mate's own keys as a value", () => {
     answered(SHARED_SCOPE, "projectVariables", [
       {
         id: PROJECT,
-        envList: [
+        items: [
           ...SHARED_ROWS,
           env("ZCP_API_KEY", "admin-token", { created: T(13), lastUpdate: T(13) }),
           env("GIT_TOKEN", "git-token", { created: T(13), lastUpdate: T(13) }),
@@ -438,7 +438,7 @@ it("PJ81: The Mate's own vault never lists the names Mate and zcp write on its c
   const view = viewOf(
     base,
     answered(SHARED_SCOPE, "projectVariables", [
-      { id: PROJECT, envList: OWN.map((key) => env(key, "x")) },
+      { id: PROJECT, items: OWN.map((key) => env(key, "x")) },
     ]),
     answered(SERVICES_SCOPE, "serviceVariable", [
       ...SERVICE_ROWS,

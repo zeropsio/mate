@@ -138,6 +138,10 @@ export const publicRoutingFamily: FamilySpec<"publicRouting"> = {
       keyOf: (value, listed) => (listed === "member" ? (value.projectId ?? null) : null),
     },
   ],
+  // A project's plain read carries no `_version`: Zerops' own `lastUpdate` orders it.
+  readIsNewer: (held, read) =>
+    read.lastUpdate !== undefined &&
+    (held.lastUpdate === undefined || Date.parse(read.lastUpdate) > Date.parse(held.lastUpdate)),
   zerops: {
     entity: "public-http-routing",
     membership: ({ orgId }) => organization(orgId),

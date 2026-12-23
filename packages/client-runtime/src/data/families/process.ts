@@ -14,6 +14,8 @@ import {
 import { readActivityProcess } from "../../zerops/activity/dto.ts";
 import type { ProcessValue } from "../../zerops/projectProcesses.ts";
 import type { ScopeKey } from "../model.ts";
+import type { Row } from "../reducer.ts";
+import type { ProjectionReads } from "../store.ts";
 import { scopeOf, type DetailListing, type FamilySpec } from "./spec.ts";
 
 declare module "../model.ts" {
@@ -150,3 +152,19 @@ export const processScope = (orgId: string, processId: string): ScopeKey =>
 /** The demand that follows one process to its end. */
 export const followingProcess = (processId: string) =>
   ({ family: "process", listing: FOLLOWED, ownerId: processId }) as const;
+
+/**
+ * Whether a pushed row is the end of one of the project's processes, not held as ended before:
+ * every write to a project's variables is a process, its Mate's and other people's too, and a
+ * deploy brings its own.
+ */
+export function projectProcessEnded(
+  projectId: string | null,
+  row: Row,
+  previous: ProjectionReads,
+): boolean {
+  if (row.family !== "process" || row.value.projectId !== projectId) return false;
+  if (!processEnded(row.value.status)) return false;
+  const held = previous.fact("process", row.id);
+  return held.kind !== "known" || !processEnded(held.value.status);
+}
