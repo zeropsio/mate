@@ -140,7 +140,7 @@ const FollowUpAcked = Schema.TaggedStruct("FollowUpAcked", {
   followUpId: Schema.String,
 });
 
-/** What a waiting message waits on: its owner's sign-in, a provider's snapshot, the stand-up, HQ's standing. */
+/** What a waiting message waits on: a sign-in or the project's token, a provider's snapshot, the stand-up, HQ's standing. */
 export const MessageWait = Schema.Literals(["sign-in", "provider", "stand-up", "standing"]);
 export type MessageWait = typeof MessageWait.Type;
 

@@ -245,7 +245,7 @@ export const RunEnd = forwardCompatibleUnion({
       admission: Schema.optionalKey(RunAdmissionRefusal),
       /**
        * Admission refused the run only for now (the door could not say in time, or the run waits
-       * for its owner's sign-in): whoever sent it may send the same again.
+       * for a sign-in or the project's token): whoever sent it may send the same again.
        */
       forNow: Schema.optionalKey(Schema.Boolean),
     }),

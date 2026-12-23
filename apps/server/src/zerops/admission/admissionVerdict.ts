@@ -102,7 +102,7 @@ export type AdmissionVerdict =
 type MessageClass = "peer" | "conflict" | "refusal" | "check" | "merged-checks";
 
 /** Where a message's login stands for its owner. */
-type MessageSignIn = "own" | "project" | "signingIn" | "refused" | "unknown";
+type MessageSignIn = "own" | "token" | "keyless" | "signingIn" | "refused" | "unknown";
 
 /**
  * Whether a message runs, waits or ends, by what it is and the sign-in it would run on.
@@ -113,19 +113,49 @@ type MessageSignIn = "own" | "project" | "signingIn" | "refused" | "unknown";
  *   something the Mate repairs on the branch; as a conflict, it stands only while HQ's standing does.
  * - `check`: HQ's notice that the Mate's own change failed its Preview build or GitHub's checks.
  *
- * - `own`: a login the owner signed in here. `project`: a project token, or OpenCode, which Mate
- *   signs nobody in to. `signingIn`: refused while its sign-in is in progress. `refused`: not
+ * - `own`: a login the owner signed in here. `token`: the project's own token for this agent.
+ *   `keyless`: OpenCode, which Mate signs nobody in to. A peer waits there, because OpenCode may
+ *   run on a key that the organization pays for. `signingIn`: refused while its sign-in is in progress. `refused`: not
  *   signed in, another member's, nobody's on record, or an instance the settings do not list.
  *   `unknown`: HQ's map of signers, the auth feed or the instance cannot say yet.
  */
 const MESSAGES: Record<MessageClass, Record<MessageSignIn, MessageAnswer["kind"]>> = {
-  peer: { own: "run", project: "wait", signingIn: "wait", refused: "wait", unknown: "wait" },
-  conflict: { own: "run", project: "run", signingIn: "wait", refused: "wait", unknown: "wait" },
-  refusal: { own: "run", project: "run", signingIn: "wait", refused: "wait", unknown: "wait" },
-  check: { own: "run", project: "run", signingIn: "wait", refused: "end", unknown: "wait" },
+  peer: {
+    own: "run",
+    token: "run",
+    keyless: "wait",
+    signingIn: "wait",
+    refused: "wait",
+    unknown: "wait",
+  },
+  conflict: {
+    own: "run",
+    token: "run",
+    keyless: "run",
+    signingIn: "wait",
+    refused: "wait",
+    unknown: "wait",
+  },
+  refusal: {
+    own: "run",
+    token: "run",
+    keyless: "run",
+    signingIn: "wait",
+    refused: "wait",
+    unknown: "wait",
+  },
+  check: {
+    own: "run",
+    token: "run",
+    keyless: "run",
+    signingIn: "wait",
+    refused: "end",
+    unknown: "wait",
+  },
   "merged-checks": {
     own: "run",
-    project: "run",
+    token: "run",
+    keyless: "run",
     signingIn: "wait",
     refused: "wait",
     unknown: "wait",
@@ -185,11 +215,11 @@ export function limitedAnswer(
 const ACCESS_UNCONFIRMED = "Couldn't check access to this project. Try again in a moment.";
 
 /**
- * A run for another Mate's message on a login its owner did not sign in here (a project token, an
- * agent Mate signs nobody in to): such a message spends only its owner's own sign-in, and waits.
+ * The reason another Mate's message waits on an agent that is neither signed in by its owner nor
+ * authorized by the project's token.
  */
 const MATE_MESSAGE_NEEDS_OWNER =
-  "Another Mate's message runs only on an agent its owner signed in here.";
+  "Another Mate's message runs only on an agent its owner signed in here, or on the project's token.";
 
 /** The sentence a refused turn reports. */
 export function turnRefusalMessage(agentId: ZeropsAgentId, refusal: TurnRefusal): string {
@@ -334,10 +364,10 @@ function messageSignIn(
       ? "signingIn"
       : "refused";
   if (signedByPrincipal(target)) return "own";
-  const project =
-    (target.kind === "agent" && target.token) ||
-    (target.kind === "none" && target.driver === "opencode");
-  if (project && !organizationKeyOnly) return "project";
+  if (!organizationKeyOnly) {
+    if (target.kind === "agent" && target.token) return "token";
+    if (target.kind === "none" && target.driver === "opencode") return "keyless";
+  }
   const absent = target.kind === "none" && target.driver === undefined && target.listed !== true;
   return absent ? "refused" : "unknown";
 }

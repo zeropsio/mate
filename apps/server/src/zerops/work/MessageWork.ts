@@ -576,7 +576,7 @@ export const makeMessageWork = Effect.gen(function* () {
 
   /**
    * The agent a message gives the main conversation that has none, or the one it opens
-   * (`mateMessageAgent`): its owner's, on an agent they signed in here that admits it.
+   * (`mateMessageAgent`): the first agent here that admits it.
    */
   const agentFor = (main: ConversationView | undefined, mayRun: ReadonlyArray<string>) =>
     Effect.gen(function* () {
@@ -634,7 +634,7 @@ export const makeMessageWork = Effect.gen(function* () {
       if (record.waits?.on !== on)
         yield* Effect.logInfo(
           on === "sign-in"
-            ? "zerops mate messages: a message waits for its owner's sign-in"
+            ? "zerops mate messages: a message waits for a sign-in or the project's token"
             : on === "stand-up"
               ? "zerops mate messages: a message waits for the stand-up"
               : on === "provider"
@@ -695,13 +695,7 @@ export const makeMessageWork = Effect.gen(function* () {
               found,
             );
           if (chosen.kind === "wait-sign-in")
-            return yield* sayWait(
-              id,
-              record,
-              "sign-in",
-              "no agent its owner signed in here admits it",
-              found,
-            );
+            return yield* sayWait(id, record, "sign-in", "no agent here admits it", found);
           if (chosen.kind === "wait-provider")
             return yield* sayWait(
               id,

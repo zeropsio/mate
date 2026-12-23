@@ -1,10 +1,9 @@
 /**
  * The agent another Mate's message gives the Mate's main conversation where that conversation has
  * none, or where the Mate has no conversation at all: the one the stand-up gives it
- * (`mainConversationAgent`), for the message's owner, on an agent they signed in here that admits
- * the message — never one Mate signs nobody in to. Only once the
- * stand-up's wait ended: a message never opens the conversation a stand-up is about to open, nor
- * takes its place. Pure, so it is judged on literals.
+ * (`mainConversationAgent`), for the message's owner, on an agent that admits the message
+ * (`admissionVerdict`). Only once the stand-up's wait ended: a message never opens the conversation a
+ * stand-up is about to open, nor takes its place. Pure, so it is judged on literals.
  *
  * @module mateMessageAgent
  */
@@ -17,7 +16,7 @@ export type MateMessageAgent =
   | { readonly kind: "given"; readonly agent: ConversationAgent }
   /** The stand-up's wait has not ended: it may open the conversation yet. */
   | { readonly kind: "wait-stand-up" }
-  /** No agent its owner signed in here admits it. */
+  /** No agent here admits it. */
   | { readonly kind: "wait-sign-in" }
   /** The admitted login's provider snapshot has not arrived yet. */
   | { readonly kind: "wait-provider" };

@@ -229,7 +229,8 @@ const peer = {
 } satisfies MateMessage;
 
 const own = [signedAgent, signedLogin] as const;
-const project = [tokenAgent, { kind: "none", listed: true, driver: "opencode" }] as const;
+const openCode = { kind: "none", listed: true, driver: "opencode" } as const;
+const project = [tokenAgent, openCode] as const;
 const refused = [{ kind: "someone-else" }, { kind: "not-signed-in", auth: "not-authorized" }].map(
   (refusal) => ({ ...signedAgent, refusal }) as AdmissionFacts["target"],
 );
@@ -258,18 +259,19 @@ const answers = (
   });
 const each = (targets: ReadonlyArray<unknown>, answer: string) => targets.map(() => answer);
 
-// witness: apps/server/src/zerops/admission/admissionVerdict.ts | peer: { own: "run", project: "wait" → peer: { own: "run", project: "run"
-it("TA18: Another Mate's message runs only on a login its owner signed in here; on a project token, OpenCode, another member's login, one not signed in or one nobody can answer for yet it waits, for a sign-in to move or for a conversation's missing instance to appear; breaks: a peer spends a sign-in its owner never gave it", () => {
+// witness: apps/server/src/zerops/admission/admissionVerdict.ts | && target.token) return "token" → && target.token) return "keyless"
+it("TA18: Another Mate's message runs on a login its owner signed in here and on the project's token; on OpenCode, another member's login, one not signed in, one nobody can answer for yet, or any token of an automated Mate it waits; breaks: an ask waits for an owner who is signed out though the project has a token, or a peer spends a key or a sign-in nobody gave it", () => {
   for (const message of [peer, { ...peer, kind: "answer" } as const, undefined]) {
-    expect(answers(message, own)).toEqual(each(own, "run"));
-    for (const target of [...project, ...refused, ...signingIn, unlisted])
+    for (const target of [...own, tokenAgent]) expect(answers(message, [target])).toEqual(["run"]);
+    for (const target of [openCode, ...refused, ...signingIn, unlisted])
       expect(answers(message, [target])).toEqual(["wait for sign-in"]);
     for (const target of [notLive, removed])
       expect(answers(message, [target])).toEqual(["wait for provider"]);
+    expect(answers(message, [tokenAgent], true)).toEqual(["wait for sign-in"]);
   }
 });
 
-// witness: apps/server/src/zerops/admission/admissionVerdict.ts | conflict: { own: "run", project: "run" → conflict: { own: "run", project: "wait"
+// witness: apps/server/src/zerops/admission/admissionVerdict.ts | if (conflictOf(message) !== undefined) return "conflict"; → if (conflictOf(message) !== undefined) return "peer";
 it("TA19: HQ's conflict notice runs on a login its owner signed in here, on a project token and on OpenCode, and waits on any other; breaks: the Mate takes the Ask and waits for a personal sign-in its agent does not use", () => {
   for (const target of [...own, ...project]) expect(answers(conflict, [target])).toEqual(["run"]);
   for (const target of [...refused, ...signingIn, unlisted])
@@ -298,7 +300,7 @@ it("TA-MERGEDCHECKS: HQ's notice that a change merged unchecked and its GitHub c
     expect(answers(mergedChecks, [target])).toEqual(["wait for sign-in"]);
 });
 
-// witness: apps/server/src/zerops/admission/admissionVerdict.ts | check: { own: "run", project: "run" → check: { own: "run", project: "end"
+// witness: apps/server/src/zerops/admission/admissionVerdict.ts | "merged-checks" : "check"; → "merged-checks" : "conflict";
 it("TA20: HQ's notice of a failed Preview build or failed checks runs on a login its owner signed in here, on a project token and on OpenCode, ends no-agent on another member's login or one not signed in, and waits only while its owner is signing in or nobody can answer yet; breaks: the Mate is told of a failed build and never works it, though its agent needs no personal sign-in", () => {
   for (const message of [
     checks(["preview-build"]),
