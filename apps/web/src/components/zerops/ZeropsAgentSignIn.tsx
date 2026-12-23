@@ -169,6 +169,9 @@ const OPENCODE_CONNECT = "Connect OpenCode";
 
 const OPENCODE = "opencode" as const;
 
+/** What a tile stands for: a coding agent with an account, or OpenCode, which asks for keys. */
+type OfferedAgent = ZeropsAgentId | typeof OPENCODE;
+
 /** A card's opening, or its press again: its login as it stood there, an earlier attempt's. */
 interface SignInOpening {
   readonly before: AgentSignInViewProps["agents"][number]["login"];
@@ -234,14 +237,14 @@ export function AgentSignInView(props: AgentSignInViewProps) {
     props.onStart(chosen);
   }, [chosen, fixed, props, waitsForPress]);
 
-  const options: ReadonlyArray<ZeropsAgentId | typeof OPENCODE> = [
+  const options: ReadonlyArray<OfferedAgent> = [
     ...agents.map((agent) => agent.agentId),
     ...(props.openCode === undefined ? [] : [OPENCODE]),
   ];
   const opened = keysOpen && props.openCode !== undefined ? OPENCODE : open;
   // Back to the tiles; a dialog opened on one agent has none.
   const onBack = fixed ? undefined : fold;
-  function renderOpen(option: ZeropsAgentId | typeof OPENCODE) {
+  function renderOpen(option: OfferedAgent) {
     if (option === OPENCODE)
       return (
         <div className={OPEN_CLASS} data-agent-id={OPENCODE}>
@@ -291,7 +294,7 @@ export function AgentSignInView(props: AgentSignInViewProps) {
       />
     );
   }
-  function renderTile(option: ZeropsAgentId | typeof OPENCODE) {
+  function renderTile(option: OfferedAgent) {
     return option === OPENCODE ? (
       <AgentTile
         disabled={props.available === false}
