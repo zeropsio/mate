@@ -35,10 +35,11 @@ const VIEWER_FOLDER = "viewer/";
  * What the index shows at once, while the viewer comes: the canvas's own ground, light and dark
  * by the visitor's setting; the design's name in its middle; and, as each comes, the picture of
  * every screen the opening view holds, where the canvas will show that screen
- * (`OPENING_SCRIPT`). It lies over the canvas, which draws under it and takes it away as it
+ * (`OPENING_SCRIPT`), a link to its page, so a visitor on a slow line need not wait for the canvas
+ * to press one. It lies over the canvas, which draws under it and takes it away as it
  * stands. Its stylesheet stands after it in the page, so none of it waits for that.
  */
-const OPENING_STYLE = `html, body, #design { height: 100%; margin: 0; } body { background: #f2f5f7; color: #5f6a72; } @media (prefers-color-scheme: dark) { body { background: #151b1a; color: #9faea9; } } #design-opening { position: fixed; inset: 0; z-index: 1; overflow: hidden; background: inherit; pointer-events: none; } #design-opening p { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 24px; font: 500 14px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; text-align: center; } #design-opening div { position: absolute; left: 0; top: 0; transform-origin: 0 0; } #design-opening img { position: absolute; max-width: none; background: #ffffff; }`;
+const OPENING_STYLE = `html, body, #design { height: 100%; margin: 0; } body { background: #f2f5f7; color: #5f6a72; } @media (prefers-color-scheme: dark) { body { background: #151b1a; color: #9faea9; } } #design-opening { position: fixed; inset: 0; z-index: 1; overflow: hidden; background: inherit; pointer-events: none; } #design-opening p { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 24px; font: 500 14px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; text-align: center; } #design-opening div { position: absolute; left: 0; top: 0; transform-origin: 0 0; } #design-opening a { position: absolute; pointer-events: auto; } #design-opening img { display: block; width: 100%; height: 100%; background: #ffffff; }`;
 
 /**
  * Stands the screens' pictures where the canvas will show the screens: the view the address holds
@@ -49,11 +50,11 @@ const OPENING_STYLE = `html, body, #design { height: 100%; margin: 0; } body { b
 const OPENING_SCRIPT = `(() => {
   const opening = document.getElementById("design-opening");
   const world = opening.lastElementChild;
-  const screens = [...world.children].map((picture) => ({
-    x: picture.offsetLeft,
-    y: picture.offsetTop,
-    width: picture.offsetWidth,
-    height: picture.offsetHeight,
+  const screens = [...world.children].map((link) => ({
+    x: link.offsetLeft,
+    y: link.offsetTop,
+    width: link.offsetWidth,
+    height: link.offsetHeight,
   }));
   const place = () => {
     const size = { width: innerWidth, height: innerHeight };
@@ -61,7 +62,8 @@ const OPENING_SCRIPT = `(() => {
     if (!view) return;
     world.style.transform = "translate(" + view.x + "px, " + view.y + "px) scale(" + view.zoom + ")";
     // Only the pictures the window shows are asked for: the rest are the canvas's to ask.
-    [...world.children].forEach((picture, at) => {
+    [...world.children].forEach((link, at) => {
+      const picture = link.firstElementChild;
       const screen = screens[at];
       const left = view.x + screen.x * view.zoom;
       const top = view.y + screen.y * view.zoom;
@@ -355,7 +357,7 @@ export function siteFiles(input: {
     .map((screen) => {
       const picture = pictureOf(screen);
       const { x, y } = round(screen.place);
-      return `<img${picture === null ? "" : ` data-src="${escapeAttribute(picture)}"`} alt="" style="left:${String(x)}px;top:${String(y)}px;width:${String(Math.round(screen.place.width))}px;height:${String(Math.round(screen.place.height))}px">`;
+      return `<a href="${escapeAttribute(encodeURI(screen.file))}" aria-label="${escapeAttribute(screen.title)}" style="left:${String(x)}px;top:${String(y)}px;width:${String(Math.round(screen.place.width))}px;height:${String(Math.round(screen.place.height))}px"><img${picture === null ? "" : ` data-src="${escapeAttribute(picture)}"`} alt=""></a>`;
     })
     .join("")}</div></div>
   <script>${HANDED_VIEW}\n${OPENING_SCRIPT}</script>
