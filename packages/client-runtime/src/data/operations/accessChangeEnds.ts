@@ -5,7 +5,7 @@
  * read again, once, by the account, whichever screen is open, and so is the member list, whose
  * roles the change moved. A key that arrives already stopped counts: what it changed before
  * stopping is unknown here. Zerops pushes a membership change too (`clientUser`), whoever wrote it,
- * but late: that push only covers changes HQ did not run (`organizationMembers`' `refreshOn`).
+ * but late: that push is there for the changes HQ did not run (`organizationMembers`' `refreshOn`).
  *
  * @module data/operations/accessChangeEnds
  */
@@ -43,11 +43,11 @@ export function rereadOnAccessChangeEnds(options: {
       if (fact.kind === "known")
         now.set(id, { userId: fact.value.change.userId ?? null, stopped: stopped(fact.value) });
     }
-    const ended = new Set<string>();
-    for (const [id, was] of seen)
-      if (!was.stopped && !now.has(id) && was.userId !== null) ended.add(was.userId);
+    // An invitation to an address without an account ends naming nobody: the list alone is read.
+    const ended = new Set<string | null>();
+    for (const [id, was] of seen) if (!was.stopped && !now.has(id)) ended.add(was.userId);
     for (const [id, is] of now)
-      if (is.stopped && seen.get(id)?.stopped !== true && is.userId !== null) ended.add(is.userId);
+      if (is.stopped && seen.get(id)?.stopped !== true) ended.add(is.userId);
     // Before reading again: the read dispatches, and this look runs again inside it.
     seen = now;
     if (ended.size === 0) return;

@@ -305,52 +305,80 @@ it.effect(
     }),
 );
 
-// witness: apps/server/src/zerops/ZeropsAgentFlag.ts | Stream.fromEffectRepeat(askedAgain), → Stream.never,
+/** A Mate signing Claude Code in, no frame ever reaching it: `statuses` answer its process's reads in turn, the last from then on, `null` a 503. */
+const signingInUnheard = (statuses: ReadonlyArray<string | null>) => {
+  let reads = 0;
+  const layer = Layer.mergeAll(
+    Layer.succeed(
+      HttpClient.HttpClient,
+      HttpClient.make((request) =>
+        Effect.sync(() => {
+          const process = request.url.includes("/process/");
+          const status = process ? statuses[Math.min(reads++, statuses.length - 1)] : undefined;
+          const body = process
+            ? { status }
+            : request.method === "GET"
+              ? { items: [] }
+              : { id: "process-1" };
+          return HttpClientResponse.fromWeb(
+            request,
+            new Response(JSON.stringify(body), {
+              status: status === null ? 503 : 200,
+              headers: { "content-type": "application/json" },
+            }),
+          );
+        }),
+      ),
+    ),
+    Layer.succeed(
+      ZeropsMateKeyModule.ZeropsMateKey,
+      ZeropsMateKeyModule.snapshotOnlyReader("the-mates-own-zerops-key"),
+    ),
+  );
+  return markSignedIn({
+    environment: resolveZeropsEnvironment({
+      projectId: "TEST000000000000000023",
+      apiHost: undefined,
+      apiToken: "the-mates-own-zerops-key",
+    })!,
+    serviceId: "Nq49woUlTBeFYdP0jg4DQA",
+    agentId: "claude-code",
+    processes: Effect.succeed(Stream.never),
+  }).pipe(Effect.provide(layer));
+};
+
+// witness: apps/server/src/zerops/ZeropsAgentFlag.ts | }).pipe(Effect.eventually); → });
 it.effect(
-  "ZS-ENDBYID: A sign-in's registration that Zerops ends without a frame reaching the Mate ends within seconds, asked by its process's id, one unanswered read between; breaks: a person signs in and the Mate goes on registering",
+  "ZS-ENDBYID: A sign-in's registration that Zerops ends without a frame reaching the Mate ends within seconds, asked by its process's id, and a read Zerops does not answer is asked again; breaks: a person signs in and the Mate goes on registering, or says it failed",
   () =>
     Effect.gen(function* () {
-      const answers = ["RUNNING", undefined, "FINISHED"];
-      const layer = Layer.mergeAll(
-        Layer.succeed(
-          HttpClient.HttpClient,
-          HttpClient.make((request) =>
-            Effect.sync(() => {
-              const process = request.url.includes("/process/");
-              const status = process ? answers.shift() : undefined;
-              const body = process
-                ? { status }
-                : request.method === "GET"
-                  ? { items: [] }
-                  : { id: "process-1" };
-              return HttpClientResponse.fromWeb(
-                request,
-                new Response(JSON.stringify(body), {
-                  status: process && status === undefined ? 503 : 200,
-                  headers: { "content-type": "application/json" },
-                }),
-              );
-            }),
-          ),
-        ),
-        Layer.succeed(
-          ZeropsMateKeyModule.ZeropsMateKey,
-          ZeropsMateKeyModule.snapshotOnlyReader("the-mates-own-zerops-key"),
-        ),
+      // One read is two requests where the first is not answered.
+      const fiber = yield* signingInUnheard([null, null, "RUNNING", null, null, "FINISHED"]).pipe(
+        Effect.exit,
+        Effect.forkChild,
       );
-      const fiber = yield* markSignedIn({
-        environment: resolveZeropsEnvironment({
-          projectId: "TEST000000000000000023",
-          apiHost: undefined,
-          apiToken: "the-mates-own-zerops-key",
-        })!,
-        serviceId: "Nq49woUlTBeFYdP0jg4DQA",
-        agentId: "claude-code",
-        processes: Effect.succeed(Stream.never),
-      }).pipe(Effect.provide(layer), Effect.forkChild);
-      yield* TestClock.adjust("5 seconds");
+      // A second at a time: an answer's body is read between the clock's steps.
+      for (let second = 0; second < 8; second++) yield* TestClock.adjust("1 second");
       const exit = fiber.pollUnsafe();
-      assert.strictEqual(exit !== undefined && Exit.isSuccess(exit), true);
+      assert.strictEqual(
+        exit !== undefined && Exit.isSuccess(exit) && Exit.isSuccess(exit.value),
+        true,
+      );
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsAgentFlag.ts | const FOLLOW_BOUND = "1 hour"; → const FOLLOW_BOUND = "1 day";
+it.effect(
+  "ZS-ENDBOUND: A registration Zerops never ends is followed for an hour, then the sign-in fails; breaks: the Mate asks about it until it restarts and checks none of that agent's later sign-ins",
+  () =>
+    Effect.gen(function* () {
+      const fiber = yield* signingInUnheard(["RUNNING"]).pipe(Effect.flip, Effect.forkChild);
+      yield* TestClock.adjust("59 minutes");
+      assert.strictEqual(fiber.pollUnsafe(), undefined);
+      yield* TestClock.adjust("2 minutes");
+      const exit = fiber.pollUnsafe();
+      const reason = exit !== undefined && Exit.isSuccess(exit) ? exit.value.reason : "";
+      assert.include(reason, "Could not read the registration process.");
     }),
 );
 

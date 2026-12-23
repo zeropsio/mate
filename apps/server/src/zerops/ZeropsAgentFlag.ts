@@ -322,12 +322,14 @@ const unreadable = (process: RegistrationProcess) =>
 const ended = (process: RegistrationProcess): boolean =>
   process.status === "FINISHED" || process.status === "FAILED" || process.status === "CANCELED";
 
+/** Zerops ends a process itself well within this; past it, nobody follows a sign-in any more. */
+const FOLLOW_BOUND = "1 hour";
+
 /**
  * Follow only the accepted process id. It is read once the Mate's process frames are subscribed
- * (covering a process that ended before any frame could arrive), again after each socket
- * (re)connect, and by itself: after a second, then after a fiftieth of the time waited, 10 s at
- * most. A frame can be lost, so it only brings the end sooner. The first read or a reconnect's
- * failing ends this attempt, a later one is asked again; no new write is made.
+ * (covering a process that ended before any frame could arrive), after a second, then after a
+ * fiftieth of the time waited, 10 s at most, for `FOLLOW_BOUND`. A read that fails is asked again;
+ * a frame can be lost, so it only brings the end sooner. No new write is made.
  */
 const followRegistration = (
   apiBaseUrl: string,
@@ -346,47 +348,42 @@ const followRegistration = (
           token,
           ...call,
         }),
-      ).pipe(Effect.catchCause(() => Effect.succeed({ response: undefined })));
-      const body =
+      );
+      const process =
         response?.status === 200
-          ? yield* readJson(response, call).pipe(Effect.orElseSucceed(() => undefined))
+          ? registrationOf(accepted.id, yield* readJson(response, call))
           : undefined;
-      const process = registrationOf(accepted.id, body);
-      if (process !== undefined) return process;
-      return yield* unreadable(accepted);
+      return process ?? (yield* unreadable(accepted));
     });
-    /** What a socket event says of the process: a fresh read after a (re)connect, else its frame row. */
-    const heard = (event: ProcessLiveEvent) =>
-      event._tag === "connected"
-        ? read
-        : Effect.succeed(
-            registrationOf(
-              accepted.id,
-              event.processes.findLast((process) => process.id === accepted.id)?.row,
-            ),
-          );
     const since = yield* Clock.currentTimeMillis;
-    const askedAgain = Effect.gen(function* () {
+    let asked = false;
+    const ask = Effect.gen(function* () {
       const waited = (yield* Clock.currentTimeMillis) - since;
-      yield* Effect.sleep(Math.min(Math.max(waited / 50, 1_000), 10_000));
+      if (asked) yield* Effect.sleep(Math.min(Math.max(waited / 50, 1_000), 10_000));
+      asked = true;
       return yield* read;
     }).pipe(Effect.eventually);
+    /** What a frame says of the process. */
+    const heard = (event: ProcessLiveEvent) =>
+      event._tag === "connected"
+        ? undefined
+        : registrationOf(
+            accepted.id,
+            event.processes.findLast((process) => process.id === accepted.id)?.row,
+          );
     const updates = ended(accepted)
       ? Stream.empty
-      : Stream.concat(
-          Stream.fromEffect(read),
-          Stream.merge(
-            Stream.mapEffect(yield* processes, heard),
-            Stream.fromEffectRepeat(askedAgain),
-            { haltStrategy: "left" },
-          ),
-        );
+      : Stream.merge(Stream.map(yield* processes, heard), Stream.fromEffectRepeat(ask), {
+          haltStrategy: "left",
+        });
     const last = yield* Stream.concat(Stream.make(accepted), updates).pipe(
       Stream.filter((process): process is RegistrationProcess => process !== undefined),
       Stream.changesWith((a, b) => a.status === b.status && a.reason === b.reason),
       Stream.tap((process) => onAccepted?.(process) ?? Effect.void),
       Stream.filter(ended),
       Stream.runHead,
+      Effect.timeoutOption(FOLLOW_BOUND),
+      Effect.map(Option.flatten),
     );
     if (Option.isNone(last)) return yield* unreadable(accepted);
     const process = last.value;

@@ -51,7 +51,7 @@ const keys = (rows: ReadonlyArray<HqAccessOperation>, removals: ReadonlyArray<st
 };
 
 // witness: packages/client-runtime/src/data/operations/accessChangeEnds.ts | is.stopped && seen.get(id)?.stopped !== true → is.stopped && seen.get(id)?.stopped === false
-it("OP58: Each of the viewer's access changes that stops running — its key gone, or stopped on a failure, even one first seen stopped — reads the members and the changed person's grants again once, whatever screen is open; one for an address with no account reads none; breaks: the team shows a person's old role or project access after HQ changed it", () => {
+it("OP58: Each of the viewer's access changes that stops running — its key gone, or stopped on a failure, even one first seen stopped — reads the members and the changed person's grants again once, whatever screen is open; one for an address with no account reads the members alone; breaks: the team misses whom HQ invited, or shows a person's old role or project access after HQ changed it", () => {
   const store = makeAccountStore(AtomRegistry.make());
   for (const input of [
     stream(ACCESS, { kind: "demand", demanded: true }),
@@ -93,8 +93,11 @@ it("OP58: Each of the viewer's access changes that stops running — its key gon
   // HQ ended Jan's change: its key leaves.
   store.dispatch(keys([], ["op-jan"]));
   expect(read).toEqual(["organizationMembers:org", "memberProjectRoles:cu-jan"]);
-  // A change first seen stopped, and the invitation to an address without an account leaving.
-  store.dispatch(keys([change("op-eva", "eva", failure)], ["op-new"]));
+  // The invitation to an address without an account leaves: the members alone.
+  store.dispatch(keys([], ["op-new"]));
+  expect(read.splice(2)).toEqual(["organizationMembers:org"]);
+  // A change first seen stopped.
+  store.dispatch(keys([change("op-eva", "eva", failure)]));
   expect(read).toEqual([
     "organizationMembers:org",
     "memberProjectRoles:cu-jan",

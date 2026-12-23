@@ -47,8 +47,9 @@ export const organizationMembersFamily: FamilySpec<"organizationMembers"> = {
             isMember,
           ) as OrganizationMembersValue,
       }),
-    // Names and pictures: read once a session, and again only after our own write, the person's
-    // Try again or a pushed membership change — never on a cadence.
+    // Names and pictures: read once a session, and again only after our own write, an access change
+    // HQ ended (`accessChangeEnds`), the person's Try again or a pushed membership change — never on
+    // a cadence.
     freshMs: null,
     // Any member's role or status Zerops pushes is read again whole: the frame names no person.
     refreshOn: ({ ownerId }, row) => row.family === "clientUser" && row.value.clientId === ownerId,
