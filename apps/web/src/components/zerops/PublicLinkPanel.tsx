@@ -32,6 +32,7 @@ export function PublicLinkPanel({
   onTurnOff,
   onAgain,
   whyNot = LINK_MADE_BY_DEVELOPERS,
+  aside = null,
 }: {
   readonly view: PageLinkView;
   /** Why no link is offered to make, where the person may not: the true reason, in their words. */
@@ -47,6 +48,8 @@ export function PublicLinkPanel({
   readonly onUpdate: () => void;
   readonly onTurnOff: () => void;
   readonly onAgain: () => void;
+  /** Another way out of the same thing (a design's folder), at the start of the press row. */
+  readonly aside?: ReactNode;
 }) {
   const busy = view.kind === "none" || view.kind === "made" ? view.busy : null;
   // A press waits while another is under way, and while who may press is not read yet.
@@ -79,11 +82,15 @@ export function PublicLinkPanel({
           {view.may === false ? null : leavesLine}
           {view.alert === null ? null : <Failure cause={view.alert} role="alert" size="line" />}
           {view.may === false ? (
-            <Text render={<p />} variant="note">
-              {whyNot}
-            </Text>
+            <>
+              <Text render={<p />} variant="note">
+                {whyNot}
+              </Text>
+              {aside === null ? null : <div className="flex">{aside}</div>}
+            </>
           ) : (
-            <div className="flex justify-end">
+            <div className="flex justify-end gap-2">
+              {aside === null ? null : <div className="me-auto flex">{aside}</div>}
               <Button disabled={held || blocked} onClick={onMake} size="sm">
                 <PressIcon busy={busy === "publish"}>
                   <Link2Icon />
@@ -109,8 +116,13 @@ export function PublicLinkPanel({
           {view.kind === "made" && view.alert !== null ? (
             <Failure cause={view.alert} role="alert" size="line" />
           ) : null}
-          {view.kind === "made" && view.may === false ? null : (
+          {view.kind === "made" && view.may === false ? (
+            aside === null ? null : (
+              <div className="flex">{aside}</div>
+            )
+          ) : (
             <div className="flex flex-wrap justify-end gap-2">
+              {aside === null ? null : <div className="me-auto flex">{aside}</div>}
               {view.kind === "made" && view.changed ? (
                 <Button disabled={held || blocked} onClick={onUpdate} size="sm" variant="secondary">
                   <PressIcon busy={busy === "update"}>

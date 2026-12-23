@@ -5,7 +5,7 @@
  */
 import { useSyncExternalStore } from "react";
 
-import { designFileKind } from "@t3tools/shared/design/format";
+import { designFileKind, pagesInOrder } from "@t3tools/shared/design/format";
 import { startPlay, type PlayState } from "@t3tools/shared/design/io/play";
 import { deckOf } from "@t3tools/shared/design/io/slides";
 
@@ -43,13 +43,10 @@ const watch = (listener: () => void) => {
 
 export const usePlaying = () => useSyncExternalStore(watch, readPlaying);
 
-/** Screens whose tops differ by less than this stand in one row of the canvas. */
-const ROW = 40;
-
 /**
  * The design's screens as a person reads its canvas: page by page in the design's order, and on a
- * page row by row from the top, each row from the left. What the folder, the whole PDF and a play
- * follow.
+ * page in the one order of a design's pages (`pagesInOrder`). What the folder, the whole PDF, the
+ * shared page, an export and a play follow.
  */
 export function screensInOrder(session: DesignSession): ReadonlyArray<string> {
   const screens = session.screens.filter((screen) => designFileKind(screen) === "screen");
@@ -58,13 +55,8 @@ export function screensInOrder(session: DesignSession): ReadonlyArray<string> {
     const at = pages.findIndex((page) => page.screens.includes(screen));
     return at === -1 ? 0 : at;
   };
-  const at = (screen: string) => session.places.get(screen) ?? { x: 0, y: 0 };
-  return [...screens].sort((a, b) => {
-    const page = pageOf(a) - pageOf(b);
-    if (page !== 0) return page;
-    const dy = at(a).y - at(b).y;
-    return Math.abs(dy) >= ROW ? dy : at(a).x - at(b).x;
-  });
+  const read = pagesInOrder(screens, session.places);
+  return read.toSorted((a, b) => pageOf(a) - pageOf(b));
 }
 
 /** The screen a play starts on: the one selected, the one an element is selected in, else the first. */

@@ -20,11 +20,11 @@ import {
   InspectorSection,
 } from "../inspector/InspectorParts";
 import {
-  EXPORT_FORMATS,
   EXPORT_ACTS,
   exportedWords,
   exportSelection,
   FORMAT_NAMES,
+  formatsFor,
   isPictureFormat,
   readExportRows,
   setExportRows,
@@ -42,6 +42,9 @@ export function ExportSection() {
   const store = useDesignSessionStore();
   const settings = useSyncExternalStore(watchExportRows, readExportRows);
   const words = useDesignSession(exportedWords);
+  const offered = useDesignSession(formatsFor);
+  // A folder is of the whole design: its row stands only where nothing is chosen.
+  const shown = settings.flatMap((row, index) => (offered.includes(row.format) ? [index] : []));
   const [busy, setBusy] = useState(false);
   const change = (index: number, next: Partial<ExportSetting>) =>
     setExportRows(settings.map((row, at) => (at === index ? { ...row, ...next } : row)));
@@ -59,46 +62,49 @@ export function ExportSection() {
         }
         title="Export"
       >
-        {settings.map((row, index) => (
-          <InspectorRow key={index}>
-            {/* One export is one bar: its scale, its format, and its own remove at the bar's end. */}
-            <FieldBar>
-              {/* A drawing has no scale: its seat stays, so the formats stand in one column. */}
-              <span className="w-16 shrink-0">
-                {isPictureFormat(row.format) ? (
-                  <ChoiceSelect
+        {shown.map((index) => {
+          const row = settings[index]!;
+          return (
+            <InspectorRow key={index}>
+              {/* One export is one bar: its scale, its format, and its own remove at the bar's end. */}
+              <FieldBar>
+                {/* A drawing has no scale: its seat stays, so the formats stand in one column. */}
+                <span className="w-16 shrink-0">
+                  {isPictureFormat(row.format) ? (
+                    <ChoiceSelect
+                      bare
+                      choices={SCALES.map((scale) => ({ value: scale, label: `${scale}×` }))}
+                      name="Scale"
+                      onChoose={(scale) => change(index, { scale: Number(scale) })}
+                      value={String(row.scale) as (typeof SCALES)[number]}
+                    />
+                  ) : null}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <ChoiceSelect<ExportFormat>
                     bare
-                    choices={SCALES.map((scale) => ({ value: scale, label: `${scale}×` }))}
-                    name="Scale"
-                    onChoose={(scale) => change(index, { scale: Number(scale) })}
-                    value={String(row.scale) as (typeof SCALES)[number]}
+                    choices={offered.map((format) => ({
+                      value: format,
+                      label: FORMAT_NAMES[format],
+                    }))}
+                    name="Format"
+                    onChoose={(format) => change(index, { format })}
+                    value={row.format}
                   />
-                ) : null}
-              </span>
-              <span className="min-w-0 flex-1">
-                <ChoiceSelect<ExportFormat>
-                  bare
-                  choices={EXPORT_FORMATS.map((format) => ({
-                    value: format,
-                    label: FORMAT_NAMES[format],
-                  }))}
-                  name="Format"
-                  onChoose={(format) => change(index, { format })}
-                  value={row.format}
-                />
-              </span>
-              {/* Under a finger the press keeps a target of its own after the format. */}
-              <span className="flex shrink-0 pointer-coarse:mx-2.5">
-                <IconPress
-                  icon={<MinusIcon />}
-                  name="Remove this export"
-                  onPress={() => setExportRows(settings.filter((_, at) => at !== index))}
-                />
-              </span>
-            </FieldBar>
-          </InspectorRow>
-        ))}
-        {settings.length > 0 ? (
+                </span>
+                {/* Under a finger the press keeps a target of its own after the format. */}
+                <span className="flex shrink-0 pointer-coarse:mx-2.5">
+                  <IconPress
+                    icon={<MinusIcon />}
+                    name="Remove this export"
+                    onPress={() => setExportRows(settings.filter((_, at) => at !== index))}
+                  />
+                </span>
+              </FieldBar>
+            </InspectorRow>
+          );
+        })}
+        {shown.length > 0 ? (
           // Under a finger its 28 px press keeps 8 px to either side: its target ends at the row above.
           <div className="grid pointer-coarse:py-2">
             <Button

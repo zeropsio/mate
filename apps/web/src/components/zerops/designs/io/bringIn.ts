@@ -11,7 +11,7 @@ import { isFigmaClipboard } from "@t3tools/shared/design/io/figma";
 import { isSvgText, svgIn } from "@t3tools/shared/design/io/svgIn";
 import { failureWords } from "@t3tools/shared/failureWords";
 
-import { screenBox, type DesignSessionStore } from "../designSession";
+import { screenBox, type DesignSessionStore, type FileChange } from "../designSession";
 import { bringFigma } from "./bringFigma";
 import { bringPen } from "./bringPen";
 import { openBringPage } from "./BringPage";
@@ -256,15 +256,31 @@ async function bringOne(
   host: BringInHost,
 ): Promise<boolean> {
   const s = () => store.getState();
-  const insert = (html: string) => {
+  // What comes with it into the design's other files (a pasted page's variables): one change.
+  const insert = (html: string, files: ReadonlyArray<FileChange> = []) => {
     if (!place) return false;
-    const done = s().edit(place.screen, landingEdits(place, html));
+    const edits = landingEdits(place, html);
+    const done =
+      files.length === 0
+        ? s().edit(place.screen, edits)
+        : s().changeDesign({ screen: { file: place.screen, edits }, files });
     if (!done) s().say("That cannot go in here.");
     return done !== null;
   };
-  const newScreen = (name: string, text: string) => {
+  const newScreen = (name: string, text: string, files: ReadonlyArray<FileChange> = []) => {
     const file = freeScreenFile(name, (candidate) => s().files.has(candidate));
-    s().createFile(file, text);
+    if (files.length === 0) s().createFile(file, text);
+    else
+      s().changeDesign({
+        files: [
+          {
+            file,
+            apply: (current) => (current === null ? text : undefined),
+            refused: `A screen named ${file} was made meanwhile, so the pasted one was not.`,
+          },
+          ...files,
+        ],
+      });
     s().select({ kind: "screens", screens: [file] });
     // A new screen goes after the others, often out of view: it comes into sight, never flown to.
     const made = screenBox(s(), file);
@@ -358,7 +374,9 @@ async function bringOne(
         cleaned = await work;
       }
       const html = entry.own ? entry.html : (cleaned?.html ?? entry.html);
-      if (place) return insert(html);
+      // Its page's variables come into the design's with it.
+      const theme = cleaned?.theme ? [cleaned.theme] : [];
+      if (place) return insert(html, theme);
       // A screen of the piece's own size, not a page's, called as the page calls itself.
       // A whole page flows: it names no height, so it grows as it is changed.
       const title = titleOf(entry.html) ?? "Pasted";
@@ -371,6 +389,7 @@ async function bringOne(
           height: !page && cleaned && cleaned.height > 0 ? cleaned.height : null,
           body: html,
         }),
+        theme,
       );
     }
   }

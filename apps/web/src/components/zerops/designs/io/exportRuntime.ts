@@ -788,6 +788,37 @@ function exportRuntime(
     return { turns, restore };
   };
 
+  /** Each ground picture's own size, by its address on the page: what `auto` and cover size it by. */
+  const naturalSizes = async (
+    shown: ReadonlyArray<Element>,
+    pictures: ReadonlyMap<string, string>,
+  ): Promise<ReadonlyMap<string, readonly [number, number]>> => {
+    const sources = new Set(
+      shown
+        .flatMap((each) => [each, ...each.querySelectorAll("*")])
+        .flatMap((element) =>
+          [...getComputedStyle(element).backgroundImage.matchAll(/url\("([^"]+)"\)/gu)].map(
+            (found) => found[1]!,
+          ),
+        ),
+    );
+    const out = new Map<string, readonly [number, number]>();
+    await Promise.all(
+      [...sources].map(async (source) => {
+        const picture = new Image();
+        picture.src = pictures.get(source) ?? source;
+        try {
+          await picture.decode();
+          if (picture.naturalWidth > 0)
+            out.set(source, [picture.naturalWidth, picture.naturalHeight]);
+        } catch {
+          // One that will not decode is sized by its box, as before.
+        }
+      }),
+    );
+    return out;
+  };
+
   /** A computed `background-image`'s layers, each whole, however many commas each holds. */
   const layersOf = (image: string): ReadonlyArray<string> => {
     const layers: string[] = [];
@@ -946,6 +977,7 @@ function exportRuntime(
     ground: string | null,
     grounds: ReadonlyMap<Element, string>,
     turns: ReadonlyMap<Element, string>,
+    natural: ReadonlyMap<string, readonly [number, number]>,
   ) => {
     let ids = 0;
     const defs: string[] = [];
@@ -1238,6 +1270,131 @@ function exportRuntime(
       }
       return out;
     };
+    /** Each of a computed list's layers (`190% auto, cover`), commas inside a function kept. */
+    const listOf = (value: string) => layersOf(value);
+    /** A computed length (`12px`, `13%`, `calc(100% - 10px)`) on a room of `room`. */
+    const lengthOn = (value: string, room: number) => {
+      const said = value.trim();
+      const word = { left: "0%", top: "0%", center: "50%", right: "100%", bottom: "100%" }[said];
+      const inner = /^calc\((.*)\)$/u.exec(word ?? said)?.[1] ?? word ?? said;
+      let total = 0;
+      let sign = 1;
+      for (const part of inner.replace(/([+-])\s/gu, " $1 ").split(/\s+/u)) {
+        if (part === "+" || part === "-") {
+          sign = part === "-" ? -1 : 1;
+          continue;
+        }
+        const n = Number.parseFloat(part);
+        if (!Number.isFinite(n)) continue;
+        total += sign * (part.endsWith("%") ? (room * n) / 100 : n);
+        sign = 1;
+      }
+      return total;
+    };
+    /** A value's two parts, spaces inside a function kept: `calc(100% - 4px) 8%`. */
+    const twoOf = (value: string) => value.match(/(?:[^\s(]+|\([^)]*\))+/gu) ?? [];
+    /**
+     * The element's pictures as its ground, as CSS paints them: the first layer on top; each in
+     * its origin box at its size (cover, contain, auto, lengths, the picture's own proportion
+     * kept where one side is auto), at its place (a percentage of the room left), repeated or
+     * not, and cut to its clip box in the box's corners.
+     */
+    const groundOf = (
+      style: CSSStyleDeclaration,
+      x: number,
+      y: number,
+      rect: DOMRect,
+      radii: ReadonlyArray<Corner>,
+    ): string => {
+      const layers = layersOf(style.backgroundImage);
+      if (!layers.some((layer) => layer.startsWith("url("))) return "";
+      const at = (list: ReadonlyArray<string>, index: number) => list[index % list.length]!;
+      const sizes = listOf(style.backgroundSize);
+      const places = listOf(style.backgroundPosition);
+      const repeats = listOf(style.backgroundRepeat);
+      const origins = listOf(style.backgroundOrigin);
+      const clips = listOf(style.backgroundClip);
+      const border = ["Top", "Right", "Bottom", "Left"].map(
+        (side) =>
+          Number.parseFloat(style.getPropertyValue(`border-${side.toLowerCase()}-width`)) || 0,
+      ) as [number, number, number, number];
+      const padding = ["top", "right", "bottom", "left"].map(
+        (side) => Number.parseFloat(style.getPropertyValue(`padding-${side}`)) || 0,
+      ) as [number, number, number, number];
+      const boxOf = (kind: string) => {
+        const inset =
+          kind === "content-box"
+            ? border.map((width, side) => width + padding[side]!)
+            : kind === "padding-box"
+              ? border
+              : [0, 0, 0, 0];
+        return {
+          x: x + inset[3]!,
+          y: y + inset[0]!,
+          w: rect.width - inset[1]! - inset[3]!,
+          h: rect.height - inset[0]! - inset[2]!,
+          inset,
+        };
+      };
+      const drawn: string[] = [];
+      layers.forEach((layer, index) => {
+        const source = /^url\("([^"]+)"\)$/u.exec(layer)?.[1];
+        if (source === undefined) return;
+        const room = boxOf(at(origins, index));
+        const [nw, nh] = natural.get(source) ?? [room.w, room.h];
+        const size = at(sizes, index);
+        let w: number;
+        let h: number;
+        if (size === "cover" || size === "contain") {
+          const scale = (size === "cover" ? Math.max : Math.min)(room.w / nw, room.h / nh);
+          w = nw * scale;
+          h = nh * scale;
+        } else {
+          const [sw = "auto", sh = "auto"] = twoOf(size);
+          const across = sw === "auto" ? null : lengthOn(sw, room.w);
+          const down = sh === "auto" ? null : lengthOn(sh, room.h);
+          w = across ?? (down !== null ? (down * nw) / nh : nw);
+          h = down ?? (across !== null ? (across * nh) / nw : nh);
+        }
+        if (!(w > 0 && h > 0)) return;
+        const [px = "0%", py = "0%"] = twoOf(at(places, index));
+        const ix = room.x + lengthOn(px, room.w - w);
+        const iy = room.y + lengthOn(py, room.h - h);
+        const repeat = at(repeats, index).split(/\s+/u);
+        const acrossRepeats =
+          repeat[0] === "repeat-x" || (repeat[0] !== "repeat-y" && repeat[0] !== "no-repeat");
+        const downRepeats =
+          repeat[0] === "repeat-y" ||
+          (repeat[0] !== "repeat-x" && (repeat[1] ?? repeat[0]) !== "no-repeat");
+        const clip = boxOf(at(clips, index));
+        const href = escapeXml(pictures.get(source) ?? source);
+        let painted: string;
+        if (!acrossRepeats && !downRepeats) {
+          painted = `<image href="${href}" x="${round(ix)}" y="${round(iy)}" width="${round(w)}" height="${round(h)}" preserveAspectRatio="none"/>`;
+        } else {
+          const id = `r${++ids}`;
+          defs.push(
+            `<pattern id="${id}" patternUnits="userSpaceOnUse" x="${round(ix)}" y="${round(iy)}" width="${round(w)}" height="${round(h)}"><image href="${href}" width="${round(w)}" height="${round(h)}" preserveAspectRatio="none"/></pattern>`,
+          );
+          const left = acrossRepeats ? clip.x : ix;
+          const top = downRepeats ? clip.y : iy;
+          painted = `<rect x="${round(left)}" y="${round(top)}" width="${round(acrossRepeats ? clip.w : w)}" height="${round(downRepeats ? clip.h : h)}" fill="url(#${id})"/>`;
+        }
+        // Cut to its clip box, whose corners are the box's, less the edge it lies inside.
+        const [t, r, b, l] = clip.inset as [number, number, number, number];
+        const corners = radii.map(([across, down], corner) => {
+          const sideAcross = corner === 0 || corner === 3 ? l : r;
+          const sideDown = corner === 0 || corner === 1 ? t : b;
+          return [Math.max(0, across - sideAcross), Math.max(0, down - sideDown)] as const;
+        });
+        const id = `c${++ids}`;
+        defs.push(
+          `<clipPath id="${id}">${boxShape(clip.x, clip.y, clip.w, clip.h, corners, "")}</clipPath>`,
+        );
+        drawn.unshift(`<g clip-path="url(#${id})">${painted}</g>`);
+      });
+      return drawn.join("");
+    };
     const draw = (element: Element): string => {
       const style = getComputedStyle(element);
       if (style.display === "none") return "";
@@ -1249,7 +1406,17 @@ function exportRuntime(
       const own: string[] = [];
       const visible = style.visibility !== "hidden";
       const edges: string[] = [];
+      const radii = [
+        style.borderTopLeftRadius,
+        style.borderTopRightRadius,
+        style.borderBottomRightRadius,
+        style.borderBottomLeftRadius,
+      ].map((value) => cornerOf(value, rect.width, rect.height));
       if (element instanceof SVGSVGElement) {
+        // Its own box's ground under it, in its corners, as a page paints an svg's background.
+        const under = clearColor(style.backgroundColor)
+          ? ""
+          : boxShape(x, y, rect.width, rect.height, radii, paint("fill", style.backgroundColor));
         return visible
           ? turned(
               element,
@@ -1259,17 +1426,11 @@ function exportRuntime(
                 y,
                 rect.width,
                 rect.height,
-                placed(element, x, y, rect.width, rect.height),
+                under + placed(element, x, y, rect.width, rect.height),
               ),
             )
           : "";
       }
-      const radii = [
-        style.borderTopLeftRadius,
-        style.borderTopRightRadius,
-        style.borderBottomRightRadius,
-        style.borderBottomLeftRadius,
-      ].map((value) => cornerOf(value, rect.width, rect.height));
       if (visible && rect.width > 0 && rect.height > 0) {
         // Every outer shadow the box casts (Tailwind writes a few, the clear ones first), stacked.
         const shadows = style.boxShadow
@@ -1311,31 +1472,8 @@ function exportRuntime(
             `<image href="${groundPicture}" x="${round(x)}" y="${round(y)}" width="${round(rect.width)}" height="${round(rect.height)}" preserveAspectRatio="none" clip-path="url(#${id})"/>`,
           );
         }
-        // A picture as its ground, sized as the page sizes it (cover, contain, or its lengths).
-        for (const match of groundPicture === undefined
-          ? style.backgroundImage.matchAll(/url\("([^"]+)"\)/gu)
-          : []) {
-          const source = match[1]!;
-          const size = style.backgroundSize.split(",")[0]!.trim();
-          const lengths = size.split(/\s+/u).map((part) => Number.parseFloat(part));
-          const w = Number.isFinite(lengths[0]) ? lengths[0]! : rect.width;
-          const h = Number.isFinite(lengths[1])
-            ? lengths[1]!
-            : size.includes("auto") || lengths.length === 1
-              ? w
-              : rect.height;
-          const [px, py] = style.backgroundPosition.split(",")[0]!.trim().split(/\s+/u);
-          const offset = (value: string | undefined, room: number) =>
-            value?.endsWith("%")
-              ? (room * Number.parseFloat(value)) / 100
-              : Number.parseFloat(value ?? "0") || 0;
-          const fitted = size === "cover" || size === "contain";
-          const ix = fitted ? x : x + offset(px, rect.width - w);
-          const iy = fitted ? y : y + offset(py, rect.height - h);
-          out.push(
-            `<image href="${escapeXml(pictures.get(source) ?? source)}" x="${round(ix)}" y="${round(iy)}" width="${round(fitted ? rect.width : w)}" height="${round(fitted ? rect.height : h)}" preserveAspectRatio="${size === "cover" ? "xMidYMid slice" : "xMidYMid meet"}"/>`,
-          );
-        }
+        // Its pictures as its ground, each sized, placed, repeated and cut as the page does it.
+        if (groundPicture === undefined) out.push(groundOf(style, x, y, rect, radii));
         if (style.backgroundImage !== "none" && groundPicture === undefined) {
           const id = `g${++ids}`;
           const gradient = linearGradient(style.backgroundImage, id, rect.width, rect.height);
@@ -1412,6 +1550,23 @@ function exportRuntime(
               const [dx, dy] = inward[index]!;
               return `<line x1="${round(side[0] + dx * offset)}" y1="${round(side[1] + dy * offset)}" x2="${round(side[2] + dx * offset)}" y2="${round(side[3] + dy * offset)}" ${paint("stroke", borderColors[index]!)} stroke-width="${round(width)}"${extra}/>`;
             };
+            // A solid side of a box with square corners is the trapeze CSS paints, its ends
+            // mitred into its neighbours' widths: a box of no size and three edges is a triangle.
+            if (kind === "solid" && radii.every(([across, down]) => across === 0 && down === 0)) {
+              const [t, r, b, l] = widths as [number, number, number, number];
+              const [x2, y2] = [x + rect.width, y + rect.height];
+              const corners = [
+                [x, y, x2, y, x2 - r, y + t, x + l, y + t],
+                [x2, y, x2, y2, x2 - r, y2 - b, x2 - r, y + t],
+                [x2, y2, x, y2, x + l, y2 - b, x2 - r, y2 - b],
+                [x, y2, x, y, x + l, y + t, x + l, y2 - b],
+              ][index]!;
+              const points = [0, 2, 4, 6]
+                .map((at) => `${round(corners[at]!)},${round(corners[at + 1]!)}`)
+                .join(" ");
+              edges.push(`<polygon points="${points}"${paint("fill", borderColors[index]!)}/>`);
+              return;
+            }
             if (kind === "double" && w >= 3) {
               edges.push(line(-w / 3, w / 3), line(w / 3, w / 3));
             } else if (kind === "dashed") {
@@ -1458,6 +1613,34 @@ function exportRuntime(
           );
         }
         out.push(...edges);
+        // Its outline, over its edge, at its offset (inward when that is negative), in its corners.
+        const outline = Number.parseFloat(style.outlineWidth) || 0;
+        if (
+          outline > 0 &&
+          style.outlineStyle !== "none" &&
+          style.outlineStyle !== "hidden" &&
+          !clearColor(style.outlineColor)
+        ) {
+          const away = (Number.parseFloat(style.outlineOffset) || 0) + outline / 2;
+          const dashes =
+            style.outlineStyle === "dashed"
+              ? ` stroke-dasharray="${round(outline * 3)} ${round(outline * 3)}"`
+              : style.outlineStyle === "dotted"
+                ? ` stroke-dasharray="0 ${round(outline * 2)}" stroke-linecap="round"`
+                : "";
+          out.push(
+            boxShape(
+              x - away,
+              y - away,
+              rect.width + 2 * away,
+              rect.height + 2 * away,
+              radii.map(
+                ([across, down]) => [Math.max(0, across + away), Math.max(0, down + away)] as const,
+              ),
+              ` fill="none"${paint("stroke", style.outlineColor)} stroke-width="${round(outline)}"${dashes}`,
+            ),
+          );
+        }
       }
       if (visible && style.display === "list-item") out.push(markerOf(element, style, x));
       for (const child of element.childNodes) {
@@ -1924,6 +2107,7 @@ function exportRuntime(
       : new Map<string, string>();
     const area = new DOMRect(box.left, box.top, box.width, box.height);
     const straight = vector ? straightened(shown, area) : null;
+    const natural = vector ? await naturalSizes(shown, pictured) : new Map();
     const drawing = straight
       ? await groundPictures(shown, pictured)
           .then((grounds) =>
@@ -1935,6 +2119,7 @@ function exportRuntime(
               node ? null : pageGround,
               grounds,
               straight.turns,
+              natural,
             ),
           )
           .finally(straight.restore)

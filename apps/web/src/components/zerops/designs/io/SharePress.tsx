@@ -5,8 +5,9 @@
  * anyone may do, how long the link lives and what is sure to stay behind; then the address with
  * Copy, what the export could not pack in beside it (`linkBehind`, from `siteOf`'s own `missing`),
  * Update once the design moved on, and Turn off. Its fonts come as the files they are, with their
- * licences. What stands at the press is
- * published, whoever is drawing. A press of its own, with no layout: the canvas gives it its seat.
+ * licences. What stands at the press is published, whoever is drawing. Beside its presses,
+ * Download hands the same folder as a zip. A press of its own, with no layout: the canvas gives it
+ * its seat.
  */
 import { designNameOf } from "../panel/designPointing";
 import {
@@ -17,10 +18,11 @@ import {
 } from "@t3tools/shared/design/io/linkSite";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { countWords, listWords } from "@t3tools/shared/listWords";
-import { LinkIcon } from "lucide-react";
+import { FolderDownIcon, LinkIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { Button } from "~/components/ui/button";
+import { Spinner } from "~/components/ui/spinner";
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "~/components/ui/popover";
 import { PublicLinkPanel } from "~/components/zerops/PublicLinkPanel";
 import { DESIGN_LINK_OPENS } from "~/zerops/appLinks.logic";
@@ -28,7 +30,7 @@ import { useDesignLink, type DesignLinkInput } from "~/zerops/useAppLinks";
 
 import { Tip } from "../canvas/Tip";
 import { useDesignSession, useDesignSessionStore } from "../designSession";
-import { siteOf } from "./exportActs";
+import { exportSite, siteOf } from "./exportActs";
 import { designFileAsData } from "./exportRuntime";
 
 const SHARE = "Share";
@@ -56,6 +58,7 @@ export function SharePress({
   const live = useDesignSession((s) => s.manifest.live.length);
   const hasScreens = useDesignSession((s) => s.screens.length > 0);
   const [open, setOpen] = useState(false);
+  const [packing, setPacking] = useState(false);
   // The design's state, as the link's version, the same from every Mate: its texts by their
   // revisions (digests of their words) and its pictures and fonts by name, which its screens name
   // (a picture's own revision is its time on this Mate's disk). A change reads as changed since.
@@ -137,6 +140,22 @@ export function SharePress({
             opens={DESIGN_LINK_OPENS}
             view={view}
             {...(whyNot === undefined ? {} : { whyNot })}
+            aside={
+              // The same folder the link holds, to hand on by hand: Export's Folder, in one press.
+              <Button
+                aria-busy={packing || undefined}
+                disabled={packing}
+                onClick={() => {
+                  setPacking(true);
+                  void exportSite(store).finally(() => setPacking(false));
+                }}
+                size="sm"
+                variant="ghost"
+              >
+                {packing ? <Spinner /> : <FolderDownIcon />}
+                Download
+              </Button>
+            }
           />
         </div>
       </PopoverPopup>

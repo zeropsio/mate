@@ -11,8 +11,10 @@ import {
   type SnapshotNode,
 } from "@t3tools/shared/design/io/snapshot";
 import { snapshotScript } from "@t3tools/shared/design/io/snapshotScript";
+import { designFileKind, THEME_FILE } from "@t3tools/shared/design/format";
+import { readTokens, setToken } from "@t3tools/shared/design/tokens";
 
-import type { DesignSessionStore } from "../designSession";
+import type { DesignSessionStore, FileChange } from "../designSession";
 
 const PROTOCOL = "mate-design-clean/1";
 /** How long a paste is read at most: past it, what was pasted comes as it is. */
@@ -44,6 +46,150 @@ export interface CleanPaste {
   readonly html: string;
   readonly width: number;
   readonly height: number;
+  /** Its page's custom properties as the design's variables, written with the piece; null for none. */
+  readonly theme: FileChange | null;
+}
+
+/** A custom property of the pasted page, as its frame read it. */
+interface PageVariable {
+  /** As the page names it: `--ink`. */
+  readonly name: string;
+  /** As written for the page's own light: `#14213D`. */
+  readonly value: string;
+  /** As written for its dark (a `prefers-color-scheme: dark` or `.dark` rule); null for none. */
+  readonly dark: string | null;
+  readonly kind: "color" | "font" | "other";
+  /** A colour's or a face's value as the page computes it, which the snapshot reads. */
+  readonly computed: string | null;
+}
+
+/**
+ * The page's custom properties (`:root`, `html` or `body` rules; a dark scheme's or a `.dark` /
+ * `[data-theme=dark]` rule's for dark), each as written and, a colour's or a face's, as computed.
+ * Runs in the paste's frame: it names nothing outside itself.
+ */
+function pageVariables(): ReadonlyArray<PageVariable> {
+  const roots = /^(?::root|html|body)$/u;
+  const darks =
+    /^(?:(?::root|html|body)?(?:\.dark|\[data-theme=["']?dark["']?\])|(?:\.dark|\[data-theme=["']?dark["']?\])\s+(?::root|html|body))$/u;
+  const light = new Map<string, string>();
+  const dark = new Map<string, string>();
+  const take = (rules: CSSRuleList, inDark: boolean) => {
+    for (const rule of rules) {
+      if (rule instanceof CSSMediaRule) {
+        take(rule.cssRules, inDark || /prefers-color-scheme:\s*dark/u.test(rule.conditionText));
+        continue;
+      }
+      if (!(rule instanceof CSSStyleRule)) continue;
+      const selectors = rule.selectorText.split(",").map((each) => each.trim());
+      const isDark = selectors.every((each) => darks.test(each));
+      if (!isDark && !selectors.every((each) => roots.test(each))) continue;
+      for (const name of rule.style)
+        if (name.startsWith("--"))
+          (inDark || isDark ? dark : light).set(name, rule.style.getPropertyValue(name).trim());
+    }
+  };
+  for (const sheet of document.styleSheets) {
+    try {
+      take(sheet.cssRules, false);
+    } catch {
+      // A sheet of another origin cannot be read: its variables stay its own.
+    }
+  }
+  const probe = document.createElement("i");
+  document.body.append(probe);
+  const read = getComputedStyle(document.documentElement);
+  const out = [...light].map(([name, written]): PageVariable => {
+    const value = read.getPropertyValue(name).trim() || written;
+    const kind = CSS.supports("color", value)
+      ? "color"
+      : /font|face|family|serif|sans/iu.test(`${name} ${value}`) &&
+          !/\d(?:px|rem|em)\b/u.test(value)
+        ? "font"
+        : "other";
+    let computed: string | null = null;
+    if (kind === "color") {
+      probe.style.color = value;
+      computed = getComputedStyle(probe).color;
+    } else if (kind === "font") {
+      probe.style.fontFamily = value;
+      computed = getComputedStyle(probe).fontFamily;
+    }
+    return { name, value, dark: dark.get(name) ?? null, kind, computed };
+  });
+  probe.remove();
+  return out;
+}
+
+/** Every class a screen of the design can use a colour or a face variable by. */
+const USES =
+  "bg|text|border(?:-[xytrblse])?|fill|stroke|outline|ring|decoration|from|via|to|divide|accent|caret|shadow|font";
+
+/**
+ * The page's variables as the design's, by the names the page gave them (`--ink` a colour
+ * `--color-ink`, a face `--font-…`), light and dark; one the design holds already with
+ * another value and uses on a screen keeps its own, the page's taking the next free name. With
+ * the map the snapshot says those values by (`rgb(20, 33, 61)` → `--color-ink`).
+ */
+function themeOf(
+  store: DesignSessionStore,
+  variables: ReadonlyArray<PageVariable>,
+): { readonly theme: FileChange | null; readonly said: ReadonlyMap<string, string> } {
+  if (variables.length === 0) return { theme: null, said: new Map() };
+  const state = store.getState();
+  const before = state.files.get(THEME_FILE)?.text ?? "";
+  const held = new Map(readTokens(before).tokens.map((token) => [token.name, token.value]));
+  const texts = [...state.files.values()]
+    .filter((each) => ["screen", "part"].includes(designFileKind(each.file)))
+    .map((each) => each.text)
+    .join("\n");
+  const used = (name: string) => {
+    const bare = name.replace(/^--(?:color|font)-/u, "").replace(/^--/u, "");
+    const escaped = bare.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+    return new RegExp(
+      `(?<![\\w-])(?:[\\w-]+:)*(?:${USES})-${escaped}(?![\\w-])|var\\(${name}\\)`,
+      "u",
+    ).test(texts);
+  };
+  const renamed = new Map<string, string>();
+  const said = new Map<string, string>();
+  let text = before;
+  for (const variable of variables) {
+    const bare = variable.name.replace(/^--/u, "").replace(/^(?:color|font)-/u, "");
+    const base =
+      variable.kind === "color"
+        ? `--color-${bare}`
+        : variable.kind === "font"
+          ? `--font-${bare}`
+          : `--${bare}`;
+    let name = base;
+    for (let n = 2; held.has(name) && held.get(name) !== variable.value && used(name); n++)
+      name = `${base}-${n}`;
+    renamed.set(variable.name, name);
+    if (variable.computed !== null) said.set(variable.computed, name);
+  }
+  // A value that names another of the page's variables names it as the design does now.
+  const named = (value: string) =>
+    value.replace(/var\(\s*(--[\w-]+)\s*\)/gu, (whole, name: string) =>
+      renamed.has(name) ? `var(${renamed.get(name)!})` : whole,
+    );
+  for (const variable of variables) {
+    const name = renamed.get(variable.name)!;
+    if (held.get(name) !== variable.value)
+      text = setToken(text, { name, theme: null, value: named(variable.value) });
+    if (variable.dark !== null)
+      text = setToken(text, { name, theme: "dark", value: named(variable.dark) });
+  }
+  if (text === before) return { theme: null, said };
+  return {
+    theme: {
+      file: THEME_FILE,
+      apply: (current) =>
+        current === before || (current === null && before === "") ? text : undefined,
+      refused: "The design's variables changed meanwhile, so the page's came without them.",
+    },
+    said,
+  };
 }
 
 /** The pasted HTML in the screen's words; null when it draws nothing. */
@@ -68,10 +214,11 @@ export async function cleanPastedHtml(
     border: "0",
     pointerEvents: "none",
   });
-  frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="script-src 'nonce-${key}'"></head><body style="margin:0">${inert(html)}<script nonce="${key}">(()=>{const read=()=>{const r=[...document.body.children].map(e=>e.getBoundingClientRect()).filter(b=>b.width>0||b.height>0);const size=r.length?{width:Math.max(...r.map(b=>b.right))-Math.min(...r.map(b=>b.left)),height:Math.max(...r.map(b=>b.bottom))-Math.min(...r.map(b=>b.top))}:null;parent.postMessage({protocol:${JSON.stringify(PROTOCOL)},key:${JSON.stringify(key)},size,snapshot:${snapshotScript(null, 3000).replaceAll("</", "<\\/")}},"*")};Promise.race([document.fonts.ready,new Promise(t=>setTimeout(t,800))]).then(()=>setTimeout(read,30))})()</script></body></html>`;
+  frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="script-src 'nonce-${key}'"></head><body style="margin:0">${inert(html)}<script nonce="${key}">(()=>{const read=()=>{const r=[...document.body.children].map(e=>e.getBoundingClientRect()).filter(b=>b.width>0||b.height>0);const size=r.length?{width:Math.max(...r.map(b=>b.right))-Math.min(...r.map(b=>b.left)),height:Math.max(...r.map(b=>b.bottom))-Math.min(...r.map(b=>b.top))}:null;parent.postMessage({protocol:${JSON.stringify(PROTOCOL)},key:${JSON.stringify(key)},size,snapshot:${snapshotScript(null, 3000).replaceAll("</", "<\\/")},variables:(${String(pageVariables).replaceAll("</", "<\\/")})()},"*")};Promise.race([document.fonts.ready,new Promise(t=>setTimeout(t,800))]).then(()=>setTimeout(read,30))})()</script></body></html>`;
   // Read as soon as it is laid out, its faces given a moment: never its pictures' whole load, which
   // for a piece copied from a page can take seconds.
   let size: { width: number; height: number } | null = null;
+  let variables: ReadonlyArray<PageVariable> = [];
   const answer = await new Promise<string | null>((resolve) => {
     const timer = setTimeout(() => done(null), CLEAN_TIMEOUT_MS);
     const onMessage = (event: MessageEvent) => {
@@ -80,12 +227,14 @@ export async function cleanPastedHtml(
         key?: string;
         snapshot?: unknown;
         size?: unknown;
+        variables?: unknown;
       };
       if (event.source !== frame.contentWindow || data?.protocol !== PROTOCOL || data.key !== key)
         return;
       const given = data.size as { width?: unknown; height?: unknown } | null | undefined;
       if (given && typeof given.width === "number" && typeof given.height === "number")
         size = { width: given.width, height: given.height };
+      if (Array.isArray(data.variables)) variables = data.variables as ReadonlyArray<PageVariable>;
       done(typeof data.snapshot === "string" ? data.snapshot : null);
     };
     const done = (value: string | null) => {
@@ -117,7 +266,8 @@ export async function cleanPastedHtml(
           ),
         }
       : root;
-  const { html: written, pictures } = snapshotToHtml(body);
+  const { theme, said } = themeOf(store, variables);
+  const { html: written, pictures } = snapshotToHtml(body, said);
   if (written.trim() === "") return null;
   const names = await Promise.all(
     pictures.map(async (url, index) => {
@@ -134,5 +284,6 @@ export async function cleanPastedHtml(
     html: placed,
     width: Math.ceil(measured?.width ?? width),
     height: Math.ceil(measured?.height ?? 0),
+    theme,
   };
 }

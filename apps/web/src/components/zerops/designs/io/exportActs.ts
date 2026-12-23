@@ -32,20 +32,39 @@ import {
   rasterize,
   type PictureType,
 } from "./exportFrame";
-import { slidesOf } from "./playing";
+import { screensInOrder, slidesOf } from "./playing";
 import { designFileAsData, type Drawn } from "./exportRuntime";
 
-export const EXPORT_FORMATS = ["png", "jpeg", "webp", "svg", "pdf", "html"] as const;
+export const EXPORT_FORMATS = [
+  "png",
+  "jpeg",
+  "webp",
+  "svg",
+  "pdf",
+  "html",
+  "react",
+  "folder",
+] as const;
 export type ExportFormat = (typeof EXPORT_FORMATS)[number];
 
 export const FORMAT_NAMES: Readonly<Record<ExportFormat, string>> = {
   png: "PNG",
   jpeg: "JPEG",
-  webp: "WEBP",
+  webp: "WebP",
   svg: "SVG",
   pdf: "PDF",
   html: "HTML",
+  react: "React",
+  folder: "Folder",
 };
+
+/**
+ * What the Export list offers for what is chosen: a page's or an element's files; with nothing
+ * chosen, the whole design as a folder too (`siteOf`), which is of no page.
+ */
+export const formatsFor = (session: DesignSession): ReadonlyArray<ExportFormat> =>
+  session.selection.kind === "none" ? EXPORT_FORMATS : PAGE_FORMATS;
+const PAGE_FORMATS = EXPORT_FORMATS.filter((format) => format !== "folder");
 
 /** Formats drawn as pixels, which take a scale. */
 export const isPictureFormat = (format: ExportFormat) =>
@@ -100,7 +119,7 @@ export function exportedOf(session: DesignSession): ReadonlyArray<Exported> {
       name: tree?.nodes.get(node)?.label ?? "element",
     }));
   }
-  const screens = selection.kind === "screens" ? selection.screens : session.screens;
+  const screens = selection.kind === "screens" ? selection.screens : screensInOrder(session);
   // A component's card selected exports as a screen does; with nothing selected, the screens alone.
   const kinds = selection.kind === "screens" ? ["screen", "part"] : ["screen"];
   return screens
@@ -116,13 +135,24 @@ export function exportedWords(session: DesignSession): string | null {
   return countWords(exported.length, session.selection.kind === "nodes" ? "element" : "screen");
 }
 
+/** A name as a file's: small letters, words joined by `-`, as every server finds it. */
 const fileStem = (name: string) =>
   name
     .normalize("NFKD")
     .replace(/[^\w\s-]+/gu, "")
     .trim()
-    .replace(/\s+/gu, "-")
+    .replace(/[\s_]+/gu, "-")
+    .toLowerCase()
     .slice(0, 60) || "design";
+
+/**
+ * One exported thing's name in its files: a whole page's is its own file's, which the design's
+ * links name, so its HTML is where its links lead; an element's is its layer's.
+ */
+const stemOf = (item: Exported) =>
+  item.node === null
+    ? fileStem(item.screen.slice(item.screen.lastIndexOf("/") + 1).replace(/\.html$/iu, ""))
+    : fileStem(item.name);
 
 function download(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
@@ -161,16 +191,22 @@ function missingName(url: string): string {
   }
 }
 
-/** Each setting's files for what is selected; one PDF holds them all, a page each. */
+/**
+ * Each setting's files for what is selected; one PDF holds them all, a page each; a folder is the
+ * whole design. One file comes as it is, several as one zip.
+ */
 export async function exportSelection(
   store: DesignSessionStore,
-  settings: ReadonlyArray<ExportSetting>,
+  rows: ReadonlyArray<ExportSetting>,
   only?: ReadonlyArray<Exported>,
   deckName?: string,
 ): Promise<void> {
   const session = store.getState();
+  const offered = formatsFor(session);
+  const settings = only ? rows : rows.filter((row) => offered.includes(row.format));
   const exported = only ?? exportedOf(session);
-  if (exported.length === 0 || settings.length === 0) return;
+  if (settings.length === 0) return;
+  if (exported.length === 0 && !settings.some((setting) => setting.format === "folder")) return;
   const missing = new Set<string>();
   /** What an SVG for a drawing tool could not carry: effects, masks. */
   const leftOut = new Set<string>();
@@ -178,79 +214,140 @@ export async function exportSelection(
   const stilled = new Set<string>();
   /** Screens too long for a browser canvas at the scale asked, drawn smaller. */
   const finer = new Set<string>();
-  /** Files handed to the browser's downloads, by name. */
-  const saved: string[] = [];
+  /** The files made, by name, in the order made: one is handed as it is, several as one zip. */
+  const made = new Map<string, Uint8Array>();
+  const add = async (name: string, content: Blob | string | Uint8Array) => {
+    const bytes =
+      typeof content === "string"
+        ? new TextEncoder().encode(content)
+        : content instanceof Uint8Array
+          ? content
+          : await bytesOf(content);
+    // Two elements of one name keep both: the second is `-2`.
+    const dot = name.lastIndexOf(".");
+    let file = name;
+    for (let n = 2; made.has(file); n++) file = `${name.slice(0, dot)}-${n}${name.slice(dot)}`;
+    made.set(file, bytes);
+  };
   /** Screens whose SVG of shapes would not have opened: given as their picture instead. */
   const pictured = new Set<string>();
+  const designStem = fileStem(designNameOf(session));
+  /** The folder's own words: how many pages, with its front page; the live pages left out. */
+  let folder: { readonly screens: number; readonly live: number } | null = null;
   try {
     const drawings: Drawn[] = [];
-    for (const item of exported) {
-      const drawn = await drawScreen(session, item.screen, item.node, {
-        vector: settings.some((setting) => setting.format === "svg"),
-      });
-      for (const url of drawn.missing) missing.add(missingName(url));
-      drawings.push(drawn);
+    if (settings.some((setting) => setting.format !== "react" && setting.format !== "folder")) {
+      for (const item of exported) {
+        const drawn = await drawScreen(session, item.screen, item.node, {
+          vector: settings.some((setting) => setting.format === "svg"),
+        });
+        for (const url of drawn.missing) missing.add(missingName(url));
+        drawings.push(drawn);
+      }
     }
+    // Each whole page's HTML by its file's name: a link to one of them leads there; a link to a
+    // page that does not come along leads nowhere.
+    const pagesOut = new Map(
+      settings.some((setting) => setting.format === "html")
+        ? exported
+            .filter((item) => item.node === null)
+            .map((item) => [item.screen.toLowerCase(), `${stemOf(item)}.html`] as const)
+        : [],
+    );
     for (const setting of settings) {
       const suffix =
         isPictureFormat(setting.format) && setting.scale !== 1 ? `@${setting.scale}x` : "";
+      if (setting.format === "folder") {
+        const site = await siteOf(store);
+        if (site === null) continue;
+        for (const file of site.missing) missing.add(file);
+        folder = { screens: slidesOf(session).length, live: session.manifest.live.length };
+        // Alone, the zip is the folder; beside other files, it is a folder in it.
+        const alone = settings.length === 1;
+        for (const [file, bytes] of site.files)
+          made.set(alone ? file : `${designStem}/${file}`, bytes);
+        continue;
+      }
       if (setting.format === "pdf") {
         for (const drawn of drawings) for (const each of drawn.moving) stilled.add(each);
         const pages = await Promise.all(
           drawings.map((drawn) => pdfPage(drawn, Math.max(2, setting.scale))),
         );
-        const name =
-          deckName ?? (exported.length === 1 ? exported[0]!.name : designNameOf(session));
-        download(new Blob([writePdf(pages)], { type: "application/pdf" }), `${fileStem(name)}.pdf`);
-        saved.push(`${fileStem(name)}.pdf`);
+        const name = deckName
+          ? fileStem(deckName)
+          : exported.length === 1
+            ? stemOf(exported[0]!)
+            : designStem;
+        await add(`${name}.pdf`, writePdf(pages));
         continue;
       }
-      for (const [index, drawn] of drawings.entries()) {
-        const item = exported[index]!;
-        const stem = `${fileStem(item.name)}${suffix}`;
+      for (const [index, item] of exported.entries()) {
+        const stem = `${stemOf(item)}${suffix}`;
+        if (setting.format === "react") {
+          const source = await reactFor(
+            session,
+            item.screen,
+            item.node === null ? null : [item.node],
+          );
+          if (source === null) continue;
+          await add(`${stem}.tsx`, source);
+          // The pictures and fonts it names go beside it, where it names them: one that names
+          // none stays one file.
+          for (const file of namedFiles(source)) {
+            if (made.has(file)) continue;
+            const asset = session.assets.get(file);
+            const data = asset === undefined ? null : await designFileAsData(asset.url);
+            if (data === null) missing.add(file);
+            else made.set(file, scriptBytes(data));
+          }
+          continue;
+        }
+        const drawn = drawings[index]!;
         if (setting.format === "svg") {
           const svg = svgToHand(drawn, item.name, pictured);
-          download(new Blob([svg], { type: "image/svg+xml" }), `${stem}.svg`);
-          saved.push(`${stem}.svg`);
+          await add(`${stem}.svg`, svg);
           // What a drawing tool's SVG could not say; one picture of the page keeps it.
           if (svg === drawn.vector) for (const left of drawn.vectorLacks) leftOut.add(left);
         } else if (setting.format === "html") {
-          download(
-            new Blob(
-              [
-                htmlFile({
-                  title: item.name,
-                  css: drawn.css,
-                  body: drawn.html,
-                  theme: drawn.theme,
-                }),
-              ],
-              {
-                type: "text/html",
-              },
-            ),
+          await add(
             `${stem}.html`,
+            htmlFile({
+              title: item.name,
+              css: drawn.css,
+              body: drawn.html,
+              theme: drawn.theme,
+              way: (to) => pagesOut.get(to.toLowerCase()) ?? null,
+            }),
           );
-          saved.push(`${stem}.html`);
         } else {
           const picture = await rasterize(drawn, setting.scale, PICTURE_TYPES[setting.format]);
           for (const each of drawn.moving) stilled.add(each);
           const drawnAt = pictureScale(drawn, setting.scale);
           // Drawn smaller than asked (too long for a browser's picture): its name says the scale it is.
           const at = Math.round(drawnAt * 100) / 100;
-          const named = drawnAt < setting.scale ? `${fileStem(item.name)}@${at}x` : stem;
+          const named = drawnAt < setting.scale ? `${stemOf(item)}@${at}x` : stem;
           if (drawnAt < setting.scale) finer.add(`${item.name} at ${at}×`);
-          const file = `${named}.${setting.format === "jpeg" ? "jpg" : setting.format}`;
-          download(picture, file);
-          saved.push(file);
+          await add(`${named}.${setting.format === "jpeg" ? "jpg" : setting.format}`, picture);
         }
       }
     }
+    if (made.size === 0) return;
+    const [first] = made;
+    const saved =
+      made.size === 1 && folder === null
+        ? first![0]
+        : `${exported.length === 1 && folder === null ? stemOf(exported[0]!) : designStem}.zip`;
+    download(
+      made.size === 1 && folder === null
+        ? new Blob([first![1] as Uint8Array<ArrayBuffer>])
+        : new Blob([zipSite(made)], { type: "application/zip" }),
+      saved,
+    );
     // What was saved, by its name: a download is otherwise silent.
     const notes = [
-      ...(saved.length > 0
-        ? [`Downloaded ${saved.length > 3 ? countWords(saved.length, "file") : listWords(saved)}.`]
-        : []),
+      folder !== null && settings.length === 1
+        ? `Downloaded ${saved}: ${countWords(folder.screens, "screen")} as pages, with a front page.`
+        : `Downloaded ${saved}${saved.endsWith(".zip") ? `: ${countWords(made.size, "file")}` : ""}.`,
       ...(finer.size > 0
         ? [`Too long to draw at that scale, so drawn smaller: ${listWords([...finer])}.`]
         : []),
@@ -271,12 +368,26 @@ export async function exportSelection(
             `${listWords([...missing])} could not be put in: the export lacks ${oneOrMany(missing.size, "it", "them")}.`,
           ]
         : []),
+      ...(folder !== null && folder.live > 0
+        ? [
+            `${oneOrMany(folder.live, "The live page stays", "The live pages stay")} out of the folder: ${oneOrMany(folder.live, "it is", "they are")} the app's own.`,
+          ]
+        : []),
     ];
-    if (notes.length > 0) store.getState().say(notes.join("\n"));
+    store.getState().say(notes.join("\n"));
   } catch (error) {
     store.getState().say(failureWords(error, "The export did not finish."));
   }
 }
+
+/** The design's own files a module names (`assets/bakery-box.jpg`), each once. */
+const namedFiles = (source: string): ReadonlyArray<string> => [
+  ...new Set(
+    [...source.matchAll(/(?<=["'(\s])(?:\.\/)?(assets\/[^"'()\s?#]+)/gu)].map((found) =>
+      decodeURI(found[1]!),
+    ),
+  ),
+];
 
 /** Whether a text is an SVG a program opens: well-formed XML with an svg at its root. */
 const opens = (svg: string) => {
@@ -347,8 +458,20 @@ export function tailwindOf(session: DesignSession): string | null {
  * components, the theme as CSS variables (`toReact`), and the masks the page drew for its text and
  * drawing masks, asked of the screen's page.
  */
-export async function reactOf(session: DesignSession): Promise<string | null> {
+export function reactOf(session: DesignSession): Promise<string | null> {
   const selection = session.selection;
+  if (selection.kind === "nodes") return reactFor(session, selection.screen, selection.nodes);
+  if (selection.kind === "screens" && selection.screens.length === 1)
+    return reactFor(session, selection.screens[0]!, null);
+  return Promise.resolve(null);
+}
+
+/** One screen as a React module, or the elements `nodes` of it (null: the whole screen). */
+async function reactFor(
+  session: DesignSession,
+  screen: string,
+  nodes: ReadonlyArray<NodeId> | null,
+): Promise<string | null> {
   const parts = new Map<string, string>();
   for (const [file, entry] of session.files) {
     if (designFileKind(file) === "part") parts.set(file, entry.text);
@@ -369,38 +492,33 @@ export async function reactOf(session: DesignSession): Promise<string | null> {
     for (const root of roots) visit(root);
     return Promise.all(groups.map((group) => askDrawn(screen, group)));
   };
-  if (selection.kind === "nodes") {
-    const text = session.files.get(selection.screen)?.text;
-    const tree = session.tree(selection.screen);
+  if (nodes !== null) {
+    const text = session.files.get(screen)?.text;
+    const tree = session.tree(screen);
     if (!text || !tree) return null;
     // The screen's own rules come with a piece of it: what it is leans on them.
     const rules = text.match(/<style\b[^>]*>[\s\S]*?<\/style>/giu) ?? [];
-    const markup = [
-      ...rules,
-      ...selection.nodes.map((node) => nodeSource(text, tree, node).trim()),
-    ].join("\n");
-    const first = tree.nodes.get(selection.nodes[0]!);
-    const masks = await masksUnder(selection.screen, selection.nodes);
+    const markup = [...rules, ...nodes.map((node) => nodeSource(text, tree, node).trim())].join(
+      "\n",
+    );
+    const first = tree.nodes.get(nodes[0]!);
+    const masks = await masksUnder(screen, nodes);
     return toReact({ name: first?.label ?? "Element", markup, parts, theme, masks });
   }
-  if (selection.kind === "screens" && selection.screens.length === 1) {
-    const screen = selection.screens[0]!;
-    const text = session.files.get(screen)?.text;
-    if (text === undefined) return null;
-    // A component's own card copies as the component, used once.
-    const name =
-      designFileKind(screen) === "part" ? screen.slice("parts/".length, -".html".length) : null;
-    const tree = session.tree(screen);
-    const masks = name === null && tree ? await masksUnder(screen, [tree.body]) : [];
-    return toReact({
-      name: session.screenName(screen),
-      markup: name === null ? text : `<x-${name}></x-${name}>`,
-      parts,
-      theme,
-      masks,
-    });
-  }
-  return null;
+  const text = session.files.get(screen)?.text;
+  if (text === undefined) return null;
+  // A component's own card copies as the component, used once.
+  const name =
+    designFileKind(screen) === "part" ? screen.slice("parts/".length, -".html".length) : null;
+  const tree = session.tree(screen);
+  const masks = name === null && tree ? await masksUnder(screen, [tree.body]) : [];
+  return toReact({
+    name: session.screenName(screen),
+    markup: name === null ? text : `<x-${name}></x-${name}>`,
+    parts,
+    theme,
+    masks,
+  });
 }
 
 /** Whether a copy can be made of what is selected: one screen or elements of one. */
@@ -627,42 +745,9 @@ function scriptBytes(url: string): Uint8Array {
   return bytes;
 }
 
-/**
- * The whole design as one folder that works from disk (a zip), as `siteOf` makes it, and a word
- * for what would not come into it.
- */
-export async function exportSite(store: DesignSessionStore): Promise<void> {
-  try {
-    const site = await siteOf(store);
-    if (site === null) return;
-    const name = designNameOf(store.getState());
-    const zipName = `${fileStem(name)}.zip`;
-    download(new Blob([zipSite(site.files)], { type: "application/zip" }), zipName);
-    // That it came and what it is called first, then what it lacks and what it leaves out.
-    const names = site.missing;
-    const screens = slidesOf(store.getState()).length;
-    const live = store.getState().manifest.live.length;
-    store
-      .getState()
-      .say(
-        [
-          `Downloaded ${zipName}: ${countWords(screens, "screen")} as pages, with a front page.`,
-          ...(names.length > 0
-            ? [
-                `${listWords(names)} could not be put in: the folder lacks ${oneOrMany(names.length, "it", "them")}.`,
-              ]
-            : []),
-          ...(live > 0
-            ? [
-                `${oneOrMany(live, "The live page stays", "The live pages stay")} out: ${oneOrMany(live, "it is", "they are")} the app's own.`,
-              ]
-            : []),
-        ].join("\n"),
-      );
-  } catch (error) {
-    store.getState().say(failureWords(error, "The design could not be exported."));
-  }
-}
+/** The whole design as one folder that works from disk (a zip), as `siteOf` makes it. */
+export const exportSite = (store: DesignSessionStore): Promise<void> =>
+  exportSelection(store, [{ format: "folder", scale: 1 }], []);
 
 /** The slides, in their order, as one PDF: a page each. */
 export function exportDeck(store: DesignSessionStore): Promise<void> {
@@ -719,7 +804,7 @@ export const EXPORT_ACTS: ReadonlyArray<CanvasAct> = [
     can: (session) => exportsSomething(session) && readExportRows().length > 0,
     run: (store) => void exportSelection(store, readExportRows()),
   },
-  ...EXPORT_FORMATS.map(exportAs),
+  ...EXPORT_FORMATS.filter((format) => format !== "folder").map(exportAs),
   {
     id: "export-deck",
     name: "Export the slides as a PDF",
