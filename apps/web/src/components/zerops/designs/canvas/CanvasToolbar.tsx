@@ -1,6 +1,7 @@
 /**
- * The canvas's tools, at the bottom centre: move; frame, the shapes as one press, text; the note
- * and the marker as one press; asking the Mate, the bar's one solid press. Going back in time
+ * The canvas's tools, at the bottom centre: move; frame, the shapes as one press, text, a picture
+ * from the computer; the note and the marker as one press; asking the Mate, the bar's one solid
+ * press. Going back in time
  * (`UndoPresses`) and the zoom (`ZoomMenu`) stand in the canvas's corners. What has a key and is
  * seldom reached by eye (hand, scale) stays on its key, in ⌘P and in the right-press menu.
  */
@@ -10,6 +11,7 @@ import {
   CircleIcon,
   HexagonIcon,
   HighlighterIcon,
+  ImageIcon,
   StarIcon,
   FrameIcon,
   HandIcon,
@@ -40,9 +42,8 @@ import {
 import { Separator } from "~/components/ui/separator";
 import { Toolbar } from "~/components/ui/toolbar";
 
-import { useDesignSession, type CanvasTool } from "../designSession";
+import { useDesignSession, useDesignSessionStore, type CanvasTool } from "../designSession";
 import { actById } from "./canvasActs";
-import { ASK_KEYS } from "../panel/designPointing";
 import { Tip } from "./Tip";
 
 interface ToolEntry {
@@ -71,12 +72,11 @@ const NOTE_TOOL: ToolEntry = { tool: "note", Icon: StickyNoteIcon };
 const NOTE_TOOLS: ReadonlyArray<ToolEntry> = [NOTE_TOOL, { tool: "marker", Icon: HighlighterIcon }];
 
 export const CanvasToolbar = memo(function CanvasToolbar({
-  onAsk,
-  askLabel,
+  ask,
   pageTool,
 }: {
-  readonly onAsk?: (() => void) | undefined;
-  readonly askLabel?: string | undefined;
+  /** Asking the Mate, the bar's one solid press: `AskPress`. */
+  readonly ask?: ReactNode;
   readonly pageTool?: ReactNode;
 }) {
   const tool = useDesignSession((s) => s.heldTool ?? s.tool);
@@ -115,26 +115,46 @@ export const CanvasToolbar = memo(function CanvasToolbar({
             {toolButton(FRAME_TOOL)}
             <FoldedTools label="Shapes" onTool={setTool} tool={tool} tools={SHAPE_TOOLS} />
             {toolButton(TEXT_TOOL)}
+            <PicturePress />
             <FoldedTools label="Notes" onTool={setTool} tool={tool} tools={NOTE_TOOLS} />
           </span>
           <span className="hidden pointer-coarse:contents">{toolButton(NOTE_TOOL)}</span>
           {pageTool}
         </>
       ) : null}
-      {onAsk && askLabel ? (
+      {ask ? (
         <>
           <Separator className="mx-1 h-4" orientation="vertical" />
-          <Tip keys={ASK_KEYS} label="About what is selected">
-            {/* The canvas's one solid press, always in this seat. */}
-            <Button onClick={() => onAsk()} size="xs" variant="primary">
-              {askLabel}
-            </Button>
-          </Tip>
+          {ask}
         </>
       ) : null}
     </Toolbar>
   );
 });
+
+/**
+ * A picture from the computer: no tool that stays in hand, one press that opens the computer's
+ * chooser. Its name, its key and whether it can go now are its act's.
+ */
+function PicturePress() {
+  const store = useDesignSessionStore();
+  const act = actById("picture");
+  const can = useDesignSession((s) => act?.can(s) ?? false);
+  if (!act) return null;
+  return (
+    <Tip keys={act.keys} label={act.name}>
+      <Button
+        aria-label={act.name}
+        disabled={!can}
+        onClick={() => act.run(store, {})}
+        size="icon-sm"
+        variant="ghost"
+      >
+        <ImageIcon aria-hidden />
+      </Button>
+    </Tip>
+  );
+}
 
 /**
  * A family of tools as one press: the last one used stands on it and takes a press; the menu

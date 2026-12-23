@@ -38,6 +38,7 @@ import {
 } from "~/components/ui/menu";
 import { Card } from "~/components/ui/card";
 import { EmptyState } from "~/components/ui/empty";
+import { Separator } from "~/components/ui/separator";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
@@ -70,6 +71,8 @@ import { CanvasNotes } from "./CanvasNotes";
 import { CanvasMenus } from "./CanvasMenus";
 import { CanvasOverlay } from "./CanvasOverlay";
 import { CanvasSheet, SheetValues } from "./CanvasSheet";
+import { AskPress } from "./AskPress";
+import { BarActs } from "./BarActs";
 import { CanvasToolbar, UndoPresses, ZoomMenu } from "./CanvasToolbar";
 import { Tip } from "./Tip";
 import { play, present } from "../io/playing";
@@ -87,7 +90,8 @@ import { Player } from "../io/Player";
 import { setPlaying, type Playing } from "../io/playing";
 import { HandMarks } from "../versions/HandMarks";
 import { NamedMark } from "../versions/NamedMark";
-import { VersionBar } from "../versions/VersionBar";
+import { KeepVersion, useVersionSteps, useVersionsSelected } from "../versions/KeepVersion";
+import { useHoldAsked } from "../versions/holdAsked";
 import { CodeLinks } from "../code/CodeLinks";
 import { StartFromApp } from "../code/StartFromApp";
 import { LibraryGone } from "../libraries/LibraryPress";
@@ -99,7 +103,7 @@ import { CanvasAskContext, CanvasMateContext } from "./canvasAsk";
 import { actById, type CanvasActHost } from "./canvasActs";
 import type { DesignAgent } from "../agent";
 import { FIRST_SCREENS, type PreparedAsk } from "../asks";
-import { VersionsAsk } from "../versions/VersionsAsk";
+import { usePhonePage } from "../versions/usePhonePage";
 
 export interface DesignCanvasProps {
   readonly source: DesignSource;
@@ -139,8 +143,8 @@ export interface DesignCanvasProps {
   readonly sign?: ReactNode;
   /** Over the canvas in place of what it says of itself: a design shown as it was. */
   readonly past?: ReactNode;
-  /** What may be done with the selection as a whole, above its properties. */
-  readonly acts?: ReactNode;
+  /** Build this: asks the Mate for what is selected as a page of the app. Absent: nothing builds. */
+  readonly onBuild?: (() => void) | undefined;
   /** Everyone else who has the design open, each through their own Mate; absent: nobody is met. */
   readonly room?: DesignRoom | undefined;
   /** Hands the host the session, for what it shows beside the canvas (the composer's chip). */
@@ -191,7 +195,7 @@ export function DesignCanvas({
   pageTool,
   sign,
   past,
-  acts,
+  onBuild,
   onSession,
   beside,
   mate,
@@ -263,7 +267,7 @@ export function DesignCanvas({
         <CanvasMateContext value={mate}>
           <div className="relative flex size-full min-h-0 min-w-0 bg-background" ref={root}>
             <CanvasStage
-              acts={uses ? acts : undefined}
+              onBuild={uses ? onBuild : undefined}
               beside={beside}
               pageTool={pageTool}
               sign={sign}
@@ -338,7 +342,7 @@ function CanvasStage({
   pageTool,
   sign,
   past,
-  acts,
+  onBuild,
   onStopHand,
   room,
   agent,
@@ -367,7 +371,7 @@ function CanvasStage({
   readonly pageTool: ReactNode;
   readonly sign: ReactNode;
   readonly past: ReactNode;
-  readonly acts: ReactNode;
+  readonly onBuild: DesignCanvasProps["onBuild"];
 }) {
   const store = useDesignSessionStore();
   const assets = useDesignSession((s) => s.assets);
@@ -561,19 +565,13 @@ function CanvasStage({
     return () => clearTimeout(timer);
   }, [read, stage, stands, store, whole]);
 
-  const inspectorActs = (
-    <>
-      {onAsk ? <MakePicture host={{ ask: onAsk, agent }} /> : null}
-      {onAsk ? (
-        <VersionsAsk
-          mate={mate}
-          models={agent?.subagentModels ?? null}
-          onAsk={(ask, send) => onAsk(ask, undefined, send ? { send: true } : undefined)}
-        />
-      ) : null}
-      {acts}
-    </>
-  );
+  const picture = onAsk ? <MakePicture host={{ ask: onAsk, agent }} /> : null;
+  const phone = usePhonePage(onAsk && ((ask, how) => onAsk(ask, undefined, how)));
+
+  // A screen's versions are chosen first: in hand, their bar is Keep this one, no page controls.
+  const versions = useVersionsSelected();
+  useVersionSteps(store, stage);
+  useHoldAsked(store);
 
   useFrameWatching(store);
   useFollowingFit(store);
@@ -776,7 +774,7 @@ function CanvasStage({
           line={
             <>
               <SelectionName />
-              <SheetValues onUp={() => setSheetUp(true)} />
+              {versions ? <KeepVersion /> : <SheetValues onUp={() => setSheetUp(true)} />}
             </>
           }
           onClose={() => store.getState().select(NOTHING_SELECTED)}
@@ -784,7 +782,7 @@ function CanvasStage({
           up={sheetUp}
         >
           <div className="flex shrink-0 items-center justify-end gap-1 border-b border-rule px-1.5 py-1.5 empty:hidden">
-            {inspectorActs}
+            <BarActs onBuild={onBuild} onProperties={undefined} phone={phone} picture={picture} />
           </div>
           {inspector}
         </CanvasSheet>
@@ -800,26 +798,53 @@ function CanvasStage({
         <BringBackOffers at="foot" />
         <Brought />
         <Notice />
-        {/* Under what comes and goes over it, so its presses never move. */}
-        <VersionBar />
         {/* What is in hand stands on the tools, at every width, while its column is away. */}
         {open && selected && sheet === null && !propertiesShown ? (
           <div className="pointer-events-auto max-w-full animate-arrive motion-reduce:animate-none">
             <Toolbar aria-label="What is selected" data-canvas-chrome size="stage">
-              <span className="flex max-w-44 min-w-0 items-center ps-2 pe-1">
+              <span
+                className={`flex min-w-0 items-center ps-2 pe-1 ${versions ? "max-w-64" : "max-w-44 @max-4xl:max-w-28"}`}
+              >
                 <SelectionName />
               </span>
               {/* The column's own controls for this kind of thing, its first few. */}
-              <InspectorOnBar value>{inspector}</InspectorOnBar>
-              {inspectorActs}
+              {versions ? (
+                <>
+                  <Separator className="mx-1 h-4" orientation="vertical" />
+                  <KeepVersion />
+                </>
+              ) : (
+                <InspectorOnBar value>{inspector}</InspectorOnBar>
+              )}
+              <BarActs
+                onBuild={onBuild}
+                onProperties={
+                  inspector && roomForOne
+                    ? () => {
+                        setPropertiesOpen(true);
+                        setFront("inspector");
+                      }
+                    : undefined
+                }
+                phone={phone}
+                picture={picture}
+              />
             </Toolbar>
           </div>
         ) : null}
         {open ? (
           <div className="pointer-events-auto">
             <CanvasToolbar
-              askLabel={mate === undefined ? undefined : `Ask ${mate}`}
-              onAsk={onAsk}
+              ask={
+                onAsk && mate !== undefined ? (
+                  <AskPress
+                    mate={mate}
+                    models={agent?.subagentModels ?? null}
+                    onAsk={onAsk}
+                    phone={phone}
+                  />
+                ) : null
+              }
               pageTool={pageTool}
             />
           </div>
@@ -1000,14 +1025,42 @@ function StandingLine({
 }
 
 const NOTICE_MS = 6000;
+const UNDO_NOTICE_MS = 10000;
 
 function Notice() {
   const notice = useDesignSession((s) => s.notice);
   const dismiss = useDesignSession((s) => s.dismissNotice);
   return notice === null ? null : (
-    <NoticeCard key={notice.id} onRead={notice.working ? null : dismiss} working={notice.working}>
+    <NoticeCard
+      key={notice.id}
+      // One that carries an Undo stands long enough to be reached.
+      lasts={notice.takesBack === undefined ? NOTICE_MS : UNDO_NOTICE_MS}
+      onRead={notice.working ? null : dismiss}
+      working={notice.working}
+    >
       {notice.text}
+      {notice.takesBack === undefined ? null : <NoticeUndo change={notice.takesBack} />}
     </NoticeCard>
+  );
+}
+
+/** A notice's Undo: takes back the change it told of, while that change can still be taken back. */
+function NoticeUndo({ change }: { readonly change: number }) {
+  const there = useDesignSession((s) => s.undo.some((each) => each.id === change));
+  const takeBack = useDesignSession((s) => s.takeBackChange);
+  const dismiss = useDesignSession((s) => s.dismissNotice);
+  if (!there) return null;
+  return (
+    <Button
+      onClick={() => {
+        takeBack(change);
+        dismiss();
+      }}
+      size="xs"
+      variant="ghost"
+    >
+      Undo
+    </Button>
   );
 }
 
@@ -1026,15 +1079,17 @@ function Brought() {
 function NoticeCard(props: {
   /** Takes it away once it was up long enough to read; null: it stands. */
   readonly onRead: (() => void) | null;
+  /** How long it is up before it is taken away. */
+  readonly lasts?: number;
   readonly working?: boolean | undefined;
   readonly children: ReactNode;
 }) {
-  const { onRead } = props;
+  const { onRead, lasts = NOTICE_MS } = props;
   useEffect(() => {
     if (onRead === null) return;
-    const timer = setTimeout(onRead, NOTICE_MS);
+    const timer = setTimeout(onRead, lasts);
     return () => clearTimeout(timer);
-  }, [onRead]);
+  }, [lasts, onRead]);
   return (
     <div
       className="pointer-events-auto max-w-120 animate-arrive motion-reduce:animate-none"
@@ -1042,7 +1097,7 @@ function NoticeCard(props: {
       role="status"
     >
       <Card variant="float">
-        <span className="flex items-center gap-2 px-3 py-2 text-caption whitespace-pre-line text-foreground">
+        <span className="flex min-h-9 items-center gap-2 px-3 py-1 text-caption whitespace-pre-line text-foreground has-[button]:pe-1">
           {props.working ? <Spinner /> : null}
           {props.children}
         </span>

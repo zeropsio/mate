@@ -188,7 +188,7 @@ function DesignThen(props: {
   return (
     <DrawnDesign
       {...props.drawn}
-      acts={undefined}
+      onBuild={undefined}
       asked={null}
       heights={then.heights}
       onAsk={undefined}

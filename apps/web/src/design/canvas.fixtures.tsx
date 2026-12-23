@@ -834,6 +834,8 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
             ? "In the composer: the design's chip"
             : `In the composer: ${prepared.words} | behind the chip: ${prepared.forMate}`,
         ),
+    // Build this stands on a screen's bar as it does beside a conversation.
+    onBuild: () => session?.getState().say("In the composer: Build this, for the screen selected"),
     // Stop ends the scripted agent's turn: its hand leaves.
     onStopHand: () => {
       hands = [];

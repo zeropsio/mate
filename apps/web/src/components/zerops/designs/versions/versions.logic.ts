@@ -15,6 +15,10 @@ export const LEAST_VERSIONS = 2;
 /** What makes the versions of one ask differ. */
 export type VersionKind = "layout" | "style" | "surprise";
 
+/** A version's own name: its title without its screen's ("Breakfast · Weekend chalkboard"). */
+export const ownVersionName = (name: string, base: string) =>
+  name.startsWith(`${base} · `) ? name.slice(base.length + 3) : name;
+
 /** The set a screen belongs to, as its screen or as one of its versions. */
 export function setOf(sets: ReadonlyArray<VersionSet>, file: string): VersionSet | null {
   return sets.find((set) => set.members.includes(file)) ?? null;

@@ -474,7 +474,10 @@ export const ROW_WRAP = 6400;
 export const ARRIVAL_ROW_MS = 5 * 60 * 1000;
 
 /** The phone or tablet screen of a desktop one, by name: `home-phone.html` of `home.html`. */
-export const desktopOf = (file: string, files: ReadonlySet<string>): string | null => {
+export const desktopOf = (
+  file: string,
+  files: { readonly has: (file: string) => boolean },
+): string | null => {
   const named = /^(.+)-(?:phone|mobile|tablet)\.(html?)$/iu.exec(file);
   if (!named) return null;
   const base = `${named[1]}.${named[2]}`;

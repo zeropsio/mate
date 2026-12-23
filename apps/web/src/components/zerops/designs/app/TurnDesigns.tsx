@@ -7,7 +7,14 @@ import type { DesignText } from "@t3tools/shared/design/model";
 import { screenWords } from "@t3tools/client-runtime/zerops/designLooks";
 import { designFileKind } from "@t3tools/shared/design/format";
 import { readMateFace } from "@t3tools/shared/mateFaces";
-import { ChevronRightIcon, ComponentIcon, ShapesIcon } from "lucide-react";
+import {
+  ChevronRightIcon,
+  ComponentIcon,
+  CopyPlusIcon,
+  HammerIcon,
+  ShapesIcon,
+  SmartphoneIcon,
+} from "lucide-react";
 import {
   createContext,
   memo,
@@ -27,6 +34,7 @@ import { PictureFrame } from "~/components/ui/picture-frame";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
+import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
 import { useRightPanelStore } from "~/rightPanelStore";
 
@@ -54,7 +62,7 @@ import {
 import { namedHover } from "../versions/namedInReply";
 import { useDesignDoor } from "../people/useDesignDoor";
 import { TurnAppServiceContext, useTurnThread, type TurnThread } from "./turnThread";
-import { followUpsOf } from "./turnFollowUps.logic";
+import { followUpsOf, type FollowUp } from "./turnFollowUps.logic";
 import { pointingContext } from "../panel/designPointing";
 import { useComposerHandleContext } from "~/composerHandleContext";
 
@@ -220,6 +228,7 @@ function DesignRow({
     !followUps || working || door.kind !== "use"
       ? NO_FOLLOW_UPS
       : followUpsOf({ design, files, service }).map((follow) => ({
+          kind: follow.kind,
           label: follow.label,
           onPress: () => {
             const handle = composer?.current ?? null;
@@ -240,6 +249,7 @@ function DesignRow({
       hands={hands}
       library={source?.library}
       name={design.name}
+      path={design.path}
       pages={working ? undefined : design.screens.length}
       working={working}
       onMark={(file) =>
@@ -258,10 +268,24 @@ function DesignRow({
 }
 
 const NO_FILES: ReadonlyMap<string, DesignText> = new Map();
-const NO_FOLLOW_UPS: ReadonlyArray<{ readonly label: string; readonly onPress: () => void }> = [];
+/** What comes next as the line shows it: its sign, its words, and its press. */
+type ShownFollowUp = Pick<FollowUp, "kind" | "label"> & { readonly onPress: () => void };
+const NO_FOLLOW_UPS: ReadonlyArray<ShownFollowUp> = [];
 const NO_ASSETS: ReadonlyMap<string, { readonly url: string }> = new Map();
 const NO_HANDS: ReadonlyArray<SheetHand> = [];
 const NONE_DRAWN: ReadonlySet<string> = new Set();
+/** When a design's working row went, by design: its reply's row takes its place if it follows at once. */
+const lastStood = new Map<string, number>();
+/**
+ * How far under the place its reply's row takes a working row's sheets stood, in px: its box's own
+ * room over them less the gap the list keeps over a row (measured on a played turn: the sheets
+ * stand still in the reply's first frame).
+ */
+const STOOD_UNDER_PX = 4;
+/** A reply's row takes a working row's place only when it follows it at once, in ms. */
+const HANDED_OVER_MS = 400;
+/** The longest a reply's row is held on its way to its place, whatever the card does, in ms. */
+const HAND_OVER_MOST_MS = 800;
 const NO_SHEETS: DesignSheets["sheets"] = [];
 
 /** A hand on a page while its turn works: whose face stands by the page's name. */
@@ -283,6 +307,8 @@ export interface SheetHand {
  */
 export function DesignSheetsView(props: {
   readonly name: string;
+  /** The design's folder: what ties a turn's working row to its reply's as the turn ends. */
+  readonly path?: string | undefined;
   readonly sheets: DesignSheets;
   /**
    * How many pages the ended turn touched, which its row's height is said by before the design is
@@ -307,7 +333,7 @@ export function DesignSheetsView(props: {
   /** The pointer rests on this page's sheet, or left it: the canvas beside it marks the page. */
   readonly onMark?: ((file: string | null) => void) | undefined;
   /** What comes next, at the line's end: each puts its ask in the composer. */
-  readonly followUps?: ReadonlyArray<{ readonly label: string; readonly onPress: () => void }>;
+  readonly followUps?: ReadonlyArray<ShownFollowUp>;
 }) {
   const open = props.onOpen;
   const { files, sheets } = props;
@@ -359,10 +385,85 @@ export function DesignSheetsView(props: {
   useEffect(() => {
     if (known) setStood(true);
   }, [known]);
+  const height = laid?.height ?? 0;
+  const [heightBefore, setHeightBefore] = useState(height);
+  if (heightBefore !== height) setHeightBefore(height);
+  // The turn's end: the pages that stood under the working card are the reply's. The working row
+  // says where it stood as it goes; the reply's row, mounted the same moment with the same
+  // pictures (`keptFrames`), starts there and goes straight to its place while the words come in
+  // above it. Evenly, as the card under it eases: so it never moves the other way first.
+  const root = useRef<HTMLDivElement>(null);
+  const { path } = props;
+  useLayoutEffect(() => {
+    const element = root.current;
+    if (element === null || path === undefined) return;
+    if (working) {
+      return () => {
+        lastStood.set(path, performance.now());
+      };
+    }
+    const went = lastStood.get(path);
+    lastStood.delete(path);
+    if (went === undefined || performance.now() - went > HANDED_OVER_MS) return;
+    // The reply's row lands where the pages' box began, so its sheets stand lower than they stood
+    // by what is over them in it (the words), less the room the pages' box kept over its own. Read
+    // inside the row: where the row itself stands is not known yet, the list places it after this.
+    const row = element.closest<HTMLElement>("[data-timeline-root]")?.parentElement ?? null;
+    if (row === null) return;
+    const by =
+      STOOD_UNDER_PX - (element.getBoundingClientRect().top - row.getBoundingClientRect().top);
+    if (
+      by >= -1 ||
+      prefersReducedMotion() ||
+      typeof requestAnimationFrame !== "function" ||
+      typeof ResizeObserver === "undefined"
+    )
+      return;
+    // Held where it stood while its place is still under that, then let go with it: its place
+    // rises as the card over it eases shut, at the card's own pace, so the row is never timed
+    // against it (a glide of its own dipped 3 to 16 px, running ahead of the card or behind it).
+    // Its place is read once the frame is laid out, after the card's step: read before it, the row
+    // ran a step ahead and fell back that step as it was let go. A mark resized each frame brings
+    // that reading (a `ResizeObserver` hears after every frame callback and before the paint).
+    let applied = by;
+    let stood: number | null = null;
+    let frame = 0;
+    let tick = 0;
+    const began = performance.now();
+    const mark = document.createElement("span");
+    mark.style.cssText = "position:absolute;width:0;height:1px;visibility:hidden";
+    element.append(mark);
+    element.style.translate = `0 ${String(by)}px`;
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      laidOut.disconnect();
+      mark.remove();
+      element.style.translate = "";
+    };
+    const laidOut = new ResizeObserver(() => {
+      const place = element.getBoundingClientRect().top - applied;
+      stood ??= place + by;
+      applied = Math.min(0, stood - place);
+      if (applied === 0 || performance.now() - began > HAND_OVER_MOST_MS) stop();
+      else element.style.translate = `0 ${String(applied)}px`;
+    });
+    laidOut.observe(mark);
+    const next = () => {
+      tick += 1;
+      mark.style.height = tick % 2 === 0 ? "1px" : "2px";
+      frame = requestAnimationFrame(next);
+    };
+    frame = requestAnimationFrame(next);
+    return stop;
+  }, [path, working]);
   const follows = props.followUps ?? NO_FOLLOW_UPS;
   const last = laid?.lines.at(-1)?.sheets.at(-1)?.file;
   return (
-    <div className="@container relative flex min-w-0 flex-col gap-2.5" data-turn-design="">
+    <div
+      className="@container relative flex min-w-0 flex-col gap-2.5"
+      data-turn-design=""
+      ref={root}
+    >
       {coming.map((sheet) => (
         <span
           aria-hidden="true"
@@ -389,7 +490,13 @@ export function DesignSheetsView(props: {
           stood && "transition-[height] duration-300 ease-out-strong motion-reduce:transition-none",
         )}
         ref={stage}
-        style={{ gap: SHEET_LINE_GAP, height: laid?.height ?? 0 }}
+        // Taller at once, shorter by a glide: a row that grows would cut its own names for as
+        // long as it glided, one that draws in only gives room back.
+        style={{
+          gap: SHEET_LINE_GAP,
+          height,
+          ...(height > heightBefore ? { transitionDuration: "0s" } : {}),
+        }}
       >
         {files.size === 0
           ? null
@@ -422,20 +529,20 @@ export function DesignSheetsView(props: {
                   );
                   return (
                     <span
-                      className="flex flex-none animate-zerops-appear flex-col gap-1.5 transition-[width] duration-300 ease-out-strong motion-reduce:transition-none"
+                      className="flex flex-none animate-zerops-appear flex-col gap-1.5"
                       data-sheet={sheet.file}
                       key={sheet.file}
                       style={{ width: sheet.room }}
                     >
                       <span
-                        className="flex flex-none transition-[width,height] duration-300 ease-out-strong motion-reduce:transition-none"
+                        className="flex flex-none"
                         style={{ width: sheet.width, height: sheet.height }}
                       >
                         {open ? (
                           <Button
                             aria-label={
                               rest > 0
-                                ? `${title} and ${String(rest)} more pages: open ${props.name}`
+                                ? `${String(rest + 1)} more pages: open ${props.name}`
                                 : `${title}${writing ? ", being drawn" : ""}: show it on the canvas`
                             }
                             className="min-w-0 flex-1"
@@ -469,9 +576,9 @@ export function DesignSheetsView(props: {
                           </Tooltip>
                         )}
                         <Text className="min-w-0" truncate variant="meta">
-                          {title}
+                          {rest > 0 ? `${String(rest + 1)} more` : title}
                         </Text>
-                        {sheet.added ? <Badge tone="info">New</Badge> : null}
+                        {sheet.added && rest === 0 ? <Badge tone="info">New</Badge> : null}
                       </span>
                     </span>
                   );
@@ -479,6 +586,18 @@ export function DesignSheetsView(props: {
               </div>
             ))}
       </div>
+      {/* What the turn drew that is no longer there stands with the pages, struck: never beside
+          the design's name, where it read as a second design. */}
+      {sheets.gone.length === 0 ? null : (
+        <div className="flex min-w-0 flex-wrap gap-x-3">
+          {sheets.gone.map((file) => (
+            <Text key={file} variant="meta">
+              <span className="sr-only">No longer there: </span>
+              <s>{designFileKind(file) === "part" ? partName(file) : screenWords(file)}</s>
+            </Text>
+          ))}
+        </div>
+      )}
       {/* Beside each other where the column is wide; in a narrow one what comes next stands under
           the names, on their edge. */}
       <div className="flex min-w-0 flex-col gap-1 @lg:flex-row @lg:items-center @lg:gap-3">
@@ -513,12 +632,6 @@ export function DesignSheetsView(props: {
               {partName(file)}
             </InlineButton>
           ))}
-          {sheets.gone.map((file) => (
-            <Text key={file} variant="meta">
-              <span className="sr-only">No longer there: </span>
-              <s>{designFileKind(file) === "part" ? partName(file) : screenWords(file)}</s>
-            </Text>
-          ))}
         </div>
         {follows.length === 0 ? null : (
           <span
@@ -527,6 +640,13 @@ export function DesignSheetsView(props: {
           >
             {follows.map((follow) => (
               <Button key={follow.label} onClick={follow.onPress} size="xs" variant="ghost-aside">
+                {follow.kind === "versions" ? (
+                  <CopyPlusIcon aria-hidden="true" />
+                ) : follow.kind === "phone" ? (
+                  <SmartphoneIcon aria-hidden="true" />
+                ) : (
+                  <HammerIcon aria-hidden="true" />
+                )}
                 {follow.label}
               </Button>
             ))}
@@ -556,11 +676,13 @@ function SheetPicture(props: {
 }) {
   const [drawn, setDrawn] = useState(false);
   return (
-    <PictureFrame className="size-full" cut={props.cut} size="control" waiting={!drawn}>
+    <PictureFrame className="size-full" size="control" waiting={!drawn}>
       {props.text === undefined ? null : (
         <ScreenPicture
           assetUrl={props.assetUrl}
-          className="size-full"
+          // A page longer than its sheet fades out at the foot, under the sheet's own hairline:
+          // a cut that reads as one, never a line through a button.
+          className={props.cut ? "size-full mask-b-from-88%" : "size-full"}
           design={props.design}
           eager
           fromTop
@@ -581,7 +703,7 @@ function SheetPicture(props: {
       ) : null}
       {props.rest === 0 ? null : (
         <span className="absolute inset-0 grid place-items-center bg-background/80">
-          <Text variant="heading">+{props.rest}</Text>
+          <Text variant="heading">+{props.rest + 1}</Text>
         </span>
       )}
     </PictureFrame>

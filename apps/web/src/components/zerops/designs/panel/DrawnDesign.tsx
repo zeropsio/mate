@@ -44,7 +44,7 @@ export interface DrawnDesignProps {
   readonly sign?: ReactNode;
   /** While the design is shown as it was: the line that says so. */
   readonly past?: ReactNode;
-  readonly acts?: ReactNode;
+  readonly onBuild?: DesignCanvasProps["onBuild"];
   /**
    * What is selected now; null for nothing. `picked` is false when the person selected nothing
    * new: the text moved under the selection, or a chip's place was shown.
@@ -130,7 +130,7 @@ export function DrawnDesign(props: DrawnDesignProps) {
       room={props.room}
       look={props.look}
       onStopHand={props.onStopHand}
-      acts={props.acts}
+      onBuild={props.onBuild}
       pageTool={props.pageTool}
       sign={props.sign}
       past={props.past}

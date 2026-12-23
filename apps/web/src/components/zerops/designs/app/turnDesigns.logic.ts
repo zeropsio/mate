@@ -135,7 +135,12 @@ export function sheetShapeOf(
   const head = readScreen(text).head;
   const whole = leastHeight(head, file);
   const fold = deviceHeight(head.width);
-  return { width: head.width, height: Math.min(whole, fold), cut: whole > fold * 1.05 };
+  // A page that names no height is as long as what it holds: past its fold more may follow.
+  return {
+    width: head.width,
+    height: Math.min(whole, fold),
+    cut: head.height === null || whole > fold * 1.05,
+  };
 }
 
 /** Whether a screen has anything drawn in it yet: its body holds an element or a word. */
@@ -360,6 +365,8 @@ export const SHEET_LINE_GAP = 14;
 export const NAME_ROOM = 26;
 /** The least room a sheet has for its name, however narrow its page: every sheet says what it is. */
 const NAME_LEAST = 64;
+/** From this width a page is a desktop's: alone in a reply it fills the column. */
+const WIDE_PAGE = 900;
 /** Below this room the sheets are an index beside the canvas; from it they are the picture. */
 const NARROW_ROOM = 480;
 /** The most a line holds, the most lines, and the tallest a sheet stands, by room. */
@@ -422,6 +429,31 @@ export function laySheets(sheets: ReadonlyArray<DesignSheet> | number, room: num
       scale *= Math.min(0.99, room / taken(line, scale));
     }
   }
+  // One page alone, a desktop's, fills the column: its head large enough to read, cut lower down.
+  const only = shown.length === 1 ? shown[0] : undefined;
+  if (only !== undefined && only.width >= WIDE_PAGE && all.length === 1) {
+    const whole = (only.height * room) / only.width;
+    const height = Math.floor(Math.min(laid.tallest, whole));
+    return {
+      lines: [
+        {
+          height,
+          sheets: [
+            {
+              file: only.file,
+              width: Math.floor(room),
+              height,
+              cut: only.cut || height < Math.floor(whole),
+              room: Math.floor(room),
+              added: only.added,
+            },
+          ],
+        },
+      ],
+      more: 0,
+      height: height + NAME_ROOM,
+    };
+  }
   const lines = split.map((line) => {
     const sized = line.map((sheet) => ({
       file: sheet.file,
@@ -440,4 +472,25 @@ export function laySheets(sheets: ReadonlyArray<DesignSheet> | number, room: num
       lines.reduce((sum, line) => sum + line.height + NAME_ROOM, 0) +
       SHEET_LINE_GAP * (lines.length - 1),
   };
+}
+
+/**
+ * How many pages of the Mate's designs a turn drew, each once: what its line says in place of the
+ * files it edited. A page the run took away is none.
+ */
+export function pagesDrawn(
+  wrote: ReadonlyArray<string>,
+  drew: ReadonlyArray<DrawnFile> = [],
+): number {
+  const pages = new Set<string>();
+  for (const path of wrote) {
+    const found = /(?:^|\/)design\/([^/]+)\/([^/]+\.html?)$/u.exec(path);
+    if (found !== null) pages.add(`${found[1]!}/${found[2]!}`);
+  }
+  for (const drawn of drew) {
+    if (designFileKind(drawn.file) !== "screen") continue;
+    if (drawn.how === "removed") pages.delete(`${drawn.design}/${drawn.file}`);
+    else pages.add(`${drawn.design}/${drawn.file}`);
+  }
+  return pages.size;
 }

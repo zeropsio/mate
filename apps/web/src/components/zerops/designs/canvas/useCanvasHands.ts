@@ -1514,6 +1514,7 @@ export function useCanvasHands(
             screen: gesture.screen,
             nodes: gesture.nodes,
             box,
+            handle: gesture.handle,
             guides: snapped.guides,
           });
           s().preview(gesture.screen, {

@@ -61,7 +61,6 @@ import { soleAppService } from "../app/livePage.logic";
 import { buildAsk, drawPageAsk, fixDifferencesAsk, type PreparedAsk } from "../asks";
 import { CompareView } from "../app/CompareView";
 import type { LiveScreen } from "@t3tools/shared/design/model";
-import { BuildThis } from "../app/BuildThis";
 import type { DesignSessionStore } from "../designSession";
 import { useViewerCalled } from "~/zerops/useZeropsMateOwners";
 import { useZeropsSession } from "~/zerops/sessionContext";
@@ -647,7 +646,7 @@ export function DesignPanel(props: DesignPanelProps) {
                         ? `${mate} is starting`
                         : undefined
                     }
-                    acts={<BuildThis onBuild={build} screen={buildable} />}
+                    onBuild={build}
                     mate={mate}
                     now={now}
                     person={person}

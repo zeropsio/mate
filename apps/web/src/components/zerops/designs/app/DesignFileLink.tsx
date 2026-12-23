@@ -92,10 +92,17 @@ function NamedDesignFile(props: {
           ? `Open ${named.designName} in the Design tab`
           : `${name} in ${named.designName}: show it on the canvas`
       }
-      tone="token"
+      // After its name said in plain words the sign stands alone, on no ground: a sign in a box
+      // read as a picture that did not load.
+      tone={said ? "muted" : "token"}
     >
-      {/* Apart from its name as a file chip's sign stands (0.33em). */}
-      <ShapesIcon aria-hidden="true" className={said ? undefined : "me-[0.33em]"} />
+      {/* Apart from its name as a file chip's sign stands (0.33em). The sign and its name are one
+          word: no line breaks between them (U+2060). */}
+      <ShapesIcon
+        aria-hidden="true"
+        className={said ? "inline size-[1em] align-[-0.14em]" : "me-[0.33em]"}
+      />
+      {said ? null : "\u2060"}
       {said ? null : (props.words ?? name)}
     </InlineButton>
   );

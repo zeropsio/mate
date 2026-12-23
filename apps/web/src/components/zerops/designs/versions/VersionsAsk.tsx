@@ -2,14 +2,14 @@
  * Versions, asked: how many and what makes them differ, for the screen selected or for the next
  * ask. For a screen the press asks the Mate, sending the ask as the person's message; for the next
  * ask it puts the start of one in the composer, for the person to say what to draw and send.
+ * It opens from Ask's menu, over Ask: everything asked of the Mate starts at that one press.
  */
 import { versionOfFile } from "@t3tools/shared/design/format";
 import { oneOrMany } from "@t3tools/shared/listWords";
-import { GalleryHorizontalEndIcon } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "~/components/ui/button";
-import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "~/components/ui/popover";
+import { Popover, PopoverPopup, PopoverTitle } from "~/components/ui/popover";
 import { RadioGroup, RadioRow } from "~/components/ui/radio-group";
 import { Text } from "~/components/ui/text";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
@@ -34,7 +34,7 @@ const SCREEN_COUNTS = countsFrom(1).slice(0, -1);
 const NEXT_COUNTS = countsFrom(LEAST_VERSIONS);
 
 /** The screen versions are asked of: the one selected, or the screen of what is selected in it. */
-function versionedScreen(session: DesignSession): string | null {
+export function versionedScreen(session: DesignSession): string | null {
   const { selection } = session;
   const file =
     selection.kind === "screens" && selection.screens.length === 1
@@ -54,7 +54,14 @@ export function VersionsAsk({
   mate,
   onAsk,
   models,
+  open,
+  onOpenChange: setOpen,
+  anchor,
 }: {
+  readonly open: boolean;
+  readonly onOpenChange: (open: boolean) => void;
+  /** What it opens over: Ask's press. */
+  readonly anchor: HTMLElement | null;
   readonly mate: string | undefined;
   /** `send`: the ask goes as the person's message; else it waits in the composer for their words. */
   readonly onAsk: (ask: PreparedAsk, send: boolean) => void;
@@ -64,7 +71,6 @@ export function VersionsAsk({
   const screen = useDesignSession(versionedScreen);
   const title = useDesignSession((s) => (screen === null ? null : s.screenName(screen)));
   const mayEdit = useDesignSession((s) => s.mayEdit);
-  const [open, setOpen] = useState(false);
   const [count, setCount] = useState(2);
   const [kind, setKind] = useState<VersionKind>("layout");
   const [choosing, setChoosing] = useState(false);
@@ -108,11 +114,7 @@ export function VersionsAsk({
   if (!mayEdit) return null;
   return (
     <Popover onOpenChange={setOpen} open={open}>
-      <PopoverTrigger render={<Button size="xs" variant="secondary" />}>
-        <GalleryHorizontalEndIcon aria-hidden="true" />
-        Versions
-      </PopoverTrigger>
-      <PopoverPopup align="end" side="bottom" width="sm">
+      <PopoverPopup align="end" anchor={anchor} side="top" width="sm">
         <div className="flex flex-col gap-4">
           <PopoverTitle>
             {title === null ? "Versions of your next ask" : `Versions of ${title}`}

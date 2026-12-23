@@ -27,6 +27,8 @@ import type {
   WordRun,
 } from "@t3tools/shared/design/model";
 
+import type { ResizeHandle } from "./canvas/geometry";
+
 import {
   MANIFEST_FILE,
   THEME_FILE,
@@ -147,6 +149,8 @@ export type CanvasDrag =
       readonly screen: string;
       readonly nodes: ReadonlyArray<NodeId>;
       readonly box: Box;
+      /** The corner or edge in hand: its size figure stands beside it, where the pointer is. */
+      readonly handle: ResizeHandle;
       /** The edges and sizes it snapped to, in the screen's own pixels. */
       readonly guides: ReadonlyArray<CanvasGuide>;
     }
@@ -228,6 +232,8 @@ export interface DesignNotice {
   readonly text: string;
   /** Work under way it says (a page being read): it stands, with its spinner, until that ends. */
   readonly working?: boolean;
+  /** The person's own change it tells of, by its id: the notice carries an Undo that takes it back. */
+  readonly takesBack?: number;
 }
 
 /** A frame as the session talks to it; the canvas registers each screen's. */
@@ -621,7 +627,7 @@ export interface DesignSessionActions {
   /** Takes back one change from the history, anybody's. */
   readonly takeBackChange: (id: number) => void;
   readonly redoChange: () => void;
-  readonly say: (text: string) => void;
+  readonly say: (text: string, how?: { readonly takesBack: number }) => void;
   /**
    * Says work under way until `work` settles: the notice stands, its spinner in it, and goes when
    * the work ends unless something else was said meanwhile. The caller says the outcome.
@@ -865,7 +871,8 @@ export function createDesignSession(
   };
 
   const store = createStore<DesignSession>()((set, get) => {
-    const say = (text: string) => set({ notice: { id: ++noticeId, text } });
+    const say = (text: string, how?: { readonly takesBack: number }) =>
+      set({ notice: { id: ++noticeId, text, ...how } });
     const sayWhile = (text: string, work: Promise<unknown>) => {
       const id = ++noticeId;
       set({ notice: { id, text, working: true } });

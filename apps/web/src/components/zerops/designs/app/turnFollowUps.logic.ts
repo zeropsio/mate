@@ -11,6 +11,8 @@ import type { PointedDesign } from "../pointed";
 import { screenTitleOf, type TurnDesign } from "./turnDesigns.logic";
 
 export interface FollowUp {
+  /** What it asks for: its sign on the press. */
+  readonly kind: "versions" | "phone" | "build";
   readonly label: string;
   /** The chip of the screens it is about. */
   readonly pointed: PointedDesign;
@@ -42,17 +44,26 @@ export function followUpsOf(input: {
   const only = drawn.length === 1 ? drawn[0] : undefined;
   return [
     {
+      kind: "versions",
       label: "Three more versions",
       pointed,
       ask: moreVersionsAsk({ screens: drawn.length }),
     },
     ...(phones
       ? []
-      : [{ label: "On a phone too", pointed, ask: phoneTooAsk({ screens: drawn.length }) }]),
+      : [
+          {
+            kind: "phone" as const,
+            label: "On a phone too",
+            pointed,
+            ask: phoneTooAsk({ screens: drawn.length }),
+          },
+        ]),
     ...(only === undefined
       ? []
       : [
           {
+            kind: "build" as const,
             label: "Build this",
             pointed,
             ask: buildAsk({

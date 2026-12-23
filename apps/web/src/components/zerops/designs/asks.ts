@@ -160,6 +160,36 @@ export function phoneTooAsk(input: { readonly screens: number }): PreparedAsk {
   );
 }
 
+/** A screen's phone and tablet pages take what changed on it: one thing of it, or all of it. */
+export function phoneFollowsAsk(input: {
+  readonly title: string;
+  readonly file: string;
+  readonly pages: ReadonlyArray<string>;
+  /** What is pointed at is something inside the screen, not the screen itself. */
+  readonly part: boolean;
+}): PreparedAsk {
+  const one = input.pages.length === 1;
+  const which = one
+    ? /-tablet\.html?$/iu.test(input.pages[0] ?? "")
+      ? "tablet page"
+      : "phone page"
+    : "other sizes";
+  return input.part
+    ? ask(
+        `Make the same change on ${one ? `the ${which}` : `its ${which}`} too.`,
+        `What is named above was just changed by hand in ${input.file}. Make the same change in`,
+        `${listWords(input.pages)}, the same screen at ${one ? "another width" : "other widths"}:`,
+        "find the matching element by its name and words, change only what changed here, and keep",
+        "what is that width's own (its sizes and its layout).",
+      )
+    : ask(
+        `Bring ${input.title}'s ${which} up to date with it.`,
+        `Bring ${listWords(input.pages)} in line with ${input.file} as it stands now: the same`,
+        `content, order and look, laid out for ${one ? "its" : "each one's"} own width.`,
+        `Leave ${input.file} as it is.`,
+      );
+}
+
 // ── Notes ────────────────────────────────────────────────────────────────────────────────────
 
 const openOf = (notes: ReadonlyArray<DesignNote>) =>

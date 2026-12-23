@@ -7,7 +7,10 @@
  */
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { LINE_GAP } from "@t3tools/shared/design/format";
+import { Text } from "~/components/ui/text";
+import { desktopOf, LINE_GAP, versionSets } from "@t3tools/shared/design/format";
+import { countWords } from "@t3tools/shared/listWords";
+import { GalleryHorizontalEndIcon, SmartphoneIcon, TabletIcon } from "lucide-react";
 import type { Box, NodeId, Point } from "@t3tools/shared/design/model";
 import { Dot } from "~/components/ui/dot";
 
@@ -18,6 +21,7 @@ import {
   useScreenBox,
   type CanvasGuide,
 } from "../designSession";
+import { ownVersionName } from "../versions/versions.logic";
 import { DrawnLines } from "./DrawnLines";
 import { useOverlaySlot } from "./OnCanvas";
 import { PressLines } from "./PressLines";
@@ -105,10 +109,26 @@ export const CanvasOverlay = memo(function CanvasOverlay() {
 
 function ScreenTitles() {
   const screens = useDesignSession((s) => s.screens);
+  // A screen's versions stand as one set: the screen says how many it has, each version wears the
+  // set's sign and its own name alone.
+  const sets = useMemo(() => {
+    const of = new Map<string, { readonly base: string; readonly versions: number }>();
+    for (const set of versionSets(screens)) {
+      for (const member of set.members) {
+        of.set(member, { base: set.base, versions: set.members.length - 1 });
+      }
+    }
+    return of;
+  }, [screens]);
   return (
     <>
       {screens.map((screen) => (
-        <ScreenTitle key={screen} screen={screen} />
+        <ScreenTitle
+          key={screen}
+          screen={screen}
+          versionOf={sets.get(screen)?.base === screen ? null : (sets.get(screen)?.base ?? null)}
+          versions={sets.get(screen)?.base === screen ? (sets.get(screen)?.versions ?? 0) : 0}
+        />
       ))}
       <LineNames />
     </>
@@ -171,9 +191,24 @@ function LineNames() {
   );
 }
 
-const ScreenTitle = memo(function ScreenTitle({ screen }: { readonly screen: string }) {
+const ScreenTitle = memo(function ScreenTitle({
+  screen,
+  versionOf,
+  versions,
+}: {
+  readonly screen: string;
+  /** The screen this one is a version of; null for a screen of its own. */
+  readonly versionOf: string | null;
+  /** How many versions stand beside it. */
+  readonly versions: number;
+}) {
   const place = useDesignSession((s) => s.places.get(screen));
-  const title = useDesignSession((s) => s.screenName(screen));
+  // A version is called by what is its own: "Home · Centred story" under Home is Centred story.
+  const title = useDesignSession((s) =>
+    versionOf === null
+      ? s.screenName(screen)
+      : ownVersionName(s.screenName(screen), s.screenName(versionOf)),
+  );
   const selected = useDesignSession(
     (s) => s.selection.kind === "screens" && s.selection.screens.includes(screen),
   );
@@ -185,6 +220,16 @@ const ScreenTitle = memo(function ScreenTitle({ screen }: { readonly screen: str
     s.drag?.kind === "screens" && s.drag.screens.includes(screen) ? s.drag.by : null,
   );
   const height = useDesignSession((s) => s.heights.get(screen));
+  // A screen's phone or tablet page stands beside it and wears that sign: one name per pair. Its
+  // own name shows while it is in hand.
+  const pair = useDesignSession((s) =>
+    desktopOf(screen, s.files) === null
+      ? null
+      : /-tablet\.html?$/iu.test(screen)
+        ? "tablet"
+        : "phone",
+  );
+  const Sign = pair === "tablet" ? TabletIcon : SmartphoneIcon;
   // A tidy glides the screens; their edge and name go with them.
   const glide = useDesignSession((s) => (s.gliding ? GLIDE : undefined));
   if (!place) return null;
@@ -207,11 +252,29 @@ const ScreenTitle = memo(function ScreenTitle({ screen }: { readonly screen: str
       >
         {/* A name the canvas's hands read (select, drag): no control of its own. */}
         <span
-          className={`pointer-events-auto min-w-0 cursor-default truncate font-medium text-caption transition-colors duration-150 ${selected ? "text-info" : "text-muted-foreground hover:text-foreground"}`}
+          className={`group/name pointer-events-auto flex min-w-0 cursor-default items-center gap-1 font-medium text-caption transition-colors duration-150 ${selected ? "text-info" : "text-muted-foreground hover:text-foreground"}`}
           data-screen-title={screen}
         >
-          {title}
+          {pair !== null ? (
+            <Sign
+              aria-label={pair === "tablet" ? "Tablet page" : "Phone page"}
+              className="size-3 shrink-0"
+            />
+          ) : versionOf !== null ? (
+            <GalleryHorizontalEndIcon aria-label="A version" className="size-3 shrink-0" />
+          ) : null}
+          <span
+            className={`min-w-0 truncate ${pair === null || selected || marked ? "" : "hidden group-hover/name:inline"}`}
+          >
+            {title}
+          </span>
         </span>
+        {versions > 0 ? (
+          // It gives way before the name does.
+          <Text className="ms-2 min-w-0 shrink-[99]" truncate variant="note">
+            {countWords(versions, "version")}
+          </Text>
+        ) : null}
       </div>
     </>
   );
@@ -426,13 +489,26 @@ function BoxLabel({ box, children }: { readonly box: Box; readonly children: Rea
   );
 }
 
-function SizeLabel({ box }: { readonly box: Box }) {
+/**
+ * A box's size while a hand changes it, beside the pointer: `at` is where the pointer holds the
+ * box (the corner or edge in hand, the far corner of what is being drawn), and the figure stands
+ * a little right of and under it, as a pointer's own note does, never over the box's edge.
+ */
+function SizeLabel({ box, at }: { readonly box: Box; readonly at: Point }) {
   return (
-    <BoxLabel box={box}>
-      {Math.round(box.width)} × {Math.round(box.height)}
-    </BoxLabel>
+    <div className="absolute top-0 left-0" style={worldPoint(at.x, at.y)}>
+      <span className="block translate-x-3.5 translate-y-4.5 rounded-mark bg-info px-1.5 py-px text-2xs font-medium whitespace-nowrap text-stage-foreground tabular-nums">
+        {Math.round(box.width)} × {Math.round(box.height)}
+      </span>
+    </div>
   );
 }
+
+/** Where a resize handle stands on its box. */
+const handlePoint = (box: Box, handle: ResizeHandle): Point => ({
+  x: box.x + box.width * HANDLE_AT[handle][0],
+  y: box.y + box.height * HANDLE_AT[handle][1],
+});
 
 // ── Drags ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -504,7 +580,7 @@ function DragMarks() {
             className="absolute top-0 left-0 ring-2 ring-info"
             style={worldBox(offset(drag.box, place))}
           />
-          <SizeLabel box={offset(drag.box, place)} />
+          <SizeLabel at={handlePoint(offset(drag.box, place), drag.handle)} box={drag.box} />
           <Guides
             guides={drag.guides.map((g) => ({
               ...g,
@@ -529,7 +605,7 @@ function DragMarks() {
             className={`absolute top-0 left-0 border border-info bg-info/8 ${drag.tool === "ellipse" ? "rounded-full" : ""}`}
             style={worldBox(box)}
           />
-          <SizeLabel box={box} />
+          <SizeLabel at={drag.to} box={box} />
           {drag.gap?.outline && dropPlace ? (
             <div
               className="absolute top-0 left-0 ring-2 ring-info"

@@ -8,7 +8,6 @@ import type { AppAddress } from "@t3tools/client-runtime/data/projections/place"
 import type { DesignText } from "@t3tools/shared/design/model";
 
 import { AddLivePage } from "~/components/zerops/designs/app/AddLivePage";
-import { BuildThis } from "~/components/zerops/designs/app/BuildThis";
 import { CompareView, type CompareMode } from "~/components/zerops/designs/app/CompareView";
 import { DesignAppProvider } from "~/components/zerops/designs/app/DesignApp";
 import type { DesignSessionStore } from "~/components/zerops/designs/designSession";
@@ -134,7 +133,7 @@ export function AppSceneView(scene: AppScene) {
         canvas={
           <div className="relative flex min-h-0 flex-1 flex-col">
             <DrawnDesign
-              acts={<BuildThis onBuild={ignore} screen="home.html" />}
+              onBuild={ignore}
               asked={null}
               mate="Juno"
               onAsk={ignore}

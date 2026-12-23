@@ -22,6 +22,7 @@
  * facts from outside it, each undefined while unread — a row stays as the run
  * left it until its fact is known.
  */
+import { pagesDrawn } from "../zerops/designs/app/turnDesigns.logic";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import type { ServiceStatusToneId } from "@t3tools/shared/brand";
 import {
@@ -1142,8 +1143,21 @@ function effortParts(outcome: OutcomeModel | null | undefined): ReadonlyArray<{
 }> {
   if (outcome === null || outcome === undefined) return [];
   const changed = outcome.changes.length > 0 || outcome.landed.length > 0;
-  return outcome.activity.flatMap((activity) => {
-    if (activity.count <= 0 || (activity.kind === "edit" && changed)) return [];
+  // A turn that drew pages of a design says them, in place of the files it edited: the pages are
+  // those files, and "3 pages" is what the reader got.
+  const pages = pagesDrawn(outcome.wrote ?? [], outcome.drew);
+  const drawn =
+    pages === 0
+      ? []
+      : [
+          {
+            words: oneOrMany(pages, "1 page", `${pages} pages`),
+            changed: true,
+            bookkeeping: false,
+          },
+        ];
+  const rest = outcome.activity.flatMap((activity) => {
+    if (activity.count <= 0 || (activity.kind === "edit" && (changed || pages > 0))) return [];
     const words = EFFORT_WORDS[activity.kind](activity.count);
     return words === null
       ? []
@@ -1155,6 +1169,7 @@ function effortParts(outcome: OutcomeModel | null | undefined): ReadonlyArray<{
           },
         ];
   });
+  return [...drawn, ...rest];
 }
 
 /** How many facts a finished run's closed line holds beside its time. */
