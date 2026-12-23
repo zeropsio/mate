@@ -9,8 +9,15 @@ import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { appWorkRecordId, hqAppWorkFamily, hqAppWorkScope } from "../families/hqAppWork.ts";
 import { readsOfState } from "../store.ts";
 import type { StreamEvent } from "../streamMachine.ts";
-import { PROJECTS_SERVICES } from "../families/service.ts";
-import { applicationFlow, applicationsReads } from "./applicationFlow.ts";
+import {
+  failedServicesDemand,
+  failedServicesScope,
+  PROJECTS_SERVICES,
+  projectServicesScope,
+} from "../families/service.ts";
+import type { ScopeKey } from "../model.ts";
+import type { FamilyValues } from "../model.ts";
+import { applicationFlow, applicationsReads, failingApplications } from "./applicationFlow.ts";
 import { placeLine, placeRows } from "./place/index.ts";
 
 const key = {
@@ -85,6 +92,45 @@ it("PJ-STOPS: The applications a menu draws have their stops' services read as o
   expect(applicationsReads.derive(readsOfState(store.state()), [key])).toEqual([
     { family: "service", listing: PROJECTS_SERVICES, ownerId: "prod,stage" },
   ]);
+  registry.dispose();
+});
+
+// witness: packages/client-runtime/src/data/projections/applicationFlow.ts | refused || projectIds.some((projectId) => failing.has(projectId)) → refused
+it("PJ-FAILING: An application whose Stage or Production the platform lists a failed service of is read though nobody has it near, and how all of them serve is known only once it was; breaks: a project below the fold is down and nobody is told, or the menu says all of them run and takes it back", () => {
+  const { registry, store } = mountShop();
+  const answer = () => failingApplications.derive(readsOfState(store.state()), [key]);
+  const list = (scope: ScopeKey, services: ReadonlyArray<FamilyValues["service"]>) => {
+    for (const event of [
+      { kind: "demand", demanded: true },
+      { kind: "attempt" },
+      { kind: "handshake" },
+    ] as const)
+      store.dispatch({ kind: "stream", key: scope, now: 0, event });
+    store.dispatch({
+      kind: "baseline-commit",
+      scope,
+      generation: 1,
+      via: "zerops-realtime",
+      members: services.map(({ id }) => id),
+      rows: services.map((value) => ({
+        family: "service" as const,
+        id: value.id,
+        value,
+        revision: { kind: "zerops" as const, version: 1 },
+      })),
+    });
+    store.dispatch({ kind: "stream", key: scope, now: 0, event: { kind: "baseline-committed" } });
+  };
+  expect(failingApplications.demand?.(readsOfState(store.state()), [key])).toEqual([
+    failedServicesDemand("org"),
+  ]);
+  expect(answer()).toEqual({ answered: false, appIds: [], every: false });
+  const down = { id: "api", name: "api", projectId: "stage", status: "ACTION_FAILED" } as const;
+  list(failedServicesScope("org"), [down]);
+  expect(answer()).toEqual({ answered: false, appIds: ["shop"], every: false });
+  list(projectServicesScope("org", "prod"), []);
+  list(projectServicesScope("org", "stage"), [down]);
+  expect(answer()).toEqual({ answered: true, appIds: ["shop"], every: false });
   registry.dispose();
 });
 

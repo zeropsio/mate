@@ -95,6 +95,22 @@ export function standIns(recording: Recording, size: number) {
   const rows = recording.answers.flatMap(
     ({ answer }) => (answer as { readonly items?: readonly Json[] } | null)?.items ?? [],
   );
+  /** The organisation's services in the asked states, out of the service rows recorded. */
+  const inStatus = ({ path, ask }: Question) => {
+    const { search } = (ask ?? {}) as {
+      readonly search?: readonly { readonly name: string; readonly value: unknown }[];
+    };
+    const states = search?.find(({ name }) => name === "status")?.value;
+    if (!path.endsWith("/public/service-stack/search") || !Array.isArray(states)) return undefined;
+    const items = [
+      ...new Map(
+        rows
+          .filter((row) => "serviceStackTypeInfo" in row && states.includes(row["status"]))
+          .map((row) => [row["id"], row]),
+      ).values(),
+    ];
+    return { status: 200, answer: { items, totalHits: items.length, limit: 2000, offset: 0 } };
+  };
   const zerops = (question: Question): { status: number; answer: unknown } | undefined => {
     const { method, path, ask } = question;
     // Following a list without its rows answers only that it is followed.
@@ -102,7 +118,9 @@ export function standIns(recording: Recording, size: number) {
       return { status: 200, answer: { success: true } };
     const id = method === "GET" ? /\/public\/[^/]+\/([^/?]+)$/u.exec(path)?.[1] : undefined;
     const row = id === undefined ? undefined : rows.find((one) => one["id"] === id);
-    return lists.get(listed(question)) ?? (row && { status: 200, answer: row });
+    return (
+      lists.get(listed(question)) ?? (row && { status: 200, answer: row }) ?? inStatus(question)
+    );
   };
   const scopes = new Map(
     [...recording.scopes, computersOf(recording.scopes, rows)].map(({ scope, frames }) => [

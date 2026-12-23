@@ -16,6 +16,8 @@
  *   A listing change that changes no row and settles no absence feeds nothing. No React holds a fact here:
  *   the web hands over ports and sends intents — the route, the active organization, a
  *   Connect.
+ * - A container's platform statuses are HQ's while they are current, else the listing's
+ *   (`targetPlatform`).
  * - The account starts after sign-in verifies its principal, the tab from the account's signals, a container's
  *   re-read from the account's bus.
  * - A Mate is connected while it holds a lease (krok-a-hub §3): the route's and the screen's, an
@@ -60,6 +62,7 @@ import {
 } from "../../zerops/environments/containerMachine.ts";
 import type { AccountStore } from "../store.ts";
 import { accountReadsAtom } from "../reads.ts";
+import { hqToldComputers } from "../projections/mate/mateComputer.ts";
 import { organizationProjects } from "../projections/projects.ts";
 import type { IntentRequest, IntentStorage } from "../../zerops/environments/exchange.ts";
 import {
@@ -90,8 +93,10 @@ import type {
 import {
   containerTargetsOf,
   listTargets,
+  targetPlatform,
   targetProject,
   type RememberedTarget,
+  type ToldComputer,
 } from "../../zerops/environments/targets.ts";
 import type { ExchangeAnswer } from "../../zerops/identityExchange.ts";
 import type { InvalidationBus } from "../../zerops/knowledge/invalidation.ts";
@@ -319,6 +324,8 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
   /** The listing, with the route's project read ahead of it until it holds that project itself. */
   let listings: ReadonlyArray<OrganizationListing> = [];
   let rows: ReadonlyArray<CandidateRow> = [];
+  /** HQ's states of the Mates' computers, by project; the listing's stand behind them. */
+  let told: Readonly<Record<string, ToldComputer>> = {};
   let registered: ReadonlyArray<RegisteredEnvironment> = [];
   /** The environments the catalog held when it first spoke: registered by an earlier load. */
   let inherited: ReadonlySet<EnvironmentId> | null = null;
@@ -669,7 +676,11 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
             (presence?.kind === "remembered" || presence?.kind === "present"
               ? presence.origin
               : null),
-          platform: container?.platform ?? null,
+          platform: targetPlatform(
+            target.key,
+            told[targetProject(target.key)],
+            container?.platform ?? null,
+          ),
           record: target.record,
         };
       }),
@@ -1054,6 +1065,20 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
         platformState,
         (zeropsState) => {
           if (!closed) built.setAccount({ verified: true, zeropsState });
+        },
+        { immediate: true },
+      ),
+    );
+    const toldComputers = Atom.make((get) => {
+      const orgId = get(accountReadsAtom)?.orgId;
+      return orgId == null ? null : get(options.store.data.project(hqToldComputers, orgId));
+    });
+    stops.push(
+      atomRegistry.subscribe(
+        toldComputers,
+        (next) => {
+          told = next ?? {};
+          updateTargets();
         },
         { immediate: true },
       ),

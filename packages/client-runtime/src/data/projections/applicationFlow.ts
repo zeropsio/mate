@@ -9,6 +9,8 @@
  */
 import type { DetailDemand } from "../demand.ts";
 import { hqAppsScope } from "../families/hqNavigation.ts";
+import { projectsScope } from "../families/project.ts";
+import { failedServicesDemand, failedServicesScope } from "../families/service.ts";
 import type { Projection, ProjectionReads } from "../store.ts";
 import { appEnvironments } from "./appEnvironments.ts";
 import { landedRelease } from "./appWork.ts";
@@ -17,7 +19,7 @@ import { placedInApplication, placementName } from "./hqNavigation.ts";
 import { applicationPlaces, placeRoutingsDemand } from "./place/applicationPlaces.ts";
 import { platformAccess } from "./platformAccess.ts";
 import { projectFlow } from "./projectFlow.ts";
-import { projectServices, projectsServices } from "./services.ts";
+import { projectServices, projectServicesCoverage, projectsServices } from "./services.ts";
 import { stopRuns, type StopKey } from "./stopRuns.ts";
 import type { ZeropsOrganization } from "../../zerops/api/account.ts";
 import type { OrganizationRef } from "../../zerops/data/types.ts";
@@ -110,7 +112,10 @@ function stopKeysOf(read: ProjectionReads, key: ApplicationFlowKey): Array<StopK
   });
 }
 
-/** What the platform says the stop's project runs; `undefined` for a project it does not list. */
+/**
+ * What the platform says the stop's project runs; `undefined` where it is never asked: a project it
+ * does not list, or one that stands stopped.
+ */
 function deploymentOf(
   read: ProjectionReads,
   key: ApplicationFlowKey,
@@ -118,9 +123,12 @@ function deploymentOf(
 ): Shown<Deployment> | undefined {
   const orgId = key.organization.organizationId;
   const project = read.fact("project", projectId);
-  if (project.kind === "unknown" || project.kind === "deleted") return undefined;
+  if (project.kind === "deleted") return undefined;
+  if (project.kind === "unknown")
+    return read.coverage(projectsScope(orgId)) === "complete" ? undefined : UNREAD;
   if (read.derived(platformAccess, { orgId, viewer: key.viewer, projectId }).kind === "denied")
     return WITHHELD;
+  if (project.kind === "known" && project.value.status !== "ACTIVE") return undefined;
   const stop = stopKeyOf(read, key, projectId);
   return stop === null ? UNREAD : stopDeploymentOf(read.derived(stopRuns, stop));
 }
@@ -269,6 +277,66 @@ export const applicationFlow: Projection<ApplicationFlowKey, ApplicationFlow> = 
       if (place.projectId !== undefined)
         reads.push(...placeRoutingsDemand(read, { orgId, projectId: place.projectId }));
     return reads;
+  },
+};
+
+export interface FailingApplications {
+  /**
+   * How every application's places serve is known where one could be down: the organization's
+   * failed services are listed, and each application holding one is read.
+   */
+  readonly answered: boolean;
+  /**
+   * The applications whose places are read wherever they stand: each with a failed service in a
+   * Stage or Production; every one where the platform refuses to list the failed services.
+   */
+  readonly appIds: ReadonlyArray<string>;
+  /** The platform refuses to list the failed services, so `appIds` is every application. */
+  readonly every: boolean;
+}
+
+/** Which of these applications may have a place down, though nobody looks at it. */
+export const failingApplications: Projection<
+  ReadonlyArray<ApplicationFlowKey>,
+  FailingApplications
+> = {
+  name: "failingApplications",
+  keyOf: (keys) => JSON.stringify(keys),
+  derive: (read, keys) => {
+    const orgId = keys[0]?.organization.organizationId;
+    if (orgId === undefined) return { answered: true, appIds: [], every: false };
+    const scope = failedServicesScope(orgId);
+    const refused = read.phase(scope) === "refused";
+    if (!refused && read.coverage(scope) === "unknown")
+      return { answered: false, appIds: [], every: false };
+    const failing = new Set<string>();
+    // A service listed before its row is read may be any application's.
+    let unread = false;
+    for (const id of read.members(scope).ids) {
+      const service = read.fact("service", id);
+      if (service.kind === "known") failing.add(service.value.projectId);
+      else if (service.kind === "unknown") unread = true;
+    }
+    const stops = keys.flatMap((key) => {
+      const projectIds = stopKeysOf(read, key).map(({ project }) => project.projectId);
+      return refused || projectIds.some((projectId) => failing.has(projectId))
+        ? [{ appId: key.appId, projectIds }]
+        : [];
+    });
+    return {
+      answered:
+        !unread &&
+        stops
+          .flatMap(({ projectIds }) => projectIds)
+          .every((projectId) => projectServicesCoverage(read, orgId, projectId) !== "unknown"),
+      appIds: stops.map(({ appId }) => appId),
+      every: refused,
+    };
+  },
+  equals: sameValue,
+  demand: (_read, keys) => {
+    const orgId = keys[0]?.organization.organizationId;
+    return orgId === undefined ? [] : [failedServicesDemand(orgId)];
   },
 };
 

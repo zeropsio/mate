@@ -105,8 +105,10 @@ export interface JumpStop {
   readonly title: string;
   /** The project it belongs to: found by it too. */
   readonly projectName: string;
-  /** What it runs. */
+  /** What it runs; empty where nothing does, or while `unread`. */
   readonly line: string;
+  /** Nobody read it yet: the box reads it once it lists it (`jumpReads`). */
+  readonly unread: boolean;
   /** The dot its chip's menu wears for it: production's, or the stage's own. */
   readonly dot: ChipDot;
   /** Where it stands, in words: the dot's accessible name. */
@@ -421,6 +423,21 @@ function stopFoundBy(stop: JumpStop, text: string): boolean {
     wordStarts(`${stop.projectName} · ${stop.title}`, text) ||
     wordStarts(`${stop.projectName} ${stop.title} ${stop.line}`, text)
   );
+}
+
+/**
+ * The projects whose places the box reads: those it lists a place of; every one's once the words
+ * could be a version (three characters with a digit), which only what a place runs answers.
+ */
+export function jumpReads(
+  index: SidebarMenuIndex,
+  value: string,
+  items: ReadonlyArray<JumpItem>,
+): ReadonlyArray<string> {
+  const query = readJumpQuery(value);
+  if (query.mode === "find" && query.text.length >= 3 && /\d/.test(query.text))
+    return [...new Set(index.stops.map(({ groupId }) => groupId))];
+  return items.flatMap((item) => (item.kind === "stop" ? [item.stop.groupId] : []));
 }
 
 /** What the box does, rather than finds. */

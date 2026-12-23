@@ -778,6 +778,7 @@ export { releasesEnded, type ReleasesEndedKey } from "./projections/releasesEnde
 export {
   applicationFlow,
   applicationsReads,
+  failingApplications,
   UNREAD_APPLICATION_FLOW,
   type ApplicationFlow,
   type ApplicationFlowKey,

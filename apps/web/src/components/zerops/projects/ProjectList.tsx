@@ -7,13 +7,14 @@
 import { Card } from "../../ui/card";
 import { Collapsible, CollapsibleTrigger } from "../../ui/collapsible";
 import { ChevronRightIcon } from "lucide-react";
-import { Fragment, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 
 import { cn } from "~/lib/utils";
 import { Button } from "../../ui/button";
 import { GroupName } from "./flowSteps";
 import { PlaceLine } from "../system/PlaceLine";
 import { usePlaceLines } from "../system/usePlaceLines";
+import { useRowApplication } from "~/zerops/nearApplications";
 import { containersSummary, type UngroupedRow } from "./projectsView.logic";
 import type { ProjectsFlowGroup, ZeropsProjectsFlowProps } from "./ZeropsProjectsFlow";
 import { Text } from "~/components/ui/text";
@@ -31,8 +32,11 @@ function OtherProject<T>({
     (place) => place.kind === "production",
   );
   const held = entry.line ?? props.heldWords?.(entry.group.groupId);
+  const row = useRef<HTMLLIElement>(null);
+  useRowApplication(row, entry.group.groupId);
   return (
     <li
+      ref={row}
       className="group/other -ms-2 flex min-h-10 min-w-0 items-center gap-2.5 rounded-control px-2 text-body transition-colors duration-150 ease-out-strong hover:bg-item-hover"
       data-zerops-group={entry.group.groupId}
       id={`project-${entry.group.groupId}`}

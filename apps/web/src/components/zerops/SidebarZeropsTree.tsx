@@ -19,6 +19,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { codeStandingLine } from "@t3tools/client-runtime/zerops";
 import { readMenuRowsMemory, writeMenuRowsMemory } from "~/zerops/mateIdentityMemory";
 import { useHeldFor } from "~/zerops/useHeldFor";
+import { useRowApplication } from "~/zerops/nearApplications";
 import { type MateScope, projectShownInScope, useMineMates } from "~/zerops/mateScope";
 import { hqNavigationAtom } from "~/state/zerops";
 import { fadeFillOver } from "~/lib/loadFills";
@@ -1172,19 +1173,36 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     // Each stage as a place of its own says it: its dot and words in the jump box.
     const stageChips = stages.map(({ stop }) => placeOf(stop)?.chip);
     const projectName = groupName ?? group?.name ?? "";
+    // Nobody read what it runs yet: no version is named, nor a state said.
+    const unread = (stopId: string) =>
+      placeLine?.places[stopId]?.serving === "unknown" &&
+      placeLine.places[stopId].chip === undefined;
+    const ranBy = (stopId: string) => placeLine?.places[stopId]?.version ?? "";
+    const unreadStop = (projectId: string, title: string): JumpStop => ({
+      projectId,
+      groupId: id,
+      title,
+      projectName,
+      line: "",
+      unread: true,
+      dot: "off",
+      word: title,
+    });
     // The jump box finds each place, by its name under its project and by the project's, with the
     // dot and words its section gives it.
     const jumpStopsHere: ReadonlyArray<JumpStop> = [
-      ...(stageChipDrawn === undefined
+      ...(stageChipDrawn === undefined && !stages.some(({ stop }) => unread(stop.id))
         ? []
         : stages.map(({ stop, name }, index) => {
+            if (unread(stop.id)) return unreadStop(stop.id, environmentTitle("stage", name));
             const own = stageChips[index];
             return {
               projectId: stop.id,
               groupId: id,
               title: environmentTitle("stage", name),
               projectName,
-              line: stop.version?.label ?? "",
+              line: ranBy(stop.id),
+              unread: placeOf(stop)?.versionRead === false,
               dot:
                 own === undefined
                   ? stop.lacks === undefined
@@ -1193,23 +1211,32 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
                       ? "spinner"
                       : "attention"
                   : chipDot(own),
-              word:
-                own === undefined ? `Stage ${stop.version?.label ?? ""}`.trim() : chipWords(own),
+              word: own === undefined ? `Stage ${ranBy(stop.id)}`.trim() : chipWords(own),
             };
           })),
-      ...(productionStop === undefined || prodChip === undefined
+      ...(productionStop === undefined
         ? []
-        : [
-            {
-              projectId: productionStop.id,
-              groupId: id,
-              title: environmentTitle("production", stopName(productionStop)),
-              projectName,
-              line: productionStop.version?.label ?? "",
-              dot: chipDot(prodChip),
-              word: chipWords(prodChip),
-            },
-          ]),
+        : unread(productionStop.id)
+          ? [
+              unreadStop(
+                productionStop.id,
+                environmentTitle("production", stopName(productionStop)),
+              ),
+            ]
+          : prodChip === undefined
+            ? []
+            : [
+                {
+                  projectId: productionStop.id,
+                  groupId: id,
+                  title: environmentTitle("production", stopName(productionStop)),
+                  projectName,
+                  line: ranBy(productionStop.id),
+                  unread: placeOf(productionStop)?.versionRead === false,
+                  dot: chipDot(prodChip),
+                  word: chipWords(prodChip),
+                },
+              ]),
     ];
     // Its Mates in the order its open rows stand (`groupMateOrder`): as its Mates tab lists them,
     // the latest moment its row shows first (`orgMateOrder`).
@@ -2190,6 +2217,7 @@ function ProjectGroupRow<T extends RosterCandidate>({
   const rowBox = useRef<HTMLDivElement>(null);
   const tagsBox = useRef<HTMLSpanElement>(null);
   useTagsRoom(rowBox, tagsBox, sites !== undefined);
+  useRowApplication(rowBox, sites?.groupId);
   const drag = useRowDrag(onDragStart);
   const body = (tags: ReactNode) => (
     <MateUnit active={current} projectId={`group:${groupId}`}>
@@ -2327,6 +2355,7 @@ function ProjectBareRow({
   const rowBox = useRef<HTMLDivElement>(null);
   const tagsBox = useRef<HTMLSpanElement>(null);
   useTagsRoom(rowBox, tagsBox, sites !== undefined);
+  useRowApplication(rowBox, sites?.groupId);
   const drag = useRowDrag(onDragStart);
   const body = (tags: ReactNode) => (
     <MateUnit active={current} projectId={`group:${groupId}`}>
@@ -2692,6 +2721,7 @@ function MateRowView<T extends RosterCandidate>({
   const rowBox = useRef<HTMLDivElement>(null);
   const tagsBox = useRef<HTMLSpanElement>(null);
   useTagsRoom(rowBox, tagsBox, sites !== undefined);
+  useRowApplication(rowBox, sites?.groupId);
   const drag = useRowDrag(onDragStart);
   const crewWords = crewFacts?.words;
 

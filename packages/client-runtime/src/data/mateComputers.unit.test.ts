@@ -8,6 +8,7 @@ import { runningScope } from "./families/process.ts";
 import { COMPARE_WITHIN_MS, compareOpening, holdMateComputers } from "./mateComputers.ts";
 import type { ScopeKey } from "./model.ts";
 import { mateRow } from "./projections/mate/index.ts";
+import { hqToldComputers } from "./projections/mate/mateComputer.ts";
 import type { Row } from "./reducer.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "./store.ts";
 import type { StreamEvent } from "./streamMachine.ts";
@@ -116,6 +117,25 @@ it("ST-COMPUTERS-ADDRESS: A container Zerops lists without a public address does
   const store = account(false);
   computers(store, { m: "ACTIVE" });
   expect(row(store, "m").up).toBe(false);
+});
+
+// witness: packages/client-runtime/src/data/projections/mate/mateComputer.ts | if (!read.derived(hqComputersCurrent, orgId)) return NONE_TOLD; →
+it("ST-COMPUTERS-TOLD: A Mate's link takes its container's states from HQ while they are current and of a Mate the menu places; breaks: a Mate restarts and its page holds HQ's last word from before HQ was lost", () => {
+  const store = account();
+  const told = () => hqToldComputers.derive(readsOfState(store.state()), ORG);
+  expect(told()).toEqual({});
+  computers(store, { m: "RESTARTING", other: "ACTIVE" });
+  expect(told()).toEqual({
+    m: { project: "ACTIVE", containers: [{ id: "zcp-m", status: "RESTARTING" }] },
+  });
+  store.dispatch({
+    kind: "stream",
+    key: hqMateComputersScope(ORG),
+    now: 0,
+    event: { kind: "fault", jitter: 0, fault: { outcome: "transient", message: "unanswered" } },
+  });
+  for (const input of graceOver(store.state())) store.dispatch(input);
+  expect(told()).toEqual({});
 });
 
 const NOW = Date.parse("2026-12-23T12:00:00Z");

@@ -44,6 +44,7 @@ import { usePlaceLines } from "../system/usePlaceLines";
 import { comingKeyOf } from "~/zerops/projectsInventory";
 import { watchIntersections } from "~/lib/restingIntersections";
 import { fadeFillOver } from "~/lib/loadFills";
+import { holdWhileNear, useApplicationsRead } from "~/zerops/nearApplications";
 import { makeRowFill } from "./cardRowFill";
 import { StopReadAgain } from "../StopReadAgain";
 import { ProjectCardStandIn } from "./OverviewStandIn";
@@ -121,6 +122,8 @@ const BELOW_KEPT_PX = 64;
  * scrolls sideways is the only reliable root for that (the window missed cards scrolled into sight).
  */
 const CardRowRoot = createContext<HTMLElement | null>(null);
+
+const NO_APPLICATIONS: ReadonlyArray<string> = [];
 
 /**
  * The row's first fill (`loadFills`: the overview's cards are its page's fill): the cards in sight
@@ -374,6 +377,13 @@ function useBoardWhileSeen(groupId: string, ahead: boolean) {
   const [painted, setPainted] = useState(false);
   const orgId = useAccountOrgId();
   const held = seen || heldAhead;
+  // Its places are read with it (`nearApplications`): the first row's at once, any other's once the
+  // row stands still beside it.
+  useApplicationsRead(heldAhead ? [groupId] : NO_APPLICATIONS);
+  useEffect(() => {
+    if (element !== null && !heldAhead)
+      return holdWhileNear(groupId, element, root, `0px ${String(CARD_STEP)}px`);
+  }, [element, groupId, heldAhead, root]);
   const moved = useProjection(
     projectTasksMoved,
     held && orgId !== null ? { orgId, appId: groupId } : null,

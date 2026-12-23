@@ -12,14 +12,18 @@ import {
   type ProjectStatus,
   type ServiceStatus,
 } from "../../../zerops/platformStatus.ts";
+import type { ToldComputer } from "../../../zerops/environments/targets.ts";
 import { hqMateComputersScope } from "../../families/hqMateComputers.ts";
 import { placementsScope } from "../../families/hqNavigation.ts";
 import type { Projection, ProjectionReads } from "../../store.ts";
+import { sameValue } from "../equal.ts";
 import { scopeFreshness } from "../freshness.ts";
 import { hqMateOverview } from "../hqMates.ts";
 import type { MateProjectKey } from "../mateAttention.ts";
 import { mateStopStanding } from "./mateState.ts";
 import { zeropsContainerOf } from "./mateUp.ts";
+
+const NONE_TOLD: Readonly<Record<string, ToldComputer>> = {};
 
 /** The states of a Mate's project and container, and whether the container runs (`group`). */
 export interface MateComputer extends Pick<ZeropsCandidate, "group"> {
@@ -60,6 +64,37 @@ export function hqComputerOf(read: ProjectionReads, key: MateProjectKey): MateCo
     service: container && { status: container, activeAppVersion: heard ?? null },
   };
 }
+
+/** HQ's states of the organization's Mates' computers by project; none while they are not current. */
+export const hqToldComputers: Projection<string, Readonly<Record<string, ToldComputer>>> = {
+  name: "hqToldComputers",
+  keyOf: (orgId) => orgId,
+  derive: (read, orgId) => {
+    if (!read.derived(hqComputersCurrent, orgId)) return NONE_TOLD;
+    const placed = new Set(read.members(placementsScope(orgId)).ids);
+    return Object.fromEntries(
+      read.members(hqMateComputersScope(orgId)).ids.flatMap((projectId) => {
+        // HQ may take a Mate from a person before it says so of its computer.
+        if (!placed.has(projectId)) return [];
+        const fact = read.fact("hqMateComputers", projectId);
+        if (fact.kind !== "known") return [];
+        return [
+          [
+            projectId,
+            {
+              project: projectStatusOf(fact.value.project),
+              containers: fact.value.containers.map(({ id, status }) => ({
+                id,
+                status: serviceStatusOf(status),
+              })),
+            },
+          ] as const,
+        ];
+      }),
+    );
+  },
+  equals: sameValue,
+};
 
 /** Whether one of the services is a container HQ names for the Mate, or HQ names none to tell by. */
 export function hqMayNameContainer(

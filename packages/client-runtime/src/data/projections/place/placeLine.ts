@@ -37,6 +37,7 @@ import { changesCountWords } from "../../../zerops/projectAttention.ts";
 import { UNTOLD_WORDS } from "../../../zerops/phaseWords.ts";
 import {
   bareStatus,
+  SERVICE_DOWN_WORDS,
   unknownSaying,
   type ProjectStatus,
   type ServiceStatus,
@@ -71,17 +72,7 @@ export type StopServing =
   /** Not read, or in a state that says neither: `blocked` names the word that says neither. */
   | { readonly kind: "unknown"; readonly blocked?: PlatformBlock };
 
-/** A serving runtime in one of these serves nothing. */
-const DOWN: ReadonlySet<ServiceStatusWord> = new Set([
-  "FAILED",
-  "ACTION_FAILED",
-  "CONTAINER_FAILED",
-  "REPAIR_FAILED",
-  "SERVICE_FAILED",
-  "SERVICE_ACTION_FAILED",
-  "SERVICE_CONTAINER_FAILED",
-  "SERVICE_REPAIR_FAILED",
-]);
+const DOWN: ReadonlySet<ServiceStatusWord> = new Set(SERVICE_DOWN_WORDS);
 const isActive = (status: ServiceStatus) => status === "ACTIVE" || status === "SERVICE_ACTIVE";
 const isStopped = (status: ServiceStatus) => status === "STOPPED" || status === "SERVICE_STOPPED";
 
@@ -728,6 +719,13 @@ export interface PlaceLineFacts {
   readonly addressPending: boolean | undefined;
   /** The platform runs a deploy on it. */
   readonly building: boolean;
+  /**
+   * What it runs is read. Until then its stop names the version HQ last put there, which may not
+   * be the one that runs: no chip names it.
+   */
+  readonly versionRead: boolean;
+  /** The version it runs, by name; `undefined` while that is unread, and where it runs none. */
+  readonly version: string | undefined;
 }
 
 /** An application's places as their lines say them. */
@@ -745,6 +743,14 @@ export interface PlaceLineRead {
 }
 
 const NO_UNTOLD: ReadonlyArray<string> = [];
+
+/** What a stop runs is still to be read, or is being read for the first time. */
+const awaitsVersion = (deployment: Shown<Deployment> | undefined): boolean =>
+  deployment?.state === "unread" || deployment?.state === "reading";
+
+/** The stop as its chip reads it: without a version while what it runs is unread. */
+const asRead = (stop: GroupFlowStop, deployment: Shown<Deployment> | undefined): GroupFlowStop =>
+  awaitsVersion(deployment) ? { ...stop, version: undefined, served: undefined } : stop;
 
 /**
  * Every place of an application, its state and line as one answer: production's chip, each
@@ -782,7 +788,13 @@ export function applicationPlaceFacts(input: {
           services: item.services?.statuses,
           routes: (item.addresses ?? []).filter(({ state }) => state === "live"),
         });
-  const { production } = flow;
+  const production =
+    "stop" in flow.production
+      ? {
+          ...flow.production,
+          stop: asRead(flow.production.stop, deploymentOf(flow.production.stop.id)),
+        }
+      : flow.production;
   const prodStop = "stop" in production ? production.stop : undefined;
   const prodItem = prodStop === undefined ? undefined : itemOf(prodStop.id);
   const prodServing = underDeploy(
@@ -791,7 +803,7 @@ export function applicationPlaceFacts(input: {
   );
   const stages = flow.stages.map((stop) => ({
     name: nameOf(stop),
-    stop,
+    stop: asRead(stop, deploymentOf(stop.id)),
     serving: underDeploy(servingOf(itemOf(stop.id)), stop.state === "deploying"),
   }));
   const prodBuilding = prodStop === undefined ? undefined : buildingOf(deploymentOf(prodStop.id));
@@ -828,6 +840,8 @@ export function applicationPlaceFacts(input: {
       addressPending:
         addresses === undefined ? undefined : addresses.some(({ state }) => state === "pending"),
       building: buildingOf(deployment) !== undefined,
+      versionRead: !awaitsVersion(deployment),
+      version: awaitsVersion(deployment) ? undefined : stop.version?.label,
     };
   };
   const places: Record<string, PlaceLineFacts> = {};

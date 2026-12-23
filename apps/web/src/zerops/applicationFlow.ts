@@ -9,6 +9,7 @@ import {
   applicationFlow,
   applicationsReads,
   demandOf,
+  failingApplications,
   shownHqNavigationAtom,
   UNREAD_APPLICATION_FLOW,
   type AccountReads,
@@ -31,6 +32,7 @@ import {
 import { Atom } from "effect/reactivity";
 
 import { configuredHq } from "./accountHq";
+import { nearApplicationsAtom } from "./nearApplications";
 
 const keyOf = (account: AccountReads | null, appId: string): ApplicationFlowKey | null =>
   account === null || account.organization === null
@@ -42,19 +44,63 @@ const keyOf = (account: AccountReads | null, appId: string): ApplicationFlowKey 
         viewer: account.viewer,
       };
 
-/**
- * What the menu's applications' stops name to read, held while it draws them: their services as
- * one listing of the set (`applicationsReads`), never one per project.
- */
-const shownApplicationsReadsAtom = Atom.make((get) => {
+/** The applications of the organization shown, as the projections of all of them key them. */
+const shownApplicationKeysAtom = Atom.make((get): ReadonlyArray<ApplicationFlowKey> => {
   const account = get(accountReadsAtom);
-  if (account === null) return;
-  const keys = (get(shownHqNavigationAtom).structure?.apps ?? []).flatMap((app) => {
+  return (get(shownHqNavigationAtom).structure?.apps ?? []).flatMap((app) => {
     const key = keyOf(account, app.id);
     return key === null ? [] : [key];
   });
-  for (const read of get(account.data.project(applicationsReads, keys)))
+});
+
+/**
+ * What one batch of applications' stops name to read, their ids joined with `,`, held while it is
+ * observed: their services as one listing of the set (`applicationsReads`), never one per project.
+ */
+const batchReadsAtom = Atom.family((appIds: string) =>
+  Atom.make((get) => {
+    const account = get(accountReadsAtom);
+    if (account === null) return;
+    const batch = new Set(appIds.split(","));
+    const keys = get(shownApplicationKeysAtom).filter(({ appId }) => batch.has(appId));
+    for (const read of get(account.data.project(applicationsReads, keys)))
+      get.onObserved(() => account.demandDetail(read));
+  }).pipe(Atom.withLabel(`data:applications-reads:${appIds}`)),
+);
+
+/** The applications a place may be down in wherever they stand (`failingApplications`). */
+const shownFailingApplicationsAtom = Atom.make((get) => {
+  const account = get(accountReadsAtom);
+  if (account === null) return { answered: false, appIds: [], every: false };
+  const keys = get(shownApplicationKeysAtom);
+  for (const read of get(account.data.project(demandOf(failingApplications), keys)))
     get.onObserved(() => account.demandDetail(read));
+  return get(account.data.project(failingApplications, keys));
+}).pipe(Atom.withLabel("data:shown-failing-applications"));
+
+/**
+ * Whether how every application's places serve is known where one could be down: until then nobody
+ * says that all of them run.
+ */
+export const shownPlacesServeKnownAtom = Atom.make(
+  (get) => get(shownFailingApplicationsAtom).answered,
+);
+
+/**
+ * What the menu and the overview read of their applications' stops: those near the view
+ * (`nearApplicationsAtom`), and those a place may be down in, wherever they stand.
+ */
+const shownApplicationsReadsAtom = Atom.make((get) => {
+  const failing = get(shownFailingApplicationsAtom);
+  if (failing.every) {
+    // One listing of them all, as nothing tells which to leave out.
+    get(batchReadsAtom(failing.appIds.join(",")));
+    return;
+  }
+  const near = get(nearApplicationsAtom);
+  const nearIds = new Set(near.flat());
+  for (const batch of near) get(batchReadsAtom(batch.join(",")));
+  for (const id of failing.appIds) if (!nearIds.has(id)) get(batchReadsAtom(id));
 }).pipe(Atom.withLabel("data:shown-applications-reads"));
 
 /**
@@ -112,8 +158,8 @@ function keyedApplicationAtom<A, K>(
 
 /**
  * One application's flow as a surface drawing many applications draws it (the menu, the overview's
- * cards): it holds nothing; the menu's `shownApplicationsReadsAtom` holds every application's
- * reads as one listing of the set, or a surface of one application its `placeLineAtom`.
+ * cards): it holds nothing; `shownApplicationsReadsAtom` holds the reads of the applications near
+ * the view, or a surface of one application its `placeLineAtom`.
  */
 export const applicationFlowAtom = applicationAtom(
   applicationFlow,
@@ -201,8 +247,7 @@ const UNREAD_SITES: ProjectSitesRead = {
  */
 const projectSitesAtom = applicationAtom(projectSites, UNREAD_SITES, "project-sites", false);
 
-/**
- * The services of  places tag in the organization shown, by application id (`projectSitesAtom`). */
+/** Every application's places tag in the organization shown, by application id (`projectSitesAtom`). */
 export const shownProjectSitesAtom = Atom.make((get): ReadonlyMap<string, ProjectSitesRead> => {
   get(shownApplicationsReadsAtom);
   return new Map(

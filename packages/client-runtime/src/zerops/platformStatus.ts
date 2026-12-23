@@ -69,6 +69,18 @@ const PROJECT_WORDS = [
 export type ProjectStatusWord = (typeof PROJECT_WORDS)[number];
 export type ProjectStatus = ProjectStatusWord | UnknownStatus;
 
+/** A serving runtime in one of these serves nothing. */
+export const SERVICE_DOWN_WORDS = [
+  "FAILED",
+  "ACTION_FAILED",
+  "CONTAINER_FAILED",
+  "REPAIR_FAILED",
+  "SERVICE_FAILED",
+  "SERVICE_ACTION_FAILED",
+  "SERVICE_CONTAINER_FAILED",
+  "SERVICE_REPAIR_FAILED",
+] as const satisfies ReadonlyArray<ServiceStatusWord>;
+
 const SERVICE_SET: ReadonlySet<string> = new Set(SERVICE_WORDS);
 const PROJECT_SET: ReadonlySet<string> = new Set(PROJECT_WORDS);
 

@@ -454,8 +454,8 @@ export const projectsServicesAtom = projectsServicesFamily(true, "projects-servi
 
 /**
  * Several projects' services as a surface drawing many applications reads them (the overview's
- * cards): it holds nothing, the menu's one listing of every application's stops
- * (`applicationsReads`) does.
+ * cards): it holds nothing, the listing of the applications near the view (`applicationsReads`)
+ * does.
  */
 export const shownProjectsServicesAtom = projectsServicesFamily(false, "shown-projects-services");
 

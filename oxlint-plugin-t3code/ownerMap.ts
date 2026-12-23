@@ -137,6 +137,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // Which places are down though nobody has them near: read for the whole organization at once,
+    // so the menu's headline knows when it may say that everything runs.
+    concept: "whether it is known which places are down",
+    owner: [`${WEB}/zerops/applicationFlow.ts`],
+    answer: ["shownPlacesServeKnownAtom"],
+    derive: [],
+  },
+  {
     // What a setup stood up from main (Karel 2026-12-21): a repository brought in whose code runs as
     // it is is built inside zcp's setup call, which says what each stage shows; a turn's result reads
     // it from this one answer.

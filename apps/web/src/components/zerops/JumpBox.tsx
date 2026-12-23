@@ -44,6 +44,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { useApplicationsRead } from "~/zerops/nearApplications";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useChangeTokenFace } from "~/zerops/useChangeTokenFace";
 
@@ -83,6 +84,7 @@ import {
   type JumpItem,
   type JumpMate,
   type JumpPage,
+  jumpReads,
   type JumpStop,
   type SidebarJumpIndex,
 } from "./JumpBox.logic";
@@ -204,6 +206,7 @@ export function useJumpBoxModel(
     ],
   );
   const items = groups.flatMap((group) => group.items);
+  useApplicationsRead(jumpReads(index, value, items));
   const highlighted = items.find((item) => item.value === highlightedValue) ?? items[0];
   const setValue = useCallback(
     (next: string) => {
@@ -803,7 +806,14 @@ function JumpRow({ item, match }: { readonly item: JumpItem; readonly match: str
           text={[item.stop.projectName, item.stop.title].filter((part) => part !== "").join(" · ")}
         />
       );
-      sub = item.stop.line === "" ? "" : <Marked match={match} text={item.stop.line} />;
+      // Unread, its line keeps its height: what it runs comes a moment later.
+      sub = item.stop.unread ? (
+        "\u00a0"
+      ) : item.stop.line === "" ? (
+        ""
+      ) : (
+        <Marked match={match} text={item.stop.line} />
+      );
       break;
     case "design": {
       const { design } = item;

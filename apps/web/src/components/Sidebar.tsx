@@ -3,6 +3,7 @@ import { shownHqListNavigationAtom } from "@t3tools/client-runtime/data";
 import {
   shownApplicationFlowsAtom,
   shownPlaceLinesAtom,
+  shownPlacesServeKnownAtom,
   shownProjectSitesAtom,
 } from "~/zerops/applicationFlow";
 import { useAtomValue } from "@effect/atom-react";
@@ -113,6 +114,7 @@ type NoticeArgs = Parameters<NonNullable<SidebarZeropsTreeProps<never>["onNotice
 /** What a closed phone menu reads: no application, no flow, no place. */
 const NO_APPS: ReadonlyArray<string> = [];
 const NO_APPLICATION_FLOWS: typeof shownApplicationFlowsAtom = Atom.make(() => new Map());
+const NOT_KNOWN: typeof shownPlacesServeKnownAtom = Atom.make(() => false);
 const NO_PLACE_LINES: typeof shownPlaceLinesAtom = Atom.make(() => new Map());
 const NO_PROJECT_SITES: typeof shownProjectSitesAtom = Atom.make(() => new Map());
 const NO_RELEASE_WAITS = Atom.make<ReturnType<typeof releaseWaits.derive>>([]);
@@ -186,6 +188,7 @@ export default function Sidebar() {
   );
   // Each application's places' lines (`placeLine`): the menu's chips and the headline read them.
   const zeropsPlaceLines = useAtomValue(zeropsMenuDrawn ? shownPlaceLinesAtom : NO_PLACE_LINES);
+  const zeropsServingKnown = useAtomValue(zeropsMenuDrawn ? shownPlacesServeKnownAtom : NOT_KNOWN);
   const zeropsPlaceLine = useCallback(
     (groupId: string) => zeropsPlaceLines.get(groupId),
     [zeropsPlaceLines],
@@ -305,9 +308,17 @@ export default function Sidebar() {
               releaseFailures: failedApps,
               placeLines: zeropsPlaceLines,
             }),
+            zeropsServingKnown,
           )
         : "",
-    [failedApps, zeropsMenuComplete, zeropsMenuProjects, zeropsPlaceLines, zeropsProjectFlows],
+    [
+      failedApps,
+      zeropsMenuComplete,
+      zeropsMenuProjects,
+      zeropsPlaceLines,
+      zeropsProjectFlows,
+      zeropsServingKnown,
+    ],
   );
   // What each Mate is doing, off its attention — the one derivation the
   // projects screen reads too (`mateActivity.ts`), so a Mate says the same

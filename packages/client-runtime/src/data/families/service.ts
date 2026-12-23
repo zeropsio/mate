@@ -9,7 +9,7 @@
  * @module data/families/service
  */
 import { projectProcessEnded } from "./process.ts";
-import { serviceStatusOf } from "../../zerops/platformStatus.ts";
+import { SERVICE_DOWN_WORDS, serviceStatusOf } from "../../zerops/platformStatus.ts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -229,6 +229,13 @@ export const projectServicesDemand = (projectId: string) =>
  * owner is the projects' ids, sorted and joined with `,`.
  */
 export const PROJECTS_SERVICES = "projects-services";
+/**
+ * The organization's services the platform marks failed (`SERVICE_DOWN_WORDS`), wherever they are:
+ * what says a place nobody looks at may be down. Its owner is the organization.
+ */
+export const FAILED_SERVICES = "failed-services";
+export const failedServicesDemand = (orgId: string) =>
+  ({ family: "service", listing: FAILED_SERVICES, ownerId: orgId }) as const;
 
 /** Every service of one project, as Zerops lists them under the project. */
 export const projectServicesPath = (projectId: string): string =>
@@ -343,6 +350,18 @@ export const serviceFamily: FamilySpec<"service"> = {
           (ownerId ?? "").split(",").some((id) => projectProcessEnded(id, row, previous)),
       },
     },
+    {
+      // The failed services of the whole organization, as one list/update pair filtered by status:
+      // Zerops adds a service as it fails and takes it away as it recovers (measured 2026-12-23).
+      suffix: FAILED_SERVICES,
+      leaving: "absent-unverified",
+      zerops: {
+        subscription: ({ orgId }) => [
+          ...organization(orgId),
+          { name: "status", operator: "in", value: SERVICE_DOWN_WORDS },
+        ],
+      },
+    },
   ],
   zerops: {
     entity: "service-stack",
@@ -380,6 +399,10 @@ export const projectsServicesPrefix = (orgId: string) =>
 /** Several projects' services read as one listing (`PROJECTS_SERVICES`), by their sorted ids. */
 export const projectsServicesScope = (orgId: string, projectIds: ReadonlyArray<string>): ScopeKey =>
   `${projectsServicesPrefix(orgId)}:${projectIds.join(",")}`;
+
+/** The organization's failed services' listing (`FAILED_SERVICES`). */
+export const failedServicesScope = (orgId: string): ScopeKey =>
+  `zerops:${orgId}:${FAILED_SERVICES}:${orgId}`;
 
 /** One project's own services listing, every kind (`PROJECT_SERVICES`). */
 export const projectServicesScope = (orgId: string, projectId: string): ScopeKey =>

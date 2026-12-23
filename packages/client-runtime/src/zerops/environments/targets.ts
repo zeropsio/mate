@@ -190,6 +190,29 @@ export function listTargets(input: {
   return { targets };
 }
 
+/** The Zerops service of a `projectId:serviceId` target. */
+const targetService = (key: TargetKey): string | undefined => key.split(":")[1];
+
+/** The states of a Mate's project and of its containers, as HQ told them. */
+export interface ToldComputer {
+  readonly project: ProjectStatus;
+  readonly containers: ReadonlyArray<{ readonly id: string; readonly status: ServiceStatus }>;
+}
+
+/**
+ * A target's platform statuses: HQ's where it names the target's container, else the listing's.
+ * HQ names no time a service was made, so that stays the listing's.
+ */
+export function targetPlatform(
+  key: TargetKey,
+  told: ToldComputer | undefined,
+  listed: PlatformStatus | null,
+): PlatformStatus | null {
+  const container = told?.containers.find(({ id }) => id === targetService(key));
+  if (told === undefined || container === undefined) return listed;
+  return { ...listed, project: told.project, service: container.status };
+}
+
 /** One target's container as the listing describes it: where it is reached, and its statuses. */
 interface ContainerTarget {
   readonly key: TargetKey;

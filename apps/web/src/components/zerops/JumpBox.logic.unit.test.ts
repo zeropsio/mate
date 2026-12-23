@@ -10,6 +10,7 @@ import {
   jumpFirstMates,
   jumpEnterWaits,
   jumpGroups,
+  jumpReads,
   jumpKey,
   jumpWritePlan,
   changeFoundLine,
@@ -266,4 +267,31 @@ it("MN-JUMPENTERWAITS: Enter waits for Mates not read yet, once; breaks: a Mate'
   expect(jumpEnterWaits({ ...at, moved: true })).toBe(false);
   expect(jumpEnterWaits({ ...at, value: " " })).toBe(false);
   expect(jumpEnterWaits({ ...at, reading: false })).toBe(false);
+});
+
+// witness: apps/web/src/components/zerops/JumpBox.logic.ts | query.text.length >= 3 && /\d/.test(query.text) → false
+it("MN-JUMPREADS: The box finds a place nobody read yet by its name and reads the projects of the places it lists, and every project's once the words could be a version; breaks: typing a version finds only the projects a person scrolled past, or each opening of the box reads every project", () => {
+  const unread = (groupId: string, title: string) => ({
+    projectId: `stop-${groupId}`,
+    groupId,
+    title,
+    projectName: groupId,
+    line: "",
+    unread: true,
+    dot: "off" as const,
+    word: title,
+  });
+  const of = {
+    ...index,
+    stops: [unread("g-shop", "Production"), unread("g-blog", "Stage")],
+  };
+  const reads = (value: string) =>
+    jumpReads(
+      of,
+      value,
+      list(value, {}, of).flatMap((group) => group.items),
+    );
+  expect(reads("")).toEqual([]);
+  expect(reads("production")).toEqual(["g-shop"]);
+  expect(reads("v1.4")).toEqual(["g-shop", "g-blog"]);
 });

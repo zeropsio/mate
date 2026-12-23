@@ -255,3 +255,44 @@ it("PJ-DEPLOY-UPGRADING: A Stage or a Production whose own deploy is taking over
   expect(read("deploying")).toEqual(["releasing", "releasing"]);
   expect(read("deployed")).toEqual(["unknown", "unknown"]);
 });
+
+// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | deployment?.state === "reading" → false
+it("PJ-VERSIONREAD: A place names no version while what runs on it is unread, and names it once read; breaks: a stopped Production names the release HQ landed and then takes it back for the one that runs", () => {
+  const read = (state: "unread" | "reading" | "read") => {
+    const stop = {
+      ...deploying,
+      state: "deployed",
+      served: deploying.version,
+    } satisfies GroupFlowStop;
+    const line = applicationPlaceFacts({
+      flow: {
+        production: { kind: "live", stop, line: "" },
+        stages: [{ ...stop, id: "stage", name: "Stage" }],
+        creatingStages: [],
+        main: NO_MAIN,
+      },
+      itemOf: () => ({ status: "STOPPED" }),
+      nameOf: ({ name }) => name,
+      deploymentOf: () =>
+        state === "unread"
+          ? { state, waitingFor: null }
+          : state === "reading"
+            ? { state, sinceMs: 0, attempt: 1 }
+            : undefined,
+      releases: { releasesRead: "answered", releases: [] },
+      releaseFailed: false,
+      untold: [],
+    });
+    return [
+      line.production?.state,
+      line.production?.version,
+      line.places.prod?.versionRead,
+      line.places.prod?.version,
+      line.stages === undefined ? undefined : chipWords(line.stages).includes("v2"),
+      line.places.stage?.versionRead,
+    ];
+  };
+  expect(read("reading")).toEqual(read("unread"));
+  expect(read("unread")).toEqual(["stopped", undefined, false, undefined, false, false]);
+  expect(read("read").slice(0, 4)).toEqual(["stopped", "v2", true, "v2"]);
+});
