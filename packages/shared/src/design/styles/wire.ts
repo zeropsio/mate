@@ -14,6 +14,7 @@ const theme = `@import url("https://fonts.googleapis.com/css2?family=Roboto+Flex
   --font-display: "Roboto Flex", system-ui, sans-serif;
   --font-body: "Roboto Flex", system-ui, sans-serif;
   --font-mono: "Roboto Mono", ui-monospace, monospace;
+  --color-update-ink: oklch(0.99 0 0);
 }
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 [data-theme="dark"] {
@@ -23,6 +24,7 @@ const theme = `@import url("https://fonts.googleapis.com/css2?family=Roboto+Flex
   --color-muted: oklch(0.7 0.01 250);
   --color-line: oklch(0.3 0.01 250);
   --color-brand: oklch(0.66 0.2 25);
+  --color-brand-ink: oklch(0.17 0.008 250);
 }
 `;
 
@@ -32,11 +34,12 @@ const guidance = `Do
 - Headline 40 to 56 px extra bold, tight; entries 17 px with bold first lines.
 - Key points boxed at the top: three short bullets, no more.
 - Quotes as a thick left border with the speaker's role.
+- Working pages: fields are 1 px boxes with a bold label; tables are the timeline itself, the time in the mono rail; a page heading stays under 48 px.
 Never
 - Sensational words, autoplay, stock photos or ads between entries.`;
 
 const entry = (time: string, title: string, body: string, tag = "") =>
-  `<li class="relative grid grid-cols-[4.5rem_1fr] gap-6 pb-10"><span class="pt-0.5 font-mono text-[14px] text-muted">${time}</span><i class="absolute top-2 left-[5.4rem] size-2.5 rounded-full bg-ink"></i><div class="pl-6">${tag ? `<span class="rounded bg-update px-1.5 py-0.5 text-[12px] font-semibold text-brand-ink">${tag}</span>` : ""}<p class="mt-1 text-[18px] font-semibold">${title}</p><p class="mt-1 text-[17px] leading-relaxed">${body}</p></div></li>`;
+  `<li class="relative grid grid-cols-[4.5rem_1fr] gap-6 pb-10"><span class="pt-0.5 font-mono text-[14px] text-muted">${time}</span><i class="absolute top-2 left-[5.4rem] size-2.5 rounded-full bg-ink"></i><div class="pl-6">${tag ? `<span class="rounded bg-update px-1.5 py-0.5 text-[12px] font-semibold text-update-ink">${tag}</span>` : ""}<p class="mt-1 text-[18px] font-semibold">${title}</p><p class="mt-1 text-[17px] leading-relaxed">${body}</p></div></li>`;
 
 const sample = `<!doctype html>
 <title>Live: storm Hester reaches the coast</title>

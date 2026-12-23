@@ -37,6 +37,7 @@ const guidance = `Do
 - Pictures are 1-bit SVG of rects and paths in fill-ink and fill-paper on a pixel grid (shape-rendering="crispEdges"); icons 32 px on a 32-unit grid.
 - Windows overlap at fixed offsets on the desktop (lg:absolute); below lg they stack one per row in order of importance.
 - The muted brand colour marks one thing at most: a label stripe, a progress fill.
+- Working pages: a form is a window with labelled 1 px fields and a default button with its ring; a table is a list window with a striped title bar, the selected row inverted; paper and surface are one, so every raised thing has its 1 px line.
 Never
 - Grey fills, soft shadows, blur, gradients that fade, or any radius on a window, button or field.
 - A second accent, coloured text, or the brand on more than one element per window.

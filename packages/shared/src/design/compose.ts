@@ -277,7 +277,9 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
       if (own.owner === null && id !== null) drawnBy.set(id, name);
       const expansion = expandInstance(child, partText, {
         variable: variableIn(theme),
-        ...(input.marked ? { emptyPlace } : {}),
+        theme: input.design.theme,
+        // A component inside a component answers for the outer one: its own nodes are not marked.
+        ...(input.marked ? { emptyPlace, partNodes: own.owner === null } : {}),
       });
       for (const node of expansion.slotted) slottedIn.set(node, own);
       const holder: DefaultTreeAdapterTypes.DocumentFragment = {

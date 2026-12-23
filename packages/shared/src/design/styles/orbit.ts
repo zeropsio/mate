@@ -24,6 +24,7 @@ const theme = `@import url("https://fonts.googleapis.com/css2?family=Space+Grote
   --color-line: oklch(0.84 0.02 260);
   --color-brand: oklch(0.52 0.14 230);
   --color-brand-ink: oklch(0.97 0.006 260);
+  --color-flare: oklch(0.55 0.15 55);
 }
 `;
 
@@ -33,6 +34,7 @@ const guidance = `Do
 - A single cyan for the action and live data; a warm flare only for the countdown.
 - Specs in a hairline table; status lines start with a small dot.
 - Stars as a few 1 to 2 px dots, never a busy field.
+- Working pages: fields are 1 px line boxes with a light label; tables are mono figures with units, right-aligned; a page heading stays under 64 px.
 Never
 - Glow on text, neon gradients across sections, glassy cards or heavy bold type.`;
 

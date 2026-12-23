@@ -6,7 +6,7 @@ const theme = `@import url("https://fonts.googleapis.com/css2?family=Bodoni+Moda
   --color-paper: oklch(0.955 0.008 85);
   --color-surface: oklch(0.9 0.012 80);
   --color-ink: oklch(0.16 0.004 60);
-  --color-muted: oklch(0.5 0.008 60);
+  --color-muted: oklch(0.49 0.008 60);
   --color-line: oklch(0.16 0.004 60);
   --color-brand: oklch(0.55 0.2 22);
   --color-brand-ink: oklch(0.97 0.006 85);
@@ -37,6 +37,7 @@ const guidance = `Do
 - Use the geometric sans light (300) for body at 15 to 16 px, generous leading, short measures.
 - Number the looks: Look 01, Look 02 — the figure in the Didone italic.
 - Keep the page black, bone and one red, used once, for the issue's season or a price.
+- Working pages: fields are bottom-ruled with a tracked uppercase label above, never boxed; tables are hairline rows with the Didone only for the title above them; a working page drops the Didone below 28 px and keeps one display line.
 Never
 - Rounded corners, shadows, icons or coloured panels.
 - Centred body text, or more than one red mark.

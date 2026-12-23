@@ -8,11 +8,11 @@ const theme = `@import url("https://fonts.googleapis.com/css2?family=Unbounded:w
   --color-ink: oklch(0.25 0.06 30);
   --color-muted: oklch(0.47 0.05 30);
   --color-line: oklch(0.25 0.06 30);
-  --color-brand: oklch(0.65 0.21 35);
+  --color-brand: oklch(0.58 0.21 35);
   --color-brand-ink: oklch(0.99 0.01 80);
   --color-sun: oklch(0.86 0.16 85);
-  --color-dusk: oklch(0.6 0.2 355);
-  --color-sea: oklch(0.62 0.12 220);
+  --color-dusk: oklch(0.54 0.2 355);
+  --color-sea: oklch(0.5 0.12 220);
   --font-display: "Unbounded", system-ui, sans-serif;
   --font-body: "DM Sans", system-ui, sans-serif;
 }
@@ -32,6 +32,7 @@ const guidance = `Do
 - Round stickers (rotated, coloured, with a thick ink outline) for "sold out", "kids free", "new".
 - Day tabs as chunky pills with an ink outline; the chosen one filled.
 - The sun as a half circle sitting on the band's bottom edge.
+- Working pages: fields are cream with a 3 px ink outline and rounded-xl corners; tables are line-up rows by day, separated by stars; a page heading stays under 72 px, and the sunset band only on the first screen.
 Never
 - Photographs of crowds, thin type for the line-up, or dark sections in the light theme.`;
 

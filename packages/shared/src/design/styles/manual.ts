@@ -8,7 +8,7 @@ const theme = `@import url("https://fonts.googleapis.com/css2?family=JetBrains+M
   --color-well: oklch(0.142 0.006 255);
   --color-ink: oklch(0.945 0.006 85);
   --color-muted: oklch(0.72 0.01 255);
-  --color-faint: oklch(0.52 0.01 255);
+  --color-faint: oklch(0.61 0.01 255);
   --color-line: oklch(0.31 0.008 255);
   --color-brand: oklch(0.76 0.145 48);
   --color-brand-ink: oklch(0.17 0.02 48);
@@ -32,15 +32,15 @@ const theme = `@import url("https://fonts.googleapis.com/css2?family=JetBrains+M
   --color-well: oklch(0.968 0.007 85);
   --color-ink: oklch(0.2 0.01 255);
   --color-muted: oklch(0.47 0.012 255);
-  --color-faint: oklch(0.66 0.01 255);
+  --color-faint: oklch(0.52 0.01 255);
   --color-line: oklch(0.87 0.008 85);
-  --color-brand: oklch(0.58 0.17 42);
+  --color-brand: oklch(0.52 0.17 42);
   --color-brand-ink: oklch(0.985 0.004 85);
   --color-syn-key: oklch(0.45 0.13 295);
   --color-syn-str: oklch(0.47 0.11 150);
   --color-syn-num: oklch(0.48 0.13 245);
   --color-syn-fn: oklch(0.2 0.01 255);
-  --color-syn-com: oklch(0.56 0.012 255);
+  --color-syn-com: oklch(0.5 0.012 255);
 }
 `;
 
@@ -53,6 +53,7 @@ const guidance = `Do
 - Option tables: name in font-mono ink, type in syn-key, default in font-mono muted, explanation in body; rows divided by border-line, the head in font-mono text-label uppercase.
 - Brand is one hue and appears only as marks: section numbers, reference marks, the current nav item's bar, the highlighted line, the callout's rule. Night is the base theme; check light too.
 - Callouts are a 2 px brand rule on the left and a font-mono label (Caution, Note), never a tinted box.
+- Working pages: fields are boxes on surface with a 1 px line and a mono label; tables are the option tables of a manual, name in mono, type in brand; headings keep their margin number.
 Never
 - A grey rounded box for code, a gradient, a shadow, or rounded corners above 4 px.
 - A second accent hue for links, warnings or buttons: links are ink with a border-line underline that turns brand on hover.

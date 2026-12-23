@@ -46,6 +46,7 @@ const guidance = `Do
 - Choices are bordered tiles (border border-line); the chosen one gets border-ink plus an inset ring, [box-shadow:inset_0_0_0_1px_var(--color-ink)], so nothing shifts. Never a colour.
 - Give each big block generous room: 96 to 128 px between sections on desktop, whitespace around the product, not decoration.
 - Ratings are drawn as bars (counts and five-segment meters), never stars.
+- Working pages: fields are hairline cells of the title block with the 10.5 px label above; tables are the spec grid; a page heading stays under 56 px.
 Never
 - Ember anywhere but the buy action: not links, not badges, not the chosen option.
 - Lifestyle-photo clichés, badges like BESTSELLER, countdown timers or fake scarcity.

@@ -36,6 +36,7 @@ const guidance = `Do
 - Controls are ruled cells sharing 1 px borders (grid with gap-px on bg-line, or border-collapse): a choice is a cell, the chosen cell gets a 2 px brand outline.
 - Brand is the checker's pencil (amber on the blueprint, red on the whiteprint): the chosen option, a hand loop around the total, one revision note. Nothing else.
 - Number things: sheet A-101, notes 1 to 5, revisions A to C with dates, options as K-60 / K-72 / K-84.
+- Working pages: fields are line boxes on the grid with the label as a font-mono annotation above; tables become the title block's cells; a page heading stays the size of the title block's name.
 Never
 - Rounded corners, shadows, gradients, tinted cards or filled buttons other than one brand button.
 - Navy: the base is a deep greenish prussian blue; keep the light theme a whiteprint (blue line on off-white), not white UI.

@@ -79,11 +79,15 @@ const KEPT = new Set([
   "th",
   "code",
   "pre",
+  "sup",
+  "sub",
   "svg",
   "video",
 ]);
 const INLINE = new Set([
   "a",
+  "sup",
+  "sub",
   "span",
   "strong",
   "em",
@@ -96,17 +100,33 @@ const INLINE = new Set([
   "label",
 ]);
 const VOID = new Set(["img", "br", "hr", "input"]);
+/** Elements that hold only words and the like: a block written in one ends it in a browser's reading. */
+const PHRASING = new Set([
+  ...INLINE,
+  "p",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "button",
+  "figcaption",
+]);
+/** Tags a browser draws inline by themselves; any other known one is a block, an unknown one inline. */
+const INLINE_BY_ITSELF =
+  /^(span|a|abbr|b|bdi|bdo|cite|code|data|del|dfn|em|font|i|ins|kbd|mark|picture|q|s|samp|small|strong|sub|sup|time|u|var)$/u;
 
 /** Properties that never make a design: motion, the pointer's own, the browser's plumbing. */
 const DROPPED =
-  /^(transition|animation|will-change|pointer-events|user-select|cursor|caret|scroll|overscroll|touch-action|-webkit-|text-rendering|font-feature-settings|font-variation-settings|font-kerning|font-optical-sizing|tab-size|outline|box-sizing|content-visibility|contain|isolation|text-size-adjust|appearance|accent-color|text-decoration-color|text-decoration-thickness|text-underline-offset|text-decoration-style|list-style-image|inset-block|inset-inline|margin-block|margin-inline|padding-block|padding-inline|border-block|border-inline|block-size|inline-size|min-block|min-inline|max-block|max-inline)/u;
+  /^(transition|animation|will-change|pointer-events|user-select|cursor|caret|scroll|overscroll|touch-action|-webkit-|text-rendering|font-feature-settings|font-variation-settings|font-kerning|font-optical-sizing|tab-size|box-sizing|content-visibility|contain|isolation|text-size-adjust|appearance|accent-color|text-decoration-color|text-decoration-thickness|text-underline-offset|text-decoration-style|list-style-image|inset-block|inset-inline|margin-block|margin-inline|padding-block|padding-inline|border-block|border-inline|block-size|inline-size|min-block|min-inline|max-block|max-inline)/u;
 
 const escapeText = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 const escapeAttribute = (text: string) => escapeText(text).replaceAll('"', "&quot;");
 
 /** Four sides that agree, or a box's four values, as one shorthand. */
-function compact(styles: Readonly<Record<string, string>>): Array<[string, string]> {
+function compact(styles: Readonly<Record<string, string>>, root = false): Array<[string, string]> {
   const out = new Map(Object.entries(styles));
   if (out.get("vertical-align") === "baseline") out.delete("vertical-align");
   // A side the page leaves at nothing is nothing: two set sides still read as one shorthand.
@@ -161,21 +181,79 @@ function compact(styles: Readonly<Record<string, string>>): Array<[string, strin
     out.delete("border-style");
     out.delete("border-color");
   }
+  // An outline the page draws at rest is part of its look; one it does not draw says nothing.
+  if (!out.has("outline-style") || out.get("outline-style") === "none") {
+    for (const name of ["outline-width", "outline-style", "outline-color", "outline-offset"])
+      out.delete(name);
+  }
+  if (out.get("overflow-x") !== undefined && out.get("overflow-x") === out.get("overflow-y")) {
+    out.set("overflow", out.get("overflow-x")!);
+    out.delete("overflow-x");
+    out.delete("overflow-y");
+  }
+  // A ground's picture settings without a picture, or a transform that moves nothing, say nothing.
+  if (!out.has("background-image") || out.get("background-image") === "none") {
+    for (const name of ["background-size", "background-position", "background-repeat"])
+      out.delete(name);
+  }
+  if (out.get("transform") === "matrix(1, 0, 0, 1, 0, 0)") out.delete("transform");
+  // A shadow's layers that draw nothing (no colour, or no offset, blur nor spread): a kit's
+  // rings at rest are four such layers around the one that shows.
+  const shadow = out.get("box-shadow");
+  if (shadow !== undefined && shadow !== "none") {
+    const drawn = layersOf(shadow).filter(
+      (layer) =>
+        !/^(rgba\([^)]*,\s*0\)|transparent|\w+\([^)]*\/\s*0\))/u.test(layer) &&
+        !/(^|\s)0px 0px 0px 0px( inset)?$/u.test(layer),
+    );
+    if (drawn.length === 0) out.delete("box-shadow");
+    else out.set("box-shadow", drawn.join(", "));
+  }
+  // A grid's unnamed lines (`subgrid [] []`, as a browser reads it back) name nothing.
+  for (const name of ["grid-template-rows", "grid-template-columns"]) {
+    const value = out.get(name);
+    if (value?.includes("[]")) out.set(name, value.replace(/\s*\[\]/gu, "").trim());
+  }
   if (out.get("row-gap") !== undefined && out.get("row-gap") === out.get("column-gap")) {
     out.set("gap", out.get("row-gap")!);
     out.delete("row-gap");
     out.delete("column-gap");
   }
+  // On a placed element a side at nothing is its place: `top: 0` holds a bar to the top.
+  const placed = /^(absolute|fixed|sticky)$/u.test(out.get("position") ?? "");
   return [...out].filter(([name, value]) =>
     !DROPPED.test(name) && value !== "" && !/^(normal|auto|none|0px)$/u.test(value)
       ? true
-      : keepsPlain(name, value),
+      : keepsPlain(name, value) ||
+        (placed && value === "0px" && /^(top|right|bottom|left)$/u.test(name)) ||
+        // The screen's root says its words' plain spacing, which the screen's base would not.
+        (root && value === "normal" && /^(line-height|letter-spacing)$/u.test(name)),
   );
+}
+
+/** A value's comma-separated layers, commas inside a colour's brackets kept. */
+function layersOf(value: string): string[] {
+  const layers: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let at = 0; at < value.length; at++) {
+    const char = value[at];
+    if (char === "(") depth++;
+    else if (char === ")") depth--;
+    else if (char === "," && depth === 0) {
+      layers.push(value.slice(start, at).trim());
+      start = at + 1;
+    }
+  }
+  layers.push(value.slice(start).trim());
+  return layers.filter(Boolean);
 }
 
 /** A plain value that still says something: `display: none` is no element, `0px` a margin set back. */
 const keepsPlain = (name: string, value: string) =>
-  (name === "display" && value === "none") || (name === "flex-shrink" && value === "0");
+  (name === "display" && value === "none") ||
+  (name === "flex-shrink" && value === "0") ||
+  (/^margin-(left|right)$/u.test(name) && value === "auto");
 
 const isText = (node: SnapshotNode): node is { readonly text: string } => "text" in node;
 
@@ -187,9 +265,61 @@ const draws = (styles: ReadonlyArray<[string, string]>) =>
     ),
   );
 
+/** Whether an element with nothing inside still shows: a ground, an edge, a shadow, a size. */
+const drawsEmpty = (styles: ReadonlyArray<[string, string]>) =>
+  styles.some(
+    ([name, value]) =>
+      /^(background|border-width|box-shadow|width|height|min-|padding|margin|flex-grow|flex-basis|aspect-ratio)/u.test(
+        name,
+      ) && !/^(rgba\(0, 0, 0, 0\)|transparent)$/u.test(value),
+  );
+
+/**
+ * An inline drawing whose ids are its own: two drawings of a page that both name `clip0` would
+ * otherwise clip each other. The same drawing again keeps the same ids, and draws the same.
+ */
+function ownIds(markup: string, index: number): string {
+  let out = markup;
+  for (const [, id] of markup.matchAll(/\sid="([^"]+)"/gu)) {
+    const escaped = id!.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+    const named = new RegExp(`url\\((["']?)#${escaped}\\1\\)|href="#${escaped}"`, "u");
+    // An id nothing in the drawing names is the page's business: it goes.
+    if (!named.test(markup)) {
+      out = out.replace(` id="${id}"`, "");
+      continue;
+    }
+    const to = `${id}-${index}`;
+    out = out
+      .replaceAll(`id="${id}"`, `id="${to}"`)
+      .replace(new RegExp(`url\\((["']?)#${escaped}\\1\\)`, "gu"), `url(#${to})`)
+      .replace(new RegExp(`href="#${escaped}"`, "gu"), `href="#${to}"`);
+  }
+  return out;
+}
+
+/**
+ * A property as the screen's classes. A size of words is said as its length: Tailwind's named
+ * sizes (`text-base`) bring a line height of their own, which the page did not give.
+ */
+const classesFor = (name: string, value: string) =>
+  name === "font-size" && /^[\d.]+px$/u.test(value)
+    ? [`text-[${value}]`]
+    : utilitiesFor(name, value);
+
+/** Whether an element stands among words: as its page drew it, else as its tag does by itself. */
+const standsInline = (node: ElementNode) => {
+  const display = node.styles.display;
+  if (display !== undefined) return display.startsWith("inline");
+  return INLINE.has(node.tag) || INLINE_BY_ITSELF.test(node.tag) || node.tag.includes("-");
+};
+
+/** One step in, to twelve steps at most: a deep page stays readable without its weight in spaces. */
+const deeper = (indent: string) => (indent.length >= 24 ? indent : `${indent}  `);
+
 /** The snapshot as the screen's HTML. */
 export function snapshotToHtml(root: SnapshotNode): SnapshotHtml {
   const pictures: string[] = [];
+  const drawings = new Map<string, { readonly id: string; readonly markup: string }>();
   const picture = (url: string) => {
     let index = pictures.indexOf(url);
     if (index === -1) index = pictures.push(url) - 1;
@@ -215,22 +345,56 @@ export function snapshotToHtml(root: SnapshotNode): SnapshotHtml {
     }
   };
 
-  const write = (node: SnapshotNode, indent: string, inWords: boolean): string => {
-    if (isText(node)) return escapeText(node.text.replace(/\s+/gu, " "));
+  const write = (node: SnapshotNode, indent: string, inWords: boolean, spaced = false): string => {
+    if (isText(node)) return escapeText(spaced ? node.text : node.text.replace(/\s+/gu, " "));
     const element = unwrap(node);
-    if (element.svg) return `${indent}${element.svg}`;
-    const styles = compact(element.styles);
+    const styles = compact(element.styles, node === root);
+    if (element.svg) {
+      // Its place among the page's boxes; its size is its own attributes'.
+      const placed = styles
+        .filter(
+          ([name]) => !/^(width|height|color|font|line-height|letter-spacing|text)/u.test(name),
+        )
+        .flatMap(([name, value]) => classesFor(name, value))
+        .join(" ");
+      const classed = (markup: string) =>
+        placed ? markup.replace(/^<svg/u, `<svg class="${escapeAttribute(placed)}"`) : markup;
+      // The same drawing again is drawn from the first: a page's icon in a list is there once.
+      const first = drawings.get(element.svg);
+      if (first !== undefined) {
+        const size = ["width", "height"]
+          .map((name) => new RegExp(`^<svg[^>]*?\\s${name}="([^"]*)"`, "u").exec(first.markup))
+          .map((found, index) =>
+            found ? ` ${index === 0 ? "width" : "height"}="${found[1]}"` : "",
+          )
+          .join("");
+        return `${indent}${classed(`<svg xmlns="http://www.w3.org/2000/svg"${size}><use href="#${first.id}"/></svg>`)}`;
+      }
+      let markup = ownIds(element.svg, drawings.size + 1);
+      const own = /^<svg[^>]*?\sid="([^"]+)"/u.exec(markup)?.[1];
+      const id = own ?? `drawing-${drawings.size + 1}`;
+      if (own === undefined) markup = markup.replace(/^<svg/u, `<svg id="${id}"`);
+      drawings.set(element.svg, { id, markup });
+      return `${indent}${classed(markup)}`;
+    }
     if (styles.some(([name, value]) => name === "display" && value === "none")) return "";
     const tag = KEPT.has(element.tag) ? element.tag : inWords ? "span" : "div";
+    // Written as another tag, it keeps the way it stood: a page's own element is inline.
+    if (tag !== element.tag && !styles.some(([name]) => name === "display")) {
+      const inline = element.tag.includes("-") || INLINE_BY_ITSELF.test(element.tag);
+      if (tag === "span" && !inline) styles.push(["display", "block"]);
+      if (tag === "div" && inline) styles.push(["display", "inline"]);
+    }
     const css: Array<[string, string]> = [];
     for (const [name, value] of styles) {
       const urls = /url\(\s*(['"]?)([^'")]+)\1\s*\)/u.exec(value);
-      if (name === "background-image" && urls) css.push([name, `url(${picture(urls[2]!)})`]);
+      if ((name === "background-image" || name === "mask-image") && urls)
+        css.push([name, `url(${picture(urls[2]!)})`]);
       else css.push([name, value]);
     }
     // A side at nothing is what a screen gives every element already.
     const classes = css
-      .flatMap(([name, value]) => utilitiesFor(name, value))
+      .flatMap(([name, value]) => classesFor(name, value))
       .filter((utility) => !/^[mp][xytrbl]?-0$/u.test(utility))
       .join(" ");
     const attributes: string[] = [];
@@ -243,14 +407,35 @@ export function snapshotToHtml(root: SnapshotNode): SnapshotHtml {
       attributes.push(`placeholder="${escapeAttribute(placeholder)}"`);
     }
     if (tag === "input" && type) attributes.push(`type="${escapeAttribute(type)}"`);
+    for (const name of ["colspan", "rowspan"] as const) {
+      const span = element.attributes[name];
+      if ((tag === "td" || tag === "th") && span && /^\d{1,3}$/u.test(span))
+        attributes.push(`${name}="${span}"`);
+    }
     const open = `<${tag}${attributes.length > 0 ? ` ${attributes.join(" ")}` : ""}`;
     if (VOID.has(tag)) return `${indent}${open} />`;
+    // Code keeps its spaces and lines: written as it stands, nothing put between its parts.
+    const ownSpace = element.styles["white-space"];
+    const keepsSpace =
+      ownSpace !== undefined
+        ? /^(pre|break-spaces)/u.test(ownSpace)
+        : spaced || tag === "pre" || tag === "textarea";
+    if (keepsSpace) {
+      const inner = element.children
+        .map((child) =>
+          isText(child) ? escapeText(child.text) : write(child, "", true, true).trimStart(),
+        )
+        .join("");
+      return `${indent}${open}>${inner}</${tag}>`;
+    }
     const kids = element.children.filter((child) => !(isText(child) && child.text.trim() === ""));
     if (kids.length === 0) {
-      return draws(styles) || tag !== "div" ? `${indent}${open}></${tag}>` : "";
+      return drawsEmpty(styles) || !["div", "span"].includes(tag)
+        ? `${indent}${open}></${tag}>`
+        : "";
     }
     // Words and inline elements stay on one line; blocks stand one a line.
-    const wordy = kids.every((child) => isText(child) || INLINE.has(child.tag));
+    const wordy = kids.every((child) => isText(child) || standsInline(child));
     if (wordy) {
       const inner = element.children
         .map((child) =>
@@ -263,12 +448,106 @@ export function snapshotToHtml(root: SnapshotNode): SnapshotHtml {
     const inner = kids
       .map((child) =>
         isText(child)
-          ? `${indent}  ${escapeText(child.text.trim())}`
-          : write(child, `${indent}  `, false),
+          ? `${deeper(indent)}${escapeText(child.text.trim())}`
+          : write(child, deeper(indent), PHRASING.has(tag)),
       )
       .filter(Boolean);
+    if (inner.length === 0) {
+      return drawsEmpty(styles) || !["div", "span"].includes(tag)
+        ? `${indent}${open}></${tag}>`
+        : "";
+    }
     return `${indent}${open}>\n${inner.join("\n")}\n${indent}</${tag}>`;
   };
 
   return { html: write(root, "", false), pictures };
+}
+
+/** The page's own fonts, as its snapshot found them. */
+export interface SnapshotFonts {
+  /** Each face it loaded: its rule, its files' addresses in the order the rule names them. */
+  readonly faces: ReadonlyArray<{
+    readonly family: string;
+    readonly css: string;
+    readonly urls: ReadonlyArray<string>;
+  }>;
+  /** The Google Fonts sheets it names. */
+  readonly imports: ReadonlyArray<string>;
+  /** Families it showed whose faces could not be read. */
+  readonly missing: ReadonlyArray<string>;
+  /** Another site's stylesheets the page could not read, which may name those faces. */
+  readonly sheets: ReadonlyArray<string>;
+}
+
+/**
+ * The faces a stylesheet's text names for the families asked (`sheet` its address, which its
+ * files are relative to): each with its first file only, the one a browser takes.
+ */
+export function facesInSheet(
+  css: string,
+  sheet: string,
+  families: ReadonlySet<string>,
+): SnapshotFonts["faces"] {
+  const faces: Array<SnapshotFonts["faces"][number]> = [];
+  for (const [block] of css.matchAll(/@font-face\s*\{[^{}<]*\}/gu)) {
+    const family = /font-family\s*:\s*(["']?)([^;"'}]+)\1/u.exec(block)?.[2]?.trim();
+    if (!family || !families.has(family)) continue;
+    const first = /url\(\s*(["']?)([^"')]+)\1\s*\)(\s*format\(\s*["']?[\w-]+["']?\s*\))?/u.exec(
+      block,
+    );
+    if (!first) continue;
+    let address: string;
+    try {
+      address = new URL(first[2]!, sheet).href;
+    } catch {
+      continue;
+    }
+    if (!/^https?:\/\/[^"'()\s]+$/iu.test(address)) continue;
+    const css = block.replace(
+      /src\s*:[^;}]*/u,
+      `src: url("${address}")${first[3] ? ` ${first[3].trim()}` : ""}`,
+    );
+    if (faces.filter((face) => face.family === family).length < 8)
+      faces.push({ family, css, urls: [address] });
+  }
+  return faces;
+}
+
+/** A family as a person reads it: a site build's `__Geologica_6a1b2c` is Geologica. */
+export const familyWords = (family: string): string =>
+  family
+    .replace(/^_+/u, "")
+    .replace(/_(?:Fallback_)?[0-9a-f]{4,}$/iu, "")
+    .replaceAll("_", " ")
+    .trim();
+
+/**
+ * The screen's style for the page's fonts: the sheets that name them, and each face with its
+ * files where the design now holds them (`fileOf`). A face whose file could not come is left out,
+ * and its family is among those `left`: its words show in the next face the page names.
+ */
+export function fontsStyle(
+  fonts: SnapshotFonts,
+  fileOf: (url: string) => string | null,
+): { readonly css: string; readonly left: ReadonlyArray<string> } {
+  const lines = fonts.imports.map((url) => `@import url("${url}");`);
+  const written = new Set<string>();
+  const failed = new Set(fonts.missing);
+  for (const face of fonts.faces) {
+    const files = face.urls.map(fileOf);
+    if (files.some((file) => file === null)) {
+      failed.add(face.family);
+      continue;
+    }
+    let index = 0;
+    lines.push(face.css.replace(/url\("[^"]*"\)/gu, () => `url("${files[index++]}")`));
+    written.add(face.family);
+  }
+  const left = new Set(
+    [...failed]
+      .filter((family) => !written.has(family) && !/fallback/iu.test(family))
+      .map(familyWords)
+      .filter(Boolean),
+  );
+  return { css: lines.join("\n"), left: [...left] };
 }

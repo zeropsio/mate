@@ -35,6 +35,7 @@ const guidance = `Do
 - Body and controls in font-body (Hanken Grotesk) at 15 to 17 px; labels 13 px medium, sentence case, text-muted.
 - Brand (brass) only for lines and fills: the margin double rule, the "what if" line in a chart, the selected choice. The primary button is bg-ink text-paper.
 - Charts: SVG with preserveAspectRatio none and vector-effect non-scaling-stroke, axis labels in HTML so they stay legible at 320 px; bands as fill-ink at 6 to 12 % opacity.
+- Working pages: forms follow the account book: labels in the margin column, figures in the display font; tables are ledgers with the single and double rule under the total; a page heading stays under 48 px.
 Never
 - Red or green for money, or any traffic-light colour.
 - Brass as text colour on paper (it fails contrast), or more than one brass element per block.

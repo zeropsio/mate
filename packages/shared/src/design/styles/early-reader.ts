@@ -8,13 +8,13 @@ const theme = `@import url("https://fonts.googleapis.com/css2?family=Andika:wght
   --color-ink: oklch(0.3 0.06 262);
   --color-muted: oklch(0.47 0.05 262);
   --color-line: oklch(0.85 0.035 88);
-  --color-brand: oklch(0.57 0.15 255);
+  --color-brand: oklch(0.5 0.15 255);
   --color-brand-ink: oklch(0.99 0.008 95);
-  --color-brand-edge: oklch(0.44 0.13 258);
+  --color-brand-edge: oklch(0.4 0.13 258);
   --color-sun: oklch(0.88 0.14 90);
   --color-sun-edge: oklch(0.74 0.14 72);
   --color-leaf: oklch(0.79 0.13 145);
-  --color-berry: oklch(0.71 0.15 18);
+  --color-berry: oklch(0.64 0.15 18);
   --color-fox: oklch(0.73 0.16 52);
   --color-sky: oklch(0.91 0.05 228);
   --color-hill: oklch(0.84 0.11 138);
@@ -60,6 +60,7 @@ const guidance = `Do
 - Put text on sun, leaf, berry and fox in text-deep, which stays dark in both themes.
 - Keep a grown-up's area clearly apart: a plain card, Andika at 14 to 16 px, muted, small figures and a bar chart; it is the only place smaller text may live.
 - At night (dark) the sun becomes a moon and stars appear: give those SVG parts opacity-0 dark:opacity-100, and the sun's rays dark:opacity-0.
+- Working pages (the grown-up's area only): fields are min-h-14 rounded-wobble-sm boxes with a 3 px line and the label above in Andika 16 px; tables sit in a plain card at 14 to 16 px; the child's screens keep one big action and no tables.
 Never
 - Text under 16 px outside the grown-up's area, or all-caps words for children to read.
 - Scores, timers, red crosses or anything that shames a wrong answer.

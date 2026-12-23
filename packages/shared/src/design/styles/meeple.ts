@@ -9,8 +9,8 @@ const theme = `@import url("https://fonts.googleapis.com/css2?family=Bricolage+G
   --color-muted: oklch(0.44 0.045 262);
   --color-line: oklch(0.79 0.05 80);
   --color-outline: oklch(0.25 0.05 262);
-  --color-brand: oklch(0.66 0.205 33);
-  --color-brand-ink: oklch(0.22 0.05 262);
+  --color-brand: oklch(0.63 0.205 33);
+  --color-brand-ink: oklch(0.2 0.05 262);
   --color-mustard: oklch(0.84 0.155 84);
   --color-teal: oklch(0.68 0.115 192);
   --color-piece-ink: oklch(0.22 0.05 262);
@@ -50,6 +50,7 @@ const guidance = `Do
 - Draw the game's own pictures in inline SVG with fill-* and stroke-outline at stroke-width 3: dice faces with pips (use a die face as the number of a list item), meeple silhouettes, tokens, table plans.
 - Put big numbers (dates, prices, counts) in condensed display at 40 px or more; the words around them stay small.
 - Let the page warm under a lamp: a radial gradient from var(--color-glow) to var(--color-paper) behind the top of the page; one band per screen on bg-felt.
+- Working pages: fields are pieces too, with the outline and the piece shadow; tables are tiles in a row; a page heading stays under 72 px.
 Never
 - Pastel colours on white, or soft blurred shadows: shadows are hard, offset, never blurred.
 - Thin 1 px borders on pieces; 1 px border-line is only for quiet dividers inside a piece.
@@ -176,7 +177,7 @@ const sample = `<!doctype html>
           <div class="flex gap-5">
             <div class="shrink-0 text-center"><p class="text-xs font-bold tracking-[0.08em] text-muted uppercase">Tue</p><p class="font-display text-6xl leading-[0.85] font-extrabold font-stretch-condensed">19</p></div>
             <div>
-              <p class="text-xs font-bold tracking-[0.08em] text-brand uppercase">Learn to play · 19:00</p>
+              <p class="text-xs font-bold tracking-[0.08em] uppercase underline decoration-brand decoration-2 underline-offset-4">Learn to play · 19:00</p>
               <h3 class="mt-1.5 font-display text-[1.75rem] leading-none font-extrabold font-stretch-condensed">Turnip Barons</h3>
               <p class="mt-2.5 text-[15px] leading-relaxed text-muted">Ottilie teaches in 20 minutes, then plays the first round with you. 2–5 players, free with cover.</p>
             </div>

@@ -32,6 +32,7 @@ const guidance = `Do
 - Tilt cards a degree or two (rotate-1, -rotate-2), never the type inside them.
 - Headlines extra bold, tight, lower case; one word may sit in a coloured pill.
 - Pattern fills: dots (radial-gradient) or stripes (repeating-linear-gradient) for one surface per section.
+- Working pages: fields are white boxes with the 3 px outline and the hard shadow; tables sit in one tilted card with rows split by 3 px lines; a page heading stays under 72 px and decoration never touches a field.
 Never
 - Gradients that fade, soft shadows, thin lines or grey.
 - More than three pastels in one section.`;
@@ -44,7 +45,7 @@ const sample = `<!doctype html>
 <meta name="viewport" content="width=1440" />
 <body class="overflow-hidden bg-paper font-body text-ink">
   <header data-name="Header" class="flex items-center justify-between px-6 py-6 lg:px-14">
-    <p class="rounded-full border-[3px] border-line bg-lemon px-5 py-2 text-[20px] font-extrabold shadow-[4px_4px_0_0_var(--color-line)]">fizz!</p>
+    <p class="rounded-full border-[3px] border-line bg-lemon px-5 py-2 text-brand-ink text-[20px] font-extrabold shadow-[4px_4px_0_0_var(--color-line)]">fizz!</p>
     <nav class="flex gap-6 text-[16px] font-medium"><a>Nights</a><a>Menu</a><a>Book</a></nav>
   </header>
 
@@ -53,15 +54,15 @@ const sample = `<!doctype html>
     <div class="absolute top-24 right-20 size-24 rounded-full border-[3px] border-line bg-mint" aria-hidden="true"></div>
     <div class="absolute bottom-10 left-10 h-6 w-48 border-[3px] border-line bg-[repeating-linear-gradient(135deg,var(--color-ink)_0_6px,var(--color-lemon)_6px_14px)]" aria-hidden="true"></div>
     <div class="relative">
-      <h1 class="text-[72px] leading-[0.9] font-extrabold tracking-[-0.03em] lg:text-[120px]">disco,<br />dumplings &amp; <span class="rounded-full border-[3px] border-line bg-brand px-4">dance</span></h1>
+      <h1 class="text-[72px] leading-[0.9] font-extrabold tracking-[-0.03em] lg:text-[120px]">disco,<br />dumplings &amp; <span class="rounded-full border-[3px] border-line bg-brand px-4 text-brand-ink">dance</span></h1>
       <p class="mt-8 max-w-[34ch] text-[20px] text-muted">Every Saturday from nine. Four DJs, one dumpling bar, no dress code but colour.</p>
-      <button class="mt-8 border-[3px] border-line bg-sky px-8 py-4 text-[18px] font-extrabold shadow-[6px_6px_0_0_var(--color-line)]">book a table</button>
+      <button class="mt-8 border-[3px] border-line bg-sky px-8 py-4 text-brand-ink text-[18px] font-extrabold shadow-[6px_6px_0_0_var(--color-line)]">book a table</button>
     </div>
     <div class="relative grid gap-6 justify-self-center">
       ${[
         ["Sat 12", "Nina Ruiz · italo", "bg-surface -rotate-2"],
-        ["Sat 19", "Big Bao Collective", "bg-mint rotate-1"],
-        ["Sat 26", "Roller night", "bg-lemon -rotate-1"],
+        ["Sat 19", "Big Bao Collective", "bg-mint rotate-1 text-brand-ink"],
+        ["Sat 26", "Roller night", "bg-lemon -rotate-1 text-brand-ink"],
       ]
         .map(
           ([date, name, tone]) =>

@@ -8,7 +8,7 @@ const theme = `@import url("https://fonts.googleapis.com/css2?family=Sora:wght@3
   --color-ink: oklch(0.26 0.04 250);
   --color-muted: oklch(0.52 0.03 250);
   --color-line: oklch(0.88 0.015 240);
-  --color-brand: oklch(0.6 0.16 25);
+  --color-brand: oklch(0.56 0.16 25);
   --color-brand-ink: oklch(0.99 0.004 230);
   --color-fold-light: oklch(0.75 0.13 30);
   --color-fold-dark: oklch(0.52 0.15 25);
@@ -33,6 +33,7 @@ const guidance = `Do
 - Panels are paper too: a corner folded down (a small dark triangle on one corner) instead of a shadow.
 - Clean light type, generous spacing; headline 56 to 80 px, weight 300.
 - Steps as numbered folds: 1, 2, 3, each a small origami shape.
+- Working pages: fields are paper with a folded corner and a 1 px line; tables are rows on one folded panel; a page heading stays under 56 px.
 Never
 - Gradients, rounded shapes, drop shadows or outlines.`;
 

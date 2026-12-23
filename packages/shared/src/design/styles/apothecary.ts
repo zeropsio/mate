@@ -31,6 +31,7 @@ const guidance = `Do
 - Sage, cream and one amber for bottles; bottles drawn as rounded shapes with a darker glass tint and a paper label on them.
 - Body 19 to 20 px in the Garamond; tiny practical facts (ml, batch, price) in the sans, 12 px uppercase.
 - Lists of ingredients with dotted leaders to their share.
+- Working pages: fields are cream boxes with the inset double border and a 12 px uppercase sans label; tables read like a label's contents, Garamond names and sans figures, a dotted leader between; a page heading stays under 44 px.
 Never
 - Medical claims or cures in copy; the shop advises, it does not promise.
 - Bright colours, shadows, rounded cards or icons.`;

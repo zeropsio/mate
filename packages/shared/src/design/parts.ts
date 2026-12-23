@@ -184,6 +184,13 @@ export const expandInstance = (
     readonly variable?: (name: string) => string | null;
     /** What stands in a place for content left empty with no fallback: the canvas's drop spot. */
     readonly emptyPlace?: (slot: string) => ChildNode | null;
+    /** The design's theme, for which classes an `x-set`'s classes take the place of. */
+    readonly theme?: string | null;
+    /**
+     * Marks each element drawn from the part's own file with its node there (`data-part-node`),
+     * for the canvas: a press inside an instance says which of the component's elements it is.
+     */
+    readonly partNodes?: boolean;
   } = {},
 ): Expansion => {
   const template = templateOf(partText);
@@ -196,8 +203,16 @@ export const expandInstance = (
     props.set(prop.name, value == null ? prop.fallback : value.replace(/^(["'])(.*)\1$/s, "$2"));
   }
 
+  // What the instance changes inside it (`x-set`), by the name of the element it changes.
+  const sets = new Map<string, Element>();
+  for (const child of instance.childNodes) {
+    if (!isElement(child) || child.tagName !== SET_TAG) continue;
+    const name = attribute(child, "name")?.trim();
+    if (name) sets.set(name, child);
+  }
   const byslot = new Map<string, ChildNode[]>();
   for (const child of instance.childNodes) {
+    if (isElement(child) && child.tagName === SET_TAG) continue;
     const name = isElement(child) ? (attribute(child, "slot") ?? "") : "";
     byslot.set(name, [...(byslot.get(name) ?? []), child]);
   }
@@ -255,7 +270,20 @@ export const expandInstance = (
     childNodes: [],
   };
   holder.childNodes = template.content.childNodes.map((child) => cloneNode(child, holder));
+  if (options.partNodes) {
+    // In reading order from n1, as the part's own file reads (its template is n0).
+    let next = 1;
+    const number = (parent: ParentNode) => {
+      for (const child of parent.childNodes) {
+        if (!isElement(child)) continue;
+        setAttribute(child, PART_NODE_ATTRIBUTE, `n${String(next++)}`);
+        number(child);
+      }
+    };
+    number(holder);
+  }
   fill(holder);
+  if (sets.size > 0) applySets(holder, sets, options.theme ?? null);
 
   const root = holder.childNodes.find(isElement);
   if (root) {
@@ -278,6 +306,53 @@ export const expandInstance = (
     }
   }
   return { nodes: holder.childNodes, slotted };
+};
+
+/** On the canvas, an element drawn from a component's file: its node in that file. */
+export const PART_NODE_ATTRIBUTE = "data-part-node";
+
+/** What an instance changes inside it: `<x-set name="Title">Ferns for shade</x-set>`. */
+export const SET_TAG = "x-set";
+
+/** The attributes of an `x-set` that are its own, not the element's. */
+const SET_OWN = new Set(["name", "class", "hidden"]);
+
+/**
+ * Each `x-set` on the element of its name, wherever it stands in the drawn part: its words in
+ * place of the element's, its attributes (a picture's `src`) on it, its classes over the
+ * element's own by what they set, `hidden` hiding it. A name the part no longer has does nothing.
+ */
+const applySets = (
+  holder: ParentNode,
+  sets: ReadonlyMap<string, Element>,
+  theme: string | null,
+) => {
+  const visit = (parent: ParentNode) => {
+    for (const child of parent.childNodes) {
+      if (!isElement(child)) continue;
+      const set = sets.get(attribute(child, "data-name") ?? "");
+      if (set) {
+        const words = set.childNodes.some(
+          (node) =>
+            isElement(node) ||
+            (node.nodeName === "#text" && (node as TextNode).value.trim() !== ""),
+        );
+        if (words) child.childNodes = set.childNodes.map((node) => cloneNode(node, child));
+        for (const a of set.attrs) if (!SET_OWN.has(a.name)) setAttribute(child, a.name, a.value);
+        const added = (attribute(set, "class") ?? "").split(/\s+/u).filter(Boolean);
+        if (added.length > 0) {
+          const own = (attribute(child, "class") ?? "").split(/\s+/u).filter(Boolean);
+          const kept = own.filter(
+            (token) => !added.some((other) => classReplaces(theme, token, other)),
+          );
+          setAttribute(child, "class", [...kept, ...added].join(" "));
+        }
+        if (attribute(set, "hidden") !== undefined) setAttribute(child, "hidden", "");
+      }
+      visit(child);
+    }
+  };
+  visit(holder);
 };
 
 /** An instance's source as plain elements, its part's look kept: Detach. */

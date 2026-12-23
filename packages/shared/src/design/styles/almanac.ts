@@ -8,7 +8,7 @@ const theme = `@import url("https://fonts.googleapis.com/css2?family=Alegreya:it
   --color-ink: oklch(0.26 0.03 55);
   --color-muted: oklch(0.47 0.035 60);
   --color-line: oklch(0.26 0.03 55);
-  --color-brand: oklch(0.62 0.13 62);
+  --color-brand: oklch(0.545 0.13 62);
   --color-brand-ink: oklch(0.96 0.03 85);
   --color-leaf: oklch(0.5 0.08 140);
   --font-display: "Alegreya SC", Georgia, serif;
@@ -23,6 +23,7 @@ const theme = `@import url("https://fonts.googleapis.com/css2?family=Alegreya:it
   --color-line: oklch(0.9 0.035 82);
   --color-brand: oklch(0.74 0.13 68);
   --color-brand-ink: oklch(0.22 0.025 60);
+  --color-leaf: oklch(0.72 0.09 140);
 }
 `;
 
@@ -33,6 +34,7 @@ const guidance = `Do
 - Moons drawn as circles with a shadow circle over them (CSS), never emoji.
 - A saying in italic closes each box: country wisdom, short.
 - Columns like a printed page: three narrow ones, rules between.
+- Working pages: fields sit in a double-ruled box with small-caps labels; tables are the almanac's own (small-caps heads, a rule under them, a line per row); a page heading stays under 48 px.
 Never
 - Photographs, shadows, rounded corners or sans serif.
 - Bright colours; the ochre is the only warm.`;

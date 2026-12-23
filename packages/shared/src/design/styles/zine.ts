@@ -31,6 +31,7 @@ const guidance = `Do
 - Body set on the typewriter, 16 to 18 px; notes in the marker hand, in orange, as if written on afterwards.
 - Black, paper and one orange highlighter, laid behind words (bg-brand) unevenly.
 - Halftone where a picture would be: radial-gradient dots in black.
+- Working pages: fields are taped scraps with a typed label; tables are typed lists on one scrap; a page heading is cut-out words under 72 px.
 Never
 - Straight alignment everywhere: one thing on the page must be crooked.
 - Clean grids, rounded corners or soft shadows (a scrap may cast a hard 3 px one).`;

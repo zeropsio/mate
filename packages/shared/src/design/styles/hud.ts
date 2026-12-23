@@ -24,6 +24,7 @@ const theme = `@import url("https://fonts.googleapis.com/css2?family=Rajdhani:wg
   --color-line: oklch(0.5 0.1 220 / 0.5);
   --color-brand: oklch(0.5 0.13 220);
   --color-brand-ink: oklch(0.98 0.005 210);
+  --color-alert: oklch(0.56 0.19 35);
 }
 `;
 
@@ -33,6 +34,7 @@ const guidance = `Do
 - Meters as segmented bars (rows of small rectangles), never smooth progress bars.
 - One orange for alerts; it blinks only while the alert stands.
 - A faint grid behind everything (linear-gradient lines every 40 px at 6 %).
+- Working pages: fields are cut-corner boxes with a 1 px cyan line and tracked labels; tables are readout rows with leading zeros and units; a page heading stays under 40 px.
 Never
 - Rounded corners, emoji, photos, or more than one alert colour.`;
 

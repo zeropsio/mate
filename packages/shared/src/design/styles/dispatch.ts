@@ -56,6 +56,7 @@ const guidance = `Do
 - Give the filter bar keyboard hints as kbd: font-mono text-xs, border border-line border-b-2 rounded-sm px-1; put the shortcut beside the control it triggers.
 - Lead with a strip of four to six figures (label in text-xs muted, value in text-2xl mono), each with the count it comes from.
 - On a phone, reflow each table row into a two-line block (status and id on top, lane and driver below), or let only the table scroll inside overflow-x-auto; never the page.
+- Working pages: this style is already a working style: keep the 13 px rows, mono figures and square status glyphs everywhere.
 Never
 - Cards with shadows, rounded-xl or larger, gradients, or a coloured background behind a whole section.
 - Colour alone for state, or a second accent hue beside brand and signal.

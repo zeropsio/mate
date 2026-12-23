@@ -8,7 +8,7 @@ const theme = `@import url("https://fonts.googleapis.com/css2?family=Shippori+Mi
   --color-ink: oklch(0.22 0.008 60);
   --color-muted: oklch(0.5 0.012 65);
   --color-line: oklch(0.8 0.014 78);
-  --color-brand: oklch(0.58 0.19 33);
+  --color-brand: oklch(0.565 0.19 33);
   --color-brand-ink: oklch(0.97 0.01 85);
   --color-mat: oklch(0.915 0.032 102);
   --color-glow: oklch(0.965 0.01 85);
@@ -37,6 +37,7 @@ const guidance = `Do
 - Body in font-body 15 to 17 px, leading-loose, 30 to 45 characters a line; labels 12 to 13 px tracked 0.2em in muted, a Japanese word first and the English after a middle dot.
 - Space between sections is wide (128 px or more on desktop); space inside a group is small, so groups read as islands.
 - Number with kanji numerals (一 二 三) for seats and steps, set in font-display.
+- Working pages: fields are bottom-ruled, the label small above; tables keep lots of air, one hairline per row; a working page keeps the vertical title and the third of open paper.
 Never
 - Cards, fills behind text, shadows, rounded panels or gradients (the dark theme's lamp glow on the page is the only one).
 - Bold weights: Mincho at 400 to 600 only, gothic at 400 to 500.

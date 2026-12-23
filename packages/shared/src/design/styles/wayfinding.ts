@@ -44,6 +44,7 @@ const guidance = `Do
 - Keep a departure-board rhythm: equal rows (64 px on desktop), rules between them, column heads in 11 px 800 caps tracked 0.12em.
 - In the dark theme ink is amber: keep the header on paper (dark: variants) so only disruptions and delays light up as amber blocks.
 - Draw maps in SVG at 45 and 90 degree angles only, line strokes 6 to 8 px, interchanges as capsules, labels in caps.
+- Working pages: fields are white boxes with a 2 px ink line and a bold label; tables are departure boards, times in mono and line colour as a chip; headings stay under 48 px.
 Never
 - Any hue that is not a line colour: no red for delays, no green for on time, no blue links. "On time" is a word.
 - Light weights, italics, rounded friendly cards, shadows or gradients: signage is flat and high contrast.

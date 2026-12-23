@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import { composeScreen } from "./compose.ts";
-import { partTextOf } from "./parts.ts";
+import { detachInstance, partTextOf } from "./parts.ts";
 
 const parts = new Map([
   [
@@ -25,15 +25,15 @@ const compose = (text: string, theme: string | null = null) =>
   });
 
 // witness: packages/shared/src/design/compose.ts | const own = slottedIn.get(child) ?? context; → const own = context;
-it("DSG-PARTS: An instance draws its part with its props and slots, its own class on the root, every drawn element answering for the instance; a part using itself stops there", () => {
+it("DSG-PARTS: An instance draws its part with its props and slots, its own class on the root, every drawn element answering for the instance and naming its own node in the part; a part using itself stops there", () => {
   const out = compose(
     `<body>\n<x-button variant="ghost" class="mt-4"><b slot="icon">*</b>Go</x-button>\n<x-card title="A &amp; B"><p>In</p></x-card>\n<x-loop></x-loop>\n<x-none></x-none>\n</body>`,
   );
   expect(out.live.body.replace(/\s+/g, " ").trim()).toBe(
     [
-      '<button class="rounded mt-4" data-variant="ghost" data-node="n1"><b slot="icon" data-node="n2">*</b>Go</button>',
-      '<section data-node="n3"><h2 data-node="n3">A &amp; B</h2><p data-node="n4">In</p> <button class="rounded" data-variant="solid" data-node="n3"><span data-empty-place="icon" hidden="" data-node="n3"></span>Save</button> </section>',
-      '<div data-node="n5"><x-loop data-part-cycle="loop" data-node="n5"></x-loop></div>',
+      '<button class="rounded mt-4" data-variant="ghost" data-part-node="n1" data-node="n1"><b slot="icon" data-node="n2">*</b>Go</button>',
+      '<section data-part-node="n1" data-node="n3"><h2 data-part-node="n2" data-node="n3">A &amp; B</h2><p data-node="n4">In</p> <button class="rounded" data-variant="solid" data-node="n3"><span data-empty-place="icon" hidden="" data-node="n3"></span>Save</button> </section>',
+      '<div data-part-node="n1" data-node="n5"><x-loop data-part-node="n2" data-part-cycle="loop" data-node="n5"></x-loop></div>',
       '<x-none data-node="n6"></x-none>',
     ].join(" "),
   );
@@ -133,7 +133,7 @@ it("DSG-WORDS-FOLLOW: A text whose words follow a word variable reads the variab
   expect(words).toEqual(["Shop the season", "Shop tonight", "Keep me"]);
 });
 
-// witness: packages/shared/src/design/compose.ts | ...(input.marked ? { emptyPlace } : {}), → ...{},
+// witness: packages/shared/src/design/compose.ts | ...(input.marked ? { emptyPlace, partNodes: own.owner === null } : {}), → ...{},
 it("DSG-EMPTY-PLACE: On the canvas an instance's empty place for content, one with no fallback of its own, stands as a hidden spot named by its place, answering for the instance, which the frame shows while a component can be dropped there; an export draws nothing there; breaks: an empty nav's actions has nowhere to drop a button", () => {
   const nav = new Map([
     ...parts,
@@ -182,4 +182,31 @@ it("DSG-CLASSPICTURE: A picture a class names loads through its address, every l
   expect(out.live.body).toContain(
     `class="p-4 bg-[image:linear-gradient(red,_red),_url(https://files.test/assets/a\\_b.png?sig=x\\_y)] [mask-image:url('https://files.test/assets/m.svg?sig=x\\_y')]"`,
   );
+});
+
+// witness: packages/shared/src/design/parts.ts |   if (sets.size > 0) applySets(holder, sets, options.theme ?? null); →   if (false) applySets(holder, sets, options.theme ?? null);
+it("DSG-SETS: An instance's x-set changes the component's element of its name in that instance alone: its words, a picture's address, its look by what each class sets, hidden; a name the component no longer has does nothing, and Detach writes the changes into the plain elements; breaks: every product card shows the same title, or a card's own colour is lost when the component changes its size", () => {
+  const card = `<template><article class="p-4 bg-white"><h3 data-name="Title">Plant</h3><img data-name="Photo" src="a.jpg" alt="" /><span data-name="Badge">New</span></article></template>`;
+  const withCard = new Map([...parts, ["parts/product-card.html", card]]);
+  const text = `<body><x-product-card><x-set name="Title">Ferns for shade</x-set><x-set name="Photo" src="fern.jpg"></x-set><x-set name="Badge" hidden></x-set><x-set name="Gone">nothing</x-set></x-product-card><x-product-card></x-product-card><x-product-card class="m-2"><x-set name="Title" class="text-brand">Moss</x-set></x-product-card></body>`;
+  const body = composeScreen({
+    text,
+    design: { theme: null, parts: withCard, code: new Map() },
+    assetUrl: (file) => file,
+    tailwindUrl: "/tailwind.js",
+    marked: false,
+  }).live.body.replace(/\s+/g, " ");
+  expect(body).toContain('<h3 data-name="Title">Ferns for shade</h3>');
+  expect(body).toContain('<img data-name="Photo" src="fern.jpg" alt="">');
+  expect(body).toContain('<span data-name="Badge" hidden="">New</span>');
+  expect(body).toContain('<h3 data-name="Title">Plant</h3>');
+  expect(body).toContain('<h3 data-name="Title" class="text-brand">Moss</h3>');
+  expect(body).not.toContain("nothing");
+  expect(body).not.toContain("x-set");
+  const detached = detachInstance(
+    `<x-product-card><x-set name="Title">Ferns</x-set></x-product-card>`,
+    withCard,
+  ).replace(/\s+/g, " ");
+  expect(detached).toContain('<h3 data-name="Title">Ferns</h3>');
+  expect(detached).not.toContain("x-set");
 });

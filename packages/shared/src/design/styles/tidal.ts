@@ -41,6 +41,7 @@ const guidance = `Do
 - Draw records in CSS: rounded-full with repeating-radial-gradient grooves (vinyl, groove), a conic sheen and a brand label; covers are abstract SVG on bg-brand with brand-ink shapes.
 - Body in font-body 15 to 17 px; labels 11 to 13 px uppercase tracked 0.14em in muted; times and prices tabular-nums.
 - Lists are rows on border-line rules with a big font-display number or date at the left; the live row turns signal.
+- Working pages: fields are 1 px line boxes on black with tracked labels; tables are the tracklist, number, title and time; a working page keeps one cropped title at most.
 Never
 - More than one acid; no second accent, no gradient between colours, no glow.
 - Rounded cards, shadows or soft panels: the stage is flat and rules divide it.

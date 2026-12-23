@@ -24,6 +24,7 @@ const theme = `@import url("https://fonts.googleapis.com/css2?family=Source+Seri
   --color-line: oklch(0.33 0.02 255);
   --color-brand: oklch(0.72 0.09 255);
   --color-brand-ink: oklch(0.19 0.02 255);
+  --color-amend: oklch(0.76 0.12 60);
 }
 `;
 
@@ -33,6 +34,7 @@ const guidance = `Do
 - Amendments are marked with the amber in the margin and a dated note; struck text stays readable (line-through, muted).
 - Definitions in bold the first time, with a dotted underline wherever they come again.
 - Navy for links and the contents; everything else ink on white.
+- Working pages: fields are 1 px boxes with the label above; tables of clauses keep the § numbers in the left column and the In short note beside; a page heading stays under 44 px.
 Never
 - Walls of text without numbers, justified text, capitals for emphasis or decorative seals.`;
 

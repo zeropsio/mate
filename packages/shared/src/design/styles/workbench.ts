@@ -42,6 +42,7 @@ const guidance = `Do
 - Show a keyboard hint beside every command: kbd in font-mono text-micro, border border-line, rounded-[3px], px-1, muted. Write the keys (C, ⌘K, ⌘↵, Esc).
 - Draw state as small line glyphs in SVG with stroke-ink and fill-ink: an empty circle for Todo, a half for In progress, three quarters for In review, a struck circle for Blocked; priority as three rising bars, Urgent as a filled square.
 - People are initials in a 24 px chip circle, the name beside them where there is room.
+- Working pages: this style is already a working style: keep its 4 px grid, its rows and its yellow selection.
 Never
 - Shadows, gradients, glass, or a coloured fill behind a whole region.
 - Yellow for buttons, links, labels, priority or success; and no second accent hue: red, green and blue badges are not part of this style.

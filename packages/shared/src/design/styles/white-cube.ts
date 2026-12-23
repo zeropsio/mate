@@ -6,7 +6,7 @@ const theme = `@import url("https://fonts.googleapis.com/css2?family=Inter+Tight
   --color-paper: oklch(0.99 0 0);
   --color-surface: oklch(0.965 0.002 90);
   --color-ink: oklch(0.18 0 0);
-  --color-muted: oklch(0.55 0 0);
+  --color-muted: oklch(0.53 0 0);
   --color-line: oklch(0.9 0 0);
   --color-brand: oklch(0.18 0 0);
   --color-brand-ink: oklch(0.99 0 0);
@@ -35,6 +35,7 @@ const guidance = `Do
 - One light sans; sizes stay small; the only large type is the exhibition's title.
 - Rooms as numbered sections, Room 1, Room 2, with the years of their works.
 - Draw works with CSS and SVG shapes in the theme's few pigments: ochre, oxide, slate, ink.
+- Working pages: fields are bottom-ruled with a small label; tables are wall-label lists, artist, title in italic, year; headings stay small except the exhibition title.
 Never
 - Colour in the interface itself, filled buttons, shadows on works, rounded corners.
 - Captions over a work, or two works touching.

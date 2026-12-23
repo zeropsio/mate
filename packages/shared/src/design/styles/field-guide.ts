@@ -43,6 +43,7 @@ const guidance = `Do
 - Number figures as plates (Plate XIV) and give a scale bar; give maps grid ticks and a north mark.
 - Use the violet only for the subject: its flowers, its counts, its months, the one main action.
 - Rule tables and logs with hairlines (border-line) and an ink rule at head and foot; right-align counts with tabular-nums.
+- Working pages: fields are boxes on the graph paper with a mono label; tables are specimen lists, Latin names in italic, codes in mono; a page heading stays under 64 px.
 Never
 - Filled illustrations, gradients on pictures, photographs as decoration, rounded cards or shadows: corners are square.
 - The violet as a page or panel background, or on more than the subject and one action.

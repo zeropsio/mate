@@ -34,6 +34,7 @@ const guidance = `Do
 - Set body text at 18 to 20 px, 60 to 70 characters a line, hyphenated (lang="en" and hyphens-auto), the first paragraph with a drop cap.
 - Number things the way print does: issue, page, figure, minutes to read.
 - Let the grid be uneven: a wide lead (8 of 12 columns) against a narrow index.
+- Working pages: forms are fields with a bottom hairline only and the label as a font-label kicker above; tables are hairline-ruled with font-label column heads and tabular figures; a page heading stays under 64 px, the 9.5rem masthead only on the front page.
 Never
 - Rounded corners, shadows, gradients or tinted panels behind text.
 - More than two weights of a family on one screen.

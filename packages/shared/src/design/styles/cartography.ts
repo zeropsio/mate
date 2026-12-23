@@ -36,6 +36,7 @@ const guidance = `Do
 - A scale bar and a north arrow on every map; coordinates in the margins (52°N, 4°E).
 - Text in the Caslon at 17 px; legends as small swatches with words.
 - One red for the route or the place the page is about.
+- Working pages: fields have a 1 px line and a condensed uppercase label; tables are the map's legend and key style: swatch, name, figure; a page heading stays under 48 px and the map keeps its scale bar.
 Never
 - Satellite looks, drop shadows, gradients or pins shaped like teardrops.`;
 

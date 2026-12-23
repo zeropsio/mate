@@ -39,6 +39,7 @@ const guidance = `Do
 - Use brand only for links and citation marks ([4], footnote numbers) and for the one primary button; tables use three rules (top and bottom in ink, one under the head) and bold for the best value.
 - Put the paper on a sheet (bg-paper on a bg-surface desk) with wide margins on a desktop; on a phone the sheet is the page.
 - Keep font-label (Source Sans 3) for interface and figure text only: buttons, metadata, axis ticks, legends, the version line.
+- Working pages: forms are rare; when needed, fields are plain boxes with a small-caps label; tables follow the paper's booktabs rules (three rules, no verticals); headings keep their numbers.
 Never
 - Ragged text, cards, rounded boxes around the abstract, or coloured panels behind sections.
 - Vertical rules in tables, zebra stripes, or more than three horizontal rules.

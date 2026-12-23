@@ -37,6 +37,7 @@ const guidance = `Do
 - Panels are bg-surface (soft sage) or paper with a 2 px line, rounded-3xl, no shadows. Exercise figures sit on bg-sage tiles, drawn in thick round strokes (stroke-ink, 5 to 6 units) with the movement as a brand arrow.
 - Reassure in plain words: say what is normal ("a bit of ache is fine"), what to do if it is not, and who to call.
 - Charts label their values in HTML text at 16 px or more, so they stay readable at 320 px.
+- Working pages: fields are 56 px tall with a 2 px line and the label above at 19 px; tables say each state in words with its shape; headings stay under 48 px.
 Never
 - Colour alone for a state, or red and green for good and bad.
 - Text under 16 px, light weights, all caps, or grey text that fails AA on its ground.

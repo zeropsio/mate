@@ -33,6 +33,7 @@ const guidance = `Do
 - Keys shown as [k] in the yellow; the status bar runs along the bottom with mode, file and position.
 - Selection is inverted (ink background, paper text), never a soft highlight.
 - Prompts start with $ or ›, output is muted, errors red.
+- Working pages: a form is a pane of fields drawn as [ value ] on the cell grid with the label before it; a table is aligned columns of text, the header muted, the cursor row inverted; headings are the pane titles, never larger than 28 px.
 Never
 - Proportional fonts, rounded corners, shadows, icons or pictures.
 - Smooth animation: only a blinking block cursor.`;

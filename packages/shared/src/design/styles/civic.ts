@@ -49,6 +49,7 @@ const guidance = `Do
 - Inset text is a 10 px left border (border-l-[10px] border-line) with plain text, no background.
 - The primary action is one solid bg-brand button with a 2 px bg-brand-deep bottom edge, sentence case, words of the action ("Continue", "Pay €62").
 - Inputs are square with a 2 px ink border, at least 44 px tall, widths that hint at the answer length (a 10-character field for a 10-character answer).
+- Working pages: this style is already a working style: keep its one column, its question pages and its error summary; tables have a bold head row and 19 px rows.
 Never
 - Rounded corners, shadows for depth, gradients, pictures, icons or illustrations: text and rules carry everything.
 - A second column, a sidebar, cards, or tinted panels behind questions.

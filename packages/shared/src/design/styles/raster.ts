@@ -34,6 +34,7 @@ const guidance = `Do
 - Use red (bg-brand) as one solid rectangle per screen, holding the single most important fact in brand-ink. At most one other red mark, small.
 - Write dates and times the Swiss way (Thu 25.3., 19.00, CHF 14.00) and label sections in plain nouns, small and bold, at the top-left of their column.
 - Draw pictures as pure geometry: rectangles, circles and straight lines in stroke-ink and fill-ink, with dimension lines and a numbered caption.
+- Working pages: fields sit on the 12-column grid with a 2 px black rule under them and a 700 label; tables are column-aligned with black rules; the one grid break stays one per screen.
 Never
 - Rounded corners, shadows, gradients, tints behind text or any colour besides paper, ink, their greys and the one red.
 - Centred or justified text, centred heroes, symmetric layouts.

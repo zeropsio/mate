@@ -23,8 +23,11 @@ const theme = `@import url("https://fonts.googleapis.com/css2?family=Press+Start
   --color-ink: oklch(0.2 0.04 285);
   --color-muted: oklch(0.42 0.06 290);
   --color-line: oklch(0.55 0.12 290);
-  --color-brand: oklch(0.55 0.18 145);
+  --color-brand: oklch(0.48 0.18 145);
   --color-brand-ink: oklch(0.97 0.02 100);
+  --color-coin: oklch(0.47 0.17 90);
+  --color-hit: oklch(0.52 0.24 15);
+  --color-sky: oklch(0.5 0.16 240);
 }
 `;
 
@@ -35,6 +38,7 @@ const guidance = `Do
 - Sprites are drawn with grids of square cells (CSS grid of 8 px squares); never smooth curves.
 - Scores and coins in yellow with leading zeros (000420); lives as hearts.
 - Blink only one thing: the INSERT COIN line.
+- Working pages: fields are 4 px-bordered boxes on the 8 px grid in the terminal font, the label in the pixel font above; tables are high-score lists, rank, name and score in columns; a page heading stays at 48 px.
 Never
 - Anti-aliased curves, gradients, rounded corners or thin lines.
 - Real photographs.

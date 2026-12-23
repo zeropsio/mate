@@ -4,7 +4,12 @@
  * by itself and, when they are inherited, from its parent), at the values the browser computed.
  * A size stays only where the page sets one (its own `style`, or a rule of a stylesheet it can
  * read) or on a picture; everything else sizes itself as it did. What draws nothing (scripts,
- * hidden or fixed layers such as a cookie bar) is left out, and the walk stops at a bound.
+ * hidden or see-through layers) is left out, and the walk stops at a bound.
+ *
+ * A layer fixed to the window (a site's top bar) comes where it stands with the page at its top,
+ * a drawing canvas as its picture, an inline drawing with the paint its page's rules gave each
+ * shape, and the page's own fonts as the faces it loaded: their rules for the screen, their files
+ * to be copied, or the Google Fonts sheet that names them.
  *
  * `snapshotPage` is sent as its own source text (`SNAPSHOT_SCRIPT`): it must reference nothing
  * outside itself. Its answer is JSON text.
@@ -19,6 +24,7 @@ interface Styles {
   readonly display: string;
   readonly visibility: string;
   readonly position: string;
+  readonly opacity: string;
   [index: number]: string;
   getPropertyValue(name: string): string;
 }
@@ -28,39 +34,93 @@ interface Rule {
   readonly style?: Styles;
   readonly conditionText?: string;
   readonly cssRules?: ArrayLike<Rule>;
+  readonly cssText: string;
+  readonly href?: string;
+  readonly parentStyleSheet?: Sheet | null;
+}
+interface Sheet {
+  readonly href: string | null;
+  readonly cssRules: ArrayLike<Rule>;
 }
 interface Item {
   readonly nodeType: number;
   readonly textContent: string | null;
 }
+interface Box {
+  readonly top: number;
+  readonly left: number;
+  readonly width: number;
+  readonly height: number;
+}
 interface El extends Item {
   readonly localName: string;
+  readonly id: string;
   readonly childNodes: ArrayLike<Item>;
   readonly parentElement: El | null;
   readonly style: Styles & { cssText: string };
+  readonly attributes: ArrayLike<{ readonly name: string }>;
   readonly currentSrc?: string;
   readonly alt?: string;
   readonly href?: string;
   readonly type?: string;
+  readonly width?: number;
+  readonly height?: number;
   getAttribute(name: string): string | null;
+  setAttribute(name: string, value: string): void;
+  removeAttribute(name: string): void;
+  getBoundingClientRect(): Box;
+  querySelectorAll(selector: string): ArrayLike<El>;
+  querySelector(selector: string): El | null;
+  closest?(selector: string): El | null;
+  getBBox?(): { readonly x: number; readonly y: number };
+  cloneNode(deep: boolean): El;
   matches(selector: string): boolean;
   append(child: unknown): void;
+  prepend(child: unknown): void;
   remove(): void;
   attachShadow(init: { mode: "open" }): { append(child: unknown): void };
+  toDataURL?(type: string, quality?: number): string;
+  getContext?(kind: "2d"): {
+    drawImage(image: El, x: number, y: number, w: number, h: number): void;
+    getImageData(x: number, y: number, w: number, h: number): { data: ArrayLike<number> };
+  } | null;
   textContent: string | null;
+}
+interface Face {
+  readonly family: string;
+  readonly weight: string;
+  readonly style: string;
+  readonly unicodeRange: string;
+  readonly status: string;
 }
 interface Page {
   readonly document: {
     readonly body: El;
     readonly documentElement: El & { readonly clientWidth: number };
     readonly title: string;
-    readonly styleSheets: ArrayLike<{ readonly cssRules: ArrayLike<Rule> }>;
+    readonly baseURI: string;
+    readonly styleSheets: ArrayLike<Sheet>;
+    readonly fonts: Iterable<Face>;
+    getAnimations?(): ReadonlyArray<{
+      finish(): void;
+      currentTime: number | null;
+      readonly effect: { getTiming(): { readonly iterations: number } } | null;
+    }>;
     createElement(tag: string): El;
+    createElementNS(namespace: string, tag: string): El;
+    getElementById(id: string): El | null;
     querySelector(selector: string): El | null;
+    querySelectorAll(selector: string): ArrayLike<El>;
   };
-  getComputedStyle(element: El): Styles;
+  readonly innerHeight: number;
+  readonly scrollX: number;
+  readonly scrollY: number;
+  getComputedStyle(element: El, pseudo?: string): Styles;
+  requestAnimationFrame(run: () => void): number;
+  __designCanvases?: Map<El, string>;
   matchMedia(query: string): { readonly matches: boolean };
   readonly XMLSerializer: new () => { serializeToString(node: El): string };
+  readonly URL: new (address: string, base?: string) => { readonly href: string };
 }
 
 function snapshotPage(selector: string | null, limit: number): string {
@@ -70,7 +130,10 @@ function snapshotPage(selector: string | null, limit: number): string {
   const TEXT = 3;
   const ELEMENT = 1;
   const STYLE_RULE = 1;
+  const IMPORT_RULE = 3;
   const MEDIA_RULE = 4;
+  const FONT_FACE_RULE = 5;
+  const SVG_NS = "http://www.w3.org/2000/svg";
   type Snap =
     | { text: string }
     | {
@@ -93,9 +156,8 @@ function snapshotPage(selector: string | null, limit: number): string {
     "meta",
     "head",
     "title",
-    "canvas",
   ]);
-  const REPLACED = new Set(["img", "svg", "video", "input", "textarea", "select"]);
+  const REPLACED = new Set(["img", "svg", "video", "canvas", "input", "textarea", "select"]);
   const INHERITED = new Set([
     "color",
     "font-family",
@@ -109,32 +171,93 @@ function snapshotPage(selector: string | null, limit: number): string {
     "text-indent",
     "text-transform",
     "white-space",
-    "visibility",
     "list-style-type",
     "list-style-position",
     "direction",
     "text-shadow",
     "hyphens",
+    "text-wrap-style",
+    "caption-side",
   ]);
   const SIZES = new Set(["width", "height", "min-width", "min-height", "max-width", "max-height"]);
-  const LOOK = `
-    display position top right bottom left z-index float clear flex-direction flex-wrap
-    justify-content align-items align-content align-self justify-self flex-grow
-    flex-shrink flex-basis order row-gap column-gap grid-template-columns
-    grid-template-rows grid-column-start grid-column-end grid-row-start grid-row-end
-    width height min-width min-height max-width max-height aspect-ratio padding-top
-    padding-right padding-bottom padding-left margin-top margin-right margin-bottom
-    margin-left border-top-width border-right-width border-bottom-width
-    border-left-width border-top-style border-right-style border-bottom-style
-    border-left-style border-top-color border-right-color border-bottom-color
-    border-left-color border-top-left-radius border-top-right-radius
-    border-bottom-right-radius border-bottom-left-radius background-color
-    background-image background-size background-position background-repeat box-shadow
-    opacity overflow-x overflow-y object-fit object-position transform filter
-    backdrop-filter mix-blend-mode text-decoration-line vertical-align
-  `
-    .trim()
-    .split(/\s+/u);
+  const LOOK = [
+    ...INHERITED,
+    ..."display position top right bottom left z-index float clear flex-direction flex-wrap justify-content align-items align-content align-self justify-self flex-grow flex-shrink flex-basis order row-gap column-gap grid-template-columns grid-template-rows grid-template-areas grid-column-start grid-column-end grid-row-start grid-row-end width height min-width min-height max-width max-height aspect-ratio padding-top padding-right padding-bottom padding-left margin-top margin-right margin-bottom margin-left border-top-width border-right-width border-bottom-width border-left-width border-top-style border-right-style border-bottom-style border-left-style border-top-color border-right-color border-bottom-color border-left-color border-top-left-radius border-top-right-radius border-bottom-right-radius border-bottom-left-radius background-color background-image background-size background-position background-repeat background-clip mask-image mask-size mask-position mask-repeat box-shadow outline-width outline-style outline-color outline-offset opacity overflow-x overflow-y object-fit object-position transform filter backdrop-filter mix-blend-mode text-decoration-line vertical-align".split(
+      " ",
+    ),
+  ];
+  // An inline drawing's paint, which a page's rules often set (`fill: currentColor`), as each
+  // shape's own attributes: inherited, so said only where it differs from the shape's parent.
+  const PAINT = [
+    "fill",
+    "fill-opacity",
+    "fill-rule",
+    "stroke",
+    "stroke-width",
+    "stroke-opacity",
+    "stroke-linecap",
+    "stroke-linejoin",
+    "stroke-dasharray",
+    "stroke-miterlimit",
+    "clip-rule",
+    "stop-color",
+    "stop-opacity",
+    "font-family",
+    "font-size",
+    "font-weight",
+    "text-anchor",
+    "clip-path",
+    "mask",
+    "filter",
+  ];
+  const PAINT_START: Record<string, string> = {
+    "clip-path": "none",
+    mask: "none",
+    filter: "none",
+    fill: "rgb(0, 0, 0)",
+    "fill-opacity": "1",
+    "fill-rule": "nonzero",
+    stroke: "none",
+    "stroke-width": "1px",
+    "stroke-opacity": "1",
+    "stroke-linecap": "butt",
+    "stroke-linejoin": "miter",
+    "stroke-dasharray": "none",
+    "stroke-miterlimit": "4",
+    "clip-rule": "nonzero",
+    "stop-color": "rgb(0, 0, 0)",
+    "stop-opacity": "1",
+    "text-anchor": "start",
+  };
+  /** A page's own attributes on a drawing (its classes, a framework's marks): the paint says it now. */
+  const FOREIGN =
+    /^(class|style|role|tabindex|focusable|fit|on.*|data-.*|aria-.*|_.*|ng-.*|ng:.*)$/u;
+  /** Not inherited: said on every element where it is not the start. */
+  const OWN_PAINT = new Set(["stop-color", "stop-opacity", "clip-path", "mask", "filter"]);
+
+  // Lengths at whole pixels, those of words as they are: a page's 395.047px is 395px here, its
+  // 13.3333px type stays 13.3333px.
+  const FINE = new Set(["font-size", "line-height", "letter-spacing", "word-spacing"]);
+  const rounded = (name: string, value: string) =>
+    value.replace(/(-?\d*\.\d+)px/gu, (_whole, number: string) => {
+      const n = Number(number);
+      const kept = FINE.has(name) ? n : Math.abs(n) < 2 ? Math.round(n * 2) / 2 : Math.round(n);
+      return `${kept}px`;
+    });
+  const refOf = (value: string) =>
+    value.replace(/url\(\s*["']?[^"')#]*(#[^"')]+)["']?\s*\)/gu, "url($1)");
+
+  // Each motion that ends stands at its end (a heading fading in, a mark drawing itself): the
+  // page as a person sees it once it settles. One that never ends stands at its start, not
+  // caught halfway (a mark's blink).
+  for (const animation of document.getAnimations?.() ?? []) {
+    try {
+      if (animation.effect?.getTiming().iterations === Infinity) animation.currentTime = 0;
+      else animation.finish();
+    } catch {
+      // A motion that cannot be moved stays where it is.
+    }
+  }
 
   // What an element is by itself in a screen: drawn in a shadow root, where none of the page's
   // rules reach and nothing is inherited, under the base styles a screen's Tailwind gives every
@@ -151,7 +274,9 @@ function snapshotPage(selector: string | null, limit: number): string {
     "b,strong{font-weight:bolder}ol,ul,menu{list-style:none}" +
     "img,svg,video,canvas,audio,iframe,embed,object{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}" +
     "button,input,select,optgroup,textarea{font:inherit;color:inherit;letter-spacing:inherit;background-color:transparent;border-radius:0}" +
-    "table{text-indent:0;border-color:inherit;border-collapse:collapse}";
+    "table{text-indent:0;border-color:inherit;border-collapse:collapse}" +
+    'code,kbd,samp,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace;font-size:1em}' +
+    "small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}";
   shadow.append(base);
   const defaults = new Map<string, Styles>();
   const defaultOf = (tag: string) => {
@@ -165,32 +290,53 @@ function snapshotPage(selector: string | null, limit: number): string {
     return known;
   };
 
-  // Which elements a readable stylesheet sizes: a rule with a width or height whose selector matches.
+  // Which elements a readable stylesheet sizes: a rule with a width or height whose selector
+  // matches. Its font faces and the font sheets it imports, for the fonts the page shows.
   const sizing: Array<{ selector: string; names: string[] }> = [];
-  const readRules = (rules: ArrayLike<Rule>) => {
+  const faceRules: Array<{ rule: Rule; base: string }> = [];
+  const fontSheets = new Set<string>();
+  const FONT_SHEET = /^https:\/\/fonts\.googleapis\.com\/css2?\?/u;
+  const readRules = (rules: ArrayLike<Rule>, sheetBase: string) => {
     for (const rule of Array.from(rules)) {
       if (rule.type === STYLE_RULE && rule.style && rule.selectorText) {
         const names = Array.from(rule.style).filter((name) => SIZES.has(name));
         if (names.length > 0) sizing.push({ selector: rule.selectorText, names });
+      } else if (rule.type === FONT_FACE_RULE) {
+        faceRules.push({ rule, base: sheetBase });
+      } else if (rule.type === IMPORT_RULE && rule.href) {
+        const address = new page.URL(rule.href, sheetBase).href;
+        if (FONT_SHEET.test(address)) fontSheets.add(address);
       } else if (rule.type === MEDIA_RULE && rule.cssRules) {
-        if (page.matchMedia(rule.conditionText ?? "all").matches) readRules(rule.cssRules);
+        if (page.matchMedia(rule.conditionText ?? "all").matches)
+          readRules(rule.cssRules, sheetBase);
       } else if (rule.cssRules) {
-        readRules(rule.cssRules);
+        readRules(rule.cssRules, sheetBase);
       }
     }
   };
+  const foreignSheets = new Set<string>();
   for (const sheet of Array.from(document.styleSheets)) {
+    const sheetBase = sheet.href ?? document.baseURI;
+    if (FONT_SHEET.test(sheetBase)) fontSheets.add(sheetBase);
     try {
-      readRules(sheet.cssRules);
+      readRules(sheet.cssRules, sheetBase);
     } catch {
-      // Another site's stylesheet hides its rules: its sizes go unread.
+      // Another site's stylesheet hides its rules: its sizes go unread, and the faces it names
+      // are read from its address instead.
+      if (sheet.href && !FONT_SHEET.test(sheet.href)) foreignSheets.add(sheet.href);
     }
+  }
+  for (const link of Array.from(document.querySelectorAll('link[rel~="stylesheet"][href]'))) {
+    const address = link.href ?? "";
+    if (FONT_SHEET.test(address)) fontSheets.add(address);
   }
   const sizedBy = (element: El): Set<string> => {
     const out = new Set<string>();
     if (element.style) {
       for (const name of SIZES) if (element.style.getPropertyValue(name)) out.add(name);
     }
+    // An old page's own attributes (`<table width="85%">`) size it too.
+    for (const name of ["width", "height"]) if (element.getAttribute(name)) out.add(name);
     for (const rule of sizing) {
       try {
         if (element.matches(rule.selector)) for (const name of rule.names) out.add(name);
@@ -201,13 +347,232 @@ function snapshotPage(selector: string | null, limit: number): string {
     return out;
   };
 
+  const families = new Set<string>();
+  const familiesOf = (stack: string) =>
+    stack
+      .split(",")
+      .map((name) => name.trim().replace(/^["']|["']$/gu, ""))
+      .filter(Boolean);
+
+  /** An inline drawing as its markup, each shape carrying the paint it was drawn in. */
+  const drawing = (element: El, box: Box): string | null => {
+    const copy = element.cloneNode(true);
+    const shapes = [element, ...Array.from(element.querySelectorAll("*"))];
+    const copies = [copy, ...Array.from(copy.querySelectorAll("*"))];
+    // A shape used from elsewhere on the page (a sprite's symbol) comes along.
+    const own = new Set(shapes.map((shape) => shape.id).filter(Boolean));
+    const borrowed: El[] = [];
+    for (const use of Array.from(element.querySelectorAll("use"))) {
+      const reference = use.getAttribute("href") ?? use.getAttribute("xlink:href") ?? "";
+      const id = reference.startsWith("#") ? reference.slice(1) : "";
+      if (!id || own.has(id)) continue;
+      const found = document.getElementById(id);
+      if (found) {
+        own.add(id);
+        borrowed.push(found);
+      }
+    }
+    if (borrowed.length > 0) {
+      const defs = document.createElementNS(SVG_NS, "defs");
+      for (const found of borrowed) {
+        const taken = found.cloneNode(true);
+        defs.append(taken);
+        shapes.push(found, ...Array.from(found.querySelectorAll("*")));
+        copies.push(taken, ...Array.from(taken.querySelectorAll("*")));
+      }
+      copy.prepend(defs);
+    }
+    const parentOf = new Map<El, Styles>();
+    const hidden: El[] = [];
+    shapes.forEach((shape, index) => {
+      const target = copies[index]!;
+      const style = getComputedStyle(shape);
+      const parent = shape === element ? null : (parentOf.get(shape.parentElement!) ?? null);
+      for (const name of PAINT) {
+        const value = rounded(name, refOf(style.getPropertyValue(name)));
+        if (!value) continue;
+        const start = PAINT_START[name];
+        const same = OWN_PAINT.has(name)
+          ? value === start
+          : parent
+            ? parent.getPropertyValue(name) === style.getPropertyValue(name)
+            : start === undefined
+              ? !element.querySelector("text")
+              : value === start;
+        if (same) target.removeAttribute(name);
+        else target.setAttribute(name, value);
+      }
+      // A transform a rule or the shape's own style gives it, about its origin, as its attribute.
+      const transform = style.getPropertyValue("transform");
+      if (
+        shape !== element &&
+        transform &&
+        transform !== "none" &&
+        (shape.getAttribute("style") !== null || shape.getAttribute("class") !== null)
+      ) {
+        const [x, y] = style
+          .getPropertyValue("transform-origin")
+          .split(" ")
+          .map((part) => Number.parseFloat(part) || 0);
+        const fill = /^(fill-box|border-box|content-box)$/u.test(
+          style.getPropertyValue("transform-box"),
+        );
+        const box = fill && shape.getBBox ? shape.getBBox() : { x: 0, y: 0 };
+        const ox = Math.round(((x ?? 0) + box.x) * 100) / 100;
+        const oy = Math.round(((y ?? 0) + box.y) * 100) / 100;
+        target.setAttribute(
+          "transform",
+          ox === 0 && oy === 0
+            ? transform
+            : `translate(${ox} ${oy}) ${transform} translate(${-ox} ${-oy})`,
+        );
+      }
+      const opacity = style.opacity;
+      if (opacity !== "1" && shape !== element) target.setAttribute("opacity", opacity);
+      // A frame of a drawing's motion that shows nothing now draws nothing.
+      if (
+        shape !== element &&
+        (opacity === "0" || style.display === "none") &&
+        !shape.closest?.(
+          "defs, clipPath, mask, pattern, symbol, marker, linearGradient, radialGradient",
+        )
+      )
+        hidden.push(target);
+      for (const attribute of Array.from(target.attributes).map((entry) => entry.name)) {
+        if (FOREIGN.test(attribute)) target.removeAttribute(attribute);
+      }
+      parentOf.set(shape, style);
+    });
+    for (const target of hidden) target.remove();
+    for (const target of Array.from(copy.querySelectorAll("style, script, title, desc, metadata")))
+      target.remove();
+    copy.setAttribute("width", String(Math.round(box.width)));
+    copy.setAttribute("height", String(Math.round(box.height)));
+    // Its numbers to a thousandth of its width: a drawing 24 wide keeps two places.
+    const span =
+      Number((copy.getAttribute("viewBox") ?? "").split(/[\s,]+/u)[2]) || box.width || 100;
+    const places = Math.min(5, Math.max(1, Math.ceil(Math.log10(1000 / span))));
+    const markup = new page.XMLSerializer()
+      .serializeToString(copy)
+      .replace(/<!--[\s\S]*?-->/gu, "")
+      .replace(/>\s+</gu, "><")
+      // Path data runs numbers together (`-.121.64` is two): a rounded one after a digit is
+      // set apart, or it would join the number before it.
+      .replace(/\d*\.\d+/gu, (number, at: number, whole: string) => {
+        const kept = String(Number(Number(number).toFixed(places)));
+        return number.startsWith(".") && /[\d.]/u.test(whole[at - 1] ?? "") ? ` ${kept}` : kept;
+      });
+    return markup.length <= 60_000 ? markup : null;
+  };
+
+  /** A drawing canvas as its picture; a blank one (a WebGL canvas that keeps nothing) is none. */
+  const canvasPicture = (element: El): string | null => {
+    const captured = page.__designCanvases?.get(element);
+    if (captured) return captured;
+    try {
+      const probe = document.createElement("canvas");
+      const context = probe.getContext?.("2d");
+      if (!context) return null;
+      context.drawImage(element, 0, 0, 8, 8);
+      const pixels = context.getImageData(0, 0, 8, 8).data;
+      let drawn = false;
+      for (let at = 3; at < pixels.length; at += 4) if (pixels[at]! > 0) drawn = true;
+      if (!drawn) return null;
+      const picture = element.toDataURL?.("image/png") ?? "";
+      return picture.length > 0 && picture.length <= 3_000_000 ? picture : null;
+    } catch {
+      // Another site's pictures drawn into it keep it unreadable.
+      return null;
+    }
+  };
+
+  // A layer fixed to the window comes where it stands with the page at its top; one at the
+  // window's foot (a cookie bar, a chat button) is the site's own business, not its look.
+  const lifted: Snap[] = [];
+  const top = page.innerHeight / 2;
+
+  /**
+   * The properties that make an element's look: those not what it is by itself (`fallback`) and,
+   * when inherited, not its parent's, unless it is `own` (the screen's root, a lifted layer);
+   * sizes only those the page sets (`sized`; null: every one, as a picture's).
+   */
+  const lookOf = (
+    style: Styles,
+    fallback: Styles,
+    parentStyle: Styles | null,
+    own: boolean,
+    sized: Set<string> | null,
+  ) => {
+    const styles: Record<string, string> = {};
+    const plain = defaultOf("div");
+    for (const name of LOOK) {
+      const value = style.getPropertyValue(name);
+      if (INHERITED.has(name)) {
+        // A tag that sets it by itself (`code`'s face, `small`'s size) does not take its parent's.
+        const setsItself = fallback.getPropertyValue(name) !== plain.getPropertyValue(name);
+        if (setsItself) {
+          if (fallback.getPropertyValue(name) === value) continue;
+        } else {
+          if (!own && parentStyle && parentStyle.getPropertyValue(name) === value) continue;
+          if (!own && !parentStyle && fallback.getPropertyValue(name) === value) continue;
+        }
+      } else if (fallback.getPropertyValue(name) === value) continue;
+      // A width or height is computed for every box: kept only where the page sets one. A
+      // bound (`max-width`, `min-height`) not at its start is always somebody's, read or not.
+      if ((name === "width" || name === "height") && sized !== null && !sized.has(name)) continue;
+      styles[name] = rounded(name, value);
+    }
+    return styles;
+  };
+
+  /**
+   * What a rule draws before or after an element's own content (a chip's words, a spacer, a
+   * ground) as an element of its own; one that only widens where a press lands draws nothing.
+   */
+  const pseudoOf = (element: El, style: Styles, which: "::before" | "::after"): Snap | null => {
+    const own = page.getComputedStyle(element, which);
+    const content = own.getPropertyValue("content");
+    if (!content || content === "none" || content === "normal" || own.display === "none")
+      return null;
+    // Its words: the strings it names (`"[" / ""` says "[", the rest is for a reader), joined.
+    const text = [...(content.split(/\s\/\s/u)[0] ?? "").matchAll(/"((?:[^"\\]|\\.)*)"/gu)]
+      .map((found) => found[1]!.replace(/\\(.)/gsu, "$1"))
+      .join("");
+    const styles = lookOf(own, defaultOf("span"), style, false, null);
+    for (const name of SIZES) if (styles[name] === "auto") delete styles[name];
+    const drawn =
+      text.trim() !== "" ||
+      !/^(rgba\(0, 0, 0, 0\)|transparent)$/u.test(own.getPropertyValue("background-color")) ||
+      own.getPropertyValue("background-image") !== "none" ||
+      own.getPropertyValue("box-shadow") !== "none" ||
+      ["top", "right", "bottom", "left"].some(
+        (side) => own.getPropertyValue(`border-${side}-width`) !== "0px",
+      );
+    if (!drawn && /^(absolute|fixed)$/u.test(own.position)) return null;
+    if (styles["font-family"])
+      for (const name of familiesOf(styles["font-family"])) families.add(name);
+    count++;
+    return { tag: "span", styles, attributes: {}, children: text ? [{ text }] : [] };
+  };
+
   let count = 0;
-  const walk = (element: El, parentStyle: Styles | null): Snap | null => {
+  const walk = (element: El, parentStyle: Styles | null, root = false): Snap | null => {
     const tag = element.localName;
     if (SKIPPED.has(tag) || count >= limit) return null;
     const style = getComputedStyle(element);
-    if (style.display === "none" || style.visibility === "hidden" || style.position === "fixed")
+    if (style.display === "none" || style.visibility === "hidden" || style.opacity === "0")
       return null;
+    const fixed = style.position === "fixed" && !root;
+    let box: Box | null = null;
+    if (fixed) {
+      box = element.getBoundingClientRect();
+      if (box.top >= top || box.width < 1 || box.height < 1) return null;
+    }
+    // A box of a pixel that hides what it holds is a reader's words only (`sr-only`): no look.
+    if (style.getPropertyValue("overflow-x") !== "visible" && !REPLACED.has(tag)) {
+      const own = element.getBoundingClientRect();
+      if (own.width <= 1 && own.height <= 1) return null;
+    }
     count++;
     const attributes: Record<string, string> = {};
     if (tag === "img" && element.currentSrc) {
@@ -218,45 +583,132 @@ function snapshotPage(selector: string | null, limit: number): string {
     const placeholder = element.getAttribute("placeholder");
     if (placeholder) attributes.placeholder = placeholder;
     if (tag === "input" && element.type) attributes.type = element.type;
-    const fallback = defaultOf(tag === "body" ? "div" : tag);
-    const sized = sizedBy(element);
-    const styles: Record<string, string> = {};
-    for (const name of LOOK) {
-      const value = style.getPropertyValue(name);
-      if (INHERITED.has(name)) {
-        if (
-          parentStyle
-            ? parentStyle.getPropertyValue(name) === value
-            : fallback.getPropertyValue(name) === value
-        )
-          continue;
-      } else if (fallback.getPropertyValue(name) === value) continue;
-      if (SIZES.has(name) && !REPLACED.has(tag) && !sized.has(name)) continue;
-      styles[name] = value;
+    if (tag === "td" || tag === "th") {
+      for (const name of ["colspan", "rowspan"]) {
+        const span = element.getAttribute(name);
+        if (span && /^\d{1,3}$/u.test(span) && span !== "1") attributes[name] = span;
+      }
     }
-    if (tag === "svg") {
-      const markup = new page.XMLSerializer().serializeToString(element);
-      if (markup.length <= 60_000)
-        return {
-          tag,
-          styles,
-          attributes,
-          children: [],
-          svg: markup.replace(/\s+on\w+="[^"]*"/gu, ""),
-        };
+    const styles = lookOf(
+      style,
+      defaultOf(tag === "body" ? "div" : tag),
+      parentStyle,
+      root || fixed,
+      REPLACED.has(tag) ? null : sizedBy(element),
+    );
+    if (styles["font-family"])
+      for (const name of familiesOf(styles["font-family"])) families.add(name);
+    // An old page's `<center>` centres the blocks in it too, as margins at auto do.
+    const centring = parentStyle?.getPropertyValue("text-align");
+    if (centring === "-webkit-center" && !style.display.startsWith("inline") && !fixed) {
+      styles["margin-left"] = "auto";
+      styles["margin-right"] = "auto";
+    }
+    if (styles["text-align"]?.startsWith("-webkit-"))
+      styles["text-align"] = styles["text-align"].slice("-webkit-".length);
+    if (fixed && box) {
+      styles.position = "absolute";
+      styles.top = `${Math.round(box.top + page.scrollY)}px`;
+      styles.left = `${Math.round(box.left + page.scrollX)}px`;
+      styles.width = `${Math.round(box.width)}px`;
+      delete styles.right;
+      delete styles.bottom;
+      if (element.childNodes.length === 0) styles.height = `${Math.round(box.height)}px`;
+    }
+    const keep = (snap: Snap) => {
+      if (!fixed) return snap;
+      lifted.push(snap);
       return null;
+    };
+    if (tag === "svg") {
+      const markup = drawing(element, element.getBoundingClientRect());
+      return markup === null ? null : keep({ tag, styles, attributes, children: [], svg: markup });
+    }
+    if (tag === "canvas") {
+      const picture = canvasPicture(element);
+      if (picture === null) return null;
+      const drawn = element.getBoundingClientRect();
+      styles.width = `${Math.round(drawn.width)}px`;
+      styles.height = `${Math.round(drawn.height)}px`;
+      return keep({ tag: "img", styles, attributes: { src: picture, alt: "" }, children: [] });
     }
     const children: Snap[] = [];
+    const before = REPLACED.has(tag) ? null : pseudoOf(element, style, "::before");
+    if (before) children.push(before);
+    // In code (`white-space: pre`) every space and line is the page's, even between two words.
+    const spaced = /^(pre|break-spaces)/u.test(style.getPropertyValue("white-space"));
     for (const child of Array.from(element.childNodes)) {
       if (child.nodeType === TEXT) {
         const text = child.textContent ?? "";
-        if (text.trim() !== "") children.push({ text: text.slice(0, 4000) });
+        if (text.trim() !== "" || (spaced && text !== ""))
+          children.push({ text: text.slice(0, 4000) });
+        // A space alone still parts two words (`like <code>flex</code>`); between blocks the
+        // writer leaves it out.
+        else if (text !== "" && children.length > 0) children.push({ text: " " });
       } else if (child.nodeType === ELEMENT) {
         const snap = walk(child as El, style);
         if (snap) children.push(snap);
       }
     }
-    return { tag, styles, attributes, children };
+    const after = REPLACED.has(tag) ? null : pseudoOf(element, style, "::after");
+    if (after) children.push(after);
+    return keep({ tag, styles, attributes, children });
+  };
+
+  /** The faces the page loaded for the families it shows: their rules, files and sheets. */
+  const fontsOf = () => {
+    const loaded = Array.from(document.fonts).filter((face) => face.status === "loaded");
+    const unquoted = (name: string) => name.trim().replace(/^["']|["']$/gu, "");
+    const sheetFamilies = new Set<string>();
+    for (const sheet of fontSheets) {
+      for (const [, name] of sheet.matchAll(/family=([^:&]+)/gu))
+        sheetFamilies.add(decodeURIComponent(name!.replaceAll("+", " ")));
+    }
+    const faces: Array<{ family: string; css: string; urls: string[] }> = [];
+    const covered = new Set<string>(sheetFamilies);
+    for (const { rule, base: sheetBase } of faceRules) {
+      const family = unquoted(rule.style?.getPropertyValue("font-family") ?? "");
+      if (!families.has(family) || sheetFamilies.has(family)) continue;
+      const weight = rule.style?.getPropertyValue("font-weight") || "normal";
+      const fontStyle = rule.style?.getPropertyValue("font-style") || "normal";
+      const range = rule.style?.getPropertyValue("unicode-range") || "U+0-10FFFF";
+      const source = rule.style?.getPropertyValue("src") ?? "";
+      const urls: string[] = [];
+      const css = rule.cssText.replace(
+        /url\(\s*(["']?)([^"')]+)\1\s*\)/gu,
+        (_whole, _quote: string, reference: string) => {
+          const address = new page.URL(reference, sheetBase).href;
+          urls.push(address);
+          return `url("${address}")`;
+        },
+      );
+      // A face that only names one the computer has (a metric-matched fallback) costs nothing;
+      // one with files comes when the page used it.
+      const used =
+        urls.length === 0 ||
+        loaded.some(
+          (face) =>
+            unquoted(face.family) === family &&
+            face.weight === weight &&
+            face.style === fontStyle &&
+            face.unicodeRange.replace(/\s/gu, "").toUpperCase() ===
+              range.replace(/\s/gu, "").toUpperCase(),
+        );
+      if (!used || !/url\(|local\(/u.test(source)) continue;
+      faces.push({ family, css, urls });
+      covered.add(family);
+    }
+    const missing = new Set<string>();
+    for (const face of loaded) {
+      const family = unquoted(face.family);
+      if (families.has(family) && !covered.has(family)) missing.add(family);
+    }
+    return {
+      faces: faces.slice(0, 24),
+      imports: [...fontSheets].slice(0, 4),
+      missing: [...missing],
+      sheets: missing.size > 0 ? [...foreignSheets].slice(0, 6) : [],
+    };
   };
 
   try {
@@ -265,17 +717,63 @@ function snapshotPage(selector: string | null, limit: number): string {
     const snap = walk(
       root,
       root === document.body ? null : getComputedStyle(root.parentElement ?? root),
+      true,
     );
+    if (snap && "tag" in snap && lifted.length > 0) {
+      if (!snap.styles.position) snap.styles.position = "relative";
+      snap.children.push(...lifted);
+    }
     return JSON.stringify({
       title: document.title,
       width: document.documentElement.clientWidth,
       truncated: count >= limit,
       snapshot: snap,
+      fonts: fontsOf(),
     });
   } finally {
     host.remove();
   }
 }
+
+/**
+ * Takes each drawing canvas's picture in the page's next frame, right after the page drew it: a
+ * WebGL canvas keeps nothing between frames, so read later it is blank. Run a moment before the
+ * snapshot, which uses what it took. At the size it shows, at most 1600 pixels wide.
+ */
+function captureCanvases(): number {
+  const page = globalThis as unknown as Page;
+  const taken = new Map<El, string>();
+  page.__designCanvases = taken;
+  const canvases = Array.from(page.document.querySelectorAll("canvas")).slice(0, 8);
+  page.requestAnimationFrame(() => {
+    for (const canvas of canvases) {
+      try {
+        const box = canvas.getBoundingClientRect();
+        if (box.width < 2 || box.height < 2) continue;
+        const scale = Math.min(1, 1600 / box.width);
+        const picture = page.document.createElement("canvas") as El & {
+          width: number;
+          height: number;
+        };
+        picture.width = Math.round(box.width * scale);
+        picture.height = Math.round(box.height * scale);
+        const context = picture.getContext?.("2d");
+        if (!context) continue;
+        context.drawImage(canvas, 0, 0, picture.width, picture.height);
+        const pixels = context.getImageData(0, 0, picture.width, picture.height).data;
+        let drawn = false;
+        for (let at = 3; at < pixels.length && !drawn; at += 64) if (pixels[at]! > 0) drawn = true;
+        if (drawn) taken.set(canvas, picture.toDataURL?.("image/webp", 0.85) ?? "");
+      } catch {
+        // Another site's pictures drawn into it keep it unreadable.
+      }
+    }
+  });
+  return canvases.length;
+}
+
+/** The canvas step as an expression a browser evaluates, a moment before `snapshotScript`. */
+export const canvasScript = () => `(${captureCanvases.toString()})()`;
 
 /** The script as an expression a browser evaluates; its value is JSON text. */
 export const snapshotScript = (selector: string | null = null, limit = 4000) =>

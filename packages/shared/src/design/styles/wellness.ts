@@ -6,9 +6,9 @@ const theme = `@import url("https://fonts.googleapis.com/css2?family=Cormorant:i
   --color-paper: oklch(0.955 0.02 70);
   --color-surface: oklch(0.915 0.03 65);
   --color-ink: oklch(0.32 0.03 45);
-  --color-muted: oklch(0.52 0.03 50);
+  --color-muted: oklch(0.5 0.03 50);
   --color-line: oklch(0.84 0.03 65);
-  --color-brand: oklch(0.6 0.08 40);
+  --color-brand: oklch(0.55 0.08 40);
   --color-brand-ink: oklch(0.97 0.015 70);
   --color-sage: oklch(0.75 0.04 140);
   --color-clay: oklch(0.72 0.07 45);
@@ -31,6 +31,7 @@ const guidance = `Do
 - Slow rhythm: one idea per section, wide margins, few words.
 - Class times as quiet rows: time, name, teacher, places left as words ("three places").
 - Buttons outlined in clay, rounded-full; filled only once.
+- Working pages: fields are rounded-xl sand boxes with a light label above; tables are classes by time, one hairline per row; a page heading stays under 56 px.
 Never
 - Bright greens, stock-photo smiles, exclamation marks or urgency.`;
 

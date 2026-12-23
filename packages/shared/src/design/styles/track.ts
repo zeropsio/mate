@@ -8,7 +8,7 @@ const theme = `@import url("https://fonts.googleapis.com/css2?family=Barlow+Cond
   --color-ink: oklch(0.19 0.012 260);
   --color-muted: oklch(0.46 0.012 260);
   --color-line: oklch(0.87 0.006 260);
-  --color-brand: oklch(0.64 0.2 38);
+  --color-brand: oklch(0.575 0.2 38);
   --color-brand-ink: oklch(0.99 0.003 95);
   --color-vest: oklch(0.5 0.13 152);
   --color-vest-ink: oklch(0.99 0.003 95);
@@ -47,6 +47,7 @@ const guidance = `Do
 - Mark club members with the vest colour: a 4 px bg-vest bar at the row's start, or a bg-vest tag; brand orange is for records, winners and the one action.
 - Draw maps and profiles as SVG on bg-band: thin band-line roads, a 6 px brand route, numbered km markers as small circles, an elevation area with a 1 px axis and km ticks.
 - Lean the layout forward: big italic figures, dates in skewed blocks, tight row heights (40 to 44 px) in tables with 1 px border-line rules.
+- Working pages: fields are boxes with a 2 px line and a condensed italic label; tables are results with times right-aligned and the skewed highlight on one figure; a page heading stays under 72 px.
 Never
 - Upright display type, or italic body text.
 - Rounded cards, soft shadows or pill buttons: corners are square, edges are rules.

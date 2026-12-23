@@ -6,9 +6,9 @@ const theme = `@import url("https://fonts.googleapis.com/css2?family=Courier+Pri
   --color-paper: oklch(0.93 0.005 90);
   --color-surface: oklch(0.995 0.003 90);
   --color-ink: oklch(0.2 0 0);
-  --color-muted: oklch(0.5 0 0);
+  --color-muted: oklch(0.47 0 0);
   --color-line: oklch(0.85 0.005 90);
-  --color-brand: oklch(0.55 0.18 25);
+  --color-brand: oklch(0.52 0.18 25);
   --color-brand-ink: oklch(0.995 0.003 90);
   --color-revision: oklch(0.9 0.08 230);
   --font-display: "Courier Prime", "Courier New", monospace;
@@ -19,9 +19,11 @@ const theme = `@import url("https://fonts.googleapis.com/css2?family=Courier+Pri
   --color-paper: oklch(0.17 0 0);
   --color-surface: oklch(0.22 0 0);
   --color-ink: oklch(0.92 0.005 90);
-  --color-muted: oklch(0.65 0 0);
+  --color-muted: oklch(0.73 0 0);
   --color-line: oklch(0.3 0 0);
   --color-revision: oklch(0.35 0.06 230);
+  --color-brand: oklch(0.7 0.15 25);
+  --color-brand-ink: oklch(0.17 0 0);
 }
 `;
 
@@ -30,6 +32,7 @@ const guidance = `Do
 - Scene headings in capitals and bold (INT. KITCHEN — NIGHT); character names in capitals, indented to the middle; dialogue in a narrower block below; parentheticals in italic.
 - Revision marks: a pale blue band behind a changed line and an asterisk in the right margin.
 - The tool around the page stays quiet: a thin bar with page and scene numbers, the red only for comments.
+- Working pages: forms are written as the page: a label in capitals like a character name, the field below like dialogue; tables are scene lists, number, heading and page.
 Never
 - Other fonts on the page, colour on the page beyond revisions, or justified text.`;
 

@@ -6,9 +6,9 @@ const theme = `@import url("https://fonts.googleapis.com/css2?family=Kalam:wght@
   --color-paper: oklch(0.985 0 0);
   --color-surface: oklch(0.95 0 0);
   --color-ink: oklch(0.3 0 0);
-  --color-muted: oklch(0.55 0 0);
+  --color-muted: oklch(0.52 0 0);
   --color-line: oklch(0.35 0 0);
-  --color-brand: oklch(0.6 0.16 255);
+  --color-brand: oklch(0.555 0.16 255);
   --color-brand-ink: oklch(0.985 0 0);
   --color-note: oklch(0.93 0.1 95);
   --font-display: "Kalam", "Comic Sans MS", cursive;
@@ -23,6 +23,8 @@ const theme = `@import url("https://fonts.googleapis.com/css2?family=Kalam:wght@
   --color-muted: oklch(0.65 0 0);
   --color-line: oklch(0.85 0 0);
   --color-note: oklch(0.45 0.08 95);
+  --color-brand: oklch(0.72 0.13 255);
+  --color-brand-ink: oklch(0.2 0 0);
 }
 `;
 
@@ -32,6 +34,7 @@ const guidance = `Do
 - One blue marks what is clickable; nothing else has colour.
 - Notes for the team on yellow stickies, in the hand script, with an arrow to what they mean.
 - Real headlines and labels, written by hand: the structure is the point.
+- Working pages: fields are the sketch's uneven boxes with a grey label; tables are boxes with grey bars for text not yet written; one blue for the action.
 Never
 - Real colours, photos, shadows or polish: a wireframe that looks finished is read as finished.`;
 

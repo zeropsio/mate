@@ -273,6 +273,8 @@ export const DesignBrought = Schema.Union([
     file: DesignFileName,
     /** Pictures the page showed that could not be copied: they show from their own address. */
     picturesLeft: NonNegativeInt,
+    /** The page's font families whose files could not come: their words show in the next face. */
+    facesLeft: Schema.Array(Schema.String),
     /** The page was larger than a screen takes: its end was left out. */
     cut: Schema.Boolean,
   }),

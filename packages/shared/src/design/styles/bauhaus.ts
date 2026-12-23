@@ -8,10 +8,11 @@ const theme = `@import url("https://fonts.googleapis.com/css2?family=Jost:wght@4
   --color-ink: oklch(0.17 0.005 60);
   --color-muted: oklch(0.45 0.01 60);
   --color-line: oklch(0.17 0.005 60);
-  --color-brand: oklch(0.57 0.22 28);
+  --color-brand: oklch(0.55 0.22 28);
   --color-brand-ink: oklch(0.96 0.015 90);
   --color-yellow: oklch(0.85 0.17 92);
   --color-blue: oklch(0.45 0.17 262);
+  --color-on-yellow: oklch(0.17 0.005 60);
   --font-display: "Jost", "Futura", system-ui, sans-serif;
   --font-body: "Jost", "Futura", system-ui, sans-serif;
 }
@@ -31,6 +32,7 @@ const guidance = `Do
 - A strict grid of 12 with thick black bars (8 to 16 px) dividing it; headlines may turn 90°.
 - Number sections in big figures; labels small, uppercase, tracked.
 - Flat colour only: each colour a field, edges hard.
+- Working pages: fields are white boxes framed by a 4 px black bar, labels lower-case 500; tables are rows split by black bars with one primary for the head row; a page heading stays under 72 px, and only the first may turn 90°.
 Never
 - Gradients, shadows, rounded rectangles (a circle is a circle), serif type, or a fourth colour.`;
 
@@ -47,7 +49,7 @@ const sample = `<!doctype html>
     <div class="relative col-span-12 overflow-hidden lg:col-span-7" aria-label="A red square, a yellow triangle and a blue circle overlapping on a black bar">
       <div class="absolute top-12 left-12 size-64 bg-brand lg:size-80"></div>
       <div class="absolute right-16 bottom-0 size-0 border-x-[150px] border-b-[260px] border-x-transparent border-b-yellow"></div>
-      <div class="absolute top-40 left-56 size-72 rounded-full bg-blue mix-blend-multiply lg:size-96"></div>
+      <div class="absolute top-40 left-56 size-72 rounded-full bg-blue mix-blend-multiply lg:size-96 dark:mix-blend-screen"></div>
       <div class="absolute bottom-24 left-0 h-6 w-3/4 bg-ink"></div>
     </div>
     <div class="col-span-12 flex flex-col justify-between border-t-[12px] border-line p-8 lg:col-span-5 lg:border-t-0 lg:border-l-[12px] lg:p-12">
@@ -59,7 +61,7 @@ const sample = `<!doctype html>
   <section data-name="Courses" class="grid grid-cols-1 lg:grid-cols-4">
     ${[
       ["1", "Metal", "bg-brand text-brand-ink"],
-      ["2", "Weaving", "bg-yellow"],
+      ["2", "Weaving", "bg-yellow text-on-yellow"],
       ["3", "Type", "bg-blue text-brand-ink"],
       ["4", "Stage", "bg-paper"],
     ]

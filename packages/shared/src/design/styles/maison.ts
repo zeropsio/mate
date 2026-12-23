@@ -9,7 +9,7 @@ const theme = `@import url("https://fonts.googleapis.com/css2?family=Cormorant+G
   --color-muted: oklch(0.45 0.03 150);
   --color-line: oklch(0.72 0.075 80);
   --color-brand: oklch(0.66 0.085 78);
-  --color-brand-ink: oklch(0.29 0.045 160);
+  --color-brand-ink: oklch(0.26 0.045 160);
   --color-sky-high: oklch(0.7 0.04 245);
   --color-sky-mid: oklch(0.82 0.04 60);
   --color-sky-low: oklch(0.88 0.07 70);
@@ -55,6 +55,7 @@ const guidance = `Do
 - One control only per view: an outline, 1 px border-ink, font-label caps, generous padding, no fill until pressed.
 - Pictures are painted, not photographed: CSS gradients and clip-path ridgelines in the sky-, ridge-, lake- and glint colours, framed by the margins, with a small caps caption beneath.
 - Number sections with roman numerals in font-label (I. The rooms).
+- Working pages: fields are bottom-ruled with the 10 px tracked label above; tables are hairline rows in Cormorant; a page heading stays under 72 px and the wide margins stay.
 Never
 - Filled or coloured buttons, pills, badges, icons, stars or "Book now" urgency.
 - Weights above 400, all-caps in the serif, or labels in the serif.

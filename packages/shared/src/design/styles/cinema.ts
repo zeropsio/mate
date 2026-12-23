@@ -33,6 +33,7 @@ const guidance = `Do
 - Gold for the one action and the laurels of festival selections (drawn as two arcs of leaves around a line of small capitals).
 - Body in the italic serif, short: a logline, not a synopsis.
 - Showtimes as a quiet grid: day, cinema, times.
+- Working pages: fields are hairline boxes on black with a Cinzel label tracked 0.25em; tables are the showtimes rows, date, screen and times right; a working page keeps the letterbox only for the hero.
 Never
 - Bright colours, sans-serif headings, rounded buttons or more than one gold action per section.`;
 

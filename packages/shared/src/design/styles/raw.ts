@@ -38,6 +38,7 @@ const guidance = `Do
 - One highlighter mark per screen: bg-brand with text-brand-ink behind the single most urgent phrase (a deadline, a closing date). Never two.
 - Tables are real tables with 2 px rules; on a phone each row becomes a stacked box with mono labels (before:content-[attr(data-label)]).
 - Buttons are boxes with a 3 px border, mono bold uppercase, bg-surface; a pressed state is just inverted (bg-ink text-paper).
+- Working pages: this style is already working: fields are the browser's own with a 3 px border, tables are hard boxes; nothing changes.
 Never
 - Rounded corners, shadows, gradients, transparency or any easing: no radius anywhere, not even on inputs.
 - Icons or drawings; arrows and marks are characters (→, ↑, ✕, §).

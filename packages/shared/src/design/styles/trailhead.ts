@@ -33,6 +33,7 @@ const guidance = `Do
 - Difficulty in words with a mark: Easy ●, Moderate ■, Strenuous ◆.
 - Facts as a row of signposts: distance, climb, time, season, each with its unit.
 - Rules short and plain: carry water, stay on the trail, dogs on a lead.
+- Working pages: fields are cream boxes with a 2 px brown line and a slab label; tables are signpost facts, label small and value big; a page heading stays under 56 px.
 Never
 - Stock landscape photos, gradients, or more than two colours besides brown.`;
 

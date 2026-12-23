@@ -22,7 +22,7 @@ const theme = `@import url("https://fonts.googleapis.com/css2?family=Cabin+Sketc
   --color-ink: oklch(0.28 0.03 160);
   --color-muted: oklch(0.45 0.03 160);
   --color-line: oklch(0.3 0.03 160 / 0.6);
-  --color-brand: oklch(0.6 0.13 70);
+  --color-brand: oklch(0.54 0.13 70);
   --color-brand-ink: oklch(0.96 0.01 100);
   --color-pink: oklch(0.6 0.15 10);
 }
@@ -34,6 +34,7 @@ const guidance = `Do
 - Underline with drawn strokes (an SVG path), arrows and stars for specials.
 - Prices after a dash, never in a column; little drawings (a cup, a leaf) in thin chalk lines.
 - The light theme is a whiteboard: same layout, marker colours.
+- Working pages: fields are chalk outlines with a handwritten label; tables are the menu with dashes between name and price; a page heading stays under 56 px; the frame stays around the whole board.
 Never
 - Typeset fonts, rounded cards, shadows or photographs.`;
 

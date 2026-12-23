@@ -8,9 +8,9 @@ const theme = `@import url("https://fonts.googleapis.com/css2?family=Courier+Pri
   --color-ink: oklch(0.45 0.15 264);
   --color-muted: oklch(0.45 0.075 264);
   --color-line: oklch(0.72 0.08 264);
-  --color-brand: oklch(0.69 0.25 352);
-  --color-brand-ink: oklch(0.32 0.14 292);
-  --color-pink: oklch(0.69 0.25 352);
+  --color-brand: oklch(0.66 0.25 352);
+  --color-brand-ink: oklch(0.265 0.14 292);
+  --color-pink: oklch(0.66 0.25 352);
   --color-blue: oklch(0.47 0.15 264);
   --color-overprint: oklch(0.32 0.14 292);
   --font-display: "Darker Grotesque", "Arial Narrow", sans-serif;
@@ -40,6 +40,7 @@ const guidance = `Do
 - Display in Darker Grotesque 900, uppercase, leading 0.8, big (64 to 200 px); everything else in Courier Prime 400 and 700 at 14 to 18 px, labels uppercase and tracked 0.08em.
 - Divide with dashed rules (border-dashed border-line or border-ink) like a cut line. Tilt only printed objects (a sheet, a cover, a stamp) 3 to 8 degrees, two or three per screen.
 - Show counts the way a print shop would: seats as a row of dots, editions as numbers left of a total.
+- Working pages: fields are paper boxes with a 2 px blue line and a bold uppercase label; tables are the calendar's rows; a page heading stays under 96 px and keeps its misregistered copy.
 Never
 - A third ink: no greys, no black text on the light stock, no gradients between the two inks.
 - Smooth soft shadows, glass, blur; the only shadow is a hard offset in the other ink (shadow-[4px_4px_0_var(--color-blue)]).
@@ -268,7 +269,7 @@ const sample = `<!doctype html>
           <dl class="mt-8 max-w-md text-[14px]">
             <div class="flex justify-between gap-4 border-t-2 border-dashed border-line py-2.5"><dt class="shrink-0 font-bold tracking-[0.06em] uppercase">Pages</dt><dd>28, A5, saddle-stitched</dd></div>
             <div class="flex justify-between gap-4 border-t-2 border-dashed border-line py-2.5"><dt class="shrink-0 font-bold tracking-[0.06em] uppercase">Inks</dt><dd class="text-right">Fluorescent pink, medium blue</dd></div>
-            <div class="flex justify-between gap-4 border-t-2 border-dashed border-line py-2.5"><dt class="shrink-0 font-bold tracking-[0.06em] uppercase">Edition</dt><dd><b class="text-pink">32</b> of 150 left</dd></div>
+            <div class="flex justify-between gap-4 border-t-2 border-dashed border-line py-2.5"><dt class="shrink-0 font-bold tracking-[0.06em] uppercase">Edition</dt><dd><b class="bg-pink px-1 text-brand-ink">32</b> of 150 left</dd></div>
             <div class="flex justify-between border-y-2 border-dashed border-line py-2.5"><dt class="shrink-0 font-bold tracking-[0.06em] uppercase">Price</dt><dd>£8, members £6</dd></div>
           </dl>
           <div class="mt-8 flex flex-wrap items-center gap-x-6 gap-y-4">

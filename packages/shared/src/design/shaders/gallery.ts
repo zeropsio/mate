@@ -15,7 +15,18 @@ export interface GalleryShader {
 }
 
 /** The gallery's groups, in the order they show. */
-export const SHADER_FEELS = ["calm", "organic", "bold", "technical", "retro", "light"] as const;
+export const SHADER_FEELS = [
+  { id: "calm", name: "Calm" },
+  { id: "organic", name: "Organic" },
+  { id: "bold", name: "Bold" },
+  { id: "technical", name: "Technical" },
+  { id: "retro", name: "Retro" },
+  { id: "light", name: "Light and glass" },
+  { id: "material", name: "Materials" },
+  { id: "weather", name: "Weather" },
+  { id: "pattern", name: "Patterns" },
+  { id: "playful", name: "Playful" },
+] as const;
 
 const SOURCES: Readonly<Record<string, string>> = {
   aurora: `// @name Aurora
@@ -23,7 +34,7 @@ const SOURCES: Readonly<Record<string, string>> = {
 // @input speed number 0.4 0..2 Speed
 // @input sky color var(--color-ink, #060b1a) Sky
 // @input glow color var(--color-brand, #3ee6b0) Light
-// @input haze color #6a5cff Haze
+// @input haze color var(--color-muted, #6a5cff) Haze
 void main() {
   vec2 p = centered();
   float t = u_time * speed;
@@ -62,7 +73,7 @@ void main() {
 // @input speed number 0.2 0..2 Speed
 // @input top color var(--color-ink, #1b1f4b) Top
 // @input horizon color var(--color-brand, #ff8a5c) Horizon
-// @input sun color #ffd9a0 Sun
+// @input sun color var(--color-surface, #ffd9a0) Sun
 void main() {
   float t = u_time * speed;
   vec2 p = centered();
@@ -79,7 +90,7 @@ void main() {
 // @input speed number 0.5 0..2 Speed
 // @input ground color var(--color-paper, #f6f2ec) Ground
 // @input first color var(--color-brand, #ff7a59) First
-// @input second color #7aa2ff Second
+// @input second color var(--color-muted, #7aa2ff) Second
 void main() {
   vec2 p = centered();
   float t = u_time * speed;
@@ -98,7 +109,7 @@ void main() {
 // @feel calm
 // @input speed number 0.15 0..1 Speed
 // @input wall color var(--color-paper, #efe9df) Wall
-// @input sun color #fff1cf Light
+// @input sun color var(--color-surface, #fff1cf) Light
 // @input shade color var(--color-muted, #8a8172) Shade
 void main() {
   float t = u_time * speed;
@@ -180,7 +191,7 @@ void main() {
 // @input speed number 0.5 0..2 Speed
 // @input ground color var(--color-ink, #2a0b2e) Ground
 // @input hot color var(--color-brand, #ff5a36) Hot
-// @input warm color #ffb347 Warm
+// @input warm color var(--color-surface, #ffb347) Warm
 void main() {
   vec2 p = centered();
   float t = u_time * speed;
@@ -266,7 +277,7 @@ void main() {
 // @feel organic
 // @input speed number 0.6 0..2 Speed
 // @input water color var(--color-brand, #0c5a73) Water
-// @input light color #a8f0ff Light
+// @input light color var(--color-paper, #a8f0ff) Light
 void main() {
   vec2 p = centered();
   float t = u_time * speed;
@@ -287,7 +298,7 @@ void main() {
 // @input a color var(--color-brand, #ff5f6d) Top left
 // @input b color var(--color-surface, #ffc371) Top right
 // @input c color var(--color-paper, #47c9ff) Bottom left
-// @input d color #7b5cff Bottom right
+// @input d color var(--color-muted, #7b5cff) Bottom right
 void main() {
   float t = u_time * speed;
   vec2 p = uv + 0.12 * vec2(sin(uv.y * 3.0 + t), cos(uv.x * 3.0 - t * 0.8));
@@ -350,7 +361,7 @@ void main() {
 // @feel light
 // @input speed number 0.25 0..1 Speed
 // @input first color var(--color-brand, #5b6cff) First
-// @input second color #ff8fb1 Second
+// @input second color var(--color-muted, #ff8fb1) Second
 // @input frost color var(--color-paper, #f5f6fa) Frost
 // @input clear number 0.55 0..1 Clear
 void main() {
@@ -483,7 +494,7 @@ void main() {
 // @feel technical
 // @input speed number 0.3 0..2 Speed
 // @input space color var(--color-ink, #04050b) Space
-// @input star color #ffffff Stars
+// @input star color var(--color-paper, #ffffff) Stars
 // @input nebula color var(--color-brand, #5b3cc4) Nebula
 void main() {
   vec2 p = centered();
@@ -506,9 +517,9 @@ void main() {
 // @feel retro
 // @input speed number 0.5 0..2 Speed
 // @input sky color var(--color-ink, #1a0b3d) Sky
-// @input sunTop color #ffd166 Sun top
+// @input sunTop color var(--color-surface, #ffd166) Sun top
 // @input sunBottom color var(--color-brand, #ff3c8e) Sun bottom
-// @input grid color #ff4fd8 Grid
+// @input grid color var(--color-muted, #ff4fd8) Grid
 void main() {
   vec2 p = centered();
   float t = u_time * speed;
@@ -537,7 +548,7 @@ void main() {
 // @feel retro
 // @input speed number 1 0..3 Speed
 // @input first color var(--color-brand, #ff5ea8) First
-// @input second color #3ad6ff Second
+// @input second color var(--color-muted, #3ad6ff) Second
 vec3 ground(vec2 q, float t) {
   return mix(first.rgb, second.rgb, clamp(q.x * 0.8 + 0.25 * sin(q.y * 3.0 + t * 0.3), 0.0, 1.0));
 }
@@ -558,7 +569,7 @@ void main() {
 // @input ground color var(--color-paper, #f7f3ee) Ground
 // @input first color var(--color-brand, #ff7a59) First
 // @input second color var(--color-surface, #d9e4ff) Second
-// @input third color #ffd8a8 Third
+// @input third color var(--color-surface, #ffd8a8) Third
 void main() {
   float t = u_time * speed;
   vec2 p = uv * vec2(aspect(), 1.0);
@@ -606,7 +617,7 @@ void main() {
 // @feel light
 // @input speed number 0.5 0..2 Speed
 // @input water color var(--color-brand, #0b6e8a) Water
-// @input light color #e8fbff Light
+// @input light color var(--color-paper, #e8fbff) Light
 void main() {
   vec2 p = centered() * 3.0;
   float t = u_time * speed;
@@ -623,7 +634,7 @@ void main() {
 // @input speed number 0.3 0..2 Speed
 // @input ground color var(--color-ink, #120d1f) Ground
 // @input first color var(--color-brand, #ff9a3c) First
-// @input second color #5ad1ff Second
+// @input second color var(--color-muted, #5ad1ff) Second
 void main() {
   vec2 p = centered();
   float t = u_time * speed;
@@ -731,6 +742,432 @@ void main() {
   vec3 col = mix(from.rgb, to.rgb, smoothstep(0.0, 1.0, k));
   col += (hash(floor(uv * u_size)) - 0.5) * 0.09 * grain;
   fragColor = vec4(col, 1.0);
+}
+`,
+  wood: `// @name Oak grain
+// @feel material
+// @input light color #d9b98c Wood
+// @input dark color #8a6440 Grain
+// @input scale number 1 0.3..3 Scale
+void main() {
+  vec2 p = uv * vec2(aspect(), 1.0) * scale;
+  // Planks run across; the rings are thin late-wood lines bent by a slow warp.
+  float warp = fbm(p * vec2(0.8, 3.0)) * 2.2 + 0.25 * sin(p.x * 2.1);
+  float ring = fract(p.y * 9.0 + warp);
+  float late = smoothstep(0.82, 0.97, ring) * (1.0 - smoothstep(0.97, 1.0, ring));
+  float fibre = noise(vec2(p.x * 2.0, p.y * 220.0));
+  float plank = step(0.985, fract(p.y * 1.6));
+  vec3 col = mix(light.rgb, dark.rgb, clamp(late * 0.8 + fibre * 0.18 + plank * 0.9 + 0.08 * fbm(p * 4.0), 0.0, 1.0));
+  fragColor = vec4(col, 1.0);
+}
+`,
+  linen: `// @name Linen
+// @feel material
+// @input thread color var(--color-surface, #e8e1d4) Thread
+// @input shade color var(--color-muted, #9c9284) Shade
+// @input weave number 3 1.5..8 Thread size
+void main() {
+  vec2 px = uv * u_size / weave;
+  vec2 id = floor(px), f = fract(px);
+  // Each thread has its own thickness and thickens in slubs along its length.
+  float warpW = 0.4 + 0.1 * hash(vec2(id.x, 7.0)) + 0.18 * (noise(vec2(id.x * 3.1, px.y * 0.07)) - 0.5);
+  float weftW = 0.4 + 0.1 * hash(vec2(3.0, id.y)) + 0.18 * (noise(vec2(px.x * 0.07, id.y * 3.1)) - 0.5);
+  float warp = 1.0 - smoothstep(warpW - 0.25, warpW, abs(f.x - 0.5));
+  float weft = 1.0 - smoothstep(weftW - 0.25, weftW, abs(f.y - 0.5));
+  // Plain weave: over one, under one; the thread on top is lit at its crown.
+  bool warpOver = mod(id.x + id.y, 2.0) > 0.5;
+  float top = warpOver ? warp : weft;
+  float under = warpOver ? weft : warp;
+  float crown = 1.0 - abs((warpOver ? f.y : f.x) - 0.5) * 1.6;
+  float tone = 0.07 * (hash(vec2(id.x, 1.0)) - 0.5) + 0.07 * (hash(vec2(1.0, id.y)) - 0.5) + 0.14 * (fbm(uv * 3.0) - 0.5);
+  float lit = max(top * (0.8 + 0.2 * crown), under * 0.75);
+  fragColor = vec4(mix(shade.rgb, thread.rgb, clamp(0.4 + 0.6 * lit + tone * 1.4, 0.0, 1.0)), 1.0);
+}
+`,
+  concrete: `// @name Concrete
+// @feel material
+// @input base color var(--color-surface, #b9b6b0) Concrete
+// @input pore color var(--color-ink, #3c3b39) Pores
+void main() {
+  vec2 px = uv * u_size;
+  float cloudy = fbm(px / 180.0) * 0.6 + fbm(px / 40.0) * 0.4;
+  float speck = step(0.985, hash(floor(px / 2.0)));
+  vec2 c = cell(px / 26.0, 0.0);
+  float pores = (1.0 - smoothstep(0.06, 0.12, c.x)) * step(0.7, hash(floor(px / 26.0)));
+  vec3 col = base.rgb * (0.82 + 0.3 * cloudy);
+  col = mix(col, pore.rgb, pores * 0.55 + speck * 0.25);
+  fragColor = vec4(col, 1.0);
+}
+`,
+  cork: `// @name Cork
+// @feel material
+// @input light color #c99a63 Light
+// @input dark color #7a5230 Dark
+void main() {
+  vec2 px = uv * u_size;
+  // Granules of bark pressed together: each its own brown, dark where they meet.
+  vec2 c = cell(px / 3.5, 0.0);
+  float gap = smoothstep(0.0, 0.25, c.y - c.x);
+  float tone = hash(floor(px / 3.5 + 0.5 * (c.y - c.x)));
+  float spread = fbm(px / 50.0);
+  vec3 grain = mix(dark.rgb, light.rgb, clamp(0.2 + 0.7 * tone * (0.7 + 0.6 * spread), 0.0, 1.0));
+  fragColor = vec4(mix(dark.rgb * 0.7, grain, 0.35 + 0.65 * gap), 1.0);
+}
+`,
+  velvet: `// @name Velvet
+// @feel material
+// @input speed number 0.3 0..2 Speed
+// @input pile color var(--color-brand, #6d2140) Pile
+// @input sheen number 0.6 0..1 Sheen
+void main() {
+  vec2 p = centered();
+  float t = u_time * speed;
+  float fold = fbm(p * 2.2 + vec2(t * 0.1, 0.0));
+  float lit = pow(abs(sin(fold * 6.0 + p.x * 1.5 + t * 0.3)), 3.0);
+  float fibre = noise(uv * u_size / 1.5) * 0.08;
+  vec3 col = pile.rgb * (0.45 + 0.4 * fold) + (0.6 + pile.rgb) * lit * sheen * 0.22 - fibre;
+  fragColor = vec4(col, 1.0);
+}
+`,
+  rain: `// @name Rain on glass
+// @feel weather
+// @input speed number 1 0..3 Speed
+// @input behind color var(--color-ink, #1b2430) Behind
+// @input glow color var(--color-brand, #ffb35c) City lights
+// The blurred city behind the glass.
+vec3 city(vec2 p) {
+  vec3 col = behind.rgb;
+  for (int i = 0; i < 7; i++) {
+    vec2 at = hash2(vec2(float(i), 3.0)) * vec2(aspect(), 1.0);
+    col += glow.rgb * 0.22 * exp(-length(p - at) * 6.0);
+  }
+  return col;
+}
+// A bead of water at d from its centre, radius r: how far inside it is (0 to 1), its bend as a normal.
+float bead(vec2 d, float r, inout vec2 bend) {
+  float inside = 1.0 - smoothstep(r * 0.82, r, length(d));
+  bend += d / r * inside;
+  return inside;
+}
+void main() {
+  vec2 p = uv * vec2(aspect(), 1.0);
+  float t = u_time * speed;
+  vec2 bend = vec2(0.0);
+  float wet = 0.0;
+  // Beads that stay where they landed.
+  vec2 q = p * 26.0;
+  vec2 id = floor(q), f = fract(q) - 0.5;
+  float r = 0.1 + 0.24 * hash(id + 1.3);
+  wet = max(wet, step(0.55, hash(id + 7.7)) * bead(f - (hash2(id) - 0.5) * (0.9 - 2.0 * r), r, bend));
+  // Larger drops that slide down, a column each, leaving smaller beads behind them.
+  vec2 c = p * vec2(9.0, 3.0);
+  vec2 col2 = floor(c), g = fract(c) - 0.5;
+  float h = hash(col2 + 4.1);
+  if (h > 0.35) {
+    float y = fract(h * 5.3 + t * (0.12 + h * 0.2)) - 0.5;
+    float x = 0.1 * sin(col2.y * 3.0 + y * 7.0);
+    float size = 0.15 + 0.07 * h;
+    wet = max(wet, bead(vec2(g.x - x, (g.y - y) * 3.0), size, bend));
+    for (int k = 1; k <= 3; k++) {
+      float above = y - 0.11 * float(k);
+      wet = max(wet, step(-0.5, above) * bead(vec2(g.x - x * 0.8, (g.y - above) * 3.0), size * (0.5 - 0.1 * float(k)), bend));
+    }
+  }
+  // A bead is a small lens: it shows the city turned over, brighter, with a light top left and a darker rim.
+  vec3 col = mix(city(p), city(p - bend * 0.07) * 1.25, wet);
+  float shine = 1.0 - smoothstep(0.1, 0.45, length(bend - vec2(-0.4, -0.45)));
+  float rim = smoothstep(0.65, 1.0, length(bend));
+  col += wet * (shine * 0.45 - rim * 0.12);
+  fragColor = vec4(col, 1.0);
+}
+`,
+  snow: `// @name Snowfall
+// @feel weather
+// @input speed number 0.6 0..2 Speed
+// @input sky color var(--color-ink, #20283a) Sky
+// @input snow color var(--color-paper, #f4f6fb) Snow
+void main() {
+  vec2 p = uv * vec2(aspect(), 1.0);
+  float t = u_time * speed;
+  vec3 col = mix(sky.rgb * 1.15, sky.rgb * 0.8, uv.y);
+  for (int i = 3; i >= 0; i--) {
+    float layer = float(i);
+    vec2 q = p * (8.0 + layer * 7.0);
+    q.y -= t * (2.6 - layer * 0.5);
+    q.x += sin(q.y * 0.4 + layer + t * 0.6) * 0.6;
+    vec2 id = floor(q), f = fract(q) - 0.5;
+    vec2 off = (hash2(id + layer * 17.0) - 0.5) * 0.6;
+    float size = 0.06 + 0.08 * hash(id + 3.1);
+    float flake = (1.0 - smoothstep(size * 0.3, size, length(f - off))) * step(0.4, hash(id + 9.2 + layer));
+    col = mix(col, snow.rgb, flake * (0.95 - layer * 0.18));
+  }
+  fragColor = vec4(col, 1.0);
+}
+`,
+  clouds: `// @name Drifting clouds
+// @feel weather
+// @input speed number 0.25 0..2 Speed
+// @input sky color var(--color-brand, #7fb2e5) Sky
+// @input cloud color var(--color-paper, #ffffff) Cloud
+// @input cover number 0.65 0..1 Cover
+void main() {
+  vec2 p = centered() * 2.4;
+  float t = u_time * speed;
+  float d = fbm(p + vec2(t * 0.2, 0.0) + fbm(p * 0.6 - t * 0.05) * 0.8);
+  float c = smoothstep(0.7 - cover * 0.45, 0.9 - cover * 0.35, d);
+  float shade = smoothstep(0.4, 1.0, fbm(p * 1.3 + vec2(t * 0.2, 0.3)));
+  vec3 skyCol = mix(sky.rgb * 1.08, sky.rgb * 0.85, uv.y);
+  fragColor = vec4(mix(skyCol, cloud.rgb * (0.88 + 0.12 * (1.0 - shade)), c), 1.0);
+}
+`,
+  embers: `// @name Embers
+// @feel weather
+// @input speed number 0.6 0..2 Speed
+// @input dark color var(--color-ink, #140b08) Night
+// @input fire color var(--color-brand, #ff6a2a) Fire
+void main() {
+  vec2 p = uv * vec2(aspect(), 1.0);
+  float t = u_time * speed;
+  vec3 col = dark.rgb + fire.rgb * 0.35 * pow(uv.y, 3.0);
+  for (int i = 0; i < 3; i++) {
+    float layer = float(i);
+    vec2 q = p * (7.0 + layer * 5.0);
+    q.y += t * (1.5 + layer * 0.6);
+    q.x += sin(q.y * 0.5 + layer * 2.0) * 0.5;
+    vec2 id = floor(q);
+    vec2 f = fract(q) - 0.5 - (hash2(id + layer) - 0.5) * 0.5;
+    float live = step(0.7, hash(id + layer * 7.0));
+    float flicker = 0.6 + 0.4 * sin(t * 6.0 + hash(id) * 30.0);
+    float spark = (1.0 - smoothstep(0.0, 0.1, length(f))) * live * flicker;
+    col += fire.rgb * spark * (0.5 + 1.2 * uv.y) * (1.0 - layer * 0.25) + fire.rgb * spark * spark * 0.6;
+  }
+  fragColor = vec4(col, 1.0);
+}
+`,
+  fireflies: `// @name Fireflies
+// @feel weather
+// @input speed number 0.5 0..2 Speed
+// @input night color var(--color-ink, #0d1712) Night
+// @input glow color var(--color-brand, #d9f26a) Glow
+// @input count number 24 4..60 Count
+void main() {
+  vec2 p = uv * vec2(aspect(), 1.0);
+  float t = u_time * speed;
+  vec3 col = night.rgb * (0.8 + 0.4 * uv.y);
+  for (int i = 0; i < 60; i++) {
+    if (float(i) >= count) break;
+    vec2 seed = hash2(vec2(float(i), 1.7));
+    vec2 at = vec2(seed.x * aspect(), 0.3 + 0.65 * seed.y) + 0.06 * vec2(sin(t * (0.7 + seed.y) + seed.x * 9.0), cos(t * (0.5 + seed.x) + seed.y * 7.0));
+    float blink = pow(max(0.0, sin(t * 1.3 + seed.x * 40.0)), 4.0);
+    float d = length(p - at);
+    col += glow.rgb * blink * (exp(-d * 90.0) * 1.2 + exp(-d * 18.0) * 0.25);
+  }
+  fragColor = vec4(col, 1.0);
+}
+`,
+  tartan: `// @name Tartan
+// @feel pattern
+// @input ground color var(--color-brand, #7a1f2b) Ground
+// @input band color var(--color-ink, #1d2a3a) Band
+// @input stripe color var(--color-surface, #e0b84f) Stripe
+// @input scale number 1 0.3..3 Scale
+// One repeat of the sett: ground, a wide band, a fine stripe, the band again.
+float sett(float x) {
+  float f = fract(x);
+  if (f < 0.42) return 0.0;
+  if (f < 0.7) return 1.0;
+  if (f < 0.74) return 2.0;
+  return f < 0.9 ? 1.0 : 0.0;
+}
+vec3 thread(float k) { return k < 0.5 ? ground.rgb : (k < 1.5 ? band.rgb : stripe.rgb); }
+void main() {
+  vec2 px = uv * u_size / (120.0 * scale);
+  vec3 warp = thread(sett(px.x));
+  vec3 weft = thread(sett(px.y));
+  vec2 fine = floor(uv * u_size / 2.0);
+  float twill = mod(fine.x + fine.y, 4.0) < 2.0 ? 1.0 : 0.0;
+  fragColor = vec4(mix(warp, weft, 0.25 + 0.5 * twill), 1.0);
+}
+`,
+  truchet: `// @name Truchet
+// @feel pattern
+// @input ground color var(--color-paper, #f3efe6) Ground
+// @input line color var(--color-ink, #1f2a44) Lines
+// @input size number 48 16..160 Tile
+// @input speed number 0.2 0..1 Turn
+void main() {
+  vec2 q = uv * u_size / size;
+  vec2 id = floor(q), f = fract(q);
+  float turn = floor(u_time * speed + hash(id) * 5.0);
+  if (hash(id + 13.1 * turn) > 0.5) f.x = 1.0 - f.x;
+  float d = min(abs(length(f) - 0.5), abs(length(f - 1.0) - 0.5));
+  float mark = 1.0 - smoothstep(0.09 - fwidth(d) * 1.5, 0.09, d);
+  fragColor = vec4(mix(ground.rgb, line.rgb, mark), 1.0);
+}
+`,
+  cubes: `// @name Cubes
+// @feel pattern
+// @input top color var(--color-surface, #e8e2d6) Top
+// @input left color var(--color-brand, #c4553b) Left
+// @input right color var(--color-ink, #2b2a28) Right
+// @input size number 60 20..200 Size
+void main() {
+  vec2 p = uv * u_size / size;
+  vec2 s = vec2(1.0, 1.7320508);
+  vec2 a = mod(p, s) - s * 0.5;
+  vec2 b = mod(p - s * 0.5, s) - s * 0.5;
+  vec2 g = dot(a, a) < dot(b, b) ? a : b;
+  // Seen from above, each hexagon is a cube: the top face between 30° and 150°, then left, then right.
+  float ang = degrees(atan(-g.y, g.x));
+  vec3 col = ang > 30.0 && ang < 150.0 ? top.rgb : (ang >= 150.0 || ang < -90.0 ? left.rgb : right.rgb);
+  fragColor = vec4(col, 1.0);
+}
+`,
+  moire: `// @name Moiré
+// @feel pattern
+// @input speed number 0.3 0..2 Speed
+// @input ground color var(--color-paper, #f2f0ea) Ground
+// @input line color var(--color-ink, #121212) Lines
+// @input rings number 60 10..160 Rings
+void main() {
+  vec2 p = centered();
+  float t = u_time * speed;
+  vec2 one = vec2(-0.12 + 0.08 * sin(t), 0.04 * cos(t * 0.7));
+  vec2 two = vec2(0.12 + 0.08 * cos(t * 0.8), -0.04 * sin(t));
+  float a = sin(length(p - one) * rings * PI);
+  float b = sin(length(p - two) * rings * PI);
+  float v = abs(smoothstep(-0.25, 0.25, a) - smoothstep(-0.25, 0.25, b));
+  fragColor = vec4(mix(ground.rgb, line.rgb, v), 1.0);
+}
+`,
+  "stained-glass": `// @name Stained glass
+// @feel pattern
+// @input lead color var(--color-ink, #1a1612) Lead
+// @input first color var(--color-brand, #c2412d) First
+// @input second color var(--color-muted, #2f5d8a) Second
+// @input third color var(--color-surface, #e3b341) Third
+// @input size number 70 20..200 Pane
+void main() {
+  vec2 q = uv * u_size / size;
+  vec2 c = cell(q, 0.0);
+  vec2 i = floor(q), f = fract(q), pane = i;
+  float best = 9.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 o = vec2(x, y);
+    float d = length(o + 0.5 + 0.42 * sin(TAU * hash2(i + o)) - f);
+    if (d < best) { best = d; pane = i + o; }
+  }
+  float k = hash(pane);
+  vec3 glass = k < 0.33 ? first.rgb : (k < 0.66 ? second.rgb : third.rgb);
+  float lit = 0.75 + 0.35 * fbm(q * 1.5 + pane) + 0.05 * sin(u_time + k * 10.0);
+  fragColor = vec4(mix(lead.rgb, glass * lit, smoothstep(0.04, 0.09, c.y - c.x)), 1.0);
+}
+`,
+  polka: `// @name Polka
+// @feel playful
+// @input ground color var(--color-brand, #f25c78) Ground
+// @input spot color var(--color-paper, #fff4e8) Dots
+// @input size number 44 12..140 Spacing
+// @input speed number 0.6 0..2 Wobble
+void main() {
+  vec2 q = uv * u_size / size;
+  q.x += mod(floor(q.y), 2.0) * 0.5;
+  vec2 id = floor(q), f = fract(q) - 0.5;
+  float r = 0.24 + 0.05 * sin(u_time * speed * 2.0 + hash(id) * TAU);
+  float d = length(f) - r;
+  float mark = 1.0 - smoothstep(-fwidth(d), fwidth(d), d);
+  fragColor = vec4(mix(ground.rgb, spot.rgb, mark), 1.0);
+}
+`,
+  confetti: `// @name Confetti
+// @feel playful
+// @input speed number 0.7 0..2 Speed
+// @input ground color var(--color-paper, #fff8ef) Ground
+// @input first color var(--color-brand, #ff5a5f) First
+// @input second color var(--color-muted, #3bb3c3) Second
+// @input third color var(--color-ink, #2b2a28) Third
+void main() {
+  vec2 p = uv * vec2(aspect(), 1.0);
+  float t = u_time * speed;
+  vec3 col = ground.rgb;
+  for (int i = 0; i < 3; i++) {
+    float layer = float(i);
+    vec2 q = p * (9.0 + layer * 4.0);
+    q.y -= t * (0.9 + layer * 0.3);
+    vec2 id = floor(q), f = fract(q) - 0.5;
+    float r = hash(id + layer * 11.0);
+    if (r < 0.55) continue;
+    float a = t * (2.0 + r * 3.0) + r * 20.0;
+    vec2 g = rot(a) * (f - (hash2(id) - 0.5) * 0.4);
+    g.y /= 0.25 + 0.75 * abs(sin(a * 0.7));
+    float piece = step(max(abs(g.x) - 0.16, abs(g.y) - 0.07), 0.0);
+    col = mix(col, r < 0.7 ? first.rgb : (r < 0.85 ? second.rgb : third.rgb), piece);
+  }
+  fragColor = vec4(col, 1.0);
+}
+`,
+  bubbles: `// @name Bubbles
+// @feel playful
+// @input speed number 0.5 0..2 Speed
+// @input water color var(--color-brand, #2a7fc4) Water
+// @input rim color var(--color-paper, #e9f6ff) Rim
+void main() {
+  vec2 p = uv * vec2(aspect(), 1.0);
+  float t = u_time * speed;
+  vec3 col = mix(water.rgb * 1.15, water.rgb * 0.7, uv.y);
+  for (int i = 0; i < 3; i++) {
+    float layer = float(i);
+    vec2 q = p * (5.0 + layer * 4.0);
+    q.y += t * (1.0 + layer * 0.4);
+    q.x += sin(q.y * 0.8 + layer * 3.0 + t) * 0.15;
+    vec2 id = floor(q);
+    vec2 f = fract(q) - 0.5 - (hash2(id + layer) - 0.5) * 0.4;
+    float r = 0.1 + 0.18 * hash(id + 5.0 + layer);
+    float d = length(f);
+    float ring = smoothstep(r - 0.07, r - 0.03, d) * (1.0 - smoothstep(r - 0.03, r, d));
+    float shine = 1.0 - smoothstep(0.0, 0.05, length(f + vec2(r * 0.4)));
+    col = mix(col, rim.rgb, clamp(ring * 0.6 + shine * 0.8, 0.0, 1.0) * step(0.5, hash(id + layer * 3.3)) * (0.5 + layer * 0.2));
+  }
+  fragColor = vec4(col, 1.0);
+}
+`,
+  radar: `// @name Radar
+// @feel technical
+// @input speed number 0.5 0..2 Speed
+// @input ground color var(--color-ink, #04140c) Ground
+// @input sweep color var(--color-brand, #45ff9a) Sweep
+void main() {
+  vec2 p = centered() * 2.2;
+  float beam = u_time * speed * 2.0;
+  float r = length(p);
+  float behind = mod(beam - atan(p.y, p.x), TAU);
+  float trail = exp(-behind * 2.2) * step(r, 1.0);
+  float ring = 1.0 - smoothstep(0.0, 0.006, abs(fract(r * 4.0 + 0.5) - 0.5) / 4.0);
+  float cross = 1.0 - smoothstep(0.0, 0.006, min(abs(p.x), abs(p.y)));
+  vec3 col = mix(ground.rgb, sweep.rgb, clamp((ring + cross) * step(r, 1.02) * 0.35 + trail * 0.5, 0.0, 1.0));
+  for (int i = 0; i < 6; i++) {
+    vec2 at = (hash2(vec2(float(i), 4.2)) * 2.0 - 1.0) * 0.7;
+    float since = mod(beam - atan(at.y, at.x), TAU);
+    col = mix(col, sweep.rgb, exp(-since * 1.2) * (1.0 - smoothstep(0.0, 0.03, length(p - at))));
+  }
+  fragColor = vec4(col, 1.0);
+}
+`,
+  "pulse-grid": `// @name Pulse grid
+// @feel technical
+// @input speed number 0.5 0..2 Speed
+// @input ground color var(--color-ink, #0b1220) Ground
+// @input line color var(--color-brand, #3d7bff) Lines
+// @input size number 40 12..120 Cell
+void main() {
+  vec2 px = uv * u_size;
+  vec2 g = abs(fract(px / size + 0.5) - 0.5) * size;
+  float lines = 1.0 - smoothstep(0.0, 1.2, min(g.x, g.y));
+  float nodes = 1.0 - smoothstep(1.5, 2.5, length(g));
+  vec2 at = pointed() ? u_pointer * u_size : u_size * 0.5;
+  float d = length(px - at) / max(u_size.x, u_size.y);
+  float ring = exp(-pow((d - fract(u_time * speed * 0.3) * 1.2) * 14.0, 2.0));
+  fragColor = vec4(mix(ground.rgb, line.rgb, clamp(lines * (0.18 + 0.6 * ring) + nodes * (0.3 + 0.7 * ring), 0.0, 1.0)), 1.0);
 }
 `,
 };

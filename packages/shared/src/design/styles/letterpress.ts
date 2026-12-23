@@ -32,6 +32,7 @@ const guidance = `Do
 - The red is for the issue number, a drop cap and the reply link; nothing else.
 - Separate sections with a centred row of three dots or a short double rule.
 - Sign a letter with a name in italic, then a place and a day.
+- Working pages: fields are a bottom rule on the cotton paper with a small-caps label; tables are set like a printed index, a dotted leader and the figure; the column stays 38 em wide.
 Never
 - Sans serif, icons, filled buttons, cards or columns.
 - More than one picture; if any, a line drawing like a woodcut.

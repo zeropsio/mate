@@ -41,6 +41,7 @@ const guidance = `Do
 - Use faint only for marks (curves, hatching, gauges, chart stars); text never goes below muted.
 - Panels are hairline boxes (border-line) on paper or surface, square corners, 12 to 16 px padding, 1 px dividers between rows.
 - On a phone, stack the label above its bar and keep the full time axis at full width; drop every second tick label, never the data.
+- Working pages: fields are hairline boxes on surface with the label in font-mono text-micro uppercase above; tables keep units on every figure and align numbers right; a page heading stays at 32 px.
 Never
 - Any hue but red: no green for OK, no amber for warning, no blue for links. State is a word and a mark (Done, Exposing, Next, Standby, Limit).
 - White or bright text in the night theme, glows, gradients for decoration, or a large brand fill: they cost the observer's dark adaptation.

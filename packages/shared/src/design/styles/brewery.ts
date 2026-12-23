@@ -22,8 +22,9 @@ const theme = `@import url("https://fonts.googleapis.com/css2?family=Alfa+Slab+O
   --color-ink: oklch(0.24 0.02 60);
   --color-muted: oklch(0.45 0.03 60);
   --color-line: oklch(0.5 0.1 60);
-  --color-brand: oklch(0.52 0.12 55);
+  --color-brand: oklch(0.48 0.12 55);
   --color-brand-ink: oklch(0.95 0.03 85);
+  --color-hop: oklch(0.47 0.1 130);
 }
 `;
 
@@ -33,6 +34,7 @@ const guidance = `Do
 - Big slab headlines; body in the warm serif at 19 px.
 - Strength, bitterness and colour as three short rows of filled and empty squares.
 - Hops and wheat drawn as simple line marks in the hop green.
+- Working pages: fields are cream boxes with a copper double rule and small-caps labels; tables are the tap list, name in the slab, style and strength in small caps, price right; a page heading stays under 56 px.
 Never
 - Photos of pints, gradients, gloss, or a second bright colour.`;
 

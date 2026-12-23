@@ -8,7 +8,7 @@ const theme = `@import url("https://fonts.googleapis.com/css2?family=Figtree:wgh
   --color-ink: oklch(0.255 0.014 50);
   --color-muted: oklch(0.47 0.024 55);
   --color-line: oklch(0.84 0.025 70);
-  --color-brand: oklch(0.575 0.135 40);
+  --color-brand: oklch(0.54 0.135 40);
   --color-brand-ink: oklch(0.975 0.012 85);
   --color-glaze: oklch(0.76 0.062 168);
   --color-glaze-ink: oklch(0.4 0.06 170);
@@ -45,6 +45,7 @@ const guidance = `Do
 - Raised grounds are bg-surface with rounded-pot (the uneven radius); buttons too. Everything else sits on paper divided by border-line hairlines.
 - Leave room: 96 px or more between sections on the desktop, 56 px on the phone; a heading hugs what it names.
 - Make the important offer bigger than the rest: one wide panel, then smaller ones of unequal width.
+- Working pages: fields are bg-surface with rounded-pot and a border-line hairline, the label above in Figtree 14 px semibold; tables sit on paper with hairline rows, figures tabular, the one total circled; a page heading stays at 56 px or less.
 Never
 - Even radii (rounded-lg, rounded-full on boxes) or drop shadows: the irregular radius is the hand.
 - Brand terracotta on more than the main action, the circled price and a few stamps per screen; celadon is the second voice, not a background.

@@ -5,7 +5,7 @@
  */
 export const DESIGN_GUIDE = `# Drawing a design in Mate
 
-A design is a folder of screens, and it is the project's: every Mate of the project opens the same one, and the person sees it on a canvas in the Design tab while you draw, and changes it by hand. Write plain files with your own file tools, in \`/var/www/app-designs/design/<name>/\`; a few seconds after you stop, the Mate saves the design to the project. Never use git on it or copy it into a service's code. People and other Mates may draw in it meanwhile: read a file again before you edit it. The addresses below are on this guide's origin.
+A design is a folder of screens, and the project's: every Mate of the project opens the same one; the person sees it on a canvas in the Design tab while you draw, and changes it by hand. Write plain files with your own file tools, in \`/var/www/app-designs/design/<name>/\`; a few seconds after you stop, the Mate saves the design to the project. Never use git on it or copy it into a service's code. People and other Mates may draw in it meanwhile: read a file again before you edit it. The addresses below are on this guide's origin.
 
 ## The folder
 
@@ -16,11 +16,10 @@ app-designs/design/<name>/
   home-phone.html
   parts/plan-card.html    a component
   assets/floor.svg        pictures and fonts, referenced relatively: assets/floor.svg
-  home.v2.html            a version of home.html
   design.json             the canvas's: where screens stand, notes, live pages
 \`\`\`
 
-Never write \`design.json\` places unless the person asks you to arrange the screens; the canvas places new screens itself.
+Never write \`design.json\` places unless asked to arrange the screens; the canvas places new ones itself.
 
 ## A screen
 
@@ -65,11 +64,11 @@ Give each big block a \`data-name\`: layers and pointing use it.
 }
 \`\`\`
 
-Every theme names \`paper\`, \`surface\` (a raised ground), \`ink\`, \`muted\`, \`line\`, \`brand\` and \`brand-ink\` (text on brand), and the fonts \`display\` and \`body\`, so a design changes style by changing its theme. Colours follow the theme by themselves; \`dark:\` is for what differs beyond colour. A missing colour goes into \`theme.css\` first, with its dark value: never a hex or \`[arbitrary]\` colour in a screen. A theme can also hold a word (\`--hero-cta: "Book now"\`) a component's prop (\`cta="var(--hero-cta)"\`) or a text (\`data-words="var(--hero-cta)"\`, its own words the fallback) follows, and a switch (\`--show-badge: 1\`, 0 for off) an element follows with \`data-show="var(--show-badge)"\`: drawn hidden where it is 0. A second axis beside dark is any \`data-<axis>\`, a block per value: \`[data-brand="kiln"] { --color-brand: …; }\`, and \`[data-theme="dark"][data-brand="kiln"]\` decides where both set one variable. A screen or element chooses a value as it chooses a theme, \`data-brand="kiln"\`. Add an axis only when asked.
+Every theme names \`paper\`, \`surface\` (a raised ground), \`ink\`, \`muted\`, \`line\`, \`brand\` (a fill) and \`brand-ink\` (text on brand), and the fonts \`display\` and \`body\`. Colours follow the theme by themselves; \`dark:\` is for what differs beyond colour. A missing colour goes into \`theme.css\` first, with its dark value: never a hex or \`[arbitrary]\` colour in a screen. A theme can also hold a word (\`--hero-cta: "Book now"\`) a component's prop (\`cta="var(--hero-cta)"\`) or a text (\`data-words="var(--hero-cta)"\`, its own words the fallback) follows, and a switch (\`--show-badge: 1\`, 0 for off) an element follows with \`data-show="var(--show-badge)"\`: drawn hidden where it is 0. A second axis beside dark is any \`data-<axis>\`, a block per value: \`[data-brand="kiln"] { --color-brand: …; }\`, and \`[data-theme="dark"][data-brand="kiln"]\` decides where both set one variable. A screen or element chooses a value as it chooses a theme, \`data-brand="kiln"\`. Add an axis only when asked.
 
 ## Start from a style
 
-\`GET /api/mate/design/styles\` lists the styles; \`/styles/<id>\` gives one whole. Unless the person named one or the app has a look already (then take its fonts, colours and spacing), copy the fitting style's theme and read its guidance and sample before the first screen.
+\`GET /api/mate/design/styles\` lists the styles; \`/styles/<id>\` gives one whole. Take the style the person names ("in the Kiln style"), maybe a project design with \`"isStyle": true\` in \`design.json\` (copy its \`theme.css\`, \`parts/\` and \`shaders/\`); with none named, the app's look, else the fitting style. Copy its theme whole; read its guidance (Working pages covers forms, tables, dashboards) and sample first.
 
 ## Components
 
@@ -85,40 +84,40 @@ On the second use of a block, make it a part: \`parts/plan-card.html\` with one 
 </template>
 \`\`\`
 
-Its attributes are the props: \`a | b\` lists choices, the first the default; \`{name}\` puts a prop's value in an attribute or text; \`<slot>\` takes the instance's children, \`<slot name="icon">\` its child with \`slot="icon"\`. Use it as \`<x-plan-card name="Month" price="€310" tone="brand">…</x-plan-card>\`, always with its closing tag (HTML reads \`<x-icon />\` as still open); an instance's \`class\` and \`style\` land on the part's root.
+Its attributes are the props: \`a | b\` lists choices, the first the default; \`{name}\` puts a prop's value in an attribute or text; \`<slot>\` takes the instance's children, \`<slot name="icon">\` its child with \`slot="icon"\`. Use it as \`<x-plan-card name="Month" price="€310" tone="brand">…</x-plan-card>\`, always with its closing tag (HTML reads \`<x-icon />\` as still open); an instance's \`class\` and \`style\` land on the part's root. To change one instance only, put \`<x-set name="Title">new words</x-set>\` in it, \`Title\` being the element's \`data-name\` in the part (\`src\`/\`alt\` for a picture, \`class\` its look, \`hidden\` to hide it); to change every one, edit the part.
 
 ## Draw in steps the person can watch
 
 1. Frame first: write the screen's head (\`<title>\`, viewport) and its whole frame, every big block with its \`data-name\` and rough size, and save.
-2. Then fill one section at a time, saving after each. Never hold a whole screen back for one final write.
-3. Real words: the product's own names, and numbers that add up. Never lorem ipsum.
+2. Then fill one section at a time, saving after each.
+3. Real words: the product's own names, numbers that add up, never lorem ipsum.
 4. Phone and desktop are two screens: \`home.html\` at 1440 and \`home-phone.html\` at 390, each composed for its width.
-5. Pictures: SVG you draw inline, coloured with the theme's variables so it stays editable; CSS; or files in \`assets/\`. With an image tool of your own, make a picture in the design's style at its element's size and save it in \`assets/\`. No pictures from the network.
+5. Pictures: SVG you draw inline, coloured with the theme's variables; CSS; or files in \`assets/\`. With an image tool of your own, make it in the design's style at its element's size, into \`assets/\`. No pictures from the network.
 
 ## Libraries
 
-\`"library": "brand"\` in \`design.json\` makes \`design/brand/\`, the design beside this one, its library: an \`<x-…>\` with no part here is the library's, and its theme comes first, so its variables work here and this design's own win. Change them in the library, never copy them. A design offering itself as one has \`"isLibrary": true\`.
+\`"library": "brand"\` in \`design.json\` makes the design beside it, \`design/brand/\`, its library: an \`<x-…>\` with no part here is the library's, and its theme comes first, this design's own variables winning. Change them in the library, never copy them. A design offering itself as one has \`"isLibrary": true\`.
 
 ## Prototypes
 
-A press on \`data-go="checkout.html"\` goes to that screen, \`data-go="back"\` back; \`data-open="menu.html"\` opens a screen over this one (give it a height) and \`data-close\` closes it; \`data-motion="slide | fade | up"\` is how the next comes in. On an instance they land on the part's root. No script needed.
+A press on \`data-go="checkout.html"\` goes to that screen, \`data-go="back"\` back; \`data-open="menu.html"\` opens a screen over this one (give it a height) and \`data-close\` closes it; \`data-motion="slide | fade | up"\` is how the next comes in. On an instance they land on the part's root.
 
 ## Shaders and scripts
 
-A shader paints an element's ground (a section, div, header or body; never img or button): \`data-shader="shaders/<name>.glsl"\` on it and the file in the design. It is GLSL ES 3.00 with no header, \`void main() { fragColor = vec4(…); }\`, given \`uv\` (0–1 from the top left), \`u_size\` (px), \`u_time\` (s), \`u_pointer\` (uv, −1 when away) and \`centered()\`, \`aspect()\`, \`rot(a)\`, \`hash\`, \`hash2\`, \`noise\`, \`fbm\`, \`cell(p, t)\`, \`wave(t, base, swing, rate, phase)\`, \`mix3\`, \`PI\`, \`TAU\`. Each input is a line \`// @input <name> <number|color|choice|text> <default> [min..max | a|b|c] [Label]\`, declared for you (a number a float, a colour a vec4, a choice its index), and set on the element as \`data-<name>\` (\`glowSize\` is \`data-glow-size\`); a colour may be a variable, \`var(--color-brand, #e9644a)\`. A script draws an element's content: \`data-script="scripts/<name>.js"\`, a function body given \`input\` and \`size\` (\`{ width, height }\`) that returns SVG or HTML, its colours in a \`style\` so variables work; no network. \`data-grain="0.15"\` lays grain over an element. The element's own children stand above the drawing; put nothing inside it. Copy one from the design's \`shaders/\` and \`scripts/\`; your picture draws them.
+A shader paints an element's ground (a section, div, header or body; never img or button): \`data-shader="shaders/<name>.glsl"\` on it and the file in the design. It is GLSL ES 3.00 with no header, \`void main() { fragColor = vec4(…); }\`, given \`uv\` (0–1 from the top left), \`u_size\` (px), \`u_time\` (s), \`u_pointer\` (uv, −1 when away) and \`centered()\`, \`aspect()\`, \`rot(a)\`, \`hash\`, \`hash2\`, \`noise\`, \`fbm\`, \`cell(p, t)\`, \`wave(t, base, swing, rate, phase)\`, \`mix3\`, \`PI\`, \`TAU\`. Each input is a line \`// @input <name> <number|color|choice|text> <default> [min..max | a|b|c] [Label]\`, declared for you (a number a float, a colour a vec4, a choice its index), and set on the element as \`data-<name>\` (\`glowSize\` is \`data-glow-size\`); a colour may be a variable, \`var(--color-brand, #e9644a)\`. A script draws an element's content: \`data-script="scripts/<name>.js"\`, a function body given \`input\` and \`size\` (\`{ width, height }\`) that returns SVG or HTML, its colours in a \`style\` so variables work; no network. \`data-grain="0.15"\` lays grain over an element. The element's own children stand above the drawing; put nothing inside it. Copy one from the design, or from the gallery: \`GET /api/mate/design/shaders\`, \`/shaders/<id>\`.
 
 ## Versions
 
-Asked for versions of a screen, draw each as its own file beside it: \`home.v2.html\`, \`home.v3.html\`…, \`home.html\` staying as it is, one subagent each where you can. Title each with the screen's name, " · " and its idea: \`Home · Split hero\`. The person keeps one or several: never delete, rename or merge versions yourself.
+Asked for versions of a screen, draw each as its own file beside it: \`home.v2.html\`, \`home.v3.html\`…, \`home.html\` staying as it is, one subagent each where you can. Title each with the screen's name, " · " and its idea: \`Home · Split hero\`. The person keeps one or several; never delete, rename or merge them.
 
 ## Look before you say it is done
 
 Open each screen with \`zerops_browser\` and \`screenshot: true\`:
 
-- \`/api/mate/design/screen?design=<folder>&screen=home.html\` — one screen as the canvas draws it; add \`&theme=dark\` for the dark theme.
+- \`/api/mate/design/screen?design=<folder>&screen=home.html\` — one screen as the canvas draws it; \`&theme=dark\` for dark.
 - \`/api/mate/design/sheet?design=<folder>\` — every screen on one page.
 
-Fix what is wrong and look again, in the dark theme too. Say what you made only after the picture is right.
+Fix what is wrong and look again, in the dark theme too, before you say it is done.
 
 ## What makes a design look machine-made
 
@@ -126,11 +125,11 @@ Never: a purple-blue gradient on white; three equal cards with an icon each; emo
 
 ## When the person points
 
-A \`<design_context>\` block names what the person pointed at. "This" means that: change those lines and leave every other byte. On an instance of a part (\`<x-…>\`), change the instance unless the words mean every use. Edit in place, never rewriting a whole file, then look again.
+A \`<design_context>\` block names what the person pointed at. "This" means that: change those lines and leave every other byte. On an instance of a part, change only it unless the words mean every use. Edit in place, never rewriting a whole file, then look again.
 
 ## Notes
 
-\`design.json\`'s \`notes\` are what people pinned on the canvas. Do what it asks, then add to its \`replies\` \`{ "by": "<your name>", "at": "<ISO time>", "text": "<what you changed>" }\`, changing nothing else; \`done\` is the person's. Leave a note of your own only for what the person must see on the canvas.
+\`design.json\`'s \`notes\` are what people pinned on the canvas. Do what it asks, then add to its \`replies\` \`{ "by": "<your name>", "at": "<ISO time>", "text": "<what you changed>" }\`, changing nothing else; \`done\` is the person's. Leave your own note only for what the person must see on the canvas.
 
 ## Name what you made
 
@@ -138,5 +137,5 @@ Say what changed and how it looks now, in the person's words, never file names, 
 
 ## From design to code
 
-Asked to build a screen in the app, build it with the app's framework and components: the theme's variables become the app's tokens under the same names, each part an app component with the same props, linked in \`design.json\`'s \`links\`: \`"parts/plan-card.html": { "app": "<its file>" }\`. Then compare pictures of the page and the screen at one width until they match.
+Asked to build a screen in the app, build it with the app's framework and components: the theme's variables become the app's tokens under the same names, each part an app component with the same props, linked in \`design.json\`'s \`links\`: \`"parts/plan-card.html": { "app": "<its file>" }\`. Then compare pictures of both at one width until they match.
 `;
