@@ -649,6 +649,13 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         rowed: ReadonlyArray<DesignRowed>,
       ) => [...files.filter((file) => !rowed.some((each) => each.file === file.file)), ...rowed];
 
+      const goneEvent = Effect.gen(function* () {
+        const name = projectName(designPath);
+        const deletion =
+          project === undefined || name === null ? null : yield* project.designs.deletionOf(name);
+        return { _tag: "gone", ...deletion } satisfies DesignEvent;
+      });
+
       const refresh = Effect.gen(function* () {
         const read = yield* bounded(folder, readDesign(folder, state ?? EMPTY_DESIGN)).pipe(
           Effect.catchCause((cause) =>
@@ -660,7 +667,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         if (Option.isNone(read)) return;
         const next = read.value;
         if (next === null) {
-          if (state !== null) yield* PubSub.publish(events, { _tag: "gone" });
+          if (state !== null) yield* PubSub.publish(events, yield* goneEvent);
           state = null;
           watches.set([folder, ...above]);
           return;
@@ -795,7 +802,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           Effect.gen(function* () {
             const subscription = yield* PubSub.subscribe(events);
             const first: DesignEvent =
-              state === null ? { _tag: "gone" } : snapshotOf(designPath, state, address.prefix);
+              state === null ? yield* goneEvent : snapshotOf(designPath, state, address.prefix);
             return Stream.concat(Stream.make(first), Stream.fromSubscription(subscription));
           }),
         ),

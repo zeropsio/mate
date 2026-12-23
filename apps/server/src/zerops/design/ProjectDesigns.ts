@@ -288,6 +288,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
 
   /** Designs made again what they were, and of when, until the save that says so stands at HQ. */
   const broughtBack = new Map<string, string>();
+  /** Designs deleted: by whom, and the state that brings each back whole, until it stands again. */
+  const deletions = new Map<
+    string,
+    { readonly by: ReadonlyArray<DesignBy>; readonly back: string }
+  >();
   /** Saves that did not stand beside another's, held until the next push carries them along. */
   const besides = new Map<string, ReadonlyArray<string>>();
   /** What only one of two people could keep, told as it happens. */
@@ -750,6 +755,48 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     });
 
   /**
+   * A design another Mate's save deleted goes here too, whoever has it open and whatever was drawn
+   * in it meanwhile: that is kept as the state that brings it back whole. False where somebody
+   * wrote in the folder meanwhile.
+   */
+  const deleteToo = (input: {
+    readonly name: string;
+    readonly held: Held;
+    readonly last: string;
+    readonly lastFiles: DesignFiles;
+    readonly tip: string;
+  }) =>
+    Effect.gen(function* () {
+      const { name, held, last, lastFiles, tip } = input;
+      const { files } = held;
+      const edits = yield* editsTo(folderOf(name), files, NO_FILES);
+      if (edits === null) return false;
+      const drew = [...files].flatMap(([file, id]) => (lastFiles.get(file) === id ? [] : [file]));
+      let back = last;
+      if (!sameFiles(files, lastFiles)) {
+        const hands = handsOn(name, drew);
+        const by = hands.length > 0 ? hands : [yield* options.mate];
+        back = yield* git.commit({
+          name,
+          files,
+          parents: [last],
+          message: saveMessage({ design: name, screens: [], record: { by, files: drew } }),
+          author: { name: by[0]!.name, email: `${by[0]!.id}@mate.invalid` },
+        });
+        besides.set(name, [...(besides.get(name) ?? []), back]);
+      }
+      const [save] = yield* savesOf(tip, name, 1);
+      deletions.set(name, { by: save?.by ?? [], back });
+      if (edits.length > 0) {
+        const written = yield* disk.write(folderOf(name), edits, "project");
+        if (written._tag === "conflict") return false;
+      }
+      yield* removeEmpty(held.folders);
+      yield* git.share(name, tip);
+      return true;
+    });
+
+  /**
    * One design brought together: what HQ holds into the folder, then the folder's own work as a
    * save on top. The folder's lock is held only while its files are read and written.
    */
@@ -804,7 +851,13 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           // With no save in common, a file the design's history holds is an older one, not a clash.
           const older =
             last === null && source !== null ? yield* git.everHeld(source, name) : NO_CONTENTS;
-          const folded = yield* fold({ name, ours, base: shared, theirs, from: source, older });
+          if (tip !== null && last !== null && theirs.size === 0 && lastFiles.size > 0 && held)
+            return (yield* deleteToo({ name, held, last, lastFiles, tip })) ? "deleted" : null;
+          // Deleted whole here, it is deleted for everyone, with what others saved in it since.
+          const folded =
+            ours.size === 0 && base.size > 0
+              ? { files: NO_FILES, met: [], asides: [] }
+              : yield* fold({ name, ours, base: shared, theirs, from: source, older });
           if (folded === null) return null;
           const { files: next, met, asides } = folded;
           if (next.size === 0 && held !== null) yield* removeEmpty(held.folders);
@@ -824,8 +877,15 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         }),
       );
       if (settled === null) return { _tag: "again", look: false } as const;
+      if (settled === "deleted") {
+        settledAs.set(name, NO_FILES);
+        drawn.delete(name);
+        theirsHere.delete(name);
+        return { _tag: "settled", saved: null } as const;
+      }
       const { files: merged, met, asides, drawnHere } = settled;
       settledAs.set(name, merged);
+      if (merged.size > 0) deletions.delete(name);
       if (merged.size === 0 && theirs.size === 0) return { _tag: "settled", saved: null } as const;
 
       if (source !== null && settled.from !== null)
@@ -872,7 +932,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         return hand !== undefined && hand.id === (merged.get(file) ?? null);
       };
       // `design.json` alone is where screens stand: the server places new ones, which is no drawing.
-      const byMate = touched.some((file) => file !== MANIFEST_FILE && !byHand(file));
+      // A design a person deleted holds files others saved since: they are deleted by that person too.
+      const byMate =
+        (merged.size > 0 || people.length === 0) &&
+        touched.some((file) => file !== MANIFEST_FILE && !byHand(file));
       const by = [...people, ...(byMate ? [mate] : [])];
       const manifest = merged.get(MANIFEST_FILE);
       const called = manifest === undefined ? null : readManifest(yield* textOf(manifest)).name;
@@ -1569,7 +1632,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         hurried.add(name);
         yield* pass(true);
         const saved = standings.get(name);
-        if (saved?._tag !== "saved")
+        const tip = (yield* git.tracked).get(designBranch(name));
+        const deleted =
+          saved === undefined && tip !== undefined && (yield* git.filesAt(tip, name)).size === 0;
+        if (saved?._tag !== "saved" && !deleted)
           return yield* notNow(
             saved?._tag === "waiting" && saved.answer !== undefined
               ? refusedWords(saved.answer)
@@ -1588,6 +1654,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             yield* fs.makeDirectory(folder, { recursive: true });
             if ((yield* disk.write(folder, edits, "person"))._tag === "conflict") return false;
             broughtBack.set(name, at);
+            deletions.delete(name);
             if (by !== null)
               drew(
                 name,
@@ -1724,6 +1791,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       if (!isLiveName(name)) return;
       for (const { was, text } of writes)
         for (const one of [was, text]) if (one !== null) remember(one);
+      // The design's list goes with the design alone: a deletion is saved at once for the others.
+      if (writes.some(({ path: file, text }) => file === MANIFEST_FILE && text === null))
+        lookNow(name);
       const { files, whole } = liveFiles(writes);
       if (files.length > 0) {
         const seq = (toldSeq.get(name) ?? 0) + 1;
@@ -1768,6 +1838,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const sender = [change.mate, change.run, name].join("\n");
       const heard = heardFrom.get(sender) ?? { seq: 0, files: new Map<string, string | null>() };
       if (change.seq <= heard.seq) return;
+      // Deleted whole: its save says so, and by whom.
+      if (
+        change.files.some(({ path: file, content }) => file === MANIFEST_FILE && content === null)
+      )
+        return lookNow(name);
       const folder = folderOf(name);
       const stands = new Map(heard.files);
       const credits: Array<() => void> = [];
@@ -1938,6 +2013,17 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           ),
         };
       }),
+    /** Who deleted a design and what brings it back whole; null where it was never saved. */
+    deletionOf: (name: string) =>
+      Effect.gen(function* () {
+        const known = deletions.get(name);
+        if (known !== undefined) return known;
+        const last = opened ? yield* git.shared(name) : null;
+        if (last === null || (yield* git.filesAt(last, name)).size === 0) return null;
+        const found = { by: handsOn(name, [...(drawn.get(name)?.keys() ?? [])]), back: last };
+        deletions.set(name, found);
+        return found;
+      }).pipe(Effect.catchTags({ DesignGitError: () => Effect.succeed(null) })),
     bringBack: (name: string, id: string, by: DesignBy | null, landed: Landed) =>
       one.withPermits(1)(bringBack(name, id, by, landed)),
     /**

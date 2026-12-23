@@ -193,6 +193,9 @@ export const DesignSnapshot = Schema.TaggedStruct("snapshot", {
 });
 export type DesignSnapshot = typeof DesignSnapshot.Type;
 
+/** A commit's name, as the history names a state of the design. */
+const DesignStateId = Schema.String.check(Schema.isPattern(/^[0-9a-f]{40}$/u));
+
 /** First the whole design, then only what changed. */
 export const DesignEvent = Schema.Union([
   DesignSnapshot,
@@ -206,7 +209,15 @@ export const DesignEvent = Schema.Union([
     asides: Schema.optionalKey(Schema.Array(DesignAside)),
   }),
   /** The folder is gone: deleted here or by another Mate, or moved. */
-  Schema.TaggedStruct("gone", {}),
+  Schema.TaggedStruct("gone", {
+    /** Who deleted it, where a hand is known. */
+    by: Schema.optionalKey(Schema.Array(DesignBy)),
+    /**
+     * The state that brings the project's design back whole, with what was drawn in it here as it
+     * was deleted (`designs.bringBack`). Absent: it was never saved, or a Mate before.
+     */
+    back: Schema.optionalKey(DesignStateId),
+  }),
 ]);
 export type DesignEvent = typeof DesignEvent.Type;
 
@@ -418,9 +429,6 @@ export type DesignMoveInput = typeof DesignMoveInput.Type;
 /** One of the project's designs, for a press that takes it further: into main, or into its Draft. */
 export const DesignCarryInput = Schema.Struct({ path: DesignPath });
 export type DesignCarryInput = typeof DesignCarryInput.Type;
-
-/** A commit's name, as the history names a state of the design. */
-const DesignStateId = Schema.String.check(Schema.isPattern(/^[0-9a-f]{40}$/u));
 
 /**
  * One sitting of a design's history: its saves close together in time, by hands that met in it. It

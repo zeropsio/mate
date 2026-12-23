@@ -5,6 +5,7 @@ import {
   mateDesignId,
   mateDesignScope,
   type DesignClashes,
+  type DesignGone,
   type MateDesignKey,
 } from "../families/mateDesign.ts";
 import { liveOrHeld } from "../streamMachine.ts";
@@ -21,15 +22,21 @@ export interface MateDesignRead {
   readonly assets: ReadonlyMap<string, DesignAsset>;
   /** What two people changed at once, as the server last told it (`MateDesignValue.clashes`). */
   readonly clashes: DesignClashes | null;
+  /** While `gone`: who deleted it and what brings it back. */
+  readonly gone: DesignGone | null;
 }
 
 const NO_FILES: ReadonlyMap<string, DesignText> = new Map();
 const NO_ASSETS: ReadonlyMap<string, DesignAsset> = new Map();
-const nothing = (state: MateDesignRead["state"]): MateDesignRead => ({
+const nothing = (
+  state: MateDesignRead["state"],
+  gone: DesignGone | null = null,
+): MateDesignRead => ({
   state,
   files: NO_FILES,
   assets: NO_ASSETS,
   clashes: null,
+  gone,
 });
 
 /** Its maps are the fact's own, so a screen whose file did not change keeps its entry object. */
@@ -40,19 +47,21 @@ export const mateDesign: Projection<MateDesignKey, MateDesignRead> = {
     left.state === right.state &&
     left.files === right.files &&
     left.assets === right.assets &&
-    left.clashes === right.clashes,
+    left.clashes === right.clashes &&
+    left.gone === right.gone,
   derive: (read, key) => {
     const stream = read.stream(mateDesignScope(key));
     const fact = read.fact("mateDesign", mateDesignId(key));
     if (stream.phase === "refused" || fact.kind === "withheld") return nothing("refused");
     if (fact.kind !== "known")
       return nothing(stream.fault !== null && !liveOrHeld(stream) ? "away" : "reading");
-    if (fact.value.kind === "gone") return nothing("gone");
+    if (fact.value.kind === "gone") return nothing("gone", fact.value);
     return {
       state: liveOrHeld(stream) ? "live" : "away",
       files: fact.value.files,
       assets: fact.value.assets,
       clashes: fact.value.clashes ?? null,
+      gone: null,
     };
   },
 };

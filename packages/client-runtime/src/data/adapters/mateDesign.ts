@@ -11,6 +11,7 @@ import {
   type EnvironmentId,
 } from "@t3tools/contracts";
 import * as Stream from "effect/Stream";
+import { MANIFEST_FILE, readManifest } from "@t3tools/shared/design/format";
 import type { DesignText } from "@t3tools/shared/design/model";
 import type { EnvironmentRegistry } from "../../connection/registry.ts";
 import {
@@ -52,7 +53,14 @@ function unlessSame<V>(held: ReadonlyMap<string, V>, next: Map<string, V>): Read
  * keeps its object, and the value itself when nothing moved.
  */
 export function foldDesign(held: MateDesignValue | undefined, event: DesignEvent): MateDesignValue {
-  if (event._tag === "gone") return held?.kind === "gone" ? held : { kind: "gone" };
+  if (event._tag === "gone") {
+    if (held?.kind === "gone" && event.back === undefined) return held;
+    const called =
+      held?.kind === "files"
+        ? readManifest(held.files.get(MANIFEST_FILE)?.text ?? null).name
+        : (held?.called ?? null);
+    return { kind: "gone", called, by: event.by ?? [], back: event.back ?? null };
+  }
   const before = held?.kind === "files" ? held : null;
   const heldFiles = before?.files ?? NO_FILES;
   const heldAssets = before?.assets ?? NO_ASSETS;

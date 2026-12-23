@@ -86,7 +86,7 @@ it("AD-DESIGNOWN: The person's own edit shows as soon as the Mate answers it, a 
   }
 });
 
-// witness: packages/client-runtime/src/data/projections/mateDesign.ts | if (fact.value.kind === "gone") return nothing("gone"); → if (fact.value.kind === "gone") return nothing("live");
+// witness: packages/client-runtime/src/data/projections/mateDesign.ts | if (fact.value.kind === "gone") return nothing("gone", fact.value); → if (fact.value.kind === "gone") return nothing("live", fact.value);
 it("AD-DESIGNGONE: A design whose folder is gone reads as gone with no screens, and shows its screens again when the folder returns", () => {
   const r = rig();
   try {
@@ -102,6 +102,23 @@ it("AD-DESIGNGONE: A design whose folder is gone reads as gone with no screens, 
     });
     expect(r.read().state).toBe("live");
     expect([...r.read().files.keys()]).toEqual(["home.html"]);
+  } finally {
+    r.dispose();
+  }
+});
+
+// witness: packages/client-runtime/src/data/adapters/mateDesign.ts | ? readManifest(held.files.get(MANIFEST_FILE)?.text ?? null).name → ? null
+it("AD-DESIGNWHOGONE: A design deleted while I have it open keeps the name it was called by, who deleted it and what brings it back; breaks: it goes from under me without a word, or comes back under its folder's name", () => {
+  const r = rig();
+  try {
+    const manifest = file("design.json", "m1", JSON.stringify({ name: "Saturday invite" }));
+    r.sink.event({ _tag: "changed", files: [manifest], assets: [], removed: [] });
+    const by = [{ kind: "person", id: "ana", name: "Ana" }] as const;
+    const back = "a".repeat(40);
+    r.sink.event({ _tag: "gone", by, back });
+    expect(r.read().gone).toMatchObject({ called: "Saturday invite", by, back });
+    r.sink.event({ _tag: "gone" });
+    expect(r.read().gone).toMatchObject({ called: "Saturday invite", back });
   } finally {
     r.dispose();
   }

@@ -2,7 +2,7 @@
  * One design of a Mate (`design/<name>` of a working copy), as its stream and our own writes say
  * it: one fact per Mate and folder, its files folded from the snapshot and each change after it.
  */
-import type { DesignAside, DesignAsset, DesignClash } from "@t3tools/contracts";
+import type { DesignAside, DesignAsset, DesignBy, DesignClash } from "@t3tools/contracts";
 import type { DesignText } from "@t3tools/shared/design/model";
 import { scopeOf, type FamilySpec } from "./spec.ts";
 
@@ -11,6 +11,16 @@ export interface DesignClashes {
   readonly seq: number;
   readonly list: ReadonlyArray<DesignClash>;
   readonly asides: ReadonlyArray<DesignAside>;
+}
+
+/** What is known of a design that is gone. */
+export interface DesignGone {
+  /** What it was called while this account held it; null where it never did, or it had no name. */
+  readonly called: string | null;
+  /** Who deleted it; empty where no hand is known. */
+  readonly by: ReadonlyArray<DesignBy>;
+  /** The state that brings it back whole; null where nothing does. */
+  readonly back: string | null;
 }
 
 export type MateDesignValue =
@@ -28,7 +38,7 @@ export type MateDesignValue =
       readonly clashes?: DesignClashes;
     }
   /** The folder is not there: deleted, or its working copy is on a branch without it. */
-  | { readonly kind: "gone" };
+  | ({ readonly kind: "gone" } & DesignGone);
 
 declare module "../model.ts" {
   interface FamilyValues {
