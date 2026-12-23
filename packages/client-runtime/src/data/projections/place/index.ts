@@ -19,7 +19,7 @@ import type { DetailDemand } from "../../demand.ts";
 import type { ProjectKey } from "../processes.ts";
 import type { PlaceAddresses, PlaceDoor } from "../../../zerops/placeAddresses.ts";
 import { settingsAccess } from "../settingsAccess.ts";
-import { applicationFlow, type ApplicationFlowKey } from "../applicationFlow.ts";
+import { applicationsReads, type ApplicationFlowKey } from "../applicationFlow.ts";
 import { addressesOfPlace } from "./applicationPlaces.ts";
 import { writesOfPlace, type PlaceWrites } from "./placeWrites.ts";
 import { placeAnswersOf } from "./placeAnswers.ts";
@@ -350,6 +350,14 @@ export const placeWrites: Projection<ProjectKey, PlaceWrites> = writesOfPlace;
 export type { AddressStop, PlaceWrites } from "./placeWrites.ts";
 
 /**
+ * What one application's places are drawn from, held by the surface that draws them: its stops'
+ * services and what each stop names. The menu holds the same for every application, and a phone
+ * draws no menu beside the Board. Where both are drawn, the menu's one listing covers this one.
+ */
+const placeReads = (read: ProjectionReads, key: ApplicationFlowKey): ReadonlyArray<DetailDemand> =>
+  applicationsReads.derive(read, [key]);
+
+/**
  * `place.state`, `place.line` · the application's flow (what each of its stops runs, held while
  * drawn), the platform's projects, services and addresses, HQ's releases · each Stage's and the
  * Production's line: its chip, how it serves and what failed there, when it took what it runs,
@@ -361,7 +369,7 @@ export const placeLine: Projection<ApplicationFlowKey, PlaceLineRead> = {
   keyOf: (key) => JSON.stringify(key),
   derive: placeLineOf,
   equals: sameValue,
-  demand: (read, key) => applicationFlow.demand?.(read, key) ?? [],
+  demand: placeReads,
 };
 
 /**
@@ -378,7 +386,7 @@ export const placeRows: Projection<PlaceRowsKey, PlaceRowsRead> = {
   keyOf: (key) => JSON.stringify(key),
   derive: placeRowsOfApplication,
   equals: sameValue,
-  demand: (read, key) => applicationFlow.demand?.(read, key) ?? [],
+  demand: placeReads,
 };
 
 /** An application's Production where it is a Zerops project, as HQ's environment says it. */

@@ -11,6 +11,7 @@ import { readsOfState } from "../store.ts";
 import type { StreamEvent } from "../streamMachine.ts";
 import { PROJECTS_SERVICES } from "../families/service.ts";
 import { applicationFlow, applicationsReads } from "./applicationFlow.ts";
+import { placeLine, placeRows } from "./place/index.ts";
 
 const key = {
   organization: { kind: "organization", organizationId: "org" } as unknown as OrganizationRef,
@@ -84,6 +85,16 @@ it("PJ-STOPS: The applications a menu draws have their stops' services read as o
   expect(applicationsReads.derive(readsOfState(store.state()), [key])).toEqual([
     { family: "service", listing: PROJECTS_SERVICES, ownerId: "prod,stage" },
   ]);
+  registry.dispose();
+});
+
+// witness: packages/client-runtime/src/data/projections/place/index.ts | applicationsReads.derive(read, [key]) → []
+it("PJ-PLACES-READ: A surface drawing one application's places reads their services itself; breaks: the Board on a phone, where no menu is drawn, names the Stage with no word and no colour", () => {
+  const { registry, store } = mountShop();
+  const reads = readsOfState(store.state());
+  const services = [{ family: "service", listing: PROJECTS_SERVICES, ownerId: "prod,stage" }];
+  expect(placeLine.demand?.(reads, key)).toEqual(services);
+  expect(placeRows.demand?.(reads, { ...key, asker: { kind: "none" } })).toEqual(services);
   registry.dispose();
 });
 
