@@ -141,6 +141,8 @@ export const INHERITED_LOOK: ReadonlyArray<string> = [
   "text-align",
   "text-indent",
   "text-transform",
+  // Small capitals: a heading set in them stays so (4.9).
+  "font-variant-caps",
   "white-space",
   "list-style-type",
   "list-style-position",

@@ -158,6 +158,8 @@ export interface DesignRead {
     readonly url: string;
     readonly width: number;
     readonly selector?: string;
+    /** Read in the dark colour scheme, as the page stands on the canvas. */
+    readonly dark?: true;
   }) => Promise<DesignBrought>;
   /** The boxes an asset picture of a page carries (`elementBoxes.ts`), or that they could not be read. */
   readonly pictureBoxes?: (file: string) => Promise<DesignPictureBoxes>;
@@ -453,7 +455,7 @@ export function useDesign(
     return view.state === "known" && view.pages;
   }, [list]);
   const bringPage = useCallback(
-    (page: { readonly url: string; readonly width: number; readonly selector?: string }) =>
+    (page: Parameters<NonNullable<DesignRead["bringPage"]>>[0]) =>
       host === null || key === null
         ? Promise.reject(new Error("The Mate is not connected, so no page was read."))
         : host.bringPage(key, page, writer),

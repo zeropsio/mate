@@ -225,6 +225,8 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
         url,
         width: page.width,
         ...(element === null ? {} : { selector: element.selector }),
+        // The page comes as it stands here: its frame takes the canvas's colour scheme (4.9).
+        ...(shownDark() ? { dark: true as const } : {}),
       });
       if (answer._tag === "refused") {
         store.getState().say(answer.message);
@@ -781,3 +783,6 @@ function PagePicture(props: {
     </div>
   );
 }
+
+/** Whether the app's pages stand in the dark colour scheme: their frames take the app's own. */
+const shownDark = () => getComputedStyle(document.documentElement).colorScheme.includes("dark");

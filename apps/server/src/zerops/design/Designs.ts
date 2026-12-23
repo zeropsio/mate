@@ -1662,7 +1662,12 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     }
     const { exists } = yield* locate(input.path);
     if (!exists) return yield* failure("not_found", "The design is not there");
-    const answer = yield* browser.read(address, input.width, input.selector ?? null);
+    const answer = yield* browser.read(
+      address,
+      input.width,
+      input.selector ?? null,
+      input.dark === true,
+    );
     if (answer.kind === "busy") {
       return refused("busy", "Another page is being read: try again in a moment.");
     }

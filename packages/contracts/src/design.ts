@@ -351,13 +351,15 @@ export type DesignCopied = typeof DesignCopied.Type;
 
 /**
  * A page of the web brought into a design as a screen, read by the Mate's own browser at `width`:
- * the whole page, or the one element `selector` names.
+ * the whole page, or the one element `selector` names; in the dark colour scheme with `dark`, as
+ * the page stood on the canvas. A Mate that knows no `dark` reads it light.
  */
 export const DesignBringPageInput = Schema.Struct({
   path: DesignPath,
   url: TrimmedNonEmptyString.check(Schema.isMaxLength(2048)),
   width: PositiveInt.check(Schema.isLessThanOrEqualTo(3840)),
   selector: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(512))),
+  dark: Schema.optionalKey(Schema.Literal(true)),
   writer: Schema.optionalKey(DesignWriterName),
 });
 export type DesignBringPageInput = typeof DesignBringPageInput.Type;

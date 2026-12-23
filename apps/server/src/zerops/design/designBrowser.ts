@@ -311,6 +311,8 @@ export interface DesignBrowserShape {
     url: string,
     width: number,
     selector: string | null,
+    /** In the dark colour scheme: what the page's `prefers-color-scheme` answers. */
+    dark: boolean,
   ) => Effect.Effect<PageAnswer | { readonly kind: "busy" } | { readonly kind: "timed_out" }>;
   /** A picture of the whole page and its elements' boxes; `busy` while another read is under way. */
   readonly look: (
@@ -347,13 +349,20 @@ export const make = Effect.fn("DesignBrowser.make")(function* () {
     .run({ command: "agent-browser", args: ["--session", SESSION, "close"], timeout: CLOSE_BOUND })
     .pipe(Effect.ignore);
 
-  const read: DesignBrowserShape["read"] = (url, width, selector) =>
+  const read: DesignBrowserShape["read"] = (url, width, selector, dark) =>
     lock
       .withPermitsIfAvailable(1)(
         Effect.result(
           runner.run({
             command: "agent-browser",
-            args: ["--session", SESSION, "batch", "--json"],
+            // Each read starts its own Chrome (none outlives it), so the scheme holds from the load.
+            args: [
+              "--session",
+              SESSION,
+              ...(dark ? ["--color-scheme", "dark"] : []),
+              "batch",
+              "--json",
+            ],
             stdin: pageBatch(url, width, selector),
             timeout: READ_BOUND,
             timeoutBehavior: "timedOutResult",

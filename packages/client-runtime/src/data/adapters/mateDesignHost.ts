@@ -103,7 +103,12 @@ export function makeMateDesigns(options: {
      */
     async bringPage(
       key: MateDesignKey,
-      page: { readonly url: string; readonly width: number; readonly selector?: string },
+      page: {
+        readonly url: string;
+        readonly width: number;
+        readonly selector?: string;
+        readonly dark?: true;
+      },
       writer: string | undefined,
     ): Promise<DesignBrought> {
       const answer = await answerOf(
@@ -115,6 +120,7 @@ export function makeMateDesigns(options: {
               url: page.url,
               width: page.width,
               ...(page.selector === undefined ? {} : { selector: page.selector }),
+              ...(page.dark === undefined ? {} : { dark: page.dark }),
               ...(writer === undefined ? {} : { writer }),
             }),
           )
