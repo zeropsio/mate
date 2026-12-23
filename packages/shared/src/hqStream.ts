@@ -27,7 +27,7 @@ import {
 import { RecipeTierResponse } from "./hqRecipe.ts";
 import { HqDecision } from "./hqOffers.ts";
 import { HqSourceHealth } from "./hqIntake.ts";
-import { HqPullRequest } from "./hqGithub.ts";
+import { HqConnecting, HqPullRequest } from "./hqGithub.ts";
 import {
   CompareQuery,
   CompareResponse,
@@ -1178,6 +1178,8 @@ export const HqAppDetailFields = {
   repos: Schema.Array(RepoListEntry),
   /** The repositories started follows name, each by its newest start; absent for none. */
   follows: Schema.Array(HqFollowing),
+  /** The repositories started connections name, each by its newest start; absent for none. */
+  connects: Schema.Array(HqConnecting),
   "recipe:mate": RecipeTierResponse,
   "recipe:stage": RecipeTierResponse,
   "recipe:production": RecipeTierResponse,

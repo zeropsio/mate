@@ -21,12 +21,10 @@
  *   installations (deleting it is GitHub's); remotes through it read invalid;
  * - `POST /api/org/github/installations/:id/accept` | `…/suspend` | `…/resume` → 204, owner or
  *   admin: HQ acts on a waiting installation's repositories, or GitHub suspends or resumes it;
- * - `PUT /api/apps/:appId/repos/:repo/remote/app` {@link HqRepoRemoteViaAppRequest} → 204, a
- *   structure writer: the repository mirrors to one an app is installed on, with no token.
- * - `POST /api/apps/:appId/repos/:repo/remote/app/new` {@link HqRepoRemoteCreateViaAppRequest} →
- *   201 {@link HqRepoRemoteCreateViaAppView}, a structure writer: HQ creates an empty private
- *   repository on an installation's account through its app, then connects the code repository to
- *   it as `PUT …/remote/app` does.
+ * - `POST /api/apps/:appId/repos/:repo/connects` {@link StartConnectRequest} → 202, a structure
+ *   writer: HQ's operation `id` mirrors the repository to one an app is installed on, or to an
+ *   empty private one it creates there first, with no token; the application's detail (`connects`,
+ *   {@link HqConnecting}) says how far it is.
  *
  * @module hqGithub
  */
@@ -209,7 +207,9 @@ export const HqGithubInstallView = Schema.Struct({
 });
 export type HqGithubInstallView = typeof HqGithubInstallView.Type;
 
-export const HqRepoRemoteViaAppRequest = Schema.Struct({
+/** A connection to a repository an app is installed on, as HQ's operation `id` (a UUID). */
+const ConnectRepositoryRequest = Schema.Struct({
+  id: Schema.String,
   /** `owner/name` of a repository an app is installed on. */
   repository: Schema.String.check(Schema.isMinLength(3)),
   /**
@@ -218,21 +218,38 @@ export const HqRepoRemoteViaAppRequest = Schema.Struct({
    */
   githubAppId: Schema.optionalKey(Schema.Number),
 });
-export type HqRepoRemoteViaAppRequest = typeof HqRepoRemoteViaAppRequest.Type;
 
-export const HqRepoRemoteCreateViaAppRequest = Schema.Struct({
+/** The same, to a repository HQ creates first. */
+const ConnectNewRepositoryRequest = Schema.Struct({
+  id: Schema.String,
   /** The installation whose account the repository is created on, through its app. */
   installationId: Schema.Number,
   /** The new repository's name on that account: 1–100 of `A-Za-z0-9._-`, never `.` or `..`. */
   name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100)),
 });
-export type HqRepoRemoteCreateViaAppRequest = typeof HqRepoRemoteCreateViaAppRequest.Type;
 
-export const HqRepoRemoteCreateViaAppView = Schema.Struct({
-  /** `owner/name` of the repository HQ created and connected. */
-  repository: Schema.String,
+/** The same start again answers as the first. */
+export const StartConnectRequest = Schema.Union([
+  ConnectRepositoryRequest,
+  ConnectNewRepositoryRequest,
+]);
+export type StartConnectRequest = typeof StartConnectRequest.Type;
+
+/**
+ * Where a started connection (`StartConnectRequest`) stands for its repository, the newest start
+ * alone: `failed` carries HQ's refusal in `refused`.
+ */
+export const HqConnecting = Schema.Struct({
+  id: Schema.String,
+  repo: Schema.String,
+  state: Schema.Literals(["running", "done", "failed"]),
+  refused: Schema.optionalKey(
+    Schema.Struct({ code: Schema.String, reason: Schema.optionalKey(Schema.String) }),
+  ),
+  by: Schema.String,
+  at: Schema.String,
 });
-export type HqRepoRemoteCreateViaAppView = typeof HqRepoRemoteCreateViaAppView.Type;
+export type HqConnecting = typeof HqConnecting.Type;
 
 /** The pull request a change is mirrored to on GitHub. */
 export const HqPullRequest = Schema.Struct({

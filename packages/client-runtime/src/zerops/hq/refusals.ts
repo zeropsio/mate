@@ -309,6 +309,8 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   setup_not_merged: "Waits for this project's setup to be merged into main.",
   combine_not_own:
     "A change can only combine with its own Mate's other open changes in the same repository. Ask your Mate to combine others.",
+  // A started connection to GitHub whose attempts HQ spent without an answer it could keep.
+  not_finished: "Connecting the repository to GitHub didn't finish. Try again.",
   not_behind: "This Stage already runs its source's newest commit. There is nothing to update.",
   change_half_merged:
     "A change is merged in only some of its repositories. Update this Stage once it is merged in all of them.",

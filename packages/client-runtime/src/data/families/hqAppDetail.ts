@@ -28,6 +28,7 @@ export type HqAppDetailValue =
   | { readonly kind: "releases"; readonly value: typeof HqAppDetailFields.releases.Type }
   | { readonly kind: "repos"; readonly value: typeof HqAppDetailFields.repos.Type }
   | { readonly kind: "follows"; readonly value: typeof HqAppDetailFields.follows.Type }
+  | { readonly kind: "connects"; readonly value: typeof HqAppDetailFields.connects.Type }
   | {
       readonly kind: "changes";
       readonly value: typeof HqAppDetailFields.changes.Type;
@@ -58,6 +59,7 @@ const readProblems = Schema.decodeUnknownOption(HqAppDetailFields.problems);
 const readReleases = Schema.decodeUnknownOption(HqAppDetailFields.releases);
 const readRepos = Schema.decodeUnknownOption(HqAppDetailFields.repos);
 const readFollows = Schema.decodeUnknownOption(HqAppDetailFields.follows);
+const readConnects = Schema.decodeUnknownOption(HqAppDetailFields.connects);
 const changeName = (change: { readonly number: number }) => String(change.number);
 const readChanges = (raw: unknown) =>
   Option.fromUndefinedOr(
@@ -92,6 +94,11 @@ function decodeDetail(raw: unknown, key: string): HqAppDetailValue | null {
     return Option.match(readFollows(raw), {
       onNone: () => null,
       onSome: (value) => ({ kind: "follows", value }),
+    });
+  if (key === "connects")
+    return Option.match(readConnects(raw), {
+      onNone: () => null,
+      onSome: (value) => ({ kind: "connects", value }),
     });
   if (key === "changes")
     return Option.match(readChanges(raw), {

@@ -55,25 +55,27 @@ export function useGitTargetOperations(appId: string) {
             disconnect: (repo: string) =>
               pressed(operations, { kind: "disconnect-git-remote", ...scope, repo }),
             viaApp: (repo: string, repository: string, githubAppId: number) =>
-              pressed(operations, {
+              pressed(operations, (id) => ({
                 kind: "connect-git-remote-via-app",
                 orgId: scope.orgId,
                 appId,
+                id,
                 repo,
                 repository,
                 githubAppId,
-              }),
+              })),
             // HQ creates `account/name` through the installation's app, then connects to it.
             createViaApp: (repo: string, installationId: number, account: string, name: string) =>
-              pressed(operations, {
+              pressed(operations, (id) => ({
                 kind: "create-git-remote-via-app",
                 orgId: scope.orgId,
                 appId,
+                id,
                 repo,
                 installationId,
                 account,
                 name,
-              }),
+              })),
           },
     actions:
       scope === null || operations === null

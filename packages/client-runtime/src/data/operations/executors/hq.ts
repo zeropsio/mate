@@ -122,8 +122,7 @@ export type HqWrites = Pick<
   | "setDropDeletesBranch"
   | "setOutsideProduction"
   | "recordReveal"
-  | "repoRemoteViaApp"
-  | "repoRemoteCreateViaApp"
+  | "startConnect"
   | "startFollows"
   | "unfollowRepoUpstream"
   | "checkRepoRemote"
@@ -1141,7 +1140,8 @@ export function makeHqExecutor(ports: {
             });
           yield* Effect.tryPromise({
             try: () =>
-              api.repoRemoteViaApp(intent.appId, intent.repo, {
+              api.startConnect(intent.appId, intent.repo, {
+                id: intent.id,
                 repository: intent.repository,
                 ...(intent.githubAppId === undefined ? {} : { githubAppId: intent.githubAppId }),
               }),
@@ -1149,7 +1149,7 @@ export function makeHqExecutor(ports: {
           });
           return {
             ...answered(requestId, intent.appId),
-            affected: [{ family: "hqAppDetail", id: `${intent.appId}/repos` }],
+            affected: [{ family: "hqAppDetail", id: `${intent.appId}/connects` }],
             outcome: { kind: "pending" },
           };
         }
@@ -1162,7 +1162,8 @@ export function makeHqExecutor(ports: {
             });
           yield* Effect.tryPromise({
             try: () =>
-              api.repoRemoteCreateViaApp(intent.appId, intent.repo, {
+              api.startConnect(intent.appId, intent.repo, {
+                id: intent.id,
                 installationId: intent.installationId,
                 name: intent.name,
               }),
@@ -1170,7 +1171,7 @@ export function makeHqExecutor(ports: {
           });
           return {
             ...answered(requestId, intent.appId),
-            affected: [{ family: "hqAppDetail", id: `${intent.appId}/repos` }],
+            affected: [{ family: "hqAppDetail", id: `${intent.appId}/connects` }],
             outcome: { kind: "pending" },
           };
         }

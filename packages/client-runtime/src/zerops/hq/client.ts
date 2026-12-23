@@ -34,9 +34,7 @@ import {
   HqGithubView,
   type HqGithubInstallRequest,
   type HqGithubManifestRequest,
-  HqRepoRemoteCreateViaAppView,
-  type HqRepoRemoteCreateViaAppRequest,
-  type HqRepoRemoteViaAppRequest,
+  type StartConnectRequest,
 } from "@t3tools/shared/hqGithub";
 import type { StartFollowsRequest } from "@t3tools/shared/hqChanges";
 import { RASTER_CONTENT_TYPES } from "@t3tools/shared/hqAttachments";
@@ -1349,24 +1347,15 @@ export interface HqApi {
   /** GitHub resumes an installation the app suspended (`POST …/installations/:id/resume`). */
   readonly githubResumeInstallation: (installationId: number) => Promise<void>;
   /**
-   * A repository mirrors to one an organization's GitHub app is installed on, with no token, through
-   * the app `githubAppId` names (`PUT /api/apps/:appId/repos/:repo/remote/app`).
+   * A repository mirrored to one an organization's GitHub app is installed on, or to an empty
+   * private one HQ creates there first, with no token: HQ's operation, carried to its end without
+   * this tab (`POST /api/apps/:appId/repos/:repo/connects`).
    */
-  readonly repoRemoteViaApp: (
+  readonly startConnect: (
     appId: string,
     repo: string,
-    request: HqRepoRemoteViaAppRequest,
+    request: StartConnectRequest,
   ) => Promise<void>;
-  /**
-   * HQ creates an empty private repository on an installation's account through its app, then
-   * connects the code repository to it as {@link HqApi.repoRemoteViaApp} does
-   * (`POST /api/apps/:appId/repos/:repo/remote/app/new`); answers its `owner/name`.
-   */
-  readonly repoRemoteCreateViaApp: (
-    appId: string,
-    repo: string,
-    request: HqRepoRemoteCreateViaAppRequest,
-  ) => Promise<HqRepoRemoteCreateViaAppView>;
   /**
    * One GitHub repository's code kept in HQ in each named repository, which follows it from then
    * on, with no token: HQ's operation, carried to its end without this tab
@@ -1955,10 +1944,6 @@ const readGithub = decoded(HqGithubView, "the organization's GitHub apps");
 const readGithubReach = decoded(HqGithubReachView, "the GitHub apps' reach of a repository");
 const readGithubManifest = decoded(HqGithubManifestView, "a GitHub app's manifest");
 const readGithubInstall = decoded(HqGithubInstallView, "a GitHub app's install link");
-const readCreatedRemote = decoded(
-  HqRepoRemoteCreateViaAppView,
-  "a repository HQ created on GitHub",
-);
 const readRebuiltVersion = decodeChangeWrite(RebuildChangeReceipt, "a Rebuild receipt");
 const readMerged = decodedAsked(HqChange, "a merged change");
 
@@ -3408,27 +3393,13 @@ export function makeHqApi(input: {
         true,
       );
     },
-    repoRemoteViaApp: async (appId, repo, request) => {
+    startConnect: async (appId, repo, request) => {
       await authorized(
-        `/api/apps/${encodeURIComponent(appId)}/repos/${encodeURIComponent(repo)}/remote/app`,
-        {
-          method: "PUT",
-          body: JSON.stringify(request satisfies HqRepoRemoteViaAppRequest),
-        },
+        `/api/apps/${encodeURIComponent(appId)}/repos/${encodeURIComponent(repo)}/connects`,
+        { method: "POST", body: JSON.stringify(request satisfies StartConnectRequest) },
         true,
       );
     },
-    repoRemoteCreateViaApp: async (appId, repo, request) =>
-      readCreatedRemote(
-        await authorized(
-          `/api/apps/${encodeURIComponent(appId)}/repos/${encodeURIComponent(repo)}/remote/app/new`,
-          {
-            method: "POST",
-            body: JSON.stringify(request satisfies HqRepoRemoteCreateViaAppRequest),
-          },
-          true,
-        ),
-      ),
     startFollows: async (appId, request) => {
       await authorized(
         `/api/apps/${encodeURIComponent(appId)}/follows`,

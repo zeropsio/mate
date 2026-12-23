@@ -1,8 +1,8 @@
 /**
  * A repository mirrored to GitHub through one of the organization's GitHub apps, with no token:
- * HQ's answer starts it, and its repository record — the remote at that repository, reached through
- * that app — is what ends it, so the mirror dialog says *Saving…* until the record shows it. One
- * HQ creates on GitHub first ends the same way, at `account/name`. And
+ * HQ's own operation, over once the repository's record shows the remote at that repository through
+ * that app, or once the application's detail says it failed and why, so the mirror dialog says
+ * *Saving…* until then. One HQ creates on GitHub first ends the same way, at `account/name`. And
  * several whose code HQ keeps while they follow one GitHub repository, with no token: HQ's own
  * operation, which the application's detail shows standing; how each repository ends is its word.
  * Stopping that follow ends once the repository's record no longer follows one. Deleting a
@@ -10,7 +10,9 @@
  *
  * @module data/operations/hqGithubRemote
  */
-import type { OperationKind } from "./kind.ts";
+import { hqRefusalWords } from "../../zerops/hq/refusals.ts";
+import type { ProjectionReads } from "../store.ts";
+import type { IntentOf, OperationKind, Settlement } from "./kind.ts";
 import { shownInFacts } from "./shownInFacts.ts";
 
 declare module "../model.ts" {
@@ -18,6 +20,8 @@ declare module "../model.ts" {
     readonly "connect-git-remote-via-app": {
       readonly orgId: string;
       readonly appId: string;
+      /** The operation's id, the press's own. */
+      readonly id: string;
       /** HQ's repository: `appdev`. */
       readonly repo: string;
       /** The GitHub repository the app is installed on: `owner/name`. */
@@ -28,6 +32,8 @@ declare module "../model.ts" {
     readonly "create-git-remote-via-app": {
       readonly orgId: string;
       readonly appId: string;
+      /** The operation's id, the press's own. */
+      readonly id: string;
       /** HQ's repository: `appdev`. */
       readonly repo: string;
       /** The installation HQ creates the repository through, on its account. */
@@ -89,43 +95,73 @@ function githubFullName(url: string): string | null {
     : `${owner}/${name}`.toLowerCase();
 }
 
+type ConnectIntent = IntentOf<"connect-git-remote-via-app" | "create-git-remote-via-app">;
+
+/** HQ's own word of the connection, by the press's id; undefined while its record names none. */
+function connecting(read: ProjectionReads, intent: ConnectIntent) {
+  const connects = read.fact("hqAppDetail", `${intent.appId}/connects`);
+  return connects.kind === "known" && connects.value.kind === "connects"
+    ? connects.value.value.find((each) => each.id === intent.id)
+    : undefined;
+}
+
+/** The repository's record shows it mirrored to `fullName` through that app, or any for none. */
+function mirroredViaApp(
+  read: ProjectionReads,
+  intent: ConnectIntent,
+  fullName: string,
+  githubAppId?: number,
+): boolean {
+  const repos = read.fact("hqAppDetail", `${intent.appId}/repos`);
+  if (repos.kind !== "known" || repos.value.kind !== "repos") return false;
+  const remote = repos.value.value.find((repo) => repo.name === intent.repo)?.remote;
+  return (
+    remote != null &&
+    remote.via === "app" &&
+    githubFullName(remote.url) === fullName.toLowerCase() &&
+    (githubAppId === undefined || remote.githubAppId === githubAppId)
+  );
+}
+
+/** A connection HQ carries to its end: over once the record shows it, or HQ says it ended. */
+function connection<Intent extends ConnectIntent>(
+  shows: (read: ProjectionReads, intent: Intent) => boolean,
+) {
+  return {
+    executor: "hq" as const,
+    replayByRequestId: true as const,
+    reflected: shows,
+    settledBy: (read: ProjectionReads, intent: Intent): Settlement | null => {
+      const end = connecting(read, intent);
+      if (end?.state === "failed")
+        return {
+          kind: "failed",
+          reason: hqRefusalWords({
+            code: end.refused?.code ?? "conflict",
+            reason: end.refused?.reason,
+          }),
+        };
+      if (end?.state === "running") return null;
+      return end !== undefined || shows(read, intent) ? { kind: "succeeded" } : null;
+    },
+    effectHandles: (read: ProjectionReads, intent: Intent) =>
+      connecting(read, intent) !== undefined || shows(read, intent) ? [intent.id] : [],
+    observedIn: (intent: Intent) => ({ family: "hqAppDetail", ownerId: intent.appId }) as const,
+  };
+}
+
 export const connectGitRemoteViaApp: OperationKind<"connect-git-remote-via-app"> = {
   kind: "connect-git-remote-via-app",
-  executor: "hq",
-  ...shownInFacts(
-    (intent) => intent.appId,
-    (read, intent) => {
-      const repos = read.fact("hqAppDetail", `${intent.appId}/repos`);
-      if (repos.kind !== "known" || repos.value.kind !== "repos") return false;
-      const remote = repos.value.value.find((repo) => repo.name === intent.repo)?.remote;
-      return (
-        remote != null &&
-        remote.via === "app" &&
-        githubFullName(remote.url) === intent.repository.toLowerCase() &&
-        (intent.githubAppId === undefined || remote.githubAppId === intent.githubAppId)
-      );
-    },
+  ...connection((read, intent: IntentOf<"connect-git-remote-via-app">) =>
+    mirroredViaApp(read, intent, intent.repository, intent.githubAppId),
   ),
-  observedIn: (intent) => ({ family: "hqAppDetail", ownerId: intent.appId }),
 };
 
 export const createGitRemoteViaApp: OperationKind<"create-git-remote-via-app"> = {
   kind: "create-git-remote-via-app",
-  executor: "hq",
-  ...shownInFacts(
-    (intent) => intent.appId,
-    (read, intent) => {
-      const repos = read.fact("hqAppDetail", `${intent.appId}/repos`);
-      if (repos.kind !== "known" || repos.value.kind !== "repos") return false;
-      const remote = repos.value.value.find((repo) => repo.name === intent.repo)?.remote;
-      return (
-        remote != null &&
-        remote.via === "app" &&
-        githubFullName(remote.url) === `${intent.account}/${intent.name}`.toLowerCase()
-      );
-    },
+  ...connection((read, intent: IntentOf<"create-git-remote-via-app">) =>
+    mirroredViaApp(read, intent, `${intent.account}/${intent.name}`),
   ),
-  observedIn: (intent) => ({ family: "hqAppDetail", ownerId: intent.appId }),
 };
 
 export const followGithubRepository: OperationKind<"follow-github-repository"> = {
