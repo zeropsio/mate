@@ -36,8 +36,20 @@ export function DesignLevel() {
   const store = useDesignSessionStore();
   useDesignFontFaces(store);
   const themeText = useDesignSession((s) => s.files.get(THEME_FILE)?.text ?? "");
+  // What it takes from the design system it stands on is its look too; its own of a name wins, and
+  // a value changed here becomes its own.
+  const libraryText = useDesignSession((s) => s.library?.files.get(THEME_FILE)?.text ?? null);
   const mayEdit = useDesignSession((s) => s.mayEdit);
-  const theme = useMemo(() => readTokens(themeText), [themeText]);
+  const theme = useMemo(() => {
+    const own = readTokens(themeText);
+    if (libraryText === null) return own;
+    const under = readTokens(libraryText);
+    const named = new Set(own.tokens.map((token) => token.name));
+    return {
+      tokens: [...own.tokens, ...under.tokens.filter((token) => !named.has(token.name))],
+      themes: [...new Set([...own.themes, ...under.themes])],
+    };
+  }, [libraryText, themeText]);
   const colours = theme.tokens.filter((token) => token.kind === "color");
   const faces = theme.tokens.filter((token) => token.kind === "font");
   // Light and dark; another axis's themes (a brand's) are chosen among the variables.

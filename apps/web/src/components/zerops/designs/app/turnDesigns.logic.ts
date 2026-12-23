@@ -350,10 +350,10 @@ const DESKTOP_SHEET: DesignSheet = {
   pair: null,
 };
 /** A name's width in the caption's face, near enough to give it room: per letter, and its sign's. */
-const NAME_LETTER_PX = 6.5;
+const NAME_LETTER_PX = 7;
 const NAME_SIGN_PX = 16;
 /** What stands after a name where the run says how it left the page: New's badge, Changed's word. */
-const HOW_PX = { added: 44, changed: 68 } as const;
+const HOW_PX = { added: 52, changed: 72 } as const;
 /** Between two sheets of a line, and between two lines under their names, in px. */
 export const SHEET_GAP = 10;
 export const SHEET_LINE_GAP = 14;
