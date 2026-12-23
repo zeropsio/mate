@@ -430,7 +430,8 @@ Nested rounded edges run parallel: the outer radius is the inner radius plus the
   (`List`) or by spacing, never both.
 - A section links to another page with `SectionLink` and shows a numeric count only when it is
   nonzero. On a phone, `actionWraps` keeps the action at the end of the title row and puts the
-  description below it.
+  description below it; where the title carries a `Badge` and the action is its full presses (the Git
+  page's kept code), the presses stand on the section's card, under its words, and the badge is read whole.
 - A label is a `Badge` pill in one of five tones (`neutral`, `info`, `success`, `warning`,
   `danger`), so it never reads as a press; `danger` also names Production. A status before its
   words is its `dot` form; a number is its `count` form, beside a title or on a control's corner.

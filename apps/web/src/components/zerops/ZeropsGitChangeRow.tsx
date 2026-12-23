@@ -29,17 +29,19 @@ export function ZeropsGitChangeRow({
       lead={<MateFace size={32} state="idle" {...look} />}
       title={<span data-zerops-surface="pull-request-title">{title}</span>}
       line={
-        <span className="flex items-center gap-1.5">
-          <span>{line}</span>
-          <span>· {standing?.draftLabel ?? changeKindTag(pull)}</span>
+        <span className="flex flex-wrap items-center gap-x-1.5">
+          <span>
+            {line} · {standing?.draftLabel ?? changeKindTag(pull)}
+          </span>
           {standing?.words === undefined ? null : (
-            <>
-              <Dot tone={STATUS_BADGE_TONE[standing.ink]} />
+            <span>
+              <Dot tone={STATUS_BADGE_TONE[standing.ink]} className="me-1.5 align-middle" />
               {standing.words}
-            </>
+            </span>
           )}
         </span>
       }
+      lineWraps
       meta={
         pull.updatedAt === undefined
           ? undefined

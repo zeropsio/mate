@@ -21,6 +21,7 @@ import type { KnownMateFace } from "~/zerops/mateFaces";
 import { appBasePath } from "~/basePath";
 import { agoWords } from "@t3tools/shared/timeWords";
 import type { CodeStandingView } from "~/zerops/useCodeStandings";
+import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { useNearViewport } from "~/hooks/useNearViewport";
 import { useDraftMarks } from "~/zerops/useMarkedLine";
 import { GitHubIcon } from "../Icons";
@@ -284,56 +285,67 @@ export function GitProjectGroup(props: GroupProps) {
   const line = [mate?.chief ? "The Chief Mate's own code." : undefined, sentence]
     .filter((part) => part !== undefined)
     .join(" ");
+  // On a phone the heading keeps the line to itself: its presses stand on the card.
+  const pressesOnCard = useMediaQuery("max-sm");
   const projectHref = `${appBasePath()}/git?${new URLSearchParams({ appId: group.appId })}`;
-  const draw = (presses?: ReactNode, lines?: ReactNode) => (
-    <SettingsGroup
-      action={
-        question !== undefined ? (
-          presses
-        ) : standing.kind === "in-use" || standing.kind === "unread" ? (
-          <GitSetup
-            group={group}
-            repositoryHref={props.repositoryHref}
-            onOpenRepository={props.onOpenRepository}
-          />
-        ) : (
-          <CodeStandingActions
-            name={group.name}
-            view={view}
-            onAddMate={props.onAddMate}
-            onDelete={props.onDelete}
-            onReview={props.onReview}
-          />
-        )
-      }
-      line={line === "" ? undefined : line}
-      mark={<ProjectFace mate={mate} standing={standing} />}
-      title={
-        <span className="flex min-w-0 items-center gap-2" data-git-project={group.appId}>
-          <InlineButton
-            tone="plain"
-            render={<a href={projectHref} />}
-            onClick={(event) => intercept(event, props.onOpenProject)}
-          >
-            {group.name}
-          </InlineButton>
-          <GitStandingBadge standing={standing} />
-        </span>
-      }
-    >
-      {lines === undefined && view.stopped === undefined ? null : (
-        <div className="flex flex-col gap-2 px-5 py-4">
-          {lines}
-          {view.stopped === undefined ? null : <Failure size="line" cause={view.stopped} />}
-        </div>
-      )}
-      {group.repositories.length > 0 ? (
-        <GitRepositoryRows appId={group.appId} repositories={group.repositories} {...props} />
-      ) : lines === undefined && group.listed ? (
-        <EmptyState size="list">No code yet</EmptyState>
-      ) : null}
-    </SettingsGroup>
-  );
+  const used = question === undefined && (standing.kind === "in-use" || standing.kind === "unread");
+  const { addMate, delete: deletes, review } = view.offers;
+  const offered =
+    used || (addMate === "none" && deletes === "none" && !review) ? undefined : (
+      <CodeStandingActions
+        name={group.name}
+        view={view}
+        onAddMate={props.onAddMate}
+        onDelete={props.onDelete}
+        onReview={props.onReview}
+      />
+    );
+  const draw = (questionPresses?: ReactNode, lines?: ReactNode) => {
+    const presses = question === undefined ? offered : questionPresses;
+    const onCard = pressesOnCard ? presses : undefined;
+    return (
+      <SettingsGroup
+        action={
+          used ? (
+            <GitSetup
+              group={group}
+              repositoryHref={props.repositoryHref}
+              onOpenRepository={props.onOpenRepository}
+            />
+          ) : pressesOnCard ? undefined : (
+            presses
+          )
+        }
+        line={line === "" ? undefined : line}
+        mark={<ProjectFace mate={mate} standing={standing} />}
+        title={
+          <span className="flex min-w-0 items-center gap-2" data-git-project={group.appId}>
+            <InlineButton
+              tone="plain"
+              render={<a href={projectHref} />}
+              onClick={(event) => intercept(event, props.onOpenProject)}
+            >
+              {group.name}
+            </InlineButton>
+            <GitStandingBadge standing={standing} />
+          </span>
+        }
+      >
+        {!lines && !onCard && view.stopped === undefined ? null : (
+          <div className="flex flex-col gap-2 px-5 py-4">
+            {lines}
+            {onCard}
+            {view.stopped === undefined ? null : <Failure size="line" cause={view.stopped} />}
+          </div>
+        )}
+        {group.repositories.length > 0 ? (
+          <GitRepositoryRows appId={group.appId} repositories={group.repositories} {...props} />
+        ) : lines === undefined && group.listed ? (
+          <EmptyState size="list">No code yet</EmptyState>
+        ) : null}
+      </SettingsGroup>
+    );
+  };
   return question === undefined ? (
     draw()
   ) : (
