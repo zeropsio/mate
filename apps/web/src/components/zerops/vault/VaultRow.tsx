@@ -432,9 +432,7 @@ function RowBody(props: VaultRowProps) {
             if (event.key === "Enter") save();
             if (event.key === "Escape") props.onToggle();
           }}
-          placeholder={
-            value.sensitive ? "Hidden · paste a new value to replace it" : "Paste it here"
-          }
+          placeholder={value.sensitive ? "New value" : "Paste it here"}
           spellCheck={false}
           type={(value.sensitive || masked) && !reveal ? "password" : "text"}
           value={draft}
