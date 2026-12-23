@@ -24,7 +24,6 @@ import { hqPeopleAtom } from "~/state/zerops";
 
 import { useProjection } from "./accountData";
 import { useRingsHere } from "./bellDevice";
-import { useChiefSetupEntry } from "./chiefSetup";
 import { hqCreditUrl } from "./hqCredit";
 import {
   creditEndsLine,
@@ -130,8 +129,6 @@ export interface MenuAccount {
   /** Organizations that invited the person and wait for them to accept. */
   readonly invitations: ReadonlyArray<ZeropsOrganizationInvitation>;
   readonly facts: MenuAccountFacts;
-  /** *Set up Chief* is offered. */
-  readonly offersChief: boolean;
   readonly selectOrganization: (membershipId: string) => Promise<void>;
   readonly signOut: () => Promise<void>;
 }
@@ -149,7 +146,6 @@ export function useMenuAccount(): MenuAccount | null {
     organization === null || user === null ? null : { orgId: organization.id, viewer: user.id },
     NO_SIGN_INS,
   );
-  const offersChief = useChiefSetupEntry();
   const invitations = useMemo(() => (user === null ? [] : zeropsInvitationsFromUser(user)), [user]);
   if (session === null || user === null) return null;
   return {
@@ -163,7 +159,6 @@ export function useMenuAccount(): MenuAccount | null {
       rings,
       signIns: Object.keys(signIns).length,
     },
-    offersChief,
     selectOrganization: session.selectOrganization,
     signOut: session.signOut,
   };

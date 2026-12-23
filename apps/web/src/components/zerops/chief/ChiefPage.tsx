@@ -14,6 +14,7 @@ import {
   useChiefSetup,
 } from "~/zerops/chiefSetup";
 import { CHIEF_NAME } from "@t3tools/client-runtime/zerops/chief";
+import { useMyMateFaces } from "~/zerops/mateFaces";
 import { useOwnChief } from "~/zerops/ownChief";
 import { useOwnChiefBirth } from "~/zerops/sharedBirths";
 import { useOrgOffers } from "~/zerops/useHqOffers";
@@ -35,7 +36,8 @@ import {
   CHIEF_SETUP_ESTIMATE_MS,
   chiefSetupSteps,
 } from "~/zerops/chiefSetup.logic";
-import { chiefPageView, type ChiefPageView } from "./chiefTop.logic";
+import { ChiefLeads, type LedMate } from "./ChiefLeads";
+import { CHIEF_IS, chiefPageView, type ChiefPageView } from "./chiefTop.logic";
 import { Text } from "~/components/ui/text";
 
 /** The Chief as its page draws it before it exists: the product's mark, its name. */
@@ -52,6 +54,7 @@ export function ChiefPage() {
   const own = useOwnChief();
   const birth = useOwnChiefBirth();
   const { setup, startedAtMs } = useChiefSetup();
+  const mates = useMyMateFaces();
   const create = useOrgOffers()("create_app");
   const view = chiefPageView({ own, setup, mayCreate: create.kind !== "refused" });
   if (birth !== undefined) return <SharedBirthStage birth={birth} />;
@@ -64,6 +67,7 @@ export function ChiefPage() {
       >
         {view.kind === "reading" ? null : (
           <ChiefStage
+            mates={mates}
             onAgain={tryChiefSetupAgain}
             onSetUp={startChiefSetup}
             onStartAgain={restartChiefSetup}
@@ -76,25 +80,21 @@ export function ChiefPage() {
   );
 }
 
-/** What a Chief is for, in the person's words: one headline and the sentence under it. */
-const CHIEF_IS = {
-  headline: "One Mate for all your projects.",
-  sentence:
-    "Ask it what runs where, what it costs, or who has access. Anything it would change waits for your approval.",
-} as const;
-
 /**
  * The page's stage in each of its states before the Chief exists (`chiefPageView`), for the page
  * and a design harness alike: props only.
  */
 export function ChiefStage({
   view,
+  mates,
   onSetUp,
   onAgain,
   onStartAgain,
   startedAtMs = null,
 }: {
   readonly view: Exclude<ChiefPageView, { kind: "reading" | "coming" }>;
+  /** The person's own Mates: whom the offer draws the Chief over. */
+  readonly mates: ReadonlyArray<LedMate>;
   readonly onSetUp: () => void;
   readonly onAgain: () => void;
   readonly onStartAgain: (birthId: string) => void;
@@ -108,7 +108,7 @@ export function ChiefStage({
           kind: "coming",
           face: "idle",
           headline: CHIEF_IS.headline,
-          sentence: CHIEF_IS.sentence,
+          sentence: `${CHIEF_IS.sentence} ${CHIEF_IS.approval}`,
           below: (
             <ArrivalSwap id="offer" kind="slot">
               <div className="flex flex-col items-center gap-3">
@@ -121,11 +121,9 @@ export function ChiefStage({
                 >
                   Set up Chief
                 </Button>
-                {view.blocked === undefined ? null : (
-                  <Text render={<p />} variant="description">
-                    {view.blocked}
-                  </Text>
-                )}
+                <Text render={<p />} variant="remark">
+                  {view.blocked ?? CHIEF_IS.takes}
+                </Text>
               </div>
             </ArrivalSwap>
           ),
@@ -190,6 +188,16 @@ export function ChiefStage({
   return (
     <MateEmptyStateView
       coming={coming}
+      // In the face's own box, so its press changes the picture for the face and moves nothing.
+      faceSlot={
+        view.kind === "offer" && mates.length > 0 ? (
+          <span className="grid place-items-center">
+            <span className="scale-154">
+              <ChiefLeads mates={mates} />
+            </span>
+          </span>
+        ) : undefined
+      }
       mate={CHIEF_DRAWN}
       phase={null}
       signIn={null}

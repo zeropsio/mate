@@ -29,7 +29,8 @@ import { cn } from "~/lib/utils";
  * `pressable` makes the whole card one press. `picked` stands it on the picked ground, the ground its
  * corner marks are cut out of too: the one a side panel shows or a message is aimed at. `tone` is the state of what it holds, worn by its
  * hairline: `ok` running or done, `busy` under way, `attention` waiting on the person, `failed`
- * a thing that broke (a tool call that failed); a `wash` card wears it as its ground too.
+ * a thing that broke (a tool call that failed), `mate` Mate's own part of the product in the teal of
+ * the menu's capsule (its Chief), no state; a `wash` card wears it as its ground too.
  * `sticky` is a note on a design's canvas, in the `paint` its writer picked: a colour that sorts
  * notes, never a state; its quiet words and placeholders are drawn from its own ink, so they read
  * on the paint as well in the dark as in the light. `float` is a panel standing over a working canvas (a design's inspector, its
@@ -90,6 +91,7 @@ const cardVariants = cva("", {
       busy: "border-status-busy/35",
       attention: "border-status-attention/35",
       failed: "border-status-failed/35",
+      mate: "border-capsule-edge",
     },
     /**
      * A card whose whole body is one press (a launcher's page, a thing it opens): a `<button>`, or
@@ -121,6 +123,7 @@ const cardVariants = cva("", {
       tone: "failed",
       className: "border-status-failed/20 bg-status-failed-surface",
     },
+    { variant: "wash", tone: "mate", className: "border-capsule-edge bg-capsule" },
   ],
 });
 

@@ -2,8 +2,8 @@
  * The Chief: a person's own Mate for the whole organization rather than one project, the way the
  * owner works with a coding agent that reaches every project. Its project carries
  * {@link CHIEF_TAG}, and HQ's person facts say whose it is (`chief`): the viewer's own is the
- * menu's top row, apart from the projects, once it exists or is being set up; before that the
- * account menu offers it, and its empty conversation asks about the organization.
+ * first half of the menu's capsule, apart from the projects, which offers one until it exists; its
+ * empty conversation asks about the organization.
  * Another person's Chief appears nowhere.
  */
 export const CHIEF_TAG = "chief";
@@ -25,14 +25,6 @@ export function chiefQuestion(name: string, organization: string | undefined): s
 
 /** Whose Chief the viewer has: its project; null for none; undefined while that is not known. */
 export type OwnChief = string | null | undefined;
-
-/** Navigation to setup is offered before creation; the destination owns its permission check. */
-export function chiefSetupEntry(
-  own: OwnChief,
-  setup: "idle" | "running" | "failed" | "done",
-): boolean {
-  return own === null && setup === "idle";
-}
 
 /** The person a Chief is named after, as Zerops knows them. */
 interface ChiefPerson {

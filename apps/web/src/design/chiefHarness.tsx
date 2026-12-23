@@ -32,7 +32,7 @@ import { SidebarScopeToggle } from "~/components/zerops/SidebarScopeButton";
 import { SidebarJumpButton } from "~/components/zerops/SidebarJumpButton";
 import { MateComingHeader } from "~/components/zerops/ZeropsMateComingPage";
 import type { AppRouter } from "~/router";
-import { AccountFixture, CHIEF } from "./account-panel.fixtures";
+import { AccountFixture, CHIEF, LED } from "./account-panel.fixtures";
 import { refusedChief } from "./setup-refusals.fixtures";
 import "../index.css";
 
@@ -88,6 +88,7 @@ const ITEMS: ReadonlyArray<WaitingItem> = [
 /** The Chief's states in the capsule: its face, its dot, its setup; `none` has none. */
 const TOPS: Readonly<Record<string, Partial<CapsuleChief> | null>> = {
   none: null,
+  offer: { setup: "offer" },
   "setting-up": { setup: "running" },
   stopped: { setup: "stopped", dot: "attention" },
   rest: { face: "idle" },
@@ -170,6 +171,7 @@ function Harness() {
               </p>
             ) : (
               <ChiefStage
+                mates={params.get("mates") === "0" ? [] : LED}
                 onAgain={() => setSetup((now) => chiefSetupAfter(now, { type: "again" }))}
                 onSetUp={walk}
                 onStartAgain={() =>

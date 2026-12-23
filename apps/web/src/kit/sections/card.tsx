@@ -123,7 +123,7 @@ function CardSpecimens() {
           ))}
         </SpecimenGrid>
         <SpecimenGrid size="md">
-          {(["default", "ok", "busy", "attention", "failed"] as const).map((tone) => (
+          {(["default", "ok", "busy", "attention", "failed", "mate"] as const).map((tone) => (
             <Specimen
               key={`wash-${tone}`}
               label={`variant="wash" tone="${tone}" size="sm"`}
@@ -131,7 +131,9 @@ function CardSpecimens() {
                 ? { note: "The one next step" }
                 : tone === "ok"
                   ? { note: "The Mate's own home" }
-                  : {})}
+                  : tone === "mate"
+                    ? { note: "Mate's own: its Chief" }
+                    : {})}
             >
               <div className="w-full max-w-72">
                 <Card size="sm" tone={tone} variant="wash">

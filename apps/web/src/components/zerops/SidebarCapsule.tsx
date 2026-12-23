@@ -4,6 +4,7 @@
  * both have behind them (`AccountPanel`), which draws the same capsule again in the same place. With
  * no Chief the whole of it is that one press, under Mate's own mark. The closed menu stands it up.
  */
+import { CHIEF_NAME } from "@t3tools/client-runtime/zerops/chief";
 import type { MateMarkState } from "@t3tools/shared/brand";
 import { ChevronDownIcon } from "lucide-react";
 import { useEffect, useState, type PointerEvent, type ReactNode, type Ref } from "react";
@@ -30,7 +31,7 @@ export interface CapsuleChief {
   readonly works: boolean;
   /** Its one dot: it waits on the person or its setup stopped, else a result of it not seen. */
   readonly dot: "attention" | "unread" | null;
-  /** Its setup, until it is up. */
+  /** Its setup, until it is up; while the person has none, its offer. */
   readonly setup: ChiefSetupRowState | null;
   /** What it says while it comes up, as its Mate's row would. */
   readonly line?: ReactNode;
@@ -47,7 +48,10 @@ export interface CapsulePerson {
   readonly organizationPicture: string | null;
 }
 
+/** Its half's name until there is one. */
+const OFFER = "Set up Chief";
 const SETUP_WORDS: Readonly<Record<ChiefSetupRowState, string>> = {
+  offer: "It leads all your Mates",
   running: "Being set up",
   stopped: "Setting up stopped",
 };
@@ -55,7 +59,7 @@ const SETUP_WORDS: Readonly<Record<ChiefSetupRowState, string>> = {
 const GROUND = "bg-capsule ring-1 ring-capsule-edge";
 /** One of its presses: lit under the pointer, on the capsule's own curve. */
 const HALF =
-  "flex h-8 items-center rounded-full transition-colors duration-150 ease-out-strong motion-reduce:transition-none";
+  "flex h-8 min-w-0 items-center rounded-full transition-colors duration-150 ease-out-strong motion-reduce:transition-none";
 const HALF_LIT = "group-data-lit/half:bg-capsule-hover";
 
 type CapsuleHalf = "chief" | "person";
@@ -153,14 +157,16 @@ function ChiefHalf({
   readonly upright?: boolean;
 }) {
   const said = chief.setup === null ? undefined : SETUP_WORDS[chief.setup];
+  const offered = chief.setup === "offer";
+  const name = offered ? OFFER : chief.name;
   return (
     <Tooltip>
       <TooltipTrigger
         render={
           <Button
             aria-current={chief.current ? "page" : undefined}
-            aria-label={said === undefined ? chief.name : `${chief.name}, ${said}`}
-            className="group/half"
+            aria-label={said === undefined || offered ? name : `${name}, ${said}`}
+            className="group/half min-w-0"
             data-zerops-surface="sidebar-chief-row"
             onClick={(event) => {
               // Lit in the press's own frame; its conversation is drawn once that is painted.
@@ -191,12 +197,21 @@ function ChiefHalf({
         >
           <ChiefFace chief={chief} />
           {upright ? null : (
-            <span className="text-body font-medium text-sidebar-foreground">Chief</span>
+            <span className="flex min-w-0 text-body font-medium text-sidebar-foreground">
+              {/* A narrow menu keeps the name alone, and so does its copy in the panel, no wider
+                  than the capsule it stands over. */}
+              {offered ? (
+                <span className="min-w-0 overflow-hidden whitespace-pre @max-[25rem]/sidebar-header:hidden">
+                  {"Set up "}
+                </span>
+              ) : null}
+              <span className="flex-none">{CHIEF_NAME}</span>
+            </span>
           )}
         </span>
       </TooltipTrigger>
       <TooltipPopup side={upright ? "right" : "bottom"}>
-        <RailTip line={said ?? chief.line} name={chief.name} />
+        <RailTip line={said ?? chief.line} name={name} />
       </TooltipPopup>
     </Tooltip>
   );
@@ -257,7 +272,7 @@ export function SidebarCapsule({
   return (
     <span
       className={cn(
-        "group/capsule inline-flex flex-none items-center rounded-full",
+        "group/capsule inline-flex max-w-(--anchor-width) flex-none items-center rounded-full",
         GROUND,
         upright ? "w-11 flex-col gap-1.5 p-1.5" : "h-10 p-1",
       )}

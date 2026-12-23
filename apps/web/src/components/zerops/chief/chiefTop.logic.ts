@@ -1,11 +1,11 @@
 /**
- * The Chief at the menu's top, and the Chief page its row opens where the person has none.
+ * The Chief at the menu's top, and the Chief page its half opens where the person has none.
  *
- * The row is the Chief whatever stands: its mark, "Chief", and a second line only while it has
+ * Its half is the Chief whatever stands: its mark, "Chief", and a line only while it has
  * something to say — read the way the menu's Mate rows read their Mates (`mateLineOf`), cut to
  * what a person acts on: it works, it asks them, it waits for their sign-in, it is coming up. A
- * Chief at rest is its name alone. While it is set up, the line is its setup's; before that there
- * is no row (`chiefTopShown`).
+ * Chief at rest is its name alone. While it is set up, the line is its setup's; before that the
+ * half offers it (`chiefTopShown`).
  */
 import type { OwnChief } from "@t3tools/client-runtime/zerops/chief";
 import type { ScopedThreadRef } from "@t3tools/contracts";
@@ -13,8 +13,21 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import type { MateRowSecond, MateRowState } from "../SidebarMateRow.logic";
 import type { ChiefSetup } from "~/zerops/chiefSetup.logic";
 
+/**
+ * What a Chief is for, wherever it is offered: one headline and the sentence under it, and on its page
+ * what stays the person's and what setting one up takes. Only what it does (zcp's `agents_chief.md`):
+ * it reads no costs and no members, and it messages its person's Mates without asking.
+ */
+export const CHIEF_IS = {
+  headline: "Your Chief leads all your Mates",
+  sentence:
+    "Tell it what you need. It gives the work to your Mates and comes back with one answer.",
+  approval: "Restarts and access changes wait for your approval.",
+  takes: "Takes about two minutes and uses your organization's credit, like any Mate.",
+} as const;
+
 /** Where the Chief's setup stands, as its row says it (`chiefSetupLine`). */
-export type ChiefSetupRowState = "running" | "stopped";
+export type ChiefSetupRowState = "offer" | "running" | "stopped";
 
 type ChiefRowLine =
   | { readonly kind: "setup"; readonly state: ChiefSetupRowState }
@@ -25,7 +38,7 @@ type ChiefRowLine =
 /**
  * | the Chief                                    | its line                       |
  * | -------------------------------------------- | ------------------------------ |
- * | its setup running, or stopped                | that                           |
+ * | offered, its setup running, or stopped       | that                           |
  * | coming up                                    | its born line                  |
  * | working                                      | its step, or the dots          |
  * | asking the person                            | the question, in ink           |
@@ -33,13 +46,12 @@ type ChiefRowLine =
  * | anything else, or none                       | nothing: "Chief" stands alone  |
  */
 export function chiefRowLine(input: {
-  /** `chiefSetupLine`: its offer says nothing here, the row itself is the offer. */
+  /** `chiefSetupLine`. */
   readonly setup: "offer" | "running" | "stopped" | null;
   /** Its listed Mate's reading (`mateLineOf`), once it is listed. */
   readonly mate: { readonly state: MateRowState; readonly second: MateRowSecond } | undefined;
 }): ChiefRowLine {
-  if (input.setup === "running" || input.setup === "stopped")
-    return { kind: "setup", state: input.setup };
+  if (input.setup !== null) return { kind: "setup", state: input.setup };
   if (input.mate === undefined) return undefined;
   const { state, second } = input.mate;
   const says =
@@ -51,16 +63,15 @@ export function chiefRowLine(input: {
 }
 
 /**
- * Whether the menu's top holds the Chief's row: once it exists, or while its setup runs or stopped.
- * Never before — a Chief is optional, offered from the account menu (`useChiefSetupEntry`), never as a
- * menu row standing for something that does not exist.
+ * Whether the menu's capsule holds the Chief's half: its own, its setup's, or its offer. The Chief is
+ * a core part of Mate, so its place stands for everyone who may have one.
  */
 export function chiefTopShown(input: {
   readonly own: OwnChief;
   /** `chiefSetupLine`. */
   readonly setup: "offer" | "running" | "stopped" | null;
 }): boolean {
-  return typeof input.own === "string" || input.setup === "running" || input.setup === "stopped";
+  return typeof input.own === "string" || input.setup !== null;
 }
 
 /** What a press on the row opens: the Chief's conversation, or the Chief page. */

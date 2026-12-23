@@ -37,8 +37,8 @@ export default definePlayground({
     },
     tone: {
       kind: "enum",
-      options: ["default", "ok", "busy", "attention", "failed"],
-      note: "the state of what it holds, on its hairline (and a wash card's ground)",
+      options: ["default", "ok", "busy", "attention", "failed", "mate"],
+      note: "the state of what it holds, on its hairline (and a wash card's ground); mate is no state: Mate's own part of the product",
     },
     action: { kind: "boolean", note: "a press at its end" },
   },

@@ -29,7 +29,6 @@ import { cn } from "~/lib/utils";
 
 import type { MenuAccountFacts } from "~/zerops/menuAccount";
 
-import { MateMark } from "../MateMark";
 import type { SettingsPage, SettingsPagePath } from "../settings/settingsRooms";
 import { SETTINGS_PAGE_ICONS } from "../settings/settingsSectionIcons";
 import { Button } from "../ui/button";
@@ -40,6 +39,8 @@ import { Text } from "../ui/text";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { BoxMark, ZeropsMark } from "../ZeropsMark";
+import { ChiefLeads, type LedMate } from "./chief/ChiefLeads";
+import { CHIEF_IS } from "./chief/chiefTop.logic";
 import { OrganizationMark } from "./OrganizationMark";
 
 type AppearanceMode = "system" | "light" | "dark";
@@ -69,8 +70,10 @@ export interface AccountPanelProps {
   readonly invites: boolean;
   readonly appearance: AppearanceMode;
   readonly onAppearance: (mode: AppearanceMode) => void;
-  /** *Set up Chief*, where the person may have one and has none. */
-  readonly onSetUpChief?: (() => void) | undefined;
+  /** The Chief the person may have and has not: whom it would give work to, and its way there. */
+  readonly chiefOffer?:
+    | { readonly mates: ReadonlyArray<LedMate>; readonly onSetUp: () => void }
+    | undefined;
   readonly signOut: {
     readonly busy: boolean;
     readonly failed: boolean;
@@ -268,6 +271,35 @@ function OrganizationList({
   );
 }
 
+/** What the panel leads with until the person has a Chief: what it does, over whom, and its press. */
+function ChiefOffer({
+  mates,
+  onSetUp,
+}: {
+  readonly mates: ReadonlyArray<LedMate>;
+  readonly onSetUp: () => void;
+}) {
+  return (
+    <div className="px-2 pt-1 pb-2">
+      <Card size="md" tone="mate" variant="wash">
+        {/* Its words stand on the rows' words under it, its picture over the last column's marks. */}
+        <div className="flex flex-col items-start gap-x-6 gap-y-4 sm:flex-row sm:items-center sm:ps-5.25 sm:pe-3.25">
+          <span className="flex-none sm:order-last">
+            <ChiefLeads mates={mates} />
+          </span>
+          <div className="grid min-w-0 flex-1 justify-items-start gap-1">
+            <Text variant="lead">{CHIEF_IS.headline}</Text>
+            <Text variant="description">{CHIEF_IS.sentence}</Text>
+            <Button className="mt-3" onClick={onSetUp} variant="primary">
+              Set up
+            </Button>
+          </div>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
 export function AccountPanel({
   capsule,
   upright = false,
@@ -284,7 +316,7 @@ export function AccountPanel({
   invites,
   appearance,
   onAppearance,
-  onSetUpChief,
+  chiefOffer,
   signOut,
   places,
   onLeave,
@@ -326,21 +358,8 @@ export function AccountPanel({
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        {onSetUpChief === undefined ? null : (
-          <div className="px-2 pt-1 pb-2">
-            <Card size="sm" variant="wash">
-              <div className="flex items-center gap-3">
-                <MateMark awake className="h-8 w-6.5 flex-none" playful />
-                <span className="grid min-w-0 flex-1">
-                  <Text variant="heading">Your Chief</Text>
-                  <Text variant="note">One Mate for every project</Text>
-                </span>
-                <Button onClick={onSetUpChief} size="sm" variant="secondary">
-                  Set up
-                </Button>
-              </div>
-            </Card>
-          </div>
+        {chiefOffer === undefined ? null : (
+          <ChiefOffer mates={chiefOffer.mates} onSetUp={chiefOffer.onSetUp} />
         )}
         <div className="grid grid-cols-1 gap-x-2 gap-y-3 px-2 pt-2 pb-3 sm:grid-cols-[212px_minmax(0,1fr)_136px]">
           <div className="relative">

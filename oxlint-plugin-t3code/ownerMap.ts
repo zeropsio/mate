@@ -404,7 +404,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     // A row about a project is led by its Mate's face, as HQ records it: Activity, Billing, Code.
     concept: "each Mate's recorded face by its project",
     owner: [`${WEB}/zerops/mateFaces.ts`],
-    answer: ["useRecordedMateFaces", "useMateFaceOf", "KnownMateFace"],
+    answer: ["useRecordedMateFaces", "useMateFaceOf", "useMyMateFaces", "KnownMateFace"],
     derive: [],
   },
   {

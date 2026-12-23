@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { chiefNames, chiefQuestion, chiefSetupEntry, chiefSetupLine, isChief } from "./chief.ts";
+import { chiefNames, chiefQuestion, chiefSetupLine, isChief } from "./chief.ts";
 
 // witness: packages/client-runtime/src/zerops/chief.ts | return project.tagList?.includes(CHIEF_TAG) === true; → return project.tagList !== undefined;
 it("ZV85: A project is a Chief's only where it carries the Chief tag", () => {
@@ -33,16 +33,6 @@ it("ZV87: A new Chief's application is named after the person's first name, else
     botName: "Chief",
   });
   expect(chiefNames(null)).toEqual({ name: "Chief", botName: "Chief" });
-});
-
-// witness: packages/client-runtime/src/zerops/chief.ts | return own === null && setup === "idle"; → return own !== undefined && setup === "idle";
-it("ZV88: Setting up a Chief is offered only to a viewer known to have none, and only while no setup of theirs runs, stopped or is done", () => {
-  expect(chiefSetupEntry(null, "idle")).toBe(true);
-  expect(chiefSetupEntry("p", "idle")).toBe(false);
-  expect(chiefSetupEntry(undefined, "idle")).toBe(false);
-  expect(chiefSetupEntry(null, "running")).toBe(false);
-  expect(chiefSetupEntry(null, "failed")).toBe(false);
-  expect(chiefSetupEntry(null, "done")).toBe(false);
 });
 
 // witness: packages/client-runtime/src/zerops/chief.ts | if (input.own !== null || !input.mayCreate) return null; → if (input.own !== null) return null;

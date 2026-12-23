@@ -390,10 +390,9 @@ export default function Sidebar() {
     [getZeropsMateActions, zeropsRowActivity],
   );
   const zeropsListedActions = useStandingGetter(zeropsActionsOf, zeropsListed, listedMateKey);
-  const chiefSetupLine = useChiefSetupLine();
   // What the top row paints before HQ says: the Chief the last visit had (it grants nothing).
   const paintedChief = usePaintedOwnChief();
-  const [chiefStoodAtFirst] = useState(() => typeof paintedChief === "string");
+  const [chiefKnownAtFirst] = useState(() => paintedChief !== undefined);
   const onZeropsSelect = useCallback(
     (candidate: (typeof zeropsCandidates)[number]) => {
       if (isMobile) {
@@ -462,21 +461,20 @@ export default function Sidebar() {
     activeProjectId: activeZeropsProjectId,
   });
 
-  // The person's Chief, the capsule's first half, once it exists or is being set up. Before that
-  // the capsule's panel offers it (`useChiefSetupEntry`).
+  // The account has nothing yet: the menu draws only what it can do there.
+  const zeropsFirstRun = useAccountFirstRun();
+  // The person's Chief, the capsule's first half: theirs, or the offer of one once there is a Mate
+  // for it to give work to. Not known at first (a first visit) it comes with the menu's fill, not
+  // alone in the moment HQ's directory says.
+  const ownChief =
+    zeropsFirstRun || (zeropsListHeld && !chiefKnownAtFirst)
+      ? undefined
+      : zeropsChief === undefined
+        ? paintedChief
+        : zeropsChief.project.id;
+  const chiefSetupLine = useChiefSetupLine(ownChief);
   const zeropsChiefShown =
-    zeropsSignedIn &&
-    chiefTopShown({
-      // With no Chief remembered (a first visit) it comes with the menu's fill, not alone in the
-      // moment HQ's directory names it.
-      own:
-        zeropsListHeld && !chiefStoodAtFirst
-          ? undefined
-          : zeropsChief === undefined
-            ? paintedChief
-            : zeropsChief.project.id,
-      setup: chiefSetupLine,
-    });
+    zeropsSignedIn && chiefTopShown({ own: ownChief, setup: chiefSetupLine });
   const zeropsCapsule = (collapsed: boolean) => (
     <ChiefReading
       chief={zeropsChief}
@@ -492,8 +490,6 @@ export default function Sidebar() {
       {(chief) => <SidebarAccount chief={chief} collapsed={collapsed} />}
     </ChiefReading>
   );
-  // The account has nothing yet: the menu draws only what it can do there.
-  const zeropsFirstRun = useAccountFirstRun();
   // Search, on the open menu's top row and the rail's.
   const zeropsJump = (
     <SidebarJumpButton

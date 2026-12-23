@@ -51,13 +51,12 @@ export function usePlatformCapabilities(environmentId: EnvironmentId | null) {
 }
 
 /**
- * What the organization's surfaces offer to start: New project and a Chief of their own (a project
- * too), each drawn unless the organization's `create_app` is refused. Not read yet, or unreadable,
+ * What the organization's surfaces offer to start: New project, drawn unless the organization's `create_app` is refused. Not read yet, or unreadable,
  * is no refusal: the page they open says which.
  */
 export function useRoleOffers() {
   const offered = useOrgOffers()("create_app").kind !== "refused";
-  return useMemo(() => ({ newProject: offered, setUpChief: offered }), [offered]);
+  return useMemo(() => ({ newProject: offered }), [offered]);
 }
 
 /** Whether the viewer brings people into the organization (`teamOffers`): Invite. */

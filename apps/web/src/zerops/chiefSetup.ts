@@ -7,7 +7,6 @@
  * Its state is this tab's memory: it survives leaving the page, not a reload. HQ's birth, which
  * every surface reads first (`useOwnChiefBirth`), survives both.
  */
-import { useRoleOffers } from "./usePlatformCapabilities";
 import { randomUUID } from "~/lib/utils";
 import { MATE_SHAPE_OF_TINT } from "@t3tools/shared/brand";
 import { useCallback, useEffect } from "react";
@@ -22,7 +21,7 @@ import {
 } from "./chiefSetup.logic";
 import { configuredHq } from "./accountHq";
 import { onAccountLifetimeClose } from "./accountLifetime";
-import { chiefNames, chiefSetupEntry, chiefSetupLine } from "@t3tools/client-runtime/zerops/chief";
+import { chiefNames, chiefSetupLine, type OwnChief } from "@t3tools/client-runtime/zerops/chief";
 import { beginCreation, dismissCreation, tryCreationAgain, useCreation } from "./creations";
 import type { NewProjectAsk } from "./newProjectBirth";
 import { useOwnChief } from "./ownChief";
@@ -81,22 +80,11 @@ export function useChiefSetup(): ChiefSetupState {
 }
 
 /**
- * Whether the account menu offers *Set up Chief*: to a person who may set one up and has none,
- * however many projects the organization holds — from HQ's current verdict, the setup state and
- * the viewer's role: a Chief is a project of their own, so a role that may not create projects is
- * offered none.
+ * Where setting up a Chief stands, as the menu's capsule and its panel say it (`chiefSetupLine`),
+ * for the Chief the menu paints (`usePaintedOwnChief`): a person remembered to have none is offered
+ * one from the first frame, and the page the offer opens reads HQ's own word.
  */
-export function useChiefSetupEntry(): boolean {
-  const own = useOwnChief();
-  const { setup } = useChiefSetup();
-  const offered = useRoleOffers().setUpChief;
-  const birth = useOwnChiefBirth();
-  return birth === undefined && offered && chiefSetupEntry(own, setup.phase);
-}
-
-/** Where setting up a Chief stands, as the menu's top row says it (`chiefSetupLine`). */
-export function useChiefSetupLine(): ReturnType<typeof chiefSetupLine> {
-  const own = useOwnChief();
+export function useChiefSetupLine(own: OwnChief): ReturnType<typeof chiefSetupLine> {
   const { setup } = useChiefSetup();
   const mayCreate = useOrgOffers()("create_app").kind === "allowed";
   const birth = useOwnChiefBirth();

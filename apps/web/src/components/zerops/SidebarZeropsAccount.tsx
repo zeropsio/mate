@@ -8,6 +8,7 @@ import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { createContext, type ReactNode, useContext, useMemo, useRef, useState } from "react";
 
 import { useTheme } from "~/hooks/useTheme";
+import { useMyMateFaces } from "~/zerops/mateFaces";
 import { useMenuAccount, useMenuPerson, useMenuShortcut } from "~/zerops/menuAccount";
 import { zeropsHqOrigin } from "~/zerops/signInMode";
 
@@ -153,7 +154,12 @@ export function SidebarAccount({
   return (
     <AccountCapsule chief={chief} person={person} upright={upright}>
       {({ capsule, close }) => (
-        <LiveAccountPanel capsule={capsule} close={close} upright={upright} />
+        <LiveAccountPanel
+          capsule={capsule}
+          close={close}
+          onSetUpChief={chief?.setup === "offer" ? chief.onOpen : undefined}
+          upright={upright}
+        />
       )}
     </AccountCapsule>
   );
@@ -163,14 +169,18 @@ export function SidebarAccount({
 function LiveAccountPanel({
   capsule,
   close,
+  onSetUpChief,
   upright,
 }: {
   readonly capsule: ReactNode;
   readonly close: () => void;
+  /** Where the capsule offers a Chief: the page that sets one up. */
+  readonly onSetUpChief: (() => void) | undefined;
   readonly upright: boolean;
 }) {
   const person = useMenuPerson();
   const account = useMenuAccount();
+  const myMates = useMyMateFaces();
   const shortcut = useMenuShortcut();
   const navigate = useNavigate();
   const router = useRouter();
@@ -219,13 +229,16 @@ function LiveAccountPanel({
           if (landing !== null) void navigate({ to: landing });
         });
       }}
-      onSetUpChief={
-        account.offersChief
-          ? () => {
-              leave();
-              void navigate({ to: "/chief" });
+      chiefOffer={
+        onSetUpChief === undefined
+          ? undefined
+          : {
+              mates: myMates,
+              onSetUp: () => {
+                leave();
+                onSetUpChief();
+              },
             }
-          : undefined
       }
       organization={account.organization}
       organizationLine={account.organizationLine}

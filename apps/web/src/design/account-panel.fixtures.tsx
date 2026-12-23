@@ -2,6 +2,7 @@ import type { ComponentProps } from "react";
 
 import type { AccountPanelProps } from "~/components/zerops/AccountPanel";
 import { AccountPanel } from "~/components/zerops/AccountPanel";
+import type { LedMate } from "~/components/zerops/chief/ChiefLeads";
 import type { CapsuleChief, CapsulePerson } from "~/components/zerops/SidebarCapsule";
 import { AccountCapsule } from "~/components/zerops/SidebarZeropsAccount";
 
@@ -45,6 +46,22 @@ export const CHIEF: CapsuleChief = {
   current: false,
   onOpen: nothing,
 };
+
+/** No Chief yet: its half of the capsule offers it. */
+export const CHIEF_OFFERED: CapsuleChief = { ...CHIEF, dot: null, setup: "offer" };
+
+/** The person's own Mates, nine of them. */
+export const LED: ReadonlyArray<LedMate> = [
+  { projectId: "rhea", tint: "violet", shape: "gem" },
+  { projectId: "milo", tint: "coral", shape: "pentagon" },
+  { projectId: "iris", tint: "sky", shape: "pick" },
+  { projectId: "bodhi", tint: "amber", shape: "hexagon" },
+  { projectId: "juno", tint: "olive", shape: "clover" },
+  { projectId: "odile", tint: "rose", shape: "flower" },
+  { projectId: "fen", tint: "sand", shape: "seal" },
+  { projectId: "wren", tint: "violet", shape: "squircle" },
+  { projectId: "pim", tint: "sky", shape: "gem" },
+];
 
 /** An owner of one organization among three, with a Chief, nothing wrong. */
 export const PANEL: Omit<AccountPanelProps, "capsule"> = {

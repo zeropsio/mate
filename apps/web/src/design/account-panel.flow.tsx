@@ -2,6 +2,8 @@ import {
   AccountFixture,
   type AccountFixtureProps,
   CHIEF,
+  CHIEF_OFFERED,
+  LED,
   PANEL,
   PICTURED,
 } from "./account-panel.fixtures";
@@ -33,7 +35,22 @@ export default defineFlow<(typeof states.states)[number], AccountFixtureProps>(s
         invitations: [{ id: "i1", name: "Studio Fox" }],
       },
     },
-    "no-chief": { chief: null, panel: { onSetUpChief: () => {} } },
+    "no-chief": {
+      chief: CHIEF_OFFERED,
+      panel: { chiefOffer: { mates: LED.slice(0, 4), onSetUp: () => {} } },
+    },
+    "no-chief-many": {
+      chief: CHIEF_OFFERED,
+      panel: { chiefOffer: { mates: LED, onSetUp: () => {} } },
+    },
+    "no-chief-one": {
+      chief: CHIEF_OFFERED,
+      panel: { chiefOffer: { mates: LED.slice(0, 1), onSetUp: () => {} } },
+    },
+    "no-chief-none": {
+      chief: CHIEF_OFFERED,
+      panel: { chiefOffer: { mates: [], onSetUp: () => {} } },
+    },
     "chief-working": { chief: { ...CHIEF, dot: null, works: true } },
     "chief-setting-up": { chief: { ...CHIEF, dot: null, setup: "running" } },
     "chief-stopped": { chief: { ...CHIEF, dot: "attention", setup: "stopped" } },
