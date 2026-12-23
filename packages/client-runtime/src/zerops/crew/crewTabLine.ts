@@ -18,6 +18,7 @@ import {
   type CrewAttention,
   type CrewMemberKind,
   type Crewmate,
+  type CrewSnapshot,
 } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
 
@@ -28,7 +29,7 @@ import {
   type CrewSeatOpen,
 } from "./crewLineUp.ts";
 import { crewNeedOwner, crewNeedsByHandle } from "./crewRunStanding.ts";
-import { crewHeldPhrase, crewLimitAgent, crewNeedAct } from "./phrases.ts";
+import { crewHeldPhrase, crewLimitAgent, crewNeedAct, crewNeedSentence } from "./phrases.ts";
 
 /**
  * Which crew a card is: `made` (the Mate applied it), `written` (its home is on the Mate and seats
@@ -228,6 +229,45 @@ export function crewmateNeed(
   return crewTabNeed({
     ...card,
     needs: crewNeedsByHandle(card.needs, card.crewmates).get(handle) ?? [],
+  });
+}
+
+/** What one crewmate waits on the reader for, as a surface that lists each of them says it. */
+export interface CrewmateAsk {
+  readonly need: CrewAttention;
+  /** Whom it is about: whom it stands on, or everyone a used-up plan holds. */
+  readonly who: ReadonlyArray<string>;
+  /** What they ask, in the need's own sentence; its phrase where the need says nothing itself. */
+  readonly words: string;
+  /** The word of the press that opens where it is answered. */
+  readonly act: string;
+  readonly opens: CrewSeatOpen;
+}
+
+/**
+ * Everyone of a crew something waits on the reader for, in the feed's order: the first need that
+ * stands on each (`crewNeedsByHandle`, as its face's corner reads them).
+ */
+export function crewmateAsks(
+  crew: Pick<CrewSnapshot, "crewId" | "attention" | "crewmates" | "board" | "hosts">,
+  mateName: string,
+  clock: Parameters<typeof crewNeedSentence>[3],
+): ReadonlyArray<CrewmateAsk> {
+  const { crewId, attention, crewmates } = crew;
+  return [...crewNeedsByHandle(attention, crewmates)].flatMap(([handle, needs]) => {
+    const [need] = needs;
+    const act = crewNeedActOf(needs, crewmates);
+    const at = crewTabNeed({ crewId, needs, crewmates });
+    if (handle === null || need === undefined || act === null || at === null) return [];
+    return [
+      {
+        need,
+        who: need.limit?.handles ?? [handle],
+        words: crewNeedSentence(need, crew, mateName, clock) || act.phrase,
+        act: act.word,
+        opens: at.opens,
+      },
+    ];
   });
 }
 

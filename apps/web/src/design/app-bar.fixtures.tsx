@@ -746,7 +746,7 @@ const crewPopoverOf = (
   bar: MateBar,
   mateName: string,
   crewmate: { readonly crewId: string; readonly handle: string } | null = null,
-  wait: CrewCardWait | null = null,
+  waits: ReadonlyArray<CrewCardWait> = [],
   runs: Readonly<Record<string, CrewCardRun>> | undefined = undefined,
 ) =>
   bar.crew === null ? null : (
@@ -759,7 +759,7 @@ const crewPopoverOf = (
       onCrewTab={nothing}
       onFace={() => nothing}
       rowOf={listRowOf()}
-      wait={wait}
+      waits={waits}
     />
   );
 
@@ -1006,6 +1006,25 @@ const OPAL_AT_WORK: MateBar = {
     opalCrews(
       { kind: "at-work", task: { id: "task-heart", title: HEART }, draft: null },
       { kind: "up-next", taskId: "task-readme", title: "Write the README" },
+    ),
+    { guestbook: HEART_AT_WORK, docs: upNextRow("task-readme", "Write the README") },
+  ),
+};
+/** The crew at work with two of it asking the reader, its lead at work beside them. */
+const OPAL_ASKING: MateBar = {
+  ...OPAL_AT_WORK,
+  crew: crewsOf(
+    (OPAL_AT_WORK.crew?.crews ?? []).map((crew) =>
+      crew.id === "guestbook"
+        ? {
+            ...crew,
+            seats: [
+              { ...INES, working: true },
+              { ...THEO, asks: true },
+              { ...MIRA, asks: true },
+            ],
+          }
+        : crew,
     ),
     { guestbook: HEART_AT_WORK, docs: upNextRow("task-readme", "Write the README") },
   ),
@@ -1276,28 +1295,51 @@ const WIDE_FIXTURES = {
   "p118-crews-work": opalStage(OPAL_AT_WORK, { open: "crew" }),
   "p127-crews-used-up": opalStage(OPAL_AT_WORK, {
     open: "crew",
-    crewPopover: crewPopoverOf(OPAL_AT_WORK, OPAL.name, null, {
-      crewId: "guestbook",
-      who: ["mira"],
-      about: null,
-      paused: false,
-      words: "Mira can't go on: Claude Code's plan is used up until Dec 16, 3:00 AM.",
-      press: { label: "Continue on Codex", disabled: false, onPress: nothing },
-    }),
+    crewPopover: crewPopoverOf(OPAL_AT_WORK, OPAL.name, null, [
+      {
+        crewId: "guestbook",
+        who: ["mira"],
+        about: null,
+        paused: false,
+        words: "Mira can't go on: Claude Code's plan is used up until Dec 16, 3:00 AM.",
+        press: { label: "Continue on Codex", disabled: false, onPress: nothing },
+      },
+    ]),
+  }),
+  "p153-crews-asks": opalStage(OPAL_ASKING, {
+    open: "crew",
+    crewPopover: crewPopoverOf(OPAL_ASKING, OPAL.name, null, [
+      {
+        crewId: "guestbook",
+        who: ["mira"],
+        about: "Heart button on a message",
+        paused: false,
+        words: "Should a second press take the heart back, or leave it?",
+        press: { label: "Answer", disabled: false, onPress: nothing },
+      },
+      {
+        crewId: "guestbook",
+        who: ["theo"],
+        about: "Count of hearts",
+        paused: false,
+        words: "Couldn't bring its work onto the Draft: the branch moved.",
+        press: { label: "Try again", disabled: false, onPress: nothing },
+      },
+    ]),
   }),
   "p145-crews-moving": opalStage(OPAL_MOVING, {
     open: "crew",
-    crewPopover: crewPopoverOf(OPAL_MOVING, OPAL.name, null, null, movingRuns()),
+    crewPopover: crewPopoverOf(OPAL_MOVING, OPAL.name, null, [], movingRuns()),
   }),
   "p146-crews-moving-long": opalStage(OPAL_MOVING, {
     open: "crew",
-    crewPopover: crewPopoverOf(OPAL_MOVING, OPAL.name, null, null, movingRuns(LONG_TITLES)),
+    crewPopover: crewPopoverOf(OPAL_MOVING, OPAL.name, null, [], movingRuns(LONG_TITLES)),
   }),
   "p147-crews-moving-360": stage(PHONE, OPAL_MOVING, {
     mate: OPAL,
     project: GUESTBOOK_APP,
     open: "crew",
-    crewPopover: crewPopoverOf(OPAL_MOVING, OPAL.name, null, null, movingRuns(LONG_TITLES)),
+    crewPopover: crewPopoverOf(OPAL_MOVING, OPAL.name, null, [], movingRuns(LONG_TITLES)),
   }),
   "p148-two-crews": opalStage(twoCrews(false)),
   "p149-two-crews-theo": theoStage(undefined, twoCrews(false)),

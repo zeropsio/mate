@@ -9,9 +9,12 @@ import {
   crewPulsePieces,
   snapshotCrewPulse,
 } from "@t3tools/client-runtime/zerops/crew/crewPulse";
+import { crewmateAsks } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import { crewNeedAct } from "@t3tools/client-runtime/zerops/crew/phrases";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ScopedThreadRef, ServerProvider } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
+import { useNavigate } from "@tanstack/react-router";
 import { useMemo } from "react";
 
 import { useCrewRunNow } from "~/components/ask/CrewRunCard";
@@ -19,6 +22,8 @@ import type { CrewCardRun, CrewCardWait } from "~/components/chat/appBar/CrewsCa
 import { crewTaskCardOf } from "~/components/chat/conversationCards.logic";
 import { panelDraws } from "~/components/zerops/panelDoors.logic";
 import { crewRunsOnMarks } from "@t3tools/client-runtime/zerops/crew/crewRunsOn";
+import { useHourClock } from "~/hooks/useHourClock";
+import { buildThreadRouteParams } from "~/threadRoutes";
 import { openCrewView } from "~/zerops/crew/crewTab";
 import { type CrewOfMate, useCrew, useCrewsOfMate } from "~/zerops/crew/useCrew";
 import { environmentActivitiesAtom } from "~/zerops/mateActivityAtoms";
@@ -26,6 +31,8 @@ import { useMateProviders } from "~/zerops/crew/useMateProviders";
 import { useMateReach } from "~/zerops/useMateReadOnly";
 import { useZeropsMateOwners } from "~/zerops/useZeropsMateOwners";
 
+import { crewNeedActions } from "./CrewRows.logic";
+import { useCrewOpenLogins } from "./useCrewLimit";
 import { useShowCrewTask } from "./useShowCrewTask";
 
 /**
@@ -36,7 +43,7 @@ import { useShowCrewTask } from "./useShowCrewTask";
  * it is the run itself; a paused run asks nothing, it stands until its press (`paused`). `null`
  * while nothing waits, and in a colleague's Mate.
  */
-export function useCrewWait({
+function useCrewRunWait({
   environmentId,
   threadRef,
   mateName,
@@ -46,6 +53,7 @@ export function useCrewWait({
   /** The conversation whose Crew tab an answer opens; `null` off a conversation. */
   readonly threadRef: ScopedThreadRef | null;
   readonly mateName: string;
+  /** The crew at work's run, whose presses move it on. */
   readonly run: ReturnType<typeof useCrewRunNow>;
 }): CrewCardWait | null {
   const { snapshot } = useCrew(environmentId);
@@ -95,6 +103,74 @@ export function useCrewWait({
       },
     },
   };
+}
+
+/**
+ * Everything of the Mate's crews that waits on the reader, each with its one press: what the run of
+ * the crew at work waits on first (`useCrewRunWait`), then everyone else who asks, in any crew, in
+ * their own words (`crewmateAsks`). In the crew `run` presses for, the press is the need's own (Try
+ * again, Review), sent as the run's card sends it; any other opens where the need is answered. None
+ * in a colleague's Mate (`watching`).
+ */
+export function useCrewWaits({
+  watching,
+  ...of
+}: Parameters<typeof useCrewRunWait>[0] & {
+  /** The reader only reads along: what waits on a person waits for whose Mate it is. */
+  readonly watching: boolean;
+}): ReadonlyArray<CrewCardWait> {
+  const { environmentId, threadRef, mateName, run } = of;
+  const first = useCrewRunWait(of);
+  const crews = useCrewsOfMate(environmentId);
+  const { snapshot: pressed } = useCrew(environmentId);
+  const reach = useMateReach(environmentId);
+  const openLogins = useCrewOpenLogins(environmentId);
+  const clock = useHourClock();
+  const navigate = useNavigate();
+  if (watching) return [];
+  const rest = crews.flatMap(({ crewId, crew: { snapshot } }): ReadonlyArray<CrewCardWait> => {
+    if (snapshot === null) return [];
+    const said = first?.crewId === crewId ? first.who : [];
+    return crewmateAsks(snapshot, mateName, clock)
+      .filter(({ who }) => !who.some((handle) => said.includes(handle)))
+      .map(({ need, who, words, act, opens }) => {
+        const [own] =
+          run.acts && pressed?.crewId === crewId
+            ? crewNeedActions(need, snapshot, mateName, openLogins)
+            : [];
+        const sent = own?.kind === "command" || own?.kind === "review" ? own : null;
+        const tab = threadRef !== null && panelDraws({ kind: "crew" }, reach) ? threadRef : null;
+        const open =
+          opens.kind === "conversation"
+            ? () =>
+                void navigate({
+                  to: "/$environmentId/$threadId",
+                  params: buildThreadRouteParams(scopeThreadRef(environmentId, opens.thread)),
+                })
+            : tab === null
+              ? null
+              : () =>
+                  openCrewView(tab, { kind: "crewmate", handle: opens.handle, crew: opens.crewId });
+        return {
+          crewId,
+          words,
+          who,
+          about: snapshot.board.tasks.find((task) => task.id === need.taskId)?.title ?? null,
+          paused: false,
+          press:
+            sent !== null
+              ? {
+                  label: sent.label,
+                  disabled: run.pressing !== null,
+                  onPress: (from) => run.onAct(sent, from),
+                }
+              : open === null
+                ? null
+                : { label: act, disabled: false, onPress: open },
+        };
+      });
+  });
+  return first === null ? rest : [first, ...rest];
 }
 
 /**

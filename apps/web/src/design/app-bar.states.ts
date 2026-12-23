@@ -181,6 +181,7 @@ export default {
       label: "The crews' card: the first crew person by person, the others a line each",
     },
     { id: "p118-crews-work", label: "The crews' card: one at work, Mira asks; one up next" },
+    { id: "p153-crews-asks", label: "The crews' card: two of the crew at work ask, a press each" },
     { id: "p127-crews-used-up", label: "The crews' card: the crew at work held by a used-up plan" },
     {
       id: "p145-crews-moving",

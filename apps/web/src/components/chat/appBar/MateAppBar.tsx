@@ -66,7 +66,7 @@ import { useCrew, useCrewsOfMate } from "~/zerops/crew/useCrew";
 import {
   useCrewCardRuns,
   useCrewsWaitFor,
-  useCrewWait,
+  useCrewWaits,
 } from "~/components/zerops/crew/crewPulseReads";
 import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
 import { crewFailureSentence } from "~/zerops/crew/useCrewCommand";
@@ -278,17 +278,18 @@ function MateCrewmateRows({ close, ...here }: CrewmateHere & { readonly close: (
 function MateCrewsCard({
   environmentId,
   projectId,
+  run,
+  threadRef,
   watching,
   ...card
-}: Omit<ComponentProps<typeof CrewsCard>, "runs"> & {
-  readonly environmentId: EnvironmentId;
-  readonly projectId: string | undefined;
-  /** The reader only reads along: what waits on a person waits for whose Mate it is. */
-  readonly watching: boolean;
-}) {
+}: Omit<ComponentProps<typeof CrewsCard>, "runs" | "waits"> &
+  Omit<Parameters<typeof useCrewWaits>[0], "mateName"> & {
+    readonly projectId: string | undefined;
+  }) {
   const owner = useCrewsWaitFor(projectId, watching);
   const runs = useCrewCardRuns(environmentId, card.mateName, owner);
-  return <CrewsCard {...card} runs={runs} />;
+  const waits = useCrewWaits({ environmentId, threadRef, mateName: card.mateName, run, watching });
+  return <CrewsCard {...card} runs={runs} waits={waits} />;
 }
 
 /**
@@ -551,7 +552,6 @@ export function MateAppBar({
 
   const card = run.card;
   const crewAtWork = card !== null && AT_WORK.has(card.phase);
-  const crewWait = useCrewWait({ environmentId, threadRef, mateName: mate.name, run });
   const runTask = useCrewRunTask(environmentId, snapshot?.run ?? null);
   // The Mate's crews as the Crew tab reads them, once every crew's feed has answered; the crew at
   // work wears its run's moods, the others their crewmates at rest, a builder whose copy is being
@@ -763,7 +763,8 @@ export function MateAppBar({
               onFace={openFace}
               projectId={mate.projectId}
               rowOf={listRow}
-              wait={crewWait}
+              run={run}
+              threadRef={threadRef}
               watching={watching}
             />
           )

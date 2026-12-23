@@ -84,7 +84,7 @@ export interface CrewsCardPress {
   readonly onPress: (from: HTMLElement) => void;
 }
 
-/** What of a crew waits on the reader (`useCrewWait`), with the one press that moves it on. */
+/** One thing of a crew that waits on the reader (`useCrewWaits`), with the press that moves it on. */
 export interface CrewCardWait {
   readonly crewId: string;
   readonly words: string;
@@ -276,11 +276,14 @@ function Press({
 function WaitsForReader({
   crew,
   wait,
+  first,
   of = null,
   onFace,
 }: {
   readonly crew: MateBarCrew;
   readonly wait: CrewCardWait;
+  /** The first of its crew: its press leads, the others' stand beside it quieter. */
+  readonly first: boolean;
   readonly of?: string | null;
   readonly onFace: CrewPartProps["onFace"];
 }) {
@@ -312,7 +315,7 @@ function WaitsForReader({
     </>
   );
   return (
-    <div className="col-span-full px-2 pt-3">
+    <div className={cn("col-span-full px-2", first ? "pt-3" : "pt-1.5")}>
       <Card
         className="[--mark-ground:var(--color-status-attention-surface)]"
         tone="attention"
@@ -329,7 +332,7 @@ function WaitsForReader({
               <span className="flex min-w-0 items-center gap-3">{words}</span>
             </PopoverClose>
           )}
-          <Press press={wait.press} variant="primary" />
+          <Press press={wait.press} variant={first ? "primary" : "secondary"} />
         </div>
       </Card>
     </div>
@@ -498,10 +501,14 @@ function NextPieces({
  * the wait on the reader is about already stands with it, and nobody of either is free. While the
  * crew only gets its copies ready, that is its one line, not a row for each builder.
  */
-function handsOf(crew: MateBarCrew, run: CrewCardRun | undefined, wait: CrewCardWait | null) {
+function handsOf(
+  crew: MateBarCrew,
+  run: CrewCardRun | undefined,
+  waits: ReadonlyArray<CrewCardWait>,
+) {
   const pieceOf = (seat: MateBarSeat) =>
     run?.pieces.find((piece) => piece.handle === seat.handle && piece.moves === seat.working);
-  const said = (seat: MateBarSeat) => wait?.who.includes(seat.handle) === true;
+  const said = (seat: MateBarSeat) => waits.some((wait) => wait.who.includes(seat.handle));
   const atWork = crew.seats.filter((seat) =>
     seat.working
       ? run?.still?.moves !== true
@@ -518,7 +525,7 @@ interface CrewPartProps {
   readonly crew: MateBarCrew;
   readonly run: CrewCardRun | undefined;
   readonly row: MatePopoverRow | null;
-  readonly wait: CrewCardWait | null;
+  readonly waits: ReadonlyArray<CrewCardWait>;
   readonly picked: string | null;
   readonly onFace: (crew: MateBarCrew, handle: string) => (() => void) | null;
   /** Opens this crew in the Crew tab; `null` where this conversation's panel shows none. */
@@ -559,32 +566,44 @@ function CrewHands({
   of = null,
   crew,
   run,
-  wait,
+  waits,
   picked,
   onFace,
 }: Omit<CrewPartProps, "row" | "onOpen"> & { readonly of?: string | null }) {
-  const { atWork, pieceOf } = handsOf(crew, run, wait);
+  const { atWork, pieceOf } = handsOf(crew, run, waits);
   // A pause is what the crew stands for, whoever in it asks: it stands first, with its Resume.
   // Anything else that waits on the reader is said with them, and a piece that says why it stands
   // says it for its crew.
-  const still = wait?.paused === true ? { words: wait.words, moves: false } : (run?.still ?? null);
+  const pause = waits.find((wait) => wait.paused) ?? null;
+  const asked = waits.filter((wait) => !wait.paused);
+  const still = pause === null ? (run?.still ?? null) : { words: pause.words, moves: false };
   const said =
-    wait === null
-      ? atWork.some(
-          (seat) =>
-            seat.working || seat.asks || (still !== null && pieceOf(seat)?.why === still.words),
-        )
-      : !wait.paused;
+    pause === null &&
+    (asked.length > 0 ||
+      atWork.some(
+        (seat) =>
+          seat.working || seat.asks || (still !== null && pieceOf(seat)?.why === still.words),
+      ));
+  const lines = cn("col-span-full grid grid-cols-subgrid", of === null && "pt-2");
   return (
     <>
-      {wait === null || wait.paused ? null : (
-        <WaitsForReader crew={crew} of={of} onFace={onFace} wait={wait} />
+      {still === null || said ? null : (
+        <div className={lines}>
+          <CrewStill crew={crew} press={pause?.press ?? null} still={still} />
+        </div>
       )}
-      {atWork.length === 0 && (still === null || said) ? null : (
-        <div className={cn("col-span-full grid grid-cols-subgrid", of === null && "pt-2")}>
-          {still === null || said ? null : (
-            <CrewStill crew={crew} press={wait?.press ?? null} still={still} />
-          )}
+      {asked.map((wait, index) => (
+        <WaitsForReader
+          crew={crew}
+          first={index === 0}
+          key={wait.who.join(" ")}
+          of={of}
+          onFace={onFace}
+          wait={wait}
+        />
+      ))}
+      {atWork.length === 0 ? null : (
+        <div className={still === null || said ? lines : "col-span-full grid grid-cols-subgrid"}>
           {atWork.map((seat) => (
             <CrewmateAtWork
               key={seat.handle}
@@ -663,8 +682,8 @@ function CrewAtTask({
   /** The Mate has several crews: the task says whose it is. */
   readonly named: boolean;
 }) {
-  const { crew, run, row, wait, picked, onFace } = part;
-  const { atWork, free } = handsOf(crew, run, wait);
+  const { crew, run, row, waits, picked, onFace } = part;
+  const { atWork, free } = handsOf(crew, run, waits);
   return (
     <section aria-label={crew.name} className={cn(GRID, "min-w-0 pt-2 pb-3")}>
       <Line className="items-start py-2" onOpen={row.onOpen}>
@@ -711,8 +730,8 @@ function CrewAtTask({
 
 /** A Mate's one crew with no task: its name and its people. */
 function CrewAlone(part: CrewPartProps) {
-  const { crew, run, wait, picked, onFace } = part;
-  const { free } = handsOf(crew, run, wait);
+  const { crew, run, waits, picked, onFace } = part;
+  const { free } = handsOf(crew, run, waits);
   return (
     <section aria-label={crew.name} className={cn(GRID, "min-w-0 pt-2 pb-3")}>
       <Line className="items-center py-1.5">
@@ -739,8 +758,8 @@ function CrewAlone(part: CrewPartProps) {
  * is free.
  */
 function CrewWaiting({ quiet, ...part }: CrewPartProps & { readonly quiet: boolean }) {
-  const { crew, run, row, wait, onOpen } = part;
-  const busy = wait !== null || handsOf(crew, run, wait).atWork.length > 0;
+  const { crew, run, row, waits, onOpen } = part;
+  const busy = waits.length > 0 || handsOf(crew, run, waits).atWork.length > 0;
   const lead = (
     <span className="flex size-8 items-center justify-center">
       <CrewFaces crew={crew} quiet={quiet} />
@@ -783,11 +802,13 @@ function CrewFaces({ crew, quiet }: { readonly crew: MateBarCrew; readonly quiet
   return <FaceCluster faces={faces} ground="popover" size={32} />;
 }
 
+const NOTHING_WAITS: ReadonlyArray<CrewCardWait> = [];
+
 export function CrewsCard({
   mateName,
   crews,
   crewmate = null,
-  wait = null,
+  waits = NOTHING_WAITS,
   runs,
   onFace,
   onCrew,
@@ -799,8 +820,8 @@ export function CrewsCard({
   readonly crews: ReadonlyArray<MateBarCrew>;
   /** What each crew has on, by crew (`useCrewCardRuns`); a crew with nothing on has none. */
   readonly runs?: Readonly<Record<string, CrewCardRun>> | undefined;
-  /** What of the crew at work waits on the reader (`useCrewWait`); `null` for nothing. */
-  readonly wait?: CrewCardWait | null;
+  /** Everything of the crews that waits on the reader, what moves a crew on first (`useCrewWaits`). */
+  readonly waits?: ReadonlyArray<CrewCardWait>;
   /** The crewmate whose conversation is open: its row stands marked. */
   readonly crewmate?: { readonly crewId: string; readonly handle: string } | null;
   /**
@@ -823,14 +844,14 @@ export function CrewsCard({
     picked: crewmate?.crewId === crew.id ? crewmate.handle : null,
     row: crew.work === null ? null : rowOf(crew.work),
     run: runs?.[crew.id],
-    wait: wait?.crewId === crew.id ? wait : null,
+    waits: waits.filter((wait) => wait.crewId === crew.id),
   });
   // A Mate's crews take turns, so one is at its task at most. It heads the card; only a crew that
   // asks the reader something outside a task comes before it. The rest keep the order they were
   // made in, whatever they do, so nothing changes places while the card stands open.
   const main = crews.find((crew) => crew.doing.kind === "at-work" && crew.work !== null);
   const asksOf = (crew: MateBarCrew) =>
-    wait?.crewId === crew.id || crew.seats.some((seat) => seat.asks);
+    waits.some((wait) => wait.crewId === crew.id) || crew.seats.some((seat) => seat.asks);
   const others = crews.filter((crew) => crew !== main);
   const asking = several ? others.filter(asksOf) : [];
   const rest = others.filter((crew) => !asking.includes(crew));

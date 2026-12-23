@@ -1790,9 +1790,9 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     // these answers and works nothing out.
     concept: "a Mate's crews in its conversation",
     owner: [`${WEB}/components/zerops/crew/crewPulseReads.ts`],
-    answer: ["useCrewCardRuns", "useCrewWait", "useCrewsWaitFor", "useCrewRunMeter"],
+    answer: ["useCrewCardRuns", "useCrewWaits", "useCrewsWaitFor", "useCrewRunMeter"],
     derive: [],
-    read: "`useCrewCardRuns` for who does what in the crews card, `useCrewWait` for what of the crew at work waits on the reader and its press, `useCrewRunMeter` for a crew's card on the Crew page",
+    read: "`useCrewCardRuns` for who does what in the crews card, `useCrewWaits` for everything of the crews that waits on the reader, each with its press, `useCrewRunMeter` for a crew's card on the Crew page",
   },
   {
     // Each of a Mate's crews with its crewmates in their seats, as the top bar and the card it
