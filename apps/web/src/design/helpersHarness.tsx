@@ -2,7 +2,8 @@
  * The helpers panel in the states its helpers reach: the map of the Mate's
  * helpers and theirs, and a helper's own card opened from its row — working
  * with its steps, done with its report, failed, and one from a driver that
- * forwards no steps.
+ * forwards no steps; batches one after another, a workflow between its phases,
+ * and a batch ending one by one while the page is open.
  *
  * Served by the dev server at `/design-helpers.html` (`?theme=dark`,
  * `?open=<helper id>`, `?width=<panel px>`). The rows are invented, in the
@@ -11,7 +12,7 @@
  *
  * Fixtures only. Nothing here ships — no route imports this module.
  */
-import { StrictMode, useEffect, useState } from "react";
+import { StrictMode, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   classifyTaskAgentKind,
@@ -257,6 +258,97 @@ const ACTIVITIES: OrchestrationThreadActivity[] = [
   }),
 ];
 
+const ended = (id: string, secondsAgo: number, result: string, status = "completed") =>
+  row("task.completed", secondsAgo, { taskId: id, status, summary: result, result });
+
+/** Batches one after another, each subagent a call of its own; the reports are markdown as written. */
+const BATCHES: OrchestrationThreadActivity[] = [
+  helper(
+    "b-market",
+    4700,
+    "Draw Night market Find us",
+    "Draw the Find us page of the night market.",
+  ),
+  usage("b-market", 4600, 38_100, 14),
+  ended(
+    "b-market",
+    4591,
+    "I drew [Find us](/var/www/app/design/night-market/find-us.html): the address and Friday hours, a large night-coloured map of the yard with its eight gates, and how to come by tram, on foot or by bike, with the last tram home at the foot.",
+  ),
+  helper("b-join", 2600, "Draw Repair table Join in", "Draw the Join in page of the repair table."),
+  helper("b-mend", 2601, "Draw Repair table What we mend", "Draw the What we mend page."),
+  helper("b-home", 2602, "Draw Repair table Home", "Draw the Home page of the repair table."),
+  usage("b-join", 2560, 31_200, 11),
+  usage("b-mend", 2550, 104_600, 19),
+  usage("b-home", 2550, 45_900, 16),
+  ended(
+    "b-join",
+    2544,
+    "I drew **Join in** at 1440 wide: [Join in](/var/www/app/design/repair-table/join.html). I saved the frame first, then added each section in its own edit.",
+  ),
+  ended("b-mend", 2534, "The page is there, but `mend.html` has no dark theme.", "stopped"),
+  ended(
+    "b-home",
+    2531,
+    "I drew [Home](design/repair-table/home.html) and checked it in light and dark.",
+  ),
+  helper("b-seeds-home", 47, "Draw Seed library Home", "Draw the Home page of the seed library."),
+  ...call("b-seeds-home", "s1", 6, 0, read("/var/www/app/design/seed-library/home.html"), true),
+  helper("b-seeds", 43, "Draw Seed library Seeds", "Draw the Seeds page of the seed library."),
+  ...call("b-seeds", "s2", 4, 0, edit("/var/www/app/design/seed-library/seeds.html"), true),
+  helper("b-seeds-join", 40, "Draw Seed library Join in", "Draw the Join in page."),
+  usage("b-seeds-home", 8, 12_400, 5),
+  usage("b-seeds", 8, 9_800, 4),
+];
+
+const member = (
+  id: string,
+  secondsAgo: number,
+  title: string,
+  phaseIndex: number,
+  agentIndex: number,
+) =>
+  row("task.started", secondsAgo, {
+    taskId: `w-review:wf:${id}`,
+    parentAgentId: "w-review",
+    title,
+    phaseIndex,
+    agentIndex,
+  });
+
+/** A workflow between its phases: one done, one at work with a failure, one not started. */
+const WORKFLOW: OrchestrationThreadActivity[] = [
+  row("task.started", 900, {
+    taskId: "w-review",
+    taskType: "local_workflow",
+    title: "Review the changes",
+    workflowName: "Review the changes",
+    toolUseId: "toolu-w-review",
+    phases: [
+      { index: 0, title: "Read" },
+      { index: 1, title: "Review" },
+      { index: 2, title: "Verify" },
+    ],
+    runHandles: { scriptPath: "/home/mate/.claude/workflows/review-changes.js" },
+  }),
+  member("read", 890, "Read the diff", 0, 0),
+  ended("w-review:wf:read", 700, "14 files, three of them generated."),
+  member("bugs", 690, "Look for bugs", 1, 0),
+  member("perf", 690, "Look for slow paths", 1, 1),
+  member("types", 690, "Check the types", 1, 2),
+  ended("w-review:wf:types", 500, "The checker ran out of memory.", "failed"),
+  usage("w-review:wf:read", 700, 22_300, 8),
+  usage("w-review:wf:bugs", 20, 61_800, 21),
+  ...BATCHES.slice(0, 3),
+];
+
+/** What each subagent of a batch comes to while the page is open, a second apart. */
+const FINISHING: OrchestrationThreadActivity[] = [
+  ended("b-seeds", 0, "I drew [Seeds](design/seed-library/seeds.html) with 24 packets."),
+  ended("b-seeds-home", 0, "I drew [Home](design/seed-library/home.html)."),
+  ended("b-seeds-join", 0, "The form has no field for a phone.", "failed"),
+];
+
 const params = new URLSearchParams(location.search);
 const width = Number(params.get("width") ?? 520);
 const open = params.get("open");
@@ -273,10 +365,17 @@ const activities =
         ...(state === "record-outcome" ? [helperFailure] : []),
         ...(waits ? [helperWait] : []),
       ]
-    : ACTIVITIES;
-const model = deriveAgentPanelModel({ agents: foldSubagentActivities(activities) });
-const workLog = deriveWorkLogEntries(activities);
-const groups = helperGroupsOf(model, workLog);
+    : state === "batches" || state === "finishing"
+      ? BATCHES
+      : state === "workflow"
+        ? WORKFLOW
+        : ACTIVITIES;
+const readOf = (rows: ReadonlyArray<OrchestrationThreadActivity>) => {
+  const model = deriveAgentPanelModel({ agents: foldSubagentActivities(rows) });
+  const workLog = deriveWorkLogEntries(rows);
+  return { activities: rows, model, workLog, groups: helperGroupsOf(model, workLog) };
+};
+const { model, workLog, groups } = readOf(activities);
 const dock = inTray
   ? deriveDock({
       timelineEntries: [],
@@ -292,6 +391,13 @@ const ignore = () => undefined;
 
 function Harness() {
   const [panelOpen, setPanelOpen] = useState(!record);
+  const [ends, setEnds] = useState(0);
+  useEffect(() => {
+    if (state !== "finishing" || ends === FINISHING.length) return;
+    const timer = setTimeout(() => setEnds(ends + 1), 1000);
+    return () => clearTimeout(timer);
+  }, [ends]);
+  const page = useMemo(() => readOf([...activities, ...FINISHING.slice(0, ends)]), [ends]);
   useEffect(() => {
     if (callGroup) showHelpers(threadKey, { kind: "group", id: helperLaunches[0].id });
     else if (waits) showHelpers(threadKey, { kind: "helper", id: "tests" });
@@ -348,10 +454,10 @@ function Harness() {
         >
           <RightPanelPage kind="agents">
             <AgentsPanel
-              activities={activities}
+              activities={page.activities}
               environmentId={ENVIRONMENT}
-              model={model}
-              groups={groups}
+              model={page.model}
+              groups={page.groups}
               threadId={THREAD}
               waitingOn={waitingOn}
               showsScript

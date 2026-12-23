@@ -14,6 +14,8 @@ import {
   type RuntimeSubagent,
 } from "@t3tools/client-runtime/state/subagentRuntime";
 
+import { firstLineWords, pathNames } from "@t3tools/shared/messagePreview";
+
 import { deriveTimelineEntries, deriveWorkLogEntries } from "../../session-logic";
 import { deriveMessagesTimelineRows, type MessagesTimelineRow } from "./MessagesTimeline.logic";
 import { phraseWords, stepOf } from "~/zerops/runSteps/steps";
@@ -145,13 +147,11 @@ export function helperNowWords(helper: RuntimeSubagent): string | null {
   return helper.progress ?? helper.lastToolName;
 }
 
-/** Its report's first line, for a row that has room for one. */
+/** Its report's first line as plain words, a file by its name: for a row that has room for one. */
 function helperReportLine(helper: RuntimeSubagent): string | null {
-  const said = (helper.status === "failed" ? (helper.error ?? helper.result) : helper.result)
-    ?.trim()
-    .split("\n")
-    .find((line) => line.trim().length > 0);
-  return said === undefined ? null : said.replace(/^#+\s*/, "").trim();
+  const said = helper.status === "failed" ? (helper.error ?? helper.result) : helper.result;
+  const words = said === null ? null : firstLineWords(said);
+  return words === null ? null : pathNames(words);
 }
 
 /** Words as a title reads them: no "Helper N:" before them, no case, no closing stop. */

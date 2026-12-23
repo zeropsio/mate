@@ -1,20 +1,11 @@
 /**
- * The Subagents page: the conversation's calls that started subagents, each a group of rows (a
- * workflow's folds into its phases), and the card of the subagent the person opened.
+ * The Subagents page: what the conversation's subagents do now, then what the ended ones came to,
+ * each list one card of rows with a subagent's own subagents hanging from it, and the card of the
+ * subagent the person opened.
  */
-import { subagentName } from "@t3tools/client-runtime/zerops/subagentName";
-import { oneOrMany } from "@t3tools/shared/listWords";
 import { useAtomValue } from "@effect/atom-react";
-import type {
-  AgentPanelModel,
-  AgentPanelWorkflowGroup,
-  EndedAgents,
-  RuntimeSubagent,
-} from "@t3tools/client-runtime/state/subagentRuntime";
+import type { AgentPanelModel } from "@t3tools/client-runtime/state/subagentRuntime";
 import { formatSubagentTokenCount } from "@t3tools/client-runtime/state/subagentRuntime";
-import { isActiveSubagentStatus } from "@t3tools/client-runtime/state/subagentRuntime";
-import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
-import { statusLabel } from "@t3tools/client-runtime/zerops/statusPresentation";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type {
   EnvironmentId,
@@ -22,10 +13,11 @@ import type {
   ScopedThreadRef,
   ThreadId,
 } from "@t3tools/contracts";
-import { elapsedWords } from "@t3tools/shared/timeWords";
-import { Bot, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { Bot, ChevronLeft, FileCode, X } from "lucide-react";
 import {
   createContext,
+  type ReactElement,
+  type ReactNode,
   use,
   useCallback,
   useEffect,
@@ -35,27 +27,26 @@ import {
   useState,
 } from "react";
 
-import { cn } from "~/lib/utils";
-import { StepGlyph, type StepGlyphState } from "~/components/zerops/primitives";
-import { HelperCard, HelperClock } from "~/components/chat/HelperCard";
+import { HelperCard } from "~/components/chat/HelperCard";
+import { StandClock, StandMark, StandWord } from "~/components/chat/SubagentStand";
+import {
+  type SubagentRow,
+  type SubagentsPage,
+  subagentsPage,
+  type WorkflowPhaseRow,
+  type WorkflowRow,
+} from "~/components/chat/subagentsPage.logic";
 import { answeredHelperAsk, answerHelperAsk, useHelperFocus } from "~/components/chat/helperFocus";
 import {
   groupHelpers,
-  orderHelperRows,
-  workflowMembers,
   type HelperGroup,
   type HelperTarget,
 } from "~/components/chat/helperGroups.logic";
-import { beyondTitle, helperRowLine } from "~/components/chat/helpers.logic";
 import { useKnownMate } from "~/zerops/useZeropsMates";
-import { useHourClock } from "~/hooks/useHourClock";
 import { orchestrationEnvironment } from "~/state/orchestration";
-import { formatDayAwareTimestamp } from "~/timestampFormat";
-import { Badge, type BadgeTone } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Row } from "~/components/ui/row";
 import { CodeBlock } from "~/components/ui/code-block";
-import { Card } from "~/components/ui/card";
 import { Text } from "~/components/ui/text";
 import {
   PanelEmpty,
@@ -64,173 +55,116 @@ import {
   PanelRowEnd,
   PanelRows,
 } from "~/components/sidePanel/PanelPageParts";
-
-const STATUS_VISUALS: Record<RuntimeSubagent["status"], { tone: BadgeTone; label: string }> = {
-  pending: { tone: "info", label: "Working" },
-  running: { tone: "info", label: "Working" },
-  waiting: { tone: "warning", label: NEEDS_YOU_WORD },
-  // Idle reads as settled (neutral, not sky): a resting Codex child looks done
-  // unless resumed — live-test: sky idle dots read as stuck in-progress.
-  idle: { tone: "neutral", label: "Idle · resumable" },
-  completed: { tone: "success", label: statusLabel("done") },
-  failed: { tone: "danger", label: statusLabel("failed") },
-  cancelled: { tone: "neutral", label: "Stopped" },
-  interrupted: { tone: "neutral", label: "Cut off" },
-};
-
-function StatusDot({ status }: { status: RuntimeSubagent["status"] }) {
-  const { tone, label } = STATUS_VISUALS[status];
-  return <Badge aria-label={label} dot tone={tone} />;
-}
-
-function elapsedBetween(startedAt: string, endIso: string | null): string {
-  const start = Date.parse(startedAt);
-  const end = endIso ? Date.parse(endIso) : Date.now();
-  if (Number.isNaN(start) || Number.isNaN(end)) {
-    return "";
-  }
-  return elapsedWords(end - start, { style: "clock", notation: "units" });
-}
-
-const STATE_WORDS: Record<RuntimeSubagent["status"], string | null> = {
-  pending: "Starting",
-  running: null,
-  waiting: NEEDS_YOU_WORD,
-  idle: "Idle",
-  completed: null,
-  failed: STATUS_VISUALS.failed.label,
-  cancelled: STATUS_VISUALS.cancelled.label,
-  interrupted: "Cut off",
-};
-
-/** Live, what the helper does now, else its task's first line. Settled, the first line of its report. */
-function helperLine(agent: RuntimeSubagent): string | null {
-  const line = helperRowLine(agent);
-  if (line !== null || !isActiveSubagentStatus(agent.status)) return line;
-  return beyondTitle(agent.title, agent.prompt?.split("\n")[0] ?? null);
-}
+import { useRowsGlide } from "~/components/useRowsGlide";
 
 interface MapState {
   readonly onOpen: ((id: string) => void) | null;
-  readonly waitingOn: string | null;
+  /** Draws a workflow's script, for whom its file opens. */
+  readonly viewScript: ((scriptPath: string, onClose: () => void) => ReactNode) | null;
+  /** The call the person came from: its subagents' rows stand lit. */
+  readonly litGroup: string | null;
 }
 
-const MapCtx = createContext<MapState>({ onOpen: null, waitingOn: null });
+const MapCtx = createContext<MapState>({ onOpen: null, viewScript: null, litGroup: null });
 
-/** How a subagent stands, as the mark a list's steps wear: at work, finished, its ask waiting, failed. */
-const STATE_GLYPHS: Record<keyof typeof STATE_WORDS, StepGlyphState> = {
-  pending: "running",
-  running: "running",
-  waiting: "waits",
-  idle: "waiting",
-  completed: "done",
-  failed: "failed",
-  cancelled: "stopped",
-  interrupted: "failed",
-};
-
-/**
- * A subagent's row: its state as its mark, its name, what it does now, its time at the end, and
- * the mark of the card it opens; one another subagent started stands one step in under it.
- */
-function HelperRow({ agent, depth = 0 }: { agent: RuntimeSubagent; depth?: number }) {
-  const { onOpen, waitingOn } = use(MapCtx);
-  const waitsOnOther = agent.status === "waiting" && waitingOn !== null;
-  const word = waitsOnOther ? `Waits on ${waitingOn}` : STATE_WORDS[agent.status];
-  // Its mark says at a glance which work goes on and which has ended; its word says why it stopped.
-  const glyph = waitsOnOther ? "waiting" : STATE_GLYPHS[agent.status];
-  const line = helperLine(agent);
+/** A row's second line: its words, cut at their end, and what it spent under its time. */
+function SaidAndSpent({ tokens, children }: { tokens: number; children: ReactNode }) {
   return (
-    <div
-      className="min-w-0"
-      data-helper-row={agent.id}
-      style={depth > 0 ? { paddingInlineStart: depth * 20 } : undefined}
-    >
-      <Row
-        size="md"
-        pressable={onOpen !== null}
-        render={
-          onOpen === null ? undefined : <Button onClick={() => onOpen(agent.id)} variant="bare" />
-        }
-        lead={<StepGlyph state={glyph} />}
-        title={subagentName(agent.title, agent.role)}
-        badges={
-          word === null ? null : (
-            <Text variant="note" className="shrink-0">
-              {word}
-            </Text>
-          )
-        }
-        meta={<HelperClock helper={agent} />}
-        control={<PanelRowEnd does={onOpen === null ? "none" : "opens"} />}
-        controlStays
-        line={line}
-      />
-    </div>
-  );
-}
-
-function workflowIsLive(group: AgentPanelWorkflowGroup): boolean {
-  const status = group.workflow.status;
-  return (
-    status !== "completed" &&
-    status !== "failed" &&
-    status !== "cancelled" &&
-    status !== "interrupted"
+    <span className="flex items-baseline gap-4">
+      <span className="min-w-0 flex-1 truncate">{children}</span>
+      {tokens > 0 ? (
+        <span className="hidden shrink-0 text-caption tabular-nums @min-[30rem]/subagents:block">
+          {`${formatSubagentTokenCount(tokens)} tokens`}
+        </span>
+      ) : null}
+    </span>
   );
 }
 
 /**
- * Phase rail: the run's shape at a glance. One segment per phase in order,
- * separated by chevrons; each segment shows title + one dot per member.
- * The whole arc (done → live → pending) is visible without scrolling the
- * member list.
+ * A subagent's row: its state as its mark, its name over what it does now or what it came to, its
+ * time over what it spent, and the mark of the card it opens.
  */
-function PhaseRail({ group }: { group: AgentPanelWorkflowGroup }) {
-  if (group.phases.length === 0) {
-    return null;
-  }
+function SubagentLine({ row, lit = false }: { row: SubagentRow; lit?: boolean }) {
+  const { onOpen } = use(MapCtx);
   return (
-    <div className="flex flex-wrap items-center gap-x-1 gap-y-1 px-2.5 py-1.5">
-      {group.phases.map((phase, index) => (
-        <div key={phase.index} className="flex items-center gap-1">
-          {index > 0 ? (
-            <ChevronRight aria-hidden className="size-3 text-muted-foreground/40" />
-          ) : null}
-          <div
-            className={cn(
-              "flex items-center gap-1 rounded-mark border px-1.5 py-0.5",
-              phase.state === "running"
-                ? "border-info/40"
-                : phase.state === "done"
-                  ? "border-success/30"
-                  : "border-border/50",
-            )}
-          >
-            <span
-              className={cn(
-                "font-mono text-3xs",
-                phase.state === "running"
-                  ? "text-info-foreground"
-                  : phase.state === "done"
-                    ? "text-success-foreground"
-                    : "text-muted-foreground/70",
-              )}
-            >
-              {phase.state === "done" ? "✓ " : ""}
-              {phase.title}
-            </span>
-            <span className="flex items-center gap-0.5">
-              {phase.members.length === 0 ? (
-                <span className="font-mono text-3xs text-muted-foreground/50">–</span>
-              ) : (
-                phase.members.map((member) => <StatusDot key={member.id} status={member.status} />)
-              )}
-            </span>
+    <Row
+      data-helper-row={row.id}
+      data-highlighted={lit ? "" : undefined}
+      size="md"
+      pressable={onOpen !== null}
+      render={
+        onOpen === null ? undefined : <Button onClick={() => onOpen(row.id)} variant="bare" />
+      }
+      lead={<StandMark mark={row.mark} />}
+      title={row.name}
+      meta={<StandClock {...row.span} />}
+      control={<PanelRowEnd does={onOpen === null ? "none" : "opens"} />}
+      controlStays
+      line={
+        <SaidAndSpent tokens={row.tokens}>
+          <StandWord ink={row.ink} word={row.word} />
+          {row.word !== null && row.words !== null ? " · " : null}
+          {row.words}
+        </SaidAndSpent>
+      }
+    />
+  );
+}
+
+const NOTHING_UNDER: ReadonlyArray<ReactElement> = [];
+
+/**
+ * A row and what hangs from it, one step in: a line goes down from its mark and turns to the mark of
+ * each. A step is 35 px, so a mark stands under the name it hangs from.
+ */
+function Branch({
+  row,
+  children = NOTHING_UNDER,
+}: {
+  row: ReactElement;
+  children?: ReadonlyArray<ReactElement>;
+}) {
+  return (
+    <div className="relative min-w-0">
+      {row}
+      {children.length === 0 ? null : (
+        <>
+          <span
+            aria-hidden
+            className="pointer-events-none absolute start-6.5 top-10 h-4.5 border-s border-border"
+          />
+          <div className="ps-8.75" role="group">
+            {children.map((child, index) => (
+              <div className="relative min-w-0" key={child.key}>
+                {child}
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute -start-2.25 top-0 h-7.25 w-6 rounded-es-control border-s border-b border-border"
+                />
+                {index === children.length - 1 ? null : (
+                  <span
+                    aria-hidden
+                    className="pointer-events-none absolute inset-y-0 -start-2.25 border-s border-border"
+                  />
+                )}
+              </div>
+            ))}
           </div>
-        </div>
-      ))}
+        </>
+      )}
     </div>
+  );
+}
+
+/** A subagent, the ones it started hanging from it. */
+function SubagentTree({ row, lit }: { row: SubagentRow; lit: boolean }): ReactElement {
+  return (
+    <Branch row={<SubagentLine lit={lit} row={row} />}>
+      {row.under.map((one) => (
+        <SubagentTree key={one.id} lit={lit} row={one} />
+      ))}
+    </Branch>
   );
 }
 
@@ -273,194 +207,189 @@ function WorkflowScriptView({
   );
 }
 
-const PHASE_GLYPHS: Record<AgentPanelWorkflowGroup["phases"][number]["state"], StepGlyphState> = {
-  pending: "waiting",
-  running: "running",
-  done: "done",
-};
-
-/**
- * A workflow's phase: a row that unfolds its subagents under it, one step in. A phase opens when
- * it becomes active, then keeps that shape as it settles so completion never yanks rows out from
- * under the user. Manual toggles stick until a later activation begins.
- */
-function PhaseSection({
-  phase,
-  defaultOpen = false,
+/** A row that unfolds what hangs from it. */
+function FoldRow({
+  open,
+  onToggle,
+  ...row
 }: {
-  phase: AgentPanelWorkflowGroup["phases"][number];
-  defaultOpen?: boolean;
+  open: boolean;
+  onToggle: () => void;
+  lead: ReactNode;
+  title: ReactNode;
+  line: ReactNode;
+  meta?: ReactNode;
 }) {
-  const [chosen, setOpen] = useState(defaultOpen || phase.state === "running");
-  const previousState = useRef(phase.state);
-
-  useEffect(() => {
-    if (previousState.current !== "running" && phase.state === "running") {
-      setOpen(true);
-    }
-    previousState.current = phase.state;
-  }, [phase.state]);
-
   return (
-    <div className="min-w-0" data-helper-phase={phase.index}>
-      <Row
-        size="md"
-        pressable
-        render={<button aria-expanded={chosen} onClick={() => setOpen(!chosen)} type="button" />}
-        lead={<StepGlyph state={PHASE_GLYPHS[phase.state]} />}
-        title={phase.title}
-        line={
-          phase.state === "pending" && phase.members.length === 0
-            ? "Not started"
-            : phase.state === "done"
-              ? outcomeCounts(phase).join(" · ")
-              : [`${phase.activeCount} active`, ...outcomeCounts(phase)].join(" · ")
-        }
-        meta={
-          !chosen && phase.members.length > 0 ? (
-            <span className="flex items-center gap-0.5">
-              {phase.members.map((member) => (
-                <StatusDot key={member.id} status={member.status} />
-              ))}
-            </span>
-          ) : undefined
-        }
-        control={<PanelRowEnd does="unfolds" open={chosen} />}
-        controlStays
-      />
-      {chosen
-        ? orderHelperRows(phase.members).map((member) => (
-            <HelperRow key={member.id} agent={member} depth={1} />
-          ))
-        : null}
-    </div>
+    <Row
+      size="md"
+      pressable
+      render={<button aria-expanded={open} onClick={onToggle} type="button" />}
+      control={<PanelRowEnd does="unfolds" open={open} />}
+      controlStays
+      {...row}
+    />
   );
 }
 
 /**
- * A workflow's group: its name and count over its card, its script at the heading's end where the
- * viewer may open the file. The card's first row says how far it is and folds its phases away;
- * the group keeps its fold when the workflow settles, and opens again when the transcript points
- * at it.
+ * A workflow's phase, its subagents under it. A phase opens when it becomes active, then keeps that
+ * shape as it settles so completion never yanks rows out from under the user. Manual toggles stick
+ * until a later activation begins.
  */
-function WorkflowGroup({
-  group,
-  environmentId,
-  threadId,
-  showsScript,
-  focusAt,
-}: {
-  group: AgentPanelWorkflowGroup;
-  environmentId: EnvironmentId | null;
-  threadId: ThreadId | null;
-  showsScript: boolean;
-  focusAt: number | null;
-}) {
-  const [chosen, setChosen] = useState({
-    at: focusAt,
-    open: focusAt !== null || workflowIsLive(group),
-  });
+function PhaseBranch({ phase, defaultOpen }: { phase: WorkflowPhaseRow; defaultOpen: boolean }) {
+  const [chosen, setOpen] = useState(defaultOpen || phase.runs);
+  const ran = useRef(phase.runs);
+
+  useEffect(() => {
+    if (!ran.current && phase.runs) {
+      setOpen(true);
+    }
+    ran.current = phase.runs;
+  }, [phase.runs]);
+
+  return (
+    <Branch
+      row={
+        <FoldRow
+          open={chosen}
+          onToggle={() => setOpen(!chosen)}
+          lead={<StandMark mark={phase.mark} />}
+          title={phase.title}
+          line={
+            <>
+              {phase.words}
+              <FailedCount after={phase.words !== ""} count={phase.failed} />
+            </>
+          }
+        />
+      }
+    >
+      {chosen ? phase.members.map((member) => <SubagentLine key={member.id} row={member} />) : []}
+    </Branch>
+  );
+}
+
+/**
+ * A workflow: how far it is, and its phases with their subagents hanging from it, its script last
+ * where the viewer may open the file. It keeps its fold when it settles, and opens again when the
+ * transcript points at it.
+ */
+function WorkflowTree({ workflow, focusAt }: { workflow: WorkflowRow; focusAt: number | null }) {
+  const { viewScript } = use(MapCtx);
+  const { scriptPath, runs } = workflow;
+  const [chosen, setChosen] = useState({ at: focusAt, open: focusAt !== null || runs });
   if (focusAt !== null && chosen.at !== focusAt) setChosen({ at: focusAt, open: true });
   const open = chosen.open || (focusAt !== null && chosen.at !== focusAt);
   const [scriptOpen, setScriptOpen] = useState(false);
-  const members = workflowMembers(group);
-  const settled = members.filter(
-    (member) =>
-      member.status === "completed" ||
-      member.status === "failed" ||
-      member.status === "cancelled" ||
-      member.status === "interrupted",
-  ).length;
-  const failed = members.filter((member) => member.status === "failed").length;
-  // Coordinator usage may already aggregate members (panel-footer rule):
-  // count it only when there are no member rows to sum.
-  const totalTokens = members.reduce(
-    (sum, member) => sum + (member.usage?.totalTokens ?? 0),
-    members.length === 0 ? (group.workflow.usage?.totalTokens ?? 0) : 0,
-  );
-  const elapsed =
-    group.workflow.startedAt && group.workflow.completedAt
-      ? elapsedBetween(group.workflow.startedAt, group.workflow.completedAt)
-      : null;
-  const scriptPath = group.workflow.runHandles?.scriptPath;
-  const canShowScript =
-    showsScript && scriptPath !== undefined && environmentId !== null && threadId !== null;
+  const parts = open
+    ? [
+        ...workflow.phases.map((phase) => (
+          <PhaseBranch key={phase.index} phase={phase} defaultOpen={!runs} />
+        )),
+        ...workflow.members.map((member) => <SubagentLine key={member.id} row={member} />),
+        ...(viewScript !== null && scriptPath !== null
+          ? [
+              <div className="min-w-0" key="script">
+                <FoldRow
+                  open={scriptOpen}
+                  onToggle={() => setScriptOpen((value) => !value)}
+                  lead={<FileCode />}
+                  title={scriptPath.split("/").at(-1)}
+                  line="Its script"
+                />
+                {scriptOpen ? viewScript(scriptPath, () => setScriptOpen(false)) : null}
+              </div>,
+            ]
+          : []),
+      ]
+    : [];
   return (
-    <PanelGroup
-      action={
-        canShowScript ? (
-          <Button
-            aria-expanded={scriptOpen}
-            data-pressed={scriptOpen || undefined}
-            onClick={() => setScriptOpen((value) => !value)}
-            size="xs"
-            variant="ghost"
-          >
-            Script
-          </Button>
-        ) : undefined
-      }
-      count={members.length}
-      title={group.workflow.workflowName ?? group.workflow.title}
-    >
-      <Card size="rows" variant="flat">
-        <Row
-          size="md"
-          pressable
-          render={
-            <button
-              aria-expanded={open}
-              onClick={() => setChosen({ at: focusAt, open: !open })}
-              type="button"
-            />
+    <Branch
+      row={
+        <FoldRow
+          open={open}
+          onToggle={() => setChosen({ at: focusAt, open: !open })}
+          lead={<StandMark mark={workflow.mark} />}
+          title={workflow.name}
+          meta={<StandClock {...workflow.span} />}
+          line={
+            <SaidAndSpent tokens={workflow.tokens}>
+              {workflow.words}
+              <FailedCount count={workflow.failed} after />
+            </SaidAndSpent>
           }
-          lead={<StepGlyph state={failed > 0 ? "failed" : STATE_GLYPHS[group.workflow.status]} />}
-          title={`${settled} of ${members.length} ended`}
-          line={[
-            failed > 0 ? `${failed} failed` : null,
-            `${formatSubagentTokenCount(totalTokens)} tokens`,
-            elapsed,
-          ]
-            .filter((part) => part !== null && part !== "")
-            .join(" · ")}
-          control={<PanelRowEnd does="unfolds" open={open} />}
-          controlStays
         />
-        {scriptOpen && canShowScript ? (
-          <WorkflowScriptView
-            environmentId={environmentId}
-            threadId={threadId}
-            scriptPath={scriptPath}
-            onClose={() => setScriptOpen(false)}
-          />
-        ) : null}
-        {open ? (
-          <>
-            <PhaseRail group={group} />
-            {group.phases.map((phase) => (
-              <PhaseSection key={phase.index} phase={phase} defaultOpen={!workflowIsLive(group)} />
-            ))}
-            {orderHelperRows(group.unphasedMembers).map((member) => (
-              <HelperRow key={member.id} agent={member} />
-            ))}
-            {group.phases.length === 0 && group.unphasedMembers.length === 0 ? (
-              <HelperRow agent={group.workflow} />
-            ) : null}
-          </>
-        ) : null}
-      </Card>
-    </PanelGroup>
+      }
+    >
+      {parts}
+    </Branch>
   );
 }
 
-/** What came of the ones that ended: one that failed or was stopped is never "done". */
-function outcomeCounts({ settledCount, stoppedCount, failedCount }: EndedAgents): string[] {
-  const done = settledCount - stoppedCount - failedCount;
-  return [
-    done > 0 ? `${done} done` : null,
-    failedCount > 0 ? `${failedCount} failed` : null,
-    stoppedCount > 0 ? `${stoppedCount} stopped` : null,
-  ].filter((part) => part !== null);
+/** How many failed, in the failure's ink wherever it is said; nothing at none. */
+function FailedCount({ count, after = false }: { count: number; after?: boolean }) {
+  if (count === 0) return null;
+  return (
+    <>
+      {after ? " · " : null}
+      <span className="text-status-failed-text">{`${count} failed`}</span>
+    </>
+  );
+}
+
+/** The page's lists: what is at work, and what ended. A subagent that ends glides from one to the other. */
+function SubagentLists({
+  page: { atWork, ended },
+  focusAt,
+}: {
+  page: SubagentsPage;
+  /** When the call the person came from was asked for: its workflow opens. */
+  focusAt: number;
+}) {
+  const { litGroup } = use(MapCtx);
+  const list = useRef<HTMLDivElement>(null);
+  // The last one to end keeps its place in the order and still changes lists, so both are named.
+  const order = [atWork, ended].map(({ branches }) => branches.map(({ id }) => id).join(" "));
+  useRowsGlide(list, order.join(" / "));
+  const rowsOf = ({ branches }: Pick<SubagentsPage["atWork"], "branches">) => (
+    <PanelRows>
+      {branches.map(({ id, groupId, holds }) => (
+        <div key={id} className="min-w-0" data-glide-row={id} data-helper-group={groupId}>
+          {holds.kind === "subagent" ? (
+            <SubagentTree lit={groupId === litGroup} row={holds.row} />
+          ) : (
+            <WorkflowTree
+              focusAt={groupId === litGroup ? focusAt : null}
+              workflow={holds.workflow}
+            />
+          )}
+        </div>
+      ))}
+    </PanelRows>
+  );
+  return (
+    <div className="@container/subagents relative flex min-w-0 flex-col gap-7" ref={list}>
+      {atWork.branches.length === 0 ? null : (
+        <PanelGroup count={atWork.count} title="At work">
+          {rowsOf(atWork)}
+        </PanelGroup>
+      )}
+      {ended.branches.length === 0 ? null : (
+        <PanelGroup
+          action={
+            <Text variant="note">
+              <FailedCount count={ended.failed} />
+            </Text>
+          }
+          count={ended.count}
+          title="Ended"
+        >
+          {rowsOf(ended)}
+        </PanelGroup>
+      )}
+    </div>
+  );
 }
 
 const NO_ACTIVITIES: ReadonlyArray<OrchestrationThreadActivity> = [];
@@ -498,15 +427,6 @@ export function AgentsPanel({
   const target = asked?.target ?? opened.target;
   const at = asked?.at ?? opened.at;
   const select = useCallback((next: HelperTarget) => setOpened({ target: next, at }), [at]);
-  const map = useMemo<MapState>(
-    () => ({
-      onOpen: threadRef === null ? null : (id) => select({ kind: "helper", id }),
-      waitingOn,
-    }),
-    [select, threadRef, waitingOn],
-  );
-  const clock = useHourClock();
-
   const groupOfCard =
     target.kind === "helper"
       ? [...groups.values()].find((group) => groupHelpers(group).some(({ id }) => id === target.id))
@@ -522,16 +442,31 @@ export function AgentsPanel({
           ({ id, toolUseId }) => helper.spawnedBy === id || helper.spawnedBy === toolUseId,
         );
   const helperId = helper?.id;
-  // The list at a helper's row stands at the group that holds it.
-  const groupId =
-    target.kind === "group"
-      ? (groups.get(target.id)?.helpers.length ?? 0) > 0
-        ? target.id
-        : null
-      : target.kind === "list" && target.rowId !== null
-        ? ([...groups.values()].find((group) =>
-            groupHelpers(group).some(({ id }) => id === target.rowId),
-          )?.id ?? null)
+  const lists = useMemo(() => subagentsPage(groups, waitingOn), [groups, waitingOn]);
+  const askedGroup = target.kind === "group" ? target.id : null;
+  const askedRow = target.kind === "list" ? target.rowId : null;
+  const map = useMemo<MapState>(
+    () => ({
+      onOpen: threadRef === null ? null : (id) => select({ kind: "helper", id }),
+      viewScript:
+        threadRef === null || !showsScript
+          ? null
+          : (scriptPath, onClose) => (
+              <WorkflowScriptView {...threadRef} onClose={onClose} scriptPath={scriptPath} />
+            ),
+      litGroup: askedGroup,
+    }),
+    [askedGroup, select, showsScript, threadRef],
+  );
+  // The call's first row, once the page holds it; the row asked for.
+  const standsAt =
+    askedGroup !== null && (groups.get(askedGroup)?.helpers.length ?? 0) > 0
+      ? `[data-helper-group="${CSS.escape(askedGroup)}"]`
+      : askedRow !== null &&
+          [...groups.values()].some((group) =>
+            groupHelpers(group).some(({ id }) => id === askedRow),
+          )
+        ? `[data-helper-row="${CSS.escape(askedRow)}"]`
         : null;
   const pageRef = useRef<HTMLDivElement>(null);
   const mate = useKnownMate(environmentId ?? ("" as EnvironmentId));
@@ -540,14 +475,15 @@ export function AgentsPanel({
     const page = pageRef.current;
     if (page === null) return;
     if (target.kind === "helper" && helperId === undefined) return;
-    if (target.kind === "group" && groupId === null) return;
+    if (target.kind === "group" && standsAt === null) return;
     if (asked !== null) answerHelperAsk(asked.at);
     // The page's own scroll: an opened card or an ask starts at its top.
     const top = () => page.querySelector("[data-panel-page-body]")?.scrollTo({ top: 0 });
-    if (groupId !== null) {
-      const group = page.querySelector<HTMLElement>(`[data-helper-group="${CSS.escape(groupId)}"]`);
-      group?.focus({ preventScroll: true });
-      group?.scrollIntoView({ block: "start" });
+    if (standsAt !== null) {
+      const row = page.querySelector<HTMLElement>(standsAt);
+      const press = row?.matches("button") ? row : row?.querySelector<HTMLElement>("button");
+      press?.focus({ preventScroll: true });
+      row?.scrollIntoView({ block: "nearest" });
     } else if (target.kind === "helper") {
       const title = page.querySelector<HTMLElement>("[data-helper-title]");
       title?.focus({ preventScroll: true });
@@ -555,7 +491,7 @@ export function AgentsPanel({
     } else if (asked !== null) {
       top();
     }
-  }, [asked, groupId, helperId, target.kind]);
+  }, [asked, helperId, standsAt, target.kind]);
 
   if (!model.hasAgents) {
     return (
@@ -573,7 +509,7 @@ export function AgentsPanel({
             {/* The way back stands first, where the page's words start. */}
             <Button
               className="-ms-2.5 self-start"
-              onClick={() => select({ kind: "group", id: groupOfCard.id })}
+              onClick={() => select({ kind: "list", rowId: helper.id })}
               size="sm"
               variant="ghost-muted"
             >
@@ -596,38 +532,7 @@ export function AgentsPanel({
           </div>
         ) : (
           <MapCtx value={map}>
-            {[...groups.values()].map((group) =>
-              group.helpers.length === 0 ? null : (
-                <section
-                  key={group.id}
-                  tabIndex={-1}
-                  aria-label={oneOrMany(group.count, "1 subagent", `${group.count} subagents`)}
-                  className="min-w-0 rounded-card focus-visible:outline-ring"
-                  data-helper-group={group.id}
-                >
-                  {group.workflow === undefined ? (
-                    <PanelGroup
-                      count={group.count}
-                      title={`Started ${formatDayAwareTimestamp(group.at, clock, undefined, "within")}`}
-                    >
-                      <PanelRows>
-                        {group.rows.map((row) => (
-                          <HelperRow key={row.helper.id} agent={row.helper} depth={row.depth} />
-                        ))}
-                      </PanelRows>
-                    </PanelGroup>
-                  ) : (
-                    <WorkflowGroup
-                      group={group.workflow}
-                      environmentId={environmentId}
-                      threadId={threadId}
-                      showsScript={showsScript}
-                      focusAt={groupId === group.id ? at : null}
-                    />
-                  )}
-                </section>
-              ),
-            )}
+            <SubagentLists focusAt={at} page={lists} />
           </MapCtx>
         )}
       </PanelPageBody>

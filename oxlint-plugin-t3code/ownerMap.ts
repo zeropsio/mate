@@ -153,6 +153,25 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // How a conversation's subagents stand: which work and which ended, and of each its mark, word,
+    // line, time and tokens. The Subagents page and an opened subagent draw these answers.
+    concept: "how a subagent stands",
+    owner: [`${WEB}/components/chat/subagentsPage.logic.ts`],
+    answer: [
+      "subagentsPage",
+      "SubagentsPage",
+      "SubagentBranch",
+      "SubagentRow",
+      "SubagentSpan",
+      "SubagentStand",
+      "subagentStand",
+      "WorkflowRow",
+      "WorkflowPhaseRow",
+    ],
+    derive: [],
+    read: "`subagentsPage` from `components/chat/subagentsPage.logic.ts`: the Subagents page's two lists and their rows; `subagentStand` for one opened",
+  },
+  {
     // The person's computers connected to a Mate: what each is, what runs there and what was made is
     // told in one view, so the tab never reads the stream or the wire's types itself.
     concept: "the person's computers",

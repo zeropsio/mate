@@ -18,13 +18,14 @@ import {
 } from "@t3tools/client-runtime/state/subagentRuntime";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
+import { subagentName } from "@t3tools/client-runtime/zerops/subagentName";
 import { useCallback, useMemo, useState } from "react";
 
 import { cn } from "~/lib/utils";
+import { useHourClock } from "~/hooks/useHourClock";
+import { formatDayAwareTimestamp } from "~/timestampFormat";
 import { useKnownMate } from "~/zerops/useZeropsMates";
 import ChatMarkdown from "../ChatMarkdown";
-import { formatWorkDuration } from "./conversation.logic";
-import { ElapsedSince } from "./ConversationRows";
 import {
   helperCallsLeftOut,
   helperModelWords,
@@ -33,6 +34,8 @@ import {
   helperSpan,
 } from "./helpers.logic";
 import { RunChat } from "./RunChat";
+import { StandClock, StandMark, StandWord } from "./SubagentStand";
+import { subagentStand } from "./subagentsPage.logic";
 import {
   TimelineRowActivityCtx,
   TimelineRowCtx,
@@ -43,6 +46,7 @@ import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Row } from "~/components/ui/row";
+import { SectionHeader } from "~/components/ui/section";
 import { Text } from "~/components/ui/text";
 
 const NOOP = () => undefined;
@@ -61,7 +65,7 @@ function HelperTask({ prompt }: { readonly prompt: string }) {
   }, []);
   return (
     <section className="grid gap-1">
-      <h4 className="text-2xs font-medium text-muted-foreground">Its task</h4>
+      <SectionHeader level={3} size="panel" title="Its task" />
       <p
         ref={open ? undefined : watch}
         className={cn(
@@ -82,13 +86,6 @@ function HelperTask({ prompt }: { readonly prompt: string }) {
       ) : null}
     </section>
   );
-}
-
-/** Its clock: counting while it works, how long it ran once it ended. */
-export function HelperClock({ helper }: { readonly helper: RuntimeSubagent }) {
-  const { since, ranMs } = helperSpan(helper);
-  if (since !== null) return <ElapsedSince since={since} />;
-  return ranMs === null ? null : <span className="tabular-nums">{formatWorkDuration(ranMs)}</span>;
 }
 
 /** What it ran on and what it cost: kept, but quiet. */
@@ -119,6 +116,7 @@ export function HelperCard({
   readonly onAnswer: (() => void) | undefined;
 }) {
   const mate = useKnownMate(threadRef.environmentId);
+  const clock = useHourClock();
   const live = isActiveSubagentStatus(helper.status);
   const record = useMemo(() => helperRecord({ helper, activities }), [helper, activities]);
   const threadKey = scopedThreadKey(threadRef);
@@ -165,25 +163,47 @@ export function HelperCard({
   const leftOut = useMemo(() => helperCallsLeftOut(helper, activities), [helper, activities]);
   const report = helper.status === "failed" ? (helper.error ?? helper.result) : helper.result;
   const cost = helperCostWords(helper);
+  const stand = subagentStand(helper, waitingOn);
   return (
-    <div className="grid min-w-0 gap-4" data-helper-card={helper.id}>
+    <div className="grid min-w-0 gap-6" data-helper-card={helper.id}>
       <header className="grid gap-1">
         <h2
           className="break-words font-semibold text-title outline-none"
           data-helper-title
           tabIndex={-1}
         >
-          {helper.title}
+          {subagentName(helper.title, helper.role)}
         </h2>
-        <Text variant="note" className="flex items-center gap-2" render={<p />}>
-          <span>{`Started by ${startedBy}`}</span>
-          <HelperClock helper={helper} />
+        <Text variant="note" className="flex items-center gap-1" render={<p />}>
+          <StandMark mark={stand.mark} />
+          {/* While it waits, the card under this says on whom. */}
+          {stand.word !== null && helper.status !== "waiting" ? (
+            <>
+              <StandWord ink={stand.ink} word={stand.word} />
+              <span aria-hidden>·</span>
+            </>
+          ) : null}
+          <span>
+            {`Started by ${startedBy} ${formatDayAwareTimestamp(helper.startedAt ?? helper.firstSeenAt, clock, undefined, "within")}`}
+          </span>
+          {/* Its run's head keeps its time, where it has one. */}
+          {record !== null ? null : (
+            <>
+              <span aria-hidden>·</span>
+              <StandClock {...helperSpan(helper)} />
+            </>
+          )}
         </Text>
+        {cost === null ? null : (
+          <Text variant="note" render={<p />}>
+            {cost}
+          </Text>
+        )}
       </header>
       {helper.status === "waiting" ? (
         <Card variant="flat" size="rows">
           <Row
-            size="sm"
+            size="md"
             controlStays
             title={
               waitingOn === null ? (
@@ -206,16 +226,22 @@ export function HelperCard({
         </Card>
       ) : null}
       {helper.prompt ? <HelperTask prompt={helper.prompt} /> : null}
-      {record !== null && leftOut > 0 ? (
-        <p className="text-2xs font-medium text-muted-foreground">
-          {`Its first ${leftOut} ${oneOrMany(leftOut, "call is", "calls are")} not loaded here`}
-        </p>
-      ) : null}
       {record !== null ? (
         <TimelineRowCtx value={shared}>
           <TimelineRowActivityCtx value={activity}>
-            <div className={cn(RUN_TRAY_WHOLE, "min-w-0")}>
-              <RunChat row={record} />
+            <div className="grid min-w-0 gap-2">
+              {leftOut > 0 ? (
+                <Text variant="note" render={<p />}>
+                  {oneOrMany(
+                    leftOut,
+                    "1 earlier call not shown",
+                    `${leftOut} earlier calls not shown`,
+                  )}
+                </Text>
+              ) : null}
+              <div className={cn(RUN_TRAY_WHOLE, "min-w-0")}>
+                <RunChat row={record} />
+              </div>
             </div>
           </TimelineRowActivityCtx>
         </TimelineRowCtx>
@@ -225,9 +251,11 @@ export function HelperCard({
       ) : null}
       {!live && report ? (
         <section className="grid gap-1">
-          <h4 className="text-2xs font-medium text-muted-foreground">
-            {helper.status === "failed" ? "Why it failed" : "Its report"}
-          </h4>
+          <SectionHeader
+            level={3}
+            size="panel"
+            title={helper.status === "failed" ? "Why it failed" : "Its report"}
+          />
           <ChatMarkdown
             className={helper.status === "failed" ? "text-status-failed-text" : "text-foreground"}
             cwd={undefined}
@@ -236,11 +264,6 @@ export function HelperCard({
           />
         </section>
       ) : null}
-      {cost === null ? null : (
-        <Text variant="note" render={<p />}>
-          {cost}
-        </Text>
-      )}
     </div>
   );
 }
