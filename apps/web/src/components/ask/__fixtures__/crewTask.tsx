@@ -5,6 +5,7 @@
  * size — the left menu's ground, the Mate's answer with the card in it, and beside it the Crew tab
  * (`CrewSection`) or the task's side panel (`CrewChangeSheet`). Fixtures only: nothing here ships.
  */
+import { crewRunsOnMarks } from "@t3tools/client-runtime/zerops/crew/crewRunsOn";
 import {
   crewLineUp,
   type CrewLineUpReader,
@@ -108,7 +109,11 @@ function runOf(input: CrewRunCardInput, frame: CrewTaskFrame): CrewRunCard | nul
             briefExcerpt: "",
           },
         };
-  return crewRunCard({ ...input, crew });
+  return crewRunCard({
+    ...input,
+    crew,
+    runsOn: crewRunsOnMarks(crew?.crewmates ?? [], []),
+  });
 }
 
 function crewOf(state: CrewTaskCardState, frame: CrewTaskFrame): CrewOnCard | null {

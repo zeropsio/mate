@@ -26,6 +26,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, use, useMemo, useRef, useState } from "react";
 
 import { buildThreadRouteParams } from "~/threadRoutes";
+import { crewRunsOnMarks } from "@t3tools/client-runtime/zerops/crew/crewRunsOn";
 import { openCrewView } from "~/zerops/crew/crewTab";
 import { useMateMainConversation } from "~/zerops/useBoardTasks";
 
@@ -33,6 +34,7 @@ import { useCrew, useCrewFramesOfMate, useCrewTaskHold } from "~/zerops/crew/use
 import { useCrewAccess } from "~/zerops/crew/useCrewAccess";
 import { useCrewCommand } from "~/zerops/crew/useCrewCommand";
 import { useCrewMeter } from "~/zerops/crew/useCrewMeter";
+import { useMateProviders } from "~/zerops/crew/useMateProviders";
 import { useCrewOpenLogins } from "~/components/zerops/crew/useCrewLimit";
 import { type ReviewTarget, useOpenReview, useReviewShows } from "~/zerops/review";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
@@ -341,6 +343,11 @@ function useCrewRunSurface({
   const access = useCrewAccess(environmentId, snapshot);
   const commands = useCrewCommand(environmentId, undefined, shownCrewId);
   const cost = useCrewMeter(environmentId, snapshot);
+  const logins = useMateProviders(environmentId);
+  const runsOn = useMemo(
+    () => (snapshot === null ? undefined : crewRunsOnMarks(snapshot.crewmates, logins)),
+    [logins, snapshot],
+  );
   // What a crewmate held by its agent's usage limit can go on with (its row's press).
   const openLogins = useCrewOpenLogins(environmentId);
   const openReview = useOpenReview();
@@ -399,6 +406,7 @@ function useCrewRunSurface({
       stops,
       meter: cost.meter,
       plan: cost.plan,
+      ...(runsOn === undefined ? {} : { runsOn }),
       nowMs,
       clock,
       opensChanges: appId !== null,

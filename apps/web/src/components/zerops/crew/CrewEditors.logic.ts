@@ -7,6 +7,7 @@
  * The crew home's format is `@t3tools/shared/crewHome`'s, and the form ↔
  * definition adapter is `zerops/crew/crewHome.ts`.
  */
+import { crewEffortDescriptor } from "@t3tools/client-runtime/zerops/crew/crewRunsOn";
 import {
   agentIdForDriverKind,
   agentIdForProviderInstance,
@@ -57,86 +58,6 @@ export function crewLoginOptions(
   });
 }
 
-export function crewModelOptions(
-  providers: ReadonlyArray<ServerProvider>,
-  loginId: string,
-): ReadonlyArray<{ readonly slug: string; readonly name: string }> {
-  const provider = providers.find((candidate) => candidate.instanceId === loginId);
-  return (provider?.models ?? []).map((model) => ({ slug: model.slug, name: model.name }));
-}
-
-/**
- * What a crewmate runs on, named as its login's catalog names them: the login,
- * then the model and effort it sets (`null` where it keeps the login's default).
- */
-export function crewRunsOn(
-  crewmate: Pick<Crewmate, "login" | "model" | "effort">,
-  providers: ReadonlyArray<ServerProvider>,
-): { readonly login: string; readonly model: string | null; readonly effort: string | null } {
-  const model =
-    crewmate.model === null
-      ? null
-      : (crewModelOptions(providers, crewmate.login.id).find(
-          (option) => option.slug === crewmate.model,
-        )?.name ?? crewmate.model);
-  const effort =
-    crewmate.effort === null
-      ? null
-      : (crewEffortOptions(providers, crewmate.login.id, crewmate.model).find(
-          (option) => option.id === crewmate.effort,
-        )?.label ?? crewmate.effort);
-  return { login: crewmate.login.label, model, effort };
-}
-
-/**
- * The model option each agent's effort is (the one a crewmate's effort sets
- * on the server): Claude's `effort`, Codex's and Grok's `reasoningEffort`,
- * Cursor's `reasoning`, OpenCode's `variant`.
- */
-const EFFORT_OPTION_IDS: ReadonlySet<string> = new Set([
-  "effort",
-  "reasoningEffort",
-  "reasoning",
-  "variant",
-]);
-
-type SelectDescriptor = Extract<ProviderOptionDescriptor, { type: "select" }>;
-
-/** A model's effort option as the catalog describes it; `undefined` where the model has none. */
-const effortDescriptor = (
-  providers: ReadonlyArray<ServerProvider>,
-  loginId: string,
-  modelSlug: string | null,
-): SelectDescriptor | undefined => {
-  if (modelSlug === null) return undefined;
-  const model = providers
-    .find((candidate) => candidate.instanceId === loginId)
-    ?.models.find((candidate) => candidate.slug === modelSlug);
-  const descriptor = model?.capabilities?.optionDescriptors?.find(
-    (candidate) => candidate.type === "select" && EFFORT_OPTION_IDS.has(candidate.id),
-  );
-  return descriptor?.type === "select" ? descriptor : undefined;
-};
-
-/** A model's effort levels: the choices of its effort option, its default marked. */
-export function crewEffortOptions(
-  providers: ReadonlyArray<ServerProvider>,
-  loginId: string,
-  modelSlug: string | null,
-): ReadonlyArray<{
-  readonly id: string;
-  readonly label: string;
-  readonly description: string | undefined;
-  readonly isDefault: boolean;
-}> {
-  return (effortDescriptor(providers, loginId, modelSlug)?.options ?? []).map((option) => ({
-    id: option.id,
-    label: option.label,
-    description: option.description,
-    isDefault: option.isDefault === true,
-  }));
-}
-
 /**
  * What someone new runs on until its *Runs on* is picked: what the Mate itself runs (its main
  * conversation's model and effort, `useMateModel`) where a crewmate in its seat may run on that
@@ -152,7 +73,7 @@ export function crewNewRunsOn(
     !crewLoginOptions(providers, lead).some((login) => login.id === mate.instanceId)
   )
     return { login: CREW_DEFAULT_LOGIN, model: null, effort: null };
-  const descriptor = effortDescriptor(providers, mate.instanceId, mate.model);
+  const descriptor = crewEffortDescriptor(providers, mate.instanceId, mate.model);
   const effort = mate.options?.find((option) => option.id === descriptor?.id)?.value;
   return {
     login: mate.instanceId,
@@ -177,7 +98,7 @@ export function crewRunsOnChoice(
   const models = providers.find((candidate) => candidate.instanceId === runsOn.login)?.models ?? [];
   const model =
     runsOn.model ?? models.find((candidate) => candidate.isDefault)?.slug ?? models[0]?.slug ?? "";
-  const descriptor = effortDescriptor(providers, runsOn.login, model === "" ? null : model);
+  const descriptor = crewEffortDescriptor(providers, runsOn.login, model === "" ? null : model);
   const effort =
     runsOn.effort ?? descriptor?.options.find((option) => option.isDefault)?.id ?? null;
   return {

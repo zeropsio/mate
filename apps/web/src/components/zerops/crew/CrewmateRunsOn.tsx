@@ -12,7 +12,9 @@ import { ComposerEffortChoices } from "../../chat/ComposerModelControl";
 import type { useAgentPickerPanel } from "../../chat/ModelListPanel";
 import { ProviderModelPicker } from "../../chat/ProviderModelPicker";
 import type { ModelEsque } from "../../chat/providerIconUtils";
-import { crewEffortOptions, crewLoginOptions, crewRunsOnChoice } from "./CrewEditors.logic";
+import { crewEffortOptions } from "@t3tools/client-runtime/zerops/crew/crewRunsOn";
+
+import { crewLoginOptions, crewRunsOnChoice } from "./CrewEditors.logic";
 
 export interface CrewmateRunsOnValue {
   readonly login: string;

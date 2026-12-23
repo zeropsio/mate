@@ -211,7 +211,7 @@ import { ZeropsReadOnlyConversationFooter } from "./zerops/ZeropsReadOnlyConvers
 import { CrewLeadPlan } from "./zerops/crew/CrewLeadPlan";
 import type { CrewTimeline } from "./zerops/crew/CrewTaskCard";
 import { crewCardOrigin } from "./zerops/crew/CrewTaskCard.logic";
-import { crewRunsOn } from "./zerops/crew/CrewEditors.logic";
+import { crewRunsOn } from "@t3tools/client-runtime/zerops/crew/crewRunsOn";
 import { crewChatNotices } from "./zerops/crew/crewChatNotices";
 import { crewChatEntries } from "./zerops/crew/crewChatSeams";
 import { crewComposerMentions } from "./zerops/crew/crewComposerSend";

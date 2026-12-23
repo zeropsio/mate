@@ -7,6 +7,7 @@ import type { MateTintId } from "@t3tools/shared/brand";
 import type { ReactNode } from "react";
 
 import { AppBarView } from "~/components/chat/appBar/AppBar";
+import { ProviderDriverKind } from "@t3tools/contracts";
 import { CrewsCard, type CrewCardRun } from "~/components/chat/appBar/CrewsCard";
 import { Popover } from "~/components/ui/popover";
 import { Row as KitRow } from "~/components/ui/row";
@@ -119,6 +120,12 @@ const RUN: CrewCardRun = {
   },
   still: null,
   upNext: null,
+  runsOn: {
+    nell: { driver: ProviderDriverKind.make("codex"), words: "Codex · GPT-6.3-Astra · High" },
+    kit: { driver: ProviderDriverKind.make("codex"), words: "Codex · GPT-6.3-Astra · High" },
+    edda: { driver: ProviderDriverKind.make("claudeAgent"), words: "Claude Code · Opus 5.6" },
+    vale: { driver: ProviderDriverKind.make("codex"), words: "Codex · GPT-6.3-Astra · High" },
+  },
 };
 
 const FEN = { name: "Fen", tint: "sky", state: "working" } as const;
@@ -385,6 +392,7 @@ export function CrewsInPlaceScene() {
                     next: [],
                     still: null,
                     upNext: "Up next, after Shop crew",
+                    runsOn: {},
                   },
                 }}
               />

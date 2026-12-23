@@ -29,11 +29,16 @@ import { Separator } from "~/components/ui/separator";
 import { Spinner } from "~/components/ui/spinner";
 import { WaitsOnYou } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
+import { RunsOnMark } from "~/components/zerops/crew/RunsOnMark";
 import { TurnClock } from "~/components/zerops/crew/TurnClock";
 import { FACE_GREY } from "~/components/zerops/menuFace";
 import { FaceCluster, MateFace, WorkRing } from "~/components/zerops/primitives";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
+import type {
+  CrewRunsOnMark,
+  CrewRunsOnMarks,
+} from "@t3tools/client-runtime/zerops/crew/crewRunsOn";
 
 import { WorkLead, type MatePopoverRow } from "./AppBarPopovers";
 
@@ -69,6 +74,8 @@ export interface CrewCardRun {
   readonly still: { readonly words: string; readonly moves: boolean } | null;
   /** It waits for another crew's turn to end: whose; `null` else. */
   readonly upNext: string | null;
+  /** What each of its crewmates runs on, by handle. */
+  readonly runsOn: CrewRunsOnMarks;
 }
 
 export interface CrewsCardPress {
@@ -198,6 +205,7 @@ function CrewmateAtWork({
   seat,
   piece,
   now,
+  runsOn,
   picked,
   onOpen,
   of = null,
@@ -207,6 +215,7 @@ function CrewmateAtWork({
   readonly of?: string | null;
   readonly piece: CrewCardPiece | undefined;
   readonly now: { readonly words: string | null; readonly since: string | null } | undefined;
+  readonly runsOn: CrewRunsOnMark | undefined;
   readonly picked: boolean;
   readonly onOpen: (() => void) | null;
 }) {
@@ -231,9 +240,12 @@ function CrewmateAtWork({
           who={who}
         />
       )}
-      <Text className="justify-self-end leading-5" render={<span />} variant="meta">
-        {seat.working && now?.since != null ? <TurnClock since={now.since} /> : null}
-      </Text>
+      <span className="grid auto-rows-min justify-items-end justify-self-end">
+        <Text className="h-5 leading-5" render={<span />} variant="meta">
+          {seat.working && now?.since != null ? <TurnClock since={now.since} /> : null}
+        </Text>
+        {runsOn === undefined ? null : <RunsOnMark runsOn={runsOn} />}
+      </span>
     </Line>
   );
 }
@@ -577,6 +589,7 @@ function CrewHands({
             <CrewmateAtWork
               key={seat.handle}
               now={run?.now[seat.handle]}
+              runsOn={run?.runsOn[seat.handle]}
               of={of}
               onOpen={onFace(crew, seat.handle)}
               picked={picked === seat.handle}

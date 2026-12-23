@@ -34,6 +34,7 @@ import { PASSED_STOP, StopGlyph, WaitsOnYou } from "../ui/stops";
 import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { CrewFace } from "../zerops/crew/CrewFace";
+import { RunsOnMark } from "../zerops/crew/RunsOnMark";
 import { CrewLineUp, MateFace, PersonAvatar } from "../zerops/primitives";
 import type { CrewCardJob } from "./crewCard.logic";
 import {
@@ -392,9 +393,9 @@ function PieceMark({ piece }: { readonly piece: CrewRunPiece }) {
 const markSaysIt = (piece: CrewRunPiece): boolean =>
   piece.done || piece.dropped || piece.tone === "busy" || (piece.tone === null && !piece.built);
 
-/** The list's columns: the mark, the title with all the room, a word where one is due, whose it is. */
+/** The list's columns: the mark, the title with all the room, a word where one is due, whose it is, on what. */
 const PIECE_GRID =
-  "grid min-h-8 w-full min-w-0 grid-cols-[1.25rem_minmax(0,1fr)_auto_5.5rem] items-center gap-2.5 text-start @max-md:grid-cols-[1.25rem_minmax(0,1fr)_auto_1rem]";
+  "grid min-h-8 w-full min-w-0 grid-cols-[1.25rem_minmax(0,1fr)_auto_5.5rem_0.875rem] items-center gap-2.5 text-start @max-md:grid-cols-[1.25rem_minmax(0,1fr)_auto_1rem_0.875rem]";
 
 /**
  * One piece as a row: its mark, its title, where it stands in a word where its mark does not say
@@ -440,6 +441,12 @@ function PieceLine({
           </>
         )}
       </Text>
+      {/* What its crewmate runs on now: nothing of what built a finished piece. */}
+      {piece.done || piece.dropped || builder?.runsOn === undefined ? (
+        <span />
+      ) : (
+        <RunsOnMark runsOn={builder.runsOn} />
+      )}
     </>
   );
   return (

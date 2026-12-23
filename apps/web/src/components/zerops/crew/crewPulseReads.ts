@@ -10,7 +10,7 @@ import {
   snapshotCrewPulse,
 } from "@t3tools/client-runtime/zerops/crew/crewPulse";
 import { crewNeedAct } from "@t3tools/client-runtime/zerops/crew/phrases";
-import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import type { EnvironmentId, ScopedThreadRef, ServerProvider } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { useMemo } from "react";
 
@@ -18,9 +18,11 @@ import { useCrewRunNow } from "~/components/ask/CrewRunCard";
 import type { CrewCardRun, CrewCardWait } from "~/components/chat/appBar/CrewsCard";
 import { crewTaskCardOf } from "~/components/chat/conversationCards.logic";
 import { panelDraws } from "~/components/zerops/panelDoors.logic";
+import { crewRunsOnMarks } from "@t3tools/client-runtime/zerops/crew/crewRunsOn";
 import { openCrewView } from "~/zerops/crew/crewTab";
 import { type CrewOfMate, useCrew, useCrewsOfMate } from "~/zerops/crew/useCrew";
 import { environmentActivitiesAtom } from "~/zerops/mateActivityAtoms";
+import { useMateProviders } from "~/zerops/crew/useMateProviders";
 import { useMateReach } from "~/zerops/useMateReadOnly";
 import { useZeropsMateOwners } from "~/zerops/useZeropsMateOwners";
 
@@ -110,7 +112,7 @@ export function useCrewsWaitFor(projectId: string | undefined, watching: boolean
  * under way (`crewPulsePieces`); what everyone at work does now in its conversation's words and
  * since when, its lead between pieces among them (`now`); the pieces up next; and, in its line's
  * words, what the crew does by itself or stands for while no crewmate works, or whose turn it waits
- * out. `owner` is whose Mate it is, where that is not the reader. None for a crew with nothing on.
+ * out; and what each crewmate runs on, as the Mate's logins name it. `owner` is whose Mate it is, where that is not the reader. None for a crew with nothing on.
  */
 export function useCrewCardRuns(
   environmentId: EnvironmentId,
@@ -119,9 +121,10 @@ export function useCrewCardRuns(
 ): Readonly<Record<string, CrewCardRun>> {
   const crews = useCrewsOfMate(environmentId);
   const activities = useAtomValue(environmentActivitiesAtom(environmentId));
+  const logins = useMateProviders(environmentId);
   return useMemo(
-    () => cardRuns(crews, mateName, owner, activities),
-    [activities, crews, mateName, owner],
+    () => cardRuns(crews, mateName, owner, activities, logins),
+    [activities, crews, logins, mateName, owner],
   );
 }
 
@@ -130,6 +133,7 @@ function cardRuns(
   mateName: string,
   owner: string | null,
   activities: ReadonlyMap<string, ZeropsAgentActivity>,
+  logins: ReadonlyArray<ServerProvider>,
 ): Readonly<Record<string, CrewCardRun>> {
   return Object.fromEntries(
     crews.flatMap(({ crewId, crew }) => {
@@ -167,6 +171,7 @@ function cardRuns(
             ? null
             : { words: line.words, moves: line.state === "works" },
         upNext: line?.upNext === true ? line.words : null,
+        runsOn: crewRunsOnMarks(snapshot.crewmates, logins),
       };
       return [[crewId, run] as const];
     }),

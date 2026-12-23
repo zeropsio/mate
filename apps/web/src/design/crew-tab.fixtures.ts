@@ -339,6 +339,7 @@ const RUNS: Readonly<Record<string, CrewCardRun>> = {
     next: [],
     still: null,
     upNext: null,
+    runsOn: {},
   },
 };
 

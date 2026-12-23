@@ -8,6 +8,10 @@
  * and the card says so. Its press opens the Crew tab's setup filled in with it, to change and
  * start there.
  */
+import {
+  crewEffortOptions,
+  crewModelOptions,
+} from "@t3tools/client-runtime/zerops/crew/crewRunsOn";
 import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import { isZeropsInstanceRunnable } from "@t3tools/client-runtime/data";
 import type { MateOpenDraft } from "@t3tools/client-runtime/zerops/projectFlow";
@@ -31,11 +35,7 @@ import {
 import { onlyCrewPlace, type CrewPlaces } from "@t3tools/shared/crewHome";
 import type { CrewAskSeat } from "@t3tools/shared/crewTemplates";
 
-import {
-  crewEffortOptions,
-  crewLoginOptions,
-  crewModelOptions,
-} from "../zerops/crew/CrewEditors.logic";
+import { crewLoginOptions } from "../zerops/crew/CrewEditors.logic";
 import { type AskState, askKeyOf } from "./ask.logic";
 import { crewLoginLimitedUntil } from "../zerops/crew/crewLimit.logic";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";

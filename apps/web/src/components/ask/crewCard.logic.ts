@@ -25,7 +25,8 @@ import { type CrewAskSeat, crewFromAsk } from "@t3tools/shared/crewTemplates";
 
 import { withBrief } from "../../zerops/crew/crewHome";
 import type { crewRunFrom } from "./crewRunAsk.logic";
-import { CREW_DEFAULT_LOGIN, crewRunsOn } from "../zerops/crew/CrewEditors.logic";
+import { crewRunsOn } from "@t3tools/client-runtime/zerops/crew/crewRunsOn";
+import { CREW_DEFAULT_LOGIN } from "../zerops/crew/CrewEditors.logic";
 import { crewGoalFields, crewGoalMarkdown, crewGoalTitleOf } from "../zerops/crew/CrewGoal.logic";
 import { crewSetupApply } from "../zerops/crew/CrewSetup.logic";
 import { NOT_NOW, type AskState } from "./ask.logic";

@@ -36,6 +36,10 @@ import { createSharer } from "@t3tools/shared/structuralSharing";
 
 import { crewNeedActions, crewNeedFixable } from "../zerops/crew/CrewRows.logic";
 import type { CrewOpenLogin } from "../zerops/crew/crewLimit.logic";
+import type {
+  CrewRunsOnMark,
+  CrewRunsOnMarks,
+} from "@t3tools/client-runtime/zerops/crew/crewRunsOn";
 import { crewAskGoalLead } from "./crewAsk.logic";
 import {
   type CrewReportEnd,
@@ -96,6 +100,8 @@ export interface CrewRunCardInput {
   /** What the run costs (`useCrewMeter`). */
   readonly meter: CrewMeter;
   readonly plan: string;
+  /** What each crewmate runs on (`crewRunsOnMarks`); absent while the Mate's logins are not read. */
+  readonly runsOn?: CrewRunsOnMarks;
   /** Now, for how long a wait has stood and the run's clock. */
   readonly nowMs: number;
   /** The reader's hour clock, which a time of day on the run is said on. */
@@ -111,7 +117,10 @@ export interface CrewRunCardInput {
 export type CrewRunTone = "quiet" | "busy" | "waiting" | "failed" | "ok" | "held" | "near";
 
 type CrewRunProgress = NonNullable<CrewDetailedStanding["progress"]>;
-export type CrewRunFace = CrewDetailedStanding["roster"][number];
+export type CrewRunFace = CrewDetailedStanding["roster"][number] & {
+  /** What it runs on; absent while the Mate's logins are not read. */
+  readonly runsOn?: CrewRunsOnMark;
+};
 
 /** A crewmate as the fold lists the crew: face, name, what it does. */
 interface CrewRunMember {
@@ -565,7 +574,12 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
     const mate = crewmates.find((each) => each.handle === handle);
     return mate === undefined ? KIND_ORDER.length : KIND_ORDER.indexOf(mate.kind);
   };
-  const roster = standing.roster.toSorted((a, b) => orderOf(a.handle) - orderOf(b.handle));
+  const roster = standing.roster
+    .toSorted((a, b) => orderOf(a.handle) - orderOf(b.handle))
+    .map((face): CrewRunFace => {
+      const runsOn = input.runsOn?.[face.handle];
+      return runsOn === undefined ? face : { ...face, runsOn };
+    });
   const members: ReadonlyArray<CrewRunMember> = crewmates.map((crewmate) => {
     const job = crewJobLine(crewmate.jobFirstLine, crewmate.displayName);
     return {

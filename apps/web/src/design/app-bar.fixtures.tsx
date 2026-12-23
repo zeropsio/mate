@@ -25,6 +25,7 @@ import {
 } from "@t3tools/client-runtime/zerops/work/__fixtures__/mergedGate";
 import type { AppBarViewProps, BarFace } from "~/components/chat/appBar/AppBar";
 import { TaskPress, type TasksPanelContent } from "~/components/chat/appBar/TasksPanel";
+import { ProviderDriverKind } from "@t3tools/contracts";
 import { CrewsCard, type CrewCardRun, type CrewCardWait } from "~/components/chat/appBar/CrewsCard";
 import {
   CrewmateMenuItems,
@@ -1101,8 +1102,20 @@ const movingRuns = (
     ],
     still: null,
     upNext: null,
+    runsOn: {
+      theo: { driver: ProviderDriverKind.make("codex"), words: "Codex · GPT-6.3-Astra · High" },
+      rui: { driver: ProviderDriverKind.make("claudeAgent"), words: "Claude Code · Opus 5.6" },
+      mira: { driver: ProviderDriverKind.make("codex"), words: "Codex · GPT-6.3-Astra · High" },
+    },
   },
-  docs: { pieces: [], now: {}, next: [], still: null, upNext: "Up next, after Guestbook crew" },
+  docs: {
+    pieces: [],
+    now: {},
+    next: [],
+    still: null,
+    upNext: "Up next, after Guestbook crew",
+    runsOn: {},
+  },
 });
 const LONG_TITLES = {
   heart: "Show a heart button beside each guestbook entry, with its count and an undo",

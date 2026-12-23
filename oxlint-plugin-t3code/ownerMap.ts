@@ -1210,6 +1210,23 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // The crews card, the crew's card in the chat, a proposed crew and a crewmate's own page name
+    // one crewmate's agent, model and effort alike.
+    concept: "what a crewmate runs on",
+    owner: [`${RUNTIME}/crew/crewRunsOn.ts`],
+    answer: [
+      "crewEffortDescriptor",
+      "crewEffortOptions",
+      "crewModelOptions",
+      "crewRunsOn",
+      "CrewRunsOnMark",
+      "CrewRunsOnMarks",
+      "crewRunsOnMarks",
+    ],
+    derive: [],
+    read: "`crewRunsOnMarks` from `@t3tools/client-runtime/zerops/crew/crewRunsOn` for each crewmate's agent's mark and its words, drawn by `RunsOnMark`; `crewRunsOn` for one crewmate's login, model and effort by name",
+  },
+  {
     // Someone new in a crew starts on what the Mate itself runs, where its seat allows that login.
     concept: "what someone new in a crew runs on",
     owner: [`${WEB}/components/zerops/crew/CrewEditors.logic.ts`, `${WEB}/zerops/useBoardTasks.ts`],
