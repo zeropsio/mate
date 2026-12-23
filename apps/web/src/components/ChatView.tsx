@@ -1283,13 +1283,9 @@ function ConversationView(props: ChatViewProps) {
     return openTerminalThreadKeys.filter((nextThreadKey) => existingThreadKeys.has(nextThreadKey));
   }, [draftThreadKeys, openTerminalThreadKeys, serverThreadKeys]);
   const activeThreadShell = useThreadShell(isServerThread ? activeThreadRef : null);
-  const limit = useAtomValue(
-    mateLimitAtom(
-      activeThreadShell === null
-        ? ""
-        : scopedThreadKey(scopeThreadRef(activeThreadShell.environmentId, activeThreadShell.id)),
-    ),
-  );
+  // By the address, never the Mate's shell: HQ knows the limit at the press, and a card that came
+  // with the shell pushed the words already shown.
+  const limit = useAtomValue(mateLimitAtom((isServerThread ? activeThreadKey : null) ?? ""));
   const usageRefused = limit.kind !== "none";
   const activeLatestTurn = activeThread?.latestTurn ?? null;
   const activeRunningTurnId = usageRefused
