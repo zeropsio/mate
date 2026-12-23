@@ -138,7 +138,7 @@ const DOCUMENT: FigmaDocument = {
   ],
 };
 
-// witness: packages/shared/src/design/io/figma.ts | if (num(node.stackSpacing) > 0) css.push(["gap", px(num(node.stackSpacing))]); → if (num(node.stackSpacing) < 0) css.push(["gap", px(num(node.stackSpacing))]);
+// witness: packages/shared/src/design/io/figma.ts |       if (num(node.stackSpacing) > 0) →       if (num(node.stackSpacing) < 0)
 it("DIO-FIGFRAME: A frame on a Figma page becomes a screen of its size that clips as the frame does, whose auto layout is flex with its gap, padding and alignment, a text its words in its font, and a child that fills the cross axis stretches", () => {
   const home = figmaToDesign(DOCUMENT, () => false).files.find(
     (file) => file.file === "home.html",
@@ -146,30 +146,30 @@ it("DIO-FIGFRAME: A frame on a Figma page becomes a screen of its size that clip
   expect(home.text).toContain("<title>Home</title>");
   expect(home.text).toContain('content="width=1440, height=900"');
   expect(home.text).toContain(
-    '<body class="bg-[#ffffff] overflow-hidden flex flex-col gap-6 py-4 px-8 items-center">',
+    '<body class="bg-[#ffffff] overflow-hidden flex flex-col gap-[24px] py-[16px] px-[32px] items-center" data-brought>',
   );
   expect(home.text).toContain(
-    '<p class="shrink-0 font-[Inter] text-[40px] font-bold text-brand-ink" data-name="Title">Hello &amp; welcome</p>',
+    '<p class="shrink-0 font-[family-name:Inter] text-[40px] font-[700] leading-[normal] text-brand-ink" data-name="Title">Hello &amp; welcome</p>',
   );
-  expect(home.text).toContain('class="self-stretch h-50 rounded-xl object-cover"');
+  expect(home.text).toContain('class="self-stretch h-[200px] rounded-[12px] object-cover"');
 });
 
-// witness: packages/shared/src/design/io/figma.ts | ? ` ${propName}="${escapeAttribute(value)}"` → ? ""
+// witness: packages/shared/src/design/io/figma.ts | return typeof words === "string" ? ` ${prop}="${escapeAttribute(words)}"` : ""; → return "";
 it("DIO-FIGPARTS: A Figma component becomes a part whose text props are its props, an instance names it with its own values, colour variables are the theme with each further mode a theme of its own, and a picture is kept by its hash", () => {
   const design = figmaToDesign(DOCUMENT, () => false);
   const files = Object.fromEntries(design.files.map((file) => [file.file, file.text]));
   expect(files["parts/button.html"]).toMatch(/^<template label="Go">\n/u);
   expect(files["parts/button.html"]).toContain(">{label}</p>");
   expect(files["home.html"]).toContain(
-    '<x-button class="w-30 h-10 shrink-0" label="Buy now"></x-button>',
+    '<x-button class="w-[120px] h-[40px] shrink-0" label="Buy now"></x-button>',
   );
   expect(files["home.html"]).toContain('<img src="figma-picture:' + "ab".repeat(20) + '"');
   expect(files["theme.css"]).toContain("@theme {\n  --color-brand-ink: #000000;\n}");
   expect(files["theme.css"]).toContain('[data-theme="dark"] {\n  --color-brand-ink: #ffffff;\n}');
   expect([...design.pictures.keys()]).toEqual(["ab".repeat(20)]);
-  // A widget is no layer it can carry: it stands as an empty box and is counted.
+  // A widget is no layer it can carry: it stands as an empty box on its page's screen, counted.
   expect(design.missing).toBe(1);
-  expect(design.loose).toContain('data-missing="figma"');
+  expect(design.files.some((file) => file.text.includes('data-missing="figma"'))).toBe(true);
 });
 
 // witness: packages/shared/src/design/io/kiwi.ts | bits = (bits << 23) | (bits >>> 9); → bits = (bits << 9) | (bits >>> 23);
@@ -288,10 +288,10 @@ it("DIO-FIGVARIANTS: A Figma component's variants that differ only in their look
   );
   expect(Object.keys(files).toSorted()).toEqual(["home.html", "parts/button.html", "theme.css"]);
   expect(files["parts/button.html"]).toBe(
-    '<template state="default | hover">\n  <div class="w-24 h-10 rounded-lg overflow-hidden data-[state=default]:bg-[#000000] data-[state=hover]:bg-[#ff0000]" data-state="{state}"></div>\n</template>\n',
+    '<template state="default | hover">\n  <div class="w-[96px] h-[40px] rounded-[8px] overflow-hidden data-[state=default]:bg-[#000000] data-[state=hover]:bg-[#ff0000]" data-brought="" data-state="{state}"></div>\n</template>\n',
   );
   expect(files["home.html"]).toContain(
-    '<x-button class="w-24 h-10 shrink-0" state="hover"></x-button>',
+    '<x-button class="w-[96px] h-[40px] shrink-0" state="hover"></x-button>',
   );
 });
 
@@ -300,5 +300,5 @@ it("DIO-FIGRUNS: A Figma text whose words carry styles of their own keeps them, 
   const home = figmaToDesign(VARIANTS, () => false).files.find(
     (file) => file.file === "home.html",
   )!;
-  expect(home.text).toContain('>Grown <span class="font-bold">slowly</span> here</p>');
+  expect(home.text).toContain('>Grown <span class="font-[700]">slowly</span> here</p>');
 });

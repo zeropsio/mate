@@ -1,4 +1,5 @@
 /** The variables of `theme.css`: read with their value per theme, written back in place. */
+import { textHash } from "./format.ts";
 import type { DesignToken, TokenKind } from "./model.ts";
 import { isColorValue } from "./utilities.ts";
 
@@ -583,6 +584,12 @@ export const inlineToken = (text: string, name: string, value: string): string =
 export const readAppTokens = (css: string): ReturnType<typeof readTokens> =>
   readTokens(css.replace(/(^|\})(\s*)\.([\w-]+)(\s*\{)/g, '$1$2[data-theme="$3"]$4'));
 
+/**
+ * Which side moved a value since the design and the app last held it alike: `here` the design,
+ * `app` the app, `both` each its own way, `unseen` never seen alike, so nobody can tell.
+ */
+export type ThemeSide = "here" | "app" | "both" | "unseen";
+
 /** A variable whose value the app and the design state differently in one theme (null: the base). */
 export interface ThemeDifference {
   readonly name: string;
@@ -590,10 +597,16 @@ export interface ThemeDifference {
   /** null: the design does not have it there. */
   readonly design: string | null;
   readonly app: string;
+  readonly side: ThemeSide;
 }
 
-/** What the app's stylesheet says that the design's theme does not, or says otherwise. */
-export const themeDifferences = (design: string, app: string): ReadonlyArray<ThemeDifference> => {
+/** One variable in one theme, as `appThemeAt` keys it: `--color-brand`, `--color-brand dark`. */
+const placeOf = (name: string, theme: string | null) =>
+  theme === null ? name : `${name} ${theme}`;
+const valueHash = (value: string | null) => textHash(value?.trim() ?? "");
+
+/** Every variable the app's stylesheet states, in each theme, beside the design's value there. */
+const appPlaces = (design: string, app: string) => {
   const mine = new Map(readTokens(design).tokens.map((token) => [token.name, token]));
   return readAppTokens(app).tokens.flatMap((token) => {
     const own = mine.get(token.name);
@@ -601,25 +614,103 @@ export const themeDifferences = (design: string, app: string): ReadonlyArray<The
       ...(token.value === "" ? [] : [[null, token.value] as [null, string]]),
       ...Object.entries(token.themes),
     ];
-    return places.flatMap(([theme, value]) => {
-      const current =
-        own === undefined ? null : theme === null ? own.value || null : (own.themes[theme] ?? null);
-      return current?.trim() === value.trim()
-        ? []
-        : [{ name: token.name, theme, design: current, app: value }];
-    });
+    return places.map(([theme, value]) => ({
+      name: token.name,
+      theme,
+      design:
+        own === undefined ? null : theme === null ? own.value || null : (own.themes[theme] ?? null),
+      app: value,
+    }));
   });
 };
 
-/** The design's theme with the app's values brought in: each difference written where it stands. */
-export const bringInTheme = (design: string, app: string): string => {
+/**
+ * What the app's stylesheet says that the design's theme does not, or says otherwise, and which side
+ * moved it: `agreed` holds each place's value as both last held it (`themeAgreed`).
+ */
+export const themeDifferences = (
+  design: string,
+  app: string,
+  agreed: Readonly<Record<string, string>> = {},
+): ReadonlyArray<ThemeDifference> =>
+  appPlaces(design, app).flatMap((place) => {
+    if (place.design?.trim() === place.app.trim()) return [];
+    const was = agreed[placeOf(place.name, place.theme)];
+    const side: ThemeSide =
+      was === undefined
+        ? "unseen"
+        : valueHash(place.design) === was
+          ? "app"
+          : valueHash(place.app) === was
+            ? "here"
+            : "both";
+    return [{ ...place, side }];
+  });
+
+/**
+ * Each place's value where the design and the app hold it alike now, else as they last did
+ * (`before`): the canvas's record, kept in `design.json`'s `appThemeAt`. Places the app no longer
+ * states are forgotten.
+ */
+export const themeAgreed = (
+  design: string,
+  app: string,
+  before: Readonly<Record<string, string>>,
+): Readonly<Record<string, string>> =>
+  Object.fromEntries(
+    appPlaces(design, app)
+      .flatMap((place): Array<readonly [string, string]> => {
+        const key = placeOf(place.name, place.theme);
+        const was = before[key];
+        if (place.design?.trim() === place.app.trim()) return [[key, valueHash(place.app)]];
+        return was === undefined ? [] : [[key, was]];
+      })
+      .toSorted(([a], [b]) => a.localeCompare(b)),
+  );
+
+/** One side for several differences, as a variable's row or the page says it. */
+export const sideOf = (differences: ReadonlyArray<ThemeDifference>): ThemeSide | null => {
+  if (differences.length === 0) return null;
+  if (differences.some((difference) => difference.side === "unseen")) return "unseen";
+  const sides = new Set(differences.map((difference) => difference.side));
+  return sides.size === 1 ? differences[0]!.side : "both";
+};
+
+/**
+ * The app's theme against the design's, as a page says it: one side for all, the values the app
+ * changed (or that were never held alike) to bring in, and those changed here to build into the app.
+ */
+export const themeStanding = (differences: ReadonlyArray<ThemeDifference>) => {
+  const toBuild = differences.filter((each) => each.side === "here" || each.side === "both");
+  const toBring = differences.filter((each) => each.side !== "here");
+  const variables = (some: ReadonlyArray<ThemeDifference>) =>
+    new Set(some.map((each) => each.name)).size;
+  return {
+    side: sideOf(differences),
+    toBring,
+    toBuild,
+    /** How many variables each press takes along. */
+    bringCount: variables(toBring),
+    buildCount: variables(toBuild),
+  };
+};
+
+/** The design's theme with the given differences written where they stand, the app's value each. */
+export const writeDifferences = (
+  design: string,
+  differences: ReadonlyArray<ThemeDifference>,
+): string => {
   let out = design;
-  for (const difference of themeDifferences(design, app)) {
+  for (const difference of differences) {
     if (difference.theme !== null) out = addTheme(out, difference.theme);
     out = setToken(out, { name: difference.name, theme: difference.theme, value: difference.app });
   }
   return out;
 };
+
+/** The design's theme with every one of the app's values brought in. */
+export const bringInTheme = (design: string, app: string): string =>
+  writeDifferences(design, themeDifferences(design, app));
 
 /** The files of an app as likely as any to hold its theme: its variables' file, else its Tailwind entry. */
 export const themeCandidates = (paths: ReadonlyArray<string>): ReadonlyArray<string> => {

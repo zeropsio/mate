@@ -414,8 +414,8 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
   const both = `${libraryTheme}\n${theme}`;
   const styles = [
     TAILWIND_IMPORT.test(both) ? null : '@import "tailwindcss";',
-    resolveCss(libraryTheme, resolveInLibrary).trim() || null,
-    resolveCss(theme, resolve).trim() || null,
+    resolveCss(rulesBelowClasses(libraryTheme), resolveInLibrary).trim() || null,
+    resolveCss(rulesBelowClasses(theme), resolve).trim() || null,
     DARK_VARIANT.test(both)
       ? null
       : '@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));',
@@ -579,6 +579,66 @@ const resolveSrcset = (value: string, resolve: (reference: string) => string) =>
       return match ? `${match[1]}${resolve(match[2]!)}${match[3]}` : candidate;
     })
     .join(",");
+
+/** What brought content (a page read, a Figma file, pasted HTML) is marked with: its own look. */
+export const BROUGHT_ATTRIBUTE = "data-brought";
+
+/** Top-level statements a theme keeps as they are: Tailwind's own, and what CSS keeps unlayered. */
+const KEPT_STATEMENT =
+  /^@(theme|import|custom-variant|variant|utility|plugin|source|config|font-face|keyframes|property|charset|namespace)\b/u;
+/** A block of variables only (`[data-theme="dark"] { --color-ink: … }`): no element's look. */
+const VARIABLES_ONLY = /^[^{]*\{\s*(?:--[\w-]+\s*:[^;{}]*;?\s*)*\}$/u;
+
+/**
+ * A theme's own CSS rules (`h1 { … }`, `a { color: … }`, `body { padding: … }`) beneath the
+ * classes and away from brought content: in Tailwind's base layer, so an element's own class
+ * wins as Tailwind means it to, and scoped short of any element marked as brought, so a page
+ * read from the web or a Figma file looks the same in every design. Its variables, faces and
+ * Tailwind's own statements stay as they are.
+ */
+export function rulesBelowClasses(css: string): string {
+  const kept: string[] = [];
+  const roots: string[] = [];
+  const rules: string[] = [];
+  let depth = 0;
+  let start = 0;
+  let quote: string | null = null;
+  for (let at = 0; at < css.length; at++) {
+    const char = css[at]!;
+    if (quote) {
+      if (char === "\\") at++;
+      else if (char === quote) quote = null;
+      continue;
+    }
+    if (char === "/" && css[at + 1] === "*") {
+      const end = css.indexOf("*/", at + 2);
+      at = end === -1 ? css.length : end + 1;
+      continue;
+    }
+    if (char === '"' || char === "'") quote = char;
+    else if (char === "{") depth++;
+    else if (char === "}" || (char === ";" && depth === 0)) {
+      if (char === "}") depth--;
+      if (depth !== 0) continue;
+      const statement = css.slice(start, at + 1).trim();
+      start = at + 1;
+      if (!statement) continue;
+      if (KEPT_STATEMENT.test(statement) || VARIABLES_ONLY.test(statement)) kept.push(statement);
+      // A rule for the page's root stands outside the scope, whose bare selectors match only
+      // below its root; the root holds brought content, which says its own inherited look.
+      else if (/^(?:html|:root)\b[^{]*\{/u.test(statement)) roots.push(statement);
+      else rules.push(statement.replace(/^@layer\s+base\s*\{([\s\S]*)\}$/u, "$1"));
+    }
+  }
+  const rest = css.slice(start).trim();
+  if (rest) kept.push(rest);
+  if (rules.length === 0 && roots.length === 0) return kept.join("\n");
+  const scoped =
+    rules.length > 0
+      ? `@scope (:root) to ([${BROUGHT_ATTRIBUTE}]) {\n${rules.join("\n")}\n}\n`
+      : "";
+  return `${kept.join("\n")}\n@layer base {\n${roots.map((rule) => `${rule}\n`).join("")}${scoped}}`;
+}
 
 /**
  * A picture an arbitrary class names (`bg-[url(assets/hero.png)]`), as the page can load it. In a

@@ -837,3 +837,23 @@ it("DSG-WORDS: Typing in words that hold inline elements writes only the words a
     null,
   ]);
 });
+
+// witness: packages/shared/src/design/utilities.ts | return [`font-${arbitrary(value).replace(/^\[/u, "[family-name:")}`]; → return [`font-${arbitrary(value)}`];
+it("DSG-FONT-CLASS: A plain font chosen for an element set in one of the theme's fonts takes that font's class place, written as a family by name, and a font of the theme chosen back takes its place again; breaks: the headline keeps the theme's font beside the chosen one and nothing changes on the page", () => {
+  const theme = `@theme {\n  --font-display: "Iowan Old Style", Georgia, serif;\n}\n`;
+  const text = `<body><h1 class="font-display text-6xl">Plants</h1></body>`;
+  const chosen = applyEdit(
+    text,
+    { kind: "style", nodes: ["n1"], set: { "font-family": '"Courier New"' } },
+    theme,
+  );
+  expect(chosen?.text).toBe(
+    `<body><h1 class="font-[family-name:&quot;Courier_New&quot;] text-6xl">Plants</h1></body>`,
+  );
+  const back = applyEdit(
+    chosen!.text,
+    { kind: "style", nodes: ["n1"], set: { "font-family": "var(--font-display)" } },
+    theme,
+  );
+  expect(back?.text).toBe(text);
+});

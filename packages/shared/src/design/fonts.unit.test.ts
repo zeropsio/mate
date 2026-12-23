@@ -93,7 +93,10 @@ it("DSG-FONT-READ: A font is called by the family its own file names, the typogr
   // wght from 100 to 900, as 16.16 numbers.
   const fvar = new Uint8Array([
     ...be16(1, 0, 16, 2, 1, 20, 0, 0),
-    ...[0x77, 0x67, 0x68, 0x74],
+    0x77,
+    0x67,
+    0x68,
+    0x74,
     ...be16(100, 0, 400, 0, 900, 0, 0, 256),
   ]);
   tables.set("fvar", fvar);
@@ -106,4 +109,10 @@ it("DSG-FONT-READ: A font is called by the family its own file names, the typogr
     style: "italic",
   });
   expect(fontNamed("Lora-VariableFont_wght.ttf").family).toBe("Lora");
+  // A name of several words keeps them all: two families never land as one.
+  expect(fontNamed("KaTeX_Fraktur-Bold.woff2")).toEqual({
+    family: "KaTeX Fraktur",
+    weight: "700",
+    style: "normal",
+  });
 });

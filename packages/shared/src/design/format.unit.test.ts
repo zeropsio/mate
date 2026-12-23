@@ -95,6 +95,7 @@ it("DSG-NO-OVERLAP: In a tidied design no two screens, versions or pages of the 
           service: "app",
           path: "/",
           url: null,
+          picture: null,
           title: null,
           screen: null,
           placed: false,

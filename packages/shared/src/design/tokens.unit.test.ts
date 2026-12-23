@@ -8,7 +8,9 @@ import {
   removeTheme,
   renameToken,
   setToken,
+  sideOf,
   themeAxes,
+  themeAgreed,
   themedValue,
   themeDifferences,
   themeKeyOf,
@@ -84,12 +86,12 @@ it("DSG-TOKEN-RENAME: A variable renamed follows into its declarations, every va
   );
 });
 
-// witness: packages/shared/src/design/tokens.ts | return current?.trim() === value.trim() → return current?.trim() !== value.trim()
+// witness: packages/shared/src/design/tokens.ts | === place.app.trim()) return []; → !== place.app.trim()) return [];
 it("DSG-TOKEN-APP: An app's stylesheet, its :root and its .dark as a theme, brings in only the values the design states otherwise, and says each one", () => {
   const app = `:root {\n  --color-brand: oklch(0.6 0.2 250);\n  --color-surface: #fafafa;\n}\n.dark {\n  --color-surface: #000;\n}\n`;
   expect(themeDifferences(THEME, app)).toEqual([
-    { name: "--color-surface", theme: null, design: "#fff", app: "#fafafa" },
-    { name: "--color-surface", theme: "dark", design: "#0b0b0c", app: "#000" },
+    { name: "--color-surface", theme: null, design: "#fff", app: "#fafafa", side: "unseen" },
+    { name: "--color-surface", theme: "dark", design: "#0b0b0c", app: "#000", side: "unseen" },
   ]);
   const brought = bringInTheme(THEME, app);
   expect(readTokens(brought).tokens.find((token) => token.name === "--color-surface")).toEqual({
@@ -99,6 +101,25 @@ it("DSG-TOKEN-APP: An app's stylesheet, its :root and its .dark as a theme, brin
     themes: { dark: "#000" },
   });
   expect(themeDifferences(brought, app)).toEqual([]);
+});
+
+// witness: packages/shared/src/design/tokens.ts | ? "app" → ? "here"
+it("DSG-TOKEN-SIDE: A value that differs from the app's is told by the side that moved it since both last held it alike, and one never held alike is unseen", () => {
+  const app = `:root {\n  --color-brand: oklch(0.6 0.2 250);\n  --color-surface: #fafafa;\n}\n.dark {\n  --color-surface: #000;\n}\n`;
+  const alike = bringInTheme(THEME, app);
+  const agreed = themeAgreed(alike, app, {});
+  expect(themeDifferences(alike, app, agreed)).toEqual([]);
+  const here = setToken(alike, { name: "--color-surface", theme: null, value: "#eee" });
+  const there = app.replace("#000", "#111");
+  const sides = (design: string, css: string) =>
+    themeDifferences(design, css, agreed).map((each) => [each.name, each.theme, each.side]);
+  expect(sides(here, app)).toEqual([["--color-surface", null, "here"]]);
+  expect(sides(alike, there)).toEqual([["--color-surface", "dark", "app"]]);
+  expect(sides(here, app.replace("#fafafa", "#ddd"))).toEqual([["--color-surface", null, "both"]]);
+  expect(themeDifferences(here, app, {}).map((each) => each.side)).toEqual(["unseen"]);
+  expect(sideOf(themeDifferences(here, there, agreed))).toBe("both");
+  // Held alike again, the record follows; a place no longer held alike keeps its last.
+  expect(themeAgreed(here, app, agreed)).toEqual(agreed);
 });
 
 // witness: packages/shared/src/design/tokens.ts | if (target === null || seen.has(target) || !found.has(target)) → if (true)

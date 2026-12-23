@@ -286,6 +286,34 @@ export const DesignBrought = Schema.Union([
 export type DesignBrought = typeof DesignBrought.Type;
 
 /**
+ * A picture of a page of the web taken by the Mate's own browser at `width`, the whole page, put in
+ * the design's `assets/` under `name`: its visible elements' boxes travel inside the picture
+ * (`elementBoxes.ts`, a PNG text chunk), so pointing at it finds them wherever the picture goes.
+ */
+export const DesignTakePictureInput = Schema.Struct({
+  path: DesignPath,
+  url: TrimmedNonEmptyString.check(Schema.isMaxLength(2048)),
+  width: PositiveInt.check(Schema.isLessThanOrEqualTo(3840)),
+  name: TrimmedNonEmptyString.check(Schema.isMaxLength(120)),
+  writer: Schema.optionalKey(DesignWriterName),
+});
+export type DesignTakePictureInput = typeof DesignTakePictureInput.Type;
+
+/** How a picture's taking ended: its file in the design's assets, or why not, said for the person. */
+export const DesignPictured = Schema.Union([
+  Schema.TaggedStruct("taken", {
+    file: DesignFileName,
+    width: PositiveInt,
+    height: PositiveInt,
+  }),
+  Schema.TaggedStruct("refused", {
+    reason: Schema.Literals(["no_browser", "address", "busy", "unreadable", "timed_out"]),
+    message: Schema.String,
+  }),
+]);
+export type DesignPictured = typeof DesignPictured.Type;
+
+/**
  * One of a design's pictures traced to SVG, to stand in a screen as a drawing: `flat` keeps its
  * colours as flat shapes (a logo, an illustration), `bw` one colour on none (a mark, a line drawing).
  */
@@ -320,8 +348,15 @@ export const DesignSitting = Schema.Struct({
   at: Schema.String,
   from: Schema.String,
   by: Schema.Array(DesignBy),
-  /** What it touched, by file name, the latest first. */
+  /**
+   * What differs between the design before it and as it left it, by file name, the latest first: a
+   * screen that came and went within it is not here.
+   */
   files: Schema.Array(DesignFileName),
+  /** What the screens among them were called then, by file. Absent from an older Mate. */
+  names: Schema.optionalKey(Schema.Record(DesignFileName, Schema.String)),
+  /** It brought an earlier state back and drew nothing else: the ISO time that state is of. */
+  back: Schema.optionalKey(Schema.String),
   /** Work that did not stand: somebody else's of the same thing did. */
   beside: Schema.optionalKey(Schema.Literal(true)),
 });

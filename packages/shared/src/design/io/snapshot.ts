@@ -5,7 +5,8 @@
  * that draw nothing left out, no script, no handler, no class of the page's own. Pictures become
  * `page-picture:<n>` until the design holds them.
  */
-import { utilitiesFor } from "../utilities.ts";
+import { BROUGHT_ATTRIBUTE } from "../compose.ts";
+import { broughtClassesFor } from "./brought.ts";
 
 /** One element of the snapshot, or a run of words. */
 export type SnapshotNode =
@@ -304,7 +305,7 @@ function ownIds(markup: string, index: number): string {
 const classesFor = (name: string, value: string) =>
   name === "font-size" && /^[\d.]+px$/u.test(value)
     ? [`text-[${value}]`]
-    : utilitiesFor(name, value);
+    : broughtClassesFor(name, value);
 
 /** Whether an element stands among words: as its page drew it, else as its tag does by itself. */
 const standsInline = (node: ElementNode) => {
@@ -412,6 +413,8 @@ export function snapshotToHtml(root: SnapshotNode): SnapshotHtml {
       if ((tag === "td" || tag === "th") && span && /^\d{1,3}$/u.test(span))
         attributes.push(`${name}="${span}"`);
     }
+    // The root keeps its own look in any design: the design's element rules stay out of it.
+    if (node === root) attributes.push(BROUGHT_ATTRIBUTE);
     const open = `<${tag}${attributes.length > 0 ? ` ${attributes.join(" ")}` : ""}`;
     if (VOID.has(tag)) return `${indent}${open} />`;
     // Code keeps its spaces and lines: written as it stands, nothing put between its parts.

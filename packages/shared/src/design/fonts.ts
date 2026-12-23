@@ -50,21 +50,36 @@ const WEIGHT_WORDS: ReadonlyArray<readonly [RegExp, number]> = [
   [/regular|normal|book|roman/iu, 400],
 ];
 
-/** A font by its file's name alone: `Inter-SemiBoldItalic.woff2` is Inter, 600, italic. */
+/** The words a font file's name ends in that say how it is cut, never what it is called. */
+const CUT_WORDS =
+  /extra|ultra|semi|demi|thin|hairline|light|regular|normal|book|roman|medium|bold|black|heavy|italic|oblique|[1-9]00/giu;
+
+/**
+ * A font by its file's name alone: `Inter-SemiBoldItalic.woff2` is Inter, 600, italic, and
+ * `Open_Sans-Bold.ttf` is Open Sans, 700.
+ */
 export const fontNamed = (fileName: string): FontNamed => {
-  const stem = fileName
+  const words = fileName
     .replace(/^.*\//u, "")
     .replace(FONT_FILE, "")
-    .replace(/[-_ ]?(?:variable(?:font)?|vf)(?:[-_ ]?wght)?$/iu, "");
-  const [first, ...rest] = stem.split(/[-_]/u);
-  const said = rest.join(" ");
-  const italic = /italic|oblique/iu.test(said);
-  const weight = WEIGHT_WORDS.find(([words]) => words.test(said))?.[1] ?? 400;
-  const family = (first ?? stem).replace(/([a-z])([A-Z])/gu, "$1 $2").trim();
+    .replace(/[-_ ]?(?:variable(?:font)?|vf)(?:[-_ ]?wght)?$/iu, "")
+    .split(/[-_ ]+/u)
+    .filter((word) => word !== "");
+  // The last words say the cut; the first word is always part of the name.
+  let named = words.length;
+  while (named > 1 && words[named - 1]!.replace(CUT_WORDS, "") === "") named -= 1;
+  const said = words.slice(named).join(" ");
+  const weight =
+    /[1-9]00/u.exec(said)?.[0] ?? WEIGHT_WORDS.find(([cut]) => cut.test(said))?.[1] ?? 400;
+  // One word holds its own breaks (`SourceSerif`); several are apart already (`KaTeX_Main`).
+  const family =
+    named === 1
+      ? (words[0] ?? "").replace(/([a-z])([A-Z])/gu, "$1 $2")
+      : words.slice(0, named).join(" ");
   return {
     family: family === "" ? "Font" : family,
     weight: String(weight),
-    style: italic ? "italic" : "normal",
+    style: /italic|oblique/iu.test(said) ? "italic" : "normal",
   };
 };
 

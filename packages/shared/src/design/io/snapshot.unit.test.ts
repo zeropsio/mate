@@ -62,10 +62,10 @@ it("DIO-SNAPWORDS: A page's snapshot is written in the file's Tailwind words wit
   const { html } = snapshotToHtml(HERO);
   expect(html).toBe(
     [
-      '<section class="flex flex-col bg-[rgb(250,_248,_243)] p-12 gap-4">',
-      '  <h1 class="text-[48px] font-bold">Plants that settle in</h1>',
-      '  <p class="text-[rgb(102,_112,_106)]">Grown <strong class="font-bold">slowly</strong> in clay.</p>',
-      '  <img class="w-80 h-50 object-cover" src="page-picture:0" alt="A fig" />',
+      '<section class="flex flex-col bg-[rgb(250,_248,_243)] p-[48px] gap-[16px]" data-brought>',
+      '  <h1 class="text-[48px] font-[700]">Plants that settle in</h1>',
+      '  <p class="text-[rgb(102,_112,_106)]">Grown <strong class="font-[700]">slowly</strong> in clay.</p>',
+      '  <img class="w-[320px] h-[200px] object-cover" src="page-picture:0" alt="A fig" />',
       '  <a class="bg-[url(page-picture:0)]" href="https://shop.example/shop">Shop</a>',
       "</section>",
     ].join("\n"),

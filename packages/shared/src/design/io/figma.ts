@@ -16,7 +16,8 @@ import { inflateSync, unzipSync } from "fflate";
 import { parseFragment, serialize, type DefaultTreeAdapterTypes } from "parse5";
 import { decompress } from "fzstd";
 
-import { utilitiesFor } from "../utilities.ts";
+import { BROUGHT_ATTRIBUTE } from "../compose.ts";
+import { broughtClassesFor } from "./brought.ts";
 import { readKiwiMessage, readKiwiSchema, type KiwiValue } from "./kiwi.ts";
 
 type Record_ = { readonly [field: string]: KiwiValue };
@@ -27,6 +28,8 @@ export interface FigmaDocument {
   readonly blobs: ReadonlyArray<Uint8Array>;
   /** Hash (hex) → bytes; a clipboard carries none. */
   readonly pictures: ReadonlyMap<string, Uint8Array>;
+  /** Copied from Figma, not a file: layers outside a frame go where the paste goes. */
+  readonly clipboard?: boolean;
 }
 
 const ascii = (bytes: Uint8Array, length: number) =>
@@ -97,7 +100,7 @@ export function readFigmaClipboard(html: string): FigmaDocument | null {
       }
     }
   }
-  return { ...document, pictures };
+  return { ...document, pictures, clipboard: true };
 }
 
 // ── The design it becomes ──────────────────────────────────────────────────────────────────────
@@ -109,10 +112,14 @@ export interface FigmaImport {
   readonly pictures: ReadonlyMap<string, Uint8Array>;
   /** Layers it could not carry, standing as empty boxes. */
   readonly missing: number;
+  /** Those layers by what they were (`shape filled with a picture`), for the words that say so. */
+  readonly left: ReadonlyMap<string, { readonly many: string; readonly count: number }>;
   /** Pictures named but not in the file or the clipboard. */
   readonly picturesMissing: number;
-  /** Layers that stand on a page outside any frame (a copied button, a group): HTML to put in a screen. */
+  /** Copied layers that stand outside any frame (a button, a group): HTML to put where the paste goes. */
   readonly loose: string | null;
+  /** Figma's pages with their screens, in their order, when it has more than one. */
+  readonly pages: ReadonlyArray<{ readonly name: string; readonly screens: ReadonlyArray<string> }>;
 }
 
 /** What a picture's address is in the files until the design holds it. */
@@ -192,7 +199,15 @@ function treeOf(nodes: ReadonlyArray<Record_>): Tree {
 
 /** CSS declarations as the file's Tailwind classes. */
 const classesOf = (css: ReadonlyArray<readonly [string, string]>) =>
-  css.flatMap(([property, value]) => utilitiesFor(property, value)).join(" ");
+  css
+    .flatMap(([property, value]) =>
+      property === "class"
+        ? [value]
+        : property === "font-size" && /^[\d.]+px$/u.test(value)
+          ? [`text-[${value}]`]
+          : broughtClassesFor(property, value),
+    )
+    .join(" ");
 
 /** A geometry blob's commands as an SVG path. */
 function pathOf(blob: Uint8Array | undefined): string {
@@ -218,6 +233,140 @@ function pathOf(blob: Uint8Array | undefined): string {
   return d;
 }
 
+/**
+ * A vector network (what Figma keeps of a vector it has not outlined): its vertices, the segments
+ * between them (cubic when a tangent is set) and the regions they close, scaled from the size it
+ * was drawn at to the layer's. Each region's loops a path to fill; every segment, chained, the
+ * path a stroke follows.
+ */
+function networkOf(
+  blob: Uint8Array | undefined,
+  scaleX: number,
+  scaleY: number,
+): { readonly fills: ReadonlyArray<{ d: string; rule: string }>; readonly stroke: string } | null {
+  if (!blob || blob.length < 12) return null;
+  const view = new DataView(blob.buffer, blob.byteOffset, blob.byteLength);
+  const u32 = (at: number) => view.getUint32(at, true);
+  const f32 = (at: number) => view.getFloat32(at, true);
+  const vertexCount = u32(0);
+  const segmentCount = u32(4);
+  const regionCount = u32(8);
+  if (12 + vertexCount * 12 + segmentCount * 28 > blob.length) return null;
+  const round = (value: number) => Math.round(value * 100) / 100;
+  const vertices: Array<readonly [number, number]> = [];
+  let at = 12;
+  for (let index = 0; index < vertexCount; index++, at += 12)
+    vertices.push([f32(at + 4) * scaleX, f32(at + 8) * scaleY]);
+  const segments: Array<{
+    start: number;
+    end: number;
+    a: readonly [number, number];
+    b: readonly [number, number];
+  }> = [];
+  for (let index = 0; index < segmentCount; index++, at += 28) {
+    segments.push({
+      start: u32(at + 4),
+      a: [f32(at + 8) * scaleX, f32(at + 12) * scaleY],
+      end: u32(at + 16),
+      b: [f32(at + 20) * scaleX, f32(at + 24) * scaleY],
+    });
+  }
+  const point = (index: number) => {
+    const vertex = vertices[index] ?? [0, 0];
+    return `${round(vertex[0])} ${round(vertex[1])}`;
+  };
+  /** A segment drawn from one end to the other, forwards or back. */
+  const piece = (segment: (typeof segments)[number], forwards: boolean) => {
+    const [from, to, out, back] = forwards
+      ? [segment.start, segment.end, segment.a, segment.b]
+      : [segment.end, segment.start, segment.b, segment.a];
+    const straight = out[0] === 0 && out[1] === 0 && back[0] === 0 && back[1] === 0;
+    if (straight) return { from, to, d: `L${point(to)}` };
+    const [fx, fy] = vertices[from] ?? [0, 0];
+    const [tx, ty] = vertices[to] ?? [0, 0];
+    return {
+      from,
+      to,
+      d: `C${round(fx + out[0])} ${round(fy + out[1])} ${round(tx + back[0])} ${round(ty + back[1])} ${point(to)}`,
+    };
+  };
+  /** Segments chained end to start, each a new subpath where the chain breaks. */
+  const chain = (list: ReadonlyArray<number>, close: boolean) => {
+    let d = "";
+    let current = -1;
+    let first = -1;
+    list.forEach((index, place) => {
+      const segment = segments[index];
+      if (!segment) return;
+      let forwards = segment.start === current || current === -1;
+      if (current === -1 && place + 1 < list.length) {
+        const next = segments[list[place + 1]!];
+        forwards = !(next && (next.start === segment.start || next.end === segment.start));
+      } else if (segment.end === current) forwards = false;
+      const drawn = piece(segment, forwards);
+      if (drawn.from !== current) {
+        if (close && d) d += "Z";
+        d += `M${point(drawn.from)}`;
+        first = drawn.from;
+      }
+      d += drawn.d;
+      current = drawn.to;
+    });
+    return d && close && current === first ? `${d}Z` : d;
+  };
+  const fills: Array<{ d: string; rule: string }> = [];
+  // A region: its style with the winding rule in its lowest bit (1: non-zero), its loop count,
+  // then each loop's segment count and segments.
+  for (let region = 0; region < regionCount && at + 8 <= blob.length; region++) {
+    const rule = (u32(at) & 1) === 1 ? "nonzero" : "evenodd";
+    const loops = u32(at + 4);
+    at += 8;
+    let d = "";
+    for (let loop = 0; loop < loops && at + 4 <= blob.length; loop++) {
+      const count = u32(at);
+      at += 4;
+      const list: number[] = [];
+      for (let index = 0; index < count && at + 4 <= blob.length; index++, at += 4)
+        list.push(u32(at));
+      d += chain(list, true);
+    }
+    if (d) fills.push({ d, rule });
+  }
+  return {
+    fills,
+    stroke: chain(
+      segments.map((_, index) => index),
+      false,
+    ),
+  };
+}
+
+/**
+ * A shape's paint: a colour as its attribute; a theme variable as the class that names it
+ * (`fill-dark-900`), since an attribute cannot take `var()`.
+ */
+const svgColor = (attribute: "fill" | "stroke", color: string) => {
+  const variable = /^var\(--color-([\w-]+)\)$/u.exec(color)?.[1];
+  return variable ? ` class="${attribute}-${variable}"` : ` ${attribute}="${color}"`;
+};
+
+/** Path data past which a drawing is a picture file of the design rather than inline markup. */
+const LARGE_DRAWING = 4_000;
+
+/** Forty hex digits for a text, as Figma names its pictures: five FNV-1a hashes of it. */
+function contentHash(text: string): string {
+  let out = "";
+  for (let seed = 0; seed < 5; seed++) {
+    let hash = (0x811c9dc5 ^ (seed * 0x9e3779b9)) >>> 0;
+    for (let index = 0; index < text.length; index++) {
+      hash ^= text.charCodeAt(index);
+      hash = Math.imul(hash, 0x01000193) >>> 0;
+    }
+    out += hash.toString(16).padStart(8, "0");
+  }
+  return out;
+}
+
 /** A component set: Figma writes one as a frame that holds a component's variants (its state group). */
 const isComponentSet = (node: Record_ | undefined) =>
   node !== undefined &&
@@ -232,6 +381,8 @@ const VECTORS = new Set([
   "ELLIPSE",
 ]);
 const CONTAINERS = new Set(["FRAME", "GROUP", "SYMBOL", "INSTANCE", "SECTION", "COMPONENT_SET"]);
+/** Figma writes a rectangle with corners as its own type. */
+const RECTANGLES = new Set(["RECTANGLE", "ROUNDED_RECTANGLE"]);
 
 const WEIGHTS: ReadonlyArray<readonly [RegExp, number]> = [
   [/thin|hairline/iu, 100],
@@ -252,14 +403,13 @@ const WEIGHTS: ReadonlyArray<readonly [RegExp, number]> = [
  * choice as `data-<property>="{property}"`. Variants drawn differently stand whole side by side, each
  * shown only for its own choices. Null when their names say no properties.
  */
-function mergeVariants(variants: ReadonlyArray<{ readonly name: string; readonly html: string }>): {
-  readonly html: string;
-  readonly props: string;
-  readonly attributes: ReadonlyArray<string>;
-} | null {
-  if (variants.length < 2) return null;
-  const choicesOf = variants.map((variant) =>
-    variant.name.split(",").map((pair) => {
+/** Each variant's choices by its name (`Size=md, State=Hover`); null when the names say none. */
+function variantChoices(
+  names: ReadonlyArray<string>,
+): ReadonlyArray<ReadonlyArray<readonly [string, string]>> | null {
+  if (names.length < 2) return null;
+  const choicesOf = names.map((name) =>
+    name.split(",").map((pair) => {
       const [key, value] = pair.split("=").map((part) => slug(part ?? ""));
       return key && value && pair.includes("=") ? ([key, value] as const) : null;
     }),
@@ -268,6 +418,17 @@ function mergeVariants(variants: ReadonlyArray<{ readonly name: string; readonly
   const pairsOf = choicesOf as ReadonlyArray<ReadonlyArray<readonly [string, string]>>;
   const keys = pairsOf[0]!.map(([key]) => key);
   if (pairsOf.some((pairs) => pairs.map(([key]) => key).join() !== keys.join())) return null;
+  return pairsOf;
+}
+
+function mergeVariants(variants: ReadonlyArray<{ readonly name: string; readonly html: string }>): {
+  readonly html: string;
+  readonly props: string;
+  readonly attributes: ReadonlyArray<string>;
+} | null {
+  const pairsOf = variantChoices(variants.map((variant) => variant.name));
+  if (pairsOf === null) return null;
+  const keys = pairsOf[0]!.map(([key]) => key);
   const trees = variants.map((variant) => parseFragment(variant.html));
   const choices = keys.map((key, index) => {
     const values: string[] = [];
@@ -445,6 +606,7 @@ function styledRuns(
 export function figmaToDesign(
   document: FigmaDocument,
   taken: (file: string) => boolean,
+  progress?: (stage: "components" | "screens", done: number, total: number) => void,
 ): FigmaImport {
   const tree = treeOf(document.nodes);
   const files: Array<{ file: string; text: string }> = [];
@@ -463,49 +625,190 @@ export function figmaToDesign(
   let picturesMissing = 0;
   const families = new Map<string, Set<number>>();
 
-  // Variables: colours, one theme per mode beyond the first.
-  const variables = new Map<string, string>();
-  const modes = new Map<string, string>();
+  // Variables: one CSS variable per name; each collection's modes an axis of the theme, its first
+  // mode the base. A file names a variable (and a collection) by its guid or, published, its key.
+  const refOf = (reference: KiwiValue | undefined): string => {
+    const record = reference as Record_ | undefined;
+    if (!record) return "";
+    if (record.guid) return idOf(record.guid);
+    const key = (record.assetRef as Record_ | undefined)?.key;
+    return typeof key === "string" ? `key:${key}` : "";
+  };
+  const keysOf = (node: Record_) => [
+    idOf(node.guid),
+    ...(typeof node.key === "string" ? [`key:${node.key}`] : []),
+  ];
+  /** Each collection: the axis it is, and each mode's value of it (the first: none, the base). */
+  const collections = new Map<string, { axis: string; modes: Map<string, string> }>();
+  const axes = new Set<string>();
   for (const node of tree.byId.values()) {
-    if (node.type === "VARIABLE_SET") {
-      for (const [index, mode] of (
-        (node.variableSetModes ?? []) as ReadonlyArray<Record_>
-      ).entries()) {
-        modes.set(idOf(mode.id), index === 0 ? "" : slug(String(mode.name ?? `mode-${index}`)));
-      }
+    if (node.type !== "VARIABLE_SET") continue;
+    const list = (node.variableSetModes ?? []) as ReadonlyArray<Record_>;
+    const names = list.map((mode) => slug(String(mode.name ?? "mode")));
+    // Light and dark are the theme every design has; any other collection an axis of its own.
+    let axis =
+      names.includes("dark") && list.length <= 2 ? "theme" : slug(String(node.name ?? "set"));
+    for (let index = 2; axes.has(axis); index++)
+      axis = `${slug(String(node.name ?? "set"))}-${index}`;
+    if (list.length > 1) axes.add(axis);
+    const modes = new Map<string, string>();
+    list.forEach((mode, index) => modes.set(idOf(mode.id), index === 0 ? "" : names[index]!));
+    for (const key of keysOf(node)) collections.set(key, { axis, modes });
+  }
+  const PREFIX: ReadonlyArray<readonly [RegExp, string]> = [
+    [/CORNER_RADIUS/u, "--radius-"],
+    [/FONT_SIZE/u, "--text-"],
+    [/LINE_HEIGHT/u, "--leading-"],
+    [/FONT_STYLE|FONT_WEIGHT/u, "--font-weight-"],
+    [/GAP|WIDTH_HEIGHT/u, "--spacing-"],
+  ];
+  const prefixOf = (node: Record_) => {
+    if (node.variableResolvedType === "COLOR") return "--color-";
+    if (node.variableResolvedType !== "FLOAT") return "--";
+    const scopes = ((node.variableScopes ?? []) as ReadonlyArray<string>).join(" ");
+    return PREFIX.find(([pattern]) => pattern.test(scopes))?.[1] ?? "--";
+  };
+  type Value = { readonly alias: string } | { readonly css: string };
+  const valueOf = (node: Record_, data: Record_ | undefined): Value | null => {
+    const value = (data?.value ?? {}) as Record_;
+    if (value.alias) return { alias: refOf(value.alias) };
+    if (value.colorValue) return { css: cssColor(value.colorValue) };
+    if (typeof value.floatValue === "number") {
+      const unitless = /--(font-weight|leading)-/u.test(prefixOf(node)) && value.floatValue < 10;
+      return {
+        css:
+          prefixOf(node) === "--font-weight-" || unitless
+            ? String(value.floatValue)
+            : px(value.floatValue),
+      };
+    }
+    if (typeof value.textValue === "string") return { css: JSON.stringify(value.textValue) };
+    if (typeof value.boolValue === "boolean") return { css: value.boolValue ? "1" : "0" };
+    return null;
+  };
+  /** A variable's values by mode: the theme's line for each. */
+  const variables = new Map<string, string>();
+  const valuesOf = new Map<string, Array<{ mode: string; axis: string; value: Value }>>();
+  const byName = new Map<string, string>();
+  for (const node of tree.byId.values()) {
+    if (node.type !== "VARIABLE") continue;
+    const collection = collections.get(refOf(node.variableSetID));
+    const values = (
+      ((node.variableDataValues as Record_ | undefined)?.entries ?? []) as ReadonlyArray<Record_>
+    ).flatMap((entry) => {
+      const value = valueOf(node, entry.variableData as Record_ | undefined);
+      return value
+        ? [
+            {
+              mode: collection?.modes.get(idOf(entry.modeID)) ?? "",
+              axis: collection?.axis ?? "",
+              value,
+            },
+          ]
+        : [];
+    });
+    // A group that only says the kind (`Colour/Dark/700`, `Spacing/xs`) is the prefix already.
+    const path = String(node.name ?? "value").split("/");
+    const kind = prefixOf(node).replace(/^--|-$/gu, "");
+    if (
+      path.length > 1 &&
+      new RegExp(`^(${kind}s?|colou?rs?|sizes?|${kind.split("-")[0]})$`, "iu").test(path[0]!.trim())
+    ) {
+      path.shift();
+    }
+    const own = `${prefixOf(node)}${slug(path.join("-"))}`;
+    // The same name in two collections with the same value is one variable, the other's modes
+    // joining it; with another value, the second is named by its collection too.
+    const base = (list: ReadonlyArray<{ mode: string; value: Value }>) =>
+      JSON.stringify(list.find((entry) => entry.mode === "")?.value ?? null);
+    const same = byName.get(own);
+    const sameValue = same !== undefined && base(valuesOf.get(same) ?? []) === base(values);
+    const name =
+      same === undefined || sameValue
+        ? own
+        : `${prefixOf(node)}${collection?.axis ?? "set"}-${own.slice(prefixOf(node).length)}`;
+    for (const key of keysOf(node)) variables.set(key, name);
+    if (sameValue) {
+      valuesOf.get(name)!.push(...values.filter((entry) => entry.mode !== ""));
+    } else {
+      byName.set(own, name);
+      valuesOf.set(name, values);
     }
   }
+  /** The theme's lines: `""` the base (`@theme`), else a block's selector. */
   const themeLines = new Map<string, string[]>();
-  const setNames = new Map<string, string>();
-  for (const node of tree.byId.values()) {
-    if (node.type === "VARIABLE_SET")
-      setNames.set(idOf(node.guid), slug(String(node.name ?? "set")));
-  }
-  const taken_ = new Set<string>();
-  for (const node of tree.byId.values()) {
-    if (node.type !== "VARIABLE" || node.variableResolvedType !== "COLOR") continue;
-    const own = slug(String(node.name ?? "colour").replaceAll("/", "-"));
-    // Two collections may each have a Text: the second is named by its collection too.
-    const set = setNames.get(idOf((node.variableSetID as Record_ | undefined)?.guid)) ?? "set";
-    const name = taken_.has(own) ? `--color-${set}-${own}` : `--color-${own}`;
-    taken_.add(own);
-    variables.set(idOf(node.guid), name);
-    for (const entry of ((node.variableDataValues as Record_ | undefined)?.entries ??
-      []) as ReadonlyArray<Record_>) {
-      const value = ((entry.variableData as Record_ | undefined)?.value as Record_ | undefined)
-        ?.colorValue;
-      if (!value) continue;
-      const mode = modes.get(idOf(entry.modeID)) ?? "";
-      themeLines.set(mode, [...(themeLines.get(mode) ?? []), `  ${name}: ${cssColor(value)};`]);
+  for (const [name, values] of valuesOf) {
+    for (const { mode, axis, value } of values) {
+      const css =
+        "alias" in value
+          ? variables.has(value.alias)
+            ? `var(${variables.get(value.alias)})`
+            : null
+          : value.css;
+      if (css === null) continue;
+      const block = mode === "" ? "" : `[data-${axis}="${mode}"]`;
+      const lines = themeLines.get(block) ?? [];
+      if (lines.some((line) => line.startsWith(`  ${name}:`))) continue;
+      themeLines.set(block, [...lines, `  ${name}: ${css};`]);
     }
   }
   const colorOf = (paint: Record_) => {
-    const alias = ((paint.colorVar as Record_ | undefined)?.value as Record_ | undefined)?.alias as
-      | Record_
-      | undefined;
-    const variable = alias ? variables.get(idOf(alias.guid)) : undefined;
+    const alias = ((paint.colorVar as Record_ | undefined)?.value as Record_ | undefined)?.alias;
+    const variable = alias ? variables.get(refOf(alias)) : undefined;
     const opacity = num(paint.opacity, 1);
     return variable && opacity >= 1 ? `var(${variable})` : cssColor(paint.color, opacity);
+  };
+  /** A paint as an SVG fill: a colour, or a gradient defined beside the shape. */
+  let gradients = 0;
+  const svgPaint = (paint: Record_ | undefined): { fill: string; defs: string } | null => {
+    if (!paint) return null;
+    if (paint.type === "SOLID") return { fill: colorOf(paint), defs: "" };
+    if (paint.type !== "GRADIENT_LINEAR" && paint.type !== "GRADIENT_RADIAL") return null;
+    const id = `figma-gradient-${++gradients}`;
+    const stops = ((paint.stops ?? []) as ReadonlyArray<Record_>)
+      .map(
+        (stop) =>
+          `<stop offset="${Math.round(num(stop.position) * 1000) / 10}%" stop-color="${cssColor(stop.color, num(paint.opacity, 1))}" />`,
+      )
+      .join("");
+    const m = (paint.transform ?? {}) as Record_;
+    const angle = Math.round((Math.atan2(num(m.m01), num(m.m00, 1)) * 180) / Math.PI);
+    return {
+      fill: `url(#${id})`,
+      defs:
+        paint.type === "GRADIENT_LINEAR"
+          ? `<defs><linearGradient id="${id}" x1="0" y1="0.5" x2="1" y2="0.5" gradientTransform="rotate(${angle} 0.5 0.5)">${stops}</linearGradient></defs>`
+          : `<defs><radialGradient id="${id}">${stops}</radialGradient></defs>`,
+    };
+  };
+  /** Layers left out, by what they were, for the words that say so. */
+  const left = new Map<string, { many: string; count: number }>();
+  const leave = (one: string, many: string) => {
+    missing++;
+    left.set(one, { many, count: (left.get(one)?.count ?? 0) + 1 });
+  };
+
+  /** A colour as it stands in the base theme: a drawing kept as a file cannot read the theme. */
+  const baseColor = (color: string): string => {
+    for (let depth = 0; depth < 8; depth++) {
+      const name = /^var\((--[\w-]+)\)$/u.exec(color)?.[1];
+      if (!name) return color;
+      const line = (themeLines.get("") ?? []).find((each) => each.startsWith(`  ${name}:`));
+      if (!line) return "currentColor";
+      color = line.slice(name.length + 4, -1).trim();
+    }
+    return color;
+  };
+  /** The variable a layer's field takes its number from (`STACK_SPACING`), as CSS. */
+  const boundOf = (node: Record_, field: string): string | undefined => {
+    const entry = (
+      ((node.variableConsumptionMap as Record_ | undefined)?.entries ??
+        []) as ReadonlyArray<Record_>
+    ).find((each) => each.variableField === field);
+    const alias = ((entry?.variableData as Record_ | undefined)?.value as Record_ | undefined)
+      ?.alias;
+    const name = alias ? variables.get(refOf(alias)) : undefined;
+    return name ? `var(${name})` : undefined;
   };
 
   // Components: one part each, named after the component.
@@ -533,16 +836,199 @@ export function figmaToDesign(
     );
     partNames.set(idOf(node.guid), uniquePart(name));
   }
+  // A component's props (a set holds its variants' own): words, a layer shown or not, a nested
+  // component swapped (a slot). Each by its name, made a prop's word (`Show icon` → show-icon).
   const propNames = new Map<string, string>();
+  const propKinds = new Map<string, string>();
   for (const node of tree.byId.values()) {
     for (const definition of (node.componentPropDefs ?? []) as ReadonlyArray<Record_>) {
-      if (definition.type === "TEXT")
-        propNames.set(idOf(definition.id), slug(String(definition.name ?? "text")));
+      if (
+        definition.type === "TEXT" ||
+        definition.type === "BOOL" ||
+        definition.type === "INSTANCE_SWAP"
+      ) {
+        propNames.set(
+          idOf(definition.id),
+          slug(String(definition.name ?? "prop").replace(/#[\d:]+$/u, "")),
+        );
+        propKinds.set(idOf(definition.id), String(definition.type));
+      }
     }
   }
+  // A variant's own entry names the set's prop it stands for.
+  for (const node of tree.byId.values()) {
+    for (const definition of (node.componentPropDefs ?? []) as ReadonlyArray<Record_>) {
+      const parent = idOf(definition.parentPropDefId);
+      if (!definition.type && parent && propNames.has(parent)) {
+        propNames.set(idOf(definition.id), propNames.get(parent)!);
+        propKinds.set(idOf(definition.id), propKinds.get(parent)!);
+      }
+    }
+  }
+  /** A prop a layer follows (`VISIBLE`, `TEXT_DATA`, `OVERRIDDEN_SYMBOL_ID`): its name. */
+  const propOf = (node: Record_, field: string) => {
+    const reference = ((node.componentPropRefs ?? []) as ReadonlyArray<Record_>).find(
+      (each) => each.componentPropNodeField === field,
+    );
+    return reference ? propNames.get(idOf(reference.defID)) : undefined;
+  };
+
+  // What instances change inside their component: every layer some change names gets a name of
+  // its own in its part, the one its `x-set` names.
+  const targets = new Set<string>();
+  /** Layers hidden in their component that an instance shows; nested components it swaps. */
+  const shown = new Set<string>();
+  const swapped = new Set<string>();
+  /** A swapped nested component's place in its part, for the one put in its stead. */
+  const placeOf = new Map<string, string>();
+  const byKey = new Map<string, Record_>();
+  for (const node of tree.byId.values()) {
+    byKey.set(idOf(node.guid), node);
+    if (node.overrideKey) byKey.set(idOf(node.overrideKey), node);
+    for (const change of ((node.symbolData as Record_ | undefined)?.symbolOverrides ??
+      []) as ReadonlyArray<Record_>) {
+      const path = ((change.guidPath as Record_ | undefined)?.guids ??
+        []) as ReadonlyArray<KiwiValue>;
+      for (const guid of path) targets.add(idOf(guid));
+      const last = path.at(-1);
+      if (last !== undefined && change.visible === true) shown.add(idOf(last));
+      if (last !== undefined && change.overriddenSymbolID) swapped.add(idOf(last));
+    }
+  }
+  /** Each target layer's name in its part, unique there. */
+  const targetNames = new Map<string, string>();
+  let namesInPart = new Set<string>();
+  const targetName = (node: Record_) => {
+    const keys = [idOf(node.guid), ...(node.overrideKey ? [idOf(node.overrideKey)] : [])];
+    if (!keys.some((key) => targets.has(key))) return null;
+    const known = keys.map((key) => targetNames.get(key)).find(Boolean);
+    if (known) return known;
+    const base = String(node.name ?? "Layer").trim() || "Layer";
+    let name = base;
+    for (let index = 2; namesInPart.has(name); index++) name = `${base} ${index}`;
+    namesInPart.add(name);
+    for (const key of keys) targetNames.set(key, name);
+    return name;
+  };
 
   /** Drawing a component's own file: its prop-bound words stand as `{prop}`, its instances drawn in. */
   let insidePart = false;
+  /** The components being drawn now, so one inside itself is drawn and not named. */
+  const drawing = new Set<string>();
+
+  /**
+   * What an instance changes inside its component, as `x-set`s: by the name each changed layer
+   * has in its part; a change deeper down (inside a nested component) an `x-set` of that nested
+   * instance holding its own. Words, a colour, a picture, hidden or shown, a nested instance's
+   * props; a nested component swapped for another, or a change to a layer the part no longer
+   * has, is counted among what could not come.
+   */
+  const setsOf = (instance: Record_, indent: string): string[] => {
+    type Change = { fields: Record_[]; deeper: Map<string, Change> };
+    const root = new Map<string, Change>();
+    for (const change of ((instance.symbolData as Record_ | undefined)?.symbolOverrides ??
+      []) as ReadonlyArray<Record_>) {
+      const path = (
+        ((change.guidPath as Record_ | undefined)?.guids ?? []) as ReadonlyArray<KiwiValue>
+      ).map(idOf);
+      let level = root;
+      path.forEach((key, index) => {
+        const entry: Change = level.get(key) ?? { fields: [], deeper: new Map<string, Change>() };
+        level.set(key, entry);
+        if (index === path.length - 1) entry.fields.push(change);
+        level = entry.deeper;
+      });
+    }
+    const write = (level: Map<string, Change>, space: string): string[] =>
+      [...level].flatMap(([key, change]) => {
+        const node = byKey.get(key);
+        const name = targetNames.get(key);
+        if (!node || !name) {
+          if (change.fields.some(changesLook))
+            leave(
+              "change to a layer its component no longer has",
+              "changes to layers their component no longer has",
+            );
+          return [];
+        }
+        const attributes: string[] = [];
+        const classes: Array<readonly [string, string]> = [];
+        const swaps: string[] = [];
+        let words: string | null = null;
+        for (const field of change.fields) {
+          const text = (field.textData as Record_ | undefined)?.characters;
+          if (typeof text === "string") words = escapeText(text).replace(/\n/gu, "<br />");
+          if (field.visible === false) attributes.push(" hidden");
+          if (field.visible === true && node.visible === false)
+            classes.push([
+              "display",
+              node.stackMode === "HORIZONTAL" || node.stackMode === "VERTICAL" ? "flex" : "block",
+            ]);
+          if (typeof field.opacity === "number")
+            classes.push(["opacity", String(Math.round(field.opacity * 100) / 100)]);
+          const paint = paintsOf(field.fillPaints).at(-1);
+          if (paint?.type === "SOLID") {
+            if (node.type === "TEXT") classes.push(["color", colorOf(paint)]);
+            else if (!VECTORS.has(String(node.type)))
+              classes.push(["background-color", colorOf(paint)]);
+            else classes.push(["color", colorOf(paint)]);
+          } else if (paint?.type === "IMAGE") {
+            const hash = hashOf((paint.image ?? {}) as Record_);
+            const bytes = document.pictures.get(hash);
+            if (bytes) {
+              pictures.set(hash, bytes);
+              if (RECTANGLES.has(String(node.type)))
+                attributes.push(` src="${FIGMA_PICTURE}${hash}"`);
+              else classes.push(["background-image", `url(${FIGMA_PICTURE}${hash})`]);
+            } else picturesMissing++;
+          }
+          const stroke = paintsOf(field.strokePaints).at(-1);
+          if (stroke?.type === "SOLID" && !VECTORS.has(String(node.type)))
+            classes.push(["border-color", colorOf(stroke)]);
+          const swap = field.overriddenSymbolID
+            ? partNames.get(idOf(field.overriddenSymbolID))
+            : undefined;
+          if (field.overriddenSymbolID && !swap)
+            leave(
+              "nested component swapped for one the file does not hold",
+              "nested components swapped for ones the file does not hold",
+            );
+          if (swap) {
+            const place = placeOf.get(key);
+            swaps.push(
+              `${space}<x-${swap} slot="${escapeAttribute(name)}"${place ? ` class="${place}"` : ""}${variantAttributes.get(idOf(field.overriddenSymbolID)) ?? ""}></x-${swap}>`,
+            );
+          }
+          for (const assignment of (field.componentPropAssignments ??
+            []) as ReadonlyArray<Record_>) {
+            const prop = propNames.get(idOf(assignment.defID));
+            const value = (assignment.value ?? {}) as Record_;
+            const given = (value.textValue as Record_ | undefined)?.characters;
+            if (prop && typeof given === "string")
+              attributes.push(` ${prop}="${escapeAttribute(given)}"`);
+            else if (prop && typeof value.boolValue === "boolean")
+              attributes.push(` ${prop}="${value.boolValue}"`);
+          }
+        }
+        const nested = write(change.deeper, `${space}  `);
+        const look = classesOf(classes);
+        if (swaps.length > 0) return swaps;
+        if (words === null && nested.length === 0 && attributes.length === 0 && !look) return [];
+        const open = `${space}<x-set name="${escapeAttribute(name)}"${look ? ` class="${look}"` : ""}${attributes.join("")}>`;
+        return [
+          nested.length > 0
+            ? `${open}\n${nested.join("\n")}\n${space}</x-set>`
+            : `${open}${words ?? ""}</x-set>`,
+        ];
+      });
+    return write(root, indent);
+  };
+  /** Whether a change is one a person sees (not a size the layout gives anyway). */
+  const changesLook = (field: Record_) =>
+    field.textData !== undefined ||
+    field.fillPaints !== undefined ||
+    field.visible !== undefined ||
+    field.overriddenSymbolID !== undefined;
 
   /** One layer as HTML, `parentLayout` its parent's auto layout (or null for free placement). */
   const layer = (
@@ -552,13 +1038,18 @@ export function figmaToDesign(
     root: boolean,
     rootTag = "body",
   ): string => {
-    if (node.visible === false) return "";
+    // A hidden layer draws nothing, unless an instance shows it: then it stands hidden, its
+    // instance's `x-set` showing it.
+    const keysOfNode = [idOf(node.guid), ...(node.overrideKey ? [idOf(node.overrideKey)] : [])];
+    if (node.visible === false && !(insidePart && keysOfNode.some((key) => shown.has(key))))
+      return "";
     const type = String(node.type);
     const size = (node.size ?? {}) as Record_;
     const width = num(size.x);
     const height = num(size.y);
     const transform = (node.transform ?? {}) as Record_;
     const css: Array<readonly [string, string]> = [];
+    if (node.visible === false) css.push(["class", "hidden"]);
     const name = String(node.name ?? "");
 
     // Its place: free under a plain frame, in the flow of an auto layout.
@@ -637,7 +1128,7 @@ export function figmaToDesign(
             pictures.set(hash, bytes);
             picture = `${FIGMA_PICTURE}${hash}`;
           } else picturesMissing++;
-          if (!(type === "RECTANGLE" && paint === top && picture)) {
+          if (!(RECTANGLES.has(type) && paint === top && picture)) {
             if (picture) css.push(["background-image", `url(${picture})`]);
             css.push(["background-size", paint.imageScaleMode === "FIT" ? "contain" : "cover"]);
             css.push(["background-position", "center"]);
@@ -656,7 +1147,12 @@ export function figmaToDesign(
           ["border-bottom-left-radius", px(num(node.rectangleBottomLeftCornerRadius))],
         );
       } else if (num(node.cornerRadius) > 0)
-        css.push(["border-radius", px(num(node.cornerRadius))]);
+        css.push([
+          "border-radius",
+          boundOf(node, "CORNER_RADIUS") ??
+            boundOf(node, "RECTANGLE_TOP_LEFT_CORNER_RADIUS") ??
+            px(num(node.cornerRadius)),
+        ]);
       if (
         CONTAINERS.has(type) &&
         type !== "GROUP" &&
@@ -684,10 +1180,15 @@ export function figmaToDesign(
     const opacity = num(node.opacity, 1);
     if (opacity < 1) css.push(["opacity", String(Math.round(opacity * 100) / 100)]);
 
-    const named =
-      name && !/^(frame|group|rectangle|vector|text|ellipse) \d+$/iu.test(name)
+    const target = insidePart ? targetName(node) : null;
+    const named = target
+      ? ` data-name="${escapeAttribute(target)}"`
+      : name && !/^(frame|group|rectangle|vector|text|ellipse) \d+$/iu.test(name)
         ? ` data-name="${escapeAttribute(name)}"`
         : "";
+    // A layer a prop shows or hides: hidden when the instance turns it off.
+    const shownBy = insidePart ? propOf(node, "VISIBLE") : undefined;
+    if (shownBy) css.push(["class", `in-[[data-${shownBy}=false]]:hidden`]);
 
     // What it is.
     if (type === "TEXT") {
@@ -706,14 +1207,15 @@ export function figmaToDesign(
         css.push(["font-family", /\s/u.test(family) ? `"${family}"` : family]);
         families.set(family, (families.get(family) ?? new Set()).add(weight));
       }
-      css.push(["font-size", px(num(node.fontSize, 16))]);
-      if (weight !== 400) css.push(["font-weight", String(weight)]);
+      css.push(["font-size", boundOf(node, "FONT_SIZE") ?? px(num(node.fontSize, 16))]);
+      css.push(["font-weight", String(weight)]);
       if (/italic/iu.test(style)) css.push(["font-style", "italic"]);
       const lineHeight = (node.lineHeight ?? {}) as Record_;
+      // Figma's auto line height is the font's own: CSS's normal, not the screen's 1.5.
       if (lineHeight.units === "PIXELS") css.push(["line-height", px(num(lineHeight.value))]);
       else if (lineHeight.units === "PERCENT" && num(lineHeight.value) > 0) {
         css.push(["line-height", String(Math.round(num(lineHeight.value)) / 100)]);
-      }
+      } else css.push(["line-height", "normal"]);
       const spacing = (node.letterSpacing ?? {}) as Record_;
       if (num(spacing.value) !== 0) {
         css.push([
@@ -748,43 +1250,136 @@ export function figmaToDesign(
       const strokePaths = ((node.strokeGeometry ?? []) as ReadonlyArray<Record_>).map((geometry) =>
         pathOf(document.blobs[num(geometry.commandsBlob, -1)]),
       );
-      const shapes = [
-        ...(fill && fill.type === "SOLID"
+      // A vector Figma has not outlined keeps its network: its regions filled, its line stroked.
+      const data = (node.vectorData ?? {}) as Record_;
+      const drawn = (data.normalizedSize ?? {}) as Record_;
+      const network =
+        fillPaths.length === 0 || strokePaths.length === 0
+          ? networkOf(
+              document.blobs[num(data.vectorNetworkBlob, -1)],
+              num(drawn.x) > 0 ? width / num(drawn.x) : 1,
+              num(drawn.y) > 0 ? height / num(drawn.y) : 1,
+            )
+          : null;
+      // A fill on an open line fills it as if closed, as Figma does.
+      const filled =
+        fillPaths.length > 0
           ? fillPaths
-              .filter((p) => p.d)
-              .map((p) => `<path d="${p.d}" fill-rule="${p.rule}" fill="${colorOf(fill)}" />`)
-          : []),
-        ...(stroke && stroke.type === "SOLID"
-          ? strokePaths.filter(Boolean).map((d) => `<path d="${d}" fill="${colorOf(stroke)}" />`)
-          : []),
-      ];
+          : network && network.fills.length > 0
+            ? network.fills
+            : network?.stroke
+              ? [
+                  {
+                    d: network.stroke.replace(/(?=M)/gu, "Z").replace(/^Z/u, "") + "Z",
+                    rule: "nonzero",
+                  },
+                ]
+              : [];
+      const cap =
+        node.strokeCap === "ROUND" ? "round" : node.strokeCap === "SQUARE" ? "square" : "butt";
+      const join =
+        node.strokeJoin === "ROUND" ? "round" : node.strokeJoin === "BEVEL" ? "bevel" : "miter";
+      const paint = svgPaint(fill);
+      // The drawing's one colour is its own (`text-…` on it, `currentColor` in its shapes), so an
+      // instance recolours it as it recolours words; a drawing kept as a file writes its colours.
+      const ink =
+        fill?.type === "SOLID"
+          ? colorOf(fill)
+          : stroke?.type === "SOLID" && !paint
+            ? colorOf(stroke)
+            : null;
+      const shapesWith = (own: boolean) => {
+        const color = (attribute: "fill" | "stroke", value: string) =>
+          own && value === ink
+            ? ` ${attribute}="currentColor"`
+            : own
+              ? svgColor(attribute, value)
+              : ` ${attribute}="${baseColor(value)}"`;
+        return [
+          ...(paint
+            ? [
+                paint.defs,
+                ...filled
+                  .filter((p) => p.d)
+                  .map((p) =>
+                    fill?.type === "SOLID"
+                      ? `<path d="${p.d}" fill-rule="${p.rule}"${color("fill", colorOf(fill))} />`
+                      : `<path d="${p.d}" fill-rule="${p.rule}" fill="${paint.fill}" />`,
+                  ),
+              ].filter(Boolean)
+            : []),
+          ...(stroke && stroke.type === "SOLID"
+            ? strokePaths.length > 0
+              ? strokePaths
+                  .filter(Boolean)
+                  .map((d) => `<path d="${d}"${color("fill", colorOf(stroke))} />`)
+              : network?.stroke && num(node.strokeWeight) > 0
+                ? [
+                    `<path d="${network.stroke}" fill="none"${color("stroke", colorOf(stroke))} stroke-width="${Math.round(num(node.strokeWeight) * 100) / 100}" stroke-linecap="${cap}" stroke-linejoin="${join}" />`,
+                  ]
+                : []
+            : []),
+        ];
+      };
+      const shapes = shapesWith(true);
+      if (ink && shapes.length > 0) css.push(["color", ink]);
       if (shapes.length === 0 && type === "ELLIPSE") {
         css.push(["border-radius", "9999px"]);
         if (fill?.type === "SOLID") css.push(["background-color", colorOf(fill)]);
         return `${indent}<div class="${classesOf(css)}"${named}></div>`;
       }
+      // A vector with no paint draws nothing, as in Figma.
+      if (shapes.length === 0 && !fill && !stroke) return "";
       if (shapes.length === 0) {
-        missing++;
+        const painted = String(fill?.type ?? stroke?.type ?? "")
+          .toLowerCase()
+          .replaceAll("_", " ");
+        if (fill?.type === "IMAGE")
+          leave("shape filled with a picture", "shapes filled with a picture");
+        else if (filled.length === 0 && !network)
+          leave(
+            "shape whose outline the file does not hold",
+            "shapes whose outline the file does not hold",
+          );
+        else leave(`shape painted ${painted}`, `shapes painted ${painted}`);
         return `${indent}<div class="${classesOf(css)}"${named} data-missing="figma"></div>`;
       }
-      return `${indent}<svg class="${classesOf(css)}" viewBox="0 0 ${Math.round(width * 100) / 100} ${Math.round(height * 100) / 100}" overflow="visible"${named}>\n${shapes.map((shape) => `${indent}  ${shape}`).join("\n")}\n${indent}</svg>`;
+      const box = `0 0 ${Math.round(width * 100) / 100} ${Math.round(height * 100) / 100}`;
+      // A large drawing (a map, an illustration, outlined words) is a picture of the design, once
+      // however often it stands: the file stays a file a person and an agent can read.
+      if (shapes.reduce((total, shape) => total + shape.length, 0) > LARGE_DRAWING) {
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}" width="${Math.round(width * 100) / 100}" height="${Math.round(height * 100) / 100}" overflow="visible">${shapesWith(false).join("")}</svg>`;
+        const hash = contentHash(svg);
+        pictures.set(hash, new TextEncoder().encode(svg));
+        return `${indent}<img src="${FIGMA_PICTURE}${hash}" alt="" class="${classesOf(css)}"${named} />`;
+      }
+      return `${indent}<svg class="${classesOf(css)}" viewBox="${box}" overflow="visible"${named}>\n${shapes.map((shape) => `${indent}  ${shape}`).join("\n")}\n${indent}</svg>`;
     }
-    if (type === "INSTANCE" && !insidePart) {
-      const part = partNames.get(idOf((node.symbolData as Record_ | undefined)?.symbolID));
-      if (part) {
-        const props = ((node.componentPropAssignments ?? []) as ReadonlyArray<Record_>)
-          .map((assignment) => {
-            const propName = propNames.get(idOf(assignment.defID));
-            const value = (
-              (assignment.value as Record_ | undefined)?.textValue as Record_ | undefined
-            )?.characters;
-            return propName && typeof value === "string"
-              ? ` ${propName}="${escapeAttribute(value)}"`
-              : "";
+    if (type === "INSTANCE") {
+      const symbol = idOf((node.symbolData as Record_ | undefined)?.symbolID);
+      const part = partNames.get(symbol);
+      // A part that names itself (a file can hold one) is drawn, not named: no endless part.
+      if (part && !drawing.has(symbol)) {
+        const assigned = ((node.componentPropAssignments ?? []) as ReadonlyArray<Record_>).map(
+          (assignment) => ({
+            name: propNames.get(idOf(assignment.defID)),
+            kind: propKinds.get(idOf(assignment.defID)),
+            value: (assignment.value ?? {}) as Record_,
+          }),
+        );
+        const props = assigned
+          .map(({ name: prop, kind, value }) => {
+            if (!prop) return "";
+            if (kind === "TEXT") {
+              const words = (value.textValue as Record_ | undefined)?.characters;
+              return typeof words === "string" ? ` ${prop}="${escapeAttribute(words)}"` : "";
+            }
+            if (kind === "BOOL" && typeof value.boolValue === "boolean")
+              return ` ${prop}="${value.boolValue}"`;
+            return "";
           })
           .join("");
-        const chosen =
-          variantAttributes.get(idOf((node.symbolData as Record_ | undefined)?.symbolID)) ?? "";
+        const chosen = variantAttributes.get(symbol) ?? "";
         const place = classesOf(
           css.filter(([property]) =>
             [
@@ -797,18 +1392,40 @@ export function figmaToDesign(
               "align-self",
               "flex-shrink",
               "rotate",
+              "class",
             ].includes(property),
           ),
         );
-        return `${indent}<x-${part}${place ? ` class="${place}"` : ""}${chosen}${props}></x-${part}>`;
+        // A nested component another is swapped for (an instance-swap prop): the slot of that
+        // name, this one what it holds when the instance gives none.
+        const swaps = assigned
+          .filter((each) => each.kind === "INSTANCE_SWAP" && each.name)
+          .map((each) => {
+            const swapped = partNames.get(idOf(each.value.guidValue));
+            return swapped ? `${indent}  <x-${swapped} slot="${each.name}"></x-${swapped}>` : "";
+          })
+          .filter(Boolean);
+        const sets = setsOf(node, `${indent}  `);
+        const inner = [...swaps, ...sets];
+        const element = `${indent}<x-${part}${place ? ` class="${place}"` : ""}${named && target ? named : ""}${chosen}${props}>${inner.length > 0 ? `\n${inner.join("\n")}\n${indent}` : ""}</x-${part}>`;
+        // Swapped by a prop, its slot is the prop's; swapped by an instance's change, its own name.
+        const swappedBy = insidePart
+          ? (propOf(node, "OVERRIDDEN_SYMBOL_ID") ??
+            (keysOfNode.some((key) => swapped.has(key)) ? target : undefined))
+          : undefined;
+        if (swappedBy) for (const key of keysOfNode) placeOf.set(key, place);
+        return swappedBy
+          ? `${indent}<slot name="${escapeAttribute(swappedBy)}">\n${element.replace(/^/gmu, "  ")}\n${indent}</slot>`
+          : element;
       }
     }
-    if (type === "RECTANGLE" && picture && fills.at(-1)?.type === "IMAGE") {
+    if (RECTANGLES.has(type) && picture && fills.at(-1)?.type === "IMAGE") {
       css.push(["object-fit", fills.at(-1)!.imageScaleMode === "FIT" ? "contain" : "cover"]);
       return `${indent}<img src="${picture}" alt="" class="${classesOf(css)}"${named} />`;
     }
-    if (!CONTAINERS.has(type) && type !== "RECTANGLE") {
-      missing++;
+    if (!CONTAINERS.has(type) && !RECTANGLES.has(type)) {
+      const kind = type.toLowerCase().replaceAll("_", " ");
+      leave(`${kind} layer`, `${kind} layers`);
       return `${indent}<div class="${classesOf(css)}"${named} data-missing="figma"></div>`;
     }
     // A frame: auto layout as flex, else its children placed where they stand.
@@ -819,7 +1436,8 @@ export function figmaToDesign(
     if (layout) {
       css.push(["display", "flex"], ["flex-direction", layout === "HORIZONTAL" ? "row" : "column"]);
       if (node.stackWrap === "WRAP") css.push(["flex-wrap", "wrap"]);
-      if (num(node.stackSpacing) > 0) css.push(["gap", px(num(node.stackSpacing))]);
+      if (num(node.stackSpacing) > 0)
+        css.push(["gap", boundOf(node, "STACK_SPACING") ?? px(num(node.stackSpacing))]);
       const left = num(node.stackHorizontalPadding);
       const topPadding = num(node.stackVerticalPadding);
       const right = num(node.stackPaddingRight, left);
@@ -851,16 +1469,69 @@ export function figmaToDesign(
       .filter((html) => html !== "");
     const classes = classesOf(css);
     const tag = root ? rootTag : "div";
-    const open = `${indent}<${tag}${classes ? ` class="${classes}"` : ""}${root ? "" : named}>`;
+    // A screen's body and a part's root keep their own look in any design.
+    const open = `${indent}<${tag}${classes ? ` class="${classes}"` : ""}${root ? ` ${BROUGHT_ATTRIBUTE}` : named}>`;
     return kids.length === 0
       ? `${open}</${tag}>`
       : `${open}\n${kids.join("\n")}\n${indent}</${tag}>`;
   };
 
-  // Parts first: instances on the screens name them.
+  // Parts first: instances on the screens name them. A set of variants is one part whose
+  // choices its variants' names say, decided before any part is drawn, so an instance anywhere
+  // names the set and its choices.
+  const setOf = new Map<string, Record_>();
+  for (const set of tree.byId.values()) {
+    if (!isComponentSet(set)) continue;
+    const variants = (tree.children.get(idOf(set.guid)) ?? []).filter(
+      (child) => child.type === "SYMBOL",
+    );
+    const choices = variantChoices(variants.map((variant) => String(variant.name ?? "")));
+    if (choices === null) continue;
+    const name = uniquePart(slug(String(set.name ?? "part")));
+    variants.forEach((variant, index) => {
+      partNames.set(idOf(variant.guid), name);
+      variantAttributes.set(
+        idOf(variant.guid),
+        choices[index]!.map(([key, value]) => ` ${key}="${value}"`).join(""),
+      );
+      setOf.set(idOf(variant.guid), set);
+    });
+  }
+  // A variant's own name is no part any longer: a later part may take it.
+  const definitionsOf = (node: Record_) => [
+    ...((setOf.get(idOf(node.guid))?.componentPropDefs ?? []) as ReadonlyArray<Record_>),
+    ...((node.componentPropDefs ?? []) as ReadonlyArray<Record_>),
+  ];
+  /** A part's props as its template's attributes: words with their default, a switch `true | false`. */
+  const propsOf = (node: Record_) =>
+    definitionsOf(node)
+      .map((definition) => {
+        const prop = propNames.get(idOf(definition.id));
+        const initial = (definition.initialValue ?? {}) as Record_;
+        if (!prop) return "";
+        if (definition.type === "TEXT") {
+          const words = (initial.textValue as Record_ | undefined)?.characters;
+          return ` ${prop}="${escapeAttribute(typeof words === "string" ? words : "")}"`;
+        }
+        if (definition.type === "BOOL")
+          return ` ${prop}="${initial.boolValue === false ? "false | true" : "true | false"}"`;
+        return "";
+      })
+      .join("");
+  /** The switches a part's root says, so a layer inside can follow them. */
+  const switchesOf = (node: Record_) =>
+    definitionsOf(node)
+      .filter((definition) => definition.type === "BOOL" && propNames.has(idOf(definition.id)))
+      .map(
+        (definition) =>
+          ` data-${propNames.get(idOf(definition.id))}="{${propNames.get(idOf(definition.id))}}"`,
+      )
+      .join("");
   /** One component's own file: its root takes the instance's place, sized as the component. */
   const drawPart = (node: Record_) => {
     insidePart = true;
+    namesInPart = new Set();
+    drawing.add(idOf(node.guid));
     const size = (node.size ?? {}) as Record_;
     const body = layer(node, null, "  ", true, "div").replace(
       /^(\s*)<div(?: class="([^"]*)")?/u,
@@ -873,96 +1544,214 @@ export function figmaToDesign(
           classes ?? "",
         ]
           .join(" ")
-          .trim()}"`,
+          .trim()}"${switchesOf(node)}`,
     );
     insidePart = false;
+    drawing.delete(idOf(node.guid));
     return body;
   };
-  const textProps = (node: Record_) =>
-    ((node.componentPropDefs ?? []) as ReadonlyArray<Record_>)
-      .filter((definition) => definition.type === "TEXT")
-      .map((definition) => {
-        const initial = (
-          (definition.initialValue as Record_ | undefined)?.textValue as Record_ | undefined
-        )?.characters;
-        return ` ${propNames.get(idOf(definition.id))}="${escapeAttribute(typeof initial === "string" ? initial : "")}"`;
-      })
-      .join("");
+  // Every changed layer's name in its part, before any part is drawn: an instance in one part
+  // may change a layer of another drawn after it. In the order each part draws its layers.
+  const nameTargets = (node: Record_) => {
+    const keys = [idOf(node.guid), ...(node.overrideKey ? [idOf(node.overrideKey)] : [])];
+    if (node.visible === false && !keys.some((key) => shown.has(key))) return;
+    targetName(node);
+    if (
+      node.type === "INSTANCE" &&
+      partNames.has(idOf((node.symbolData as Record_ | undefined)?.symbolID))
+    )
+      return;
+    for (const child of tree.children.get(idOf(node.guid)) ?? []) nameTargets(child);
+  };
+  for (const id of partNames.keys()) {
+    namesInPart = new Set();
+    nameTargets(tree.byId.get(id)!);
+  }
   const written = new Set<string>();
-  // A set of variants that differ only in their looks is one component with a choice per property.
+  const partCount = new Set(partNames.values()).size;
   for (const set of tree.byId.values()) {
     if (!isComponentSet(set)) continue;
     const variants = (tree.children.get(idOf(set.guid)) ?? []).filter(
       (child) => child.type === "SYMBOL",
     );
+    const first = variants[0];
+    if (!first || !setOf.has(idOf(first.guid))) continue;
+    // One set's variants share their layers' names: those an instance changes are named alike.
     const merged = mergeVariants(
       variants.map((variant) => ({ name: String(variant.name ?? ""), html: drawPart(variant) })),
     );
     if (merged === null) continue;
-    const name = uniquePart(slug(String(set.name ?? "part")));
-    for (const [index, variant] of variants.entries()) {
-      partNames.set(idOf(variant.guid), name);
-      variantAttributes.set(idOf(variant.guid), merged.attributes[index]!);
-      written.add(idOf(variant.guid));
-    }
+    const name = partNames.get(idOf(first.guid))!;
+    for (const variant of variants) written.add(idOf(variant.guid));
     files.push({
       file: `parts/${name}.html`,
-      text: `<template${merged.props}${textProps(variants[0]!)}>\n${merged.html}\n</template>\n`,
+      text: `<template${merged.props}${propsOf(first)}>\n${merged.html}\n</template>\n`,
     });
+    progress?.("components", files.length, partCount);
   }
   for (const [id, name] of partNames) {
     if (written.has(id)) continue;
+    written.add(id);
     const node = tree.byId.get(id)!;
     files.push({
       file: `parts/${name}.html`,
-      text: `<template${textProps(node)}>\n${drawPart(node)}\n</template>\n`,
+      text: `<template${propsOf(node)}>\n${drawPart(node)}\n</template>\n`,
     });
+    progress?.("components", files.length, partCount);
   }
 
-  // Screens: every frame standing on a page, or in a section on one.
-  const screens: Record_[] = [];
+  // Screens: every frame standing on a page, or in a section on one, each page's in its order.
+  // What else stands on a page of a file (a title beside the frames, a loose shape) is one more
+  // screen of that page, called by its name; copied from Figma, it goes where the paste goes.
+  const pageScreens: Array<{ page: string; screens: Record_[]; loose: Record_[] }> = [];
   /** A screen's ground when it paints none: the section it stands in shows through, as in Figma. */
   const grounds = new Map<Record_, Record_>();
-  const looseLayers: Record_[] = [];
   for (const page of tree.byId.values()) {
     if (page.type !== "CANVAS" || page.internalOnly === true) continue;
+    const entry = {
+      page: String(page.name ?? "Page"),
+      screens: [] as Record_[],
+      loose: [] as Record_[],
+    };
     const walk = (parent: Record_, section: Record_ | null) => {
       for (const child of tree.children.get(idOf(parent.guid)) ?? []) {
         if (child.visible === false) continue;
         if (child.type === "SECTION") walk(child, paintsOf(child.fillPaints).at(-1) ?? section);
         else if (child.type === "FRAME" && !isComponentSet(child)) {
-          screens.push(child);
+          entry.screens.push(child);
           if (section && paintsOf(child.fillPaints).length === 0) grounds.set(child, section);
         }
         // A layer has a size; variables, styles and the like stand on a page with none.
-        else if (
-          child.type !== "SYMBOL" &&
-          child.type !== "COMPONENT_SET" &&
-          child.size !== undefined
-        ) {
-          looseLayers.push(child);
+        else if (child.type !== "SYMBOL" && !isComponentSet(child) && child.size !== undefined) {
+          entry.loose.push(child);
         }
       }
     };
     walk(page, null);
+    pageScreens.push(entry);
   }
-  const loose =
-    looseLayers.length === 0
-      ? null
-      : looseLayers
-          .map((node) => layer(node, "VERTICAL", "", false))
-          .filter(Boolean)
-          .join("\n");
-  for (const screen of screens) {
-    const title = String(screen.name ?? "Screen");
-    const size = (screen.size ?? {}) as Record_;
-    const fixedHeight = screen.stackMode !== "VERTICAL" || screen.stackPrimarySizing === "FIXED";
-    const ground = grounds.get(screen);
-    const body = layer(ground ? { ...screen, fillPaints: [ground] } : screen, null, "", true);
+  const total = pageScreens.reduce(
+    (count, entry) => count + entry.screens.length + (entry.loose.length > 0 ? 1 : 0),
+    0,
+  );
+  const pages: Array<{ name: string; screens: string[] }> = [];
+  let loose: string | null = null;
+  let done = 0;
+  const writeScreen = (title: string, width: number, height: number | null, body: string) => {
+    const file = free(slug(title));
     files.push({
-      file: free(slug(title)),
-      text: `<!doctype html>\n<title>${escapeText(title)}</title>\n<meta name="viewport" content="width=${Math.round(num(size.x, 1440))}${fixedHeight ? `, height=${Math.round(num(size.y, 900))}` : ""}" />\n${body}\n`,
+      file,
+      text: `<!doctype html>\n<title>${escapeText(title)}</title>\n<meta name="viewport" content="width=${Math.round(width)}${height === null ? "" : `, height=${Math.round(height)}`}" />\n${body}\n`,
     });
+    progress?.("screens", ++done, total);
+    return file;
+  };
+  for (const entry of pageScreens) {
+    const written: string[] = [];
+    for (const screen of entry.screens) {
+      const size = (screen.size ?? {}) as Record_;
+      const fixedHeight = screen.stackMode !== "VERTICAL" || screen.stackPrimarySizing === "FIXED";
+      const ground = grounds.get(screen);
+      const body = layer(ground ? { ...screen, fillPaints: [ground] } : screen, null, "", true);
+      written.push(
+        writeScreen(
+          String(screen.name ?? "Screen"),
+          num(size.x, 1440),
+          fixedHeight ? num(size.y, 900) : null,
+          body,
+        ),
+      );
+    }
+    if (entry.loose.length > 0 && document.clipboard === true) {
+      loose = [loose, ...entry.loose.map((node) => layer(node, "VERTICAL", "", false))]
+        .filter(Boolean)
+        .join("\n");
+    } else if (entry.loose.length > 0) {
+      // Placed as they stand, from the top left of what they cover.
+      const boxes = entry.loose.map((node) => {
+        const transform = (node.transform ?? {}) as Record_;
+        const size = (node.size ?? {}) as Record_;
+        return { x: num(transform.m02), y: num(transform.m12), w: num(size.x), h: num(size.y) };
+      });
+      const left = Math.min(...boxes.map((box) => box.x));
+      const top = Math.min(...boxes.map((box) => box.y));
+      const width = Math.max(...boxes.map((box) => box.x + box.w)) - left;
+      const height = Math.max(...boxes.map((box) => box.y + box.h)) - top;
+      const kids = entry.loose
+        .map((node) => {
+          const transform = (node.transform ?? {}) as Record_;
+          return layer(
+            {
+              ...node,
+              transform: {
+                ...transform,
+                m02: num(transform.m02) - left,
+                m12: num(transform.m12) - top,
+              },
+            },
+            null,
+            "  ",
+            false,
+          );
+        })
+        .filter(Boolean);
+      written.push(
+        writeScreen(
+          entry.page,
+          width,
+          height,
+          `<body class="relative" ${BROUGHT_ATTRIBUTE}>\n${kids.join("\n")}\n</body>`,
+        ),
+      );
+    }
+    if (written.length > 0) pages.push({ name: entry.page, screens: written });
+  }
+
+  // The same drawing again in one file is drawn from the first (`<use>`): an icon in a list, or
+  // in each variant of a set, is there once. Its colour stays its own: `currentColor` follows.
+  for (const [index, entry] of files.entries()) {
+    const seen = new Map<string, string>();
+    const text = entry.text.replace(
+      /<svg([^>]*)>([\s\S]*?)<\/svg>/gu,
+      (whole, attributes: string, inner: string) => {
+        const key = `${/viewBox="[^"]*"/u.exec(attributes)?.[0] ?? ""}|${inner.trim()}`;
+        if (inner.length < 600 || inner.includes(" id=")) return whole;
+        const id = seen.get(key);
+        if (id) return `<svg${attributes}><use href="#${id}" /></svg>`;
+        const own = `figma-drawing-${contentHash(key).slice(0, 10)}`;
+        seen.set(key, own);
+        return `<svg${attributes}><g id="${own}">${inner}</g></svg>`;
+      },
+    );
+    if (text !== entry.text) files[index] = { ...entry, text };
+  }
+
+  // The same component twice (a file often holds copies of a set) is one part: the copy's
+  // instances name the first. Again until no two are alike, as a merge can make two others alike.
+  for (;;) {
+    const first = new Map<string, string>();
+    const renamed = new Map<string, string>();
+    for (const entry of files) {
+      const part = /^parts\/(.+)\.html$/u.exec(entry.file)?.[1];
+      if (!part) continue;
+      const kept = first.get(entry.text);
+      if (kept) renamed.set(part, kept);
+      else first.set(entry.text, part);
+    }
+    if (renamed.size === 0) break;
+    const tag = new RegExp(`(</?x-)(${[...renamed.keys()].join("|")})(?=[\\s>])`, "gu");
+    for (let index = files.length - 1; index >= 0; index--) {
+      const part = /^parts\/(.+)\.html$/u.exec(files[index]!.file)?.[1];
+      if (part && renamed.has(part)) files.splice(index, 1);
+      else
+        files[index] = {
+          ...files[index]!,
+          text: files[index]!.text.replace(
+            tag,
+            (_whole, open: string, name: string) => `${open}${renamed.get(name)}`,
+          ),
+        };
+    }
   }
 
   // The theme: its variables, and the fonts its words use.
@@ -976,16 +1765,24 @@ export function figmaToDesign(
     );
   if (themeLines.size > 0 || imports.length > 0) {
     const base = themeLines.get("") ?? [];
-    const themes = [...themeLines].filter(([mode]) => mode !== "");
+    const blocks = [...themeLines].filter(([block]) => block !== "");
     files.push({
       file: "theme.css",
       text:
         [
           ...imports,
           ...(base.length > 0 ? [`@theme {\n${base.join("\n")}\n}`] : []),
-          ...themes.map(([mode, lines]) => `[data-theme="${mode}"] {\n${lines.join("\n")}\n}`),
+          ...blocks.map(([block, lines]) => `${block} {\n${lines.join("\n")}\n}`),
         ].join("\n\n") + "\n",
     });
   }
-  return { files, pictures, missing, picturesMissing, loose };
+  return {
+    files,
+    pictures,
+    missing,
+    picturesMissing,
+    loose,
+    left,
+    pages: pages.length > 1 ? pages : [],
+  };
 }

@@ -59,6 +59,7 @@ export const EMPTY_MANIFEST: DesignManifest = {
   live: [],
   notes: [],
   appTheme: null,
+  appThemeAt: {},
   library: null,
   isLibrary: false,
   isStyle: false,
@@ -107,6 +108,14 @@ const readLive = (value: unknown): LiveScreen | null => {
     service: url === null && isText(value.service) ? value.service : "",
     path: url === null && isText(value.path) ? value.path : "",
     url,
+    picture:
+      isObject(value.picture) &&
+      isText(value.picture.file) &&
+      value.picture.file.startsWith(ASSETS_FOLDER) &&
+      isText(value.picture.url) &&
+      isText(value.picture.at)
+        ? { file: value.picture.file, url: value.picture.url, at: value.picture.at }
+        : null,
     title: isText(value.title) ? value.title : null,
     screen: isText(value.screen) ? value.screen : null,
     x: at.x,
@@ -230,6 +239,13 @@ export const readManifest = (text: string | null): DesignManifest => {
     live: Array.isArray(json.live) ? json.live.flatMap((value) => readLive(value) ?? []) : [],
     notes: Array.isArray(json.notes) ? json.notes.flatMap((value) => readNote(value) ?? []) : [],
     appTheme: isText(json.appTheme) && json.appTheme.trim() !== "" ? json.appTheme : null,
+    appThemeAt: isObject(json.appThemeAt)
+      ? Object.fromEntries(
+          Object.entries(json.appThemeAt).filter((entry): entry is [string, string] =>
+            isText(entry[1]),
+          ),
+        )
+      : {},
     library: isText(json.library) && isFolderName(json.library.trim()) ? json.library.trim() : null,
     isLibrary: json.isLibrary === true,
     isStyle: json.isStyle === true,
@@ -258,8 +274,9 @@ export const writeManifest = (before: string | null, next: DesignManifest): stri
     slides: next.slides.length > 0 ? next.slides : undefined,
     live:
       next.live.length > 0
-        ? next.live.map(({ screen, placed, x, y, url, service, path, ...page }) => ({
+        ? next.live.map(({ screen, placed, x, y, url, service, path, picture, ...page }) => ({
             ...(url === null ? { service, path } : { url }),
+            ...(picture === null ? {} : { picture }),
             ...page,
             ...(placed ? { x, y } : {}),
             ...(screen === null ? {} : { screen }),
@@ -267,6 +284,7 @@ export const writeManifest = (before: string | null, next: DesignManifest): stri
         : undefined,
     notes: next.notes.length > 0 ? next.notes : undefined,
     appTheme: next.appTheme ?? undefined,
+    appThemeAt: Object.keys(next.appThemeAt).length > 0 ? next.appThemeAt : undefined,
     library: next.library ?? undefined,
     isLibrary: next.isLibrary ? true : undefined,
     isStyle: next.isStyle ? true : undefined,

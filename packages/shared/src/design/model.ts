@@ -28,6 +28,13 @@ export interface Box extends Point {
 }
 
 /** A page of the running app shown on the canvas beside the screens. */
+/** A live page's picture: its file in the assets, the address taken, and when (ISO). */
+export interface LivePicture {
+  readonly file: string;
+  readonly url: string;
+  readonly at: string;
+}
+
 export interface LiveScreen extends Box {
   readonly id: string;
   /** The service it runs on and the page's path: never an address, which changes. */
@@ -38,6 +45,12 @@ export interface LiveScreen extends Box {
    * was last given; `service` and `path` are empty then. Null: a page of the app.
    */
   readonly url: string | null;
+  /**
+   * Its last picture by the Mate's own browser (`assets/stripe-pricing.png`, its elements' boxes
+   * inside it), the address it was taken at, and when: what a site that refuses framing shows,
+   * and what pointing picks an element on.
+   */
+  readonly picture: LivePicture | null;
   readonly title: string | null;
   /**
    * The screen it was built from (`home.html`): it stands to the right of that screen, which it is
@@ -133,6 +146,12 @@ export interface DesignManifest {
   readonly notes: ReadonlyArray<DesignNote>;
   /** The app's file its theme was brought in from (`app/src/app.css`): what differs is said again later. */
   readonly appTheme: string | null;
+  /**
+   * Each of its variables, in each theme, as the design and the app last held it alike, its value's
+   * `textHash` by `--name` or `--name theme`: the canvas's record, never the Mate's. It tells which
+   * side changed a value that differs now.
+   */
+  readonly appThemeAt: Readonly<Record<string, string>>;
   /**
    * The design whose components and variables this one uses, by its folder's name beside this one
    * (`brand` for `design/brand/`). Read, never copied: a change there shows here.
@@ -344,3 +363,19 @@ export interface DesignToken {
   readonly value: string;
   readonly themes: Readonly<Record<string, string>>;
 }
+
+/**
+ * The files of the app a conversation's turn wrote, once it ended, by the workspace's own paths
+ * (`appdev/src/app.css`): what a design linked to them reads again.
+ */
+export interface DesignAppWrites {
+  readonly run: string;
+  readonly files: ReadonlyArray<string>;
+}
+
+/**
+ * Whether a turn wrote the app's file `file` (from the workspace root): the same path, or one a
+ * call named from inside the file's service folder (`src/app.css` for `appdev/src/app.css`).
+ */
+export const wroteAppFile = (writes: DesignAppWrites | null, file: string): boolean =>
+  writes?.files.some((each) => each === file || file.endsWith(`/${each}`)) ?? false;

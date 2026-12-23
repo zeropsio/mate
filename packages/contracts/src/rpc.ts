@@ -237,6 +237,8 @@ import {
   DesignPastInput,
   DesignBringPageInput,
   DesignBrought,
+  DesignTakePictureInput,
+  DesignPictured,
   DesignSubscribeInput,
   DesignWriteInput,
   DesignWriteResult,
@@ -273,6 +275,7 @@ export const WS_METHODS = {
   designsPast: "designs.past",
   designsBringBack: "designs.bringBack",
   designsBringPage: "designs.bringPage",
+  designsTakePicture: "designs.takePicture",
 
   // Shell methods
   shellOpenInEditor: "shell.openInEditor",
@@ -1169,6 +1172,13 @@ const WsDesignsBringPageRpc = Rpc.make(WS_METHODS.designsBringPage, {
   error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
 });
 
+/** Takes a picture of a page of the web into a design's assets, with its elements' boxes. */
+const WsDesignsTakePictureRpc = Rpc.make(WS_METHODS.designsTakePicture, {
+  payload: DesignTakePictureInput,
+  success: DesignPictured,
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
 /** Puts a design's newest save in its Draft though that was handed over: it is reviewed again. */
 const WsDesignsAddToDraftRpc = Rpc.make(WS_METHODS.designsAddToDraft, {
   payload: DesignCarryInput,
@@ -1448,6 +1458,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsDesignsCopyRpc,
   WsDesignsVectoriseRpc,
   WsDesignsBringPageRpc,
+  WsDesignsTakePictureRpc,
   WsDesignsMoveRpc,
   WsDesignsMergeRpc,
   WsDesignsAddToDraftRpc,

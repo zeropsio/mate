@@ -644,7 +644,9 @@ export const utilitiesFor = (property: string, rawValue: string): ReadonlyArray<
     case "font-family": {
       const variable = varName(value);
       if (variable?.startsWith("--font-")) return [`font-${variable.slice(7)}`];
-      return [`font-${arbitrary(value)}`];
+      // Said as a family by name: a bare `font-[…]` could be a weight, so it neither replaces a
+      // theme's font class (`font-display`) nor surely wins over it.
+      return [`font-${arbitrary(value).replace(/^\[/u, "[family-name:")}`];
     }
     case "font-style":
       return one(lower === "italic" ? "italic" : lower === "normal" ? "not-italic" : null);
@@ -897,7 +899,7 @@ const probesOf = (name: string): ReadonlyArray<string> => {
   }
   if (name === "background") return ["bg-[#000001]", "bg-none"];
   if (name === "font-size") return ["text-[13px]", "text-xs"];
-  if (name === "font-family") return ["font-[x]", "font-sans"];
+  if (name === "font-family") return ["font-[family-name:x]", "font-sans"];
   if (name.endsWith("radius")) return [...utilitiesFor(name, "3px"), ...utilitiesFor(name, "4px")];
   if (name.startsWith("border") && name.endsWith("-width")) {
     return utilitiesFor(name, "3px");
