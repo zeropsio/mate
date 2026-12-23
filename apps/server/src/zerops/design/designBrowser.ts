@@ -13,13 +13,22 @@
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as Semaphore from "effect/Semaphore";
 import { HttpClient, HttpClientRequest } from "effect/http";
 
 import type { SnapshotFonts, SnapshotNode } from "@t3tools/shared/design/io/snapshot";
 import { canvasScript, snapshotScript } from "@t3tools/shared/design/io/snapshotScript";
+import {
+  BOXES_LIMIT,
+  boxesScript,
+  decodeBoxes,
+  type ElementBox,
+} from "@t3tools/shared/design/io/elementBoxes";
+import { BROUGHT_ATTRIBUTE } from "@t3tools/shared/design/compose";
 
 import * as ProcessRunner from "../../processRunner.ts";
 
@@ -61,6 +70,70 @@ export const pageBatch = (url: string, width: number, selector: string | null): 
     ["eval", snapshotScript(selector, SNAPSHOT_LIMIT)],
     ["close"],
   ]);
+
+/**
+ * One picture's commands: as `pageBatch`, open at the width, settle, down the page and back (what a
+ * page shows only on scrolling is in the picture, and its boxes match what `bringPage` brings),
+ * then the whole page's picture into `file` and its visible elements' boxes as the last eval.
+ */
+export const pictureBatch = (url: string, width: number, file: string): string =>
+  JSON.stringify([
+    ["open", url],
+    ["set", "viewport", String(width), "900"],
+    ["wait", String(SETTLE_MS)],
+    ...Array.from({ length: SCROLL_STEPS }, () => [
+      ["scroll", "down", "900"],
+      ["wait", String(SCROLL_PAUSE_MS)],
+    ]).flat(),
+    ["eval", "window.scrollTo(0, 0)"],
+    ["wait", "600"],
+    ["screenshot", "--full", file],
+    ["eval", boxesScript(BOXES_LIMIT)],
+    ["close"],
+  ]);
+
+export type PictureAnswer =
+  | {
+      readonly kind: "taken";
+      readonly bytes: Uint8Array;
+      readonly boxes: ReadonlyArray<ElementBox>;
+    }
+  | { readonly kind: "unreadable"; readonly message: string };
+
+/** What a picture's batch printed, as the boxes its last eval answered, or why not. */
+export function readPictureBoxes(
+  stdout: string,
+): { readonly kind: "boxes"; readonly boxes: ReadonlyArray<ElementBox> } | PictureAnswer {
+  let steps: unknown;
+  try {
+    steps = JSON.parse(stdout);
+  } catch {
+    return { kind: "unreadable", message: "The browser's answer could not be read." };
+  }
+  if (!Array.isArray(steps))
+    return { kind: "unreadable", message: "The browser's answer could not be read." };
+  const failed = steps.find((step) => isRecord(step) && step.success === false);
+  if (isRecord(failed)) {
+    const words = typeof failed.error === "string" ? failed.error : "";
+    return {
+      kind: "unreadable",
+      message: words ? `The page could not be taken: ${words}` : "The page could not be taken.",
+    };
+  }
+  // The boxes are the batch's last eval; the one before it scrolls back to the top.
+  const evaluated = steps.findLast(
+    (step) => isRecord(step) && Array.isArray(step.command) && step.command.at(0) === "eval",
+  );
+  const value =
+    isRecord(evaluated) && isRecord(evaluated.result) ? evaluated.result.result : undefined;
+  let boxes: unknown = [];
+  try {
+    boxes = typeof value === "string" ? JSON.parse(value) : value;
+  } catch {
+    boxes = [];
+  }
+  return { kind: "boxes", boxes: decodeBoxes(boxes) };
+}
 
 export interface PageRead {
   readonly title: string;
@@ -220,6 +293,11 @@ export interface DesignBrowserShape {
     width: number,
     selector: string | null,
   ) => Effect.Effect<PageAnswer | { readonly kind: "busy" } | { readonly kind: "timed_out" }>;
+  /** A picture of the whole page and its elements' boxes; `busy` while another read is under way. */
+  readonly look: (
+    url: string,
+    width: number,
+  ) => Effect.Effect<PictureAnswer | { readonly kind: "busy" } | { readonly kind: "timed_out" }>;
   /** A picture's (or a font's) bytes from its address, or why it stays at its address. */
   readonly picture: (
     url: string,
@@ -234,6 +312,8 @@ export class DesignBrowser extends Context.Service<DesignBrowser, DesignBrowserS
 
 export const make = Effect.fn("DesignBrowser.make")(function* () {
   const runner = yield* ProcessRunner.ProcessRunner;
+  const fs = yield* FileSystem.FileSystem;
+  const paths = yield* Path.Path;
   const http = yield* HttpClient.HttpClient;
   const lock = yield* Semaphore.make(1);
 
@@ -283,6 +363,51 @@ export const make = Effect.fn("DesignBrowser.make")(function* () {
         ),
       );
 
+  // The picture is written by the browser into a folder of this look's own, read, and gone with it.
+  const look: DesignBrowserShape["look"] = (url, width) =>
+    lock
+      .withPermitsIfAvailable(1)(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const made = yield* Effect.result(
+              fs.makeTempDirectoryScoped({ prefix: "design-picture-" }),
+            );
+            if (made._tag === "Failure")
+              return { kind: "unreadable", message: "The picture had nowhere to go." } as const;
+            const folder = made.success;
+            const file = paths.join(folder, "page.png");
+            const ran = yield* Effect.result(
+              runner.run({
+                command: "agent-browser",
+                args: ["--session", SESSION, "batch", "--json"],
+                stdin: pictureBatch(url, width, file),
+                timeout: READ_BOUND,
+                timeoutBehavior: "timedOutResult",
+                maxOutputBytes: OUTPUT_CAP,
+                outputMode: "truncate",
+              }),
+            );
+            if (ran._tag === "Failure")
+              return { kind: "unreadable", message: "The browser did not answer." } as const;
+            if (ran.success.timedOut) return { kind: "timed_out" } as const;
+            const read = readPictureBoxes(ran.success.stdout);
+            if (read.kind !== "boxes") return read;
+            const bytes = yield* Effect.result(fs.readFile(file));
+            return bytes._tag === "Success"
+              ? ({ kind: "taken", bytes: bytes.success, boxes: read.boxes } as const)
+              : ({ kind: "unreadable", message: "The browser took no picture." } as const);
+          }),
+        ).pipe(
+          // Whatever happened, no Chrome of this session outlives the look.
+          Effect.tap(() => close),
+        ),
+      )
+      .pipe(
+        Effect.map((answer) =>
+          Option.isSome(answer) ? answer.value : ({ kind: "busy" } as const),
+        ),
+      );
+
   const left = { kind: "left" } as const;
   const picture: DesignBrowserShape["picture"] = (url) =>
     url.startsWith("data:") ? Effect.succeed(pictureOfData(url)) : fetched(url);
@@ -306,7 +431,7 @@ export const make = Effect.fn("DesignBrowser.make")(function* () {
       }),
     );
 
-  return DesignBrowser.of({ available, read, picture });
+  return DesignBrowser.of({ available, read, look, picture });
 });
 
 export const layer = Layer.effect(DesignBrowser, make());
@@ -400,5 +525,5 @@ export function pageScreenText(
     .map((line) => (line === "" ? line : `  ${line}`))
     .join("\n");
   const fonts = style ? `<style>\n${style.replaceAll("</", "<\\/")}\n</style>\n` : "";
-  return `<!doctype html>\n<title>${escape(name || "Page")}</title>\n<meta name="viewport" content="width=${width}" />\n<!-- Brought in from ${escape(address).replaceAll("--", "-\\u2010")} -->\n${fonts}<body>\n${body}\n</body>\n`;
+  return `<!doctype html>\n<title>${escape(name || "Page")}</title>\n<meta name="viewport" content="width=${width}" />\n<!-- Brought in from ${escape(address).replaceAll("--", "-\\u2010")} -->\n${fonts}<body ${BROUGHT_ATTRIBUTE}>\n${body}\n</body>\n`;
 }

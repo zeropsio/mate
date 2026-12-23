@@ -17,6 +17,8 @@ import {
   type DesignAsset,
   type DesignBringPageInput,
   type DesignBrought,
+  type DesignPictured,
+  type DesignTakePictureInput,
   type DesignBy,
   type DesignBringBackInput,
   type DesignCarried,
@@ -52,6 +54,7 @@ import type * as PlatformError from "effect/PlatformError";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as RcMap from "effect/RcMap";
+import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { HttpServer } from "effect/http";
@@ -73,6 +76,8 @@ import {
   writeManifest,
 } from "@t3tools/shared/design/format";
 import { DESIGN_GUIDE } from "@t3tools/shared/design/guide";
+import { BOXES_KEYWORD } from "@t3tools/shared/design/io/elementBoxes";
+import { pngSize, withPngText } from "@t3tools/shared/design/io/pngText";
 import type { RowSpot } from "@t3tools/shared/design/model";
 import {
   PAGE_PICTURE,
@@ -226,6 +231,11 @@ export interface DesignsShape {
     input: DesignBringPageInput,
     by: DesignBy | null,
   ) => Effect.Effect<DesignBrought, DesignError>;
+  /** Takes a picture of a page of the web into the design's assets, its boxes inside it. */
+  readonly takePicture: (
+    input: DesignTakePictureInput,
+    by: DesignBy | null,
+  ) => Effect.Effect<DesignPictured, DesignError>;
   readonly read: (path: string) => Effect.Effect<DesignRead, DesignError>;
 }
 
@@ -1415,6 +1425,50 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     message: string,
   ): DesignBrought => ({ _tag: "refused", reason, message });
 
+  const takePicture = Effect.fn("Designs.takePicture")(function* (
+    input: DesignTakePictureInput,
+    by: DesignBy | null,
+  ) {
+    const said = (
+      reason: Extract<DesignPictured, { _tag: "refused" }>["reason"],
+      message: string,
+    ): DesignPictured => ({ _tag: "refused", reason, message });
+    const browser = options.browser;
+    if (browser === undefined || !(yield* browser.available))
+      return said("no_browser", "This Mate has no browser to take a picture with.");
+    const address = pageAddress(input.url);
+    if (address === null)
+      return said("address", "Only a page at an http or https address can be taken.");
+    const { exists } = yield* locate(input.path);
+    if (!exists) return yield* failure("not_found", "The design is not there");
+    const answer = yield* browser.look(address, input.width);
+    if (answer.kind === "busy")
+      return said("busy", "The Mate's browser is reading another page: try again in a moment.");
+    if (answer.kind === "timed_out")
+      return said("timed_out", "The page took longer than 30 seconds. Try again.");
+    if (answer.kind === "unreadable") return said("unreadable", answer.message);
+    const size = pngSize(answer.bytes);
+    if (size === null) return said("unreadable", "The browser's picture is no picture.");
+    const boxes = yield* Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown))(
+      answer.boxes,
+    ).pipe(
+      Effect.catch(() =>
+        Effect.fail(failure("unwritable", "The picture's parts could not be written")),
+      ),
+    );
+    const bytes = withPngText(answer.bytes, BOXES_KEYWORD, boxes);
+    const { file } = yield* putAsset(
+      {
+        path: input.path,
+        name: `${input.name}.png`,
+        base64: Buffer.from(bytes).toString("base64"),
+        ...(input.writer === undefined ? {} : { writer: input.writer }),
+      },
+      by,
+    );
+    return { _tag: "taken", file, width: size.width, height: size.height } as const;
+  });
+
   const bringPage = Effect.fn("Designs.bringPage")(function* (
     input: DesignBringPageInput,
     by: DesignBy | null,
@@ -1567,6 +1621,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     bringBack,
     read,
     bringPage,
+    takePicture,
   });
 });
 

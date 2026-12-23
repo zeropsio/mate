@@ -82,6 +82,7 @@ import {
   lastTouched,
   sittingsOf,
   type DesignSaveRecord,
+  type SavedChanges,
 } from "./designSave.ts";
 import { makeWatches } from "./designWatch.ts";
 
@@ -155,6 +156,29 @@ const decoder = new TextDecoder();
 const encoder = new TextEncoder();
 /** How much text is kept at hand for changes on their fast way: some hundred screens. */
 const RECENT_CHARACTERS = 4_000_000;
+/** How much of what designs were is kept at hand, so a state looked at again is there at once. */
+const PAST_BYTES = 8_000_000;
+/** The titles screens ever had, by contents: a history names its screens from them. */
+const TITLES_HELD = 10_000;
+
+/** The latest of what was kept, by name, up to `limit` in all. */
+const heldUpTo = <A extends { readonly length: number }>(limit: number) => {
+  const held = new Map<string, A>();
+  let size = 0;
+  return {
+    get: (id: string) => held.get(id),
+    keep: (id: string, value: A) => {
+      if (held.delete(id)) size -= value.length;
+      held.set(id, value);
+      size += value.length;
+      for (const [oldest, { length }] of held) {
+        if (size <= limit) break;
+        held.delete(oldest);
+        size -= length;
+      }
+    },
+  };
+};
 
 /** A design the project held before a Mate saved it. */
 const NEVER_SAVED: DesignSaved = { _tag: "saved", at: null, by: [] };
@@ -179,6 +203,23 @@ const sameChanges = (a: DesignChanges | null, b: DesignChanges): boolean =>
     );
   }) &&
   a.landings.every((landing, index) => landing.number === b.landings[index]!.number);
+
+/** A state's screens, by their contents. */
+const screensOf = (files: DesignFiles): ReadonlyArray<string> =>
+  [...files].flatMap(([file, id]) => (designFileKind(file) === "screen" ? [id] : []));
+
+/** Files with what a save changed of them undone (`before`), or done (`after`). */
+const withChanges = (
+  files: DesignFiles,
+  changes: SavedChanges,
+  side: "before" | "after",
+): DesignFiles => {
+  const next = new Map(files);
+  for (const { file, [side]: id } of changes)
+    if (id === null) next.delete(file);
+    else next.set(file, id);
+  return next;
+};
 
 /** What came of one look at one design. */
 type Outcome =
@@ -241,6 +282,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   /** When a change another Mate has not saved is due to be saved here; null for none. */
   let theirsDue: number | null = null;
 
+  /** Designs made again what they were, and of when, until the save that says so stands at HQ. */
+  const broughtBack = new Map<string, string>();
   /** Saves that did not stand beside another's, held until the next push carries them along. */
   const besides = new Map<string, ReadonlyArray<string>>();
   /** What only one of two people could keep, told as it happens. */
@@ -369,24 +412,54 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
    * Texts written here or told of lately, by the name git gives them, the latest last: a change on
    * its fast way waits for no git.
    */
-  const recent = new Map<string, string>();
-  let recentLength = 0;
+  const recent = heldUpTo<string>(RECENT_CHARACTERS);
   const remember = (text: string): string => {
     const id = contentId(encoder.encode(text));
-    if (recent.delete(id)) recentLength -= text.length;
-    recent.set(id, text);
-    recentLength += text.length;
-    for (const [oldest, { length }] of recent) {
-      if (recentLength <= RECENT_CHARACTERS) break;
-      recent.delete(oldest);
-      recentLength -= length;
-    }
+    recent.keep(id, text);
     return id;
   };
+  /** Texts of the designs as they were, by contents, which never change. */
+  const pastTexts = heldUpTo<Uint8Array>(PAST_BYTES);
+  /** Contents of the designs as they were, read in one call where not at hand; the first stay longest. */
+  const pastContents = (ids: ReadonlyArray<string>) =>
+    Effect.gen(function* () {
+      const held = new Map(
+        ids.flatMap((id) => {
+          const bytes = pastTexts.get(id);
+          return bytes === undefined ? [] : [[id, bytes] as const];
+        }),
+      );
+      const read = yield* git.allContents(ids.filter((id) => !held.has(id)));
+      for (const [id, bytes] of [...read].toReversed()) {
+        held.set(id, bytes);
+        pastTexts.keep(id, bytes);
+      }
+      return held as ReadonlyMap<string, Uint8Array>;
+    });
+  const titles = new Map<string, string>();
+  /** Learns the titles of screens by their contents, in one call for those not known. */
+  const learnTitles = (ids: Iterable<string>) =>
+    Effect.gen(function* () {
+      const unread = [...new Set(ids)].filter((id) => !titles.has(id));
+      for (const [id, bytes] of yield* pastContents(unread))
+        titles.set(id, screenTitle(decoder.decode(bytes)));
+      for (const oldest of titles.keys()) {
+        if (titles.size <= TITLES_HELD) break;
+        titles.delete(oldest);
+      }
+    });
+  /** What the screens of a state were called then, by file: each by what told it from the others. */
+  const namedThen = (files: DesignFiles) =>
+    screenNames(
+      [...files].flatMap(([file, id]) =>
+        designFileKind(file) === "screen" ? [{ file, title: titles.get(id) ?? "" }] : [],
+      ),
+    );
   const bytesOf = (id: string) =>
     Effect.suspend(() => {
       const text = recent.get(id);
-      return text === undefined ? git.contents(id) : Effect.succeed(encoder.encode(text));
+      const bytes = text === undefined ? pastTexts.get(id) : encoder.encode(text);
+      return bytes === undefined ? git.contents(id) : Effect.succeed(bytes);
     });
   /** Text of a content the repository or the folder holds. */
   const textOf = (id: string) => Effect.map(bytesOf(id), (bytes) => decoder.decode(bytes));
@@ -526,6 +599,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   const editsTo = (folder: string, ours: DesignFiles, next: DesignFiles) =>
     Effect.gen(function* () {
       const edits: Array<DiskEdit> = [];
+      // The texts in one call; a picture is read as it comes to it.
+      yield* pastContents(
+        [...next].flatMap(([file, id]) =>
+          ours.get(file) !== id && isDesignTextFile(file) && recent.get(id) === undefined
+            ? [id]
+            : [],
+        ),
+      );
       for (const file of new Set([...ours.keys(), ...next.keys()])) {
         const id = next.get(file) ?? null;
         const before = ours.get(file) ?? null;
@@ -697,18 +778,19 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const screensTouched: ReadonlyArray<string> = touched.filter(
         (file) => designFileKind(file) === "screen",
       );
-      const listed: ReadonlyArray<string> =
+      const listed: DesignFiles =
         screensTouched.length === 0
-          ? []
-          : [...new Set([...merged.keys(), ...screensTouched])].filter(
-              (file) => designFileKind(file) === "screen",
-            );
-      const titles: ReadonlyArray<string> = yield* Effect.forEach(listed, (file) =>
-        Effect.map(textOf(merged.get(file) ?? theirs.get(file)!), screenTitle),
-      );
-      const names = screenNames(listed.map((file, at) => ({ file, title: titles[at] ?? "" })));
+          ? NO_FILES
+          : new Map([...[...theirs].filter(([file]) => screensTouched.includes(file)), ...merged]);
+      yield* learnTitles(screensOf(listed));
+      const names = namedThen(listed);
       const screens: ReadonlyArray<string> = screensTouched.map((file) => names.get(file) ?? file);
-      const record: DesignSaveRecord = { by, files: touched };
+      const back = broughtBack.get(name);
+      const record: DesignSaveRecord = {
+        by,
+        files: touched,
+        ...(back === undefined ? {} : { back }),
+      };
       const first = by[0] ?? mate;
       // HQ keeps one history: a branch that shares no commit with main is refused. A design's starts
       // from main, and one begun before the project had a main takes main in with its next save.
@@ -742,6 +824,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       }
       yield* git.share(name, sha);
       besides.delete(name);
+      broughtBack.delete(name);
       // Edits made while it was sent belong to the next save.
       if (drawn.get(name) === drawnHere) drawn.delete(name);
       for (const [file, { at }] of others ?? []) if (at <= now) others!.delete(file);
@@ -1261,11 +1344,93 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       return { _tag: "landing", number } as const;
     });
 
+  /**
+   * Each design's history as its newest save holds it, with the files each sitting left: that save
+   * never changes, so neither does what it holds.
+   */
+  const histories = new Map<
+    string,
+    {
+      readonly tip: string;
+      readonly history: DesignHistory;
+      readonly states: ReadonlyMap<string, DesignFiles>;
+    }
+  >();
+  const historyOf = (name: string) =>
+    Effect.gen(function* () {
+      const tracked = yield* git.tracked;
+      const tip = tracked.get(designBranch(name)) ?? tracked.get("main");
+      if (tip === undefined) return { sittings: [], last: [] };
+      const known = histories.get(name);
+      if (known?.tip === tip) return known.history;
+      const [line, every, now] = yield* Effect.all(
+        [
+          git.line(tip, name, HISTORY_SAVES),
+          git.everySave(tip, name, HISTORY_SAVES),
+          git.filesAt(tip, name),
+        ],
+        { concurrency: 3 },
+      );
+      const saves = line.map((save) => ({ ...save, ...readSave(save.message) }));
+      const onLine = new Set(line.map(({ sha }) => sha));
+      const besides = every
+        .filter(({ sha }) => !onLine.has(sha))
+        .map((save) => ({ ...save, ...readSave(save.message) }))
+        .filter(({ by, changes }) => by.length > 0 && changes.length > 0)
+        .map(({ sha: id, at, by, changes }) => ({ id, at, from: at, by, changes, beside: true }));
+      const sittings = [
+        ...sittingsOf(saves).map((sitting) => ({ ...sitting, beside: false })),
+        ...besides,
+      ].toSorted((a, b) => b.at.localeCompare(a.at));
+
+      // The files at each save, from the newest back over what each changed: no call of its own.
+      const wanted = new Set(sittings.map(({ id }) => id));
+      const states = new Map<string, DesignFiles>();
+      let files = now;
+      for (const { sha, changes } of line) {
+        if (wanted.has(sha)) states.set(sha, files);
+        files = withChanges(files, changes, "before");
+      }
+      /** The design as a sitting left it, and the screens it took away. */
+      const seen = ({ id, changes }: (typeof sittings)[number]): DesignFiles => {
+        const left = states.get(id) ?? withChanges(now, changes, "after");
+        return new Map([
+          ...changes.flatMap(({ file, before, after }) =>
+            after === null && before !== null ? [[file, before] as const] : [],
+          ),
+          ...left,
+        ]);
+      };
+      yield* learnTitles(sittings.flatMap((sitting) => screensOf(seen(sitting))));
+      const history: DesignHistory = {
+        sittings: sittings.map((sitting) => {
+          const { changes, beside, ...told } = sitting;
+          const called = namedThen(seen(sitting));
+          return {
+            ...told,
+            files: changes.map(({ file }) => file),
+            names: Object.fromEntries(
+              changes.flatMap(({ file }) => {
+                const said = called.get(file);
+                return said === undefined ? [] : [[file, said]];
+              }),
+            ),
+            ...(beside ? { beside: true as const } : {}),
+          };
+        }),
+        last: lastTouched(saves),
+      };
+      histories.set(name, { tip, history, states });
+      return history;
+    });
+
   /** A state of the design its history holds, by file; a name it does not hold is no state of it. */
   const stateAt = (name: string, id: string) =>
     pressed(
       Effect.gen(function* () {
-        const files = (yield* git.holds(id)) ? yield* git.filesAt(id, name) : NO_FILES;
+        const files =
+          histories.get(name)?.states.get(id) ??
+          ((yield* git.holds(id)) ? yield* git.filesAt(id, name) : NO_FILES);
         if (files.size === 0)
           return yield* new DesignError({
             failure: "not_found",
@@ -1288,6 +1453,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     pressed(
       Effect.gen(function* () {
         const next = yield* stateAt(name, id);
+        const at = yield* git.madeAt(id);
         touchedNames.add(name);
         hurried.add(name);
         yield* pass(true);
@@ -1309,6 +1475,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             if (edits.length === 0) return true;
             yield* fs.makeDirectory(folder, { recursive: true });
             if ((yield* disk.write(folder, edits, "person"))._tag === "conflict") return false;
+            broughtBack.set(name, at);
             if (by !== null)
               drew(
                 name,
@@ -1626,32 +1793,18 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     /** Brings main's newer state of a design into it. */
     bringIn: (name: string) => one.withPermits(1)(bringIn(name)),
     /** A design's history in sittings, newest first; as this Mate last read it from HQ. */
-    history: (name: string): Effect.Effect<DesignHistory, DesignError> =>
-      pressed(
-        Effect.gen(function* () {
-          const tracked = yield* git.tracked;
-          const tip = tracked.get(designBranch(name)) ?? tracked.get("main");
-          if (tip === undefined) return { sittings: [], last: [] };
-          const saves = (yield* git.allSaves(tip, name, HISTORY_SAVES)).map((save) => ({
-            ...save,
-            ...readSave(save.message),
-          }));
-          return { sittings: sittingsOf(saves), last: lastTouched(saves) };
-        }),
-      ),
+    history: (name: string): Effect.Effect<DesignHistory, DesignError> => pressed(historyOf(name)),
     /** What a design was, its texts whole and its pictures by name. */
     stateAt: (name: string, id: string) =>
       Effect.gen(function* () {
         const files = [...(yield* stateAt(name, id)).entries()];
-        const texts = yield* pressed(
-          Effect.forEach(
-            files.filter(([file]) => isDesignTextFile(file)),
-            ([file, content]) => Effect.map(bytesOf(content), (bytes) => ({ file, bytes })),
-            { concurrency: 4 },
-          ),
-        );
+        const written = files.filter(([file]) => isDesignTextFile(file));
+        const contents = yield* pressed(pastContents(written.map(([, content]) => content)));
         return {
-          texts,
+          texts: written.flatMap(([file, content]) => {
+            const bytes = contents.get(content);
+            return bytes === undefined ? [] : [{ file, bytes }];
+          }),
           assets: files.flatMap(([file, content]) =>
             isDesignAssetFile(file) ? [{ file, content }] : [],
           ),

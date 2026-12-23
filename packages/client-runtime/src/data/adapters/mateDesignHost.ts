@@ -4,13 +4,22 @@
  */
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import {
   DesignError,
   EnvironmentAuthorizationError,
   WS_METHODS,
   type DesignBrought,
+  type DesignPictured,
   type EnvironmentId,
 } from "@t3tools/contracts";
+import {
+  BOXES_KEYWORD,
+  decodeBoxes,
+  type ElementBox,
+} from "@t3tools/shared/design/io/elementBoxes";
+import { pngText } from "@t3tools/shared/design/io/pngText";
+
 import type { EnvironmentRegistry } from "../../connection/registry.ts";
 import { request } from "../../rpc/client.ts";
 import { neverLeft } from "../../rpc/link.ts";
@@ -114,6 +123,60 @@ export function makeMateDesigns(options: {
       if (isDesignError(error) || isAuthorization(error)) throw new Error(error.message);
       throw new Error("The Mate's answer was lost: the design shows the page if it came.");
     },
+    /**
+     * Takes a picture of a page of the web into the design's assets, by the Mate's own browser;
+     * answers its file, or why not in words for the person.
+     */
+    async takePicture(
+      key: MateDesignKey,
+      page: { readonly url: string; readonly width: number; readonly name: string },
+      writer: string | undefined,
+    ): Promise<DesignPictured> {
+      const answer = await Effect.runPromise(
+        Effect.result(
+          registry
+            .run(
+              key.environmentId as EnvironmentId,
+              request(WS_METHODS.designsTakePicture, {
+                path: key.path,
+                url: page.url,
+                width: page.width,
+                name: page.name,
+                ...(writer === undefined ? {} : { writer }),
+              }),
+            )
+            .pipe(Effect.timeout(BRING_PAGE_BOUND_MS)),
+        ),
+      );
+      if (answer._tag === "Success") return answer.success;
+      const error = answer.failure;
+      if (neverLeft(error)) throw new Error("The Mate is not connected, so no picture was taken.");
+      if (isDesignError(error) || isAuthorization(error)) throw new Error(error.message);
+      throw new Error("The Mate's answer was lost: the design shows the picture if it came.");
+    },
+    /**
+     * The boxes a page's picture carries inside it, read from the picture's own address: `unread`
+     * where the picture could not be fetched, `read` with none where it carries none.
+     */
+    async pictureBoxes(address: string): Promise<PictureBoxes> {
+      const read = await Effect.runPromise(
+        Effect.result(
+          Effect.gen(function* () {
+            const http = yield* HttpClient.HttpClient;
+            const response = yield* http.execute(HttpClientRequest.get(address));
+            if (response.status < 200 || response.status >= 300) return null;
+            return new Uint8Array(yield* response.arrayBuffer);
+          }).pipe(Effect.provide(FetchHttpClient.layer)),
+        ),
+      );
+      if (read._tag === "Failure" || read.success === null) return { kind: "unread" };
+      const text = pngText(read.success, BOXES_KEYWORD);
+      if (text === null) return { kind: "read", boxes: [] };
+      const boxes = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown))(text);
+      return boxes._tag === "Some"
+        ? { kind: "read", boxes: decodeBoxes(boxes.value) }
+        : { kind: "unread" };
+    },
     merge: writes.merge,
     addToDraft: writes.addToDraft,
     bringIn: writes.bringIn,
@@ -127,3 +190,8 @@ export function makeMateDesigns(options: {
 }
 
 export type MateDesigns = ReturnType<typeof makeMateDesigns>;
+
+/** A picture's boxes as read, or that they could not be. */
+export type PictureBoxes =
+  | { readonly kind: "read"; readonly boxes: ReadonlyArray<ElementBox> }
+  | { readonly kind: "unread" };

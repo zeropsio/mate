@@ -15,7 +15,7 @@ import * as Schema from "effect/Schema";
 
 import { VcsProcess, type VcsProcessOutput } from "../../vcs/VcsProcess.ts";
 import type { DesignFiles } from "./designMerge.ts";
-import { DESIGN_BRANCHES, designFolder, refusalOf } from "./designSave.ts";
+import { DESIGN_BRANCHES, type SavedChanges, designFolder, refusalOf } from "./designSave.ts";
 
 /** The project's repository at HQ: its address, and the environment that authorizes git there. */
 export interface DesignRemote {
@@ -97,7 +97,8 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
         cwd: gitDir,
         env: { ...input.env, GIT_DIR: gitDir, GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" },
         timeoutMs: input.remote === true ? REMOTE_TIMEOUT_MS : LOCAL_TIMEOUT_MS,
-        maxOutputBytes: MAX_LIST_BYTES,
+        // Taken as it streams, it is not kept a second time.
+        maxOutputBytes: input.onStdoutChunk === undefined ? MAX_LIST_BYTES : 0,
         ...(input.stdin === undefined ? {} : { stdin: input.stdin }),
         ...(input.allowNonZeroExit === true ? { allowNonZeroExit: true } : {}),
         ...(input.onStdoutChunk === undefined ? {} : { onStdoutChunk: input.onStdoutChunk }),
@@ -257,6 +258,40 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
       );
     });
 
+  /** Many contents in one call, by id; one the repository does not hold is left out. */
+  const allContents = (ids: ReadonlyArray<string>) =>
+    Effect.suspend(() => {
+      const held = new Map<string, Uint8Array>();
+      if (ids.length === 0) return Effect.succeed<ReadonlyMap<string, Uint8Array>>(held);
+      const chunks: Array<Uint8Array> = [];
+      return Effect.map(
+        git("read", ["cat-file", "--batch"], {
+          stdin: `${ids.join("\n")}\n`,
+          onStdoutChunk: (chunk) => {
+            chunks.push(chunk);
+          },
+        }),
+        (): ReadonlyMap<string, Uint8Array> => {
+          const all = Buffer.concat(chunks);
+          for (let at = 0; at < all.length;) {
+            const line = all.indexOf("\n", at);
+            if (line === -1) break;
+            const [id, , size] = all.toString("latin1", at, line).split(" ");
+            at = line + 1;
+            if (size === undefined) continue;
+            const end = at + Number(size);
+            held.set(id!, new Uint8Array(all.subarray(at, end)));
+            at = end + 1;
+          }
+          return held;
+        },
+      );
+    });
+
+  /** ISO time a commit was made. */
+  const madeAt = (commit: string) =>
+    Effect.map(git("read", ["log", "-1", "--format=%cI", commit]), ({ stdout }) => stdout.trim());
+
   /** The commit two lines of history last shared; null where they never did. */
   const mergeBase = (a: string, b: string) =>
     Effect.map(git("read", ["merge-base", a, b], { allowNonZeroExit: true }), (answer) =>
@@ -412,17 +447,50 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
         }),
     );
 
-  /**
-   * Every save of the design a commit's history holds, newest first, those that did not stand
-   * included: `beside` tells them, off the line the branch itself went.
-   */
-  const allSaves = (commit: string, name: string, limit: number) =>
-    Effect.gen(function* () {
-      const saves = yield* history(commit, name, limit, ["--full-history", "--date-order"]);
-      const line = yield* git("read", ["rev-list", "--first-parent", commit]);
-      const onLine = new Set(line.stdout.split("\n"));
-      return saves.map((save) => ({ ...save, beside: !onLine.has(save.sha) }));
-    });
+  /** Commits that touched the design, newest first, each with what it changed. */
+  const saves = (commit: string, name: string, limit: number, walk: ReadonlyArray<string>) =>
+    Effect.map(
+      git("read", [
+        "log",
+        "-z",
+        ...walk,
+        "--raw",
+        "--no-abbrev",
+        "--no-renames",
+        `--max-count=${String(limit)}`,
+        "--format=%x00%H%x00%cI%x00%B%x00",
+        commit,
+        "--",
+        `${designFolder(name)}/`,
+      ]),
+      ({ stdout }): ReadonlyArray<DesignCommit & { readonly changes: SavedChanges }> => {
+        const read: Array<DesignCommit & { readonly changes: Array<SavedChanges[number]> }> = [];
+        const words = stdout.split("\0").map((word) => word.replace(/^\n+/u, ""));
+        for (let at = 0; at < words.length; at++) {
+          const word = words[at]!;
+          if (/^[0-9a-f]{40}$/u.test(word)) {
+            read.push({ sha: word, at: words[++at]!, message: words[++at]!, changes: [] });
+            continue;
+          }
+          if (!word.startsWith(":")) continue;
+          const [was, is, before, after] = word.slice(1).split(" ");
+          const held = (mode: string | undefined, id: string | undefined) =>
+            mode?.startsWith("100") === true ? id! : null;
+          read.at(-1)!.changes.push({
+            file: words[++at]!.slice(designFolder(name).length + 1),
+            before: held(was, before),
+            after: held(is, after),
+          });
+        }
+        return read;
+      },
+    );
+  /** The saves on the line the branch itself went, a merge by what it brought there. */
+  const line = (commit: string, name: string, limit: number) =>
+    saves(commit, name, limit, ["--first-parent", "--diff-merges=first-parent"]);
+  /** The saves a branch holds off its line too: work that did not stand. */
+  const everySave = (commit: string, name: string, limit: number) =>
+    saves(commit, name, limit, ["--full-history", "--date-order"]);
 
   /** What a file of the design was, newest first, by its contents. */
   const contentsOf = (commit: string, name: string, file: string) =>
@@ -498,7 +566,10 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
     shared,
     share,
     history,
-    allSaves,
+    line,
+    everySave,
+    madeAt,
+    allContents,
     contentsOf,
     holds,
     everHeld,

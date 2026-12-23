@@ -50,10 +50,13 @@ export interface DesignSaveRecord {
   readonly by: ReadonlyArray<DesignBy>;
   /** The screens, components and styles it touched, by file name. */
   readonly files: ReadonlyArray<string>;
+  /** It made the design again what it was: the ISO time of that state. */
+  readonly back?: string;
 }
 
 const FILE = "Design-File: ";
 const BY = "Design-By: ";
+const BACK = "Design-Back: ";
 
 const list = (words: ReadonlyArray<string>): string =>
   words.length <= 1
@@ -77,17 +80,20 @@ export const saveMessage = (input: {
   const shown = screens.slice(0, 3).map(oneLine);
   const more = screens.length - shown.length;
   const what =
-    screens.length === 0
-      ? input.screens === "all"
-        ? "the whole design"
-        : "its details"
-      : list(more > 0 ? [...shown, `${String(more)} more`] : shown);
+    input.record.back !== undefined
+      ? "brought back as it was"
+      : screens.length === 0
+        ? input.screens === "all"
+          ? "the whole design"
+          : "its details"
+        : list(more > 0 ? [...shown, `${String(more)} more`] : shown);
   const who = by.length === 0 ? "" : `, by ${list(by.map((one) => oneLine(one.name)))}`;
   return [
     `${oneLine(input.design)}: ${what}${who}`,
     "",
     ...by.map((one) => `${BY}${one.kind} ${one.id} ${oneLine(one.name)}`),
     ...files.map((file) => `${FILE}${file}`),
+    ...(input.record.back === undefined ? [] : [`${BACK}${input.record.back}`]),
     "",
   ].join("\n");
 };
@@ -96,13 +102,15 @@ export const saveMessage = (input: {
 export const readSave = (message: string): DesignSaveRecord => {
   const by: Array<DesignBy> = [];
   const files: Array<string> = [];
+  let back: string | undefined;
   for (const line of message.split("\n")) {
     if (line.startsWith(FILE)) files.push(line.slice(FILE.length));
+    if (line.startsWith(BACK)) back = line.slice(BACK.length);
     const match = /^Design-By: (person|mate) (\S+) (.+)$/u.exec(line);
     if (match !== null)
       by.push({ kind: match[1] === "person" ? "person" : "mate", id: match[2]!, name: match[3]! });
   }
-  return { by, files };
+  return { by, files, ...(back === undefined ? {} : { back }) };
 };
 
 /** What a person is told where HQ refused a design, with HQ's own answer: pressing again seldom helps. */
@@ -121,52 +129,84 @@ export const refusalOf = (reason: string): "behind" | "busy" | "refused" =>
 /** How long a design rests before drawing it again is another sitting. */
 const SITTING_PAUSE_MS = 30 * 60_000;
 
+/** What a save changed of a design: each file by its contents before and after, null for none. */
+export type SavedChanges = ReadonlyArray<{
+  readonly file: string;
+  readonly before: string | null;
+  readonly after: string | null;
+}>;
+
 interface SittingSave extends DesignSaveRecord {
   readonly sha: string;
   readonly at: string;
-  /** Off the line the design went: work that did not stand. */
-  readonly beside: boolean;
+  readonly changes: SavedChanges;
 }
 
+/** A sitting, by what it left different of the design. */
+export interface Sitting extends Pick<DesignSitting, "id" | "at" | "from" | "by" | "back"> {
+  readonly changes: SavedChanges;
+}
+
+/** What two spells of drawing changed together, the later one's first; what came and went is gone. */
+const together = (later: SavedChanges, earlier: SavedChanges): SavedChanges => {
+  const files = new Map(later.map((change) => [change.file, change]));
+  for (const change of earlier)
+    files.set(change.file, { ...change, ...files.get(change.file), before: change.before });
+  return [...files.values()];
+};
+
 /**
- * A design's saves, newest first, folded into the sittings they were made in: saves close together
- * in time by hands that met. One that names nobody drew nothing (the server placing a screen, the
- * project's own commits), so it is part of what the sitting before it left. Work that did not stand
- * is a sitting of its own, where it was made.
+ * A design's saves on its own line, newest first, folded into the sittings they were made in: saves
+ * close together in time by hands that met. One that names nobody drew nothing (the server placing a
+ * screen, the project's own commits), so it is part of what the sitting before it left. A bring-back
+ * is a sitting of its own and ends the one before it, so what stood until then can be reached again.
+ * One that left the design as it found it is none.
  */
-export const sittingsOf = (saves: ReadonlyArray<SittingSave>): ReadonlyArray<DesignSitting> => {
-  const sittings: Array<{ -readonly [K in keyof DesignSitting]: DesignSitting[K] }> = [];
-  const besides: Array<DesignSitting> = [];
+export const sittingsOf = (saves: ReadonlyArray<SittingSave>): ReadonlyArray<Sitting> => {
+  const sittings: Array<{ -readonly [K in keyof Sitting]: Sitting[K] }> = [];
   let open: (typeof sittings)[number] | undefined;
-  let left: string | null = null;
-  for (const { sha, at, by, files, beside } of saves) {
-    if (beside) {
-      if (by.length > 0) besides.push({ id: sha, at, from: at, by, files, beside: true });
-      continue;
-    }
+  let left = undefined as { readonly id: string; readonly changes: SavedChanges } | undefined;
+  for (const { sha, at, by, back, changes } of saves) {
     const near = open !== undefined && Date.parse(open.from) - Date.parse(at) <= SITTING_PAUSE_MS;
-    if (by.length === 0) {
-      if (!near) left ??= sha;
+    if (by.length === 0 && back === undefined) {
+      if (near) open!.changes = together(open!.changes, changes);
+      else left = { id: left?.id ?? sha, changes: together(left?.changes ?? [], changes) };
       continue;
     }
-    if (open !== undefined && near && by.some(({ id }) => open!.by.some((one) => one.id === id))) {
-      open.from = at;
-      open.files = [...new Set([...open.files, ...files])];
-      open.by = [...new Map([...open.by, ...by].map((one) => [one.id, one])).values()];
+    const met = near && by.some(({ id }) => open!.by.some((one) => one.id === id));
+    if (met && back === undefined) {
+      open!.from = at;
+      open!.changes = together(open!.changes, changes);
+      open!.by = [...new Map([...open!.by, ...by].map((one) => [one.id, one])).values()];
       continue;
     }
-    open = { id: left ?? sha, at, from: at, by, files };
-    left = null;
-    sittings.push(open);
+    const sitting = {
+      id: left?.id ?? sha,
+      at,
+      from: at,
+      by,
+      changes: together(left?.changes ?? [], changes),
+      ...(back === undefined ? {} : { back }),
+    };
+    left = undefined;
+    sittings.push(sitting);
+    open = back === undefined ? sitting : undefined;
   }
-  return [...sittings, ...besides].toSorted((a, b) => b.at.localeCompare(a.at));
+  return sittings
+    .map((sitting) => ({
+      ...sitting,
+      changes: sitting.changes.filter(({ before, after }) => before !== after),
+    }))
+    .filter(({ changes }) => changes.length > 0);
 };
 
 /** The last save that touched each file: a drawing somebody made, not the server's placing of a screen. */
-export const lastTouched = (saves: ReadonlyArray<SittingSave>): DesignHistory["last"] => {
+export const lastTouched = (
+  saves: ReadonlyArray<DesignSaveRecord & { readonly at: string }>,
+): DesignHistory["last"] => {
   const last = new Map<string, DesignHistory["last"][number]>();
-  for (const { at, by, files, beside } of saves)
-    if (!beside && by.length > 0)
+  for (const { at, by, files } of saves)
+    if (by.length > 0)
       for (const file of files) if (!last.has(file)) last.set(file, { file, at, by });
   return [...last.values()];
 };

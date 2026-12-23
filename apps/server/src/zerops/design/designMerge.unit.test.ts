@@ -276,45 +276,92 @@ describe("a design's history", () => {
   const dana = { kind: "person", id: "u1", name: "Dana" } as const;
   const mira = { kind: "person", id: "u2", name: "Mira" } as const;
   const opal = { kind: "mate", id: "p1", name: "Opal" } as const;
+  const at = (time: string) => `2026-12-23T${time}:00Z`;
+  /** A save by what it changed: each file by its contents before and after, null for none. */
   const save = (
     sha: string,
     time: string,
     by: ReadonlyArray<typeof dana | typeof mira | typeof opal>,
-    names: ReadonlyArray<string>,
-    beside = false,
-  ) => ({ sha, at: `2026-12-23T${time}:00Z`, by, files: names, beside });
+    changes: Readonly<Record<string, readonly [string | null, string | null]>>,
+    back?: string,
+  ) => ({
+    sha,
+    at: at(time),
+    by,
+    files: Object.keys(changes),
+    changes: Object.entries(changes).map(([file, [before, after]]) => ({ file, before, after })),
+    ...(back === undefined ? {} : { back }),
+  });
+  const read = (saves: ReadonlyArray<ReturnType<typeof save>>) =>
+    sittingsOf(saves).map(({ changes, ...told }) => ({
+      ...told,
+      files: changes.map(({ file }) => file),
+    }));
 
-  // witness: apps/server/src/zerops/design/designSave.ts | if (!near) left ??= sha; → if (near) left ??= sha;
-  it("DG-SITTINGS: Many saves of one sitting read as one, named by its last state and by all who drew in it; a pause of over half an hour or hands that did not meet begin another, a commit nobody drew in belongs to what stood before it, and work that did not stand is told apart; breaks: an afternoon's drawing is a list of eighty saves, or bringing back the last state loses the screen the server placed after it", () => {
+  // witness: apps/server/src/zerops/design/designSave.ts | Date.parse(at) <= SITTING_PAUSE_MS; → Date.parse(at) > SITTING_PAUSE_MS;
+  it("DG-SITTINGS: Many saves of one sitting read as one, named by its last state and by all who drew in it; a pause of over half an hour or hands that did not meet begin another, and a commit nobody drew in belongs to what stood before it; breaks: an afternoon's drawing is a list of eighty saves, or bringing back the last state loses the screen the server placed after it", () => {
     const saves = [
-      save("8", "15:20", [], ["design.json"]),
-      save("7", "14:10", [mira], ["cart.html"]),
-      save("6", "14:05", [dana], ["home.html"], true),
-      save("5", "14:00", [dana, opal], ["plans.html"]),
-      save("4", "13:59", [], ["design.json"]),
-      save("3", "13:40", [dana], ["home.html"]),
-      save("2", "13:15", [opal], ["home.html", "theme.css"]),
-      save("1", "12:00", [opal], ["home.html"]),
+      save("8", "15:20", [], { "design.json": ["p2", "p3"] }),
+      save("7", "14:10", [mira], { "cart.html": [null, "c1"] }),
+      save("5", "14:00", [dana, opal], { "plans.html": [null, "q1"] }),
+      save("4", "13:59", [], { "design.json": ["p1", "p2"] }),
+      save("3", "13:40", [dana], { "home.html": ["h2", "h3"] }),
+      save("2", "13:15", [opal], { "home.html": ["h1", "h2"], "theme.css": [null, "t1"] }),
+      save("1", "12:00", [opal], { "home.html": [null, "h1"] }),
     ];
-    const at = (time: string) => `2026-12-23T${time}:00Z`;
-    assert.deepStrictEqual(sittingsOf(saves), [
-      { id: "8", at: at("14:10"), from: at("14:10"), by: [mira], files: ["cart.html"] },
+    assert.deepStrictEqual(read(saves), [
       {
-        id: "6",
-        at: at("14:05"),
-        from: at("14:05"),
-        by: [dana],
-        files: ["home.html"],
-        beside: true,
+        id: "8",
+        at: at("14:10"),
+        from: at("14:10"),
+        by: [mira],
+        files: ["design.json", "cart.html"],
       },
       {
         id: "5",
         at: at("14:00"),
         from: at("13:15"),
         by: [dana, opal],
-        files: ["plans.html", "home.html", "theme.css"],
+        files: ["plans.html", "design.json", "home.html", "theme.css"],
       },
       { id: "1", at: at("12:00"), from: at("12:00"), by: [opal], files: ["home.html"] },
     ]);
+  });
+
+  // witness: apps/server/src/zerops/design/designSave.ts | open = back === undefined ? sitting : undefined; → open = sitting;
+  it("DG-BROUGHTBACK: Bringing an earlier state back is a sitting of its own among the same person's drawing, before it and after it, and what stood until then keeps its own; breaks: a person who brought back the wrong state can never reach the one they left a second ago", () => {
+    const saves = [
+      save("4", "14:04", [dana], { "home.html": ["h1", "h3"] }),
+      save("3", "14:02", [dana], { "home.html": ["h2", "h1"] }, at("11:00")),
+      save("2", "14:01", [dana], { "home.html": ["h1", "h2"] }),
+      save("1", "11:00", [dana], { "home.html": [null, "h1"] }),
+    ];
+    assert.deepStrictEqual(
+      read(saves).map(({ id, back }) => [id, back]),
+      [
+        ["4", undefined],
+        ["3", at("11:00")],
+        ["2", undefined],
+        ["1", undefined],
+      ],
+    );
+  });
+
+  // witness: apps/server/src/zerops/design/designSave.ts | changes: sitting.changes.filter(({ before, after }) => before !== after), → changes: sitting.changes.filter(() => true),
+  it("DG-CAMEANDWENT: A sitting is named by what differs between the design before it and as it left it: a screen that came and went is not in it, and one that left all as it was is none; breaks: a row names a screen no state of the design holds", () => {
+    const saves = [
+      save("5", "14:06", [dana], { "page.html": ["x1", null], "design.json": ["p1", "p2"] }),
+      save("4", "14:01", [dana], { "page.html": [null, "x1"] }),
+      save("3", "12:02", [opal], { "home.html": ["h2", "h1"] }),
+      save("2", "12:00", [opal], { "home.html": ["h1", "h2"] }),
+      save("1", "09:00", [opal], { "home.html": [null, "h1"] }),
+    ];
+    assert.deepStrictEqual(
+      read(saves).map(({ id, files }) => [id, files]),
+      [
+        ["5", ["design.json"]],
+        ["1", ["home.html"]],
+      ],
+    );
   });
 });
