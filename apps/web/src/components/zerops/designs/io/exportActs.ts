@@ -13,10 +13,10 @@ import {
   siteFiles,
   siteScreens,
   TAILWIND_FILE,
-  waysNamed,
   zipSite,
   type SiteScreen,
 } from "@t3tools/shared/design/io/site";
+import { waysNamed } from "@t3tools/shared/design/io/ways";
 import type { NodeId } from "@t3tools/shared/design/model";
 import { MASK_ATTRIBUTE } from "@t3tools/shared/design/naming";
 import { nodeSource } from "@t3tools/shared/design/tree";
@@ -137,10 +137,19 @@ export function exportedOf(session: DesignSession): ReadonlyArray<Exported> {
 
 /** What an export of several says beside Export: `3 screens`; null for one. */
 export function exportedWords(session: DesignSession): string | null {
-  const exported = exportedOf(session);
+  // As many as `exportedOf` takes, counted without reading them in order: it is asked at every
+  // change of the canvas, a view step too.
+  const { selection } = session;
+  const count =
+    selection.kind === "nodes"
+      ? selection.nodes.length
+      : selection.kind === "screens"
+        ? selection.screens.filter((screen) => ["screen", "part"].includes(designFileKind(screen)))
+            .length
+        : session.screens.filter((screen) => designFileKind(screen) === "screen").length;
   // One is named by the inspector's head already: the press says Export alone.
-  if (exported.length <= 1) return null;
-  return countWords(exported.length, session.selection.kind === "nodes" ? "element" : "screen");
+  if (count <= 1) return null;
+  return countWords(count, selection.kind === "nodes" ? "element" : "screen");
 }
 
 /** A name as a file's: small letters, words joined by `-`, as every server finds it. */
@@ -713,7 +722,8 @@ export async function siteOf(store: DesignSessionStore): Promise<{
     // Where and how tall it stands on the canvas; a screen the canvas does not show stands alone.
     const stands = session.places.get(screen);
     // Its rules as its frame on the canvas built them, so a visitor's canvas builds nothing.
-    const still = (await session.frame(screen)?.page()) ?? null;
+    // A page that is its picture wakes to hand its rules on.
+    const still = (await (await session.wake(screen))?.page()) ?? null;
     const built = still === null ? null : await rulesBroughtIn(still);
     for (const file of built?.missing ?? []) missing.add(file);
     return {

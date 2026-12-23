@@ -53,10 +53,14 @@ export function ownWrites() {
       files.delete(was);
       keep(file, sent);
     },
-    /** The Mate tells a file anew: whose text that is. */
-    told: (file: string, text: string | null): Whose => {
+    /**
+     * The Mate tells a file anew: whose text that is. `by` is who the Mate says wrote it
+     * (`DesignFile.by`), where it says: another Mate or the project's history (`project`) is
+     * never this canvas's late echo, even of a text the person once wrote.
+     */
+    told: (file: string, text: string | null, by?: string): Whose => {
       const sent = files.get(file) ?? [];
-      const at = sent.findLastIndex((one) => one.text === text);
+      const at = by === "project" ? -1 : sent.findLastIndex((one) => one.text === text);
       // Somebody else's stands on what was written before it: only a write under way is still to come.
       if (at === -1) {
         keep(

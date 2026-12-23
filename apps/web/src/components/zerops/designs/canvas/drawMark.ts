@@ -16,7 +16,7 @@ export async function noteStands(store: DesignSessionStore, note: DesignNote): P
   const tree = note.screen === null ? null : state.tree(note.screen);
   const node = tree === null || note.anchor === undefined ? null : anchoredNode(tree, note.anchor);
   if (note.screen === null || note.anchor === undefined || node === null) return note;
-  const box = (await state.frame(note.screen)?.looks([node]))?.[0]?.box;
+  const box = (await (await state.wake(note.screen))?.looks([node]))?.[0]?.box;
   return box === undefined ? note : { x: box.x + note.anchor.dx, y: box.y + note.anchor.dy };
 }
 
@@ -65,8 +65,8 @@ export async function elementsUnder(
   at: Point,
   lines: NonNullable<DesignNote["lines"]>,
 ): Promise<ReadonlyArray<NodeId>> {
-  const frame = store.getState().frame(screen);
-  if (frame === null || frame === undefined) return [];
+  const frame = await store.getState().wake(screen);
+  if (frame === null) return [];
   const found = await Promise.all(
     placesUnder(lines).map((place) => frame.hit({ x: at.x + place.x, y: at.y + place.y })),
   );

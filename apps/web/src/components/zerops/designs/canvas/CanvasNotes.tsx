@@ -153,6 +153,8 @@ function useAnchoredAt(note: DesignNote): {
   const screen = note.screen;
   const anchor = note.anchor;
   const drawn = useDesignSession((s) => (screen === null ? 0 : (s.drawn.get(screen) ?? 0)));
+  // A page that is its picture keeps its note where it was put; once live, at its element.
+  const awake = useDesignSession((s) => screen !== null && s.painted.has(screen));
   const node = useDesignSession((s) => {
     if (screen === null || anchor === undefined) return null;
     const tree = s.tree(screen);
@@ -168,6 +170,7 @@ function useAnchoredAt(note: DesignNote): {
       setAt(null);
       return;
     }
+    if (!awake) return;
     let live = true;
     void store
       .getState()
@@ -180,7 +183,7 @@ function useAnchoredAt(note: DesignNote): {
     return () => {
       live = false;
     };
-  }, [anchor, drawn, node, screen, store]);
+  }, [anchor, awake, drawn, node, screen, store]);
   return at;
 }
 
@@ -420,7 +423,7 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
     if (screen !== null) {
       const under =
         lines === undefined
-          ? [(await state.frame(screen)?.hit({ x: note.x, y: note.y }))?.[0]?.node]
+          ? [(await (await state.wake(screen))?.hit({ x: note.x, y: note.y }))?.[0]?.node]
           : await elementsUnder(store, screen, place, lines);
       const marked = under.filter((node) => node !== undefined);
       const read = (file: string) => {

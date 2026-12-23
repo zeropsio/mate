@@ -12,7 +12,7 @@ import {
   PinIcon,
   SplitIcon,
 } from "lucide-react";
-import { memo, useState } from "react";
+import { memo, use, useEffect, useRef } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Dot } from "~/components/ui/dot";
@@ -21,11 +21,11 @@ import { PictureFrame } from "~/components/ui/picture-frame";
 import { Text } from "~/components/ui/text";
 import { TooltipWhole } from "~/components/ui/tooltip";
 
-import { useDesignSession, useDesignSessionStore } from "../designSession";
+import { useDesignSession } from "../designSession";
 import { INDENT } from "./drop";
 import { KindMark } from "./KindMark";
 import type { LayerRow } from "./outline";
-import { useScreenStill, type ScreenStill } from "./screenStills";
+import { PageStillsContext } from "../stage/stillsContext";
 
 /** Where a row's content starts at depth 0, and how wide its chevron's seat is. */
 export const ROW_START = 8;
@@ -331,54 +331,46 @@ const THUMB = { width: 56, height: 36 } as const;
 const NARROW_SCREEN = 900;
 
 /**
- * A screen as a small picture: the still page its frame on the canvas has drawn
- * (`screenStills.ts`), in a frame of its own that runs no script, scaled into the row. A screen
- * drawn again loads behind the picture standing and takes its place once loaded, so the picture
- * never blinks.
+ * A screen as a small picture: the picture its own page drew of itself, the one the stage shows
+ * (`stage/pageStills.ts`), drawn into the row; a new one takes its place in the same pixels.
  */
 function ScreenThumb({ screen, title }: { readonly screen: string; readonly title: string }) {
-  const session = useDesignSessionStore();
-  const still = useScreenStill(session, screen);
+  const stills = use(PageStillsContext);
   const width = useDesignSession((s) => s.places.get(screen)?.width ?? null);
-  /** The still whose frame has loaded: it stands until the next one has. */
-  const [standing, setStanding] = useState<ScreenStill | null>(null);
-  const narrow = width !== null && width < NARROW_SCREEN;
-  const tall = width === null ? 0 : narrow ? Math.round(width * 2.16) : 0;
-  const scale =
-    width === null
-      ? 0
-      : narrow
-        ? Math.min(THUMB.width / width, THUMB.height / tall)
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !stills || width === null) return;
+    const narrow = width < NARROW_SCREEN;
+    const draw = () => {
+      const still = stills.now(screen);
+      const scale = window.devicePixelRatio || 1;
+      canvas.width = Math.round(THUMB.width * scale);
+      canvas.height = Math.round(THUMB.height * scale);
+      const pen = canvas.getContext("2d");
+      if (!pen || !still || still.bitmap.width === 0) return;
+      // A desktop page fills the row's width from its top; a phone's or a tablet's stands whole.
+      const across = narrow
+        ? Math.min(THUMB.width / width, THUMB.height / (width * 2.16))
         : THUMB.width / width;
-  const frames =
-    still === null
-      ? []
-      : standing === null || standing.id === still.id
-        ? [still]
-        : [standing, still];
+      const shown = still.page.width * across * scale;
+      const k = shown / still.bitmap.width;
+      pen.imageSmoothingQuality = "high";
+      pen.drawImage(still.bitmap, (canvas.width - shown) / 2, 0, shown, still.bitmap.height * k);
+    };
+    draw();
+    return stills.subscribe((told) => {
+      if (told === screen) draw();
+    });
+  }, [screen, stills, width]);
   return (
     <PictureFrame className="h-9 w-14 shrink-0" size="mark">
-      {width === null
-        ? null
-        : frames.map((frame) => (
-            <iframe
-              aria-hidden="true"
-              // The first picture shows as it loads; a later one waits behind the one standing.
-              className={`pointer-events-none absolute top-0 origin-top-left border-0 bg-transparent ${standing === null || frame.id === standing.id ? "" : "invisible"}`}
-              key={frame.id}
-              onLoad={() => setStanding(frame)}
-              sandbox=""
-              srcDoc={frame.page}
-              style={{
-                left: (THUMB.width - width * scale) / 2,
-                width,
-                height: narrow ? tall : Math.ceil(THUMB.height / scale),
-                transform: `scale(${String(scale)})`,
-              }}
-              tabIndex={-1}
-              title={title}
-            />
-          ))}
+      <canvas
+        aria-label={title}
+        className="pointer-events-none absolute inset-0 size-full"
+        ref={canvasRef}
+        role="img"
+      />
     </PictureFrame>
   );
 }

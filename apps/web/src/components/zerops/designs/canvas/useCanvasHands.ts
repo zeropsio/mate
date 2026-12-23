@@ -524,7 +524,14 @@ export function useCanvasHands(
       }
       const port = s().frame(at.file);
       const tree = treeOf(at.file);
-      if (!port || !tree) return;
+      if (!tree) return;
+      // A page that is its picture is hovered whole; resting on it wakes it (`useLiveScreens`),
+      // and its elements answer once it has drawn.
+      if (!port || !s().painted.has(at.file)) {
+        if (s().hover?.screen !== at.file || s().hover?.node !== null)
+          s().setHover({ screen: at.file, node: null, box: null });
+        return;
+      }
       hoverAsking = true;
       const chain = await port.hit(inScreen(at.file, world));
       hoverAsking = false;
@@ -557,7 +564,8 @@ export function useCanvasHands(
     ): Promise<Gesture | null> => {
       // An element inside an instance stands where its component puts it.
       if (nodes.some((node) => node.includes("/"))) return null;
-      const port = s().frame(screen);
+      // A page that is its picture wakes for the act, which waits for it.
+      const port = await s().wake(screen);
       const tree = treeOf(screen);
       if (!port || !tree || nodes.length === 0) return null;
       const parent = tree.nodes.get(nodes[0]!)?.parent ?? null;
@@ -625,7 +633,7 @@ export function useCanvasHands(
       const { screen, point } = soughtAt;
       soughtAt = null;
       try {
-        const port = s().frame(screen);
+        const port = await s().wake(screen);
         const tree = treeOf(screen);
         if (!port || !tree) return;
         const chain = (await port.hit(point)).map((entry) => entry);
@@ -685,7 +693,7 @@ export function useCanvasHands(
       if (move.origin && screen === move.origin.screen && parent === move.origin.parent) {
         return move.origin;
       }
-      const port = s().frame(screen);
+      const port = await s().wake(screen);
       const tree = treeOf(screen);
       const text = s().files.get(screen)?.text;
       const theme = s().files.get("theme.css")?.text ?? null;
@@ -747,7 +755,7 @@ export function useCanvasHands(
         };
       }
       const tree = treeOf(screen);
-      const port = s().frame(screen);
+      const port = await s().wake(screen);
       const at = screenBox(s(), screen);
       if (!tree || !port || !at) return null;
       const top = tree.nodes.get(tree.body)?.children ?? [];
@@ -847,12 +855,29 @@ export function useCanvasHands(
     };
     const shownFor = new Map<string, string>();
     const unshowPlaces = store.subscribe((state, previous) => {
-      if (state.selection === previous.selection && state.files === previous.files) return;
+      // A page that wakes has drawn hover where the pointer rests, and is told its places.
+      if (state.painted !== previous.painted) {
+        if (hoverPoint && !gesture) queueHover();
+        if (placesShown)
+          for (const screen of state.painted)
+            if (!previous.painted.has(screen))
+              state
+                .frame(screen)
+                ?.post({ kind: "places", all: true, nodes: selectedInstances(screen) });
+      }
+      if (
+        state.selection === previous.selection &&
+        state.files === previous.files &&
+        state.painted === previous.painted
+      )
+        return;
       for (const screen of new Set([...shownFor.keys(), ...state.screens])) {
         const nodes = selectedInstances(screen);
         const key = nodes.join(",");
         if ((shownFor.get(screen) ?? "") === key) continue;
-        state.frame(screen)?.post({ kind: "places", all: placesShown, nodes });
+        const port = state.frame(screen);
+        if (!port) continue;
+        port.post({ kind: "places", all: placesShown, nodes });
         if (key === "") shownFor.delete(screen);
         else shownFor.set(screen, key);
       }
@@ -1338,9 +1363,8 @@ export function useCanvasHands(
         duplicate: false,
       };
       gesture = press;
-      const port = s().frame(at.file);
       const tree = treeOf(at.file);
-      if (!port || !tree) return;
+      if (!tree) return;
       const before = double ? lastPress!.before : s().selection;
       lastPress = double ? null : { at: now, x: local.x, y: local.y, world, before };
       pastesAt = worldOf(local);
@@ -1348,131 +1372,137 @@ export function useCanvasHands(
       const shift = event.shiftKey;
       const alt = event.altKey;
       const pressedAt = aimed === world ? { x: event.clientX, y: event.clientY } : clientOf(aimed);
-      void port.hit(inScreen(at.file, aimed)).then((chain) => {
-        if (token !== pressToken) {
-          settlePress(press, "none", false);
-          return;
-        }
-        // Another variant in a component's card: the press makes it the one drawn and edited.
-        const variant = chain.at(-1)?.variant;
-        if (variant !== undefined && designFileKind(at.file) === "part" && s().mayEdit) {
-          s().chooseCardVariant(at.file, variant);
-          settlePress(press, "none", false);
-          return;
-        }
-        const current = s().selection;
-        const offered =
-          mode === "deepest" ? chain.map((c) => c.node) : pressable(chain, tree, at.box);
-        const node = pickNode({
-          chain: offered,
-          // A double press picks against what was selected before its first press.
-          selection: mode === "deeper" ? before : current,
-          screen: at.file,
-          tree,
-          mode,
-        });
-        if (!node) {
-          if (!shift) s().select({ kind: "screens", screens: [at.file] });
-          settlePress(press, "marquee", false);
-          return;
-        }
-        const wasSelected =
-          current.kind === "nodes" && current.screen === at.file ? current.nodes : [];
-        // A double press on a path, or on its drawing selected, moves its points.
-        const path = mode === "deeper" && s().mayEdit ? pathOf(tree, node) : null;
-        const svg = path ? (tree.nodes.get(path)?.parent ?? null) : null;
-        if (path && (wasSelected.includes(node) || (svg !== null && wasSelected.includes(svg)))) {
-          {
-            if (gesture === press) gesture = null;
-            void editPath(at.file, path);
-            return;
-          }
-        }
-        // Inside a use of a component the person presses its elements: what is under the pointer
-        // there, a whole line of words for any word of it. A double press on words writes in them
-        // at once; on anything else it selects it. Once inside, a plain press stays inside: it
-        // never jumps back out to the use (Escape goes out). The use alone changes
-        // (`instanceSets.ts`).
-        const deepest = chain.at(-1);
-        const inner = deepest?.inner;
-        // The use under the pointer: the one picked, or on a double press the one the pointer
-        // is in, however far out the selection stood.
-        const use =
-          partNameOf(tree.nodes.get(node)?.tag ?? "") !== null
-            ? node
-            : mode === "deeper" &&
-                deepest !== undefined &&
-                partNameOf(tree.nodes.get(deepest.node)?.tag ?? "") !== null
-              ? deepest.node
-              : null;
-        const composite =
-          inner === undefined || use === null || deepest?.node !== use
-            ? null
-            : innerLine(s(), at.file, use, inner.node);
-        const wasInside = use !== null && wasSelected.some((each) => each.startsWith(`${use}/`));
-        if (
-          composite !== null &&
-          !shift &&
-          (mode === "deeper" || (mode === "outer" && wasInside))
-        ) {
-          const found = innerElement(s(), at.file, composite);
-          if (found && mode === "deeper" && found.writable && s().mayEdit) {
-            s().select({ kind: "nodes", screen: at.file, nodes: [composite] });
-            s().setEditingText({ screen: at.file, node: composite, at: pressedAt });
-            if (gesture === press) gesture = null;
-            return;
-          }
-          if (found) {
-            s().select({ kind: "nodes", screen: at.file, nodes: [composite] });
+      // A press on a picture wakes its page and is answered by it, the same pixels under it.
+      const point = inScreen(at.file, aimed);
+      void s()
+        .wake(at.file)
+        .then((port) => port?.hit(point) ?? [])
+        .then((chain) => {
+          if (token !== pressToken) {
             settlePress(press, "none", false);
             return;
           }
-        }
-        // A double press on words writes in them, where it was pressed: selected before or not.
-        const picked = tree.nodes.get(node);
-        if (
-          mode === "deeper" &&
-          !shift &&
-          ((picked?.typable === true && (picked.text ?? "").trim() !== "") ||
-            picked?.mixed === true ||
-            (wasSelected.includes(node) && picked?.typable === true) ||
-            componentFieldOf(s().files.get(at.file)?.text ?? "", tree, node) !== null) &&
-          s().mayEdit
-        ) {
-          s().select({ kind: "nodes", screen: at.file, nodes: [node] });
-          s().setEditingText({ screen: at.file, node, at: pressedAt });
-          if (gesture === press) gesture = null;
-          return;
-        }
-        // ⇧ on a selected element takes it out only once the press ends without a drag: a ⇧ or
-        // ⇧⌥ drag moves or copies the selection, held to an axis.
-        const unpick = shift && wasSelected.includes(node) ? { screen: at.file, node } : undefined;
-        // A second plain press on the one thing selected goes one level in when it ends without
-        // a drag; with several selected a press keeps them, as before.
-        const inward =
-          mode === "outer" &&
-          !shift &&
-          hadKeys &&
-          wasSelected.length === 1 &&
-          wasSelected[0] === node
-            ? // Into a use: its element under the pointer.
-              (composite ??
-              pickNode({ chain: offered, selection: current, screen: at.file, tree, mode: "in" }))
-            : null;
-        const nodes = wasSelected.includes(node)
-          ? wasSelected
-          : shift
-            ? [...wasSelected, node]
-            : [node];
-        s().select({ kind: "nodes", screen: at.file, nodes });
-        settlePress(
-          press,
-          s().mayEdit ? "move" : "none",
-          alt,
-          unpick,
-          inward === null ? undefined : { screen: at.file, node: inward },
-        );
-      });
+          // Another variant in a component's card: the press makes it the one drawn and edited.
+          const variant = chain.at(-1)?.variant;
+          if (variant !== undefined && designFileKind(at.file) === "part" && s().mayEdit) {
+            s().chooseCardVariant(at.file, variant);
+            settlePress(press, "none", false);
+            return;
+          }
+          const current = s().selection;
+          const offered =
+            mode === "deepest" ? chain.map((c) => c.node) : pressable(chain, tree, at.box);
+          const node = pickNode({
+            chain: offered,
+            // A double press picks against what was selected before its first press.
+            selection: mode === "deeper" ? before : current,
+            screen: at.file,
+            tree,
+            mode,
+          });
+          if (!node) {
+            if (!shift) s().select({ kind: "screens", screens: [at.file] });
+            settlePress(press, "marquee", false);
+            return;
+          }
+          const wasSelected =
+            current.kind === "nodes" && current.screen === at.file ? current.nodes : [];
+          // A double press on a path, or on its drawing selected, moves its points.
+          const path = mode === "deeper" && s().mayEdit ? pathOf(tree, node) : null;
+          const svg = path ? (tree.nodes.get(path)?.parent ?? null) : null;
+          if (path && (wasSelected.includes(node) || (svg !== null && wasSelected.includes(svg)))) {
+            {
+              if (gesture === press) gesture = null;
+              void editPath(at.file, path);
+              return;
+            }
+          }
+          // Inside a use of a component the person presses its elements: what is under the pointer
+          // there, a whole line of words for any word of it. A double press on words writes in them
+          // at once; on anything else it selects it. Once inside, a plain press stays inside: it
+          // never jumps back out to the use (Escape goes out). The use alone changes
+          // (`instanceSets.ts`).
+          const deepest = chain.at(-1);
+          const inner = deepest?.inner;
+          // The use under the pointer: the one picked, or on a double press the one the pointer
+          // is in, however far out the selection stood.
+          const use =
+            partNameOf(tree.nodes.get(node)?.tag ?? "") !== null
+              ? node
+              : mode === "deeper" &&
+                  deepest !== undefined &&
+                  partNameOf(tree.nodes.get(deepest.node)?.tag ?? "") !== null
+                ? deepest.node
+                : null;
+          const composite =
+            inner === undefined || use === null || deepest?.node !== use
+              ? null
+              : innerLine(s(), at.file, use, inner.node);
+          const wasInside = use !== null && wasSelected.some((each) => each.startsWith(`${use}/`));
+          if (
+            composite !== null &&
+            !shift &&
+            (mode === "deeper" || (mode === "outer" && wasInside))
+          ) {
+            const found = innerElement(s(), at.file, composite);
+            if (found && mode === "deeper" && found.writable && s().mayEdit) {
+              s().select({ kind: "nodes", screen: at.file, nodes: [composite] });
+              s().setEditingText({ screen: at.file, node: composite, at: pressedAt });
+              if (gesture === press) gesture = null;
+              return;
+            }
+            if (found) {
+              s().select({ kind: "nodes", screen: at.file, nodes: [composite] });
+              settlePress(press, "none", false);
+              return;
+            }
+          }
+          // A double press on words writes in them, where it was pressed: selected before or not.
+          const picked = tree.nodes.get(node);
+          if (
+            mode === "deeper" &&
+            !shift &&
+            ((picked?.typable === true && (picked.text ?? "").trim() !== "") ||
+              picked?.mixed === true ||
+              (wasSelected.includes(node) && picked?.typable === true) ||
+              componentFieldOf(s().files.get(at.file)?.text ?? "", tree, node) !== null) &&
+            s().mayEdit
+          ) {
+            s().select({ kind: "nodes", screen: at.file, nodes: [node] });
+            s().setEditingText({ screen: at.file, node, at: pressedAt });
+            if (gesture === press) gesture = null;
+            return;
+          }
+          // ⇧ on a selected element takes it out only once the press ends without a drag: a ⇧ or
+          // ⇧⌥ drag moves or copies the selection, held to an axis.
+          const unpick =
+            shift && wasSelected.includes(node) ? { screen: at.file, node } : undefined;
+          // A second plain press on the one thing selected goes one level in when it ends without
+          // a drag; with several selected a press keeps them, as before.
+          const inward =
+            mode === "outer" &&
+            !shift &&
+            hadKeys &&
+            wasSelected.length === 1 &&
+            wasSelected[0] === node
+              ? // Into a use: its element under the pointer.
+                (composite ??
+                pickNode({ chain: offered, selection: current, screen: at.file, tree, mode: "in" }))
+              : null;
+          const nodes = wasSelected.includes(node)
+            ? wasSelected
+            : shift
+              ? [...wasSelected, node]
+              : [node];
+          s().select({ kind: "nodes", screen: at.file, nodes });
+          settlePress(
+            press,
+            s().mayEdit ? "move" : "none",
+            alt,
+            unpick,
+            inward === null ? undefined : { screen: at.file, node: inward },
+          );
+        });
     };
 
     const onPointerMove = (event: PointerEvent) => {
@@ -2257,7 +2287,7 @@ export function useCanvasHands(
       const svg = node?.parent ? tree?.nodes.get(node.parent) : undefined;
       const d = node?.attributes.get("d");
       if (!tree || !node || !svg || !d) return;
-      const [look] = await (s().frame(screen)?.looks([svg.id]) ?? Promise.resolve([]));
+      const [look] = (await (await s().wake(screen))?.looks([svg.id])) ?? [];
       if (!look) return;
       const [vx = 0, vy = 0, vw = look.box.width] = (svg.attributes.get("viewBox") ?? "")
         .split(/[\s,]+/u)
@@ -2470,7 +2500,7 @@ export function useCanvasHands(
     /** A press of the Text tool on words writes in them, where it was pressed; elsewhere a new text. */
     const textAt = async (world: Point, local: Point) => {
       const at = screenAt(world);
-      const port = at ? s().frame(at.file) : null;
+      const port = at ? await s().wake(at.file) : null;
       const tree = at ? treeOf(at.file) : null;
       const chain = at && port ? await port.hit(inScreen(at.file, world)) : [];
       const words = chain.toReversed().find((entry) => {
@@ -3001,7 +3031,7 @@ export function useCanvasHands(
     const componentPlaces = new Map<string, Promise<LandingTarget | null>>();
     const landingAt = async (world: Point, carried: Carried): Promise<Landing | null> => {
       const at = screenAt(world);
-      const port = at ? s().frame(at.file) : null;
+      const port = at ? await s().wake(at.file) : null;
       const tree = at ? treeOf(at.file) : null;
       if (!at || !port || !tree) return null;
       const point = inScreen(at.file, world);
@@ -3128,7 +3158,7 @@ export function useCanvasHands(
       screen: string,
       parent: NodeId,
     ): Promise<LandingTarget | null> => {
-      const port = s().frame(screen);
+      const port = await s().wake(screen);
       const tree = treeOf(screen);
       if (!port || !tree) return null;
       const childIds = tree.nodes.get(parent)?.children ?? [];
@@ -3368,68 +3398,71 @@ export function useCanvasHands(
       }
       const world = worldOf(local);
       const at = screenAt(world);
-      const port = at ? s().frame(at.file) : null;
       const tree = at ? treeOf(at.file) : null;
-      if (!at || !port || !tree) {
+      if (!at || !tree) {
         s().select(NOTHING_SELECTED);
         open();
         return;
       }
-      void port.hit(inScreen(at.file, world)).then((chain) => {
-        const selection = s().selection;
-        // The words under the press, for "Edit the words": a line inside a use of a component,
-        // else the outermost element that holds nothing but words.
-        const deepest = chain.at(-1);
-        const use =
-          deepest?.inner !== undefined &&
-          partNameOf(tree.nodes.get(deepest.node)?.tag ?? "") !== null
-            ? innerLine(s(), at.file, deepest.node, deepest.inner.node)
-            : null;
-        const line =
-          use !== null
-            ? innerElement(s(), at.file, use)?.writable
-              ? use
-              : null
-            : (chain.find((entry) => {
-                const node = tree.nodes.get(entry.node);
-                return (
-                  (node?.typable === true && (node.text ?? "").trim() !== "") ||
-                  node?.mixed === true
-                );
-              })?.node ?? null);
-        const words = line === null || !s().mayEdit ? undefined : { screen: at.file, node: line };
-        const open = () =>
-          s().setMenu({ kind: "context", at: local, ...(words === undefined ? {} : { words }) });
-        // Inside a use, a right press stays inside it, as a press does.
-        const inside =
-          use !== null &&
-          selection.kind === "nodes" &&
-          selection.nodes.some((each) => each.startsWith(`${deepest!.node}/`));
-        if (inside) {
-          s().select({ kind: "nodes", screen: at.file, nodes: [use] });
+      const point = inScreen(at.file, world);
+      void s()
+        .wake(at.file)
+        .then((port) => port?.hit(point) ?? [])
+        .then((chain) => {
+          const selection = s().selection;
+          // The words under the press, for "Edit the words": a line inside a use of a component,
+          // else the outermost element that holds nothing but words.
+          const deepest = chain.at(-1);
+          const use =
+            deepest?.inner !== undefined &&
+            partNameOf(tree.nodes.get(deepest.node)?.tag ?? "") !== null
+              ? innerLine(s(), at.file, deepest.node, deepest.inner.node)
+              : null;
+          const line =
+            use !== null
+              ? innerElement(s(), at.file, use)?.writable
+                ? use
+                : null
+              : (chain.find((entry) => {
+                  const node = tree.nodes.get(entry.node);
+                  return (
+                    (node?.typable === true && (node.text ?? "").trim() !== "") ||
+                    node?.mixed === true
+                  );
+                })?.node ?? null);
+          const words = line === null || !s().mayEdit ? undefined : { screen: at.file, node: line };
+          const open = () =>
+            s().setMenu({ kind: "context", at: local, ...(words === undefined ? {} : { words }) });
+          // Inside a use, a right press stays inside it, as a press does.
+          const inside =
+            use !== null &&
+            selection.kind === "nodes" &&
+            selection.nodes.some((each) => each.startsWith(`${deepest!.node}/`));
+          if (inside) {
+            s().select({ kind: "nodes", screen: at.file, nodes: [use] });
+            open();
+            return;
+          }
+          const kept =
+            selection.kind === "nodes" &&
+            selection.screen === at.file &&
+            chain.some((entry) => selection.nodes.includes(entry.node));
+          if (!kept) {
+            const node = pickNode({
+              chain: pressable(chain, tree, at.box),
+              selection,
+              screen: at.file,
+              tree,
+              mode: "outer",
+            });
+            s().select(
+              node
+                ? { kind: "nodes", screen: at.file, nodes: [node] }
+                : { kind: "screens", screens: [at.file] },
+            );
+          }
           open();
-          return;
-        }
-        const kept =
-          selection.kind === "nodes" &&
-          selection.screen === at.file &&
-          chain.some((entry) => selection.nodes.includes(entry.node));
-        if (!kept) {
-          const node = pickNode({
-            chain: pressable(chain, tree, at.box),
-            selection,
-            screen: at.file,
-            tree,
-            mode: "outer",
-          });
-          s().select(
-            node
-              ? { kind: "nodes", screen: at.file, nodes: [node] }
-              : { kind: "screens", screens: [at.file] },
-          );
-        }
-        open();
-      });
+        });
     };
 
     stage.addEventListener("contextmenu", onContextMenu);

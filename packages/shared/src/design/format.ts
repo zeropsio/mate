@@ -517,8 +517,9 @@ export const pagesInOrder = (
     const base = versionOfFile(desktop)?.base;
     return base !== undefined && present.has(base) ? base : desktop;
   };
-  const at = (file: string) => places.get(leadOf(file)) ?? { x: 0, y: 0 };
-  const leads = [...new Set(files.map(leadOf))];
+  const at = (file: string) => places.get(file) ?? { x: 0, y: 0 };
+  const leadOfFile = new Map(files.map((file) => [file, leadOf(file)]));
+  const leads = [...new Set(leadOfFile.values())];
   const byTop = leads.toSorted((a, b) => at(a).y - at(b).y);
   const lines: string[][] = [];
   for (const file of byTop) {
@@ -531,10 +532,15 @@ export const pagesInOrder = (
     const desktop = desktopOf(file, present) ?? file;
     return [versionOfFile(desktop)?.n ?? 1, desktop === file ? 0 : 1] as const;
   };
+  const led = new Map<string, string[]>();
+  for (const file of files) {
+    const lead = leadOfFile.get(file)!;
+    const group = led.get(lead);
+    if (group) group.push(file);
+    else led.set(lead, [file]);
+  }
   return reading.flatMap((lead) =>
-    files
-      .filter((file) => leadOf(file) === lead)
-      .toSorted((a, b) => rank(a)[0] - rank(b)[0] || rank(a)[1] - rank(b)[1]),
+    (led.get(lead) ?? []).toSorted((a, b) => rank(a)[0] - rank(b)[0] || rank(a)[1] - rank(b)[1]),
   );
 };
 
@@ -883,6 +889,8 @@ export const rowArrivals = (input: {
   readonly manifest: DesignManifest;
   readonly open: { readonly at: number; readonly n: number; readonly last: number } | null;
   readonly now: number;
+  /** The order of those that came at once; left out: the start page first, then as given. */
+  readonly order?: (arrived: ReadonlyArray<string>) => ReadonlyArray<string>;
 }): {
   readonly rows: Readonly<Record<string, RowSpot>>;
   readonly open: { readonly at: number; readonly n: number; readonly last: number } | null;
@@ -901,7 +909,7 @@ export const rowArrivals = (input: {
   const rows: Record<string, RowSpot> = {};
   const all = new Set(input.files);
   let opened = false;
-  for (const file of withCompanions(startFirst(arrived))) {
+  for (const file of withCompanions((input.order ?? startFirst)(arrived))) {
     // A phone or tablet page drawn after its screen stands beside it, in its screen's row.
     const desktop = desktopOf(file, all);
     const beside = desktop === null ? undefined : (input.manifest.rows[desktop] ?? rows[desktop]);

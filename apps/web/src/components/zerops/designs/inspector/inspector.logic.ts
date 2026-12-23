@@ -1086,22 +1086,40 @@ const COLOR_WORDS = /#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|oklch)\([^)]*\)/giu;
 const FONT_FAMILY = /font-family\s*:\s*([^;"}]+)/giu;
 
 /** The colours and font families a design's files write, most written first. */
+/** Each text's own counts of colours and fonts: a design's change rereads only what changed. */
+const countsByText = new Map<
+  string,
+  { readonly colors: ReadonlyMap<string, number>; readonly fonts: ReadonlyMap<string, number> }
+>();
+const COUNTS_HELD = 4096;
+function countsOf(text: string) {
+  const known = countsByText.get(text);
+  if (known) return known;
+  const count = (pattern: RegExp, group: number) => {
+    const counts = new Map<string, number>();
+    for (const match of text.matchAll(pattern)) {
+      const value = (match[group] ?? "").trim();
+      if (value !== "" && !value.includes("var(")) counts.set(value, (counts.get(value) ?? 0) + 1);
+    }
+    return counts;
+  };
+  const counts = { colors: count(COLOR_WORDS, 0), fonts: count(FONT_FAMILY, 1) };
+  countsByText.set(text, counts);
+  if (countsByText.size > COUNTS_HELD) countsByText.delete(countsByText.keys().next().value!);
+  return counts;
+}
+
 export function usedInDesign(texts: ReadonlyArray<string>): {
   readonly colors: ReadonlyArray<string>;
   readonly fonts: ReadonlyArray<string>;
 } {
-  const count = (pattern: RegExp, group: number) => {
+  const sum = (of: "colors" | "fonts") => {
     const counts = new Map<string, number>();
-    for (const text of texts) {
-      for (const match of text.matchAll(pattern)) {
-        const value = (match[group] ?? "").trim();
-        if (value !== "" && !value.includes("var("))
-          counts.set(value, (counts.get(value) ?? 0) + 1);
-      }
-    }
+    for (const text of texts)
+      for (const [value, n] of countsOf(text)[of]) counts.set(value, (counts.get(value) ?? 0) + n);
     return [...counts].toSorted((a, b) => b[1] - a[1]).map(([value]) => value);
   };
-  return { colors: count(COLOR_WORDS, 0).slice(0, 16), fonts: count(FONT_FAMILY, 1).slice(0, 8) };
+  return { colors: sum("colors").slice(0, 16), fonts: sum("fonts").slice(0, 8) };
 }
 
 /** A prop as its template writes it: its choices (`solid | ghost`), else its default. */

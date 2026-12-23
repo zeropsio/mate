@@ -102,6 +102,7 @@ import {
   snapshotToHtml,
   type SnapshotNode,
 } from "@t3tools/shared/design/io/snapshot";
+import { inWayOrder } from "@t3tools/shared/design/io/ways";
 import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 
 import { ServerConfig } from "../../config.ts";
@@ -594,7 +595,9 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         const manifestFile = state.files.get(MANIFEST_FILE);
         if (manifestFile !== undefined && !readsAsJson(manifestFile.text)) return NO_FILES;
         const read = readManifest(manifestFile?.text ?? null);
-        // In the order they came, never by name: new pages are laid so (`rowArrivals`).
+        // In the order they came, never by name: new pages are laid so (`rowArrivals`); those a
+        // Mate wrote at once stand in the order they lead to each other.
+        const written = state.files;
         const screens = [...state.files.values()]
           .filter((file) => designFileKind(file.file) === "screen")
           .map((file) => file.file);
@@ -612,6 +615,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           manifest,
           open: openRow,
           now: yield* Clock.currentTimeMillis,
+          order: (files) => inWayOrder(files, (file) => written.get(file)?.text ?? null),
         });
         if (Object.keys(arrived.rows).length === 0 && Object.keys(kept).length === 0)
           return NO_FILES;

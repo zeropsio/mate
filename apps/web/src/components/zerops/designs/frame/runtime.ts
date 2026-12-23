@@ -449,7 +449,9 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
         "position:absolute;inset:0;width:100%;height:100%;object-fit:fill;border-radius:inherit;z-index:-1;pointer-events:none";
       into.prepend(picture);
     });
-    for (const gone of Array.from(copy.querySelectorAll('script, style[type="text/tailwindcss"]')))
+    for (const gone of Array.from(
+      copy.querySelectorAll('script, style[type="text/tailwindcss"], [data-mate-still]'),
+    ))
       gone.remove();
     return `<!doctype html>${copy.outerHTML}`;
   };
@@ -780,6 +782,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     setTimeout(() => {
       groundPage();
       post({ kind: "drawn" });
+      post({ kind: "moves", moves: moves() });
       // Less motion, or asleep: the walk is said still, where the change ends.
       if (log && !animate) {
         const steps = stepsOf(walkPlan(log, before), false);
@@ -1816,6 +1819,483 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
       ];
     });
 
+  // ── Stills ─────────────────────────────────────────────────────────────────────────────────
+  // The page draws a picture of itself for the canvas, which shows every page not alive as one.
+  // HTML-in-Canvas draws only a canvas's own children, and moving the page in would change it
+  // (its root, its body's children, what scripts find): so a copy of the page is drawn, inside a
+  // closed shadow root under the root, out of sight for one frame. The page itself is never
+  // touched; its scripts and selectors cannot reach the copy, which inherits the page's own
+  // values (the root's variables, its fonts, its viewport), so it lays out as the page does.
+
+  /** What HTML-in-Canvas adds, where the browser has it (Chrome and Edge 157 and later). */
+  type DrawingCanvas = HTMLCanvasElement & {
+    onpaint: (() => void) | null;
+    requestPaint: () => void;
+  };
+  type DrawingContext = CanvasRenderingContext2D & {
+    drawElementImage: (element: Element, x: number, y: number) => void;
+  };
+  const drawsItself =
+    "drawElementImage" in CanvasRenderingContext2D.prototype &&
+    "requestPaint" in HTMLCanvasElement.prototype;
+  /** The largest side and area a browser's canvas holds (Chrome's and Safari's lower bounds). */
+  const STILL_SIDE = 16_384;
+  const STILL_AREA = 268_000_000;
+  /** The longest a still waits for the page to stand (its fonts, its easing) and to be drawn. */
+  const STILL_WAIT_MS = 2500;
+
+  const until = (ready: () => boolean, longest: number) =>
+    new Promise<void>((resolve) => {
+      if (ready()) return resolve();
+      const began = performance.now();
+      const look = () => {
+        if (ready() || performance.now() - began > longest) resolve();
+        else setTimeout(look, 30);
+      };
+      look();
+    });
+
+  /** The filter primitives that paint a colour of their own, and its property. */
+  const FILTER_COLOURS: Readonly<Record<string, string>> = {
+    feFlood: "flood-color",
+    feDropShadow: "flood-color",
+    feDiffuseLighting: "lighting-color",
+    feSpecularLighting: "lighting-color",
+  };
+
+  /**
+   * The copy's live parts as the page shows them now: a canvas's pixels (a shader, a script's
+   * drawing), a video's frame, what is typed in a field, a shadow root's own content, how far an
+   * element is scrolled. Element by element, since a copy keeps the page's order.
+   */
+  const carryOver = (original: Element | ShadowRoot, copy: Element | ShadowRoot) => {
+    const scrolled: Array<[Element, number, number]> = [];
+    const pairs = new Map<Element, Element>();
+    const originals = Array.from(original.querySelectorAll("*"));
+    const copies = Array.from(copy.querySelectorAll("*"));
+    if (original instanceof Element && copy instanceof Element) {
+      originals.unshift(original);
+      copies.unshift(copy);
+    }
+    originals.forEach((from, index) => {
+      const into = copies[index];
+      if (!into || into.localName !== from.localName) return;
+      pairs.set(from, into);
+      if (from.scrollTop !== 0 || from.scrollLeft !== 0)
+        scrolled.push([into, from.scrollTop, from.scrollLeft]);
+      if (from instanceof HTMLCanvasElement && into instanceof HTMLCanvasElement) {
+        into.width = from.width;
+        into.height = from.height;
+        if (from.width > 0 && from.height > 0) into.getContext("2d")?.drawImage(from, 0, 0);
+      } else if (from instanceof HTMLVideoElement && from.videoWidth > 0) {
+        // A video stands at the frame it shows, as a canvas in its place with its look.
+        const frame = document.createElement("canvas");
+        for (const attribute of Array.from(from.attributes))
+          frame.setAttribute(attribute.name, attribute.value);
+        frame.width = from.videoWidth;
+        frame.height = from.videoHeight;
+        const fit = getComputedStyle(from).objectFit;
+        frame.style.objectFit = fit === "fill" ? "contain" : fit;
+        frame.getContext("2d")?.drawImage(from, 0, 0);
+        into.replaceWith(frame);
+        pairs.set(from, frame);
+      } else if (from instanceof HTMLInputElement && into instanceof HTMLInputElement) {
+        into.value = from.value;
+        into.checked = from.checked;
+      } else if (from instanceof HTMLTextAreaElement && into instanceof HTMLTextAreaElement) {
+        into.value = from.value;
+      } else if (from instanceof HTMLSelectElement && into instanceof HTMLSelectElement) {
+        into.selectedIndex = from.selectedIndex;
+      } else if (from instanceof HTMLImageElement) {
+        // Drawn now, as the page has it: never put off as out of sight.
+        into.removeAttribute("loading");
+      } else if (FILTER_COLOURS[from.localName] && into instanceof SVGElement) {
+        // A filter's own colour as the page resolves it: drawn into a canvas, a `currentColor`
+        // there is black (Chrome 159), whatever the words' colour (Riso's grain).
+        const property = FILTER_COLOURS[from.localName]!;
+        into.style.setProperty(property, getComputedStyle(from).getPropertyValue(property));
+      }
+      const shadow = from.shadowRoot;
+      if (shadow && !into.shadowRoot) {
+        try {
+          const inside = into.attachShadow({ mode: "open" });
+          for (const child of Array.from(shadow.childNodes)) inside.append(child.cloneNode(true));
+          const deeper = carryOver(shadow, inside);
+          scrolled.push(...deeper.scrolled);
+          for (const [a, b] of deeper.pairs) pairs.set(a, b);
+        } catch {
+          // An element that cannot hold a shadow root draws without its content.
+        }
+      }
+    });
+    return { scrolled, pairs };
+  };
+
+  /**
+   * The page's motion at this moment on the copy: each animation stands where the page's stands.
+   * A copy starts its own CSS animations anew, and has none of the page's scripted ones or of its
+   * easing under way.
+   */
+  const holdMotion = (pairs: ReadonlyMap<Element, Element>) => {
+    const copied = new Set<Animation>();
+    for (const animation of document.getAnimations()) {
+      const effect = animation.effect as KeyframeEffect | null;
+      const target = effect?.target ? pairs.get(effect.target) : undefined;
+      if (!effect || !target) continue;
+      const time = animation.currentTime;
+      const name = (animation as CSSAnimation).animationName;
+      const twin =
+        name === undefined
+          ? undefined
+          : target
+              .getAnimations()
+              .find(
+                (each) =>
+                  !copied.has(each) &&
+                  (each as CSSAnimation).animationName === name &&
+                  (each.effect as KeyframeEffect | null)?.pseudoElement === effect.pseudoElement,
+              );
+      const held =
+        twin ??
+        (target as HTMLElement).animate(effect.getKeyframes(), {
+          ...effect.getTiming(),
+          ...(effect.pseudoElement ? { pseudoElement: effect.pseudoElement } : {}),
+        } as KeyframeAnimationOptions);
+      copied.add(held);
+      held.pause();
+      if (time !== null) held.currentTime = time;
+    }
+  };
+
+  // A picture from another origin (the Mate's own address is one, to a sandboxed page) is left
+  // out of a canvas's drawing unless it can be read. Each is read once, as the browser's cache has
+  // it (the Mate answers any origin), and the copy draws a blob of the frame's own; the page
+  // itself keeps its addresses. One that cannot be read leaves its place to the ground under it,
+  // and the still says it is not whole.
+
+  /** Each address read once: a blob of the frame's own, or null where it cannot be read. */
+  const readable = new Map<string, Promise<string | null>>();
+  const readableOf = (address: string): Promise<string | null> => {
+    if (/^(?:data|blob):/u.test(address)) return Promise.resolve(address);
+    let known = readable.get(address);
+    if (!known) {
+      known = fetch(address, { mode: "cors", credentials: "omit" })
+        .then((response) => (response.ok ? response.blob() : null))
+        .then(
+          (blob) => (blob ? URL.createObjectURL(blob) : null),
+          () => null,
+        );
+      readable.set(address, known);
+    }
+    return known;
+  };
+  /** A see-through pixel: an unreadable picture's place shows the ground under it. */
+  const NOTHING = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+  const CSS_URL = /url\(\s*(['"]?)([^'")]+)\1\s*\)/gu;
+  const absolute = (address: string) => {
+    try {
+      return new URL(address, document.baseURI).href;
+    } catch {
+      return null;
+    }
+  };
+  /** A sheet's or a style's addresses, a font's face and an import left as they are. */
+  const cssAddresses = (css: string, into: Set<string>) => {
+    const outside = css.replace(/@font-face\s*\{[^}]*\}|@import[^;]*;/gu, "");
+    for (const found of outside.matchAll(CSS_URL)) {
+      const address = absolute(found[2]!);
+      if (address && !/^(?:data|blob):/u.test(address)) into.add(address);
+    }
+  };
+  const cssWith = (css: string, as: ReadonlyMap<string, string | null>) =>
+    css.replace(
+      /@font-face\s*\{[^}]*\}|@import[^;]*;|url\(\s*(['"]?)([^'")]+)\1\s*\)/gu,
+      (whole, _q, address?: string) => {
+        if (address === undefined) return whole;
+        const full = absolute(address);
+        if (full === null || !as.has(full)) return whole;
+        const blob = as.get(full);
+        return blob ? `url("${blob}")` : "none";
+      },
+    );
+
+  /**
+   * The copy drawing only what it can read: its pictures, grounds, an SVG's images and a video's
+   * poster as blobs of the frame's own. False when something could not be read.
+   */
+  const readableCopy = async (copy: HTMLElement, pairs: ReadonlyMap<Element, Element>) => {
+    const addresses = new Set<string>();
+    const pictures: Array<[HTMLImageElement, string]> = [];
+    for (const [from, into] of pairs) {
+      if (from instanceof HTMLImageElement && into instanceof HTMLImageElement) {
+        const address = from.currentSrc || from.src;
+        if (address && !/^(?:data|blob):/u.test(address)) {
+          pictures.push([into, address]);
+          addresses.add(address);
+        }
+      }
+    }
+    const svgImages = Array.from(copy.querySelectorAll("image"));
+    for (const image of svgImages) {
+      const address = absolute(
+        image.getAttribute("href") ?? image.getAttribute("xlink:href") ?? "",
+      );
+      if (address && !/^(?:data|blob):/u.test(address)) addresses.add(address);
+    }
+    const posters = Array.from(copy.querySelectorAll("video[poster]"));
+    for (const video of posters) {
+      const address = absolute(video.getAttribute("poster") ?? "");
+      if (address && !/^(?:data|blob):/u.test(address)) addresses.add(address);
+    }
+    const styled = Array.from(copy.querySelectorAll("[style]"));
+    for (const element of [copy, ...styled])
+      cssAddresses(element.getAttribute("style") ?? "", addresses);
+    const sheets = Array.from(copy.querySelectorAll("style"));
+    for (const sheet of sheets) cssAddresses(sheet.textContent ?? "", addresses);
+    if (addresses.size === 0) return true;
+    const read = new Map<string, string | null>();
+    await Promise.race([
+      Promise.all(
+        [...addresses].map(async (address) => read.set(address, await readableOf(address))),
+      ),
+      new Promise((done) => setTimeout(done, STILL_WAIT_MS)),
+    ]);
+    for (const address of addresses) if (!read.has(address)) read.set(address, null);
+    for (const [into, address] of pictures) {
+      into.removeAttribute("srcset");
+      into.removeAttribute("sizes");
+      into.src = read.get(address) ?? NOTHING;
+      // Its picture element's sources would choose another address again.
+      if (into.parentElement?.localName === "picture")
+        for (const source of Array.from(into.parentElement.querySelectorAll("source")))
+          source.remove();
+    }
+    for (const image of svgImages) {
+      const address = absolute(
+        image.getAttribute("href") ?? image.getAttribute("xlink:href") ?? "",
+      );
+      if (!address || !read.has(address)) continue;
+      const blob = read.get(address);
+      image.removeAttribute("xlink:href");
+      if (blob) image.setAttribute("href", blob);
+      else image.removeAttribute("href");
+    }
+    for (const video of posters) {
+      const address = absolute(video.getAttribute("poster") ?? "");
+      if (!address || !read.has(address)) continue;
+      const blob = read.get(address);
+      if (blob) video.setAttribute("poster", blob);
+      else video.removeAttribute("poster");
+    }
+    for (const element of [copy, ...styled]) {
+      const style = element.getAttribute("style");
+      if (style && style.includes("url(")) element.setAttribute("style", cssWith(style, read));
+    }
+    for (const sheet of sheets) {
+      const css = sheet.textContent ?? "";
+      if (css.includes("url(")) sheet.textContent = cssWith(css, read);
+    }
+    // In before the copy is drawn: a picture still decoding would be drawn missing.
+    const blobs = [...read.values()].filter((blob): blob is string => blob !== null);
+    await Promise.race([
+      Promise.allSettled([
+        ...pictures.map(([into]) => into.decode()),
+        ...blobs.map((blob) => {
+          const picture = new Image();
+          picture.src = blob;
+          return picture.decode();
+        }),
+      ]),
+      new Promise((done) => setTimeout(done, STILL_WAIT_MS)),
+    ]);
+    return [...read.values()].every((blob) => blob !== null);
+  };
+
+  /**
+   * Where the copy is drawn: a closed shadow root on an element of the runtime's own under the
+   * root, put there once as the page loads, like the runtime's style: drawing a still then
+   * changes nothing a page's observer, selector or query can see. Fixed where the window is and
+   * as large, so what the page fixes to its window lies where it does; seen by nobody (it is
+   * drawn all the same), pressed by nobody, sized by nothing it holds.
+   */
+  let stillShadow: ShadowRoot | null = null;
+  const stillRoot = () => {
+    if (stillShadow) return stillShadow;
+    const host = document.createElement("div");
+    host.setAttribute("aria-hidden", "true");
+    host.setAttribute("data-mate-still", "");
+    host.setAttribute(
+      "style",
+      "position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;opacity:0!important;pointer-events:none!important;contain:strict!important;z-index:-2147483647!important;display:block!important",
+    );
+    stillShadow = host.attachShadow({ mode: "closed" });
+    document.documentElement.append(host);
+    return stillShadow;
+  };
+
+  /**
+   * The page as a picture `width` px wide, drawn by the browser itself; null where this browser
+   * cannot (the canvas then draws it the export's way) or the page did not draw in time.
+   */
+  const drawStill = async (width: number, frame?: { width: number; height: number }) => {
+    if (!drawsItself) return null;
+    if (frame) {
+      const stands = (now: number, given: number) => Math.abs(now - given) < 1;
+      await until(
+        () => stands(innerWidth, frame.width) && stands(innerHeight, frame.height),
+        STILL_WAIT_MS,
+      );
+      // At another width it would be another page: a phone's words on a desktop's picture.
+      if (!stands(innerWidth, frame.width)) return null;
+    }
+    const root = document.documentElement;
+    // What stands: its fonts in, its words shown, a change's easing ended. What moves for ever
+    // (a loop, a shader) is drawn as it is at that moment.
+    await until(() => !root.hasAttribute("data-mate-fonts-wait"), STILL_WAIT_MS);
+    await document.fonts.ready;
+    const easing = document
+      .getAnimations()
+      .filter((animation) => {
+        const timing = animation.effect?.getComputedTiming();
+        return animation.playState === "running" && timing?.endTime !== Infinity;
+      })
+      .map((animation) => animation.finished);
+    // Its pictures in: one still loading would be drawn missing.
+    await Promise.race([
+      Promise.allSettled([...easing, ...Array.from(document.images, (image) => image.decode())]),
+      new Promise((done) => setTimeout(done, STILL_WAIT_MS)),
+    ]);
+    // What it holds, as `measure` says it. A frame not yet as tall (an unseen one, before the
+    // canvas knew the height) is drawn whole all the same, the copy as tall as what it holds:
+    // the page is never laid out a second time at a new height for its picture.
+    const holds = Math.ceil(
+      Math.max(document.body?.scrollHeight ?? 0, root.getBoundingClientRect().height),
+    );
+    // A screen that names its height stands exactly that tall, what it holds cut there.
+    const named = /\bheight\s*=\s*\d/u.test(
+      document.querySelector('meta[name="viewport"]')?.getAttribute("content") ?? "",
+    );
+    const page = {
+      width: root.clientWidth || innerWidth,
+      height: named ? innerHeight : Math.max(innerHeight, holds),
+    };
+    const scale = Math.min(
+      width / page.width,
+      STILL_SIDE / page.width,
+      STILL_SIDE / page.height,
+      Math.sqrt(STILL_AREA / (page.width * page.height)),
+    );
+    const shadow = stillRoot();
+    const canvas = document.createElement("canvas") as DrawingCanvas;
+    canvas.setAttribute("layoutsubtree", "");
+    canvas.setAttribute("content", "drawable");
+    canvas.width = Math.max(1, Math.round(page.width * scale));
+    canvas.height = Math.max(1, Math.round(page.height * scale));
+    canvas.style.cssText = `display:block;width:${page.width}px;height:${page.height}px`;
+    const shown = version;
+    const copy = root.cloneNode(true) as HTMLElement;
+    copy.setAttribute("drawable", "");
+    // The root's ground covers the window: the copy's, being no root, covers its own box, the window's.
+    const rootLook = getComputedStyle(root);
+    copy.style.setProperty("background", rootLook.background);
+    copy.style.setProperty("display", "block");
+    copy.style.setProperty("width", `${page.width}px`);
+    copy.style.setProperty("height", `${page.height}px`);
+    copy.style.setProperty("overflow", "hidden");
+    const { scrolled, pairs } = carryOver(root, copy);
+    // After the copy's parts are paired with the page's, element by element.
+    for (const gone of Array.from(
+      copy.querySelectorAll('script, style[type="text/tailwindcss"], [data-mate-still]'),
+    ))
+      gone.remove();
+    // The copy's root is no `:root`: what the page says of its own (a design system's rules, all
+    // under `@scope (:root)`) is said of the copied one too, weighing the same.
+    for (const sheet of Array.from(copy.querySelectorAll("style"))) {
+      const css = sheet.textContent ?? "";
+      if (css.includes(":root"))
+        sheet.textContent = css.replace(/:root(?![\w-])/gu, ":is(:root, html)");
+    }
+    const whole = await readableCopy(copy, pairs);
+    canvas.append(copy);
+    shadow.append(canvas);
+    try {
+      // A sheet the copy loads again (a link, an import) is in before the copy is drawn.
+      const sheets = Array.from(shadow.querySelectorAll('link[rel="stylesheet"], style')).filter(
+        (sheet) => sheet.localName === "link" || /@import/u.test(sheet.textContent ?? ""),
+      );
+      await Promise.race([
+        Promise.allSettled(
+          sheets.map(
+            (sheet) =>
+              new Promise((done) => {
+                sheet.addEventListener("load", done, { once: true });
+                sheet.addEventListener("error", done, { once: true });
+              }),
+          ),
+        ),
+        new Promise((done) => setTimeout(done, STILL_WAIT_MS)),
+      ]);
+      void copy.offsetHeight;
+      for (const [element, top, left] of scrolled) {
+        element.scrollTop = top;
+        element.scrollLeft = left;
+      }
+      holdMotion(pairs);
+      return await new Promise<{
+        bitmap: ImageBitmap;
+        page: typeof page;
+        holds: number;
+        version: number;
+        whole: boolean;
+      } | null>((resolve) => {
+        const limit = setTimeout(() => resolve(null), STILL_WAIT_MS);
+        canvas.onpaint = () => {
+          canvas.onpaint = null;
+          clearTimeout(limit);
+          const context = canvas.getContext("2d") as DrawingContext | null;
+          if (!context) return resolve(null);
+          try {
+            // The canvas's pixels per CSS px are its scale: the element is drawn in at that grain.
+            context.drawElementImage(copy, 0, 0);
+          } catch {
+            return resolve(null);
+          }
+          createImageBitmap(canvas).then(
+            (bitmap) => resolve({ bitmap, page, holds, version: shown, whole }),
+            () => resolve(null),
+          );
+        };
+        canvas.requestPaint();
+      });
+    } finally {
+      canvas.remove();
+    }
+  };
+
+  /** One still at a time: the next waits for the last to be drawn and taken away. */
+  let stills: Promise<unknown> = Promise.resolve();
+  const sayStill = (id: unknown, width: number, frame?: { width: number; height: number }) => {
+    stills = stills.then(async () => {
+      // Undrawn, it says so with no picture: the canvas then draws it the export's way.
+      let drawn: Awaited<ReturnType<typeof drawStill>> = null;
+      try {
+        drawn = await drawStill(width, frame);
+      } catch {
+        drawn = null;
+      }
+      const message = {
+        kind: "still",
+        id,
+        version: drawn?.version ?? version,
+        bitmap: drawn?.bitmap ?? null,
+        page: drawn?.page ?? null,
+        holds: drawn?.holds ?? null,
+        whole: drawn?.whole ?? true,
+      };
+      window.parent.postMessage({ protocol, message }, "*", drawn ? [drawn.bitmap] : []);
+    });
+  };
+
   // ── Wiring ─────────────────────────────────────────────────────────────────────────────────
 
   window.addEventListener("message", (event) => {
@@ -1904,6 +2384,14 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
       case "page":
         sayPage(message.id);
         break;
+      case "still":
+        if (typeof message.width === "number" && message.width > 0)
+          sayStill(
+            message.id,
+            message.width,
+            message.frame as { width: number; height: number } | undefined,
+          );
+        break;
       case "sleep":
         asleep = message.asleep === true;
         for (const animation of document.getAnimations()) {
@@ -1936,6 +2424,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
 
   markMissing();
   adoptFonts();
+  if (drawsItself) stillRoot();
   setTimeout(groundPage, 0);
   window.addEventListener("load", groundPage);
   const observer = new ResizeObserver(() => queueMeasure());
@@ -1957,6 +2446,15 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
   queueMeasure();
   // Whole: once the page has loaded, its fonts are in and every picture it draws has come or
   // failed, an <img> and a CSS ground alike. The canvas holds a page's picture over it until then.
+  /** Something in the page moves for good: an endless animation running, a video playing. */
+  const moves = () =>
+    document
+      .getAnimations()
+      .some(
+        (motion) =>
+          motion.playState === "running" && motion.effect?.getComputedTiming().endTime === Infinity,
+      ) ||
+    Array.from(document.querySelectorAll("video")).some((video) => !video.paused && !video.ended);
   const whole = async () => {
     // Laid out first, so every face the words ask for is asked for.
     void document.body?.offsetHeight;
@@ -1975,6 +2473,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     ]);
     await document.fonts.ready;
     post({ kind: "whole" });
+    post({ kind: "moves", moves: moves() });
   };
   if (document.readyState === "complete") void whole();
   else window.addEventListener("load", () => void whole(), { once: true });

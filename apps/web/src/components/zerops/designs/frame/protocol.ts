@@ -100,7 +100,18 @@ export type ToFrame =
   /** Its writer's turn ended: what is still being drawn in stands at once. */
   | { readonly kind: "settle" }
   /** Its page as it stands, for a still picture of the screen elsewhere (`FromFrame.page`). */
-  | { readonly kind: "page"; readonly id: number };
+  | { readonly kind: "page"; readonly id: number }
+  /** A picture of the page drawn by itself, `width` px wide (`FromFrame.still`). */
+  /**
+   * `frame`: the size its frame was just given, CSS px: a frame of another origin hears it a moment
+   * later, and the page is drawn only once it stands so.
+   */
+  | {
+      readonly kind: "still";
+      readonly id: number;
+      readonly width: number;
+      readonly frame?: { readonly width: number; readonly height: number };
+    };
 
 /** One element under a point, outermost first in `FromFrame.hit`. */
 export interface HitNode {
@@ -171,6 +182,8 @@ export type FromFrame =
   | { readonly kind: "ready" }
   /** The page is whole: loaded, its fonts in, every picture it draws come or failed. */
   | { readonly kind: "whole" }
+  /** Whether something moves in it for good (an endless animation, a video playing): said when whole and after each change. */
+  | { readonly kind: "moves"; readonly moves: boolean }
   /** A change is drawn, its styles built: what is measured now is the new text's. */
   | { readonly kind: "drawn"; readonly version: number }
   /** The page's content height changed: a screen without a height in its viewport follows it. */
@@ -211,6 +224,21 @@ export type FromFrame =
    * build of its page.
    */
   | { readonly kind: "page"; readonly id: number; readonly page: string }
+  /**
+   * The page as a picture of itself, drawn by the browser (HTML-in-Canvas), with the CSS px of
+   * what it shows; a null bitmap where this browser cannot draw a page so, or it did not in time.
+   */
+  | {
+      readonly kind: "still";
+      readonly id: number;
+      readonly version: number;
+      readonly bitmap: ImageBitmap | null;
+      readonly page: { readonly width: number; readonly height: number } | null;
+      /** The height of what the page holds, as `height` says it. */
+      readonly holds: number | null;
+      /** False when a picture of another site that could not be read is left out of it. */
+      readonly whole: boolean;
+    }
   /** A picture, font or stylesheet the page could not load. */
   | { readonly kind: "asset-error"; readonly url: string }
   /**
@@ -279,6 +307,8 @@ export function readFrameMessage(data: unknown): FromFrame | null {
       return { kind: "ready" };
     case "whole":
       return { kind: "whole" };
+    case "moves":
+      return { kind: "moves", moves: message.moves === true };
     case "typed":
       return typeof message.html === "string" && isNumber(message.laid)
         ? {
@@ -418,6 +448,27 @@ export function readFrameMessage(data: unknown): FromFrame | null {
       return isNumber(message.id) && typeof message.page === "string"
         ? { kind: "page", id: message.id, page: message.page }
         : null;
+    case "still": {
+      if (!isNumber(message.id)) return null;
+      const bitmap =
+        typeof ImageBitmap !== "undefined" && message.bitmap instanceof ImageBitmap
+          ? message.bitmap
+          : null;
+      const page = message.page;
+      const size =
+        isRecord(page) && isNumber(page.width) && isNumber(page.height) && page.width > 0
+          ? { width: page.width, height: page.height }
+          : null;
+      return {
+        kind: "still",
+        id: message.id,
+        version: versionOf(message),
+        bitmap: bitmap && size ? bitmap : null,
+        page: bitmap && size ? size : null,
+        holds: isNumber(message.holds) && message.holds >= 0 ? message.holds : null,
+        whole: message.whole !== false,
+      };
+    }
     case "asset-error":
       return typeof message.url === "string" ? { kind: "asset-error", url: message.url } : null;
     default:

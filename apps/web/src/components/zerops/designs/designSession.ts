@@ -298,6 +298,21 @@ export interface FramePort {
   ) => () => void;
   /** Names of the page `version` as the canvas names them today; a gone element has none. */
   readonly namesNow: (version: number, nodes: ReadonlyArray<NodeId>) => ReadonlyMap<NodeId, NodeId>;
+  /**
+   * A picture the page draws of itself, `width` px wide (`FromFrame.still`), of the newest text
+   * the frame was sent; null where the browser cannot draw a page so, the page did not draw in
+   * time, or a newer text came meanwhile.
+   */
+  readonly still: (width: number) => Promise<FrameStill | null>;
+}
+
+/** A page's picture of itself as its frame drew it. */
+export interface FrameStill {
+  readonly bitmap: ImageBitmap;
+  /** CSS px of what it shows: the frame's width and height. */
+  readonly page: { readonly width: number; readonly height: number };
+  /** False when a picture it shows could not be read and stands as the ground under it. */
+  readonly whole: boolean;
 }
 
 export interface DesignSessionState {
@@ -353,6 +368,30 @@ export interface DesignSessionState {
   readonly heights: ReadonlyMap<string, number>;
   /** The screens whose frames have drawn and measured themselves since they came on the canvas. */
   readonly painted: ReadonlySet<string>;
+  /**
+   * The pages live now, real pages in their frames, most wanted first (`stage/liveScreens.ts`);
+   * every other is its own picture on the stage.
+   */
+  readonly live: ReadonlyArray<string>;
+  /**
+   * Live pages whose frames stand seen, whole, over their pictures: the stage leaves those out.
+   * A frame that has just come stands unseen over its picture until its page is whole.
+   */
+  readonly standing: ReadonlySet<string>;
+  /**
+   * The pages that have frames: the live ones, and those no longer live until the stage holds a
+   * picture of what they show now (`letFrameGo`).
+   */
+  readonly framed: ReadonlyArray<string>;
+  /**
+   * The live pages stand as a picture taken of them while a zoom goes in (`zoomStill`): one that
+   * comes meanwhile is not in it, so the stage shows every page's own picture over them.
+   */
+  readonly zoomHeld: boolean;
+  /** Pages whose frame said something moves in them for good: live while in sight (`liveScreens`). */
+  readonly moving: ReadonlySet<string>;
+  /** Pages an act asked to be live (`wake`) and still waits on. */
+  readonly woken: ReadonlyArray<string>;
   /**
    * The canvas stands, seen: from the moment what is in its view has drawn (`showCanvas`) until
    * it goes (a tab left). Before, nothing on it moves by itself and nothing glides.
@@ -546,6 +585,10 @@ export interface DesignSessionActions {
   /** Brings it back as a change of the person's own, one undo step, or lets it go. */
   readonly answerOffer: (id: number, back: boolean) => void;
   readonly setHeight: (screen: string, height: number) => void;
+  /** What several frames measured at once, laid out once: pictures of many pages come together. */
+  readonly setHeights: (measured: ReadonlyMap<string, number>) => void;
+  /** How tall a screen stands on the canvas when its page holds `measured`. */
+  readonly standingHeight: (screen: string, measured: number) => number;
   /** A screen shown this tall while its height is pulled. */
   readonly previewHeight: (screen: string, height: number) => void;
   readonly setBoxes: (screen: string, boxes: Readonly<Record<NodeId, Box>>) => void;
@@ -744,6 +787,18 @@ export interface DesignSessionActions {
   /** The hand that made a screen's last change no person on this canvas made, if one did. */
   readonly writerOf: (screen: string) => string | null;
   readonly frame: (screen: string) => FramePort | null;
+  readonly setLive: (live: ReadonlyArray<string>) => void;
+  readonly setZoomHeld: (held: boolean) => void;
+  readonly setMoving: (screen: string, moves: boolean) => void;
+  /** A page no longer live has its picture on the stage: its frame goes. */
+  readonly letFrameGo: (screen: string) => void;
+  /** A live page's frame stands seen over its picture, or no longer does. */
+  readonly setStanding: (screen: string, standing: boolean) => void;
+  /**
+   * The screen's page, live and drawn, for an act that asks the page itself (a press, a drag, a
+   * look): a picture wakes for it. Null if it does not come within `WAKES_WITHIN_MS`.
+   */
+  readonly wake: (screen: string) => Promise<FramePort | null>;
 }
 
 export type DesignSession = DesignSessionState & DesignSessionActions;
@@ -808,6 +863,9 @@ const selectedScreen = (selection: CanvasSelection): string | null =>
     : selection.kind === "screens" && selection.screens.length === 1
       ? (selection.screens[0] ?? null)
       : null;
+
+/** How long an act waits at most for a page that is a picture to wake. */
+const WAKES_WITHIN_MS = 2500;
 
 /** A first page drawn into an empty view takes at most this share of the window's width. */
 const FIRST_PAGE_SHARE = 0.6;
@@ -1029,6 +1087,19 @@ export function createDesignSession(
     return tree;
   };
 
+  /**
+   * Each screen's head (its width, height, device) as its text names it, for laying all of them
+   * out: a design of more screens than `TREES_HELD` read every page again at each height said.
+   */
+  const heads = new Map<string, { readonly text: string; readonly head: ScreenTree["head"] }>();
+  const headOf = (file: string, text: string): ScreenTree["head"] => {
+    const known = heads.get(file);
+    if (known && known.text === text) return known.head;
+    const { head } = treeOf(text);
+    heads.set(file, { text, head });
+    return head;
+  };
+
   /** The glide under way, stopped by any other move of the view. */
   let gliding: number | null = null;
   const stopGlide = () => {
@@ -1238,7 +1309,7 @@ export function createDesignSession(
       heights: ReadonlyMap<string, number>,
     ) => {
       const laid = layDesign({
-        screens: screens.map((file) => ({ file, head: treeOf(files.get(file)!.text).head })),
+        screens: screens.map((file) => ({ file, head: headOf(file, files.get(file)!.text) })),
         manifest,
         held,
         heights,
@@ -1405,9 +1476,14 @@ export function createDesignSession(
       const theme = files.get("theme.css")?.text ?? null;
       for (const file of screens) {
         const text = files.get(file)!.text;
-        const head = treeOf(text).head;
         const was = before.files.get(file);
-        const ownBefore = was === undefined ? null : treeOf(was.text).head.height;
+        const ownBefore =
+          was === undefined
+            ? null
+            : was.text === text
+              ? headOf(file, text).height
+              : treeOf(was.text).head.height;
+        const head = headOf(file, text);
         if (head.height !== null) heights.set(file, head.height);
         // Back to as tall as it holds: what its frame last measured of it, the frame not asked to
         // measure again (it reports a height only when it changes, and it had not).
@@ -1928,6 +2004,12 @@ export function createDesignSession(
       livePlaces: new Map(),
       heights: options.heights ?? new Map(),
       painted: new Set(),
+      live: [],
+      framed: [],
+      zoomHeld: false,
+      moving: new Set(),
+      standing: new Set(),
+      woken: [],
       shown: false,
       openAt: null,
       viewport: { width: 800, height: 600 },
@@ -1997,7 +2079,7 @@ export function createDesignSession(
           // that it tells in a moment.
           if (told.get(file)?.revision === text?.revision) continue;
           const now = text?.text ?? null;
-          const whose = own.told(file, now);
+          const whose = own.told(file, now, text?.by);
           if (whose === "behind") continue;
           const was = confirmed.get(file);
           if (text === undefined) confirmed.delete(file);
@@ -2253,28 +2335,40 @@ export function createDesignSession(
           ],
         });
       },
-      setHeight: (screen, measured) => {
+      setHeight: (screen, measured) => get().setHeights(new Map([[screen, measured]])),
+      setHeights: (measured) => {
         const { heights, drag, painted, files } = get();
-        const text = files.get(screen)?.text;
-        if (text !== undefined) {
-          keepMeasured(latest.path, screen, text, files.get("theme.css")?.text ?? null, measured);
+        const theme = files.get("theme.css")?.text ?? null;
+        let next: Map<string, number> | null = null;
+        let nextPainted: Set<string> | null = null;
+        for (const [screen, holds] of measured) {
+          const text = files.get(screen)?.text;
+          if (text !== undefined) keepMeasured(latest.path, screen, text, theme, holds);
+          // A frame's own measure: it has drawn. A picture's tells the height alone.
+          if (frames.has(screen) && !painted.has(screen))
+            (nextPainted ??= new Set(painted)).add(screen);
+          const height = get().standingHeight(screen, holds);
+          const now = heights.get(screen);
+          // While a hand drags, a screen may grow but does not shrink: resizing its frame each
+          // step makes every step wait for the frame to draw again. It settles on release.
+          if (drag && now !== undefined && height < now) {
+            heldHeights.set(screen, height);
+            continue;
+          }
+          heldHeights.delete(screen);
+          if (now !== height) (next ??= new Map(heights)).set(screen, height);
         }
-        if (!painted.has(screen)) set({ painted: new Set(painted).add(screen) });
-        const head = get().tree(screen)?.head;
-        const height = head ? standingHeight(head, screen, measured) : measured;
-        const now = heights.get(screen);
-        // While a hand drags, a screen may grow but does not shrink: resizing its frame each step
-        // makes every step wait for the frame to draw again. It settles on release.
-        if (drag && now !== undefined && height < now) {
-          heldHeights.set(screen, height);
-          return;
-        }
-        heldHeights.delete(screen);
-        if (now === height) return;
-        const next = new Map(heights).set(screen, height);
+        if (nextPainted) set({ painted: nextPainted });
+        if (!next) return;
         // While a hand drags nothing moves under it: the rows follow once it lets go.
         if (drag) set({ heights: next });
         else relayout(next);
+      },
+      standingHeight: (screen, measured) => {
+        const text = get().files.get(screen)?.text;
+        return text === undefined
+          ? measured
+          : standingHeight(headOf(screen, text), screen, measured);
       },
       previewHeight: (screen, height) => {
         if (get().heights.get(screen) !== height)
@@ -2848,8 +2942,60 @@ export function createDesignSession(
         frames.delete(screen);
         const painted = new Set(get().painted);
         if (painted.delete(screen)) set({ painted });
+        get().setStanding(screen, false);
       },
       frame: (screen) => frames.get(screen) ?? null,
+      setLive: (live) => {
+        const { live: was, framed, screens } = get();
+        if (was.length === live.length && was.every((screen, i) => live[i] === screen)) return;
+        const kept = framed.filter((screen) => screens.includes(screen) && !live.includes(screen));
+        set({ live, framed: [...live, ...kept] });
+      },
+      setMoving: (screen, moves) => {
+        const was = get().moving;
+        if (was.has(screen) === moves) return;
+        const moving = new Set(was);
+        if (moves) moving.add(screen);
+        else moving.delete(screen);
+        set({ moving });
+      },
+      setZoomHeld: (zoomHeld) => {
+        if (get().zoomHeld !== zoomHeld) set({ zoomHeld });
+      },
+      letFrameGo: (screen) => {
+        const { live, framed } = get();
+        if (!live.includes(screen) && framed.includes(screen))
+          set({ framed: framed.filter((each) => each !== screen) });
+      },
+      setStanding: (screen, standing) => {
+        const was = get().standing;
+        if (was.has(screen) === standing) return;
+        const next = new Set(was);
+        if (standing) next.add(screen);
+        else next.delete(screen);
+        set({ standing: next });
+      },
+      wake: (screen) => {
+        const ready = (state: DesignSessionState) =>
+          state.painted.has(screen) ? (frames.get(screen) ?? null) : null;
+        const now = ready(get());
+        if (now) return Promise.resolve(now);
+        if (!get().screens.includes(screen)) return Promise.resolve(null);
+        if (!get().woken.includes(screen)) set({ woken: [...get().woken, screen] });
+        return new Promise((resolve) => {
+          const done = (port: FramePort | null) => {
+            stop();
+            clearTimeout(timer);
+            set({ woken: get().woken.filter((each) => each !== screen) });
+            resolve(port);
+          };
+          const stop = store.subscribe((state) => {
+            const port = ready(state);
+            if (port) done(port);
+          });
+          const timer = setTimeout(() => done(null), WAKES_WITHIN_MS);
+        });
+      },
       walked: (screen, walk) => {
         for (const listener of walkers) listener(screen, walk);
       },

@@ -1,0 +1,663 @@
+/**
+ * The pictures of pages (`PageStills`): every screen the stage does not show live is drawn as a
+ * picture its own page made of itself. A live screen's picture comes from its own frame; any other
+ * from one of a few unseen frames that load its pages one after another, in the order the stage
+ * wants them (nearest first), never started while the person moves the view: each first at most
+ * `FIRST_WIDTH` wide, sharper ones once the view has rested `REST_MS`. The pictures are held by
+ * what the page shows, so a changed page is drawn again and an unchanged one never is; they live
+ * as long as the design's session (`heldSessions`), so a design opened again in the tab shows all
+ * at once; those no longer wanted go, oldest first, past `KEPT_BYTES`.
+ */
+import { useEffect } from "react";
+
+import type { ComposedScreen } from "@t3tools/shared/design/compose";
+
+import type { DesignSession, DesignSessionStore, FrameStill } from "../designSession";
+import { drawScreen, rasterize } from "../io/exportFrame";
+import { composeFrame, htmlDataOf, shownAsOf, type ComposeInputs } from "../frame/composeFrame";
+import { frameEnvelope, readFrameMessage, type FromFrame, type ToFrame } from "../frame/protocol";
+import type { PageStill, PageStills } from "./pageStills";
+import { groundOf, themeColours } from "./ground";
+import { watchViewMoving } from "./viewMoving";
+
+/**
+ * How many unseen frames draw pictures at once. Measured at 2, 3 and 5 (M3 Max): 300 pages took
+ * 10.3, 12.3 and 9.0 s and late frames grew with the number; fewer is the cheaper way.
+ */
+const WORKERS = 2;
+/** How many pages a worker frame draws before it is made anew: Tailwind's rules for every page it drew grow in it. */
+const PAGES_A_FRAME = 40;
+/** The widest a first picture is drawn: one in sight soon, a sharper one when the view rests. */
+const FIRST_WIDTH = 512;
+/** How long the view rests before pictures are drawn sharper than the first. */
+const REST_MS = 400;
+/** The longest one page may take to load and draw; past it, the page "will not load". */
+const PAGE_WAIT_MS = 12_000;
+/** Memory the pictures not wanted now may hold together before the oldest go. */
+const KEPT_BYTES = 512 * 1024 * 1024;
+/** A picture this much wider than wanted is drawn again smaller when memory runs short. */
+const OVERSIZE = 1.5;
+
+/** What composes a screen's page as the canvas would: its live frame loads the same page. */
+export interface StillInputs {
+  readonly inputs: ComposeInputs;
+  readonly tailwindUrl: string;
+  /** A design handed on: each screen's rules as built then (`HandedFrames`). */
+  readonly built: ReadonlyMap<string, string> | undefined;
+}
+
+export interface PageStillsMaker extends PageStills {
+  /** The inputs pages are composed from, as they change. */
+  readonly compose: (inputs: StillInputs) => void;
+  /** Pictures are made while a canvas shows the design; `stop` lets the frames go, not the pictures. */
+  readonly start: () => void;
+  readonly stop: () => void;
+}
+
+interface Kept {
+  readonly still: PageStill;
+  /** Which page it showed (`pageOf`). */
+  readonly key: string;
+  used: number;
+}
+
+/** The widest picture of a page a canvas holds, at most `width` (as the frame's runtime draws). */
+const widest = (width: number, page: { readonly width: number; readonly height: number }) =>
+  Math.round(
+    page.width *
+      Math.min(
+        width / page.width,
+        16_384 / page.width,
+        16_384 / page.height,
+        Math.sqrt(268_000_000 / (page.width * page.height)),
+      ),
+  );
+
+const bytesOf = (still: PageStill) => still.bitmap.width * still.bitmap.height * 4;
+
+/** The height a screen's frame stands at on the canvas. */
+const frameHeightOf = (state: DesignSession, screen: string) =>
+  state.heights.get(screen) ?? state.places.get(screen)?.height ?? 900;
+
+/**
+ * One unseen frame that loads pages and draws their pictures, one at a time: the first page as it
+ * loads, each later one changed in place (`morph`), so Tailwind and the fonts load once.
+ */
+function makeWorker(
+  store: DesignSessionStore,
+  /** What the page holds, said as a live frame says it. */
+  measured: (screen: string, holds: number) => void,
+) {
+  let frame: HTMLIFrameElement | null = null;
+  let version = 0;
+  let nextId = 0;
+  let listener: ((message: FromFrame) => void) | null = null;
+  const onMessage = (event: MessageEvent) => {
+    if (!frame || event.source !== frame.contentWindow) return;
+    const message = readFrameMessage(event.data);
+    if (message) listener?.(message);
+  };
+  window.addEventListener("message", onMessage);
+  const post = (message: ToFrame) => frame?.contentWindow?.postMessage(frameEnvelope(message), "*");
+  /** The next message that `pick` takes, or null when `ms` pass first. */
+  const next = <T>(pick: (message: FromFrame) => T | null, ms: number) =>
+    new Promise<T | null>((resolve) => {
+      const timer = setTimeout(() => {
+        listener = null;
+        resolve(null);
+      }, ms);
+      listener = (message) => {
+        const picked = pick(message);
+        if (picked === null) return;
+        clearTimeout(timer);
+        listener = null;
+        resolve(picked);
+      };
+    });
+  const place = (width: number, height: number) => {
+    if (!frame) return;
+    // One column of it in the window: the browser keeps drawing it and paints only that.
+    frame.style.left = `${1 - width}px`;
+    frame.style.width = `${width}px`;
+    frame.style.height = `${height}px`;
+  };
+  /**
+   * Out of the window while the view moves: a frame in the page's tree that is busy drawing
+   * holds the page's own frames back (a quarter of them late, Chrome 159), and none is started
+   * meanwhile; its work waits for it to come back.
+   */
+  let parks = 0;
+  let pages = 0;
+  const park = (parked: boolean) => {
+    if (parked) parks += 1;
+    if (frame) frame.style.transform = parked ? "translateX(-100000px)" : "";
+  };
+  const close = () => {
+    pages = 0;
+    frame?.remove();
+    frame = null;
+    listener = null;
+  };
+  return {
+    /**
+     * The page drawn `width` px wide; null when it did not load or draw in time, `again` when it
+     * was out of the window meanwhile and may simply not have had its frames.
+     */
+    draw: async (
+      screen: string,
+      composed: ComposedScreen,
+      pageWidth: number,
+      width: number,
+    ): Promise<FrameStill | null | "again"> => {
+      if (pages >= PAGES_A_FRAME) close();
+      pages += 1;
+      const parked = parks;
+      const drawn = await drawPage(screen, composed, pageWidth, width);
+      return drawn === null && parks !== parked ? "again" : drawn;
+    },
+    reset: close,
+    park,
+    dispose: () => {
+      close();
+      window.removeEventListener("message", onMessage);
+    },
+  };
+
+  async function drawPage(
+    screen: string,
+    composed: ComposedScreen,
+    pageWidth: number,
+    width: number,
+  ): Promise<FrameStill | null> {
+    const began = performance.now();
+    const left = () => Math.max(0, PAGE_WAIT_MS - (performance.now() - began));
+    if (!frame) {
+      frame = document.createElement("iframe");
+      frame.setAttribute("sandbox", "allow-scripts");
+      frame.setAttribute("aria-hidden", "true");
+      frame.tabIndex = -1;
+      // Over everything with one column in the window, where the browser keeps drawing it at
+      // full pace, and seen by nobody: a frame wholly out of the window, under another element
+      // or wholly see-through gets about one frame a second to draw in (Chrome 159); one a
+      // thousandth opaque is drawn at once and changes no pixel by a step.
+      Object.assign(frame.style, {
+        position: "fixed",
+        top: "0",
+        opacity: "0.001",
+        zIndex: "2147483647",
+        border: "0",
+        pointerEvents: "none",
+      });
+      place(pageWidth, frameHeightOf(store.getState(), screen));
+      version = 0;
+      frame.srcdoc = composed.document;
+      const loaded = next((message) => (message.kind === "whole" ? true : null), left());
+      document.body.append(frame);
+      if ((await loaded) === null) return null;
+    } else {
+      place(pageWidth, frameHeightOf(store.getState(), screen));
+      version += 1;
+      const asked = version;
+      const drawn = next(
+        (message) => (message.kind === "drawn" && message.version === asked ? true : null),
+        left(),
+      );
+      post({
+        kind: "morph",
+        ...composed.live,
+        html: htmlDataOf(composed.document),
+        animate: false,
+        marked: false,
+        version: asked,
+      });
+      if ((await drawn) === null) return null;
+    }
+    const id = ++nextId;
+    const answer = next(
+      (message) => (message.kind === "still" && message.id === id ? message : null),
+      left(),
+    );
+    post({
+      kind: "still",
+      id,
+      width,
+      frame: { width: pageWidth, height: frame.clientHeight },
+    });
+    const still = await answer;
+    if (!still?.bitmap || !still.page) return null;
+    // What the page holds, as a live frame says it: the canvas lays the screen out by it, and the
+    // picture, drawn as tall, is of the frame it lays out.
+    if (still.holds !== null) measured(screen, Math.max(1, still.holds));
+    return { bitmap: still.bitmap, page: still.page, whole: still.whole };
+  }
+}
+
+/** Where HTML-in-Canvas is missing, a picture is the export's own (`io/exportRuntime`). */
+const drawsItself =
+  typeof CanvasRenderingContext2D !== "undefined" &&
+  "drawElementImage" in CanvasRenderingContext2D.prototype;
+
+async function exportStill(
+  state: DesignSession,
+  screen: string,
+  width: number,
+): Promise<FrameStill | null> {
+  try {
+    const drawn = await drawScreen(state, screen, null);
+    const blob = await rasterize(drawn, width / Math.max(1, drawn.width), "image/png");
+    const bitmap = await createImageBitmap(blob);
+    return {
+      bitmap,
+      page: { width: drawn.width, height: drawn.height },
+      whole: drawn.missing.length === 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function createPageStills(store: DesignSessionStore): PageStillsMaker {
+  const kept = new Map<string, Kept>();
+  const broken = new Map<string, string>();
+  /** Screens whose picture left out a part it could not read (a photo of a site without CORS). */
+  const partial = new Map<string, string>();
+  const told = new Set<(screen: string) => void>();
+  let wants: ReadonlyArray<{ readonly screen: string; readonly width: number }> = [];
+  let inputs: StillInputs | null = null;
+  /** Each screen's page as last asked: what it is made from, a name of its own, composed once asked. */
+  const pages = new Map<
+    string,
+    {
+      readonly from: readonly unknown[];
+      readonly key: string;
+      readonly composed: () => ComposedScreen;
+    }
+  >();
+  let pageCount = 0;
+  let workers: Array<ReturnType<typeof makeWorker>> = [];
+  let idle = new Set<number>();
+  const making = new Set<string>();
+  let moving: ReturnType<typeof watchViewMoving> | null = null;
+  let unsubscribe = () => {};
+  let running = false;
+  /** Which start the frames belong to: a run from before a stop gives nothing back. */
+  let started = 0;
+  /** A live frame that drew no picture, by the drawing it could not: asked again at the next. */
+  const liveMissed = new Map<string, number>();
+
+  /**
+   * A screen's page as its frame would load it now; null for a screen gone. Named by what it is
+   * made from, so a page is composed only when it is drawn (a long screen takes milliseconds).
+   */
+  const pageOf = (state: DesignSession, screen: string) => {
+    const text = state.files.get(screen)?.text;
+    if (text === undefined || !inputs) return null;
+    const { inputs: composeInputs, tailwindUrl } = inputs;
+    const shown = shownAsOf(state, screen);
+    const built = inputs.built?.get(screen);
+    // By what they hold, never by identity: a canvas mounted again finds its pictures current.
+    const from = [
+      text,
+      composeInputs.key,
+      tailwindUrl,
+      built,
+      shown.theme,
+      shown.variant,
+      shown.axes,
+      JSON.stringify(shown.cardGround),
+    ];
+    const known = pages.get(screen);
+    if (known && known.from.every((each, index) => each === from[index])) return known;
+    const made = {
+      from,
+      key: String(++pageCount),
+      // Composed when drawn and not kept: a thousand pages' documents held a few hundred MB.
+      composed: () => composeFrame(text, composeInputs, tailwindUrl, built, shown),
+    };
+    pages.set(screen, made);
+    return made;
+  };
+
+  /** A screen gone takes its picture with it. */
+  const sweep = (state: DesignSession) => {
+    for (const [screen, entry] of kept) {
+      if (state.files.has(screen)) continue;
+      entry.still.bitmap.close();
+      kept.delete(screen);
+      pages.delete(screen);
+      broken.delete(screen);
+      partial.delete(screen);
+      grounds.delete(screen);
+      tell(screen);
+    }
+  };
+
+  const colours = { theme: undefined as string | null | undefined, of: themeColours(null) };
+  const grounds = new Map<
+    string,
+    { readonly text: string; readonly shown: string | null; readonly ground: string | null }
+  >();
+
+  const tell = (screen: string) => {
+    for (const listener of told) listener(screen);
+  };
+
+  const keep = (screen: string, key: string, made: FrameStill, drawn: number) => {
+    const before = kept.get(screen);
+    const still: PageStill = {
+      screen,
+      drawn,
+      width: made.bitmap.width,
+      bitmap: made.bitmap,
+      page: made.page,
+    };
+    kept.set(screen, { still, key, used: performance.now() });
+    broken.delete(screen);
+    // A picture with a part it could not read stands where nothing better can, never as true.
+    if (made.whole) partial.delete(screen);
+    else partial.set(screen, key);
+    if (before && before.still.bitmap !== made.bitmap) before.still.bitmap.close();
+    tell(screen);
+    trim();
+  };
+
+  /** Pictures not wanted now go, oldest first, while all hold more than `KEPT_BYTES`. */
+  const trim = () => {
+    let bytes = 0;
+    for (const entry of kept.values()) bytes += bytesOf(entry.still);
+    if (bytes <= KEPT_BYTES) return;
+    const wanted = new Map(wants.map((want) => [want.screen, want.width]));
+    const oldest = [...kept].filter(([screen]) => !wanted.has(screen));
+    oldest.sort((a, b) => a[1].used - b[1].used);
+    for (const [screen, entry] of oldest) {
+      if (bytes <= KEPT_BYTES) return;
+      bytes -= bytesOf(entry.still);
+      entry.still.bitmap.close();
+      kept.delete(screen);
+      tell(screen);
+    }
+    // Still too much: the wanted ones far sharper than wanted are drawn smaller from themselves.
+    for (const [screen, entry] of kept) {
+      const width = wanted.get(screen);
+      if (width === undefined || entry.still.width <= width * OVERSIZE) continue;
+      const { bitmap } = entry.still;
+      const height = Math.max(1, Math.round((bitmap.height * width) / bitmap.width));
+      void createImageBitmap(bitmap, {
+        resizeWidth: width,
+        resizeHeight: height,
+        resizeQuality: "high",
+      })
+        .then((smaller) => {
+          if (kept.get(screen) !== entry) return smaller.close();
+          keep(
+            screen,
+            entry.key,
+            { bitmap: smaller, page: entry.still.page, whole: partial.get(screen) !== entry.key },
+            entry.still.drawn,
+          );
+        })
+        .catch(() => undefined);
+    }
+  };
+
+  /** What a wanted screen still needs: a picture at all, of what it shows now, and as sharp. */
+  const needs = (
+    state: DesignSession,
+    want: { readonly screen: string; readonly width: number },
+  ) => {
+    const page = pageOf(state, want.screen);
+    if (!page) return null;
+    if (broken.get(want.screen) === page.key) return null;
+    const entry = kept.get(want.screen);
+    const live = state.frame(want.screen);
+    const drawn = state.drawn.get(want.screen) ?? 0;
+    if (live && liveMissed.get(want.screen) === drawn) return null;
+    // A live page draws itself in milliseconds, at once as sharp as asked: the stage swaps it for
+    // its picture without a blur.
+    const first = live ? want.width : Math.min(want.width, FIRST_WIDTH);
+    if (!entry) return { page, width: first, first: true };
+    const stale = live
+      ? entry.still.drawn !== drawn || entry.key !== page.key
+      : entry.key !== page.key;
+    if (stale) return { page, width: first, first: true };
+    // At rest a picture stands at exactly the width it is shown at, from either side: a wider
+    // one made smaller blurs small words and thin lines. As wide as a canvas can hold, a long
+    // page is as sharp as it gets. Another width waits for the view to rest (`pump`).
+    if (Math.abs(entry.still.width - widest(want.width, entry.still.page)) <= 1) return null;
+    return { page, width: want.width, first: false };
+  };
+  const rested = () => moving !== null && moving.stillFor() >= REST_MS;
+
+  const run = async (
+    want: { readonly screen: string; readonly width: number },
+    page: NonNullable<ReturnType<typeof pageOf>>,
+    worker: number | null,
+  ) => {
+    const { screen, width } = want;
+    const generation = started;
+    making.add(screen);
+    const state = store.getState();
+    const drawn = state.drawn.get(screen) ?? 0;
+    const live = state.frame(screen);
+    let made: FrameStill | null = null;
+    try {
+      if (live) made = drawsItself ? await live.still(width) : null;
+      else if (!drawsItself) made = await exportStill(state, screen, width);
+      else if (worker !== null) {
+        const pageWidth = state.tree(screen)?.head.width ?? state.places.get(screen)?.width ?? 1440;
+        const drawn = await workers[worker]!.draw(screen, page.composed(), pageWidth, width);
+        // A page that hung is let go of with its frame: the next page loads in a new one.
+        if (drawn === "again") workers[worker]!.reset();
+        else if (drawn === null) {
+          workers[worker]!.reset();
+          broken.set(screen, page.key);
+          tell(screen);
+        } else made = drawn;
+      }
+      // A live page that could not draw itself (no HTML-in-Canvas) is pictured the export's way.
+      if (live && !made && !drawsItself) made = await exportStill(state, screen, width);
+      if (live && !made) liveMissed.set(screen, drawn);
+    } finally {
+      if (generation === started) {
+        making.delete(screen);
+        if (worker !== null) idle.add(worker);
+      }
+    }
+    if (!running || generation !== started) {
+      made?.bitmap.close();
+      return;
+    }
+    if (made) keep(screen, page.key, made, drawn);
+    pump();
+  };
+
+  let pumpQueued = false;
+  /** Starts what is wanted next, nearest first, as frames come free; nothing while the view moves. */
+  const pump = () => {
+    if (!running || !moving || pumpQueued) return;
+    if (moving.moving()) {
+      pumpQueued = true;
+      moving.whenStill(() => {
+        pumpQueued = false;
+        pump();
+      });
+      return;
+    }
+    const state = store.getState();
+    // While something moves on the canvas (a hand, a drag, a glide) one frame draws at a time:
+    // a busy frame holds the page's own frames back.
+    const allowed =
+      state.hands.length > 0 || state.drag !== null || state.gliding ? 1 : workers.length;
+    let sharper = false;
+    // Every wanted page's first picture before any sharper one.
+    for (const pass of ["first", "sharper"] as const) {
+      for (const want of wants) {
+        if (making.has(want.screen)) continue;
+        const need = needs(state, want);
+        if (!need) continue;
+        if (need.first !== (pass === "first")) continue;
+        if (!need.first && !rested()) {
+          sharper = true;
+          continue;
+        }
+        const asked = { screen: want.screen, width: need.width };
+        if (state.frame(want.screen)) {
+          void run(asked, need.page, null);
+          continue;
+        }
+        const worker = idle.values().next();
+        if (worker.done || workers.length - idle.size >= allowed) return;
+        idle.delete(worker.value);
+        void run(asked, need.page, worker.value);
+        // One page composed and sent a frame: the canvas's own frame keeps its time.
+        if (idle.size > 0) {
+          cancelAnimationFrame(nextFrame);
+          nextFrame = requestAnimationFrame(pump);
+        }
+        return;
+      }
+    }
+    // Sharper pictures wait for the view to rest: asked again then.
+    if (sharper && !rested()) {
+      clearTimeout(restTimer);
+      restTimer = setTimeout(pump, REST_MS);
+    }
+  };
+  let restTimer: ReturnType<typeof setTimeout> | undefined;
+  // Heights the workers measured, said to the session once a frame: one layout for them all.
+  const heightsToSay = new Map<string, number>();
+  let heightsFrame = 0;
+  const sayHeights = () => {
+    heightsFrame = 0;
+    const measured = new Map(heightsToSay);
+    heightsToSay.clear();
+    store.getState().setHeights(measured);
+  };
+  let nextFrame = 0;
+
+  return {
+    now: (screen) => {
+      const entry = kept.get(screen);
+      if (entry) entry.used = performance.now();
+      return entry?.still;
+    },
+    want: (next) => {
+      wants = next;
+      const at = performance.now();
+      for (const want of next) {
+        const entry = kept.get(want.screen);
+        if (entry) entry.used = at;
+      }
+      pump();
+    },
+    subscribe: (listener) => {
+      told.add(listener);
+      return () => told.delete(listener);
+    },
+    ground: (screen) => {
+      const state = store.getState();
+      const text = state.files.get(screen)?.text;
+      if (text === undefined) return null;
+      // The design's colours over its library's: a design on a system names the system's.
+      const theme = `${state.library?.files.get("theme.css")?.text ?? ""}\n${state.files.get("theme.css")?.text ?? ""}`;
+      if (colours.theme !== theme) {
+        colours.of = themeColours((colours.theme = theme));
+        grounds.clear();
+      }
+      // Read once a text: the stage asks every page still without a picture at each drawing.
+      const known = grounds.get(screen);
+      if (known && known.text === text && known.shown === state.screenTheme) return known.ground;
+      const ground = groundOf(state.tree(screen), colours.of, state.screenTheme);
+      grounds.set(screen, { text, shown: state.screenTheme, ground });
+      return ground;
+    },
+    failed: (screen) => {
+      const key = broken.get(screen) ?? partial.get(screen);
+      if (key === undefined) return false;
+      const page = pageOf(store.getState(), screen);
+      return page?.key === key;
+    },
+    compose: (next) => {
+      inputs = next;
+      pump();
+    },
+    start: () => {
+      if (running) return;
+      running = true;
+      started += 1;
+      workers = Array.from({ length: drawsItself ? WORKERS : 1 }, () =>
+        makeWorker(store, (screen, holds) => {
+          heightsToSay.set(screen, holds);
+          heightsFrame ||= requestAnimationFrame(sayHeights);
+        }),
+      );
+      idle = new Set(workers.map((_, index) => index));
+      moving = watchViewMoving(store, () => {
+        for (const worker of workers) worker.park(true);
+        moving?.whenStill(() => {
+          for (const worker of workers) worker.park(false);
+          pump();
+        });
+      });
+      // A page changed, a live frame drew again or came: what is wanted may need more.
+      unsubscribe = store.subscribe((now, before) => {
+        if (now.files !== before.files) sweep(now);
+        if (
+          now.files !== before.files ||
+          now.drawn !== before.drawn ||
+          now.painted !== before.painted ||
+          now.hands !== before.hands ||
+          now.drag !== before.drag ||
+          now.gliding !== before.gliding
+        )
+          pump();
+      });
+      sweep(store.getState());
+      pump();
+    },
+    stop: () => {
+      running = false;
+      pumpQueued = false;
+      clearTimeout(restTimer);
+      cancelAnimationFrame(nextFrame);
+      cancelAnimationFrame(heightsFrame);
+      heightsFrame = 0;
+      heightsToSay.clear();
+      unsubscribe();
+      moving?.stop();
+      moving = null;
+      for (const worker of workers) worker.dispose();
+      workers = [];
+      idle.clear();
+      making.clear();
+      liveMissed.clear();
+    },
+  };
+}
+
+/** Each design session's pictures, as long as the session lives. */
+const made = new WeakMap<DesignSessionStore, PageStillsMaker>();
+
+/** The design session's pictures: kept with it, made while a canvas shows it. */
+export function stillsOf(store: DesignSessionStore): PageStillsMaker {
+  let stills = made.get(store);
+  if (!stills) made.set(store, (stills = createPageStills(store)));
+  return stills;
+}
+
+/** The design's pictures, made while the canvas calling this stands. */
+export function usePageStillsMaker(
+  store: DesignSessionStore,
+  inputs: StillInputs,
+): PageStillsMaker {
+  const stills = stillsOf(store);
+  useEffect(() => {
+    stills.start();
+    return stills.stop;
+  }, [stills]);
+  const { inputs: compose, tailwindUrl, built } = inputs;
+  useEffect(() => {
+    stills.compose({ inputs: compose, tailwindUrl, built });
+  }, [stills, compose, tailwindUrl, built]);
+  return stills;
+}

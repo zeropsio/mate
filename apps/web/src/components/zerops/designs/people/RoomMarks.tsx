@@ -243,13 +243,14 @@ function useBoxes(screen: string | null, nodes: ReadonlyArray<NodeId>): Readonly
       return;
     }
     let live = true;
+    // Someone's choice on a page that is its picture wakes it; the boxes last measured stand.
     const ask = () =>
       void store
         .getState()
-        .frame(screen)
-        ?.looks(key.split("\n"))
+        .wake(screen)
+        .then((port) => port?.looks(key.split("\n")))
         .then((looks) => {
-          if (live) setBoxes(looks.map((look) => look.box));
+          if (live && looks) setBoxes(looks.map((look) => look.box));
         });
     ask();
     // Moved elements ease to their place: asked again once they stand there.

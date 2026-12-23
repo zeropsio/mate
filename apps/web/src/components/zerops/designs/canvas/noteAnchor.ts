@@ -44,7 +44,7 @@ export async function noteAnchorAt(
   at: { x: number; y: number },
 ): Promise<NoteAnchor | null> {
   const state = store.getState();
-  const hits = (await state.frame(screen)?.hit(at)) ?? [];
+  const hits = (await (await state.wake(screen))?.hit(at)) ?? [];
   const deepest = hits.at(-1);
   const tree = store.getState().tree(screen);
   return deepest === undefined || tree === null

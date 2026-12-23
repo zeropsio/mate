@@ -24,6 +24,8 @@ import { prefersReducedMotion } from "./lib/reducedMotion";
 
 import { DesignCanvas } from "./components/zerops/designs/canvas/DesignCanvas";
 import { HandedFrames } from "./components/zerops/designs/frame/ScreenFrame";
+import { pictureStills } from "./components/zerops/designs/stage/pictureStills";
+import { PageStillsContext } from "./components/zerops/designs/stage/stillsContext";
 import {
   createDesignSession,
   type CanvasView,
@@ -219,22 +221,30 @@ if (handed && views && root) {
     heights: new Map(Object.entries(handed.heights)),
   });
   keepView(session);
+  // Every page stands as the picture the folder holds of it, on the colour the index stands it
+  // on; nothing is made here.
+  const grounds = new Map<string, string>();
+  for (const link of document.querySelectorAll<HTMLAnchorElement>("#design-opening a[href]")) {
+    if (link.style.background !== "") {
+      grounds.set(decodeURI(link.getAttribute("href")!), link.style.background);
+    }
+  }
+  const stills = pictureStills(
+    new Map(Object.entries(handed.pictures).map(([screen, file]) => [screen, inFolder(file)])),
+    (screen) => session.getState().places.get(screen)?.width,
+    grounds,
+  );
   createRoot(root).render(
-    <HandedFrames
-      value={{
-        rules: new Map(Object.entries(handed.rules)),
-        pictures: new Map(
-          Object.entries(handed.pictures).map(([screen, file]) => [screen, inFolder(file)]),
-        ),
-      }}
-    >
-      <DesignCanvas
-        onOpen={open}
-        onStands={stands}
-        session={session}
-        source={source}
-        tailwindUrl={inFolder(handed.tailwind)}
-      />
+    <HandedFrames value={{ rules: new Map(Object.entries(handed.rules)) }}>
+      <PageStillsContext value={stills}>
+        <DesignCanvas
+          onOpen={open}
+          onStands={stands}
+          session={session}
+          source={source}
+          tailwindUrl={inFolder(handed.tailwind)}
+        />
+      </PageStillsContext>
     </HandedFrames>,
   );
 }

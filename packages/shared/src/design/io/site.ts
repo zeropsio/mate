@@ -468,15 +468,6 @@ const WAY_STANDS = `(() => {
   setTimeout(stand, 400);
 })();`;
 
-/** The addresses a page's presses name: its links, `data-go`, `data-open` and `data-else`. */
-export function waysNamed(page: string): ReadonlyArray<string> {
-  return [
-    ...page.matchAll(
-      /\s(?:href|data-go|data-open|data-else)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/giu,
-    ),
-  ].map((found) => found[1] ?? found[2] ?? found[3] ?? "");
-}
-
 /**
  * The screens a folder or a link holds: with slides listed, the slides in their order, then every
  * screen a press or a link leads to from them and the phone or tablet page of each (the same page

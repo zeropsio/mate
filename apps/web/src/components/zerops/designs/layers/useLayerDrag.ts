@@ -73,40 +73,43 @@ function gapLine(
 /** Shows a drop on the canvas: its parent outlined and the gap as a line, measured by the screen's frame. */
 function showOnCanvas(session: DesignSessionStore, drop: LayerDrop, still: () => boolean) {
   const state = session.getState();
-  const port = state.frame(drop.screen);
   const tree = state.tree(drop.screen);
-  if (!port || !tree) return;
+  if (!tree) return;
   const children = tree.nodes.get(drop.parent)?.children ?? [];
-  void port.looks([drop.parent, ...children]).then((looks) => {
-    if (!still()) return;
-    const byNode = new Map(looks.map((look) => [look.node, look]));
-    const own = byNode.get(drop.parent);
-    if (!own) return;
-    const display = own.style.display ?? "";
-    const direction = own.style["flex-direction"] ?? "";
-    const axis =
-      (display.includes("flex") && !direction.startsWith("column")) || display.includes("grid")
-        ? "row"
-        : "column";
-    const boxes = children.flatMap((node) => {
-      const look = byNode.get(node);
-      return look ? [look.box] : [];
-    });
-    session.getState().setDrag({
-      kind: "move",
-      screen: drop.screen,
-      nodes: [],
-      by: { x: 0, y: 0 },
-      drop: {
+  // A drop on a page that is its picture wakes it: its frame measures the gap.
+  void state
+    .wake(drop.screen)
+    .then((port) => port?.looks([drop.parent, ...children]) ?? [])
+    .then((looks) => {
+      if (!still()) return;
+      const byNode = new Map(looks.map((look) => [look.node, look]));
+      const own = byNode.get(drop.parent);
+      if (!own) return;
+      const display = own.style.display ?? "";
+      const direction = own.style["flex-direction"] ?? "";
+      const axis =
+        (display.includes("flex") && !direction.startsWith("column")) || display.includes("grid")
+          ? "row"
+          : "column";
+      const boxes = children.flatMap((node) => {
+        const look = byNode.get(node);
+        return look ? [look.box] : [];
+      });
+      session.getState().setDrag({
+        kind: "move",
         screen: drop.screen,
-        parent: drop.parent,
-        index: drop.index,
-        line: boxes.length === children.length ? gapLine(boxes, axis, drop.index, own.box) : null,
-        outline: own.box,
-      },
-      guides: [],
+        nodes: [],
+        by: { x: 0, y: 0 },
+        drop: {
+          screen: drop.screen,
+          parent: drop.parent,
+          index: drop.index,
+          line: boxes.length === children.length ? gapLine(boxes, axis, drop.index, own.box) : null,
+          outline: own.box,
+        },
+        guides: [],
+      });
     });
-  });
 }
 
 /**

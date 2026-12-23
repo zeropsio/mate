@@ -170,7 +170,7 @@ const screensPicked = (session: DesignSession, least: number) =>
 export const px = (value: number) => `${Math.round(value)}px`;
 
 const looksOf = async (store: DesignSessionStore, screen: string, nodes: ReadonlyArray<NodeId>) =>
-  (await store.getState().frame(screen)?.looks(nodes)) ?? [];
+  (await (await store.getState().wake(screen))?.looks(nodes)) ?? [];
 
 const isFree = (look: NodeLook) => look.position === "absolute" || look.position === "fixed";
 

@@ -3,7 +3,7 @@
  * place by the runtime for every later text. It registers its port with the session, measures its
  * own height and sleeps while far out of view.
  */
-import { createContext, memo, use, useEffect, useRef, useState } from "react";
+import { createContext, memo, use, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { ComposedScreen } from "@t3tools/shared/design/compose";
 import type { Box, NodeId, Point, ScreenTree } from "@t3tools/shared/design/model";
@@ -14,7 +14,10 @@ import {
   useDesignSessionStore,
   type DesignSession,
   type FramePort,
+  type FrameStill,
 } from "../designSession";
+import { PageStillsContext } from "../stage/stillsContext";
+import { htmlDataOf } from "./composeFrame";
 import {
   frameEnvelope,
   readFrameMessage,
@@ -24,11 +27,14 @@ import {
   type ToFrame,
 } from "./protocol";
 
-/** How long a handed-on page's picture waits at most for its frame to be whole. */
+/** How long a page's picture stands over its coming frame at most, waiting for it to be whole. */
 const WHOLE_WAIT_MS = 8000;
 
 /** How long a question may wait on a frame before it counts as unanswered. */
 const ANSWER_WAIT_MS = 800;
+
+/** How long a page may take to draw its picture: its fonts and easing are waited for first. */
+const STILL_WAIT_MS = 6000;
 
 export interface ScreenFrameProps {
   readonly screen: string;
@@ -47,19 +53,6 @@ export interface ScreenFrameProps {
 }
 
 /**
- * The page's own `data-` attributes on `<html>`, as compose wrote them: the theme shown and any
- * other axis (`data-theme="dark"`, `data-brand="kiln"`).
- */
-const htmlDataOf = (document: string): Readonly<Record<string, string>> => {
-  const tag = /<html\b([^>]*)>/iu.exec(document)?.[1] ?? "";
-  const data: Record<string, string> = {};
-  for (const [, name, value] of tag.matchAll(/\s(data-[\w-]+)(?:="([^"]*)")?/gu)) {
-    data[name!] = (value ?? "").replaceAll("&quot;", '"').replaceAll("&amp;", "&");
-  }
-  return data;
-};
-
-/**
  * A design handed on, as its frames need to know it. Only the design viewer's entry
  * (`designViewer.tsx`) gives this a value; inside the app nothing does.
  *
@@ -70,15 +63,11 @@ const htmlDataOf = (document: string): Readonly<Record<string, string>> => {
  * away again.
  *
  * `rules`: each screen's rules as Tailwind built them when the design was handed on, so its frame
- * loads and runs no Tailwind (a megabyte and a half for every frame).
+ * loads and runs no Tailwind (a megabyte and a half for every frame). Its pictures are the stage's
+ * stills (`stage/pictureStills.ts`).
  */
 export const HandedFrames = createContext<{
   readonly rules: ReadonlyMap<string, string>;
-  /**
-   * Each screen's picture by its address: on a phone only a few screens' pages are alive at once
-   * (`ScreenFrames`), and every other stands as this.
-   */
-  readonly pictures: ReadonlyMap<string, string>;
 } | null>(null);
 
 export const ScreenFrame = memo(function ScreenFrame({
@@ -95,14 +84,22 @@ export const ScreenFrame = memo(function ScreenFrame({
   const store = useDesignSessionStore();
   const handed = use(HandedFrames);
   const sharesOrigin = handed !== null;
-  // A design handed on: the page's picture stands over its frame until the frame's runtime says it
-  // is whole (`whole`: its fonts in, every picture it draws come or failed), WHOLE_WAIT_MS at most,
-  // so a finished page never shows unfinished on its way in. At a link the frame has no origin of
-  // ours to look into: only its own word can tell. The picture keeps the height the design was
-  // handed on with, whatever a fallback face makes of the page meanwhile.
-  const picture = handed?.pictures.get(screen) ?? null;
-  const [whole, setWhole] = useState(picture === null);
-  const [pictureHeight] = useState(height);
+  // A page that comes live under its picture on the stage draws there unseen until it is whole
+  // (`whole`: its fonts in, every picture it draws come or failed), WHOLE_WAIT_MS at most; then the
+  // picture goes, in one frame: the same pixels, nothing seen to change. Its heights wait too, so
+  // what a fallback face makes of it meanwhile moves nothing.
+  const stills = use(PageStillsContext);
+  const [pictured] = useState(() => stills?.now(screen) !== undefined);
+  const [whole, setWhole] = useState(!pictured);
+  const wholeNow = useRef(whole);
+  const heightWaiting = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (!whole) return;
+    wholeNow.current = true;
+    if (heightWaiting.current !== null) store.getState().setHeight(screen, heightWaiting.current);
+    heightWaiting.current = null;
+    store.getState().setStanding(screen, true);
+  }, [screen, store, whole]);
   useEffect(() => {
     if (whole) return;
     const timer = setTimeout(() => setWhole(true), WHOLE_WAIT_MS);
@@ -277,6 +274,28 @@ export const ScreenFrame = memo(function ScreenFrame({
         waiting.set(id, (value) => resolve((value as { page?: string }).page ?? null));
         post({ kind: "page", id });
       });
+    // A still of an older text than the one sent last is no picture of the page: let go of.
+    const still = (width: number) =>
+      new Promise<FrameStill | null>((resolve) => {
+        const id = ++nextId;
+        const asked = posted.current;
+        const timer = setTimeout(() => {
+          waiting.delete(id);
+          resolve(null);
+        }, STILL_WAIT_MS);
+        waiting.set(id, (value) => {
+          clearTimeout(timer);
+          const answer = value as Partial<Extract<FromFrame, { readonly kind: "still" }>>;
+          const { bitmap, page, whole } = answer;
+          if (!bitmap || !page) return resolve(null);
+          if (answer.version !== posted.current || asked !== posted.current) {
+            bitmap.close();
+            return resolve(null);
+          }
+          resolve({ bitmap, page, whole: whole !== false });
+        });
+        post({ kind: "still", id, width });
+      });
     let lastWatch: {
       readonly nodes: ReadonlyArray<NodeId>;
       readonly text: string | undefined;
@@ -306,6 +325,7 @@ export const ScreenFrame = memo(function ScreenFrame({
         return () => typingListeners.delete(listener);
       },
       namesNow: (version, nodes) => toNow(version, nodes),
+      still,
     };
     const session = store.getState();
     session.registerFrame(screen, port);
@@ -361,11 +381,15 @@ export const ScreenFrame = memo(function ScreenFrame({
         case "whole":
           setWhole(true);
           break;
+        case "moves":
+          store.getState().setMoving(screen, message.moves);
+          break;
         case "drawn":
           store.getState().setDrawn(screen);
           break;
         case "height":
-          store.getState().setHeight(screen, Math.max(1, message.height));
+          if (wholeNow.current) store.getState().setHeight(screen, Math.max(1, message.height));
+          else heightWaiting.current = Math.max(1, message.height);
           break;
         case "boxes": {
           const keys = Object.keys(message.boxes);
@@ -390,6 +414,13 @@ export const ScreenFrame = memo(function ScreenFrame({
           waiting.get(message.id)?.({ page: message.page });
           waiting.delete(message.id);
           break;
+        case "still": {
+          const answer = waiting.get(message.id);
+          waiting.delete(message.id);
+          if (answer) answer(message);
+          else message.bitmap?.close();
+          break;
+        }
         case "walk":
           store.getState().walked(screen, { animated: message.animated, steps: message.steps });
           break;
@@ -464,17 +495,6 @@ export const ScreenFrame = memo(function ScreenFrame({
         tabIndex={-1}
         title={title}
       />
-      {whole || picture === null ? null : (
-        <img
-          alt=""
-          aria-hidden
-          // Its own size, never the base rule's share of a parent of no width.
-          className="pointer-events-none absolute top-0 left-0 block max-w-none"
-          draggable={false}
-          src={picture}
-          style={{ ...at, height: pictureHeight }}
-        />
-      )}
     </>
   );
 });

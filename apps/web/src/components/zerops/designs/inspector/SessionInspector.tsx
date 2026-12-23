@@ -260,7 +260,7 @@ async function gapWhereTheyStand(
   if (parent === null || !children || !around) return null;
   if (nodes.some((node) => tree.nodes.get(node)?.parent !== parent)) return null;
   const others = children.filter((child) => !nodes.includes(child));
-  const measured = (await store.getState().frame(screen)?.looks(others)) ?? [];
+  const measured = (await (await store.getState().wake(screen))?.looks(others)) ?? [];
   const row =
     (/flex/u.test(around.display) && !around.flexDirection.startsWith("column")) ||
     /grid/u.test(around.display);

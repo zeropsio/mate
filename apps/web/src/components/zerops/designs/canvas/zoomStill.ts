@@ -32,7 +32,13 @@ const transformOf = (view: CanvasView) =>
  * still shows the view until it is taken), held (the picture shows the view; the world stands at
  * the view it was taken at).
  */
-export function zoomStill(scope: HTMLElement, world: HTMLElement, name: string) {
+export function zoomStill(
+  scope: HTMLElement,
+  world: HTMLElement,
+  name: string,
+  /** Told as the picture starts and stops standing for the world. */
+  onHeld: (held: boolean) => void,
+) {
   const transition = scopedTransitionOf(scope);
   const rules = document.createElement("style");
   scope.setAttribute("data-zoom-still", name);
@@ -65,6 +71,7 @@ export function zoomStill(scope: HTMLElement, world: HTMLElement, name: string) 
   };
   const letGo = (view: CanvasView | null) => {
     clearTimeout(rest);
+    if (state === "held") onHeld(false);
     const was = running;
     state = "live";
     running = null;
@@ -102,6 +109,7 @@ export function zoomStill(scope: HTMLElement, world: HTMLElement, name: string) 
       state = "held";
       taken = atCapture ?? shown;
       hold(latest);
+      onHeld(true);
     });
     running = started;
     // Let go before it is taken (the hand rested at once): skipped, not failed.

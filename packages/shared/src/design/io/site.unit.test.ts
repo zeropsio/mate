@@ -9,7 +9,8 @@ import {
   importedRulesOf,
   type HandedViews,
 } from "./handedOn.ts";
-import { siteFiles, siteScreens, TAILWIND_FILE, waysNamed, zipSite } from "./site.ts";
+import { siteFiles, siteScreens, TAILWIND_FILE, zipSite } from "./site.ts";
+import { waysNamed } from "./ways.ts";
 
 /** A picture as the export puts it in a page: its bytes as data. */
 const PICTURE = "data:image/png;base64,iVBO";

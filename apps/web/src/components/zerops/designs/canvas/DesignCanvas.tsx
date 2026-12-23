@@ -26,10 +26,7 @@ import { DesignIcon } from "~/components/Icons";
 import { takeKeys } from "~/lib/surfaceKeys";
 import { useShallow } from "zustand/react/shallow";
 
-import { composeScreen } from "@t3tools/shared/design/compose";
-import { designFileKind } from "@t3tools/shared/design/format";
 import type { Box } from "@t3tools/shared/design/model";
-import { codeKindOf } from "@t3tools/shared/design/shaders/code";
 
 import { Button } from "~/components/ui/button";
 import { Kbd } from "~/components/ui/kbd";
@@ -65,7 +62,13 @@ import {
   useDesignSessionStore,
   type DesignSessionStore,
 } from "../designSession";
-import { FRAME_RUNTIME } from "../frame/runtime";
+import {
+  composeFrame,
+  shownAsOf,
+  useComposeInputs,
+  type ComposeInputs,
+  type ShownAs,
+} from "../frame/composeFrame";
 import { HandedFrames, ScreenFrame } from "../frame/ScreenFrame";
 import { InspectorInSheet } from "../inspector/InspectorParts";
 import { layersShownPreference, propertiesShownPreference } from "../designPreferences";
@@ -115,8 +118,6 @@ import { SystemToCome } from "../system/SystemToCome";
 import { AppThemeReader } from "../system/AppTheme";
 import { LibraryGone } from "../libraries/LibraryPress";
 import { libraryStanding } from "../libraries/library.logic";
-import { cardGroundOf, partsKeyOf } from "../system/components.logic";
-import { composeLibraryOf } from "../panel/designFiles";
 import { designNameOf } from "../panel/designPointing";
 import { MakePicture } from "../pictures/MakePicture";
 import { CanvasAskContext, CanvasMateContext } from "./canvasAsk";
@@ -124,6 +125,10 @@ import { actById, type CanvasActHost } from "./canvasActs";
 import type { DesignAgent } from "../agent";
 import { FIRST_SCREENS, type PreparedAsk } from "../asks";
 import { usePhonePage } from "../versions/usePhonePage";
+import { StageCanvas } from "../stage/StageCanvas";
+import { usePageStillsMaker } from "../stage/stills";
+import { PageStillsContext } from "../stage/stillsContext";
+import { useLiveScreens } from "../stage/useLiveScreens";
 
 export interface DesignCanvasProps {
   readonly source: DesignSource;
@@ -300,54 +305,97 @@ export function DesignCanvas({
   }, []);
   return (
     <DesignSessionContext value={store}>
-      <CanvasAskContext value={asks && ((ask, how) => asks(ask, undefined, how))}>
-        <CanvasMateContext value={mate}>
-          <div className="relative flex size-full min-h-0 min-w-0 bg-background" ref={root}>
-            <CanvasStage
-              onBuild={uses ? onBuild : undefined}
-              beside={beside}
-              pageTool={pageTool}
-              share={share}
-              sign={sign}
-              past={past}
-              inspector={inspector}
-              mate={mate}
-              onAsk={asks}
-              onBack={onBack}
-              onStopHand={stops}
-              room={room}
-              look={look}
-              onOpen={onOpen}
-              agent={agent}
-              hostActs={hostActs}
-              source={source}
-              starting={starting}
-              tailwindUrl={tailwindUrl}
-              viewed={session !== undefined}
-              onStands={onStands}
-            />
-            <Player
-              ask={
-                asks && mate !== undefined
-                  ? {
-                      mate,
-                      about: (file, title) =>
-                        asks(undefined, {
-                          design: source.path,
-                          at: [{ kind: "screen", file, title }],
-                        }),
-                    }
-                  : undefined
-              }
-            />
-            <BringPage />
-            <PenPicker />
-            <Vectorise />
-          </div>
-        </CanvasMateContext>
-      </CanvasAskContext>
+      <WithStills source={source} tailwindUrl={tailwindUrl}>
+        <CanvasAskContext value={asks && ((ask, how) => asks(ask, undefined, how))}>
+          <CanvasMateContext value={mate}>
+            <div className="relative flex size-full min-h-0 min-w-0 bg-background" ref={root}>
+              <CanvasStage
+                onBuild={uses ? onBuild : undefined}
+                beside={beside}
+                pageTool={pageTool}
+                share={share}
+                sign={sign}
+                past={past}
+                inspector={inspector}
+                mate={mate}
+                onAsk={asks}
+                onBack={onBack}
+                onStopHand={stops}
+                room={room}
+                look={look}
+                onOpen={onOpen}
+                agent={agent}
+                hostActs={hostActs}
+                source={source}
+                starting={starting}
+                tailwindUrl={tailwindUrl}
+                viewed={session !== undefined}
+                onStands={onStands}
+              />
+              <Player
+                ask={
+                  asks && mate !== undefined
+                    ? {
+                        mate,
+                        about: (file, title) =>
+                          asks(undefined, {
+                            design: source.path,
+                            at: [{ kind: "screen", file, title }],
+                          }),
+                      }
+                    : undefined
+                }
+              />
+              <BringPage />
+              <PenPicker />
+              <Vectorise />
+            </div>
+          </CanvasMateContext>
+        </CanvasAskContext>
+      </WithStills>
     </DesignSessionContext>
   );
+}
+
+/**
+ * Every page's picture of itself: the ones its host hands (a design handed on, whose folder holds
+ * them), else made while this canvas stands and kept with its session (`stage/stills.ts`). The
+ * stage draws them, and Layers.
+ */
+function WithStills({
+  source,
+  tailwindUrl,
+  children,
+}: {
+  readonly source: DesignSource;
+  readonly tailwindUrl: string;
+  readonly children: ReactNode;
+}) {
+  const given = use(PageStillsContext);
+  if (given) return children;
+  return (
+    <MadeStills source={source} tailwindUrl={tailwindUrl}>
+      {children}
+    </MadeStills>
+  );
+}
+
+function MadeStills({
+  source,
+  tailwindUrl,
+  children,
+}: {
+  readonly source: DesignSource;
+  readonly tailwindUrl: string;
+  readonly children: ReactNode;
+}) {
+  const store = useDesignSessionStore();
+  const stills = usePageStillsMaker(store, {
+    inputs: useComposeInputs(source),
+    tailwindUrl,
+    built: use(HandedFrames)?.rules,
+  });
+  return <PageStillsContext value={stills}>{children}</PageStillsContext>;
 }
 
 /** How long a canvas that takes another's place is waited for: then it shows as far as it has drawn. */
@@ -435,6 +483,7 @@ function CanvasStage({
   const world = useRef<HTMLDivElement>(null);
   /** The layer the world stands in, under the names and the chrome: a zoom's picture is its own. */
   const worldLayer = useRef<HTMLDivElement>(null);
+  const viewLayer = useRef<HTMLDivElement>(null);
   const tool = useDesignSession((s) => s.heldTool ?? s.tool);
   const sourceState = useDesignSession((s) => s.sourceState);
   const hasScreens = useDesignSession((s) => s.screens.length > 0);
@@ -600,15 +649,21 @@ function CanvasStage({
   const stillName = useId();
   useEffect(() => {
     if (!stage || !world.current || !worldLayer.current) return;
-    const still = zoomStill(worldLayer.current, world.current, stillName);
+    const still = zoomStill(worldLayer.current, world.current, stillName, (held) =>
+      store.getState().setZoomHeld(held),
+    );
     const apply = () => {
       const { view, shown, following, fitting } = store.getState();
       // Only the person's own zoom is held: a view that follows the design, or the opening's aim,
       // shows the pages as they are drawn.
       still.write(view, shown && following === null && !fitting);
-      stage.style.setProperty("--vx", `${view.x}`);
-      stage.style.setProperty("--vy", `${view.y}`);
-      stage.style.setProperty("--vz", `${view.zoom}`);
+      // Only on what follows the view: set on the stage, every element under it (the cards, the
+      // bars) had its style worked out again at each view step.
+      for (const layer of [worldLayer.current, viewLayer.current]) {
+        layer?.style.setProperty("--vx", `${view.x}`);
+        layer?.style.setProperty("--vy", `${view.y}`);
+        layer?.style.setProperty("--vz", `${view.zoom}`);
+      }
     };
     apply();
     let last = store.getState().view;
@@ -652,22 +707,21 @@ function CanvasStage({
   // its host hands the session it made back to it at once.
   const [hadView] = useState(viewed);
   const whole = past !== undefined && !hadView;
-  const mostAlive = useMostAlive();
+  const stills = use(PageStillsContext);
   const [shown, setShown] = useState(false);
   const tellStands = useEffectEvent(() => onStands?.());
   const waitsLong = whole || onStands !== undefined;
   useEffect(() => {
     if (!stage) return;
     const aims = !hadView;
-    // Where only a few pages are alive, the others stand as their pictures: drawn already.
-    const drawn = (s: DesignSession) => {
-      const alive =
-        mostAlive === Infinity ? null : new Set(nearestFirst(s, s.screens).slice(0, mostAlive));
-      return s.screens.every(
-        (f) =>
-          s.painted.has(f) || (!whole && !screenInView(s, f)) || (alive !== null && !alive.has(f)),
+    // What stands in the view has drawn: each live page in its frame, each other as its picture.
+    const drawn = (s: DesignSession) =>
+      s.screens.every((f) =>
+        !whole && !screenInView(s, f)
+          ? true
+          : stills?.now(f) !== undefined ||
+            (s.live.includes(f) ? s.painted.has(f) : stills === null),
       );
-    };
     const read = (s: DesignSession) => s.files.size > 0 || s.sourceState !== "reading";
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stood = false;
@@ -704,14 +758,19 @@ function CanvasStage({
       }
       look(s);
     });
+    // A picture that comes may be the last the view waited for.
+    const stopStills = stills?.subscribe(() => {
+      if (!stood) look(store.getState());
+    });
     if (aims) store.getState().openView();
     look(store.getState());
     return () => {
       unsubscribe();
+      stopStills?.();
       clearTimeout(timer);
       store.getState().showCanvas(false);
     };
-  }, [hadView, mostAlive, stage, store, waitsLong, whole]);
+  }, [hadView, stage, stills, store, waitsLong, whole]);
 
   const picture = onAsk ? <MakePicture host={{ ask: onAsk, agent }} /> : null;
   const phone = usePhonePage(onAsk && ((ask) => onAsk(ask)));
@@ -721,6 +780,7 @@ function CanvasStage({
   useVersionSteps(store, stage);
   useHoldAsked(store);
 
+  useLiveScreens(store);
   useFrameWatching(store);
   useFollowingFit(store);
   useGiveWay(store);
@@ -751,96 +811,104 @@ function CanvasStage({
           {beside}
         </div>
       </div>
+      {/* Over the frames: a page coming live draws under its picture, and is shown whole by the
+          picture going, in one frame. */}
       <div className="pointer-events-none absolute inset-0" style={arrives(shown)}>
-        {shown ? <CanvasOverlay /> : null}
+        <StageCanvas />
       </div>
-      {/* Under the pointers: who is about to draw waits on the page. */}
-      {sourceState === "reading" ||
-      sourceState === "gone" ||
-      sourceState === "refused" ? null : blank && startingWords !== undefined ? (
-        // The page the Mate is about to draw stands there already, and says who is coming.
-        <FirstSheet starting title={startingWords}>
-          <Spinner aria-label={startingWords} size="md" />
-        </FirstSheet>
-      ) : !hasScreens ? (
-        <FirstSheet
-          title={
-            mayEdit
-              ? onAsk && mate !== undefined
-                ? `Tell ${mate} what to draw`
+      {/* What follows the view on the stage: names, marks, notes, pointers, the words written. */}
+      <div className="contents" ref={viewLayer}>
+        <div className="pointer-events-none absolute inset-0" style={arrives(shown)}>
+          {shown ? <CanvasOverlay /> : null}
+        </div>
+        {/* Under the pointers: who is about to draw waits on the page. */}
+        {sourceState === "reading" ||
+        sourceState === "gone" ||
+        sourceState === "refused" ? null : blank && startingWords !== undefined ? (
+          // The page the Mate is about to draw stands there already, and says who is coming.
+          <FirstSheet starting title={startingWords}>
+            <Spinner aria-label={startingWords} size="md" />
+          </FirstSheet>
+        ) : !hasScreens ? (
+          <FirstSheet
+            title={
+              mayEdit
+                ? onAsk && mate !== undefined
+                  ? `Tell ${mate} what to draw`
+                  : "Nothing is drawn here yet"
                 : "Nothing is drawn here yet"
-              : "Nothing is drawn here yet"
-          }
-        >
-          {onAsk && mayEdit ? (
-            <div
-              className="pointer-events-auto flex flex-wrap justify-center gap-2"
-              data-canvas-chrome
-            >
-              {FIRST_SCREENS.map((first) => (
-                <Button
-                  key={first.label}
-                  onClick={() => onAsk(first.ask)}
-                  size="sm"
-                  variant="secondary"
-                >
-                  {first.label}
-                </Button>
-              ))}
-            </div>
-          ) : null}
-          {mayEdit ? (
-            <Text className="flex items-center gap-1.5" variant="note">
-              or press <Kbd>F</Kbd> and draw a frame yourself
-            </Text>
-          ) : null}
-        </FirstSheet>
-      ) : null}
-      <HandMarks
-        barRef={setRightBar}
-        onStop={onStopHand}
-        room={room}
-        view={
-          open ? (
-            <>
-              {/* Who else may see it stands next to who is here; then the view's own presses. */}
-              {share}
-              {hasScreens ? <PlayPresses onOpen={onOpen} /> : null}
-              <PageChooser />
-              {zoomBehind ? null : <ZoomMenu />}
-              {inspector && roomForOne ? (
-                <Tip label="Properties" side="bottom">
+            }
+          >
+            {onAsk && mayEdit ? (
+              <div
+                className="pointer-events-auto flex flex-wrap justify-center gap-2"
+                data-canvas-chrome
+              >
+                {FIRST_SCREENS.map((first) => (
                   <Button
-                    aria-label="Properties"
-                    aria-pressed={propertiesOpen}
-                    data-pressed={propertiesOpen || undefined}
-                    onClick={() => setPropertiesOpen(!propertiesOpen)}
-                    size="icon-sm"
-                    variant="ghost"
+                    key={first.label}
+                    onClick={() => onAsk(first.ask)}
+                    size="sm"
+                    variant="secondary"
                   >
-                    <PanelRightIcon aria-hidden />
+                    {first.label}
                   </Button>
-                </Tip>
-              ) : null}
-            </>
-          ) : null
-        }
-      />
-      <NamedMark />
-      <div
-        className="pointer-events-none absolute inset-0 overflow-hidden *:pointer-events-auto"
-        style={arrives(shown)}
-      >
-        <CanvasNotes assets={assets} mate={mate} onAsk={onAsk} room={room} />
+                ))}
+              </div>
+            ) : null}
+            {mayEdit ? (
+              <Text className="flex items-center gap-1.5" variant="note">
+                or press <Kbd>F</Kbd> and draw a frame yourself
+              </Text>
+            ) : null}
+          </FirstSheet>
+        ) : null}
+        <HandMarks
+          barRef={setRightBar}
+          onStop={onStopHand}
+          room={room}
+          view={
+            open ? (
+              <>
+                {/* Who else may see it stands next to who is here; then the view's own presses. */}
+                {share}
+                {hasScreens ? <PlayPresses onOpen={onOpen} /> : null}
+                <PageChooser />
+                {zoomBehind ? null : <ZoomMenu />}
+                {inspector && roomForOne ? (
+                  <Tip label="Properties" side="bottom">
+                    <Button
+                      aria-label="Properties"
+                      aria-pressed={propertiesOpen}
+                      data-pressed={propertiesOpen || undefined}
+                      onClick={() => setPropertiesOpen(!propertiesOpen)}
+                      size="icon-sm"
+                      variant="ghost"
+                    >
+                      <PanelRightIcon aria-hidden />
+                    </Button>
+                  </Tip>
+                ) : null}
+              </>
+            ) : null
+          }
+        />
+        <NamedMark />
+        <div
+          className="pointer-events-none absolute inset-0 overflow-hidden *:pointer-events-auto"
+          style={arrives(shown)}
+        >
+          <CanvasNotes assets={assets} mate={mate} onAsk={onAsk} room={room} />
+        </div>
+        <CodeLinks />
+        <StartFromApp />
+        <AppThemeReader />
+        <SystemPages />
+        <JoinedShapes />
+        <SystemToCome />
+        <NewScreens />
+        <TextEditor />
       </div>
-      <CodeLinks />
-      <StartFromApp />
-      <AppThemeReader />
-      <SystemPages />
-      <JoinedShapes />
-      <SystemToCome />
-      <NewScreens />
-      <TextEditor />
       <CanvasMenus
         host={{
           ask: onAsk,
@@ -1492,80 +1560,6 @@ function NoticeCard(props: {
 
 // ── Screens ────────────────────────────────────────────────────────────────────────────────────
 
-/**
- * The design's shared inputs to every page: theme, parts and pictures. Each keeps its identity until
- * its own files change, so one screen's change recomposes that screen alone.
- */
-function useComposeInputs(source: DesignSource) {
-  const theme = useDesignSession((s) => s.files.get("theme.css")?.text ?? null);
-  // By the parts as shown, the person's own edits too: an edit in a component's card reaches
-  // every instance at once, not when the Mate's write comes back.
-  const partsKey = useDesignSession(useShallow((s) => partsKeyOf(s.files.values())));
-  const codeKey = useDesignSession((s) =>
-    [...s.files.values()]
-      .filter((f) => codeKindOf(f.file) !== null)
-      .map((f) => `${f.file}@${f.revision}`)
-      .join("\n"),
-  );
-  const store = useDesignSessionStore();
-  const parts = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const file of store.getState().files.values()) {
-      if (file.file.startsWith("parts/")) map.set(file.file, file.text);
-    }
-    return map;
-    // Rebuilt only when a part's text changes.
-  }, [partsKey, store]); // eslint-disable-line react-hooks/exhaustive-deps
-  // The design's shaders and scripts, which a page carries when it names them.
-  const code = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const file of store.getState().files.values()) {
-      if (codeKindOf(file.file) !== null) map.set(file.file, file.text);
-    }
-    return map;
-  }, [codeKey, store]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Its pictures and fonts as its session holds them, like its files: one put into the design is
-  // drawn once the session knows it.
-  const own = useKeptAssets(useDesignSession((s) => s.assets));
-  const assetUrl = useMemo(() => {
-    const assets = own.assets;
-    return (reference: string) => assets.get(reference.replace(/^\.\//u, ""))?.url ?? null;
-    // The addresses as kept when the revisions last changed.
-  }, [own.key]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Its library's components and variables, read as they stand: a change there redraws here.
-  const libraryFiles = source.library?.files;
-  const theirs = useKeptAssets(source.library?.assets ?? NO_ASSETS);
-  const library = useMemo(
-    () => (libraryFiles ? composeLibraryOf({ files: libraryFiles, assets: theirs.assets }) : null),
-    [libraryFiles, theirs.key], // eslint-disable-line react-hooks/exhaustive-deps
-  );
-  // One whole set of page files, rebuilt only when one of them changes.
-  const design = useMemo(() => ({ theme, parts, code }), [theme, parts, code]);
-  return { design, assetUrl, library };
-}
-
-const NO_ASSETS: DesignSource["assets"] = new Map();
-
-/**
- * Pictures by the address each first loaded from, kept while its revision stands: the Mate renews
- * addresses, and a new one would load the picture again. `key` changes only with a revision.
- */
-function useKeptAssets(assets: DesignSource["assets"]) {
-  const kept = useRef(new Map<string, { readonly revision: string; readonly url: string }>());
-  return useMemo(() => {
-    const next = new Map<string, { readonly revision: string; readonly url: string }>();
-    for (const [file, asset] of assets) {
-      const before = kept.current.get(file);
-      next.set(file, before && before.revision === asset.revision ? before : asset);
-    }
-    kept.current = next;
-    return {
-      assets: next as ReadonlyMap<string, { readonly url: string }>,
-      key: [...next].map(([file, a]) => `${file}@${a.revision}`).join("\n"),
-    };
-  }, [assets]);
-}
-
 function ScreenFrames({
   source,
   tailwindUrl,
@@ -1573,120 +1567,20 @@ function ScreenFrames({
   readonly source: DesignSource;
   readonly tailwindUrl: string;
 }) {
-  const store = useDesignSessionStore();
-  const screens = useDesignSession((s) => s.screens);
   const inputs = useComposeInputs(source);
-  // Screens come in one a frame, nearest the view first, and none while the view moves fast: sixty
-  // composed and loaded in one task held the page for a second, and a pan through a long design
-  // stuttered as every screen it came near mounted under it. One waiting shows a blank page.
-  const [mounted, setMounted] = useState<ReadonlySet<string>>(
-    () => new Set(nearestFirst(store.getState(), screens).slice(0, SCREENS_AT_ONCE)),
+  // Only live pages are frames (`stage/liveScreens.ts`), and those no longer live until the
+  // stage holds their picture; every other page is its picture on the stage under them.
+  const framed = useDesignSession(
+    useShallow((s) => s.screens.filter((screen) => s.framed.includes(screen))),
   );
-  // Where every screen has a picture to stand as (a design handed on) and the window is a phone's,
-  // only the few nearest the view are alive: each page is a document of its own to keep, and a
-  // phone keeps few. The others stand as their pictures; which ones is settled as the view rests.
-  const most = useMostAlive();
-  useEffect(() => {
-    if (most === Infinity) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const settle = () => {
-      const state = store.getState();
-      const alive = new Set(nearestFirst(state, state.screens).slice(0, most));
-      setMounted((before) =>
-        before.size === alive.size && [...alive].every((screen) => before.has(screen))
-          ? before
-          : alive,
-      );
-    };
-    settle();
-    const stop = store.subscribe((state, before) => {
-      if (state.view === before.view && state.places === before.places) return;
-      clearTimeout(timer);
-      timer = setTimeout(settle, CALM_MS);
-    });
-    return () => {
-      stop();
-      clearTimeout(timer);
-    };
-  }, [most, store]);
-  const moving = useRef(0);
-  useEffect(() => {
-    let last = store.getState().view;
-    return store.subscribe(({ view, shown }) => {
-      if (view === last) return;
-      const step = Math.hypot(view.x - last.x, view.y - last.y);
-      // A view aimed again before the canvas is shown is no hand moving it: what stands in it
-      // comes in meanwhile.
-      if (shown && (step > FAST_STEP || view.zoom !== last.zoom))
-        moving.current = performance.now();
-      last = view;
-    });
-  }, [store]);
-  useEffect(() => {
-    const waiting = screens.filter((screen) => !mounted.has(screen));
-    if (waiting.length === 0 || most !== Infinity) return;
-    let frame = 0;
-    const next = () => {
-      if (performance.now() - moving.current < CALM_MS) {
-        frame = requestAnimationFrame(next);
-        return;
-      }
-      const nearest = nearestFirst(store.getState(), waiting)[0]!;
-      setMounted((before) => new Set(before).add(nearest));
-    };
-    frame = requestAnimationFrame(next);
-    return () => cancelAnimationFrame(frame);
-  }, [screens, mounted, most, store]);
   return (
     <>
-      {screens.map((screen) =>
-        mounted.has(screen) ? (
-          <CanvasScreen inputs={inputs} key={screen} screen={screen} tailwindUrl={tailwindUrl} />
-        ) : (
-          <WaitingScreen key={screen} screen={screen} />
-        ),
-      )}
+      {framed.map((screen) => (
+        <CanvasScreen inputs={inputs} key={screen} screen={screen} tailwindUrl={tailwindUrl} />
+      ))}
     </>
   );
 }
-
-/**
- * A screen whose page is not alive: where it stands, as tall as it was last seen, its picture
- * where it has one (a design handed on), else a blank page until it loads.
- */
-const WaitingScreen = memo(function WaitingScreen({ screen }: { readonly screen: string }) {
-  const place = useDesignSession((s) => s.places.get(screen));
-  const height = useDesignSession((s) => s.heights.get(screen));
-  const picture = use(HandedFrames)?.pictures.get(screen);
-  // Its picture is asked for once the screen comes into view, and stays.
-  const inView = useDesignSession((s) => screenInView(s, screen));
-  const [asked, setAsked] = useState(inView);
-  useEffect(() => {
-    if (inView) setAsked(true);
-  }, [inView]);
-  if (!place) return null;
-  return (
-    <div
-      aria-hidden
-      className="pointer-events-none absolute top-0 left-0 bg-background"
-      style={{
-        width: place.width,
-        height: height ?? place.height,
-        transform: `translate(${place.x}px, ${place.y}px)`,
-      }}
-    >
-      {picture === undefined || !asked ? null : (
-        <img
-          alt=""
-          className="absolute inset-0 size-full"
-          decoding="async"
-          draggable={false}
-          src={picture}
-        />
-      )}
-    </div>
-  );
-});
 
 /** The page shown, chosen from the design's pages; only once there are two. */
 function PageChooser() {
@@ -1771,53 +1665,13 @@ function PlayPresses({ onOpen }: { readonly onOpen: DesignCanvasProps["onOpen"] 
   );
 }
 
-/** How many screens the canvas opens with at once, nearest the view; the rest come one a frame. */
-const SCREENS_AT_ONCE = 3;
-/** How many screens' pages are alive at once in a phone's window, where the others have pictures. */
-const ALIVE_ON_A_PHONE = 4;
-
-/**
- * The most screens whose pages are alive at once: a few in a phone's window where every screen
- * has a picture to stand as (a design handed on), else all of them.
- */
-function useMostAlive(): number {
-  const pictured = use(HandedFrames)?.pictures !== undefined;
-  const [few] = useState(() => window.matchMedia("(max-width: 700px), (pointer: coarse)").matches);
-  return pictured && few ? ALIVE_ON_A_PHONE : Infinity;
-}
-/** A view step longer than this, in the stage's pixels, is a fast move: no screen mounts under it. */
-const FAST_STEP = 24;
-/** How long after the last fast move a screen may mount again. */
-const CALM_MS = 150;
-
-/** The screens by how far they stand from the middle of the view, nearest first. */
-function nearestFirst(
-  state: ReturnType<DesignSessionStore["getState"]>,
-  screens: ReadonlyArray<string>,
-): ReadonlyArray<string> {
-  const { view, viewport } = state;
-  const middle = {
-    x: (viewport.width / 2 - view.x) / view.zoom,
-    y: (viewport.height / 2 - view.y) / view.zoom,
-  };
-  const away = (screen: string) => {
-    const place = state.places.get(screen);
-    if (!place) return Infinity;
-    return Math.hypot(
-      place.x + place.width / 2 - middle.x,
-      place.y + Math.min(place.height, viewport.height) / 2 - middle.y,
-    );
-  };
-  return screens.toSorted((a, b) => away(a) - away(b));
-}
-
 const CanvasScreen = memo(function CanvasScreen({
   screen,
   inputs,
   tailwindUrl,
 }: {
   readonly screen: string;
-  readonly inputs: ReturnType<typeof useComposeInputs>;
+  readonly inputs: ComposeInputs;
   readonly tailwindUrl: string;
 }) {
   const text = useDesignSession((s) => s.files.get(screen)?.text ?? "");
@@ -1827,40 +1681,17 @@ const CanvasScreen = memo(function CanvasScreen({
   const by = useDesignSession((s) =>
     s.drag?.kind === "screens" && s.drag.screens.includes(screen) ? s.drag.by : null,
   );
-  const theme = useDesignSession((s) => s.screenTheme);
-  const variant = useDesignSession((s) => s.cardVariants[screen] ?? null);
   // A component's card wears the page it is used on: its ground, ink, font, theme and width.
-  const groundKey = useDesignSession((s) =>
-    designFileKind(screen) === "part" ? JSON.stringify(cardGroundOf(s, screen)) : "null",
-  );
-  const cardGround = useMemo(
-    () => JSON.parse(groundKey) as ReturnType<typeof cardGroundOf>,
-    [groundKey],
-  );
-  const axes = useDesignSession((s) => s.screenAxes);
+  const shownKey = useDesignSession((s) => JSON.stringify(shownAsOf(s, screen)));
+  const shown = useMemo(() => JSON.parse(shownKey) as ShownAs, [shownKey]);
   const title = useDesignSession((s) => s.screenName(screen));
   const glide = useDesignSession((s) => s.gliding);
-  const { design, assetUrl, library } = inputs;
   const built = use(HandedFrames)?.rules.get(screen);
+  // The frame keeps the page it first loaded; each later one (a theme shown too: a variant can
+  // follow it) reaches it as a morph, never a reload.
   const composed = useMemo(
-    () =>
-      composeScreen({
-        text,
-        design,
-        library,
-        assetUrl,
-        tailwindUrl,
-        built,
-        marked: true,
-        script: FRAME_RUNTIME,
-        showTheme: theme,
-        showVariant: variant,
-        showAxes: axes,
-        cardGround,
-      }),
-    // The frame keeps the page it first loaded; each later one (a theme shown too: a variant can
-    // follow it) reaches it as a morph, never a reload.
-    [text, design, library, assetUrl, tailwindUrl, built, theme, variant, axes, cardGround],
+    () => composeFrame(text, inputs, tailwindUrl, built, shown),
+    [text, inputs, tailwindUrl, built, shown],
   );
   if (!place) return null;
   const at: Box = by ? { ...place, x: place.x + by.x, y: place.y + by.y } : place;
@@ -2197,22 +2028,24 @@ function useSelectionLooks(store: DesignSessionStore) {
         if (state.looks.length > 0) state.setLooks([]);
         return;
       }
-      const port = state.frame(wanted.screen);
-      if (!port) {
-        again();
-        return;
-      }
-      void port.looks(wanted.nodes).then((looks) => {
-        if (token !== asked) return;
-        // Looks that miss an element of the selection are never final: the frame has not drawn
-        // today's text yet (a drop just landed). The ones shown stay; it asks again.
-        if (looks.length < wanted.nodes.length) {
-          again();
-          return;
-        }
-        retries = 0;
-        store.getState().setLooks(looks);
-      });
+      // A selection on a page that is its picture wakes it (it is in hand: `liveScreens`).
+      void state
+        .wake(wanted.screen)
+        .then((port) => {
+          if (port === null && token === asked) again();
+          return port?.looks(wanted.nodes) ?? null;
+        })
+        .then((looks) => {
+          if (looks === null || token !== asked) return;
+          // Looks that miss an element of the selection are never final: the frame has not drawn
+          // today's text yet (a drop just landed). The ones shown stay; it asks again.
+          if (looks.length < wanted.nodes.length) {
+            again();
+            return;
+          }
+          retries = 0;
+          store.getState().setLooks(looks);
+        });
     };
     let retries = 0;
     const again = () => {

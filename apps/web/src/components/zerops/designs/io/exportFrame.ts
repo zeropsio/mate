@@ -241,18 +241,87 @@ export function pictureScale(drawn: Pick<Drawn, "width" | "height">, scale: numb
   );
 }
 
+/**
+ * The drawing with its page laid out `scale` times as large (its root zoomed, the drawing as
+ * large), for a picture finer than 1x: a browser lays a drawing's page out on its own CSS pixels
+ * and scales the result, so drawn at 2x every box edge would land on a 1x grid, a device pixel
+ * off the page's own (which lays out at the screen's grain), and a long page drifts by several.
+ * Coarser pictures are drawn at 1x and made smaller. What the zoom would change besides is
+ * written back (`zoomedCss`).
+ */
+export function laidOutAt(svg: string, scale: number): string {
+  if (scale <= 1) return svg;
+  const head =
+    /^<svg([^>]*?) width="([\d.]+)" height="([\d.]+)" viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/u.exec(
+      svg,
+    );
+  const object = /<foreignObject x="0" y="0" width="([\d.]+)" height="([\d.]+)">/u.exec(svg);
+  if (!head || !object) return svg;
+  const [, rest, width, height, left, top, boxWidth, boxHeight] = head;
+  const times = (value: string | undefined) => String(Number(value) * scale);
+  return svg
+    .replace(
+      head[0],
+      `<svg${rest} width="${times(width)}" height="${times(height)}" viewBox="${times(left)} ${times(top)} ${times(boxWidth)} ${times(boxHeight)}"`,
+    )
+    .replace(
+      object[0],
+      `<foreignObject x="0" y="0" width="${times(object[1])}" height="${times(object[2])}">`,
+    )
+    .replace(
+      /(<style\b[^>]*>)([\s\S]*?)(<\/style>)/gu,
+      (_whole, open: string, css: string, close: string) =>
+        `${open}${zoomedCss(css, scale)}${close}`,
+    )
+    .replace(/\sstyle="([^"]*)"/gu, (_whole, css: string) => ` style="${zoomedCss(css, scale)}"`)
+    .replace(
+      /<html\b([^>]*?)(\sstyle="([^"]*)")?>/u,
+      (_whole, attributes: string, _style, style?: string) =>
+        `<html${attributes} style="zoom:${scale};${style ?? ""}">`,
+    );
+}
+
+/**
+ * A page's styles for its root zoomed `scale` times inside a drawing as many times as large: a
+ * viewport unit, which the zoom would count twice, measures the page's own window again, and a
+ * backdrop filter's lengths, which zoom leaves alone, grow with it.
+ */
+function zoomedCss(css: string, scale: number): string {
+  // A font's or a picture's bytes inside, written as words, are never read as lengths.
+  return css
+    .split(/(url\([^)]*\))/u)
+    .map((part, index) => (index % 2 === 1 ? part : zoomedLengths(part, scale)))
+    .join("");
+}
+
+function zoomedLengths(css: string, scale: number): string {
+  const times = (value: string) => String(Number(value) * scale);
+  return css
+    .replace(
+      /(-?\d*\.?\d+)([sld]?(?:vw|vh|vi|vb|vmin|vmax))\b/gu,
+      (_whole, value: string, unit: string) => `${Number(value) / scale}${unit}`,
+    )
+    .replace(/((?:-webkit-)?backdrop-filter|--tw-backdrop-[\w-]+)\s*:[^;}"]*/gu, (declaration) =>
+      declaration.replace(
+        /\b(blur|drop-shadow)\(([^()]*)\)/gu,
+        (_whole, name: string, inside: string) =>
+          `${name}(${inside.replace(/(-?\d*\.?\d+)px\b/gu, (_length, value: string) => `${times(value)}px`)})`,
+      ),
+    );
+}
+
 export async function rasterize(
   drawn: Drawn,
   scale: number,
   type: PictureType,
   quality = 0.92,
 ): Promise<Blob> {
+  const drawnAt = pictureScale(drawn, scale);
   const image = new Image();
   image.decoding = "async";
-  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(drawn.svg)}`;
+  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(laidOutAt(drawn.svg, drawnAt))}`;
   await image.decode();
   const canvas = document.createElement("canvas");
-  const drawnAt = pictureScale(drawn, scale);
   canvas.width = Math.max(1, Math.round(drawn.width * drawnAt));
   canvas.height = Math.max(1, Math.round(drawn.height * drawnAt));
   const context = canvas.getContext("2d");

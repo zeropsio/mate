@@ -56,3 +56,19 @@ it("PPL-OWNUNDO: Words a person took back themselves are no longer theirs to los
   expect(taken(page("Beans from farms", "Plans", "Cart"))).toEqual([]);
   expect(taken(page("Coffee", "Plans"))).toEqual(["Home's paragraph"]);
 });
+
+// witness: apps/web/src/components/zerops/designs/people/ownWrites.ts | by === "project" ? -1 : → by === "server" ? -1 :
+it("PPL-NOTECHO: A text another Mate or the project's history wrote is somebody else's even where the person once wrote the same, while a late echo of the person's own write stays theirs; breaks: a canvas stands on a design its Mate's file no longer holds until a reload", () => {
+  const sent = () => {
+    const own = ownWrites();
+    for (const text of ["with the rectangle", "undone"]) {
+      own.send(file(text));
+      own.answered("written");
+    }
+    return own;
+  };
+  expect(sent().told(HOME, "with the rectangle", "project")).toBe("theirs");
+  const late = sent();
+  expect(late.told(HOME, "with the rectangle", "person")).toBe("behind");
+  expect(late.told(HOME, "undone", "person")).toBe("own");
+});

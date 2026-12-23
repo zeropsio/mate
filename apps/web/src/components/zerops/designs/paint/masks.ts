@@ -114,7 +114,7 @@ export async function makeMask(store: DesignSessionStore): Promise<void> {
   const session = store.getState();
   const masked = maskedOf(session);
   if (!masked) return;
-  const looks = (await session.frame(masked.screen)?.looks(masked.nodes)) ?? [];
+  const looks = (await (await session.wake(masked.screen))?.looks(masked.nodes)) ?? [];
   const byNode = new Map(looks.map((look) => [look.node, look]));
   const tree = session.tree(masked.screen);
   const mask = tree?.nodes.get(masked.nodes[0]!);

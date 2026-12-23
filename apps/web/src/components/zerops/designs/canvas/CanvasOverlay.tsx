@@ -6,6 +6,7 @@
  * (`--vx`, `--vy`, `--vz`), so a pan re-renders nothing.
  */
 import { memo, use, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useShallow } from "zustand/react/shallow";
 
 import { Text } from "~/components/ui/text";
 import { desktopOf, LINE_GAP, ownVersionName, versionSets } from "@t3tools/shared/design/format";
@@ -111,19 +112,52 @@ export const CanvasOverlay = memo(function CanvasOverlay() {
 
 // ── Screen names and hands ─────────────────────────────────────────────────────────────────────
 
+/**
+ * Whether a screen's name stands in the DOM: it is in view (its name's line too), and names are
+ * readable at this zoom or this screen is in hand. A design of a thousand pages keeps only the
+ * names it shows.
+ */
+function titleStands(state: DesignSession, screen: string): boolean {
+  const place = state.places.get(screen);
+  if (!place) return false;
+  const { view, viewport } = state;
+  const marked =
+    state.hover?.screen === screen ||
+    (state.selection.kind === "nodes" && state.selection.screen === screen) ||
+    (state.selection.kind === "screens" && state.selection.screens.includes(screen)) ||
+    (state.drag?.kind === "screens" && state.drag.screens.includes(screen));
+  if (!marked && LINE_GAP * view.zoom < NAME_LINE) return false;
+  const by =
+    state.drag?.kind === "screens" && state.drag.screens.includes(screen) ? state.drag.by : null;
+  const x = place.x + (by?.x ?? 0);
+  const y = place.y + (by?.y ?? 0);
+  const left = view.x + x * view.zoom;
+  const top = view.y + y * view.zoom - NAME_LINE;
+  const height = (state.heights.get(screen) ?? place.height) * view.zoom + NAME_LINE;
+  return (
+    left < viewport.width &&
+    left + place.width * view.zoom > 0 &&
+    top < viewport.height &&
+    top + height > 0
+  );
+}
+
 function ScreenTitles() {
-  const screens = useDesignSession((s) => s.screens);
+  const screens = useDesignSession(
+    useShallow((s) => s.screens.filter((screen) => titleStands(s, screen))),
+  );
+  const all = useDesignSession((s) => s.screens);
   // A screen's versions stand as one set: the screen says how many it has, each version wears the
   // set's sign and its own name alone.
   const sets = useMemo(() => {
     const of = new Map<string, { readonly base: string; readonly versions: number }>();
-    for (const set of versionSets(screens)) {
+    for (const set of versionSets(all)) {
       for (const member of set.members) {
         of.set(member, { base: set.base, versions: set.members.length - 1 });
       }
     }
     return of;
-  }, [screens]);
+  }, [all]);
   return (
     <>
       {screens.map((screen) => (
@@ -167,7 +201,6 @@ const ScreenTitle = memo(function ScreenTitle({
   const by = useDesignSession((s) =>
     s.drag?.kind === "screens" && s.drag.screens.includes(screen) ? s.drag.by : null,
   );
-  const height = useDesignSession((s) => s.heights.get(screen));
   // A screen's phone or tablet page stands beside it and wears that sign: one name per pair. Its
   // own name shows while it is in hand.
   const pair = useDesignSession((s) =>
@@ -184,11 +217,6 @@ const ScreenTitle = memo(function ScreenTitle({
   const at = by ? offset(place, by) : place;
   return (
     <>
-      {/* The screen's edge, one stage pixel at any zoom: a pale screen still ends somewhere. */}
-      <div
-        className="absolute top-0 left-0 ring-1 ring-foreground/10"
-        style={{ ...worldBox({ ...at, height: height ?? at.height }), transition: glide }}
-      />
       <div
         className={`@container absolute top-0 left-0 flex h-6 items-end pb-1 ${selected || marked ? "" : "group-data-[names=hidden]/overlay:invisible"}`}
         style={{
