@@ -106,6 +106,12 @@ function createEntryStorage(storage: DraftStorage) {
     baseline(name: string, state: Record<string, unknown>): void {
       for (const [key, json] of serializeEntries(name, state)) known.set(key, json);
     },
+    /** Another page wrote or removed one entry: `entry` is this tab's projection of it now, if any. */
+    follow(name: string, field: string, key: string, entry: unknown): void {
+      const stored = `${name}:${field}:${key}`;
+      if (entry === undefined) known.delete(stored);
+      else known.set(stored, JSON.stringify(entry));
+    },
     setItem,
     /** Writes a value taken from elsewhere whole, over what this tab knew; removes nothing. */
     adopt(name: string, value: PersistedValue): boolean {

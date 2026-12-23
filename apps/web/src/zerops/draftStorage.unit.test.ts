@@ -16,7 +16,10 @@ const draftKey = (ref: ScopedThreadRef) =>
 async function withStoredDrafts(
   storedVersion: number,
   drafts: ReadonlyArray<readonly [ScopedThreadRef, string]>,
-  check: (stored: (ref: ScopedThreadRef) => string | null) => Promise<void>,
+  check: (
+    stored: (ref: ScopedThreadRef) => string | null,
+    otherTab: (ref: ScopedThreadRef, raw: string | null) => void,
+  ) => Promise<void>,
   beside: ReadonlyArray<readonly [string, string]> = [],
 ) {
   const values = new Map<string, string>([
@@ -38,10 +41,18 @@ async function withStoredDrafts(
     },
   };
   const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
-  Object.defineProperty(globalThis, "window", { configurable: true, value: { localStorage } });
+  const page = Object.assign(new EventTarget(), { localStorage });
+  Object.defineProperty(globalThis, "window", { configurable: true, value: page });
   try {
     openAccountLifetime(owner);
-    await check((ref) => localStorage.getItem(draftKey(ref)));
+    await check(
+      (ref) => localStorage.getItem(draftKey(ref)),
+      (ref, raw) => {
+        if (raw === null) localStorage.removeItem(draftKey(ref));
+        else localStorage.setItem(draftKey(ref), raw);
+        page.dispatchEvent(Object.assign(new Event("storage"), { key: draftKey(ref) }));
+      },
+    );
   } finally {
     await closeAccountLifetime();
     if (originalWindow) Object.defineProperty(globalThis, "window", originalWindow);
@@ -147,5 +158,50 @@ it("CDS15: A composer draft stored under the current key hydrates while an older
       }
     },
     older,
+  );
+});
+
+// witness: apps/web/src/composerDraftStore.ts | window.addEventListener("storage", followDraftOfOtherTab); → void followDraftOfOtherTab;
+it("CDS-OTHERTAB: A draft sent or rewritten in another tab is not stored again, or shown, as this tab last had it", async () => {
+  const sent = thread("sent");
+  const rewritten = thread("rewritten");
+  await withStoredDrafts(
+    version,
+    [
+      [sent, '{"prompt":"Fix the worker","attachments":[]}'],
+      [rewritten, '{"prompt":"First words","attachments":[]}'],
+    ],
+    async (stored, otherTab) => {
+      const state = useComposerDraftStore.getState();
+      otherTab(sent, null);
+      expect(state.getComposerDraft(sent)).toBeNull();
+      otherTab(rewritten, '{"prompt":"Second words","attachments":[]}');
+      expect(state.getComposerDraft(rewritten)?.prompt).toBe("Second words");
+
+      state.setRuntimeMode(sent, "full-access");
+      state.setRuntimeMode(rewritten, "full-access");
+      await closeAccountLifetime();
+
+      expect(JSON.parse(stored(sent) ?? "null")).toMatchObject({ prompt: "" });
+      expect(JSON.parse(stored(rewritten) ?? "null")).toMatchObject({ prompt: "Second words" });
+    },
+  );
+});
+
+// witness: apps/web/src/zerops/draftStorage.ts | if (entry === undefined) known.delete(stored); → if (entry === undefined) known.set(stored, "");
+it("CDS-SENDINGTAB: A message another tab is sending stays stored while this tab saves its own drafts", async () => {
+  const sent = thread("sent");
+  await withStoredDrafts(
+    version,
+    [[sent, '{"prompt":"Fix the worker","attachments":[]}']],
+    async (stored, otherTab) => {
+      const onItsWay =
+        '{"prompt":"","attachments":[],"pendingSends":[{"messageId":"m1","precedingMessageId":null,"prompt":"Fix the worker","attachments":[]}]}';
+      otherTab(sent, onItsWay);
+      useComposerDraftStore.getState().setPrompt(thread("beside"), "Another conversation");
+      await closeAccountLifetime();
+
+      expect(stored(sent)).toBe(onItsWay);
+    },
   );
 });

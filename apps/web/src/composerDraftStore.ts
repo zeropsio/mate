@@ -1,5 +1,9 @@
 import { accountEntryStorage, type PersistedValue } from "./zerops/draftStorage";
-import { onAccountLifetimeClose, onAccountLifetimeOpen } from "./zerops/accountLifetime";
+import {
+  accountStorageKey,
+  onAccountLifetimeClose,
+  onAccountLifetimeOpen,
+} from "./zerops/accountLifetime";
 import { DraftId } from "./composerDraftId";
 import {
   type CommandId,
@@ -3601,8 +3605,52 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
 
 export const useComposerDraftStore = composerDraftStore;
 
+/**
+ * A draft another tab of this browser changed, sent or cleared is that here too: a copy left behind
+ * would be stored again with this tab's next change of it, and its words sent a second time. The
+ * messages on their way stay each tab's own, and a draft holding a picture storage could not take
+ * stays as it is here.
+ */
+function followDraftOfOtherTab(event: StorageEvent): void {
+  const prefix = accountStorageKey(`${COMPOSER_DRAFT_STORAGE_KEY}:draftsByThreadKey:`);
+  if (prefix === null || !event.key?.startsWith(prefix)) return;
+  const threadKey = event.key.slice(prefix.length);
+  const entry = accountEntryStorage.readEntry(
+    COMPOSER_DRAFT_STORAGE_KEY,
+    "draftsByThreadKey",
+    threadKey,
+  );
+  const stored = normalizePersistedDrafts({ [threadKey]: entry })[threadKey];
+  // Written by a build whose draft this one cannot read: not cleared, only unknown here.
+  if (entry !== null && stored === undefined) return;
+  const state = useComposerDraftStore.getState();
+  const current = state.draftsByThreadKey[threadKey];
+  if (current?.nonPersistedImageIds.length) return;
+  const { pendingSends: _theirs, ...theirs } =
+    stored === undefined ? createEmptyThreadDraft() : toHydratedThreadDraft(stored);
+  const draft: ComposerThreadDraftState = {
+    ...theirs,
+    // Storage keeps no attached output's text: this tab's own copy of it stays.
+    terminalContexts: theirs.terminalContexts.map(
+      (context) => current?.terminalContexts.find(({ id }) => id === context.id) ?? context,
+    ),
+    ...(current?.pendingSends ? { pendingSends: current.pendingSends } : {}),
+  };
+  const draftsByThreadKey = { ...state.draftsByThreadKey };
+  if (shouldRemoveDraft(draft)) delete draftsByThreadKey[threadKey];
+  else draftsByThreadKey[threadKey] = draft;
+  accountEntryStorage.follow(
+    COMPOSER_DRAFT_STORAGE_KEY,
+    "draftsByThreadKey",
+    threadKey,
+    partializeComposerDraftStoreState({ ...state, draftsByThreadKey }).draftsByThreadKey[threadKey],
+  );
+  useComposerDraftStore.setState({ draftsByThreadKey });
+}
+
 let changingAccount = false;
 onAccountLifetimeClose(() => {
+  window.removeEventListener("storage", followDraftOfOtherTab);
   composerDebouncedStorage.flush();
   changingAccount = true;
   useComposerDraftStore.setState(useComposerDraftStore.getInitialState(), true);
@@ -3610,6 +3658,7 @@ onAccountLifetimeClose(() => {
 });
 onAccountLifetimeOpen(() => {
   void useComposerDraftStore.persist.rehydrate();
+  window.addEventListener("storage", followDraftOfOtherTab);
 });
 
 export function beginBackgroundDraftSubmissionByRef(threadRef: ScopedThreadRef): void {
