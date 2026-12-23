@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off
 /**
  * Designs: the folders `design/<name>` of the Mate's working copies, streamed to the canvas as
  * they change on disk and written all or none on its edits. The files are the only record: the
@@ -11,18 +10,18 @@
  *
  * @module Designs
  */
-import * as NodeFS from "node:fs";
-
 import {
   DESIGN_ASSET_MAX_BYTES,
   DESIGN_FILE_MAX_BYTES,
   DesignError,
   type DesignAsset,
+  type DesignBy,
   type DesignEvent,
   type DesignFile,
   type DesignFileEdit,
   type DesignList,
   type DesignPutAssetInput,
+  type DesignSaved,
   type DesignSummary,
   type DesignWriteInput,
   type DesignWriteResult,
@@ -53,13 +52,17 @@ import {
   MANIFEST_FILE,
   placeScreens,
   readManifest,
+  versionRows,
   writeManifest,
 } from "@t3tools/shared/design/format";
 import { readScreen } from "@t3tools/shared/design/tree";
+import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 
 import { ServerConfig } from "../../config.ts";
 import { ProviderRuntimeEventBus } from "../../spi/ProviderRuntimeEventBus.ts";
-import { isZeropsEnvironment } from "../ZeropsEnvironment.ts";
+import { isZeropsEnvironment, type ZeropsEnvironment } from "../ZeropsEnvironment.ts";
+import { ZeropsMateKey } from "../ZeropsMateKey.ts";
+import { ZeropsMateState } from "../ZeropsMateState.ts";
 import { ZEROPS_WORKSPACE_ROOT, ZeropsRepositorySource } from "../ZeropsRepositorySource.ts";
 import {
   DESIGNS_FOLDER,
@@ -71,11 +74,17 @@ import {
   sniffAsset,
   DESIGN_ROUTE_PREFIX,
 } from "./designFiles.ts";
+import { type DesignDisk, makeDesignDisk } from "./designDisk.ts";
+import { isDesignName, sameSaved } from "./designSave.ts";
+import { makeWatches } from "./designWatch.ts";
+import * as ProjectDesignsModule from "./ProjectDesigns.ts";
+import type { DesignRemoteRead, ProjectDesigns } from "./ProjectDesigns.ts";
 import {
   type DesignState,
   diffDesign,
   EMPTY_DESIGN,
   readDesign as readDesignWith,
+  readSettled,
 } from "./designRead.ts";
 
 /** How long one read of a working copy may take before it counts as asleep. */
@@ -89,8 +98,18 @@ const ADDRESS_PERIOD_MS = 60 * 60 * 1000;
 export interface DesignsOptions {
   /** What design paths are relative to; canonical. */
   readonly root: string;
-  /** The working copies a design may live in, relative to `root`; `""` is `root` itself. */
+  /** Writes a design's folder, one at a time per folder. */
+  readonly disk: DesignDisk;
+  /**
+   * Where else in the workspace a design may be found, relative to `root`; `""` is `root` itself:
+   * services' code, the server's own folder.
+   */
   readonly copies: Effect.Effect<ReadonlyArray<string>>;
+  /**
+   * The project's designs and the folder that holds them, where every new one goes. None where the
+   * server runs in no project's container: designs are the working copies' own there.
+   */
+  readonly project?: { readonly home: string; readonly designs: ProjectDesigns } | undefined;
   /** Each end of an agent's tool call or turn: changes made on a service fire no watch. */
   readonly settled: Stream.Stream<unknown>;
   /** The guide's address inside the container, on the port the server really listens on. */
@@ -110,10 +129,20 @@ export interface DesignsShape {
   readonly list: Stream.Stream<DesignList>;
   /** One design: first whole, then only what changed. */
   readonly subscribe: (path: string) => Stream.Stream<DesignEvent, DesignError>;
-  readonly write: (input: DesignWriteInput) => Effect.Effect<DesignWriteResult, DesignError>;
+  /** `by`: whose hand wrote it. */
+  readonly write: (
+    input: DesignWriteInput,
+    by: DesignBy | null,
+  ) => Effect.Effect<DesignWriteResult, DesignError>;
   readonly putAsset: (
     input: DesignPutAssetInput,
+    by: DesignBy | null,
   ) => Effect.Effect<{ readonly file: string }, DesignError>;
+  /** A design found outside the project becomes the project's; answers its path there. */
+  readonly move: (
+    path: string,
+    by: DesignBy | null,
+  ) => Effect.Effect<{ readonly path: string }, DesignError>;
   readonly read: (path: string) => Effect.Effect<DesignRead, DesignError>;
 }
 
@@ -152,10 +181,13 @@ const snapshotOf = (path: string, state: DesignState, prefix: string): DesignEve
   skipped: state.skipped,
 });
 
+/** A design of the project not looked at yet: its first look is under way, or git takes no such name. */
+const unlooked = (name: string): DesignSaved =>
+  isDesignName(name) ? { _tag: "saving" } : { _tag: "waiting", why: "refused" };
+
 const sameList = (a: DesignList, b: DesignList): boolean =>
   a.guide === b.guide &&
-  a.copies.length === b.copies.length &&
-  a.copies.every((copy, index) => copy === b.copies[index]) &&
+  a.home === b.home &&
   a.designs.length === b.designs.length &&
   a.designs.every((design, index) => {
     const other = b.designs[index]!;
@@ -163,41 +195,10 @@ const sameList = (a: DesignList, b: DesignList): boolean =>
       design.path === other.path &&
       design.name === other.name &&
       design.screens === other.screens &&
-      design.changedAt === other.changedAt
+      design.changedAt === other.changedAt &&
+      sameSaved(design.saved, other.saved)
     );
   });
-
-/** Closes watches it no longer wants and arms the new ones; each change offers `changed`. */
-const makeWatches = (changed: () => void) => {
-  const open = new Map<string, NodeFS.FSWatcher>();
-  return {
-    set: (folders: ReadonlyArray<string>) => {
-      const wanted = new Set(folders);
-      for (const [folder, watcher] of open) {
-        if (wanted.has(folder)) continue;
-        watcher.close();
-        open.delete(folder);
-      }
-      for (const folder of wanted) {
-        if (open.has(folder)) continue;
-        try {
-          const watcher = NodeFS.watch(folder, changed).on("error", () => {
-            watcher.close();
-            open.delete(folder);
-            changed();
-          });
-          open.set(folder, watcher);
-        } catch {
-          // Gone between its read and its watch: the next read says so.
-        }
-      }
-    },
-    close: () => {
-      for (const watcher of open.values()) watcher.close();
-      open.clear();
-    },
-  };
-};
 
 export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions) {
   const fs = yield* FileSystem.FileSystem;
@@ -211,15 +212,20 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       Effect.provideService(Path.Path, path),
     );
 
-  /** One write or read at a time per design, whoever asks. */
-  const locks = new Map<string, Semaphore.Semaphore>();
-  const lockOf = (folder: string) => {
-    let lock = locks.get(folder);
-    if (lock === undefined) {
-      lock = Semaphore.makeUnsafe(1);
-      locks.set(folder, lock);
-    }
-    return lock;
+  const { disk, project } = options;
+  const { lockOf } = disk;
+  /** The folder a new design goes in: the project's, else the first working copy. */
+  const home = Effect.map(options.copies, (copies) => project?.home ?? copies[0]);
+  /** Every place a design is looked for, the project's first. */
+  const places = Effect.map(options.copies, (copies) =>
+    project === undefined ? copies : [project.home, ...copies],
+  );
+  /** The project's design a path names, by its folder's name; null for one elsewhere. */
+  const projectName = (designPath: string): string | null => {
+    const parsed = parseDesignPath(designPath);
+    return parsed !== null && project !== undefined && parsed.copy === project.home
+      ? parsed.name
+      : null;
   };
 
   /**
@@ -250,8 +256,12 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     Effect.gen(function* () {
       const parsed = parseDesignPath(designPath);
       if (parsed === null) return yield* failure("outside_workspace", "Not a design's folder");
-      if (!(yield* options.copies).includes(parsed.copy))
+      if (!(yield* places).includes(parsed.copy))
         return yield* failure("not_found", "No working copy holds this design");
+      if (project !== undefined && parsed.copy === project.home)
+        yield* project.designs.ready.pipe(
+          Effect.mapError(() => failure("unwritable", "The project's designs have no folder")),
+        );
       const copy = yield* fs
         .realPath(path.join(root, parsed.copy))
         .pipe(Effect.mapError(() => failure("not_found", "The working copy is not there")));
@@ -345,7 +355,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       /**
        * A screen's place is one fact, in design.json, the same for everyone and after every
        * reload: the first time a screen stands without one, this server, its one writer, writes
-       * it, after the placed ones. A design.json that does not read as JSON is being written:
+       * it, after the placed ones. A version's place is derived from its screen's, never written. A design.json that does not read as JSON is being written:
        * it is left to its writer, and read again at its next change.
        */
       const placeArrivals = Effect.gen(function* () {
@@ -356,7 +366,14 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         const screens = [...state.files.values()]
           .filter((file) => designFileKind(file.file) === "screen")
           .toSorted((a, b) => a.file.localeCompare(b.file));
-        const unplaced = screens.filter((file) => manifest.places[file.file] === undefined);
+        // A version's place follows its screen (`placeScreens`): no fact of its own to write.
+        const rows = versionRows(
+          screens.map((file) => file.file),
+          manifest,
+        );
+        const unplaced = screens.filter(
+          (file) => manifest.places[file.file] === undefined && !rows.has(file.file),
+        );
         if (unplaced.length === 0) return;
         const placed = placeScreens({
           screens: screens.map((file) => ({ file: file.file, head: readScreen(file.text).head })),
@@ -572,12 +589,25 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         string,
         { summaries: ReadonlyArray<DesignSummary>; folders: ReadonlyArray<string> }
       >();
-      let current: DesignList = { designs: [], copies: [], guide: yield* options.guide };
+      let current: DesignList = { designs: [], guide: yield* options.guide };
+      if (project !== undefined) {
+        // Somebody looks: the project's designs are kept in step, and their standings told.
+        yield* project.designs.ready.pipe(
+          Effect.catchCause((cause) =>
+            Effect.logWarning("The project's designs have no folder", { cause }),
+          ),
+        );
+        yield* project.designs.looking;
+        yield* project.designs.changes.pipe(
+          Stream.runForEach(() => Queue.offer(changes, undefined)),
+          Effect.forkScoped,
+        );
+      }
 
       const refresh = Effect.gen(function* () {
-        const copies = yield* options.copies;
+        const into = yield* home;
         const read = yield* Effect.forEach(
-          copies,
+          yield* places,
           (copy) =>
             Effect.gen(function* () {
               const absolute = path.join(root, copy);
@@ -601,8 +631,15 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         const next: DesignList = {
           designs: [...byCopy.values()]
             .flatMap((copy) => copy.summaries)
+            .map((design) => {
+              if (project === undefined) return design;
+              const name = projectName(design.path);
+              return name === null
+                ? { ...design, movable: true as const }
+                : { ...design, saved: project.designs.standing(name) ?? unlooked(name) };
+            })
             .toSorted((a, b) => a.path.localeCompare(b.path)),
-          copies,
+          ...(into === undefined ? {} : { home: into }),
           guide: current.guide,
         };
         if (sameList(next, current)) return;
@@ -645,151 +682,53 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     Effect.forkScoped,
   );
 
-  /**
-   * Where `file` of the design in `folder` really is, links followed: refused when it leads out
-   * of the folder. A missing tail is taken as written below the nearest folder that exists.
-   */
-  const fileIn = (folder: string, file: string) =>
-    Effect.gen(function* () {
-      if (!isDesignFileName(file))
-        return yield* failure("outside_workspace", "Not a design file's name");
-      const real = (target: string): Effect.Effect<string, DesignError> =>
-        fs.realPath(target).pipe(
-          Effect.catchTags({
-            PlatformError: (error) =>
-              isNotFound(error) && path.dirname(target) !== target
-                ? Effect.map(real(path.dirname(target)), (parent) =>
-                    path.join(parent, path.basename(target)),
-                  )
-                : Effect.fail(failure("unreadable", "The design's folder could not be read")),
-          }),
-        );
-      const [base, target] = yield* Effect.all([real(folder), real(path.join(folder, file))]);
-      if (!target.startsWith(`${base}/`))
-        return yield* failure("outside_workspace", "The file leads out of its design");
-      return target;
-    });
-
-  const readCurrent = (target: string) =>
-    fs.readFile(target).pipe(
-      Effect.map(Option.some),
-      Effect.catchTags({
-        PlatformError: (error) =>
-          isNotFound(error)
-            ? Effect.succeed(Option.none<Uint8Array>())
-            : Effect.fail(failure("unreadable", "A design file could not be read")),
-      }),
-    );
-
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
 
-  /** A file staged beside its target, renamed into place by the commit. */
-  const stage = (target: string, bytes: Uint8Array) =>
-    Effect.gen(function* () {
-      yield* fs.makeDirectory(path.dirname(target), { recursive: true });
-      // Hidden, so no read of the design takes it; one a crash left is written over.
-      const staged = path.join(path.dirname(target), `.${path.basename(target)}.mate-write`);
-      yield* fs.writeFile(staged, bytes, { mode: 0o644 });
-      return staged;
-    });
-
   const applyEdits = (folder: string, edits: ReadonlyArray<DesignFileEdit>) =>
     Effect.gen(function* () {
-      const planned = yield* Effect.forEach(edits, (edit) =>
-        Effect.gen(function* () {
-          const target = yield* fileIn(folder, edit.file);
-          const before = yield* readCurrent(target);
-          return { edit, target, before };
-        }),
-      );
-      const stale = planned.some(({ edit, before }) =>
-        edit.base === null
-          ? Option.isSome(before)
-          : Option.isNone(before) || revisionOf(before.value) !== edit.base,
-      );
-      if (stale) {
+      const planned = edits.map((edit) => ({
+        file: edit.file,
+        base: edit.base,
+        bytes: edit.text === null ? null : encoder.encode(edit.text),
+      }));
+      const wrote = yield* disk.write(folder, planned);
+      if (wrote._tag === "conflict") {
+        const standing = [...wrote.standing];
         return {
           _tag: "conflict",
-          files: planned.flatMap(({ edit, before }) =>
-            Option.isSome(before)
-              ? [
-                  {
-                    file: edit.file,
-                    revision: revisionOf(before.value),
-                    text: decoder.decode(before.value),
-                  },
-                ]
-              : [],
+          files: standing.flatMap(([file, bytes]) =>
+            bytes === null
+              ? []
+              : [{ file, revision: revisionOf(bytes), text: decoder.decode(bytes) }],
           ),
-          removed: planned.flatMap(({ edit, before }) =>
-            Option.isNone(before) ? [edit.file] : [],
-          ),
+          removed: standing.flatMap(([file, bytes]) => (bytes === null ? [file] : [])),
         } satisfies DesignWriteResult;
       }
-
-      // Every new text is staged first: a failure there leaves the design as it was.
-      const stagedFiles = new Map<string, string>();
-      // Read when it runs: the files staged by then.
-      const dropStaged = Effect.suspend(() =>
-        Effect.forEach(
-          [...stagedFiles.values()],
-          (staged) => fs.remove(staged).pipe(Effect.ignore),
-          {
-            discard: true,
-          },
-        ),
-      );
-      const written: Array<DesignFile> = [];
-      yield* Effect.forEach(
-        planned,
-        ({ edit, target }) =>
+      return {
+        _tag: "written",
+        files: edits.flatMap((edit, index) =>
           edit.text === null
-            ? Effect.void
-            : Effect.gen(function* () {
-                const bytes = encoder.encode(edit.text!);
-                stagedFiles.set(target, yield* stage(target, bytes));
-                written.push({ file: edit.file, revision: revisionOf(bytes), text: edit.text! });
-              }),
-        { discard: true },
-      ).pipe(
-        Effect.catch(() =>
-          dropStaged.pipe(
-            Effect.andThen(Effect.fail(failure("unwritable", "The design could not be written"))),
-          ),
+            ? []
+            : [{ file: edit.file, revision: revisionOf(planned[index]!.bytes!), text: edit.text }],
         ),
-      );
-
-      // Then each takes its place; one that fails puts back every one before it.
-      const done: Array<(typeof planned)[number]> = [];
-      for (const step of planned) {
-        const staged = stagedFiles.get(step.target);
-        const moved = yield* (
-          staged !== undefined
-            ? fs.rename(staged, step.target)
-            : Option.isSome(step.before)
-              ? fs.remove(step.target)
-              : Effect.void
-        ).pipe(Effect.result);
-        if (moved._tag === "Success") {
-          stagedFiles.delete(step.target);
-          done.push(step);
-          continue;
-        }
-        for (const back of done.toReversed()) {
-          yield* (
-            Option.isSome(back.before)
-              ? fs.writeFile(back.target, back.before.value)
-              : fs.remove(back.target)
-          ).pipe(Effect.ignore);
-        }
-        yield* dropStaged;
-        return yield* failure("unwritable", "The design could not be written");
-      }
-      return { _tag: "written", files: written } satisfies DesignWriteResult;
+      } satisfies DesignWriteResult;
     });
 
-  const write = Effect.fn("Designs.write")(function* (input: DesignWriteInput) {
+  /** Tells the project whose hand wrote these files, for the save they go into. */
+  const drew = (
+    designPath: string,
+    by: DesignBy | null,
+    files: ReadonlyMap<string, Uint8Array>,
+  ) => {
+    const name = projectName(designPath);
+    return name === null || by === null ? Effect.void : project!.designs.drew(name, by, files);
+  };
+
+  const write = Effect.fn("Designs.write")(function* (
+    input: DesignWriteInput,
+    by: DesignBy | null,
+  ) {
     const files = new Set<string>();
     for (const edit of input.edits) {
       if (!isDesignFileName(edit.file))
@@ -811,11 +750,21 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           : Effect.void,
       ),
     );
-    if (result._tag === "written") yield* poke(folder);
+    if (result._tag === "written") {
+      yield* drew(
+        input.path,
+        by,
+        new Map(result.files.map((file) => [file.file, encoder.encode(file.text)])),
+      );
+      yield* poke(folder);
+    }
     return result;
   });
 
-  const putAsset = Effect.fn("Designs.putAsset")(function* (input: DesignPutAssetInput) {
+  const putAsset = Effect.fn("Designs.putAsset")(function* (
+    input: DesignPutAssetInput,
+    by: DesignBy | null,
+  ) {
     if (input.base64.length > Math.ceil(DESIGN_ASSET_MAX_BYTES / 3) * 4 + 4)
       return yield* failure("too_large", "The picture is larger than 10 MB");
     const bytes = Uint8Array.from(Buffer.from(input.base64, "base64"));
@@ -840,10 +789,10 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         const file = freeAssetName(input.name, extension, (name) =>
           taken.has(name.slice("assets/".length)),
         );
-        const target = yield* fileIn(folder, file);
-        const staged = yield* stage(target, bytes).pipe(
-          Effect.mapError(() => failure("unwritable", "The picture could not be written")),
-        );
+        const target = yield* disk.fileIn(folder, file);
+        const staged = yield* disk
+          .stage(target, bytes)
+          .pipe(Effect.mapError(() => failure("unwritable", "The picture could not be written")));
         yield* fs.rename(staged, target).pipe(
           Effect.tapError(() => fs.remove(staged).pipe(Effect.ignore)),
           Effect.mapError(() => failure("unwritable", "The picture could not be written")),
@@ -851,6 +800,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         return file;
       }),
     );
+    yield* drew(input.path, by, new Map([[file, bytes]]));
     yield* poke(folder);
     return { file };
   });
@@ -881,12 +831,191 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     return { path: path.relative(root, folder), state: state.value, prefix } satisfies DesignRead;
   });
 
-  return Designs.of({ list, subscribe, write, putAsset, read });
+  /** A design's own files as they stand, every byte: null while the folder does not hold still. */
+  const readWhole = (folder: string) =>
+    Effect.gen(function* () {
+      const state = yield* bounded(folder, readDesign(folder, EMPTY_DESIGN));
+      if (Option.isNone(state) || state.value === null) return null;
+      const files = new Map<string, Uint8Array>();
+      for (const file of [
+        ...state.value.files.keys(),
+        ...state.value.assets.keys(),
+        ...state.value.skipped,
+      ]) {
+        const bytes = yield* readSettled(path.join(folder, file));
+        if (Option.isNone(bytes)) return null;
+        files.set(file, bytes.value);
+      }
+      return files;
+    }).pipe(
+      Effect.provideService(FileSystem.FileSystem, fs),
+      Effect.mapError(() => failure("unreadable", "The design could not be read")),
+    );
+
+  const sameWhole = (
+    a: ReadonlyMap<string, Uint8Array>,
+    b: ReadonlyMap<string, Uint8Array> | null,
+  ): boolean =>
+    b !== null &&
+    a.size === b.size &&
+    [...a].every(([file, bytes]) => {
+      const other = b.get(file);
+      return other !== undefined && Buffer.compare(bytes, other) === 0;
+    });
+
+  /** Every file of `files` taken out of `folder`, and the folders that then hold nothing. */
+  const clear = (folder: string, files: ReadonlyMap<string, Uint8Array>) =>
+    Effect.gen(function* () {
+      const gone = yield* disk.write(
+        folder,
+        [...files].map(([file, bytes]) => ({ file, base: revisionOf(bytes), bytes: null })),
+      );
+      if (gone._tag === "conflict") return false;
+      const folders = new Set([folder]);
+      for (const file of files.keys())
+        for (let at = path.dirname(file); at !== "."; at = path.dirname(at))
+          folders.add(path.join(folder, at));
+      for (const at of [...folders].toSorted((a, b) => b.length - a.length))
+        yield* fs.readDirectory(at).pipe(
+          Effect.flatMap((left) =>
+            left.length === 0 ? fs.remove(at, { recursive: true }) : Effect.void,
+          ),
+          Effect.ignore,
+        );
+      return true;
+    });
+
+  const move = Effect.fn("Designs.move")(function* (designPath: string, by: DesignBy | null) {
+    if (project === undefined || projectName(designPath) !== null)
+      return yield* failure("not_found", "The design is the project's already");
+    const from = yield* locate(designPath);
+    if (!from.exists) return yield* failure("not_found", "The design is not there");
+    const whole = yield* readWhole(from.folder);
+    if (whole === null || whole.size === 0)
+      return yield* failure("unreadable", "The design is being drawn: move it once it holds still");
+    yield* project.designs.ready.pipe(
+      Effect.mapError(() => failure("unwritable", "The project's designs have no folder")),
+    );
+
+    // A name the project has not, or the same design from a move that stopped half way.
+    const wanted = parseDesignPath(designPath)!.name;
+    let name = wanted;
+    let stands = false;
+    for (let n = 2; ; n++) {
+      const at = yield* locate(`${project.home}/${DESIGNS_FOLDER}/${name}`);
+      if (!at.exists) break;
+      if (sameWhole(whole, yield* readWhole(at.folder))) {
+        stands = true;
+        break;
+      }
+      name = `${wanted}-${String(n)}`;
+    }
+    const to = `${project.home}/${DESIGNS_FOLDER}/${name}`;
+    const into = yield* locate(to);
+    if (!stands) {
+      const wrote = yield* lockOf(into.folder).withPermits(1)(
+        disk.write(
+          into.folder,
+          [...whole].map(([file, bytes]) => ({ file, base: null, bytes })),
+        ),
+      );
+      if (wrote._tag === "conflict")
+        return yield* failure("not_saved", "Another design took its name: try again");
+      if (by !== null) yield* project.designs.drew(name, by, whole);
+    }
+    const saved = yield* project.designs.saveNow(name);
+    if (saved?._tag !== "saved") {
+      // The project has it nowhere but on this disk: the old place stays the only one.
+      if (!stands)
+        yield* lockOf(into.folder).withPermits(1)(clear(into.folder, whole)).pipe(Effect.ignore);
+      return yield* failure(
+        "not_saved",
+        saved?._tag === "waiting" && saved.why === "no-project"
+          ? "This Mate is in no project yet"
+          : "The project could not be reached",
+      );
+    }
+    // Drawn on meanwhile, the old one stays: nothing written after the copy is lost.
+    const cleared = yield* Effect.result(
+      lockOf(from.folder).withPermits(1)(clear(from.folder, whole)),
+    );
+    if (cleared._tag === "Failure" || !cleared.success)
+      yield* Effect.logWarning("A moved design's old folder stays: it changed or refused", {
+        design: designPath,
+      });
+    yield* poke(from.folder);
+    return { path: to };
+  });
+
+  return Designs.of({ list, subscribe, write, putAsset, move, read });
+});
+
+/** The folder holding the project's designs: a name no service (no dash) and no lease (no number) has. */
+const PROJECT_HOME = "app-designs";
+/** The Mate's own copy of the project's repository, in the server's state. */
+const PROJECT_STATE = "project-designs";
+
+/** The project's designs of a Mate in a project's container: its key, project and name, as HQ says. */
+const projectDesigns = Effect.fn("Designs.project")(function* (
+  root: string,
+  stateDir: string,
+  zerops: ZeropsEnvironment,
+  disk: DesignDisk,
+) {
+  const path = yield* Path.Path;
+  const mateKey = yield* ZeropsMateKey;
+  const mateState = yield* ZeropsMateState;
+  /** Which project HQ holds the Mate in and what it calls it, asked again once HQ refuses it. */
+  let known: { readonly appId: string; readonly name: string } | undefined;
+  const remote = (again: boolean) =>
+    Effect.gen(function* (): Effect.fn.Return<DesignRemoteRead> {
+      if (again) {
+        known = undefined;
+        yield* mateKey.invalidate;
+      }
+      const [key, organisation] = yield* Effect.all([mateKey.read, mateKey.organisation]);
+      if (key === undefined || organisation === undefined)
+        return { _tag: "none", why: "no-answer" };
+      if (known === undefined) {
+        const state = yield* mateState.current;
+        if (state === null) return { _tag: "none", why: "no-answer" };
+        if (state.appId === null) return { _tag: "none", why: "no-project" };
+        known = { appId: state.appId, name: state.name ?? "Mate" };
+      }
+      const url = `${zerops.hqOrigin}/git/${organisation}/${known.appId}/${RECIPE_REPO}.git`;
+      return {
+        _tag: "remote",
+        remote: {
+          url,
+          // Named to git for HQ's address alone, in the environment of its one process.
+          env: {
+            GIT_CONFIG_COUNT: "1",
+            GIT_CONFIG_KEY_0: `http.${zerops.hqOrigin}/.extraHeader`,
+            GIT_CONFIG_VALUE_0: `Authorization: Project ${key}`,
+          },
+        },
+      };
+    });
+  return {
+    home: PROJECT_HOME,
+    designs: yield* ProjectDesignsModule.make({
+      home: path.join(root, PROJECT_HOME),
+      state: path.join(stateDir, PROJECT_STATE),
+      disk,
+      remote,
+      mate: Effect.sync(() => ({
+        kind: "mate",
+        id: zerops.projectId,
+        name: known?.name ?? "Mate",
+      })),
+    }),
+  };
 });
 
 /**
- * The live service: designs relative to `/var/www` in a Zerops container, in the server's own
- * folder and every mounted service or lease; elsewhere relative to the server's own folder.
+ * The live service, relative to `/var/www` in a Zerops container: the project's designs, and those
+ * found in a mounted service, a lease or the server's own folder. Elsewhere the server's own
+ * folder holds them all.
  */
 export const layer = Layer.effect(
   Designs,
@@ -918,6 +1047,11 @@ export const layer = Layer.effect(
       () =>
         `http://127.0.0.1:${resolveListeningPort(server.address, config.port)}${DESIGN_ROUTE_PREFIX}guide`,
     );
-    return yield* make({ root, copies, settled, guide });
+    const disk = yield* makeDesignDisk;
+    const project =
+      config.zerops === undefined
+        ? undefined
+        : yield* projectDesigns(root, config.stateDir, config.zerops, disk);
+    return yield* make({ root, disk, copies, project, settled, guide });
   }),
 );

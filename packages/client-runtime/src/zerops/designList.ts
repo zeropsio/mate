@@ -1,6 +1,6 @@
 /**
- * A Mate's designs as the side panel's Design tab shows them: still being read, the list with the
- * places a new design can go, or why it could not be read.
+ * The project's designs as the side panel's Design tab shows them: still being read, the list with
+ * the folder a new design goes in, or why it could not be read.
  */
 import type { DesignList, DesignSummary } from "@t3tools/contracts";
 
@@ -10,9 +10,12 @@ export type DesignListView =
   | { readonly state: "reading" }
   | {
       readonly state: "known";
+      /** The project's, the same for every Mate of it. */
       readonly designs: ReadonlyArray<DesignSummary>;
-      /** The working copies a new design may go in, as its path begins: `app`, `""` the Mate's own. */
-      readonly copies: ReadonlyArray<string>;
+      /** Found in a service's code or a Mate's own folder: nobody else sees them until they move. */
+      readonly elsewhere: ReadonlyArray<DesignSummary>;
+      /** The folder a new design goes in, as its path begins; null: the Mate's server keeps none. */
+      readonly home: string | null;
       /** The guide's whole address, for the agent in the container (`<design_context>`). */
       readonly guide: string;
     }
@@ -29,8 +32,14 @@ const failureMessage = (failure: FailureReason): string =>
 
 export function designListView(read: Known<DesignList>): DesignListView {
   if (read.state === "known") {
-    const { designs, copies, guide } = read.value;
-    return { state: "known", designs, copies, guide };
+    const { designs, home, guide } = read.value;
+    return {
+      state: "known",
+      designs: designs.filter((design) => design.movable !== true),
+      elsewhere: designs.filter((design) => design.movable === true),
+      home: home ?? null,
+      guide,
+    };
   }
   if (read.state === "failed") return { state: "failed", message: failureMessage(read.failure) };
   return READING;

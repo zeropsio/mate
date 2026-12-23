@@ -1,0 +1,435 @@
+/**
+ * The project's setup repository as the Mate keeps it for its designs: a bare repository of the
+ * server's own, never a checkout. The designs' files stand in a plain folder with no `.git`, so no
+ * agent's git command there can move them or take them into another change; every tree is built
+ * here, from the files' contents, through an index of its own.
+ *
+ * It holds nothing HQ does not but what was not pushed yet, whose files stand on disk: one that is
+ * broken is made again. The credential reaches git through its environment alone.
+ */
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
+
+import { VcsProcess, type VcsProcessOutput } from "../../vcs/VcsProcess.ts";
+import type { DesignFiles } from "./designMerge.ts";
+import { DESIGN_BRANCHES, designFolder } from "./designSave.ts";
+
+/** The project's repository at HQ: its address, and the environment that authorizes git there. */
+export interface DesignRemote {
+  readonly url: string;
+  readonly env: Readonly<Record<string, string>>;
+}
+
+/** A local git call: files on this container's disk. */
+const LOCAL_TIMEOUT_MS = 30_000;
+/** A call to HQ: a repository of screens and pictures, over a git box that may still start. */
+const REMOTE_TIMEOUT_MS = 120_000;
+/** Refs and trees are lists of names; a file's own bytes are taken as they stream, uncut. */
+const MAX_LIST_BYTES = 8 * 1024 * 1024;
+
+/** Where the Mate keeps what HQ last said a branch holds. */
+const TRACKED = "refs/remotes/hq/";
+const NO_OBJECT = "0".repeat(40);
+
+export class DesignGitError extends Schema.TaggedError<DesignGitError>()("DesignGitError", {
+  operation: Schema.String,
+  /** `broken`: this repository itself; `unreachable`: HQ did not answer; `denied`: HQ refused the key. */
+  kind: Schema.Literals(["broken", "unreachable", "denied"]),
+  cause: Schema.optional(Schema.Defect()),
+}) {
+  override get message(): string {
+    return `Git could not ${this.operation} the project's designs (${this.kind})`;
+  }
+}
+
+/** What HQ did with a push: took it, holds newer saves of the branch, or refused it and why. */
+export type DesignPush =
+  | { readonly _tag: "pushed" }
+  | { readonly _tag: "behind" }
+  | { readonly _tag: "refused"; readonly reason: string };
+
+export interface DesignCommit {
+  readonly sha: string;
+  /** ISO time it was made. */
+  readonly at: string;
+  readonly message: string;
+}
+
+/** A push's report line where another Mate's save got in first, before it or in the same instant. */
+const BEHIND =
+  /non-fast-forward|fetch first|non_fast_forward|\bstale\b|cannot lock ref|failed to update ref/iu;
+
+const nulSplit = (text: string): ReadonlyArray<string> =>
+  text.split("\0").filter((entry) => entry !== "");
+
+const Shared = Schema.fromJsonString(Schema.Record(Schema.String, Schema.String));
+const decodeShared = Schema.decodeUnknownEffect(Shared);
+const encodeShared = Schema.encodeEffect(Shared);
+
+export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
+  /** The server's own folder for the repository and what each design was last saved as. */
+  readonly state: string;
+}) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const vcs = yield* VcsProcess;
+  const gitDir = path.join(options.state, "repository.git");
+  // Beside the repository, not in it: a broken one is made again from HQ, and with this it still
+  // tells the folder's newer work from another Mate's.
+  const sharedFile = path.join(options.state, "shared.json");
+  const scratch = path.join(gitDir, "mate");
+
+  const git = (
+    operation: string,
+    args: ReadonlyArray<string>,
+    input: {
+      readonly stdin?: string;
+      readonly env?: Readonly<Record<string, string>>;
+      readonly remote?: boolean;
+      readonly allowNonZeroExit?: boolean;
+      readonly onStdoutChunk?: (chunk: Uint8Array) => void;
+    } = {},
+  ): Effect.Effect<VcsProcessOutput, DesignGitError> =>
+    vcs
+      .run({
+        operation: `designs.${operation}`,
+        command: "git",
+        args,
+        cwd: gitDir,
+        env: { ...input.env, GIT_DIR: gitDir, GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" },
+        timeoutMs: input.remote === true ? REMOTE_TIMEOUT_MS : LOCAL_TIMEOUT_MS,
+        maxOutputBytes: MAX_LIST_BYTES,
+        ...(input.stdin === undefined ? {} : { stdin: input.stdin }),
+        ...(input.allowNonZeroExit === true ? { allowNonZeroExit: true } : {}),
+        ...(input.onStdoutChunk === undefined ? {} : { onStdoutChunk: input.onStdoutChunk }),
+      })
+      .pipe(
+        Effect.mapError(
+          (cause) =>
+            new DesignGitError({
+              operation,
+              kind:
+                input.remote !== true
+                  ? "broken"
+                  : cause._tag === "VcsProcessExitError" && cause.failureKind === "authentication"
+                    ? "denied"
+                    : "unreachable",
+              cause,
+            }),
+        ),
+      );
+
+  const init = Effect.gen(function* () {
+    yield* fs.makeDirectory(gitDir, { recursive: true });
+    yield* git("make", ["init", "--quiet", "--bare"]);
+    yield* fs.makeDirectory(scratch, { recursive: true });
+  });
+
+  /** The repository, made where it is missing and made again where git no longer reads it. */
+  const open = Effect.gen(function* () {
+    const reads = yield* fs
+      .exists(path.join(gitDir, "HEAD"))
+      .pipe(
+        Effect.flatMap((exists) =>
+          exists
+            ? Effect.map(
+                git("read", ["rev-parse", "--is-bare-repository"], { allowNonZeroExit: true }),
+                (answer) => answer.exitCode === 0 && answer.stdout.trim() === "true",
+              )
+            : Effect.succeed(false),
+        ),
+      );
+    if (!reads) yield* remake;
+  });
+  /** Forgets the repository and makes an empty one: the next look at HQ fills it. */
+  const remake = fs.remove(gitDir, { recursive: true, force: true }).pipe(Effect.andThen(init));
+
+  /** The commit each of HQ's branches of interest stands at: `main` and the designs' own. */
+  const heads = (remote: DesignRemote) =>
+    Effect.map(
+      git("ask for", ["ls-remote", "--heads", remote.url, "main", `${DESIGN_BRANCHES}*`], {
+        env: remote.env,
+        remote: true,
+      }),
+      ({ stdout }) =>
+        new Map(
+          stdout.split("\n").flatMap((line) => {
+            const [sha, ref] = line.split("\t");
+            const branch = ref?.replace(/^refs\/heads\//u, "");
+            // A pattern matches a ref's end, so `x/main` answers `main` too.
+            return sha !== undefined &&
+              branch !== undefined &&
+              (branch === "main" || branch.startsWith(DESIGN_BRANCHES))
+              ? [[branch, sha] as const]
+              : [];
+          }),
+        ) as ReadonlyMap<string, string>,
+    );
+
+  /** The branches as HQ last said they stand, from this repository. */
+  const tracked = Effect.map(
+    git("read", ["for-each-ref", "--format=%(objectname) %(refname)", TRACKED]),
+    ({ stdout }) =>
+      new Map(
+        stdout.split("\n").flatMap((line) => {
+          const space = line.indexOf(" ");
+          return space === -1
+            ? []
+            : [[line.slice(space + 1 + TRACKED.length), line.slice(0, space)] as const];
+        }),
+      ) as ReadonlyMap<string, string>,
+  );
+
+  /** Takes in `branches`; a branch HQ no longer has is let go by `forget`. */
+  const fetch = (remote: DesignRemote, branches: ReadonlyArray<string>) =>
+    branches.length === 0
+      ? Effect.void
+      : Effect.asVoid(
+          git(
+            "fetch",
+            [
+              "fetch",
+              "--quiet",
+              "--no-tags",
+              "--no-write-fetch-head",
+              remote.url,
+              ...branches.map((branch) => `+refs/heads/${branch}:${TRACKED}${branch}`),
+            ],
+            { env: remote.env, remote: true },
+          ),
+        );
+
+  const setRef = (ref: string, sha: string) =>
+    Effect.asVoid(git("record", ["update-ref", ref, sha]));
+
+  /** A design's files at a commit, by name; empty where the commit holds none of it. */
+  const filesAt = (commit: string, name: string) =>
+    Effect.map(
+      git("read", ["ls-tree", "-r", "-z", commit, "--", `${designFolder(name)}/`]),
+      ({ stdout }): DesignFiles =>
+        new Map(
+          nulSplit(stdout).flatMap((entry) => {
+            const tab = entry.indexOf("\t");
+            const [mode, type, id] = entry.slice(0, tab).split(" ");
+            return type === "blob" && mode !== "120000" && id !== undefined
+              ? [[entry.slice(tab + 1 + designFolder(name).length + 1), id] as const]
+              : [];
+          }),
+        ),
+    );
+
+  /** The designs a commit holds, by folder name. */
+  const namesAt = (commit: string) =>
+    Effect.map(git("read", ["ls-tree", "-d", "-z", "--name-only", commit, "--", "design/"]), (at) =>
+      nulSplit(at.stdout).map((entry) => entry.slice("design/".length)),
+    );
+
+  /** Keeps the contents of files on disk, in the order given; answers each one's id. */
+  const keepFiles = (absolute: ReadonlyArray<string>) =>
+    absolute.length === 0
+      ? Effect.succeed<ReadonlyArray<string>>([])
+      : Effect.map(
+          git("keep", ["hash-object", "-w", "--no-filters", "--stdin-paths"], {
+            stdin: `${absolute.join("\n")}\n`,
+          }),
+          ({ stdout }) => stdout.split("\n").filter((line) => line !== ""),
+        );
+
+  const keepText = (text: string) =>
+    Effect.map(git("keep", ["hash-object", "-w", "--stdin"], { stdin: text }), ({ stdout }) =>
+      stdout.trim(),
+    );
+
+  /** Contents as they are, a picture's too. */
+  const contents = (id: string) =>
+    Effect.suspend(() => {
+      const chunks: Array<Uint8Array> = [];
+      return Effect.map(
+        git("read", ["cat-file", "blob", id], {
+          onStdoutChunk: (chunk) => {
+            chunks.push(chunk);
+          },
+        }),
+        () => new Uint8Array(Buffer.concat(chunks)),
+      );
+    });
+
+  /**
+   * A commit of `files` as the design `name`, over everything else its first parent holds; with no
+   * parent it holds the design alone.
+   */
+  const commit = (input: {
+    readonly name: string;
+    readonly files: DesignFiles;
+    readonly parents: ReadonlyArray<string>;
+    readonly message: string;
+    readonly author: { readonly name: string; readonly email: string };
+  }) =>
+    Effect.gen(function* () {
+      const [parent] = input.parents;
+      const index = path.join(scratch, "index");
+      const env = { GIT_INDEX_FILE: index };
+      yield* fs.remove(index, { force: true });
+      if (parent !== undefined) yield* git("commit", ["read-tree", parent], { env });
+      const before: DesignFiles =
+        parent === undefined ? new Map() : yield* filesAt(parent, input.name);
+      const folder = designFolder(input.name);
+      const lines = [
+        ...[...before.keys()]
+          .filter((file) => !input.files.has(file))
+          .map((file) => `0 ${NO_OBJECT}\t${folder}/${file}`),
+        ...[...input.files].map(([file, id]) => `100644 ${id}\t${folder}/${file}`),
+      ];
+      if (lines.length > 0)
+        yield* git("commit", ["update-index", "-z", "--index-info"], {
+          env,
+          stdin: lines.map((line) => `${line}\0`).join(""),
+        });
+      const tree = yield* git("commit", ["write-tree"], { env });
+      const made = yield* git(
+        "commit",
+        [
+          "commit-tree",
+          tree.stdout.trim(),
+          ...input.parents.flatMap((one) => ["-p", one]),
+          "-F",
+          "-",
+        ],
+        {
+          stdin: input.message,
+          env: {
+            GIT_AUTHOR_NAME: input.author.name,
+            GIT_AUTHOR_EMAIL: input.author.email,
+            GIT_COMMITTER_NAME: "Mate",
+            GIT_COMMITTER_EMAIL: "mate@mate.invalid",
+          },
+        },
+      );
+      return made.stdout.trim();
+    });
+
+  /** Sends `sha` to `branch`, only ever forward. */
+  const push = (remote: DesignRemote, sha: string, branch: string) =>
+    Effect.gen(function* () {
+      const answer = yield* git(
+        "save",
+        ["push", "--porcelain", remote.url, `${sha}:refs/heads/${branch}`],
+        { env: remote.env, remote: true, allowNonZeroExit: true },
+      );
+      if (answer.exitCode === 0) {
+        yield* setRef(`${TRACKED}${branch}`, sha);
+        return { _tag: "pushed" } satisfies DesignPush;
+      }
+      const report = answer.stdout.split("\n").find((line) => line.startsWith("!\t"));
+      if (report === undefined)
+        return yield* new DesignGitError({
+          operation: "save",
+          kind: /\b(401|403)\b|authentication failed/iu.test(answer.stderr)
+            ? "denied"
+            : "unreachable",
+        });
+      const reason = /\(([^()]*)\)\s*$/u.exec(report)?.[1] ?? "unknown";
+      return (
+        BEHIND.test(report) ? { _tag: "behind" } : { _tag: "refused", reason }
+      ) satisfies DesignPush;
+    });
+
+  /** None: nothing was shared yet, or a crash cut the file short; the history then tells old from new. */
+  const readShared = fs
+    .readFileString(sharedFile)
+    .pipe(Effect.flatMap(decodeShared), Effect.option);
+  /** The save a design's folder on disk was last made from; null for none HQ still has. */
+  const shared = (name: string) =>
+    Effect.gen(function* () {
+      const sha = Option.getOrUndefined(yield* readShared)?.[name];
+      if (sha === undefined) return null;
+      const held = yield* git("read", ["cat-file", "-e", `${sha}^{commit}`], {
+        allowNonZeroExit: true,
+      });
+      return held.exitCode === 0 ? sha : null;
+    });
+  const share = (name: string, sha: string) =>
+    Effect.gen(function* () {
+      const before = Option.getOrUndefined(yield* readShared);
+      if (before?.[name] === sha) return;
+      const text = yield* Effect.orDie(encodeShared({ ...before, [name]: sha }));
+      yield* fs.writeFileString(`${sharedFile}.new`, text);
+      yield* fs.rename(`${sharedFile}.new`, sharedFile);
+    });
+
+  /** A branch's commits that touched the design, newest first. */
+  const history = (commit: string, name: string, limit: number) =>
+    Effect.map(
+      git("read", [
+        "log",
+        "-z",
+        `--max-count=${String(limit)}`,
+        "--format=%H%n%cI%n%B",
+        commit,
+        "--",
+        `${designFolder(name)}/`,
+      ]),
+      ({ stdout }): ReadonlyArray<DesignCommit> =>
+        nulSplit(stdout).flatMap((entry) => {
+          const [sha, at, ...message] = entry.replace(/^\n/u, "").split("\n");
+          return sha === undefined || at === undefined
+            ? []
+            : [{ sha, at, message: message.join("\n") }];
+        }),
+    );
+
+  /** Every content a branch's saves of the design ever held: an older state is no clash. */
+  const everHeld = (commit: string, name: string) =>
+    Effect.map(
+      git("read", ["rev-list", "--objects", "--no-object-names", commit, "--", designFolder(name)]),
+      ({ stdout }): ReadonlySet<string> => new Set(stdout.split("\n")),
+    );
+
+  /** Text both sides wrote, joined where they wrote in different places; else null. */
+  const joinText = (base: string, ours: string, theirs: string, onClash: "none" | "ours") =>
+    Effect.gen(function* () {
+      const files = [
+        [path.join(scratch, "ours"), ours],
+        [path.join(scratch, "base"), base],
+        [path.join(scratch, "theirs"), theirs],
+      ] as const;
+      yield* Effect.forEach(files, ([file, text]) => fs.writeFileString(file, text));
+      const joined = yield* git(
+        "join",
+        [
+          "merge-file",
+          "-p",
+          "--quiet",
+          ...(onClash === "ours" ? ["--ours"] : []),
+          ...files.map(([file]) => file),
+        ],
+        { allowNonZeroExit: true },
+      );
+      return joined.exitCode === 0 ? joined.stdout : null;
+    });
+
+  return {
+    open,
+    remake,
+    heads,
+    tracked,
+    fetch,
+    filesAt,
+    namesAt,
+    keepFiles,
+    keepText,
+    contents,
+    commit,
+    push,
+    shared,
+    share,
+    history,
+    everHeld,
+    joinText,
+  };
+});
+
+export type DesignGit = Effect.Success<ReturnType<typeof makeDesignGit>>;

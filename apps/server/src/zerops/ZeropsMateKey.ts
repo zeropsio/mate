@@ -151,6 +151,8 @@ export interface ZeropsMateKeyReader {
   readonly invalidate: Effect.Effect<void>;
   /** Whether the store names the Mate pool's organisation: an unclaimed pool item. */
   readonly pooled: Effect.Effect<boolean>;
+  /** The organisation the store says the container's project is in now; none where it says none. */
+  readonly organisation: Effect.Effect<string | undefined>;
   /** Takes the key HQ handed over, unless the Mate holds one already; answers whether it took it. */
   readonly take: (key: string) => Effect.Effect<boolean>;
   /**
@@ -169,6 +171,7 @@ export interface ZeropsMateKeyReader {
 interface CacheEntry {
   readonly key: string | undefined;
   readonly pooled: boolean;
+  readonly organisation: string | undefined;
   readonly source: ZeropsMateKeySource | undefined;
   /** How many changes the store had seen when this entry's read began. */
   readonly changes: number;
@@ -242,6 +245,7 @@ export const make = (input: {
         key: own ?? handed,
         source: own !== undefined ? resolved.source : handed !== undefined ? "handed" : undefined,
         pooled,
+        organisation: Result.isSuccess(stored) ? stored.success.organisation : undefined,
         changes: seen,
       };
       yield* Ref.set(cache, entry);
@@ -257,6 +261,7 @@ export const make = (input: {
     const read = currentOrResolve.pipe(Effect.map((entry) => entry.key));
     const lastSource = currentOrResolve.pipe(Effect.map((entry) => entry.source));
     const pooled = currentOrResolve.pipe(Effect.map((entry) => entry.pooled));
+    const organisation = currentOrResolve.pipe(Effect.map((entry) => entry.organisation));
 
     const invalidate = Effect.sync(() => {
       changes++;
@@ -282,7 +287,17 @@ export const make = (input: {
       );
 
     const refusal = yield* ZeropsKeyRefusal.make(Effect.andThen(invalidate, read));
-    return { read, lastSource, pooled, invalidate, take, revision, changedSince, refusal };
+    return {
+      read,
+      lastSource,
+      pooled,
+      organisation,
+      invalidate,
+      take,
+      revision,
+      changedSince,
+      refusal,
+    };
   });
 
 /**
@@ -296,6 +311,7 @@ export const snapshotOnlyReader = (snapshot: string | undefined): ZeropsMateKeyR
   read: Effect.succeed(snapshot),
   lastSource: Effect.succeed(snapshot !== undefined ? "snapshot" : undefined),
   pooled: Effect.succeed(false),
+  organisation: Effect.succeed(undefined),
   invalidate: Effect.void,
   take: () => Effect.succeed(false),
   revision: Effect.succeed(0),

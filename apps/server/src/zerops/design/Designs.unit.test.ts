@@ -14,6 +14,7 @@ import * as Stream from "effect/Stream";
 
 import { AssetSigningKey } from "../../assets/AssetSigningKey.ts";
 import { revisionOf } from "./designFiles.ts";
+import { makeDesignDisk } from "./designDisk.ts";
 import * as Designs from "./Designs.ts";
 
 const SCREEN = '<!doctype html>\n<title>Home</title>\n<body class="p-4">Hello</body>\n';
@@ -33,6 +34,7 @@ const workspace = (files: Readonly<Record<string, string>>) =>
     }
     const designs = yield* Designs.make({
       root,
+      disk: yield* makeDesignDisk,
       copies: Effect.succeed([""]),
       settled: Stream.never,
       guide: Effect.succeed("http://127.0.0.1:3773/api/mate/design/guide"),
@@ -44,7 +46,7 @@ const run = <A, E>(
   effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | AssetSigningKey | Scope.Scope>,
 ) => effect.pipe(Effect.scoped, Effect.provide(Layer.merge(NodeServices.layer, signingKey)));
 
-// witness: apps/server/src/zerops/design/Designs.ts | const stale = planned.some( → const stale = planned.every(
+// witness: apps/server/src/zerops/design/designDisk.ts | const stale = planned.some( → const stale = planned.every(
 it.effect(
   "DG-CONFLICT: A write whose base for one file is no longer the file's revision answers conflict with the files as they stand and writes none of its edits; breaks: a canvas edit made on an old copy overwrites what an agent wrote meanwhile",
   () =>
@@ -58,17 +60,20 @@ it.effect(
           `${root}/design/demo/theme.css`,
           "@theme { --color-brand: blue; }",
         );
-        const result = yield* designs.write({
-          path: "design/demo",
-          edits: [
-            { file: "home.html", base: revisionOf(encode(SCREEN)), text: "<title>New</title>" },
-            {
-              file: "theme.css",
-              base: revisionOf(encode("@theme { --color-brand: red; }")),
-              text: "@theme { --color-brand: green; }",
-            },
-          ],
-        });
+        const result = yield* designs.write(
+          {
+            path: "design/demo",
+            edits: [
+              { file: "home.html", base: revisionOf(encode(SCREEN)), text: "<title>New</title>" },
+              {
+                file: "theme.css",
+                base: revisionOf(encode("@theme { --color-brand: red; }")),
+                text: "@theme { --color-brand: green; }",
+              },
+            ],
+          },
+          null,
+        );
         assert.strictEqual(result._tag, "conflict");
         assert.deepStrictEqual(
           result.files.map((file) => [file.file, file.text]),
@@ -82,7 +87,7 @@ it.effect(
     ),
 );
 
-// witness: apps/server/src/zerops/design/Designs.ts | for (const back of done.toReversed()) { → for (const back of done.slice(0, 0)) {
+// witness: apps/server/src/zerops/design/designDisk.ts | for (const back of done.toReversed()) { → for (const back of done.slice(0, 0)) {
 it.effect(
   "DG-ALLORNONE: A write whose second file cannot take its place puts the first file back as it was and answers unwritable; breaks: a half-applied edit leaves a screen naming a part that was never written",
   () =>
@@ -107,13 +112,20 @@ it.effect(
         Effect.provideService(FileSystem.FileSystem, refusing),
       );
       const result = yield* Effect.result(
-        designs.write({
-          path: "design/demo",
-          edits: [
-            { file: "home.html", base: revisionOf(encode(SCREEN)), text: "<title>Changed</title>" },
-            { file: "parts/card.html", base: null, text: "<template>card</template>" },
-          ],
-        }),
+        designs.write(
+          {
+            path: "design/demo",
+            edits: [
+              {
+                file: "home.html",
+                base: revisionOf(encode(SCREEN)),
+                text: "<title>Changed</title>",
+              },
+              { file: "parts/card.html", base: null, text: "<template>card</template>" },
+            ],
+          },
+          null,
+        ),
       );
       assert.strictEqual(
         result._tag === "Failure" ? result.failure.failure : "written",
@@ -124,7 +136,7 @@ it.effect(
     }).pipe(run),
 );
 
-// witness: apps/server/src/zerops/design/Designs.ts | const [base, target] = yield* Effect.all([real(folder), real(path.join(folder, file))]); → const [base, target] = [folder, path.join(folder, file)];
+// witness: apps/server/src/zerops/design/designDisk.ts | const [base, target] = yield* Effect.all([real(folder), real(path.join(folder, file))]); → const [base, target] = [folder, path.join(folder, file)];
 it.effect(
   "DG-ESCAPE: A write to a file whose folder is a link leading out of the design is refused as outside the workspace and nothing is written outside; breaks: a design file links to the app's code and a canvas edit overwrites it",
   () =>
@@ -134,10 +146,13 @@ it.effect(
         yield* fs.makeDirectory(`${root}/app`);
         yield* fs.symlink(`${root}/app`, `${root}/design/demo/parts`);
         const refused = yield* Effect.result(
-          designs.write({
-            path: "design/demo",
-            edits: [{ file: "parts/server.js", base: null, text: "owned" }],
-          }),
+          designs.write(
+            {
+              path: "design/demo",
+              edits: [{ file: "parts/server.js", base: null, text: "owned" }],
+            },
+            null,
+          ),
         );
         assert.strictEqual(
           refused._tag === "Failure" ? refused.failure.failure : "written",
@@ -229,11 +244,14 @@ it.effect(
         const logo =
           '<?xml version="1.0"?>\n<!-- drawn by hand -->\n<svg viewBox="0 0 8 8"></svg>\n';
         const { designs } = yield* workspace({ "home.html": SCREEN, "assets/logo.svg": logo });
-        const put = yield* designs.putAsset({
-          path: "design/demo",
-          name: "Our Mark.svg",
-          base64: Buffer.from(logo).toString("base64"),
-        });
+        const put = yield* designs.putAsset(
+          {
+            path: "design/demo",
+            name: "Our Mark.svg",
+            base64: Buffer.from(logo).toString("base64"),
+          },
+          null,
+        );
         const first = yield* designs.subscribe("design/demo").pipe(Stream.take(1), Stream.runHead);
         const snapshot = Option.getOrThrow(first);
         assert.strictEqual(put.file, "assets/our-mark.svg");
@@ -276,11 +294,37 @@ it.effect(
         assert.deepStrictEqual(Object.keys(places).toSorted(), ["checkout.html", "home.html"]);
         const again = yield* Designs.make({
           root,
+          disk: yield* makeDesignDisk,
           copies: Effect.succeed([""]),
           settled: Stream.never,
           guide: Effect.succeed("http://127.0.0.1:3773/api/mate/design/guide"),
         });
         assert.strictEqual(yield* open(again), written);
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/design/Designs.ts | (file) => manifest.places[file.file] === undefined && !rows.has(file.file), → (file) => manifest.places[file.file] === undefined,
+it.effect(
+  "DG-VERSIONROW: A screen's versions arriving get no place written: they stand in a row under their screen, derived from its place; breaks: an agent's versions of Home land at the far right after the last screen, out of view, instead of under Home",
+  () =>
+    run(
+      Effect.gen(function* () {
+        const { fs, root, designs } = yield* workspace({
+          "home.html": SCREEN,
+          "home.v2.html": SCREEN,
+          "home.v3.html": SCREEN,
+          "cart.html": SCREEN.replace("Home", "Cart"),
+        });
+        const first = yield* Deferred.make<DesignEvent>();
+        yield* designs.subscribe("design/demo").pipe(
+          Stream.runForEach((event) => Deferred.succeed(first, event)),
+          Effect.forkScoped,
+        );
+        yield* Deferred.await(first);
+        const places = JSON.parse(yield* fs.readFileString(`${root}/design/demo/design.json`))
+          .places as Record<string, { x: number; y: number }>;
+        assert.deepStrictEqual(Object.keys(places).toSorted(), ["cart.html", "home.html"]);
       }),
     ),
 );

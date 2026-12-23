@@ -84,6 +84,7 @@ const RPC_ACCESS = {
   [WS_METHODS.subscribeDesign]: { scope: AuthOrchestrationReadScope, door: "work" },
   [WS_METHODS.designsWrite]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   [WS_METHODS.designsPutAsset]: { scope: AuthOrchestrationOperateScope, door: "operate" },
+  [WS_METHODS.designsMove]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   [WS_METHODS.shellOpenInEditor]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   [WS_METHODS.assetsCreateUrl]: { scope: AuthOrchestrationReadScope, door: "read" },
   [WS_METHODS.attachmentsCreateUploadUrl]: {

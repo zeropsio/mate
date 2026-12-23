@@ -1,0 +1,176 @@
+/**
+ * Writing a design's folder: every file of a write takes its place or none does, each only over
+ * the contents it was made from. One write or read of a folder at a time, whoever asks: the canvas
+ * (`Designs`) and what other Mates of the project saved (`ProjectDesigns`) share this lock.
+ */
+import { DesignError } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
+import * as Semaphore from "effect/Semaphore";
+
+import { isDesignFileName, revisionOf } from "./designFiles.ts";
+
+/** One file's new contents over the ones `base` names; null: not there before, or removed. */
+export interface DiskEdit {
+  readonly file: string;
+  readonly base: string | null;
+  readonly bytes: Uint8Array | null;
+}
+
+export type DiskWrite =
+  | { readonly _tag: "written" }
+  /** A file no longer stands as its edit's base says: all of them as they stand, null for none. */
+  | { readonly _tag: "conflict"; readonly standing: ReadonlyMap<string, Uint8Array | null> };
+
+const failure = (failure: DesignError["failure"], message: string) =>
+  new DesignError({ failure, message });
+
+const isNotFound = (error: PlatformError.PlatformError) => error.reason._tag === "NotFound";
+
+export const makeDesignDisk = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+
+  const locks = new Map<string, Semaphore.Semaphore>();
+  /** The one lock of a design's folder, by its canonical path. */
+  const lockOf = (folder: string): Semaphore.Semaphore => {
+    let lock = locks.get(folder);
+    if (lock === undefined) {
+      lock = Semaphore.makeUnsafe(1);
+      locks.set(folder, lock);
+    }
+    return lock;
+  };
+
+  /**
+   * Where `file` of the design in `folder` really is, links followed: refused when it leads out
+   * of the folder. A missing tail is taken as written below the nearest folder that exists.
+   */
+  const fileIn = (folder: string, file: string) =>
+    Effect.gen(function* () {
+      if (!isDesignFileName(file))
+        return yield* failure("outside_workspace", "Not a design file's name");
+      const real = (target: string): Effect.Effect<string, DesignError> =>
+        fs.realPath(target).pipe(
+          Effect.catchTags({
+            PlatformError: (error) =>
+              isNotFound(error) && path.dirname(target) !== target
+                ? Effect.map(real(path.dirname(target)), (parent) =>
+                    path.join(parent, path.basename(target)),
+                  )
+                : Effect.fail(failure("unreadable", "The design's folder could not be read")),
+          }),
+        );
+      const [base, target] = yield* Effect.all([real(folder), real(path.join(folder, file))]);
+      if (!target.startsWith(`${base}/`))
+        return yield* failure("outside_workspace", "The file leads out of its design");
+      return target;
+    });
+
+  const readCurrent = (target: string) =>
+    fs.readFile(target).pipe(
+      Effect.map(Option.some),
+      Effect.catchTags({
+        PlatformError: (error) =>
+          isNotFound(error)
+            ? Effect.succeed(Option.none<Uint8Array>())
+            : Effect.fail(failure("unreadable", "A design file could not be read")),
+      }),
+    );
+
+  /** A file staged beside its target, renamed into place by the commit. */
+  const stage = (target: string, bytes: Uint8Array) =>
+    Effect.gen(function* () {
+      yield* fs.makeDirectory(path.dirname(target), { recursive: true });
+      // Hidden, so no read of the design takes it; one a crash left is written over.
+      const staged = path.join(path.dirname(target), `.${path.basename(target)}.mate-write`);
+      yield* fs.writeFile(staged, bytes, { mode: 0o644 });
+      return staged;
+    });
+
+  /** All of `edits` or none; asked under the folder's lock. */
+  const write = (folder: string, edits: ReadonlyArray<DiskEdit>) =>
+    Effect.gen(function* () {
+      const planned = yield* Effect.forEach(edits, (edit) =>
+        Effect.gen(function* () {
+          const target = yield* fileIn(folder, edit.file);
+          const before = yield* readCurrent(target);
+          return { edit, target, before };
+        }),
+      );
+      const stale = planned.some(({ edit, before }) =>
+        edit.base === null
+          ? Option.isSome(before)
+          : Option.isNone(before) || revisionOf(before.value) !== edit.base,
+      );
+      if (stale)
+        return {
+          _tag: "conflict",
+          standing: new Map(
+            planned.map(({ edit, before }) => [edit.file, Option.getOrNull(before)] as const),
+          ),
+        } satisfies DiskWrite;
+
+      // Every new file is staged first: a failure there leaves the design as it was.
+      const stagedFiles = new Map<string, string>();
+      // Read when it runs: the files staged by then.
+      const dropStaged = Effect.suspend(() =>
+        Effect.forEach(
+          [...stagedFiles.values()],
+          (staged) => fs.remove(staged).pipe(Effect.ignore),
+          { discard: true },
+        ),
+      );
+      yield* Effect.forEach(
+        planned,
+        ({ edit, target }) =>
+          edit.bytes === null
+            ? Effect.void
+            : Effect.map(stage(target, edit.bytes), (staged) => {
+                stagedFiles.set(target, staged);
+              }),
+        { discard: true },
+      ).pipe(
+        Effect.catch(() =>
+          dropStaged.pipe(
+            Effect.andThen(Effect.fail(failure("unwritable", "The design could not be written"))),
+          ),
+        ),
+      );
+
+      // Then each takes its place; one that fails puts back every one before it.
+      const done: Array<(typeof planned)[number]> = [];
+      for (const step of planned) {
+        const staged = stagedFiles.get(step.target);
+        const moved = yield* (
+          staged !== undefined
+            ? fs.rename(staged, step.target)
+            : Option.isSome(step.before)
+              ? fs.remove(step.target)
+              : Effect.void
+        ).pipe(Effect.result);
+        if (moved._tag === "Success") {
+          stagedFiles.delete(step.target);
+          done.push(step);
+          continue;
+        }
+        for (const back of done.toReversed()) {
+          yield* (
+            Option.isSome(back.before)
+              ? fs.writeFile(back.target, back.before.value)
+              : fs.remove(back.target)
+          ).pipe(Effect.ignore);
+        }
+        yield* dropStaged;
+        return yield* failure("unwritable", "The design could not be written");
+      }
+      return { _tag: "written" } satisfies DiskWrite;
+    });
+
+  return { lockOf, fileIn, stage, write };
+});
+
+export type DesignDisk = Effect.Success<typeof makeDesignDisk>;

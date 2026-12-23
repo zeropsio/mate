@@ -7,7 +7,7 @@ import { mateDesignId, type MateDesignKey } from "../families/mateDesign.ts";
 import { designWriteSend } from "../operations/executors/mateDesignWrite.ts";
 import type { AccountStore } from "../store.ts";
 import { makeMateDesignWire, startMateDesign } from "./mateDesign.ts";
-import { designAssetSend, makeDesignWrites } from "./mateDesignWrites.ts";
+import { designAssetSend, designMoveSend, makeDesignWrites } from "./mateDesignWrites.ts";
 
 export function makeMateDesigns(options: {
   readonly store: AccountStore;
@@ -21,6 +21,7 @@ export function makeMateDesigns(options: {
     store,
     send: designWriteSend(registry),
     sendAsset: designAssetSend(registry),
+    sendMove: designMoveSend(registry),
     current: () => !closed,
     makeId: options.makeId,
   });
@@ -52,6 +53,7 @@ export function makeMateDesigns(options: {
     },
     write: writes.write,
     putAsset: writes.putAsset,
+    move: writes.move,
     close() {
       closed = true;
       for (const entry of held.values()) entry.stop();

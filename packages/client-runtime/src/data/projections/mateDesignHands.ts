@@ -1,10 +1,11 @@
 /**
- * Who is writing a design's files now: a conversation of its Mate, the Mate's own or a crewmate's,
- * or a subagent either started, whose run has a call open that changes a file of the design: under
- * its folder, or under the same `design/<name>` in another copy of the code (a crewmate's or a
- * lease's). Read from what the account already holds (the Mate's conversation rows, the items of
- * runs it follows, HQ's crew digest), never asked of the Mate: a conversation the account does not
- * follow shows no hand.
+ * Who is drawing a design now, one hand per writer: a conversation of its Mate, the Mate's own or a
+ * crewmate's, or a subagent either started, whose running turn has written a file of the design
+ * (under its folder, or under the same `design/<name>` in another copy of the code, a crewmate's or
+ * a lease's). A hand rests on the screen it last wrote while its turn (or subagent) runs, and leaves
+ * when it ends. Read from what the account already holds (the Mate's conversation rows, the items
+ * of runs it follows, HQ's crew digest), never asked of the Mate: a conversation the account does
+ * not follow shows no hand.
  */
 import type { Item } from "@t3tools/contracts";
 import { MATE_TINT_IDS } from "@t3tools/shared/brand";
@@ -32,6 +33,10 @@ export interface MateDesignHand {
   readonly of: string | null;
   /** It writes the design in another copy of the code: what it writes shows once it is brought back. */
   readonly copy: boolean;
+  /** A write of it is under way now; else it rests where it last wrote while its turn runs. */
+  readonly writing: boolean;
+  /** The conversation whose turn it is: stopping that turn stops it, and its subagents with it. */
+  readonly conversation: string;
 }
 
 export interface MateDesignHandsKey {
@@ -124,25 +129,41 @@ export const mateDesignHands: Projection<MateDesignHandsKey, ReadonlyArray<MateD
         subagents.set(helperId, made);
         return made;
       };
-      for (const item of items)
-        if (item.kind === "work" && item.workKind === "helper") subagentOf(item.work, item.title);
+      // A subagent that ended is no hand any more, though its turn runs on.
+      const ended = new Set<string>();
       for (const item of items) {
-        if (item.kind !== "call" || item.state !== "running") continue;
-        const helper = item.by.kind === "helper" ? subagentOf(item.by.helperId) : null;
+        if (item.kind !== "work" || item.workKind !== "helper") continue;
+        subagentOf(item.work, item.title);
+        if (item.status !== "running" && item.status !== "waiting") ended.add(item.work);
+      }
+      // Each writer's last write to the design: it rests there while its turn runs.
+      const last = new Map<
+        string,
+        { item: Extract<Item, { kind: "call" }>; screen: string; own: boolean }
+      >();
+      for (const item of items.toSorted((a, b) => a.seq - b.seq)) {
+        if (item.kind !== "call") continue;
+        const writer = item.by.kind === "helper" ? item.by.helperId : "";
+        if (writer !== "" && ended.has(writer)) continue;
         for (const changed of extractChangedFiles({ data: item.shows ?? null })) {
           const own = designScreenOf(changed, path, root);
           const screen = own ?? designScreenInCopy(changed, path);
-          if (screen === null) continue;
-          hands.push({
-            id: `${item.id}\u0000${screen}`,
-            name: helper === null ? name : (helper.name ?? `${name}'s subagent`),
-            face: helper === null ? face : helper.face,
-            screen,
-            by: helper === null ? by : "subagent",
-            of: helper === null ? null : name,
-            copy: own === null,
-          });
+          if (screen !== null) last.set(writer, { item, screen, own: own !== null });
         }
+      }
+      for (const [writer, { item, screen, own }] of last) {
+        const helper = writer === "" ? null : subagentOf(writer);
+        hands.push({
+          id: `${rowId}\u0000${writer}`,
+          name: helper === null ? name : (helper.name ?? `${name}'s subagent`),
+          face: helper === null ? face : helper.face,
+          screen,
+          by: helper === null ? by : "subagent",
+          of: helper === null ? null : name,
+          copy: !own,
+          writing: item.state === "running",
+          conversation: row.value.conversationId,
+        });
       }
     }
     return hands.length === 0 ? NO_HANDS : hands;

@@ -338,7 +338,7 @@ const makeWsRpcLayer = (
           admit,
           reach: callerReach,
         }),
-        ...registerDesignRpc({ designs, admit }),
+        ...registerDesignRpc({ designs, admit, subject: currentSession.subject }),
         ...registerTerminalRpc({ terminalManager, currentSessionId, admit }),
         ...registerVoiceRpc({ voice, subject: currentSession.subject, admit }),
       });

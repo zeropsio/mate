@@ -34,6 +34,7 @@ const STATUS_OF: Record<DesignError["failure"], number> = {
   too_large: 413,
   unreadable: 503,
   unwritable: 503,
+  not_saved: 503,
 };
 
 const refusal = (error: DesignError) =>

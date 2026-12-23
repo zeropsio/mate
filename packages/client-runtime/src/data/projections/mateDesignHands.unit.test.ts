@@ -84,8 +84,8 @@ const callOf = (
   };
 };
 
-// witness: packages/client-runtime/src/data/projections/mateDesignHands.ts | if (item.kind !== "call" || item.state !== "running") continue; → if (item.kind !== "call" || item.state === "running") continue;
-it("PJ-DESIGNHANDS: A conversation whose open call writes a file of the design shows as a hand on that screen, a crewmate's under its own name; a finished call or a file outside the design shows none", () => {
+// witness: packages/client-runtime/src/data/projections/mateDesignHands.ts | for (const item of items.toSorted((a, b) => a.seq - b.seq)) { → for (const item of items.toSorted((a, b) => b.seq - a.seq)) {
+it("PJ-DESIGNHANDS: A running turn that wrote the design is one hand resting on the screen it wrote last, writing only while that call runs, a crewmate's under its own name; a write outside the design moves no hand", () => {
   const state = held([
     rowOf("mine", "mine/r/1"),
     rowOf("crew", "crew/r/1", {
@@ -100,9 +100,9 @@ it("PJ-DESIGNHANDS: A conversation whose open call writes a file of the design s
     callOf("crew/r/1", 1, "running", "app/design/checkout/parts/button.html"),
   ]);
   const hands = mateDesignHands.derive(readsOfState(state), key);
-  expect(hands.map(({ name, screen }) => ({ name, screen }))).toEqual([
-    { name: "Your Mate", screen: "home.html" },
-    { name: "Ana", screen: "parts/button.html" },
+  expect(hands.map(({ name, screen, writing }) => ({ name, screen, writing }))).toEqual([
+    { name: "Your Mate", screen: "cart.html", writing: false },
+    { name: "Ana", screen: "parts/button.html", writing: true },
   ]);
 });
 

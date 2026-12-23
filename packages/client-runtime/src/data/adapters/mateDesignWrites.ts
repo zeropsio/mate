@@ -12,6 +12,7 @@ import {
   EnvironmentAuthorizationError,
   WS_METHODS,
   type DesignFileEdit,
+  type DesignMoveInput,
   type DesignPutAssetInput,
   type EnvironmentId,
 } from "@t3tools/contracts";
@@ -33,6 +34,9 @@ import { commitDesignAnswer } from "./mateDesign.ts";
 
 const isDesignError = Schema.is(DesignError);
 const isAuthorization = Schema.is(EnvironmentAuthorizationError);
+
+/** The longest a move is waited for: the server's own bound on a push is two minutes. */
+const DESIGN_MOVE_BOUND_MS = 150_000;
 
 /** Said when no word on the edited files came in time after a lost answer. */
 const DESIGN_WRITE_LOST = "The Mate's answer to the edit was lost, and its files did not say it.";
@@ -57,10 +61,31 @@ export const designAssetSend =
   (environmentId, input) =>
     sendDesignAsset(registry, environmentId, input);
 
+/** A move copies, saves to the project and only then clears the old place: as long as a push takes. */
+const sendDesignMove = (
+  registry: EnvironmentRegistry["Service"],
+  environmentId: EnvironmentId,
+  input: DesignMoveInput,
+) =>
+  registry
+    .run(environmentId, request(WS_METHODS.designsMove, input))
+    .pipe(Effect.timeout(DESIGN_MOVE_BOUND_MS));
+
+export type DesignMoveSend = (
+  environmentId: EnvironmentId,
+  input: DesignMoveInput,
+) => ReturnType<typeof sendDesignMove>;
+
+export const designMoveSend =
+  (registry: EnvironmentRegistry["Service"]): DesignMoveSend =>
+  (environmentId, input) =>
+    sendDesignMove(registry, environmentId, input);
+
 export function makeDesignWrites(options: {
   readonly store: AccountStore;
   readonly send: DesignWriteSend;
   readonly sendAsset: DesignAssetSend;
+  readonly sendMove: DesignMoveSend;
   readonly current: () => boolean;
   readonly makeId: () => string;
 }) {
@@ -99,12 +124,13 @@ export function makeDesignWrites(options: {
   const write = async (
     key: MateDesignKey,
     edits: ReadonlyArray<DesignFileEdit>,
+    writer: string | undefined,
   ): Promise<MateDesignWriteAnswer> => {
     const requestId = await Effect.runPromise(
       operations.submit({
         kind: "mate-design-write",
         environmentId: key.environmentId,
-        input: { path: key.path, edits },
+        input: { path: key.path, edits, ...(writer === undefined ? {} : { writer }) },
       }),
     );
     const record = store.state().operations.get(requestId);
@@ -144,6 +170,7 @@ export function makeDesignWrites(options: {
       /** Read only once the size is allowed. */
       readonly base64: () => Promise<string>;
     },
+    writer: string | undefined,
   ): Promise<string> => {
     if (asset.bytes > DESIGN_ASSET_MAX_BYTES)
       throw new Error("A picture or font goes in up to 10 MB.");
@@ -154,6 +181,7 @@ export function makeDesignWrites(options: {
           path: key.path,
           name: asset.name,
           base64,
+          ...(writer === undefined ? {} : { writer }),
         }),
       ),
     );
@@ -165,5 +193,23 @@ export function makeDesignWrites(options: {
     throw new Error("The Mate's answer was lost: the picture may be in the design already.");
   };
 
-  return { write, putAsset };
+  /** Moves a design found outside the project into it; answers its path there. */
+  const move = async (key: MateDesignKey, writer: string | undefined): Promise<string> => {
+    const answer = await Effect.runPromise(
+      Effect.result(
+        options.sendMove(key.environmentId as EnvironmentId, {
+          path: key.path,
+          ...(writer === undefined ? {} : { writer }),
+        }),
+      ),
+    );
+    if (answer._tag === "Success") return answer.success.path;
+    const error = answer.failure;
+    if (neverLeft(error)) throw new Error("The Mate is not connected, so nothing was moved.");
+    if (isDesignError(error) || isAuthorization(error))
+      throw new Error(`${error.message}. The design is still where it was.`);
+    throw new Error("The Mate's answer was lost: the list says where the design is.");
+  };
+
+  return { write, putAsset, move };
 }

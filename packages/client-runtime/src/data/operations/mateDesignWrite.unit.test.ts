@@ -70,6 +70,7 @@ function rig(send: (sink: ReturnType<typeof makeMateDesignSink>) => ReturnType<D
       return send(sink);
     },
     sendAsset: () => Effect.die("no picture in this case"),
+    sendMove: () => Effect.die("no move in this case"),
   });
   return {
     sent,
@@ -86,9 +87,11 @@ it("OP-DESIGNCONFLICT: An edit made on files somebody changed first answers a co
     Effect.succeed<DesignWriteResult>({ _tag: "conflict", files: [theirs], removed: [] }),
   );
   try {
-    const answer = await r.writes.write(key, [
-      { file: "home.html", base: "h1", text: "<p>mine</p>" },
-    ]);
+    const answer = await r.writes.write(
+      key,
+      [{ file: "home.html", base: "h1", text: "<p>mine</p>" }],
+      undefined,
+    );
     expect(answer).toEqual({ kind: "conflict", files: [theirs], removed: [] });
     expect(r.read().files.get("home.html")?.revision).toBe("h2");
   } finally {
@@ -110,9 +113,11 @@ it("OP-DESIGNNOTAGAIN: An edit whose answer was lost is never sent again, and th
     }),
   );
   try {
-    const answer = await r.writes.write(key, [
-      { file: "home.html", base: "h1", text: "<p>mine</p>" },
-    ]);
+    const answer = await r.writes.write(
+      key,
+      [{ file: "home.html", base: "h1", text: "<p>mine</p>" }],
+      undefined,
+    );
     expect(answer).toEqual({ kind: "written", files: [file("home.html", "h2", "<p>mine</p>")] });
     expect(r.sent).toHaveLength(1);
   } finally {

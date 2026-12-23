@@ -220,11 +220,17 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "useDesigns",
       "useDesign",
       "useDesignHands",
+      "useStopDesignHand",
       "DesignRead",
       "DesignAssetEntry",
       "useDesignList",
       "useDesignSource",
       "useWriteDesign",
+      // Its move into the project, who the project says drew it, and what git calls the one who draws.
+      "useMoveDesign",
+      "useDesignDrawers",
+      "DesignDrawer",
+      "useDesignWriter",
       "DesignListView",
       "designListView",
     ],
@@ -1538,7 +1544,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     // reader: "you", a colleague by the name the organization's member list gives, or nobody known.
     concept: "a recorded person as the reader names them",
     owner: [`${WEB}/zerops/useZeropsMateOwners.ts`],
-    answer: ["useRecordedPerson"],
+    // The reader's own name, as the notes they sign on a design's canvas carry it.
+    answer: ["useRecordedPerson", "useViewerCalled"],
     derive: [],
   },
   {

@@ -1,0 +1,133 @@
+import { assert, describe, it } from "@effect/vitest";
+
+import { mergeFiles, mergeManifest, mergeTheme, versionFile } from "./designMerge.ts";
+import { isDesignName, readSave, saveMessage } from "./designSave.ts";
+
+const files = (entries: Readonly<Record<string, string>>) => new Map(Object.entries(entries));
+
+describe("a design two sides drew", () => {
+  // witness: apps/server/src/zerops/design/designMerge.ts | if (saved === null) return { file, take: "ours", id: mine }; → if (saved === null) return { file, take: "theirs", id: saved };
+  it("DG-SIDES: Each file of a design two Mates changed is the one's who changed it, a deletion never beats an edit, and only a file both rewrote is a clash; breaks: a Mate that saves second silently wipes the screen another Mate drew", () => {
+    const merged = mergeFiles({
+      base: files({ a: "1", b: "1", c: "1", d: "1", e: "1", f: "1", gone: "1" }),
+      ours: files({ a: "2", b: "1", c: "2", d: "2", f: "1", mine: "1", both: "x" }),
+      theirs: files({ a: "1", b: "2", c: "3", e: "2", gone: "1", yours: "1", both: "x" }),
+    });
+    assert.deepStrictEqual(
+      merged.map((one) => [one.file, one.take, one.take === "both" ? "clash" : one.id]),
+      [
+        ["a", "ours", "2"],
+        ["b", "theirs", "2"],
+        ["both", "theirs", "x"],
+        ["c", "both", "clash"],
+        // Ours edited it, theirs removed it: the edit stands.
+        ["d", "ours", "2"],
+        // Theirs edited it, ours removed it: the edit stands.
+        ["e", "theirs", "2"],
+        // Ours left it alone, theirs removed it.
+        ["f", "theirs", null],
+        // Ours removed it, theirs left it alone.
+        ["gone", "ours", null],
+        ["mine", "ours", "1"],
+        ["yours", "theirs", "1"],
+      ],
+    );
+  });
+
+  // witness: apps/server/src/zerops/design/designMerge.ts | if (same(theirs, base)) return ours; → if (same(theirs, base)) return theirs;
+  it("DG-MANIFEST: Where two people moved two screens, answered a note and added another at once, design.json keeps every one of these; breaks: the second save puts the first person's screens back where they stood", () => {
+    const base = {
+      name: "Shop",
+      places: { "home.html": { x: 0, y: 0 }, "plans.html": { x: 10, y: 0 } },
+      notes: [{ id: "n1", text: "Warmer", done: false }],
+    };
+    const ours = {
+      ...base,
+      places: { ...base.places, "home.html": { x: 5, y: 0 } },
+      notes: [{ id: "n1", text: "Warmer", done: true }],
+    };
+    const theirs = {
+      ...base,
+      places: { ...base.places, "plans.html": { x: 90, y: 7 } },
+      notes: [...base.notes, { id: "n2", text: "Bigger", done: false }],
+    };
+    const [a, b, c] = [base, ours, theirs].map((side) => JSON.stringify(side));
+    assert.deepStrictEqual(JSON.parse(mergeManifest(a!, b!, c!)!), {
+      name: "Shop",
+      places: { "home.html": { x: 5, y: 0 }, "plans.html": { x: 90, y: 7 } },
+      notes: [
+        { id: "n1", text: "Warmer", done: true },
+        { id: "n2", text: "Bigger", done: false },
+      ],
+    });
+  });
+
+  // witness: apps/server/src/zerops/design/designMerge.ts | if (variablesOf(text).get(key)?.value === wanted) continue; → if (variablesOf(text).get(key)?.value !== wanted) continue;
+  it("DG-THEME: Where two people added two colours at the same place and changed two others, light and dark, theme.css keeps every one of these; breaks: the second save drops a colour screens already use", () => {
+    const theme = (light: string, dark: string) =>
+      `@theme {\n${light}}\n[data-theme="dark"] {\n${dark}}\n`;
+    const base = theme("  --color-ink: black;\n", "  --color-ink: white;\n");
+    const ours = theme("  --color-ink: navy;\n  --color-sun: gold;\n", "  --color-ink: white;\n");
+    const theirs = theme(
+      "  --color-ink: black;\n  --color-leaf: green;\n",
+      "  --color-ink: ivory;\n",
+    );
+    // Put together as git does with ours where the same lines met.
+    const joined = theme("  --color-ink: navy;\n  --color-sun: gold;\n", "  --color-ink: ivory;\n");
+    assert.strictEqual(
+      mergeTheme(base, ours, theirs, joined),
+      theme(
+        "  --color-ink: navy;\n  --color-sun: gold;\n  --color-leaf: green;\n",
+        "  --color-ink: ivory;\n",
+      ),
+    );
+  });
+
+  // witness: apps/server/src/zerops/design/designMerge.ts | if (!taken.has(file)) return file; → if (taken.has(file)) return file;
+  it("DG-BESIDE: A screen both drew is kept beside the saved one under the first version name nobody has; breaks: the second drawing overwrites a version somebody asked for", () => {
+    assert.strictEqual(
+      versionFile("home.html", new Set(["home.html", "home.v2.html"])),
+      "home.v3.html",
+    );
+    assert.strictEqual(versionFile("home.v2.html", new Set(["home.v2.html"])), "home.v3.html");
+  });
+});
+
+describe("a save's words", () => {
+  // witness: apps/server/src/zerops/design/designSave.ts | if (line.startsWith(FILE)) files.push(line.slice(FILE.length)); → if (line.startsWith(BY)) files.push(line.slice(FILE.length));
+  it("DG-SAVEWORDS: A save says whose it was and which screens it touched, and reads back as exactly that; breaks: the project's list names the wrong person as the last who drew", () => {
+    const record = {
+      by: [
+        { kind: "person", id: "u1", name: "Dana\nNovak" },
+        { kind: "mate", id: "p1", name: "Opal" },
+      ] as const,
+      files: ["home.html", "parts/bean card.html"],
+    };
+    const message = saveMessage({ design: "Bean shop", screens: ["Home"], record });
+    assert.strictEqual(message.split("\n")[0], "Bean shop: Home, by Dana Novak and Opal");
+    assert.deepStrictEqual(readSave(message), {
+      by: [
+        { kind: "person", id: "u1", name: "Dana Novak" },
+        { kind: "mate", id: "p1", name: "Opal" },
+      ],
+      files: record.files,
+    });
+  });
+
+  // witness: apps/server/src/zerops/design/designSave.ts | !/^[.-]|\.\.|@\{|\.$|\.lock$/u.test(name) && → !/^[.-]/u.test(name) &&
+  it("DG-BRANCHABLE: A folder whose name git takes for no branch is no design of the project's; breaks: one oddly named folder fails every save of every design", () => {
+    assert.deepStrictEqual(
+      [
+        "checkout",
+        "coffee-subscription",
+        "Účet 2",
+        "a..b",
+        "x.lock",
+        "-x",
+        "a/b",
+        "bean-shop.",
+      ].map(isDesignName),
+      [true, true, false, false, false, false, false, false],
+    );
+  });
+});
