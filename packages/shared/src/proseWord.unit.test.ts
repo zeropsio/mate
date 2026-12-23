@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { bareHostAddresses, isProseAddress, standsAsWord } from "./proseWord.ts";
+import { bareHostAddresses, isProseAddress, schemedAddresses, standsAsWord } from "./proseWord.ts";
 
 /** Prose, the span a link would take (its first occurrence), and whether it links. */
 type Row = readonly [prose: string, span: string, links: boolean];
@@ -99,4 +99,26 @@ it("SH-BAREHOST: An address written without its scheme (`github.com/acme/app, bu
   expect(
     BARE_HOSTS.map(([prose]) => [prose, bareHostAddresses(prose).map(({ href }) => href)] as const),
   ).toEqual(BARE_HOSTS);
+});
+
+// A plain line and the addresses it links.
+const SCHEMED: ReadonlyArray<readonly [prose: string, hrefs: ReadonlyArray<string>]> = [
+  [
+    "Pay or renew at https://claude.ai/settings/billing (if you just paid, try again shortly)",
+    ["https://claude.ai/settings/billing"],
+  ],
+  [
+    "Manage credits at https://claude.ai/settings/usage?from=cli, to continue.",
+    ["https://claude.ai/settings/usage?from=cli"],
+  ],
+  ["It is live (https://app.example.com/x).", ["https://app.example.com/x"]],
+  ["connect refused http://apistage:8080/health", []],
+  ["Edit README.md in github.com/acme/widgets", []],
+];
+
+// witness: packages/shared/src/proseWord.ts |     const href = trimmedAddress(match[0]); →     const href = match[0];
+it("SH-SCHEMED: An address written with its scheme in a plain line links without the sentence's comma, full stop or closing bracket, and a container's own host stays words; breaks: a failure that says where to pay names an address nobody can press", () => {
+  expect(
+    SCHEMED.map(([prose]) => [prose, schemedAddresses(prose).map(({ href }) => href)] as const),
+  ).toEqual(SCHEMED);
 });

@@ -112,3 +112,19 @@ export function bareHostAddresses(text: string): BareHostAddress[] {
   }
   return found;
 }
+
+const SCHEMED_ADDRESS = /https?:\/\/[^\s<>]+/giu;
+
+/**
+ * The web addresses a plain line writes with their scheme (`Pay at https://claude.ai/settings`),
+ * for words drawn without markdown: by the prose rule, the sentence's punctuation left out.
+ */
+export function schemedAddresses(text: string): BareHostAddress[] {
+  const found: BareHostAddress[] = [];
+  for (const match of text.matchAll(SCHEMED_ADDRESS)) {
+    const href = trimmedAddress(match[0]);
+    const end = match.index + href.length;
+    if (isProseAddress(text, match.index, end)) found.push({ start: match.index, end, href });
+  }
+  return found;
+}

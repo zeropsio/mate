@@ -30,7 +30,7 @@ import { mateFailureWords, mateRestartWords } from "@t3tools/client-runtime/data
 import { calmClockMs } from "./nowLineCalm.logic";
 import { useCalmLine } from "./useCalmLine";
 import { useRunEffort } from "./runResultFacts";
-import { LimitContinue } from "./ConversationRows";
+import { LimitContinue, ReasonWords } from "./ConversationRows";
 import type { RunStatus } from "./MessagesTimeline.logic";
 import type { TurnHeaderActivity } from "./liveCalls.logic";
 import {
@@ -693,7 +693,7 @@ function BrokeOffLine({
             brokeOff.quiet === true ? "text-muted-foreground" : "text-foreground",
           )}
         >
-          {reason}
+          <ReasonWords words={reason} />
           {/* What to do next is the press where it stands; words only where it does not. */}
           {brokeOff.next === null || offered ? null : ` ${brokeOff.next}`}
         </p>
