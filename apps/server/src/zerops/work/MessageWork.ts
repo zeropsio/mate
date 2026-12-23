@@ -672,7 +672,7 @@ export const makeMessageWork = Effect.gen(function* () {
           (record.held.generation ?? undefined)
       )
         return;
-      // A conversation with no agent, or none at all: given its owner's first.
+      // A conversation with no agent, or none at all: given the first that admits the message.
       let given: ConversationAgent | undefined;
       if (settledNotice === undefined) {
         const { answer, mayRun } = yield* admissionOf(view, ask);

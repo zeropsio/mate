@@ -101,6 +101,12 @@ export type AdmissionVerdict =
 
 type MessageClass = "peer" | "conflict" | "refusal" | "check" | "merged-checks";
 
+/**
+ * The agents whose run spends the project's token wherever one is set. Another agent's token row
+ * proves no such run: Antigravity and Grok Build run on a person's sign-in all the same.
+ */
+const TOKEN_SPENDERS: ReadonlySet<ZeropsAgentId> = new Set(["claude-code"]);
+
 /** Where a message's login stands for its owner. */
 type MessageSignIn = "own" | "token" | "keyless" | "signingIn" | "refused" | "unknown";
 
@@ -114,9 +120,10 @@ type MessageSignIn = "own" | "token" | "keyless" | "signingIn" | "refused" | "un
  * - `check`: HQ's notice that the Mate's own change failed its Preview build or GitHub's checks.
  *
  * - `own`: a login the owner signed in here. `token`: the project's own token for this agent.
- *   `keyless`: OpenCode, which Mate signs nobody in to. A peer waits there, because OpenCode may
- *   run on a key that the organization pays for. `signingIn`: refused while its sign-in is in progress. `refused`: not
- *   signed in, another member's, nobody's on record, or an instance the settings do not list.
+ *   `keyless`: OpenCode, which Mate signs nobody in to, or an agent whose run may leave the token
+ *   unused. A peer waits there: the run could spend the organization's key or another member's
+ *   sign-in. `signingIn`: refused while its sign-in is in progress. `refused`: not signed in, another
+ *   member's, nobody's on record, or an instance the settings do not list.
  *   `unknown`: HQ's map of signers, the auth feed or the instance cannot say yet.
  */
 const MESSAGES: Record<MessageClass, Record<MessageSignIn, MessageAnswer["kind"]>> = {
@@ -218,7 +225,7 @@ const ACCESS_UNCONFIRMED = "Couldn't check access to this project. Try again in 
  * The reason another Mate's message waits on an agent that is neither signed in by its owner nor
  * authorized by the project's token.
  */
-const MATE_MESSAGE_NEEDS_OWNER =
+const MATE_MESSAGE_NEEDS_LOGIN =
   "Another Mate's message runs only on an agent its owner signed in here, or on the project's token.";
 
 /** The sentence a refused turn reports. */
@@ -365,7 +372,8 @@ function messageSignIn(
       : "refused";
   if (signedByPrincipal(target)) return "own";
   if (!organizationKeyOnly) {
-    if (target.kind === "agent" && target.token) return "token";
+    if (target.kind === "agent" && target.token)
+      return TOKEN_SPENDERS.has(target.agentId) ? "token" : "keyless";
     if (target.kind === "none" && target.driver === "opencode") return "keyless";
   }
   const absent = target.kind === "none" && target.driver === undefined && target.listed !== true;
@@ -386,7 +394,7 @@ export function admissionVerdict(facts: AdmissionFacts): AdmissionVerdict {
       ? ({
           _tag: "Refuse",
           kind: "owner-sign-in",
-          message: MATE_MESSAGE_NEEDS_OWNER,
+          message: MATE_MESSAGE_NEEDS_LOGIN,
           forNow: true,
         } as const)
       : turn;

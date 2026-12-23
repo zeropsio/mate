@@ -32,7 +32,11 @@ const signedAgent = {
   refusal: undefined,
   signingIn: false,
 } as const;
-const tokenAgent = { ...signedAgent, agentId: "codex", token: true } as const;
+const tokenAgent = { ...signedAgent, token: true } as const;
+const otherTokenAgents = (["codex", "antigravity", "grok"] as const).map((agentId) => ({
+  ...tokenAgent,
+  agentId,
+}));
 const signedLogin = {
   kind: "login",
   login: { id: "claudeAgent-work", agent: "claude-code", kind: "subscription", label: "work" },
@@ -230,7 +234,7 @@ const peer = {
 
 const own = [signedAgent, signedLogin] as const;
 const openCode = { kind: "none", listed: true, driver: "opencode" } as const;
-const project = [tokenAgent, openCode] as const;
+const project = [tokenAgent, openCode, ...otherTokenAgents] as const;
 const refused = [{ kind: "someone-else" }, { kind: "not-signed-in", auth: "not-authorized" }].map(
   (refusal) => ({ ...signedAgent, refusal }) as AdmissionFacts["target"],
 );
@@ -259,7 +263,7 @@ const answers = (
   });
 const each = (targets: ReadonlyArray<unknown>, answer: string) => targets.map(() => answer);
 
-// witness: apps/server/src/zerops/admission/admissionVerdict.ts | && target.token) return "token" → && target.token) return "keyless"
+// witness: apps/server/src/zerops/admission/admissionVerdict.ts | ? "token" : "keyless"; → ? "keyless" : "keyless";
 it("TA18: Another Mate's message runs on a login its owner signed in here and on the project's token; on OpenCode, another member's login, one not signed in, one nobody can answer for yet, or any token of an automated Mate it waits; breaks: an ask waits for an owner who is signed out though the project has a token, or a peer spends a key or a sign-in nobody gave it", () => {
   for (const message of [peer, { ...peer, kind: "answer" } as const, undefined]) {
     for (const target of [...own, tokenAgent]) expect(answers(message, [target])).toEqual(["run"]);
@@ -269,6 +273,12 @@ it("TA18: Another Mate's message runs on a login its owner signed in here and on
       expect(answers(message, [target])).toEqual(["wait for provider"]);
     expect(answers(message, [tokenAgent], true)).toEqual(["wait for sign-in"]);
   }
+});
+
+// witness: apps/server/src/zerops/admission/admissionVerdict.ts | new Set(["claude-code"]) → new Set(["claude-code", "grok"])
+it("TA-TOKENROW: Another Mate's message waits on a token row of an agent whose run may leave the token unused; breaks: an ask spends the sign-in another member left on that agent", () => {
+  for (const target of otherTokenAgents)
+    expect(answers(peer, [target])).toEqual(["wait for sign-in"]);
 });
 
 // witness: apps/server/src/zerops/admission/admissionVerdict.ts | if (conflictOf(message) !== undefined) return "conflict"; → if (conflictOf(message) !== undefined) return "peer";
