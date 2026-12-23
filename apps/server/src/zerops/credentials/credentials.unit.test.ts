@@ -380,7 +380,7 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
-// witness: apps/server/src/zerops/ZeropsMateKey.ts | untilSource(reader, (source) => source === "store" || source === "snapshot"), → untilSource(reader, (source) => source !== undefined),
+// witness: apps/server/src/zerops/ZeropsMateKey.ts | untilSource(reader, (source) => source === "store" || source === "snapshot"); → untilSource(reader, (source) => source !== undefined);
 it.effect(
   "CR13: zcp's key steps run once, with the key, at the first key the container holds: at once when it starts with one, else at the store change that brings it, never at a change that brings none nor at a key HQ handed the server; breaks: a pooled Mate claimed by its owner never configures, or configures before zcp finds a key",
   () =>
@@ -488,7 +488,7 @@ it.effect(
       expect(yield* reader.lastSource).toBe("handed");
       expect(yield* reader.take("third-key")).toBe(false);
 
-      const bounded = yield* untilNotOnlyHanded(reader, "15 seconds").pipe(
+      const bounded = yield* untilNotOnlyHanded(reader).pipe(
         Effect.forkChild({ startImmediately: true }),
       );
       yield* TestClock.adjust("14 seconds");
@@ -496,7 +496,7 @@ it.effect(
       yield* TestClock.adjust("1 second");
       yield* Fiber.join(bounded);
 
-      const waiting = yield* untilNotOnlyHanded(reader, "15 seconds").pipe(
+      const waiting = yield* untilNotOnlyHanded(reader).pipe(
         Effect.forkChild({ startImmediately: true }),
       );
       yield* fs.writeFileString(storePath, orgStoreDoc("owner-key", "owner-org"));

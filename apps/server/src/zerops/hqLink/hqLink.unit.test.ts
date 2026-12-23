@@ -284,6 +284,8 @@ const rig = (
     readonly run?: string;
     readonly signIns?: Parameters<typeof makeZeropsHqLink>[0]["signIns"];
     readonly mateState?: Parameters<typeof makeZeropsHqLink>[0]["mateState"];
+    /** Where the key came from; none: the container's own. */
+    readonly keySource?: () => "handed" | "store";
     readonly chief?: Parameters<typeof makeZeropsHqLink>[0]["chief"];
     readonly automation?: Parameters<typeof makeZeropsHqLink>[0]["automation"];
     readonly mateRecord?: Parameters<typeof makeZeropsHqLink>[0]["mateRecord"];
@@ -302,6 +304,7 @@ const rig = (
     let storeRevision = 0;
     const storeChanged = yield* PubSub.unbounded<void>();
     const keyStore = {
+      lastSource: Effect.sync(() => options.keySource?.() ?? "snapshot"),
       revision: Effect.sync(() => storeRevision),
       changedSince: (mark: number) =>
         Effect.scoped(
@@ -2137,6 +2140,28 @@ it.effect(
     ),
 );
 
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | Effect.andThen(untilContainerKey(keyStore), options.mateState.linked), → options.mateState.linked,
+it.effect(
+  "HL-CONTAINERKEY: A link opened with a key HQ handed over is named in state.json once the container holds the key itself, and one that ended before is not; breaks: zcp asks HQ for the Mate's state before it has a key and does not ask again, or takes an ended link for one that is up",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        let source: "handed" | "store" = "handed";
+        const { file, mateState } = stateFile();
+        const { sockets, writeStore } = yield* rig({ mateState, keySource: () => source });
+        const first = yield* linked(sockets, 0);
+        first.emit("close");
+        yield* TestClock.adjust(Duration.millis(30));
+        yield* linked(sockets, 1);
+        const before = [...file.writes];
+        source = "store";
+        yield* writeStore;
+        yield* TestClock.adjust(Duration.zero);
+        assert.deepStrictEqual({ before, after: file.writes }, { before: [], after: ["linked"] });
+      }),
+    ),
+);
+
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | Effect.flatMap((named) => (named ? ackDelivery(frame.delivery) : Effect.void)) → Effect.flatMap(() => ackDelivery(frame.delivery))
 it.effect(
   "HL35: A build HQ delivers is named in state.json and then acknowledged, while one the file could not name is not acknowledged; breaks: zcp never takes a build HQ sent, or HQ takes as delivered a build no file names",
@@ -2872,7 +2897,7 @@ it.effect(
 
 // witness: apps/server/src/zerops/ZeropsHqLink.ts | const UNREACHED_FAST_MS = 60_000; → const UNREACHED_FAST_MS = 0;
 it.effect(
-  "HL-UNREACHED: A dial that never opens, failed or unanswered for 4 s, repeats at the shortest wait for a minute and after the growing wait from then on, while a link HQ opened and closed waits longer at once; breaks: a new Mate stays unlinked for half a minute after HQ came back, or dials an HQ that is gone each second for ever",
+  "HL-UNREACHED: A dial that never opens, failed or unanswered for 4 s, repeats at the shortest wait for a minute and after the growing wait from then on, while a link HQ opened and closed waits longer at once, and so does any dial once HQ admitted this run; breaks: a new Mate stays unlinked for half a minute after HQ came back, or a fleet dials an HQ that is gone each second",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -2897,6 +2922,13 @@ it.effect(
         assert.isBelow(after, 70);
         yield* TestClock.adjust(Duration.seconds(20));
         assert.lengthOf(sockets, after);
+
+        const known = yield* rig({ reconnectDelaysMs: [1_000, 30_000] });
+        (yield* linked(known.sockets, 0)).emit("close");
+        yield* TestClock.adjust(Duration.millis(1_250));
+        known.sockets[1]!.failDial("connect ECONNREFUSED");
+        yield* TestClock.adjust(Duration.seconds(20));
+        assert.lengthOf(known.sockets, 2);
       }),
     ),
 );

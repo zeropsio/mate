@@ -77,8 +77,8 @@ import { ZeropsToldToStop, type StopCause } from "./ZeropsToldToStop.ts";
  * A link HQ admitted and then handed over (`1001`, `1012`: HQ going away or restarting) is dialled
  * again after a random wait within the relink spread HQ's welcome named (none: at once, at most 30 s),
  * and one that dropped (`1006`) waits at least as long; a link that closes otherwise is tried again after a growing wait,
- * one superseded (`4409`) after the shortest. A dial that never opened did not reach HQ: it repeats at the
- * shortest wait for a minute ({@link UNREACHED_FAST_MS}), then after the growing one. A refused key (`4401`, `4403`) is HQ's answer to that key in that project's
+ * one superseded (`4409`) after the shortest. A dial that never opened did not reach HQ: until HQ first
+ * admits this run it repeats at the shortest wait for a minute ({@link UNREACHED_FAST_MS}), else after the growing one. A refused key (`4401`, `4403`) is HQ's answer to that key in that project's
  * state, so the Mate dials again only once its env store changed (`ZeropsMateKey.changedSince`) or
  * it restarted, never on a timer. HQ is reached over IPv6 only, and the link is kept until it closes.
  *
@@ -169,7 +169,7 @@ import { makeChiefRestart } from "./ZeropsChiefRestart.ts";
 import { makeMateStateFile, type MateLinkEnd, type MateStateFile } from "./ZeropsMateStateFile.ts";
 import { ZeropsGitCredential } from "./ZeropsGitCredential.ts";
 import { ZeropsObserveCredentialFile } from "./ZeropsObserveCredentialFile.ts";
-import { ZeropsMateKey, type ZeropsMateKeyReader } from "./ZeropsMateKey.ts";
+import { untilContainerKey, ZeropsMateKey, type ZeropsMateKeyReader } from "./ZeropsMateKey.ts";
 import type { ZeropsKeyRefusal } from "./ZeropsKeyRefusal.ts";
 import { ZeropsAutomation } from "./ZeropsAutomation.ts";
 import { ZeropsMateState } from "./ZeropsMateState.ts";
@@ -349,7 +349,7 @@ interface ZeropsHqLinkOptions {
   readonly readKey: Effect.Effect<string | undefined>;
   readonly keyRefusal?: ZeropsKeyRefusal;
   /** When the store the key is read from changes (`ZeropsMateKey`); none: a refused key is never dialled again. */
-  readonly keyStore?: Pick<ZeropsMateKeyReader, "revision" | "changedSince">;
+  readonly keyStore?: Pick<ZeropsMateKeyReader, "lastSource" | "revision" | "changedSince">;
   readonly connect: ConnectLinkSocket;
   /**
    * Whether the process was told to stop, and why (`ZeropsToldToStop`): the link then closes `1012`
@@ -798,6 +798,7 @@ export const makeZeropsHqLink = (
     }
     const delays = options.reconnectDelaysMs ?? DEFAULT_RECONNECT_DELAYS_MS;
     const keyStore = options.keyStore ?? {
+      lastSource: Effect.succeed("snapshot" as const),
       revision: Effect.succeed(0),
       changedSince: () => Effect.never,
     };
@@ -830,10 +831,15 @@ export const makeZeropsHqLink = (
     let unreachedSince: number | undefined;
     const url = `${options.hqOrigin.replace(/^http/u, "ws").replace(/\/+$/u, "")}/api/mate/link`;
 
-    /** Whether no dial has reached HQ for {@link UNREACHED_FAST_MS}. */
-    const unreachedLong = Effect.map(
+    /**
+     * Whether dials that do not reach HQ repeat at the shortest wait: only until HQ first admits
+     * this run, so a whole fleet does not dial an HQ that went away each second.
+     */
+    const dialsFast = Effect.map(
       Clock.currentTimeMillis,
-      (now) => unreachedSince !== undefined && now - unreachedSince >= UNREACHED_FAST_MS,
+      (now) =>
+        admitted === undefined &&
+        (unreachedSince === undefined || now - unreachedSince < UNREACHED_FAST_MS),
     );
 
     /**
@@ -923,7 +929,7 @@ export const makeZeropsHqLink = (
           yield* Effect.sleep(Duration.millis(remaining));
         }
       });
-      const openWithin = (yield* unreachedLong) ? HQ_HANDSHAKE_BUDGET : FAST_DIAL_OPENS_WITHIN;
+      const openWithin = (yield* dialsFast) ? FAST_DIAL_OPENS_WITHIN : HQ_HANDSHAKE_BUDGET;
       const first = yield* Queue.take(events).pipe(Effect.timeoutOption(openWithin));
       if (Option.isNone(first)) {
         dialError ??= `HQ did not answer within ${Duration.toSeconds(openWithin)} s`;
@@ -1478,7 +1484,11 @@ export const makeZeropsHqLink = (
               ? decodeHeardOpening(event.raw)
               : Option.none();
           if (Option.isSome(stated) && options.mateState !== undefined) {
-            yield* options.mateState.linked;
+            // zcp asks HQ at this write and not again, so it waits for the key zcp asks with.
+            yield* Effect.forkScoped(
+              Effect.andThen(untilContainerKey(keyStore), options.mateState.linked),
+              { startImmediately: true },
+            );
           }
           const takenAt = yield* Clock.currentTimeMillis;
           if (Result.isSuccess(frame)) {
@@ -1649,26 +1659,25 @@ export const makeZeropsHqLink = (
           if (ended === "no_key" || (heard !== undefined && "refusal" in heard)) {
             // The same hello hears the same refusal: dial again only once the store changed (the
             // key, or a variable it is judged by), the one event that can change HQ's verdict; a
-            // restart dials afresh. No key dialled nothing: a key comes only as a write to the
-            // store, so the link dials the moment it lands, never after a growing wait that would
-            // leave a claimed pool Mate unlinked for seconds after its owner's key arrived.
+            // restart dials afresh. No key dialled nothing: a key comes as a write to the
+            // store or from HQ (`hqKeyHttp.ts`), so the link dials the moment it lands, never after a
+            // growing wait that would leave a new Mate unlinked for seconds.
             yield* keyStore.changedSince(mark);
             attempt = 0;
             continue;
           }
           // HQ handed over a link it admitted: nothing failed, so the Mate dials its other process
           // after a random wait within the relink spread HQ's welcome named, so a drain's Mates do not
-          // reach the new process at once. A dial that fails then climbs.
+          // reach the new process at once.
           if (ran.opened && ran.stated && planned && close?.code !== SUPERSEDED) {
             attempt = 0;
             yield* Effect.sleep(Duration.millis(yield* Random.nextIntBetween(0, relinkSpreadMs)));
             continue;
           }
-          // A dial that never opened loads no HQ, so it repeats soon while HQ may be a moment away.
           const now = yield* Clock.currentTimeMillis;
           if (!dialOpened && ended !== "no_public_origin") {
             unreachedSince ??= began;
-            if (!(yield* unreachedLong)) {
+            if (yield* dialsFast) {
               const shortest = delays[0] ?? 1_000;
               const spread = yield* Random.nextIntBetween(0, Math.floor(shortest / 4));
               yield* Effect.sleep(Duration.millis(Math.max(0, shortest - (now - began)) + spread));

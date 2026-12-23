@@ -35,7 +35,7 @@
  * @module ZeropsMateKey
  */
 import * as Context from "effect/Context";
-import type * as Duration from "effect/Duration";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -315,18 +315,26 @@ const untilSource = (
     }
   });
 
+/** How long a run and what it asks zcp wait for a key HQ handed over to reach the store too. */
+const CONTAINER_KEY_WAIT = Duration.seconds(15);
+
 /**
- * Waits, at most `within`, while the Mate holds only the key HQ handed it: the store, where zcp
- * finds the key, gets the same one seconds later.
+ * Waits, at most {@link CONTAINER_KEY_WAIT}, while the Mate holds only the key HQ handed it: the
+ * store, where zcp finds the key, gets the same one seconds later.
  */
 export const untilNotOnlyHanded = (
   reader: Pick<ZeropsMateKeyReader, "lastSource" | "revision" | "changedSince">,
-  within: Duration.Input,
 ): Effect.Effect<void> =>
   untilSource(reader, (source) => source !== "handed").pipe(
-    Effect.timeoutOption(within),
+    Effect.timeoutOption(CONTAINER_KEY_WAIT),
     Effect.asVoid,
   );
+
+/** Waits until the container holds a key itself, where zcp finds it. */
+export const untilContainerKey = (
+  reader: Pick<ZeropsMateKeyReader, "lastSource" | "revision" | "changedSince">,
+): Effect.Effect<void> =>
+  untilSource(reader, (source) => source === "store" || source === "snapshot");
 
 /**
  * Runs `run` once, at the first key this server run finds in its container: at once when it starts with one, else
@@ -338,11 +346,7 @@ export const untilNotOnlyHanded = (
 export const onFirstKey = <E, R>(
   reader: Pick<ZeropsMateKeyReader, "lastSource" | "revision" | "changedSince">,
   run: Effect.Effect<void, E, R>,
-): Effect.Effect<void, E, R> =>
-  Effect.andThen(
-    untilSource(reader, (source) => source === "store" || source === "snapshot"),
-    run,
-  );
+): Effect.Effect<void, E, R> => Effect.andThen(untilContainerKey(reader), run);
 
 /**
  * Runs one own-key request, and on `401`/`403` invalidates the reader,
