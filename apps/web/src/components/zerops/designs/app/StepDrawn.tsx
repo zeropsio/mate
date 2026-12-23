@@ -8,6 +8,7 @@ import { createContext, use, useMemo, useState } from "react";
 
 import { InSlotContext } from "~/components/chat/runCardContext";
 import { Button } from "~/components/ui/button";
+import { PictureFrame } from "~/components/ui/picture-frame";
 import { useRightPanelStore } from "~/rightPanelStore";
 
 import { useDesignList, useDesignSource } from "../panel/designData";
@@ -15,6 +16,7 @@ import { assetUrlOf, composeLibraryOf, designScreens } from "../panel/designFile
 import { useDesignReveal } from "../panel/designReveal";
 import { namedHover } from "../versions/namedInReply";
 import { SheetPicture, useGivenDesigns } from "./TurnDesigns";
+import { DesignBesideContext } from "./designBeside";
 import { NO_STEP_PAGES, type StepPages } from "./stepPages.logic";
 import { designFileNamed, hasDrawing, screenTitleOf, sheetShapeOf } from "./turnDesigns.logic";
 import { useTurnThread, type TurnThread } from "./turnThread";
@@ -37,13 +39,14 @@ export function StepDrawn({
   );
   const thread = useTurnThread();
   if (thread === null || paths.length === 0) return null;
-  return <StepSheets paths={paths} thread={thread} writing={pages.writing} />;
+  return <StepSheets over={pages.over} paths={paths} thread={thread} writing={pages.writing} />;
 }
 
 function StepSheets(props: {
   readonly paths: ReadonlyArray<string>;
   readonly thread: TurnThread;
   readonly writing: ReadonlySet<string>;
+  readonly over: boolean;
 }) {
   const given = useGivenDesigns();
   const list = useDesignList(props.thread.environmentId);
@@ -66,6 +69,7 @@ function StepSheets(props: {
         <DesignStepSheets
           design={design}
           key={design}
+          over={props.over}
           pages={named.filter((each) => each.design === design)}
           thread={props.thread}
           writing={props.writing}
@@ -84,6 +88,8 @@ function DesignStepSheets(props: {
   }>;
   readonly thread: TurnThread;
   readonly writing: ReadonlySet<string>;
+  /** Its turn has ended: the sheets keep their room, their pictures are the reply's. */
+  readonly over: boolean;
 }) {
   const given = useGivenDesigns();
   const source = useDesignSource(props.thread.environmentId, props.design);
@@ -93,12 +99,15 @@ function DesignStepSheets(props: {
   const library = useMemo(() => composeLibraryOf(source?.library), [source?.library]);
   // Who is on which page now, as the canvas's cursors say: a helper's write names no file.
   const hands = given?.hands?.[props.design] ?? source?.hands;
+  // Open beside the conversation, the canvas is where the drawing is watched: the step's line
+  // names the page, and its picture would be the same page a second time.
+  const beside = use(DesignBesideContext) === props.design;
   // In the working row a sheet is there from its line's first moment or not at all: what the Mate
   // does now never grows under the eye. A new page's first write shows as it lands in the log.
   const inSlot = use(InSlotContext);
   const drawn = (file: string) => hasDrawing(files?.get(file)?.text ?? "");
   const [atFirst] = useState(() => props.pages.flatMap(({ file }) => (drawn(file) ? [file] : [])));
-  if (files === undefined || inputs === null) return null;
+  if (files === undefined || inputs === null || beside) return null;
   return props.pages.map((page) => {
     const text = files.get(page.file)?.text;
     // A page with nothing in it yet is no picture: its step's line says it is being written.
@@ -111,6 +120,12 @@ function DesignStepSheets(props: {
       height: STEP_SHEET_HEIGHT,
       width: Math.round((STEP_SHEET_HEIGHT * shape.width) / shape.height),
     };
+    if (props.over)
+      return (
+        <span aria-hidden="true" className="mt-2 flex flex-none" key={page.file} style={size}>
+          <PictureFrame className="size-full" size="control" waiting />
+        </span>
+      );
     return (
       <Button
         aria-label={`${title}: show it on the canvas`}

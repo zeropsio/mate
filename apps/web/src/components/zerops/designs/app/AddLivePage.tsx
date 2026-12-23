@@ -66,8 +66,9 @@ export function addLivePage(
       },
     ],
   }));
+  // It comes into sight where it stands, never flown to.
   const box = store.getState().livePlaces.get(id);
-  if (box) state.fit([box], { upTo: 1 });
+  if (box) state.see([box]);
 }
 
 export function AddLivePage(props: {

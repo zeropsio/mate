@@ -45,7 +45,7 @@ import { FramedPage } from "../../mateBrowser/FramedPage";
 import { PreviewWake } from "../../mateBrowser/PreviewWake";
 import { pageAboutAsk } from "../asks";
 import { newScreenAt } from "../canvas/screenCopies";
-import { useDesignSession, useDesignSessionStore } from "../designSession";
+import { NOTHING_SELECTED, useDesignSession, useDesignSessionStore } from "../designSession";
 import { showWhenArrived } from "../io/BringPage";
 import { usePictureBoxes } from "./pictureBoxes";
 import { useDesignApp, type DesignApp } from "./DesignApp";
@@ -136,6 +136,11 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
       const inside = within(event, [shell.current, head.current]);
       setPicked(inside);
       if (!inside) setUsed(false);
+      // Pressed, the app's page is what the person is on: nothing else stays chosen, so the
+      // properties and Export never speak of a page left behind.
+      if (inside && store.getState().selection.kind !== "none") {
+        store.getState().select(NOTHING_SELECTED);
+      }
     };
     const onDouble = (event: globalThis.MouseEvent) => {
       if (usable && within(event, [shell.current])) setUsed(true);
@@ -153,7 +158,7 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
       window.removeEventListener("dblclick", onDouble, { capture: true });
       window.removeEventListener("keydown", onKey, { capture: true });
     };
-  }, [usable]);
+  }, [store, usable]);
   const active = near || picked || used || pointing || by !== null;
   // A site that refuses to be framed, as its Mate answers: its picture stands in for it.
   const refusal = useFrameRefusal(
@@ -214,6 +219,7 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
   const bring = async () => {
     if (url === null || working !== null) return;
     setWorking("bringing");
+    const pressed = store.getState();
     try {
       const answer = await store.getState().bringPage({
         url,
@@ -224,7 +230,7 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
         store.getState().say(answer.message);
         return;
       }
-      showWhenArrived(store, answer.file);
+      showWhenArrived(store, answer.file, pressed, box);
       store.getState().say("The page came in.");
     } catch (error) {
       store.getState().say(failureWords(error, "The page could not be brought in."));
@@ -428,6 +434,13 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
             )}
           </span>
         )}
+        {/* Brought in from a menu, it says so on the page at once, until the page has come. */}
+        {working === "bringing" && !(active && (element !== null || shown === "picture")) ? (
+          <span className="flex shrink-0 items-center gap-1 text-caption opacity-70">
+            <Spinner />
+            Bringing it in
+          </span>
+        ) : null}
         {wentOn && active ? (
           <span className="shrink-0 text-caption opacity-70">{`Went on from ${name}`}</span>
         ) : null}

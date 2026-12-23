@@ -1,5 +1,8 @@
 import { DesignFileLink } from "../zerops/designs/app/DesignFileLink";
 import { StepDrawn } from "../zerops/designs/app/StepDrawn";
+import { drawnLineKey, drawnLinePath, type DrawnLine } from "../zerops/designs/app/stepPages.logic";
+import { screenWords } from "@t3tools/client-runtime/zerops/designLooks";
+import { designFileKind } from "@t3tools/shared/design/format";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import {
   FilePenLineIcon,
@@ -230,6 +233,35 @@ function CommandCode({
         {inSlot || whole ? <CommandScript script={script} /> : script}
       </code>
     </CappedBox>
+  );
+}
+
+/**
+ * A file of the Mate's designs the server saw the run draw that no call of its own names (a
+ * shell's write, a subagent's): a line of its log as a step that wrote it would be, the page under
+ * it while it is the newest to hold it (`StepDrawn`).
+ */
+export function DrewBubble({ drawn }: { readonly drawn: DrawnLine }) {
+  const kind = designFileKind(drawn.file);
+  const entries = useMemo(() => [{ id: drawnLineKey(drawn) }], [drawn]);
+  return (
+    <CallRow kind="drew" mark={<DidMark icon={STEP_GLYPH.edit} />}>
+      <div>
+        <Headline column>
+          {kind === "theme" ? (
+            <span>Changed the theme</span>
+          ) : drawn.how === "removed" ? (
+            <span>Removed {screenWords(drawn.file)}</span>
+          ) : (
+            <span>
+              {drawn.how === "changed" ? "Changed " : "Drew "}
+              <DesignFileLink path={drawnLinePath(drawn)}>{screenWords(drawn.file)}</DesignFileLink>
+            </span>
+          )}
+        </Headline>
+      </div>
+      {drawn.how === "removed" ? null : <StepDrawn step={{ entries }} />}
+    </CallRow>
   );
 }
 

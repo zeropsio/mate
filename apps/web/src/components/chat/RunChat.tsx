@@ -53,12 +53,21 @@ import { afterLayout } from "~/lib/afterLayout";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { NowLine } from "./RunNowLine";
 import { RunWokeQuote } from "./RunWokeQuote";
-import { QuickCallsBubble } from "./RunCallBubbles";
+import { DrewBubble, QuickCallsBubble } from "./RunCallBubbles";
 import { ItemRows, itemLine } from "./RunItemLine";
 import { Separator } from "../ui/separator";
 import { LiveSlot } from "./RunLiveSlot";
 import { StepPagesContext } from "../zerops/designs/app/StepDrawn";
-import { NO_STEP_PAGES, sameStepPages, stepPages } from "../zerops/designs/app/stepPages.logic";
+import {
+  NO_STEP_PAGES,
+  drawnLineKey,
+  drawnLinePath,
+  drawnUnnamed,
+  placeDrawnLines,
+  sameStepPages,
+  stepPages,
+  type DrawnLine,
+} from "../zerops/designs/app/stepPages.logic";
 import { RunScroll } from "./RunScroll";
 import { easeFeedHeight, type FeedRoom, roomOf, shutFeed } from "./runFeedFold";
 import { bubbleHeights, cardHeightOf, rowByKey, rowTops } from "./runSlotGeometry";
@@ -616,33 +625,92 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
       : { at: Math.min(passedBefore + 1, passingOf), of: passingOf };
   const logged =
     lone !== undefined && !burstBase?.has(lone.item.key) ? entered.slice(0, -1) : entered;
-  // Which of its steps holds each page its run draws (`stepPages`): the lines its log shows, and
-  // what its working row holds. While it goes on, and as it folds; once it has ended the reply
-  // has the pages.
+  const stepLines = above || !folded ? chatLines(logged, undone, burst !== null, lineCache) : [];
+  // Every step of the run, the working row's last.
+  const allSteps = useMemo(
+    () =>
+      [...row.items, ...model.live].flatMap((item) =>
+        item.kind !== "step" ? [] : item.parts === undefined ? [item] : item.parts,
+      ),
+    [row.items, model.live],
+  );
+  // What the server saw it draw that none of its calls names (a shell's write, a subagent's):
+  // each a line of its log from the moment this window learned of it, after what had ended last
+  // then (the command that wrote it, as a rule), and with it once that stands in the log
+  // (`placeDrawnLines`).
+  const drew = row.drew ?? NO_DREW;
+  const unnamed = useMemo(
+    () =>
+      drawnUnnamed(
+        drew,
+        allSteps.map((each) => each.step),
+      ),
+    [drew, allSteps],
+  );
+  const [drewAfter, setDrewAfter] = useState<ReadonlyMap<string, string | null>>(NO_DREW_AFTER);
+  if (unnamed.some((drawn) => !drewAfter.has(drawnLineKey(drawn)))) {
+    const last = row.chatItems.at(-1)?.item.key ?? null;
+    setDrewAfter(
+      new Map([
+        ...drewAfter,
+        ...unnamed.flatMap((drawn) =>
+          drewAfter.has(drawnLineKey(drawn)) ? [] : [[drawnLineKey(drawn), last] as const],
+        ),
+      ]),
+    );
+  }
+  // Which of its lines holds each page its run draws (`stepPages`): those its log shows, the
+  // drawn files' among them where they stand, and what its working row holds. While it goes on,
+  // and as it folds; once it has ended the reply has the pages.
   const drawing = slotted || settling || fold === "folding";
   const pagesNow = useMemo(() => {
     if (!drawing) return NO_STEP_PAGES;
     const inLog = new Set<string>();
     const landed = logged.flatMap(({ item }) => {
-      if (item.kind !== "step") return [];
+      const told = unnamed
+        .filter((drawn) => drewAfter.get(drawnLineKey(drawn)) === item.key)
+        .map(drawnStep);
+      if (item.kind !== "step") return told;
       const steps = item.parts === undefined ? [item] : item.parts;
       for (const each of steps) inLog.add(each.key);
-      return steps.map((each) => each.step);
+      return [...steps.map((each) => each.step), ...told];
     });
-    const now = [...row.items, ...model.live].flatMap((item) =>
-      item.kind !== "step"
-        ? []
-        : (item.parts === undefined ? [item] : item.parts).flatMap((each) =>
-            inLog.has(each.key) ? [] : [each.step],
-          ),
-    );
-    return stepPages(landed, now);
-  }, [drawing, logged, row.items, model.live]);
+    const first = unnamed
+      .filter((drawn) => {
+        const after = drewAfter.get(drawnLineKey(drawn));
+        return after === null || (after !== undefined && !logged.some((l) => l.item.key === after));
+      })
+      .map(drawnStep);
+    const now = allSteps.flatMap((each) => (inLog.has(each.key) ? [] : [each.step]));
+    return { ...stepPages([...first, ...landed], now), over: !slotted };
+  }, [drawing, slotted, logged, allSteps, unnamed, drewAfter]);
   // Its steps are built anew on its every event: the same pages are the same reading.
   const [stepPagesHeld, setStepPagesHeld] = useState(pagesNow);
   if (stepPagesHeld !== pagesNow && !sameStepPages(stepPagesHeld, pagesNow))
     setStepPagesHeld(pagesNow);
-  const lines = above || !folded ? chatLines(logged, undone, burst !== null, lineCache) : [];
+  const drewLines = useMemo(() => {
+    const inLog = new Set(logged.map(({ item }) => item.key));
+    const coming = new Set(row.chatItems.map(({ item }) => item.key));
+    return unnamed.flatMap((drawn) => {
+      const after = drewAfter.get(drawnLineKey(drawn)) ?? null;
+      // What it stands after has not landed yet: it comes in with it.
+      if (after !== null && coming.has(after) && !inLog.has(after)) return [];
+      return [
+        {
+          after,
+          line: {
+            key: drawnLineKey(drawn),
+            bubble: <DrewBubble drawn={drawn} />,
+            call: true,
+          } satisfies ChatLine,
+        },
+      ];
+    });
+  }, [unnamed, drewAfter, logged, row.chatItems]);
+  const lines =
+    drewLines.length === 0 || stepLines.length === 0
+      ? stepLines
+      : placeDrawnLines(stepLines, lineOwners(logged, stepLines), drewLines);
   // The scroll mounts with its first line, so its box is there from its
   // first frame for what keeps it at its foot.
   const scroll =
@@ -903,6 +971,30 @@ function JoinedLines({
       {answered ? <Separator>Final reply</Separator> : null}
     </div>
   );
+}
+
+const NO_DREW: ReadonlyArray<DrawnLine> = [];
+const NO_DREW_AFTER: ReadonlyMap<string, string | null> = new Map();
+
+/** A drawn file's line as a step that wrote it, for `stepPages`: done, and its one file. */
+const drawnStep = (drawn: DrawnLine) => ({
+  state: "done",
+  entries: [{ id: drawnLineKey(drawn), changedFiles: [drawnLinePath(drawn)] }],
+});
+
+/** Which line of the log shows each of its items: its own, or the folded row it joined. */
+function lineOwners(
+  items: ReadonlyArray<{ readonly item: { readonly key: string } }>,
+  lines: ReadonlyArray<ChatLine>,
+): ReadonlyMap<string, string> {
+  const keys = new Set(lines.map((line) => line.key));
+  const owners = new Map<string, string>();
+  let owner: string | null = null;
+  for (const { item } of items) {
+    if (keys.has(item.key)) owner = item.key;
+    if (owner !== null) owners.set(item.key, owner);
+  }
+  return owners;
 }
 
 /** A line's step where the line is a call of the Mate's own: what may be a quick call. */

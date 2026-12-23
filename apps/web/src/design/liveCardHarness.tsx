@@ -122,6 +122,7 @@ import { harnessAppearance } from "./harnessPage";
 import { drawingRun } from "./liveDesign.fixtures";
 import { CHECKOUT_PATH as DESIGN_PATH } from "./designs.screens.fixtures";
 import { GivenDesignsProvider } from "~/components/zerops/designs/app/TurnDesigns";
+import { DesignBesideContext } from "~/components/zerops/designs/app/designBeside";
 import { DesignPanelView } from "~/components/zerops/designs/panel/DesignPanelView";
 import { DrawnDesign } from "~/components/zerops/designs/panel/DrawnDesign";
 import type { DesignSource } from "~/components/zerops/designs/source";
@@ -2199,6 +2200,7 @@ function entriesAt(t: number): TimelineEntry[] {
           work(item.id, item.start, {
             label: item.words,
             itemType: "collab_agent_tool_call",
+            sourceActivityKind: t >= item.end ? "tool.completed" : "tool.started",
             toolLifecycleStatus: t >= item.end ? "completed" : "inProgress",
             ...(t >= item.end ? { updatedAt: iso(item.end) } : {}),
           }),
@@ -2734,7 +2736,9 @@ function Harness() {
         >
           Nova
         </WorkspacePageHeader>
-        <Pane />
+        <DesignBesideContext value={BESIDE > 0 && DRAWING ? DESIGN_PATH : null}>
+          <Pane />
+        </DesignBesideContext>
       </main>
       {BESIDE > 0 && DRAWING ? <Beside /> : null}
     </div>

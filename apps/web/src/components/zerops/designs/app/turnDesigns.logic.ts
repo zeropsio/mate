@@ -53,8 +53,8 @@ function fileIn(written: string, design: string): string | null {
 }
 
 /**
- * The designs a turn drew in or looked at, each with its screens: written first, then looked at,
- * each once. A design the Mate's list does not hold names nothing.
+ * The designs a turn drew in, each with its screens in the order first written; where it drew in
+ * none, those it looked at. A design the Mate's list does not hold names nothing.
  */
 export function turnDesigns(input: {
   readonly designs: ReadonlyArray<{ readonly path: string; readonly name: string }>;
@@ -106,7 +106,9 @@ export function turnDesigns(input: {
     for (const design of input.designs)
       if (folderName(design.path) === drawn.design) add(design.path, drawn.file, drawn.how);
   }
-  for (const address of input.looked) {
+  // What it only looked at is shown where it drew nothing: beside a page it drew, a page that
+  // stands as it stood says nothing of the turn.
+  for (const address of found.size > 0 ? [] : input.looked) {
     const look = designLookOf(address);
     if (look?.screen == null) continue;
     if (input.designs.some((design) => design.path === look.design)) add(look.design, look.screen);
@@ -255,7 +257,11 @@ export function designFileNamed(
   designs: ReadonlyArray<{ readonly path: string; readonly name: string }>,
   path: string,
 ): DesignFileNamed | null {
-  const written = path.replace(/\/+$/u, "");
+  // A file the server saw drawn is said from its design's folder on (`design/checkout/home.html`).
+  const told = /^design\/([^/]+)\/(.+)$/u.exec(path);
+  const owner =
+    told === null ? undefined : designs.find((each) => folderName(each.path) === told[1]);
+  const written = (owner === undefined ? path : `${owner.path}/${told![2]!}`).replace(/\/+$/u, "");
   for (const design of designs) {
     const folder = design.path.replace(/\/+$/u, "");
     if (written === folder || written.endsWith(`/${folder}`)) {
@@ -319,6 +325,8 @@ const DESKTOP_SHEET: DesignSheet = {
 /** A name's width in the caption's face, near enough to give it room: per letter, and its sign's. */
 const NAME_LETTER_PX = 6.5;
 const NAME_SIGN_PX = 16;
+/** What stands after a name where the run says how it left the page: New's badge, Changed's word. */
+const HOW_PX = { added: 44, changed: 68 } as const;
 /** Between two sheets of a line, and between two lines under their names, in px. */
 export const SHEET_GAP = 10;
 export const SHEET_LINE_GAP = 14;
@@ -423,7 +431,9 @@ export function laySheets(
       room - sized.reduce((sum, sheet) => sum + sheet.room, 0) - SHEET_GAP * (sized.length - 1);
     for (const sheet of sized) {
       const named =
-        Math.ceil(sheet.title.length * NAME_LETTER_PX) + (sheet.pair === null ? 0 : NAME_SIGN_PX);
+        Math.ceil(sheet.title.length * NAME_LETTER_PX) +
+        (sheet.pair === null ? 0 : NAME_SIGN_PX) +
+        (sheet.how === null ? 0 : HOW_PX[sheet.how]);
       const more = Math.min(Math.max(0, named - sheet.room), Math.max(0, Math.floor(left)));
       sheet.room += more;
       left -= more;
