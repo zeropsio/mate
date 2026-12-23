@@ -229,11 +229,17 @@ const isFlexOrGrid = (element: InspectedElement) =>
 export function inspectorSections(
   selection: InspectorSelection,
   parts: ReadonlyArray<DesignPart>,
-  /** In a phone's sheet a text's type comes before its place: words are what a thumb changes. */
-  { wordsFirst = false }: { readonly wordsFirst?: boolean } = {},
+  /**
+   * In a phone's sheet a text's type comes before its place: words are what a thumb changes.
+   * `drawn`: the screen is a page the canvas draws from the theme, whose look is the theme's own.
+   */
+  {
+    wordsFirst = false,
+    drawn = false,
+  }: { readonly wordsFirst?: boolean; readonly drawn?: boolean } = {},
 ): ReadonlyArray<InspectorSectionId> {
   if (selection.kind === "none") return [];
-  if (selection.kind === "screen") return ["screen", "layout", "fill"];
+  if (selection.kind === "screen") return drawn ? ["screen"] : ["screen", "layout", "fill"];
   if (selection.kind === "component") return ["definition"];
   const { elements } = selection;
   if (elements.length === 0) return [];

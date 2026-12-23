@@ -456,6 +456,7 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
               : [...already, row.screen]
             : [row.screen];
       state.select(picked.length > 0 ? { kind: "screens", screens: picked } : { kind: "none" });
+      state.seeChosen();
       // A pick made in the list leaves the list in use where one card stands, under a finger too
       // (a tap on a row gives it no focus to say where the pick came from).
       state.setCardFront("left");
@@ -480,6 +481,7 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
     state.select(
       nodes.length > 0 ? { kind: "nodes", screen: row.screen, nodes } : { kind: "none" },
     );
+    state.seeChosen();
     state.setCardFront("left");
   };
 

@@ -7,7 +7,13 @@
 import { designFileKind, THEME_FILE } from "@t3tools/shared/design/format";
 import type { ComposeLibrary, DesignPageFiles } from "@t3tools/shared/design/compose";
 import type { DesignPart } from "@t3tools/shared/design/model";
-import { INSTANCE_PREFIX, partWords, readPart } from "@t3tools/shared/design/parts";
+import {
+  INSTANCE_PREFIX,
+  partFileOf,
+  partNameOf,
+  partWords,
+  readPart,
+} from "@t3tools/shared/design/parts";
 import { countWords, oneOrMany } from "@t3tools/shared/listWords";
 import {
   ChevronDownIcon,
@@ -49,11 +55,13 @@ import { LinkLine, useLinkState } from "../code/LinkLine";
 import { useDesignApp } from "../app/DesignApp";
 import { useCanvasAsk } from "../canvas/canvasAsk";
 import { goToComponent } from "../libraries/goToComponent";
+import { showEveryState } from "./everyState";
 import { takeablePart, takeInPart } from "../libraries/takeIn";
 import { LibraryMenuItems, useLibraryWords } from "../libraries/LibraryPress";
 import { composeLibraryOf } from "../panel/designFiles";
 import { ScreenPicture } from "../panel/ScreenPicture";
 import {
+  combinedComponents,
   COMPONENT_TYPE,
   deletedComponent,
   instanceOf,
@@ -151,6 +159,57 @@ export function makeComponent(store: DesignSessionStore): string | null {
     store.getState().select({ kind: "nodes", screen: selection.screen, nodes: [instance] });
   state.setColumnPage("components");
   return made.file;
+}
+
+/**
+ * The design's own components the selection takes together: those its selected instances are of,
+ * and those whose cards are the selected screens, each once, as they were selected.
+ */
+export function selectedComponents(
+  state: ReturnType<DesignSessionStore["getState"]>,
+): ReadonlyArray<DesignPart> {
+  const { selection } = state;
+  const files =
+    selection.kind === "screens"
+      ? selection.screens
+      : selection.kind === "nodes"
+        ? selection.nodes.flatMap((id) => {
+            const name = partNameOf(state.tree(selection.screen)?.nodes.get(id)?.tag ?? "");
+            return name === null ? [] : [partFileOf(name)];
+          })
+        : [];
+  return [...new Set(files)].flatMap((file) => {
+    const text = designFileKind(file) === "part" ? state.files.get(file)?.text : undefined;
+    return text === undefined ? [] : [readPart(file, text)];
+  });
+}
+
+/**
+ * Combines the selected components into one with a variant each (`combinedComponents`): one
+ * write and one undo step, the new one's name asked as a made component's is. Says why where it
+ * cannot.
+ */
+export function combineComponents(store: DesignSessionStore): void {
+  const state = store.getState();
+  const combined = combinedComponents({
+    parts: selectedComponents(state),
+    files: state.files,
+    taken: takenParts(state),
+  });
+  if (combined.kind === "refused") {
+    state.say(combined.why);
+    return;
+  }
+  const selected = state.selection;
+  // A combined component's card open on the canvas closes with its file, as a deleted one's does.
+  for (const part of selectedComponents(state))
+    if (part.file !== combined.file) state.closePart(part.file);
+  // Files alone answer no applied screen edit (null) even when written: the act is offered only to
+  // one who may edit.
+  store.getState().changeDesign({ files: combined.files });
+  // An instance keeps its place under its new tag; a card that was combined is gone.
+  if (selected.kind === "nodes") store.getState().select(selected);
+  store.getState().setColumnPage("components");
 }
 
 export function ComponentsPage() {
@@ -269,6 +328,7 @@ export function ComponentsPage() {
           ) : (
             <>
               <MenuItem onClick={() => goToComponent(store, part.file)}>Go to component</MenuItem>
+              <MenuItem onClick={() => showEveryState(store, part.name)}>Every state</MenuItem>
               <MenuItem disabled={!mayEdit} onClick={() => setRenaming(part.file)}>
                 Rename
               </MenuItem>

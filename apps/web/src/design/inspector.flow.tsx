@@ -35,6 +35,7 @@ const looking = (selection: InspectorSelection, mayEdit = true): DesignInspector
   onPreview: recordPreview,
   onSelect: ignore,
   onGoToComponent: ignore,
+  onEveryState: ignore,
   onCloseCard: ignore,
   onRenameProp: ignore,
   onChange: ignore,

@@ -50,13 +50,17 @@ const BLANK_SCREEN = `<!doctype html>
 </body>
 `;
 
-/** `theme` and `screen` null: a blank one. Every file is new (`base: null`). */
+/**
+ * `theme` and `screen` null: a blank one. Every file is new (`base: null`). `library`: the folder
+ * of the design it stands on; a blank one then has no theme of its own, its library's comes first.
+ */
 export function newDesignFiles(input: {
   readonly name: string;
   readonly theme: string | null;
   readonly screen: string | null;
   /** More files it starts with: a project style's components and their code. */
   readonly more?: ReadonlyMap<string, string>;
+  readonly library?: string;
 }): ReadonlyArray<DesignEdit> {
   return [
     ...[...(input.more ?? new Map<string, string>())].map(([file, text]) => ({
@@ -67,9 +71,26 @@ export function newDesignFiles(input: {
     {
       file: MANIFEST_FILE,
       base: null,
-      text: writeManifest(null, { ...EMPTY_MANIFEST, name: designName(input.name) }),
+      text: writeManifest(null, {
+        ...EMPTY_MANIFEST,
+        name: designName(input.name),
+        library: input.library ?? null,
+      }),
     },
-    { file: THEME_FILE, base: null, text: input.theme ?? BLANK_THEME },
+    {
+      file: THEME_FILE,
+      base: null,
+      text: input.theme ?? (input.library === undefined ? BLANK_THEME : ""),
+    },
     { file: "home.html", base: null, text: input.screen ?? BLANK_SCREEN },
   ];
 }
+
+/** What the app's design system is called when the person gives it no name. */
+export const SYSTEM_NAME = "Design system";
+
+/** The folder the app's design system takes in a working copy: one place, so there is one. */
+export const systemDesignPath = (copy: string): string => newDesignPath(copy, SYSTEM_NAME, []);
+
+/** The system's folder as a design beside it names its library. */
+export const SYSTEM_FOLDER = systemDesignPath("").slice("design/".length);

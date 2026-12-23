@@ -4,6 +4,7 @@
  * design with its first screen in view.
  */
 import type { DesignText } from "@t3tools/shared/design/model";
+import { partWords } from "@t3tools/shared/design/naming";
 import { THEME_FILE, versionOfFile } from "@t3tools/shared/design/format";
 import {
   ChevronRightIcon,
@@ -397,6 +398,9 @@ export function DesignSheetsView(props: {
   if (heightBefore !== height) setHeightBefore(height);
   const follows = props.followUps ?? NO_FOLLOW_UPS;
   const last = laid?.lines.at(-1)?.sheets.at(-1)?.file;
+  // Never "1 more": one past the named ones is named itself.
+  const beyond = sheets.parts.length - PARTS_NAMED;
+  const moreParts = beyond > 1 ? beyond : 0;
   return (
     <div className="@container relative flex min-w-0 flex-col gap-2.5" data-turn-design="">
       {coming.map((sheet) => (
@@ -552,7 +556,7 @@ export function DesignSheetsView(props: {
               {props.name}
             </Text>
           )}
-          {sheets.parts.map((file) => (
+          {sheets.parts.slice(0, moreParts > 0 ? PARTS_NAMED : undefined).map((file) => (
             <InlineButton
               disabled={open === undefined}
               key={file}
@@ -564,6 +568,16 @@ export function DesignSheetsView(props: {
               {partName(file)}
             </InlineButton>
           ))}
+          {moreParts === 0 ? null : (
+            <InlineButton
+              disabled={open === undefined}
+              onClick={() => open?.(null)}
+              title={`${String(moreParts)} more components: open ${props.name}`}
+              tone="muted"
+            >
+              {moreParts} more
+            </InlineButton>
+          )}
         </div>
         {follows.length === 0 ? null : (
           <span
@@ -673,5 +687,9 @@ export function SheetPicture(props: {
   );
 }
 
-/** A component's name, by its file: `parts/button.html` is "button". */
-const partName = (file: string): string => file.replace(/^parts\//u, "").replace(/\.html?$/u, "");
+/** How many of the components a turn wrote its reply names; the design shows the rest. */
+const PARTS_NAMED = 6;
+
+/** A component's name as the canvas says it: `parts/product-card.html` is "Product card". */
+const partName = (file: string): string =>
+  partWords(file.replace(/^parts\//u, "").replace(/\.html?$/u, ""));

@@ -27,3 +27,9 @@ export const layersShownPreference = storedValue(
   Schema.NullOr(Schema.Boolean),
   null,
 );
+
+/**
+ * Whether a new design stands on the project's design system, where one stands: chosen at the
+ * start and kept for the next, on until the person turns it off.
+ */
+export const onSystemPreference = storedValue("t3code:design-on-system", Schema.Boolean, true);

@@ -13,6 +13,7 @@ import {
   readPart,
 } from "@t3tools/shared/design/parts";
 import { propBindingsOf } from "@t3tools/shared/design/props";
+import { drawnFrom } from "@t3tools/shared/design/system";
 import { readTokens, themeAxes } from "@t3tools/shared/design/tokens";
 import { nodeSource, readScreen } from "@t3tools/shared/design/tree";
 import { useMemo, useState } from "react";
@@ -23,6 +24,7 @@ import type { NodeLook } from "../frame/protocol";
 import { ExportSection } from "../io/ExportSection";
 import { PressSection } from "../io/PressSection";
 import { goToComponent } from "../libraries/goToComponent";
+import { showEveryState } from "../system/everyState";
 import { editsForVariant, renamedProp, slotSuggestions } from "../system/components.logic";
 import { paintSlot } from "../paint/paintSlot";
 import { variableUses } from "../system/variables.logic";
@@ -109,6 +111,7 @@ export function SessionInspector() {
   return (
     <DesignInspector
       design={<DesignLevel />}
+      drawn={selection.kind === "screens" && text !== undefined && drawnFrom(text) !== null}
       slot={paintSlot}
       partLink={(part) => <LinkLine part={part.file} />}
       assets={design.assets}
@@ -184,6 +187,7 @@ export function SessionInspector() {
         state.changeDesign({ files: changes });
       }}
       onGoToComponent={(file) => goToComponent(store, file)}
+      onEveryState={(name) => showEveryState(store, name)}
       onPreview={(preview) => {
         if (screen !== null) store.getState().preview(screen, preview);
       }}

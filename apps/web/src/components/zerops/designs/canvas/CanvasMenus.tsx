@@ -146,7 +146,7 @@ const CONTEXT_SECTIONS: ReadonlyArray<ReadonlyArray<string>> = [
   ["edit-words", "words-everywhere"],
   ["duplicate", "delete"],
   ["rename", "hide", "lock"],
-  ["group", "ungroup", "frame-selection", "make-component", "flex-layout"],
+  ["group", "ungroup", "frame-selection", "make-component", "combine-variants", "flex-layout"],
   ["reset-inner", "reset-instance"],
   ["mask-make", "mask-release"],
   ["front", "forward", "backward", "back", "place-freely"],
@@ -158,7 +158,8 @@ const CONTEXT_SECTIONS: ReadonlyArray<ReadonlyArray<string>> = [
 ];
 /**
  * What a right press offers first, the things everybody knows; everything else waits under More.
- * Of these, those the selection allows, in this order.
+ * Of these, those the selection allows, in this order. Combining stands among them: it is offered
+ * only where several components are chosen, and then it is what they were chosen for.
  */
 const FIRST_ACTS: ReadonlyArray<string> = [
   "edit-words",
@@ -167,6 +168,7 @@ const FIRST_ACTS: ReadonlyArray<string> = [
   "delete",
   "rename",
   "group",
+  "combine-variants",
   "play",
   "ask",
 ];
@@ -174,6 +176,7 @@ const FIRST_COUNT = 5;
 
 const SCREEN_SECTIONS: ReadonlyArray<ReadonlyArray<string>> = [
   ["duplicate", "rename", "delete"],
+  ["combine-variants"],
   ["align-left", "align-center", "align-right", "align-top", "align-middle", "align-bottom"],
   ["distribute-x", "distribute-y", "tidy"],
   ["play", "present"],

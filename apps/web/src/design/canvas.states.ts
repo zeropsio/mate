@@ -43,6 +43,27 @@ export default {
       label: "Five notes: a thread, a Mate's, one done, one beside the screens",
     },
     { id: "notes-drawing", group: working, label: "The same notes while Juno draws a screen" },
+    {
+      id: "system",
+      group: real,
+      label: "Fernwood's design system: the pages drawn from its app's theme",
+    },
+    {
+      id: "system-components",
+      group: real,
+      label:
+        "The same once its components came in: each in its states, and the Button's every state",
+    },
+    {
+      id: "system-apart",
+      group: real,
+      label: "The app moved on since: its brand and its cards' corners, said where they differ",
+    },
+    {
+      id: "system-unread",
+      group: real,
+      label: "A design system where no stylesheet held the app's look: its pages wait for it",
+    },
     { id: "played", group: played, label: "Home played: the way back, every screen, its devices" },
     { id: "played-phone", group: played, label: "Home's phone page played, in a phone's shape" },
   ],

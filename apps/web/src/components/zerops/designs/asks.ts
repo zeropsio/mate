@@ -472,7 +472,7 @@ export function buildThemeAsk(input: {
   return ask(
     `${listWords(names)} changed here: build ${oneOrMany(names.length, "it", "them")} into the app.`,
     `These variables in ${input.design}/theme.css changed since ${input.app} held them alike: ${values.join("; ")}.`,
-    `Change ${input.app} to hold each value under the same name, a theme's value in that theme's own rule (.dark for dark), and leave the rest of the file as it is.`,
+    `Change ${input.app} to hold each value under the same name, a theme's value in that theme's own rule (.dark for dark), each in the form the file already writes that variable (three numbers where it writes hsl()'s numbers alone, as shadcn does), and leave the rest of the file as it is.`,
   );
 }
 
@@ -503,6 +503,54 @@ export function startFromAppAsk(input: {
     "Then draw the app's first page, at /, as home.html, built of those components and variables,",
     `and add it to "live": { "id": "app-home", "service": "${service}", "path": "/", "screen": "home.html" }.`,
     "Look at the page and at home.html with zerops_browser until they match.",
+  );
+}
+
+/**
+ * The app's design system, its pages standing already: the app's components come in as Bring in
+ * from the app brings them; where no stylesheet held the app's theme, its look is read first.
+ */
+export function startSystemAsk(input: {
+  readonly design: string;
+  /** The app's stylesheet the theme came from; null when the canvas found none. */
+  readonly theme: string | null;
+  readonly files: ReadonlyArray<string>;
+  readonly names: ReadonlyArray<string>;
+  readonly service: string | null;
+}): PreparedAsk {
+  const { design, theme, files } = input;
+  return ask(
+    theme === null
+      ? "Read the app's colours and type into this design system."
+      : "Bring the app's components into this design system.",
+    `The design in ${design} is the app's design system: the pages drawn from theme.css (colours, type, spacing, corners, shadows) are the canvas's own and follow the theme by themselves, so never edit them.`,
+    theme === null
+      ? "Bring the app's colours, fonts, sizes, corners and shadows into theme.css as variables first, light and dark where the app has both."
+      : `Its theme.css has the app's variables already, from ${theme}.`,
+    files.length === 0
+      ? "Find the app's components and write each as parts/<name>.html, linked in design.json's \"links\"."
+      : bringInAsk({ design, files, names: input.names, service: input.service }).forMate,
+    "Draw no screen for them: the canvas shows each component in its states itself.",
+  );
+}
+
+/**
+ * The states of a component that need data, which no class can force: drawn by the Mate as choices
+ * of the component itself, so the canvas's page of its states shows each beside the others.
+ */
+export function dataStatesAsk(input: {
+  readonly design: string;
+  /** The component's own name, as its file has it: `button`. */
+  readonly name: string;
+}): PreparedAsk {
+  const { design, name } = input;
+  return ask(
+    `Draw ${partWords(name)}'s loading, empty and error states.`,
+    `In the design in ${design}, give parts/${name}.html the states that need data, as the app shows them:`,
+    'a prop state="default | loading | empty | error" on its template, only the choices that mean something for it,',
+    "each drawn with data-[state=…]: classes on its elements (a skeleton or a spinner while loading, what stands when there is nothing, what an error says).",
+    `Where it is linked to a file of the app in design.json's "links", read that file for how the app shows each.`,
+    `The page ${name}-states.html is the canvas's own and shows every choice by itself: never edit it.`,
   );
 }
 

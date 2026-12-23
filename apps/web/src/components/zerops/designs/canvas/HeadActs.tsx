@@ -6,16 +6,28 @@
  * line of its own would push everything under the name down each time. With the column hidden the
  * same acts are in the thing's own menu and in ⌘P.
  */
-import { ComponentIcon, EllipsisIcon, HammerIcon, PlayIcon, SmartphoneIcon } from "lucide-react";
+import {
+  ComponentIcon,
+  EllipsisIcon,
+  HammerIcon,
+  PlayIcon,
+  SmartphoneIcon,
+  SparklesIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Menu, MenuItem, MenuPopup, MenuShortcut, MenuTrigger } from "~/components/ui/menu";
 
+import { drawnFrom } from "@t3tools/shared/design/system";
+
+import { dataStatesAsk } from "../asks";
 import { useDesignSession, useDesignSessionStore } from "../designSession";
+import { AppThemeLine, useAppTheme } from "../system/AppTheme";
 import { KeepVersion, useVersionsSelected } from "../versions/KeepVersion";
 import type { PhonePageAsk } from "../versions/usePhonePage";
 import { actById } from "./canvasActs";
+import { useCanvasAsk, useCanvasMate } from "./canvasAsk";
 import { Tip } from "./Tip";
 
 export function HeadActs({
@@ -31,13 +43,47 @@ export function HeadActs({
   const screen = useDesignSession(
     (s) => s.selection.kind === "screens" && s.selection.screens.length === 1,
   );
+  // A page the canvas drew of the design's own theme or components is no screen to play or build:
+  // what it has to do is bring the app's values and the design's together.
+  // The component whose states it shows, `""` for a page of the system, null for any other screen.
+  const drawn = useDesignSession((s) => {
+    if (s.selection.kind !== "screens" || s.selection.screens.length !== 1) return null;
+    const text = s.files.get(s.selection.screens[0]!)?.text;
+    const from = text === undefined ? null : drawnFrom(text);
+    return from === null ? null : (from.of ?? "");
+  });
+  const appTheme = useAppTheme();
+  const ask = useCanvasAsk();
+  const mate = useCanvasMate();
+  const mayEdit = useDesignSession((s) => s.mayEdit);
   // A screen's versions are chosen first: in hand, their one act is keeping.
   const versions = useVersionsSelected();
   const play = actById("play");
   return (
     <div className="-ms-1.5 flex min-w-0 flex-wrap items-center gap-0.5 empty:hidden">
       {versions ? <KeepVersion solid /> : null}
-      {screen && !versions ? (
+      {drawn === "" ? (
+        // Under the head's own left edge, which its quiet presses hang past.
+        <span className="ms-1.5 flex min-w-0 flex-1">
+          <AppThemeLine read={appTheme} />
+        </span>
+      ) : null}
+      {/* What a class can force stands on the page; what needs data is the Mate's to draw. */}
+      {drawn && ask && mayEdit ? (
+        <Tip label={`${mate} draws the states that need data as choices of the component`}>
+          <Button
+            onClick={() =>
+              ask(dataStatesAsk({ design: store.getState().path, name: drawn }), { send: true })
+            }
+            size="xs"
+            variant="ghost"
+          >
+            <SparklesIcon aria-hidden />
+            {`Ask ${mate} for loading, empty, error`}
+          </Button>
+        </Tip>
+      ) : null}
+      {screen && !versions && drawn === null ? (
         <>
           {play ? (
             <Tip keys={play.keys} label="Play the design from this screen">

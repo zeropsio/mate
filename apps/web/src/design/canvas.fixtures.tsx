@@ -12,6 +12,13 @@ import type { DesignCanvasProps } from "~/components/zerops/designs/canvas/Desig
 import type { DesignSessionStore } from "~/components/zerops/designs/designSession";
 import { LEDGER_PAGE, LEDGER_THEME } from "./canvas.ledger.fixtures";
 import { minutesAgo } from "./time.fixtures";
+import {
+  SYSTEM_APP_FILES,
+  SYSTEM_APP_MOVED_FILES,
+  SYSTEM_DESIGN_FILES,
+  SYSTEM_UNREAD_FILES,
+  SYSTEM_WITH_COMPONENTS,
+} from "./system.fixtures";
 import { SessionInspector } from "~/components/zerops/designs/inspector/SessionInspector";
 import type {
   DesignEdit,
@@ -129,6 +136,16 @@ const HERO = `<template>
 </template>
 `;
 
+/** Two components drawn alike, to be combined as one with a variant each. */
+const BADGE_NEW = `<template>
+  <span class="inline-flex h-6 items-center rounded-full bg-moss px-2.5 text-xs font-medium text-white">New</span>
+</template>
+`;
+const BADGE_SALE = `<template>
+  <span class="inline-flex h-6 items-center rounded-full bg-clay px-2.5 text-xs font-medium text-ink">Sale</span>
+</template>
+`;
+
 const PRICE = `<template amount="24" note="">
   <span class="inline-flex items-baseline gap-2"><span class="font-medium text-ink">€{amount}</span><span class="text-xs text-muted">{note}</span></span>
 </template>
@@ -197,6 +214,7 @@ const PRODUCT = `<!doctype html>
       <div class="aspect-square rounded-card bg-clay"></div>
     </div>
     <div class="flex flex-col gap-6">
+      <div class="flex gap-2"><x-badge-new></x-badge-new><x-badge-sale></x-badge-sale></div>
       <p class="text-sm text-muted">Indoor trees</p>
       <h1 class="font-display text-5xl">Fiddle leaf fig</h1>
       <x-price amount="64" note="incl. VAT"></x-price>
@@ -463,6 +481,8 @@ export const DESIGN_FILES: Readonly<Record<string, string>> = {
   "parts/button.html": BUTTON,
   "parts/nav.html": NAV,
   "parts/price.html": PRICE,
+  "parts/badge-new.html": BADGE_NEW,
+  "parts/badge-sale.html": BADGE_SALE,
   "parts/product-card.html": PRODUCT_CARD,
   "home.html": HOME,
   "product.html": PRODUCT,
@@ -654,7 +674,11 @@ export type CanvasSceneKind =
   | "grain"
   | "tidied"
   | "notes"
-  | "notes-drawing";
+  | "notes-drawing"
+  | "system"
+  | "system-components"
+  | "system-apart"
+  | "system-unread";
 
 /** The ledger page as a design of its own; `count` of it side by side in rows of ten. */
 function ledgerFiles(count: number): Record<string, string> {
@@ -805,6 +829,13 @@ function initialFiles(kind: CanvasSceneKind): Record<string, string> {
       };
     case "tidied":
       return tidiedFiles();
+    case "system":
+      return { ...SYSTEM_DESIGN_FILES };
+    case "system-unread":
+      return { ...SYSTEM_UNREAD_FILES };
+    case "system-components":
+    case "system-apart":
+      return { ...SYSTEM_WITH_COMPONENTS };
     default:
       return { ...DESIGN_FILES };
   }
@@ -818,6 +849,12 @@ function initialFiles(kind: CanvasSceneKind): Record<string, string> {
 export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
   let files: ReadonlyMap<string, DesignText> = memoryFiles(initialFiles(kind));
   let hands: ReadonlyArray<DesignHand> = [];
+  const appCode =
+    kind === "system-apart"
+      ? SYSTEM_APP_MOVED_FILES
+      : kind === "system" || kind === "system-components"
+        ? SYSTEM_APP_FILES
+        : APP_FILES;
   let session: DesignSessionStore | null = null;
   // Files put into the design (a dropped picture or font) are kept and served, as a Mate's are.
   const assets = memoryAssets(() => session?.getState().sync(sourceNow()));
@@ -849,8 +886,8 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
           OPEN_FONT_FETCH_MS,
         );
       }),
-    appFiles: async (query) => Object.keys(APP_FILES).filter((file) => file.includes(query)),
-    appFile: async (file) => APP_FILES[file] ?? null,
+    appFiles: async (query) => Object.keys(appCode).filter((file) => file.includes(query)),
+    appFile: async (file) => appCode[file] ?? null,
     hands,
   });
   const write = memoryWrite(

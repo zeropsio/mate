@@ -5,7 +5,7 @@
  */
 import { useSyncExternalStore } from "react";
 
-import { designFileKind, pagesInOrder } from "@t3tools/shared/design/format";
+import { designFileKind, isStartPage, pagesInOrder } from "@t3tools/shared/design/format";
 import { startPlay, type PlayState } from "@t3tools/shared/design/io/play";
 import { deckOf } from "@t3tools/shared/design/io/slides";
 
@@ -59,7 +59,10 @@ export function screensInOrder(session: DesignSession): ReadonlyArray<string> {
   return read.toSorted((a, b) => pageOf(a) - pageOf(b));
 }
 
-/** The screen a play starts on: the one selected, the one an element is selected in, else the first. */
+/**
+ * The screen a play starts on: the one selected, the one an element is selected in, else the
+ * design's start page wherever it stands, else the first.
+ */
 export function playFrom(session: DesignSession): string | null {
   const selection = session.selection;
   if (selection.kind === "nodes") return selection.screen;
@@ -68,7 +71,7 @@ export function playFrom(session: DesignSession): string | null {
     const first = selection.screens.find((screen) => screens.includes(screen));
     if (first) return first;
   }
-  return screens[0] ?? null;
+  return screens.find(isStartPage) ?? screens[0] ?? null;
 }
 
 /** The deck: `design.json`'s slides, else every screen in the canvas's order. */

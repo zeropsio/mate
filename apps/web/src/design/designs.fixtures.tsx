@@ -34,6 +34,7 @@ import {
 import type { PointedDesign } from "~/components/zerops/designs/pointed";
 import type { DesignSource } from "~/components/zerops/designs/source";
 import type { DesignSessionStore } from "~/components/zerops/designs/designSession";
+import type { AppSystemOffer } from "~/zerops/designs/appSystem";
 import type { DesignDrawer } from "~/zerops/designs/useDesign";
 import type { TerminalContextDraft } from "~/lib/terminalContext";
 import type { RightPanelSurface } from "~/rightPanelStore";
@@ -45,10 +46,16 @@ import {
   HERO_LINES,
   HERO_SOURCE,
 } from "./designs.screens.fixtures";
-import { memoryWrite, textOf } from "./canvas.fixtures";
+import { memoryFiles, memoryWrite, textOf } from "./canvas.fixtures";
 import type { EvidenceFixture } from "./mount";
 import { withRunCards } from "./mount";
 import { NOW } from "./time.fixtures";
+import {
+  SYSTEM_APP_CSS,
+  SYSTEM_APP_FILES,
+  SYSTEM_APP_THEME_FILE,
+  SYSTEM_DESIGN_FILES,
+} from "./system.fixtures";
 
 const MATE = "Juno";
 const environmentId = EnvironmentId.make("design-designs");
@@ -242,6 +249,39 @@ const holdOpenSession = (store: DesignSessionStore) => {
   openSession = store;
 };
 
+/**
+ * The app's design system as its card's first write leaves it (`systemDesignFiles`), in its one
+ * place, with the app's files beside it to draw and compare its pages from.
+ */
+const SYSTEM_PATH = "app-designs/design/design-system";
+let systemSession: DesignSessionStore | null = null;
+let systemFiles: ReadonlyMap<string, DesignText> = memoryFiles(SYSTEM_DESIGN_FILES);
+const SYSTEM_OPEN: DesignSource = {
+  path: SYSTEM_PATH,
+  state: "live",
+  get files() {
+    return systemFiles;
+  },
+  assets: NO_ASSETS,
+  mayEdit: true,
+  write: memoryWrite(
+    () => systemFiles,
+    (files) => {
+      systemFiles = files;
+      systemSession?.getState().sync({ ...SYSTEM_OPEN, files });
+    },
+  ),
+  putAsset: async () => {
+    throw new Error("A fixture keeps no pictures.");
+  },
+  hands: [],
+  appFiles: async (query) => Object.keys(SYSTEM_APP_FILES).filter((file) => file.includes(query)),
+  appFile: async (file) => SYSTEM_APP_FILES[file] ?? null,
+};
+const holdSystemSession = (store: DesignSessionStore) => {
+  systemSession = store;
+};
+
 const HERO: PointedDesign = {
   design: CHECKOUT_PATH,
   at: [
@@ -333,6 +373,12 @@ export interface DesignsScene {
   readonly alone: boolean;
   /** A colleague's design asked here before this Mate has it. */
   readonly onItsWay?: { readonly name: string; readonly from: string | null };
+  /** The app's theme as the way in reads it for its design system; absent: Fernwood's, read. */
+  readonly system?: AppSystemOffer;
+  /** The app's design system open, as its card's press writes and opens it. */
+  readonly systemOpen?: true;
+  /** The project's design system stands: its card opens it, and a new design stands on it. */
+  readonly systemStands?: true;
 }
 
 /** The open design's canvas, as the panel fills it. */
@@ -340,6 +386,7 @@ const canvasOf = (
   open: DesignSource,
   scene: Pick<DesignsScene, "standing" | "saved">,
   past: typeof readPast,
+  name = "Checkout",
 ): ComponentProps<typeof DesignInTime> => ({
   asked: null,
   mate: "Juno",
@@ -364,13 +411,13 @@ const canvasOf = (
   screenFile: { openFile: ignore, copyLink: ignore },
   sign: (
     <DesignSign
-      name="Checkout"
+      name={name}
       onStep={async () => "HQ did not answer: try again in a moment"}
       standing={scene.standing}
     />
   ),
   source: open,
-  onSession: holdOpenSession,
+  onSession: open === SYSTEM_OPEN ? holdSystemSession : holdOpenSession,
 });
 
 /** It live, or held at one state of looking back. */
@@ -390,15 +437,17 @@ export function DesignsSceneView(scene: DesignsScene) {
     : scene.junoDraws
       ? JUNO_CHECKOUT
       : OPEN_CHECKOUT;
-  const open: DesignSource | null =
-    scene.open === null
+  const open: DesignSource | null = scene.systemOpen
+    ? SYSTEM_OPEN
+    : scene.open === null
       ? null
       : scene.gone === undefined
         ? standsOn
         : { ...OPEN_CHECKOUT, state: "gone", gone: scene.gone };
   const past = scene.pastReads ? readPast : readNoPast;
-  const surfaces: RightPanelSurface[] =
-    scene.open === null
+  const surfaces: RightPanelSurface[] = scene.systemOpen
+    ? [{ id: `design:${SYSTEM_PATH}`, kind: "design", path: SYSTEM_PATH, name: "Design system" }]
+    : scene.open === null
       ? [{ id: "design", kind: "design" }]
       : [
           {
@@ -453,7 +502,16 @@ export function DesignsSceneView(scene: DesignsScene) {
               looks={LOOKS}
               onAct={() => undefined}
               canvas={
-                open === null ? null : (
+                open === null ? null : scene.systemOpen ? (
+                  <DesignInTime
+                    {...canvasOf(
+                      open,
+                      { ...scene, saved: { state: "known", sittings: [], last: [] } },
+                      past,
+                      "Design system",
+                    )}
+                  />
+                ) : (
                   <CheckoutCanvas {...canvasOf(open, scene, past)} looking={scene.looking} />
                 )
               }
@@ -470,6 +528,12 @@ export function DesignsSceneView(scene: DesignsScene) {
               // on its way, as a person sees it until the design's tab opens.
               onStart={() => new Promise<string | null>(() => undefined)}
               fromApp
+              system={
+                scene.system ?? { kind: "found", file: SYSTEM_APP_THEME_FILE, css: SYSTEM_APP_CSS }
+              }
+              {...(scene.systemStands
+                ? { systemAt: SYSTEM_PATH, onSystem: { on: true, set: ignore } }
+                : {})}
               onWayIn={ignore}
               open={open}
               onItsWay={scene.onItsWay}
@@ -707,6 +771,10 @@ const base: DesignsScene = {
 
 export const designsScenes = {
   empty: scene({ ...base, list: NONE }),
+  "system-none": scene({ ...base, list: NONE, system: { kind: "none" } }),
+  "system-reading": scene({ ...base, list: NONE, system: { kind: "reading" } }),
+  "system-open": scene({ ...base, list: NONE, systemOpen: true }),
+  "on-system": scene({ ...base, wayIn: "start", systemStands: true }),
   several: scene(base),
   new: scene({ ...base, wayIn: "start" }),
   elsewhere: scene({

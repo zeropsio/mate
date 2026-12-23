@@ -1,6 +1,7 @@
 /**
  * The design player over a small shop's prototype, for `play.flow.tsx`: Home leads to Product by a
- * slide and opens a menu over itself from below, Product goes on to Checkout with a fade and back,
+ * slide, and by its fig's card smartly (the fig and its name move to their places on Product), and
+ * opens a menu over itself from below, Product goes on to Checkout with a fade and back,
  * a phone screen plays at its own width, and the three desktop screens are the slides.
  */
 import type { DesignText } from "@t3tools/shared/design/model";
@@ -41,7 +42,10 @@ const FILES: Readonly<Record<string, string>> = {
       <input placeholder="Find your plant" class="rounded-full border border-stone-300 px-5 py-3" />
     </div>
     <div class="grid grid-cols-3 gap-6 pt-10">
-      <div class="aspect-[4/5] rounded-2xl bg-emerald-100"></div>
+      <button data-name="Fig card" data-go="product.html" data-motion="smart" class="flex flex-col gap-3 text-left">
+        <div data-name="Fig" class="aspect-[4/5] w-full rounded-2xl bg-emerald-100"></div>
+        <p class="font-serif text-xl">Fiddle leaf fig</p>
+      </button>
       <div class="aspect-[4/5] rounded-2xl bg-amber-100"></div>
       <div class="aspect-[4/5] rounded-2xl bg-rose-100"></div>
     </div>
@@ -53,7 +57,7 @@ const FILES: Readonly<Record<string, string>> = {
       1440,
       `${NAV}
   <main class="mx-auto grid max-w-5xl grid-cols-2 gap-12 px-10 py-20">
-    <div class="aspect-square rounded-2xl bg-emerald-100"></div>
+    <div data-name="Fig" class="aspect-square rounded-2xl bg-emerald-100"></div>
     <div class="flex flex-col gap-5">
       <a data-go="back" class="text-sm text-stone-500 hover:underline">← Back</a>
       <h1 class="font-serif text-5xl">Fiddle leaf fig</h1>

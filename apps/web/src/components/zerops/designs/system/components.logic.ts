@@ -11,6 +11,7 @@ import type {
 } from "@t3tools/shared/design/model";
 import {
   classSets,
+  combinedPart,
   detachInstance,
   INSTANCE_PREFIX,
   makePart,
@@ -567,6 +568,127 @@ function linkFollows(
       refused: "Its link to the app could not follow it.",
     },
   ];
+}
+
+/** The prop that chooses among combined components: the first word none of them uses already. */
+const CHOOSER_WORDS = ["variant", "kind", "type", "look"] as const;
+
+/**
+ * Each component's value among those combined, and their name together: what their names share
+ * at their start (`button-primary`, `button-ghost` → Button, `primary | ghost`), else the first's
+ * name and each its own; a name that is the shared one whole is its `default`.
+ */
+function combinedNames(names: ReadonlyArray<string>): {
+  readonly name: string;
+  readonly values: ReadonlyArray<string>;
+} {
+  const words = names.map((name) => name.split("-"));
+  let shared = 0;
+  while (words.every((each) => each[shared] !== undefined && each[shared] === words[0]![shared]))
+    shared += 1;
+  if (shared === 0) return { name: names[0]!, values: names };
+  const values = words.map((each) => each.slice(shared).join("-") || "default");
+  return new Set(values).size === values.length
+    ? { name: words[0]!.slice(0, shared).join("-"), values }
+    : { name: names[0]!, values: names };
+}
+
+/**
+ * Several components taken together as one, a variant each (`combinedPart`): the new file, their
+ * own files gone, and every use of each an instance of the new one with its value
+ * (`<x-button-ghost>` → `<x-button variant="ghost">`), its other props, words and class kept. One
+ * change. Refused, with why, where their outermost elements are not drawn alike.
+ */
+export function combinedComponents(input: {
+  readonly parts: ReadonlyArray<DesignPart>;
+  readonly files: ReadonlyMap<string, { readonly text: string }>;
+  /** Every component name the design can draw, its library's too. */
+  readonly taken: ReadonlyArray<DesignPart>;
+}):
+  | {
+      readonly kind: "combined";
+      readonly name: string;
+      readonly file: string;
+      readonly files: ReadonlyArray<FileChange>;
+    }
+  | { readonly kind: "refused"; readonly why: string } {
+  const { parts, files } = input;
+  const texts = parts.map((part) => files.get(part.file)?.text);
+  if (parts.length < 2 || texts.some((text) => text === undefined))
+    return { kind: "refused", why: "Select two components or more to combine." };
+  const prop =
+    CHOOSER_WORDS.find((word) => parts.every((part) => !part.props.some((p) => p.name === word))) ??
+    "variant";
+  const names = combinedNames(parts.map((part) => part.name));
+  const text = combinedPart(
+    parts.map((part, at) => ({ name: part.name, text: texts[at]!, value: names.values[at]! })),
+    prop,
+  );
+  if (text === null)
+    return {
+      kind: "refused",
+      why: "Their outermost elements differ, so they cannot be one component.",
+    };
+  const own = new Set(parts.map((part) => part.name));
+  const name = own.has(names.name)
+    ? names.name
+    : freePartName(
+        names.name,
+        input.taken.filter((part) => !own.has(part.name)),
+      );
+  const file = partFileOf(name);
+  // Each use names its value, before its other attributes, under the new tag.
+  const retag = (words: string) =>
+    parts.reduce(
+      (out, part, at) =>
+        out
+          .replace(
+            new RegExp(`<${INSTANCE_PREFIX}${part.name}(?=[\\s/>])`, "gu"),
+            `<${INSTANCE_PREFIX}${name} ${prop}="${names.values[at]!}"`,
+          )
+          .replace(
+            new RegExp(`</${INSTANCE_PREFIX}${part.name}(?=[\\s>])`, "gu"),
+            `</${INSTANCE_PREFIX}${name}`,
+          ),
+      words,
+    );
+  const users = [...files].filter(
+    ([each, { text: words }]) =>
+      !parts.some((part) => part.file === each) && retag(words) !== words,
+  );
+  const words = parts.map((part) => partWords(part.name)).join(", ");
+  return {
+    kind: "combined",
+    name,
+    file,
+    files: [
+      ...parts.flatMap((part, at) =>
+        part.file === file
+          ? []
+          : [
+              {
+                file: part.file,
+                apply: (now: string | null) => (now === texts[at] ? null : undefined),
+                refused: `${partWords(part.name)} was changed meanwhile, so ${words} were not combined.`,
+              },
+              ...linkFollows(files, part.file, null),
+            ],
+      ),
+      {
+        file,
+        apply: (now) =>
+          now === null || parts.some((part, at) => part.file === file && now === texts[at])
+            ? retag(text)
+            : undefined,
+        refused: `A component named ${partWords(name)} was made meanwhile, so ${words} were not combined.`,
+      },
+      ...users.map(([each]) => ({
+        file: each,
+        apply: (now: string | null) => (now === null ? undefined : retag(now)),
+        refused: `A screen that used ${words} is gone, so it could not follow.`,
+      })),
+    ],
+  };
 }
 
 /** The files whose screens put the component in, by how many times. */

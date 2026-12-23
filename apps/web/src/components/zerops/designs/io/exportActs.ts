@@ -7,6 +7,7 @@ import { composeScreen } from "@t3tools/shared/design/compose";
 import { designFileKind, THEME_FILE } from "@t3tools/shared/design/format";
 import { htmlFile, stylesAsClasses } from "@t3tools/shared/design/io/htmlOut";
 import { writePdf, type PdfPage } from "@t3tools/shared/design/io/pdf";
+import { withMoves } from "@t3tools/shared/design/io/play";
 import { toReact } from "@t3tools/shared/design/io/react";
 import { siteFiles, TAILWIND_FILE, zipSite, type SiteScreen } from "@t3tools/shared/design/io/site";
 import type { NodeId } from "@t3tools/shared/design/model";
@@ -514,7 +515,8 @@ async function reactFor(
   const masks = name === null && tree ? await masksUnder(screen, [tree.body]) : [];
   return toReact({
     name: session.screenName(screen),
-    markup: name === null ? text : `<x-${name}></x-${name}>`,
+    // A screen carries what of it moves to the next by its name (`withMoves`).
+    markup: name !== null ? `<x-${name}></x-${name}>` : tree ? withMoves(text, tree) : text,
     parts,
     theme,
     masks,
@@ -655,6 +657,7 @@ export async function siteOf(store: DesignSessionStore): Promise<{
     const composed = await pageWithFilesInside(session, screen, {
       marked: false,
       moving: true,
+      moves: true,
       tailwindUrl: TAILWIND_FILE,
     });
     if (composed === null) throw new Error("That screen is gone.");

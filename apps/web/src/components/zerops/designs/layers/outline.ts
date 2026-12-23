@@ -355,7 +355,9 @@ export function outlineRows(input: OutlineInput): ReadonlyArray<LayerRow> {
     top += row.height;
   };
   const flat = filtering(input.filter);
-  const needle = input.filter.find.trim().toLowerCase();
+  // A component is found as its file spells it too: `ferry-nav` is "Ferry nav".
+  const plain = (words: string) => words.toLowerCase().replace(/[-_\s]+/gu, " ");
+  const needle = plain(input.filter.find.trim());
   for (const listed of input.screens) {
     const tree = input.tree(listed.file);
     if (tree === null) continue;
@@ -392,11 +394,11 @@ export function outlineRows(input: OutlineInput): ReadonlyArray<LayerRow> {
         // By its name or by the words it says: a button is looked for by what stands on it, an
         // instance by the words it changes inside it too.
         const said = [node.text ?? "", ...setsOf(tree, node).map((set) => set.text ?? "")]
-          .join("\n")
-          .toLowerCase();
+          .map(plain)
+          .join("\n");
         if (
           needle !== "" &&
-          !(input.shown(node) ?? node.label).toLowerCase().includes(needle) &&
+          !plain(input.shown(node) ?? node.label).includes(needle) &&
           !said.includes(needle)
         ) {
           continue;

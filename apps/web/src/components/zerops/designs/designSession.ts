@@ -561,6 +561,8 @@ export interface DesignSessionActions {
    * nothing moves when they are in it. What the person just made comes into sight so, never flown to.
    */
   readonly see: (boxes: ReadonlyArray<Box>) => void;
+  /** What was chosen in a list, away from the canvas: wholly out of sight, it comes into view. */
+  readonly seeChosen: () => void;
   readonly setKeysHeld: (held: boolean) => void;
   readonly setWriteNote: (note: string | null) => void;
   readonly setOpenNote: (note: string | null) => void;
@@ -665,6 +667,12 @@ export interface DesignSessionActions {
     readonly typing?: number;
     /** The act and what it is done to: a run of it soon after itself is one step (`DesignChange.run`). */
     readonly run?: string;
+    /**
+     * False for what the canvas itself derives from the person's change (a page drawn from the
+     * theme, drawn again): no step of its own, so one undo takes the change back and the canvas
+     * derives again.
+     */
+    readonly history?: false;
   }) => AppliedEdit | null;
   /** A value shown while it is dragged or scrubbed, never written; null takes it away. */
   readonly preview: (screen: string, edit: ScreenEdit | null) => void;
@@ -778,6 +786,8 @@ const SCREEN_NAME_HEIGHT = 24;
 const FOOT_TOOLS_CLEAR = 68;
 /** The least zoom a whole design opens at; smaller, the rows that came last show. */
 const READABLE_ZOOM = 0.12;
+/** From this zoom a design opens whole: under it its pages are specks, and the rows that came last show. */
+const WHOLE_ZOOM = 0.06;
 /** How long screens take to glide to places a tidy gave them. */
 export const SCREENS_GLIDE_MS = 260;
 /** A view that follows arriving screens moves quicker than one the person asked for. */
@@ -1055,8 +1065,9 @@ export function createDesignSession(
      * The first view of a design, and the view that follows it while the person has not moved it,
      * never past 100 %. While turns draw: the screens they drew, so the drawing is watched, and
      * when they are too many for about 20 %, the latest that fit. Else the whole design, as ⇧1
-     * shows it; only on opening, when that stands under about 12 %, the rows that came last (new
-     * rows go under the rest).
+     * shows it; only on opening, when that stands under about 6 %, the rows that came last (new
+     * rows go under the rest). One row alone always opens whole: a page left out of it would stand
+     * unseen under what floats at the edge.
      */
     const openingView = (state: DesignSessionState, opening = false): CanvasView | null => {
       // While a turn draws, the view holds all it drew so far; a first page alone never fills the
@@ -1068,7 +1079,10 @@ export function createDesignSession(
       const all = unionBox(boxes);
       if (!all) return null;
       const whole = viewToFit(all, 1);
-      if (!opening || options.whole === true || whole.zoom >= READABLE_ZOOM) return whole;
+      const oneRow =
+        Math.max(...boxes.map((box) => box.y)) <
+        Math.min(...boxes.map((box) => box.y + box.height));
+      if (!opening || options.whole === true || oneRow || whole.zoom >= WHOLE_ZOOM) return whole;
       return latestThatFit(
         boxes.toSorted((a, b) => b.y - a.y || a.x - b.x),
         READABLE_ZOOM,
@@ -2288,6 +2302,32 @@ export function createDesignSession(
         const union = unionBox(boxes);
         if (union) see(union);
       },
+      seeChosen: () => {
+        const state = get();
+        const { insetBottom, insetLeft, insetRight, selection, view, viewport } = state;
+        const at = selection.kind === "nodes" ? screenBox(state, selection.screen) : null;
+        const inside = selection.kind === "nodes" ? state.boxes.get(selection.screen) : undefined;
+        // A page not measured yet is seen as a whole.
+        const union = unionBox(
+          selection.kind === "screens"
+            ? selection.screens.flatMap((screen) => screenBox(state, screen) ?? [])
+            : selection.kind === "nodes" && at !== null
+              ? selection.nodes.map((node) => {
+                  const box = inside?.[node];
+                  return box === undefined ? at : { ...box, x: at.x + box.x, y: at.y + box.y };
+                })
+              : [],
+        );
+        if (!union) return;
+        const left = view.x + union.x * view.zoom;
+        const top = view.y + union.y * view.zoom;
+        const seen =
+          left < viewport.width - insetRight &&
+          left + union.width * view.zoom > insetLeft &&
+          top < viewport.height - insetBottom &&
+          top + union.height * view.zoom > CORNER_BAR_CLEAR;
+        if (!seen) see(union);
+      },
       setKeysHeld: (keysHeld) => {
         if (get().keysHeld !== keysHeld) set({ keysHeld });
       },
@@ -2573,7 +2613,7 @@ export function createDesignSession(
         if (applied && named.length > 0) get().select({ kind: "nodes", screen, nodes: named });
         return applied;
       },
-      changeDesign: ({ screen, files = [], typing, run }) => {
+      changeDesign: ({ screen, files = [], typing, run, history }) => {
         const state = get();
         if (!state.mayEdit) return null;
         const entries: Array<DesignChange["files"][number]> = [];
@@ -2624,12 +2664,15 @@ export function createDesignSession(
         }
         if (entries.length === 0) return applied;
         const runs = run ?? lookRun(screen, files);
-        const id = record({
-          by: "You",
-          files: entries,
-          ...(typing === undefined ? {} : { typing }),
-          ...(runs === undefined ? {} : { run: runs }),
-        });
+        const id =
+          history === false
+            ? undefined
+            : record({
+                by: "You",
+                files: entries,
+                ...(typing === undefined ? {} : { typing }),
+                ...(runs === undefined ? {} : { run: runs }),
+              });
         // A screen set as a whole (its name, size, theme) stays selected as a screen.
         const setsScreen =
           state.selection.kind === "screens" &&
@@ -2641,7 +2684,7 @@ export function createDesignSession(
           state.selection.screen === screen?.file &&
           screen.edits.every((edit) => KEEPS_CHOICE.has(edit.kind));
         queue(
-          ops.map((op) => ({ ...op, id: ++opId, change: id })),
+          ops.map((op) => ({ ...op, id: ++opId, ...(id === undefined ? {} : { change: id }) })),
           screen === undefined || applied === null || setsScreen || keepsChoice
             ? {}
             : {

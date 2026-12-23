@@ -109,6 +109,9 @@ import { KeepVersion, useVersionSteps, useVersionsSelected } from "../versions/K
 import { useHoldAsked } from "../versions/holdAsked";
 import { CodeLinks } from "../code/CodeLinks";
 import { StartFromApp } from "../code/StartFromApp";
+import { SystemPages } from "../system/SystemPages";
+import { SystemToCome } from "../system/SystemToCome";
+import { AppThemeReader } from "../system/AppTheme";
 import { LibraryGone } from "../libraries/LibraryPress";
 import { libraryStanding } from "../libraries/library.logic";
 import { cardGroundOf, partsKeyOf } from "../system/components.logic";
@@ -828,6 +831,9 @@ function CanvasStage({
       </div>
       <CodeLinks />
       <StartFromApp />
+      <AppThemeReader />
+      <SystemPages />
+      <SystemToCome />
       <NewScreens />
       <TextEditor />
       <CanvasMenus

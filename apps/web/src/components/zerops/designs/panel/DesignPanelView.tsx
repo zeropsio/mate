@@ -28,6 +28,7 @@ import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { LogoTile } from "~/components/ui/logo-tile";
 import { Row } from "~/components/ui/row";
 import { Spinner } from "~/components/ui/spinner";
+import { Switch } from "~/components/ui/switch";
 import { Text } from "~/components/ui/text";
 import { Toolbar } from "~/components/ui/toolbar";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
@@ -38,6 +39,8 @@ import { stylePageFiles } from "./designFiles";
 import { useStandingOrder } from "./designOrder";
 import { goneWords } from "./goneWords";
 import { StylePicker, type PickedStyle, type ProjectLook } from "./StylePicker";
+import { SYSTEM_PICK, SystemCard } from "./SystemCard";
+import type { AppSystemOffer } from "~/zerops/designs/appSystem";
 
 export type { DesignListView };
 
@@ -50,6 +53,11 @@ export type DesignStart = {
   | { readonly kind: "empty" }
   /** The app's theme, its components and its first page, brought in once the canvas stands. */
   | { readonly kind: "app" }
+  /** The app's design system: its theme and the pages drawn from it, whole from the first write. */
+  | {
+      readonly kind: "system";
+      readonly app: { readonly file: string; readonly css: string } | null;
+    }
 );
 
 /** The way in's own pages: the Mate's designs, and a new one (its name and the wall it starts from). */
@@ -74,6 +82,12 @@ export interface DesignPanelViewProps {
   readonly onStart?: ((start: DesignStart) => Promise<string | null>) | undefined;
   /** This conversation's code holds an app a design can start from. */
   readonly fromApp?: boolean;
+  /** The app's own theme as read for "Your app's design system"; absent where there is no app. */
+  readonly system?: AppSystemOffer | null | undefined;
+  /** The project's design system, where it stands already: the card opens it. */
+  readonly systemAt?: string | null | undefined;
+  /** Whether a new design stands on that system, and the switch; absent where none stands. */
+  readonly onSystem?: { readonly on: boolean; readonly set: (on: boolean) => void } | undefined;
   /** The open design's canvas. */
   readonly canvas: ReactNode;
   /** The person looking, by their Zerops user id: what they deleted says You. */
@@ -259,7 +273,8 @@ function WayIn(
   const start = (
     begin:
       | { readonly kind: "words" | "empty" | "app" }
-      | { readonly kind: "style"; readonly style: string },
+      | { readonly kind: "style"; readonly style: string }
+      | Omit<Extract<DesignStart, { readonly kind: "system" }>, "name">,
   ) => {
     const begins = props.onStart;
     if (list.home === null || begins === undefined) return;
@@ -290,9 +305,20 @@ function WayIn(
         name={name}
         onName={setName}
         onPick={(picked) => {
+          const system = props.system;
+          // The project's system stands: its card is the way to it, never to a second one.
+          if (picked.id === SYSTEM_PICK && typeof props.systemAt === "string")
+            return props.onOpen(props.systemAt);
           props.onGrow(picked);
-          start({ kind: "style", style: picked.id });
+          if (picked.id !== SYSTEM_PICK) return start({ kind: "style", style: picked.id });
+          start({
+            kind: "system",
+            app: system?.kind === "found" ? { file: system.file, css: system.css } : null,
+          });
         }}
+        system={props.system ?? null}
+        systemStands={typeof props.systemAt === "string"}
+        onSystem={props.onSystem}
         onStart={start}
         said={said}
         starting={starting}
@@ -373,6 +399,9 @@ function StartDesign(props: {
   readonly onStart: (begin: { readonly kind: "words" | "empty" | "app" }) => void;
   /** The conversation's code holds an app to start from. */
   readonly fromApp: boolean;
+  readonly system: AppSystemOffer | null;
+  readonly systemStands: boolean;
+  readonly onSystem: DesignPanelViewProps["onSystem"];
   readonly onPick: (picked: PickedStyle) => void;
   readonly starting: boolean;
   readonly said: ReactNode;
@@ -391,33 +420,46 @@ function StartDesign(props: {
     <StylePicker
       disabled={blocked}
       first={
-        // One place of the wall for the ways that are no style, so its first row shows styles.
-        // Its one column shrinks with the wall's: a long line never runs its cards out of it.
-        <div className={`grid grid-cols-1 gap-4 ${props.fromApp ? "grid-rows-3" : "grid-rows-2"}`}>
-          {props.fromApp ? (
+        <>
+          {/* The app's own system leads the wall: its card is drawn from the app itself. */}
+          {props.system === null ? null : (
+            <SystemCard
+              disabled={blocked}
+              offer={props.system}
+              onPick={props.onPick}
+              opens={props.systemStands}
+            />
+          )}
+          {/* One place of the wall for the ways that are no style, so its first row shows styles.
+              Its one column shrinks with the wall's: a long line never runs its cards out of it. */}
+          <div
+            className={`grid grid-cols-1 gap-4 ${props.fromApp ? "grid-rows-3" : "grid-rows-2"}`}
+          >
+            {props.fromApp ? (
+              <StartCard
+                disabled={blocked}
+                icon={<AppWindowIcon />}
+                line="Its theme, components and a page"
+                onClick={() => props.onStart({ kind: "app" })}
+                title="From your app"
+              />
+            ) : null}
             <StartCard
               disabled={blocked}
-              icon={<AppWindowIcon />}
-              line="Its theme, components and a page"
-              onClick={() => props.onStart({ kind: "app" })}
-              title="From your app"
+              icon={<MessageSquareTextIcon />}
+              line={`${props.mate} draws it`}
+              onClick={() => props.onStart({ kind: "words" })}
+              title="From words"
             />
-          ) : null}
-          <StartCard
-            disabled={blocked}
-            icon={<MessageSquareTextIcon />}
-            line={`${props.mate} draws it`}
-            onClick={() => props.onStart({ kind: "words" })}
-            title="From words"
-          />
-          <StartCard
-            disabled={blocked}
-            icon={<SquareDashedIcon />}
-            line="One blank screen"
-            onClick={() => props.onStart({ kind: "empty" })}
-            title="Empty"
-          />
-        </div>
+            <StartCard
+              disabled={blocked}
+              icon={<SquareDashedIcon />}
+              line="One blank screen"
+              onClick={() => props.onStart({ kind: "empty" })}
+              title="Empty"
+            />
+          </div>
+        </>
       }
       lead={
         <>
@@ -439,6 +481,17 @@ function StartDesign(props: {
               value={props.name}
             />
           </div>
+          {props.onSystem === undefined ? null : (
+            // Beside the name, on its line: what every card below starts on.
+            <label className="flex h-9 items-center gap-2">
+              <Switch
+                checked={props.onSystem.on}
+                disabled={blocked}
+                onCheckedChange={props.onSystem.set}
+              />
+              <Text variant="label">On the design system</Text>
+            </label>
+          )}
         </>
       }
       looks={props.looks}

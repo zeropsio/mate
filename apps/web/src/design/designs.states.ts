@@ -6,6 +6,22 @@ export default {
   area: "Conversation",
   states: [
     { id: "empty", group: wayIn, label: "No design yet: the name and the wall to start from" },
+    {
+      id: "system-none",
+      group: wayIn,
+      label: "The app states no theme in a file: its design system from what the Mate reads",
+    },
+    { id: "system-reading", group: wayIn, label: "The app's stylesheet still being read" },
+    {
+      id: "on-system",
+      group: wayIn,
+      label: "A new design where the design system stands: it starts on it",
+    },
+    {
+      id: "system-open",
+      group: open,
+      label: "Its design system just started: the pages drawn from its app's theme",
+    },
     { id: "several", group: wayIn, label: "Three designs" },
     { id: "new", group: wayIn, label: "A new design beside three: its name and the wall" },
     { id: "elsewhere", group: wayIn, label: "One not in the project" },

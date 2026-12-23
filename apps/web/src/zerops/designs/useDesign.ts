@@ -299,6 +299,107 @@ export function useDesignDrawers(
 }
 
 /**
+ * The app's code beside the designs: its files by name, its lines by pattern, one file whole.
+ * `path`: the design it is read for; null before one stands (the way in to a new design), where
+ * only a conversation's code folder names the app.
+ */
+export function useAppCode(
+  environmentId: EnvironmentId | null,
+  path: string | null,
+  codeFolder: string | null,
+): Required<Pick<DesignRead, "appFiles" | "appMatches" | "appFile">> {
+  const workspace = useAtomValue(workspaceHostAtom);
+  const root = useAtomValue(serverEnvironment.configValueAtom(environmentId))?.cwd ?? null;
+  // The app is the conversation's code folder; without one, the folder a design stands in
+  // (`app/design/checkout` belongs to `app/`). A project's designs stand together in their own
+  // folder (`app-designs/`), which holds no app.
+  const designsFolder = path === null ? null : path.slice(0, path.lastIndexOf("design/"));
+  const appFolder =
+    root === null
+      ? null
+      : codeFolder !== null && (codeFolder === root || codeFolder.startsWith(`${root}/`))
+        ? codeFolder === root
+          ? ""
+          : `${codeFolder.slice(root.length + 1).replace(/\/+$/u, "")}/`
+        : designsFolder;
+  // The project's designs are not the app: a conversation whose code folder is the whole workspace
+  // has them beside it, each with a theme of its own that would pass for the app's. Held as one
+  // text, so a save, which moves the list and no folder, reads nothing of the app again.
+  const list = useDesigns(environmentId);
+  const beside = useMemo(() => {
+    const view = designListView(list);
+    const designs = view.state === "known" ? [...view.designs, ...view.elsewhere] : [];
+    // Their whole folder: the search of files still finds one the list has dropped.
+    const home = view.state === "known" && view.home ? [`${view.home}/design`] : [];
+    return [
+      `${designsFolder ?? ""}design/`,
+      ...[...home, ...designs.map(({ path: at }) => at)].map((at) => `${at.replace(/\/+$/u, "")}/`),
+    ]
+      .toSorted()
+      .join("\n");
+  }, [designsFolder, list]);
+  const isApp = useMemo(() => {
+    const folders = beside.split("\n");
+    return (file: string) =>
+      appFolder !== null &&
+      file.startsWith(appFolder) &&
+      !folders.some((folder) => file.startsWith(folder));
+  }, [appFolder, beside]);
+  const appFiles = useCallback(
+    async (query: string): Promise<ReadonlyArray<string>> => {
+      if (workspace === null || environmentId === null || root === null || appFolder === null)
+        return [];
+      const answer = await workspace.reads.sample("paths", {
+        environmentId,
+        input: { cwd: root, query, limit: 200 },
+      });
+      if (answer._tag !== "Success") return [];
+      return answer.value.entries
+        .filter((entry) => entry.kind === "file")
+        .map((entry) => entry.path)
+        .filter(isApp);
+    },
+    [appFolder, environmentId, isApp, root, workspace],
+  );
+  const appMatches = useCallback(
+    async (
+      pattern: string,
+    ): Promise<ReadonlyArray<{ readonly path: string; readonly line: string }>> => {
+      if (workspace === null || environmentId === null || root === null || appFolder === null)
+        return [];
+      const answer = await workspace.reads.sample("contents", {
+        environmentId,
+        input: {
+          cwd: root,
+          query: pattern,
+          limit: 500,
+          caseSensitive: true,
+          wholeWord: false,
+          useRegex: true,
+        },
+      });
+      if (answer._tag !== "Success") return [];
+      return answer.value.matches
+        .filter((match) => isApp(match.path))
+        .map((match) => ({ path: match.path, line: match.lineContent }));
+    },
+    [appFolder, environmentId, isApp, root, workspace],
+  );
+  const appFile = useCallback(
+    async (file: string): Promise<string | null> => {
+      if (workspace === null || environmentId === null || root === null) return null;
+      const answer = await workspace.reads.sample("file", {
+        environmentId,
+        input: { cwd: root, relativePath: file },
+      });
+      return answer._tag === "Success" && !answer.value.truncated ? answer.value.contents : null;
+    },
+    [environmentId, root, workspace],
+  );
+  return useMemo(() => ({ appFiles, appMatches, appFile }), [appFile, appFiles, appMatches]);
+}
+
+/**
  * One design as it stands. `thread`: the conversation whose canvas shows it, whose open Draft takes
  * the design along. `codeFolder`: the folder that conversation's code is in (absolute), the app its
  * `appFiles` and `appFile` read; without it, a design inside a service's code reads that service's.
@@ -314,8 +415,6 @@ export function useDesign(
     [environmentId, path],
   );
   const read = useAtomValue(key === null ? NOT_READ : mateDesignAtom(key));
-  const workspace = useAtomValue(workspaceHostAtom);
-  const root = useAtomValue(serverEnvironment.configValueAtom(environmentId))?.cwd ?? null;
   const host = useAtomValue(mateDesignsAtom);
   const connection = usePreparedConnection(environmentId);
   const base = connection._tag === "Some" ? connection.value.httpBaseUrl : null;
@@ -380,75 +479,7 @@ export function useDesign(
         : host.copy(key, from, files, writer),
     [host, key, writer],
   );
-  // The app is the conversation's code folder; without one, the folder a design stands in
-  // (`app/design/checkout` belongs to `app/`). A project's designs stand together in their own
-  // folder (`app-designs/`), which holds no app.
-  const designsFolder = path === null ? null : path.slice(0, path.lastIndexOf("design/"));
-  const appFolder =
-    path === null || root === null
-      ? null
-      : codeFolder !== null && (codeFolder === root || codeFolder.startsWith(`${root}/`))
-        ? codeFolder === root
-          ? ""
-          : `${codeFolder.slice(root.length + 1).replace(/\/+$/u, "")}/`
-        : (designsFolder ?? "");
-  const appFiles = useCallback(
-    async (query: string): Promise<ReadonlyArray<string>> => {
-      if (workspace === null || environmentId === null || root === null || appFolder === null)
-        return [];
-      const answer = await workspace.reads.sample("paths", {
-        environmentId,
-        input: { cwd: root, query, limit: 200 },
-      });
-      if (answer._tag !== "Success") return [];
-      return answer.value.entries
-        .filter((entry) => entry.kind === "file")
-        .map((entry) => entry.path)
-        .filter(
-          (file) => file.startsWith(appFolder) && !file.startsWith(`${designsFolder ?? ""}design/`),
-        );
-    },
-    [appFolder, designsFolder, environmentId, root, workspace],
-  );
-  const appMatches = useCallback(
-    async (
-      pattern: string,
-    ): Promise<ReadonlyArray<{ readonly path: string; readonly line: string }>> => {
-      if (workspace === null || environmentId === null || root === null || appFolder === null)
-        return [];
-      const answer = await workspace.reads.sample("contents", {
-        environmentId,
-        input: {
-          cwd: root,
-          query: pattern,
-          limit: 500,
-          caseSensitive: true,
-          wholeWord: false,
-          useRegex: true,
-        },
-      });
-      if (answer._tag !== "Success") return [];
-      return answer.value.matches
-        .filter(
-          (match) =>
-            match.path.startsWith(appFolder) &&
-            !match.path.startsWith(`${designsFolder ?? ""}design/`),
-        )
-        .map((match) => ({ path: match.path, line: match.lineContent }));
-    },
-    [appFolder, designsFolder, environmentId, root, workspace],
-  );
-  const appFile = useCallback(
-    async (file: string): Promise<string | null> => {
-      if (workspace === null || environmentId === null || root === null) return null;
-      const answer = await workspace.reads.sample("file", {
-        environmentId,
-        input: { cwd: root, relativePath: file },
-      });
-      return answer._tag === "Success" && !answer.value.truncated ? answer.value.contents : null;
-    },
-    [environmentId, root, workspace],
-  );
+  const { appFiles, appMatches, appFile } = useAppCode(environmentId, path, codeFolder);
   const list = useDesigns(path === null ? null : environmentId);
   const pages = useMemo(() => {
     const view = designListView(list);

@@ -61,7 +61,17 @@ import { lookLine } from "../people/designDoor";
 import { useDesignDoor } from "../people/useDesignDoor";
 import type { VisitorHead } from "../canvas/DesignCanvas";
 import { useDesignTabs } from "./useDesignTabs";
-import { designName, newDesignFiles, newDesignPath } from "./designStart";
+import { onSystemPreference } from "../designPreferences";
+import {
+  designName,
+  newDesignFiles,
+  newDesignPath,
+  SYSTEM_FOLDER,
+  SYSTEM_NAME,
+  systemDesignPath,
+} from "./designStart";
+import { systemDesignFiles } from "@t3tools/shared/design/system";
+import { useAppSystemOffer } from "~/zerops/designs/appSystem";
 import { designScreens } from "./designFiles";
 import { lookId, type ProjectLook } from "./StylePicker";
 import { AddLivePage } from "../app/AddLivePage";
@@ -227,6 +237,14 @@ export function DesignPanel(props: DesignPanelProps) {
           },
     [list, visits],
   );
+  // "Your app's design system" reads the app's own theme while the way in is shown; where the
+  // project's system stands already, its card opens that one.
+  const system = useAppSystemOffer(environmentId, props.codeFolder, path === null);
+  const systemAt =
+    list.state === "known" && list.home !== null
+      ? (list.designs.find((design) => design.path === systemDesignPath(list.home ?? ""))?.path ??
+        null)
+      : null;
   // The project's designs whose look was saved as a style: read whole, to start from and to draw.
   const lookPaths = useMemo(
     () =>
@@ -417,6 +435,9 @@ export function DesignPanel(props: DesignPanelProps) {
     return here?.design === path ? here : null;
   });
 
+  const [onSystem, setOnSystem] = onSystemPreference.useValue();
+  // A new design stands on the project's design system where one stands, unless the person said no.
+  const library = systemAt !== null && onSystem ? SYSTEM_FOLDER : undefined;
   const start = async (begin: DesignStart): Promise<string | null> => {
     if (list.state !== "known") return "The designs are still being read.";
     if (list.home === null) return `Update ${mate} to draw here.`;
@@ -427,6 +448,24 @@ export function DesignPanel(props: DesignPanelProps) {
       const called = designName(wanted);
       return names.has(called) ? copyName(called, names) : called;
     };
+    // The app's design system has one place in the project; its pages stand from the first write.
+    if (begin.kind === "system") {
+      const at = systemDesignPath(list.home);
+      const called = named(begin.name || SYSTEM_NAME);
+      // What is still to come (the app's look, its components) its canvas asks for at a press.
+      const answer = await write(
+        at,
+        systemDesignFiles({ name: called, app: begin.app, at: Date.now() }).map((file) => ({
+          ...file,
+          base: null,
+        })),
+      );
+      if (answer.kind === "failed") return answer.message;
+      // It stands already (somebody made it meanwhile): that one opens.
+      setWayIn("list");
+      openDesign(at, called);
+      return null;
+    }
     const to = newDesignPath(
       list.home,
       begin.name,
@@ -437,7 +476,15 @@ export function DesignPanel(props: DesignPanelProps) {
     // starts on it.
     if (begin.kind === "words") {
       const called = named(begin.name);
-      const answer = await write(to, newDesignFiles({ name: called, theme: null, screen: null }));
+      const answer = await write(
+        to,
+        newDesignFiles({
+          name: called,
+          theme: null,
+          screen: null,
+          ...(library === undefined ? {} : { library }),
+        }),
+      );
       if (answer.kind === "failed") return answer.message;
       if (answer.kind === "conflict")
         return "A design of that name stands already: give it another.";
@@ -467,6 +514,7 @@ export function DesignPanel(props: DesignPanelProps) {
         ...(look === undefined
           ? {}
           : { more: new Map([...look.design.parts, ...look.design.code]) }),
+        ...(library === undefined ? {} : { library }),
       }),
     );
     if (answer.kind !== "written") useStartsFromApp.getState().take(to);
@@ -772,6 +820,9 @@ export function DesignPanel(props: DesignPanelProps) {
             }
             onStart={uses ? start : undefined}
             fromApp={props.codeFolder !== null}
+            system={system}
+            systemAt={systemAt}
+            onSystem={systemAt === null ? undefined : { on: onSystem, set: setOnSystem }}
             onWayIn={showWayIn}
             open={source}
             onItsWay={onItsWay}

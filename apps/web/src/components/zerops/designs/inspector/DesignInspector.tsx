@@ -52,6 +52,12 @@ export interface DesignInspectorProps {
   readonly onSelect: (nodes: ReadonlyArray<NodeId>) => void;
   /** Shows the component's file on the canvas; null where the canvas cannot show it. */
   readonly onGoToComponent: ((file: string) => void) | null;
+  readonly onEveryState: ((name: string) => void) | null;
+  /**
+   * The screen is a page the canvas draws from the theme: it offers only what keeps it drawn (its
+   * theme), as a change by hand would make it a page of the person's that no longer follows.
+   */
+  readonly drawn?: boolean;
   /** Takes a component's card off the canvas. */
   readonly onCloseCard: (file: string) => void;
   /** A component's prop renamed, in its definition and every instance that sets it. */
@@ -89,7 +95,10 @@ export interface DesignInspectorProps {
 
 export function DesignInspector(props: DesignInspectorProps) {
   const { selection, parts } = props;
-  const sections = inspectorSections(selection, parts, { wordsFirst: use(InspectorInSheet) });
+  const sections = inspectorSections(selection, parts, {
+    wordsFirst: use(InspectorInSheet),
+    drawn: props.drawn === true,
+  });
   const hands: InspectorHands = {
     elements: targetsOf(selection),
     tokens: props.tokens,
@@ -131,6 +140,7 @@ export function DesignInspector(props: DesignInspectorProps) {
             key={name}
             themes={props.themes}
             versionOf={props.versionOf ?? null}
+            {...(props.drawn === true ? { drawn: true } : {})}
           />
         ) : null;
       case "uses":
@@ -147,6 +157,7 @@ export function DesignInspector(props: DesignInspectorProps) {
             nodes={selection.nodes}
             onDetach={props.onDetach}
             onGoToComponent={props.onGoToComponent}
+            onEveryState={props.onEveryState}
             onChange={props.onChange}
             onSelect={props.onSelect}
             suggest={props.slotSuggestions}

@@ -32,7 +32,7 @@ import {
 import type { NodeLook } from "../frame/protocol";
 import type { DesignAgent } from "../agent";
 import type { PointedDesign } from "../pointed";
-import { makeComponent } from "../system/ComponentsPage";
+import { combineComponents, makeComponent, selectedComponents } from "../system/ComponentsPage";
 import { deletedComponent, usesOf } from "../system/components.logic";
 import {
   pictureActFits,
@@ -1596,6 +1596,14 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     can: (session) =>
       session.mayEdit && session.selection.kind === "nodes" && session.selection.nodes.length === 1,
     run: (store) => void makeComponent(store),
+  },
+  {
+    id: "combine-variants",
+    name: "Combine as variants",
+    group: "Edit",
+    keys: null,
+    can: (session) => session.mayEdit && selectedComponents(session).length >= 2,
+    run: (store) => combineComponents(store),
   },
   {
     id: "flex-layout",

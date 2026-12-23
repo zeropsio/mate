@@ -16,6 +16,7 @@ import {
   versionOfFile,
 } from "@t3tools/shared/design/format";
 import type { DesignText } from "@t3tools/shared/design/model";
+import { partWords } from "@t3tools/shared/design/naming";
 import { readScreen } from "@t3tools/shared/design/tree";
 import { screenNameIn } from "../screenName";
 import type { DrawnFile } from "./drawnFiles.logic";
@@ -55,7 +56,7 @@ export function noLongerThere(input: {
   if (input.gone.length === 0) return null;
   const names = input.gone.map((file) => {
     if (designFileKind(file) === "part")
-      return file.replace(/^parts\//u, "").replace(/\.html?$/u, "");
+      return partWords(file.replace(/^parts\//u, "").replace(/\.html?$/u, ""));
     const name = input.nameOf(file);
     const base = versionOfFile(file)?.base;
     const under = base === undefined ? undefined : input.nameOf(base);

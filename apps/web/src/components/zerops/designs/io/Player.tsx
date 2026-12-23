@@ -1,7 +1,9 @@
 /**
  * The design played over the canvas: its screens are the real pages, so they scroll, hover, press
  * and take words; a press that leads to another screen goes there, with the motion its link names
- * (`play.ts`), and a screen opened over another stands over it with the page dimmed beneath. A
+ * (`play.ts`): the next page is drawn hidden, the one shown moves to it by the browser's own view
+ * transition (`playRuntime`'s `move`), and the next then stands in its place. A screen opened over
+ * another stands over it with the page dimmed beneath. A
  * deck (Present) steps through the slides with the arrows. Escape closes what stands over, then
  * leaves; the corner bar goes back, starts again, fills the screen and closes.
  */
@@ -20,10 +22,14 @@ import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useMem
 import { composeScreen, type ComposedScreen } from "@t3tools/shared/design/compose";
 import { desktopOf } from "@t3tools/shared/design/format";
 import {
+  MOTION_EASE,
+  MOTION_MS,
   playedScreen,
   playStep,
   pressOf,
+  SLIDE_FROM,
   startPlay,
+  withMoves,
   type PlayMotion,
 } from "@t3tools/shared/design/io/play";
 import { screenNotes } from "@t3tools/shared/design/io/slides";
@@ -51,13 +57,12 @@ import { composeLibraryOf, pageFilesOf } from "../panel/designFiles";
 import { ScreenPicture } from "../panel/ScreenPicture";
 import { designTailwindUrl } from "../panel/designTailwind";
 import { onPlayedDevice, playedFrame, playedSiblings } from "./played.logic";
-import { PLAY_PROTOCOL, PLAY_RUNTIME, readPlayed } from "./playRuntime";
+import { PLAY_PROTOCOL, PLAY_RUNTIME, readPlayed, toPlayed } from "./playRuntime";
 import { screensInOrder, setPlaying, usePlaying, type Playing } from "./playing";
 import { SlideSorter } from "./SlideSorter";
 
-/** How long a screen takes to come in. */
-const MOTION_MS = 260;
-const EASE = "cubic-bezier(0.2, 0, 0, 1)";
+/** The longest a step waits for the screen shown to say it has moved, past its motion. */
+const MOVED_WAIT_MS = MOTION_MS + 1500;
 /** Room beside a played screen, and in a room as narrow as a phone. */
 const MARGIN = 32;
 const MARGIN_NARROW = 12;
@@ -94,8 +99,10 @@ function usePlayedPage() {
     (screen: string) => {
       const text = files.get(screen)?.text;
       if (text === undefined) return null;
+      const tree = store.getState().tree(screen);
       return composeScreen({
-        text,
+        // What may move to the next screen is marked by its name.
+        text: tree ? withMoves(text, tree) : text,
         design: pageFilesOf(files),
         // Play shows the design as it will be: its shaders move.
         moving: true,
@@ -114,25 +121,22 @@ function usePlayedPage() {
 interface Layer {
   readonly id: number;
   readonly screen: string;
-  /** How it came in, and whether by going back (then the one above it leaves instead). */
+  /** How it comes in, and whether by going back. */
   readonly motion: PlayMotion;
   readonly back: boolean;
+  /** Its page has drawn, hidden until the one before it has moved to it. */
   readonly ready: boolean;
+  /** It is the screen seen. */
+  readonly shown: boolean;
 }
 
-/** Where an entering screen starts, or a leaving one ends, for its motion. */
-const away = (motion: PlayMotion): Keyframe => {
-  switch (motion) {
-    case "slide":
-      return { transform: "translateX(100%)" };
-    case "up":
-      return { transform: "translateY(100%)" };
-    case "fade":
-      return { opacity: 0 };
-    case "none":
-      return {};
-  }
-};
+/** Where a screen opened over the others starts, or ends as it closes, for its motion. */
+const away = (motion: PlayMotion): Keyframe =>
+  motion === "none"
+    ? {}
+    : motion === "fade" || motion === "smart"
+      ? { opacity: 0 }
+      : { transform: SLIDE_FROM[motion] };
 
 function PlayerView({
   playing,
@@ -203,17 +207,25 @@ function PlayerView({
     }
   }, [over]);
 
-  // The base screens drawn: the one shown, and the one it replaces while it comes in.
+  // The base screens drawn: the one shown, and the next while it is drawn and moved to. A step
+  // taken while another moves goes on from the screen shown.
   const next = useRef(0);
   const [layers, setLayers] = useState<ReadonlyArray<Layer>>([]);
   useEffect(() => {
     if (base === null) return;
     setLayers((now) => {
       if (now.at(-1)?.screen === base && now.length === 1) return now;
-      const kept = now.filter((layer) => layer.ready).slice(-1);
+      const kept = now.filter((layer) => layer.shown).slice(-1);
       return [
         ...kept,
-        { id: ++next.current, screen: base, motion: step.motion, back: step.back, ready: false },
+        {
+          id: ++next.current,
+          screen: base,
+          motion: step.motion,
+          back: step.back,
+          ready: false,
+          shown: kept.length === 0,
+        },
       ];
     });
     // A new step is told by the screen shown: its motion goes with it.
@@ -230,8 +242,35 @@ function PlayerView({
     return () => observer.disconnect();
   }, []);
 
-  /** Once a step has come in, only its screen stays drawn. */
-  const settle = useCallback(() => setLayers((now) => (now.length > 1 ? now.slice(-1) : now)), []);
+  /** Once the screen shown has moved to the next, only the next stays drawn. */
+  const settle = useCallback(
+    (id: number) =>
+      setLayers((now) => (now.at(-1)?.id === id ? [{ ...now.at(-1)!, shown: true }] : now)),
+    [],
+  );
+  // The next page has drawn: the one shown moves to it, and says when it has; said nothing, it
+  // stands anyway once the motion is long over. Less motion asked for, it stands at once.
+  const windows = useRef(new Map<number, Window>());
+  const nextLayer = layers.at(-1);
+  const moving = nextLayer !== undefined && nextLayer.ready && !nextLayer.shown ? nextLayer : null;
+  useEffect(() => {
+    if (moving === null) return;
+    const shown = layers.findLast((layer) => layer.shown);
+    const from = shown === undefined ? undefined : windows.current.get(shown.id);
+    const page = pageOf(moving.screen)?.document ?? null;
+    if (from === undefined || page === null || prefersReducedMotion()) {
+      settle(moving.id);
+      return;
+    }
+    from.postMessage(
+      toPlayed({ kind: "move", page, motion: moving.motion, back: moving.back }),
+      "*",
+    );
+    const bound = setTimeout(() => settle(moving.id), MOVED_WAIT_MS);
+    return () => clearTimeout(bound);
+    // Asked once for each next page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [moving?.id]);
 
   const close = useCallback(() => {
     if (document.fullscreenElement) void document.exitFullscreen();
@@ -275,6 +314,11 @@ function PlayerView({
       if (message.kind === "ready") {
         setLayers((now) =>
           now.map((layer) => (layer.id === id ? { ...layer, ready: true } : layer)),
+        );
+      } else if (message.kind === "moved") {
+        // The screen shown has moved: the next stands in its place.
+        setLayers((now) =>
+          now.at(0)?.id === id && now.length > 1 ? [{ ...now.at(-1)!, shown: true }] : now,
         );
       } else if (message.kind === "key") onKey(message.key);
       else if (message.kind === "pinch") setActual(message.nearer);
@@ -339,24 +383,23 @@ function PlayerView({
 
   const register = (id: number) => (element: HTMLIFrameElement | null) => {
     const window_ = element?.contentWindow;
-    if (window_) frames.current.set(window_, id);
+    if (window_) {
+      frames.current.set(window_, id);
+      windows.current.set(id, window_);
+    } else windows.current.delete(id);
   };
 
-  const layersDrawn = layers.map((layer, index) => {
+  const layersDrawn = layers.map((layer) => {
     const page = pageOf(layer.screen);
     return page === null ? null : (
       <PlayedLayer
         height={shownHeight}
         key={layer.id}
         layer={layer}
-        leaving={index < layers.length - 1}
-        onDone={settle}
         page={page}
         register={register(layer.id)}
         scale={scale}
-        top={layers.at(-1)?.id === layer.id}
         width={width}
-        incoming={layers.at(-1)!}
       />
     );
   });
@@ -693,25 +736,17 @@ function PlayerHead(props: {
   );
 }
 
-/**
- * One base screen. The newest comes in once it has drawn, by its motion; going back, the one it
- * replaces leaves the same way instead, and the newest stands beneath it.
- */
+/** One base screen: seen once it has drawn and the one before it has moved to it. */
 function PlayedLayer(props: {
   readonly layer: Layer;
-  readonly incoming: Layer;
   readonly page: ComposedScreen;
   readonly width: number;
   readonly height: number;
   readonly scale: number;
-  readonly top: boolean;
-  readonly leaving: boolean;
   readonly register: (element: HTMLIFrameElement | null) => void;
-  readonly onDone: () => void;
 }) {
-  const { layer, incoming, top, leaving, onDone } = props;
+  const { layer } = props;
   const name = useDesignSession((s) => s.screenName(layer.screen));
-  const element = useRef<HTMLDivElement | null>(null);
   const frame = useRef<HTMLIFrameElement | null>(null);
   // The page loads once; the design saved meanwhile comes into it where it stands, its scroll kept,
   // so whoever plays it sees what everybody else sees.
@@ -736,46 +771,10 @@ function PlayedLayer(props: {
       "*",
     );
   }, [layer.ready, said, live]);
-  useEffect(() => {
-    if (!top || !layer.ready || !element.current) return;
-    const quiet = layer.motion === "none" || prefersReducedMotion();
-    if (quiet || layer.back) {
-      if (quiet) onDone();
-      return;
-    }
-    const animation = element.current.animate(
-      [away(layer.motion), { transform: "none", opacity: 1 }],
-      {
-        duration: MOTION_MS,
-        easing: EASE,
-      },
-    );
-    void animation.finished.then(onDone, onDone);
-    return () => animation.cancel();
-  }, [layer, top, onDone]);
-  // Going back: the screen above leaves once the one beneath has drawn.
-  useEffect(() => {
-    if (!leaving || !incoming.back || !incoming.ready || !element.current) return;
-    if (incoming.motion === "none" || prefersReducedMotion()) return;
-    const animation = element.current.animate(
-      [{ transform: "none", opacity: 1 }, away(incoming.motion)],
-      {
-        duration: MOTION_MS,
-        easing: EASE,
-        fill: "forwards",
-      },
-    );
-    void animation.finished.then(onDone, onDone);
-    return () => animation.cancel();
-  }, [incoming, leaving, onDone]);
   return (
     <div
       className="absolute inset-0"
-      ref={element}
-      style={{
-        visibility: layer.ready || leaving ? "visible" : "hidden",
-        zIndex: incoming.back ? (leaving ? 1 : 0) : top ? 1 : 0,
-      }}
+      style={{ visibility: layer.shown && layer.ready ? "visible" : "hidden" }}
     >
       <iframe
         className="block origin-top-left border-0"
@@ -819,7 +818,7 @@ function OverScreen(props: {
   // It comes in by its motion over a ground that darkens with it; none still fades the ground.
   useEffect(() => {
     if (!panel.current || !ground.current || prefersReducedMotion()) return;
-    const timing = { duration: MOTION_MS, easing: EASE };
+    const timing = { duration: MOTION_MS, easing: MOTION_EASE };
     const animations = [
       ground.current.animate([{ opacity: 0 }, { opacity: 1 }], timing),
       ...(motion === "none"
@@ -837,7 +836,7 @@ function OverScreen(props: {
       onGone();
       return;
     }
-    const timing = { duration: MOTION_MS * 0.75, easing: EASE, fill: "forwards" as const };
+    const timing = { duration: MOTION_MS * 0.75, easing: MOTION_EASE, fill: "forwards" as const };
     const out = panel.current.animate(
       [{ transform: "none", opacity: 1 }, motion === "none" ? { opacity: 0 } : away(motion)],
       timing,

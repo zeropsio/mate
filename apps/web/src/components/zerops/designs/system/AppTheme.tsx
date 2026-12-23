@@ -23,6 +23,7 @@ import {
 import { wroteAppFile } from "@t3tools/shared/design/model";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { useEffect, useMemo, useState } from "react";
+import { createStore, useStore, type StoreApi } from "zustand";
 
 import { Button } from "~/components/ui/button";
 import { Text } from "~/components/ui/text";
@@ -100,11 +101,47 @@ export function bringInAppTheme(
   });
 }
 
+const NOT_READ: AppThemeRead = {
+  found: { kind: "looking" },
+  differences: [],
+  pick: () => undefined,
+};
+
+/** One read of the app's theme per open design, whoever shows it. */
+const reads = new WeakMap<DesignSessionStore, StoreApi<AppThemeRead>>();
+const readOf = (store: DesignSessionStore) => {
+  const held = reads.get(store) ?? createStore<AppThemeRead>(() => NOT_READ);
+  reads.set(store, held);
+  return held;
+};
+
+/** The app's theme against the design's, as its one reader (`AppThemeReader`) last read it. */
+export function useAppTheme(): AppThemeRead {
+  return useStore(readOf(useDesignSessionStore()));
+}
+
 /**
- * Reads the app's theme while the Variables page is shown (again when a turn ended that wrote it), and keeps the record of what both hold
+ * The canvas's one reader of the app's theme: it reads while the Variables page is shown or the
+ * design's theme came from the app (its drawn pages say where the two differ), and every surface
+ * that speaks of the app's theme reads its answer (`useAppTheme`).
+ */
+export function AppThemeReader() {
+  const store = useDesignSessionStore();
+  const active = useDesignSession(
+    (s) => s.manifest.appTheme !== null || (s.layersOpen && s.columnPage === "variables"),
+  );
+  const read = useAppThemeReading(active);
+  useEffect(() => {
+    readOf(store).setState(read, true);
+  }, [read, store]);
+  return null;
+}
+
+/**
+ * Reads the app's theme while `active` (again when a turn ended that wrote it), and keeps the record of what both hold
  * alike once the theme came from the app, written by a person who may edit, outside their undo.
  */
-export function useAppTheme(): AppThemeRead {
+function useAppThemeReading(active: boolean): AppThemeRead {
   const store = useDesignSessionStore();
   const remembered = useDesignSession((s) => s.manifest.appTheme);
   const agreed = useDesignSession((s) => s.manifest.appThemeAt);
@@ -119,6 +156,7 @@ export function useAppTheme(): AppThemeRead {
   );
 
   useEffect(() => {
+    if (!active) return;
     let current = true;
     const state = store.getState();
     void (async () => {
@@ -136,7 +174,7 @@ export function useAppTheme(): AppThemeRead {
     return () => {
       current = false;
     };
-  }, [picked, remembered, store]);
+  }, [active, picked, remembered, store]);
   useEffect(() => {
     if (written === null || watched === null) return;
     let current = true;
@@ -172,35 +210,83 @@ export function useAppTheme(): AppThemeRead {
         : [],
     [agreed, found, remembered, themeText],
   );
-  return { found, differences, pick: setPicked };
+  return useMemo(() => ({ found, differences, pick: setPicked }), [differences, found]);
 }
 
-/** The head's line: what differs from the app's theme, and the press that brings one side along. */
+/** How the design's theme stands against the app's, in a line's words. */
+const standingWords = (read: AppThemeRead & { readonly found: { readonly kind: "found" } }) => {
+  const { found, differences } = read;
+  const { side, buildCount } = themeStanding(differences);
+  return found.css === null
+    ? `${fileName(found.file)} could not be read.`
+    : side === null
+      ? `The same as your app's ${fileName(found.file)}`
+      : side === "unseen"
+        ? `${String(differences.length)} ${oneOrMany(differences.length, "differs", "differ")} from your app`
+        : side === "here"
+          ? `${String(buildCount)} changed here`
+          : side === "app"
+            ? "Changed in the app"
+            : "Changed in the app and here";
+};
+
+/**
+ * One quiet line: how the design's theme stands against the app's, and at its end the presses
+ * that bring one side along. The file is named under the pointer: the line keeps to what differs.
+ * Nothing until the app's theme is found.
+ */
+export function AppThemeLine({ read }: { readonly read: AppThemeRead }) {
+  const { found } = read;
+  if (found.kind !== "found") return null;
+  return (
+    <div className="flex min-h-7 min-w-0 flex-1 items-center gap-x-2">
+      <Tooltip>
+        <TooltipTrigger render={<Text className="min-w-0 flex-1" truncate variant="meta" />}>
+          {standingWords({ ...read, found })}
+        </TooltipTrigger>
+        <TooltipPopup>{`Your app's ${fileName(found.file)}`}</TooltipPopup>
+      </Tooltip>
+      <AppThemeActs read={read} />
+    </div>
+  );
+}
+
+/** The Variables page's head: the line, only while it has something to offer, and the stylesheet's choice. */
 export function AppTheme({ read }: { readonly read: AppThemeRead }) {
-  const store = useDesignSessionStore();
   const remembered = useDesignSession((s) => s.manifest.appTheme);
-  const mayEdit = useDesignSession((s) => s.mayEdit);
-  const ask = useCanvasAsk();
   const { found, differences } = read;
 
   if (found.kind !== "found") return null;
   const choosing = found.candidates.length > 1 && remembered === null;
   if (found.css !== null && differences.length === 0 && !choosing) return null;
+  return (
+    <div className="flex shrink-0 flex-col gap-1.5 px-3 pb-2">
+      {choosing ? (
+        <ChoiceSelect
+          choices={found.candidates.map((file) => ({ value: file, label: fileName(file) }))}
+          name="Your app's stylesheet"
+          onChoose={read.pick}
+          value={found.file}
+        />
+      ) : null}
+      <AppThemeLine read={read} />
+    </div>
+  );
+}
 
-  const { side, toBring, toBuild, bringCount, buildCount } = themeStanding(differences);
+/**
+ * The two ways a difference goes, wherever the app's theme is spoken of: the app's values brought
+ * into the design at once, the design's built into the app's stylesheet by the Mate, as one ask the
+ * person reads and sends. Nothing where neither is to do, or for one who may only look.
+ */
+export function AppThemeActs({ read }: { readonly read: AppThemeRead }) {
+  const store = useDesignSessionStore();
+  const mayEdit = useDesignSession((s) => s.mayEdit);
+  const ask = useCanvasAsk();
+  const { found, differences } = read;
+  if (found.kind !== "found" || !mayEdit) return null;
+  const { toBring, toBuild, bringCount, buildCount } = themeStanding(differences);
   const css = found.css;
-  const words =
-    css === null
-      ? `${fileName(found.file)} could not be read.`
-      : side === null
-        ? `The same as your app's ${fileName(found.file)}.`
-        : side === "unseen"
-          ? `${String(differences.length)} ${oneOrMany(differences.length, "differs", "differ")} from your app`
-          : side === "here"
-            ? `${String(buildCount)} changed here`
-            : side === "app"
-              ? "Changed in the app"
-              : "Changed in the app and here";
   const build = () =>
     ask?.(
       buildThemeAsk({
@@ -215,39 +301,21 @@ export function AppTheme({ read }: { readonly read: AppThemeRead }) {
       }),
     );
   return (
-    <div className="flex shrink-0 flex-col gap-1.5 px-3 pb-2">
-      {choosing ? (
-        <ChoiceSelect
-          choices={found.candidates.map((file) => ({ value: file, label: fileName(file) }))}
-          name="Your app's stylesheet"
-          onChoose={read.pick}
-          value={found.file}
-        />
+    <>
+      {css !== null && toBring.length > 0 ? (
+        <Button
+          onClick={() => bringInAppTheme(store, found.file, css, toBring)}
+          size="2xs"
+          variant="secondary"
+        >
+          {oneOrMany(bringCount, "Bring it in", "Bring them in")}
+        </Button>
       ) : null}
-      {/* One quiet line under the find field, its press at the line's end. */}
-      <div className="flex min-h-7 min-w-0 items-center gap-x-2">
-        {/* The file is named under the pointer: the line keeps to what differs. */}
-        <Tooltip>
-          <TooltipTrigger render={<Text className="min-w-0 flex-1" truncate variant="meta" />}>
-            {words}
-          </TooltipTrigger>
-          <TooltipPopup>{`Your app's ${fileName(found.file)}`}</TooltipPopup>
-        </Tooltip>
-        {mayEdit && css !== null && toBring.length > 0 ? (
-          <Button
-            onClick={() => bringInAppTheme(store, found.file, css, toBring)}
-            size="2xs"
-            variant="secondary"
-          >
-            {oneOrMany(bringCount, "Bring it in", "Bring them in")}
-          </Button>
-        ) : null}
-        {mayEdit && ask && toBuild.length > 0 ? (
-          <Button onClick={build} size="2xs" variant="secondary">
-            {oneOrMany(buildCount, "Build it", "Build them")}
-          </Button>
-        ) : null}
-      </div>
-    </div>
+      {ask && toBuild.length > 0 ? (
+        <Button onClick={build} size="2xs" variant="secondary">
+          {oneOrMany(buildCount, "Build it", "Build them")}
+        </Button>
+      ) : null}
+    </>
   );
 }

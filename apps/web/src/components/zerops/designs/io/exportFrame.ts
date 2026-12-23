@@ -7,6 +7,7 @@
 import { composeScreen, NODE_ATTRIBUTE } from "@t3tools/shared/design/compose";
 import { builtRulesOf, importedRulesOf } from "@t3tools/shared/design/io/handedOn";
 import { bringOutsideIn } from "@t3tools/shared/design/io/outside";
+import { withMoves } from "@t3tools/shared/design/io/play";
 import type { NodeId } from "@t3tools/shared/design/model";
 
 import type { DesignSession } from "../designSession";
@@ -40,6 +41,8 @@ export async function pageWithFilesInside(
     readonly moving: boolean;
     readonly tailwindUrl: string;
     readonly script?: string;
+    /** Its elements that move to the next screen marked (`withMoves`): a page that plays. */
+    readonly moves?: boolean;
   },
 ): Promise<{
   readonly page: string;
@@ -49,8 +52,10 @@ export async function pageWithFilesInside(
   /** The same of the design's library. */
   readonly theirs: ReadonlyMap<string, string>;
 } | null> {
-  const text = session.files.get(screen)?.text;
-  if (text === undefined) return null;
+  const file = session.files.get(screen)?.text;
+  if (file === undefined) return null;
+  const tree = how.moves === true ? session.tree(screen) : null;
+  const text = tree ? withMoves(file, tree) : file;
   const library = composeLibraryOf(session.library);
   const compose = (
     own: (file: string) => string | null,

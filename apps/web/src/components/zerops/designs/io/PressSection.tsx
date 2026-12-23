@@ -24,10 +24,13 @@ const KINDS: ReadonlyArray<{ readonly value: PressKind; readonly label: string }
 ];
 
 const MOTIONS: ReadonlyArray<{ readonly value: PlayMotion; readonly label: string }> = [
-  { value: "none", label: "None" },
-  { value: "slide", label: "Slide" },
+  { value: "none", label: "At once" },
   { value: "fade", label: "Fade" },
+  { value: "slide", label: "From the right" },
+  { value: "slide-right", label: "From the left" },
   { value: "up", label: "From below" },
+  { value: "down", label: "From above" },
+  { value: "smart", label: "Smart" },
 ];
 
 export function PressSection() {
@@ -97,6 +100,7 @@ export function PressSection() {
             name="Motion"
             word="Motion"
             onChoose={(next) => set({ ...press, motion: next })}
+            rest="none"
             value={motion}
           />
         </InspectorRow>

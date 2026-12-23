@@ -243,6 +243,14 @@ function CodeColor({
 const STILL_TIME = 7.3;
 const TILE = { width: 132, height: 84 } as const;
 
+/** The gallery's shaders as it shows them: by feel, each feel's in the gallery's own order. */
+const GALLERY_BY_FEEL = SHADER_FEELS.map((feel) => ({
+  ...feel,
+  shaders: SHADER_GALLERY.filter((shader) => shader.feel === feel.id),
+}));
+/** How long one frame may spend on the tiles' first drawings. */
+const FILL_BUDGET_MS = 6;
+
 /** The gallery draws through the app's own page, as a screen's page draws through its own. */
 const pagePainter = () =>
   makeShaderPainter<OffscreenCanvas | HTMLCanvasElement>(window, SHADER_PRELUDE);
@@ -283,26 +291,38 @@ export function ShaderGallery({
     const made = pagePainter();
     painter.current = made;
     const density = Math.min(window.devicePixelRatio || 1, 2);
-    for (const shader of SHADER_GALLERY) {
-      const canvas = tiles.current.get(shader.id);
-      const pen = canvas?.getContext("2d");
-      if (!canvas || !pen) continue;
-      canvas.width = Math.round(TILE.width * density);
-      canvas.height = Math.round(TILE.height * density);
-      made.draw(
-        { text: shader.text, inputs: readCodeHead("x.glsl", shader.text).inputs },
-        valuesFor(shader.text, tokens),
-        {
-          pen,
-          width: TILE.width,
-          height: TILE.height,
-          pixels: [canvas.width, canvas.height],
-          time: STILL_TIME,
-          pointer: null,
-        },
-      );
-    }
+    // A shader's first drawing compiles it, about a frame's worth each: the tiles fill in from
+    // the top, a few milliseconds of them a frame, so opening the gallery never holds the page.
+    const waiting = GALLERY_BY_FEEL.flatMap((group) => group.shaders);
+    let frame = 0;
+    const fill = () => {
+      const began = performance.now();
+      while (performance.now() - began < FILL_BUDGET_MS) {
+        const shader = waiting.shift();
+        if (shader === undefined) return;
+        const canvas = tiles.current.get(shader.id);
+        const pen = canvas?.getContext("2d");
+        if (!canvas || !pen) continue;
+        canvas.width = Math.round(TILE.width * density);
+        canvas.height = Math.round(TILE.height * density);
+        made.draw(
+          { text: shader.text, inputs: readCodeHead("x.glsl", shader.text).inputs },
+          valuesFor(shader.text, tokens),
+          {
+            pen,
+            width: TILE.width,
+            height: TILE.height,
+            pixels: [canvas.width, canvas.height],
+            time: STILL_TIME,
+            pointer: null,
+          },
+        );
+      }
+      frame = requestAnimationFrame(fill);
+    };
+    fill();
     return () => {
+      cancelAnimationFrame(frame);
       made.release();
       painter.current = null;
     };
@@ -335,11 +355,11 @@ export function ShaderGallery({
 
   return (
     <div className="flex max-h-[min(560px,70vh)] w-[436px] flex-col gap-4 overflow-y-auto">
-      {SHADER_FEELS.map((feel) => (
+      {GALLERY_BY_FEEL.map((feel) => (
         <section className="flex flex-col gap-2" key={feel.id}>
           <Text variant="heading">{feel.name}</Text>
           <div className="grid grid-cols-3 gap-2">
-            {SHADER_GALLERY.filter((shader) => shader.feel === feel.id).map((shader) => (
+            {feel.shaders.map((shader) => (
               <Button
                 aria-pressed={current === shader.id}
                 key={shader.id}
@@ -353,7 +373,7 @@ export function ShaderGallery({
                 <span className="flex flex-col gap-1">
                   <PictureFrame size="control">
                     <canvas
-                      className="block h-[84px] w-[132px]"
+                      className="block h-[84px] w-full object-cover"
                       ref={(canvas) => {
                         if (canvas) tiles.current.set(shader.id, canvas);
                         else tiles.current.delete(shader.id);

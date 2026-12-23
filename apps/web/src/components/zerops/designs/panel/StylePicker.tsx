@@ -47,7 +47,7 @@ export interface PickedStyle {
   readonly id: string;
   readonly name: string;
   /** Loaded: its picture can be drawn again; null when it was picked before it loaded. */
-  readonly body: DesignStyle | null;
+  readonly body: Pick<DesignStyle, "theme" | "sample"> | null;
   /** Its picture's box in the window when it was pressed. */
   readonly from: DOMRect;
 }

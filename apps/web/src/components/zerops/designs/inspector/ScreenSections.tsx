@@ -136,6 +136,7 @@ export function ScreenSection({
   body,
   themes,
   versionOf,
+  drawn = false,
 }: {
   readonly hands: InspectorHands;
   readonly head: ScreenHead;
@@ -143,6 +144,8 @@ export function ScreenSection({
   readonly themes: ReadonlyArray<string>;
   /** The name of the screen this one is a version of; null for a screen of its own. */
   readonly versionOf: string | null;
+  /** A page the canvas draws: only its theme, the one choice that keeps it drawn. */
+  readonly drawn?: boolean;
 }) {
   const { mayEdit } = hands;
   const preset = screenPresetOf(head);
@@ -180,6 +183,34 @@ export function ScreenSection({
   ];
   const setTheme = (next: string) =>
     hands.edit(attributeEdit([body], "data-theme", next === BASE_THEME ? null : next));
+  const themeRow =
+    themes.length === 0 ? null : themes.length < 3 ? (
+      // Two or three themes are a choice seen whole; more are a list behind one field.
+      <InspectorRow label="Theme" row="screen.theme">
+        <Choices
+          choices={themeChoices}
+          disabled={!mayEdit}
+          name="Theme"
+          onChoose={setTheme}
+          value={theme ?? BASE_THEME}
+        />
+      </InspectorRow>
+    ) : (
+      <InspectorRow row="screen.theme">
+        <ChoiceSelect
+          choices={themeChoices}
+          disabled={!mayEdit}
+          name="Theme"
+          onChoose={setTheme}
+          value={theme ?? BASE_THEME}
+          word="Theme"
+        />
+      </InspectorRow>
+    );
+  if (drawn)
+    return themeRow === null ? null : (
+      <InspectorSection title="Screen">{themeRow}</InspectorSection>
+    );
   return (
     <InspectorSection title="Screen">
       <InspectorRow label="Name">
@@ -229,29 +260,7 @@ export function ScreenSection({
         {size("width")}
         {size("height")}
       </InspectorRow>
-      {themes.length === 0 ? null : themes.length < 3 ? (
-        // Two or three themes are a choice seen whole; more are a list behind one field.
-        <InspectorRow label="Theme" row="screen.theme">
-          <Choices
-            choices={themeChoices}
-            disabled={!mayEdit}
-            name="Theme"
-            onChoose={setTheme}
-            value={theme ?? BASE_THEME}
-          />
-        </InspectorRow>
-      ) : (
-        <InspectorRow row="screen.theme">
-          <ChoiceSelect
-            choices={themeChoices}
-            disabled={!mayEdit}
-            name="Theme"
-            onChoose={setTheme}
-            value={theme ?? BASE_THEME}
-            word="Theme"
-          />
-        </InspectorRow>
-      )}
+      {themeRow}
     </InspectorSection>
   );
 }
@@ -372,6 +381,7 @@ export function ComponentSection({
   nodes,
   onSelect,
   onGoToComponent,
+  onEveryState,
   onDetach,
   theme,
   onChange,
@@ -396,6 +406,8 @@ export function ComponentSection({
   readonly nodes: ReadonlyMap<NodeId, ScreenNode>;
   readonly onSelect: (nodes: ReadonlyArray<NodeId>) => void;
   readonly onGoToComponent: ((file: string) => void) | null;
+  /** Puts the component in its every state on a page of its own, and shows it. */
+  readonly onEveryState: ((name: string) => void) | null;
   readonly onDetach: (nodes: ReadonlyArray<NodeId>) => void;
   /** The design's `theme.css`: which classes set what. */
   readonly theme: string | null;
@@ -624,6 +636,11 @@ export function ComponentSection({
         {onGoToComponent === null ? null : (
           <Button onClick={() => onGoToComponent(part.file)} size="xs" variant="secondary">
             Go to component
+          </Button>
+        )}
+        {onEveryState === null ? null : (
+          <Button onClick={() => onEveryState(part.name)} size="xs" variant="secondary">
+            Every state
           </Button>
         )}
         <Button
