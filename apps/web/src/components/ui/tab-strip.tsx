@@ -54,9 +54,6 @@ const TabStripOpenOnlyContext = createContext(false);
 /** Whether this tab shows only its icon: the strip folds, and it is not the open one. */
 const TabFoldedContext = createContext(false);
 
-/** Whether this tab is its strip's only one: its name alone, with nothing to be told from. */
-const TabAloneContext = createContext(false);
-
 /** Whether this tab is the open one, which its `TabPress` says to a screen reader. */
 const TabActiveContext = createContext(false);
 
@@ -66,14 +63,6 @@ const TabActiveContext = createContext(false);
  */
 function useTabFolded(): boolean {
   return useContext(TabFoldedContext);
-}
-
-/**
- * Inside a `Tab`: whether it is the strip's only one. There is nothing to switch to, so it is drawn
- * as its name alone and closes with what the strip stands in.
- */
-function useTabAlone(): boolean {
-  return useContext(TabAloneContext);
 }
 
 /** The open tab, clear of the strip's faded edges. */
@@ -221,12 +210,11 @@ function TabStrip({ items, activeId, onSelect, action, children, dragRegion }: T
   }, [hasOverflowMenu, activeId]);
 
   const hidden = items.filter((item) => hiddenIds.includes(item.id));
-  const alone = items.length < 2;
   return (
-    <TabStripCompactContext.Provider value={compact && !alone}>
-      <TabStripOpenOnlyContext value={openOnly && !alone}>
+    <TabStripCompactContext.Provider value={compact}>
+      <TabStripOpenOnlyContext value={openOnly}>
         <div className="flex min-w-0 flex-1 items-center gap-1" data-slot="tab-strip" ref={rootRef}>
-          <div className={cn("flex min-w-0", !alone && PLACE_GROUND)} data-slot="tab-strip-ground">
+          <div className={cn("flex min-w-0", PLACE_GROUND)} data-slot="tab-strip-ground">
             <ScrollArea
               className={cn("w-auto min-w-0", dragRegion && DRAG_REGION_CLASS_NAME)}
               data-slot="tab-strip-list"
@@ -235,15 +223,9 @@ function TabStrip({ items, activeId, onSelect, action, children, dragRegion }: T
               ref={listRef}
               scrollFade
             >
-              {/* The room around them scrolls with them, so the raised tab's shadow is never cut. An
-            only tab never scrolls: its row is the room, and a long name is cut at its edge. */}
-              <div
-                className={cn(
-                  "flex h-full items-center gap-0.75",
-                  alone ? "w-full" : "w-max min-w-full p-0.75",
-                )}
-              >
-                <TabAloneContext value={alone}>{children}</TabAloneContext>
+              {/* The room around them scrolls with them, so the raised tab's shadow is never cut. */}
+              <div className="flex h-full w-max min-w-full items-center gap-0.75 p-0.75">
+                {children}
               </div>
             </ScrollArea>
           </div>
@@ -263,7 +245,7 @@ function TabStrip({ items, activeId, onSelect, action, children, dragRegion }: T
                 {action}
               </span>
             )}
-            {onSelect !== undefined && hidden.length > 0 && !alone ? (
+            {onSelect !== undefined && hidden.length > 0 ? (
               <Menu>
                 <MenuTrigger
                   render={
@@ -317,14 +299,12 @@ const tabVariants = cva(
     variants: {
       /**
        * `place`: on the strip's ground, 28 px, and 32 under a finger (the strip clips anything a tab
-       * reaches beyond itself, so its own height is its target); `alone`: the strip's only tab, its
-       * name on the page's own edge; `stacked`: one under another in a column.
+       * reaches beyond itself, so its own height is its target); `stacked`: one under another in a
+       * column.
        */
       stands: {
         place:
           "h-7 max-w-[min(--spacing(52),var(--tab-room,--spacing(52)))] gap-1.5 rounded-mark px-2 text-body font-medium pointer-coarse:h-8 [&_svg:not([class*='size-'])]:size-4",
-        alone:
-          "h-7 min-w-0 shrink gap-1.5 rounded-mark text-body font-medium pointer-coarse:h-8 [&_svg:not([class*='size-'])]:size-4",
         stacked:
           "h-6 w-full gap-1 rounded-control px-1.5 text-caption pointer-coarse:h-8 [&_svg:not([class*='size-'])]:size-3",
       },
@@ -348,10 +328,9 @@ interface TabProps extends useRender.ComponentProps<"div"> {
 function Tab({ className, render, tabId, active, stacked = false, children, ...props }: TabProps) {
   const folded = useContext(TabStripCompactContext) && !active;
   const away = useContext(TabStripOpenOnlyContext) && !active && !stacked;
-  const alone = useTabAlone();
   const defaultProps = {
     className: cn(
-      tabVariants({ stands: stacked ? "stacked" : alone ? "alone" : "place" }),
+      tabVariants({ stands: stacked ? "stacked" : "place" }),
       // Its press covers the whole tab (`TabPress`); what else it holds (a close) stands above it.
       "[&>:not([data-slot=tab-press])]:relative",
       active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
@@ -361,14 +340,11 @@ function Tab({ className, render, tabId, active, stacked = false, children, ...p
         ? active
           ? "bg-item-picked"
           : "hover:bg-item-hover"
-        : alone
-          ? undefined
-          : active
-            ? PLACE_RAISED
-            : "hover:bg-sidebar-foreground/6",
+        : active
+          ? PLACE_RAISED
+          : "hover:bg-sidebar-foreground/6",
       // Forced colours drop the ground, so the open tab keeps an outline.
       active &&
-        !alone &&
         "forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-solid",
       className,
     ),
@@ -445,4 +421,4 @@ function TabPress({ className, render, ...props }: useRender.ComponentProps<"but
   });
 }
 
-export { Tab, TabCount, TabLabel, TabPress, TabRow, TabStrip, useTabAlone, useTabFolded };
+export { Tab, TabCount, TabLabel, TabPress, TabRow, TabStrip, useTabFolded };

@@ -41,28 +41,34 @@ export function useConversationPanelStandIn(
   if (standIn === null || threadKey === undefined) return null;
   return (
     <>
-      <div
-        className="absolute top-[var(--workspace-controls-top)] right-[var(--workspace-controls-right)] z-50 mr-px flex h-[var(--workspace-topbar-height)] items-center gap-1 [-webkit-app-region:no-drag]"
-        data-workspace-titlebar-controls
-        inert
-      >
-        <RightPanelMaximizeControl maximized={false} onToggle={nothing} />
-        <PanelLayoutControls
-          liveAgentCount={0}
-          onToggleRightPanel={nothing}
-          onToggleTerminal={nothing}
-          rightPanelAvailable={toggle}
-          rightPanelOpen
-          rightPanelShortcutLabel={null}
-          terminalAvailable={panelDraws({ kind: "terminal" }, reach)}
-          terminalOpen={false}
-          terminalShortcutLabel={null}
-        />
-      </div>
+      {chief ? (
+        <div
+          className="absolute top-[var(--workspace-controls-top)] right-[var(--workspace-controls-right)] z-50 mr-px flex h-[var(--workspace-topbar-height)] items-center gap-1 [-webkit-app-region:no-drag]"
+          data-workspace-titlebar-controls
+          inert
+        >
+          <RightPanelMaximizeControl maximized={false} onToggle={nothing} />
+          <PanelLayoutControls
+            liveAgentCount={0}
+            onToggleRightPanel={nothing}
+            onToggleTerminal={nothing}
+            rightPanelAvailable={toggle}
+            rightPanelOpen
+            rightPanelShortcutLabel={null}
+            terminalAvailable={panelDraws({ kind: "terminal" }, reach)}
+            terminalOpen={false}
+            terminalShortcutLabel={null}
+          />
+        </div>
+      ) : null}
       <RightPanelTabs
         inert
         mode="inline"
         launcher={launcher}
+        // Under an app bar the panel's corner holds its full screen alone, as `ChatView` draws it.
+        layoutControls={
+          chief ? null : <RightPanelMaximizeControl maximized={false} onToggle={nothing} />
+        }
         widthStorageKey={`t3code:preview-panel-width:${threadKey}`}
         {...(standIn.defaultWidth === undefined ? {} : { defaultWidth: standIn.defaultWidth })}
         surfaces={standIn.surfaces}

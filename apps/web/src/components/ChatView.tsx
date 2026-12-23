@@ -5824,7 +5824,7 @@ function ConversationView(props: ChatViewProps) {
         // (pr-3 in the tab bar plus this pixel equals the absolute
         // right inset plus mr-px), so the cluster does not creep when
         // the sheet opens.
-        {...(appBarHeads && !shouldUseRightPanelSheet ? { onClosePanel: closePreviewPanel } : {})}
+        {...(appBarHeads && !isMobileViewport ? { onClosePanel: closePreviewPanel } : {})}
         layoutControls={
           appBarHeads && !shouldUseRightPanelSheet ? (
             <RightPanelMaximizeControl
@@ -5849,7 +5849,7 @@ function ConversationView(props: ChatViewProps) {
                   {/* A tablet's or a zoomed window's sheet grows to the whole window, as the
                       panel beside the conversation does. */}
                   <RightPanelMaximizeControl maximized={sheetWide} onToggle={toggleSheetWide} />
-                  {panelToggleControls}
+                  {appBarHeads ? null : panelToggleControls}
                 </>
               )}
             </div>

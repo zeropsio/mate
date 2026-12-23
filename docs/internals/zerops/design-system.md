@@ -415,7 +415,8 @@ Nested rounded edges run parallel: the outer radius is the inner radius plus the
   its first group's heading, with the page's press at that line's end; no title and no sentence stand
   over it. With nothing in it, its first row says so in the card its rows will have.
 - What a person stands on among several is raised on the one ground they share: the app bar's places
-  (`PlaceSwitch`), a panel's pages and a page's own views (`Tab`). A lone tab is its name alone.
+  (`PlaceSwitch`), a panel's pages and a page's own views (`Tab`). A lone tab stands there too, with its
+  close: the panel's corner holds only its full screen.
 - A page keeps one rhythm, and the kit carries it; no page or component picks a distance of its
   own. Its header and its sections stand 48 px apart: in `Page`, and in `PageBody` for a page drawn
   inside another's frame (a project's tab, a Mate's page). What needs the person stands 32 px under

@@ -72,7 +72,7 @@ import { useTheme } from "~/hooks/useTheme";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
 
 import { PreviewPanelShell, type PreviewPanelMode } from "./RightPanelShell";
-import { Tab, TabPress, TabStrip, useTabAlone, useTabFolded } from "./ui/tab-strip";
+import { Tab, TabPress, TabStrip, useTabFolded } from "./ui/tab-strip";
 import { PierreEntryIcon } from "./chat/PierreEntryIcon";
 import { ChangeNumberInk, ChangeStopGlyph, changeTokenWords } from "./zerops/ChangeToken";
 import { tabCopy, type BrowserCopy } from "./zerops/mateBrowser/mateBrowser.logic";
@@ -94,7 +94,7 @@ interface RightPanelTabsProps {
   /** Forwarded to PreviewPanelShell: stepped aside for the conversation, kept but not drawn. */
   aside?: boolean;
   layoutControls?: ReactNode;
-  /** Closes the panel, from the tab strip's end: where an app bar heads the conversation. */
+  /** Closes a panel with no page open, from its corner: with one open, its last tab closes it. */
   onClosePanel?: (() => void) | undefined;
   surfaces: readonly RightPanelSurface[];
   addresses?: ReadonlyArray<AppAddress>;
@@ -838,8 +838,8 @@ function ChangeTabFace(props: {
 /**
  * A page's tab: its icon and its name, one press that opens it, never one that closes it. The open
  * one shows its close after its name; any other closes from its menu or a middle click. Folded
- * (`useTabFolded`), a tab other than the open one is its icon alone, its name in a tooltip. The only
- * tab (`useTabAlone`) is the panel's title: it closes with the panel.
+ * (`useTabFolded`), a tab other than the open one is its icon alone, its name in a tooltip. The last
+ * tab closed takes the panel with it.
  */
 function SurfaceTabFace(props: {
   readonly icon: ReactNode;
@@ -852,7 +852,6 @@ function SurfaceTabFace(props: {
   readonly onClose: () => void;
 }) {
   const folded = useTabFolded();
-  const alone = useTabAlone();
   // Unsaved changes: a dot in the tab's own ink on its icon's corner, as an editor marks a file.
   const icon = (
     <span className="relative flex size-4 shrink-0 items-center justify-center">
@@ -880,7 +879,7 @@ function SurfaceTabFace(props: {
           <span className="flex min-w-0 items-center gap-1">{props.name}</span>
         )}
       </TooltipWhole>
-      {props.active && !alone ? (
+      {props.active ? (
         <Button
           aria-label={`Close ${props.title}`}
           className="-me-1"
@@ -1090,7 +1089,7 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
           })}
         </TabStrip>
         {props.layoutControls}
-        {props.onClosePanel === undefined ? null : (
+        {props.onClosePanel === undefined || hasSurfaces ? null : (
           <Tooltip>
             <TooltipTrigger
               render={
