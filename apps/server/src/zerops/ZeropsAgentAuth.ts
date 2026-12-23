@@ -9,7 +9,9 @@
  * credential artifact (`~/.claude/.credentials.json`, `~/.codex/auth.json`, …:
  * `ZeropsLogins.agentCredentialSegments`) — presence only, never read for
  * content. `computeAgentAuthState` mirrors
- * `vscode-bootstrap-welcome.js`'s `computeAgentState` verbatim.
+ * `vscode-bootstrap-welcome.js`'s `computeAgentState` verbatim, with one difference before it: a
+ * token flag whose token the agent's process does not carry is not read at all
+ * (`agentProjectToken.ts`).
  *
  * Credential presence is not proof of a working login — Claude stages the
  * file then atomically renames it, and a stale/expired credential can exist

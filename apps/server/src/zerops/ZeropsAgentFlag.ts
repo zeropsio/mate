@@ -313,12 +313,6 @@ const registrationOf = (id: string, body: unknown): RegistrationProcess | undefi
   return { id, status, ...(reason === undefined ? {} : { reason }) };
 };
 
-const unreadable = (process: RegistrationProcess) =>
-  new ZeropsAgentFlagError({
-    reason: "Could not read the registration process. Check its outcome before registering again.",
-    process,
-  });
-
 const ended = (process: RegistrationProcess): boolean =>
   process.status === "FINISHED" || process.status === "FAILED" || process.status === "CANCELED";
 
@@ -353,7 +347,8 @@ const followRegistration = (
         response?.status === 200
           ? registrationOf(accepted.id, yield* readJson(response, call))
           : undefined;
-      return process ?? (yield* unreadable(accepted));
+      // Asked again (`Effect.eventually`), so nobody reads why.
+      return process ?? (yield* Effect.fail("unread" as const));
     });
     const since = yield* Clock.currentTimeMillis;
     let asked = false;

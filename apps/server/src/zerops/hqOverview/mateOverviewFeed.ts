@@ -88,7 +88,11 @@ export interface OverviewSources {
   /** That it takes its person's other Mates' messages (`MATE_MESSAGES_PROTOCOL`); none where it cannot. */
   readonly messages?: { readonly protocol: number };
   /** Whether an ask another Mate sends now would run here (`ZeropsMateMessages.answersMates`). */
-  readonly answersMates?: Effect.Effect<boolean | undefined>;
+  readonly answersMates?: {
+    readonly read: Effect.Effect<boolean | undefined>;
+    /** What moves it and nothing else here tells: another owner. */
+    readonly changes: Stream.Stream<unknown>;
+  };
   /** The Board frames it reads (`MATE_BOARD_PROTOCOL`). */
   readonly board?: { readonly protocol: number };
   /**
@@ -131,7 +135,7 @@ export const mateOverviewFeed = (sources: OverviewSources) =>
       const changesProtocol =
         sources.changesProtocol === undefined ? undefined : yield* sources.changesProtocol;
       const answersMates =
-        sources.answersMates === undefined ? undefined : yield* sources.answersMates;
+        sources.answersMates === undefined ? undefined : yield* sources.answersMates.read;
       let signInAnswer: ReturnType<typeof signInIdentity> = {};
       if (sources.providers !== undefined) {
         const defaultModel = yield* sources.providers.defaultModel;
@@ -192,6 +196,7 @@ export const mateOverviewFeed = (sources: OverviewSources) =>
           Stream.fromPubSub(crewMoved),
           // Another crew's roster: the digest names its crewmates after the crew it shows.
           ...(sources.crew.inventory === undefined ? [] : [sources.crew.inventory.changes]),
+          ...(sources.answersMates === undefined ? [] : [sources.answersMates.changes]),
           sources.agentAuth.changes,
           sources.agentLogin.changes,
           sources.logins.changes,

@@ -239,7 +239,7 @@ it.effect(
       const feed = yield* mateOverviewFeed({
         environmentId: IDENTITY.environmentId,
         serverVersion: IDENTITY.serverVersion,
-        answersMates: Ref.get(verdict),
+        answersMates: { read: Ref.get(verdict), changes: Stream.empty },
         chats: Effect.succeed({ threads: [], conversations: [] }),
         engine: { protocol: 1 },
         crew: { snapshot: () => Stream.empty },
@@ -265,6 +265,29 @@ it.effect(
             : undefined,
         ).toStrictEqual({ ...IDENTITY, engine: { protocol: 1 }, ...sent });
       }
+    }).pipe(Effect.scoped),
+);
+
+// witness: apps/server/src/zerops/hqOverview/mateOverviewFeed.ts | ...(sources.answersMates === undefined ? [] : [sources.answersMates.changes]), → ...[],
+it.live(
+  "HO-OWNERMOVED: Another owner alone sends HQ a new overview, since whose sign-in answers another Mate's ask goes with the owner; breaks: a Mate handed to another person goes on telling HQ it answers other Mates until something else in it moves",
+  () =>
+    Effect.gen(function* () {
+      const feed = yield* mateOverviewFeed({
+        environmentId: IDENTITY.environmentId,
+        serverVersion: IDENTITY.serverVersion,
+        answersMates: { read: Effect.succeed(true), changes: Stream.make("owner") },
+        chats: Effect.succeed({ threads: [], conversations: [] }),
+        engine: { protocol: 1 },
+        crew: { snapshot: () => Stream.empty },
+        agentAuth: { latest: Effect.succeed(NO_LOGINS), changes: Stream.empty },
+        agentLogin: { latest: Effect.succeed({}), changes: Stream.empty },
+        logins: { latest: Effect.succeed([]), changes: Stream.empty },
+        update: { current: Effect.undefined, changes: Stream.empty },
+        domainEvents: Stream.empty,
+      });
+      const first = yield* Stream.runHead(feed.changes).pipe(Effect.timeoutOption("1 second"));
+      expect(Option.flatten(first)).toStrictEqual(Option.some("owner"));
     }).pipe(Effect.scoped),
 );
 

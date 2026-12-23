@@ -1892,7 +1892,7 @@ export const layer = (
         // Here `runExecCommand` runs: the link exists only in a Zerops environment.
         command: { protocol: LINK_COMMAND_PROTOCOL },
         messages: { protocol: MATE_MESSAGES_PROTOCOL },
-        answersMates: messages.answersMates,
+        answersMates: { read: messages.answersMates, changes: owner.changes },
         board: { protocol: MATE_BOARD_PROTOCOL },
         // Previews only while zcp reads HQ's deliveries from the state file and its runs go up.
         ...(mateState === undefined || !relaysRuns

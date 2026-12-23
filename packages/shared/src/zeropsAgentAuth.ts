@@ -11,7 +11,9 @@
  * the VS Code panel — and read by the Zerops GUI, the VS Code panel and Mate
  * alike. The moment it is set, the agent is signed in — its state
  * (`ZeropsAgentAuth.state`, the welcome panel's matrix) says `authorized` and
- * nothing waits for a further check.
+ * nothing waits for a further check. A token flag counts in Mate only where
+ * the agent's process carries the token: the flag alone would spend the login
+ * of whoever signed in here.
  *
  * The agent CLI's own status check (`providerAuth`) runs behind it and only
  * refines the answer: a definite "not logged in" under a set flag means the
