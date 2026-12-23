@@ -369,6 +369,8 @@ export class ZeropsApiClient {
   readonly #renewAhead: ZeropsApiClientOptions["renewAhead"];
   /** The session whose renewal ahead failed: it stays in use, and renews only once refused. */
   #renewAheadFailed: ZeropsSession | null = null;
+  /** The access token the platform last refused. */
+  #refusedToken: string | null = null;
   #session: ZeropsSession | null = null;
   #generation = 0;
   #refreshPromise: Promise<ZeropsSession> | null = null;
@@ -415,10 +417,15 @@ export class ZeropsApiClient {
 
   /**
    * Renews the held session once, for a background reader: the same refresh every request makes
-   * after a 401. A renewal the platform refuses ends the session — nothing repairs it until the
-   * person signs in again — while one that never reached the platform leaves it held.
+   * after a 401. A session the platform has not refused stays as it is, since renewing it revokes
+   * the token other requests carry. A renewal the platform refuses ends the session — nothing
+   * repairs it until the person signs in again — while one that never reached the platform leaves
+   * it held.
    */
   async renewHeldSession(): Promise<void> {
+    const held = this.#session;
+    if (this.#refreshPromise === null && held !== null && held.accessToken !== this.#refusedToken)
+      return;
     await this.#refreshSession();
   }
 
@@ -872,7 +879,7 @@ export class ZeropsApiClient {
         throw cause;
       }
       sentToken = session?.accessToken;
-      return this.#fetch(`${this.#baseUrl}${PUBLIC_API_PREFIX}${path}`, {
+      const answer = await this.#fetch(`${this.#baseUrl}${PUBLIC_API_PREFIX}${path}`, {
         ...init,
         signal: init.signal ?? AbortSignal.timeout(boundMs),
         headers: {
@@ -882,6 +889,8 @@ export class ZeropsApiClient {
           ...(authenticated && session ? { Authorization: `Bearer ${session.accessToken}` } : {}),
         },
       });
+      if (answer.status === 401 && sentToken !== undefined) this.#refusedToken = sentToken;
+      return answer;
     };
 
     let response: Response;

@@ -374,6 +374,31 @@ it("ZV110: Parallel requests refused for an expired token share one refresh", as
   expect(client.session?.accessToken).toBe("access-2");
 });
 
+// witness: packages/client-runtime/src/zerops/api.ts | held.accessToken !== this.#refusedToken → held.accessToken === ""
+it("ZV-REPAIR-REFUSED: A background reader's repair leaves a session Zerops has not refused and renews one it has; breaks: a page opened after the session ran out renews twice, and the second revokes what the first gave", async () => {
+  const live = { token: "access-2" };
+  const platform = zeropsPlatform(({ path, authorization }) => {
+    if (path === "/auth/refresh")
+      return reply(200, { ...session, accessToken: "access-3", refreshToken: "refresh-3" });
+    return authorization === `Bearer ${live.token}` ? reply(200, {}) : reply(401, {});
+  });
+  const renewals = () => platform.received.filter(({ path }) => path === "/auth/refresh").length;
+  const client = signedIn(platform.respond);
+
+  // The refused read's session was replaced while it was out, which fails the read as expired.
+  const read = failureOf(client.fetchProject("p1"));
+  client.restoreSession({ ...session, accessToken: "access-2", refreshToken: "refresh-2" });
+  expect(await read).toMatchObject({ kind: "expired-session" });
+  await client.renewHeldSession();
+  expect(renewals()).toBe(0);
+  expect(client.session?.accessToken).toBe("access-2");
+
+  live.token = "access-3";
+  await client.exchangeWebSocketToken();
+  expect(renewals()).toBe(1);
+  expect(client.session?.accessToken).toBe("access-3");
+});
+
 // witness: packages/client-runtime/src/zerops/api.ts | this.#verified = { read, generation: this.#generation }; → await read; this.#verified = { read, generation: this.#generation };
 it("ZV-USER-READ: The session's own read of its user is there to wait on from the moment it is asked, and gone with the session; breaks: whoever opens beside it asks Zerops for the same user again", async () => {
   const answer = Promise.withResolvers<Response>();
