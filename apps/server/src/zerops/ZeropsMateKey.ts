@@ -265,8 +265,7 @@ export const make = (input: {
     // The check and the taking are one synchronous step, so of two hand-overs one is refused.
     const take = (key: string): Effect.Effect<boolean> =>
       Effect.flatMap(currentOrResolve, (entry) => {
-        if (entry.key !== undefined) return Effect.succeed(false);
-        if (entry.changes !== changes) return take(key);
+        if (entry.key !== undefined || handed !== undefined) return Effect.succeed(false);
         handed = key;
         changed();
         return Effect.succeed(true);
