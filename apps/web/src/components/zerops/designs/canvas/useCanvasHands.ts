@@ -22,7 +22,7 @@ import {
 } from "../designSession";
 import type { NodeLook } from "../frame/protocol";
 import { COMPONENT_TYPE } from "../system/components.logic";
-import { actById, actForKey, goIn, goOut, nudge } from "./canvasActs";
+import { actById, actForKey, HELD_KEYS, nudge } from "./canvasActs";
 import { offerIncoming, readTransfer, type IncomingTransfer } from "./incoming";
 import { componentFieldOf } from "./componentField";
 import { noteAnchorAt } from "./noteAnchor";
@@ -231,8 +231,6 @@ export interface CanvasHandsOptions {
   readonly onAsk?: (() => void) | undefined;
   /** ⌘F: find a layer. */
   readonly onFind?: (() => void) | undefined;
-  /** ⌘P: the canvas's command list. */
-  readonly onCommands?: (() => void) | undefined;
 }
 
 export function useCanvasHands(
@@ -240,7 +238,7 @@ export function useCanvasHands(
   store: DesignSessionStore,
   options: CanvasHandsOptions,
 ) {
-  const { onAsk, onFind, onCommands } = options;
+  const { onAsk, onFind } = options;
   useEffect(() => {
     if (!stage) return;
     const s = () => store.getState();
@@ -1776,9 +1774,10 @@ export function useCanvasHands(
         event.stopPropagation();
       };
       // Held keys lend a tool for as long as they are down.
-      if ((code === "Space" || (code === "KeyZ" && !meta)) && !event.altKey && !event.shiftKey) {
+      const held = HELD_KEYS.find((each) => each.code === code)?.tool;
+      if (held && !meta && !event.altKey && !event.shiftKey) {
         stop();
-        if (!event.repeat) s().holdTool(code === "Space" ? "hand" : "zoom");
+        if (!event.repeat) s().holdTool(held);
         return;
       }
       const pen = s().drag;
@@ -1796,22 +1795,6 @@ export function useCanvasHands(
           } else s().setDrag({ ...pen, points: pen.points.slice(0, -1) });
           return;
         }
-      }
-      if (meta && code === "KeyP") {
-        stop();
-        onCommands?.();
-        return;
-      }
-      if (code === "Escape") {
-        stop();
-        goOut(store);
-        return;
-      }
-      if (code === "Enter" && !meta) {
-        stop();
-        if (event.shiftKey) goOut(store);
-        else goIn(store);
-        return;
       }
       if (code.startsWith("Arrow") && !meta) {
         stop();
@@ -1837,7 +1820,8 @@ export function useCanvasHands(
       if (act.can(s())) act.run(store, { ask: onAsk, find: onFind });
     };
     const onKeyUp = (event: KeyboardEvent) => {
-      if (event.code === "Space" || event.code === "KeyZ") s().holdTool(null);
+      if (HELD_KEYS.some((each) => each.tool !== null && each.code === event.code))
+        s().holdTool(null);
     };
     const onBlur = () => s().holdTool(null);
 
@@ -2265,7 +2249,7 @@ export function useCanvasHands(
       stage.removeEventListener("paste", onPaste);
       stage.removeEventListener("pointerleave", onLeave);
     };
-  }, [stage, store, onAsk, onFind, onCommands]);
+  }, [stage, store, onAsk, onFind]);
 }
 
 function unionBoxes(boxes: ReadonlyArray<Box>): Box {

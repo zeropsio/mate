@@ -111,6 +111,23 @@ export async function drawScreen(
 }
 
 /** The drawing as a picture at `scale` (1–3); JPEG gets a white ground. */
+/** The largest side and area a browser's canvas draws (Chrome's and Safari's lower bounds). */
+const CANVAS_SIDE = 16_384;
+const CANVAS_AREA = 268_000_000;
+
+/**
+ * The scale a picture is drawn at: the one asked, or less for a page so long that the browser's
+ * canvas could not hold it, so a long page still comes out whole, only finer than asked.
+ */
+export function pictureScale(drawn: Pick<Drawn, "width" | "height">, scale: number): number {
+  return Math.min(
+    scale,
+    CANVAS_SIDE / Math.max(1, drawn.width),
+    CANVAS_SIDE / Math.max(1, drawn.height),
+    Math.sqrt(CANVAS_AREA / Math.max(1, drawn.width * drawn.height)),
+  );
+}
+
 export async function rasterize(
   drawn: Drawn,
   scale: number,
@@ -122,8 +139,9 @@ export async function rasterize(
   image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(drawn.svg)}`;
   await image.decode();
   const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(drawn.width * scale));
-  canvas.height = Math.max(1, Math.round(drawn.height * scale));
+  const drawnAt = pictureScale(drawn, scale);
+  canvas.width = Math.max(1, Math.round(drawn.width * drawnAt));
+  canvas.height = Math.max(1, Math.round(drawn.height * drawnAt));
   const context = canvas.getContext("2d");
   if (!context) throw new Error("This browser cannot draw pictures.");
   if (type === "image/jpeg") {

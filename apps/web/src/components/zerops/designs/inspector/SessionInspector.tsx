@@ -6,7 +6,7 @@
 import { designFileKind, THEME_FILE } from "@t3tools/shared/design/format";
 import type { NodeId, ScreenEdit } from "@t3tools/shared/design/model";
 import { detachInstance, partWords, readPart } from "@t3tools/shared/design/parts";
-import { readTokens } from "@t3tools/shared/design/tokens";
+import { readTokens, themeAxes } from "@t3tools/shared/design/tokens";
 import { nodeSource } from "@t3tools/shared/design/tree";
 import { useMemo } from "react";
 
@@ -53,7 +53,8 @@ export function SessionInspector() {
         .map((each) => readPart(each.file, each.text)),
       partTexts: new Map(texts.map((each) => [each.file, each.text])),
       tokens: theme.tokens,
-      themes: theme.themes,
+      // The light and dark theme's values: another axis's (brand=kiln) is chosen in Variables.
+      themes: themeAxes(theme.themes).find((each) => each.axis === "theme")?.values ?? [],
       assets: assetFiles,
       usedColors: used.colors,
       usedFonts: used.fonts,

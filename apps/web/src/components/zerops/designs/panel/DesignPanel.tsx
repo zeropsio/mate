@@ -194,7 +194,13 @@ export function DesignPanel(props: DesignPanelProps) {
       : undefined;
   const nameOf = (at: string) => listed(at)?.name;
   const shown = path === null ? undefined : listed(path);
-  const name = shown?.name;
+  // Its design.json says it where the list holds it not (yet): a design opened from a link.
+  const sourceFiles = source?.files;
+  const ownName = useMemo(
+    () => (sourceFiles === undefined ? undefined : (designScreens(sourceFiles).name ?? undefined)),
+    [sourceFiles],
+  );
+  const name = shown?.name ?? ownName;
   useEffect(() => {
     if (path !== null && name !== undefined) {
       useRightPanelStore.getState().nameDesign(threadRef, path, name);

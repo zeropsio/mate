@@ -142,7 +142,7 @@ function setupCard(rows: ReadonlyArray<HqNavigationChange>, details: ReadonlyArr
   };
 }
 
-// witness: packages/client-runtime/src/zerops/work/changeWork.ts |     setup: isRecipeChange({ repos: change.repos ?? [] }), →     setup: false,
+// witness: packages/client-runtime/src/zerops/work/changeWork.ts |     setup: isRecipeChange({ repos }), →     setup: false,
 it("CS-SETUPCARD: A setup change a turn left keeps one card in its conversation through every moment HQ gives it, never as a Draft: HQ merging it by itself, HQ's merge waiting for the change that brings the setup it builds on with Merge exactly where HQ offers it, its Mate repairing it, the reader's Merge only where HQ asks them, the review HQ asks of what it can't land, its Mate gone or placed but never told, of the reader by name or among every eligible merger HQ names, or of another person, with Merge and Drop exactly where HQ offers the reader them, or HQ letting nobody merge it, which it says, with Drop exactly where HQ offers it, then merged; breaks: a setup change the Mate opened and described has no card, its card offers Accept, an Accepted step, a Preview check or a Preview that never builds, or a setup wait's Merge names nobody and stands where HQ offers no Merge, or a review asked of several mergers, or of another person, offers no Drop HQ offers, or one HQ lets nobody merge says nothing of it or offers no Drop HQ offers", () => {
   const open = (
     state: "making" | "checked",

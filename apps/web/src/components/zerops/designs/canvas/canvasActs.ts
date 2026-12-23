@@ -5,7 +5,9 @@
  */
 import {
   designFileKind,
+  layDesign,
   layInRow,
+  ROW_WRAP,
   readManifest,
   versionOfFile,
   withCompanions,
@@ -33,7 +35,7 @@ import {
 } from "../pictures/pictures.logic";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 
-import { tokenLabel } from "../inspector/inspector.logic";
+import { ALIGN_NAMES_BY_SIDE, tokenLabel } from "../inspector/inspector.logic";
 import { variableOfColour } from "../paint/eyedropper.logic";
 import { makeMask, maskedOf, maskGroupOf, releaseMask } from "../paint/masks";
 import { startCrop, turnIntoShapes } from "../paint/pictureActs";
@@ -567,6 +569,53 @@ function distributeScreens(store: DesignSessionStore, axis: "x" | "y") {
   session.placeScreens(moves);
 }
 
+/** A page's name no page of the design has: `Page 2` beside the one there always is. */
+export const nextPageName = (pages: ReadonlyArray<{ readonly name: string }>): string => {
+  for (let n = Math.max(2, pages.length + 1); ; n += 1) {
+    const name = `Page ${String(n)}`;
+    if (!pages.some((page) => page.name === name)) return name;
+  }
+};
+
+/**
+ * How wide a tidy's lines run: of a few widths (one desktop screen to eight), the one at which the
+ * whole design stands largest in the view as it is now. Written with the rows, so a later
+ * change of the view moves nothing.
+ */
+function wrapThatFills(session: DesignSession, ordered: ReadonlyArray<string>): number {
+  const { viewport, insetLeft, insetRight } = session;
+  const width = Math.max(240, viewport.width - insetLeft - insetRight);
+  const height = Math.max(240, viewport.height - 96);
+  const screens = session.screens.flatMap((file) => {
+    const head = session.tree(file)?.head;
+    return head ? [{ file, head }] : [];
+  });
+  let best = { wrap: ROW_WRAP, zoom: 0 };
+  for (let desktops = 1; desktops <= 8; desktops += 1) {
+    const wrap = desktops * 1560;
+    const laid = layDesign({
+      screens,
+      manifest: {
+        ...session.manifest,
+        places: {},
+        rows: Object.fromEntries(ordered.map((file, n) => [file, { at: 1, n, wrap }])),
+      },
+      held: new Map(),
+      heights: session.heights,
+    });
+    const area = unionOf([
+      ...[...laid.screens].flatMap(([file, box]) =>
+        box ? [{ ...box, height: Math.max(box.height, session.heights.get(file) ?? 0) }] : [],
+      ),
+      ...laid.live.values(),
+    ]);
+    if (!area) continue;
+    const zoom = Math.min(width / area.width, height / area.height);
+    if (zoom > best.zoom * 1.02) best = { wrap, zoom };
+  }
+  return best.wrap;
+}
+
 /** A design's first screen, which a tidy puts first: its home (`home.html`, `index.html`). */
 const isHome = (file: string) => /^(?:home|index)\.html?$/iu.test(file);
 
@@ -616,7 +665,14 @@ function tidyScreens(store: DesignSessionStore) {
     .filter((file) => readManifest(session.files.get("design.json")?.text ?? null).places[file]);
   // The whole design: its screens leave their places for rows, laid out as they show.
   if (!some) {
-    session.placeScreens(new Map(), { glide: true, flow: ordered, unplace: versionPlaces });
+    session.placeScreens(new Map(), {
+      glide: true,
+      flow: ordered,
+      unplace: versionPlaces,
+      wrap: wrapThatFills(session, ordered),
+    });
+    // The whole design in view as it now stands, as ⇧1 shows it.
+    store.getState().fit();
     return;
   }
   const boxes = new Map(screens.map(({ file, box }) => [file, box]));
@@ -631,6 +687,7 @@ function tidyScreens(store: DesignSessionStore) {
   );
   const moves = new Map([...laid.places].map(([file, at]) => [file, roundPoint(at)]));
   session.placeScreens(moves, { glide: true, unplace: versionPlaces });
+  store.getState().fit();
 }
 
 const roundPoint = (point: Point): Point => ({ x: Math.round(point.x), y: Math.round(point.y) });
@@ -896,12 +953,12 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     can: editsPicked,
     run: (store) => order(store, -1, true),
   },
-  alignAct("left", "Align left", "⌥A"),
-  alignAct("center", "Align horizontal centres", "⌥H"),
-  alignAct("right", "Align right", "⌥D"),
-  alignAct("top", "Align top", "⌥W"),
-  alignAct("middle", "Align vertical centres", "⌥V"),
-  alignAct("bottom", "Align bottom", "⌥S"),
+  alignAct("left", ALIGN_NAMES_BY_SIDE.left, "⌥A"),
+  alignAct("center", ALIGN_NAMES_BY_SIDE.center, "⌥H"),
+  alignAct("right", ALIGN_NAMES_BY_SIDE.right, "⌥D"),
+  alignAct("top", ALIGN_NAMES_BY_SIDE.top, "⌥W"),
+  alignAct("middle", ALIGN_NAMES_BY_SIDE.middle, "⌥V"),
+  alignAct("bottom", ALIGN_NAMES_BY_SIDE.bottom, "⌥S"),
   {
     id: "distribute-x",
     name: "Spread evenly across",
@@ -965,6 +1022,19 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     keys: "⌃⌥T",
     can: (session) => session.mayEdit && session.screens.length > 1,
     run: (store) => tidyScreens(store),
+  },
+  {
+    id: "new-page",
+    name: "New page",
+    group: "Screens",
+    keys: null,
+    can: (session) => session.mayEdit,
+    // The selected screens go onto it; else it starts empty.
+    run: (store) => {
+      const session = store.getState();
+      const screens = session.selection.kind === "screens" ? session.selection.screens : [];
+      session.moveToPage(screens, nextPageName(session.manifest.pages));
+    },
   },
   {
     id: "select-all",
@@ -1118,6 +1188,38 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     },
   },
   {
+    id: "go-in",
+    name: "Select inside",
+    group: "Edit",
+    keys: "↵",
+    can: always,
+    run: (store) => goIn(store),
+  },
+  {
+    id: "go-out",
+    name: "Select its parent",
+    group: "Edit",
+    keys: "⎋",
+    can: always,
+    run: (store) => goOut(store),
+  },
+  {
+    id: "commands",
+    name: "Show commands",
+    group: "View",
+    keys: "⌘P",
+    can: always,
+    run: (store) => store.getState().setMenu({ kind: "commands" }),
+  },
+  {
+    id: "shortcuts",
+    name: "Keyboard shortcuts",
+    group: "View",
+    keys: "?",
+    can: always,
+    run: (store) => store.getState().setMenu({ kind: "shortcuts" }),
+  },
+  {
     id: "find",
     name: "Find a layer",
     group: "View",
@@ -1206,16 +1308,54 @@ const ALIGN_CODES: Readonly<Record<string, Side>> = {
 };
 
 /**
+ * Keys held rather than pressed, and the arrows: the keys table lends their tools while they are
+ * down and nudges by the arrows; the shortcuts sheet lists them with the acts.
+ */
+export const HELD_KEYS: ReadonlyArray<{
+  readonly code: string | null;
+  readonly keys: string;
+  readonly name: string;
+  readonly tool: CanvasTool | null;
+}> = [
+  { code: "Space", keys: "Space", name: "Hold to move the view", tool: "hand" },
+  { code: "KeyZ", keys: "Z", name: "Hold to zoom", tool: "zoom" },
+  { code: null, keys: "← ↑ → ↓", name: "Nudge by 1 px, with ⇧ by 10 px", tool: null },
+];
+
+/**
+ * The layers list's own keys and presses, which no act has: with the keyboard in it the list walks
+ * and opens its rows by them (`layers/LayersPanel.tsx`), and every other key is the canvas's. The
+ * shortcuts sheet lists them with the acts.
+ */
+export const LAYERS_KEYS: ReadonlyArray<{ readonly keys: string; readonly name: string }> = [
+  { keys: "↑ ↓", name: "Walk the rows, with ⇧ a range" },
+  { keys: "→", name: "Open a row, then go into it" },
+  { keys: "←", name: "Close a row, then go to what holds it" },
+  { keys: "⌥→ ⌥←", name: "Open or close everything inside" },
+  { keys: "⌥ press", name: "On a row's arrow: everything inside too" },
+  { keys: "⇧ press", name: "On a screen's arrow: open it beside the others" },
+  { keys: "⌥ drag", name: "Copy the rows where they are dropped" },
+  { keys: "Tab", name: "While renaming: go on to the next row's name" },
+  { keys: "⇧F10", name: "The menu of the selected row" },
+];
+
+/**
  * The act a key stands for, by its physical key (⌥ changes the letter a Mac types). `meta` is ⌘
  * or ⌃: tidy up's ⌃⌥T arrives there.
  */
 export function actForKey({ code, meta, ctrl = false, shift, alt }: CanvasKey): string | null {
+  if (code === "Escape") return "go-out";
+  if (code === "Enter" && !meta) return shift ? "go-out" : "go-in";
+  // ? is ⇧/ on most keyboards: the sheet of every key.
+  if (code === "Slash" && shift && !meta) return "shortcuts";
   if (ctrl && alt) {
     if (code === "KeyT") return "tidy";
     if (code === "KeyH") return "distribute-x";
     if (code === "KeyV") return "distribute-y";
   }
   if (meta) {
+    if (code === "KeyM" && ctrl) return "mask-make";
+    if (code === "KeyP") return "commands";
     if (code === "KeyZ") return shift ? "redo" : "undo";
     if (code === "KeyE" && shift) return "export";
     if (code === "Enter" && alt) return "play";

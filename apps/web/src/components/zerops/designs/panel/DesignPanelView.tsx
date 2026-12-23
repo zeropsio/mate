@@ -348,7 +348,8 @@ function StartDesign(props: {
       disabled={blocked}
       first={
         // One place of the wall for the ways that are no style, so its first row shows styles.
-        <div className={`grid gap-4 ${props.fromApp ? "grid-rows-3" : "grid-rows-2"}`}>
+        // Its one column shrinks with the wall's: a long line never runs its cards out of it.
+        <div className={`grid grid-cols-1 gap-4 ${props.fromApp ? "grid-rows-3" : "grid-rows-2"}`}>
           {props.fromApp ? (
             <StartCard
               disabled={blocked}
@@ -416,7 +417,7 @@ function StartCard(props: {
       pressable
       render={<button disabled={props.disabled} type="button" />}
     >
-      <span className="flex flex-1 items-center px-2">
+      <span className="flex min-w-0 flex-1 items-center px-2">
         <Row lead={<LogoTile>{props.icon}</LogoTile>} line={props.line} title={props.title} />
       </span>
     </Card>

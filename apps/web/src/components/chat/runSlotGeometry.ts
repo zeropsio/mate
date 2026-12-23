@@ -82,7 +82,7 @@ function verticalPadding(element: HTMLElement): number {
 
 /**
  * Says the room the card needs with its history given back: the slot, its gap
- * above it, the card's head and the history's own edges. On a short page the card
+ * above it, the foot under it, the card's head and the history's own edges. On a short page the card
  * holds them whole once the history has none left to give. Measured from the
  * history's bottom, the head was left out, and a slot past the cap (a batch
  * deploy's rows) ran out of the card's frame by the head's height.
@@ -104,9 +104,16 @@ export function placeSlot(list: HTMLOListElement | null): void {
   const given =
     scroll === null ? 0 : scroll.getBoundingClientRect().height - verticalPadding(scroll);
   const from = chat.getBoundingClientRect().top;
+  // A foot under the working row (the screens its turn drew, `WorkingDesigns`) is the card's to
+  // hold too: counted out of it, it ran past the card's frame over the band under the card.
+  const foot = chat.querySelector<HTMLElement>(":scope > [data-working-designs]");
+  const bottom =
+    foot === null
+      ? slotRect.bottom
+      : Math.max(slotRect.bottom, foot.getBoundingClientRect().bottom);
   // Said on the card for its own cap (`@property --run-slot-room`): nothing
   // under it inherits it, so a change of it restyles the card's box alone.
-  writeStyle(chat, "--run-slot-room", `${Math.ceil(slotRect.bottom - from - given)}px`);
+  writeStyle(chat, "--run-slot-room", `${Math.ceil(bottom - from - given)}px`);
 }
 
 /**

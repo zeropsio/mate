@@ -41,6 +41,8 @@ export interface Drawn {
   readonly theme: string | null;
   /** The addresses of pictures, fonts and stylesheets that could not be put in: they draw as missing. */
   readonly missing: ReadonlyArray<string>;
+  /** Each picture the element's markup names, by its address there, as data: for a copy that goes without the Mate. */
+  readonly pictures: Readonly<Record<string, string>>;
 }
 
 function exportRuntime(protocol: string, nodeAttribute: string) {
@@ -878,6 +880,9 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
       css,
       theme,
       missing: [...missing],
+      pictures: Object.fromEntries(
+        (await Promise.all(shown.map(picturesOf))).flatMap((each) => [...each]),
+      ),
     };
   };
 

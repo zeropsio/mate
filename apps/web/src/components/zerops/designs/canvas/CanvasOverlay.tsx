@@ -5,14 +5,16 @@
  * being drawn. It follows the view through three CSS variables the stage sets each frame
  * (`--vx`, `--vy`, `--vz`), so a pan re-renders nothing.
  */
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 
+import { LINE_GAP } from "@t3tools/shared/design/format";
 import type { Box, NodeId, Point } from "@t3tools/shared/design/model";
 import { Dot } from "~/components/ui/dot";
 
 import {
   SCREENS_GLIDE_MS,
   useDesignSession,
+  useDesignSessionStore,
   useScreenBox,
   type CanvasGuide,
 } from "../designSession";
@@ -59,12 +61,30 @@ const HANDLE_AT: Readonly<Record<ResizeHandle, readonly [number, number]>> = {
   w: [0, 0.5],
 };
 
+/** A screen's name, as it stands over the screen at any zoom (`h-6`). */
+const NAME_HEIGHT = 24;
+
 export const CanvasOverlay = memo(function CanvasOverlay() {
   const slot = useOverlaySlot();
+  const store = useDesignSessionStore();
+  const root = useRef<HTMLDivElement>(null);
+  // Below the zoom where the room between two lines of screens no longer holds a name, only the
+  // selected and the hovered screens wear theirs: no name ever stands over another screen.
+  useEffect(() => {
+    const mark = (zoom: number) => {
+      const hidden = LINE_GAP * zoom < NAME_HEIGHT + 2;
+      if (root.current) root.current.dataset.names = hidden ? "hidden" : "shown";
+    };
+    mark(store.getState().view.zoom);
+    return store.subscribe((state, previous) => {
+      if (state.view.zoom !== previous.view.zoom) mark(state.view.zoom);
+    });
+  }, [store]);
   return (
     <div
-      className="pointer-events-none absolute inset-0 overflow-hidden contain-strict"
+      className="group/overlay pointer-events-none absolute inset-0 overflow-hidden contain-strict"
       data-canvas-overlay
+      ref={root}
     >
       <ScreenTitles />
       <HoverMark />
@@ -98,6 +118,10 @@ const ScreenTitle = memo(function ScreenTitle({ screen }: { readonly screen: str
   const selected = useDesignSession(
     (s) => s.selection.kind === "screens" && s.selection.screens.includes(screen),
   );
+  const marked = useDesignSession(
+    (s) =>
+      s.hover?.screen === screen || (s.selection.kind === "nodes" && s.selection.screen === screen),
+  );
   const by = useDesignSession((s) =>
     s.drag?.kind === "screens" && s.drag.screens.includes(screen) ? s.drag.by : null,
   );
@@ -114,7 +138,7 @@ const ScreenTitle = memo(function ScreenTitle({ screen }: { readonly screen: str
         style={{ ...worldBox({ ...at, height: height ?? at.height }), transition: glide }}
       />
       <div
-        className="absolute top-0 left-0 flex h-6 items-end pb-1"
+        className={`absolute top-0 left-0 flex h-6 items-end pb-1 ${selected || marked ? "" : "group-data-[names=hidden]/overlay:invisible"}`}
         style={{
           ...worldPoint(at.x, at.y),
           width: `calc(${at.width}px * var(--vz))`,
@@ -203,7 +227,17 @@ function SelectionMark() {
   const mayEdit = useDesignSession((s) => s.mayEdit);
   const drag = useDesignSession((s) => s.drag);
   const editing = useDesignSession((s) => s.editingText !== null);
-  const screensBy = drag?.kind === "screens" ? drag.by : null;
+  // The outline goes with the screens in hand only when it is theirs: the layers open a gap by
+  // moving screens that are not the selected one.
+  const dragsSelection = useDesignSession((s) => {
+    const moved = s.drag?.kind === "screens" ? s.drag.screens : null;
+    return (
+      moved !== null &&
+      s.selection.kind === "screens" &&
+      s.selection.screens.some((screen) => moved.includes(screen))
+    );
+  });
+  const screensBy = drag?.kind === "screens" && dragsSelection ? drag.by : null;
   const union = unionOf(boxes);
   if (!union || editing) return null;
   const shown = screensBy ? offset(union, screensBy) : union;

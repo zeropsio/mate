@@ -36,6 +36,7 @@ function message(
   role: "user" | "assistant",
   when: string,
   text: string,
+  streaming = false,
 ): TimelineEntry {
   return {
     kind: "message",
@@ -46,7 +47,7 @@ function message(
       role,
       text,
       turnId,
-      streaming: false,
+      streaming,
       createdAt: when,
       updatedAt: when,
     },
@@ -115,6 +116,21 @@ const drawingEntries = (count: number): TimelineEntry[] => [
   ...writes(count, true),
 ];
 
+/** A turn that drew a desktop's screens alone, Home and the Bag: it can be drawn for a phone too. */
+const DESKTOP_ENTRIES: TimelineEntry[] = [
+  message("ask", "user", at(9), ASK),
+  wrote("w1", at(8), "home.html"),
+  wrote("w2", at(7), "cart.html"),
+  message("answer", "assistant", at(4), "Home and the Bag are drawn, with the theme's warm paper."),
+];
+
+/** The turn ending: every write done, its answer's words arriving at the card's foot. */
+const endingEntries: TimelineEntry[] = [
+  message("ask", "user", at(9), ASK),
+  ...writes(TURN_WRITES.length, false),
+  message("answer", "assistant", at(4), ANSWER, true),
+];
+
 const Transcript = withRunCards(ConversationTranscript, (props) => ({
   ...props.timeline.timeline,
   liveCalls: true,
@@ -175,8 +191,9 @@ const byCommandEntries = (working: boolean): TimelineEntry[] => [
 ];
 
 const transcriptOf = (
-  drawing: number | null,
+  drawing: number | "ending" | null,
   byCommand = false,
+  desktop = false,
 ): ComponentProps<typeof ConversationTranscript> => ({
   timeline: {
     open: `${environmentId}:${threadId}`,
@@ -186,8 +203,12 @@ const transcriptOf = (
       timelineEntries: byCommand
         ? byCommandEntries(drawing !== null)
         : drawing === null
-          ? ENTRIES
-          : drawingEntries(drawing),
+          ? desktop
+            ? DESKTOP_ENTRIES
+            : ENTRIES
+          : drawing === "ending"
+            ? endingEntries
+            : drawingEntries(drawing),
       routeThreadKey: `${environmentId}:${threadId}`,
       activeThreadEnvironmentId: environmentId,
       asker: "Avery",
@@ -231,8 +252,15 @@ const canvasSource: DesignSource = {
 export interface TurnScene {
   /** The design open beside the conversation, which then stands 416 wide. */
   readonly beside: boolean;
-  /** The turn still at work at this write of `TURN_WRITES` (from 1), which is being written. */
-  readonly drawing?: number;
+  /**
+   * The turn still at work at this write of `TURN_WRITES` (from 1), which is being written; or
+   * ending, its answer's words arriving.
+   */
+  readonly drawing?: number | "ending";
+  /** Beside the design, the chat's width; the panel's own (416) by default. */
+  readonly chatWidth?: number;
+  /** A turn that drew a desktop's screens alone. */
+  readonly desktop?: boolean;
   /** The turn on Codex, whose subagents wrote by command: what it drew is the server's word. */
   readonly byCommand?: boolean;
 }
@@ -249,11 +277,12 @@ export function TurnSceneView(scene: TurnScene) {
         />
         <div
           className={`flex min-w-0 flex-col px-3 pt-3 sm:px-5 sm:pt-4 ${scene.beside ? "w-104 flex-none" : "flex-1"}`}
+          style={scene.chatWidth === undefined ? undefined : { width: scene.chatWidth }}
         >
           {scene.byCommand === true ? (
             <ByCommandTranscript {...transcriptOf(scene.drawing ?? null, true)} />
           ) : (
-            <Transcript {...transcriptOf(scene.drawing ?? null)} />
+            <Transcript {...transcriptOf(scene.drawing ?? null, false, scene.desktop === true)} />
           )}
         </div>
         {scene.beside ? (
@@ -306,6 +335,9 @@ export const turnScenes = {
   "drawing-beside": scene({ beside: true, drawing: 2 }),
   "by-command": scene({ beside: false, byCommand: true }),
   "by-command-working": scene({ beside: false, byCommand: true, drawing: 1 }),
+  ending: scene({ beside: true, drawing: "ending", chatWidth: 460 }),
+  "reply-460": scene({ beside: true, chatWidth: 460, desktop: true }),
+  "reply-desktop": scene({ beside: false, desktop: true }),
   "write-1": scene({ beside: false, drawing: 1 }),
   "write-2": scene({ beside: false, drawing: 2 }),
   "write-3": scene({ beside: false, drawing: 3 }),

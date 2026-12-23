@@ -36,27 +36,26 @@ import { Toolbar } from "~/components/ui/toolbar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
 import { useDesignSession, type CanvasTool } from "../designSession";
+import { actById } from "./canvasActs";
 import { ASK_KEYS } from "../panel/designPointing";
 
 interface ToolEntry {
   readonly tool: CanvasTool;
-  readonly name: string;
-  readonly key: string;
   readonly Icon: ComponentType<{ "aria-hidden"?: boolean }>;
 }
 
 const SELECT_TOOLS: ReadonlyArray<ToolEntry> = [
-  { tool: "move", name: "Move", key: "V", Icon: MousePointer2Icon },
-  { tool: "hand", name: "Hand", key: "H", Icon: HandIcon },
+  { tool: "move", Icon: MousePointer2Icon },
+  { tool: "hand", Icon: HandIcon },
 ];
 
 const MAKE_TOOLS: ReadonlyArray<ToolEntry> = [
-  { tool: "frame", name: "Frame", key: "F", Icon: FrameIcon },
-  { tool: "rectangle", name: "Rectangle", key: "R", Icon: SquareIcon },
-  { tool: "ellipse", name: "Ellipse", key: "O", Icon: CircleIcon },
-  { tool: "text", name: "Text", key: "T", Icon: TypeIcon },
-  { tool: "pen", name: "Pen", key: "P", Icon: PenToolIcon },
-  { tool: "note", name: "Note", key: "N", Icon: StickyNoteIcon },
+  { tool: "frame", Icon: FrameIcon },
+  { tool: "rectangle", Icon: SquareIcon },
+  { tool: "ellipse", Icon: CircleIcon },
+  { tool: "text", Icon: TypeIcon },
+  { tool: "pen", Icon: PenToolIcon },
+  { tool: "note", Icon: StickyNoteIcon },
 ];
 
 export function Tip({
@@ -66,7 +65,7 @@ export function Tip({
   children,
 }: {
   label: string;
-  keys?: string;
+  keys?: string | null | undefined;
   side?: "top" | "bottom";
   children: ReactElement;
 }) {
@@ -101,20 +100,25 @@ export const CanvasToolbar = memo(function CanvasToolbar({
   const canUndo = useDesignSession((s) => s.mayEdit && s.undo.some((c) => c.by === "You"));
   const undo = useDesignSession((s) => s.undoChange);
 
-  const toolButton = (entry: ToolEntry) => (
-    <Tip key={entry.tool} keys={entry.key} label={entry.name}>
-      <Button
-        aria-label={entry.name}
-        aria-pressed={tool === entry.tool}
-        data-pressed={tool === entry.tool || undefined}
-        onClick={() => setTool(entry.tool)}
-        size="icon-sm"
-        variant="ghost"
-      >
-        <entry.Icon aria-hidden />
-      </Button>
-    </Tip>
-  );
+  // A tool's name and key are its act's, as ⌘P and the shortcuts sheet say them.
+  const toolButton = (entry: ToolEntry) => {
+    const act = actById(`tool-${entry.tool}`);
+    const name = act?.name ?? entry.tool;
+    return (
+      <Tip key={entry.tool} keys={act?.keys} label={name}>
+        <Button
+          aria-label={name}
+          aria-pressed={tool === entry.tool}
+          data-pressed={tool === entry.tool || undefined}
+          onClick={() => setTool(entry.tool)}
+          size="icon-sm"
+          variant="ghost"
+        >
+          <entry.Icon aria-hidden />
+        </Button>
+      </Tip>
+    );
+  };
 
   return (
     <Toolbar aria-label="Canvas tools" data-canvas-chrome size="stage">
@@ -131,7 +135,7 @@ export const CanvasToolbar = memo(function CanvasToolbar({
               zoom. The tools and Ask stay to the last. */}
           <span className="contents @max-md:hidden">
             <Separator className="mx-1 h-4" orientation="vertical" />
-            <Tip keys="⌘Z" label="Undo your last change">
+            <Tip keys={actById("undo")?.keys} label={actById("undo")?.name ?? "Undo"}>
               <Button
                 aria-label="Undo"
                 disabled={!canUndo}

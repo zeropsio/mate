@@ -33,6 +33,7 @@ import {
   designFileKind,
   deviceHeight,
   readManifest,
+  screensOnPage,
   writeManifest,
 } from "@t3tools/shared/design/format";
 import { applyEdit } from "@t3tools/shared/design/edit";
@@ -281,6 +282,8 @@ export interface DesignSessionState {
   readonly columnPage: ColumnPage;
   /** Components opened on the canvas as cards beside the screens (`parts/button.html`), in order. */
   readonly openParts: ReadonlyArray<string>;
+  /** The page shown, by name (`design.json`'s `pages`); null: the first. */
+  readonly page: string | null;
   /** What was selected when each open component's card was gone to: Back to where I was. */
   readonly cameFrom: ReadonlyMap<string, CanvasSelection>;
   /** Pixels at the canvas's right edge that something floats over (the inspector): fits keep clear. */
@@ -299,6 +302,7 @@ export interface DesignSessionState {
   /** The canvas's own menus: its command list (⌘P), or the one a right press opened at a stage point. */
   readonly menu:
     | { readonly kind: "commands" }
+    | { readonly kind: "shortcuts" }
     | { readonly kind: "context"; readonly at: Point }
     | null;
 }
@@ -324,6 +328,11 @@ export interface DesignSessionActions {
   readonly select: (selection: CanvasSelection) => void;
   readonly setHover: (hover: CanvasHover | null) => void;
   readonly setDrag: (drag: CanvasDrag | null) => void;
+  /**
+   * What moves the screens next glides there, as a tidy does: a gap the layers open under a held
+   * screen's row, and its closing.
+   */
+  readonly glideScreens: () => void;
   readonly setEditingText: (editing: { screen: string; node: NodeId } | null) => void;
   readonly setHeight: (screen: string, height: number) => void;
   readonly setBoxes: (screen: string, boxes: Readonly<Record<NodeId, Box>>) => void;
@@ -345,6 +354,10 @@ export interface DesignSessionActions {
   readonly setColumnPage: (page: ColumnPage) => void;
   /** Go to component: its file as a card on the canvas, selected and in view. */
   readonly openPart: (file: string) => void;
+  /** Shows another page of the design, fitted. */
+  readonly setPage: (page: string | null) => void;
+  /** Puts screens (or none) on a page, a new one when it has no such name, and shows it. */
+  readonly moveToPage: (screens: ReadonlyArray<string>, page: string) => void;
   readonly closePart: (file: string) => void;
   /** Back to what was selected when the component's card was gone to, in view. */
   readonly backFromPart: (file: string) => void;
@@ -414,6 +427,8 @@ export interface DesignSessionActions {
       readonly glide?: boolean;
       readonly unplace?: ReadonlyArray<string>;
       readonly flow?: ReadonlyArray<string>;
+      /** How wide the new row's lines may run before they wrap. */
+      readonly wrap?: number;
     },
   ) => void;
   /** Screens are gliding to new places (`placeScreens` with `glide`): their marks follow. */
@@ -780,14 +795,21 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
       extra: Partial<DesignSessionState> = {},
     ) => {
       const before = get();
+      const manifestNow = readManifest(files.get("design.json")?.text ?? null);
+      const pages = manifestNow.pages;
+      const page = extra.page !== undefined ? extra.page : before.page;
       const screens = [
-        ...[...files.keys()]
-          .filter((file) => designFileKind(file) === "screen")
-          .toSorted((a, b) => a.localeCompare(b)),
+        ...screensOnPage(
+          [...files.keys()]
+            .filter((file) => designFileKind(file) === "screen")
+            .toSorted((a, b) => a.localeCompare(b)),
+          pages,
+          pages.some((each) => each.name === page) ? page : null,
+        ),
         // An open component stands beside the screens as a card: drawn, placed and edited as one.
         ...(extra.openParts ?? before.openParts).filter((file) => files.has(file)),
       ];
-      const manifest = readManifest(files.get("design.json")?.text ?? null);
+      const manifest = manifestNow;
       const { places, livePlaces } = placeAll(files, screens, manifest, before.heights);
       // A place a person gave stays shown though a design.json comes without it; a screen in its
       // row moves as the rows above it grow.
@@ -1051,6 +1073,7 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
       layersOpen: false,
       columnPage: "layers",
       openParts: [],
+      page: null,
       gliding: false,
       cameFrom: new Map(),
       insetRight: 0,
@@ -1228,6 +1251,7 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
         }
         set({ hover });
       },
+      glideScreens: () => glide(),
       setDrag: (drag) => {
         const was = get().drag;
         set({ drag });
@@ -1302,6 +1326,42 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
         }
         get().select({ kind: "screens", screens: [file] });
         get().fitSelection();
+      },
+      setPage: (page) => {
+        show(get().files, { page, selection: NOTHING_SELECTED });
+        get().fit();
+      },
+      moveToPage: (screens, page) => {
+        if (!get().mayEdit) return;
+        get().changeManifest((manifest) => {
+          const named = manifest.pages.length > 0 ? manifest.pages : [];
+          // The first page is every screen until there are two: it gets a name of its own.
+          const pages =
+            named.length > 0
+              ? named
+              : [
+                  {
+                    name: "Page 1",
+                    screens: get().screens.filter(
+                      (file) => designFileKind(file) === "screen" && !screens.includes(file),
+                    ),
+                  },
+                ];
+          const moved = pages.map((each) => ({
+            ...each,
+            screens: each.screens.filter((file) => !screens.includes(file)),
+          }));
+          const target = moved.find((each) => each.name === page);
+          return {
+            ...manifest,
+            pages: target
+              ? moved.map((each) =>
+                  each.name === page ? { ...each, screens: [...each.screens, ...screens] } : each,
+                )
+              : [...moved, { name: page, screens: [...screens] }],
+          };
+        });
+        get().setPage(page);
       },
       backFromPart: (file) => {
         const from = get().cameFrom.get(file);
@@ -1483,7 +1543,12 @@ export function createDesignSession(source: DesignSource): DesignSessionStore {
                 ([file]) => !moves.has(file) && !flow.includes(file),
               ),
             ),
-            ...Object.fromEntries(flow.map((file, n) => [file, { at, n }])),
+            ...Object.fromEntries(
+              flow.map((file, n) => [
+                file,
+                options?.wrap === undefined ? { at, n } : { at, n, wrap: options.wrap },
+              ]),
+            ),
           },
           // A tidy of the whole design: the app's pages with no screen flow after the rest.
           live:

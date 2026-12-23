@@ -4,9 +4,16 @@
  * is the browser's own drawing of the screen (`exportFrame.ts`).
  */
 import { composeScreen } from "@t3tools/shared/design/compose";
-import { designFileKind } from "@t3tools/shared/design/format";
+import { designFileKind, THEME_FILE } from "@t3tools/shared/design/format";
 import { htmlFile } from "@t3tools/shared/design/io/htmlOut";
 import { writePdf, type PdfPage } from "@t3tools/shared/design/io/pdf";
+import { toReact } from "@t3tools/shared/design/io/react";
+import {
+  siteFiles,
+  zipSite,
+  type SitePicture,
+  type SiteScreen,
+} from "@t3tools/shared/design/io/site";
 import { deckOf } from "@t3tools/shared/design/io/slides";
 import type { NodeId } from "@t3tools/shared/design/model";
 import { nodeSource } from "@t3tools/shared/design/tree";
@@ -18,7 +25,7 @@ import { writeItemsToClipboard, writeTextToClipboard } from "~/hooks/useCopyToCl
 import type { CanvasAct } from "../canvas/canvasActs";
 import type { DesignSession, DesignSessionStore } from "../designSession";
 import { composeLibraryOf, pageFilesOf } from "../panel/designFiles";
-import { drawScreen, rasterize, type PictureType } from "./exportFrame";
+import { drawScreen, pictureScale, rasterize, type PictureType } from "./exportFrame";
 import type { Drawn } from "./exportRuntime";
 
 export const EXPORT_FORMATS = ["png", "jpeg", "webp", "svg", "pdf", "html"] as const;
@@ -127,8 +134,8 @@ async function pdfPage(drawn: Drawn, scale: number): Promise<PdfPage> {
     width: drawn.width,
     height: drawn.height,
     jpeg: await bytesOf(jpeg),
-    pixelWidth: Math.max(1, Math.round(drawn.width * scale)),
-    pixelHeight: Math.max(1, Math.round(drawn.height * scale)),
+    pixelWidth: Math.max(1, Math.round(drawn.width * pictureScale(drawn, scale))),
+    pixelHeight: Math.max(1, Math.round(drawn.height * pictureScale(drawn, scale))),
     words: drawn.words,
   };
 }
@@ -155,6 +162,8 @@ export async function exportSelection(
   const exported = only ?? exportedOf(session);
   if (exported.length === 0 || settings.length === 0) return;
   const missing = new Set<string>();
+  /** Screens too long for a browser canvas at the scale asked, drawn smaller. */
+  const finer = new Set<string>();
   try {
     const drawings: Drawn[] = [];
     for (const item of exported) {
@@ -201,9 +210,18 @@ export async function exportSelection(
           );
         } else {
           const picture = await rasterize(drawn, setting.scale, PICTURE_TYPES[setting.format]);
+          const drawnAt = pictureScale(drawn, setting.scale);
+          if (drawnAt < setting.scale) {
+            finer.add(`${item.name} at ${Math.round(drawnAt * 10) / 10}×`);
+          }
           download(picture, `${stem}.${setting.format === "jpeg" ? "jpg" : setting.format}`);
         }
       }
+    }
+    if (finer.size > 0) {
+      store
+        .getState()
+        .say(`Too long to draw at that scale, so drawn smaller: ${listWords([...finer])}.`);
     }
     if (missing.size > 0) {
       const names = [...missing];
@@ -218,13 +236,14 @@ export async function exportSelection(
   }
 }
 
-export type CopyFormat = "png" | "svg" | "html" | "tailwind";
+export type CopyFormat = "png" | "svg" | "html" | "tailwind" | "react";
 
 export const COPY_NAMES: Readonly<Record<CopyFormat, string>> = {
   png: "Copy as PNG",
   svg: "Copy as SVG",
   html: "Copy as HTML",
   tailwind: "Copy as Tailwind",
+  react: "Copy as React",
 };
 
 /**
@@ -257,6 +276,42 @@ export function tailwindOf(session: DesignSession): string | null {
   return null;
 }
 
+/**
+ * The selection as a React module: its markup as the file writes it, its components as
+ * components, the theme as CSS variables (`toReact`).
+ */
+export function reactOf(session: DesignSession): string | null {
+  const selection = session.selection;
+  const parts = new Map<string, string>();
+  for (const [file, entry] of session.files) {
+    if (designFileKind(file) === "part") parts.set(file, entry.text);
+  }
+  const theme = session.files.get(THEME_FILE)?.text ?? null;
+  if (selection.kind === "nodes") {
+    const text = session.files.get(selection.screen)?.text;
+    const tree = session.tree(selection.screen);
+    if (!text || !tree) return null;
+    const markup = selection.nodes.map((node) => nodeSource(text, tree, node).trim()).join("\n");
+    const first = tree.nodes.get(selection.nodes[0]!);
+    return toReact({ name: first?.label ?? "Element", markup, parts, theme });
+  }
+  if (selection.kind === "screens" && selection.screens.length === 1) {
+    const screen = selection.screens[0]!;
+    const text = session.files.get(screen)?.text;
+    if (text === undefined) return null;
+    // A component's own card copies as the component, used once.
+    const name =
+      designFileKind(screen) === "part" ? screen.slice("parts/".length, -".html".length) : null;
+    return toReact({
+      name: session.screenName(screen),
+      markup: name === null ? text : `<x-${name}></x-${name}>`,
+      parts,
+      theme,
+    });
+  }
+  return null;
+}
+
 /** Whether a copy can be made of what is selected: one screen or elements of one. */
 export const canCopy = (session: DesignSession) =>
   session.selection.kind === "nodes" ||
@@ -267,6 +322,11 @@ export function copySelection(store: DesignSessionStore, format: CopyFormat): vo
   const session = store.getState();
   if (!canCopy(session)) return;
   const say = (text: string) => store.getState().say(text);
+  if (format === "react") {
+    const source = reactOf(session);
+    if (source !== null) void writeTextToClipboard(source).then(() => say("Copied as React."));
+    return;
+  }
   if (format === "tailwind") {
     const source = tailwindOf(session);
     if (source !== null) void writeTextToClipboard(source).then(() => say("Copied as Tailwind."));
@@ -318,6 +378,79 @@ export function copySelection(store: DesignSessionStore, format: CopyFormat): vo
   ).then(() => say("Copied as HTML."), failed);
 }
 
+/** A data address's bytes and their kind of picture; null for any other address. */
+function pictureOfData(
+  url: string,
+): { readonly bytes: Uint8Array; readonly extension: string } | null {
+  const match = /^data:image\/([\w+.-]+);base64,(.*)$/su.exec(url);
+  if (!match) return null;
+  const binary = atob(match[2]!);
+  const bytes = new Uint8Array(binary.length);
+  for (let at = 0; at < binary.length; at++) bytes[at] = binary.charCodeAt(at);
+  return { bytes, extension: match[1]!.replace("jpeg", "jpg").replace("svg+xml", "svg") };
+}
+
+/**
+ * The whole design as one folder that works from disk (a zip): every screen a page, the slides'
+ * order first, with its pictures, fonts and theme inside, its presses as in Play, and an index.
+ */
+export async function exportSite(store: DesignSessionStore): Promise<void> {
+  const session = store.getState();
+  const screens = deckOf(
+    session.manifest.slides,
+    session.screens.filter((screen) => designFileKind(screen) === "screen"),
+  );
+  if (screens.length === 0) return;
+  const name = session.manifest.name ?? "Design";
+  const missing = new Set<string>();
+  try {
+    const pictures: SitePicture[] = [];
+    // Three screens drawn at a time: each is a page of its own to lay out and compile.
+    const drawn: SiteScreen[] = Array.from({ length: screens.length });
+    let next = 0;
+    await Promise.all(
+      Array.from({ length: Math.min(3, screens.length) }, async () => {
+        while (next < screens.length) {
+          const index = next++;
+          drawn[index] = await drawSite(screens[index]!);
+        }
+      }),
+    );
+    async function drawSite(screen: string): Promise<SiteScreen> {
+      const drawing = await drawScreen(session, screen, null);
+      for (const url of drawing.missing) missing.add(missingName(url));
+      for (const [url, data] of Object.entries(drawing.pictures)) {
+        const picture = pictureOfData(data);
+        if (picture) pictures.push({ url, ...picture });
+        else missing.add(missingName(url));
+      }
+      const preview = await rasterize(drawing, 0.4, "image/png");
+      const head = session.tree(screen)?.head;
+      return {
+        file: screen,
+        title: session.screenName(screen),
+        body: drawing.html,
+        css: drawing.css,
+        theme: drawing.theme,
+        preview: new Uint8Array(await preview.arrayBuffer()),
+        ...(head ? { size: { width: head.width, height: head.height } } : {}),
+      };
+    }
+    const zip = zipSite(siteFiles({ name, screens: drawn, pictures }));
+    download(new Blob([zip], { type: "application/zip" }), `${fileStem(name)}.zip`);
+    if (missing.size > 0) {
+      const names = [...missing];
+      store
+        .getState()
+        .say(
+          `${listWords(names)} could not be put in: the folder lacks ${oneOrMany(names.length, "it", "them")}.`,
+        );
+    }
+  } catch (error) {
+    store.getState().say(failureWords(error, "The design could not be exported."));
+  }
+}
+
 /** The slides, in their order, as one PDF: a page each. */
 export function exportDeck(store: DesignSessionStore): Promise<void> {
   const session = store.getState();
@@ -359,7 +492,13 @@ const copyAs = (format: CopyFormat): CanvasAct => ({
   run: (store) => copySelection(store, format),
 });
 
-export const COPY_ACT_IDS = ["copy-png", "copy-svg", "copy-html", "copy-tailwind"] as const;
+export const COPY_ACT_IDS = [
+  "copy-png",
+  "copy-svg",
+  "copy-html",
+  "copy-tailwind",
+  "copy-react",
+] as const;
 
 export const EXPORT_ACTS: ReadonlyArray<CanvasAct> = [
   {
@@ -379,8 +518,17 @@ export const EXPORT_ACTS: ReadonlyArray<CanvasAct> = [
     can: (session) => session.screens.some((screen) => designFileKind(screen) === "screen"),
     run: (store) => void exportDeck(store),
   },
+  {
+    id: "export-site",
+    name: "Export the design as a folder",
+    group: "Export",
+    keys: null,
+    can: (session) => session.screens.some((screen) => designFileKind(screen) === "screen"),
+    run: (store) => void exportSite(store),
+  },
   copyAs("png"),
   copyAs("svg"),
   copyAs("html"),
   copyAs("tailwind"),
+  copyAs("react"),
 ];

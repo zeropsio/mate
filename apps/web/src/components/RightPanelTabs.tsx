@@ -1,3 +1,4 @@
+import { screenWords } from "@t3tools/client-runtime/zerops/designLooks";
 import type { ContextMenuItem } from "@t3tools/contracts";
 import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
 import { addressAtUrl } from "@t3tools/client-runtime/zerops";
@@ -732,10 +733,10 @@ function surfaceTitle(
     case "express":
       return "Adobe Express";
     case "design":
-      // A design's tab says its design.json name; its folder's (`app/design/checkout` is
-      // "checkout") until that is read.
+      // A design's tab says its design.json name; until that is read, its folder's as a person
+      // names it (`app/design/coffee-subscription` is "Coffee subscription").
       return "path" in surface
-        ? (surface.name ?? surface.path.split("/").at(-1) ?? surface.path)
+        ? (surface.name ?? screenWords(surface.path.split("/").at(-1) ?? surface.path))
         : "Design";
     case "vault":
       return "Vault";

@@ -205,7 +205,18 @@ export function DesignsSceneView(scene: DesignsScene) {
   const surfaces: RightPanelSurface[] =
     scene.open === null
       ? [{ id: "design", kind: "design" }]
-      : [{ id: `design:${scene.open}`, kind: "design", path: scene.open }];
+      : [
+          {
+            id: `design:${scene.open}`,
+            kind: "design",
+            path: scene.open,
+            // As the panel names it once the list is read.
+            ...(scene.list.state === "known" &&
+            scene.list.designs.some((design) => design.path === scene.open)
+              ? { name: scene.list.designs.find((design) => design.path === scene.open)!.name }
+              : {}),
+          },
+        ];
   return (
     <div className="flex h-dvh bg-background text-foreground">
       <div className="shrink-0 border-e border-border bg-sidebar" style={{ width: 435 }} />

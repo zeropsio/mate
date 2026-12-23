@@ -12,7 +12,7 @@ import { useResizableWidth } from "~/hooks/useResizableWidth";
 import { useDesignSession } from "../designSession";
 import { SystemColumn } from "../system/SystemColumn";
 
-const WIDTH = { least: 240, most: 560, first: 264 } as const;
+const WIDTH = { least: 240, most: 560, first: 260 } as const;
 /** The float stands 12 px from the canvas's edge and keeps 12 px clear of what a fit shows. */
 const ROOM = 24;
 

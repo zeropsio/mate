@@ -427,6 +427,7 @@ function PlayedLayer(props: {
   readonly onDone: () => void;
 }) {
   const { layer, incoming, top, leaving, onDone } = props;
+  const name = useDesignSession((s) => s.screenName(layer.screen));
   const element = useRef<HTMLDivElement | null>(null);
   // The page loads once: later changes of the design play on the next step.
   const [page] = useState(props.page);
@@ -477,7 +478,7 @@ function PlayedLayer(props: {
         sandbox="allow-scripts"
         srcDoc={page}
         style={{ width: props.width, height: props.height, transform: `scale(${props.scale})` }}
-        title={layer.screen}
+        title={name}
       />
     </div>
   );

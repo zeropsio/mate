@@ -27,11 +27,19 @@ import {
   MenuSub,
   MenuSubPopup,
   MenuSubTrigger,
+  MenuTrigger,
 } from "~/components/ui/menu";
 
 import { useDesignSession, useDesignSessionStore } from "../designSession";
 import { COPY_ACT_IDS } from "../io/exportActs";
-import { actById, CANVAS_ACTS, type CanvasAct, type CanvasActHost } from "./canvasActs";
+import {
+  actById,
+  CANVAS_ACTS,
+  nextPageName,
+  type CanvasAct,
+  type CanvasActHost,
+} from "./canvasActs";
+import { ShortcutSheet } from "./ShortcutSheet";
 
 export const CanvasMenus = memo(function CanvasMenus({
   host,
@@ -42,6 +50,7 @@ export const CanvasMenus = memo(function CanvasMenus({
 }) {
   const menu = useDesignSession((s) => s.menu);
   if (menu?.kind === "commands") return <CommandList_ host={host} stage={stage} />;
+  if (menu?.kind === "shortcuts") return <ShortcutSheet host={host} stage={stage} />;
   if (menu?.kind === "context") return <ContextMenu at={menu.at} host={host} stage={stage} />;
   return null;
 });
@@ -152,7 +161,37 @@ const SCREEN_SECTIONS: ReadonlyArray<ReadonlyArray<string>> = [
   ["zoom-selection", "ask"],
 ];
 
-const NOTHING_SECTIONS: ReadonlyArray<ReadonlyArray<string>> = [["zoom-fit", "tidy", "layers"]];
+const NOTHING_SECTIONS: ReadonlyArray<ReadonlyArray<string>> = [
+  ["zoom-fit", "tidy", "layers"],
+  ["new-page"],
+];
+
+/** The selected screens onto another page of the design, or a new one. */
+function MoveToPage({ screens }: { readonly screens: ReadonlyArray<string> }) {
+  const store = useDesignSessionStore();
+  const session = store.getState();
+  const pages = session.manifest.pages;
+  const shown = session.page ?? pages[0]?.name ?? null;
+  const others = pages.filter((page) => page.name !== shown);
+  return (
+    <>
+      <MenuSeparator />
+      <MenuSub>
+        <MenuSubTrigger>Move to page</MenuSubTrigger>
+        <MenuSubPopup>
+          {others.map((page) => (
+            <MenuItem key={page.name} onClick={() => session.moveToPage(screens, page.name)}>
+              {page.name}
+            </MenuItem>
+          ))}
+          <MenuItem onClick={() => session.moveToPage(screens, nextPageName(pages))}>
+            New page
+          </MenuItem>
+        </MenuSubPopup>
+      </MenuSub>
+    </>
+  );
+}
 
 function ContextMenu({
   at,
@@ -184,6 +223,10 @@ function ContextMenu({
     const act = actById(id);
     return act && act.can(session) ? [act] : [];
   });
+  const anchorPoint = {
+    x: (stage?.getBoundingClientRect().left ?? 0) + at.x,
+    y: (stage?.getBoundingClientRect().top ?? 0) + at.y,
+  };
   // The menu stands where the press was, as a point on the screen.
   const anchor = useMemo(
     () => ({
@@ -206,6 +249,19 @@ function ContextMenu({
       }}
       open
     >
+      {/*
+       * A menu takes its place among menus from its trigger: without one, its submenus open as
+       * its siblings and close it (Base UI). This one stands where the press was, unseen.
+       */}
+      <MenuTrigger
+        render={
+          <span
+            aria-hidden
+            className="pointer-events-none fixed size-0"
+            style={{ left: anchorPoint.x, top: anchorPoint.y }}
+          />
+        }
+      />
       <MenuPopup align="start" anchor={anchor} side="bottom" sideOffset={2}>
         {copies.length > 0 ? (
           <MenuSub>
@@ -227,6 +283,9 @@ function ContextMenu({
             onRun={run}
           />
         ))}
+        {session.selection.kind === "screens" && session.mayEdit ? (
+          <MoveToPage screens={session.selection.screens} />
+        ) : null}
       </MenuPopup>
     </Menu>
   );

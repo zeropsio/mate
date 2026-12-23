@@ -904,3 +904,13 @@ export function textContrastOf(element: InspectedElement): ReturnType<typeof con
   const weight = Number.parseFloat(element.computed["font-weight"] ?? "400");
   return contrastOf(text, ground, size >= 24 || (size >= 18.66 && weight >= 700));
 }
+
+/** What aligning to each side is called, on the inspector's presses and as the canvas's acts. */
+export const ALIGN_NAMES_BY_SIDE = {
+  left: "Align left",
+  center: "Align horizontal centres",
+  right: "Align right",
+  top: "Align top",
+  middle: "Align vertical centres",
+  bottom: "Align bottom",
+} as const;

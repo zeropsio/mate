@@ -5,10 +5,20 @@
  */
 import type { DesignText } from "@t3tools/shared/design/model";
 import { readScreen } from "@t3tools/shared/design/tree";
-import { ShapesIcon } from "lucide-react";
-import { createContext, memo, use, useMemo, useState, type ReactNode } from "react";
+import { EllipsisIcon, ShapesIcon } from "lucide-react";
+import {
+  createContext,
+  memo,
+  use,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { Button, InlineButton } from "~/components/ui/button";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { PictureFrame } from "~/components/ui/picture-frame";
 import { ScrollArea } from "~/components/ui/scroll-area";
 import { Spinner } from "~/components/ui/spinner";
@@ -33,6 +43,7 @@ import {
 import { noDoorWords } from "../people/designDoor";
 import { useDesignDoor } from "../people/useDesignDoor";
 import { useTurnThread, type TurnThread } from "./turnThread";
+import { placeSlot } from "../../../chat/runSlotGeometry";
 import { followUpsOf } from "./turnFollowUps.logic";
 import { pointingContext } from "../panel/designPointing";
 import { useComposerHandleContext } from "~/composerHandleContext";
@@ -105,9 +116,28 @@ export const WorkingDesigns = memo(function WorkingDesigns(props: {
   const so = writtenSoFar(props.steps);
   const [shown, setShown] = useState(so);
   if (!samePaths(shown.wrote, so.wrote) || !samePaths(shown.writing, so.writing)) setShown(so);
-  if (!on || thread === null || !touchesDesigns(shown.wrote, NO_PATHS, props.drew)) return null;
+  const drawn = on && thread !== null && touchesDesigns(shown.wrote, NO_PATHS, props.drew);
+  // Its height is the card's room to hold (`placeSlot`): measured again as it comes or grows.
+  const foot = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = foot.current;
+    if (element === null || typeof ResizeObserver === "undefined") return;
+    const place = () =>
+      placeSlot(
+        element.parentElement?.querySelector<HTMLOListElement>(":scope > [data-run-slot] ol") ??
+          null,
+      );
+    const observer = new ResizeObserver(place);
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      // Gone, the card's room is the working row's alone again.
+      place();
+    };
+  }, [drawn]);
+  if (!drawn || thread === null) return null;
   return (
-    <div className="flex-none pt-3 pb-1 empty:hidden" data-working-designs="">
+    <div className="flex-none pt-3 pb-1 empty:hidden" data-working-designs="" ref={foot}>
       <TurnDesigns
         looked={NO_PATHS}
         threadRef={thread}
@@ -272,13 +302,7 @@ export function TurnDesignRow(props: {
             {props.name}
           </InlineButton>
           {props.followUps === undefined || props.followUps.length === 0 ? null : (
-            <div className="ms-auto flex flex-wrap items-center gap-1" data-design-follow-ups="">
-              {props.followUps.map((follow) => (
-                <Button key={follow.label} onClick={follow.onPress} size="xs" variant="ghost-muted">
-                  {follow.label}
-                </Button>
-              ))}
-            </div>
+            <FollowUps followUps={props.followUps} name={props.name} />
           )}
         </div>
       ) : (
@@ -353,6 +377,53 @@ export function TurnDesignRow(props: {
           ) : null}
         </div>
       </ScrollArea>
+    </div>
+  );
+}
+
+/**
+ * What comes next, at the end of the design's line: every press where they fit on it (the row's
+ * own width, `@xl`), else the first and the rest under the kit's ⋯, so the line never wraps.
+ */
+function FollowUps(props: {
+  readonly name: string;
+  readonly followUps: ReadonlyArray<{ readonly label: string; readonly onPress: () => void }>;
+}) {
+  const [first, ...rest] = props.followUps;
+  if (first === undefined) return null;
+  const press = (follow: { readonly label: string; readonly onPress: () => void }) => (
+    <Button key={follow.label} onClick={follow.onPress} size="xs" variant="ghost-muted">
+      {follow.label}
+    </Button>
+  );
+  return (
+    <div className="ms-auto flex items-center gap-1" data-design-follow-ups="">
+      <span className="hidden items-center gap-1 @xl:flex">{props.followUps.map(press)}</span>
+      <span className="flex items-center gap-1 @xl:hidden">
+        {press(first)}
+        {rest.length === 0 ? null : (
+          <Menu>
+            <MenuTrigger
+              render={
+                <Button
+                  aria-label={`More for ${props.name}`}
+                  size="icon-xs"
+                  variant="ghost-muted"
+                />
+              }
+            >
+              <EllipsisIcon />
+            </MenuTrigger>
+            <MenuPopup align="end">
+              {rest.map((follow) => (
+                <MenuItem key={follow.label} onClick={follow.onPress}>
+                  {follow.label}
+                </MenuItem>
+              ))}
+            </MenuPopup>
+          </Menu>
+        )}
+      </span>
     </div>
   );
 }

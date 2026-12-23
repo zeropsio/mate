@@ -603,7 +603,7 @@ const VALUE_COLUMN = "flex min-w-16 max-w-32 flex-1 basis-0 items-center";
 const MEETINGS = "+";
 
 /** A theme key as a column says it: `brand=kiln` → kiln, `dark+brand=kiln` → dark · kiln. */
-const keyWords = (key: string) => Object.values(themeKeyParts(key)).join(" · ");
+const keyWords = (key: string) => Object.values(themeKeyParts(key)).map(partWords).join(" · ");
 
 /** A text colour's lowest contrast on its grounds in one theme, where it falls below AA. */
 function ContrastMark({ pairs }: { readonly pairs: ReturnType<typeof contrastPairs> }) {

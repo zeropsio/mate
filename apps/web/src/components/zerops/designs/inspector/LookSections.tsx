@@ -406,7 +406,7 @@ export function LayerSection({ hands }: { readonly hands: InspectorHands }) {
           <IconPress
             disabled={!mayEdit}
             icon={<UnlinkIcon />}
-            name="Show it whatever the variable says"
+            name="Detach the variable"
             onPress={() => showWhile(null)}
           />
         </InspectorRow>

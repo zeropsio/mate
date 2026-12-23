@@ -95,7 +95,7 @@ export function AddLivePage(props: {
                   <Row
                     aria-checked={each.service === chosen}
                     key={each.service}
-                    line={standing(each) ?? each.tab}
+                    line={standing(each) ?? each.copy}
                     onClick={() => setService(each.service)}
                     picked={each.service === chosen}
                     pressable

@@ -28,7 +28,14 @@ import { FramedPage } from "../../mateBrowser/FramedPage";
 import { PreviewWake } from "../../mateBrowser/PreviewWake";
 import { useDesignSession, useDesignSessionStore } from "../designSession";
 import { useDesignApp, type DesignApp } from "./DesignApp";
-import { LIVE_SIZES, liveAt, liveSizeOf, type LiveSize } from "./livePage.logic";
+import {
+  LIVE_SIZES,
+  liveAt,
+  liveCopyWords,
+  liveSizeOf,
+  serviceOf,
+  type LiveSize,
+} from "./livePage.logic";
 
 const SIZE_ICONS = { desktop: MonitorIcon, tablet: TabletIcon, phone: SmartphoneIcon } as const;
 const SIZE_WORDS = { desktop: "Desktop", tablet: "Tablet", phone: "Phone" } as const;
@@ -142,7 +149,9 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
         <GlobeIcon aria-hidden="true" className="size-3.5 shrink-0" />
         <span className="min-w-0 flex-1 truncate text-caption">
           {name}
-          {at.kind === "open" ? <span className="opacity-70">{` · ${at.address.tab}`}</span> : null}
+          {at.kind === "open" ? (
+            <span className="opacity-70">{` · ${liveCopyWords(at.address)}`}</span>
+          ) : null}
         </span>
         {active && mayEdit ? (
           <ToggleGroup
@@ -237,12 +246,18 @@ function LivePage({ app, page }: { readonly app: DesignApp; readonly page: LiveS
           <EmptyState
             size="page"
             title={
-              at.kind === "stopped" ? `${at.mate} is stopped` : `${page.service} isn't running`
+              at.kind === "stopped"
+                ? `${at.mate} is stopped`
+                : at.kind === "unknown"
+                  ? `No part of the app is called ${page.service}`
+                  : `${serviceOf(page.service)} isn't running`
             }
           >
             {at.kind === "stopped"
               ? "Start it to see this page."
-              : "No copy of it serves this conversation now."}
+              : at.kind === "unknown"
+                ? "Ask the Mate which part this page is of."
+                : "Neither this conversation's Draft nor the merged app runs it now."}
           </EmptyState>
         )}
       </div>

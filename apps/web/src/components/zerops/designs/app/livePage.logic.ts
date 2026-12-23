@@ -42,7 +42,26 @@ export type LiveAt =
       readonly address: AppAddress & { readonly sleep: NonNullable<AppAddress["sleep"]> };
     }
   | { readonly kind: "stopped"; readonly mate: string }
-  | { readonly kind: "none" };
+  /** Its part runs in none of the copies this conversation shows. */
+  | { readonly kind: "none" }
+  /** No copy the conversation knows is of a part by that name: what it names is not known. */
+  | { readonly kind: "unknown" };
+
+/**
+ * Which copy of the app a live page shows, as the rest of the product names it: the conversation's
+ * Draft (a Mate's dev copy stands at Draft too), a change's Preview, the Merged app, Stage,
+ * Production. Never the address's own service name.
+ */
+export function liveCopyWords(address: Pick<AppAddress, "kind" | "place" | "change">): string {
+  const number = address.change?.number;
+  if (address.kind === "crew") return "A crewmate's copy";
+  if (address.kind === "dev" || address.place === "draft")
+    return number === undefined ? "Draft" : `Draft #${String(number)}`;
+  if (address.place === "preview")
+    return number === undefined ? "Preview" : `Preview #${String(number)}`;
+  if (address.place === "main") return "Merged app";
+  return address.place === "stage" ? "Stage" : "Production";
+}
 
 /** The page at `path` of an address: `/` is the address's own page, any other its origin's path. */
 export function pageUrl(base: string, path: string): string {
@@ -57,8 +76,12 @@ export function liveAt(
   service: string,
   path: string,
 ): LiveAt {
-  const candidates = addresses
-    .filter((address) => servesService(address, service) && preference(address, from) < Infinity)
+  // A page may name a copy's own hostname (`appdev`, the copy its Mate looked at): its part.
+  const part = serviceOf(service);
+  const known = addresses.filter((address) => servesService(address, part));
+  if (known.length === 0) return { kind: "unknown" };
+  const candidates = known
+    .filter((address) => preference(address, from) < Infinity)
     .toSorted((a, b) => preference(a, from) - preference(b, from));
   const open = candidates.find((address) => address.open);
   if (open !== undefined) return { kind: "open", address: open, url: pageUrl(open.url, path) };
@@ -75,8 +98,8 @@ export function liveAt(
 /** A service the conversation can put on the canvas, with where it opens now. */
 export interface AppService {
   readonly service: string;
-  /** Its address's own name, as the browser's tab says it. */
-  readonly tab: string;
+  /** Which copy of it the conversation shows, in the product's words (`liveCopyWords`). */
+  readonly copy: string;
   readonly at: LiveAt;
 }
 
@@ -96,7 +119,7 @@ export function appServices(
       const at = liveAt(addresses, from, service, "/");
       return {
         service,
-        tab: at.kind === "open" || at.kind === "asleep" ? at.address.tab : service,
+        copy: at.kind === "open" || at.kind === "asleep" ? liveCopyWords(at.address) : service,
         at,
       };
     });

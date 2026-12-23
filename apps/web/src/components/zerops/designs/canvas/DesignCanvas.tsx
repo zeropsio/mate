@@ -5,7 +5,13 @@
  * person's own edits laid over until they are written.
  */
 import bundledTailwind from "@tailwindcss/browser?url";
-import { ChevronLeftIcon, LayersIcon, PlayIcon, PresentationIcon } from "lucide-react";
+import {
+  ChevronDownIcon,
+  ChevronLeftIcon,
+  LayersIcon,
+  PlayIcon,
+  PresentationIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -15,6 +21,15 @@ import type { Box } from "@t3tools/shared/design/model";
 import { codeKindOf } from "@t3tools/shared/design/shaders/code";
 
 import { Button } from "~/components/ui/button";
+import {
+  Menu,
+  MenuItem,
+  MenuPopup,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuTrigger,
+} from "~/components/ui/menu";
 import { Card } from "~/components/ui/card";
 import { EmptyState } from "~/components/ui/empty";
 import { Spinner } from "~/components/ui/spinner";
@@ -45,6 +60,7 @@ import { CanvasMenus } from "./CanvasMenus";
 import { CanvasOverlay } from "./CanvasOverlay";
 import { CanvasToolbar, Tip } from "./CanvasToolbar";
 import { play, present } from "../io/playing";
+import { nextPageName } from "./canvasActs";
 import { NewScreens } from "./NewScreens";
 import { selectedWays } from "./presses";
 import { TextEditor } from "./TextEditor";
@@ -64,7 +80,7 @@ import { libraryStanding } from "../libraries/library.logic";
 import { composeLibraryOf } from "../panel/designFiles";
 import { MakePicture } from "../pictures/MakePicture";
 import { CanvasAskContext } from "./canvasAsk";
-import type { CanvasActHost } from "./canvasActs";
+import { actById, type CanvasActHost } from "./canvasActs";
 import type { DesignAgent } from "../agent";
 import { VersionsAsk } from "../versions/VersionsAsk";
 
@@ -244,7 +260,6 @@ function CanvasStage({
   useCanvasHands(stage, store, {
     onAsk,
     onFind: () => findLayer(store),
-    onCommands: () => store.getState().setMenu({ kind: "commands" }),
   });
   useBringIn({ ask: onAsk });
 
@@ -346,8 +361,7 @@ function CanvasStage({
         </div>
       ) : sourceState === "gone" ? (
         <Standing title="This design is gone">
-          Its folder is not in the Mate's workspace any more. A branch without it may be checked
-          out.
+          Its files are no longer in this Mate's code: they were deleted, or another branch is open.
         </Standing>
       ) : sourceState === "refused" ? (
         <Standing title="This design cannot be opened">You may not see this Mate's files.</Standing>
@@ -376,7 +390,11 @@ function CanvasStage({
               </Tip>
             ) : null}
             {open ? (
-              <Tip label="Layers, components and variables" side="bottom">
+              <Tip
+                keys={actById("layers")?.keys}
+                label="Layers, components and variables"
+                side="bottom"
+              >
                 <Button
                   aria-label="Layers"
                   aria-pressed={layersOpen}
@@ -390,6 +408,7 @@ function CanvasStage({
               </Tip>
             ) : null}
             {open && hasScreens ? <PlayPresses /> : null}
+            {open ? <PageChooser /> : null}
             {sign}
           </Toolbar>
         ) : null}
@@ -674,6 +693,53 @@ function ScreenFrames({
         ) : null,
       )}
     </>
+  );
+}
+
+/** The page shown, chosen from the design's pages; only once there are two. */
+function PageChooser() {
+  const store = useDesignSessionStore();
+  const pages = useDesignSession(useShallow((s) => s.manifest.pages.map((page) => page.name)));
+  const page = useDesignSession((s) => s.page);
+  const mayEdit = useDesignSession((s) => s.mayEdit);
+  if (pages.length < 2) return null;
+  const shown = page !== null && pages.includes(page) ? page : pages[0]!;
+  return (
+    <Menu>
+      <MenuTrigger
+        render={<Button aria-label={`Page: ${shown}. Change it`} size="sm" variant="ghost" />}
+      >
+        <span className="max-w-40 truncate">{shown}</span>
+        <ChevronDownIcon aria-hidden />
+      </MenuTrigger>
+      <MenuPopup align="start">
+        <MenuRadioGroup
+          onValueChange={(value) => {
+            if (typeof value === "string") store.getState().setPage(value);
+          }}
+          value={shown}
+        >
+          {pages.map((name) => (
+            <MenuRadioItem closeOnClick key={name} value={name}>
+              {name}
+            </MenuRadioItem>
+          ))}
+        </MenuRadioGroup>
+        {mayEdit ? (
+          <>
+            <MenuSeparator />
+            <MenuItem
+              onClick={() => {
+                const state = store.getState();
+                state.moveToPage([], nextPageName(state.manifest.pages));
+              }}
+            >
+              New page
+            </MenuItem>
+          </>
+        ) : null}
+      </MenuPopup>
+    </Menu>
   );
 }
 

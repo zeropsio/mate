@@ -42,6 +42,7 @@ import {
   paddingEdit,
   paddingOf,
   placeOf,
+  ALIGN_NAMES_BY_SIDE,
   sharedOf,
   variableOf,
   sidesShapeOf,
@@ -80,8 +81,8 @@ const ALIGN_ICONS = {
   ],
 } as const;
 const ALIGN_NAMES = {
-  x: ["Align left", "Align centre", "Align right"],
-  y: ["Align top", "Align middle", "Align bottom"],
+  x: [ALIGN_NAMES_BY_SIDE.left, ALIGN_NAMES_BY_SIDE.center, ALIGN_NAMES_BY_SIDE.right],
+  y: [ALIGN_NAMES_BY_SIDE.top, ALIGN_NAMES_BY_SIDE.middle, ALIGN_NAMES_BY_SIDE.bottom],
 } as const;
 
 const SIZINGS: ReadonlyArray<{ readonly value: Sizing; readonly label: string }> = [

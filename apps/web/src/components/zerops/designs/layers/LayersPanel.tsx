@@ -7,6 +7,7 @@
  */
 import { ListFilterIcon, SearchIcon } from "lucide-react";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useStore } from "zustand";
 
 import type { DesignPart, NodeId } from "@t3tools/shared/design/model";
@@ -16,6 +17,8 @@ import { readMateFace } from "@t3tools/shared/mateFaces";
 
 import { Button } from "~/components/ui/button";
 import { EmptyState } from "~/components/ui/empty";
+import { Text } from "~/components/ui/text";
+import { Toolbar } from "~/components/ui/toolbar";
 import { Input } from "~/components/ui/input";
 import {
   Menu,
@@ -33,6 +36,7 @@ import { goIn, goOut } from "../canvas/canvasActs";
 import { screenBox, useDesignSession, useDesignSessionStore } from "../designSession";
 import { instanceChanges } from "../system/instance.logic";
 import { INDENT } from "./drop";
+import { KindMark } from "./KindMark";
 import { CHEVRON, ElementRow, ROW_START, ScreenRow, type RowActs } from "./LayerRows";
 import { layersOf, type LayersStore } from "./layersState";
 import {
@@ -483,6 +487,9 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
   );
 
   const drag = useLayerDrag({ layers, rows, scroller, everything });
+  // The ghost of what is in hand stands in the layers' float, over the canvas too.
+  const [float, setFloat] = useState<Element | null>(null);
+  useEffect(() => setFloat(scroller.current?.closest("[data-layers]") ?? null), []);
 
   // Which instances differ from their component: asked for the rows in view, once per text.
   const changedOf = useMemo(() => {
@@ -729,6 +736,26 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
           )}
         </div>
       ) : null}
+      {drag.inHand !== null && float !== null
+        ? createPortal(
+            <div
+              aria-hidden
+              className="pointer-events-none absolute top-0 left-0 z-30 max-w-56"
+              ref={drag.ghost}
+            >
+              <Toolbar aria-label="In hand" size="stage">
+                <span className="flex min-w-0 items-center gap-1.5 px-1.5">
+                  <KindMark kind={drag.inHand.row.kind} />
+                  <span className="min-w-0 truncate text-caption">{drag.inHand.row.label}</span>
+                  {drag.inHand.count > 1 ? (
+                    <Text variant="meta">+{drag.inHand.count - 1}</Text>
+                  ) : null}
+                </span>
+              </Toolbar>
+            </div>,
+            float,
+          )
+        : null}
       <div className="relative" style={{ height: rows.length === 0 ? 0 : total + 8 }}>
         {rows.slice(from, to).map((row) =>
           row.node !== null ? (

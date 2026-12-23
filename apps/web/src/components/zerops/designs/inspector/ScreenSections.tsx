@@ -191,7 +191,7 @@ export function ScreenSection({
               { value: BASE_THEME, label: "Base" },
               ...themes.map((each) => ({
                 value: each,
-                label: each[0]!.toUpperCase() + each.slice(1),
+                label: partWords(each),
               })),
             ]}
             disabled={!mayEdit}
@@ -294,7 +294,7 @@ export function ComponentSection({
               <IconPress
                 disabled={!mayEdit}
                 icon={<UnlinkIcon />}
-                name="Give it a value of its own"
+                name="Detach the variable"
                 onPress={() => set(prop.fallback)}
               />
             </InspectorRow>
@@ -331,7 +331,7 @@ export function ComponentSection({
               <WordsField
                 disabled={!mayEdit}
                 key={value ?? ""}
-                name={prop.name}
+                name={partWords(prop.name)}
                 onCommit={set}
                 value={value}
               />
@@ -339,7 +339,7 @@ export function ComponentSection({
               <Choices
                 choices={prop.choices.map((choice) => ({ value: choice, label: choice }))}
                 disabled={!mayEdit}
-                name={prop.name}
+                name={partWords(prop.name)}
                 onChoose={set}
                 value={value}
               />
@@ -347,7 +347,7 @@ export function ComponentSection({
               <ChoiceSelect
                 choices={prop.choices.map((choice) => ({ value: choice, label: choice }))}
                 disabled={!mayEdit}
-                name={prop.name}
+                name={partWords(prop.name)}
                 onChoose={set}
                 value={value}
               />

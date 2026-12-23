@@ -4,7 +4,14 @@
  * the page, as a drag there does. A closed row under a held drag opens. Letting go moves them:
  * within a screen as one move, into another screen as its source put there and taken from here.
  */
-import { useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+  type RefObject,
+} from "react";
 
 import type { Box, NodeId } from "@t3tools/shared/design/model";
 import { applyEdit } from "@t3tools/shared/design/edit";
@@ -112,7 +119,10 @@ function openGapOnCanvas(session: DesignSessionStore, moved: string, landing: Sc
   const own = state.places.get(moved);
   const before = landing?.before ?? null;
   if (before === null || own === undefined) {
-    if (state.drag?.kind === "screens") state.setDrag(null);
+    if (state.drag?.kind === "screens") {
+      state.glideScreens();
+      state.setDrag(null);
+    }
     return;
   }
   const line = canvasRows([...state.places.keys()], state.places).find((row) =>
@@ -120,6 +130,8 @@ function openGapOnCanvas(session: DesignSessionStore, moved: string, landing: Sc
   );
   const from = line?.files.indexOf(before) ?? -1;
   const pushed = (line?.files.slice(from) ?? []).filter((file) => file !== moved);
+  // It opens and shuts with the canvas's own glide, as screens move when they are tidied.
+  state.glideScreens();
   state.setDrag({ kind: "screens", screens: pushed, by: { x: own.width + SCREEN_GAP, y: 0 } });
 }
 
@@ -168,6 +180,21 @@ export function useLayerDrag(input: {
   const screenLanding = useRef<ScreenDrop | null>(null);
   /** The rows in hand, by key. */
   const [dragged, setDragged] = useState<ReadonlySet<string> | null>(null);
+  /** What is in hand, as the ghost under the pointer says it: the pressed row and how many go with it. */
+  const [inHand, setInHand] = useState<{ readonly row: LayerRow; readonly count: number } | null>(
+    null,
+  );
+  const ghost = useRef<HTMLDivElement>(null);
+  const pointer = useRef({ x: 0, y: 0 });
+  /** The ghost stands a little down and right of the pointer, in the layers' own float. */
+  const placeGhost = () => {
+    const element = ghost.current;
+    const root = element?.offsetParent?.getBoundingClientRect();
+    if (!element || !root) return;
+    element.style.translate = `${String(pointer.current.x - root.left + 14)}px ${String(pointer.current.y - root.top + 12)}px`;
+  };
+  // Drawn where the pointer is from its first frame, then moved with it without a render.
+  useLayoutEffect(placeGhost, [inHand]);
   const pressed = useRef<{ x: number; y: number; row: LayerRow; pointer: number } | null>(null);
   const dragging = useRef<Dragging | null>(null);
   const shown = useRef<LayerDrop | null>(null);
@@ -186,6 +213,7 @@ export function useLayerDrag(input: {
     setScreenDrop(null);
     setDrop(null);
     setDragged(null);
+    setInHand(null);
     const drag = session.getState().drag;
     if (drag?.kind === "move" && drag.nodes.length === 0) session.getState().setDrag(null);
   };
@@ -227,6 +255,8 @@ export function useLayerDrag(input: {
     drop,
     screenDrop,
     dragged,
+    inHand,
+    ghost,
     /** A press on an element's row: it may become a drag. */
     begin: (event: PointerEvent<HTMLElement>, row: LayerRow) => {
       pressed.current = { x: event.clientX, y: event.clientY, row, pointer: event.pointerId };
@@ -246,6 +276,7 @@ export function useLayerDrag(input: {
           element.setPointerCapture(press.pointer);
           session.getState().setHover(null);
           setDragged(new Set([press.row.key]));
+          setInHand({ row: press.row, count: 1 });
         }
       }
       if (dragging.current === null && screenInHand.current === null) {
@@ -264,10 +295,13 @@ export function useLayerDrag(input: {
         dragging.current = { screen: press.row.screen, nodes: movedNodes(tree, whole) };
         const keyOf = input.layers.getState().keyOf;
         setDragged(new Set(picked.map((node) => keyOf(press.row.screen, node))));
+        setInHand({ row: press.row, count: picked.length });
         element.setPointerCapture(press.pointer);
         state.setHover(null);
       }
       const { rows } = input;
+      pointer.current = { x: event.clientX, y: event.clientY };
+      placeGhost();
       const bounds = element.getBoundingClientRect();
       if (event.clientY < bounds.top + EDGE) element.scrollTop -= EDGE_STEP;
       else if (event.clientY > bounds.bottom - EDGE) element.scrollTop += EDGE_STEP;

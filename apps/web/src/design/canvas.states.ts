@@ -17,6 +17,7 @@ export default {
     { id: "slow", group: standing, label: "A busy Mate: late answers, writes meanwhile" },
     { id: "ledger", group: real, label: "A long page: a ledger with tables" },
     { id: "sixty-long", group: real, label: "Sixty long screens while Juno draws one more" },
+    { id: "rows", group: real, label: "Screens that stand in rows, as a Mate drew them" },
     {
       id: "tidied",
       group: standing,

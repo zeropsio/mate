@@ -18,6 +18,21 @@ export default {
       label: "On Codex at work: waiting for 3 subagents, two screens drawn",
     },
     {
+      id: "ending",
+      group: reply,
+      label: "Ending beside the design, the chat 460 wide: its answer's words arriving at the foot",
+    },
+    {
+      id: "reply-460",
+      group: reply,
+      label: "A reply of desktop screens beside the design, the chat 460 wide: one press and ⋯",
+    },
+    {
+      id: "reply-desktop",
+      group: reply,
+      label: "A reply of desktop screens, the chat wide: every press on the design's line",
+    },
+    {
       id: "drawing-beside",
       group: reply,
       label: "At work beside the open design: the Bag being written",

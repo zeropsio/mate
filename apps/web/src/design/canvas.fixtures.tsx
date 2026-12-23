@@ -315,6 +315,23 @@ const MANIFEST = `{
 }
 `;
 
+/**
+ * The same six screens standing in rows, as screens a Mate drew stand: no places, a row and an
+ * order each. The canvas lays them out; a screen dragged in the layers changes its row.
+ */
+const ROWS_MANIFEST = `{
+  "name": "Checkout",
+  "rows": {
+    "home.html": { "at": 100, "n": 1 },
+    "home-phone.html": { "at": 100, "n": 2 },
+    "product.html": { "at": 100, "n": 3 },
+    "cart.html": { "at": 200, "n": 1 },
+    "checkout.html": { "at": 200, "n": 2 },
+    "order-phone.html": { "at": 200, "n": 3 }
+  }
+}
+`;
+
 export const DESIGN_FILES: Readonly<Record<string, string>> = {
   "design.json": MANIFEST,
   "theme.css": THEME,
@@ -457,6 +474,7 @@ export type CanvasSceneKind =
   | "slow"
   | "ledger"
   | "sixty-long"
+  | "rows"
   | "tidied";
 
 /** The ledger page as a design of its own; `count` of it side by side in rows of ten. */
@@ -544,6 +562,8 @@ function initialFiles(kind: CanvasSceneKind): Record<string, string> {
       return manyFiles();
     case "ledger":
       return ledgerFiles(1);
+    case "rows":
+      return { ...DESIGN_FILES, "design.json": ROWS_MANIFEST };
     case "sixty-long":
       return ledgerFiles(60);
     case "tidied":

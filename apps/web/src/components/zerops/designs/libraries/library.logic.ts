@@ -2,6 +2,7 @@
  * A design's library: which designs of the project it may use, how its library stands, and which
  * component of the selection comes from it. Every answer is read from the session and the list.
  */
+import { screenWords } from "@t3tools/client-runtime/zerops/designLooks";
 import {
   designFileKind,
   MANIFEST_FILE,
@@ -58,8 +59,10 @@ export type LibraryStanding =
 export function libraryStanding(session: DesignSession): LibraryStanding {
   const library = session.library;
   if (session.manifest.library === null || library === null) return { kind: "none" };
+  // Its design.json's name; gone, nothing is left to read it from, so its folder as words.
   const name =
-    readManifest(library.files.get(MANIFEST_FILE)?.text ?? null).name ?? session.manifest.library;
+    readManifest(library.files.get(MANIFEST_FILE)?.text ?? null).name ??
+    screenWords(session.manifest.library);
   if (library.state === "gone" || library.state === "refused") return { kind: "gone", name };
   if (library.files.size === 0) return { kind: "reading", name };
   const components = [...library.files.keys()].filter((file) => designFileKind(file) === "part");
