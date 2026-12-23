@@ -269,9 +269,9 @@ export function crewPieceStory(
   };
 }
 
-/** Where a run the person starts stops: at 80% of a plan where a plan limits the crew. */
+/** Where a run the person starts stops: with 5% of a plan left, where a plan limits the crew. */
 export const crewUsageStop = (meter: CrewMeter): number | null =>
-  crewShowsPlan(meter) ? 80 : null;
+  crewShowsPlan(meter) ? 95 : null;
 
 /**
  * Who adds a finished piece to the Mate's code when the person picks nobody: the lead, after its

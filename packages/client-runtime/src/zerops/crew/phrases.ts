@@ -157,8 +157,8 @@ export const crewPlanLabel = (plan: string = NEUTRAL_PLAN): string => {
 
 /**
  * The limit a run under way nears, said once it has used most of it (`CREW_LIMIT_NEAR` of where
- * its use stops) and not yet reached it: its stop, "Claude plan is nearly at its stop: 34% left,
- * stops at 20%"; with its stop off, the plan's own end, "Claude plan nearly used up: 15% left".
+ * its use stops) and not yet reached it: its stop, "Claude plan is nearly at its stop: 14% left,
+ * stops at 5%"; with its stop off, the plan's own end, "Claude plan nearly used up: 10% left".
  * `null` while it is far, or reached (its login's usage-limit row says that).
  */
 export function crewLimitNearWords(parts: ReadonlyArray<CrewRunLimitPart>): string | null {
@@ -172,7 +172,7 @@ export function crewLimitNearWords(parts: ReadonlyArray<CrewRunLimitPart>): stri
 }
 
 /** The share of a limit used from which the run's card says it nears it. */
-export const CREW_LIMIT_NEAR = 0.8;
+export const CREW_LIMIT_NEAR = 0.9;
 
 /**
  * Where a run stands against the plan's usage it stops at, where a plan limits the crew: none
