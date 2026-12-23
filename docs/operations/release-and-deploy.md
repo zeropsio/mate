@@ -88,6 +88,13 @@ How mate reaches users. Each step names the file that owns its detail.
   packages' installs: a pass compiles only what changed, and the harness pass reuses the app pass's
   output. After a cache configuration change, use the second successful build's Zerops log to check
   restoration, pnpm's install result and the app's `React Compiler cache: N kept, M compiled` line.
+- **The web's file server.** Every static web setup is served by its own nginx file in
+  `infra/web/nginx/` (`run.siteConfigPath`), never by `run.routing`: Zerops ignores the file where
+  `routing` stands. `files.conf` holds what they share; `hosted.conf` (`prod`, `staging`),
+  `dev.conf` and `preview.conf` (`preview`, `harness`) state the page's headers. The last build
+  command (`build:pack`) writes a Brotli copy of each script, style and wasm file to
+  `apps/web/packed`, which nginx sends to a browser that takes Brotli. A missing file under
+  `/assets/` is a 404 with `no-store`, never the page.
 - **Staging web.** `zerops.yml`'s `staging` setup builds a test target's web against that target's
   HQ. Set the web service's `MATE_HQ_URL` (`VITE_HQ_ORIGIN`) to that HQ's URL. Mates born from it
   pin `T3CODE_ZEROPS_HQ_ORIGIN` to that HQ. The web runs at the service's `zeropsSubdomain`. Deploy it

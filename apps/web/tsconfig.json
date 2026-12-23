@@ -34,6 +34,7 @@
     "scripts/pageModules.ts",
     "scripts/reactCompilerCache.ts",
     "scripts/realChanges.ts",
+    "scripts/pack-assets.ts",
     "scripts/startupScript.ts",
     "scripts/warm-dep-cache.ts",
     "../../scripts/lib/public-config.ts",
