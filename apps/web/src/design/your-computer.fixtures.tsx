@@ -208,6 +208,7 @@ export const yourComputerFixtures: Record<
     view(
       one("mac", {
         ...macBook,
+        version: "27.2",
         apps: "blocked",
         missing: ["Device Control and Data Access", "Screen & System Audio Recording"],
         listedAs: "Zerops Mate Connector",
