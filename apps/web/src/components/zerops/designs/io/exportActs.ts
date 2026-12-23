@@ -5,7 +5,6 @@
  */
 import { composeScreen } from "@t3tools/shared/design/compose";
 import { designFileKind, THEME_FILE } from "@t3tools/shared/design/format";
-import { VIEWER_SCRIPT, VIEWER_SERVED, VIEWER_STYLE } from "@t3tools/shared/design/io/handedOn";
 import { htmlFile, stylesAsClasses } from "@t3tools/shared/design/io/htmlOut";
 import { writePdf, type PdfPage } from "@t3tools/shared/design/io/pdf";
 import { toReact } from "@t3tools/shared/design/io/react";
@@ -15,6 +14,7 @@ import { MASK_ATTRIBUTE } from "@t3tools/shared/design/naming";
 import { nodeSource } from "@t3tools/shared/design/tree";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { countWords, listWords, oneOrMany } from "@t3tools/shared/listWords";
+import { viewerScript, viewerStyle } from "virtual:design-viewer";
 
 import { writeItemsToClipboard, writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 
@@ -607,14 +607,12 @@ async function designViewer(): Promise<{
   readonly script: Uint8Array;
   readonly style: Uint8Array;
 }> {
-  const file = async (name: string) => {
-    const data = await designFileAsData(
-      new URL(`${import.meta.env.BASE_URL}${VIEWER_SERVED}${name}`, window.location.href).href,
-    );
+  const file = async (address: string) => {
+    const data = await designFileAsData(new URL(address, window.location.href).href);
     if (data === null) throw new Error("The design's canvas could not be put in the folder.");
     return scriptBytes(data);
   };
-  const [script, style] = await Promise.all([file(VIEWER_SCRIPT), file(VIEWER_STYLE)]);
+  const [script, style] = await Promise.all([file(viewerScript), file(viewerStyle)]);
   return { script, style };
 }
 

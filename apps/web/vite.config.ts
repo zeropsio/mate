@@ -878,7 +878,7 @@ export default defineConfig(({ command, mode }) => {
         : []),
       ...(base === "/" ? [bootEntryPlugin()] : []),
       // A design handed on carries the viewer: packed with the app, never with the harness alone.
-      ...(harnessBuild ? [] : [designViewerPlugin()]),
+      designViewerPlugin({ packs: !harnessBuild }),
       // The app build has generated the route tree before it starts the harness worker.
       tanstackRouter({ autoCodeSplitting: true, enableRouteGeneration: !designHarnessPass }),
       react(),

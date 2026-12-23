@@ -1,8 +1,9 @@
 // @effect-diagnostics nodeBuiltinImport:off -- Vite's build runs in Node, outside Effect.
 /**
  * The design viewer (`src/designViewer.tsx`) packed as a design handed on carries it: one classic
- * script and one stylesheet, at `design-viewer/viewer.js` and `design-viewer/viewer.css` of the
- * web client. Packed once with each build; Export and Share copy the two as they stand. A classic
+ * script and one stylesheet among the web client's own files, named by what they hold and told to
+ * the app by `virtual:design-viewer`: under a name that stays, a browser or the cache in front of
+ * the app hands on the viewer of an earlier release. Packed once with each build; Export and Share copy the two as they stand. A classic
  * script, since a folder opened from disk loads no module. A dev server packs it when it is first
  * asked for and again once a file changed.
  */
@@ -17,13 +18,31 @@ import { VIEWER_SCRIPT, VIEWER_SERVED, VIEWER_STYLE } from "@t3tools/shared/desi
 
 const web = NodePath.join(import.meta.dirname, "..");
 
-/** Tailwind's browser build is a file of the folder (`TAILWIND_FILE`), never a copy in the script. */
+/** The app's word for where the two files are: `viewerScript` and `viewerStyle`, addresses. */
+const VIEWER_MODULE = "virtual:design-viewer";
+const RESOLVED = `\0${VIEWER_MODULE}`;
+const viewerModule = (script: string, style: string) =>
+  `export const viewerScript = ${script};\nexport const viewerStyle = ${style};\n`;
+
+/**
+ * Tailwind's browser build is a file of the folder (`TAILWIND_FILE`), never a copy in the script;
+ * and the viewer hands nothing on itself, so it carries no way to itself.
+ */
 const viewerOnly = (): Plugin => ({
   name: "mate:design-viewer-only",
   enforce: "pre",
-  resolveId: (id) => (id === "@tailwindcss/browser?url" ? "\0viewer-tailwind" : null),
+  resolveId: (id) =>
+    id === "@tailwindcss/browser?url"
+      ? "\0viewer-tailwind"
+      : id === VIEWER_MODULE
+        ? RESOLVED
+        : null,
   load: (id) =>
-    id === "\0viewer-tailwind" ? `export default ${JSON.stringify(TAILWIND_FILE)};` : null,
+    id === "\0viewer-tailwind"
+      ? `export default ${JSON.stringify(TAILWIND_FILE)};`
+      : id === RESOLVED
+        ? viewerModule('""', '""')
+        : null,
 });
 
 /** The viewer's two files by their names. */
@@ -72,10 +91,29 @@ export async function packDesignViewer(): Promise<ReadonlyMap<string, string | U
   return files;
 }
 
-export function designViewerPlugin(): Plugin {
+/** `packs`: a build that carries the viewer; the harness's own build hands nothing on. */
+export function designViewerPlugin({ packs }: { readonly packs: boolean }): Plugin {
   let packed: Promise<ReadonlyMap<string, string | Uint8Array>> | null = null;
+  let building = false;
   return {
     name: "mate:design-viewer",
+    configResolved(config) {
+      building = config.command === "build";
+    },
+    resolveId: (id) => (id === VIEWER_MODULE ? RESOLVED : null),
+    async load(id) {
+      if (id !== RESOLVED) return null;
+      const served = (file: string) =>
+        `import.meta.env.BASE_URL + ${JSON.stringify(`${VIEWER_SERVED}${file}`)}`;
+      if (!building || !packs) return viewerModule(served(VIEWER_SCRIPT), served(VIEWER_STYLE));
+      const files = await packDesignViewer();
+      const emitted = (file: string) => {
+        const source = files.get(file);
+        if (source === undefined) throw new Error(`The design viewer was packed without ${file}`);
+        return `import.meta.ROLLUP_FILE_URL_${this.emitFile({ type: "asset", name: file, source })}`;
+      };
+      return viewerModule(emitted(VIEWER_SCRIPT), emitted(VIEWER_STYLE));
+    },
     configureServer(server) {
       server.watcher.on("change", () => {
         packed = null;
@@ -100,11 +138,6 @@ export function designViewerPlugin(): Plugin {
           },
         );
       });
-    },
-    async generateBundle() {
-      for (const [fileName, source] of await packDesignViewer()) {
-        this.emitFile({ type: "asset", fileName: `${VIEWER_SERVED}${fileName}`, source });
-      }
     },
   };
 }
