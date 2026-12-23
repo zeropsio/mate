@@ -1,4 +1,6 @@
 import { RecoveryOutcomeStatus } from "../components/zerops/RecoveryOutcomes";
+import { KnownAtOnceSwitch } from "~/components/zerops/KnownAtOnceSwitch";
+import { useKnownAtOnce, useShownThreadShell } from "~/zerops/knownAtOnce";
 import { BirthDeletionOutcomes } from "../components/zerops/BirthDeletionOutcomes";
 import { AgentAdmissionComposition } from "../zerops/AgentAdmissionComposition";
 import { ConversationOpeningProvider } from "~/components/chat/ConversationOpeningStage";
@@ -205,7 +207,17 @@ function SignedInRootRouteView() {
   useMateHeld(door.shell === "bare" ? null : (draftEnvironmentId ?? linkedEnvironmentId));
   // A draft is its environment's conversation too, and C1b suppresses it with the thread's.
   const conversation = useRouteConversation(door.shell === "bare" ? null : openMate.environmentId);
-  const gate = selectRouteGate(gateInputs.target);
+  const knownAhead = useKnownAtOnce();
+  const standsAhead =
+    useShownThreadShell(
+      door.shell !== "bare" && openMate.draftId === null ? openMate.threadRef : null,
+    ) !== null && knownAhead;
+  const waited = selectRouteGate(gateInputs.target);
+  // In the trial a conversation HQ names is drawn while its Mate is still being reached.
+  const gate: typeof waited =
+    standsAhead && waited.kind === "wait"
+      ? { kind: "outlet", banner: waited.reachability, composer: "disabled" }
+      : waited;
   // The link's one voice (`mateVoice`): the banner over a mounted conversation, the stage where
   // none can show yet; the Mate by its own name, never its container's host.
   const speakingMate = useZeropsMate(openMate.environmentId ?? NO_ENVIRONMENT);
@@ -334,6 +346,7 @@ function SignedInRootRouteView() {
               </>
             }
           >
+            <KnownAtOnceSwitch />
             <ConversationOpeningProvider>
               <RouteGateView
                 gate={gate}

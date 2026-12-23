@@ -63,6 +63,7 @@ import {
   type TimelineRowSharedState,
 } from "./timelineContext";
 import { useTimelineRowReading } from "./timelineRowReads";
+import { useHeightKept } from "~/zerops/knownAtOnce";
 import { TurnDesigns } from "../zerops/designs/app/TurnDesigns";
 import { touchesDesigns } from "../zerops/designs/app/drawnFiles.logic";
 import { isDesignPage } from "../zerops/designs/app/turnDesigns.logic";
@@ -660,9 +661,10 @@ function Report({
   );
   // Drawn before the facts it draws from are read, it would grow or shrink under the reader once
   // they come: the conversation is placed out of sight until they do (`resultReading`).
-  useTimelineRowReading(
-    resultReading(outcome, now, { drawn: services.length > 0, read: partsRead }),
-  );
+  const reading = resultReading(outcome, now, { drawn: services.length > 0, read: partsRead });
+  // In the trial a report drawn here before holds its room, and the words do not wait for it.
+  const room = useHeightKept(`report:${outcome.turnKey}:${part ?? ""}`, reading);
+  useTimelineRowReading(reading && room.held === null);
   // The pictures the run took, once: none where its words show the ones the Mate chose, and only
   // the files the Mate looked at where the run left a change, whose card draws its site (`replyPictures`).
   const hasWorkspace = files !== null;
@@ -715,6 +717,17 @@ function Report({
   const lines = (oneChange ? runs.filter((row) => row.url === null) : runs).filter(
     (row) => row.service === undefined,
   );
+  if (room.held === 0) return null;
+  if (room.held !== null)
+    return (
+      <div
+        aria-busy="true"
+        aria-label="What this run left"
+        className="rounded-card border border-border/60"
+        data-report-room=""
+        style={{ height: room.held }}
+      />
+    );
   if (works.length === 0 && said.length === 0 && pictures.length === 0 && !designs) return null;
   const strip = (tiles?: number) => (
     <PictureStrip
@@ -727,7 +740,10 @@ function Report({
   );
   const cards =
     works.length === 0 ? null : (
-      <div className={cn("grid grid-cols-1 gap-4", inCard || part === "work" ? null : "pt-1")}>
+      <div
+        className={cn("grid grid-cols-1 gap-4", inCard || part === "work" ? null : "pt-1")}
+        ref={part === "work" ? room.ref : undefined}
+      >
         {works.map((row) =>
           row.change === undefined ? null : (
             <ChangeWorkCard
@@ -753,6 +769,7 @@ function Report({
       // (`DesignSheetsView`, `keptFrames`): they are not faded in a second time.
       data-rising={(rising && !designs) || undefined}
       data-turn-report
+      ref={room.ref}
       onAnimationEnd={(event: AnimationEvent<HTMLElement>) => {
         if (event.target === event.currentTarget) setRising(false);
       }}

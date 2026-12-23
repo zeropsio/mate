@@ -201,6 +201,7 @@ import {
 } from "./ComposerEditorOnWords";
 import { ProviderModelPicker } from "./ProviderModelPicker";
 import { composerThreadControlKey } from "./composerControlMemory";
+import { useKnownAtOnce } from "~/zerops/knownAtOnce";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   type ComposerCommandItem,
@@ -1006,8 +1007,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     () => resolveContextWindowModelDisplayName(activeThreadModelSelection, modelOptionsByInstance),
     [activeThreadModelSelection, modelOptionsByInstance],
   );
+  const knownAhead = useKnownAtOnce();
   const reserveContextWindowMeter = shouldReserveContextWindowMeter({
-    detailLoading: props.threadDetailLoading,
+    detailLoading: props.threadDetailLoading || (knownAhead && providerCatalogPending),
     threadStarted,
     providerReportsContextWindow: selectedProviderStatus
       ? selectedProviderStatus.reportsContextWindow === true
@@ -1306,6 +1308,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
 
   const mcpCommandOffered = props.onMcpCommand !== undefined;
   const boardTaskReading = props.boardTask === "reading";
+  const modeRoomHeld = boardTaskReading || (knownAhead && props.boardTask === null);
   const boardTask = props.boardTask === "reading" ? null : (props.boardTask ?? null);
   const boardOffered = boardTask !== null;
   // The composer's mode (`~/zerops/composerTask`): Chat wherever no task may be put. The words typed
@@ -1717,6 +1720,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     composerTerminalContextsRef.current = composerTerminalContexts;
   }, [composerTerminalContexts, composerTerminalContextsRef]);
 
+  // In the trial, the draft's words as the box stood ahead of the conversation: typed into an empty
+  // draft, they go on into the answer of a question that comes with it, and stay in sight.
+  const wordsAheadRef = useRef<string | null>(null);
+  useEffect(() => {
+    wordsAheadRef.current =
+      knownAhead && props.threadDetailLoading ? readComposerDraftWords(composerDraftTarget) : null;
+    // Read once a conversation, as its box stands.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeThreadId]);
+
   const lastSyncedPendingInputRef = useRef<{
     requestId: string | null;
     questionId: string | null;
@@ -1752,6 +1765,22 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       lastSyncedPendingInputRef.current?.requestId !== nextRequestId ||
       lastSyncedPendingInputRef.current?.questionId !== nextQuestionId;
     const textChangedExternally = promptRef.current !== nextCustomAnswer;
+    const question = activePendingProgress?.activeQuestion;
+    if (questionChanged && wordsAheadRef.current === "" && nextCustomAnswer === "") {
+      const words = readComposerDraftWords(composerDraftTarget);
+      wordsAheadRef.current = null;
+      if (words.trim() !== "" && question && question.allowCustomAnswer !== false) {
+        setPrompt("");
+        onChangeActivePendingUserInputCustomAnswer(
+          question.id,
+          words,
+          words.length,
+          words.length,
+          false,
+        );
+        return;
+      }
+    }
 
     lastSyncedPendingInputRef.current = {
       requestId: nextRequestId,
@@ -1769,10 +1798,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     setComposerHighlightedItemId(null);
   }, [
     activePendingProgress?.customAnswer,
-    activePendingProgress?.activeQuestion?.id,
+    activePendingProgress?.activeQuestion,
     activePendingUserInput?.requestId,
     composerDraftTarget,
     draftWordsBehindAnswer,
+    onChangeActivePendingUserInputCustomAnswer,
+    setPrompt,
     promptRef,
     resetComposerTrigger,
     setComposerCursor,
@@ -4090,9 +4121,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       />
                     </span>
                     {showMobilePendingAnswerActions ? null : attachFilesButton}
-                    {boardTaskReading && activePendingProgress === null ? (
-                      <ComposerModeRoom />
-                    ) : null}
+                    {modeRoomHeld && activePendingProgress === null ? <ComposerModeRoom /> : null}
                     {boardTask === null || activePendingProgress !== null ? null : (
                       <>
                         <ComposerModeChip

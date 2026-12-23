@@ -82,6 +82,7 @@ import { useMateMainConversation } from "~/zerops/useBoardTasks";
 import { useOpenCrewWork } from "~/zerops/crew/useOpenCrewWork";
 import { useMateFaceFacts } from "~/zerops/useMateFace";
 import { useMateHeaderCues } from "~/zerops/useMateMoments";
+import { useKnownAtOnce } from "~/zerops/knownAtOnce";
 import { useMateReach, useMateWatching } from "~/zerops/useMateReadOnly";
 import { useOpenReview } from "~/zerops/review";
 import { useOpenPutLive } from "~/zerops/placeSheet";
@@ -628,8 +629,10 @@ export function MateAppBar({
   );
   const take = useTaskTake(groupId, { taskIds: backlogTaskIds });
 
+  const knownAhead = useKnownAtOnce();
   const opened = useMateHeaderCues({
-    opens: here === "mate",
+    // In the trial the face stands from the first frame, with no hello of its own.
+    opens: here === "mate" && !knownAhead,
     environmentId,
     currentThreadId: threadId,
   });

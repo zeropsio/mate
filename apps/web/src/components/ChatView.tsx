@@ -3,6 +3,7 @@ import {
   useMateReach,
   useMateReadOnly,
 } from "../zerops/useMateReadOnly";
+import { FocusAhead, useKnownAtOnce, useShownThreadShell } from "~/zerops/knownAtOnce";
 import { NO_MATE_ROW } from "~/zerops/mateRowFallback";
 import { isUsageLimitError, mateEngineHostAtom } from "@t3tools/client-runtime/data";
 import { zeropsCommands } from "../state/zeropsCommands";
@@ -647,6 +648,7 @@ function ConversationView(props: ChatViewProps) {
   const draftId = routeKind === "draft" ? props.draftId : null;
   const threadSyncPhase = routeKind === "server" ? (props.threadSyncPhase ?? null) : null;
   const threadDetailLoading = threadSyncPhase === "loading";
+  const knownAhead = useKnownAtOnce();
   const handleNewThread = useNewThreadHandler();
   const { archiveThread, unarchiveThread } = useThreadActions();
   const routeThreadRef = useMemo(
@@ -732,7 +734,9 @@ function ConversationView(props: ChatViewProps) {
   const pendingSendNotice = recovering
     ? "Your draft is saved. Waiting for the conversation history to confirm whether your message arrived."
     : null;
-  const threadShell = useThreadShell(routeKind === "server" || recovering ? routeThreadRef : null);
+  const threadShell = useShownThreadShell(
+    routeKind === "server" || recovering ? routeThreadRef : null,
+  );
   const routeServerThreadShell = routeKind === "server" ? threadShell : null;
   const serverThread = useThread(routeThreadRef, { waitForShell: draftThread !== null });
   const loadingServerThread = useMemo(
@@ -2312,7 +2316,11 @@ function ConversationView(props: ChatViewProps) {
     viewerSubject: zeropsViewerSubject,
     read: zeropsAgentAuthRead,
     standUpHolds: mateStandUp.holdsComposer,
-    empty: isServerThread && (activeThread?.messages.length ?? 0) === 0,
+    // In the trial, words still read are no empty conversation.
+    empty:
+      isServerThread &&
+      (activeThread?.messages.length ?? 0) === 0 &&
+      !(knownAhead && threadDetailLoading),
     refusalSource:
       localServerError !== null
         ? localServerErrorsByThreadKey[routeThreadKey]?.refusalSource
@@ -6225,6 +6233,9 @@ function ConversationView(props: ChatViewProps) {
                 className="w-full ps-(--workspace-gutter-start) pe-(--workspace-gutter-end)"
               >
                 <ConversationOpeningArrival onArrive={scheduleComposerFocus} />
+                {knownAhead && routeKind === "server" ? (
+                  <FocusAhead key={routeThreadKey} onStand={scheduleComposerFocus} />
+                ) : null}
                 <div
                   className={cn(
                     "group/footer relative z-10",

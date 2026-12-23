@@ -1,4 +1,5 @@
 import type { ReleaseEndedEvent } from "@t3tools/client-runtime/zerops";
+import { useKnownAtOnce } from "~/zerops/knownAtOnce";
 import { mateDiagnostics } from "@t3tools/client-runtime/zerops/diagnostics";
 import { openTiming } from "@t3tools/client-runtime/zerops/openTiming";
 import { chapterTaskKey, type ConversationTask } from "../../zerops/automatedMate.logic";
@@ -732,6 +733,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     return { indices: [...(restoringAlwaysRender?.indices ?? []), ...selected] };
   }, [listIndexOf, restoringAlwaysRender, rows, selectedRowIds]);
   const [pauseViewportHeight, setPauseViewportHeight] = useState<number | undefined>();
+  const knownAhead = useKnownAtOnce();
   const [listReady, setListReady] = useState(false);
   const measuredRowsRef = useRef(new Map<string, MessagesTimelineRow>());
   const onListLoad = useCallback(() => {
@@ -1434,7 +1436,10 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         // The list is out of sight until it has placed itself (`data-timeline-placing`), then
         // shows at once: placement proves readiness, and the opening stage owns the
         // conversation's entrance.
-        className="h-full min-h-0 *:data-timeline-placing:opacity-0"
+        className={cn(
+          "h-full min-h-0 *:data-timeline-placing:opacity-0",
+          knownAhead && !filled && "opacity-0",
+        )}
         data-conversation-content=""
       >
         <TaskAtWorkContext value={taskAtWork}>
@@ -1443,7 +1448,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       </ConversationOpeningWaits>
       {/* Its live card's head, read as painted before a commit that changes its rows. */}
       <AsPainted of={rows} />
-      {kept?.shown === false || pauseStageId !== null || keepsDraftMessage ? null : (
+      {knownAhead || kept?.shown === false || pauseStageId !== null || keepsDraftMessage ? null : (
         <ConversationOpeningStage
           ready={filled}
           readPending={onItsWay}

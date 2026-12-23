@@ -19,6 +19,7 @@ import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { cn } from "~/lib/utils";
+import { useKeptAhead, useKnownAtOnce } from "~/zerops/knownAtOnce";
 import { ModelPickerContent, resolveModelPickerSelectedModel } from "./ModelPickerContent";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import {
@@ -162,8 +163,10 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
           label: composerLabel,
         }
       : null;
+  const knownAhead = useKnownAtOnce();
+  const keptLook = useKeptAhead(props.rememberAs, resolvedLook);
   const control = composerControl({
-    resolved: resolvedLook,
+    resolved: resolvedLook ?? (props.catalogPending === true ? keptLook : null),
     pending: props.catalogPending === true,
   });
   const look = control.kind === "known" ? control.look : null;
@@ -261,6 +264,8 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   );
 
   if (props.composer !== undefined) {
+    // In the trial a model never read here holds an empty place.
+    const placeHeld = knownAhead && control.kind === "unknown";
     const shownLabel = control.kind === "unknown" ? null : (look?.label ?? composerLabel);
     const text =
       control.kind === "unknown"
@@ -325,7 +330,9 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
             </span>
           )}
           <Tooltip>
-            <TooltipTrigger render={<span className="min-w-0 truncate" />}>
+            <TooltipTrigger
+              render={<span className={cn("min-w-0 truncate", placeHeld && "opacity-0")} />}
+            >
               {control.kind === "unknown"
                 ? "Reading models…"
                 : shownLabel === null

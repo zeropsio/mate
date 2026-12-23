@@ -29,7 +29,8 @@ import { LazyOpeningView } from "~/components/zerops/MateLinkStageLazy";
 import { Loading } from "~/components/ui/loading";
 import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { ObserveAuthorizationKeeper } from "~/zerops/useObserveAuthorization";
-import { useThreadDetail, useThreadShell, useThreadStatus } from "../state/entities";
+import { useShownThreadShell, useKnownAtOnce } from "~/zerops/knownAtOnce";
+import { useThreadDetail, useThreadStatus } from "../state/entities";
 import { useEnvironmentQuery } from "../state/query";
 import { environmentShell } from "../state/shell";
 import { useEnvironmentThread } from "../state/threads";
@@ -71,7 +72,8 @@ function ChatThreadRouteView() {
   const shell = useEnvironmentQuery(
     threadRef === null ? null : environmentShell.stateAtom(threadRef.environmentId),
   );
-  const serverThreadShell = useThreadShell(threadRef);
+  const serverThreadShell = useShownThreadShell(threadRef);
+  const knownAhead = useKnownAtOnce();
   const serverThreadDetail = useThreadDetail(threadRef);
   const serverThreadStatus = useThreadStatus(threadRef);
   const draftThreadExists = useComposerDraftStore((store) =>
@@ -122,7 +124,7 @@ function ChatThreadRouteView() {
   const stage = resolveThreadRouteStage({
     renderState,
     serverThreadShellExists: serverThreadShell !== null,
-    conversationShown,
+    conversationShown: conversationShown || knownAhead,
     nobodyLivesHere: routeMate.kind === "nobody",
     readFailed,
     findGivenUp,

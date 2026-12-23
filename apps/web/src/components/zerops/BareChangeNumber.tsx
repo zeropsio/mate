@@ -16,6 +16,7 @@ import {
 
 import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
 import type { ChangeVerb } from "~/zerops/flowVerbs";
+import { useKeptAhead } from "~/zerops/knownAtOnce";
 import { useOpenReview } from "~/zerops/review";
 import { useHqAppDetails } from "~/zerops/useHqAppDetail";
 import { useKnownMate } from "~/zerops/useZeropsMates";
@@ -60,10 +61,21 @@ function ConversationChangesProvider({
   const listed = useOpenChanges(appIds)[appId ?? ""];
   const detail = useHqAppDetails(appIds)[appId ?? ""];
   const recent = detail?.failure === null ? detail.changes : undefined;
-  const byNumber = useMemo(() => indexChangeNumbers(listed, recent), [listed, recent]);
+  // In the trial a number wears its mark from the first frame, as this browser read it last.
+  const place = `changes:${threadRef.threadId}`;
+  const appKept = useKeptAhead(`${place}:app`, appId ?? null);
+  const listedKept = useKeptAhead(`${place}:listed`, listed ?? null);
+  const recentKept = useKeptAhead(`${place}:recent`, recent ?? null);
+  const shownApp = appId ?? appKept ?? undefined;
+  const shownListed = listed ?? listedKept ?? undefined;
+  const shownRecent = recent ?? recentKept ?? undefined;
+  const byNumber = useMemo(
+    () => indexChangeNumbers(shownListed, shownRecent),
+    [shownListed, shownRecent],
+  );
   const value = useMemo(
-    () => (appId === undefined ? null : { appId, byNumber }),
-    [appId, byNumber],
+    () => (shownApp === undefined ? null : { appId: shownApp, byNumber }),
+    [shownApp, byNumber],
   );
   return <ConversationChangesContext value={value}>{children}</ConversationChangesContext>;
 }

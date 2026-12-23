@@ -9,11 +9,12 @@
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { taskWorkKey } from "@t3tools/shared/hqWork";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import { Row } from "~/components/ui/row";
 import { SectionHeader } from "~/components/ui/section";
 import { cn } from "~/lib/utils";
+import { keepLane, lanesKept } from "~/zerops/knownAtOnce";
 import type { BoardFace } from "~/zerops/useBoardTasks";
 
 import { useTaskLife } from "../board/TaskLine";
@@ -53,6 +54,37 @@ export function CardBoard({
   ));
 }
 
+/** The Board's lanes before HQ has sent them, in the trial: each lane's head and its rows' room, as
+ * the card drew them last. */
+export function CardBoardRoom({
+  groupId,
+  project,
+}: {
+  readonly groupId: string;
+  readonly project: string;
+}) {
+  const [lanes] = useState(() => lanesKept(groupId));
+  return CARD_LANES.map((lane) => {
+    const name = LANES.find((each) => each.id === lane.id)?.name ?? "";
+    const kept = lanes?.[name];
+    return kept === undefined ? null : (
+      <section
+        aria-busy="true"
+        aria-label={`${name} in ${project}`}
+        className="min-w-0"
+        key={lane.id}
+      >
+        <div
+          className="grid content-start gap-0.5 pt-4 [&>[data-slot=section-header]]:-mb-0.5 [&>[data-slot=section-header]]:px-1.5"
+          style={{ height: kept.height }}
+        >
+          <SectionHeader count={kept.count} level={3} size="panel" title={name} />
+        </div>
+      </section>
+    );
+  });
+}
+
 function CardLane({
   groupId,
   project,
@@ -70,6 +102,10 @@ function CardLane({
 }) {
   // A lane its card painted without grows in when its first task comes, top first.
   const [paintedWith] = useState(rows.length > 0);
+  const room = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    keepLane(groupId, name, rows.length, room.current?.offsetHeight ?? 0);
+  }, [groupId, name, rows]);
   if (rows.length === 0) return null;
   const more = rows.length - shown;
   return (
@@ -84,6 +120,7 @@ function CardLane({
           "grid gap-0.5 pt-4 [&>[data-slot=section-header]]:-mb-0.5 [&>[data-slot=section-header]]:px-1.5",
           !paintedWith && "min-h-0 overflow-clip [overflow-clip-margin:4px]",
         )}
+        ref={room}
       >
         <SectionHeader count={rows.length} level={3} size="panel" title={name} />
         {/* A row's own room is 4 px wider than a Mate's: drawn back, its mark, words and time stand

@@ -1,5 +1,6 @@
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import type { ZeropsAgentActivity } from "@t3tools/client-runtime/data";
+import { useQuietOpening } from "../../zerops/knownAtOnce";
 import { openingLimitWords } from "../../zerops/mateOpeningStage";
 import type { ZeropsMateIdentity } from "~/zerops/mateIdentities";
 import {
@@ -426,6 +427,8 @@ function OpeningSequence({
   const [phase, setPhase] = useState<OpeningPhase | "skipped">(
     ready || (!readPending && children === undefined) ? "skipped" : "waiting",
   );
+  // In the trial the place stays empty through a usual opening; a longer one says its words.
+  const quiet = useQuietOpening(phase === "waiting" && children === undefined && !refusal);
   // The source owns its composition until hand-off; the destination cannot replace its words
   // or move its centred face while the eyes open.
   const [scene, setScene] = useState({
@@ -636,7 +639,7 @@ function OpeningSequence({
           // again as the phase changes. The hand-off's own animation only marks its end.
           (phase === "wake" || phase === "hand-off") && "*:animate-stage-exit",
           phase === "hand-off" && "animate-conversation-handoff",
-          phase === "complete" && "invisible",
+          (phase === "complete" || quiet) && "invisible",
           "motion-reduce:animate-none!",
         )}
         ref={stage}

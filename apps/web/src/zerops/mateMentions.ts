@@ -21,6 +21,7 @@ import { useContext, useEffect, useMemo } from "react";
 
 import { workspaceQuery } from "../state/workspace";
 import { useAccountOrgId, useProjection } from "./accountData";
+import { useKeptAhead } from "./knownAtOnce";
 import { peerAskWhy } from "./peerAskWords";
 
 export type { MentionableMate };
@@ -100,7 +101,13 @@ export function useMentionableMates(
           }),
     [environmentId, offered, ownProjectId],
   );
-  const peers = useAtomValue(peersAtom);
+  const peersRead = useAtomValue(peersAtom);
+  // In the trial a name in a message wears its face from the first frame.
+  const peersKept = useKeptAhead(
+    offered && environmentId != null ? `peers:${environmentId}` : undefined,
+    peersRead.read === "answered" ? peersRead : null,
+  );
+  const peers = peersKept ?? peersRead;
   return useMemo(() => {
     if (!offered) return NONE;
     const others = withPeers(mates, peers, identities).filter(

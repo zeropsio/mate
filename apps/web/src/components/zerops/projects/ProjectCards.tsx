@@ -68,7 +68,8 @@ import { SectionAction } from "../system/SectionAction";
 import { useProductionSlot } from "~/zerops/putLive";
 import { productionRowsOf } from "~/zerops/putLive.logic";
 import { ProductionRow } from "../ProductionRow";
-import { CardBoard } from "./CardBoard";
+import { CardBoard, CardBoardRoom } from "./CardBoard";
+import { lanesKept, useKnownAtOnce } from "~/zerops/knownAtOnce";
 import { CardMoreLink } from "./CardMoreLink";
 import type {
   ComingBirthRow,
@@ -380,8 +381,13 @@ function useBoardWhileSeen(groupId: string, ahead: boolean) {
     board.state === "known" ||
     board.state === "failed" ||
     board.state === "withheld";
+  // In the trial a card whose lanes were drawn here before stands without them, their room held.
+  const knownAhead = useKnownAtOnce();
+  const [lanesKnown] = useState(() => lanesKept(groupId) !== null);
+  const roomHeld = knownAhead && lanesKnown;
   const matesSaid = useProjection(hqMatesAnswered, orgId, MATES_UNANSWERED);
-  const answered = painted || orgId === null || waitedOut || (held && boardSaid && matesSaid);
+  const answered =
+    painted || orgId === null || waitedOut || (held && (boardSaid || roomHeld) && matesSaid);
   // Painted once, a card stays painted: letting its Board go off screen takes nothing back.
   if (answered && !painted) setPainted(true);
   useEffect(() => {
@@ -451,6 +457,7 @@ function useBoardWhileSeen(groupId: string, ahead: boolean) {
     answered: shown,
     unread: !held,
     tasks: board.state === "known" ? board.held : null,
+    roomHeld: roomHeld && !boardSaid,
   };
 }
 
@@ -837,7 +844,7 @@ function ProjectCard<T>({
   readonly ahead: boolean;
 }) {
   const { group, flow } = entry;
-  const { tasks: boardTasks, ...board } = useBoardWhileSeen(group.groupId, ahead);
+  const { tasks: boardTasks, roomHeld, ...board } = useBoardWhileSeen(group.groupId, ahead);
   const quiet = entry.line ?? props.heldWords?.(group.groupId);
   const ready = cardReady(flow);
   const releaseDoor = props.renderReleaseVerb?.(entry);
@@ -1022,7 +1029,11 @@ function ProjectCard<T>({
                 waits={[releaseWait]}
               />
             ) : null}
-            {boardTasks === null ? null : (
+            {boardTasks === null ? (
+              roomHeld ? (
+                <CardBoardRoom groupId={group.groupId} project={group.name} />
+              ) : null
+            ) : (
               <CardBoard groupId={group.groupId} project={group.name} tasks={boardTasks} />
             )}
             <CardMates

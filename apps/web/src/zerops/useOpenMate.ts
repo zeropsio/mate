@@ -62,6 +62,8 @@ import {
   type MatePageDoor,
   type OpeningEvidence,
 } from "./matePageOpening";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { knownAtOnce } from "./knownAtOnce";
 import { newMateView } from "./newMate";
 import { openTiming } from "@t3tools/client-runtime/zerops/openTiming";
 import { useZeropsDetailCandidates } from "./useZeropsCandidates";
@@ -118,6 +120,27 @@ function doorEvidence(
   };
 }
 
+/** The conversation HQ names in a Mate that is no birth, with nothing standing in its way. */
+function aheadConversation(
+  registry: AtomRegistry.AtomRegistry,
+  candidate: ZeropsCandidate | undefined,
+  projectId: string,
+  personId: string | undefined,
+): ScopedThreadRef | null {
+  const chat = registry.get(hqMainChatsAtom)[projectId]?.chat;
+  if (!chat || candidate === undefined || personId === undefined) return null;
+  if (mateBirthReadOf(registry.get(sharedBirthsAtom(personId)), projectId).kind === "open")
+    return null;
+  if (
+    mateDeletionOfProject(candidate.project).kind !== "none" ||
+    isChief(candidate.project) ||
+    registry.get(heldProjectServicesAtom(projectId)).unavailableReason !== undefined ||
+    registry.get(shownHqProjectPeopleAtom)[projectId]?.keyRefused === true
+  )
+    return null;
+  return scopeThreadRef(chat.environmentId, chat.threadId);
+}
+
 /** Opens a Mate — its row, or its project where the caller holds no row — as every door does. */
 export type OpenMate = (
   mate: ZeropsCandidate | { readonly projectId: string },
@@ -148,10 +171,25 @@ export function useOpenMate(): OpenMate {
             })
           : mateDeletionOfProject(candidate.project);
       const going = mateGoing(deletion);
+      const evidence = going ? null : doorEvidence(registry, candidate, projectId, personId);
       const opening = matePageDoor({
         going,
-        evidence: going ? null : doorEvidence(registry, candidate, projectId, personId),
+        evidence,
       });
+      // The trial: a conversation HQ names, with nothing in its way, opens at the press.
+      const ahead =
+        opening.kind === "page" && knownAtOnce()
+          ? aheadConversation(registry, candidate, projectId, personId)
+          : null;
+      if (ahead !== null) {
+        openTiming.mark({ kind: "door", projectId });
+        then?.(ahead);
+        void router.navigate({
+          to: "/$environmentId/$threadId",
+          params: buildThreadRouteParams(ahead),
+        });
+        return "conversation";
+      }
       switch (opening.kind) {
         case "going":
           break;
