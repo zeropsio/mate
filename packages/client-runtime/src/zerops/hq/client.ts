@@ -1878,6 +1878,23 @@ const bodyOf = async (response: Response, what: string): Promise<unknown> => {
   }
 };
 
+/**
+ * A read's body, whole. One cut on its way, or not JSON, says nothing of HQ's version: it is a read
+ * that never arrived, which its reader asks again. A write's answer keeps {@link bodyOf}, since the
+ * write may have landed.
+ */
+const arrivedBody = async (response: Response): Promise<unknown> => {
+  try {
+    return (await response.json()) as unknown;
+  } catch {
+    throw new HqError({
+      kind: "unavailable",
+      code: "network",
+      message: "HQ could not be reached.",
+    });
+  }
+};
+
 const commitBeside = Schema.decodeUnknownOption(HqWriteCommit);
 const commitOf = (body: unknown): Partial<HqWriteCommit> =>
   Option.getOrUndefined(commitBeside(body)) ?? {};
@@ -3806,15 +3823,17 @@ export function makeHqApi(input: {
     // A release is named by its tag, which HQ gives no second one: the one HQ holds under it is
     // this one where it tags the same `main` with the same commits.
     reviewRelease: async (appId, request, signal) =>
-      decoded(
-        ReleaseServicePlan,
-        "a release's plan",
-      )(
-        await authorized(`${releasesPath(appId)}/review`, {
-          ...(signal === undefined ? {} : { signal }),
-          method: "POST",
-          body: JSON.stringify(request),
-        }),
+      Option.getOrThrowWith(
+        Schema.decodeUnknownOption(ReleaseServicePlan)(
+          await arrivedBody(
+            await authorized(`${releasesPath(appId)}/review`, {
+              ...(signal === undefined ? {} : { signal }),
+              method: "POST",
+              body: JSON.stringify(request),
+            }),
+          ),
+        ),
+        unreadable("a release's plan"),
       ),
     release: (appId, request) =>
       confirmed(

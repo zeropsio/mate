@@ -383,6 +383,47 @@ it("AD122: An unreadable HQ answer passes on the read failure as reported, witho
   expect(classifyHqCall(error)).toEqual({ outcome: "transient", message: error.message });
 });
 
+// witness: packages/client-runtime/src/zerops/hq/client.ts | await arrivedBody( → await ((response: Response) => bodyOf(response, "a release's plan"))(
+it.effect(
+  "AD-CUT-REVIEW: A release's plan cut on its way is a read to ask again, and only a whole answer in another shape is a disagreement; breaks: Put live stays off for good and tells the person that HQ or their Mate needs an update",
+  () =>
+    Effect.gen(function* () {
+      const reviewed = (body: string) => {
+        const api = makeHqApi({
+          reloadRequired: () => {},
+          address: "https://hq.invalid",
+          orgId: "org",
+          fetch: () => Promise.resolve(new Response(body, { status: 200 })),
+          accessToken: () =>
+            Promise.resolve({ token: "person", expiresAt: "2099-01-01T00:00:00Z" }),
+          openSocket: () => {
+            throw new Error("no socket");
+          },
+          now: () => 0,
+          kept: {
+            read: () => ({ token: "session", expiresAtMs: Number.MAX_SAFE_INTEGER }),
+            keep: () => {},
+            forget: () => {},
+          },
+        });
+        return Effect.flip(
+          makeHqWire(api).releaseReview!({
+            appId: "app",
+            request: { tag: "v0.1.0", groupHead: "a".repeat(40), entries: [] },
+          } as never),
+        );
+      };
+      expect(yield* reviewed('{"hash":"","operations":[')).toEqual({
+        outcome: "transient",
+        message: "HQ could not be reached.",
+      });
+      expect(yield* reviewed('{"operations":7}')).toMatchObject({
+        outcome: "definitive-refusal",
+        code: "unreadable",
+      });
+    }),
+);
+
 // witness: packages/client-runtime/src/zerops/hq/client.ts | { zerops: refusal.zerops } : {} → {} : {}
 it.effect(
   "AD85: A call Zerops refused, as HQ answers it, reaches the person as Zerops' own sentence, as the refusal's kind where Zerops sent no sentence, and as HQ's own words where HQ carried no answer of Zerops'; breaks: a person whose organization lacks credit reads that HQ refused or is not answering, and never what Zerops said",
