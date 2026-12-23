@@ -690,6 +690,8 @@ const OpeningFields = {
   usage: Schema.optionalKey(LinkUsageSender),
   /** `1` while HQ relays design changes on this link: without it the Mate sends none. */
   rooms: Schema.optionalKey(Schema.Number),
+  /** `1` where HQ says that a design's branch moved to a Mate that names its open designs. */
+  moves: Schema.optionalKey(Schema.Number),
 };
 
 /**
@@ -730,11 +732,14 @@ const DesignChangeDown = Schema.Struct({
   run: Schema.String,
 });
 export type DesignChangeDown = typeof DesignChangeDown.Type;
-/** `main` or a design's branch of the project's setup repository moved at HQ: fetch it. */
+/**
+ * `main` or a design's branch of the project's setup repository moved at HQ: fetch it. One that
+ * names no branch: any of them may have.
+ */
 const DesignsMovedDown = Schema.Struct({
   type: Schema.Literal("designs-moved"),
-  branch: Schema.String,
-  head: Schema.String,
+  branch: Schema.optionalKey(Schema.String),
+  head: Schema.optionalKey(Schema.String),
 });
 export type DesignsMovedDown = typeof DesignsMovedDown.Type;
 

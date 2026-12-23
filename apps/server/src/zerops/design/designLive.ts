@@ -21,6 +21,12 @@ const encoder = new TextEncoder();
 /** What a text costs in a frame. */
 const costOf = (text: string) => encoder.encode(JSON.stringify(text)).length;
 
+/**
+ * What a Mate names as open while it shows the project's list: HQ says what moved only to a Mate
+ * that names one. No design has this name (`isDesignName`).
+ */
+export const LIST_OPEN = ".list";
+
 /** Whether HQ takes a design by this name; one it does not is never told live. */
 export const isLiveName = (design: string): boolean =>
   design.length <= DESIGN_AT_MOST && !/[/\p{Cc}]/u.test(design);

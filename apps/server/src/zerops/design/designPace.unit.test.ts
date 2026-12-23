@@ -37,3 +37,15 @@ it("DG-PACE: What another person saved is looked for every 15 seconds while anyb
     midway: false,
   });
 });
+
+// witness: apps/server/src/zerops/design/designPace.ts | pace.watched && !pace.hears → pace.watched
+it("DG-PACEHEARD: While HQ says what moved, nobody asks it on a clock, and once its word is gone it is asked again; breaks: a quiet Mate with its designs open starts git four times a minute, or a design saved while the link is away stays old", () => {
+  const heard = { ...quiet, hears: true };
+  assert.strictEqual(nextPass(heard, 900_000), null);
+  assert.deepStrictEqual(nextPass({ ...heard, lookWanted: true }, 900_000), {
+    at: 900_000,
+    looking: true,
+    midway: false,
+  });
+  assert.deepStrictEqual(nextPass(quiet, 900_000), { at: 900_000, looking: true, midway: false });
+});

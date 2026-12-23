@@ -21,23 +21,37 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 const WAITING = 256;
 const NONE_OPEN: ReadonlyArray<string> = [];
 
+/** What HQ says that moves a design: a write, a branch, or the end of a Draft that may hold one. */
+export type DesignFrame = DesignChangeDown | DesignsMovedDown | { readonly type: "change-ended" };
+
+/** What HQ's `welcome` offers on a link. */
+export interface DesignRelays {
+  /** Each write of an open design, both ways. */
+  readonly writes: boolean;
+  /** Word of what moved, once for all when the first design opens and then at each move. */
+  readonly moves: boolean;
+}
+
 export class DesignLink extends Context.Service<
   DesignLink,
   {
     /** The link's side: runs from a `welcome` that relays designs until the link's end. */
     readonly relay: (
       send: (frame: DesignsOpenUp | DesignChangeUp) => Effect.Effect<void>,
-    ) => Effect.Effect<never>;
+    ) => (relays: DesignRelays) => Effect.Effect<never>;
     /** The link's side: a frame HQ sent. */
-    readonly heard: (frame: DesignChangeDown | DesignsMovedDown) => Effect.Effect<void>;
-    /** Whether a link relays now: without one there are no partners to tell. */
+    readonly heard: (frame: DesignFrame) => Effect.Effect<void>;
+    /** Whether a link relays writes now: without one there are no partners to tell. */
     readonly live: Effect.Effect<boolean>;
-    /** Whether HQ says here when a design's branch moves: only while one is open. */
-    readonly hears: Effect.Effect<boolean>;
-    /** The designs open here now, the whole set each time. */
+    /**
+     * Whether HQ says here when a design's branch moves: as it is now, then each change. HQ says it
+     * only to a Mate that names an open design.
+     */
+    readonly hearing: Stream.Stream<boolean>;
+    /** The designs open here now, the whole set each time (`LIST_OPEN` for their list). */
     readonly open: (designs: ReadonlyArray<string>) => Effect.Effect<void>;
     readonly tell: (change: DesignChangeUp) => Effect.Effect<void>;
-    readonly told: Stream.Stream<DesignChangeDown | DesignsMovedDown>;
+    readonly told: Stream.Stream<DesignFrame>;
   }
 >()("t3/zerops/design/designLink") {}
 
@@ -46,16 +60,22 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const open = yield* SubscriptionRef.make(NONE_OPEN);
     const waiting = yield* Queue.sliding<DesignChangeUp>(WAITING);
-    const down = yield* PubSub.sliding<DesignChangeDown | DesignsMovedDown>(WAITING);
-    let relays = 0;
+    const down = yield* PubSub.sliding<DesignFrame>(WAITING);
+    const hearing = yield* SubscriptionRef.make(false);
+    const links = new Set<DesignRelays>();
+    const relaysWrites = () => [...links].some(({ writes }) => writes);
+    const judge = Effect.flatMap(SubscriptionRef.get(open), (designs) =>
+      SubscriptionRef.set(hearing, designs.length > 0 && [...links].some(({ moves }) => moves)),
+    );
     return DesignLink.of({
-      relay: (send) =>
+      relay: (send) => (relays) =>
         Effect.acquireUseRelease(
           // What waited for the last link is old: those who missed it read git.
           Effect.andThen(
             Queue.clear(waiting),
-            Effect.sync(() => {
-              relays++;
+            Effect.suspend(() => {
+              links.add(relays);
+              return judge;
             }),
           ),
           () => {
@@ -76,20 +96,22 @@ export const layer = Layer.effect(
             );
           },
           () =>
-            Effect.sync(() => {
-              relays--;
+            Effect.suspend(() => {
+              links.delete(relays);
+              return judge;
             }),
         ),
       heard: (frame) => Effect.asVoid(PubSub.publish(down, frame)),
-      live: Effect.sync(() => relays > 0),
-      hears: Effect.map(SubscriptionRef.get(open), (designs) => relays > 0 && designs.length > 0),
+      live: Effect.sync(relaysWrites),
+      hearing: Stream.changes(SubscriptionRef.changes(hearing)),
       open: (designs) =>
         SubscriptionRef.update(open, (now) =>
           now.length === designs.length && now.every((name, index) => name === designs[index])
             ? now
             : designs,
-        ),
-      tell: (change) => (relays > 0 ? Effect.asVoid(Queue.offer(waiting, change)) : Effect.void),
+        ).pipe(Effect.andThen(judge)),
+      tell: (change) =>
+        relaysWrites() ? Effect.asVoid(Queue.offer(waiting, change)) : Effect.void,
       told: Stream.fromPubSub(down),
     });
   }),

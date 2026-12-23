@@ -2,13 +2,13 @@
  * ZeropsChiefRestart — a Mate that becomes or stops being the Chief says so to zcp (spec-mate
  * §2.11, §3.11, TC-18).
  *
- * zcp reads once, when it starts, whether this Mate is its organisation's Chief, and runs inside
+ * zcp reads once, when it starts, whether this Mate is a Chief, and runs inside
  * each provider session. So when HQ's `chief` link value (`ZeropsHqLink`'s `chief`) makes this
  * Mate the Chief or ends that, every conversation the engine holds is told to rotate its session
  * (`RotateSession{reason:"chief", fresh:false}`, through `MateEngineService.deliver`). The engine
  * closes the session between turns, never under a running one, and opens the next resuming the
  * same thread, with a fresh zcp. A rotation does not wait for the agent's background work: that
- * work ends as lost (`decide.rotate.test.ts`), so a mark moving between other Mates rotates nothing.
+ * work ends as lost (`decide.rotate.unit.test.ts`), so a mark moving between other Mates rotates nothing.
  *
  * The first value a process hears is compared with the one the Mate kept (`ZeropsLinkValues`); with none kept it restarts nothing.
  * Each delivery carries `chief:<conversation>:<millisecond this process began hearing>:<change number>`: one id per

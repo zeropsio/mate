@@ -123,7 +123,7 @@ import {
 } from "./designFiles.ts";
 import { AgentDraws } from "./agentDraws.ts";
 import { DesignLink } from "./designLink.ts";
-import { type LiveWrite, OPEN_AT_MOST } from "./designLive.ts";
+import { LIST_OPEN, type LiveWrite, OPEN_AT_MOST } from "./designLive.ts";
 import { type DesignDisk, makeDesignDisk } from "./designDisk.ts";
 import { isDesignName, refusedWords, sameSaved } from "./designSave.ts";
 import { vectorise as traceToSvg } from "./designVectorise.ts";
@@ -485,6 +485,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       ) => Effect.Effect<void>;
     }
   >();
+  let listOpen = false;
   /** The project's designs open here now, the latest opened last: whose changes this Mate hears. */
   const sayOpen = Effect.suspend(() => {
     if (project === undefined) return Effect.void;
@@ -492,7 +493,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       const name = projectName(path.relative(root, folder));
       return name === null ? [] : [name];
     });
-    return project.link.open(names.slice(-OPEN_AT_MOST));
+    return project.link.open([...(listOpen ? [LIST_OPEN] : []), ...names].slice(-OPEN_AT_MOST));
   });
   /** Whether a picture or font is this Mate's own; one gone again by now is no longer anybody's. */
   const drawnHere = (folder: string, file: string) =>
@@ -895,6 +896,14 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           ),
         );
         yield* project.designs.looking;
+        listOpen = true;
+        yield* sayOpen;
+        yield* Effect.addFinalizer(() =>
+          Effect.suspend(() => {
+            listOpen = false;
+            return sayOpen;
+          }),
+        );
         yield* project.designs.changes.pipe(
           Stream.runForEach(() => Queue.offer(changes, undefined)),
           Effect.forkScoped,
@@ -1988,6 +1997,13 @@ export const layer = (conversations: DesignConversations) =>
               disk,
               conversations.branchOf,
             );
+      // A turn may have opened a Draft or handed one over, which HQ says to nobody by itself.
+      if (project !== undefined)
+        yield* bus.events.pipe(
+          Stream.filter((event) => event.type === "turn.completed"),
+          Stream.runForEach(() => project.designs.relook),
+          Effect.forkScoped,
+        );
       const drawing = bus.events.pipe(
         Stream.filter((event) => event.type === "item.completed"),
         Stream.flatMap((event) => {

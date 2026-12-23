@@ -1,16 +1,14 @@
 /**
  * When the project's designs are kept in step next: what is drawn here saved once it settles, what
- * other Mates saved looked for at an even pace. The look keeps its own time: it never waits for the
- * drawing here to pause, nor starts over with it.
+ * other Mates saved looked for when HQ says it moved, and at an even pace while HQ says nothing. The
+ * look keeps its own time: it never waits for the drawing here to pause, nor starts over with it.
  */
 
 /** How long a design holds still before it is saved, and the longest a busy one waits for it. */
 const SETTLES_AFTER_MS = 3_000;
 const SAVED_WITHIN_MS = 20_000;
-/** How often HQ is asked what other Mates saved, while somebody looks. */
+/** How often HQ is asked what other Mates saved while somebody looks and HQ says nothing by itself. */
 const LOOKS_EVERY_MS = 15_000;
-/** And while HQ says by itself what moved: the look is only for a word that was lost. */
-const LOOKS_BESIDE_LINK_MS = 60_000;
 
 export interface Pace {
   /** The first and the last write since the last save looked at them; null for none. */
@@ -19,7 +17,7 @@ export interface Pace {
   readonly lookWanted: boolean;
   /** Whether anybody has the designs open. */
   readonly watched: boolean;
-  /** Whether HQ says by itself what moved. */
+  /** HQ says by itself what moved, so it is asked only then. */
   readonly hears: boolean;
   /** When HQ was last asked. */
   readonly lookedAt: number;
@@ -37,17 +35,13 @@ export interface NextPass {
 }
 
 export function nextPass(pace: Pace, now: number): NextPass | null {
-  const { writing, hears } = pace;
+  const { writing } = pace;
   const save =
     writing === null
       ? Infinity
       : Math.min(writing.last + SETTLES_AFTER_MS, writing.from + SAVED_WITHIN_MS);
-  const look = pace.lookWanted
-    ? now
-    : Math.min(
-        pace.watched ? pace.lookedAt + (hears ? LOOKS_BESIDE_LINK_MS : LOOKS_EVERY_MS) : Infinity,
-        pace.againAt ?? Infinity,
-      );
+  const watchedLook = pace.watched && !pace.hears ? pace.lookedAt + LOOKS_EVERY_MS : Infinity;
+  const look = pace.lookWanted ? now : Math.min(watchedLook, pace.againAt ?? Infinity);
   const at = Math.max(now, Math.min(save, look));
   if (at === Infinity) return null;
   const looking = look <= at;

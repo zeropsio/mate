@@ -62,9 +62,9 @@ import { ZeropsToldToStop, type StopCause } from "./ZeropsToldToStop.ts";
  *   (`command-output`, asked for parts) and `command-result` go up the link stated when each is
  *   sent, or nowhere. An older
  *   HQ's `access` frame is read past like any frame this build cannot decode.
- * - **Designs:** while the `welcome` says HQ relays them (`rooms`), which of the project's designs
- *   are open here and each write of one (`designs-open`, `design-change`) go up, and the other
- *   Mates' writes and word of a moved branch (`designs-moved`) come down (`DesignLink`): never a
+ * - **Designs:** where the `welcome` offers it (`moves`), which of the project's designs are open
+ *   here goes up (`designs-open`) and word of a moved branch (`designs-moved`) comes down; with
+ *   `rooms` each write of one does too, both ways (`design-change`, `DesignLink`): never a
  *   delivery, since git is their record.
  * - **Closed:** the Mate is not linked until HQ's welcome on the next link. HQ names why
  *   (`MateLinkClosed`). A refused key (`4401`) or one HQ does not admit
@@ -183,7 +183,7 @@ import { makeBoardPut } from "./ZeropsBoardPut.ts";
 import { makeVaultRestarted } from "./ZeropsVaultRestarted.ts";
 import { ZeropsTasks } from "./ZeropsTasks.ts";
 import type { TakenCrewGive, TakenCrewGiveInput } from "./ZeropsTakenTasks.ts";
-import { DesignLink } from "./design/designLink.ts";
+import { DesignLink, type DesignRelays } from "./design/designLink.ts";
 import { ZeropsMateMessages } from "./ZeropsMateMessages.ts";
 import { makeLinkCommands } from "./zeropsLinkCommand.ts";
 import {
@@ -1197,8 +1197,9 @@ export const makeZeropsHqLink = (
             yield* afterState(heard, Duration.millis(Math.max(0, remaining)));
           }).pipe(taskFrames.withPermit, Effect.forkChild({ startImmediately: true }));
         });
-      // HQ relays the project's designs on this link: a welcome without it gets no design frame.
-      const relaysDesigns = yield* Deferred.make<void>();
+      // What HQ relays of the project's designs on this link: a welcome without either gets no
+      // design frame.
+      const relaysDesigns = yield* Deferred.make<DesignRelays>();
       const heldAt = (kind: VersionOnlyKind, version: number | undefined) =>
         version === undefined ? Effect.void : values.held(kind, version);
       /** HQ opened this link: its `welcome`. */
@@ -1222,7 +1223,12 @@ export const makeZeropsHqLink = (
           Effect.andThen(messages?.standingChanged ?? Effect.void),
           Effect.andThen(usage?.sender(frame.usage) ?? Effect.void),
           Effect.andThen(
-            frame.rooms === 1 ? Deferred.succeed(relaysDesigns, undefined) : Effect.void,
+            frame.rooms === 1 || frame.moves === 1
+              ? Deferred.succeed(relaysDesigns, {
+                  writes: frame.rooms === 1,
+                  moves: frame.moves === 1,
+                })
+              : Effect.void,
           ),
         );
       const receive = (frame: KeyLinkDown): Effect.Effect<void> => {
@@ -1281,6 +1287,7 @@ export const makeZeropsHqLink = (
               }) ?? Effect.succeed(true)
             ).pipe(
               Effect.tap(() => messages?.standingChanged ?? Effect.void),
+              Effect.tap(() => options.designs?.heard(frame) ?? Effect.void),
               Effect.flatMap((woken) => {
                 const draftMerged = options.draftMerged;
                 if (frame.state !== "merged" || draftMerged === undefined) {
@@ -1567,7 +1574,7 @@ export const makeZeropsHqLink = (
               carrying,
               ...(options.designs === undefined
                 ? []
-                : [Effect.andThen(Deferred.await(relaysDesigns), options.designs.relay(send))]),
+                : [Effect.flatMap(Deferred.await(relaysDesigns), options.designs.relay(send))]),
             ],
             { concurrency: "unbounded" },
           ).pipe(Effect.as(undefined)),

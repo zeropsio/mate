@@ -40,7 +40,7 @@ import {
 import { screenNames } from "@t3tools/shared/design/naming";
 import { screenTitle } from "@t3tools/shared/design/tree";
 import { DESIGN_CHANGE_TITLE } from "@t3tools/shared/hqRecipe";
-import type { DesignChangeDown, DesignsMovedDown } from "@t3tools/shared/mateLink";
+import type { DesignChangeDown } from "@t3tools/shared/mateLink";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -71,7 +71,7 @@ import {
   type DesignRemote,
   makeDesignGit,
 } from "./designGit.ts";
-import type { DesignLink } from "./designLink.ts";
+import type { DesignFrame, DesignLink } from "./designLink.ts";
 import { isLiveName, liveFiles, takeLive, type LiveWrite } from "./designLive.ts";
 import type { DesignChanges, DesignDraft, DesignHq } from "./designHq.ts";
 import {
@@ -142,7 +142,7 @@ export interface ProjectDesignsOptions {
   /** The branch a conversation works on now; null for none. */
   readonly branchOf: (conversation: string) => Effect.Effect<string | null>;
   /** The other Mates that have a design open, through HQ. */
-  readonly link: Pick<DesignLink["Service"], "hears" | "tell">;
+  readonly link: Pick<DesignLink["Service"], "hearing" | "tell">;
   /** Told what this Mate's own agents drew, as a pass finds it. */
   readonly agentDrew: (draws: ReadonlyArray<AgentDraw>) => Effect.Effect<void>;
 }
@@ -1984,6 +1984,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       yield* Effect.forEach(taken, git.keepText, { discard: true });
     });
 
+  const relook = Effect.sync(() => {
+    if (lookers > 0) lookNow(null);
+  });
+
+  /** Whether HQ says by itself what moved. */
+  let hears = false;
   const started = yield* Deferred.make<void>();
   const loop = Effect.gen(function* () {
     yield* Deferred.await(started);
@@ -2001,7 +2007,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           writing,
           lookWanted,
           watched: lookers > 0,
-          hears: yield* options.link.hears,
+          hears,
           lookedAt,
           againAt: again.length === 0 ? null : Math.min(...again),
         },
@@ -2023,6 +2029,15 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     }
   });
   yield* Effect.forkScoped(loop);
+  yield* options.link.hearing.pipe(
+    Stream.runForEach((says) =>
+      Effect.sync(() => {
+        hears = says;
+        Queue.offerUnsafe(woken, undefined);
+      }),
+    ),
+    Effect.forkScoped,
+  );
   // Work a restart left unsaved is saved without waiting for somebody to open the designs.
   if (yield* fs.exists(designs)) yield* Deferred.succeed(started, undefined);
 
@@ -2032,6 +2047,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       yield* fs.makeDirectory(designs, { recursive: true });
       yield* Deferred.succeed(started, undefined);
     }),
+    /** HQ is asked again, where somebody looks: the Mate's Drafts may have moved. */
+    relook,
     /** While held, what other Mates save comes in by itself. */
     looking: Effect.acquireRelease(
       Effect.sync(() => {
@@ -2107,13 +2124,17 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     },
     /** What one write left in a design, for the other Mates that have it open. */
     tell,
-    /** A frame of theirs: a write, taken into the folder at once, or word that a branch moved. */
-    heard: (frame: DesignChangeDown | DesignsMovedDown, landed: Landed): Effect.Effect<void> =>
-      (frame.type === "designs-moved"
-        ? Effect.gen(function* () {
-            if (opened && (yield* git.tracked).get(frame.branch) !== frame.head) lookNow(null);
-          })
-        : take(frame, landed)
+    /** A frame of HQ's: a write of theirs, taken into the folder at once, or word of what moved. */
+    heard: (frame: DesignFrame, landed: Landed): Effect.Effect<void> =>
+      (frame.type === "design-change"
+        ? take(frame, landed)
+        : frame.type === "change-ended"
+          ? relook
+          : Effect.gen(function* () {
+              const { branch, head } = frame;
+              const known = branch !== undefined && (yield* git.tracked).get(branch) === head;
+              if (opened && !known) lookNow(null);
+            })
       ).pipe(
         Effect.catchCause((cause) =>
           Effect.logWarning("Another Mate's change of a design was not taken live", {
