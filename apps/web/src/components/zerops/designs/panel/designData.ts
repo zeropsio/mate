@@ -31,6 +31,8 @@ import {
   useDrawnBy,
 } from "~/zerops/designs/useDesign";
 import { useMateReach } from "~/zerops/useMateReadOnly";
+
+import { useDesignDoor } from "../people/useDesignDoor";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { noticeDoor } from "~/lib/notices";
 import { useRightPanelStore } from "~/rightPanelStore";
@@ -148,7 +150,10 @@ export function useDesignSource(
   const read = useDesign(environmentId, path, thread, codeFolder);
   const hands = useDesignHands(environmentId, path);
   const appWrites = useDesignAppWrites(environmentId, thread);
-  const mayEdit = useMateReach(environmentId).work;
+  // Only the person using the Mate changes its designs; anyone who reads it looks (`designDoor`).
+  const reach = useMateReach(environmentId);
+  const door = useDesignDoor(environmentId);
+  const mayEdit = reach.work && door.kind === "use";
   // The library its design.json names is read beside it, as it stands.
   const manifestText = read.files.get(MANIFEST_FILE)?.text ?? null;
   const libraryName = useMemo(() => readManifest(manifestText).library, [manifestText]);

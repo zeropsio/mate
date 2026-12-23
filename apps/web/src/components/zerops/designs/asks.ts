@@ -163,7 +163,7 @@ export function phoneTooAsk(input: { readonly screens: number }): PreparedAsk {
 // ── Notes ────────────────────────────────────────────────────────────────────────────────────
 
 const openOf = (notes: ReadonlyArray<DesignNote>) =>
-  notes.filter((note) => !note.done && note.text.trim() !== "");
+  notes.filter((note) => !note.done && (note.text.trim() !== "" || note.lines !== undefined));
 
 /** Every open note answered at once. */
 export function openNotesAsk(notes: ReadonlyArray<DesignNote>): PreparedAsk {

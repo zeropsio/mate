@@ -78,6 +78,7 @@ export type CanvasTool =
   | "frame"
   | "text"
   | "note"
+  | "marker"
   | "pen"
   | "zoom";
 
@@ -160,6 +161,8 @@ export type CanvasDrag =
         readonly outline: Box | null;
       };
     }
+  /** A line under the Marker, in the world's pixels, until its note holds it (`drawMark`). */
+  | { readonly kind: "marker"; readonly points: ReadonlyArray<Point> }
   /**
    * A path being drawn with the pen, or one of the screen's paths whose points are being moved
    * (`editing` its node); points in the screen's own pixels.
@@ -368,7 +371,15 @@ export interface DesignSessionState {
   readonly menu:
     | { readonly kind: "commands" }
     | { readonly kind: "shortcuts" }
-    | { readonly kind: "context"; readonly at: Point }
+    | {
+        readonly kind: "context";
+        readonly at: Point;
+        /**
+         * The words under the press, whatever is selected: the whole line, in the page or inside
+         * a use of a component. "Edit the words" writes in them.
+         */
+        readonly words?: { readonly screen: string; readonly node: NodeId };
+      }
     | null;
 }
 
@@ -380,6 +391,8 @@ export interface EditingText {
   readonly node: NodeId;
   /** Somebody took it away meanwhile: `node` names it in the last text it stood in. */
   readonly gone?: true;
+  /** Where on the page the person pressed for it: the cursor stands there; absent: every word is selected. */
+  readonly at?: Point;
 }
 
 /**
@@ -429,7 +442,7 @@ export interface DesignSessionActions {
    * screen's row, and its closing.
    */
   readonly glideScreens: () => void;
-  readonly setEditingText: (editing: Pick<EditingText, "screen" | "node"> | null) => void;
+  readonly setEditingText: (editing: Pick<EditingText, "screen" | "node" | "at"> | null) => void;
   /** Offers back a change of the person's that did not stand. */
   readonly offerBack: (offer: Omit<BringBackOffer, "id">) => void;
   /** Brings it back as a change of the person's own, one undo step, or lets it go. */

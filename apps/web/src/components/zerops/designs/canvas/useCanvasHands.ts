@@ -3,7 +3,7 @@
  * belong to the stage, never to a screen's frame: a press asks the frame what lies under it. Keys
  * act only while the stage has the focus, never while typing elsewhere.
  */
-import { useEffect } from "react";
+import { useEffect, useEffectEvent } from "react";
 
 import type { Box, NodeId, Point, ScreenEdit, ScreenTree } from "@t3tools/shared/design/model";
 import { applyEdit } from "@t3tools/shared/design/edit";
@@ -35,8 +35,9 @@ import {
   type IncomingTransfer,
 } from "./incoming";
 import { componentFieldOf } from "./componentField";
-import { innerElement } from "./instanceSets";
+import { innerElement, innerLine } from "./instanceSets";
 import { pressTargets } from "./presses";
+import { drawMark } from "./drawMark";
 import { putNote } from "./putNote";
 import {
   copyScreens,
@@ -274,6 +275,8 @@ type Gesture =
     }
   /** A pen point or handle held: a new point's drag pulls its curve out. */
   | { kind: "pen"; from: Point; index: number; part: "new" | "point" | "in" | "out" }
+  /** The Marker down: a line over the screens, in the world's pixels. */
+  | { kind: "marker"; from: Point; points: ReadonlyArray<Point> }
   /** An element's link handle pulled: dropped on a screen it leads there, on the ground nowhere. */
   | { kind: "link"; from: Point; screen: string; node: NodeId }
   /** A selected screen's foot pulled: its height, from what it stood at. */
@@ -319,7 +322,13 @@ export function useCanvasHands(
   store: DesignSessionStore,
   options: CanvasHandsOptions,
 ) {
-  const { onAsk, onFind } = options;
+  // Read when a key asks for them, never a reason to build the hands again: a drag in hand would
+  // be dropped with the hands it was in whenever the canvas drew anew (the host's callbacks are new
+  // each time), and its release would land on hands that knew nothing of it.
+  const ask = useEffectEvent(() => options.onAsk?.());
+  const find = useEffectEvent(() => options.onFind?.());
+  const asks = options.onAsk !== undefined;
+  const finds = options.onFind !== undefined;
   useEffect(() => {
     if (!stage) return;
     const s = () => store.getState();
@@ -403,7 +412,7 @@ export function useCanvasHands(
       if ((target as Element | null)?.closest?.("[data-canvas-chrome]")) return;
       const world = worldOf(local);
       const at = screenAt(world);
-      if (!at || tool() === "hand") {
+      if (!at || tool() === "hand" || tool() === "marker") {
         s().setHover(null);
         return;
       }
@@ -897,9 +906,9 @@ export function useCanvasHands(
     const onPointerDown = (event: PointerEvent) => {
       if ((event.target as Element).closest("[data-canvas-chrome]")) return;
       // A press on the canvas is the person taking the view: from now on it stays put. An open
-      // note folds to its mark.
+      // note folds to its mark, but for a drawing's under the Marker: the next line is more of it.
       s().holdView();
-      s().setOpenNote(null);
+      if (tool() !== "marker") s().setOpenNote(null);
       if (event.pointerType === "touch") {
         fingerDown(event);
         return;
@@ -922,6 +931,11 @@ export function useCanvasHands(
       }
       if (event.button === 0 && (state.drag?.kind === "pen" || tool() === "pen")) {
         penDown(local, world);
+        return;
+      }
+      if (event.button === 0 && tool() === "marker" && state.mayEdit) {
+        gesture = { kind: "marker", from: local, points: [world] };
+        s().setDrag({ kind: "marker", points: [world] });
         return;
       }
       if (event.button === 1 || tool() === "hand") {
@@ -1100,6 +1114,7 @@ export function useCanvasHands(
       const mode = event.metaKey || event.ctrlKey ? "deepest" : double ? "deeper" : "outer";
       const shift = event.shiftKey;
       const alt = event.altKey;
+      const pressedAt = { x: event.clientX, y: event.clientY };
       void port.hit(inScreen(at.file, world)).then((chain) => {
         if (token !== pressToken) {
           settlePress(press, "none", false);
@@ -1135,29 +1150,42 @@ export function useCanvasHands(
         const svg = path ? (tree.nodes.get(path)?.parent ?? null) : null;
         if (path && (wasSelected.includes(node) || (svg !== null && wasSelected.includes(svg)))) {
           {
-            gesture = null;
+            if (gesture === press) gesture = null;
             void editPath(at.file, path);
             return;
           }
         }
-        // A double press inside an instance already selected selects the component's element
-        // there; on that element, selected, it types in it if it holds words. The instance alone
-        // changes (`instanceSets.ts`).
-        const inner = chain.at(-1)?.inner;
-        const composite = inner === undefined ? null : `${node}/${inner.node}`;
+        // Inside a use of a component the person presses its elements: what is under the pointer
+        // there, a whole line of words for any word of it. A double press on words writes in them
+        // at once; on anything else it selects it. Once inside, a plain press stays inside: it
+        // never jumps back out to the use (Escape goes out). The use alone changes
+        // (`instanceSets.ts`).
+        const deepest = chain.at(-1);
+        const inner = deepest?.inner;
+        // The use under the pointer: the one picked, or on a double press the one the pointer
+        // is in, however far out the selection stood.
+        const use =
+          partNameOf(tree.nodes.get(node)?.tag ?? "") !== null
+            ? node
+            : mode === "deeper" &&
+                deepest !== undefined &&
+                partNameOf(tree.nodes.get(deepest.node)?.tag ?? "") !== null
+              ? deepest.node
+              : null;
+        const composite =
+          inner === undefined || use === null || deepest?.node !== use
+            ? null
+            : innerLine(s(), at.file, use, inner.node);
+        const wasInside = use !== null && wasSelected.some((each) => each.startsWith(`${use}/`));
         if (
-          mode === "deeper" &&
           composite !== null &&
-          partNameOf(tree.nodes.get(node)?.tag ?? "") !== null &&
-          (wasSelected.includes(node) || wasSelected.includes(composite))
+          !shift &&
+          (mode === "deeper" || (mode === "outer" && wasInside))
         ) {
           const found = innerElement(s(), at.file, composite);
-          const partTree = found ? s().tree(found.part) : null;
-          const typable =
-            found !== null &&
-            (found.prop !== null || partTree?.nodes.get(found.partNode)?.typable === true);
-          if (found && wasSelected.includes(composite) && typable && s().mayEdit) {
-            s().setEditingText({ screen: at.file, node: composite });
+          if (found && mode === "deeper" && found.writable && s().mayEdit) {
+            s().select({ kind: "nodes", screen: at.file, nodes: [composite] });
+            s().setEditingText({ screen: at.file, node: composite, at: pressedAt });
             if (gesture === press) gesture = null;
             return;
           }
@@ -1167,15 +1195,18 @@ export function useCanvasHands(
             return;
           }
         }
-        // A double press on words already selected types in place.
+        // A double press on words writes in them, where it was pressed: selected before or not.
+        const picked = tree.nodes.get(node);
         if (
           mode === "deeper" &&
-          wasSelected.includes(node) &&
-          (tree.nodes.get(node)?.typable === true ||
+          !shift &&
+          ((picked?.typable === true && (picked.text ?? "").trim() !== "") ||
+            (wasSelected.includes(node) && picked?.typable === true) ||
             componentFieldOf(s().files.get(at.file)?.text ?? "", tree, node) !== null) &&
           s().mayEdit
         ) {
-          s().setEditingText({ screen: at.file, node });
+          s().select({ kind: "nodes", screen: at.file, nodes: [node] });
+          s().setEditingText({ screen: at.file, node, at: pressedAt });
           if (gesture === press) gesture = null;
           return;
         }
@@ -1190,7 +1221,9 @@ export function useCanvasHands(
           hadKeys &&
           wasSelected.length === 1 &&
           wasSelected[0] === node
-            ? pickNode({ chain: offered, selection: current, screen: at.file, tree, mode: "in" })
+            ? // Into a use: its element under the pointer.
+              (composite ??
+              pickNode({ chain: offered, selection: current, screen: at.file, tree, mode: "in" }))
             : null;
         const nodes = wasSelected.includes(node)
           ? wasSelected
@@ -1414,6 +1447,14 @@ export function useCanvasHands(
           gesture.height = Math.max(1, Math.round(gesture.start + dy));
           s().previewHeight(gesture.screen, gesture.height);
           return;
+        case "marker": {
+          const next = worldOf(local);
+          const last = gesture.points.at(-1)!;
+          if (Math.hypot(next.x - last.x, next.y - last.y) * s().view.zoom < 1.5) return;
+          gesture.points = [...gesture.points, next];
+          s().setDrag({ kind: "marker", points: gesture.points });
+          return;
+        }
         case "marquee":
         case "draw": {
           const from = worldOf(gesture.from);
@@ -1453,6 +1494,15 @@ export function useCanvasHands(
       const done = gesture;
       gesture = null;
       const drag = s().drag;
+      if (done?.kind === "marker") {
+        // The line stays in sight until its note holds it.
+        void (done.points.length < 2 ? Promise.resolve() : drawMark(store, done.points)).finally(
+          () => {
+            if (s().drag === drag) s().setDrag(null);
+          },
+        );
+        return;
+      }
       // A path being drawn or edited outlives each press.
       if (drag?.kind !== "pen") s().setDrag(null);
       if (!done) return;
@@ -2027,7 +2077,7 @@ export function useCanvasHands(
       });
     };
 
-    const placeNote = (world: Point) => putNote(store, world);
+    const placeNote = (world: Point) => void putNote(store, world);
 
     // ── Wheel and pinch ──────────────────────────────────────────────────────────────────────
     const onWheel = (event: WheelEvent) => {
@@ -2148,7 +2198,9 @@ export function useCanvasHands(
       const act = id ? actById(id) : undefined;
       if (!act) return;
       stop();
-      if (act.can(s())) act.run(store, { ask: onAsk, find: onFind });
+      if (act.can(s())) {
+        act.run(store, { ask: asks ? ask : undefined, find: finds ? find : undefined });
+      }
     };
     const onKeyUp = (event: KeyboardEvent) => {
       if (HELD_KEYS.some((each) => each.tool !== null && each.code === event.code))
@@ -2610,6 +2662,36 @@ export function useCanvasHands(
       }
       void port.hit(inScreen(at.file, world)).then((chain) => {
         const selection = s().selection;
+        // The words under the press, for "Edit the words": a line inside a use of a component,
+        // else the outermost element that holds nothing but words.
+        const deepest = chain.at(-1);
+        const use =
+          deepest?.inner !== undefined &&
+          partNameOf(tree.nodes.get(deepest.node)?.tag ?? "") !== null
+            ? innerLine(s(), at.file, deepest.node, deepest.inner.node)
+            : null;
+        const line =
+          use !== null
+            ? innerElement(s(), at.file, use)?.writable
+              ? use
+              : null
+            : (chain.find((entry) => {
+                const node = tree.nodes.get(entry.node);
+                return node?.typable === true && (node.text ?? "").trim() !== "";
+              })?.node ?? null);
+        const words = line === null || !s().mayEdit ? undefined : { screen: at.file, node: line };
+        const open = () =>
+          s().setMenu({ kind: "context", at: local, ...(words === undefined ? {} : { words }) });
+        // Inside a use, a right press stays inside it, as a press does.
+        const inside =
+          use !== null &&
+          selection.kind === "nodes" &&
+          selection.nodes.some((each) => each.startsWith(`${deepest!.node}/`));
+        if (inside) {
+          s().select({ kind: "nodes", screen: at.file, nodes: [use] });
+          open();
+          return;
+        }
         const kept =
           selection.kind === "nodes" &&
           selection.screen === at.file &&
@@ -2689,7 +2771,7 @@ export function useCanvasHands(
       stage.removeEventListener("paste", onPaste);
       stage.removeEventListener("pointerleave", onLeave);
     };
-  }, [stage, store, onAsk, onFind]);
+  }, [stage, store, asks, finds]);
 
   // A canvas coming into view (its tab, a new design, back to it, a page load) has the keys,
   // unless the person is at work elsewhere.

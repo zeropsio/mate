@@ -437,6 +437,8 @@ export function versionsScene(kind: VersionsSceneKind): DesignCanvasProps {
     onAsk: (prepared, about, how) => {
       const chip = about?.note === undefined ? "" : `, as its chip: note ${about.note.id}`;
       if (prepared === undefined && chip === "") return;
+      // Asked for Home's versions, Juno's subagents draw them a moment later.
+      if (kind === "ask" && how?.send === true) setTimeout(draw, 1500);
       session
         ?.getState()
         .say(

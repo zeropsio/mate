@@ -3015,7 +3015,12 @@ const NO_DREW: ReadonlyArray<DesignDrawn> = [];
 /** Whether two cards drew the same files of the Mate's designs. */
 const sameDrawn = (a: ReadonlyArray<DesignDrawn>, b: ReadonlyArray<DesignDrawn>): boolean =>
   a.length === b.length &&
-  a.every((drawn, index) => drawn.design === b[index]!.design && drawn.file === b[index]!.file);
+  a.every(
+    (drawn, index) =>
+      drawn.design === b[index]!.design &&
+      drawn.file === b[index]!.file &&
+      drawn.how === b[index]!.how,
+  );
 
 /** Finish the structural card once, before browser occupancy, folds and motion. */
 export function assembleRecordCard(input: {

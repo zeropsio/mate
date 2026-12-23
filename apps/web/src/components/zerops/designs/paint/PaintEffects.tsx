@@ -3,6 +3,7 @@
  * blur or glass, grain, a fade, a clip by shape, and the effects that work on what it shows (ripple,
  * halftone…). Each a row with its own amount and a minus.
  */
+import type { ScreenEdit } from "@t3tools/shared/design/model";
 import { GRAIN_ATTRIBUTE, inputAttribute } from "@t3tools/shared/design/shaders/code";
 import {
   EFFECT_ATTRIBUTE,
@@ -11,7 +12,7 @@ import {
   type Effect,
 } from "@t3tools/shared/design/shaders/effects";
 import { MinusIcon, PlusIcon, SlidersHorizontalIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useContext, useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { ColorPicker, ColorSwatch } from "~/components/ui/color-picker";
@@ -48,8 +49,13 @@ import {
   writeFade,
   writeGlass,
   type FadeSide,
+  isShadowHolder,
+  maskedShadowEdits,
+  masksItself,
+  readDropShadows,
 } from "./effects.logic";
 import { CodeInputs } from "./CodeParts";
+import { DesignSessionContext } from "../designSession";
 import { readCrop } from "./crop.logic";
 import { usePaint } from "./paintDesign";
 
@@ -66,6 +72,7 @@ const SIDE_NAMES: Readonly<Record<FadeSide, string>> = {
 export function PaintEffects({ hands }: { readonly hands: InspectorHands }) {
   const { elements, mayEdit } = hands;
   const design = usePaint();
+  const session = useContext(DesignSessionContext);
   const first = elements[0];
   const same = sharedOf(elements, (element) =>
     [
@@ -79,7 +86,22 @@ export function PaintEffects({ hands }: { readonly hands: InspectorHands }) {
     ].join("|"),
   );
   if (first === undefined) return null;
-  const shadows = readShadows(first.computed["box-shadow"] ?? "none");
+  // A masked or clipped element's own mask would clip its shadow: its shadows stand on a wrapper
+  // around it (`effects.logic.ts`), read here whether the element or its wrapper is selected.
+  const isHolder = elements.length === 1 && isShadowHolder(first.node);
+  const masked = elements.length === 1 && (isHolder || masksItself(first.computed));
+  const holderFilter = isHolder
+    ? (first.computed.filter ?? "none")
+    : (first.parent?.filter ?? "none");
+  const holder = isHolder
+    ? first.node.id
+    : masked && /drop-shadow\(/u.test(holderFilter)
+      ? first.node.parent
+      : null;
+  const maskedId = isHolder ? (first.node.children[0] ?? first.node.id) : first.node.id;
+  const shadows = masked
+    ? readDropShadows(holder === null ? "none" : holderFilter)
+    : readShadows(first.computed["box-shadow"] ?? "none");
   const filter = first.computed.filter ?? "none";
   const backdrop = first.computed["backdrop-filter"] ?? "none";
   const blur = readBlur(filter);
@@ -122,8 +144,30 @@ export function PaintEffects({ hands }: { readonly hands: InspectorHands }) {
     readCrop(first.computed.scale, first.computed["transform-origin"], first.box) !== null;
   const clip = cropped ? null : readClip(first.computed["clip-path"] ?? "none");
 
-  const setShadows = (next: ReadonlyArray<Shadow>) =>
-    styleEdit(elements, { "box-shadow": writeShadows(next) });
+  const setShadows = (next: ReadonlyArray<Shadow>): ScreenEdit | ReadonlyArray<ScreenEdit> =>
+    masked
+      ? maskedShadowEdits(maskedId, holder, next)
+      : styleEdit(elements, { "box-shadow": writeShadows(next) });
+  /** Writes shadows; a wrapper just made is selected by the edit, so the masked one is again. */
+  const putShadows = (next: ReadonlyArray<Shadow>) => {
+    const made = masked && holder === null && next.some((shadow) => !shadow.inset);
+    hands.edit(setShadows(next));
+    if (made && session !== null) {
+      const now = session.getState();
+      const selection = now.selection;
+      if (selection.kind !== "nodes") return;
+      const wrapper = now.tree(selection.screen)?.nodes.get(selection.nodes[0] ?? "");
+      const inner = wrapper?.children[0];
+      if (inner !== undefined)
+        now.select({ kind: "nodes", screen: selection.screen, nodes: [inner] });
+    }
+  };
+  /** A shadow scrubbed: shown on the wrapper that stands already; nothing while none does. */
+  const previewShadows = (next: ReadonlyArray<Shadow>) => {
+    const edits = setShadows(next);
+    if (!Array.isArray(edits)) hands.preview(edits as ScreenEdit);
+    else hands.preview(holder === null ? null : (edits[0] ?? null));
+  };
   const setBlur = (amount: number | null) =>
     styleEdit(elements, { filter: writeBlur(filter, amount) });
   const setBackdrop = (amount: number | null) =>
@@ -209,10 +253,10 @@ export function PaintEffects({ hands }: { readonly hands: InspectorHands }) {
               <TooltipPopup>Add an effect</TooltipPopup>
             </Tooltip>
             <MenuPopup align="end">
-              <MenuItem onClick={() => hands.edit(setShadows([...shadows, newShadow(false)]))}>
+              <MenuItem onClick={() => putShadows([...shadows, newShadow(false)])}>
                 Drop shadow
               </MenuItem>
-              <MenuItem onClick={() => hands.edit(setShadows([...shadows, newShadow(true)]))}>
+              <MenuItem disabled={masked} onClick={() => putShadows([...shadows, newShadow(true)])}>
                 Inner shadow
               </MenuItem>
               <MenuItem disabled={blur !== null} onClick={() => hands.edit(setBlur(4))}>
@@ -274,8 +318,8 @@ export function PaintEffects({ hands }: { readonly hands: InspectorHands }) {
                 hands={hands}
                 onSet={(next, final) => {
                   const all = shadows.map((each, at) => (at === index ? next : each));
-                  if (final) hands.edit(setShadows(all));
-                  else hands.preview(setShadows(all));
+                  if (final) putShadows(all);
+                  else previewShadows(all);
                 }}
                 shadow={shadow}
               />
@@ -283,7 +327,7 @@ export function PaintEffects({ hands }: { readonly hands: InspectorHands }) {
                 disabled={!mayEdit}
                 icon={<MinusIcon />}
                 name={`Remove the ${shadow.inset ? "inner shadow" : "shadow"}`}
-                onPress={() => hands.edit(setShadows(shadows.filter((_, at) => at !== index)))}
+                onPress={() => putShadows(shadows.filter((_, at) => at !== index))}
               />
             </InspectorRow>
           ))}

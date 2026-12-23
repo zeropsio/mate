@@ -26,6 +26,11 @@ export default {
     },
     { id: "words", group: working, label: "A headline whose words follow a variable" },
     {
+      id: "use-words",
+      group: working,
+      label: "The hero is a component in use: its headline has a slanted word and a line break",
+    },
+    {
       id: "tidied",
       group: standing,
       label: "Tidied: rows that wrap, Home's versions, an app page",

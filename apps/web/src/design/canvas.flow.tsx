@@ -23,6 +23,7 @@ export default defineFlow(states, {
     rows: canvasScene("rows"),
     grain: canvasScene("grain"),
     words: canvasScene("words"),
+    "use-words": canvasScene("use-words"),
     tidied: canvasScene("tidied"),
   },
 });

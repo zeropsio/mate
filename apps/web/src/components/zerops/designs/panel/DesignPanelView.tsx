@@ -64,14 +64,18 @@ export interface DesignPanelViewProps {
   readonly onOpen: (path: string) => void;
   /** Renames, duplicates or deletes a design from its card; absent where the person may not. */
   readonly onAct?: ((path: string, act: DesignAct) => void) | undefined;
-  /** Answers why it could not, or null once the design stands. */
-  readonly onStart: (start: DesignStart) => Promise<string | null>;
+  /**
+   * Answers why it could not, or null once the design stands. Absent for one who only looks at
+   * a colleague's Mate: nothing to start there.
+   */
+  readonly onStart?: ((start: DesignStart) => Promise<string | null>) | undefined;
   /** This conversation's code holds an app a design can start from. */
   readonly fromApp?: boolean;
   /** The open design's canvas. */
   readonly canvas: ReactNode;
   /** Moves a design found elsewhere into the project; answers why it could not, or null once there. */
-  readonly onMove: (path: string) => Promise<string | null>;
+  /** Absent for one who only looks: a design only this Mate has is shown, never moved. */
+  readonly onMove?: ((path: string) => Promise<string | null>) | undefined;
   /** The faces of whoever drew a design last. */
   readonly drawers: (design: ListedDesign) => ReactNode;
   /** A design's first screens, small, for its card in the list. */
@@ -243,10 +247,11 @@ function WayIn(
       | { readonly kind: "words" | "empty" | "app" }
       | { readonly kind: "style"; readonly style: string },
   ) => {
-    if (list.home === null) return;
+    const begins = props.onStart;
+    if (list.home === null || begins === undefined) return;
     setStarting(true);
     setFailure(null);
-    void props.onStart({ ...begin, name: name.trim() }).then((why) => {
+    void begins({ ...begin, name: name.trim() }).then((why) => {
       setStarting(false);
       setFailure(why);
       // It could not start: the grown picture goes, and why is said over the wall.
@@ -256,8 +261,10 @@ function WayIn(
   };
   const said = failure === null ? null : <Failure cause={failure} />;
   const none = list.designs.length === 0 && list.elsewhere.length === 0;
-  const page = none && props.wayIn === "list" ? "start" : props.wayIn;
+  const starts = props.onStart !== undefined;
+  const page = !starts ? "list" : none && props.wayIn === "list" ? "start" : props.wayIn;
   const back = none ? undefined : () => props.onWayIn("list");
+  if (none && !starts) return <Text variant="description">No designs here yet.</Text>;
   if (page === "start") {
     return (
       <StartDesign
@@ -284,10 +291,12 @@ function WayIn(
         <Text className="flex-1" render={<h2 />} variant="heading">
           Designs
         </Text>
-        <Button onClick={() => props.onWayIn("start")} size="sm" variant="secondary">
-          <PlusIcon aria-hidden="true" />
-          New design
-        </Button>
+        {starts ? (
+          <Button onClick={() => props.onWayIn("start")} size="sm" variant="secondary">
+            <PlusIcon aria-hidden="true" />
+            New design
+          </Button>
+        ) : null}
       </header>
       {list.designs.length === 0 ? null : (
         <div className="grid grid-cols-1 gap-3 @md:grid-cols-2">
@@ -317,7 +326,11 @@ function WayIn(
               <ElsewhereCard
                 design={design}
                 key={design.path}
-                onMove={() => props.onMove(design.path)}
+                onMove={
+                  props.onMove === undefined
+                    ? undefined
+                    : () => props.onMove?.(design.path) ?? Promise.resolve(null)
+                }
                 onOpen={() => props.onOpen(design.path)}
                 picture={props.picture(design.path)}
               />
@@ -437,15 +450,17 @@ function ElsewhereCard(props: {
   readonly design: ListedDesign;
   readonly picture: ReactNode;
   readonly onOpen: () => void;
-  readonly onMove: () => Promise<string | null>;
+  readonly onMove: (() => Promise<string | null>) | undefined;
 }) {
   const { design } = props;
   const [moving, setMoving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const moves = props.onMove;
   const move = () => {
+    if (moves === undefined) return;
     setMoving(true);
     setFailure(null);
-    void props.onMove().then((why) => {
+    void moves().then((why) => {
       setMoving(false);
       setFailure(why);
     });
@@ -459,10 +474,18 @@ function ElsewhereCard(props: {
       </Button>
       <Row
         control={
-          <Button aria-busy={moving} disabled={moving} onClick={move} size="sm" variant="secondary">
-            {moving ? <Spinner size="xs" /> : null}
-            Move to the project
-          </Button>
+          moves === undefined ? undefined : (
+            <Button
+              aria-busy={moving}
+              disabled={moving}
+              onClick={move}
+              size="sm"
+              variant="secondary"
+            >
+              {moving ? <Spinner size="xs" /> : null}
+              Move to the project
+            </Button>
+          )
         }
         line={countWords(design.screens, "screen")}
         title={design.name}

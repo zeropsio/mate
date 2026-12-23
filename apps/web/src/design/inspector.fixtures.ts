@@ -149,6 +149,7 @@ const PAGE = {
   flexDirection: "row",
   alignItems: "normal",
   position: "static",
+  filter: "none",
 };
 const IN_ROW = {
   box: { x: 120, y: 160, width: 1200, height: 420 },
@@ -156,6 +157,7 @@ const IN_ROW = {
   flexDirection: "row",
   alignItems: "stretch",
   position: "relative",
+  filter: "none",
 };
 const IN_COLUMN = {
   box: { x: 120, y: 160, width: 360, height: 420 },
@@ -163,6 +165,7 @@ const IN_COLUMN = {
   flexDirection: "column",
   alignItems: "normal",
   position: "static",
+  filter: "none",
 };
 
 const element = (

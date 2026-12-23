@@ -41,7 +41,6 @@ import {
   type DrawnFile,
   type TurnDesign,
 } from "./turnDesigns.logic";
-import { noDoorWords } from "../people/designDoor";
 import { useDesignDoor } from "../people/useDesignDoor";
 import { TurnAppServiceContext, useTurnThread, type TurnThread } from "./turnThread";
 import { placeSlot } from "../../../chat/runSlotGeometry";
@@ -225,14 +224,14 @@ function DesignRow({
 }) {
   const given = use(GivenDesignsContext);
   const source = useDesignSource(threadRef.environmentId, design.path);
-  // On a colleague's Mate the design opens in the person's own Mate, or nowhere.
+  // On a colleague's Mate the design opens right there to look at; asking it for more is its own.
   const door = useDesignDoor(threadRef.environmentId);
   const composer = useComposerHandleContext();
   const service = use(TurnAppServiceContext);
   const files = given?.files[design.path] ?? source?.files ?? NO_FILES;
   // Only the person using this Mate asks it for more, from the composer they send it with.
   const next =
-    !followUps || door.kind !== "here"
+    !followUps || door.kind !== "use"
       ? NO_FOLLOW_UPS
       : followUpsOf({ design, files, service }).map((follow) => ({
           label: follow.label,
@@ -254,17 +253,10 @@ function DesignRow({
       files={files}
       library={source?.library}
       name={design.name}
-      closed={door.kind === "none" ? noDoorWords(door) : undefined}
-      onOpen={
-        door.kind === "none"
-          ? undefined
-          : (screen) => {
-              if (door.kind === "here") {
-                useRightPanelStore.getState().openDesign(threadRef, design.path, design.name);
-              }
-              useDesignReveal.getState().show({ design: design.path, file: screen, lines: null });
-            }
-      }
+      onOpen={(screen) => {
+        useRightPanelStore.getState().openDesign(threadRef, design.path, design.name);
+        useDesignReveal.getState().show({ design: design.path, file: screen, lines: null });
+      }}
       screens={design.screens}
       writing={design.writing}
     />
@@ -293,10 +285,9 @@ export function TurnDesignRow(props: {
   readonly library?: DesignLibrary | null | undefined;
   /**
    * Opens the design with this screen in view; the design's own name opens it on the first.
-   * Absent where it opens nowhere (`designDoor`): the screens stand as pictures, `closed` says why.
+   * Absent: the screens stand as pictures.
    */
   readonly onOpen?: ((screen: string) => void) | undefined;
-  readonly closed?: string | undefined;
   /** What comes next, at the end of the design's line: each puts its ask in the composer. */
   readonly followUps?: ReadonlyArray<{ readonly label: string; readonly onPress: () => void }>;
 }) {
@@ -396,14 +387,7 @@ export function TurnDesignRow(props: {
             <span className="truncate">{props.name}</span>
           </InlineButton>
         ) : (
-          <div className="flex min-w-0 items-baseline gap-2">
-            <Text variant="label">{props.name}</Text>
-            {props.closed ? (
-              <Text className="min-w-0" truncate variant="meta">
-                {props.closed}
-              </Text>
-            ) : null}
-          </div>
+          <Text variant="label">{props.name}</Text>
         )}
         {props.followUps === undefined || props.followUps.length === 0 ? null : (
           <FollowUps followUps={props.followUps} name={props.name} />

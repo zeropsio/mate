@@ -47,6 +47,7 @@ import {
 } from "../lib/composerPictures";
 import { reconcileInlineFilePlaceholders, stripInlineFilePlaceholders } from "../lib/composerFiles";
 import {
+  contextsSendableAlone,
   filterTerminalContextsWithText,
   stripInlineTerminalContextPlaceholders,
   type TerminalContextDraft,
@@ -700,7 +701,9 @@ export function deriveComposerSendState(options: {
     hasSendableContent: composerHasSendableContent({
       hasWords: trimmedPrompt.length > 0,
       imageCount: options.imageCount,
-      sendableTerminalContextCount: sendableTerminalContexts.length,
+      // What a design's canvas points at goes with words, never alone: the composer's Send says
+      // the same (`contextsSendableAlone`), and so does an Enter.
+      sendableTerminalContextCount: contextsSendableAlone(sendableTerminalContexts).length,
       ...(options.elementContextCount === undefined
         ? {}
         : { elementContextCount: options.elementContextCount }),
@@ -965,7 +968,8 @@ export function hasServerAcknowledgedLocalDispatch(input: {
 
 // Returning to the window should land the caret in the composer, so the reader can type right
 // away. The exceptions are places where focus is deliberate: another text field, a terminal in
-// the drawer or the right panel, or an open dialog or popup. A focused button outside those is
+// the drawer or the right panel, a design's canvas with its bars and columns (its keys are the
+// canvas's: T, V and ⌘Z must not become words to the Mate), or an open dialog or popup. A focused button outside those is
 // not one of them, so it yields to the composer, unless the reader just tabbed to it from the
 // browser's toolbar: a control that was not focused when the window was left and now shows a
 // keyboard focus ring. Neither does selected text: focusing the composer would clear it, often
@@ -996,7 +1000,7 @@ export function shouldRefocusComposerOnWindowFocus(
   }
   return (
     activeElement.closest(
-      '[role="dialog"], [role="alertdialog"], [data-slot$="-popup"], [data-terminal-owner]',
+      '[role="dialog"], [role="alertdialog"], [data-slot$="-popup"], [data-terminal-owner], [role="application"]',
     ) === null
   );
 }

@@ -31,7 +31,6 @@ import { useEffect, useMemo, useState } from "react";
 
 import { useConversationToolsStore } from "~/conversationToolsStore";
 import { useDesignOn } from "./designs/panel/useDesignOn";
-import { useDesignOpens } from "./designs/people/useDesignDoor";
 import { useMentionedDesigns } from "./designs/panel/designData";
 import { designMentions } from "./designs/panel/designMentions";
 import { useDesignReveal } from "./designs/panel/designReveal";
@@ -275,7 +274,6 @@ function useJumpActions(
   const at = environmentId === null ? null : zeropsMateAt(mates, environmentId);
   const mate = at?.kind === "mate" ? at.mate : undefined;
   const designOn = useDesignOn();
-  const designOpens = useDesignOpens(environmentId);
   const actions = useMemo(
     () =>
       jumpActions(
@@ -317,7 +315,7 @@ function useJumpActions(
     here: mate?.projectId,
     actions,
     act,
-    findsDesigns: designOpens && threadRef !== null,
+    findsDesigns: designOn && threadRef !== null,
   };
 }
 

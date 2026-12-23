@@ -277,6 +277,38 @@ export function goOut(store: DesignSessionStore) {
 }
 
 /** Enter: into what is selected; words start typing. */
+/**
+ * The one selected element when it holds words a person can write in: a text of the page with
+ * whatever marks stand in it, or a text inside a use of a component. Null for anything else.
+ */
+function wordsOf(
+  session: DesignSession,
+): { readonly screen: string; readonly node: NodeId } | null {
+  const selection = session.selection;
+  if (!session.mayEdit) return null;
+  // A right press says itself which words it was on, whatever is selected around them.
+  if (session.menu?.kind === "context" && session.menu.words) return session.menu.words;
+  if (selection.kind !== "nodes" || selection.nodes.length !== 1) return null;
+  const node = selection.nodes[0]!;
+  if (node.includes("/")) {
+    return innerElement(session, selection.screen, node)?.writable
+      ? { screen: selection.screen, node }
+      : null;
+  }
+  const found = session.tree(selection.screen)?.nodes.get(node);
+  return found?.typable === true && (found.text ?? "").trim() !== ""
+    ? { screen: selection.screen, node }
+    : null;
+}
+
+/** Writes in the selected words: every word selected, the cursor in them. */
+function editWords(store: DesignSessionStore) {
+  const words = wordsOf(store.getState());
+  if (words === null) return;
+  store.getState().select({ kind: "nodes", screen: words.screen, nodes: [words.node] });
+  store.getState().setEditingText(words);
+}
+
 /** The screens as the canvas is read: line by line from the top, each from the left. */
 const screensInOrder = (session: DesignSession): ReadonlyArray<string> =>
   session.screens.toSorted((a, b) => {
@@ -335,6 +367,11 @@ export function goIn(store: DesignSessionStore) {
   if (selection.kind !== "nodes") return;
   const tree = session.tree(selection.screen);
   if (!tree) return;
+  // Words, in the page or inside a use of a component, are written in.
+  if (wordsOf(session) !== null) {
+    editWords(store);
+    return;
+  }
   const only = selection.nodes.length === 1 ? tree.nodes.get(selection.nodes[0]!) : undefined;
   if (only?.typable && session.mayEdit) {
     session.setEditingText({ screen: selection.screen, node: only.id });
@@ -985,6 +1022,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
   tool("text", "Text", "T", true),
   tool("pen", "Pen", "P", true),
   tool("note", "Note", "N", true),
+  tool("marker", "Marker", "M", true),
   {
     id: "eyedropper",
     name: "Pick a colour from the screen",
@@ -1471,6 +1509,14 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     },
   },
   {
+    id: "edit-words",
+    name: "Edit the words",
+    group: "Edit",
+    keys: "↵",
+    can: (session) => wordsOf(session) !== null,
+    run: (store) => editWords(store),
+  },
+  {
     id: "go-in",
     name: "Select inside",
     group: "Edit",
@@ -1606,6 +1652,7 @@ const TOOL_CODES: Readonly<Record<string, CanvasTool>> = {
   KeyN: "note",
   // A comment is a note: pen.dev's and Figma's hands reach for C.
   KeyC: "note",
+  KeyM: "marker",
   KeyP: "pen",
 };
 

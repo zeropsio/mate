@@ -208,7 +208,7 @@ export async function exportSelection(
           const svg = svgToHand(drawn, item.name, pictured);
           download(new Blob([svg], { type: "image/svg+xml" }), `${stem}.svg`);
           saved.push(`${stem}.svg`);
-          // A drawing tool's SVG carries no filter or mask; one picture of the page keeps them.
+          // What a drawing tool's SVG could not say; one picture of the page keeps it.
           if (svg === drawn.vector) for (const left of drawn.vectorLacks) leftOut.add(left);
         } else if (setting.format === "html") {
           download(
@@ -485,7 +485,7 @@ export function copySelection(store: DesignSessionStore, format: CopyFormat): vo
 
 /** What an SVG for a drawing tool left out, said once: they draw only in a browser. */
 const leftOutWords = (left: ReadonlyArray<string>) =>
-  `The SVG leaves out the ${listWords(left)}: a drawing tool cannot draw ${oneOrMany(left.length, "it", "them")}; PNG and PDF keep ${oneOrMany(left.length, "it", "them")}.`;
+  `The SVG leaves out the ${listWords(left)}, which it cannot say; PNG and PDF keep ${oneOrMany(left.length, "it", "them")}.`;
 
 /** A data address's bytes and their kind of picture; null for any other address. */
 function pictureOfData(

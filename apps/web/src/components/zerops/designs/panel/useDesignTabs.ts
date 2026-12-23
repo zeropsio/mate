@@ -2,9 +2,7 @@
  * The conversation's Design tabs: closed when the person turns Design off, and opened on a design a
  * sent chip names when it is pressed (`useDesignReveal`) or a link names (`designLinkSearch`). Read
  * only once the switch is known, so a
- * reload keeps them. On a colleague's Mate there is no Design tab (only the person using a Mate may
- * use its design): a press that names a design opens it in the person's own Mate of the project,
- * whose conversation then opens the tab (`useDesignDoor`).
+ * reload keeps them. On a colleague's Mate the design opens right there to look at (`designDoor`).
  */
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useNavigate, useSearch } from "@tanstack/react-router";
@@ -12,13 +10,7 @@ import { useEffect } from "react";
 
 import { useRightPanelStore, type RightPanelSurface } from "~/rightPanelStore";
 
-import { noticeDoor } from "~/lib/notices";
-import { useOpenMate } from "~/zerops/useOpenMate";
-
 import { designLinkSearch } from "../app/designLink";
-import { noDoorWords } from "../people/designDoor";
-
-import { useDesignDoor } from "../people/useDesignDoor";
 import { useDesignReveal } from "./designReveal";
 import { useDesignOn } from "./useDesignOn";
 
@@ -27,10 +19,7 @@ export function useDesignTabs(
   surfaces: ReadonlyArray<RightPanelSurface>,
   settingsKnown: boolean,
 ): boolean {
-  const door = useDesignDoor(threadRef?.environmentId ?? null);
-  const openMate = useOpenMate();
-  const switchedOn = useDesignOn();
-  const on = switchedOn && door.kind === "here";
+  const on = useDesignOn();
   const open = surfaces
     .flatMap((surface) => (surface.kind === "design" ? [surface.id] : []))
     .join("\n");
@@ -44,12 +33,9 @@ export function useDesignTabs(
   const navigate = useNavigate();
   const linkedDesign = linked.design;
   const linkedScreen = linked.screen ?? null;
-  const nowhere = door.kind === "none" ? noDoorWords(door) : null;
   useEffect(() => {
-    if (!switchedOn || !settingsKnown || linkedDesign === undefined || threadRef === null) return;
-    if (nowhere === null)
-      useDesignReveal.getState().show({ design: linkedDesign, file: linkedScreen, lines: null });
-    else noticeDoor.add({ type: "info", title: nowhere });
+    if (!on || !settingsKnown || linkedDesign === undefined || threadRef === null) return;
+    useDesignReveal.getState().show({ design: linkedDesign, file: linkedScreen, lines: null });
     void navigate({
       to: ".",
       search: (previous: Record<string, unknown>) => {
@@ -58,15 +44,11 @@ export function useDesignTabs(
       },
       replace: true,
     });
-  }, [linkedDesign, linkedScreen, navigate, nowhere, settingsKnown, switchedOn, threadRef]);
+  }, [linkedDesign, linkedScreen, navigate, on, settingsKnown, threadRef]);
   const asked = useDesignReveal((state) => state.asked);
-  const ownMate = door.kind === "own" ? door.projectId : null;
   useEffect(() => {
-    if (!switchedOn || asked === null || threadRef === null) return;
-    if (on) useRightPanelStore.getState().openDesign(threadRef, asked.design);
-    // The ask stays asked: the own Mate's conversation opens it when it stands.
-    else if (ownMate !== null) openMate({ projectId: ownMate });
-    else useDesignReveal.getState().settle(asked.at);
-  }, [asked, on, openMate, ownMate, switchedOn, threadRef]);
+    if (!on || asked === null || threadRef === null) return;
+    useRightPanelStore.getState().openDesign(threadRef, asked.design);
+  }, [asked, on, threadRef]);
   return on;
 }

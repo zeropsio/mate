@@ -11,5 +11,7 @@ export default defineFlow(states, {
     walk: peopleScene("walk"),
     several: peopleScene("several"),
     live: peopleScene("live"),
+    visit: peopleScene("visit"),
+    "view-only": peopleScene("view-only"),
   },
 });

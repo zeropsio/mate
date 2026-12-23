@@ -5252,6 +5252,19 @@ function ConversationView(props: ChatViewProps) {
       }),
     [activeProviderInstanceId, getModelDisabledReason, providerStatuses, zeropsIsAgentRunnable],
   );
+  // More than one agent of this Mate is signed in and the person's own to run.
+  const severalAgents = useMemo(
+    () =>
+      providerStatuses.filter(
+        (status) =>
+          status.enabled &&
+          status.installed &&
+          status.status === "ready" &&
+          status.auth.status === "authenticated" &&
+          zeropsIsAgentRunnable(status.instanceId),
+      ).length > 1,
+    [providerStatuses, zeropsIsAgentRunnable],
+  );
   // The person's own agent, kept while one ask goes to another, and taken back after its send.
   const oneAskReturn = useRef<{
     readonly instanceId: Parameters<typeof onProviderModelSelect>[0];
@@ -5729,12 +5742,12 @@ function ConversationView(props: ChatViewProps) {
                     driver={selectedProvider}
                     driverModels={activeProviderStatus?.models ?? NO_PROVIDER_MODELS}
                     drawers={pictureDrawers}
+                    severalAgents={severalAgents}
                     onDrawWith={drawWithForOneAsk}
                     onSendAsk={sendDesignAsk}
                     onSignInDrawer={(agent) => zeropsSignInDialog.openFor(agent)}
                     key={`${threadRef.environmentId}:${activeRightPanelSurface.id}`}
                     mate={pageMateName}
-                    listed={"listed" in activeRightPanelSurface}
                     onAsks={designAsks}
                     working={isWorking}
                     writable={reach.operate}

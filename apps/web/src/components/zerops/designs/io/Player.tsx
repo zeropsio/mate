@@ -129,12 +129,19 @@ function PlayerView({ playing }: { readonly playing: Exclude<Playing, { kind: "s
       (child): child is HTMLElement =>
         child !== element && child instanceof HTMLElement && !child.inert,
     );
+    // Where the keys were, to be given back: closed, the player takes its focused press along.
+    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     for (const child of behind) child.inert = true;
     element
       .querySelector<HTMLElement>("button:not([aria-disabled])")
       ?.focus({ preventScroll: true });
     return () => {
       for (const child of behind) child.inert = false;
+      const back =
+        before?.isConnected && before !== document.body
+          ? before
+          : parent.querySelector<HTMLElement>("[role=application]");
+      back?.focus({ preventScroll: true });
     };
   }, []);
   // The talk's clock starts as the player opens.

@@ -105,6 +105,20 @@ const NAV = `<template active="shop">
 </template>
 `;
 
+const HERO = `<template>
+  <section class="grid grid-cols-2 items-center gap-16">
+    <div class="flex flex-col gap-6">
+      <h1 class="font-display text-6xl leading-[1.05] text-ink">Breakfast at <em class="text-brand">Ida's</em>.<br />Every weekend.</h1>
+      <p class="max-w-md text-lg leading-8 text-muted">Fresh bread from <strong>eight</strong>, coffee until the pot is empty.</p>
+      <div class="flex gap-3">
+        <x-button>Reserve a table</x-button>
+      </div>
+    </div>
+    <div class="aspect-[5/6] rounded-card bg-gradient-to-br from-moss to-sand"></div>
+  </section>
+</template>
+`;
+
 const PRICE = `<template amount="24" note="">
   <span class="inline-flex items-baseline gap-2"><span class="font-medium text-ink">€{amount}</span><span class="text-xs text-muted">{note}</span></span>
 </template>
@@ -539,6 +553,7 @@ export type CanvasSceneKind =
   | "sixty-long"
   | "rows"
   | "words"
+  | "use-words"
   | "grain"
   | "tidied";
 
@@ -629,6 +644,19 @@ function initialFiles(kind: CanvasSceneKind): Record<string, string> {
       return ledgerFiles(1);
     case "rows":
       return { ...DESIGN_FILES, "design.json": ROWS_MANIFEST };
+    case "use-words": {
+      // The hero as a Mate draws it: a component used on the page, a slanted word and a line
+      // break in its headline.
+      const from = HOME.indexOf(
+        '<section class="grid grid-cols-2 items-center gap-16" data-name="Hero">',
+      );
+      const to = HOME.indexOf("</section>", from) + "</section>".length;
+      return {
+        ...DESIGN_FILES,
+        "parts/hero.html": HERO,
+        "home.html": `${HOME.slice(0, from)}<x-hero></x-hero>${HOME.slice(to)}`,
+      };
+    }
     case "words":
       // The headline's words are a variable's, with other words in the dark theme.
       return {

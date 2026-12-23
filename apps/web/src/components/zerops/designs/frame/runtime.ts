@@ -1336,6 +1336,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
                   flexDirection: parentStyle.flexDirection,
                   alignItems: parentStyle.alignItems,
                   position: parentStyle.position,
+                  filter: parentStyle.filter,
                 }
               : null,
         },

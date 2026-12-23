@@ -24,7 +24,7 @@ import {
 } from "./canvas.fixtures";
 import { NOW } from "./time.fixtures";
 
-export type PeopleSceneKind = "walk" | "several" | "live";
+export type PeopleSceneKind = "walk" | "several" | "live" | "visit" | "view-only";
 
 const HOME = DESIGN_FILES["home.html"]!;
 const CART = DESIGN_FILES["cart.html"]!;
@@ -230,7 +230,7 @@ const WRITE_MS = 2600;
 export function peopleScene(kind: PeopleSceneKind): DesignCanvasProps {
   let files: ReadonlyMap<string, DesignText> = memoryFiles(DESIGN_FILES);
   let hands: ReadonlyArray<DesignHand> =
-    kind === "walk"
+    kind === "walk" || kind === "visit" || kind === "view-only"
       ? [JUNO]
       : kind === "live"
         ? LIVE.map((one) => ({ ...one.hand, screen: null }))
@@ -241,7 +241,8 @@ export function peopleScene(kind: PeopleSceneKind): DesignCanvasProps {
     state: "live",
     files,
     assets: noAssets,
-    mayEdit: true,
+    // A colleague's design: looked at while its owner's Mate draws it, never changed.
+    mayEdit: kind !== "visit" && kind !== "view-only",
     write,
     putAsset: async (file) => `assets/${file.name}`,
     hands,
@@ -317,6 +318,16 @@ export function peopleScene(kind: PeopleSceneKind): DesignCanvasProps {
     source: sourceNow(),
     inspector: <SessionInspector />,
     mate: "Juno",
+    ...(kind === "visit"
+      ? {
+          look: {
+            words: "Ana's design",
+            press: { label: "Edit in Mira", onPress: () => {} },
+          },
+        }
+      : kind === "view-only"
+        ? { look: { words: "View only", press: null } }
+        : {}),
     onStopHand: (hand) => {
       hands = hands.filter((one) => one.conversation !== hand.conversation);
       sync();

@@ -19,5 +19,15 @@ export default {
       group: mates,
       label: "Juno and two subagents draw three versions a section at a time, as a real run saves",
     },
+    {
+      id: "visit",
+      group: "A colleague's design",
+      label: "Ana's design, looked at while Juno draws it: Edit in Mira",
+    },
+    {
+      id: "view-only",
+      group: "A colleague's design",
+      label: "A colleague's design for one with no Mate of their own there: View only",
+    },
   ],
 } as const;

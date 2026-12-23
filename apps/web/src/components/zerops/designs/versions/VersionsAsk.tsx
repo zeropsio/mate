@@ -17,6 +17,7 @@ import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import { useDesignSession, useDesignSessionStore, type DesignSession } from "../designSession";
 import { ChoiceSelect } from "../inspector/InspectorParts";
 import { versionsOfNextAsk, versionsOfScreenAsk, type PreparedAsk } from "../asks";
+import { expectScreens } from "./holdAsked";
 import type { SubagentModel } from "./versionModels";
 import {
   LEAST_VERSIONS,
@@ -95,6 +96,8 @@ export function VersionsAsk({
             ...withModels(perVersion(files.length)),
           });
     setOpen(false);
+    // What is asked for is held in view as it starts to be drawn.
+    if (screen !== null) expectScreens(store, screen, files);
     onAsk(prepared, screen !== null);
   };
   const who = mate ?? "the Mate";

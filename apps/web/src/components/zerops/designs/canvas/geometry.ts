@@ -143,7 +143,8 @@ export function pickNode(input: {
     const at = chain.findIndex((node) => selected.includes(node));
     // Words already selected stay selected: the press types in them.
     if (at !== -1 && input.tree.nodes.get(chain[at]!)?.typable) return chain[at]!;
-    const words = chain.findLast((node) => input.tree.nodes.get(node)?.typable === true);
+    // The whole line the pointer is in: a slanted word or a link is part of its text.
+    const words = chain.find((node) => input.tree.nodes.get(node)?.typable === true);
     if (at === -1) return words ?? chain[0]!;
     if (words && chain.indexOf(words) > at) return words;
     return chain[at + 1] ?? chain[at]!;

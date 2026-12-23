@@ -12,7 +12,7 @@ import { InlineButton } from "~/components/ui/button";
 
 import { useDesignFiles, useDesignList } from "../panel/designData";
 import { useDesignReveal } from "../panel/designReveal";
-import { useDesignOpens } from "../people/useDesignDoor";
+import { useDesignOn } from "../panel/useDesignOn";
 import { useGivenDesigns } from "./TurnDesigns";
 import { designFileNamed, endsOnName, screenTitleOf } from "./turnDesigns.logic";
 import { useTurnThread, type TurnThread } from "./turnThread";
@@ -26,7 +26,7 @@ export function DesignFileLink(props: {
   readonly saidBefore?: string;
 }) {
   const thread = useTurnThread();
-  const opens = useDesignOpens(thread?.environmentId ?? null);
+  const opens = useDesignOn();
   if (!opens || thread === null || !/(?:^|\/)design\//u.test(props.path)) {
     return props.children;
   }

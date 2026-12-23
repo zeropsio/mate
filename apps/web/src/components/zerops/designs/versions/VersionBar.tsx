@@ -1,16 +1,18 @@
 /**
- * Under a selected screen that has versions, or a selected version: step through them (the arrows,
- * or ← and → on the canvas), keep this one, or keep the ones selected. The view glides to each
- * step at the zoom it has.
+ * While a screen that has versions, or a version, is selected: a strip over the tool bar, in the
+ * free part of the stage, names the one shown and steps through them (the arrows, or ← and → on
+ * the canvas), and keeps one, saying by name what it deletes. Its presses never move: the arrows
+ * stand at its left, the keep at its right, and what comes and goes (a phone page that stays as
+ * it was) stands above it, so a press that deletes never comes to stand where another press was.
+ * The view glides to each step at the zoom it has.
  */
 import { countWords, oneOrMany } from "@t3tools/shared/listWords";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
-import { memo, useEffect, useMemo, useRef, type CSSProperties, type ReactElement } from "react";
+import { memo, useEffect, useMemo, useRef, type ReactElement } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Kbd } from "~/components/ui/kbd";
 import { Text } from "~/components/ui/text";
-import { Separator } from "~/components/ui/separator";
 import { Toolbar } from "~/components/ui/toolbar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
@@ -18,7 +20,6 @@ import {
   screenBox,
   useDesignSession,
   useDesignSessionStore,
-  useScreenBox,
   type DesignSessionStore,
 } from "../designSession";
 import {
@@ -31,12 +32,11 @@ import {
 
 import { phoneTooAsk } from "../asks";
 import { useCanvasAsk, useCanvasMate } from "../canvas/canvasAsk";
+import { expectScreens, useHoldAsked } from "./holdAsked";
 import { companionsLeft, keepOne, keepSeveral, notesAfterKeep, setOf } from "./versions.logic";
 
-/** A world point on the stage, for a mark that keeps its own size. */
-const worldPoint = (x: number, y: number): CSSProperties => ({
-  transform: `translate(calc(var(--vx) * 1px + ${x}px * var(--vz)), calc(var(--vy) * 1px + ${y}px * var(--vz)))`,
-});
+/** The strip's own width: what it holds changes, it does not. */
+const STRIP_WIDTH = 560;
 
 /** The set the selection stands in, and which of its members are selected. */
 function useSelectedSet(): { set: VersionSet; picked: ReadonlyArray<string> } | null {
@@ -86,6 +86,7 @@ export const VersionBar = memo(function VersionBar() {
   const mayEdit = useDesignSession((s) => s.mayEdit);
   const dragging = useDesignSession((s) => s.drag !== null);
   const anchor = useRef<HTMLDivElement>(null);
+  useHoldAsked(store);
 
   // ← and → step through a set while one of it is selected. The canvas's own keys move elements,
   // not screens, so these are free; listening first, at the stage, keeps them from going on.
@@ -113,6 +114,10 @@ export const VersionBar = memo(function VersionBar() {
   );
 });
 
+/** A version's own name: its title without its screen's ("Breakfast · Weekend chalkboard"). */
+const ownName = (name: string, base: string) =>
+  name.startsWith(`${base} · `) ? name.slice(base.length + 3) : name;
+
 function Bar({
   set,
   picked,
@@ -125,14 +130,23 @@ function Bar({
   readonly store: DesignSessionStore;
 }) {
   const last = picked.at(-1)!;
-  const box = useScreenBox(last);
   const ask = useCanvasAsk();
   const mate = useCanvasMate();
   const screens = useDesignSession((s) => s.screens);
+  // Each member's name as the design calls it; one string, so the strip renders when one changes.
+  const names = useDesignSession((s) =>
+    set.members.map((file) => s.screenName(file)).join("\n"),
+  ).split("\n");
+  // The strip stands centred over the tool bar, clear of what floats over either side.
+  const free = useDesignSession(
+    (s) => s.viewport.width - 2 * Math.max(s.insetLeft, s.insetRight) - 32,
+  );
   // A version kept without the phone page its screen has leaves that page as it was.
   const left = picked.length === 1 ? companionsLeft(set, last, screens) : [];
-  if (!box) return null;
-  const at = set.members.indexOf(last) + 1;
+  const nameOf = (file: string) => {
+    const base = names[0]!;
+    return file === set.base ? base : ownName(names[set.members.indexOf(file)] ?? file, base);
+  };
   const textOf = (file: string) => store.getState().files.get(file)?.text ?? null;
   const keep = () => {
     const state = store.getState();
@@ -173,13 +187,33 @@ function Bar({
     });
     state.select({ kind: "screens", screens: picked.length === 1 ? [set.base] : picked });
   };
-  const versions = set.members.length - 1;
+  const askPhone = () => {
+    if (!ask) return;
+    expectScreens(store, last, [last.replace(/\.(html?)$/iu, "-phone.$1")]);
+    ask(phoneTooAsk({ screens: 1 }), { send: true });
+  };
   return (
     <div
-      className="pointer-events-auto absolute top-0 left-0"
+      className="pointer-events-auto grid gap-1"
       data-canvas-chrome
-      style={{ ...worldPoint(box.x + box.width / 2, box.y + box.height), translate: "-50% 36px" }}
+      style={{ width: STRIP_WIDTH, maxWidth: Math.max(240, free) }}
     >
+      {mayEdit && left.length > 0 ? (
+        <Toolbar aria-label="Its phone page" size="stage">
+          <Text className="w-52 shrink-0 px-2" variant="meta">
+            {oneOrMany(
+              left.length,
+              "Its phone page stays as it was",
+              "Its other sizes stay as they were",
+            )}
+          </Text>
+          {ask ? (
+            <Button onClick={askPhone} size="sm" variant="ghost">
+              {`Ask ${mate} for its phone page`}
+            </Button>
+          ) : null}
+        </Toolbar>
+      ) : null}
       <Toolbar aria-label="Versions" size="stage">
         {picked.length === 1 ? (
           <>
@@ -193,9 +227,6 @@ function Bar({
                 <ChevronLeftIcon aria-hidden />
               </Button>
             </Tip>
-            <Text className="min-w-14 text-center" variant="meta">
-              {last === set.base ? "Screen" : `${String(at - 1)} / ${String(versions)}`}
-            </Text>
             <Tip label="The next one" keys="→">
               <Button
                 aria-label="The next one"
@@ -206,52 +237,45 @@ function Bar({
                 <ChevronRightIcon aria-hidden />
               </Button>
             </Tip>
+            {/* As wide whatever it names, so the keep after it never moves. */}
+            <Text className="w-44 shrink-0 px-1" truncate variant="label">
+              {nameOf(last)}
+            </Text>
           </>
-        ) : null}
+        ) : (
+          <Text className="w-52 shrink-0 px-2" variant="meta">
+            {`${String(picked.length)} of ${String(set.members.length)} selected`}
+          </Text>
+        )}
         {mayEdit ? (
-          <>
-            {picked.length === 1 ? <Separator className="mx-1 h-4" orientation="vertical" /> : null}
-            {left.length > 0 ? (
-              <>
-                <Text variant="meta">
-                  {oneOrMany(
-                    left.length,
-                    "Its phone page stays as it was",
-                    "Its other sizes stay as they were",
-                  )}
-                </Text>
-                {ask ? (
-                  <Button
-                    onClick={() => ask(phoneTooAsk({ screens: 1 }), { send: true })}
-                    size="sm"
-                    variant="ghost"
-                  >
-                    {`Ask ${mate} for its phone page`}
-                  </Button>
-                ) : null}
-              </>
-            ) : null}
-            <Button onClick={keep} size="sm" variant="ghost">
-              {keepWords(set, picked)}
-            </Button>
-          </>
+          <Button onClick={keep} size="sm" variant="ghost">
+            {keepWords(set, picked, nameOf)}
+          </Button>
         ) : null}
       </Toolbar>
     </div>
   );
 }
 
-/** What keeping does, on its press: what is kept and what goes. */
-function keepWords(set: VersionSet, picked: ReadonlyArray<string>): string {
+/** What keeping does, on its press: what is kept and what goes, by name. */
+function keepWords(
+  set: VersionSet,
+  picked: ReadonlyArray<string>,
+  nameOf: (file: string) => string,
+): string {
   const versions = set.members.length - 1;
   if (picked.length > 1) {
     const going = set.members.slice(1).filter((file) => !picked.includes(file)).length;
-    const kept = `Keep these ${String(picked.length)} as screens`;
+    const kept = `Keep these ${String(picked.length)} as pages`;
     return going === 0 ? kept : `${kept}, delete ${countWords(going, "version")}`;
   }
-  return picked[0] === set.base
-    ? `Keep the screen, delete ${oneOrMany(versions, "its version", `its ${String(versions)} versions`)}`
-    : `Keep this one, delete ${oneOrMany(versions, "the other", `the other ${String(versions)}`)}`;
+  const kept = picked[0]!;
+  const others = set.members.filter((file) => file !== kept);
+  return others.length === 1
+    ? `Keep ${nameOf(kept)}, delete ${nameOf(others[0]!)}`
+    : kept === set.base
+      ? `Keep ${nameOf(kept)}, delete its ${String(versions)} versions`
+      : `Keep ${nameOf(kept)}, delete the other ${String(others.length)}`;
 }
 
 function Tip({

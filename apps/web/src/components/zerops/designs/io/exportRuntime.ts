@@ -36,7 +36,7 @@ export interface Drawn {
   readonly plain: string | null;
   /** Asked for SVG: the element as shapes and words a drawing tool opens (Figma, Illustrator). */
   readonly vector: string | null;
-  /** What that SVG leaves out, as a person names it: `effects`, `masks`; empty when nothing. */
+  /** What that SVG leaves out, as a person names it (`effects`, `masked layers`, `glass`); empty when nothing. */
   readonly vectorLacks: ReadonlyArray<string>;
   /** What moves on the page and stands still in a picture or a PDF: `shaders`, `effects`. */
   readonly moving: ReadonlyArray<string>;
@@ -222,10 +222,11 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
       const source = image.currentSrc;
       if (source) jobs.push(inline(whole(source)).then((data) => void out.set(source, data)));
     }
-    // A ground's picture (an icon drawn as a background) too.
+    // A ground's picture (an icon drawn as a background) and a mask's too.
     for (const element of [root, ...root.querySelectorAll("*")]) {
-      for (const match of getComputedStyle(element).backgroundImage.matchAll(
-        /url\("([^"]+)"\)/gu,
+      const look = getComputedStyle(element);
+      for (const match of `${look.backgroundImage} ${look.maskImage}`.matchAll(
+        /url\("([^"#][^"]*)"\)/gu,
       )) {
         const source = match[1]!;
         if (!out.has(source) && !source.startsWith("data:"))
@@ -614,7 +615,8 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
   /**
    * The element as SVG shapes, as the browser laid it out: boxes with their grounds, gradients,
    * borders, corners and first shadow; pictures; inline drawings; words line by line at their
-   * places, each word where it stands. What it cannot say (filters, masks, transforms) it leaves.
+   * places, each word where it stands; its filters, clips and masks as SVG says them. What it
+   * cannot say (a backdrop, a transform) it leaves.
    */
   const vectorSvg = (
     targets: ReadonlyArray<Element>,
@@ -651,6 +653,256 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
       copy.setAttribute("height", String(round(height)));
       return new XMLSerializer().serializeToString(copy);
     };
+    /** What this SVG could not carry, as a person names it. */
+    const lacks = new Set<string>();
+    const serializer = new XMLSerializer();
+    /** Lengths and percentages of `room`, as a basic shape says them; null for a keyword. */
+    const lengthIn = (value: string | undefined, room: number) => {
+      if (value === undefined) return null;
+      const word = { center: "50%", left: "0%", top: "0%", right: "100%", bottom: "100%" }[value];
+      const said = word ?? value;
+      if (said.endsWith("%")) return (room * Number.parseFloat(said)) / 100;
+      if (said.endsWith("px") || said === "0") return Number.parseFloat(said);
+      return null;
+    };
+    /** A computed basic shape (`clip-path`) as an SVG shape over the box; null for any other. */
+    const clipShape = (value: string, x: number, y: number, w: number, h: number) => {
+      const match = /^(inset|ellipse|circle|polygon|path)\((.*)\)$/u.exec(value.trim());
+      if (!match) return null;
+      const [, kind, body] = match as unknown as [string, string, string];
+      if (kind === "path") {
+        const d = /"([^"]*)"/u.exec(body)?.[1];
+        return d
+          ? `<path d="${escapeXml(d)}" transform="translate(${round(x)} ${round(y)})"/>`
+          : null;
+      }
+      if (kind === "polygon") {
+        const points = body
+          .replace(/^(nonzero|evenodd)\s*,/u, "")
+          .split(",")
+          .map((pair) => pair.trim().split(/\s+/u));
+        const placed = points.map(([px, py]) => [lengthIn(px, w), lengthIn(py, h)] as const);
+        if (placed.some(([px, py]) => px === null || py === null)) return null;
+        return `<polygon points="${placed.map(([px, py]) => `${round(x + px!)},${round(y + py!)}`).join(" ")}"/>`;
+      }
+      const [shape, at] = body.split(/\s+at\s+/u) as [string, string | undefined];
+      const [atX, atY] = (at ?? "50% 50%").trim().split(/\s+/u);
+      const cx = lengthIn(atX, w);
+      const cy = lengthIn(atY ?? atX, h);
+      if (kind === "ellipse") {
+        const [rx, ry] = shape.trim().split(/\s+/u);
+        const radiusX = lengthIn(rx, w);
+        const radiusY = lengthIn(ry ?? rx, h);
+        if (radiusX === null || radiusY === null || cx === null || cy === null) return null;
+        return `<ellipse cx="${round(x + cx)}" cy="${round(y + cy)}" rx="${round(radiusX)}" ry="${round(radiusY)}"/>`;
+      }
+      if (kind === "circle") {
+        const radius = lengthIn(shape.trim() || "50%", Math.sqrt((w * w + h * h) / 2));
+        if (radius === null || cx === null || cy === null) return null;
+        return `<circle cx="${round(x + cx)}" cy="${round(y + cy)}" r="${round(radius)}"/>`;
+      }
+      const [sides, corners] = body.split(/\s+round\s+/u) as [string, string | undefined];
+      const four = sides.trim().split(/\s+/u);
+      const [top, right, bottom, left] = [
+        four[0],
+        four[1] ?? four[0],
+        four[2] ?? four[0],
+        four[3] ?? four[1] ?? four[0],
+      ];
+      const insets = [lengthIn(top, h), lengthIn(right, w), lengthIn(bottom, h), lengthIn(left, w)];
+      if (insets.some((each) => each === null)) return null;
+      const [t, r, b, l] = insets as [number, number, number, number];
+      const radii = (corners ?? "0px").split("/")[0]!.trim().split(/\s+/u);
+      const corner = [
+        radii[0],
+        radii[1] ?? radii[0],
+        radii[2] ?? radii[0],
+        radii[3] ?? radii[1] ?? radii[0],
+      ].map((each) => lengthIn(each, Math.min(w, h)) ?? 0);
+      return boxShape(x + l, y + t, w - l - r, h - t - b, corner, "");
+    };
+    /** A value's comma-separated layers, commas inside brackets (a gradient's stops) kept. */
+    const layersOf = (value: string) => {
+      const layers: string[] = [];
+      let depth = 0;
+      let start = 0;
+      for (let at = 0; at < value.length; at++) {
+        if (value[at] === "(") depth++;
+        else if (value[at] === ")") depth--;
+        else if (value[at] === "," && depth === 0) {
+          layers.push(value.slice(start, at).trim());
+          start = at + 1;
+        }
+      }
+      layers.push(value.slice(start).trim());
+      return layers;
+    };
+    /** Alpha as white, so a luminance mask (every drawing tool's) masks by what is painted. */
+    let whiteId: string | null = null;
+    const white = () => {
+      if (whiteId === null) {
+        whiteId = `w${++ids}`;
+        defs.push(
+          `<filter id="${whiteId}" x="0" y="0" width="100%" height="100%"><feColorMatrix values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1 0"/></filter>`,
+        );
+      }
+      return whiteId;
+    };
+    /** The element's computed mask (`mask-image`) as an SVG mask over its box; null when SVG cannot say it. */
+    const maskOf = (style: CSSStyleDeclaration, x: number, y: number, w: number, h: number) => {
+      const image = style.maskImage;
+      if (layersOf(image).length > 1) return null;
+      let drawn: string | null = null;
+      const own = /^url\("#([^"]+)"\)$/u.exec(image);
+      const file = /^url\("([^"#][^"]*)"\)$/u.exec(image);
+      if (own) {
+        const source = document.getElementById(own[1]!);
+        if (source?.localName !== "mask") return null;
+        const inside = [...source.childNodes]
+          .map((node) => serializer.serializeToString(node))
+          .join("");
+        drawn = `<g transform="translate(${round(x)} ${round(y)})">${inside}</g>`;
+      } else if (file) {
+        const [sw, sh] = style.maskSize.split(/\s+/u);
+        const [mx, my] = style.maskPosition.split(/\s+/u);
+        const width = lengthIn(sw, w);
+        const height = lengthIn(sh ?? sw, h);
+        const left = lengthIn(mx, w - (width ?? 0));
+        const top = lengthIn(my ?? mx, h - (height ?? 0));
+        if (width === null || height === null || left === null || top === null) return null;
+        if (!style.maskRepeat.startsWith("no-repeat")) return null;
+        const source = file[1]!;
+        drawn = `<image href="${escapeXml(pictures.get(source) ?? source)}" x="${round(x + left)}" y="${round(y + top)}" width="${round(width)}" height="${round(height)}" preserveAspectRatio="none"/>`;
+      } else {
+        const id = `g${++ids}`;
+        const gradient = linearGradient(image, id, w, h);
+        if (!gradient || !style.maskSize.startsWith("auto")) return null;
+        defs.push(
+          gradient.replace(
+            `id="${id}"`,
+            `id="${id}" gradientTransform="translate(${round(x)} ${round(y)})"`,
+          ),
+        );
+        drawn = `<rect x="${round(x)}" y="${round(y)}" width="${round(w)}" height="${round(h)}" fill="url(#${id})"/>`;
+      }
+      const id = `m${++ids}`;
+      defs.push(
+        `<mask id="${id}" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="${round(x)}" y="${round(y)}" width="${round(w)}" height="${round(h)}"><g filter="url(#${white()})">${drawn}</g></mask>`,
+      );
+      return id;
+    };
+    const floodOpacity = (look: CSSStyleDeclaration) => {
+      const opacity = Number.parseFloat(look.getPropertyValue("flood-opacity"));
+      return Number.isFinite(opacity) ? opacity : 1;
+    };
+    /** A copy of one of the page's filters, its colours as the page computed them; null when none. */
+    const filterCopy = (id: string) => {
+      const source = document.getElementById(id);
+      if (source?.localName !== "filter") return null;
+      const copy = source.cloneNode(true) as Element;
+      const copyId = `f${++ids}`;
+      copy.setAttribute("id", copyId);
+      const sources = [source, ...source.querySelectorAll("*")];
+      [copy, ...copy.querySelectorAll("*")].forEach((each, index) => {
+        for (const attribute of [...each.attributes])
+          if (attribute.name.startsWith("data-")) each.removeAttribute(attribute.name);
+        // A colour the page sets by a rule or a variable, as the page computed it.
+        const look = getComputedStyle(sources[index]!);
+        if (each.localName === "feFlood" || each.localName === "feDropShadow") {
+          const { hex, alpha } = rgbOf(look.getPropertyValue("flood-color"));
+          each.setAttribute("flood-color", hex);
+          each.setAttribute("flood-opacity", String(round(alpha * floodOpacity(look))));
+        } else if (each.localName.endsWith("Lighting")) {
+          each.setAttribute("lighting-color", rgbOf(look.getPropertyValue("lighting-color")).hex);
+        }
+        each.removeAttribute("style");
+      });
+      defs.push(serializer.serializeToString(copy));
+      return copyId;
+    };
+    /** A CSS filter function as SVG filter primitives; null for one SVG cannot say. */
+    const filterFunction = (name: string, argument: string) => {
+      const amount = (fallback: number) =>
+        argument.trim() === ""
+          ? fallback
+          : argument.trim().endsWith("%")
+            ? Number.parseFloat(argument) / 100
+            : Number.parseFloat(argument);
+      const channels = (inner: (channel: string) => string) =>
+        `<feComponentTransfer>${["R", "G", "B"].map((channel) => inner(channel)).join("")}</feComponentTransfer>`;
+      switch (name) {
+        case "blur":
+          return `<feGaussianBlur stdDeviation="${round(Number.parseFloat(argument) || 0)}"/>`;
+        case "drop-shadow": {
+          const color = /^(rgba?\([^)]*\)|#\w+)/u.exec(argument.trim())?.[1] ?? "rgb(0, 0, 0)";
+          const [dx = 0, dy = 0, blur = 0] = [
+            ...argument.replace(color, "").matchAll(/-?[\d.]+px/gu),
+          ].map((found) => Number.parseFloat(found[0]));
+          return `<feDropShadow dx="${round(dx)}" dy="${round(dy)}" stdDeviation="${round(blur / 2)}"${paint("flood-color", color)}/>`;
+        }
+        case "brightness":
+          return channels((c) => `<feFunc${c} type="linear" slope="${round(amount(1))}"/>`);
+        case "contrast": {
+          const n = amount(1);
+          return channels(
+            (c) =>
+              `<feFunc${c} type="linear" slope="${round(n)}" intercept="${round((1 - n) / 2)}"/>`,
+          );
+        }
+        case "saturate":
+          return `<feColorMatrix type="saturate" values="${round(amount(1))}"/>`;
+        case "grayscale":
+          return `<feColorMatrix type="saturate" values="${round(1 - amount(1))}"/>`;
+        case "hue-rotate":
+          return `<feColorMatrix type="hueRotate" values="${round(Number.parseFloat(argument) || 0)}"/>`;
+        case "invert": {
+          const n = amount(1);
+          return channels(
+            (c) => `<feFunc${c} type="table" tableValues="${round(n)} ${round(1 - n)}"/>`,
+          );
+        }
+        case "opacity":
+          return `<feComponentTransfer><feFuncA type="linear" slope="${round(amount(1))}"/></feComponentTransfer>`;
+        default:
+          return null;
+      }
+    };
+    /**
+     * What the element's `filter` runs, each step as its own filter in the page's order, on a
+     * group whose space starts at the element's top left and whose bounds are its box, as CSS
+     * gives an element's filter.
+     */
+    const filtered = (
+      filter: string,
+      inner: string,
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+    ) => {
+      let out = inner;
+      for (const step of filter.matchAll(/(url|[a-z-]+)\(((?:[^()]|\([^()]*\))*)\)/gu)) {
+        const [, name, argument] = step as unknown as [string, string, string];
+        const reference = /^"?#([^")]+)"?$/u.exec(argument.trim());
+        let id: string | null = null;
+        if (name === "url") id = reference ? filterCopy(reference[1]!) : null;
+        else {
+          const primitive = filterFunction(name, argument);
+          if (primitive !== null) {
+            id = `f${++ids}`;
+            defs.push(
+              `<filter id="${id}" x="-50%" y="-50%" width="200%" height="200%">${primitive}</filter>`,
+            );
+          }
+        }
+        if (id === null) {
+          lacks.add("effects");
+          continue;
+        }
+        out = `<g transform="translate(${round(x)} ${round(y)})" filter="url(#${id})"><rect width="${round(w)}" height="${round(h)}" fill="#000" fill-opacity="0"/><g transform="translate(${round(-x)} ${round(-y)})">${out}</g></g>`;
+      }
+      return out;
+    };
     const draw = (element: Element): string => {
       const style = getComputedStyle(element);
       if (style.display === "none") return "";
@@ -658,10 +910,21 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
       const x = rect.left - origin.left;
       const y = rect.top - origin.top;
       const out: string[] = [];
+      // The box's own shadows: outside what its overflow clips, inside what masks it.
+      const own: string[] = [];
       const visible = style.visibility !== "hidden";
       const edges: string[] = [];
       if (element instanceof SVGSVGElement) {
-        return visible ? placed(element, x, y, rect.width, rect.height) : "";
+        return visible
+          ? finish(
+              style,
+              x,
+              y,
+              rect.width,
+              rect.height,
+              placed(element, x, y, rect.width, rect.height),
+            )
+          : "";
       }
       const radii = [
         style.borderTopLeftRadius,
@@ -688,7 +951,7 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
           defs.push(
             `<filter id="${id}" x="-50%" y="-50%" width="200%" height="200%">${layers.join("")}<feMerge>${merge}</feMerge></filter>`,
           );
-          out.push(
+          own.push(
             boxShape(x, y, rect.width, rect.height, radii, ` fill="#000" filter="url(#${id})"`),
           );
         }
@@ -819,20 +1082,85 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
           if (visible) out.push(textOf(child as Text, style));
         } else if (child instanceof Element) out.push(draw(child));
       }
-      const inner = out.join("");
-      if (inner === "") return "";
-      const opacity = Number(style.opacity);
+      let inner = out.join("");
       const clips = style.overflow !== "visible" && !targets.includes(element) && rect.width > 0;
-      let wrapped = inner;
-      if (clips) {
+      if (clips && inner !== "") {
         const id = `c${++ids}`;
         defs.push(
           `<clipPath id="${id}">${boxShape(x, y, rect.width, rect.height, radii, "")}</clipPath>`,
         );
+        inner = `<g clip-path="url(#${id})">${inner}</g>`;
+      }
+      return finish(style, x, y, rect.width, rect.height, own.join("") + inner);
+    };
+    /**
+     * An element's drawing as CSS paints it: its filter, then its clip, then its mask, then its
+     * opacity. A clip or a mask SVG cannot say leaves the element out, so nothing stands whole
+     * that the page cuts.
+     */
+    const finish = (
+      style: CSSStyleDeclaration,
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+      drawn: string,
+    ) => {
+      let wrapped = drawn;
+      if (wrapped === "") return "";
+      if (style.filter !== "none") wrapped = filtered(style.filter, wrapped, x, y, w, h);
+      if (style.clipPath !== "none") {
+        const shape = clipShape(style.clipPath, x, y, w, h);
+        if (shape === null) {
+          lacks.add("masked layers");
+          return "";
+        }
+        const id = `c${++ids}`;
+        defs.push(`<clipPath id="${id}">${shape}</clipPath>`);
         wrapped = `<g clip-path="url(#${id})">${wrapped}</g>`;
       }
+      if (style.maskImage !== "none") {
+        const id = maskOf(style, x, y, w, h);
+        if (id === null) {
+          lacks.add("masked layers");
+          return "";
+        }
+        wrapped = `<g mask="url(#${id})">${wrapped}</g>`;
+      }
+      if (style.backdropFilter !== "none") lacks.add("glass");
+      const opacity = Number(style.opacity);
       if (opacity < 1) wrapped = `<g opacity="${round(opacity)}">${wrapped}</g>`;
       return wrapped;
+    };
+    /** Words' shadows (`text-shadow`, the first on top) as one filter under the words; null for none. */
+    const textShadows = new Map<string, string | null>();
+    const textShadow = (value: string) => {
+      if (value === "none") return null;
+      if (textShadows.has(value)) return textShadows.get(value)!;
+      const shadows = value
+        .split(/,(?![^(]*\))/u)
+        .map((part) =>
+          /^(rgba?\([^)]*\)|#\w+)\s+(-?[\d.]+)px\s+(-?[\d.]+)px(?:\s+([\d.]+)px)?/u.exec(
+            part.trim(),
+          ),
+        )
+        .filter((match): match is RegExpExecArray => match !== null && !clearColor(match[1]!));
+      let id: string | null = null;
+      if (shadows.length > 0) {
+        id = `t${++ids}`;
+        const layers = shadows.map(
+          (shadow, index) =>
+            `<feOffset in="SourceAlpha" dx="${shadow[2]}" dy="${shadow[3]}" result="o${index}"/><feGaussianBlur in="o${index}" stdDeviation="${round(Number(shadow[4] ?? 0) / 2)}" result="b${index}"/><feFlood${paint("flood-color", shadow[1]!)}/><feComposite operator="in" in2="b${index}" result="s${index}"/>`,
+        );
+        const merge = shadows
+          .map((_, index) => `<feMergeNode in="s${shadows.length - 1 - index}"/>`)
+          .join("");
+        defs.push(
+          `<filter id="${id}" x="-50%" y="-50%" width="200%" height="200%">${layers.join("")}<feMerge>${merge}<feMergeNode in="SourceGraphic"/></feMerge></filter>`,
+        );
+      }
+      textShadows.set(value, id);
+      return id;
     };
     const range = document.createRange();
     const textOf = (node: Text, style: CSSStyleDeclaration) => {
@@ -910,7 +1238,8 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
         style.letterSpacing === "normal"
           ? ""
           : ` letter-spacing="${escapeXml(style.letterSpacing)}"`;
-      return `<text font-family="${escapeXml(style.fontFamily)}" font-size="${escapeXml(style.fontSize)}" font-weight="${escapeXml(style.fontWeight)}"${style.fontStyle === "normal" ? "" : ` font-style="${escapeXml(style.fontStyle)}"`} ${paint("fill", style.color)}${spacing}>${words.join(" ")}</text>${lines.join("")}`;
+      const shadow = textShadow(style.textShadow);
+      return `<text font-family="${escapeXml(style.fontFamily)}" font-size="${escapeXml(style.fontSize)}" font-weight="${escapeXml(style.fontWeight)}"${style.fontStyle === "normal" ? "" : ` font-style="${escapeXml(style.fontStyle)}"`} ${paint("fill", style.color)}${spacing}${shadow ? ` filter="url(#${shadow})"` : ""}>${words.join(" ")}</text>${lines.join("")}`;
     };
     const body = targets.map(draw).join("");
     const width = Math.ceil(origin.width);
@@ -919,7 +1248,10 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
     const under = ground
       ? `<rect width="${width}" height="${height}"${paint("fill", ground)}/>`
       : "";
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><defs>${style}${defs.join("")}</defs>${under}${body}</svg>`;
+    return {
+      svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><defs>${style}${defs.join("")}</defs>${under}${body}</svg>`,
+      lacks: [...lacks],
+    };
   };
 
   /** `nodes`: the elements drawn together, their union's box; null: the whole screen. */
@@ -936,21 +1268,6 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
     return [...(shaders ? ["shaders"] : []), ...(effects ? ["effects"] : [])];
   };
 
-  /**
-   * What a drawing tool's SVG cannot carry of `shown`: the effects (SVG filters on what an element
-   * shows) and masks (a shape's, a picture's or a text's outline), which only a browser draws.
-   */
-  const lacksOf = (shown: ReadonlyArray<Element>) => {
-    let effects = false;
-    let masks = false;
-    for (const each of shown.flatMap((element) => [element, ...element.querySelectorAll("*")])) {
-      const look = getComputedStyle(each);
-      if (/url\(/u.test(look.filter)) effects = true;
-      if (look.maskImage !== "none" || look.clipPath !== "none") masks = true;
-    }
-    return [...(effects ? ["effects"] : []), ...(masks ? ["masks"] : [])];
-  };
-
   const draw = async (nodes: ReadonlyArray<string> | null, plain: boolean, vector: boolean) => {
     missing = new Set<string>();
     const node = nodes !== null && nodes.length > 0 ? nodes : null;
@@ -961,8 +1278,16 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
       throw new Error("That element is not on the screen.");
     const shown = targets as Element[];
     const page = document.documentElement;
-    const pageWidth = Math.max(page.scrollWidth, window.innerWidth);
-    const pageHeight = Math.max(page.scrollHeight, document.body.scrollHeight);
+    // A screen's file is exactly the screen: the frame is its width, and its height where it says
+    // one; else as high as the canvas measures it. What sticks out (a picture a mask cuts, a layer
+    // over the edge) widens nothing.
+    const declared = /\bheight\s*=\s*\d/u.test(
+      document.querySelector('meta[name="viewport"]')?.getAttribute("content") ?? "",
+    );
+    const pageWidth = window.innerWidth;
+    const pageHeight = declared
+      ? window.innerHeight
+      : Math.ceil(Math.max(document.body.scrollHeight, page.getBoundingClientRect().height));
     const unionOf = (rects: ReadonlyArray<DOMRect>) => {
       const left = Math.min(...rects.map((rect) => rect.left));
       const top = Math.min(...rects.map((rect) => rect.top));
@@ -1050,6 +1375,15 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
     const area = new DOMRect(box.left, box.top, box.width, box.height);
     const words = shown.flatMap((each) => wordsOf(each, area));
     const theme = page.getAttribute("data-theme");
+    const drawing = vector
+      ? vectorSvg(
+          shown,
+          new DOMRect(box.left, box.top, box.width, box.height),
+          facesOf(css),
+          new Map((await Promise.all(shown.map(picturesOf))).flatMap((each) => [...each])),
+          node ? null : pageGround,
+        )
+      : null;
     return {
       svg,
       width,
@@ -1057,17 +1391,9 @@ function exportRuntime(protocol: string, nodeAttribute: string) {
       words,
       html,
       plain: plain ? shown.map(plainHtml).join("\n") : null,
-      vectorLacks: vector ? lacksOf(shown) : [],
+      vectorLacks: drawing?.lacks ?? [],
       moving: movingOf(shown),
-      vector: vector
-        ? vectorSvg(
-            shown,
-            new DOMRect(box.left, box.top, box.width, box.height),
-            facesOf(css),
-            new Map((await Promise.all(shown.map(picturesOf))).flatMap((each) => [...each])),
-            node ? null : pageGround,
-          )
-        : null,
+      vector: drawing?.svg ?? null,
       css,
       theme,
       missing: [...missing],

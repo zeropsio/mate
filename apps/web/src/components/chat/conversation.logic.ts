@@ -2100,10 +2100,14 @@ export interface OutcomeModel {
   readonly drew?: ReadonlyArray<DesignDrawn>;
 }
 
-/** A file of the Mate's designs a run's agent changed (`RunSummary.drew`): its design's folder name, the file. */
+/**
+ * A file of the Mate's designs a run's agent changed (`EngineRunCard.drew`): its design's folder
+ * name, the file, and what became of it over the turn; no `how`: a turn from before its Mate told it.
+ */
 export interface DesignDrawn {
   readonly design: string;
   readonly file: string;
+  readonly how?: "added" | "changed" | "removed";
 }
 
 function failureWords(operation: ZeropsOperation): string {

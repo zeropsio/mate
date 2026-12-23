@@ -7,6 +7,7 @@ import {
   ChevronUpIcon,
   CircleIcon,
   HexagonIcon,
+  HighlighterIcon,
   StarIcon,
   HistoryIcon,
   FrameIcon,
@@ -64,6 +65,8 @@ const MAKE_TOOLS: ReadonlyArray<ToolEntry> = [
 
 /** A note: the one making tool a finger keeps, for those who look and comment on a phone. */
 const NOTE_TOOL: ToolEntry = { tool: "note", Icon: StickyNoteIcon };
+/** Draws over the screens: a note that says it with a line. */
+const MARKER_TOOL: ToolEntry = { tool: "marker", Icon: HighlighterIcon };
 
 export const CanvasToolbar = memo(function CanvasToolbar({
   onAsk,
@@ -118,22 +121,25 @@ export const CanvasToolbar = memo(function CanvasToolbar({
             </span>
           </span>
           {toolButton(NOTE_TOOL)}
+          <span className="contents pointer-coarse:hidden">{toolButton(MARKER_TOOL)}</span>
           {pageTool}
-          {/* A narrower canvas still lets go of undo and the recent changes, which have keys; Move,
-              the zoom and Ask stay. */}
+          {/* Undo stands on every canvas, a phone's first of all: a finger slips. A narrower canvas
+              lets go of the recent changes, which have keys, and of the rule before undo. */}
           <span className="contents @max-md:hidden">
             <Separator className="mx-1 h-4" orientation="vertical" />
-            <Tip keys={actById("undo")?.keys} label={actById("undo")?.name ?? "Undo"}>
-              <Button
-                aria-label="Undo"
-                disabled={!canUndo}
-                onClick={undo}
-                size="icon-sm"
-                variant="ghost"
-              >
-                <Undo2Icon aria-hidden />
-              </Button>
-            </Tip>
+          </span>
+          <Tip keys={actById("undo")?.keys} label={actById("undo")?.name ?? "Undo"}>
+            <Button
+              aria-label="Undo"
+              disabled={!canUndo}
+              onClick={undo}
+              size="icon-sm"
+              variant="ghost"
+            >
+              <Undo2Icon aria-hidden />
+            </Button>
+          </Tip>
+          <span className="contents @max-md:hidden">
             <ChangeHistory />
           </span>
         </>

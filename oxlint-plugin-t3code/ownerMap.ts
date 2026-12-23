@@ -307,14 +307,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
-    // Where a design opens for the person reading a Mate: here on their own Mate, in their own
-    // Mate of the project on a colleague's, else nowhere (owner, 2026-12-23).
+    // How a Mate's design opens for the person reading it: to use on their own Mate, to look at on
+    // a colleague's, their own Mate of the project named where they have one.
     concept: "where a design opens for this person",
     owner: [
       `${WEB}/components/zerops/designs/people/designDoor.ts`,
       `${WEB}/components/zerops/designs/people/useDesignDoor.ts`,
     ],
-    answer: ["designDoor", "DesignDoor", "noDoorWords", "useDesignDoor", "useDesignOpens"],
+    answer: ["designDoor", "DesignDoor", "useDesignDoor"],
     derive: [],
   },
   {

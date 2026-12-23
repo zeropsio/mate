@@ -3,17 +3,14 @@
  * opened, and taking their words at once. The note tool's press puts it where it is pressed; Enter
  * with the note tool, at the selection's corner, else the view's middle.
  */
-import type { Point } from "@t3tools/shared/design/model";
+import type { DesignNote, Point } from "@t3tools/shared/design/model";
 
 import { screenBox, type DesignSessionState, type DesignSessionStore } from "../designSession";
 import { noteAnchorAt } from "./noteAnchor";
 
-export function putNote(store: DesignSessionStore, world: Point): void {
-  const state = store.getState();
-  const id = `note-${Date.now().toString(36)}`;
-  // A note put on a screen is pinned to it, and to the element under it: it moves with them, and
-  // says what it is about.
-  const on = state.screens.toReversed().flatMap((file) => {
+/** The screen under a place on the canvas, the topmost where several are, and its box. */
+export const screenUnder = (state: DesignSessionState, world: Point) =>
+  state.screens.toReversed().flatMap((file) => {
     const box = screenBox(state, file);
     return box &&
       world.x >= box.x &&
@@ -23,42 +20,53 @@ export function putNote(store: DesignSessionStore, world: Point): void {
       ? [{ file, box }]
       : [];
   })[0];
+
+export async function putNote(
+  store: DesignSessionStore,
+  world: Point,
+  /** The Marker's lines, from where the note stands: the note is a drawing, and the Marker stays. */
+  drawn?: (origin: Point) => NonNullable<DesignNote["lines"]>,
+): Promise<void> {
+  const state = store.getState();
+  const id = `note-${Date.now().toString(36)}`;
+  // A note put on a screen is pinned to it, and to the element under it: it moves with them, and
+  // says what it is about.
+  const on = screenUnder(state, world);
   const local = {
     x: Math.round(world.x - (on?.box.x ?? 0)),
     y: Math.round(world.y - (on?.box.y ?? 0)),
   };
-  const personId = state.personId;
-  state.setTool("move");
+  if (drawn === undefined) state.setTool("move");
   state.setWriteNote(id);
   state.setOpenNote(id);
-  void (on === undefined ? Promise.resolve(null) : noteAnchorAt(store, on.file, local)).then(
-    (anchor) =>
-      // Applied again over the saved file when it lands: a note there already is not added twice.
-      store.getState().changeManifest((manifest) =>
-        manifest.notes.some((note) => note.id === id)
-          ? manifest
-          : {
-              ...manifest,
-              notes: [
-                ...manifest.notes,
-                {
-                  id,
-                  text: "",
-                  by: store.getState().person ?? "Someone",
-                  ...(personId === null ? {} : { who: { kind: "person" as const, id: personId } }),
-                  ...(anchor === null ? {} : { anchor }),
-                  at: new Date().toISOString(),
-                  screen: on?.file ?? null,
-                  ...local,
-                  done: false,
-                  color: null,
-                  picture: null,
-                  replies: [],
-                },
-              ],
-            },
-      ),
-  );
+  const { person, personId } = state;
+  const lines = drawn?.({ x: local.x + (on?.box.x ?? 0), y: local.y + (on?.box.y ?? 0) });
+  const anchor = on === undefined ? null : await noteAnchorAt(store, on.file, local);
+  // The whole note, its time too, before the change that adds it: the change is applied again when
+  // it is saved, and undo takes back only the very note it added.
+  const note: DesignNote = {
+    id,
+    text: "",
+    by: person ?? "Someone",
+    ...(personId === null ? {} : { who: { kind: "person", id: personId } }),
+    ...(anchor === null ? {} : { anchor }),
+    at: new Date().toISOString(),
+    screen: on?.file ?? null,
+    ...local,
+    done: false,
+    color: null,
+    picture: null,
+    ...(lines === undefined ? {} : { lines }),
+    replies: [],
+  };
+  // Over a saved file that has it already it is not added twice.
+  store
+    .getState()
+    .changeManifest((manifest) =>
+      manifest.notes.some((each) => each.id === id)
+        ? manifest
+        : { ...manifest, notes: [...manifest.notes, note] },
+    );
 }
 
 /** Where Enter with the note tool puts a note: at the selection's top right corner, else the view's middle. */

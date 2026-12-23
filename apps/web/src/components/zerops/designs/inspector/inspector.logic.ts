@@ -104,6 +104,8 @@ export interface InspectedElement {
     readonly flexDirection: string;
     readonly alignItems: string;
     readonly position: string;
+    /** Its computed `filter`: a mask group's shadow stands on its wrapper (`paint/masks.ts`). */
+    readonly filter: string;
   } | null;
   /** The one colour behind its words, as the frame paints it; null behind a picture or a gradient. */
   readonly ground?: string | null;

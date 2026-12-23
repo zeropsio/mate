@@ -232,3 +232,20 @@ it("RP-REVEALSETTLED: Showing a file tab rendered drops the line it was opened a
   useRightPanelStore.getState().settleFileReveal(ref, "notes.md", newer.revealRequestId);
   expect(fileTab()).toMatchObject({ revealLine: null, revealRequestId: newer.revealRequestId });
 });
+
+// witness: apps/web/src/rightPanelStore.ts | : { ...current, isOpen: true, activeSurfaceId: had.id }; → : upsertSurface(current, singletonSurface(kind));
+it("RP-DESIGNHAD: The Mate's Design press shows the design this window had open in the conversation, and the list when it had none; breaks: the person lands on the list, or on somebody else's design, instead of the one they were drawing", () => {
+  const drawing = { id: "design:design/invite", kind: "design", path: "design/invite" };
+  openWithPanel({ isOpen: false, activeSurfaceId: git.id, surfaces: [git, drawing] });
+
+  useRightPanelStore.getState().open(ref, "design");
+  const back = useRightPanelStore.getState().byThreadKey[threadKey];
+  expect(back?.activeSurfaceId).toBe(drawing.id);
+  expect(back?.surfaces.map((surface) => surface.id)).toEqual([git.id, drawing.id]);
+  expect(back?.isOpen).toBe(true);
+
+  useRightPanelStore.getState().designBack(ref, drawing.path);
+  useRightPanelStore.getState().open(ref, "git");
+  useRightPanelStore.getState().open(ref, "design");
+  expect(useRightPanelStore.getState().byThreadKey[threadKey]?.activeSurfaceId).toBe("design");
+});

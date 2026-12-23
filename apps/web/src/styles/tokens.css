@@ -138,6 +138,8 @@
   --zerops-stage-foreground: #f4f5f7;
   /* Notes on a picture: their pink is burnt into the copy the Mate sees, the same in both. */
   --zerops-annotation: #e5267a;
+  /* The rim under a line drawn over a design's screen, which keeps its own colours in both. */
+  --zerops-annotation-rim: rgb(255 255 255 / 92%);
   /* A design's component, wherever a list or a mark names one: the violet every design tool gives
      them, so an instance is told from a plain frame at a glance. */
   --zerops-component: #7a4fd6;

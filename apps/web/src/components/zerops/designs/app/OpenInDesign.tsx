@@ -1,7 +1,7 @@
 /**
  * The Files tab's way to a design: a file of one of the Mate's designs (a screen, a component, the
- * design's own files) opens on its canvas, the screen in view, where the design opens for the
- * person (`useDesignOpens`: here, or in their own Mate of the project). Any other file has none.
+ * design's own files) opens on its canvas, the screen in view: to use on the person's own Mate, to
+ * look at on a colleague's (`designDoor`). Any other file has none.
  */
 import { ShapesIcon } from "lucide-react";
 import { useMemo } from "react";
@@ -9,7 +9,7 @@ import { useMemo } from "react";
 import { Button } from "~/components/ui/button";
 import { useDesignList } from "../panel/designData";
 import { useDesignReveal } from "../panel/designReveal";
-import { useDesignOpens } from "../people/useDesignDoor";
+import { useDesignOn } from "../panel/useDesignOn";
 import { designFileNamed } from "./turnDesigns.logic";
 import type { TurnThread } from "./turnThread";
 
@@ -18,7 +18,7 @@ export function OpenInDesign(props: {
   readonly path: string;
   readonly threadRef: TurnThread;
 }) {
-  const opens = useDesignOpens(props.threadRef.environmentId);
+  const opens = useDesignOn();
   if (!opens || !/(?:^|\/)design\//u.test(props.path)) return null;
   return <OpenNamedDesign {...props} />;
 }

@@ -48,3 +48,28 @@ it("CNV-PRESS-IN: A second press on what is already selected goes exactly one le
   // Beside a selected card a first press takes its neighbour's level, not the section.
   expect(pick(["other"], "outer")).toBe("card");
 });
+
+// witness: apps/web/src/components/zerops/designs/canvas/geometry.ts |     const words = chain.find((node) => input.tree.nodes.get(node)?.typable === true); →     const words = chain.findLast((node) => input.tree.nodes.get(node)?.typable === true);
+it("CNV-PRESS-WORDS: A double press on words means the whole line they stand in, whichever word of it was pressed: its slanted word is part of it; breaks: pressing twice on the slanted word of a headline selects that word alone and the rest of the headline cannot be written", () => {
+  const parents: Record<string, string | null> = {
+    hero: null,
+    headline: "hero",
+    slanted: "headline",
+  };
+  const tree = {
+    nodes: new Map(
+      Object.entries(parents).map(([id, parent]) => [id, { id, parent, typable: id !== "hero" }]),
+    ),
+  } as unknown as ScreenTree;
+  const pick = (nodes: string[]) =>
+    pickNode({
+      chain: ["hero", "headline", "slanted"],
+      selection:
+        nodes.length > 0 ? { kind: "nodes", screen: "home.html", nodes } : { kind: "none" },
+      screen: "home.html",
+      tree,
+      mode: "deeper",
+    });
+  expect(pick([])).toBe("headline");
+  expect(pick(["hero"])).toBe("headline");
+});

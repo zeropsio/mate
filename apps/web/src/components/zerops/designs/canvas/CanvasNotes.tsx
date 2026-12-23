@@ -17,7 +17,7 @@ import {
 } from "react";
 
 import { designFileKind, versionOfFile } from "@t3tools/shared/design/format";
-import type { DesignNote } from "@t3tools/shared/design/model";
+import type { Box, DesignNote, Point } from "@t3tools/shared/design/model";
 import { failureWords } from "@t3tools/shared/failureWords";
 
 import { Button } from "~/components/ui/button";
@@ -27,6 +27,7 @@ import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "~/compone
 import { RadioSwatch, RadioSwatchGroup } from "~/components/ui/radio-group";
 import { Text } from "~/components/ui/text";
 import { Sheet, SheetPopup } from "~/components/ui/sheet";
+import { Spinner } from "~/components/ui/spinner";
 import { Textarea } from "~/components/ui/textarea";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 
@@ -39,6 +40,9 @@ import {
   useNoteReadAt,
 } from "./designVisits";
 import { heldToAxis } from "./geometry";
+import { DrawnLines } from "./DrawnLines";
+import { elementsUnder } from "./drawMark";
+import { linesBox } from "./markerLines";
 import { anchoredNode, noteAnchorAt } from "./noteAnchor";
 import { pointedBy } from "../panel/designPointing";
 import type { PointedDesign } from "../pointed";
@@ -49,7 +53,9 @@ export interface CanvasNotesProps {
   /** The Mate the canvas asks, by name; absent where no Mate stands beside the canvas. */
   readonly mate?: string | undefined;
   /** Puts a note and what it is pinned to in the composer as its chip. */
-  readonly onAsk?: ((ask?: PreparedAsk, about?: PointedDesign) => void) | undefined;
+  readonly onAsk?:
+    | ((ask?: PreparedAsk, about?: PointedDesign, how?: { readonly picture?: File }) => void)
+    | undefined;
   /** The design's pictures as the canvas loads them, for a note's picture. */
   readonly assets?: ReadonlyMap<string, { readonly url: string }> | undefined;
 }
@@ -66,8 +72,12 @@ const noteAt = (x: number, y: number): CSSProperties => ({
 const NOTE_BESIDE_PX = 28;
 /** The folded mark's width, for where the line from it starts. */
 const MARK_PX = 32;
+/** What an open note takes down to its press, with the bar at the canvas's foot under it. */
+const NOTE_REACH_PX = 280;
 /** An open note's width (`w-72`). */
 const NOTE_WIDTH_PX = 288;
+
+const boxAt = (box: Box, at: Point): Box => ({ ...box, x: box.x + at.x, y: box.y + at.y });
 
 /** Whether words call a Mate by name: "@Juno". */
 const named = (words: string, mate: string) =>
@@ -151,6 +161,14 @@ function useAnchoredAt(note: DesignNote): {
   return at;
 }
 
+/** What the Mate is told of a drawing, behind the chip; without a picture it reads the lines. */
+const drawnForMate = (pictured: boolean) =>
+  `The note is drawn by hand: ${
+    pictured
+      ? "the picture shows the drawing on its screen"
+      : "design.json's `drawings` holds its lines, by the note's id"
+  }. A loop is about what it goes round, an arrow goes from what moves to where it goes, a line through something takes it out. The drawing is no part of the design: never draw it into the screen.`;
+
 /** How long after the last key a note's words are saved while it is still being written. */
 const NOTE_SAVE_MS = 900;
 
@@ -213,6 +231,7 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
   /** The words when the note was opened for writing: whether it newly names the Mate. */
   const opened = useRef<string | null>(null);
   const [reply, setReply] = useState("");
+  const [asking, setAsking] = useState(false);
   // Dragged by its head: shown where the hand is, written where it lets go.
   const [moved, setMoved] = useState<{ x: number; y: number } | null>(null);
   const x = (pinned?.x ?? 0) + (anchored?.x ?? note.x) + (moved?.x ?? 0);
@@ -330,6 +349,7 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
     const words = reply.trim();
     if (words === "") return;
     setReply("");
+    const at = new Date().toISOString();
     change((n) => ({
       ...n,
       replies: [
@@ -337,7 +357,7 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
         {
           by: store.getState().person ?? "Someone",
           ...(writer === undefined ? {} : { who: writer }),
-          at: new Date().toISOString(),
+          at,
           text: words,
         },
       ],
@@ -365,12 +385,21 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
 
   /** The note, and the element under it on its screen (else the screen), as the composer's chip. */
   const ask = async (words?: string, prepared?: PreparedAsk) => {
-    if (!onAsk) return;
+    if (!onAsk || asking) return;
     const state = store.getState();
     const screen = note.screen;
+    const lines = note.lines;
+    const place = { x: anchored?.x ?? note.x, y: anchored?.y ?? note.y };
+    // A drawing is asked about with its picture, which takes a moment to draw.
+    setAsking(lines !== undefined);
+    let picture: File | undefined;
     let at: PointedDesign["at"] = [];
     if (screen !== null) {
-      const hits = (await state.frame(screen)?.hit({ x: note.x, y: note.y })) ?? [];
+      const under =
+        lines === undefined
+          ? [(await state.frame(screen)?.hit({ x: note.x, y: note.y }))?.[0]?.node]
+          : await elementsUnder(store, screen, place, lines);
+      const marked = under.filter((node) => node !== undefined);
       const read = (file: string) => {
         const now = store.getState();
         const fileText = now.files.get(file)?.text;
@@ -379,21 +408,42 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
           ? null
           : { text: fileText, tree, name: now.screenName(file) };
       };
-      const node = hits[0]?.node;
       at =
         pointedBy(
           state.path,
-          node === undefined
+          marked.length === 0
             ? { kind: "screens", screens: [screen] }
-            : { kind: "nodes", screen, nodes: [node] },
+            : { kind: "nodes", screen, nodes: marked },
           read,
         )?.at ?? [];
+      if (lines !== undefined) {
+        try {
+          const { markedPicture } = await import("../io/markedPicture");
+          picture = await markedPicture(store.getState(), { screen, at: place, lines });
+        } catch (error) {
+          // Its words, its elements and its lines still say what is meant.
+          store.getState().say(failureWords(error, "The drawing goes without its picture."));
+        }
+      }
     }
-    onAsk(prepared, {
-      design: state.path,
-      note: { id: note.id, by: note.by || "Someone", text: words ?? (text || note.text) },
-      at,
-    });
+    setAsking(false);
+    const said = words ?? (text || note.text);
+    onAsk(
+      prepared,
+      {
+        design: state.path,
+        note: {
+          id: note.id,
+          by: note.by || "Someone",
+          text: said === "" && lines !== undefined ? "No words: the drawing says it." : said,
+        },
+        at,
+        ...(lines === undefined ? {} : { forMate: drawnForMate(picture !== undefined) }),
+      },
+      picture === undefined ? undefined : { picture },
+    );
+    // Asked, the drawing is whole: the next line begins another.
+    if (lines !== undefined) fold();
   };
 
   const opening = () => {
@@ -432,7 +482,18 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
       </Card>
     </div>
   );
-  if (!open) return mark;
+  // A drawing done is folded away with its note, and shows again while that is open.
+  const drawing =
+    note.lines !== undefined && (open || !note.done) ? (
+      <DrawnLines at={{ x, y }} lines={note.lines} />
+    ) : null;
+  if (!open)
+    return (
+      <>
+        {drawing}
+        {mark}
+      </>
+    );
 
   const body = (
     <>
@@ -538,9 +599,15 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
           </span>
         </div>
       ) : null}
-      {onAsk && mate && (text || note.text) ? (
+      {onAsk && mate && (text || note.text || note.lines) ? (
         <span className="flex">
-          <Button onClick={() => void ask()} size={phone ? "lg" : "sm"} variant="ghost">
+          <Button
+            disabled={asking}
+            onClick={() => void ask()}
+            size={phone ? "lg" : "sm"}
+            variant="ghost"
+          >
+            {asking ? <Spinner /> : null}
             Ask {mate}
           </Button>
         </span>
@@ -553,6 +620,7 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
   if (phone) {
     return (
       <>
+        {drawing}
         {mark}
         <Sheet
           onOpenChange={(next) => {
@@ -571,18 +639,22 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
   // Open, it stands beside what it speaks about, never on it, a line from its mark to it.
   return (
     <>
+      {drawing}
       {mark}
       <OpenNote
         about={
-          pinned !== null && anchored !== null
-            ? {
-                x: pinned.x + anchored.box.x,
-                y: pinned.y + anchored.box.y,
-                width: anchored.box.width,
-                height: anchored.box.height,
-              }
-            : null
+          note.lines !== undefined
+            ? boxAt(linesBox(note.lines), { x, y })
+            : pinned !== null && anchored !== null
+              ? {
+                  x: pinned.x + anchored.box.x,
+                  y: pinned.y + anchored.box.y,
+                  width: anchored.box.width,
+                  height: anchored.box.height,
+                }
+              : null
         }
+        level={note.lines === undefined ? "mark" : "about"}
         mark={{ x, y }}
         onFocusCapture={read}
         onPointerDownCapture={read}
@@ -603,6 +675,7 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
 function OpenNote({
   mark,
   about,
+  level,
   children,
   onFocusCapture,
   onPointerDownCapture,
@@ -614,6 +687,8 @@ function OpenNote({
     readonly width: number;
     readonly height: number;
   } | null;
+  /** Its top stands level with its mark, or with the top of what it speaks about (a drawing). */
+  readonly level: "mark" | "about";
   readonly children: ReactNode;
   readonly onFocusCapture: () => void;
   readonly onPointerDownCapture: () => void;
@@ -625,10 +700,15 @@ function OpenNote({
   const [roomLeft = 0, roomRight = 0] = room.split(" ").map(Number);
   const at = (x: number, y: number) => ({ x: view.x + x * view.zoom, y: view.y + y * view.zoom });
   const from = at(mark.x, mark.y);
+  const height = useDesignSession((s) => s.viewport.height);
   let card = { x: from.x + MARK_PX + 8, y: from.y };
   if (about !== null) {
     const topLeft = at(about.x, about.y);
-    const right = topLeft.x + about.width * view.zoom;
+    // Clear of its own mark too, which can stand at the drawing's or the element's right edge.
+    const right = Math.max(
+      topLeft.x + about.width * view.zoom,
+      from.x + MARK_PX + 8 - NOTE_BESIDE_PX,
+    );
     const bottom = topLeft.y + about.height * view.zoom;
     if (right + NOTE_BESIDE_PX + NOTE_WIDTH_PX <= roomRight) {
       card = { x: right + NOTE_BESIDE_PX, y: from.y };
@@ -638,6 +718,9 @@ function OpenNote({
       card = { x: Math.max(roomLeft + 8, from.x), y: bottom + NOTE_BESIDE_PX };
     }
   }
+  if (level === "about" && about !== null && card.y === from.y) card.y = at(about.x, about.y).y;
+  // Never below where its words and its press can be reached, over the bar at the canvas's foot.
+  card.y = Math.min(card.y, Math.max(8, height - NOTE_REACH_PX));
   // From the mark's middle to the card's nearest corner.
   const start = { x: from.x + MARK_PX / 2, y: from.y + MARK_PX / 2 };
   const end = { x: card.x < start.x ? card.x + NOTE_WIDTH_PX : card.x, y: card.y + 16 };

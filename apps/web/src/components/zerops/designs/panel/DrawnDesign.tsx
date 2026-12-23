@@ -36,6 +36,8 @@ export interface DrawnDesignProps {
   readonly personId?: string | null | undefined;
   /** Everyone else who has the design open, each through their own Mate. */
   readonly room?: DesignRoom | undefined;
+  /** A colleague's design opened to look (`DesignCanvasProps.look`). */
+  readonly look?: DesignCanvasProps["look"];
   readonly onBack: () => void;
   readonly pageTool?: ReactNode;
   /** The design's name and where it stands, in the corner bar. */
@@ -126,6 +128,7 @@ export function DrawnDesign(props: DrawnDesignProps) {
       personId={props.personId}
       agent={props.agent}
       room={props.room}
+      look={props.look}
       onStopHand={props.onStopHand}
       acts={props.acts}
       pageTool={props.pageTool}

@@ -88,14 +88,10 @@ const DesignSurface = Schema.Struct({
   name: Schema.optionalKey(Schema.String),
 }).check(Schema.makeFilter(({ id, path }) => id === `design:${path}`));
 
-/**
- * The way in to the Mate's designs. `listed`: the person went back to the list from a design, so it
- * stays the list even when the Mate has one design.
- */
+/** The way in to the Mate's designs: their list, or a new design's start. */
 const DesignWayInSurface = Schema.Struct({
   id: Schema.Literal("design"),
   kind: Schema.Literal("design"),
-  listed: Schema.optionalKey(Schema.Literal(true)),
 });
 
 const SingletonSurface = Schema.Union([
@@ -346,9 +342,19 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
         set((state) => ({ chatOverDesign: withChat(state.chatOverDesign, ref, chat) })),
       open: (ref, kind) =>
         set((state) => ({
-          byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) =>
-            upsertSurface(current, singletonSurface(kind)),
-          ),
+          byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) => {
+            // The design this window had open here comes back; with none, the list. Never one by
+            // itself: the only design may be somebody else's.
+            const had =
+              kind === "design"
+                ? current.surfaces.findLast(
+                    (entry) => entry.kind === "design" && entry.id !== "design",
+                  )
+                : undefined;
+            return had === undefined
+              ? upsertSurface(current, singletonSurface(kind))
+              : { ...current, isOpen: true, activeSurfaceId: had.id };
+          }),
           ...(kind === "design"
             ? { chatOverDesign: withChat(state.chatOverDesign, ref, false) }
             : {}),
@@ -421,7 +427,7 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
         set((state) => ({
           chatOverDesign: withChat(state.chatOverDesign, ref, false),
           byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) => {
-            const wayIn: RightPanelSurface = { id: "design", kind: "design", listed: true };
+            const wayIn: RightPanelSurface = { id: "design", kind: "design" };
             const surfaces = current.surfaces
               .filter((entry) => entry.id !== wayIn.id)
               .map((entry) => (entry.id === `design:${path}` ? wayIn : entry));

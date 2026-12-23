@@ -304,7 +304,10 @@ function Field({ editing }: { readonly editing: EditingText }) {
     const named = inner ? null : componentFieldOf(text, tree, node);
     element.appendChild(
       inner
-        ? document.createTextNode(inner.words)
+        ? // Its words with the marks around them, as its set or its component writes them.
+          inner.wordsAt === null
+          ? document.createTextNode(inner.words)
+          : wordsOf(inner.wordsAt.text, inner.wordsAt.tree, inner.wordsAt.node)
         : named
           ? document.createTextNode(named.value)
           : wordsOf(text, tree, node),
@@ -317,12 +320,21 @@ function Field({ editing }: { readonly editing: EditingText }) {
       field: named && { template: named.template, name: named.name },
     };
     element.focus({ preventScroll: true });
-    const range = document.createRange();
-    range.selectNodeContents(element);
+    // The cursor stands where the person pressed for it; opened another way, every word is
+    // selected. The field lies over the words in their own font, so the point is the same point.
+    const pressed = editing.at
+      ? (document.caretRangeFromPoint?.(editing.at.x, editing.at.y) ?? null)
+      : null;
+    const range =
+      pressed !== null && element.contains(pressed.startContainer)
+        ? pressed
+        : document.createRange();
+    if (range !== pressed) range.selectNodeContents(element);
     const selection = window.getSelection();
     selection?.removeAllRanges();
     selection?.addRange(range);
-  }, [stands, node, screen, store]);
+    // Asked for once: the same field laid again never moves the cursor.
+  }, [stands, node, screen, store]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pause = useRef<ReturnType<typeof setTimeout>>(undefined);
   /** Saves what was typed so far and types on: what follows is a change of what was saved. */
@@ -361,7 +373,7 @@ function Field({ editing }: { readonly editing: EditingText }) {
       const plain = plainOf(element);
       const inner = gone ? null : innerElement(session, screen, node);
       let kept = inner !== null;
-      if (inner !== null) writeInnerWords(store, screen, inner, typedOf(element));
+      if (inner !== null) writeInnerWords(store, screen, inner, typedOf(element), runsOf(element));
       else if (!node.includes("/")) kept = keepWords(store, editing, laid.current, element, true);
       else if (typedOf(element) !== laid.current.words)
         session.say(`What you wrote in was deleted. Your words were: ${quoted(typedOf(element))}`);

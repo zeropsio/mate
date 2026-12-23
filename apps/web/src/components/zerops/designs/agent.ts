@@ -32,9 +32,14 @@ export const designAgentOf = (input: {
   readonly drawers: ReadonlyArray<PictureDrawer>;
   readonly drawWith?: DesignAgent["drawWith"];
   readonly signIn?: DesignAgent["signIn"];
+  /**
+   * The person has more than one signed-in agent here: they know agents and their models apart, so
+   * a version's model is theirs to pick. With one, the choice would be a word they do not know.
+   */
+  readonly severalAgents: boolean;
 }): DesignAgent => ({
   pictures: pictureActsOf(input.driver),
-  subagentModels: subagentModelsOf(input.driver, input.models),
+  subagentModels: input.severalAgents ? subagentModelsOf(input.driver, input.models) : null,
   drawers: input.drawers,
   ...(input.drawWith === undefined ? {} : { drawWith: input.drawWith }),
   ...(input.signIn === undefined ? {} : { signIn: input.signIn }),

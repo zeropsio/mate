@@ -18,6 +18,7 @@ import {
   useScreenBox,
   type CanvasGuide,
 } from "../designSession";
+import { DrawnLines } from "./DrawnLines";
 import { useOverlaySlot } from "./OnCanvas";
 import { PressLines } from "./PressLines";
 import {
@@ -92,6 +93,7 @@ export const CanvasOverlay = memo(function CanvasOverlay() {
       <PixelGrid />
       <DragMarks />
       <PenMarks />
+      <MarkerLine />
       <PressLines />
       {/* Other parts' marks and handles (`OnCanvas`): a gradient's stops, a picture's crop. */}
       <div className="contents" ref={slot} />
@@ -605,6 +607,15 @@ function PixelGrid() {
       }}
     />
   );
+}
+
+// ── The Marker ─────────────────────────────────────────────────────────────────────────────────
+
+/** The line under the Marker, drawn as its note will show it. */
+function MarkerLine() {
+  const drag = useDesignSession((s) => (s.drag?.kind === "marker" ? s.drag : null));
+  if (drag === null) return null;
+  return <DrawnLines at={{ x: 0, y: 0 }} lines={[drag.points.flatMap(({ x, y }) => [x, y])]} />;
 }
 
 // ── The pen ────────────────────────────────────────────────────────────────────────────────────

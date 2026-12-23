@@ -109,12 +109,13 @@ export interface DesignCanvasProps {
   /**
    * ⌘K: ask the Mate about what is selected. With `words`, they follow the chip in the composer,
    * for the person to read and send; `send` sends them, for a press that said it asks. With
-   * `about`, the chip is that instead of the selection (a note and what it is pinned to).
+   * `about`, the chip is that instead of the selection (a note and what it is pinned to), and
+   * `picture` goes beside it (what somebody drew over a screen).
    */
   readonly onAsk?: (
     ask?: PreparedAsk,
     about?: PointedDesign,
-    how?: { readonly send: true },
+    how?: { readonly send?: true; readonly picture?: File },
   ) => void;
   /** Stops a hand's turn (its subagents with it); what it wrote stays. */
   readonly onStopHand?: ((stop: DesignHandStop) => void) | undefined;
@@ -160,6 +161,17 @@ export interface DesignCanvasProps {
   readonly screenFile?: Pick<CanvasActHost, "openFile" | "copyLink"> | undefined;
   /** While nothing is drawn yet and the Mate is at work on it: "Opal is starting". */
   readonly starting?: string | undefined;
+  /**
+   * A colleague's design, opened to look (`designDoor`): the head's one line says whose it is and
+   * the way on ("Ana's design · Edit in Mira"), or "View only". Absent on the person's own Mate.
+   */
+  readonly look?: VisitorHead | undefined;
+}
+
+/** The head's line for a design opened to look: its words and the one press that goes on, if any. */
+export interface VisitorHead {
+  readonly words: string;
+  readonly press: { readonly label: string; readonly onPress: () => void } | null;
 }
 
 /** ⇧⌘E, Export's key. */
@@ -190,7 +202,13 @@ export function DesignCanvas({
   heights,
   onStands,
   starting,
+  look,
 }: DesignCanvasProps) {
+  // Asking the Mate, stopping it and what acts on the selection are its user's alone: to one who
+  // looks they are not there.
+  const uses = source.mayEdit;
+  const asks = uses ? onAsk : undefined;
+  const stops = uses ? onStopHand : undefined;
   // A state of the past is looked at as a whole; the design itself opens where the work is.
   const [store] = useState(
     () =>
@@ -237,21 +255,22 @@ export function DesignCanvas({
   }, []);
   return (
     <DesignSessionContext value={store}>
-      <CanvasAskContext value={onAsk && ((ask, how) => onAsk(ask, undefined, how))}>
+      <CanvasAskContext value={asks && ((ask, how) => asks(ask, undefined, how))}>
         <CanvasMateContext value={mate}>
           <div className="relative flex size-full min-h-0 min-w-0 bg-background" ref={root}>
             <CanvasStage
-              acts={acts}
+              acts={uses ? acts : undefined}
               beside={beside}
               pageTool={pageTool}
               sign={sign}
               past={past}
               inspector={inspector}
               mate={mate}
-              onAsk={onAsk}
+              onAsk={asks}
               onBack={onBack}
-              onStopHand={onStopHand}
+              onStopHand={stops}
               room={room}
+              look={look}
               agent={agent}
               screenFile={screenFile}
               source={source}
@@ -300,6 +319,7 @@ const CURSORS: Readonly<Record<string, string>> = {
   text: "cursor-text",
   note: "cursor-copy",
   pen: "cursor-crosshair",
+  marker: "cursor-crosshair",
   zoom: "cursor-zoom-in",
 };
 
@@ -322,9 +342,11 @@ function CanvasStage({
   starting,
   viewed,
   onStands,
+  look,
 }: {
   /** Its session has a view of its own already. */
   readonly viewed: boolean;
+  readonly look: DesignCanvasProps["look"];
   readonly onStands: DesignCanvasProps["onStands"];
   readonly starting: string | undefined;
   readonly onStopHand: DesignCanvasProps["onStopHand"];
@@ -419,6 +441,14 @@ function CanvasStage({
     listUp.current = sheet === "list" && sheetUp;
   }, [sheet, sheetUp]);
   const footRoom = useDesignSession((s) => s.insetBottom);
+
+  // A canvas that comes, opened or drawn again as its design reloads, takes the keys nobody holds:
+  // the ones it had fell to the page with the canvas that went.
+  useEffect(() => {
+    if (stage && (document.activeElement === null || document.activeElement === document.body)) {
+      stage.focus({ preventScroll: true });
+    }
+  }, [stage]);
 
   useCanvasHands(stage, store, {
     onAsk,
@@ -563,7 +593,6 @@ function CanvasStage({
       <div className="pointer-events-none absolute inset-0 overflow-hidden *:pointer-events-auto">
         <CanvasNotes assets={assets} mate={mate} onAsk={onAsk} />
       </div>
-      <VersionBar />
       <CodeLinks />
       <StartFromApp />
       <NewScreens />
@@ -675,7 +704,7 @@ function CanvasStage({
           {past}
         </div>
       ) : open ? (
-        <StandingLine mate={mate} />
+        <StandingLine look={look} mate={mate} />
       ) : null}
       {inspector ? (
         <FloatingInspector
@@ -735,6 +764,8 @@ function CanvasStage({
       >
         <BringBackOffers at="foot" />
         <Notice />
+        {/* Under what comes and goes over it, so its presses never move. */}
+        <VersionBar />
         {open ? (
           <div className="pointer-events-auto">
             <CanvasToolbar
@@ -843,7 +874,13 @@ function FloatingInspector({
 }
 
 /** What stands true of the whole design right now: away, look only, following someone. */
-function StandingLine({ mate }: { readonly mate: string | undefined }) {
+function StandingLine({
+  mate,
+  look,
+}: {
+  readonly mate: string | undefined;
+  readonly look: DesignCanvasProps["look"];
+}) {
   const state = useDesignSession((s) => s.sourceState);
   const mayEdit = useDesignSession((s) => s.mayEdit);
   const following = useDesignSession((s) => s.hands.find((h) => h.id === s.following) ?? null);
@@ -857,21 +894,33 @@ function StandingLine({ mate }: { readonly mate: string | undefined }) {
     window.addEventListener("beforeunload", ask);
     return () => window.removeEventListener("beforeunload", ask);
   }, [held]);
+  // Looking at a colleague's design: whose it is and the way on, nothing else said of it.
+  const looking = !mayEdit ? (look ?? { words: "View only", press: null }) : null;
   const standing =
-    state === "away"
+    looking === null && state === "away"
       ? {
           words: `Saves when ${mate ?? "the Mate"} is back`,
           more: `${mate ?? "The Mate"} restarts or cannot be reached: go on drawing, nothing is lost. Asking it, pictures and tracing wait for it.`,
         }
-      : !mayEdit && state === "live"
-        ? { words: "Look only", more: "Only this Mate's people change its designs." }
-        : null;
-  if (!standing && !following && !libraryGone) return null;
+      : null;
+  if (!looking && !standing && !following && !libraryGone) return null;
   return (
     <div
       className="absolute top-3 left-1/2 flex -translate-x-1/2 items-center gap-2"
       data-canvas-chrome
     >
+      {looking ? (
+        <Toolbar aria-label="Whose design this is" size="stage">
+          <span className="flex h-7 items-center px-2 whitespace-nowrap">
+            <Text variant="note">{looking.words}</Text>
+          </span>
+          {looking.press ? (
+            <Button onClick={looking.press.onPress} size="sm" variant="ghost">
+              {looking.press.label}
+            </Button>
+          ) : null}
+        </Toolbar>
+      ) : null}
       {standing ? (
         // A state sign's why opens under a tap as under the pointer: one popover for both.
         <Popover>

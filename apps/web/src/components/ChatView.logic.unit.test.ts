@@ -1,6 +1,7 @@
 import { EngineOperationFailed } from "@t3tools/client-runtime/data/fixtures";
 import {
   MessageId,
+  ThreadId,
   OrchestrationDispatchCommandError,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -12,6 +13,7 @@ import type { EngineWordsBack } from "@t3tools/client-runtime/data/projections/m
 
 import {
   createLocalDispatchSnapshot,
+  deriveComposerSendState,
   getAntigravitySendBlockReason,
   hasServerAcknowledgedLocalDispatch,
   queuedSendOutcome,
@@ -166,4 +168,43 @@ it("RPB-HELD-SEND: A message sent into a conversation whose queue a usage limit 
       threadError: null,
     });
   expect([taken(true), taken(false)]).toEqual([true, false]);
+});
+
+// witness: apps/web/src/components/ChatView.logic.ts | sendableTerminalContextCount: contextsSendableAlone(sendableTerminalContexts).length, → sendableTerminalContextCount: sendableTerminalContexts.length,
+it("RPB-POINTED-ALONE: A message holding only what the design's canvas points at, with no word, is nothing to send, while the same with words, or a terminal's lines alone, are sent; breaks: an Enter after the selection joined the box sends the Mate a wordless message and starts a turn", () => {
+  const context = (kind: "design" | "terminal") => ({
+    id: kind,
+    threadId: ThreadId.make("conversation"),
+    createdAt: "2026-12-23T12:00:00.000Z",
+    terminalId: kind,
+    terminalLabel: kind === "design" ? "Story" : "Terminal 1",
+    lineStart: 1,
+    lineEnd: 1,
+    text: kind === "design" ? "<section>Story</section>" : "npm run build",
+    ...(kind === "design" ? { kind, pointed: true as const } : {}),
+  });
+  const sendable = (prompt: string, kind: "design" | "terminal") =>
+    deriveComposerSendState({ prompt, imageCount: 0, terminalContexts: [context(kind)] })
+      .hasSendableContent;
+  expect(sendable("", "design")).toBe(false);
+  expect(sendable("  ", "design")).toBe(false);
+  expect(sendable("Make it taller", "design")).toBe(true);
+  expect(sendable("", "terminal")).toBe(true);
+});
+
+// witness: apps/web/src/components/ChatView.logic.ts | '[role="dialog"], [role="alertdialog"], [data-slot$="-popup"], [data-terminal-owner], [role="application"]', → '[role="dialog"], [role="alertdialog"], [data-slot$="-popup"], [data-terminal-owner]',
+it("RPB-CANVAS-KEEPS: Coming back to the window keeps the keys on a design's canvas, or a press in its bars or columns, where they were; breaks: T, V and ⌘Z meant for the design become words in the message to the Mate after a look at another tab", () => {
+  // Inside the canvas: `closest` finds it as a selector list does, by any of its parts.
+  const inCanvas = (tagName: string) => ({
+    tagName,
+    closest: (selectors: string) =>
+      selectors.split(",").some((one) => one.trim() === '[role="application"]') ? {} : null,
+    getAttribute: (name: string) => (name === "role" && tagName === "DIV" ? "application" : null),
+    matches: () => false,
+  });
+  const canvas = inCanvas("DIV");
+  expect(shouldRefocusComposerOnWindowFocus(canvas, null, canvas)).toBe(false);
+  const barPress = inCanvas("BUTTON");
+  expect(shouldRefocusComposerOnWindowFocus(barPress, null, barPress)).toBe(false);
+  expect(shouldRefocusComposerOnWindowFocus(button(false), null, null)).toBe(true);
 });

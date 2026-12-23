@@ -3,7 +3,9 @@
  * as CSS: glass (a background blur that also lifts colour), a fade (a mask that runs out to
  * transparent at one side or at the edges) and a clip by shape.
  */
-import { readBlur, readGradient, splitTopLevel } from "../inspector/css.logic";
+import type { NodeId, ScreenEdit } from "@t3tools/shared/design/model";
+
+import { readBlur, readGradient, splitTopLevel, type Shadow } from "../inspector/css.logic";
 
 // ── Glass ────────────────────────────────────────────────────────────────────────────────────
 
@@ -105,4 +107,94 @@ export function readClip(clip: string): ClipShape | "custom" | null {
   const trimmed = clip.trim();
   if (trimmed === "" || trimmed === "none") return null;
   return CLIP_SHAPES.find((shape) => plain(shape.css) === plain(trimmed))?.value ?? "custom";
+}
+
+// ── A shadow outside a mask ──────────────────────────────────────────────────────────────────
+
+/**
+ * An element's own clip or mask clips its own shadow too (CSS applies filter, then clip-path,
+ * then mask, to its whole painting), so a masked or clipped element's shadows stand on a wrapper
+ * around it, as `drop-shadow()`: each follows what shows through, letters or a blob, as a design
+ * tool's does. The wrapper comes with the first shadow and goes with the last; an inner shadow has
+ * no drop-shadow, so a masked element has none.
+ */
+export const masksItself = (computed: {
+  readonly "clip-path"?: string | undefined;
+  readonly "mask-image"?: string | undefined;
+}) => (computed["clip-path"] ?? "none") !== "none" || (computed["mask-image"] ?? "none") !== "none";
+
+/** The wrapper a masked element's shadows stand on: one child, its filter only drop-shadows. */
+export const isShadowHolder = (node: {
+  readonly children: ReadonlyArray<string>;
+  readonly attributes: ReadonlyMap<string, string>;
+}) =>
+  node.children.length === 1 && /\[filter:drop-shadow\(/u.test(node.attributes.get("class") ?? "");
+
+/** A filter's `drop-shadow()`s as shadows (never inset, no spread); others are not read. */
+export function readDropShadows(filter: string): Shadow[] {
+  const out: Shadow[] = [];
+  for (
+    let at = filter.indexOf("drop-shadow(");
+    at !== -1;
+    at = filter.indexOf("drop-shadow(", at)
+  ) {
+    let depth = 0;
+    let end = at + "drop-shadow(".length;
+    for (; end < filter.length; end++) {
+      if (filter[end] === "(") depth++;
+      else if (filter[end] === ")") {
+        if (depth === 0) break;
+        depth--;
+      }
+    }
+    const tokens = splitTopLevel(filter.slice(at + "drop-shadow(".length, end).trim(), " ");
+    const lengths: number[] = [];
+    const colour: string[] = [];
+    for (const token of tokens) {
+      const px = /^(-?[\d.]+)(px)?$/u.exec(token);
+      if (px !== null) lengths.push(Number(px[1]));
+      else colour.push(token);
+    }
+    const [x = 0, y = 0, blur = 0] = lengths;
+    out.push({
+      inset: false,
+      x,
+      y,
+      blur,
+      spread: 0,
+      color: colour.join(" ") || "rgb(0 0 0 / 25%)",
+    });
+    at = end;
+  }
+  return out;
+}
+
+/** Shadows as a filter of `drop-shadow()`s; null for none. */
+export function writeDropShadows(shadows: ReadonlyArray<Shadow>): string | null {
+  const outer = shadows.filter((shadow) => !shadow.inset);
+  if (outer.length === 0) return null;
+  const round = (value: number) => Math.round(value * 100) / 100;
+  return outer
+    .map(
+      (shadow) =>
+        `drop-shadow(${round(shadow.x)}px ${round(shadow.y)}px ${round(shadow.blur)}px ${shadow.color})`,
+    )
+    .join(" ");
+}
+
+/**
+ * The edits that give a masked element `next` as its shadows: its wrapper made with the first one
+ * (`holder` null), changed while some stay, taken away with the last.
+ */
+export function maskedShadowEdits(
+  element: NodeId,
+  holder: NodeId | null,
+  next: ReadonlyArray<Shadow>,
+): ScreenEdit[] {
+  const filter = writeDropShadows(next);
+  if (holder === null) {
+    return filter === null ? [] : [{ kind: "wrap", nodes: [element], style: { filter } }];
+  }
+  if (filter === null) return [{ kind: "unwrap", node: holder }];
+  return [{ kind: "style", nodes: [holder], set: { filter } }];
 }

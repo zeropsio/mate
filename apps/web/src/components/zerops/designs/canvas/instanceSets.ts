@@ -7,8 +7,8 @@
  */
 import { applyEdit } from "@t3tools/shared/design/edit";
 import { partFileOf, partNameOf, SET_TAG } from "@t3tools/shared/design/parts";
-import type { NodeId, ScreenEdit, ScreenTree } from "@t3tools/shared/design/model";
-import { nodeSource, readScreen } from "@t3tools/shared/design/tree";
+import type { NodeId, ScreenEdit, ScreenTree, WordRun } from "@t3tools/shared/design/model";
+import { nodeSource, readScreen, writesWords } from "@t3tools/shared/design/tree";
 
 import type { DesignSession, DesignSessionStore, FileChange } from "../designSession";
 
@@ -21,10 +21,52 @@ export interface InnerElement {
   readonly name: string | null;
   /** The prop its words are (`{label}`), changed as the prop. */
   readonly prop: string | null;
+  /**
+   * Its words are the use's own content, which the component shows in this place (a button's
+   * words between its tags): they are written there, in the screen.
+   */
+  readonly own: boolean;
   /** The instance's set for it, when it has one. */
   readonly set: NodeId | null;
   /** Its words as the instance shows them. */
   readonly words: string;
+  /**
+   * Where those words stand as written, marks and all: the instance's set for it in the screen's
+   * text, else the element in the component's. Null for a prop's words, which are plain.
+   */
+  readonly wordsAt: {
+    readonly text: string;
+    readonly tree: ScreenTree;
+    readonly node: NodeId;
+  } | null;
+  /** Whether a person can write in it: it holds words, and nothing but words and their marks. */
+  readonly writable: boolean;
+}
+
+/**
+ * The element inside an instance that a press on `partNode` means when it is words: the whole
+ * line the node stands in. A slanted word, a link or a line break is part of its text, never a
+ * text of its own.
+ */
+export function innerLine(
+  session: Pick<DesignSession, "tree" | "files">,
+  screen: string,
+  instance: NodeId,
+  partNode: NodeId,
+): NodeId {
+  const tag = session.tree(screen)?.nodes.get(instance)?.tag;
+  const name = tag === undefined ? null : partNameOf(tag);
+  const partText = name === null ? undefined : session.files.get(partFileOf(name))?.text;
+  if (partText === undefined) return `${instance}/${partNode}`;
+  const partTree = readScreen(partText);
+  let line = partNode;
+  for (;;) {
+    const parent = partTree.nodes.get(line)?.parent;
+    const holder = parent == null ? undefined : partTree.nodes.get(parent);
+    if (parent == null || !holder?.typable) break;
+    line = parent;
+  }
+  return `${instance}/${line}`;
 }
 
 /** `n3/n2` → the instance and the component's node. */
@@ -83,15 +125,74 @@ export function innerElement(
       : set !== null
         ? textOf(nodeSource(session.files.get(screen)!.text, tree, set))
         : textOf(source);
+  // The component shows the use's own content here (`<slot>`), and the use has words of its own.
+  const place = /^<[^>]*>\s*<slot>[\s\S]*<\/slot>\s*<\/[a-z][\w-]*>$/u.test(source.trim());
+  const kept = instance.children.filter((child) => tree.nodes.get(child)?.tag !== SET_TAG);
+  const ownWords = textOf(
+    nodeSource(session.files.get(screen)!.text, tree, ids.instance).replace(
+      /^<[^>]*>|<\/[^>]*>$/gu,
+      "",
+    ),
+  );
+  if (
+    place &&
+    kept.length === instance.children.length &&
+    ownWords !== "" &&
+    writesWords(tree, ids.instance)
+  ) {
+    return {
+      instance: ids.instance,
+      part,
+      partNode: ids.inner,
+      name: unique ? own : null,
+      prop: null,
+      own: true,
+      set: null,
+      words: ownWords,
+      wordsAt: { text: session.files.get(screen)!.text, tree, node: ids.instance },
+      writable: true,
+    };
+  }
+  const setWords =
+    set !== null &&
+    (tree.nodes.get(set)?.children.length !== 0 || (tree.nodes.get(set)?.text ?? "").trim() !== "");
   return {
     instance: ids.instance,
     part,
     partNode: ids.inner,
     name: unique ? own : null,
     prop,
+    own: false,
     set,
     words: shownWords,
+    wordsAt:
+      prop !== null
+        ? null
+        : set !== null && setWords
+          ? { text: session.files.get(screen)!.text, tree, node: set }
+          : { text: partText, tree: partTree, node: ids.inner },
+    // A use inside the component (its button) holds its words as its own content.
+    writable: prop !== null || (writesWords(partTree, ids.inner) && shownWords !== ""),
   };
+}
+
+/** A set's or an element's own opening tag, as written. */
+const openingOf = (source: string) => /^\s*<[^>]*>/u.exec(source)?.[0].trim() ?? "";
+
+/** Typed words as markup: each mark that stood around words stands around them again, as written. */
+export function wordsMarkup(runs: ReadonlyArray<WordRun>, text: string, tree: ScreenTree): string {
+  return runs
+    .map((run) => {
+      if (typeof run === "string") return escapeWords(run).replaceAll("\n", "<br />");
+      if ("break" in run) return "<br />";
+      const element = tree.nodes.get(run.node);
+      if (!element) return wordsMarkup(run.runs, text, tree);
+      const opening = openingOf(nodeSource(text, tree, run.node));
+      return element.tag === "br"
+        ? opening
+        : `${opening}${wordsMarkup(run.runs, text, tree)}</${element.tag}>`;
+    })
+    .join("");
 }
 
 /** What a person calls an element by its tag, as the layers do. */
@@ -128,9 +229,16 @@ export function writeInnerWords(
   screen: string,
   inner: InnerElement,
   words: string,
+  /** The words with the marks that stand around them, as the editor holds them (`inner.wordsAt`'s nodes). */
+  runs: ReadonlyArray<WordRun> = [words],
 ) {
   if (words === inner.words) return;
   const session = store.getState();
+  // The use's own words: written where they stand, in the screen.
+  if (inner.own) {
+    session.edit(screen, { kind: "words", node: inner.instance, runs });
+    return;
+  }
   // The component's own prop: the instance sets it, as the inspector's field does.
   if (inner.prop !== null) {
     session.edit(screen, {
@@ -164,17 +272,23 @@ export function writeInnerWords(
       refused: "The component changed meanwhile, so the words were not written.",
     });
   }
+  // The marks around the words are written as they stood: only the words change.
+  const wordsAt = inner.wordsAt;
+  const html =
+    wordsAt === null ? escapeWords(words) : wordsMarkup(runs, wordsAt.text, wordsAt.tree);
   const edits: ScreenEdit[] =
-    inner.set !== null
-      ? [{ kind: "words", node: inner.set, runs: [words] }]
-      : [
-          {
-            kind: "insert",
-            parent: inner.instance,
-            index: session.tree(screen)?.nodes.get(inner.instance)?.children.length ?? 0,
-            html: `<${SET_TAG} name="${name.replaceAll('"', "&quot;")}">${escapeWords(words)}</${SET_TAG}>`,
-          },
-        ];
+    inner.set !== null && wordsAt?.node === inner.set
+      ? [{ kind: "words", node: inner.set, runs }]
+      : inner.set !== null
+        ? [{ kind: "words", node: inner.set, runs: [words] }]
+        : [
+            {
+              kind: "insert",
+              parent: inner.instance,
+              index: session.tree(screen)?.nodes.get(inner.instance)?.children.length ?? 0,
+              html: `<${SET_TAG} name="${name.replaceAll('"', "&quot;")}">${html}</${SET_TAG}>`,
+            },
+          ];
   session.changeDesign({ screen: { file: screen, edits }, files });
 }
 

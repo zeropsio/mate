@@ -122,6 +122,8 @@ export interface NodeLook {
     readonly flexDirection: string;
     readonly alignItems: string;
     readonly position: string;
+    /** Its computed `filter`: a mask group's shadow stands on its wrapper (`paint/masks.ts`). */
+    readonly filter: string;
   } | null;
 }
 
@@ -292,7 +294,8 @@ export function readFrameMessage(data: unknown): FromFrame | null {
             typeof parent.display === "string" &&
             typeof parent.flexDirection === "string" &&
             typeof parent.alignItems === "string" &&
-            typeof parent.position === "string"
+            typeof parent.position === "string" &&
+            typeof parent.filter === "string"
           )
         ) {
           return null;
@@ -314,6 +317,7 @@ export function readFrameMessage(data: unknown): FromFrame | null {
                   flexDirection: parent.flexDirection as string,
                   alignItems: parent.alignItems as string,
                   position: parent.position as string,
+                  filter: parent.filter as string,
                 },
         });
       }
