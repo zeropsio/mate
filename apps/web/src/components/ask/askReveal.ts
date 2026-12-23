@@ -364,7 +364,7 @@ function ringAsk(ask: HTMLElement, block: "nearest" | "end", attention: boolean)
   keepFocus(control);
 }
 
-/** The way back to the end's room over the composer, where it stands (`ScrollToEndButton`). */
+/** The way back to the end's room over the composer, where a narrow conversation stands it (`ScrollToEndButton`). */
 const WAY_BACK_ROOM = 52;
 /**
  * How far short of its card's place a jump lands, on the side it came from, for the card to glide

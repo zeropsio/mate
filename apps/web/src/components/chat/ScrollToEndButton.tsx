@@ -3,30 +3,27 @@ import { ArrowDownIcon } from "lucide-react";
 import { FloatingAction } from "../ui/floating-action";
 
 /**
- * The way back to the end, once the person has scrolled away from it: the kit's floating press
- * over the timeline. It stands beside the conversation's column, never on its words (Bodhi's
- * audit), and at its right edge where there is no room.
+ * The way back to the end, once the person has scrolled away from it: the kit's floating press in
+ * the conversation's bottom right corner, level with the composer's send press, never on the
+ * conversation's words. Where the composer leaves no room beside it (a phone, a conversation beside
+ * its side panel) it stands over the composer, at the edge. It stands in the conversation's foot,
+ * whose full-screen composer takes it away; a conversation only watched has no composer, so there
+ * it stands over the foot of the list.
  */
 export function ScrollToEndButton({
-  showScrollToBottom,
-  composerOverlayHeight,
+  shown,
   onJumpToLatest,
 }: {
-  showScrollToBottom: boolean;
-  composerOverlayHeight: number;
-  onJumpToLatest: () => void;
+  readonly shown: boolean;
+  readonly onJumpToLatest: () => void;
 }) {
   return (
-    <div
-      className="pointer-events-none absolute z-30 flex justify-center py-2"
-      style={{
-        bottom: composerOverlayHeight + 4,
-        left: "min(calc(50% + 24rem + 0.75rem), calc(100% - 3rem))",
-      }}
-    >
-      <FloatingAction label="Scroll to end" onClick={onJumpToLatest} shown={showScrollToBottom}>
-        <ArrowDownIcon aria-hidden="true" />
-      </FloatingAction>
+    <div className="pointer-events-none @container absolute inset-0 z-20 group-has-data-composer-full/foot:hidden">
+      <div className="absolute end-4 bottom-full mb-3 flex @min-[57rem]:end-5 @min-[57rem]:bottom-8.25 @min-[57rem]:mb-0">
+        <FloatingAction label="Scroll to end" onClick={onJumpToLatest} shown={shown}>
+          <ArrowDownIcon aria-hidden="true" />
+        </FloatingAction>
+      </div>
     </div>
   );
 }
