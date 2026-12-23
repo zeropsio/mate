@@ -32,6 +32,7 @@ export const deleteService: OperationKind<"delete-service"> = {
           receipt,
           (process) => `The deletion ended ${platformWord(process.status)}.`,
         ),
+  followsProcess: true,
   observedIn: (intent, receipt) => historyHolding(intent.projectId, receipt),
   // After a lost answer: a delete running for this very service.
   effectHandles: (read, intent) =>

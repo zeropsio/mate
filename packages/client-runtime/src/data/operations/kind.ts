@@ -62,7 +62,8 @@ export interface OperationKind<Kind extends keyof OperationIntents & string> {
    * The detail that shows the write itself, where that is not `observedIn` (a vault's own rows):
    * held beside it while the operation is open, whoever draws it. Once it shows the write before
    * the owner's facts say its end, `observedIn` is read afresh, once: that end is due, and its push
-   * may come tens of seconds after it.
+   * may come tens of seconds after it. The other way round, once the followed processes ended and
+   * the write is not shown yet, this detail is read afresh, once.
    */
   readonly reflectedIn?: (intent: IntentOf<Kind>, receipt: OperationReceipt) => DetailDemand | null;
   /**

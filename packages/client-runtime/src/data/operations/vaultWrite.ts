@@ -186,6 +186,7 @@ export const vaultWrite: OperationKind<"vault-write"> = {
   executor: "zerops",
   reflected: shown,
   settledBy: settled,
+  followsProcess: true,
   observedIn: (intent, receipt) => historyHolding(intent.projectId, receipt),
   reflectedIn: (intent, receipt) =>
     historyHolding(intent.projectId, receipt) === null ? null : vaultDetail(intent),

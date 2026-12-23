@@ -4,7 +4,9 @@
  * are held through the same `demandDetail` screens use, from acceptance until the operation is done
  * or refused. An end that came while the account was away is then read in that detail's next
  * baseline, and settles the operation. Where its kind says so (`followsProcess`), the processes
- * Zerops answered with are followed to their end by id (`DetailListing.follow`). A write shown before its end is read afresh there, once.
+ * Zerops answered with are followed to their end by id (`DetailListing.follow`). A write shown
+ * before its end has `observedIn` read afresh, once; one whose processes ended before it shows has
+ * `reflectedIn` read afresh, once.
  *
  * Our own write is read back where a screen shows it: once its owner accepted it, each member it
  * affected whose own row a screen holds (a family's `member` listing) is read again, once — no push
@@ -12,6 +14,7 @@
  *
  * @module data/operations/standing
  */
+import { processEnded } from "../../zerops/platformStatus.ts";
 import type { DetailDemand } from "../demand.ts";
 import type { OperationReceipt } from "../model.ts";
 import { familySpec } from "../families/index.ts";
@@ -38,6 +41,8 @@ export function holdStandingDemands(options: {
   const readBack = new Set<string>();
   /** The operations whose end was read afresh once their write showed. */
   const readAtReflection = new Set<string>();
+  /** The operations whose write was read afresh once their processes ended. */
+  const readAtEnd = new Set<string>();
 
   // Holding or releasing dispatches to the store, which calls back here: such a call only asks for
   // one more pass once this one ends, so a hold is never taken twice.
@@ -109,9 +114,24 @@ export function holdStandingDemands(options: {
         afresh.push(observed);
       }
       const started = receipt.affected.flatMap(({ family, id }) =>
-        kind.followsProcess === true && family === "process" ? [followingProcess(id)] : [],
+        kind.followsProcess === true && family === "process" ? [id] : [],
       );
-      const demands = [observed, reflection, ...started].filter((demand) => demand !== null);
+      if (
+        reflection !== null &&
+        held.has(requestId) &&
+        !readAtEnd.has(requestId) &&
+        started.length > 0 &&
+        started.every((id) => {
+          const process = read.fact("process", id);
+          return process.kind === "known" && processEnded(process.value.status);
+        })
+      ) {
+        readAtEnd.add(requestId);
+        afresh.push(reflection);
+      }
+      const demands = [observed, reflection, ...started.map(followingProcess)].filter(
+        (demand) => demand !== null,
+      );
       if (demands.length > 0) open.set(requestId, demands);
     }
     for (const [requestId, release] of held)

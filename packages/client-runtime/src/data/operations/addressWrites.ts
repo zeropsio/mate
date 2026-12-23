@@ -263,6 +263,18 @@ function subdomainEvidence(
   };
 }
 
+/**
+ * The own row that shows a write a process follows: held, and read again once that process ends,
+ * since no push is promised to bring it.
+ */
+const ownRow = (kind: AddressKind, intent: object, projectId: string) => {
+  if (kind === "request-ipv4")
+    return { family: "project" as const, listing: "project" as const, ownerId: projectId };
+  return "serviceId" in intent && typeof intent.serviceId === "string"
+    ? { family: "service" as const, listing: "service" as const, ownerId: intent.serviceId }
+    : null;
+};
+
 /** Whether a process follows the write: its receipt is that process's. */
 const followsProcess = (receipt: OperationReceipt) =>
   receipt.affected.some(({ family }) => family === "process");
@@ -315,6 +327,9 @@ function addressKind<K extends AddressKind>(kind: K): OperationKind<K> {
       // sheet shows as the write's.
       return evidence !== null && changedSinceEnd(read, receipt, evidence.stamps) ? end : null;
     },
+    followsProcess: true,
+    reflectedIn: (intent, receipt) =>
+      followsProcess(receipt) ? ownRow(kind, intent, projectOf(intent)) : null,
     observedIn: (intent, receipt) => {
       if (followsProcess(receipt)) return historyHolding(projectOf(intent), receipt);
       // The organization's routings are its navigation, always read; the project's own listing

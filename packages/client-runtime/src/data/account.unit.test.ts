@@ -336,7 +336,7 @@ it.effect(
 
 // witness: packages/client-runtime/src/data/operations/standing.ts | kind.followsProcess === true && family → family
 it.effect(
-  "ST-FOLLOW: A service's restart has its process read by its id at once with no screen asking, a Mate's restart has not; breaks: the presser waits minutes for Zerops to say its restart ended, or another verb starts to follow unasked",
+  "ST-FOLLOW: A write that Zerops answers with its process has that process read by its id at once with no screen asking, and a kind that follows none has not; breaks: the presser waits minutes for Zerops to say a restart, a deletion, a variable or an address ended",
   () =>
     Effect.gen(function* () {
       const store = makeAccountStore(AtomRegistry.make());
@@ -345,11 +345,18 @@ it.effect(
       yield* Effect.addFinalizer(() => Effect.sync(() => account.close()));
       account.show("org");
       yield* settle;
-      const accepted = (kind: "service-restart" | "mate-restart", id: string) => {
+      const accepted = (kind: "service-restart" | "mate-restart" | "cancel-build", id: string) => {
         store.dispatch({
           kind: "operation-recorded",
           requestId: id,
-          intent: { kind, orgId: "org", projectId: "p1", serviceId: "app" },
+          intent: {
+            kind,
+            orgId: "org",
+            projectId: "p1",
+            serviceId: "app",
+            appVersionId: "v1",
+            processId: null,
+          } as OperationIntent,
           sentAt: 0,
         });
         store.dispatch({
@@ -367,8 +374,82 @@ it.effect(
       };
       accepted("service-restart", "proc-1");
       accepted("mate-restart", "proc-2");
+      accepted("cancel-build", "proc-3");
       yield* settle;
       const byId = fixture.requests.filter(({ path }) => path.startsWith("/process/proc-"));
-      expect(byId.map(({ path }) => path)).toEqual(["/process/proc-1"]);
+      expect(byId.map(({ path }) => path)).toEqual(["/process/proc-1", "/process/proc-2"]);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/operations/standing.ts |         afresh.push(reflection); →         void reflection;
+it.effect(
+  "ST-ENDREAD: An address closed is done as soon as its process ends, from the service's own row read again then, with no push; breaks: the switch turns for minutes after Zerops closed the address",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      // The service's row as Zerops says it: still open where it was read before the process ended.
+      let serviceReads = 0;
+      const fixture = fixtureWire((request) =>
+        Effect.succeed(
+          request.path === "/process/proc-1"
+            ? {
+                status: 200,
+                body: {
+                  id: "proc-1",
+                  projectId: "p1",
+                  status: "FINISHED",
+                  actionName: "stack.disableSubdomainAccess",
+                  created: "2026-12-23T01:00:00Z",
+                  finished: "2026-12-23T01:00:05Z",
+                  serviceStacks: [{ id: "app" }],
+                },
+              }
+            : request.path === "/service-stack/app"
+              ? {
+                  status: 200,
+                  body: {
+                    id: "app",
+                    projectId: "p1",
+                    name: "app",
+                    status: "ACTIVE",
+                    subdomainAccess: serviceReads++ === 0,
+                    lastUpdate: `2026-12-23T01:00:0${String(serviceReads)}Z`,
+                  },
+                }
+              : request.body?.wsOutputType === "listStream"
+                ? { items: [] }
+                : {},
+        ),
+      );
+      const account = observeAccount({ store, wire: fixture.wire, repairSession: Effect.void });
+      yield* Effect.addFinalizer(() => Effect.sync(() => account.close()));
+      account.show("org");
+      yield* settle;
+      store.dispatch({
+        kind: "operation-recorded",
+        requestId: "close",
+        intent: {
+          kind: "disable-subdomain-access",
+          orgId: "org",
+          projectId: "p1",
+          serviceId: "app",
+        },
+        sentAt: 0,
+      });
+      store.dispatch({
+        kind: "operation-receipt",
+        receipt: {
+          requestId: "close",
+          operationId: "proc-1",
+          executor: "zerops",
+          affected: [{ family: "process", id: "proc-1" }],
+          handles: ["proc-1"],
+          acceptance: { kind: "accepted" },
+          outcome: { kind: "pending" },
+        },
+      });
+      const outcome = () => store.state().operations.get("close")?.receipt?.outcome.kind;
+      for (let turn = 0; turn < 5; turn += 1) yield* settle;
+      expect([serviceReads, outcome()]).toEqual([2, "succeeded"]);
     }),
 );

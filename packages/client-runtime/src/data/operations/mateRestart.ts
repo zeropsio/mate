@@ -67,6 +67,7 @@ export const mateRestart: OperationKind<"mate-restart"> = {
       receipt,
       (process) => `The restart ended ${platformWord(process.status)}.`,
     ),
+  followsProcess: true,
   // Its process is in its project's history: held until it ends, an end met while away is read.
   observedIn: (intent, receipt) => historyHolding(intent.projectId, receipt),
   // After a lost answer: the restart's process for this very service, running or created since
