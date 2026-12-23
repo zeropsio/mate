@@ -172,16 +172,48 @@ const indexStyle = (most: number) => `
 
 /**
  * The way every page carries, at its foot: to the pages together, the page before it and the one
- * after, with its own name between. Not in a page opened over another (`data-open`), which has its
- * own way back.
+ * after, with its own name between. It has room of its own. It stands in a closed shadow root, so
+ * a design's own script that walks every link or button never meets it and the page's styles do
+ * not reach it; the page's foot is padded by its height; and where the page pins something to the
+ * window's foot (a Reserve bar on a phone), it stands over that, never on it. Not in a page opened
+ * over another (`data-open`), which has its own way back.
  */
 const wayOf = (screens: ReadonlyArray<SiteScreen>, index: number): string => {
   const link = (to: SiteScreen | undefined, words: string, mark: string) =>
     to === undefined
       ? `<span aria-hidden="true">${mark}</span>`
       : `<a href="${escapeAttribute(to.file)}" aria-label="${escapeAttribute(`${words}: ${to.title}`)}">${mark}</a>`;
-  return `<nav id="design-way" aria-label="This design"><style>#design-way{position:fixed;left:50%;bottom:14px;z-index:2147483646;display:flex;align-items:center;gap:2px;padding:4px;border-radius:999px;transform:translateX(-50%);background:rgb(24 24 27 / 0.88);color:#fafafa;font:500 13px/1 ui-sans-serif,system-ui,sans-serif;box-shadow:0 6px 24px rgb(0 0 0 / 0.25);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}#design-way a,#design-way span{display:grid;place-items:center;min-width:32px;height:32px;padding:0 10px;border-radius:999px;color:inherit;text-decoration:none;white-space:nowrap}#design-way a:hover{background:rgb(255 255 255 / 0.14)}#design-way span[aria-hidden]{opacity:0.35}#design-way b{max-width:40vw;overflow:hidden;text-overflow:ellipsis;font-weight:500}</style><a href="index.html">All pages</a>${link(screens[index - 1], "The page before", "‹")}<span><b>${escapeText(screens[index]!.title)}</b></span>${link(screens[index + 1], "The next page", "›")}</nav><script>if (top !== self) document.getElementById("design-way").remove();</script>`;
+  return `<div id="design-way"><template shadowrootmode="closed"><style>:host{position:fixed;left:50%;bottom:var(--over,14px);z-index:2147483646;transform:translateX(-50%);transition:bottom 150ms cubic-bezier(0.23,1,0.32,1)}nav{display:flex;align-items:center;gap:2px;padding:4px;border-radius:999px;background:rgb(24 24 27 / 0.88);color:#fafafa;font:500 13px/1 ui-sans-serif,system-ui,sans-serif;box-shadow:0 6px 24px rgb(0 0 0 / 0.25);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}a,span{display:grid;place-items:center;min-width:32px;height:32px;padding:0 10px;border-radius:999px;color:inherit;text-decoration:none;white-space:nowrap}a:hover{background:rgb(255 255 255 / 0.14)}span[aria-hidden]{opacity:0.35}b{max-width:40vw;overflow:hidden;text-overflow:ellipsis;font-weight:500}@media (prefers-reduced-motion:reduce){:host{transition:none}}</style><nav aria-label="This design"><a href="index.html">All pages</a>${link(screens[index - 1], "The page before", "‹")}<span><b>${escapeText(screens[index]!.title)}</b></span>${link(screens[index + 1], "The next page", "›")}</nav></template></div><style id="design-way-room">html{padding-bottom:64px}</style><script>${WAY_STANDS}</script>`;
 };
+
+/**
+ * Run in each page: framed in another (opened over it) the way goes. Else it stands over whatever
+ * the page pins to the window's foot under it, found where the way would stand, as the page loads,
+ * is resized and is scrolled (a sticky foot comes and goes).
+ */
+const WAY_STANDS = `(() => {
+  const way = document.getElementById("design-way");
+  if (!way) return;
+  if (top !== self) { way.remove(); document.getElementById("design-way-room")?.remove(); return; }
+  const stand = () => {
+    let over = 14;
+    for (const found of document.elementsFromPoint(innerWidth / 2, innerHeight - 6)) {
+      if (found === way) continue;
+      for (let at = found; at && at !== document.body && at !== document.documentElement; at = at.parentElement) {
+        const pinned = getComputedStyle(at).position;
+        if (pinned !== "fixed" && pinned !== "sticky") continue;
+        const top = at.getBoundingClientRect().top;
+        if (top > innerHeight / 2) over = Math.max(over, innerHeight - top + 10);
+        break;
+      }
+    }
+    way.style.setProperty("--over", over + "px");
+  };
+  addEventListener("load", stand);
+  addEventListener("resize", stand);
+  addEventListener("scroll", stand, { passive: true });
+  setTimeout(stand, 400);
+})();`;
 
 /** Every file of the folder by its path in it. */
 export function siteFiles(input: {
