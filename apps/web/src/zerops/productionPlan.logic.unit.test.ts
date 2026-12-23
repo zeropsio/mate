@@ -93,7 +93,7 @@ describe("productionPlan", () => {
     expect(productionPlan([db, app], "small", edits).edited).toBeUndefined();
   });
 
-  // witness: apps/web/src/zerops/productionPlan.logic.ts |row.service.line?.kind === "none" && row.settings.upTo > 1), → row.settings.upTo > 1),
+  // witness: apps/web/src/zerops/productionPlan.logic.ts | (row) => row.service.line?.kind === "none" && row.settings.upTo > 1, → (row) => row.settings.upTo > 1,
   it("CDS-PLAN-SEVERAL: What an app must handle on several containers is said only where a runtime whose setup says nothing of it may grow past one container, highly available or not; breaks: an old worker switched to 4 containers runs its jobs four times with no word of it, or a part that can run several is asked for what it already does", () => {
     expect(productionPlan([old, db], "available", {}).severalContainers).toBe(false);
     expect(productionPlan([old, db], "small", { old: { upTo: 4 } }).severalContainers).toBe(true);
@@ -171,7 +171,6 @@ describe("productionPlan", () => {
     });
   });
 
-  // witness: apps/web/src/zerops/productionPlan.logic.ts |     total: services.some(unread) ? undefined : total, →     total,
   // witness: apps/web/src/zerops/productionPlan.logic.ts | service.declared?.most ?? 0) → 0)
   it("CDS-PLAN-DECLARED: A part that can run as several and whose setup declares more containers than 2 to 4 says the setup's numbers for customers, and a number the person sets starts at two; breaks: the sheet says 2 to 4 and Production grows to 10 on its bill", () => {
     const wide = { ...app, declared: { least: 3, most: 10 } };
@@ -183,6 +182,7 @@ describe("productionPlan", () => {
     expect(said({ ...wide, line: { kind: "none" } })).toBe("1 container");
   });
 
+  // witness: apps/web/src/zerops/productionPlan.logic.ts |     total: services.some(unread) ? undefined : total, →     total,
   it("CDS-PLAN-LINES: Each runtime takes the line HQ's review names for it, none where it names no row, one says its reason beside its number, and until the review answers no runtime has a number and no answer for customers a price; breaks: a person reads 1 container before anyone knows, or a part runs one with no word why", () => {
     const said = (services: ReadonlyArray<PlanService>) =>
       productionPlan(services, "available", {}).rows.map(({ why, parts }) => why ?? parts[0]);

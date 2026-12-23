@@ -174,7 +174,7 @@ export const withContainersWhy = (
     if (row.single !== true || row.scaling === undefined) return row;
     const said = containers?.find(({ service }) => service === row.name);
     return said?.containers === "one" && said.because !== undefined
-      ? { ...row, why: becauseSaid(row.scaling, said.because) }
+      ? { ...row, why: becauseSaid("1 container", said.because) }
       : row;
   });
 

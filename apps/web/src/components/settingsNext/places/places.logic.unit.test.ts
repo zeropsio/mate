@@ -358,8 +358,10 @@ it("SNL-CONTAINERS-WHY: Production's page says why beside a service that runs on
     row("moving", "1 of 1–4 containers", false),
     row("app", "1 container", true),
     row("old", "1 container", true),
+    row("swapping", "2 containers", true),
   ];
   const said = [
+    { service: "swapping", containers: "one", because },
     { service: "files", containers: "one", because },
     { service: "moving", containers: "one", because },
     { service: "app", containers: "several" },
@@ -369,6 +371,7 @@ it("SNL-CONTAINERS-WHY: Production's page says why beside a service that runs on
     undefined,
     undefined,
     undefined,
+    "1 container, because it keeps uploads on its own disk.",
   ]);
   expect(withContainersWhy(rows, undefined)).toEqual(rows);
 });

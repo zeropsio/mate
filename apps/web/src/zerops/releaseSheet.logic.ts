@@ -263,8 +263,9 @@ const sentence = (words: string) => (/[.!?]$/u.test(words) ? words : `${words}.`
 
 /**
  * What a release does to Production besides its deploys, in one line per effect, the same before
- * its press as while it goes out and after: each service it creates, by what it runs; how many
- * containers a service runs where that turns, and why where it is one; each other setting it changes on a service Production runs. Before the press they are HQ's review's (`plan`), each
+ * its press as while it goes out and after: each service it creates, by what it runs. Where the
+ * number of a service's containers turns, it says both, and why where it is one. Then each other
+ * setting it changes on a service Production runs. Before the press they are HQ's review's (`plan`), each
  * creation with what it costs and then what the setup changed that the release leaves as Production
  * runs it, and why; once pressed, what the release records (`effects`), each said as HQ says it went:
  * to come, done or failed, whatever the release's own standing. Nothing where neither is known. An

@@ -522,7 +522,7 @@ it("RV-UNITS: A reviewed release's sheet says a setting's value in the unit it i
   ]);
 });
 
-// witness: apps/web/src/zerops/releaseSheet.logic.ts |       const fresh = effect.changes.filter((change) => change.owed !== true); →       const fresh = effect.changes;
+// witness: apps/web/src/zerops/releaseSheet.logic.ts |       const fresh = others.filter((change) => change.owed !== true); →       const fresh = others;
 it("RV-OWED: A reviewed release's sheet says in a line of its own each setting it carries again because Production's last release could not write it, apart from the settings the setup changed; breaks: a release quietly retries a setting Production refused, or the person reads it as a new change", () => {
   const said = planSaid({
     hash: "b".repeat(64),

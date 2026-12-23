@@ -458,8 +458,8 @@ export const reviewMoved = (code: string | undefined): boolean =>
   code !== undefined && MOVED.has(code);
 
 /**
- * Whether the first release is reviewed now: a sheet that could offer Put live — no run, no
- * production, HQ offering the reader one, and nothing else holding the press.
+ * Whether the first release is reviewed now: a sheet that could offer Put live, first or again —
+ * no run or a stopped one, no production, HQ offering it, and nothing else holding the press.
  */
 export function firstReviewWanted(input: {
   readonly standing: PutLiveStanding;
@@ -468,7 +468,10 @@ export function firstReviewWanted(input: {
   readonly hold: string | undefined;
 }): boolean {
   return (
-    input.standing.kind === "none" && !input.placed && input.offered && input.hold === undefined
+    (input.standing.kind === "none" || input.standing.kind === "failed") &&
+    !input.placed &&
+    input.offered &&
+    input.hold === undefined
   );
 }
 

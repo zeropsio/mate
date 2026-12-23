@@ -242,12 +242,16 @@ export function usePutLiveSheet(groupId: string) {
     flow !== undefined &&
     (release?.groupHead === undefined || release.entries.length === 0);
   const gitOffered = git?.offered.add === true;
+  const offered =
+    environments.production.kind === "offered" ||
+    // Again after a stop: HQ's Put live verdict itself, never the Git setup offered beside it.
+    (standing.kind === "failed" && (offers?.zerops?.production ?? offers?.production) === true);
   // HQ's review of the first release, before anything is set up: production is set up only for a
   // release that can go out. Asked while the sheet could offer Put live, with who it is for.
   const wanted = firstReviewWanted({
     standing,
     placed,
-    offered: environments.production.kind === "offered",
+    offered,
     hold,
   });
   const firstReview = useReleaseServicePlan(
@@ -300,10 +304,7 @@ export function usePutLiveSheet(groupId: string) {
       press.kind === "sending" || (press.kind === "taken" && standing.kind === "none" && !placed),
     placed,
     version,
-    offered:
-      environments.production.kind === "offered" ||
-      // Again after a stop: HQ's Put live verdict itself, never the Git setup offered beside it.
-      (standing.kind === "failed" && (offers?.zerops?.production ?? offers?.production) === true),
+    offered,
     // HQ's sentence where its Put live verdict refuses the reader: who can, or nothing merged.
     refusal: offers?.productionRefusal?.reason,
     shapes: shapes?.length,

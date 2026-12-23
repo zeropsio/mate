@@ -159,8 +159,9 @@ export function ServiceRowPress({
 /**
  * One service of a list: its mark, its name (its hostname and type in the name's tooltip), how it
  * stands, three bare meters and what it cost over the last 30 days. Wide it is one line, 44 px
- * tall; narrow, how it stands goes under its name, 2 px apart, and every row is 56 px tall with
- * its mark centred on the two lines, 12 px before the words. The whole row opens the service on
+ * tall; narrow, how it stands goes under its name, 2 px apart, and the row is 56 px tall with its mark
+ * centred on the two lines, 12 px before the words. A reason for one container makes it taller:
+ * under the name when wide, on a line of its own when narrow. The whole row opens the service on
  * Zerops. A service whose use nobody read has no meters, and one billing named no cost for has
  * none: never zeros. The core opens nothing. A row's own press (`ServiceRowPress`) stands in its
  * meters' place: the press is on a service that runs nothing.

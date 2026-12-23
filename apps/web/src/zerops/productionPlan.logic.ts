@@ -146,9 +146,9 @@ export type PlanEdits = Readonly<Record<string, Partial<ServiceSettings>>>;
 
 /**
  * What an answer sets. Trying it out: every service on one container, non-HA. For real customers
- * (Karel 14:39: everything highly available, and more containers): every managed service HA, a
- * runtime whose setup says it can run several on 2 containers growing to 4, any other on one. Either way shared processors up to 2 cores and 2 GB a container: the
- * cap keeps the bill known; the person raises it here.
+ * (Karel 14:39: everything highly available, and more containers): every managed service HA.
+ * There a runtime whose setup says it can run several runs 2 growing to 4, any other one.
+ * Either way shared processors up to 2 cores and 2 GB a container keep the bill known.
  */
 export function presetOf(service: PlanService, shape: ProductionShape): ServiceSettings {
   const customers = shape === "available";
@@ -441,8 +441,9 @@ export function shapesSaying<
 
 /**
  * The rows as the press sends them (HQ, production services): what each service is created with. A
- * runtime's containers go only where they are not what the answer and its line give, since what is
- * sent is kept: a kept 1 would hold a part on one after its setup says it can run several.
+ * runtime's containers go only where they are not what the answer and its line give: what is sent
+ * is kept, and a kept 1 would hold a part on one after its setup says it can run several. An
+ * organization's own limit goes too, or HQ would ask Zerops for more than it allows.
  */
 export function productionServicesOf(
   plan: ProductionPlan,

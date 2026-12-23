@@ -557,8 +557,8 @@ it("MN-PUT-LIVE-MOVED: Where HQ refuses the first release's review or its start 
   ]);
 });
 
-// witness: apps/web/src/zerops/putLive.logic.ts |     input.standing.kind === "none" && !input.placed && input.offered && input.hold === undefined →     input.standing.kind === "none" && !input.placed && input.offered
-it("MN-PUT-LIVE-REVIEW-GATE: The first release is reviewed only while the sheet could offer Put live: no run, no production, HQ offering it, nothing else holding the press; breaks: HQ is asked a review for a sheet whose press waits on something else, or one with a run under way", () => {
+// witness: apps/web/src/zerops/putLive.logic.ts |     (input.standing.kind === "none" || input.standing.kind === "failed") && →     input.standing.kind === "none" &&
+it("MN-PUT-LIVE-REVIEW-GATE: The first release is reviewed only while the sheet could offer Put live, first or again: no run or a stopped one, no production, HQ offering it, nothing else holding the press; breaks: Put live again after a stop names no number of containers, or HQ is asked a review for a sheet with a run under way", () => {
   const gate = {
     standing: { kind: "none" } as const,
     placed: false,
@@ -567,6 +567,7 @@ it("MN-PUT-LIVE-REVIEW-GATE: The first release is reviewed only while the sheet 
     hold: undefined,
   };
   expect(firstReviewWanted(gate)).toBe(true);
+  expect(firstReviewWanted({ ...gate, standing: failed })).toBe(true);
   expect(
     [
       { ...gate, hold: "Reading the project…" },
