@@ -26,6 +26,12 @@ const LINE_PX = 1.5;
 /** The bright third, about the point the outline turns about. */
 const THIRD = "conic-gradient(at var(--work-ring-origin), currentColor 120deg, transparent 0)";
 
+/** Undoes the turn of the face's body around it (`mate-face-turn`), about the line's own centre. */
+const LEVEL = {
+  "--mate-face-origin": "var(--work-ring-origin)",
+  "--mate-face-turn-way": -1,
+} as CSSProperties;
+
 /** What it goes around: a Mate's shape, the product's mark, or the circle several faces share. */
 type WorkRingOutline = MateShapeId | "mark" | "circle";
 
@@ -110,8 +116,8 @@ export function WorkRing({
         } as CSSProperties
       }
     >
-      {/* Turned back as the face turns a notch, so the third travels evenly. */}
-      <span className="absolute inset-0" data-work-ring-level="">
+      {/* A body of the face's own turned the other way, so the third travels evenly. */}
+      <span className="absolute inset-0" data-mate-face-body="" style={LEVEL}>
         <span
           className="absolute inset-0 origin-(--work-ring-origin)"
           ref={ref}
