@@ -10,7 +10,8 @@ import {
   ChevronLeftIcon,
   MessageSquareTextIcon,
   PaletteIcon,
-  PenToolIcon,
+  PlusIcon,
+  ShapesIcon,
   SquareDashedIcon,
 } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
@@ -19,7 +20,6 @@ import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Failure } from "~/components/ui/failure";
 import { Input } from "~/components/ui/input";
-import { Kbd } from "~/components/ui/kbd";
 import { Loading } from "~/components/ui/loading";
 import { LogoTile } from "~/components/ui/logo-tile";
 import { Row } from "~/components/ui/row";
@@ -67,10 +67,6 @@ export interface DesignPanelViewProps {
   readonly canvas: ReactNode;
   /** A design's first screens, small, for its card in the list. */
   readonly picture: (path: string) => ReactNode;
-  /** Puts the focus in the composer with what the canvas points at (⌘K). */
-  readonly onAsk: () => void;
-  /** Ask's keys as this platform says them: ⌘K, Ctrl+K. */
-  readonly askKeys: string;
   readonly now: number;
 }
 
@@ -157,7 +153,7 @@ function WayIn(props: DesignPanelViewProps) {
           {`${props.mate}'s designs`}
         </Text>
         <Button onClick={() => props.onWayIn("start")} size="sm" variant="secondary">
-          <PenToolIcon aria-hidden="true" />
+          <PlusIcon aria-hidden="true" />
           New design
         </Button>
       </header>
@@ -220,7 +216,7 @@ function StartDesign(props: {
         {props.first ? (
           <header className="flex items-center gap-3">
             <LogoTile>
-              <PenToolIcon />
+              <ShapesIcon />
             </LogoTile>
             <div className="flex min-w-0 flex-col">
               <Text render={<h2 />} variant="headline">
@@ -342,10 +338,6 @@ function DesignCard(props: {
   );
 }
 
-const STATE_WORDS: Partial<Record<DesignSource["state"], string>> = {
-  away: "Not connected: the files as last read",
-};
-
 function OpenDesign(props: DesignPanelViewProps & { readonly source: DesignSource }) {
   const { source } = props;
   const body =
@@ -372,25 +364,5 @@ function OpenDesign(props: DesignPanelViewProps & { readonly source: DesignSourc
     ) : (
       props.canvas
     );
-  const said = STATE_WORDS[source.state];
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-10 shrink-0 items-center gap-2 px-2">
-        <Button onClick={() => props.onWayIn("list")} size="sm" variant="ghost">
-          <ChevronLeftIcon aria-hidden="true" />
-          Designs
-        </Button>
-        <Text className="min-w-0 flex-1" truncate variant="meta">
-          {said}
-        </Text>
-        {source.state === "live" || source.state === "away" ? (
-          <Button onClick={props.onAsk} size="sm" variant="secondary">
-            {`Ask ${props.mate}`}
-            <Kbd>{props.askKeys}</Kbd>
-          </Button>
-        ) : null}
-      </div>
-      <div className="relative flex min-h-0 flex-1 flex-col">{body}</div>
-    </div>
-  );
+  return <div className="relative flex min-h-0 flex-1 flex-col">{body}</div>;
 }

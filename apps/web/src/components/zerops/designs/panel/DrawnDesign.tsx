@@ -16,6 +16,8 @@ import { designTailwindUrl } from "./designTailwind";
 export interface DrawnDesignProps {
   readonly source: DesignSource;
   readonly onAsk: () => void;
+  readonly askLabel: string;
+  readonly onBack: () => void;
   /**
    * What is selected now; null for nothing. `picked` is false when the person selected nothing
    * new: the text moved under the selection, or a chip's place was shown.
@@ -66,7 +68,9 @@ export function DrawnDesign(props: DrawnDesignProps) {
   return (
     <DesignCanvas
       inspector={<SessionInspector />}
+      askLabel={props.askLabel}
       onAsk={props.onAsk}
+      onBack={props.onBack}
       onSession={setSession}
       source={source}
       tailwindUrl={designTailwindUrl()}

@@ -150,63 +150,63 @@ export function DesignsSceneView(scene: DesignsScene) {
   return (
     <div className="flex h-dvh bg-background text-foreground">
       <div className="shrink-0 border-e border-border bg-sidebar" style={{ width: 435 }} />
-      {/* Beside an open design the conversation keeps `DESIGN_CHAT_BESIDE`. */}
-      <div
-        className={`flex min-w-0 flex-col px-3 pt-3 pb-4 sm:px-5 sm:pt-4 ${open === null ? "flex-1" : "w-104 flex-none"}`}
-      >
-        <Transcript {...transcriptOf(scene.messages)} />
-        <Composer chip={scene.chip} />
+      <div className="flex min-w-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-col px-3 pt-3 pb-4 sm:px-5 sm:pt-4">
+          <Transcript {...transcriptOf(scene.messages)} />
+          <Composer chip={scene.chip} />
+        </div>
+        <RightPanelTabs
+          activeSurfaceId={surfaces[0]!.id}
+          siblingBeside
+          availability={AVAILABILITY}
+          defaultWidth={540}
+          liveAgentCount={0}
+          maximized={open !== null}
+          mode="inline"
+          onActivate={ignore}
+          onAdd={ignore}
+          onAddTerminal={ignore}
+          onCloseAllSurfaces={ignore}
+          onCloseOtherSurfaces={ignore}
+          onCloseSurface={ignore}
+          onCloseSurfacesToRight={ignore}
+          onCopyFilePath={ignore}
+          pendingSurfaceIds={new Set()}
+          surfaces={surfaces}
+          terminalLabelsById={new Map()}
+          widthStorageKey="mate:design-designs:panel-width"
+        >
+          <RightPanelPage kind="design">
+            <DesignPanelView
+              canvas={
+                open === null ? null : (
+                  <DrawnDesign
+                    asked={null}
+                    askLabel="Ask Juno"
+                    onAsk={ignore}
+                    onBack={ignore}
+                    onPoint={ignore}
+                    onShown={ignore}
+                    source={open}
+                  />
+                )
+              }
+              list={scene.list}
+              mate={MATE}
+              now={NOW}
+              homeCopy="app"
+              onOpen={ignore}
+              onStart={async () => null}
+              onWayIn={ignore}
+              open={open}
+              picture={(path) => (
+                <DesignPicture assets={NO_ASSETS} files={PANEL_DESIGN_FILES[path] ?? new Map()} />
+              )}
+              wayIn={scene.wayIn}
+            />
+          </RightPanelPage>
+        </RightPanelTabs>
       </div>
-      <RightPanelTabs
-        activeSurfaceId={surfaces[0]!.id}
-        availability={AVAILABILITY}
-        defaultWidth={540}
-        liveAgentCount={0}
-        maximized={open !== null}
-        mode="inline"
-        onActivate={ignore}
-        onAdd={ignore}
-        onAddTerminal={ignore}
-        onCloseAllSurfaces={ignore}
-        onCloseOtherSurfaces={ignore}
-        onCloseSurface={ignore}
-        onCloseSurfacesToRight={ignore}
-        onCopyFilePath={ignore}
-        pendingSurfaceIds={new Set()}
-        surfaces={surfaces}
-        terminalLabelsById={new Map()}
-        widthStorageKey="mate:design-designs:panel-width"
-      >
-        <RightPanelPage kind="design">
-          <DesignPanelView
-            canvas={
-              open === null ? null : (
-                <DrawnDesign
-                  asked={null}
-                  onAsk={ignore}
-                  onPoint={ignore}
-                  onShown={ignore}
-                  source={open}
-                />
-              )
-            }
-            list={scene.list}
-            mate={MATE}
-            now={NOW}
-            askKeys="⌘K"
-            homeCopy="app"
-            onAsk={ignore}
-            onOpen={ignore}
-            onStart={async () => null}
-            onWayIn={ignore}
-            open={open}
-            picture={(path) => (
-              <DesignPicture assets={NO_ASSETS} files={PANEL_DESIGN_FILES[path] ?? new Map()} />
-            )}
-            wayIn={scene.wayIn}
-          />
-        </RightPanelPage>
-      </RightPanelTabs>
     </div>
   );
 }

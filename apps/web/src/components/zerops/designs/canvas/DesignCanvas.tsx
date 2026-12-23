@@ -5,6 +5,7 @@
  * person's own edits laid over until they are written.
  */
 import bundledTailwind from "@tailwindcss/browser?url";
+import { ChevronLeftIcon, LayersIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 
@@ -16,6 +17,7 @@ import { Card } from "~/components/ui/card";
 import { EmptyState } from "~/components/ui/empty";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
+import { Toolbar } from "~/components/ui/toolbar";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 
 import {
@@ -32,7 +34,7 @@ import { LayersPanel } from "../layers/LayersPanel";
 import type { DesignSource } from "../source";
 import { CanvasNotes } from "./CanvasNotes";
 import { CanvasOverlay } from "./CanvasOverlay";
-import { CanvasToolbar } from "./CanvasToolbar";
+import { CanvasToolbar, Tip } from "./CanvasToolbar";
 import { TextEditor } from "./TextEditor";
 import { useCanvasHands } from "./useCanvasHands";
 
@@ -47,6 +49,10 @@ export interface DesignCanvasProps {
   readonly inspector?: ReactNode;
   /** ⌘K: ask the Mate about what is selected. */
   readonly onAsk?: () => void;
+  /** Ask's press at the end of the tools, in words: "Ask Opal"; none without it. */
+  readonly askLabel?: string;
+  /** Leaves this design for the list of them. */
+  readonly onBack?: () => void;
   /** Hands the host the session, for what it shows beside the canvas (the composer's chip). */
   readonly onSession?: (session: DesignSessionStore) => void;
 }
@@ -56,6 +62,8 @@ export function DesignCanvas({
   tailwindUrl = bundledTailwind,
   inspector,
   onAsk,
+  askLabel,
+  onBack,
   onSession,
 }: DesignCanvasProps) {
   const [store] = useState(() => createDesignSession(source));
@@ -70,8 +78,10 @@ export function DesignCanvas({
       <div className="flex size-full min-h-0 min-w-0 bg-background">
         <LayersColumn />
         <CanvasStage
+          askLabel={askLabel}
           inspector={inspector}
           onAsk={onAsk}
+          onBack={onBack}
           source={source}
           tailwindUrl={tailwindUrl}
         />
@@ -107,11 +117,15 @@ function CanvasStage({
   tailwindUrl,
   inspector,
   onAsk,
+  askLabel,
+  onBack,
 }: {
   readonly source: DesignSource;
   readonly tailwindUrl: string;
   readonly inspector: ReactNode;
   readonly onAsk: (() => void) | undefined;
+  readonly askLabel: string | undefined;
+  readonly onBack: (() => void) | undefined;
 }) {
   const store = useDesignSessionStore();
   const [stage, setStage] = useState<HTMLDivElement | null>(null);
@@ -223,23 +237,35 @@ function CanvasStage({
           </EmptyState>
         </div>
       ) : null}
-      <div className="absolute top-3 left-3" data-canvas-chrome>
-        <Button
-          aria-pressed={layersOpen}
-          data-pressed={layersOpen || undefined}
-          onClick={() => setLayersOpen(!layersOpen)}
-          size="sm"
-          variant="secondary"
-        >
-          Layers
-        </Button>
+      <div className="absolute top-3 left-3">
+        <Toolbar aria-label="Design" data-canvas-chrome size="md">
+          {onBack ? (
+            <Tip label="All designs" side="bottom">
+              <Button aria-label="All designs" onClick={onBack} size="icon-sm" variant="ghost">
+                <ChevronLeftIcon aria-hidden />
+              </Button>
+            </Tip>
+          ) : null}
+          <Tip label="Layers" side="bottom">
+            <Button
+              aria-label="Layers"
+              aria-pressed={layersOpen}
+              data-pressed={layersOpen || undefined}
+              onClick={() => setLayersOpen(!layersOpen)}
+              size="icon-sm"
+              variant="ghost"
+            >
+              <LayersIcon aria-hidden />
+            </Button>
+          </Tip>
+        </Toolbar>
       </div>
       <StandingLine />
       {inspector ? <FloatingInspector>{inspector}</FloatingInspector> : null}
       <div className="pointer-events-none absolute inset-x-0 bottom-4 flex flex-col items-center gap-2">
         <Notice />
         <div className="pointer-events-auto">
-          <CanvasToolbar />
+          <CanvasToolbar askLabel={askLabel} onAsk={onAsk} />
         </div>
       </div>
     </div>

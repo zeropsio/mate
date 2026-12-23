@@ -11,7 +11,7 @@ import {
   GitBranch,
   Globe,
   Laptop,
-  PenTool,
+  Shapes,
   Plus,
   TerminalSquare,
   Plug,
@@ -288,7 +288,7 @@ function surfaceLauncherIcon(kind: RightPanelLauncherKind): SurfaceLauncherIcon 
     case "express":
       return ExpressLauncherMark;
     case "design":
-      return PenTool;
+      return Shapes;
     case "vault":
       return KeyRound;
     case "services":
@@ -788,7 +788,7 @@ function SurfaceIcon({ surface, theme }: { surface: RightPanelSurface; theme: "l
     case "express":
       return <ExpressMark className="size-4 shrink-0 rounded-mark" />;
     case "design":
-      return <PenTool className="size-4 shrink-0" />;
+      return <Shapes className="size-4 shrink-0" />;
     case "vault":
       return <KeyRound className="size-4 shrink-0" />;
     case "services":

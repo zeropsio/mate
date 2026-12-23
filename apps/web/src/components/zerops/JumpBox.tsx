@@ -32,7 +32,7 @@ import {
   PlusIcon,
   SearchIcon,
   TextSearchIcon,
-  PenToolIcon,
+  ShapesIcon,
 } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -725,7 +725,7 @@ const ACTION_ICON: Record<JumpActionId, typeof SearchIcon> = {
   "search-code": TextSearchIcon,
   tools: PlugIcon,
   persona: PersonaIcon,
-  design: PenToolIcon,
+  design: ShapesIcon,
 };
 
 /** What the box says when it finds nothing for what was typed. */

@@ -1,6 +1,6 @@
 /**
  * The canvas's tools at the bottom centre: move, scale and hand; frame, rectangle, ellipse, text
- * and note; undo and redo; the zoom. Each tool's key stands in its tooltip.
+ * and note; undo and redo; the zoom; asking the Mate. Each tool's key stands in its tooltip.
  */
 import {
   CircleIcon,
@@ -30,6 +30,7 @@ import { Toolbar } from "~/components/ui/toolbar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
 import { useDesignSession, type CanvasTool } from "../designSession";
+import { ASK_KEYS } from "../panel/designPointing";
 
 interface ToolEntry {
   readonly tool: CanvasTool;
@@ -54,11 +55,21 @@ const MAKE_TOOLS: ReadonlyArray<ToolEntry> = [
   { tool: "note", name: "Note", key: "N", Icon: StickyNoteIcon, writes: true },
 ];
 
-function Tip({ label, keys, children }: { label: string; keys?: string; children: ReactElement }) {
+export function Tip({
+  label,
+  keys,
+  side = "top",
+  children,
+}: {
+  label: string;
+  keys?: string;
+  side?: "top" | "bottom";
+  children: ReactElement;
+}) {
   return (
     <Tooltip>
       <TooltipTrigger render={children} />
-      <TooltipPopup side="top">
+      <TooltipPopup side={side}>
         <span className="flex items-center gap-2">
           {label}
           {keys ? <Kbd>{keys}</Kbd> : null}
@@ -68,7 +79,13 @@ function Tip({ label, keys, children }: { label: string; keys?: string; children
   );
 }
 
-export const CanvasToolbar = memo(function CanvasToolbar() {
+export const CanvasToolbar = memo(function CanvasToolbar({
+  onAsk,
+  askLabel,
+}: {
+  readonly onAsk?: (() => void) | undefined;
+  readonly askLabel?: string | undefined;
+}) {
   const tool = useDesignSession((s) => s.heldTool ?? s.tool);
   const setTool = useDesignSession((s) => s.setTool);
   const mayEdit = useDesignSession((s) => s.mayEdit);
@@ -163,6 +180,16 @@ export const CanvasToolbar = memo(function CanvasToolbar() {
           </Button>
         </Tip>
       </span>
+      {onAsk && askLabel ? (
+        <>
+          <Separator className="mx-1 h-5" orientation="vertical" />
+          <Tip keys={ASK_KEYS} label="About what is selected">
+            <Button onClick={() => onAsk()} size="sm" variant="ghost">
+              {askLabel}
+            </Button>
+          </Tip>
+        </>
+      ) : null}
     </Toolbar>
   );
 });

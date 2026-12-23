@@ -20,7 +20,7 @@ import type { PointedDesign } from "../pointed";
 import { useDesignList, useDesignSource, useWriteDesign } from "./designData";
 import { DesignPanelView, type DesignStart, type DesignWayIn } from "./DesignPanelView";
 import { DesignPicture } from "./DesignPicture";
-import { ASK_KEYS, pointingContext, pointingKey } from "./designPointing";
+import { pointingContext, pointingKey } from "./designPointing";
 import { useDesignReveal } from "./designReveal";
 import { useDesignTabs } from "./useDesignTabs";
 import { askForDesign, designName, newDesignFiles, newDesignPath } from "./designStart";
@@ -158,8 +158,10 @@ export function DesignPanel(props: DesignPanelProps) {
           source === null ? null : (
             <DrawnDesign
               asked={asked}
+              askLabel={`Ask ${mate}`}
               key={source.path}
               onAsk={ask}
+              onBack={() => showWayIn("list")}
               onPoint={point}
               onShown={() => {
                 if (asked !== null) useDesignReveal.getState().settle(asked.at);
@@ -171,9 +173,7 @@ export function DesignPanel(props: DesignPanelProps) {
         list={list}
         mate={mate}
         now={now}
-        askKeys={ASK_KEYS}
         homeCopy={homeCopy}
-        onAsk={ask}
         onOpen={openDesign}
         onStart={start}
         onWayIn={showWayIn}
