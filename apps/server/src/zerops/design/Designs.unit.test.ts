@@ -312,6 +312,65 @@ it.effect(
     ),
 );
 
+/** A TrueType file of two tables from literals: a name table calling it `family`, an OS/2 saying `weight`. */
+const fontFile = (family: string, weight: number): Uint8Array => {
+  const be16 = (...values: number[]) =>
+    values.flatMap((value) => [(value >> 8) & 0xff, value & 0xff]);
+  const be32 = (value: number) => [...be16(value >>> 16), ...be16(value & 0xffff)];
+  const words = [...family].flatMap((letter) => be16(letter.charCodeAt(0)));
+  const name = [...be16(0, 1, 18), ...be16(3, 1, 0x409, 1, words.length, 0), ...words];
+  const os2 = Array.from({ length: 64 }, () => 0);
+  os2.splice(4, 2, ...be16(weight));
+  const tag = (text: string) => [...text].map((letter) => letter.charCodeAt(0));
+  const head = 12 + 2 * 16;
+  return new Uint8Array([
+    ...be32(0x00010000),
+    ...be16(2, 0, 0, 0),
+    ...tag("name"),
+    ...be32(0),
+    ...be32(head),
+    ...be32(name.length),
+    ...tag("OS/2"),
+    ...be32(0),
+    ...be32(head + name.length),
+    ...be32(os2.length),
+    ...name,
+    ...os2,
+  ]);
+};
+
+// witness: apps/server/src/zerops/design/Designs.ts |     const font = FONT_FILE.test(file) ? readFontFile(bytes) : null; →     const font = null;
+it.effect(
+  "DG-FONTNAMED: A font put in a design is answered with the family and the weight its own file names, whatever the file is called, and a picture with its name alone; breaks: the page calls a font by its file's name, so a.ttf is the family A and two weights of one family land as two families",
+  () =>
+    run(
+      Effect.gen(function* () {
+        const { designs } = yield* workspace({ "home.html": SCREEN });
+        const font = yield* designs.putAsset(
+          {
+            path: "design/demo",
+            name: "a.ttf",
+            base64: Buffer.from(fontFile("Brand Serif", 600)).toString("base64"),
+          },
+          null,
+        );
+        assert.deepStrictEqual(font, {
+          file: "assets/a.ttf",
+          font: { family: "Brand Serif", weight: "600", style: "normal" },
+        });
+        const picture = yield* designs.putAsset(
+          {
+            path: "design/demo",
+            name: "mark.svg",
+            base64: Buffer.from('<svg viewBox="0 0 8 8"></svg>').toString("base64"),
+          },
+          null,
+        );
+        assert.deepStrictEqual(picture, { file: "assets/mark.svg" });
+      }),
+    ),
+);
+
 // witness: apps/server/src/zerops/design/Designs.ts | yield* lock.withPermits(1)(placeArrivals); → yield* Effect.void;
 it.effect(
   "DG-PLACED: A screen that stands with neither a place nor a row gets a row written into design.json once, by the server, the screens arriving together in one row, and no place; a server opening the design again keeps it; breaks: each viewer places screens in its own order of arrival, so two people and two reloads see two different canvases",

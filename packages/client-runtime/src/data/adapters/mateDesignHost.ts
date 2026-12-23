@@ -89,6 +89,7 @@ export function makeMateDesigns(options: {
     },
     write: writes.write,
     putAsset: writes.putAsset,
+    putFile: writes.putFile,
     copy: writes.copy,
     vectorise: writes.vectorise,
     move: writes.move,

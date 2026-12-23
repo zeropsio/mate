@@ -248,6 +248,29 @@ export const DesignPutAssetInput = Schema.Struct({
 export type DesignPutAssetInput = typeof DesignPutAssetInput.Type;
 
 /**
+ * What a font file says of itself: the family it belongs to, its weight (`400`, or a variable
+ * font's range, `100 900`) and whether it is an italic.
+ */
+export const DesignFontNamed = Schema.Struct({
+  family: TrimmedNonEmptyString.check(Schema.isMaxLength(200)),
+  weight: TrimmedNonEmptyString.check(Schema.isMaxLength(16)),
+  style: Schema.Literals(["normal", "italic"]),
+});
+export type DesignFontNamed = typeof DesignFontNamed.Type;
+
+/**
+ * A picture or font put in a design: its file's name there. `font` is what a font's own tables
+ * say, read by the Mate as it takes the file in; absent for a picture, for a font that says
+ * nothing of itself, and from a Mate that does not read fonts yet. Without it a font is called by
+ * its file's name.
+ */
+export const DesignAssetPut = Schema.Struct({
+  file: Schema.String,
+  font: Schema.optionalKey(DesignFontNamed),
+});
+export type DesignAssetPut = typeof DesignAssetPut.Type;
+
+/**
  * Files of one design copied into another of this Mate's: a library's component taken in with the
  * pictures it names. A name the other design holds already gets the next free one, and the copied
  * text files name it so.

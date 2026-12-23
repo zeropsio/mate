@@ -867,3 +867,14 @@ it("DSG-FONT-CLASS: A plain font chosen for an element set in one of the theme's
   );
   expect(back?.text).toBe(text);
 });
+
+// witness: packages/shared/src/design/edit.ts | at = node.startTag[0] + 1 + written.length; → at = node.startTag[0] + 1 + node.tag.length;
+it("DSG-TEMPLATE-ATTRIBUTE: A first attribute on a component's template, its first prop, goes after the tag's whole name, so the file stays whole", () => {
+  const part = `<template>\n  <h1 class="text-[60px]">Plants</h1>\n</template>\n`;
+  const set = (value: string) =>
+    applyEdit(part, { kind: "attribute", nodes: ["n0"], name: "prop", value })?.text;
+  expect([set(""), set("Words")]).toEqual([
+    part.replace("<template>", "<template prop>"),
+    part.replace("<template>", '<template prop="Words">'),
+  ]);
+});

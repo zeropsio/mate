@@ -17,6 +17,7 @@ import {
   type DesignCopied,
   type DesignCopyInput,
   type DesignVectoriseInput,
+  type DesignAssetPut,
   type DesignPutAssetInput,
   type EnvironmentId,
   type ThreadId,
@@ -239,10 +240,11 @@ export function makeDesignWrites(options: {
   };
 
   /**
-   * Puts a picture or font in the design; answers its name there. Its bytes never sit in an
-   * operation's record, and a Mate keeps no request ids: a lost answer is said, never sent again.
+   * Puts a picture or font in the design; answers its name there and, for a font the Mate could
+   * read, what the file says of itself. Its bytes never sit in an operation's record, and a Mate
+   * keeps no request ids: a lost answer is said, never sent again.
    */
-  const putAsset = async (
+  const putFile = async (
     key: MateDesignKey,
     asset: {
       readonly name: string;
@@ -251,7 +253,7 @@ export function makeDesignWrites(options: {
       readonly base64: () => Promise<string>;
     },
     writer: string | undefined,
-  ): Promise<string> => {
+  ): Promise<DesignAssetPut> => {
     if (asset.bytes > DESIGN_ASSET_MAX_BYTES)
       throw new Error("A picture or font goes in up to 10 MB.");
     const base64 = await asset.base64();
@@ -265,13 +267,15 @@ export function makeDesignWrites(options: {
         }),
       ),
     );
-    if (answer._tag === "Success") return answer.success.file;
+    if (answer._tag === "Success") return answer.success;
     const error = answer.failure;
     if (neverLeft(error))
       throw new Error("The Mate is not connected, so the picture was not added.");
     if (isDesignError(error) || isAuthorization(error)) throw new Error(error.message);
     throw new Error("The Mate's answer was lost: the picture may be in the design already.");
   };
+  const putAsset = async (...put: Parameters<typeof putFile>): Promise<string> =>
+    (await putFile(...put)).file;
 
   /**
    * Copies files of the design `from` into this one (a library's component taken in with its
@@ -351,5 +355,5 @@ export function makeDesignWrites(options: {
   const addToDraft = (key: MateDesignKey) => carry(key, WS_METHODS.designsAddToDraft);
   const bringIn = (key: MateDesignKey) => carry(key, WS_METHODS.designsBringIn);
 
-  return { write, putAsset, copy, vectorise, move, merge, addToDraft, bringIn };
+  return { write, putAsset, putFile, copy, vectorise, move, merge, addToDraft, bringIn };
 }

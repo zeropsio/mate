@@ -229,6 +229,7 @@ import {
   DesignList,
   DesignMoveInput,
   DesignPath,
+  DesignAssetPut,
   DesignPutAssetInput,
   DesignCopyInput,
   DesignVectoriseInput,
@@ -1137,10 +1138,10 @@ const WsDesignsWriteRpc = Rpc.make(WS_METHODS.designsWrite, {
   error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
 });
 
-/** Puts a picture or font in a design; answers the file's name there. */
+/** Puts a picture or font in a design; answers the file's name there, and a font's own name. */
 const WsDesignsPutAssetRpc = Rpc.make(WS_METHODS.designsPutAsset, {
   payload: DesignPutAssetInput,
-  success: Schema.Struct({ file: Schema.String }),
+  success: DesignAssetPut,
   error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
 });
 

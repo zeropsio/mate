@@ -34,6 +34,7 @@ import {
   type DesignHistory,
   type DesignPast,
   type DesignList,
+  type DesignAssetPut,
   type DesignPutAssetInput,
   type DesignSaved,
   type DesignSummary,
@@ -60,7 +61,10 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { HttpServer } from "effect/http";
 
+import { FONT_FILE } from "@t3tools/shared/design/fonts";
+
 import { signFolderAddress } from "../../assets/AssetAccess.ts";
+import { readFontFile } from "./designFonts.ts";
 import * as ProcessRunner from "../../processRunner.ts";
 import * as DesignBrowserModule from "./designBrowser.ts";
 import { pageAddress, pageName, pageScreenText, type DesignBrowserShape } from "./designBrowser.ts";
@@ -194,7 +198,7 @@ export interface DesignsShape {
   readonly putAsset: (
     input: DesignPutAssetInput,
     by: DesignBy | null,
-  ) => Effect.Effect<{ readonly file: string }, DesignError>;
+  ) => Effect.Effect<DesignAssetPut, DesignError>;
   /**
    * Files of one design into another of this Mate's, under free names, the copied texts naming
    * each so; answers where each landed.
@@ -1046,7 +1050,9 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     );
     yield* drew(input.path, by, new Map([[file, bytes]]));
     yield* poke(folder);
-    return { file };
+    // A font says what it is called and how heavy it is: read here, where it can be unpacked.
+    const font = FONT_FILE.test(file) ? readFontFile(bytes) : null;
+    return { file, ...(font === null ? {} : { font }) };
   });
 
   const copy = Effect.fn("Designs.copy")(function* (input: DesignCopyInput, by: DesignBy | null) {
