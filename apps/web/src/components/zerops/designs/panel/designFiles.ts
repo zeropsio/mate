@@ -7,15 +7,18 @@ import {
 import type { DesignText } from "@t3tools/shared/design/model";
 import {
   designFileKind,
+  pagesInOrder,
+  placeScreens,
   readManifest,
   MANIFEST_FILE,
   THEME_FILE,
 } from "@t3tools/shared/design/format";
+import { readScreen } from "@t3tools/shared/design/tree";
 
 import type { DesignLibrary } from "../source";
 
 export interface DesignScreens {
-  /** Screen files, the slides' order first, then home, then by name. */
+  /** Screen files, the slides' order first, then as the canvas lays them (`pagesInOrder`). */
   readonly screens: ReadonlyArray<string>;
   /** Its theme, components and code, as every page of it draws with them. */
   readonly page: DesignPageFiles;
@@ -57,11 +60,16 @@ export function designScreens(files: ReadonlyMap<string, DesignText>): DesignScr
   const manifest = readManifest(files.get(MANIFEST_FILE)?.text ?? null);
   const all = [...files.keys()].filter((file) => designFileKind(file) === "screen");
   const slides = manifest.slides.filter((file) => all.includes(file));
-  // A home or index screen leads, then the rest by name.
-  const lead = (file: string) => (/^(home|index)\.html$/.test(file) ? 0 : 1);
-  const rest = all
-    .filter((file) => !slides.includes(file))
-    .toSorted((a, b) => lead(a) - lead(b) || a.localeCompare(b));
+  // The rest as the canvas lays them: the one order of a design's pages.
+  const places = placeScreens({
+    screens: all.map((file) => ({ file, head: readScreen(files.get(file)!.text).head })),
+    manifest,
+    held: new Map(),
+  });
+  const rest = pagesInOrder(
+    all.filter((file) => !slides.includes(file)),
+    places,
+  );
   return {
     screens: [...slides, ...rest],
     page: pageFilesOf(files),

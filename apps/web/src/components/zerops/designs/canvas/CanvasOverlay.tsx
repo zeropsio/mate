@@ -650,15 +650,22 @@ function DragMarks() {
         </>
       );
     }
-    case "resize":
+    case "resize": {
       if (!place) return null;
+      // A side pulled sets the width only: the height is the words' as they break anew, so the
+      // outline stands as high as the element measures at every step.
+      const measured =
+        drag.handle === "e" || drag.handle === "w"
+          ? unionOf(drag.nodes.flatMap((node) => (boxes?.[node] ? [boxes[node]] : [])))
+          : null;
+      const box = measured ? { ...drag.box, y: measured.y, height: measured.height } : drag.box;
       return (
         <>
           <div
             className="absolute top-0 left-0 ring-2 ring-info"
-            style={worldBox(offset(drag.box, place))}
+            style={worldBox(offset(box, place))}
           />
-          <SizeLabel at={handlePoint(offset(drag.box, place), drag.handle)} box={drag.box} />
+          <SizeLabel at={handlePoint(offset(box, place), drag.handle)} box={box} />
           <Guides
             guides={drag.guides.map((g) => ({
               ...g,
@@ -668,6 +675,7 @@ function DragMarks() {
           />
         </>
       );
+    }
     case "marquee":
       return (
         <div

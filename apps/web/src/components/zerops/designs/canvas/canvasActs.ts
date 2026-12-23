@@ -7,8 +7,10 @@ import {
   designFileKind,
   layDesign,
   layInRow,
+  pagesInOrder,
   ROW_WRAP,
   readManifest,
+  startFirst,
   versionOfFile,
   withCompanions,
 } from "@t3tools/shared/design/format";
@@ -321,12 +323,9 @@ function editWords(store: DesignSessionStore) {
   store.getState().setEditingText(words);
 }
 
-/** The screens as the canvas is read: line by line from the top, each from the left. */
+/** The screens as the canvas is read (`pagesInOrder`). */
 const screensInOrder = (session: DesignSession): ReadonlyArray<string> =>
-  session.screens.toSorted((a, b) => {
-    const [at, bt] = [session.places.get(a), session.places.get(b)];
-    return (at?.y ?? 0) - (bt?.y ?? 0) || (at?.x ?? 0) - (bt?.x ?? 0);
-  });
+  pagesInOrder(session.screens, session.places);
 
 /**
  * Tab and ⇧Tab: what stands beside the selected, the next or the one before, going round: an
@@ -1146,9 +1145,6 @@ function wrapThatFills(session: DesignSession, ordered: ReadonlyArray<string>): 
   return best.wrap;
 }
 
-/** A design's first screen, which a tidy puts first: its home (`home.html`, `index.html`). */
-const isHome = (file: string) => /^(?:home|index)\.html?$/iu.test(file);
-
 /**
  * Tidy up: the screens by the rule new screens arrive by (`placeScreens`), the home first, then
  * in the reading order they stand in, each phone screen right after its desktop one, a version
@@ -1186,10 +1182,7 @@ function tidyScreens(store: DesignSessionStore) {
     else rows.push([screen]);
   }
   const reading = rows.flatMap((row) => row.toSorted((a, b) => a.box.x - b.box.x));
-  const ordered = withCompanions([
-    ...reading.filter(({ file }) => isHome(file)).map(({ file }) => file),
-    ...reading.filter(({ file }) => !isHome(file)).map(({ file }) => file),
-  ]);
+  const ordered = withCompanions([...startFirst(reading.map(({ file }) => file))]);
   const versionPlaces = versions
     .map(({ file }) => file)
     .filter((file) => readManifest(session.files.get("design.json")?.text ?? null).places[file]);

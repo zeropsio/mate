@@ -1404,8 +1404,9 @@ export function MateComingFrame({
   return (
     <SidebarInset className="h-svh min-h-0 overflow-hidden overscroll-y-none md:h-dvh">
       <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
+        {/* Clipped across as the conversation's column is: a design taking the row leaves it none. */}
         <div
-          className="flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground"
+          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden bg-background text-foreground"
           data-zerops-surface="mate-coming-page"
         >
           <WorkspacePageHeader

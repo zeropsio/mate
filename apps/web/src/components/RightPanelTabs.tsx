@@ -92,6 +92,8 @@ interface RightPanelTabsProps {
   inert?: boolean;
   /** Forwarded to PreviewPanelShell: stepped aside for the conversation, kept but not drawn. */
   aside?: boolean;
+  /** Forwarded to PreviewPanelShell: standing in, it takes the row where a design fits no other way. */
+  aloneWhereNarrow?: boolean;
   layoutControls?: ReactNode;
   /** Closes a panel with no page open, from its corner: with one open, its last tab closes it. */
   onClosePanel?: (() => void) | undefined;
@@ -991,6 +993,7 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
       {...(props.defaultWidth !== undefined ? { defaultWidth: props.defaultWidth } : {})}
       {...(props.inert === true ? { inert: true } : {})}
       {...(props.aside === true ? { aside: true } : {})}
+      {...(props.aloneWhereNarrow === true ? { aloneWhereNarrow: true } : {})}
     >
       <div
         className={cn(

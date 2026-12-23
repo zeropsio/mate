@@ -1,28 +1,28 @@
 /**
- * The Font list: the design's own fonts first, each family's name drawn in the family, then its
- * font variables and the fonts every machine has. On a canvas the list also takes a font file
- * ("Add a font") and takes a family away again, saying what its text falls back to.
+ * The Font list: one press opens it with its field taking the keys. The design's own fonts come
+ * first, then its font variables and the fonts every machine has, each name drawn in its face;
+ * what is typed narrows them, and from two letters on the open fonts of that name follow in the
+ * same list. The arrows walk it, the face under the highlight shows on what is chosen, Escape
+ * takes it back and Enter keeps it. On a canvas the list also takes a font file ("Add a font")
+ * and takes a family away again, saying what its text falls back to.
  */
 import { fontFamilies } from "@t3tools/shared/design/fonts";
 import { THEME_FILE } from "@t3tools/shared/design/format";
 import type { DesignToken } from "@t3tools/shared/design/model";
 import { countWords } from "@t3tools/shared/listWords";
-import { useContext, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useContext, useState, useSyncExternalStore, type ReactElement } from "react";
 import { useStore } from "zustand";
 
 import {
-  Menu,
-  MenuGroup,
-  MenuGroupLabel,
-  MenuItem,
-  MenuPopup,
-  MenuSeparator,
-  MenuSub,
-  MenuSubPopup,
-  MenuSubTrigger,
-  MenuTrigger,
-} from "~/components/ui/menu";
+  Combobox,
+  ComboboxItem,
+  ComboboxList,
+  ComboboxPopup,
+  ComboboxSearchInput,
+  ComboboxTrigger,
+} from "~/components/ui/combobox";
 import { SelectButton } from "~/components/ui/select";
+import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 
 import { DesignSessionContext, type DesignSessionStore } from "../designSession";
@@ -32,8 +32,9 @@ import {
   FONT_ACCEPT,
   removeDesignFont,
   sampleFamily,
+  takeOpenFont,
 } from "./designFonts";
-import { OpenFonts } from "./OpenFonts";
+import { FamilyName, OpenFontName, useOpenFonts, type OpenFont } from "./OpenFonts";
 import { useDesignFontFaces } from "./useDesignFontFaces";
 
 export interface FontSelectProps {
@@ -46,10 +47,15 @@ export interface FontSelectProps {
   readonly value: string | null;
   readonly onChoose: (value: string) => void;
   /**
-   * The press that opens the list, for a place with a press of its own look (a variable's cell):
-   * a `MenuTrigger`. By default a field's press reading the chosen font.
+   * The face under the highlight, shown on what is chosen before it is kept; null: what stands
+   * again. Absent where nothing is chosen to show it on (a variable).
    */
-  readonly trigger?: ReactNode;
+  readonly onPreview?: (value: string | null) => void;
+  /**
+   * The press that opens the list, for a place with a press of its own look (a variable's cell):
+   * a `ComboboxTrigger`. By default a field's press reading the chosen font.
+   */
+  readonly trigger?: ReactElement;
   /** Where a value can also be typed whole: the list's last line, "Type a stack". */
   readonly onType?: () => void;
 }
@@ -67,6 +73,12 @@ const weightsWords = (weights: ReadonlyArray<string>) => {
 
 /** A family as a `font-family` value. */
 const valueOf = (family: string) => `"${family}"`;
+
+const unquoted = (family: string) => family.trim().replace(/^(["'])(.*)\1$/u, "$2");
+
+/** Whether a name holds what was typed, capitals and spaces aside. */
+const plain = (words: string) => words.toLowerCase().replace(/\s+/gu, "");
+const holds = (name: string, typed: string) => plain(name).includes(plain(typed));
 
 export function FontSelect(props: FontSelectProps) {
   const session = useContext(DesignSessionContext);
@@ -107,12 +119,20 @@ function pickFonts(session: DesignSessionStore, done: (family: string) => void) 
   input.click();
 }
 
+/** One line of the list, by what a press on it does. */
+type Line =
+  | { readonly kind: "face"; readonly key: string; readonly value: string }
+  | { readonly kind: "open"; readonly key: string; readonly font: OpenFont }
+  | { readonly kind: "remove"; readonly key: string; readonly family: string }
+  | { readonly kind: "add" | "type" | "removing"; readonly key: string };
+
 function FontList({
   mayEdit,
   tokens,
   fonts,
   value,
   onChoose,
+  onPreview,
   trigger,
   onType,
   families,
@@ -130,93 +150,286 @@ function FontList({
         fonts.find((choice) => choice.value === value)?.label ??
         value);
   const held = !mayEdit;
+  const edits = session !== null && !held;
   const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [removing, setRemoving] = useState(false);
+  const [taking, setTaking] = useState<string | null>(null);
   const fontsFound = useFontsFound(session);
+  const found = useOpenFonts(edits && fontsFound && !removing ? session : null, typed);
+
+  /** The stack a variable or a plain font names, and its first family. */
+  const stackOf = (choice: string) => {
+    const token = /^var\((--[\w-]+)\)$/u.exec(choice)?.[1];
+    return token === undefined ? choice : tokens.find((each) => each.name === token)?.value;
+  };
+  const firstOf = (stack: string) => unquoted(stack.split(",")[0] ?? "");
+  const ownLines: Line[] = removing
+    ? []
+    : families
+        .filter((each) => holds(each.family, typed))
+        .map((each) => ({ kind: "face", key: `own:${each.family}`, value: valueOf(each.family) }));
+  const otherLines: Line[] = removing
+    ? []
+    : others
+        .filter(
+          (choice) =>
+            holds(choice.label, typed) || holds(firstOf(stackOf(choice.value) ?? ""), typed),
+        )
+        .map((choice) => ({ kind: "face", key: `font:${choice.value}`, value: choice.value }));
+  // An open family the design already names (its own file, or a variable's import) is not offered again.
+  const ownNames = new Set([
+    ...families.map((each) => plain(each.family)),
+    ...others.map((choice) => plain(firstOf(stackOf(choice.value) ?? ""))),
+  ]);
+  const openLines: Line[] =
+    found.state === "found"
+      ? found.fonts
+          .filter((font) => !ownNames.has(plain(font.family)))
+          .map((font) => ({ kind: "open", key: `open:${font.id}`, font }))
+      : [];
+  const removeLines: Line[] = removing
+    ? families.map((each) => ({
+        kind: "remove",
+        key: `remove:${each.family}`,
+        family: each.family,
+      }))
+    : [];
+  const actLines: Line[] = !edits
+    ? []
+    : removing
+      ? []
+      : [
+          { kind: "add", key: "act:add" },
+          ...(onType === undefined ? [] : [{ kind: "type" as const, key: "act:type" }]),
+          ...(families.length === 0 ? [] : [{ kind: "removing" as const, key: "act:removing" }]),
+        ];
+  const lines = [...ownLines, ...otherLines, ...openLines, ...removeLines, ...actLines];
+  const byKey = new Map(lines.map((line) => [line.key, line]));
+  const indexOf = new Map(lines.map((line, index) => [line.key, index]));
+  const keys = lines.map((line) => line.key);
+
+  const close = () => {
+    setOpen(false);
+    setTyped("");
+    setRemoving(false);
+    onPreview?.(null);
+  };
+  const choose = (line: Line) => {
+    switch (line.kind) {
+      case "face":
+        onPreview?.(null);
+        onChoose(line.value);
+        close();
+        return;
+      case "open": {
+        if (session === null || taking !== null) return;
+        setTaking(line.font.id);
+        void takeOpenFont(session, line.font.id).then((family) => {
+          setTaking(null);
+          if (family !== null) onChoose(valueOf(family));
+          close();
+        });
+        return;
+      }
+      case "remove":
+        if (session !== null) removeDesignFont(session, line.family);
+        close();
+        return;
+      case "add":
+        close();
+        if (session !== null) pickFonts(session, (family) => onChoose(valueOf(family)));
+        return;
+      case "type":
+        close();
+        onType?.();
+        return;
+      case "removing":
+        setRemoving(true);
+        setTyped("");
+        return;
+    }
+  };
+
+  const group = (label: string, of: ReadonlyArray<Line>) =>
+    of.length === 0 ? null : (
+      <div role="group" aria-label={label}>
+        <Text className="px-2 pt-2 pb-1" render={<div />} variant="label">
+          {label}
+        </Text>
+        {of.map(row)}
+      </div>
+    );
+  const row = (line: Line) => (
+    <ComboboxItem index={indexOf.get(line.key)} key={line.key} value={line.key}>
+      {line.kind === "face" ? (
+        <FaceLine
+          family={
+            own.has(line.value) ? unquoted(line.value) : firstOf(stackOf(line.value) ?? line.value)
+          }
+          meta={
+            own.has(line.value)
+              ? weightsWords(
+                  families.find((each) => valueOf(each.family) === line.value)?.weights ?? [],
+                )
+              : undefined
+          }
+          name={
+            families.find((each) => valueOf(each.family) === line.value)?.family ??
+            fonts.find((choice) => choice.value === line.value)?.label ??
+            line.value
+          }
+          own={families.some((each) => each.family === firstOf(stackOf(line.value) ?? line.value))}
+          session={fontsFound ? session : null}
+        />
+      ) : line.kind === "open" ? (
+        <>
+          <OpenFontName font={line.font} />
+          {taking === line.font.id ? (
+            <Spinner />
+          ) : (
+            <Text variant="meta">
+              {[
+                line.font.category.replaceAll("-", " "),
+                countWords(line.font.weights.length, "weight"),
+              ]
+                .filter(Boolean)
+                .join(", ")}
+            </Text>
+          )}
+        </>
+      ) : line.kind === "remove" ? (
+        <span className="min-w-0 flex-1 truncate text-destructive-foreground">
+          {`${line.family}: its text falls back to ${fallbackOf(line.family, tokens)}`}
+        </span>
+      ) : line.kind === "add" ? (
+        <>
+          <span className="min-w-0 flex-1 truncate">Add a font</span>
+          <Text variant="meta">up to 2 MB</Text>
+        </>
+      ) : line.kind === "type" ? (
+        <span className="min-w-0 flex-1 truncate">Type a stack</span>
+      ) : (
+        <span className="min-w-0 flex-1 truncate">Remove a font</span>
+      )}
+    </ComboboxItem>
+  );
+
   return (
-    <Menu onOpenChange={setOpen} open={open}>
+    <Combobox<string>
+      autoHighlight
+      filteredItems={keys}
+      items={keys}
+      onItemHighlighted={(key) => {
+        const line = key === undefined ? undefined : byKey.get(key);
+        onPreview?.(line?.kind === "face" ? line.value : null);
+      }}
+      onOpenChange={(next) => {
+        // A family being fetched keeps the list standing: it closes once it stands chosen.
+        if (next) setOpen(true);
+        else if (taking === null) close();
+      }}
+      onValueChange={(key) => {
+        const line = key === null ? undefined : byKey.get(key);
+        if (line !== undefined) choose(line);
+      }}
+      open={open}
+      value={null}
+    >
       {trigger ?? (
-        <MenuTrigger
+        <ComboboxTrigger
           aria-label="Font"
           disabled={held}
           render={<SelectButton size="field" variant="flat" />}
         >
           <span className="truncate">{shown}</span>
-        </MenuTrigger>
+        </ComboboxTrigger>
       )}
-      <MenuPopup align="start">
-        {session === null || held ? null : (
-          <>
-            <MenuItem onClick={() => pickFonts(session, (family) => onChoose(valueOf(family)))}>
-              Add a font
-              <Text variant="meta">up to 2 MB</Text>
-            </MenuItem>
-            {fontsFound ? (
-              <MenuSub>
-                <MenuSubTrigger>Find an open font</MenuSubTrigger>
-                <MenuSubPopup>
-                  <OpenFonts
-                    onTaken={(family) => {
-                      onChoose(valueOf(family));
-                      setOpen(false);
-                    }}
-                    session={session}
-                  />
-                </MenuSubPopup>
-              </MenuSub>
-            ) : null}
-            <MenuSeparator />
-          </>
-        )}
-        {families.length === 0 ? null : (
-          <>
-            <MenuGroup>
-              <MenuGroupLabel>This design's fonts</MenuGroupLabel>
-              {families.map((each) => (
-                <MenuItem key={each.family} onClick={() => onChoose(valueOf(each.family))}>
-                  <span
-                    className="min-w-0 flex-1 truncate"
-                    style={{ fontFamily: `"${sampleFamily(each.family)}", inherit` }}
-                  >
-                    {each.family}
-                  </span>
-                  <Text variant="meta">{weightsWords(each.weights)}</Text>
-                </MenuItem>
-              ))}
-            </MenuGroup>
-            <MenuSeparator />
-          </>
-        )}
-        {others.map((choice) => (
-          <MenuItem key={choice.value} onClick={() => onChoose(choice.value)}>
-            {choice.label}
-          </MenuItem>
-        ))}
-        {onType === undefined || held ? null : (
-          <>
-            <MenuSeparator />
-            <MenuItem onClick={onType}>Type a stack</MenuItem>
-          </>
-        )}
-        {session === null || held || families.length === 0 ? null : (
-          <>
-            <MenuSeparator />
-            <MenuSub>
-              <MenuSubTrigger>Remove a font</MenuSubTrigger>
-              <MenuSubPopup>
-                {families.map((each) => (
-                  <MenuItem
-                    key={each.family}
-                    onClick={() => removeDesignFont(session, each.family)}
-                    variant="destructive"
-                  >
-                    {`${each.family}: its text falls back to ${fallbackOf(each.family, tokens)}`}
-                  </MenuItem>
-                ))}
-              </MenuSubPopup>
-            </MenuSub>
-          </>
-        )}
-      </MenuPopup>
-    </Menu>
+      <ComboboxPopup align="start" className="flex w-72 flex-col">
+        <div className="relative">
+          <ComboboxSearchInput
+            aria-label={removing ? "A font to take out" : "Find a font"}
+            onChange={(event) => setTyped(event.currentTarget.value)}
+            placeholder={removing ? "Take out…" : fontsFound && edits ? "Find a font" : "Font"}
+            value={typed}
+          />
+          {found.state === "looking" ? (
+            <span className="pointer-events-none absolute end-3 top-2.5 flex h-6.5 items-center">
+              <Spinner />
+            </span>
+          ) : null}
+        </div>
+        <ComboboxList>
+          {group("This design's fonts", ownLines)}
+          {group(ownLines.length > 0 ? "Others" : "Fonts", otherLines)}
+          {group("Open fonts", openLines)}
+          {group("Take out of the design", removeLines)}
+          {found.state === "away" ? (
+            <Text className="px-2 py-1" render={<div />} variant="meta">
+              {found.said}
+            </Text>
+          ) : null}
+          {actLines.length > 0 ? (
+            <div className="mt-1 border-t border-border/70 pt-1">{actLines.map(row)}</div>
+          ) : null}
+        </ComboboxList>
+      </ComboboxPopup>
+    </Combobox>
+  );
+}
+
+/** Faces every machine has, or the browser names itself: drawn as they are. */
+const LOCAL =
+  /^(?:serif|sans-serif|monospace|cursive|fantasy|math|system-ui|ui-[\w-]+|-apple-system|blinkmacsystemfont|georgia|arial|helvetica(?: neue)?|times(?: new roman)?|courier(?: new)?|verdana|tahoma|trebuchet ms|menlo|monaco|segoe ui)$/iu;
+
+/**
+ * A face's line: its name in the face itself (a file of the design as this app loaded it, a face
+ * every machine has as it is), then what it holds. A family the design only imports stands in
+ * the list's face: this app loads nothing of another site.
+ */
+function FaceLine({
+  name,
+  family,
+  own,
+  meta,
+  session,
+}: {
+  readonly name: string;
+  readonly family: string;
+  readonly own: boolean;
+  readonly meta: string | undefined;
+  /** Where the Mate finds open fonts: a family the design only imports is drawn by its sample. */
+  readonly session: DesignSessionStore | null;
+}) {
+  const face = own
+    ? `"${sampleFamily(family)}", var(--font-sans)`
+    : LOCAL.test(family.trim())
+      ? `${/\s/u.test(family) ? `"${family}"` : family}, var(--font-sans)`
+      : undefined;
+  if (face === undefined && session !== null && family !== "") {
+    // A variable says its family beside its name; a family named plainly is its own name.
+    return name.toLowerCase() === family.toLowerCase() ? (
+      <span className="flex min-w-0 flex-1">
+        <FamilyName family={family} session={session} />
+      </span>
+    ) : (
+      <>
+        <span className="min-w-0 flex-1 truncate">{name}</span>
+        <Text variant="meta">
+          <FamilyName family={family} session={session} />
+        </Text>
+      </>
+    );
+  }
+  return (
+    <>
+      <span
+        className="min-w-0 flex-1 truncate"
+        style={face === undefined ? undefined : { fontFamily: face }}
+      >
+        {name}
+      </span>
+      {meta === undefined ? null : <Text variant="meta">{meta}</Text>}
+    </>
   );
 }

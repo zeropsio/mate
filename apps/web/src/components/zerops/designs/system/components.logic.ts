@@ -155,6 +155,9 @@ function firstWordsOf(tree: ScreenTree, id: NodeId): string | null {
   return name === "" ? null : name;
 }
 
+/** What the drawing tools call what they draw (`useCanvasHands`): a tool's word, never a person's. */
+const TOOL_NAMES = new Set(["Frame", "Rectangle", "Ellipse", "Star", "Polygon", "Path"]);
+
 /** A name no component has yet: `card`, then `card-2`. */
 export function freePartName(wanted: string, parts: ReadonlyArray<DesignPart>): string {
   const base = slugOf(wanted) || "component";
@@ -178,6 +181,9 @@ export function madeComponent(input: {
 }): {
   readonly file: string;
   readonly name: string;
+  /** Where its instance stands: under `parent`, at `index`. */
+  readonly parent: NodeId;
+  readonly index: number;
   readonly edits: ReadonlyArray<ScreenEdit>;
   readonly files: ReadonlyArray<FileChange>;
 } | null {
@@ -185,9 +191,13 @@ export function madeComponent(input: {
   const node = tree.nodes.get(id);
   const parent = node?.parent == null ? undefined : tree.nodes.get(node.parent);
   if (node === undefined || parent === undefined || id === tree.body) return null;
+  // A drawing tool's own word for what it made (a Frame) is no name a person gave: its words
+  // name it first.
+  const given = node.attributes.get("data-name");
   const name = freePartName(
-    node.attributes.get("data-name") ??
+    (given !== undefined && !TOOL_NAMES.has(given.trim()) ? given : null) ??
       firstWordsOf(tree, id) ??
+      given ??
       TAG_NAMES[node.tag] ??
       KIND_NAMES[node.layer.kind] ??
       "block",
@@ -215,6 +225,8 @@ export function madeComponent(input: {
   return {
     file: made.file,
     name,
+    parent: parent.id,
+    index: parent.children.indexOf(id),
     // Taken out, then its instance put where it stood: its parent precedes it, so its id holds.
     edits: [
       { kind: "remove", nodes: [id] },

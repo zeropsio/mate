@@ -134,6 +134,8 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     "[data-mate-missing]>*{display:none!important}" +
     "[data-mate-missing]::before{content:attr(data-mate-missing)}" +
     "[data-mate-editing]{outline:none!important;cursor:text}" +
+    // A page loaded before its fonts are in shows its ground only, never its words in another face.
+    "html[data-mate-fonts-wait] body *{visibility:hidden!important}" +
     // A component's empty places, shown as spots while one is dragged or its instance selected.
     // Tailwind's base hides `[hidden]` with a layered `!important` no rule here outranks: a shown
     // spot loses its `hidden` instead (`showPlaces`).
@@ -429,6 +431,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
    */
   const still = () => {
     const copy = document.documentElement.cloneNode(true) as HTMLElement;
+    copy.removeAttribute("data-mate-fonts-wait");
     const originals = document.documentElement.querySelectorAll("*");
     const copies = copy.querySelectorAll("*");
     originals.forEach((element, index) => {
@@ -473,6 +476,244 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     observer.observe(document.head, { childList: true, subtree: true, characterData: true });
   };
 
+  // ── Fonts ──────────────────────────────────────────────────────────────────────────────────
+  // A page never shows its words in a fallback face for a moment. A style's faces are made anew
+  // each time its text is set, and a face made anew draws in the fallback until its file comes
+  // again (a file not kept by the browser comes from the network). So each font import is a style
+  // of its own, kept while the page keeps the import; and the faces the theme declares itself go
+  // through Tailwind's style, which it writes whole on every new class, so each is also held in
+  // the font set, where it stays loaded and the browser takes it before the style's (a face added
+  // later wins). A change that brings faces is drawn once those its words use are in: meanwhile
+  // the page stands as it was.
+
+  /** The longest a change waits for its fonts: a file that never comes shows it as it stands. */
+  const FONTS_WAIT_MS = 3000;
+  /** An `@import` statement, quoted or `url(…)`, with its media and layers (as compose has it). */
+  const IMPORT = /@import\s+(?:url\(\s*(?:"[^"]*"|'[^']*'|[^)]*)\s*\)|"[^"]*"|'[^']*')[^;]*;/gu;
+  /** Each import statement the page stands on, and the style it stands in. */
+  const importStyles = new Map<string, HTMLStyleElement>();
+  /** Each face the theme declares itself, by its descriptors, as held in the font set. */
+  const heldFaces = new Map<string, FontFace>();
+  /** The imports and the theme's faces the page stands on, and the texts they were read from. */
+  let fontsKey: string | null = null;
+  let fontsStyles: string | null = null;
+  let fontsImports: string | null = null;
+
+  const facesIn = (css: string) => {
+    const faces = new Map<
+      string,
+      { family: string; src: string; descriptors: FontFaceDescriptors }
+    >();
+    const sheet = new CSSStyleSheet();
+    try {
+      sheet.replaceSync(css.replace(IMPORT, ""));
+    } catch {
+      return faces;
+    }
+    const walk = (rules: CSSRuleList) => {
+      for (const rule of Array.from(rules)) {
+        if (rule instanceof CSSFontFaceRule) {
+          const read = (name: string) => rule.style.getPropertyValue(name).trim();
+          const family = read("font-family").replace(/^(["'])(.*)\1$/u, "$2");
+          const src = read("src");
+          if (!family || !src) continue;
+          const descriptors: FontFaceDescriptors = {};
+          if (read("font-weight")) descriptors.weight = read("font-weight");
+          if (read("font-style")) descriptors.style = read("font-style");
+          if (read("font-stretch")) descriptors.stretch = read("font-stretch");
+          if (read("unicode-range")) descriptors.unicodeRange = read("unicode-range");
+          if (read("font-display")) descriptors.display = read("font-display") as FontDisplay;
+          if (read("font-feature-settings"))
+            descriptors.featureSettings = read("font-feature-settings");
+          faces.set(JSON.stringify([family, src, descriptors]), { family, src, descriptors });
+        } else if ("cssRules" in rule) {
+          walk((rule as CSSGroupingRule).cssRules);
+        }
+      }
+    };
+    walk(sheet.cssRules);
+    return faces;
+  };
+
+  /** The letters a page's words are drawn with, as code points: the faces that cover them load. */
+  const lettersOf = (root: Node) => {
+    const letters = new Set<number>();
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node && letters.size < 400; node = walker.nextNode()) {
+      const parent = node.parentElement?.tagName;
+      if (parent === "SCRIPT" || parent === "STYLE") continue;
+      for (const letter of node.nodeValue ?? "") {
+        const code = letter.codePointAt(0)!;
+        if (code > 32) letters.add(code);
+      }
+    }
+    return letters;
+  };
+
+  const covers = (range: string, letters: Set<number>) =>
+    range.split(",").some((part) => {
+      const [from, to] = part.trim().replace(/^u\+/iu, "").split("-");
+      if (!from) return false;
+      const low = parseInt(from.replaceAll("?", "0"), 16);
+      const high = parseInt((to ?? from).replaceAll("?", "F"), 16);
+      for (const letter of letters) if (letter >= low && letter <= high) return true;
+      return false;
+    });
+
+  /** The faces of the page that draw some of its letters and are not in yet. */
+  const facesToCome = (letters: Set<number>) =>
+    Array.from(document.fonts).filter(
+      (face) =>
+        face.status !== "loaded" && face.status !== "error" && covers(face.unicodeRange, letters),
+    );
+
+  const within = (work: Promise<unknown>) =>
+    Promise.race([work, new Promise((done) => setTimeout(done, FONTS_WAIT_MS))]);
+
+  /** When a style's imports have come (or failed). */
+  const importsIn = (style: HTMLStyleElement) =>
+    new Promise((done) => {
+      let rules: CSSRule[] = [];
+      try {
+        rules = Array.from(style.sheet?.cssRules ?? []);
+      } catch {
+        // Unreadable: waited for as not come.
+      }
+      if (rules.length > 0 && rules.every((rule) => (rule as CSSImportRule).styleSheet !== null))
+        return done(undefined);
+      style.addEventListener("load", done, { once: true });
+      style.addEventListener("error", done, { once: true });
+    });
+
+  /** What the page drawn next no longer stands on, taken away once it is drawn. */
+  let fontsLeaving: { statements: Set<string>; faces: Set<string> } | null = null;
+
+  /**
+   * Puts in the fonts a page to come stands on, beside those standing: null when it brings none,
+   * else when those its letters use are in.
+   */
+  const bringFonts = (
+    imports: string,
+    styles: string,
+    letters: () => Set<number>,
+    imported: Promise<unknown>[] = [],
+  ): Promise<void> | null => {
+    const tailwind = tailwindStyle();
+    // A page handed on with its rules built changes nothing of its styles.
+    if (!tailwind || (styles === fontsStyles && imports === fontsImports)) return null;
+    fontsStyles = styles;
+    fontsImports = imports;
+    const statements = imports.match(IMPORT) ?? [];
+    const faces = facesIn(styles);
+    const key = `${imports}\u0000${[...faces.keys()].join("\n")}`;
+    if (key === fontsKey) return null;
+    fontsKey = key;
+    const wanted = new Set(statements);
+    // A style that also holds an import the page no longer has goes: those it keeps get their own.
+    const torn = new Set<HTMLStyleElement>();
+    for (const [statement, style] of importStyles) if (!wanted.has(statement)) torn.add(style);
+    for (const statement of statements) {
+      const standing = importStyles.get(statement);
+      if (standing && !torn.has(standing)) continue;
+      const style = document.createElement("style");
+      style.setAttribute("data-mate-imports", "");
+      style.textContent = statement;
+      tailwind.before(style);
+      imported.push(importsIn(style));
+      importStyles.set(statement, style);
+    }
+    for (const [face, { family, src, descriptors }] of faces) {
+      if (heldFaces.has(face)) continue;
+      const held = new FontFace(family, src, descriptors);
+      document.fonts.add(held);
+      heldFaces.set(face, held);
+    }
+    fontsLeaving = { statements: wanted, faces: new Set(faces.keys()) };
+    return within(
+      Promise.all(imported).then(() =>
+        Promise.allSettled(facesToCome(letters()).map((face) => face.load())),
+      ),
+    ).then(() => undefined);
+  };
+
+  /** Takes away the imports and held faces the page just drawn no longer stands on. */
+  const leaveFonts = () => {
+    if (!fontsLeaving) return;
+    const { statements, faces } = fontsLeaving;
+    fontsLeaving = null;
+    for (const statement of importStyles.keys())
+      if (!statements.has(statement)) importStyles.delete(statement);
+    const standing = new Set(importStyles.values());
+    for (const style of Array.from(document.head.querySelectorAll("style[data-mate-imports]")))
+      if (!standing.has(style as HTMLStyleElement)) style.remove();
+    for (const [face, held] of heldFaces) {
+      if (faces.has(face)) continue;
+      document.fonts.delete(held);
+      heldFaces.delete(face);
+    }
+  };
+
+  /** The fonts of the page it loaded with, taken as the runtime's own; its words wait for them. */
+  const adoptFonts = () => {
+    const tailwind = tailwindStyle();
+    const first = Array.from(document.head.querySelectorAll("style:not([type])")).find(
+      (element): element is HTMLStyleElement =>
+        element instanceof HTMLStyleElement &&
+        (element.textContent ?? "").trimStart().startsWith("@import") &&
+        element.nextElementSibling === tailwind,
+    );
+    const imports = first?.textContent ?? "";
+    const imported: Promise<unknown>[] = [];
+    if (first) {
+      first.setAttribute("data-mate-imports", "");
+      for (const statement of imports.match(IMPORT) ?? []) importStyles.set(statement, first);
+      imported.push(importsIn(first));
+    }
+    const letters = () => (document.body ? lettersOf(document.body) : new Set<number>());
+    const ready = bringFonts(imports, tailwind?.textContent ?? "", letters, imported) ?? null;
+    const html = document.documentElement;
+    const waiting = ready !== null || facesToCome(letters()).length > 0;
+    if (!waiting) return;
+    html.setAttribute("data-mate-fonts-wait", "");
+    // Tailwind's own faces stand once it has built its rules: those load as the page draws.
+    void within(
+      Promise.all([ready, ...imported]).then(() =>
+        Promise.allSettled(facesToCome(letters()).map((face) => face.load())),
+      ),
+    ).then(() => {
+      html.removeAttribute("data-mate-fonts-wait");
+      queueMeasure();
+    });
+  };
+
+  /** A change waiting for its fonts; the last one asked for, drawn once they are in. */
+  let fontsWaiting: MorphMessage | null = null;
+  let fontsComing = false;
+
+  /** Draws a page to come once the fonts it stands on are in; at once when it brings none. */
+  const morphWhenFonts = (message: MorphMessage) => {
+    if (fontsComing) {
+      fontsWaiting = message;
+      return;
+    }
+    const ready = bringFonts(message.imports, message.styles, () => {
+      const template = document.createElement("template");
+      template.innerHTML = message.body;
+      return lettersOf(template.content);
+    });
+    if (ready === null) {
+      morph(message);
+      return;
+    }
+    fontsComing = true;
+    void ready.then(() => {
+      fontsComing = false;
+      const next = fontsWaiting ?? message;
+      fontsWaiting = null;
+      morphWhenFonts(next);
+    });
+  };
+
   const morph = (message: MorphMessage) => {
     version = message.version;
     lastMorph = message;
@@ -502,25 +743,6 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
       if (html.getAttribute(name) !== value) html.setAttribute(name, value);
     }
     const style = tailwindStyle();
-    // Font imports change only with the theme: rewritten only then, or fonts would load again.
-    // Tailwind's own output is a plain style too: the imports' one is known by its words.
-    if (style) {
-      let imports = Array.from(document.head.querySelectorAll("style:not([type])")).find(
-        (element): element is HTMLStyleElement =>
-          element instanceof HTMLStyleElement &&
-          (element.hasAttribute("data-mate-imports") ||
-            ((element.textContent ?? "").trimStart().startsWith("@import") &&
-              element.nextElementSibling === style)),
-      );
-      if ((imports?.textContent ?? "") !== message.imports) {
-        if (!imports) {
-          imports = document.createElement("style");
-          style.before(imports);
-        }
-        imports.setAttribute("data-mate-imports", "");
-        imports.textContent = message.imports;
-      }
-    }
     if (style && style.textContent !== message.styles) style.textContent = message.styles;
     for (const [name, value] of Object.entries(message.bodyAttributes)) {
       if (body.getAttribute(name) !== value) body.setAttribute(name, value);
@@ -540,6 +762,8 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     }
     const log: MorphLog | null = marked ? { added: [], changed: [], typed: [], gone: [] } : null;
     morphChildren(body, template.content, log);
+    // A page drawn again while the next one waits for its fonts keeps what it stands on.
+    if (!fontsComing) leaveFonts();
     markMissing();
     if (editing && !editing.element.isConnected) editing = null;
     showPlaces();
@@ -1555,7 +1779,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     switch (message.kind) {
       case "morph":
         if (asleep) waiting = { ...(message as unknown as MorphMessage), animate: false };
-        else morph(message as unknown as MorphMessage);
+        else morphWhenFonts(message as unknown as MorphMessage);
         break;
       case "hit":
         post({ kind: "hit", id: message.id, chain: hit(message.x as number, message.y as number) });
@@ -1639,7 +1863,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
         if (!asleep && waiting) {
           const next = waiting;
           waiting = null;
-          morph(next);
+          morphWhenFonts(next);
         }
         break;
     }
@@ -1661,6 +1885,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
   );
 
   markMissing();
+  adoptFonts();
   setTimeout(groundPage, 0);
   window.addEventListener("load", groundPage);
   const observer = new ResizeObserver(() => queueMeasure());

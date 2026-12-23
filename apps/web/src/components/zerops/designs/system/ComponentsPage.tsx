@@ -143,6 +143,12 @@ export function makeComponent(store: DesignSessionStore): string | null {
     files: made.files,
   });
   if (done === null) return null;
+  // What was chosen is now its instance, standing where it stood: chosen, it copies, moves and
+  // takes a look as any element does.
+  const after = store.getState().tree(selection.screen);
+  const instance = after?.nodes.get(made.parent)?.children[made.index];
+  if (instance !== undefined && after?.nodes.get(instance)?.tag.startsWith(INSTANCE_PREFIX))
+    store.getState().select({ kind: "nodes", screen: selection.screen, nodes: [instance] });
   state.setColumnPage("components");
   return made.file;
 }

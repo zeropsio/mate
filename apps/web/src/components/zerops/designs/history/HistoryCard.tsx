@@ -386,8 +386,8 @@ function Line(props: {
     line: props.where === "" ? undefined : props.where,
     meta: props.when,
     picked: props.here,
+    // One line at the card's width, its pages on the line under it.
     title: props.what,
-    titleWraps: true,
   } as const;
   return (
     <div

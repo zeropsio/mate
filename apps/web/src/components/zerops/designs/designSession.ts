@@ -25,6 +25,7 @@ import type {
   NodeId,
   Point,
   ScreenEdit,
+  ScreenNode,
   ScreenTree,
   WordRun,
 } from "@t3tools/shared/design/model";
@@ -34,6 +35,7 @@ import type { ResizeHandle } from "./canvas/geometry";
 
 import {
   MANIFEST_FILE,
+  PARTS_FOLDER,
   THEME_FILE,
   layDesign,
   rowArrivals,
@@ -46,7 +48,7 @@ import {
 } from "@t3tools/shared/design/format";
 import { applyEdit } from "@t3tools/shared/design/edit";
 import { joinFile } from "@t3tools/shared/design/join";
-import { fileWords } from "@t3tools/shared/design/naming";
+import { fileWords, type PartHeading } from "@t3tools/shared/design/naming";
 import { partWords } from "@t3tools/shared/design/parts";
 import { cardEdits } from "@t3tools/shared/design/props";
 import { followNodes, readScreen } from "@t3tools/shared/design/tree";
@@ -988,6 +990,21 @@ export function createDesignSession(
     return titled;
   };
 
+  /**
+   * The first heading a component in use draws (its own file's, else its library's), read when a
+   * screen's names are: a section keeps the title its card gave it once the card is a component.
+   */
+  const partHeading = (node: ScreenNode): PartHeading | null => {
+    const file = `${PARTS_FOLDER}${node.tag.slice(2)}.html`;
+    const state = store.getState();
+    const text = state.files.get(file)?.text ?? state.library?.files.get(file)?.text;
+    if (text === undefined) return null;
+    for (const each of treeOf(text).nodes.values())
+      if (/^h[1-6]$/u.test(each.tag) && each.label !== "")
+        return { tag: each.tag, words: each.label };
+    return null;
+  };
+
   const treeOf = (text: string): ScreenTree => {
     const known = trees.get(text);
     if (known) {
@@ -995,7 +1012,7 @@ export function createDesignSession(
       trees.set(text, known);
       return known;
     }
-    const tree = readScreen(text);
+    const tree = readScreen(text, { partHeading });
     trees.set(text, tree);
     if (trees.size > TREES_HELD) trees.delete(trees.keys().next().value!);
     return tree;

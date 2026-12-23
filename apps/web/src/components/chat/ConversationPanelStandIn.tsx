@@ -75,6 +75,7 @@ export function useConversationPanelStandIn(
         }
         widthStorageKey={`t3code:preview-panel-width:${threadKey}`}
         wide={design}
+        aloneWhereNarrow
         {...(standIn.defaultWidth === undefined ? {} : { defaultWidth: standIn.defaultWidth })}
         surfaces={standIn.surfaces}
         activeSurfaceId={standIn.activeSurfaceId}

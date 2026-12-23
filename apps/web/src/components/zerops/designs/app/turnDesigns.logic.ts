@@ -10,6 +10,7 @@ import {
   deviceHeight,
   leastHeight,
   ownVersionName,
+  pagesInOrder,
   placeScreens,
   readManifest,
   versionOfFile,
@@ -224,7 +225,7 @@ const NO_SHEETS: DesignSheets = { sheets: [], parts: [], gone: [] };
  */
 export function sheetsOf(design: TurnDesign, files: ReadonlyMap<string, DesignText>): DesignSheets {
   if (files.size === 0) return NO_SHEETS;
-  // The canvas's own list: by file name, which `placeScreens` then lays.
+  // The canvas's own list, which `placeScreens` lays and `pagesInOrder` reads in the one order.
   const all = [...files.keys()]
     .filter((file) => designFileKind(file) === "screen")
     .toSorted((a, b) => a.localeCompare(b));
@@ -238,23 +239,8 @@ export function sheetsOf(design: TurnDesign, files: ReadonlyMap<string, DesignTe
   const stands = (file: string) => files.has(file) && !design.removed.includes(file);
   const touched = design.screens.length === 0 && design.theme ? all : design.screens.filter(stands);
   const present = new Set(all);
-  // A page that stands with another is read with it: its place is the other's.
-  const leadOf = (file: string): string => {
-    const desktop = desktopOf(file, present) ?? file;
-    return versionOfFile(desktop)?.base ?? desktop;
-  };
-  const at = (file: string) => places.get(file) ?? { x: 0, y: 0 };
-  const rank = (file: string): readonly [number, number, number, number] => {
-    const lead = present.has(leadOf(file)) ? leadOf(file) : file;
-    const desktop = desktopOf(file, present) ?? file;
-    return [at(lead).y, at(lead).x, versionOfFile(desktop)?.n ?? 1, desktop === file ? 0 : 1];
-  };
-  const ordered = touched.toSorted((a, b) => {
-    const [left, right] = [rank(a), rank(b)];
-    for (let index = 0; index < left.length; index++)
-      if (left[index] !== right[index]) return left[index]! - right[index]!;
-    return a.localeCompare(b);
-  });
+  const shown = new Set(touched);
+  const ordered = pagesInOrder(all, places).filter((file) => shown.has(file));
   return {
     sheets: ordered.map((file) => {
       const desktop = desktopOf(file, present);

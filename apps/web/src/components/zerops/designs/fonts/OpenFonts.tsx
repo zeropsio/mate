@@ -1,46 +1,31 @@
 /**
- * Finding an open font by its name, inside the Font list: a field, the families the Mate found
- * for what was typed, and a press on one takes it into the design. The Mate looks and fetches
- * (`designs.findFonts`, `designs.takeFont`); the page asks nobody else. While a family is
- * fetched its line wears the spinner; the list keeps its height.
+ * Open fonts in the Font list, as one types: the families the Mate finds for the words typed
+ * (`designs.findFonts`), each name drawn in its own face, and the press that takes one into the
+ * design (`designs.takeFont`). The Mate looks and fetches: the files, and with each family found
+ * its name's own letters in its face; the page asks nobody else.
  */
 import { failureWords } from "@t3tools/shared/failureWords";
-import { countWords } from "@t3tools/shared/listWords";
 import { useEffect, useState } from "react";
 
-import { Input } from "~/components/ui/input";
-import { MenuItem } from "~/components/ui/menu";
-import { Spinner } from "~/components/ui/spinner";
-import { Text } from "~/components/ui/text";
-
 import type { DesignSession, DesignSessionStore } from "../designSession";
-import { takeOpenFont } from "./designFonts";
 
 /** How long the field rests before the Mate is asked: a name typed is one question. */
 const TYPED_REST_MS = 250;
 
 /** A family as the Mate names it (`DesignSession.findFonts`). */
-type OpenFont = Awaited<ReturnType<DesignSession["findFonts"]>>[number];
+export type OpenFont = Awaited<ReturnType<DesignSession["findFonts"]>>[number];
 
-type Found =
+export type OpenFontsFound =
   | { readonly state: "idle" | "looking" }
   | { readonly state: "found"; readonly fonts: ReadonlyArray<OpenFont> }
   | { readonly state: "away"; readonly said: string };
 
-export function OpenFonts({
-  session,
-  onTaken,
-}: {
-  readonly session: DesignSessionStore;
-  /** A family stands in the design now. */
-  readonly onTaken: (family: string) => void;
-}) {
-  const [typed, setTyped] = useState("");
-  const [found, setFound] = useState<Found>({ state: "idle" });
-  const [taking, setTaking] = useState<string | null>(null);
+/** The open families the Mate finds for what was typed, two letters or more; idle without a Mate. */
+export function useOpenFonts(session: DesignSessionStore | null, typed: string): OpenFontsFound {
+  const [found, setFound] = useState<OpenFontsFound>({ state: "idle" });
   const query = typed.trim();
   useEffect(() => {
-    if (query.length < 2) {
+    if (session === null || query.length < 2) {
       setFound({ state: "idle" });
       return;
     }
@@ -65,68 +50,94 @@ export function OpenFonts({
       clearTimeout(timer);
     };
   }, [query, session]);
-  const take = (font: OpenFont) => {
-    if (taking !== null) return;
-    setTaking(font.id);
-    void takeOpenFont(session, font.id).then((family) => {
-      setTaking(null);
-      if (family !== null) onTaken(family);
-    });
-  };
+  return found;
+}
+
+/** The name an open family's sample is loaded under into this app. */
+const openSampleFamily = (family: string) => `mate open ${family}`;
+
+const samples = new Map<string, Promise<boolean>>();
+
+/** Loads an open family's sample under its own name; answers whether it could be read. */
+function loadSample(font: OpenFont & { readonly sample: string }): Promise<boolean> {
+  const held = samples.get(font.id);
+  if (held) return held;
+  const face = new FontFace(openSampleFamily(font.family), `url(${JSON.stringify(font.sample)})`, {
+    unicodeRange: [...new Set(font.family)]
+      .map((letter) => `U+${letter.codePointAt(0)!.toString(16)}`)
+      .join(","),
+  });
+  document.fonts.add(face);
+  const loading = face.load().then(
+    () => true,
+    () => false,
+  );
+  samples.set(font.id, loading);
+  return loading;
+}
+
+/**
+ * An open family's name in its own face, from the sample the Mate found with it; in the list's
+ * face until it is read, and where none came.
+ */
+export function OpenFontName({ font }: { readonly font: OpenFont }) {
+  const [drawn, setDrawn] = useState(false);
+  useEffect(() => {
+    if (font.sample === undefined) return;
+    let stale = false;
+    void loadSample({ ...font, sample: font.sample }).then((came) => !stale && setDrawn(came));
+    return () => {
+      stale = true;
+    };
+  }, [font]);
   return (
-    <div className="flex w-64 flex-col gap-1">
-      <div className="relative">
-        <Input
-          aria-label="An open font's name"
-          autoFocus
-          onChange={(event) => setTyped(event.currentTarget.value)}
-          // Letters are the field's: the list around it would take them as a jump to a line.
-          onKeyDown={(event) => {
-            if (event.key.length === 1 || event.key === "Backspace" || event.key === "Delete") {
-              event.stopPropagation();
-            }
-          }}
-          placeholder="Fraunces, Cormorant…"
-          size="field"
-          value={typed}
-        />
-        {found.state === "looking" ? (
-          <span className="pointer-events-none absolute inset-y-0 end-2 flex items-center">
-            <Spinner />
-          </span>
-        ) : null}
-      </div>
-      {found.state === "found" && found.fonts.length === 0 ? (
-        <Text className="px-2 py-1" variant="meta">
-          No open font is called that.
-        </Text>
-      ) : null}
-      {found.state === "away" ? (
-        <Text className="px-2 py-1" variant="meta">
-          {found.said}
-        </Text>
-      ) : null}
-      {found.state === "found"
-        ? found.fonts.map((font) => (
-            <MenuItem
-              closeOnClick={false}
-              disabled={taking !== null && taking !== font.id}
-              key={font.id}
-              onClick={() => take(font)}
-            >
-              <span className="min-w-0 flex-1 truncate">{font.family}</span>
-              {taking === font.id ? (
-                <Spinner />
-              ) : (
-                <Text variant="meta">
-                  {[font.category.replaceAll("-", " "), countWords(font.weights.length, "weight")]
-                    .filter(Boolean)
-                    .join(", ")}
-                </Text>
-              )}
-            </MenuItem>
-          ))
-        : null}
-    </div>
+    <span
+      className="min-w-0 flex-1 truncate"
+      style={
+        drawn ? { fontFamily: `"${openSampleFamily(font.family)}", var(--font-sans)` } : undefined
+      }
+    >
+      {font.family}
+    </span>
+  );
+}
+
+const named = new Map<string, Promise<OpenFont | undefined>>();
+
+/**
+ * A family the design names but holds no file of (a theme's import), drawn by the sample the
+ * Mate finds for its name: asked once per family, in the list's face until it is read.
+ */
+export function FamilyName({
+  session,
+  family,
+}: {
+  readonly session: DesignSessionStore;
+  readonly family: string;
+}) {
+  const [font, setFont] = useState<OpenFont | undefined>(undefined);
+  useEffect(() => {
+    let stale = false;
+    const key = family.toLowerCase();
+    let asking = named.get(key);
+    if (asking === undefined) {
+      asking = session
+        .getState()
+        .findFonts(family)
+        .then(
+          (fonts) => fonts.find((each) => each.family.toLowerCase() === key),
+          () => undefined,
+        );
+      named.set(key, asking);
+    }
+    void asking.then((found) => !stale && setFont(found));
+    return () => {
+      stale = true;
+    };
+  }, [family, session]);
+  return font === undefined ? (
+    <span className="min-w-0 truncate">{family}</span>
+  ) : (
+    <OpenFontName font={font} />
   );
 }

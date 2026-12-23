@@ -12,7 +12,7 @@ import { useMemo, useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import { ColorPicker, ColorSwatch } from "~/components/ui/color-picker";
-import { MenuTrigger } from "~/components/ui/menu";
+import { ComboboxTrigger } from "~/components/ui/combobox";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
@@ -118,14 +118,14 @@ export function DesignLevel() {
                   }
                   tokens={theme.tokens}
                   trigger={
-                    <MenuTrigger
+                    <ComboboxTrigger
                       aria-label={`${family}, change it everywhere`}
                       render={<Button className="justify-start" variant="ghost" />}
                     >
                       <span className="flex min-h-7 min-w-0 flex-1 items-baseline gap-3">
                         {face}
                       </span>
-                    </MenuTrigger>
+                    </ComboboxTrigger>
                   }
                   value={token.value}
                 />

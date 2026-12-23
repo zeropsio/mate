@@ -38,6 +38,7 @@ import {
   MenuSubTrigger,
   MenuTrigger,
 } from "~/components/ui/menu";
+import { ComboboxTrigger } from "~/components/ui/combobox";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { ScrubField } from "~/components/ui/scrub-field";
 import { Switch } from "~/components/ui/switch";
@@ -949,7 +950,7 @@ function VariableCell({
         trigger={
           <TooltipWhole
             render={
-              <MenuTrigger
+              <ComboboxTrigger
                 aria-label={name}
                 disabled={!mayEdit}
                 render={

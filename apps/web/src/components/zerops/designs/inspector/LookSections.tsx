@@ -177,6 +177,9 @@ export function TypeSection({
             fonts={fonts}
             mayEdit={mayEdit}
             onChoose={(value) => hands.edit(styleEdit(elements, { "font-family": value }))}
+            onPreview={(value) =>
+              hands.preview(value === null ? null : styleEdit(elements, { "font-family": value }))
+            }
             tokens={hands.tokens}
             value={font}
           />

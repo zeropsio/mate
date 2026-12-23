@@ -48,6 +48,9 @@ const PANEL_BESIDE_MIN_WIDTH = 560;
 /** The narrowest a design's canvas is drawn beside the conversation. */
 const DESIGN_BESIDE_MIN_WIDTH = 480;
 
+/** Whether a design and the conversation each get their minimum side by side in a row this wide. */
+const designFitsBeside = (row: number) => row >= SIBLING_COLUMN_MIN_WIDTH + DESIGN_BESIDE_MIN_WIDTH;
+
 /**
  * Whether a design and the conversation each get their minimum side by side in `row`, the room
  * right of the menu. Not, the open design takes the whole row or steps aside for the conversation:
@@ -62,8 +65,7 @@ export function useDesignFitsBeside(): {
   const [fits, setFits] = useState(true);
   useLayoutEffect(() => {
     if (!element) return;
-    const measure = () =>
-      setFits(element.clientWidth >= SIBLING_COLUMN_MIN_WIDTH + DESIGN_BESIDE_MIN_WIDTH);
+    const measure = () => setFits(designFitsBeside(element.clientWidth));
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
@@ -116,6 +118,11 @@ export function PreviewPanelShell(props: {
   inert?: boolean;
   /** Stepped aside for its sibling: kept with all it shows, not drawn. */
   aside?: boolean;
+  /**
+   * A wide panel standing in for one on its way takes the whole row where a design does not fit
+   * beside its sibling, as the conversation will draw it (`useDesignFitsBeside`).
+   */
+  aloneWhereNarrow?: boolean;
   children: ReactNode;
 }) {
   const isInline = props.mode === "inline";
@@ -140,6 +147,12 @@ export function PreviewPanelShell(props: {
     maxWidth: Math.max(SIBLING_COLUMN_MIN_WIDTH, (rowWidth ?? Infinity) - PANEL_BESIDE_MIN_WIDTH),
     edge: "right",
   });
+  // Measured before the first paint (`useClampedMaxWidth`), so the row is split once.
+  const alone =
+    wide &&
+    props.aloneWhereNarrow === true &&
+    rowWidth !== undefined &&
+    !designFitsBeside(rowWidth);
   usePanelSpread(
     hostRef,
     isInline && props.maximized === true,
@@ -158,12 +171,18 @@ export function PreviewPanelShell(props: {
           : "w-full",
         props.aside && "hidden",
       )}
-      style={sized ? { width: wide ? `calc(100% - ${sibling.width}px)` : `${width}px` } : undefined}
+      style={
+        sized
+          ? { width: alone ? "100%" : wide ? `calc(100% - ${sibling.width}px)` : `${width}px` }
+          : undefined
+      }
       data-preview-panel-mode={props.mode}
       inert={props.inert}
       data-preview-panel-maximized={props.maximized ? "true" : "false"}
     >
-      {sized ? <RightPanelResizeHandle handlers={wide ? sibling.handlers : handlers} /> : null}
+      {sized && !alone ? (
+        <RightPanelResizeHandle handlers={wide ? sibling.handlers : handlers} />
+      ) : null}
       {props.children}
     </div>
   );
