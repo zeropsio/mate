@@ -37,11 +37,18 @@ export interface ScrubFieldProps {
   readonly onCommit: (value: string) => void;
   /** A small press at the field's end (a variable to pick), shown while the pointer or the caret is in the field. */
   readonly end?: ReactNode;
+  /** What always stands at the field's end, after the value: how a size is kept (Fill, Hug). */
+  readonly after?: ReactNode;
+  /** The value is where it rests (0°, 100 %, Normal): it reads in quiet ink, a set one in full ink. */
+  readonly quiet?: boolean;
+  /** It stands inside another field's bar (a colour's opacity): no ground and no edge of its own. */
+  readonly bare?: boolean;
 }
 
 /**
  * A number in a dense property panel (a design's inspector), 28 px tall and as wide as its share
  * of the row, on the dense field's ground, with no edge until the pointer or the caret is in it.
+ * A value at its rest (`quiet`) is in quiet ink, so what a person set stands out among its rows.
  * At rest it reads rounded to one decimal, degrees as `°`; the caret brings the exact value. It takes a sum (`100/3`), keeps a
  * unit as typed (`1.5rem`) and gives a bare number the field's own. Enter sets it and leaves the
  * field, as leaving it does; Escape puts it back and leaves; ↑ ↓ step it (⇧ ten steps); dragging the label sideways scrubs it, showing
@@ -61,6 +68,9 @@ export function ScrubField({
   onPreview,
   onCommit,
   end,
+  after,
+  quiet = false,
+  bare = false,
 }: ScrubFieldProps) {
   const [draft, setDraft] = useState<string | null>(null);
   // At rest a figure is rounded for reading; with the caret in it, it is the exact value.
@@ -119,7 +129,10 @@ export function ScrubField({
   return (
     <span
       className={cn(
-        "group/scrub relative flex h-7 w-full min-w-0 items-center rounded-control bg-dense-field text-caption text-foreground tabular-nums outline-none transition-shadow duration-150 hover:inset-ring hover:inset-ring-border focus-within:inset-ring focus-within:inset-ring-ring",
+        "group/scrub relative flex h-7 w-full min-w-0 items-center rounded-control text-caption tabular-nums outline-none",
+        !bare &&
+          "bg-dense-field transition-shadow duration-150 hover:inset-ring hover:inset-ring-border focus-within:inset-ring focus-within:inset-ring-ring",
+        quiet ? "text-muted-foreground focus-within:text-foreground" : "text-foreground",
         disabled && "pointer-events-none opacity-64",
       )}
       data-slot="scrub-field"
@@ -149,7 +162,8 @@ export function ScrubField({
         aria-label={name}
         className={cn(
           "h-full w-full min-w-0 flex-1 bg-transparent pe-1.5 outline-none placeholder:text-muted-foreground",
-          label === null && "ps-2",
+          label === null && !bare && "ps-2",
+          bare && "text-end",
         )}
         disabled={disabled}
         // Without a label of its own, the field itself is dragged sideways to change its value.
@@ -201,11 +215,12 @@ export function ScrubField({
         value={draft ?? (focused || value === null ? shownLength(value) : restLength(value))}
       />
       {end == null ? null : (
-        // Over the value's end, on the field's own ground: showing it moves nothing under the pointer.
-        <span className="absolute inset-y-1 end-1 hidden bg-background group-focus-within/scrub:flex group-hover/scrub:flex has-data-popup-open:flex pointer-coarse:flex">
-          <span className="flex items-center bg-dense-field">{end}</span>
+        // After the value, which starts at the field's other end: showing it moves nothing.
+        <span className="me-1 hidden shrink-0 items-center group-focus-within/scrub:flex group-hover/scrub:flex has-data-popup-open:flex pointer-coarse:flex">
+          {end}
         </span>
       )}
+      {after == null ? null : <span className="flex shrink-0 items-center">{after}</span>}
     </span>
   );
 }

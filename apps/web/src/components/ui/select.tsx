@@ -35,6 +35,8 @@ const selectTriggerVariants = cva(
          * edge until the pointer or the focus is on it.
          */
         flat: "w-full min-w-0 border-transparent bg-dense-field text-foreground hover:border-border focus-visible:border-ring data-popup-open:border-ring [&_svg:not([class*='opacity-'])]:opacity-60",
+        /** The same choice inside a `FieldBar`: the bar's ground and the bar's edge, none of its own. */
+        bare: "w-full min-w-0 border-transparent text-foreground [&_svg:not([class*='opacity-'])]:opacity-60",
       },
       size: {
         compact:

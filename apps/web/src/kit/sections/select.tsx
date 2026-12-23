@@ -22,6 +22,7 @@ const VARIANTS = variantsOf<TriggerVariant>({
   default: true,
   ghost: true,
   flat: true,
+  bare: true,
   button: true,
 });
 const SIZES = variantsOf<TriggerSize>({

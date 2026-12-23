@@ -10,7 +10,8 @@ import { cn } from "~/lib/utils";
  * (`bg-item-hover`); while on it stands on the picked ground (`bg-item-picked`), a step deeper,
  * the way the one tab open does: a toggle has no mark of its own, so its ground is how it says
  * it is on. `outline` is a field-like press on the field's grounds; `segmented` a choice on a
- * track, the chosen segment raised; `inked` a lone segment on its track that stands in the ink
+ * track, the chosen segment raised; `dense` the same choice in a dense property panel, its track
+ * the dense field's ground beside `ScrubField`; `inked` a lone segment on its track that stands in the ink
  * while on, where a raised or picked ground would not read as on (a head's sub-page toggle);
  * `pill` a filter among several that can be on together, outlined in the ink while on.
  */
@@ -33,6 +34,8 @@ const toggleVariants = cva(
         segmented: "h-6 min-w-0 rounded-control px-2.5 text-caption sm:text-caption",
         /** A lone segment beside a head's small presses: their words and, on its track, their height. */
         "segmented-body": "h-7 min-w-0 rounded-control px-2 sm:h-6",
+        /** One of the nine places on a dense panel's 3 × 3 pad: three rows as tall as two fields. */
+        pad: "h-4.5 min-w-0 rounded-mark px-0",
         /** A segmented choice inside a dense row. */
         "segmented-sm": "h-5.5 min-w-0 rounded-control px-2.5 text-caption sm:text-caption",
         sm: "h-8 min-w-8 px-[calc(--spacing(1.5)-1px)] sm:h-7 sm:min-w-7",
@@ -56,6 +59,8 @@ const toggleVariants = cva(
           "border-transparent text-muted-foreground shadow-none transition-colors before:shadow-none hover:bg-segment-hover hover:text-foreground data-pressed:bg-foreground data-pressed:text-background",
         segmented:
           "border-transparent text-muted-foreground shadow-none transition-colors before:shadow-none hover:bg-segment-hover hover:text-foreground data-pressed:bg-segment data-pressed:text-foreground data-pressed:shadow-xs/10",
+        dense:
+          "border-transparent text-muted-foreground shadow-none transition-colors before:shadow-none hover:text-foreground data-pressed:bg-segment data-pressed:text-foreground data-pressed:shadow-xs/10",
       },
     },
   },

@@ -11,6 +11,7 @@ type ToggleVariant = NonNullable<ComponentProps<typeof ToggleGroup>["variant"]>;
 
 const VARIANTS = variantsOf<ToggleVariant>({
   segmented: true,
+  dense: true,
   default: true,
   ghost: true,
   inked: true,
