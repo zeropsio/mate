@@ -122,7 +122,11 @@ function MessagePicture(props: {
       style={{ width: reservedWidth, maxWidth: "100%" }}
     >
       {props.state?._tag === "Failure" ? (
-        <PictureFrame className="max-h-75 max-w-full in-data-gallery:max-h-40" style={box}>
+        <PictureFrame
+          className="max-h-75 max-w-full in-data-gallery:max-h-40"
+          size="control"
+          style={box}
+        >
           <ImageUnavailable className="size-full" reason={props.state.reason} />
         </PictureFrame>
       ) : segment.image.previewUrl ? (
@@ -134,7 +138,11 @@ function MessagePicture(props: {
           {...intent}
           onClick={() => props.onOpen(segment.image)}
         >
-          <PictureFrame className="max-h-75 max-w-full in-data-gallery:max-h-40" style={box}>
+          <PictureFrame
+            className="max-h-75 max-w-full in-data-gallery:max-h-40"
+            size="control"
+            style={box}
+          >
             <AssetImage
               loading="lazy"
               decoding="async"
@@ -154,6 +162,7 @@ function MessagePicture(props: {
           aria-label={`Picture ${segment.n}`}
           className="max-h-75 max-w-full in-data-gallery:max-h-40"
           role="img"
+          size="control"
           style={box}
           waiting
         />

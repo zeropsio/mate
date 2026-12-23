@@ -319,7 +319,7 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
                   // picture would clip the press's focus ring too.
                   <div key={image.id} className="grid">
                     {state?._tag === "Failure" ? (
-                      <PictureFrame>
+                      <PictureFrame size="control">
                         <ImageUnavailable reason={state.reason} />
                       </PictureFrame>
                     ) : image.previewUrl ? (
@@ -329,7 +329,7 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
                         onClick={() => expandImage(image)}
                         variant="bare"
                       >
-                        <PictureFrame className="h-full">
+                        <PictureFrame className="h-full" size="control">
                           <AssetImage
                             loading="lazy"
                             decoding="async"
@@ -341,7 +341,7 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
                         </PictureFrame>
                       </Button>
                     ) : (
-                      <PictureFrame>
+                      <PictureFrame size="control">
                         <span className="flex min-h-[72px] items-center justify-center px-2 py-3 text-center text-secondary-label text-2xs">
                           {image.name}
                         </span>
@@ -702,6 +702,8 @@ function MateProse({
           ) : null}
           <div
             className={cn(ANSWER_CARD_EDGE, headed || speaks ? "pt-2 pb-3.5" : "py-3.5")}
+            // The pages its turn drew come in under them as they stood (`DesignSheetsView`).
+            data-answer-words=""
             // Cut short by a Stop, its words end where they were stopped (`run-card.css`).
             data-cut-by-stop={cutByStop ? "" : undefined}
             ref={wordsRef}

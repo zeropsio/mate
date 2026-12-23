@@ -4,6 +4,7 @@
  */
 import { Card } from "~/components/ui/card";
 import { MessageBubble } from "~/components/ui/message-bubble";
+import { PictureFrame } from "~/components/ui/picture-frame";
 import { Text } from "~/components/ui/text";
 import { PointedThingView } from "~/components/zerops/designs/panel/PointedThing";
 
@@ -47,7 +48,10 @@ export function PointedSceneView(scene: PointedScene) {
           <MessageBubble>
             <div className="mb-2 flex flex-wrap gap-3">{thing}</div>
             {scene.picture ? (
-              <img alt="" className="mb-2 h-20" src="/design-fixtures/status-phone.svg" />
+              // As a message draws a picture its sender attached (`MessagePictures`).
+              <PictureFrame className="mb-2 w-fit" size="control">
+                <img alt="" className="block h-20" src="/design-fixtures/status-phone.svg" />
+              </PictureFrame>
             ) : null}
             Make this bigger and warmer, it should invite people in.
           </MessageBubble>

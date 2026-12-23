@@ -493,11 +493,17 @@ export function DesignSheetsView(props: {
     const mark = document.createElement("span");
     mark.style.cssText = "position:absolute;width:0;height:1px;visibility:hidden";
     element.append(mark);
+    // The answer's words over it in its card: they come in where they have room, over the sheets.
+    const words =
+      element
+        .closest("[data-answer-report]")
+        ?.parentElement?.querySelector<HTMLElement>(":scope > [data-answer-words]") ?? null;
     const stop = () => {
       cancelAnimationFrame(frame);
       laidOut.disconnect();
       mark.remove();
       element.style.translate = "";
+      if (words !== null) words.style.clipPath = "";
     };
     const step = () => {
       const now = performance.now();
@@ -519,9 +525,18 @@ export function DesignSheetsView(props: {
         off = (stood - place) * (1 - handOverEase(now - fell));
       }
       applied = Math.abs(off) < 0.5 ? 0 : off;
-      if ((applied === 0 && (rose !== null || fell !== null)) || now - began > HAND_OVER_MOST_MS)
+      if ((applied === 0 && (rose !== null || fell !== null)) || now - began > HAND_OVER_MOST_MS) {
         stop();
-      else element.style.translate = `0 ${String(applied)}px`;
+        return;
+      }
+      element.style.translate = `0 ${String(applied)}px`;
+      // Held over their place while a long answer came at once under a long history, the sheets
+      // would stand on its last lines: what of the words is under the sheets' top is not drawn
+      // yet, and comes in as the room opens (kept, they lay across the pages for 7 frames).
+      if (words === null) return;
+      const under =
+        words.getBoundingClientRect().bottom - list.getBoundingClientRect().top - (place + applied);
+      words.style.clipPath = under > 0 ? `inset(0 0 ${String(under)}px 0)` : "";
     };
     // Its place is read once the frame is laid out, after the card's step: read before it, the row
     // ran a step ahead and fell back that step. A mark resized each frame brings that reading (a
