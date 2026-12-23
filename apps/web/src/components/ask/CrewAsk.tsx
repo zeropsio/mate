@@ -391,7 +391,7 @@ function CrewAskCard({
   };
 
   /** Use: the standing crew takes this card's goal, its run reporting to this conversation. */
-  const useStanding = async () => {
+  const takeStanding = async () => {
     if (snapshot === null) return;
     setRefused(null);
     const files = await commands.readFiles();
@@ -514,7 +514,7 @@ function CrewAskCard({
           case "create":
             return void createCrew();
           case "use":
-            return void useStanding();
+            return void takeStanding();
           case "edit":
             return void edit();
           case "notNow":

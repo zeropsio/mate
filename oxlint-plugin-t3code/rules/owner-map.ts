@@ -293,7 +293,7 @@ export function createOwnerMapRule(entries: ReadonlyArray<ExceptionEntry>): Crea
         const row = view.definitions.get(name.name);
         if (row !== undefined) report(name, "derive-define", name.name, row, name.name);
       };
-      const useWireType = (node: ESTree.Node, name: string, fingerprint: string) => {
+      const noteWireType = (node: ESTree.Node, name: string, fingerprint: string) => {
         const row = view.wireTypes.get(name);
         if (row !== undefined) report(node, "wire-type", name, row, fingerprint);
       };
@@ -456,7 +456,7 @@ export function createOwnerMapRule(entries: ReadonlyArray<ExceptionEntry>): Crea
           const row = view.derivations.get(name);
           const fingerprint = `import ${textOf(node)}`;
           if (row !== undefined) report(node, "derive-use", name, row, fingerprint);
-          useWireType(node, name, fingerprint);
+          noteWireType(node, name, fingerprint);
         },
         CallExpression(node) {
           const callee = Option.getOrUndefined(unwrapExpression(node.callee));
@@ -489,13 +489,13 @@ export function createOwnerMapRule(entries: ReadonlyArray<ExceptionEntry>): Crea
               (def) => def.node.type === "ImportNamespaceSpecifier",
             )
           ) {
-            useWireType(node, node.right.name, `import ${textOf(node)}`);
+            noteWireType(node, node.right.name, `import ${textOf(node)}`);
           }
         },
         TSImportType(node) {
           const name =
             node.qualifier?.type === "TSQualifiedName" ? node.qualifier.right : node.qualifier;
-          if (name !== null) useWireType(node, name.name, `import ${textOf(name)}`);
+          if (name !== null) noteWireType(node, name.name, `import ${textOf(name)}`);
         },
         MemberExpression(node) {
           readField(node, staticField(node.property, node.computed), (kind) =>

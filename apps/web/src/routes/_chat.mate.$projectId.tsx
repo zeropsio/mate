@@ -11,9 +11,11 @@ import { ZeropsMateComingPage } from "../components/zerops/ZeropsMateComingPage"
  */
 export const Route = createFileRoute("/_chat/mate/$projectId")({
   validateSearch: taskCardSearch,
-  component: () => {
-    const { projectId } = Route.useParams();
-    const { task } = Route.useSearch();
-    return <ZeropsMateComingPage key={projectId} projectId={projectId} task={task} />;
-  },
+  component: MateComingRoute,
 });
+
+function MateComingRoute() {
+  const { projectId } = Route.useParams();
+  const { task } = Route.useSearch();
+  return <ZeropsMateComingPage key={projectId} projectId={projectId} task={task} />;
+}

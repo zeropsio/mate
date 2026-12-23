@@ -3,7 +3,7 @@ import GateTimingReporter from "./scripts/gate-timing-reporter.ts";
 import { checkReporters } from "./scripts/lib/check-reporter.ts";
 import { defineConfig } from "vite-plus";
 import * as NodeURL from "node:url";
-import { useTestScratchRoot } from "./scripts/lib/test-scratch-root.ts";
+import { setTestScratchRoot } from "./scripts/lib/test-scratch-root.ts";
 
 /** Import restrictions every file keeps. */
 const RESTRICTED_IMPORT_PATHS = [
@@ -39,7 +39,7 @@ const RESTRICTED_UI_VARIANT_PATTERNS = [
   },
 ];
 
-useTestScratchRoot(process.env);
+setTestScratchRoot(process.env);
 
 export default defineConfig({
   assetsInclude: ["**/*.wasm"],
@@ -152,6 +152,9 @@ export default defineConfig({
       "oxc/no-map-spread": "off",
       "react-in-jsx-scope": "off",
       "react-hooks/exhaustive-deps": "off",
+      // A hook under a condition or after an early return takes the whole app down the first time
+      // the condition turns.
+      "react-hooks/rules-of-hooks": "error",
       "eslint/no-shadow": "off",
       "eslint/no-await-in-loop": "off",
       "eslint/no-underscore-dangle": "off",

@@ -110,7 +110,7 @@ const host: ScratchHost = {
  * either, `TMPDIR` is left alone. Called by the Vite configs, so every test worker inherits it; a
  * config that loads again in the same process keeps the directory it already made.
  */
-export function useTestScratchRoot(
+export function setTestScratchRoot(
   env: NodeJS.ProcessEnv,
   overrides: Partial<ScratchHost> = {},
 ): void {

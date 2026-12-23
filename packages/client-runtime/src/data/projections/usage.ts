@@ -61,7 +61,7 @@ const coresOf = (container: ContainerUsage): StatPair | null =>
 
 const NONE: StatPair = { used: 0, limit: 0 };
 
-function useByService(containers: ReadonlyArray<ContainerUsage>) {
+function usageByService(containers: ReadonlyArray<ContainerUsage>) {
   const sums = new Map<
     string,
     {
@@ -111,7 +111,7 @@ export const projectUsage: Projection<UsageKey, ProjectUsage> = {
       return { read: false, byService: {}, history: [], failure };
     return {
       read: true,
-      byService: useByService(containers),
+      byService: usageByService(containers),
       // Corrections arrive out of order; a chart's points stay chronological.
       history: buckets.sort((left, right) => Date.parse(left.from) - Date.parse(right.from)),
       failure,

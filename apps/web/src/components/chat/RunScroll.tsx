@@ -514,7 +514,7 @@ export function RunScroll({
   // while they do not reach that far. Never while anything of the card moves
   // — a row's place is read — nor a row the person holds: the focus in it, a
   // selection that touches the log.
-  const setLinesAside = useEffectEvent(() => {
+  const layAside = () => {
     const element = scrollRef.current;
     const list = listRef.current;
     if (element === null || list === null || drawingEarlierRef.current) return;
@@ -547,7 +547,8 @@ export function RunScroll({
     // They take no room they did not take: nothing eases for it.
     drawingEarlierRef.current = true;
     setHeld(windowAside(win, lines, stretches));
-  });
+  };
+  const setLinesAside = useEffectEvent(layAside);
   // It opens at its foot — or its start — before the first paint.
   const opensAtStartRef = useRef(opensAtStart);
   useLayoutEffect(() => {
@@ -752,7 +753,7 @@ export function RunScroll({
               }
               drawEarlier(position);
               readPage(position);
-              setLinesAside();
+              layAside();
               endsOnQuiet();
             }}
             onScrollEnd={() => follow.heard({ kind: "ended" })}

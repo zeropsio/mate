@@ -70,7 +70,7 @@ export const PERSONA_WORDS = {
   fromZeropsTemplate: (name: string) => `From Zerops: ${name}`,
   fromOrg: (org: string | null) =>
     org === null ? "From your organization's templates" : `From ${org}'s templates`,
-  useFor: (mate: MateName) => `Use for ${mateIn(mate)}`,
+  takeFor: (mate: MateName) => `Use for ${mateIn(mate)}`,
   save: "Save",
   aboutYou: "How it works with you",
   aboutWork: "What it focuses on",
@@ -379,7 +379,7 @@ export function personaEditorOpening(
     readonly page: Extract<PersonaPageModel, { kind: "ready" }>;
   },
 ): PersonaEditorOpening | null {
-  const use = PERSONA_WORDS.useFor(input.mate);
+  const use = PERSONA_WORDS.takeFor(input.mate);
   const copy = (base: MatePersona, save: string): PersonaEditorOpening => ({
     base,
     draft: { name: base.name, instructions: base.instructions },

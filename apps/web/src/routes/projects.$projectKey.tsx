@@ -14,5 +14,9 @@ export const Route = createFileRoute("/projects/$projectKey")({
       throw redirect({ to: door.redirect, replace: true });
     }
   },
-  component: () => <ProjectSettingsPage projectKey={Route.useParams().projectKey} />,
+  component: ProjectSettingsRoute,
 });
+
+function ProjectSettingsRoute() {
+  return <ProjectSettingsPage projectKey={Route.useParams().projectKey} />;
+}

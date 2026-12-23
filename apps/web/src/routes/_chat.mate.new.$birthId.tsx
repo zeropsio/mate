@@ -8,8 +8,10 @@ import { ZeropsNewProjectComingPage } from "../components/zerops/ZeropsNewProjec
  * (`/mate/$projectId`) in its place.
  */
 export const Route = createFileRoute("/_chat/mate/new/$birthId")({
-  component: () => {
-    const { birthId } = Route.useParams();
-    return <ZeropsNewProjectComingPage key={birthId} birthId={birthId} />;
-  },
+  component: ProjectComingRoute,
 });
+
+function ProjectComingRoute() {
+  const { birthId } = Route.useParams();
+  return <ZeropsNewProjectComingPage key={birthId} birthId={birthId} />;
+}

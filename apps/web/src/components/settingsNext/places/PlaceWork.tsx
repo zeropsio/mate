@@ -387,6 +387,8 @@ function usePlaceWork({
     void asked.then(setOutcome);
   };
 
+  const { changes: asked } = useAppNeedsYou(groupId);
+
   if (flow === undefined || stop === undefined || withheld !== null) return undefined;
 
   const deployment = deployments.get(projectId) ?? UNREAD_DEPLOYMENT;
@@ -439,11 +441,10 @@ function usePlaceWork({
     birth: stop.birth,
     notCreated,
   });
-  // Still being made: one plain state from the press until it runs — its setting up, how far in
-  const { changes: asked } = useAppNeedsYou(groupId);
   // Running now — and nothing a running Stage says (the changes waiting on it, its deploys).
   // Its row's run line, when it is under way: the page then says that line alone, as its row does.
   const run = appPlace !== undefined && placeUnderWay(appPlace) ? appPlace : undefined;
+  // Still being made: one plain state from the press until it runs, its setting up and how far in.
   const making = verdict.settingUp === true || run !== undefined;
   // The changes that go next. While a release is on its way, the ones it carries; what merged
   // after it waits for the next and is only counted.
