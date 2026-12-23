@@ -42,5 +42,6 @@ export default {
     { id: "mate-harbor-tools", shows: "mates", label: "Harbor shop · Finch's Tools page" },
     { id: "access-kettle", label: "Kettle · Access", shows: "access" },
     { id: "code-kettle", label: "Kettle · Code", shows: "code" },
+    { id: "links-kettle", label: "Kettle · Public links", shows: "links" },
   ],
 } as const;

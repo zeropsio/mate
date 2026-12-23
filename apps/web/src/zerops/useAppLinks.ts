@@ -1,6 +1,7 @@
 /**
- * An application's public links, read while a screen shows them (`appLinks`), and the presses on
- * them: a page's link in its conversation (`usePageLink`).
+ * An application's public links, read while a screen shows them, and the presses on them: a page's
+ * link in its conversation (`usePageLink`), the project's Links page (`useLinksPage`) and its row on
+ * the project's page (`useLinksCount`) share one read (`appLinks`).
  */
 import { useAtomValue } from "@effect/atom-react";
 import { appLinks, type AppLinksRead } from "@t3tools/client-runtime/data";
@@ -10,15 +11,25 @@ import {
   type PageTheme,
 } from "@t3tools/client-runtime/zerops/publishedPage";
 import type { CallResultPage, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { couldntRead } from "@t3tools/client-runtime/zerops/hq";
 import { Atom } from "effect/reactivity";
 import { useEffect, useMemo } from "react";
 
 import { useSettingsReadHost } from "./accountSettingsReads";
-import { pageLinkView, type PageLinkView } from "./appLinks.logic";
+import {
+  linksCountWords,
+  linksPageView,
+  pageLinkView,
+  type LinkMakers,
+  type LinksPageView,
+  type PageLinkView,
+} from "./appLinks.logic";
+import { useMateFaces } from "./useBoardTasks";
 import { useMateAppId } from "./useTaskSession";
+import { useHqPersonNames } from "./useZeropsMateOwners";
 import { useAccountOrgId, useAccountStoreForAdapters } from "./accountData";
 
-export type { PageLinkView } from "./appLinks.logic";
+export type { LinkMaker, LinkRowView, LinksPageView, PageLinkView } from "./appLinks.logic";
 
 const UNREAD = Atom.make<AppLinksRead>({
   links: { state: "unread" },
@@ -54,6 +65,9 @@ function useLinks(appId: string | null, shown: boolean) {
     ready,
     again: () => {
       ready?.host.again(ready.key);
+    },
+    extend: (link: LinkPressed) => {
+      if (ready !== null) void ready.host.extend(ready.key, link.subject, link.id);
     },
     withdraw: (link: LinkPressed) => {
       if (ready !== null) void ready.host.withdraw(ready.key, link.subject, link.id);
@@ -113,4 +127,48 @@ export function usePageLink(input: {
     },
     again: links.again,
   };
+}
+
+/** Every link of the project, as its Links page lists them (`linksPageView`), and their presses. */
+export function useLinksPage(appId: string): {
+  readonly view: LinksPageView;
+  readonly extend: (link: LinkPressed) => void;
+  readonly turnOff: (link: LinkPressed) => void;
+  readonly again: () => void;
+} {
+  const links = useLinks(appId, true);
+  const faces = useMateFaces();
+  const people = useHqPersonNames(useAccountOrgId() ?? undefined);
+  const makers = useMemo(
+    (): LinkMakers => ({
+      mate: (projectId) => faces.get(projectId),
+      person: (userId) => {
+        const name = people(userId);
+        return name === undefined ? undefined : { name, picture: people.picture(userId) ?? null };
+      },
+    }),
+    [faces, people],
+  );
+  return {
+    view: linksPageView(links.read, makers),
+    extend: links.extend,
+    turnOff: links.withdraw,
+    again: links.again,
+  };
+}
+
+/**
+ * The project page's Links row: how many pages have a link, or that the links could not be read;
+ * `null` while they are read. `open`: there is a page to open them on.
+ */
+export function useLinksCount(appId: string): {
+  readonly words: string | null;
+  readonly open: boolean;
+} {
+  const { links } = useLinks(appId, true).read;
+  if (links.state === "known")
+    return { words: linksCountWords(links.links.length), open: links.links.length > 0 };
+  if (links.state === "failed" || links.state === "withheld")
+    return { words: couldntRead("the project's links"), open: true };
+  return { words: null, open: false };
 }

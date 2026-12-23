@@ -26,6 +26,7 @@ import { rememberSeen } from "~/components/zerops/github/githubConnect.logic";
 
 import { CodeSection } from "./code/CodeSection";
 import { GeneralSection } from "./GeneralSection";
+import { LinksSection } from "./links/LinksSection";
 import { MateSettingsPage } from "./mates/MateSettingsPage";
 import { MatesSection } from "./mates/MatesSection";
 import { PlacesSection } from "./places/PlacesSection";
@@ -150,6 +151,7 @@ function ProjectSettings({
           requests={requests}
         />
       ) : null}
+      {tab === "links" ? <LinksSection groupId={groupId} /> : null}
       {tab === "code" ? (
         <SettingsCodeTab
           application={application}

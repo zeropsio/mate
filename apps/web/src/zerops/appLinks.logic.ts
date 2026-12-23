@@ -1,11 +1,19 @@
 /**
  * An application's public links as the web shows them: a page's link in its popover in the
- * conversation. What it shows and offers, from the account's read of the links (`appLinks`) and the
- * reader's verb rule. Pure.
+ * conversation, and every link on the project's Links page. What each shows and offers, from the
+ * account's read of the links (`appLinks`) and the reader's verb rule. Pure.
  */
-import type { AppLinksRead, LinkPressed, LinkVerb } from "@t3tools/client-runtime/data";
+import {
+  linkSubject,
+  type AppLinksRead,
+  type LinkPressed,
+  type LinkVerb,
+} from "@t3tools/client-runtime/data";
 import { pageLinkOf, type PageLinkMade } from "@t3tools/client-runtime/zerops/publishedPage";
+import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { dayWords } from "@t3tools/shared/dateWords";
+import { countWords, oneOrMany } from "@t3tools/shared/listWords";
+import type { HqArtifact } from "@t3tools/shared/hqArtifacts";
 
 /** Until when a link opens, in words. */
 export const linkOpensUntil = (expiresAt: string): string =>
@@ -88,4 +96,100 @@ export function pageLinkView(read: AppLinksRead, made: PageLinkMade): PageLinkVi
     may: read.writes,
     ...press,
   };
+}
+
+/** Who made a link, as its row draws them. */
+export type LinkMaker =
+  | {
+      readonly kind: "mate";
+      readonly name: string;
+      readonly tint: MateTintId;
+      readonly shape: MateShapeId | undefined;
+    }
+  | { readonly kind: "person"; readonly name: string; readonly picture: string | null }
+  /** Somebody the reader's lists do not name (yet): a Mate not in them, a person they do not hold. */
+  | { readonly kind: "unnamed"; readonly mate: boolean };
+
+/** One link on the project's Links page. */
+export interface LinkRowView extends LinkPress {
+  readonly id: string;
+  /** What its presses are recorded under (`linkSubject`). */
+  readonly subject: string;
+  readonly title: string;
+  readonly url: string;
+  readonly until: string;
+  readonly maker: LinkMaker;
+}
+
+export type LinksPageView =
+  | { readonly kind: "reading" }
+  | { readonly kind: "failed"; readonly words: string }
+  | {
+      readonly kind: "known";
+      readonly rows: ReadonlyArray<LinkRowView>;
+      readonly may: boolean | undefined;
+      /** Its last read failed: these are what HQ said before. */
+      readonly stale: boolean;
+    };
+
+/** Who made a link, by the reader's own lists of Mates and people. */
+export interface LinkMakers {
+  readonly mate: (
+    projectId: string,
+  ) =>
+    | { readonly name: string; readonly tint: MateTintId; readonly shape: MateShapeId | undefined }
+    | undefined;
+  readonly person: (
+    userId: string,
+  ) => { readonly name: string; readonly picture: string | null } | undefined;
+}
+
+function makerOf(link: HqArtifact, makers: LinkMakers): LinkMaker {
+  if (link.mateProjectId !== null) {
+    const mate = makers.mate(link.mateProjectId);
+    return mate === undefined ? { kind: "unnamed", mate: true } : { kind: "mate", ...mate };
+  }
+  const person = link.createdBy === null ? undefined : makers.person(link.createdBy);
+  return person === undefined ? { kind: "unnamed", mate: false } : { kind: "person", ...person };
+}
+
+/** Every link of the application, newest first, as its Links page lists them. */
+export function linksPageView(read: AppLinksRead, makers: LinkMakers): LinksPageView {
+  const { links } = read;
+  if (links.state === "failed") return { kind: "failed", words: links.words };
+  if (links.state === "withheld")
+    return { kind: "failed", words: "You can no longer see this project's links." };
+  if (links.state !== "known") return { kind: "reading" };
+  return {
+    kind: "known",
+    stale: links.stale,
+    may: read.writes,
+    rows: links.links.map((link) => {
+      const subject = linkSubject(link);
+      const action = read.actions[subject];
+      return {
+        id: link.id,
+        subject,
+        title: link.title,
+        url: link.url,
+        until: linkOpensUntil(link.expiresAt),
+        maker: makerOf(link, makers),
+        // A row stands while its link does: a lost publish is settled; a lost turn-off,
+        // update or extension is not, as the row cannot tell.
+        ...linkPress(action, (verb) => verb === "publish"),
+      };
+    }),
+  };
+}
+
+/** Who made a link, in the words of its row. */
+export function linkMakerWords(maker: LinkMaker): string {
+  if (maker.kind !== "unnamed") return `Made by ${maker.name}`;
+  return maker.mate ? "Made by a Mate" : "Made by a member";
+}
+
+/** The project page's Links row: how many links are open. */
+export function linksCountWords(count: number): string {
+  if (count === 0) return "No page has a public link.";
+  return `${countWords(count, "page")} ${oneOrMany(count, "has", "have")} a public link.`;
 }

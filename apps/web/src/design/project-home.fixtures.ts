@@ -87,6 +87,39 @@ function kettleRoster(showAccess: boolean) {
     },
   ]);
 }
+const linksId = JSON.stringify([projectFixtureOrg, appId]);
+/** Kettle's public links (`hqAppArtifacts`): a page Amos put at a link, and one Kim did. */
+const kettleLinks = projectFixtureBaseline(`hq:${projectFixtureOrg}:artifacts:${linksId}`, [
+  {
+    family: "hqAppArtifacts",
+    id: linksId,
+    revision: { kind: "mate-link", sequence: 1 },
+    value: [
+      {
+        id: "link-forecast",
+        url: "https://links.example.test/a1b2c3d4",
+        title: "Forecast accuracy, November",
+        createdAt: "2026-12-20T09:12:00.000Z",
+        expiresAt: "2027-03-20T09:12:00.000Z",
+        mateProjectId: amos,
+        createdBy: null,
+        source: "page:conv-weather:Forecast accuracy, November",
+        version: "asset-forecast-2",
+      },
+      {
+        id: "link-units",
+        url: "https://links.example.test/e5f6a7b8",
+        title: "Metric and imperial units",
+        createdAt: "2026-12-02T14:40:00.000Z",
+        expiresAt: "2027-03-02T14:40:00.000Z",
+        mateProjectId: null,
+        createdBy: "kim",
+        source: "page:conv-units:Metric and imperial units",
+        version: "asset-units-1",
+      },
+    ],
+  },
+]);
 const offerId = JSON.stringify([projectFixtureOrg, production]);
 const accessOffers = projectFixtureBaseline(`hq:${projectFixtureOrg}:access-offers:${offerId}`, [
   {
@@ -887,6 +920,7 @@ function kettle(
       stopServices: { [production]: live },
       commits: [
         kettleRoster(access),
+        kettleLinks,
         ...(access ? [accessOffers] : []),
         detail,
         ...spendEvidence({ [production]: 0.26, [amos]: 2.5 }),
@@ -1477,6 +1511,7 @@ export const projectHomeFixtures = {
   "mates-kettle": kettle({ tab: "mates" }),
   "access-kettle": kettle({ tab: "access" }),
   "code-kettle": kettle({ tab: "code" }),
+  "links-kettle": kettle({ tab: "links" }),
 };
 
 /** Kettle's page as each read lands: all held at once, a cold load, a slow one. */

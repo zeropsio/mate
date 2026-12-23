@@ -1265,21 +1265,30 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   },
   {
     // An application's public links (`@t3tools/shared/hqArtifacts`, mate-hq spec/artifacts.md):
-    // HQ's list, read while a page's link popover shows it; what it shows and offers by the reader's
-    // verb rule.
+    // HQ's list, read while a page's link popover or the project's Links page shows it; what each
+    // shows and offers by the reader's verb rule.
     concept: "an application's public links",
     owner: [`${WEB}/zerops/useAppLinks.ts`, `${WEB}/zerops/appLinks.logic.ts`],
     answer: [
       "usePageLink",
       "PageLinkPresses",
+      "useLinksPage",
+      "useLinksCount",
       "PageLinkView",
+      "LinksPageView",
+      "LinkRowView",
+      "LinkMaker",
+      "LinkMakers",
       "pageLinkView",
+      "linksPageView",
+      "linkMakerWords",
+      "linksCountWords",
       "linkOpensUntil",
       "LINK_OPENS_FOR_ANYONE",
       "LINK_MADE_BY_DEVELOPERS",
     ],
     derive: [],
-    read: "a page's link comes from `usePageLink`",
+    read: "a page's link comes from `usePageLink`, the project's links from `useLinksPage` and `useLinksCount`",
   },
   {
     // What rebuilds by itself after Accept and after a merge to main, at the organization, a

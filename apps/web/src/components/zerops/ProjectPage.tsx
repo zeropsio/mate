@@ -58,6 +58,7 @@ import {
   type ProjectPageFacts,
   type ProjectPageSetup,
 } from "./project/ProjectPageBody";
+import { ProjectLinksRow } from "./project/ProjectLinksRow";
 import { SetupRow } from "./project/SetupCard";
 import { mateSpent } from "./project/projectPage.logic";
 import { useReleaseMoment } from "~/hooks/useHourClock";
@@ -191,6 +192,7 @@ function ProjectPage<T>({
       <>
         <ProjectPeopleRow groupId={groupId} onManage={open.access} />
         <ProjectMergingRow merging={merging} onManage={open.merging} open={openOnGithub} />
+        <ProjectLinksRow groupId={groupId} />
         {/* Each code repository and where its code goes; before any, what will stand here. */}
         {groupName === undefined || flow === undefined || repos === undefined ? (
           recipeFailure === undefined ? (

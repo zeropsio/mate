@@ -1,6 +1,6 @@
 import { validateGitSearch, type GitSearch } from "~/components/zerops/gitBrowser/gitSearch";
 
-const settingsTabs = ["overview", "places", "mates", "access", "code"] as const;
+const settingsTabs = ["overview", "places", "mates", "access", "code", "links"] as const;
 export type SettingsTab = (typeof settingsTabs)[number];
 
 /** A Mate's pages in the column below its own: each a list or one thing's page (rule A). */
