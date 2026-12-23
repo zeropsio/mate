@@ -218,6 +218,8 @@ import {
   ServerSettingsPatch,
 } from "./settings.ts";
 import {
+  DesignCarried,
+  DesignCarryInput,
   DesignError,
   DesignEvent,
   DesignList,
@@ -250,6 +252,8 @@ export const WS_METHODS = {
   designsWrite: "designs.write",
   designsPutAsset: "designs.putAsset",
   designsMove: "designs.move",
+  designsMerge: "designs.merge",
+  designsAddToDraft: "designs.addToDraft",
 
   // Shell methods
   shellOpenInEditor: "shell.openInEditor",
@@ -1117,6 +1121,20 @@ const WsDesignsPutAssetRpc = Rpc.make(WS_METHODS.designsPutAsset, {
   error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
 });
 
+/** Takes a saved design into the project's main, as a change HQ merges. */
+const WsDesignsMergeRpc = Rpc.make(WS_METHODS.designsMerge, {
+  payload: DesignCarryInput,
+  success: DesignCarried,
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
+/** Puts a design's newest save in its Draft though that was handed over: it is reviewed again. */
+const WsDesignsAddToDraftRpc = Rpc.make(WS_METHODS.designsAddToDraft, {
+  payload: DesignCarryInput,
+  success: DesignCarried,
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
 /** Moves a design found outside the project into it: saved there first, then gone from its old place. */
 const WsDesignsMoveRpc = Rpc.make(WS_METHODS.designsMove, {
   payload: DesignMoveInput,
@@ -1350,6 +1368,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsDesignsWriteRpc,
   WsDesignsPutAssetRpc,
   WsDesignsMoveRpc,
+  WsDesignsMergeRpc,
+  WsDesignsAddToDraftRpc,
   WsShellOpenInEditorRpc,
   WsAssetsCreateUrlRpc,
   WsAttachmentsCreateUploadUrlRpc,

@@ -169,8 +169,8 @@ export const ClientSettingsSchema = Schema.Struct({
   ),
   // Labs: Adobe Express, off until a person turns it on in Settings.
   adobeExpressPanel: clientPreference(Schema.Boolean, false),
-  // Labs: designs drawn on a canvas in the side panel, off until a person turns it on.
-  designCanvas: clientPreference(Schema.Boolean, false),
+  // Labs: designs drawn on a canvas in the side panel, on until a person turns it off.
+  designCanvas: clientPreference(Schema.Boolean, true),
   followUps: clientPreference(Schema.Literals(["queue", "steer"]), "steer"),
   showSkillsInSlashMenu: clientPreference(Schema.Boolean, true),
   sidebarProjectGroupingOverrides: clientPreference(

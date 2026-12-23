@@ -9,7 +9,7 @@
  */
 import * as Schema from "effect/Schema";
 
-import { NonNegativeInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { NonNegativeInt, PositiveInt, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 
 /** The most text one design file carries; a larger one is listed in `skipped`, never cut. */
 export const DESIGN_FILE_MAX_BYTES = 1024 * 1024;
@@ -36,17 +36,47 @@ export const DesignBy = Schema.Struct({
 export type DesignBy = typeof DesignBy.Type;
 
 /**
+ * How far a saved design is on its way into the project's main. `main` is where main stands to it:
+ * `new` never held it, `ahead` the design was drawn on since, `behind` main holds what the design
+ * never was, `apart` both moved on, `none` the project has no main yet and the design waits for it.
+ */
+export const DesignPlace = Schema.Struct({
+  main: Schema.Literals(["none", "new", "same", "ahead", "behind", "apart"]),
+  /** The change HQ is taking into main for it now. */
+  landing: Schema.optionalKey(PositiveInt),
+  /**
+   * The Draft it goes in with. `holds` false: the Draft of the conversation that draws it, handed
+   * over before the design was in it. `newer`: drawn on since the Draft was handed over.
+   */
+  draft: Schema.optionalKey(
+    Schema.Struct({
+      number: PositiveInt,
+      title: Schema.String,
+      holds: Schema.Boolean,
+      newer: Schema.Boolean,
+    }),
+  ),
+});
+export type DesignPlace = typeof DesignPlace.Type;
+
+/**
  * Whether the project holds the design as it stands here. `saving` is a moment; `waiting` lasts:
- * the Mate is in no project yet, HQ does not answer, or HQ refused it.
+ * the Mate is in no project yet, HQ does not answer, HQ refused it (`answer`, in HQ's word), or its
+ * folder has a name git gives no branch.
  */
 export const DesignSaved = Schema.Union([
   Schema.TaggedStruct("saved", {
     /** ISO time and hands of its last save; none for one the project held before Mates saved. */
     at: Schema.NullOr(Schema.String),
     by: Schema.Array(DesignBy),
+    /** Absent until HQ's main and the Mate's Drafts have been read. */
+    place: Schema.optionalKey(DesignPlace),
   }),
   Schema.TaggedStruct("saving", {}),
-  Schema.TaggedStruct("waiting", { why: Schema.Literals(["no-project", "no-answer", "refused"]) }),
+  Schema.TaggedStruct("waiting", {
+    why: Schema.Literals(["no-project", "no-answer", "refused", "name"]),
+    answer: Schema.optionalKey(Schema.String),
+  }),
 ]);
 export type DesignSaved = typeof DesignSaved.Type;
 
@@ -60,6 +90,8 @@ export const DesignSummary = Schema.Struct({
   saved: Schema.optionalKey(DesignSaved),
   /** Found outside the project, in a service's code or the Mate's own folder: it can move in. */
   movable: Schema.optionalKey(Schema.Literal(true)),
+  /** It offers its components and variables to the project's other designs (its design.json). */
+  isLibrary: Schema.optionalKey(Schema.Literal(true)),
 });
 export type DesignSummary = typeof DesignSummary.Type;
 
@@ -77,11 +109,23 @@ export const DesignList = Schema.Struct({
 });
 export type DesignList = typeof DesignList.Type;
 
+/**
+ * Who wrote contents through the server: a person's hand on this Mate's canvas, the project (another
+ * Mate's, taken in), or the server itself, which places new screens.
+ */
+export const DesignHandOrigin = Schema.Literals(["person", "project", "server"]);
+export type DesignHandOrigin = typeof DesignHandOrigin.Type;
+
 /** A text file as it stood on disk; `revision` names exactly these contents. */
 export const DesignFile = Schema.Struct({
   file: DesignFileName,
   revision: TrimmedNonEmptyString,
   text: Schema.String,
+  /**
+   * On a `changed` event alone, who wrote these contents; absent there: found on disk, so this
+   * Mate's own agent.
+   */
+  by: Schema.optionalKey(DesignHandOrigin),
 });
 export type DesignFile = typeof DesignFile.Type;
 
@@ -134,6 +178,8 @@ export const DesignWriteInput = Schema.Struct({
   path: DesignPath,
   edits: Schema.Array(DesignFileEdit),
   writer: Schema.optionalKey(DesignWriterName),
+  /** The conversation whose canvas wrote it: its open Draft takes the design along. */
+  thread: Schema.optionalKey(ThreadId),
 });
 export type DesignWriteInput = typeof DesignWriteInput.Type;
 
@@ -163,6 +209,18 @@ export const DesignMoveInput = Schema.Struct({
 });
 export type DesignMoveInput = typeof DesignMoveInput.Type;
 
+/** One of the project's designs, for a press that takes it further: into main, or into its Draft. */
+export const DesignCarryInput = Schema.Struct({ path: DesignPath });
+export type DesignCarryInput = typeof DesignCarryInput.Type;
+
+/** What a press did: in main now, on its way there, or in a Draft, by its number. */
+export const DesignCarried = Schema.Union([
+  Schema.TaggedStruct("in-main", {}),
+  Schema.TaggedStruct("landing", { number: PositiveInt }),
+  Schema.TaggedStruct("in-draft", { number: PositiveInt }),
+]);
+export type DesignCarried = typeof DesignCarried.Type;
+
 export const DesignFailure = Schema.Literals([
   "not_found",
   "outside_workspace",
@@ -172,6 +230,8 @@ export const DesignFailure = Schema.Literals([
   "unwritable",
   /** The project did not take it: the design is still where it was. */
   "not_saved",
+  /** It cannot go there now; the message says why. */
+  "not_now",
 ]);
 export type DesignFailure = typeof DesignFailure.Type;
 

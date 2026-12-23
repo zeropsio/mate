@@ -1697,6 +1697,18 @@ export const RunRequeued = event("RunRequeued", {
  * Mate's from here, never maintenance.
  */
 export const RunTakenUp = event("RunTakenUp", { runId: RunId });
+/**
+ * A file of one of the Mate's designs its own agent changed while the run worked, as the designs'
+ * service told it apart from a person's write and a save taken in from git: a command's or a
+ * subagent's write too, which no call names. Each file once a run.
+ */
+export const RunDrew = event("RunDrew", {
+  runId: RunId,
+  /** The design's folder name (`coffee-subscription`). */
+  design: Schema.String,
+  /** The file in it (`home.v2.html`, `parts/button.html`). */
+  file: Schema.String,
+});
 export const RunUnresponsive = event("RunUnresponsive", { runId: RunId, silentSince: Millis });
 export const RunResponsive = event("RunResponsive", { runId: RunId });
 export const ItemOpened = event("ItemOpened", {
@@ -2069,6 +2081,7 @@ const knownEvents = [
   RunNotContinued,
   RunRequeued,
   RunTakenUp,
+  RunDrew,
   RunUnresponsive,
   RunResponsive,
   ItemOpened,

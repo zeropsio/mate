@@ -120,6 +120,18 @@ export const RunSummary = Schema.Struct({
   tools: Schema.optionalKey(Schema.Record(Schema.String, Schema.Int)),
   /** The files its edits changed, each once, and one for each edit naming none. */
   edited: Schema.optionalKey(Schema.Int),
+  /**
+   * Its looks in the browser at the Mate's own designs, among its `zerops_browser` calls: how many
+   * calls, and how many screens they showed (a whole design's sheet counts as one). Absent: none.
+   */
+  designLooks: Schema.optionalKey(Schema.Struct({ calls: Schema.Int, screens: Schema.Int })),
+  /**
+   * The files of the Mate's designs its own agent changed while the run worked (`RunDrew`), each
+   * once in the order first seen: what its reply shows of its designs. Absent: none, or a Mate before.
+   */
+  drew: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ design: Schema.String, file: Schema.String })),
+  ),
   /** The agent's last whole words in the run: its answer. */
   answerItemId: Schema.NullOr(ItemId),
   lastItemSeq: Schema.NullOr(Schema.Int),
