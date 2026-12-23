@@ -17,7 +17,7 @@ import type {
 import { MANIFEST_FILE, neighbourPath, readManifest } from "@t3tools/shared/design/format";
 import type { DesignText } from "@t3tools/shared/design/model";
 import { failureWords } from "@t3tools/shared/failureWords";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 
 import {
   useDesign,
@@ -29,18 +29,21 @@ import {
   useDesignsRead,
   useDesignWriter,
   useDrawnBy,
+  useTurnDesignFolders,
 } from "~/zerops/designs/useDesign";
 import { useMateReach } from "~/zerops/useMateReadOnly";
 
 import { useDesignDoor } from "../people/useDesignDoor";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { noticeDoor } from "~/lib/notices";
-import { useRightPanelStore } from "~/rightPanelStore";
+import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 
 import { designLinkOf } from "../app/designLink";
 import type { DesignCanvasProps } from "../canvas/DesignCanvas";
 
+import type { DesignSessionStore } from "../designSession";
 import type { DesignEdit, DesignLibrary, DesignSource, DesignWriteAnswer } from "../source";
+import { designMadeHere } from "./designMadeHere";
 import { designMentions, type DesignMention, type MentionedDesign } from "./designMentions";
 
 export function useDesignList(environmentId: EnvironmentId): DesignListView {
@@ -419,4 +422,56 @@ export function useDesignFilesOf(
 } | null {
   const paths = useMemo(() => (path === null ? [] : [path]), [path]);
   return useDesignsRead(environmentId, paths)[0] ?? null;
+}
+
+/**
+ * A new design this conversation's own turn makes opens in the panel as a tab of its own, at once,
+ * unless the person is typing in a field or dragging on the open design (`designMadeHere`). The
+ * designs listed when the panel first read them are not new.
+ */
+export function useOpenMadeHere(
+  threadRef: ScopedThreadRef,
+  list: DesignListView,
+  session: RefObject<DesignSessionStore | null>,
+): void {
+  const turn = useTurnDesignFolders(threadRef.environmentId, threadRef.threadId);
+  const shown = useRightPanelStore(
+    (store) => selectThreadRightPanelState(store.byThreadKey, threadRef).isOpen,
+  );
+  const made = useRef<{ first: ReadonlySet<string> | null; decided: Set<string> }>({
+    first: null,
+    decided: new Set(),
+  });
+  const listed =
+    list.state === "known"
+      ? [...list.designs, ...list.elsewhere].map((design) => design.path).join("\n")
+      : null;
+  useEffect(() => {
+    if (listed === null) return;
+    const paths = listed === "" ? [] : listed.split("\n");
+    const seen = made.current;
+    if (seen.first === null) {
+      seen.first = new Set(paths);
+      return;
+    }
+    const state = session.current?.getState();
+    const focused = document.activeElement;
+    const typing =
+      focused instanceof HTMLElement &&
+      focused.matches("input, textarea, [contenteditable='true']") &&
+      focused.closest("[aria-label='Design canvas']") !== null;
+    const answer = designMadeHere({
+      first: seen.first,
+      decided: seen.decided,
+      listed: paths,
+      turn,
+      shown,
+      handsOn:
+        typing ||
+        (state !== undefined &&
+          (state.editingText !== null || state.drag !== null || state.writeNote !== null)),
+    });
+    for (const path of answer.decided) seen.decided.add(path);
+    if (answer.open !== null) useRightPanelStore.getState().openDesign(threadRef, answer.open);
+  }, [listed, session, shown, threadRef, turn]);
 }

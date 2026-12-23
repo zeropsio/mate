@@ -35,6 +35,7 @@ import {
   useScreenFileActs,
   useWriteDesign,
   useDesignMateRestarting,
+  useOpenMadeHere,
 } from "./designData";
 import { DesignDrawers } from "./DesignDrawers";
 import { heldSession, holdSession } from "../canvas/heldSessions";
@@ -468,6 +469,10 @@ export function DesignPanel(props: DesignPanelProps) {
   const session = useRef<DesignSessionStore | null>(null);
   // The canvas's session once it stands: what the panel says on the canvas waits for it.
   const [canvas, setCanvas] = useState<DesignSessionStore | null>(null);
+
+  // A new design this conversation's own turn makes opens here as a tab of its own, at once,
+  // unless the person is editing by hand on the open one (`designMadeHere`).
+  useOpenMadeHere(threadRef, read, session);
   // A page and the screen it was built from, compared over the canvas.
   const [comparing, setComparing] = useState<LiveScreen | null>(null);
   const fix = (page: LiveScreen) => {

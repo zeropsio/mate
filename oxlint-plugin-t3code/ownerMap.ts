@@ -271,6 +271,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "DesignAtRevision",
       "useDesignsRead",
       "useWriteDesign",
+      // A new design this conversation's own turn makes, opened on its canvas.
+      "useOpenMadeHere",
       // Its move into the project, who the project says drew it, and what git calls the one who draws.
       "useMoveDesign",
       // Where one stands on its way into the merged code, and the presses that take it there.

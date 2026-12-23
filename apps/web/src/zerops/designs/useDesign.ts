@@ -7,6 +7,7 @@ import {
   mateDesignAtom,
   mateDesignHands,
   designAppWrites,
+  turnDesignFolders,
   mateDesignsAtom,
   mateFeedAtom,
   shownHqMateIdentitiesAtom,
@@ -556,6 +557,7 @@ export function useDesign(
 
 const NO_HANDS = Atom.make<ReadonlyArray<MateDesignHand>>([]);
 const NO_APP_WRITES = Atom.make<DesignAppWrites | null>(null);
+const NO_TURN_FOLDERS = Atom.make<ReadonlyArray<string>>([]);
 
 /** What a stop press of the canvas stops: a conversation's turn, or the one subagent it names. */
 export type DesignHandStop = Pick<MateDesignHand, "conversation" | "alone">;
@@ -595,6 +597,22 @@ export function useDesignAppWrites(
     [environmentId, root, thread],
   );
   return useProjection(designAppWrites, key, NO_APP_WRITES);
+}
+
+/**
+ * The designs the conversation's own turn works in now, by their `design/<name>` folders
+ * (`turnDesignFolders`): a new one of them opens on its canvas.
+ */
+export function useTurnDesignFolders(
+  environmentId: EnvironmentId | null,
+  thread: ThreadId | null,
+): ReadonlyArray<string> {
+  const key = useMemo(
+    () =>
+      environmentId === null || thread === null ? null : { environmentId, conversationId: thread },
+    [environmentId, thread],
+  );
+  return useProjection(turnDesignFolders, key, NO_TURN_FOLDERS);
 }
 
 /**

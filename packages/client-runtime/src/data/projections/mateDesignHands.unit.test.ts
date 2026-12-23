@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import { RunId } from "@t3tools/contracts";
-import { callItem, engineRow, workItem } from "../__fixtures__/mateEngine.ts";
+import { callItem, engineRow, personItem, workItem } from "../__fixtures__/mateEngine.ts";
 import { engineConversationScopes, engineFactId, engineRowsScope } from "../families/mateEngine.ts";
 import { emptyAccount, type AccountState } from "../model.ts";
 import { reduceAccount, type AccountInput, type Row } from "../reducer.ts";
@@ -115,8 +115,8 @@ it("PJ-DESIGNCOPY: A call writing the same design in another copy of the code sh
       model: null,
       profile: { kind: "crewmate", id: "ana", name: "Ana" },
     }),
-    callOf("crew/r/1", 1, "running", "/var/www/.crew/ana-1/app/design/checkout/cart.html"),
-    callOf("crew/r/1", 2, "running", "/var/www/.crew/ana-1/app/design/onboarding/home.html"),
+    callOf("crew/r/1", 1, "running", "/var/www/.crew/ana-1/app/design/onboarding/home.html"),
+    callOf("crew/r/1", 2, "running", "/var/www/.crew/ana-1/app/design/checkout/cart.html"),
   ]);
   const hands = mateDesignHands.derive(readsOfState(state), key);
   expect(hands.map(({ name, screen, copy }) => ({ name, screen, copy }))).toEqual([
@@ -128,7 +128,7 @@ it("PJ-DESIGNCOPY: A call writing the same design in another copy of the code sh
   expect(designScreenInCopy("design/checkout/home.html", key.path)).toBe("home.html");
 });
 
-// witness: packages/client-runtime/src/data/projections/mateDesignHands.ts | name: helper === null ? name : (helper.name ?? `${name}'s subagent`), → name,
+// witness: packages/client-runtime/src/data/projections/mateDesignHands.ts | : handNameIn(helper.name, path), → : name,
 it("PJ-DESIGNSUBAGENT: A subagent's open call shows as a hand of its own on the screen it writes, named by what it was started for, in a tint other than its Mate's", () => {
   const state = held([
     rowOf("mine", "mine/r/1"),
@@ -148,7 +148,7 @@ it("PJ-DESIGNSUBAGENT: A subagent's open call shows as a hand of its own on the 
 });
 
 // witness: packages/client-runtime/src/data/projections/mateDesignHands.ts | writing: item !== null && item.state === "running" && !look, → writing: item !== null && item.state === "running",
-it("PJ-DESIGNSHELL: A shell command naming a screen's file puts its writer's hand there, writing while it runs; a look at a screen's address puts it there looking, not writing; a running turn that named no screen is its Mate's hand with no screen yet", () => {
+it("PJ-DESIGNSHELL: A shell command naming a screen's file puts its writer's hand there, writing while it runs; a look at a screen's address puts it there looking, not writing; a running turn that named no screen yet is its Mate's hand with no screen where its message pointed at the design", () => {
   const command = (runId: string, ordinal: number, words: string, helperId?: string): Row =>
     itemRow(
       callItem(runId, ordinal, {
@@ -165,6 +165,7 @@ it("PJ-DESIGNSHELL: A shell command naming a screen's file puts its writer's han
       model: null,
       profile: { kind: "crewmate", id: "ana", name: "Ana" },
     }),
+    itemRow(personItem("crew/r/1", 1, "Make it warmer\n\nDesign: app/design/checkout")),
     itemRow(workItem("mine/r/1", 1, { work: "w-2", title: "Home · V2" })),
     command("mine/r/1", 2, "cat > /var/www/app/design/checkout/cart.html <<'EOF'"),
     command(
@@ -239,6 +240,7 @@ it("PJ-DESIGNALONE: A subagent's hand can be stopped alone only where its work s
     rowOf("mine", "mine/r/1"),
     itemRow(farms),
     itemRow(workItem("mine/r/1", 2, { work: "w-3", title: "Shops" })),
+    callOf("mine/r/1", 3, "done", "/var/www/app/design/checkout/design.json"),
   ]);
   const hands = mateDesignHands.derive(readsOfState(state), key);
   expect(hands.map(({ name, alone }) => ({ name, alone }))).toEqual([
@@ -246,4 +248,45 @@ it("PJ-DESIGNALONE: A subagent's hand can be stopped alone only where its work s
     { name: "Farms", alone: farms.id },
     { name: "Shops", alone: null },
   ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/mateDesignHands.ts | if (!here) continue; → if (here === undefined) continue;
+it("PJ-DESIGNWHERE: A hand stands only on the design it works in: by its own writes; before its first, the design its task names, else the one its turn wrote in, else the one its message pointed at; where none says, on no design; a task that only says Draw <design> <page> is named by its page; breaks: three subagents drawing Night market wait on Kiln days", () => {
+  const kiln = { ...key, path: "app/design/kiln-days" };
+  const night = { ...key, path: "app/design/night-market" };
+  const state = held([
+    rowOf("mine", "mine/r/1"),
+    itemRow(
+      personItem(
+        "mine/r/1",
+        1,
+        "Start a new design called Night market\n\nDesign: app/design/kiln-days",
+      ),
+    ),
+    callOf("mine/r/1", 2, "done", "/var/www/app/design/night-market/theme.css"),
+    itemRow(workItem("mine/r/1", 3, { work: "w-home", title: "Draw Night market Home" })),
+    itemRow(workItem("mine/r/1", 4, { work: "w-stalls", title: "Draw Night market Stalls" })),
+    itemRow(workItem("mine/r/1", 5, { work: "w-find", title: "Find us" })),
+    callOf("mine/r/1", 6, "running", "/var/www/app/design/night-market/stalls.html", "w-stalls"),
+  ]);
+  const on = (at: typeof key) =>
+    mateDesignHands.derive(readsOfState(state), at).map(({ name, screen }) => ({ name, screen }));
+  expect(on(kiln)).toEqual([]);
+  expect(on(night)).toEqual([
+    { name: "Your Mate", screen: "theme.css" },
+    { name: "Home", screen: null },
+    { name: "Stalls", screen: "stalls.html" },
+    { name: "Find us", screen: null },
+  ]);
+  // Before any write, the turn stands where its message pointed; with no pointer, nowhere.
+  const asked = held([
+    rowOf("mine", "mine/r/1"),
+    itemRow(personItem("mine/r/1", 1, "Warmer, please\n\nDesign: app/design/kiln-days")),
+    rowOf("crew", "crew/r/1"),
+    itemRow(workItem("crew/r/1", 1, { work: "w-x", title: "Look around" })),
+  ]);
+  const names = (at: typeof key) =>
+    mateDesignHands.derive(readsOfState(asked), at).map(({ name }) => name);
+  expect(names(kiln)).toEqual(["Your Mate"]);
+  expect(names(night)).toEqual([]);
 });
