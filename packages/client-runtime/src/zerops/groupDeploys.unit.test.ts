@@ -187,14 +187,18 @@ const stageRow = (jobs: ReadonlyArray<HqNavigationJob>, recipe = "a") =>
 // witness: packages/client-runtime/src/zerops/groupDeploys.ts |       if (seen.has(service)) continue; →       if (false) continue;
 it("ZV-STAGENOTCREATED: A Stage's service is not created by its newest creation alone, with why in a person's words; breaks: a service added since still reads as refused, or a refused one says nothing or HQ's own text", () => {
   const refused = stageCreation({ reason: "HQ cannot build mailer" });
-  expect(stageRow([refused])?.stageNotCreated).toEqual([
+  const said = [
     {
       service: "mailer",
       jobId: "1",
       refused: true,
       reason: "Mate can't build mailer from what the setup files say.",
     },
-  ]);
+  ];
+  expect(stageRow([refused])?.stageNotCreated).toEqual(said);
+  const now =
+    "Cannot build mailer (it names no setup); a service built from code needs this application's repository and a setup";
+  expect(stageRow([stageCreation({ reason: now })])?.stageNotCreated).toEqual(said);
   const added = stageCreation({ id: "2", state: "live", at: "2026-12-23T11:00:00Z" });
   expect(stageRow([refused, added])?.stageNotCreated).toBeUndefined();
 });

@@ -327,7 +327,9 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   "This release changes the settings of a service Production runs, or cannot tell what the setup changed in them; review it, then release the reviewed plan.":
     SETTINGS_REVIEW,
   // A release whose effect on a running service's settings HQ could not tell, beside `reasonCode`
-  // release_settings_unknown.
+  // release_settings_unknown: HQ's sentence now, and the one it sent before.
+  "The settings of the services Production runs could not be compared with this release, so nothing was released. Review it again in a minute.":
+    SETTINGS_UNKNOWN,
   "HQ could not tell which settings of the services Production runs this release changes, so nothing was released. Review it again in a minute.":
     SETTINGS_UNKNOWN,
   // A write in a shape HQ no longer takes: the page is of an older build.

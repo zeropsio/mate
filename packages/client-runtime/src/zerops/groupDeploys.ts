@@ -67,7 +67,10 @@ function creationReason(reason: string | null | undefined): string | undefined {
   if (said === undefined || said.length === 0) return undefined;
   if (/see metadata\.?$/iu.test(said)) return undefined;
   // HQ's sentence from before its rows named the services themselves (`HqJob.unbuildable`).
-  const unbuilt = /^HQ cannot build (.+?)(?:; a runtime HQ deploys needs .*)?$/u.exec(said)?.[1];
+  const unbuilt =
+    /^(?:HQ cannot|Cannot) build (.+?)(?:; a (?:runtime HQ deploys|service built from code) needs .*)?$/u.exec(
+      said,
+    )?.[1];
   if (unbuilt !== undefined)
     return unbuilt
       .replace(/ \([^)]*\)/gu, "")
