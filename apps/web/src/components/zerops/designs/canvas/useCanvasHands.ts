@@ -26,7 +26,7 @@ import {
 } from "../designSession";
 import type { NodeLook } from "../frame/protocol";
 import { COMPONENT_TYPE } from "../system/components.logic";
-import { actById, actForKey, HELD_KEYS, nudge } from "./canvasActs";
+import { actById, actForKey, HELD_KEYS, nudge, setOpacity } from "./canvasActs";
 import {
   aimPictures,
   isPictureFile,
@@ -59,6 +59,7 @@ import {
   contains,
   dropAmong,
   intersects,
+  unionOf,
   isLocked,
   isWithin,
   pickNode,
@@ -114,6 +115,15 @@ const MAX_ZOOM_TOUCH = 64;
 
 /** How soon a second press counts as a double one. */
 const DOUBLE_PRESS_MS = 400;
+/** The tools whose thing Enter puts in where the keys are (`enterSpot`). */
+const MADE_BY_ENTER: ReadonlySet<CanvasTool> = new Set([
+  "rectangle",
+  "ellipse",
+  "polygon",
+  "star",
+  "frame",
+  "text",
+]);
 /** How close an edge snaps, in the stage's pixels. */
 const SNAP = 5;
 
@@ -832,6 +842,14 @@ export function useCanvasHands(
         // finger's reach, and two taps on it write in it): there only a handle it lands on counts.
         const onHandle = (event.target as Element).closest("[data-handle]") !== null;
         const handle = onHandle || !fingerTakes(event, local) ? handleNear(local) : null;
+        // The link's dot stands a hair past the right edge: a finger nearer to it than to that
+        // edge's handle draws a link, never stretches the box.
+        const link = linkNear(local);
+        if (link && (!handle || link.away <= awayFrom(handle, local))) {
+          mouseFinger = event.pointerId;
+          onPointerDown(asMouse({ pointerId: event.pointerId, target: link.element }, local));
+          return;
+        }
         if (handle) {
           mouseFinger = event.pointerId;
           onPointerDown(asMouse({ pointerId: event.pointerId, target: handle }, local));
@@ -845,6 +863,24 @@ export function useCanvasHands(
           takes: fingerTakes(event, local) ? { at: performance.now(), target: event.target } : null,
         };
       }
+    };
+    /** How far a finger is from an element's box. */
+    const awayFrom = (element: Element, local: Point) => {
+      const rect = stage.getBoundingClientRect();
+      const x = rect.left + local.x;
+      const y = rect.top + local.y;
+      const box = element.getBoundingClientRect();
+      return Math.hypot(
+        Math.max(box.left - x, 0, x - box.right),
+        Math.max(box.top - y, 0, y - box.bottom),
+      );
+    };
+    /** The link's dot, if a finger lands within its reach. */
+    const linkNear = (local: Point) => {
+      const element = stage.querySelector("[data-link-handle]");
+      if (!element) return null;
+      const away = awayFrom(element, local);
+      return away <= FINGER_REACH / 2 ? { element, away } : null;
     };
     /** The selection's handle nearest a finger, within its reach (44 px across), if one is. */
     const handleNear = (local: Point): Element | null => {
@@ -2316,6 +2352,30 @@ export function useCanvasHands(
 
     const placeNote = (world: Point) => void putNote(store, world);
 
+    /** Where Enter puts a new thing (world): the middle of what is chosen, else of the view. */
+    const enterSpot = (): Point => {
+      const state = s();
+      const { selection } = state;
+      const middle = (box: Box): Point => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
+      if (selection.kind === "screens") {
+        const box = screenBox(state, selection.screens[0]!);
+        if (box) return middle(box);
+      }
+      if (selection.kind === "nodes") {
+        const place = screenBox(state, selection.screen);
+        const boxes = selection.nodes.flatMap(
+          (node) => state.boxes.get(selection.screen)?.[node] ?? [],
+        );
+        const box = unionOf(boxes);
+        if (place && box) return middle({ ...box, x: box.x + place.x, y: box.y + place.y });
+      }
+      const { viewport, insetLeft, insetRight } = state;
+      return worldOf({
+        x: insetLeft + (viewport.width - insetLeft - insetRight) / 2,
+        y: viewport.height / 2,
+      });
+    };
+
     // ── Wheel and pinch ──────────────────────────────────────────────────────────────────────
     const onWheel = (event: WheelEvent) => {
       // A live page not in use is a look: the wheel over it moves the canvas, as over a screen.
@@ -2431,7 +2491,8 @@ export function useCanvasHands(
         if (
           !active ||
           active === document.body ||
-          (field !== null && active === field) ||
+          // A field whose value could not be read keeps the keys, to be put right.
+          (field !== null && active === field && active.getAttribute("aria-invalid") !== "true") ||
           (press !== null && active === press && !event.defaultPrevented)
         ) {
           stage.focus({ preventScroll: true });
@@ -2478,6 +2539,27 @@ export function useCanvasHands(
           return;
         }
       }
+      // With a tool in hand Enter puts one in, from the keys alone: into what is chosen, else in
+      // the middle of what is in view; it stands chosen, ready for the arrows.
+      const making = tool();
+      if (
+        code === "Enter" &&
+        !meta &&
+        !event.shiftKey &&
+        !event.altKey &&
+        MADE_BY_ENTER.has(making) &&
+        s().mayEdit
+      ) {
+        stop();
+        const spot = enterSpot();
+        if (making === "text") placeText(spot, null);
+        else if (making === "frame" && !screenAt(spot)) void placeShape(making, spot, spot);
+        else {
+          const half = { x: spot.x - 50, y: spot.y - 50 };
+          void placeShape(making, half, { x: half.x + 100, y: half.y + 100 });
+        }
+        return;
+      }
       if (code.startsWith("Arrow") && !meta) {
         stop();
         if (!s().mayEdit) return;
@@ -2487,6 +2569,19 @@ export function useCanvasHands(
           code === "ArrowLeft" ? -by : code === "ArrowRight" ? by : 0,
           code === "ArrowUp" ? -by : code === "ArrowDown" ? by : 0,
         );
+        return;
+      }
+      const digit = /^Digit(\d)$/u.exec(code)?.[1];
+      if (
+        digit !== undefined &&
+        !meta &&
+        !event.altKey &&
+        !event.shiftKey &&
+        s().mayEdit &&
+        s().selection.kind === "nodes"
+      ) {
+        stop();
+        setOpacity(store, Number(digit));
         return;
       }
       // With nothing selected Tab leaves the canvas, as the browser walks the page.

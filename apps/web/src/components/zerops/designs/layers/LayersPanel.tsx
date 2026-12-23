@@ -456,6 +456,9 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
               : [...already, row.screen]
             : [row.screen];
       state.select(picked.length > 0 ? { kind: "screens", screens: picked } : { kind: "none" });
+      // A pick made in the list leaves the list in use where one card stands, under a finger too
+      // (a tap on a row gives it no focus to say where the pick came from).
+      state.setCardFront("left");
       if (!keys.shift) anchor.current = row.key;
       return;
     }
@@ -477,6 +480,7 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
     state.select(
       nodes.length > 0 ? { kind: "nodes", screen: row.screen, nodes } : { kind: "none" },
     );
+    state.setCardFront("left");
   };
 
   const acts: RowActs = useMemo(
@@ -511,8 +515,13 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
             });
           }
         }
-        state.setRenaming(next ? (nextRowKey(scroller.current, row.key) ?? null) : null);
-        if (!next) scroller.current?.focus({ preventScroll: true });
+        const back = state.renameBack;
+        state.setRenaming(
+          next ? (nextRowKey(scroller.current, row.key) ?? null) : null,
+          next ? back : null,
+        );
+        // Done: the keys go back where the name was asked for (⌘R on the canvas), else to the list.
+        if (!next) (back?.isConnected ? back : scroller.current)?.focus({ preventScroll: true });
       },
       setAttribute: (row, name, on) => {
         if (row.node === null) return;
@@ -713,7 +722,7 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
         if ((event.target as Element).closest("[data-row-name]")) {
           if (!mayEdit) return;
           if (insideUse(row.node)) session.getState().say(NAMED_BY_COMPONENT);
-          else layers.getState().setRenaming(row.key);
+          else layers.getState().setRenaming(row.key, null);
           return;
         }
         // Its mark or its picture: the canvas goes to it.

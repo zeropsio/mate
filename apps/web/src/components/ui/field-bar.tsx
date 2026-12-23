@@ -33,7 +33,7 @@ function FieldBar({
         "flex h-7 min-w-0 items-center text-caption text-foreground pointer-coarse:h-11",
         bare
           ? "flex-1"
-          : "w-full rounded-control bg-dense-field px-0.5 transition-shadow duration-150 hover:inset-ring hover:inset-ring-border has-focus-visible:inset-ring has-focus-visible:inset-ring-ring has-data-popup-open:inset-ring has-data-popup-open:inset-ring-ring has-disabled:hover:inset-ring-0",
+          : "w-full rounded-control bg-dense-field px-0.5 transition-shadow duration-150 hover:inset-ring hover:inset-ring-border has-focus-visible:inset-ring has-focus-visible:inset-ring-ring has-data-popup-open:inset-ring has-data-popup-open:inset-ring-ring has-disabled:hover:inset-ring-0 has-aria-invalid:inset-ring has-aria-invalid:inset-ring-destructive/64",
         holds === "find" && "gap-0.5 ps-2",
         className,
       )}

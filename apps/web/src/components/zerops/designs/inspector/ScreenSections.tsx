@@ -27,7 +27,7 @@ import {
   UnlinkIcon,
   XIcon,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, use, useState } from "react";
 
 import type { FileChange } from "../designSession";
 import {
@@ -68,8 +68,10 @@ import {
   ChoiceSelect,
   Choices,
   IconPress,
+  InspectorLooksOnly,
   InspectorRow,
   InspectorSection,
+  PlainValue,
   type InspectorHands,
 } from "./InspectorParts";
 
@@ -92,6 +94,8 @@ function WordsField({
   readonly asked?: { readonly onDone: () => void };
 }) {
   const [draft, setDraft] = useState<string | null>(null);
+  const looksOnly = use(InspectorLooksOnly);
+  if (looksOnly) return <PlainValue>{value ?? ""}</PlainValue>;
   const commit = () => {
     if (draft === null) return;
     setDraft(null);
@@ -139,27 +143,33 @@ export function ScreenSection({
   const { mayEdit } = hands;
   const preset = screenPresetOf(head);
   const theme = themeOf(body);
-  const size = (axis: "width" | "height") => (
-    <ScrubField
-      disabled={!mayEdit}
-      keywords={axis === "height" ? ["auto"] : []}
-      label={axis === "width" ? "W" : "H"}
-      // A screen past this is no screen a person draws, and a frame that tall stops the page.
-      max={SCREEN_SIDE_MAX}
-      min={1}
-      name={axis === "width" ? "Screen width" : "Screen height"}
-      onCommit={(value) =>
-        hands.edit({
-          kind: "head",
-          [axis]: value === "auto" ? null : Math.round(Number.parseFloat(value)),
-        })
-      }
-      value={
-        axis === "width" ? `${head.width}px` : head.height === null ? "auto" : `${head.height}px`
-      }
-      {...(axis === "height" ? { from: Math.round(body.box.height) } : {})}
-    />
-  );
+  const looksOnly = use(InspectorLooksOnly);
+  const size = (axis: "width" | "height") =>
+    looksOnly ? (
+      <PlainValue label={axis === "width" ? "W" : "H"}>
+        {axis === "width" ? head.width : (head.height ?? "auto")}
+      </PlainValue>
+    ) : (
+      <ScrubField
+        disabled={!mayEdit}
+        keywords={axis === "height" ? ["auto"] : []}
+        label={axis === "width" ? "W" : "H"}
+        // A screen past this is no screen a person draws, and a frame that tall stops the page.
+        max={SCREEN_SIDE_MAX}
+        min={1}
+        name={axis === "width" ? "Screen width" : "Screen height"}
+        onCommit={(value) =>
+          hands.edit({
+            kind: "head",
+            [axis]: value === "auto" ? null : Math.round(Number.parseFloat(value)),
+          })
+        }
+        value={
+          axis === "width" ? `${head.width}px` : head.height === null ? "auto" : `${head.height}px`
+        }
+        {...(axis === "height" ? { from: Math.round(body.box.height) } : {})}
+      />
+    );
   const themeChoices = [
     { value: BASE_THEME, label: "Base" },
     ...themes.map((each) => ({ value: each, label: partWords(each) })),

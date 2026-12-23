@@ -46,6 +46,8 @@ export function loopRoom(): LoopRoom {
       let left = false;
       const mine = new Set<(people: ReadonlyArray<RoomPerson>) => void>();
       return {
+        // Everyone the shared room has seen, by their own picture.
+        pictureOf: (id: string) => people.get(id)?.picture ?? null,
         say: (here: RoomHere) => {
           if (left) return;
           const was = people.get(person.id) ?? { ...person, here: {} };

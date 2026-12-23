@@ -185,6 +185,9 @@ export function DesignPanel(props: DesignPanelProps) {
           ? null
           : {
               label: line.press,
+              // The design is the project's: drawn through the person's own Mate it is this one,
+              // and its owner sees each change.
+              does: `The same design, drawn through ${edit.name}, your own Mate. ${door.owner ?? "Its owner"} sees what you change.`,
               onPress: () => {
                 // The same design, in the conversation the own Mate opens: aimed there, so this
                 // canvas, open on it too, never takes the ask for its own.
@@ -502,13 +505,21 @@ export function DesignPanel(props: DesignPanelProps) {
     );
   };
   // Where the open design stands, and the press that takes it further. Moved, it opens where it is now.
-  const standing =
+  const standingNow =
     shown === undefined || source === null
       ? null
       : designStanding(shown, mate, source.mayEdit, {
           now,
           drawing: source.hands[0]?.name ?? null,
         });
+  // One who only looks saves nothing: somebody else's save says no "Saving" to them, and the
+  // corner bar keeps its words (and the press after them its place) through it.
+  const othersSave = source !== null && !source.mayEdit && shown?.saved?._tag === "saving";
+  const [standingKept, keepStanding] = useState(standingNow);
+  const said = (one: typeof standingNow) =>
+    one === null ? null : `${one.word}\n${one.line ?? ""}`;
+  if (!othersSave && said(standingNow) !== said(standingKept)) keepStanding(standingNow);
+  const standing = othersSave ? standingKept : standingNow;
   const saved = shown?.saved?._tag === "saved" ? shown.saved : null;
   // The canvas learns who saved last, for who else changed it lately when no room shows them.
   const savedAt = saved?.at ?? null;
@@ -713,7 +724,19 @@ export function DesignPanel(props: DesignPanelProps) {
                       )
                     }
                     pageTool={<AddLivePage session={() => session.current} />}
-                    share={<SharePress environmentId={environmentId} mayMake={props.writable} />}
+                    share={
+                      <SharePress
+                        environmentId={environmentId}
+                        mayMake={props.writable}
+                        // On a colleague's Mate the link is that Mate's to make: said so, with the
+                        // person's own Mate where they have one.
+                        whyNot={
+                          door.kind === "look"
+                            ? `${door.owner === null ? "Only the one who uses this Mate makes its links." : `Only ${door.owner} makes links on ${door.owner}'s Mate.`}${door.edit === null ? "" : ` In ${door.edit.name}, your own Mate, you can make one.`}`
+                            : undefined
+                        }
+                      />
+                    }
                     source={drawnSource ?? source}
                   />
                   {comparing === null ? null : (

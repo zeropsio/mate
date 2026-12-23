@@ -238,8 +238,15 @@ export function SwitchRow({
   readonly disabled?: boolean;
   readonly row?: string;
 }) {
-  // One who only looks reads it where it is on; what is off is not said.
-  if (use(InspectorLooksOnly)) return on ? <PlainValue>{name}</PlainValue> : null;
+  // One who only looks reads its words and its answer, where the switch would stand.
+  if (use(InspectorLooksOnly)) {
+    return (
+      <span className="flex h-7 items-center justify-between gap-2 text-caption text-foreground">
+        {name}
+        <Text variant="remark">{on ? "On" : "Off"}</Text>
+      </span>
+    );
+  }
   return (
     <label
       className="flex h-7 cursor-pointer items-center justify-between gap-2 text-caption text-foreground pointer-coarse:h-11"
@@ -747,6 +754,11 @@ export function ColorProp({
   const held = !hands.mayEdit;
   const looks = use(InspectorLooksOnly);
   const [open, setOpen] = useState(false);
+  // In a phone's sheet the picker takes the sheet's place, so what it colours stays in sight
+  // above it; in the card it stands beside the card.
+  const inSheet = use(InspectorInSheet);
+  const seat = useRef<HTMLSpanElement>(null);
+  const [sheet, setSheet] = useState<Element | null>(null);
   // The variable it followed when the picker opened: changed off it, the colour may go to
   // every use of that variable instead of this one alone.
   const [followed, setFollowed] = useState<string | null>(null);
@@ -766,9 +778,10 @@ export function ColorProp({
   ];
   const picker = (
     // Under a finger the 24 px swatch keeps a target of its own beside the bar's other presses.
-    <span className="flex shrink-0 pointer-coarse:mx-2.5">
+    <span className="flex shrink-0 pointer-coarse:mx-2.5" ref={seat}>
       <Popover
         onOpenChange={(next) => {
+          if (next && inSheet) setSheet(seat.current?.closest("[role=region]") ?? null);
           setOpen(next);
           if (next) setFollowed(variable);
           if (!next) hands.preview(null);
@@ -781,7 +794,27 @@ export function ColorProp({
         >
           <ColorSwatch value={value ?? "transparent"} />
         </PopoverTrigger>
-        <PopoverPopup align="end" side="left" sideOffset={12}>
+        <PopoverPopup
+          {...(inSheet && sheet !== null
+            ? {
+                // From the sheet's top edge down, scrolled inside what the phone leaves of it.
+                anchor: {
+                  getBoundingClientRect: () => {
+                    const box = sheet.getBoundingClientRect();
+                    return new DOMRect(box.left, box.top, box.width, 0);
+                  },
+                },
+                align: "center",
+                side: "bottom",
+                sideOffset: 0,
+                collisionAvoidance: { side: "none", align: "shift", fallbackAxisSide: "none" },
+                // Clear of the phone's home bar, as the sheet's own foot is.
+                collisionPadding: {
+                  bottom: 8 + (Number.parseFloat(getComputedStyle(sheet).scrollPaddingBottom) || 0),
+                },
+              }
+            : { align: "end", side: "left", sideOffset: 12 })}
+        >
           <ColorPicker
             onValueChange={(next) => hands.preview(set(next))}
             onValueCommit={(next) => {
@@ -913,33 +946,53 @@ function ColorText({
           .slice(1)
           .toUpperCase();
   const [draft, setDraft] = useState<string | null>(null);
+  // What was typed could not be read as a colour: it stands, ringed, until it is put right.
+  const [refused, setRefused] = useState(false);
   // Escape leaves without the typed value: the blur that follows sets nothing.
   const dropped = useRef(false);
+  /** Sets what was typed; what cannot be read stays. */
   const commit = () => {
     if (dropped.current) {
       dropped.current = false;
       setDraft(null);
+      setRefused(false);
       return;
     }
     if (draft === null) return;
-    setDraft(null);
     const typed = typedColor(draft);
     const next = parseColor(typed);
-    if (next === null) return;
+    if (next === null) {
+      setRefused(true);
+      return;
+    }
+    setDraft(null);
+    setRefused(false);
     // Written as typed: a hex stays a hex whatever the page computed the old one as.
     onCommit(formatColor({ ...next, a: parsed?.a ?? next.a }, colorFormatOf(typed)));
   };
   return (
     <FieldBarInput
+      aria-invalid={refused || undefined}
       aria-label={name}
       className="min-w-16"
       disabled={disabled}
       font="mono"
       onBlur={commit}
-      onChange={(event) => setDraft(event.target.value)}
+      onChange={(event) => {
+        setDraft(event.target.value);
+        setRefused(false);
+      }}
+      // One press chooses the whole value, to be typed over.
+      onFocus={(event) => event.currentTarget.select()}
       onKeyDown={(event) => {
         // Enter sets it and leaves, Escape puts it back and leaves: the keys go back to the canvas.
-        if (event.key === "Enter") event.currentTarget.blur();
+        // What cannot be read stays chosen, to be typed over.
+        if (event.key === "Enter") {
+          if (draft !== null && parseColor(typedColor(draft)) === null) {
+            setRefused(true);
+            event.currentTarget.select();
+          } else event.currentTarget.blur();
+        }
         if (event.key === "Escape") {
           event.stopPropagation();
           dropped.current = true;

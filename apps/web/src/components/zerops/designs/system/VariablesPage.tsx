@@ -266,45 +266,46 @@ export function VariablesPage({
           value={find}
         />
         <span className="ms-auto flex shrink-0">
-          <Menu>
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <MenuTrigger
-                    disabled={!mayEdit}
-                    render={
-                      <Button
-                        aria-label="Add a variable or a theme"
-                        size="icon-xs"
-                        variant="ghost"
-                      />
-                    }
-                  />
-                }
-              >
-                <PlusIcon aria-hidden />
-              </TooltipTrigger>
-              <TooltipPopup>Add a variable or a theme</TooltipPopup>
-            </Tooltip>
-            <MenuPopup align="end">
-              {KIND_ORDER.filter((each) => each.kind !== "other").map((each) => (
-                <MenuItem key={each.kind} onClick={() => add(each.kind)}>
-                  {NEW_WORDS[each.kind]}
+          {mayEdit ? (
+            <Menu>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <MenuTrigger
+                      render={
+                        <Button
+                          aria-label="Add a variable or a theme"
+                          size="icon-xs"
+                          variant="ghost"
+                        />
+                      }
+                    />
+                  }
+                >
+                  <PlusIcon aria-hidden />
+                </TooltipTrigger>
+                <TooltipPopup>Add a variable or a theme</TooltipPopup>
+              </Tooltip>
+              <MenuPopup align="end">
+                {KIND_ORDER.filter((each) => each.kind !== "other").map((each) => (
+                  <MenuItem key={each.kind} onClick={() => add(each.kind)}>
+                    {NEW_WORDS[each.kind]}
+                  </MenuItem>
+                ))}
+                {axis === MEETINGS
+                  ? null
+                  : columns.map((theme) => (
+                      <MenuItem key={`theme-${theme ?? ""}`} onClick={() => setAddingTheme(theme)}>
+                        {axis === "theme" ? "A theme" : `A ${axis}`} from{" "}
+                        {theme === null ? "Base" : keyWords(theme)}
+                      </MenuItem>
+                    ))}
+                <MenuItem onClick={() => setAddingAxis(true)}>
+                  Another axis, as brand or density
                 </MenuItem>
-              ))}
-              {axis === MEETINGS
-                ? null
-                : columns.map((theme) => (
-                    <MenuItem key={`theme-${theme ?? ""}`} onClick={() => setAddingTheme(theme)}>
-                      {axis === "theme" ? "A theme" : `A ${axis}`} from{" "}
-                      {theme === null ? "Base" : keyWords(theme)}
-                    </MenuItem>
-                  ))}
-              <MenuItem onClick={() => setAddingAxis(true)}>
-                Another axis, as brand or density
-              </MenuItem>
-            </MenuPopup>
-          </Menu>
+              </MenuPopup>
+            </Menu>
+          ) : null}
           <VariablesInOut anchor={head} />
         </span>
       </FieldBar>
@@ -487,12 +488,9 @@ function LibraryVariableRow({
           </span>
         );
       })}
-      <IconPress
-        disabled={!mayEdit}
-        icon={<CopyPlusIcon />}
-        name="Make it your own"
-        onPress={onTakeIn}
-      />
+      {mayEdit ? (
+        <IconPress icon={<CopyPlusIcon />} name="Make it your own" onPress={onTakeIn} />
+      ) : null}
     </div>
   );
 }
@@ -632,9 +630,11 @@ function VariableRow({
           {/* Its menu shows under the pointer, as a layer's eye does; under a finger from the
               start. It stands with the name, so every value ends on the column's own line, and
               takes no room at rest, so the name has its whole column. */}
-          <span className="ms-auto hidden shrink-0 group-hover/row:flex group-focus-within/row:flex has-data-popup-open:flex pointer-coarse:flex">
-            {menu}
-          </span>
+          {mayEdit ? (
+            <span className="ms-auto hidden shrink-0 group-hover/row:flex group-focus-within/row:flex has-data-popup-open:flex pointer-coarse:flex">
+              {menu}
+            </span>
+          ) : null}
         </span>
       )}
       {(once ? [null] : columns).map((theme) => (
@@ -732,6 +732,59 @@ const leadsTo = (tokens: ReadonlyArray<DesignToken>, from: DesignToken, name: st
 const ONE_NUMBER = /^-?(?:\d+\.?\d*|\.\d+)[a-z%]*$/u;
 
 /** One variable's value in one theme; a theme that sets none shows the base value, quietly. */
+/** A variable's value for one who only looks: its colour and words, the base's said quietly. */
+function ReadValue({
+  token,
+  value,
+  shown,
+  target,
+  own,
+}: {
+  readonly token: DesignToken;
+  readonly value: string;
+  readonly shown: string;
+  readonly target: string | null;
+  readonly own: boolean;
+}) {
+  const words =
+    target !== null
+      ? variableWords(target)
+      : token.kind === "color"
+        ? colourWords(value)
+        : token.kind === "font"
+          ? fontWords(value)
+          : token.kind === "switch"
+            ? value.trim() === "1"
+              ? "On"
+              : "Off"
+            : token.kind === "word"
+              ? value.replace(/^(["'])(.*)\1$/su, "$2")
+              : token.kind === "length"
+                ? value.replace(/^(-?[\d.]+)px$/u, "$1")
+                : value;
+  return (
+    <TooltipWhole
+      render={
+        <span
+          className={`flex w-full min-w-0 items-center gap-1 ${token.kind === "color" ? "h-5 px-1.5" : "min-h-6 px-2"}`}
+        />
+      }
+      whole={target === null ? value : `${variableWords(target)}: ${shown}`}
+    >
+      {token.kind === "color" ? (
+        <ColorSwatch value={shown === "" ? "transparent" : shown} />
+      ) : target !== null ? (
+        <DiamondIcon aria-hidden className="size-3 shrink-0 text-icon-muted" />
+      ) : null}
+      <span
+        className={`min-w-0 truncate ${token.kind === "color" && target === null ? "font-mono text-2xs" : "text-line"} ${own ? "text-foreground" : "text-muted-foreground"}`}
+      >
+        {words}
+      </span>
+    </TooltipWhole>
+  );
+}
+
 function VariableCell({
   token,
   tokens,
@@ -755,6 +808,12 @@ function VariableCell({
   const target = aliasOf(value);
   const others = tokens.filter((each) => each.kind === token.kind && each.name !== token.name);
   const shown = resolved(tokens, token, theme);
+  // Looked at, never changed: the value as calm words at the place a press would stand, in its
+  // true colour; nothing that looks dead.
+  if (!mayEdit)
+    return (
+      <ReadValue own={own !== null} target={target} token={token} value={value} shown={shown} />
+    );
   if (target !== null) {
     // Pointing at another: its name, a press to point elsewhere or to take a value of its own.
     return (

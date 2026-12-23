@@ -4,7 +4,7 @@
  * after the selected element, else at the end of the screen); Make component, in the head's one +
  * menu, turns the selected element into one and asks its name in place.
  */
-import { designFileKind } from "@t3tools/shared/design/format";
+import { designFileKind, THEME_FILE } from "@t3tools/shared/design/format";
 import type { ComposeLibrary, DesignPageFiles } from "@t3tools/shared/design/compose";
 import type { DesignPart } from "@t3tools/shared/design/model";
 import { INSTANCE_PREFIX, partWords, readPart } from "@t3tools/shared/design/parts";
@@ -135,6 +135,7 @@ export function makeComponent(store: DesignSessionStore): string | null {
     tree,
     node,
     parts: takenParts(state),
+    theme: state.files.get(THEME_FILE)?.text ?? null,
   });
   if (made === null) return null;
   const done = state.changeDesign({
@@ -336,9 +337,12 @@ export function ComponentsPage() {
           unstyled
           value={find}
         />
-        <span className="ms-auto flex shrink-0">
-          <AddMenu mayEdit={mayEdit} mayMake={mayMake} onBring={() => setBringing(true)} />
-        </span>
+        {/* One who only looks has nothing to add: no press stands there dead. */}
+        {mayEdit ? (
+          <span className="ms-auto flex shrink-0">
+            <AddMenu mayMake={mayMake} onBring={() => setBringing(true)} />
+          </span>
+        ) : null}
       </FieldBar>
       <BringInFromApp anchor={head} onOpenChange={setBringing} open={bringing} />
       {nothing ? (
@@ -373,20 +377,13 @@ export function ComponentsPage() {
 }
 
 /** The head's one +: make a component of the selection, choose a library, bring the app's in. */
-function AddMenu(props: {
-  readonly mayEdit: boolean;
-  readonly mayMake: boolean;
-  readonly onBring: () => void;
-}) {
+function AddMenu(props: { readonly mayMake: boolean; readonly onBring: () => void }) {
   const store = useDesignSessionStore();
   const libraryWords = useLibraryWords();
   const ask = useCanvasAsk();
   return (
     <Menu>
-      <MenuTrigger
-        disabled={!props.mayEdit}
-        render={<Button aria-label="Add components" size="icon-xs" variant="ghost" />}
-      >
+      <MenuTrigger render={<Button aria-label="Add components" size="icon-xs" variant="ghost" />}>
         <PlusIcon aria-hidden />
       </MenuTrigger>
       <MenuPopup align="end" side="bottom">
@@ -428,9 +425,11 @@ function NoComponents(props: {
   const ask = useCanvasAsk();
   return (
     <div className="flex flex-col gap-3 px-3 pt-1 pb-3">
+      {/* What is there, to one who only looks; the ways in, to one who may make them. */}
       <EmptyState size="line">
-        No components yet. A component is drawn once and stands in every screen: make one of an
-        element, use a library's, or bring the app's in.
+        {props.mayEdit
+          ? "No components yet. A component is drawn once and stands in every screen: make one of an element, use a library's, or bring the app's in."
+          : "No components in this design."}
       </EmptyState>
       {props.mayEdit ? (
         <div className="flex flex-col items-start gap-1">

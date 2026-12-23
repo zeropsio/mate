@@ -81,7 +81,7 @@ import type { DesignHandStop, DesignSource } from "../source";
 import { CanvasNotes } from "./CanvasNotes";
 import { CanvasMenus } from "./CanvasMenus";
 import { CanvasOverlay } from "./CanvasOverlay";
-import { CanvasSheet, SHEET_GLIDE, SHEET_RISE, SheetValues } from "./CanvasSheet";
+import { CanvasSheet, SHEET_GLIDE, SHEET_LINE, SHEET_RISE, SheetValues } from "./CanvasSheet";
 import { AskPress } from "./AskPress";
 import { HeadActs, HeadMore, PhoneSign } from "./HeadActs";
 import { CARD_EDGE, CARD_STANDS_FROM, CARD_TOP, canvasCardStanding } from "./cards";
@@ -201,7 +201,12 @@ export interface DesignCanvasProps {
 /** The head's line for a design opened to look: its words and the one press that goes on, if any. */
 export interface VisitorHead {
   readonly words: string;
-  readonly press: { readonly label: string; readonly onPress: () => void } | null;
+  readonly press: {
+    readonly label: string;
+    readonly onPress: () => void;
+    /** What it does, said under the pointer before it is pressed. */
+    readonly does?: string;
+  } | null;
 }
 
 /** ⇧⌘E, Export's key. */
@@ -511,10 +516,12 @@ function CanvasStage({
     () =>
       store.subscribe((now, before) => {
         // A pick on the canvas brings the inspector; one made in the list, or while the list stands
-        // up as the sheet, leaves the list in use.
+        // up as the sheet, leaves the list in use. A choice followed into files that changed (an
+        // edit, an undo, a step brought back) is no pick.
         const inList = document.activeElement?.closest("[data-layers]") != null;
         if (
           now.selection !== before.selection &&
+          now.files === before.files &&
           now.selection.kind !== "none" &&
           !inList &&
           !listUp.current
@@ -996,10 +1003,13 @@ function CanvasStage({
           // The tools stand in the middle of the room the columns leave, and go there with them.
           ...slideWith(insetLeft + insetRight > footInsets.current, ["translate", "left", "right"]),
           // On a sheet they ride on it, under a finger too (`SHEET_RISE`, the sheet's own glide).
-          ...(sheet === null
+          // Where the properties come as a sheet they stand over its folded line, a sheet there or
+          // not: a pick and an unpick never move them under a thumb, and the phone's home bar
+          // never has them.
+          ...(roomForOne || !open
             ? {}
             : {
-                translate: `0 calc(var(${SHEET_RISE}, 0px) * -1)`,
+                translate: `0 calc(max(var(${SHEET_RISE}, 0px), ${String(SHEET_LINE)}px + env(safe-area-inset-bottom)) * -1)`,
                 transition: prefersReducedMotion()
                   ? "none"
                   : `translate var(${SHEET_GLIDE}, 200ms) ${MOTION.easing.out}`,
@@ -1274,10 +1284,12 @@ function LookingLine({ look }: { readonly look: DesignCanvasProps["look"] }) {
         <Text variant="remark">{looking.words}</Text>
       </span>
       {looking.press ? (
-        <Button onClick={looking.press.onPress} size="xs" variant="ghost">
-          {looking.press.label}
-          <ChevronRightIcon aria-hidden />
-        </Button>
+        <Tip label={looking.press.does ?? looking.press.label} side="bottom">
+          <Button onClick={looking.press.onPress} size="xs" variant="ghost">
+            {looking.press.label}
+            <ChevronRightIcon aria-hidden />
+          </Button>
+        </Tip>
       ) : null}
     </>
   );
@@ -1857,6 +1869,16 @@ const CanvasScreen = memo(function CanvasScreen({
 function useFrameWatching(store: DesignSessionStore) {
   useEffect(() => {
     const sent = new Map<string, string>();
+    // Each text of a screen by a number of its own, for the key of what was told.
+    const texts = new WeakMap<object, number>();
+    let lastText = 0;
+    const textId = (state: ReturnType<typeof store.getState>, screen: string) => {
+      const file = state.files.get(screen);
+      if (file === undefined) return 0;
+      let id = texts.get(file);
+      if (id === undefined) texts.set(file, (id = ++lastText));
+      return id;
+    };
     const update = () => {
       const state = store.getState();
       const wanted = new Map<string, Set<string>>();
@@ -1880,7 +1902,9 @@ function useFrameWatching(store: DesignSessionStore) {
       }
       for (const screen of new Set([...sent.keys(), ...wanted.keys()])) {
         const nodes = [...(wanted.get(screen) ?? [])].toSorted();
-        const key = nodes.join(",");
+        // A name means an element of one text: in the next one the same name may be another (a
+        // wrap's new frame takes its child's), so a changed text is told again.
+        const key = nodes.length === 0 ? "" : `${nodes.join(",")}@${textId(state, screen)}`;
         if ((sent.get(screen) ?? "") === key) continue;
         const port = state.frame(screen);
         if (!port) continue;

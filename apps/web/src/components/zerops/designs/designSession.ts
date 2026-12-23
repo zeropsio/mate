@@ -12,6 +12,8 @@
  */
 import { createContext, useContext } from "react";
 import { createStore, useStore, type StoreApi } from "zustand";
+
+import { twinsOf, withTwinWords } from "./canvas/twins";
 import { useShallow } from "zustand/react/shallow";
 
 import type {
@@ -232,7 +234,9 @@ export interface DesignChange {
    * The change it takes back or makes again, as it was first made: whose it was and when. The
    * history names a step by this on both sides of the present.
    */
-  readonly was?: Pick<DesignChange, "by" | "at" | "agent">;
+  readonly was?: Pick<DesignChange, "by" | "at" | "agent" | "who">;
+  /** Whose hands made it, as the source says (a running turn's Mate, a save's people); absent: unknown. */
+  readonly who?: DesignText["who"];
   /**
    * Found on disk with nobody writing it through the Mate's server and no hand named: the Mate's
    * own agent made it (`DesignText.by`), which the host knows by name.
@@ -533,6 +537,11 @@ export interface DesignSessionActions {
    * place does: any move of the person's stops it where it is.
    */
   readonly glideView: (to: CanvasView, ms?: number, forKeys?: boolean) => void;
+  /**
+   * Brings boxes (world) into the room the cards and bars leave, moved no further than it must:
+   * nothing moves when they are in it. What the person just made comes into sight so, never flown to.
+   */
+  readonly see: (boxes: ReadonlyArray<Box>) => void;
   readonly setKeysHeld: (held: boolean) => void;
   readonly setWriteNote: (note: string | null) => void;
   readonly setOpenNote: (note: string | null) => void;
@@ -551,7 +560,7 @@ export interface DesignSessionActions {
   readonly openPart: (file: string) => void;
   /** Shows another page of the design, fitted. */
   readonly setPage: (page: string | null) => void;
-  /** Puts screens (or none) on a page, a new one when it has no such name, and shows it. */
+  /** Puts screens (or none) on a page, a new one when it has no such name, shown as it is made. */
   readonly moveToPage: (screens: ReadonlyArray<string>, page: string) => void;
   /** Closes a component's card: back to what was selected and the view when it was gone to. */
   readonly closePart: (file: string) => void;
@@ -674,11 +683,12 @@ export interface DesignSessionActions {
   /** ⌘Z: takes back the person's own newest change; somebody else's never. */
   readonly undoChange: () => void;
   /**
-   * Makes the design what it was right after the change `id`, null: before the first one held. It
-   * is undo and redo pressed as often as it takes: every later change taken back, newest first,
-   * anybody's; or the ones taken back made again up to it.
+   * The design's files as they would stand right after the change `id` (null: before every change
+   * held): every later change taken back, newest first, anybody's, or the ones taken back made
+   * again up to it; nothing is written. Null where `id` is not held or a
+   * later change cannot be taken back from what stands.
    */
-  readonly goToChange: (id: number | null) => void;
+  readonly filesAt: (id: number | null) => ReadonlyMap<string, DesignText> | null;
   /** Takes back one change from the history, anybody's. */
   readonly takeBackChange: (id: number) => void;
   readonly redoChange: () => void;
@@ -1377,17 +1387,23 @@ export function createDesignSession(
         const now = files.get(selection.screen)?.text;
         if (now === undefined) selection = NOTHING_SELECTED;
         else if (was !== undefined && was !== now) {
-          const followed = followNodes(treeOf(was), treeOf(now), selection.nodes);
-          const nodes = selection.nodes.flatMap((node) => {
+          const chosen = selection.nodes;
+          const followed = followNodes(treeOf(was), treeOf(now), chosen);
+          const nodes = chosen.flatMap((node) => {
             const next = followed.get(node);
             return next ? [next] : [];
           });
-          selection = nodes.length > 0 ? { ...selection, nodes } : NOTHING_SELECTED;
+          const same =
+            nodes.length === chosen.length && nodes.every((node, at) => node === chosen[at]);
+          if (!same) selection = nodes.length > 0 ? { ...selection, nodes } : NOTHING_SELECTED;
         }
       } else if (extra.selection === undefined && selection.kind === "screens") {
+        // The same choice stays the same object: a new one reads as a new pick, and brings the
+        // properties to the front over the history.
         const screensLeft = selection.screens.filter((file) => files.has(file));
-        selection =
-          screensLeft.length > 0 ? { ...selection, screens: screensLeft } : NOTHING_SELECTED;
+        if (screensLeft.length < selection.screens.length)
+          selection =
+            screensLeft.length > 0 ? { ...selection, screens: screensLeft } : NOTHING_SELECTED;
       }
       // What the pointer rests on is asked again at its next move: a changed page may hold
       // something else there now, or nothing.
@@ -1732,6 +1748,7 @@ export function createDesignSession(
           by: change.by,
           at: change.at,
           ...(change.agent ? { agent: true } : {}),
+          ...(change.who === undefined ? {} : { who: change.who }),
         },
         files: files as DesignChange["files"],
       };
@@ -1740,14 +1757,30 @@ export function createDesignSession(
           ? { undo: rest, redo: [...state.redo, inverse].slice(-HISTORY_HELD) }
           : { redo: rest, undo: [...state.undo, inverse].slice(-HISTORY_HELD) },
       );
-      // A page taken away is seen where it stood; what moved, where it went.
+      // What moved is seen where it went; a page taken away leaves the view on what stands.
       const placesBefore = state.places;
-      const gone = inverse.files.flatMap(({ file, before, after }) =>
-        before !== null && after === null ? (screenBox(state, file) ?? []) : [],
-      );
       queue(revertOps(change));
       if (change.chosen !== undefined) set({ selection: chosenAgain(change) });
-      void seeTakenBack(inverse.files, placesBefore, gone);
+      void seeTakenBack(inverse.files, placesBefore);
+    };
+
+    /**
+     * The one rule for what is in view with the cards open: the room between the cards and the
+     * bars. `box` (world) comes into it moved no further than it must (`viewToSee`), or not at all.
+     */
+    const see = (box: Box) => {
+      const { view, viewport, insetLeft, insetRight, insetBottom } = get();
+      const to = viewToSee(
+        view,
+        {
+          left: insetLeft + SEEN_CLEAR,
+          top: CORNER_BAR_CLEAR,
+          right: viewport.width - insetRight - SEEN_CLEAR,
+          bottom: viewport.height - Math.max(insetBottom, CORNER_BAR_CLEAR),
+        },
+        box,
+      );
+      if (to) glideView(to);
     };
 
     /**
@@ -1757,10 +1790,9 @@ export function createDesignSession(
     const seeTakenBack = async (
       files: DesignChange["files"],
       placesBefore: ReadonlyMap<string, Box>,
-      gone: ReadonlyArray<Box>,
     ) => {
       const now = get();
-      const boxes: Box[] = [...gone];
+      const boxes: Box[] = [];
       for (const [file, place] of now.places) {
         const was = placesBefore.get(file);
         if (was !== undefined && (was.x !== place.x || was.y !== place.y)) {
@@ -1781,19 +1813,27 @@ export function createDesignSession(
         }
       }
       const seen = unionBox(boxes);
-      if (!seen) return;
-      const { view, viewport, insetLeft, insetRight } = get();
-      const to = viewToSee(
-        view,
-        {
-          left: insetLeft + SEEN_CLEAR,
-          top: CORNER_BAR_CLEAR,
-          right: viewport.width - insetRight - SEEN_CLEAR,
-          bottom: viewport.height - CORNER_BAR_CLEAR,
-        },
-        seen,
-      );
-      if (to) glideView(to);
+      if (seen) {
+        see(seen);
+        return;
+      }
+      // Only a page taken away: the view stays, unless nothing stands in it any more; then the
+      // nearest page comes into sight.
+      const after = get();
+      if (after.screens.some((screen) => screenInView(after, screen))) return;
+      const { view, viewport } = after;
+      const middle = {
+        x: (viewport.width / 2 - view.x) / view.zoom,
+        y: (viewport.height / 2 - view.y) / view.zoom,
+      };
+      const nearest = after.screens
+        .flatMap((screen) => screenBox(after, screen) ?? [])
+        .toSorted(
+          (one, two) =>
+            Math.hypot(one.x + one.width / 2 - middle.x, one.y + one.height / 2 - middle.y) -
+            Math.hypot(two.x + two.width / 2 - middle.x, two.y + two.height / 2 - middle.y),
+        )[0];
+      if (nearest) see(nearest);
     };
 
     return {
@@ -1872,6 +1912,7 @@ export function createDesignSession(
         if (assetsKey(next.assets) !== assetsKey(get().assets)) set({ assets: next.assets });
         const changes: DesignChange["files"][number][] = [];
         const byFile = new Map<string, string | null>();
+        const whoFile = new Map<string, NonNullable<DesignText["who"]>>();
         /** Files the Mate's own agent wrote: on disk, by no hand and nobody's save. */
         const agents = new Set<string>();
         /** Every file that came is of an earlier state the person themself brought back. */
@@ -1921,6 +1962,8 @@ export function createDesignSession(
           const themself = saved.length > 0 && saved.every(({ id }) => id === get().personId);
           if (lost !== null && !asked && !themself) taken.push({ ...lost, who: saved });
           byFile.set(file, writer?.name ?? (saved.length > 0 ? names(saved) : null));
+          if (writer) whoFile.set(file, [{ kind: "mate", id: writer.name, name: writer.name }]);
+          else if (saved.length > 0) whoFile.set(file, saved);
           if (!writer && saved.length === 0 && text !== undefined && text.by === undefined)
             agents.add(file);
           if (text !== undefined && !(text.back !== undefined && themself)) broughtByMe = false;
@@ -1972,6 +2015,7 @@ export function createDesignSession(
             for (const change of changes)
               record({
                 by: byFile.get(change.file) ?? null,
+                ...(whoFile.has(change.file) ? { who: whoFile.get(change.file) } : {}),
                 files: [change],
                 ...(agents.has(change.file) ? { agent: true as const } : {}),
               });
@@ -2096,8 +2140,15 @@ export function createDesignSession(
         heldHeights.clear();
         relayout(heights);
       },
-      setEditingText: (editing, options) => {
+      setEditingText: (given, options) => {
         const id = ++givenId;
+        // Words drawn twice for effect are written in their first copy, the one a reader hears.
+        const text = given === null ? undefined : get().files.get(given.screen)?.text;
+        const tree = given === null ? null : get().tree(given.screen);
+        const editing =
+          given === null || text === undefined || tree === null || given.node.includes("/")
+            ? given
+            : { ...given, node: twinsOf(text, tree, given.node).node };
         const { undo } = get();
         const last = undo.at(-1);
         const joins = editing !== null && options?.joinsLast === true && last?.by === "You";
@@ -2179,6 +2230,10 @@ export function createDesignSession(
         if (box) glideView(viewToFit(box, 1));
       },
       glideView,
+      see: (boxes) => {
+        const union = unionBox(boxes);
+        if (union) see(union);
+      },
       setKeysHeld: (keysHeld) => {
         if (get().keysHeld !== keysHeld) set({ keysHeld });
       },
@@ -2237,6 +2292,9 @@ export function createDesignSession(
       },
       moveToPage: (screens, page) => {
         if (!get().mayEdit) return;
+        // A new page is gone to, as it is made; screens sent to one that stands leave the person
+        // where they are.
+        const made = !get().manifest.pages.some((each) => each.name === page);
         get().changeManifest((manifest) => {
           const named = manifest.pages.length > 0 ? manifest.pages : [];
           // The first page is every screen until there are two: it gets a name of its own.
@@ -2265,7 +2323,7 @@ export function createDesignSession(
               : [...moved, { name: page, screens: [...screens] }],
           };
         });
-        get().setPage(page);
+        if (made) get().setPage(page);
       },
       closePart: (file) => {
         const state = get();
@@ -2478,8 +2536,10 @@ export function createDesignSession(
           // The design's own names (`rounded-card`) read as Tailwind's.
           const theme = state.files.get(THEME_FILE)?.text ?? null;
           // Words typed into a component's card where a use may set them are what a use shows.
-          const edits =
+          const own =
             designFileKind(screen.file) === "part" ? cardEdits(text, screen.edits) : screen.edits;
+          // Words drawn twice for effect are one text: the copies take the words written.
+          const edits = withTwinWords(text, state.tree(screen.file), own);
           for (const edit of edits) {
             const done = applyEdit(text, edit, theme);
             if (!done) return null;
@@ -2625,22 +2685,43 @@ export function createDesignSession(
       },
       undoChange: () => takeBack("undo", (stack) => stack.findLastIndex((c) => c.by === "You")),
       redoChange: () => takeBack("redo", (stack) => stack.length - 1),
-      takeBackChange: (id) => takeBack("undo", (stack) => stack.findIndex((c) => c.id === id)),
-      goToChange: (id) => {
-        const { undo, redo } = get();
+      filesAt: (id) => {
+        const { undo, redo, files } = get();
+        const texts = new Map<string, string | null>([...files].map(([file, t]) => [file, t.text]));
+        const takenBack = (change: DesignChange) =>
+          change.files.every(({ file, before, after }) => {
+            const current = texts.get(file) ?? null;
+            const reverted =
+              current === null
+                ? after === null
+                  ? { text: before }
+                  : null
+                : revertChange(current, before, after);
+            if (reverted) texts.set(file, reverted.text);
+            return reverted !== null;
+          });
         const ahead = redo.findIndex((change) => change.id === id);
-        if (ahead !== -1) {
-          for (let left = redo.length - ahead; left > 0; left--) {
-            takeBack("redo", (stack) => stack.length - 1);
-          }
-          return;
-        }
         const at = id === null ? -1 : undo.findIndex((change) => change.id === id);
-        if (id !== null && at === -1) return;
-        for (const later of undo.slice(at + 1).toReversed()) {
-          takeBack("undo", (stack) => stack.findIndex((change) => change.id === later.id));
-        }
+        if (ahead === -1 && id !== null && at === -1) return null;
+        const steps =
+          ahead !== -1 ? redo.slice(ahead).toReversed() : undo.slice(at + 1).toReversed();
+        if (!steps.every(takenBack)) return null;
+        return new Map(
+          [...texts].flatMap(([file, text]) =>
+            text === null
+              ? []
+              : [
+                  [
+                    file,
+                    files.get(file)?.text === text
+                      ? files.get(file)!
+                      : { file, revision: `then:${String(id)}:${file}`, text },
+                  ] as const,
+                ],
+          ),
+        );
       },
+      takeBackChange: (id) => takeBack("undo", (stack) => stack.findIndex((c) => c.id === id)),
       say,
       sayWhile,
       dismissNotice: () => set({ notice: null }),

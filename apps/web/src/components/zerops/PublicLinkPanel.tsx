@@ -31,8 +31,11 @@ export function PublicLinkPanel({
   onUpdate,
   onTurnOff,
   onAgain,
+  whyNot = LINK_MADE_BY_DEVELOPERS,
 }: {
   readonly view: PageLinkView;
+  /** Why no link is offered to make, where the person may not: the true reason, in their words. */
+  readonly whyNot?: string;
   /** What anyone who holds the link may do with it, said before one is made. */
   readonly opens: string;
   /**
@@ -77,7 +80,7 @@ export function PublicLinkPanel({
           {view.alert === null ? null : <Failure cause={view.alert} role="alert" size="line" />}
           {view.may === false ? (
             <Text render={<p />} variant="note">
-              {LINK_MADE_BY_DEVELOPERS}
+              {whyNot}
             </Text>
           ) : (
             <div className="flex justify-end">

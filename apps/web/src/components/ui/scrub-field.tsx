@@ -89,10 +89,19 @@ export function ScrubField({
     ...(max === undefined ? {} : { max }),
   };
 
-  const commit = (text: string) => {
-    setDraft(null);
+  // What was typed could not be read: it stands as typed, ringed, until it is put right.
+  const [refused, setRefused] = useState(false);
+  /** Sets what was typed; what cannot be read stays and says false. */
+  const commit = (text: string): boolean => {
     const next = readTyped(text, rules, value);
+    if (next === null && text.trim() !== "") {
+      setRefused(true);
+      return false;
+    }
+    setDraft(null);
+    setRefused(false);
     if (next !== null && next !== value) onCommit(next);
+    return true;
   };
 
   const onPointerDown = (event: PointerEvent<HTMLElement>) => {
@@ -132,7 +141,7 @@ export function ScrubField({
         // Under a finger it is a finger's height: a row of 28 px fields cannot be pressed one by one.
         "group/scrub relative flex h-7 w-full min-w-0 items-center rounded-control text-caption tabular-nums outline-none pointer-coarse:h-11",
         !bare &&
-          "bg-dense-field transition-shadow duration-150 hover:inset-ring hover:inset-ring-border focus-within:inset-ring focus-within:inset-ring-ring",
+          "bg-dense-field transition-shadow duration-150 hover:inset-ring hover:inset-ring-border focus-within:inset-ring focus-within:inset-ring-ring has-aria-invalid:inset-ring has-aria-invalid:inset-ring-destructive/64",
         quiet ? "text-muted-foreground focus-within:text-foreground" : "text-foreground",
         disabled && "pointer-events-none opacity-64",
       )}
@@ -160,6 +169,7 @@ export function ScrubField({
         </Tooltip>
       )}
       <input
+        aria-invalid={refused || undefined}
         aria-label={name}
         className={cn(
           "h-full w-full min-w-0 flex-1 bg-transparent pe-1.5 outline-none placeholder:text-muted-foreground",
@@ -184,17 +194,21 @@ export function ScrubField({
             setDraft(null);
           } else if (draft !== null) commit(draft);
         }}
-        onChange={(event) => setDraft(event.target.value)}
+        onChange={(event) => {
+          setDraft(event.target.value);
+          setRefused(false);
+        }}
         onFocus={() => setFocused(true)}
         onKeyDown={(event) => {
           if (event.key === "Enter") {
             event.preventDefault();
-            commit(draft ?? shownLength(value));
-            event.currentTarget.blur();
+            if (draft === null || commit(draft)) event.currentTarget.blur();
+            else event.currentTarget.select();
           } else if (event.key === "Escape") {
             event.preventDefault();
             event.stopPropagation();
             dropped.current = true;
+            setRefused(false);
             event.currentTarget.blur();
           } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
             event.preventDefault();

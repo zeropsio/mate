@@ -10,6 +10,7 @@ import type {
   ScreenTree,
 } from "@t3tools/shared/design/model";
 import {
+  classSets,
   detachInstance,
   INSTANCE_PREFIX,
   makePart,
@@ -172,6 +173,8 @@ export function madeComponent(input: {
   readonly tree: ScreenTree;
   readonly node: NodeId;
   readonly parts: ReadonlyArray<DesignPart>;
+  /** The design's theme, for which classes set which look. */
+  readonly theme?: string | null;
 }): {
   readonly file: string;
   readonly name: string;
@@ -193,7 +196,17 @@ export function madeComponent(input: {
   // How it stood in its screen (its place, its margins, its share of a row) stays with the
   // instance; the component is what it draws, so its card shows it whole.
   const apart = placementApart(node);
-  const made = makePart(name, sourceWith(input.text, tree, id, apart.own));
+  // What it leaned on where it stood goes with it: the inherited look its ancestors gave it (a
+  // section's face and ink, a pasted page's wrapper) and the screen's own rules it is drawn by.
+  const leaned = leanedOn(tree, id, input.theme ?? null);
+  const own = {
+    class: [apart.own.class, ...leaned].filter((each) => each !== "").join(" "),
+    style: apart.own.style,
+  };
+  const rules = rulesUsedBy(input.text, tree, id);
+  const source = sourceWith(input.text, tree, id, own);
+  // The rules stand after the element: the component's root is its first element.
+  const made = makePart(name, rules === "" ? source : `${source}\n<style>${rules}</style>`);
   const instance = made.instance.replace(
     /^<([\w-]+)>/u,
     (_, tag: string) =>
@@ -220,6 +233,82 @@ export function madeComponent(input: {
       },
     ],
   };
+}
+
+/** The looks an element takes from what holds it unless it says its own. */
+const INHERITED_LOOK = [
+  "color",
+  "font-family",
+  "font-size",
+  "font-weight",
+  "font-style",
+  "line-height",
+  "letter-spacing",
+  "text-align",
+  "text-transform",
+] as const;
+
+const classesOf = (node: ScreenNode | undefined) =>
+  (node?.attributes.get("class") ?? "").split(/\s+/u).filter((token) => token !== "");
+
+/**
+ * The classes by which an element's ancestors, below the screen's body, give it a look it does
+ * not say itself: for each inherited look, every class of the nearest ancestor that sets it.
+ * The body is the screen's ground, which every screen of the design and a component's card wear.
+ */
+export function leanedOn(
+  tree: ScreenTree,
+  id: NodeId,
+  theme: string | null,
+): ReadonlyArray<string> {
+  const node = tree.nodes.get(id);
+  if (node === undefined) return [];
+  const own = classesOf(node);
+  const out = new Set<string>();
+  for (const property of INHERITED_LOOK) {
+    if (own.some((token) => classSets(theme, token, property))) continue;
+    for (
+      let at = node.parent === null ? undefined : tree.nodes.get(node.parent);
+      at !== undefined && at.id !== tree.body;
+      at = at.parent === null ? undefined : tree.nodes.get(at.parent)
+    ) {
+      const setting = classesOf(at).filter((token) => classSets(theme, token, property));
+      if (setting.length === 0) continue;
+      for (const token of setting) out.add(token);
+      break;
+    }
+  }
+  return [...out];
+}
+
+/**
+ * The rules of the screen's own `<style>`s that name a class or an id the element or anything in
+ * it carries: what it is drawn by there goes with it.
+ */
+export function rulesUsedBy(text: string, tree: ScreenTree, id: NodeId): string {
+  const sheets = [...text.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/giu)].map((each) => each[1]!);
+  if (sheets.length === 0) return "";
+  const names = new Set<string>();
+  const visit = (at: NodeId) => {
+    const node = tree.nodes.get(at);
+    if (node === undefined) return;
+    for (const token of classesOf(node)) names.add(`.${token}`);
+    const own = node.attributes.get("id");
+    if (own) names.add(`#${own}`);
+    for (const child of node.children) visit(child);
+  };
+  visit(id);
+  const used: string[] = [];
+  for (const sheet of sheets) {
+    for (const rule of sheet.replace(/\/\*[\s\S]*?\*\//gu, "").matchAll(/([^{}]+)\{([^{}]*)\}/gu)) {
+      const selector = rule[1]!.trim();
+      if (selector.startsWith("@")) continue;
+      const named = [...selector.matchAll(/[.#][\w-]+/gu)].map((each) => each[0]);
+      if (named.length > 0 && named.every((each) => names.has(each)))
+        used.push(`${selector}{${rule[2]!.trim()}}`);
+    }
+  }
+  return used.join("\n");
 }
 
 /** What says where an element stands in its parent, not what it draws: its utility, variants off. */

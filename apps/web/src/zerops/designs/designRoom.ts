@@ -61,6 +61,11 @@ export interface DesignRoom {
   readonly say: (here: RoomHere) => void;
   /** Hears the others (never oneself): the whole room at once, then each change. */
   readonly hear: (listener: (people: ReadonlyArray<RoomPerson>) => void) => () => void;
+  /**
+   * The picture of a person of the organization by their id, here or not (one who changed the
+   * design a moment ago): one face for a person wherever the design shows them.
+   */
+  readonly pictureOf: (id: string) => string | null;
 }
 
 /** Only the members that differ from what was said, null for one taken away. */

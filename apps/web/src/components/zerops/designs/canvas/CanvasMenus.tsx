@@ -291,7 +291,9 @@ function ContextMenu({
           />
         }
       />
-      <MenuPopup align="start" anchor={anchor} side="bottom" sideOffset={2}>
+      {/* Its act says where the keys go (`useRun`, a name field that opens): closing gives no
+          focus back over it. */}
+      <MenuPopup align="start" anchor={anchor} finalFocus={false} side="bottom" sideOffset={2}>
         {first.length > 0 ? <MenuGroupRows acts={first} first onRun={run} /> : null}
         {more.length > 0 || copies.length > 0 ? (
           <>

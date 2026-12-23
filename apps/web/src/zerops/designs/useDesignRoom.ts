@@ -48,6 +48,7 @@ export function useDesignRoom(input: {
     let ears = 0;
     let said: Record<string, unknown> = {};
     const designRoom: DesignRoom = {
+      pictureOf: (id) => facesNow.current?.people.get(id)?.avatarUrl ?? null,
       say: (here) => {
         const next: Record<string, unknown> = { ...said };
         for (const [member, value] of Object.entries(here)) {

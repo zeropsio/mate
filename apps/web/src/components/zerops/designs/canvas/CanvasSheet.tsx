@@ -291,31 +291,47 @@ export function SheetValues({ onUp }: { readonly onUp: () => void }) {
   const own = useRef<HTMLSpanElement>(null);
   if (said === null) return null;
   const [size, colour, field] = said.split("\u0000") as [string, string, string];
-  // The inspector's own press for that colour, once the sheet stands open and takes presses.
-  const openColour = () => {
+  const text = field === "Text colour";
+  // The inspector's own field or press for a value, once the sheet stands open and takes presses:
+  // a size is written at once, a colour's picker opens.
+  const open = (query: string) => {
     onUp();
     requestAnimationFrame(() =>
       requestAnimationFrame(() => {
-        const press = own.current
+        const target = own.current
           ?.closest('[role="application"]')
-          ?.querySelector<HTMLElement>(`button[aria-label="${field}, pick a colour"]`);
-        press?.scrollIntoView({ block: "center" });
-        press?.click();
+          ?.querySelector<HTMLElement>(`[aria-label="Inspector"] ${query}`);
+        if (!target) return;
+        target.scrollIntoView({ block: "center" });
+        if (target instanceof HTMLInputElement) {
+          target.focus({ preventScroll: true });
+          target.select();
+        } else target.click();
       }),
     );
   };
   return (
-    <span className="flex shrink-0 items-center gap-3" ref={own}>
-      <Text variant="meta">{size}</Text>
+    <span className="me-2 flex shrink-0 items-center gap-3" ref={own}>
+      <Button
+        aria-label={`${text ? "Size" : "Width and height"} ${size}`}
+        onClick={() => open(`input[aria-label="${text ? "Size" : "Width"}"]`)}
+        size="xs"
+        variant="ghost"
+      >
+        <Text variant="meta">{size}</Text>
+      </Button>
       {colour === "" ? null : (
         <Button
           aria-label={`${field} ${colour.slice(1, 7)}`}
-          onClick={openColour}
+          onClick={() => open(`button[aria-label="${field}, pick a colour"]`)}
           size="xs"
           variant="ghost"
         >
           <ColorSwatch value={colour} />
-          <Text variant="meta">{colour.slice(1, 7).toUpperCase()}</Text>
+          {/* On a phone the colour alone: the room is the name's. */}
+          <span className="contents @max-md:hidden">
+            <Text variant="meta">{colour.slice(1, 7).toUpperCase()}</Text>
+          </span>
         </Button>
       )}
     </span>

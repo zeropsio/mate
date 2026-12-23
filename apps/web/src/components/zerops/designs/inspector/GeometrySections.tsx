@@ -118,14 +118,17 @@ function SizingPress({ hands, axis }: { readonly hands: InspectorHands; readonly
       <MenuTrigger
         disabled={!mayEdit}
         render={
+          // Out of the Tab order: X, Y, W and H are walked by Tab, as in every design tool.
           <Button
             aria-label={axis === "width" ? "Width resizing" : "Height resizing"}
             size="2xs"
+            tabIndex={-1}
             variant="ghost-muted"
           />
         }
       >
-        {sizing === "fixed" ? null : word}
+        {/* Several that differ say Mixed in the number already: the press says no more. */}
+        {sizing === "fixed" || sizing === null ? null : word}
         <ChevronDownIcon />
       </MenuTrigger>
       <MenuPopup align="end">

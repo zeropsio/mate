@@ -1,6 +1,6 @@
 /** How the selection looks: its words, fill, stroke, effects, opacity and whether it shows. */
 import type { ScreenEdit } from "@t3tools/shared/design/model";
-import { useContext } from "react";
+import { use, useContext } from "react";
 import { SHOW_ATTRIBUTE } from "@t3tools/shared/design/compose";
 import { partWords } from "@t3tools/shared/design/parts";
 import { aliasOf } from "@t3tools/shared/design/tokens";
@@ -23,6 +23,7 @@ import {
   HexagonIcon,
   StarIcon,
   SpaceIcon,
+  SquareIcon,
   StrikethroughIcon,
   UnderlineIcon,
   DiamondIcon,
@@ -49,6 +50,7 @@ import {
   hasStroke,
   isHidden,
   sharedOf,
+  strokeWidthsOf,
   styleEdit,
   TEXT_ALIGN_NAMES,
   textContrastOf,
@@ -62,9 +64,11 @@ import {
   Choices,
   ColorProp,
   IconPress,
+  InspectorLooksOnly,
   InspectorRow,
   InspectorSection,
   NumberProp,
+  PlainValue,
   TogglePress,
   VariableMenu,
   type InspectorHands,
@@ -152,17 +156,27 @@ export function TypeSection({
     const value = element.computed["text-align"] ?? "left";
     return value === "start" ? "left" : value === "end" ? "right" : value;
   });
+  const looksOnly = use(InspectorLooksOnly);
   return (
     <InspectorSection actions={<WordsFollowPress hands={hands} />} title="Type">
       <WordsFollowRow hands={hands} />
       <InspectorRow row="type.font">
-        <FontSelect
-          fonts={fonts}
-          mayEdit={mayEdit}
-          onChoose={(value) => hands.edit(styleEdit(elements, { "font-family": value }))}
-          tokens={hands.tokens}
-          value={font}
-        />
+        {/* One who only looks reads the face by its name, as every other value. */}
+        {looksOnly ? (
+          <PlainValue>
+            {font === null
+              ? "Mixed"
+              : (fonts.find((choice) => choice.value === font)?.label ?? fontWords(font))}
+          </PlainValue>
+        ) : (
+          <FontSelect
+            fonts={fonts}
+            mayEdit={mayEdit}
+            onChoose={(value) => hands.edit(styleEdit(elements, { "font-family": value }))}
+            tokens={hands.tokens}
+            value={font}
+          />
+        )}
       </InspectorRow>
       <InspectorRow>
         <ChoiceSelect
@@ -481,6 +495,26 @@ export function StrokeSection({ hands }: { readonly hands: InspectorHands }) {
   const { elements, mayEdit } = hands;
   const has = elements.every(hasStroke);
   const width = useSides(hands, "stroke");
+  const looksOnly = use(InspectorLooksOnly);
+  const style = sharedOf(elements, (element) => {
+    const own = element.computed["border-top-style"] ?? "solid";
+    return STROKE_STYLES.find((choice) => choice.value === own)?.value ?? "solid";
+  });
+  // One who only looks reads the width on one line: one number, or each side's after its letter.
+  const widths = sharedOf(elements, (element) =>
+    strokeWidthsOf(element)
+      .map((side) => side.replace(/px$/u, ""))
+      .join(" "),
+  );
+  const widthWords =
+    widths === null
+      ? "Mixed"
+      : new Set(widths.split(" ")).size === 1
+        ? widths.split(" ")[0]!
+        : widths
+            .split(" ")
+            .map((side, index) => `${"TRBL"[index]!} ${side}`)
+            .join("  ");
   return (
     <InspectorSection
       actions={
@@ -510,20 +544,28 @@ export function StrokeSection({ hands }: { readonly hands: InspectorHands }) {
               write={(value) => styleEdit(elements, { "border-color": value })}
             />
           </InspectorRow>
-          <InspectorRow>
-            {width.all}
-            <ChoiceSelect
-              choices={STROKE_STYLES}
-              disabled={!mayEdit}
-              name="Stroke style"
-              onChoose={(value) => hands.edit(styleEdit(elements, { "border-style": value }))}
-              value={sharedOf(elements, (element) => {
-                const style = element.computed["border-top-style"] ?? "solid";
-                return STROKE_STYLES.find((choice) => choice.value === style)?.value ?? "solid";
-              })}
-            />
-          </InspectorRow>
-          {width.each ? <InspectorRow>{width.four}</InspectorRow> : null}
+          {looksOnly ? (
+            <InspectorRow>
+              <PlainValue label={<SquareIcon />}>{widthWords}</PlainValue>
+              <PlainValue>
+                {STROKE_STYLES.find((choice) => choice.value === style)?.label ?? "Mixed"}
+              </PlainValue>
+            </InspectorRow>
+          ) : (
+            <>
+              <InspectorRow>
+                {width.all}
+                <ChoiceSelect
+                  choices={STROKE_STYLES}
+                  disabled={!mayEdit}
+                  name="Stroke style"
+                  onChoose={(value) => hands.edit(styleEdit(elements, { "border-style": value }))}
+                  value={style}
+                />
+              </InspectorRow>
+              {width.each ? <InspectorRow>{width.four}</InspectorRow> : null}
+            </>
+          )}
         </>
       ) : null}
     </InspectorSection>

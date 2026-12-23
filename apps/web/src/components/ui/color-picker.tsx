@@ -138,6 +138,8 @@ export function ColorPicker({ value, onValueChange, onValueCommit, swatches }: C
 
   const text = formatColor(hsvaToRgb(hsva), format);
   const [typed, setTyped] = useState<string | null>(null);
+  // What was typed could not be read as a colour: it stands, ringed, until it is put right.
+  const [unread, setUnread] = useState(false);
 
   const say = (next: Hsva, written: string) =>
     setHeld((before) => ({ seen: before.seen, said: written, hsva: next }));
@@ -183,7 +185,7 @@ export function ColorPicker({ value, onValueChange, onValueCommit, swatches }: C
   const clampUnit = (n: number) => Math.min(1, Math.max(0, n));
 
   return (
-    <div className="flex w-60 flex-col gap-3" data-slot="color-picker">
+    <div className="flex w-60 flex-col gap-3 pointer-coarse:gap-5" data-slot="color-picker">
       <div
         aria-label="Saturation and brightness"
         aria-valuetext={text}
@@ -250,22 +252,39 @@ export function ColorPicker({ value, onValueChange, onValueCommit, swatches }: C
             ))}
           </SelectPopup>
         </Select>
-        <span className="flex h-7 min-w-0 flex-1 items-center rounded-control bg-dense-field text-caption focus-within:inset-ring focus-within:inset-ring-ring hover:inset-ring hover:inset-ring-border">
+        <span className="flex h-7 min-w-0 flex-1 items-center rounded-control bg-dense-field pointer-coarse:h-11 text-caption focus-within:inset-ring focus-within:inset-ring-ring hover:inset-ring hover:inset-ring-border has-aria-invalid:inset-ring has-aria-invalid:inset-ring-destructive/64">
           <input
+            aria-invalid={unread || undefined}
             aria-label="Colour"
             className="h-full w-full min-w-0 bg-transparent px-2 font-mono text-2xs outline-none"
             onBlur={() => {
               if (typed === null) return;
               const parsed = parseColor(typedColor(typed));
+              // What cannot be read as a colour stays as typed, said so, to be put right.
+              if (parsed === null) {
+                setUnread(true);
+                return;
+              }
               setTyped(null);
-              if (parsed !== null) show(rgbToHsva(parsed), true);
+              setUnread(false);
+              show(rgbToHsva(parsed), true);
             }}
-            onChange={(event) => setTyped(event.target.value)}
+            onChange={(event) => {
+              setTyped(event.target.value);
+              setUnread(false);
+            }}
+            // One press chooses the whole value, to be typed over.
+            onFocus={(event) => event.currentTarget.select()}
             onKeyDown={(event) => {
-              if (event.key === "Enter") event.currentTarget.blur();
-              if (event.key === "Escape") {
+              if (event.key === "Enter") {
+                if (typed !== null && parseColor(typedColor(typed)) === null) setUnread(true);
+                else event.currentTarget.blur();
+              }
+              // Escape drops what was typed; with nothing typed it closes the picker.
+              if (event.key === "Escape" && typed !== null) {
                 event.stopPropagation();
                 setTyped(null);
+                setUnread(false);
               }
             }}
             spellCheck={false}
@@ -284,7 +303,7 @@ export function ColorPicker({ value, onValueChange, onValueCommit, swatches }: C
               <div className="-mx-1 flex max-h-48 flex-col overflow-y-auto">
                 {group.colors.map((swatch) => (
                   <button
-                    className="flex h-7 shrink-0 cursor-pointer items-center gap-2 rounded-mark px-1 text-start text-caption outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex h-7 shrink-0 cursor-pointer items-center gap-2 rounded-mark px-1 text-start text-caption outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-11"
                     key={swatch.value}
                     onClick={() => {
                       say(readHsva(swatch.drawn ?? swatch.value) ?? hsva, swatch.value);
@@ -298,14 +317,15 @@ export function ColorPicker({ value, onValueChange, onValueCommit, swatches }: C
                 ))}
               </div>
             ) : (
-              <div className="flex flex-wrap gap-1.5">
+              // Under a finger each swatch is a whole target, its colour drawn as small within it.
+              <div className="flex flex-wrap gap-1.5 pointer-coarse:-m-3 pointer-coarse:gap-0">
                 {group.colors.map((swatch) => (
                   <Tooltip key={swatch.value}>
                     <TooltipTrigger
                       render={
                         <button
                           aria-label={swatch.name ?? swatch.value}
-                          className="cursor-pointer rounded-mark outline-none transition-transform duration-150 ease-out-strong hover:scale-110 focus-visible:ring-2 focus-visible:ring-ring"
+                          className="flex cursor-pointer rounded-mark outline-none transition-transform duration-150 ease-out-strong hover:scale-110 focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:p-3 pointer-coarse:hover:scale-100"
                           onClick={() => {
                             say(readHsva(swatch.drawn ?? swatch.value) ?? hsva, swatch.value);
                             onValueCommit(swatch.value);
@@ -352,7 +372,7 @@ function Strip({
     <div
       aria-label={label}
       aria-valuenow={valueNow}
-      className="relative h-3 cursor-pointer touch-none rounded-full outline-none inset-ring inset-ring-foreground/12 focus-visible:ring-2 focus-visible:ring-ring"
+      className="relative h-3 cursor-pointer touch-none rounded-full outline-none inset-ring inset-ring-foreground/12 focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-6 pointer-coarse:before:absolute pointer-coarse:before:-inset-y-2.5 pointer-coarse:before:inset-x-0"
       role="slider"
       tabIndex={0}
       {...handlers}
@@ -360,7 +380,7 @@ function Strip({
       {checks ? <span className="absolute inset-0 rounded-full opacity-25" style={CHECKS} /> : null}
       <span className="absolute inset-0 rounded-full" style={{ background: track }} />
       <span
-        className="pointer-events-none absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full shadow-md ring-2 ring-slide-handle"
+        className="pointer-events-none absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full shadow-md ring-2 ring-slide-handle pointer-coarse:size-6"
         style={{ left: `${position * 100}%`, background: thumb }}
       />
     </div>

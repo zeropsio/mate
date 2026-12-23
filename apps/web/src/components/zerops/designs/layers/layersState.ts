@@ -24,6 +24,8 @@ export interface LayersState {
   readonly everything: boolean;
   /** The row whose name is being typed. */
   readonly renaming: string | null;
+  /** Where the keys were when the name was asked for (the canvas, for ⌘R): Enter gives them back. */
+  readonly renameBack: HTMLElement | null;
   /** Rows a hand just wrote in, with its tint, until the glow fades. */
   readonly glow: ReadonlyMap<string, string>;
   /** The find field takes the keyboard: counted up by ⌘F. */
@@ -39,7 +41,7 @@ export interface LayersActions {
   readonly setOnlySelected: (only: boolean) => void;
   readonly setEverything: (everything: boolean) => void;
   readonly clearFilter: () => void;
-  readonly setRenaming: (key: string | null) => void;
+  readonly setRenaming: (key: string | null, back?: HTMLElement | null) => void;
   readonly setGlow: (key: string, tint: string | null) => void;
   readonly focusFind: () => void;
   /** A screen's identities as of its text now; made on first asking, followed from then on. */
@@ -67,6 +69,7 @@ export function layersOf(session: DesignSessionStore): LayersStore {
     filter: NO_FILTER,
     everything: false,
     renaming: null,
+    renameBack: null,
     glow: new Map(),
     finding: 0,
     setOpen: (keys, open) =>
@@ -100,7 +103,8 @@ export function layersOf(session: DesignSessionStore): LayersStore {
       set((state) => ({ filter: { ...state.filter, onlySelected } })),
     setEverything: (everything) => set({ everything }),
     clearFilter: () => set({ filter: NO_FILTER }),
-    setRenaming: (renaming) => set({ renaming }),
+    setRenaming: (renaming, back) =>
+      set(back === undefined ? { renaming } : { renaming, renameBack: back }),
     setGlow: (key, tint) =>
       set((state) => {
         const glow = new Map(state.glow);
@@ -169,6 +173,7 @@ export function renameSelected(session: DesignSessionStore) {
     state.say(NAMED_BY_COMPONENT);
     return;
   }
+  const keys = document.activeElement;
   state.setColumnPage("layers");
-  layers.setRenaming(key);
+  layers.setRenaming(key, keys instanceof HTMLElement ? keys : null);
 }

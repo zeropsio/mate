@@ -3,7 +3,7 @@
  * its own name, and the one in hand carries Keep this one at the head of the properties, as every other
  * act of a screen stands there. Keeping takes the others away at once and says so in a notice whose
  * Undo brings them back: the press needs no sentence and asks nothing. ← and → on the canvas walk
- * from one to the next, the view gliding to each at the zoom it has.
+ * from one to the next, each coming into sight at the zoom the view has.
  */
 import { countWords, oneOrMany } from "@t3tools/shared/listWords";
 import {
@@ -44,20 +44,10 @@ function useSelectedSet(): { set: VersionSet; picked: ReadonlyArray<string> } | 
   }, [selection, sets]);
 }
 
-/** Shows a screen at the zoom the view has: centred, or its top when it is taller than the view. */
+/** The screen stepped to comes into sight, at the zoom the view has; in sight, nothing moves. */
 function showScreen(store: DesignSessionStore, screen: string) {
-  const state = store.getState();
-  const box = screenBox(state, screen);
-  if (!box) return;
-  const { zoom } = state.view;
-  const width = state.viewport.width - state.insetRight;
-  const { height } = state.viewport;
-  const tall = box.height * zoom > height - 96;
-  state.glideView({
-    zoom,
-    x: width / 2 - (box.x + box.width / 2) * zoom,
-    y: tall ? 56 - box.y * zoom : height / 2 - (box.y + box.height / 2) * zoom,
-  });
+  const box = screenBox(store.getState(), screen);
+  if (box) store.getState().see([box]);
 }
 
 /** One step through a set from the screen selected: the next or the one before, round. */

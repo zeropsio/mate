@@ -162,6 +162,7 @@ import {
 import { useConversationToolsStore } from "../conversationToolsStore";
 import { conversationPanel, panelAvailability, panelDraws } from "./zerops/panelDoors.logic";
 import { ConversationReachContext } from "./chat/conversationWatch";
+import { DesignBesideContext } from "./zerops/designs/app/designBeside";
 import { soleAppService } from "./zerops/designs/app/livePage.logic";
 import { TurnAppServiceContext } from "./zerops/designs/app/turnThread";
 import { makeWorkspaceFileDropHandlers } from "./chat/workspaceFileDrop";
@@ -1263,6 +1264,14 @@ function ConversationView(props: ChatViewProps) {
     (state) => activeThreadKey !== null && state.chatOverDesign[activeThreadKey] === true,
   );
   const panelAside = designAlone && chatOverDesign;
+  // The design whose canvas stands beside the conversation, both in view (`DesignBesideContext`).
+  const designBesidePath =
+    activeRightPanelSurface?.kind === "design" &&
+    "path" in activeRightPanelSurface &&
+    !shouldUseRightPanelSheet &&
+    !designAlone
+      ? activeRightPanelSurface.path
+      : null;
   const rightPanelMaximized = designAlone ? !chatOverDesign : panelMaximizedByPerson;
   const inlineRightPanelOwnsTitleBar = rightPanelOpen && !shouldUseRightPanelSheet;
 
@@ -6000,207 +6009,213 @@ function ConversationView(props: ChatViewProps) {
             />
             <OpenMateProvider>
               <OpenDraftHolderProvider>
-                <ConversationTranscript
-                  timeline={{
-                    open: routeThreadKey,
-                    warm: warmTimelineAsk,
-                    insetMeasured: watching || timelineInsetMeasured,
-                    insetRemembered: watching || rememberedInset !== undefined,
-                    crewTimeline,
-                    timeline: {
-                      // A colleague's Mate is read along as a watched one: its asks wait on its owner.
-                      watching: watching || admissionOwner?.isViewer === false,
-                      arrivalOffer: stageOffer,
-                      agentPanelModel,
-                      helperGroups,
-                      helpersWaitOn,
-                      onOpenAgents: panelDraws({ kind: "agents" }, reach)
-                        ? addAgentsSurface
-                        : undefined,
-                      working: dockModel,
-                      endNotice,
-                      onDismissEndNotice: watching ? undefined : dismissEndNotice,
-                      liveJobs,
-                      isWorking,
-                      workingStepLabel,
-                      isCompacting,
-                      compactingSince,
-                      originAsks,
-                      mirrorAsks,
-                      startAsks,
-                      startAsk: startReading,
-                      boardAsks,
-                      isStopping,
-                      activeTurnStartedAt: activeWorkStartedAt,
-                      listRef: legendListRef,
-                      timelineEntries: conversationEntries,
-                      changesLeft,
-                      turnsLeft,
-                      releasesEnded,
-                      latestTurn: activeLatestTurn,
-                      runningTurnId: activeRunningTurnId,
-                      activeThreadEnvironmentId: activeThread.environmentId,
-                      routeThreadKey,
-                      keepsDraftMessage:
-                        draftArrival.fromItsDraft ||
-                        (routeKind === "draft" &&
-                          timelineMessages.some((message) => message.role === "user")),
-                      provider:
-                        activeThread.session?.providerName ??
-                        conversationProviderStatus?.driver ??
-                        null,
-                      ...(!watching && activeProject ? { onRunShellCommand: runShellCommand } : {}),
-                      onImageExpand: onExpandTimelineImage,
-                      markdownCwd: gitCwd ?? undefined,
-                      resolvedTheme,
-                      timestampFormat,
-                      workspaceRoot: gitCwd ?? undefined,
-                      skills: activeProviderStatus
-                        ? resolveProviderSkillsForCwd(activeProviderStatus, gitCwd)
-                        : EMPTY_PROVIDER_SKILLS,
-                      anchorMessageId: timelineAnchorMessageId,
-                      onAnchorReady: onTimelineAnchorReady,
-                      contentInsetEndAdjustment:
-                        watching || zeropsArrivalHoldsComposer ? 0 : timelineInsetEnd,
-                      askRoomEnd:
-                        watching || zeropsArrivalHoldsComposer
-                          ? 0
-                          : roomOverEnd({
-                              asking: composerAskingHeight,
-                              inset: composerOverlayHeight,
-                            }) + waitingPointerRoom,
-                      askInComposer: composerAsks,
-                      footReading: zeropsFooter === "held",
-                      liveFollowEnabled: timelineLiveFollowEnabled,
-                      onIsAtEndChange,
-                      onPersonInput: onTimelinePersonInput,
-                      onManualNavigation: cancelTimelineLiveFollowForUserNavigation,
-                      cancelPositionRestoreRef,
-                      hideEmptyPlaceholder:
-                        isDraftHeroState ||
-                        threadDetailLoading ||
-                        conversationContentPending({
-                          messageCount: activeThread?.messages.length ?? 0,
-                          shell: activeThreadShell ?? null,
-                        }),
-                      loading: threadDetailLoading && !isDraftHeroState,
-                      syncing: threadSyncPhase !== null || threadDetailLoading,
-                      queuedMessages,
-                      notices: noticesOverComposer
-                        ? EMPTY_CONVERSATION_NOTICES
-                        : conversationNotices,
-                      usagePause: activeThreadShell?.usagePause ?? null,
-                      limit,
-                      away: mateAway,
-                      interruption: activeServerThread?.session?.interruption ?? null,
-                      onRestartContinue:
-                        watching ||
-                        isWorking ||
-                        isSendBusy ||
-                        queueBlockedByPendingRequest ||
-                        !admission.canSend
-                          ? null
-                          : handed.restartContinue,
-                      // A message sent while the limit holds waits, and takes neither press away.
-                      onUsageContinue:
-                        watching || isWorking || queueBlockedByPendingRequest
-                          ? null
-                          : inCrewChat
-                            ? crewLimit?.again == null
-                              ? null
-                              : () => handed.crewContinueOn(crewLimit.again!)
-                            : handed.usageContinue,
-                      continueOn:
-                        watching || isWorking || queueBlockedByPendingRequest
-                          ? null
-                          : inCrewChat
-                            ? crewLimit?.other == null
-                              ? null
-                              : {
-                                  agent: crewLimit.other.label,
-                                  press: () => handed.crewContinueOn(crewLimit.other!.id),
-                                }
-                            : !engineConversation || continueOnTarget === null
-                              ? null
-                              : {
-                                  agent: continueOnTarget.name,
-                                  press: () => handed.usageContinueOn(continueOnTarget),
-                                },
-                      usageContinueTries: engineConversation || inCrewChat,
-                      onWithdrawHeldMessage:
-                        !watching && engineConversation ? handed.withdrawHeldMessage : null,
-                      onTakeBackStopped:
-                        !watching && engineConversation ? handed.takeBackStopped : null,
-                      // The viewer's own Mate heads their messages You: absent, as the timeline reads it.
-                      asker:
-                        admissionOwner?.isViewer === true ? undefined : mateAsker(admissionOwner),
-                      onTryAgain:
-                        watching || isWorking || isSendBusy || !admission.canSend
-                          ? null
-                          : handed.tryAgain,
-                      onAimMessage: watching || !admission.canSend ? null : handed.aimMessage,
-                      onSummarise:
-                        watching || isWorking || !admission.canSend ? null : handed.compactContext,
-                      onSteerQueuedMessage: watching ? undefined : onSteerQueuedMessage,
-                      queueBlockedByAnswer: queueBlockedByPendingRequest,
-                      questionAskedBelow: !watching && pendingUserInputs.length > 0,
-                      automatedTask: activeThreadTask,
-                      steerQueuedMessageShortcutLabel: shortcutLabelForCommand(
-                        keybindings,
-                        "thread.steerQueuedMessage",
-                        { context: { terminalFocus: false } },
-                      ),
-                      onRemoveQueuedMessage: watching ? undefined : onRemoveQueuedMessage,
-                      topFadeEnabled: true,
-                      loadEarlier: loadEarlierTurns,
-                    },
-                  }}
-                  watcher={
-                    watching
-                      ? {
-                          environmentId,
-                          ownerName: foreignOwnerName,
-                          pendingApprovals,
-                          pendingUserInputs,
-                        }
-                      : undefined
-                  }
-                  overlay={
-                    <>
-                      {/* The conversation's tasks, watched for a refused stop; keyed by the
-                    conversation so one never says another's. */}
-                      {activeThreadTasks.length > 0 &&
-                      isServerThread &&
-                      activeThreadEnvironmentId !== null ? (
-                        <MateTaskWatch
-                          conversationId={activeThread.id}
-                          environmentId={activeThreadEnvironmentId}
-                          key={routeThreadKey}
-                          tasks={activeThreadTasks}
-                        />
-                      ) : null}
-
-                      {watching ? (
-                        <div className="pointer-events-none absolute inset-x-0 bottom-0">
-                          <ScrollToEndButton
-                            onJumpToLatest={jumpToLatest}
-                            shown={showScrollToBottom}
-                          />
-                        </div>
-                      ) : null}
-                      {admissionMate.kind === "mate" && !isDraftHeroState ? (
-                        <ConversationWaitingPointer
-                          bottom={
-                            watching ? 0 : Math.max(composerOverlayHeight, composerAskingHeight)
+                <DesignBesideContext value={designBesidePath}>
+                  <ConversationTranscript
+                    timeline={{
+                      open: routeThreadKey,
+                      warm: warmTimelineAsk,
+                      insetMeasured: watching || timelineInsetMeasured,
+                      insetRemembered: watching || rememberedInset !== undefined,
+                      crewTimeline,
+                      timeline: {
+                        // A colleague's Mate is read along as a watched one: its asks wait on its owner.
+                        watching: watching || admissionOwner?.isViewer === false,
+                        arrivalOffer: stageOffer,
+                        agentPanelModel,
+                        helperGroups,
+                        helpersWaitOn,
+                        onOpenAgents: panelDraws({ kind: "agents" }, reach)
+                          ? addAgentsSurface
+                          : undefined,
+                        working: dockModel,
+                        endNotice,
+                        onDismissEndNotice: watching ? undefined : dismissEndNotice,
+                        liveJobs,
+                        isWorking,
+                        workingStepLabel,
+                        isCompacting,
+                        compactingSince,
+                        originAsks,
+                        mirrorAsks,
+                        startAsks,
+                        startAsk: startReading,
+                        boardAsks,
+                        isStopping,
+                        activeTurnStartedAt: activeWorkStartedAt,
+                        listRef: legendListRef,
+                        timelineEntries: conversationEntries,
+                        changesLeft,
+                        turnsLeft,
+                        releasesEnded,
+                        latestTurn: activeLatestTurn,
+                        runningTurnId: activeRunningTurnId,
+                        activeThreadEnvironmentId: activeThread.environmentId,
+                        routeThreadKey,
+                        keepsDraftMessage:
+                          draftArrival.fromItsDraft ||
+                          (routeKind === "draft" &&
+                            timelineMessages.some((message) => message.role === "user")),
+                        provider:
+                          activeThread.session?.providerName ??
+                          conversationProviderStatus?.driver ??
+                          null,
+                        ...(!watching && activeProject
+                          ? { onRunShellCommand: runShellCommand }
+                          : {}),
+                        onImageExpand: onExpandTimelineImage,
+                        markdownCwd: gitCwd ?? undefined,
+                        resolvedTheme,
+                        timestampFormat,
+                        workspaceRoot: gitCwd ?? undefined,
+                        skills: activeProviderStatus
+                          ? resolveProviderSkillsForCwd(activeProviderStatus, gitCwd)
+                          : EMPTY_PROVIDER_SKILLS,
+                        anchorMessageId: timelineAnchorMessageId,
+                        onAnchorReady: onTimelineAnchorReady,
+                        contentInsetEndAdjustment:
+                          watching || zeropsArrivalHoldsComposer ? 0 : timelineInsetEnd,
+                        askRoomEnd:
+                          watching || zeropsArrivalHoldsComposer
+                            ? 0
+                            : roomOverEnd({
+                                asking: composerAskingHeight,
+                                inset: composerOverlayHeight,
+                              }) + waitingPointerRoom,
+                        askInComposer: composerAsks,
+                        footReading: zeropsFooter === "held",
+                        liveFollowEnabled: timelineLiveFollowEnabled,
+                        onIsAtEndChange,
+                        onPersonInput: onTimelinePersonInput,
+                        onManualNavigation: cancelTimelineLiveFollowForUserNavigation,
+                        cancelPositionRestoreRef,
+                        hideEmptyPlaceholder:
+                          isDraftHeroState ||
+                          threadDetailLoading ||
+                          conversationContentPending({
+                            messageCount: activeThread?.messages.length ?? 0,
+                            shell: activeThreadShell ?? null,
+                          }),
+                        loading: threadDetailLoading && !isDraftHeroState,
+                        syncing: threadSyncPhase !== null || threadDetailLoading,
+                        queuedMessages,
+                        notices: noticesOverComposer
+                          ? EMPTY_CONVERSATION_NOTICES
+                          : conversationNotices,
+                        usagePause: activeThreadShell?.usagePause ?? null,
+                        limit,
+                        away: mateAway,
+                        interruption: activeServerThread?.session?.interruption ?? null,
+                        onRestartContinue:
+                          watching ||
+                          isWorking ||
+                          isSendBusy ||
+                          queueBlockedByPendingRequest ||
+                          !admission.canSend
+                            ? null
+                            : handed.restartContinue,
+                        // A message sent while the limit holds waits, and takes neither press away.
+                        onUsageContinue:
+                          watching || isWorking || queueBlockedByPendingRequest
+                            ? null
+                            : inCrewChat
+                              ? crewLimit?.again == null
+                                ? null
+                                : () => handed.crewContinueOn(crewLimit.again!)
+                              : handed.usageContinue,
+                        continueOn:
+                          watching || isWorking || queueBlockedByPendingRequest
+                            ? null
+                            : inCrewChat
+                              ? crewLimit?.other == null
+                                ? null
+                                : {
+                                    agent: crewLimit.other.label,
+                                    press: () => handed.crewContinueOn(crewLimit.other!.id),
+                                  }
+                              : !engineConversation || continueOnTarget === null
+                                ? null
+                                : {
+                                    agent: continueOnTarget.name,
+                                    press: () => handed.usageContinueOn(continueOnTarget),
+                                  },
+                        usageContinueTries: engineConversation || inCrewChat,
+                        onWithdrawHeldMessage:
+                          !watching && engineConversation ? handed.withdrawHeldMessage : null,
+                        onTakeBackStopped:
+                          !watching && engineConversation ? handed.takeBackStopped : null,
+                        // The viewer's own Mate heads their messages You: absent, as the timeline reads it.
+                        asker:
+                          admissionOwner?.isViewer === true ? undefined : mateAsker(admissionOwner),
+                        onTryAgain:
+                          watching || isWorking || isSendBusy || !admission.canSend
+                            ? null
+                            : handed.tryAgain,
+                        onAimMessage: watching || !admission.canSend ? null : handed.aimMessage,
+                        onSummarise:
+                          watching || isWorking || !admission.canSend
+                            ? null
+                            : handed.compactContext,
+                        onSteerQueuedMessage: watching ? undefined : onSteerQueuedMessage,
+                        queueBlockedByAnswer: queueBlockedByPendingRequest,
+                        questionAskedBelow: !watching && pendingUserInputs.length > 0,
+                        automatedTask: activeThreadTask,
+                        steerQueuedMessageShortcutLabel: shortcutLabelForCommand(
+                          keybindings,
+                          "thread.steerQueuedMessage",
+                          { context: { terminalFocus: false } },
+                        ),
+                        onRemoveQueuedMessage: watching ? undefined : onRemoveQueuedMessage,
+                        topFadeEnabled: true,
+                        loadEarlier: loadEarlierTurns,
+                      },
+                    }}
+                    watcher={
+                      watching
+                        ? {
+                            environmentId,
+                            ownerName: foreignOwnerName,
+                            pendingApprovals,
+                            pendingUserInputs,
                           }
-                          cards={waitingCards}
-                          listRef={legendListRef}
-                          threadKey={routeThreadKey}
-                        />
-                      ) : null}
-                    </>
-                  }
-                />
+                        : undefined
+                    }
+                    overlay={
+                      <>
+                        {/* The conversation's tasks, watched for a refused stop; keyed by the
+                    conversation so one never says another's. */}
+                        {activeThreadTasks.length > 0 &&
+                        isServerThread &&
+                        activeThreadEnvironmentId !== null ? (
+                          <MateTaskWatch
+                            conversationId={activeThread.id}
+                            environmentId={activeThreadEnvironmentId}
+                            key={routeThreadKey}
+                            tasks={activeThreadTasks}
+                          />
+                        ) : null}
+
+                        {watching ? (
+                          <div className="pointer-events-none absolute inset-x-0 bottom-0">
+                            <ScrollToEndButton
+                              onJumpToLatest={jumpToLatest}
+                              shown={showScrollToBottom}
+                            />
+                          </div>
+                        ) : null}
+                        {admissionMate.kind === "mate" && !isDraftHeroState ? (
+                          <ConversationWaitingPointer
+                            bottom={
+                              watching ? 0 : Math.max(composerOverlayHeight, composerAskingHeight)
+                            }
+                            cards={waitingCards}
+                            listRef={legendListRef}
+                            threadKey={routeThreadKey}
+                          />
+                        ) : null}
+                      </>
+                    }
+                  />
+                </DesignBesideContext>
               </OpenDraftHolderProvider>
             </OpenMateProvider>
 

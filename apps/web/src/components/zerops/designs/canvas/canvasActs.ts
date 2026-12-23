@@ -13,6 +13,7 @@ import {
   withCompanions,
 } from "@t3tools/shared/design/format";
 import type { Box, NodeId, Point, ScreenEdit, ScreenTree } from "@t3tools/shared/design/model";
+import { applyEdit } from "@t3tools/shared/design/edit";
 import { THEME_FILE } from "@t3tools/shared/design/format";
 import { partFileOf, partNameOf, partWords, readPart } from "@t3tools/shared/design/parts";
 import { countWords, oneOrMany } from "@t3tools/shared/listWords";
@@ -98,6 +99,7 @@ export type CanvasActGroup =
   | "Pictures"
   | "Arrange"
   | "Align"
+  | "Type"
   | "Screens"
   | "View"
   | "Export";
@@ -539,6 +541,76 @@ export async function nudge(store: DesignSessionStore, dx: number, dy: number) {
   if (along !== 0) order(store, along > 0 ? 1 : -1, false, Math.abs(along));
 }
 
+/** The last ⌘D's copies and where what they copy stood, while they are what is selected. */
+const copied = new WeakMap<
+  DesignSessionStore,
+  {
+    readonly screen: string;
+    readonly copies: ReadonlyArray<NodeId>;
+    readonly at: ReadonlyArray<Box>;
+  }
+>();
+
+/**
+ * ⌘D: copies of the selected, selected. Copies of the last copies, once those were moved, go as far
+ * on again, as in Figma: copy, move, ⌘D, ⌘D lays an even row.
+ */
+async function duplicateNodes(store: DesignSessionStore) {
+  const nodes = picked(store.getState());
+  if (!nodes) return;
+  const looks = await looksOf(store, nodes.screen, nodes.nodes);
+  const session = store.getState();
+  const text = session.files.get(nodes.screen)?.text;
+  if (text === undefined) return;
+  const duplicate = { kind: "duplicate" as const, nodes: nodes.nodes };
+  const last = copied.get(store);
+  const again =
+    last?.screen === nodes.screen &&
+    last.copies.length === looks.length &&
+    last.copies.every((node, at) => node === nodes.nodes[at]);
+  const moves = again
+    ? looks.map((look, at) => ({ x: look.box.x - last.at[at]!.x, y: look.box.y - last.at[at]!.y }))
+    : [];
+  const by = moves[0];
+  const onward =
+    by !== undefined &&
+    (by.x !== 0 || by.y !== 0) &&
+    moves.every((move) => move.x === by.x && move.y === by.y) &&
+    looks.every(isFree);
+  // Inside an instance a copy is the session's to make (`innerEdits`): no onward step there.
+  const plain = nodes.nodes.some((node) => node.includes("/"));
+  const made =
+    onward && !plain
+      ? applyEdit(text, duplicate, session.files.get(THEME_FILE)?.text ?? null)
+      : null;
+  const edits: ScreenEdit[] = [duplicate];
+  if (made && by)
+    made.selection.forEach((node, at) => {
+      const look = looks[at];
+      if (!look) return;
+      const parent = look.parent?.box ?? { x: 0, y: 0 };
+      const left = Number.parseFloat(look.style.left ?? "");
+      const top = Number.parseFloat(look.style.top ?? "");
+      edits.push({
+        kind: "style",
+        nodes: [node],
+        set: {
+          left: px((Number.isFinite(left) ? left : look.box.x - parent.x) + by.x),
+          top: px((Number.isFinite(top) ? top : look.box.y - parent.y) + by.y),
+        },
+      });
+    });
+  const done = session.edit(nodes.screen, edits);
+  const copies = store.getState().selection;
+  if (done === null || copies.kind !== "nodes") return;
+  // Where what was copied stands: the next ⌘D on the copies goes as far on from there as they are.
+  copied.set(store, {
+    screen: nodes.screen,
+    copies: copies.nodes,
+    at: looks.map((look) => look.box),
+  });
+}
+
 /**
  * ⇧A: the selected things in one layout that keeps how they lie (`lieOf`): their direction, the
  * room between them, and its own width no wider than they need unless one of them fills its
@@ -829,7 +901,7 @@ function copyStyle(store: DesignSessionStore) {
     className: node.attributes.get("class") ?? null,
     style: node.attributes.get("style") ?? null,
   };
-  session.say("Style copied: ⌥⌘V puts it on what you select.");
+  session.say("Style copied");
 }
 
 /**
@@ -860,6 +932,8 @@ function pasteStyle(store: DesignSessionStore) {
   const tree = nodes ? session.tree(nodes.screen) : null;
   if (!nodes || !tree || !copiedStyle) return;
   const look = copiedStyle;
+  // The paste is what "Style copied" waited for: it goes as it is done.
+  if (session.notice?.text === "Style copied") session.dismissNotice();
   session.edit(
     nodes.screen,
     nodes.nodes.flatMap((id) => {
@@ -1002,8 +1076,8 @@ const isHome = (file: string) => /^(?:home|index)\.html?$/iu.test(file);
  * Tidy up: the screens by the rule new screens arrive by (`placeScreens`), the home first, then
  * in the reading order they stand in, each phone screen right after its desktop one, a version
  * back under its screen. The whole design leaves its places for rows, laid out as the screens
- * show; a selection is laid the same way from where its first stands, at places. One change,
- * gliding there.
+ * show, in view as ⇧1 shows it; a selection is laid the same way from where its first stands, at
+ * places, brought into sight. One change, gliding there.
  */
 function tidyScreens(store: DesignSessionStore) {
   const session = store.getState();
@@ -1066,7 +1140,14 @@ function tidyScreens(store: DesignSessionStore) {
   );
   const moves = new Map([...laid.places].map(([file, at]) => [file, roundPoint(at)]));
   session.placeScreens(moves, { glide: true, unplace: versionPlaces });
-  store.getState().fit();
+  // The screens tidied come into sight where they now stand; the rest of the view stays.
+  store.getState().see(
+    [...moves].map(([file, at]) => ({
+      ...at,
+      width: boxes.get(file)!.width,
+      height: boxes.get(file)!.height,
+    })),
+  );
 }
 
 const roundPoint = (point: Point): Point => ({ x: Math.round(point.x), y: Math.round(point.y) });
@@ -1151,6 +1232,120 @@ const textAlignAct = (align: keyof typeof TEXT_ALIGN_NAMES, keys: string): Canva
   },
 });
 
+/**
+ * The selected things' type as fingers know it from every design tool (⌘B, ⇧⌘., ⌥⌘.): `set` says
+ * what one of them takes, from how it is drawn and how all of them are; null leaves it.
+ */
+async function retype(
+  store: DesignSessionStore,
+  set: (look: NodeLook, all: ReadonlyArray<NodeLook>) => Record<string, string | null> | null,
+) {
+  const nodes = picked(store.getState());
+  if (!nodes) return;
+  const looks = await looksOf(store, nodes.screen, nodes.nodes);
+  const edits = looks.flatMap((look) => {
+    const values = set(look, looks);
+    return values === null ? [] : [{ kind: "style" as const, nodes: [look.node], set: values }];
+  });
+  if (edits.length > 0) store.getState().edit(nodes.screen, edits);
+}
+
+const weightOf = (look: NodeLook) => Number.parseFloat(look.style["font-weight"] ?? "400") || 400;
+
+/**
+ * A press that turns a look on for all of them, or off where all have it. Off takes the file's own
+ * value away where it set one, else writes `plain` over what it inherits.
+ */
+const toggleAct = (
+  id: string,
+  name: string,
+  keys: string,
+  property: string,
+  has: (look: NodeLook) => boolean,
+  on: string,
+  plain: string,
+): CanvasAct => ({
+  id,
+  name,
+  group: "Type",
+  keys,
+  can: editsPicked,
+  run: (store) =>
+    void retype(store, (look, all) => {
+      const off = all.every(has);
+      return {
+        [property]: off ? (look.declared[property] === undefined ? plain : null) : on,
+      };
+    }),
+});
+
+const TYPE_ACTS: ReadonlyArray<CanvasAct> = [
+  toggleAct("bold", "Bold", "⌘B", "font-weight", (look) => weightOf(look) >= 600, "700", "400"),
+  toggleAct(
+    "italic",
+    "Italic",
+    "⌘I",
+    "font-style",
+    (look) => look.style["font-style"] === "italic",
+    "italic",
+    "normal",
+  ),
+  toggleAct(
+    "underline",
+    "Underline",
+    "⌘U",
+    "text-decoration-line",
+    (look) => (look.style["text-decoration-line"] ?? "").includes("underline"),
+    "underline",
+    "none",
+  ),
+  ...(
+    [
+      ["bigger", "Bigger text", "⇧⌘.", 1],
+      ["smaller", "Smaller text", "⇧⌘,", -1],
+    ] as const
+  ).map(([id, name, keys, by]): CanvasAct => ({
+    id,
+    name,
+    group: "Type",
+    keys,
+    can: editsPicked,
+    run: (store) =>
+      void retype(store, (look) => {
+        const size = Number.parseFloat(look.style["font-size"] ?? "");
+        return Number.isFinite(size) ? { "font-size": px(Math.max(1, size + by)) } : null;
+      }),
+  })),
+  ...(
+    [
+      ["heavier", "Heavier text", "⌥⌘.", 100],
+      ["lighter", "Lighter text", "⌥⌘,", -100],
+    ] as const
+  ).map(([id, name, keys, by]): CanvasAct => ({
+    id,
+    name,
+    group: "Type",
+    keys,
+    can: editsPicked,
+    run: (store) =>
+      void retype(store, (look) => ({
+        "font-weight": String(
+          Math.min(900, Math.max(100, Math.round(weightOf(look) / 100) * 100 + by)),
+        ),
+      })),
+  })),
+];
+
+/**
+ * A digit sets the opacity of what is selected, as in Figma: 1 is 10 %, 5 is 50 %, 0 is 100 %.
+ * The keys table answers digits itself (`opacityOfKey`), so the sheet lists them once.
+ */
+export function setOpacity(store: DesignSessionStore, digit: number) {
+  void retype(store, (look) => ({
+    opacity: digit === 0 ? (look.declared.opacity === undefined ? null : "1") : String(digit / 10),
+  }));
+}
+
 /** The one screen selected, by its file; null for none or several. */
 function oneScreen(session: DesignSession): string | null {
   const { selection } = session;
@@ -1234,8 +1429,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
         copyScreens(store, session.selection.screens);
         return;
       }
-      const nodes = picked(session);
-      if (nodes) session.edit(nodes.screen, { kind: "duplicate", nodes: nodes.nodes });
+      void duplicateNodes(store);
     },
   },
   {
@@ -1419,6 +1613,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
   alignAct("top", ALIGN_NAMES_BY_SIDE.top, "⌥W"),
   alignAct("middle", ALIGN_NAMES_BY_SIDE.middle, "⌥V"),
   alignAct("bottom", ALIGN_NAMES_BY_SIDE.bottom, "⌥S"),
+  ...TYPE_ACTS,
   textAlignAct("left", "⌥⌘L"),
   textAlignAct("center", "⌥⌘T"),
   textAlignAct("right", "⌥⌘R"),
@@ -1904,7 +2099,7 @@ const ALIGN_CODES: Readonly<Record<string, Side>> = {
 };
 
 /**
- * Keys held rather than pressed, and the arrows: the keys table lends their tools while they are
+ * Keys held rather than pressed, the arrows and Enter with a tool: the keys table lends their tools while they are
  * down and nudges by the arrows; the shortcuts sheet lists them with the acts.
  */
 export const HELD_KEYS: ReadonlyArray<{
@@ -1916,6 +2111,13 @@ export const HELD_KEYS: ReadonlyArray<{
   { code: "Space", keys: "Space", name: "Hold to move the view", tool: "hand" },
   { code: "KeyZ", keys: "Z", name: "Hold to zoom", tool: "zoom" },
   { code: null, keys: "← ↑ → ↓", name: "Nudge by 1 px, with ⇧ by 10 px", tool: null },
+  { code: null, keys: "1 … 9, 0", name: "Opacity 10 % … 90 %, 0 for 100 %", tool: null },
+  {
+    code: null,
+    keys: "↵",
+    name: "With a tool in hand: put one in",
+    tool: null,
+  },
 ];
 
 /** What the layers list does on a key of its own. */
@@ -2037,6 +2239,16 @@ export function actForKey({ code, meta, ctrl = false, shift, alt }: CanvasKey): 
       if (code === "KeyT") return "text-center";
       if (code === "KeyR") return "text-right";
       if (code === "KeyJ") return "text-justify";
+    }
+    if (!alt && !shift && !ctrl) {
+      if (code === "KeyB") return "bold";
+      if (code === "KeyI") return "italic";
+      if (code === "KeyU") return "underline";
+    }
+    if (code === "Period" || code === "Comma") {
+      const up = code === "Period";
+      if (shift && !alt) return up ? "bigger" : "smaller";
+      if (alt && !shift) return up ? "heavier" : "lighter";
     }
     // ⌘R renames, as in Figma, never reloads the page under the design.
     if (code === "KeyR" && !alt && !shift && !ctrl) return "rename";

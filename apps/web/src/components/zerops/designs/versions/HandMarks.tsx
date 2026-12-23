@@ -189,7 +189,7 @@ export const HandMarks = memo(function HandMarks({
   );
   useFollowPerson(people);
   useWordsKept(people);
-  const lately = useChangedLately(people);
+  const lately = useChangedLately(people, room);
   // A turn that ended leaves nothing half drawn: what its screen still draws in stands at once.
   const drawnScreens = drawn.map((hand) => hand.screen).join("\n");
   const wasDrawn = useRef<ReadonlyArray<string>>([]);
@@ -683,7 +683,7 @@ const WAITING_FROM_PX = 120;
 /**
  * Where a waiting pointer stands, in the world: beside the design's top right; under its bottom
  * left where the stage has no room beside it; on the blank page, under its words, while nothing is
- * drawn yet. The turn's own hand comes to the page it was asked about, just inside its corner.
+ * drawn yet. Hands of a turn asked of one page wait beside that page, one under the other.
  */
 function waitingSpot(
   s: DesignSession,
@@ -701,7 +701,8 @@ function waitingSpot(
     s.doing?.conversation === hand.conversation && s.askedScreen !== null
       ? screenBox(s, s.askedScreen)
       : null;
-  if (asked) return { x: asked.x + 40 / zoom, y: asked.y + 40 / zoom, zoom };
+  // Asked of one page: they wait beside it, one under the other, never on its words.
+  if (asked) return { x: asked.x + asked.width + 40 / zoom, y: asked.y + gap, zoom };
   const furthest = (s.viewport.width - s.insetRight - CHIP_ROOM - 16 - s.view.x) / zoom;
   const beside = Math.max(...boxes.map((box) => box.x + box.width)) + 40 / zoom;
   if (beside <= furthest)
@@ -941,12 +942,16 @@ function stopWords(hand: DesignHand, hands: ReadonlyArray<DesignHand>): string {
  * and under the pointer "Ana changed this 2 minutes ago". Only what the saves know: a change and
  * its time, never that they are here.
  */
-function useChangedLately(people: ReadonlyArray<RoomPerson>) {
+function useChangedLately(people: ReadonlyArray<RoomPerson>, room: DesignRoom | undefined) {
   const save = useDesignSession((s) => s.lastSave);
   const viewer = useDesignSession((s) => s.personId);
   const now = useNowMs(save !== null);
   const here = useMemo(() => new Set(people.map((person) => person.id)), [people]);
-  return changedLately({ save, viewer, here, now });
+  // Their picture as everywhere else, never a letter where a photograph exists.
+  return changedLately({ save, viewer, here, now }).map((one) => ({
+    ...one,
+    picture: room?.pictureOf(one.id) ?? null,
+  }));
 }
 
 function ChangedLately({ lately }: { readonly lately: ReturnType<typeof useChangedLately> }) {
@@ -955,7 +960,7 @@ function ChangedLately({ lately }: { readonly lately: ReturnType<typeof useChang
       <TooltipTrigger
         render={<span aria-label={one.words} className="flex px-1" role="img" tabIndex={0} />}
       >
-        <PersonAvatar name={one.name} size={20} />
+        <PersonAvatar name={one.name} picture={one.picture} size={20} />
       </TooltipTrigger>
       <TooltipPopup side="bottom">{one.words}</TooltipPopup>
     </Tooltip>
