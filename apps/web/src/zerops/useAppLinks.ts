@@ -8,12 +8,13 @@ import { appLinks, type AppLinksRead } from "@t3tools/client-runtime/data";
 import {
   pageLinkMade,
   pageLinkUpload,
+  pageLinkVersion,
   type PageTheme,
 } from "@t3tools/client-runtime/zerops/publishedPage";
-import type { CallResultPage, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { CallResultPage, EnvironmentId } from "@t3tools/contracts";
 import { couldntRead } from "@t3tools/client-runtime/zerops/hq";
 import { Atom } from "effect/reactivity";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { useSettingsReadHost } from "./accountSettingsReads";
 import {
@@ -25,7 +26,7 @@ import {
   type PageLinkView,
 } from "./appLinks.logic";
 import { useMateFaces } from "./useBoardTasks";
-import { useMateAppId } from "./useTaskSession";
+import { useMateAppId, useMateProjectId } from "./useTaskSession";
 import { useHqPersonNames } from "./useZeropsMateOwners";
 import { useAccountOrgId, useAccountStoreForAdapters } from "./accountData";
 
@@ -75,6 +76,24 @@ function useLinks(appId: string | null, shown: boolean) {
   };
 }
 
+/** The version of the page `html` is (`pageLinkVersion`), worked out while `shown`; `null` until then. */
+function usePageVersion(html: string | null, shown: boolean): string | null {
+  const [read, setRead] = useState<{ readonly html: string; readonly version: string } | null>(
+    null,
+  );
+  useEffect(() => {
+    if (!shown || html === null) return;
+    let live = true;
+    void pageLinkVersion(html).then((version) => {
+      if (live) setRead({ html, version });
+    });
+    return () => {
+      live = false;
+    };
+  }, [html, shown]);
+  return read !== null && read.html === html ? read.version : null;
+}
+
 /** A page's link as its popover shows it, and the popover's presses. */
 export interface PageLinkPresses {
   readonly view: PageLinkView;
@@ -90,7 +109,6 @@ export interface PageLinkPresses {
  */
 export function usePageLink(input: {
   readonly environmentId: EnvironmentId;
-  readonly threadId: ThreadId;
   readonly page: CallResultPage;
   /** The page's HTML; `null` while it is read: nothing is sent. */
   readonly html: string | null;
@@ -100,30 +118,31 @@ export function usePageLink(input: {
   /** Whether the page has an application to hold its link: without one, there is no press. */
   readonly offered: boolean;
 } {
-  const { threadId, page, html, theme, open } = input;
+  const { page, html, theme, open } = input;
   const appId = useMateAppId(input.environmentId);
   const links = useLinks(appId, open);
+  const mate = useMateProjectId(input.environmentId);
+  const version = usePageVersion(html, open);
   const made = useMemo(
-    () => pageLinkMade(threadId, { title: page.title, asset: page.asset }),
-    [threadId, page.title, page.asset],
+    () => (mate === undefined || version === null ? null : pageLinkMade(mate, page.title, version)),
+    [mate, page.title, version],
   );
-  const view = pageLinkView(links.read, made);
+  const view: PageLinkView = made === null ? { kind: "reading" } : pageLinkView(links.read, made);
   const { ready } = links;
-  const upload = () => (html === null ? null : pageLinkUpload(made, html, theme));
   return {
     offered: appId !== null,
     view,
     make: () => {
-      const files = upload();
-      if (ready !== null && files !== null) void ready.host.publish(ready.key, made.source, files);
+      if (ready !== null && made !== null && html !== null)
+        void ready.host.publish(ready.key, made.source, pageLinkUpload(made, html, theme));
     },
     update: () => {
-      const files = upload();
-      if (ready !== null && files !== null && view.kind === "made")
-        void ready.host.update(ready.key, made.source, view.id, files);
+      if (ready !== null && made !== null && html !== null && view.kind === "made")
+        void ready.host.update(ready.key, made.source, view.id, pageLinkUpload(made, html, theme));
     },
     turnOff: () => {
-      if (view.kind === "made") links.withdraw({ id: view.id, subject: made.source });
+      if (made !== null && view.kind === "made")
+        links.withdraw({ id: view.id, subject: made.source });
     },
     again: links.again,
   };

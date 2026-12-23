@@ -28,7 +28,6 @@ import {
 import {
   ARTIFACT_SOURCE_MAX,
   ARTIFACT_TITLE_MAX,
-  ARTIFACT_VERSION_MAX,
   type HqArtifact,
   type HqArtifactUpload,
 } from "@t3tools/shared/hqArtifacts";
@@ -428,21 +427,32 @@ function kept(value: string, max: number): string {
 /** What a page's link is made of, and which version of it, as HQ keeps them. */
 export interface PageLinkMade {
   readonly title: string;
-  /** `page:<conversationId>:<page title>`: a page is named by its title (`newestPages`). */
+  /** `page:<the Mate's project id>:<page title>`: a page is named by its title (`newestPages`). */
   readonly source: string;
-  /** The page asset's id: a page published again under its title is a new asset. */
+  /** The page's content (`pageLinkVersion`): a page published again under its title is another. */
   readonly version: string;
 }
 
-/** The one place a page's link is named: its title, what it is of and its version. */
-export function pageLinkMade(
-  conversationId: string,
-  page: { readonly title: string; readonly asset: { readonly id: string } },
-): PageLinkMade {
+/**
+ * Which version of a page this is, as its Mate names it too when it gives out the link itself: the
+ * first 16 hexadecimal digits of the SHA-256 of its HTML (`mate-hq spec/artifacts.md`).
+ */
+export async function pageLinkVersion(html: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(html));
+  return [...new Uint8Array(digest, 0, 8)]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+/**
+ * The one place a page's link is named on the web: its title, what it is of and its version. The
+ * page's Mate names it the same way, so the two find one link.
+ */
+export function pageLinkMade(mateProjectId: string, title: string, version: string): PageLinkMade {
   return {
-    title: kept(page.title, ARTIFACT_TITLE_MAX) || "Page",
-    source: kept(`page:${conversationId}:${page.title}`, ARTIFACT_SOURCE_MAX),
-    version: kept(page.asset.id, ARTIFACT_VERSION_MAX),
+    title: kept(title, ARTIFACT_TITLE_MAX) || "Page",
+    source: kept(`page:${mateProjectId}:${title}`, ARTIFACT_SOURCE_MAX),
+    version,
   };
 }
 

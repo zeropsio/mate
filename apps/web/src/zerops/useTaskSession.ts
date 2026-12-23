@@ -52,6 +52,10 @@ function useMatePlacement(environmentId: EnvironmentId) {
   };
 }
 
+/** The project of the Mate living in the environment; `undefined` while not known. */
+export const useMateProjectId = (environmentId: EnvironmentId): string | undefined =>
+  useKnownMate(environmentId)?.projectId;
+
 /** The application the Mate living in the environment is of; `null` while not known, or none. */
 export function useMateAppId(environmentId: EnvironmentId): string | null {
   const { projectId, placements } = useMatePlacement(environmentId);

@@ -430,7 +430,7 @@ export function PublishedPage(props: {
   const theme = usePageTheme();
   const [full, setFull] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
-  const link = usePageLink({ environmentId, threadId, page, html, theme, open: linkOpen });
+  const link = usePageLink({ environmentId, page, html, theme, open: linkOpen });
   const failed = bytes.read.kind === "failed" || (bytes.read.kind === "ready" && !bytes.read.blob);
   return (
     <figure className="group/page grid min-w-0 gap-1.5" aria-label={page.title}>
