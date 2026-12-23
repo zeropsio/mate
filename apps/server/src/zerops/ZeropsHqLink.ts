@@ -26,7 +26,7 @@ import { ZeropsToldToStop, type StopCause } from "./ZeropsToldToStop.ts";
  * - **Up deliveries,** each told again on each link of the run until HQ answers `delivery-ack`:
  *   a sign-in this run watched, as `signed-in`. `pong` to each of HQ's pings.
  * - **Down values:** the Mate's owner (`owner`, handed to `ZeropsMateOwner`), its Chief mark
- *   (`chief`, to `ZeropsChiefRestart`, which rotates every session on a new version), the
+ *   (`chief`, to `ZeropsChiefRestart`, which rotates every session when this Mate becomes or stops being the Chief), the
  *   credentials and an automated Mate's keys, each held at its version (`ZeropsLinkValues`) once
  *   its writer kept it; the hello names those versions, and HQ sends only another.
  * - **Opening:** HQ's `welcome` names the admission of the key the link presented, its ping
@@ -1935,14 +1935,15 @@ export const layer = (
           deliver: engine.deliver,
         }),
         observeFingerprint: observeCredential.fingerprint,
-        // A moved Chief mark rotates every session on this engine, so each runs a fresh zcp.
+        // Becoming or no longer being the Chief rotates every session, so each runs a fresh zcp.
         chief: (yield* makeChiefRestart({
           conversations: Effect.map(engine.conversations, (list) => [
             ...list.views.map((view) => view.conversationId),
             ...list.unread,
           ]),
           deliver: engine.deliver,
-          keptVersion: Option.fromNullishOr(linkValues.kept.chief?.version),
+          projectId: zerops.projectId,
+          kept: Option.fromNullishOr(linkValues.kept.chief),
         })).heard,
         automation: yield* ZeropsAutomation,
         mateRecord: (yield* ZeropsMateState).current,
