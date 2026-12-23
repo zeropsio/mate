@@ -158,13 +158,7 @@ export function BillingPageView({
           </Button>
         </SettingsBarEnd>
       ) : null}
-      <CreditCard
-        addCredit={addCredit}
-        billing={billing}
-        hq={hq}
-        organizationName={organizationName}
-        retry={() => retry("balance")}
-      />
+      <CreditCard addCredit={addCredit} billing={billing} hq={hq} retry={() => retry("balance")} />
       <SpendingSection retry={() => retry("spending")} spending={billing.spending} />
       <ProjectsSection spending={billing.spending} />
     </div>
@@ -282,13 +276,11 @@ function CreditCard({
   billing,
   addCredit,
   hq,
-  organizationName,
   retry,
 }: {
   readonly billing: OrganizationBilling;
   readonly addCredit: boolean;
   readonly hq: string;
-  readonly organizationName: string;
   readonly retry: () => void;
 }): JSX.Element {
   const clock = useHourClock();

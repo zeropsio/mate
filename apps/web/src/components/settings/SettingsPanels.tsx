@@ -529,7 +529,7 @@ function LookChoice() {
     <RadioGroup
       aria-label={title}
       id={id}
-      layout="row"
+      layout="pictures"
       onValueChange={(next) => {
         const picked = LOOKS.find((look) => look.mode === next);
         if (picked === undefined || setAppearanceMode(picked.mode)) return;
@@ -568,7 +568,9 @@ function LookChoice() {
           </span>
           <Text className="flex min-w-0 items-center gap-2" variant="heading">
             <Radio value={look.mode} />
-            <span className="truncate">{look.label}</span>
+            {/* A phone's third of a row holds one word. */}
+            <span className={cn(look.mode === "system" && "max-sm:hidden")}>{look.label}</span>
+            {look.mode === "system" ? <span className="sm:hidden">System</span> : null}
           </Text>
         </label>
       ))}

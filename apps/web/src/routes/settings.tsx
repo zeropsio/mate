@@ -3,10 +3,10 @@ import { Outlet, createFileRoute, redirect, useLocation } from "@tanstack/react-
 import { useEffect, useState } from "react";
 
 import { useSettingsRestore } from "../components/settings/SettingsPanels";
-import { SettingsBarEnd, SettingsFrame } from "../components/settings/SettingsBar";
+import { SettingsBarEnd } from "../components/settings/SettingsBar";
+import { SettingsRoutePage } from "../components/settings/SettingsRoutePage";
 import { useNavigateToMainApp } from "../components/sidebar/mainAppLocation";
 import { Button } from "../components/ui/button";
-import { SidebarInset } from "../components/ui/sidebar";
 import { resolveDoor } from "./-door";
 import { loadDoorEnvironmentCount } from "./-doorEnvironments";
 
@@ -15,13 +15,14 @@ function RestoreDefaultsButton({ onRestored }: { onRestored: () => void }) {
 
   return (
     <Button
+      aria-label="Restore defaults"
       size="sm"
       variant="ghost"
       disabled={changedSettingLabels.length === 0}
       onClick={() => void restoreDefaults()}
     >
-      <RotateCcwIcon className="mx-1" />
-      Restore defaults
+      <RotateCcwIcon />
+      <span className="max-sm:hidden">Restore defaults</span>
     </Button>
   );
 }
@@ -55,20 +56,16 @@ function SettingsContentLayout() {
   }, [navigateToMainApp]);
 
   return (
-    <SidebarInset className="h-dvh min-h-0 overflow-hidden overscroll-y-none isolate">
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground">
-        <SettingsFrame>
-          {showRestoreDefaults ? (
-            <SettingsBarEnd>
-              <RestoreDefaultsButton onRestored={handleRestored} />
-            </SettingsBarEnd>
-          ) : null}
-          <div key={restoreSignal} className="min-h-0 flex flex-1 flex-col">
-            <Outlet />
-          </div>
-        </SettingsFrame>
+    <SettingsRoutePage>
+      {showRestoreDefaults ? (
+        <SettingsBarEnd>
+          <RestoreDefaultsButton onRestored={handleRestored} />
+        </SettingsBarEnd>
+      ) : null}
+      <div key={restoreSignal} className="min-h-0 flex flex-1 flex-col">
+        <Outlet />
       </div>
-    </SidebarInset>
+    </SettingsRoutePage>
   );
 }
 

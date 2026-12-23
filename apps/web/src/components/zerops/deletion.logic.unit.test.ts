@@ -1239,7 +1239,7 @@ it("MN98: Delete again over a project's deletion that ended failed makes its for
 });
 
 // witness: apps/web/src/components/zerops/deletion.logic.ts | const hiddenParts: DeletionProject["hidden"] = project.hidden; → const hiddenParts: DeletionProject["hidden"] = [];
-it("MN93: After a Delete that leaves the project standing the person is told where it waits: in the menu when it keeps a Zerops project, a Stage or a Production, listed or hidden, and under Git, Kept code when it holds only its code, and only that one is offered Open in Git; breaks: a person deletes the last Mate and cannot find the project to delete the rest.", () => {
+it("MN93: After a Delete that leaves the project standing the person is told where it waits: in the menu when it keeps a Zerops project, a Stage or a Production, listed or hidden, and under Code, Kept code when it holds only its code, and only that one is offered Open its code; breaks: a person deletes the last Mate and cannot find the project to delete the rest.", () => {
   const cases = [
     { project: bakery({ environments: [stage("stage")] }), place: "menu" },
     { project: bakery({ environments: [production("live")] }), place: "menu" },
@@ -1501,7 +1501,7 @@ it("MN108: the live warning says only that it goes offline at once for good; bre
 });
 
 // witness: apps/web/src/components/zerops/deletion.logic.ts | fate: stays ? "stays" : "goes", → fate: "stays",
-it("MN101: What the person set says what the project becomes, and the summary agrees: it stays in the menu without a Mate while a Zerops project, Stage or Production stays, waits under Git, Kept code when only code stays, and is gone when nothing does; Git and outside environment records leave when HQ removes them and stay when it retains them; breaks: the page says a project is deleted that stays in the menu, lists kept code under Goes, or promises a record HQ removes will remain.", () => {
+it("MN101: What the person set says what the project becomes, and the summary agrees: it stays in the menu without a Mate while a Zerops project, Stage or Production stays, waits under Code, Kept code when only code stays, and is gone when nothing does; Git and outside environment records leave when HQ removes them and stay when it retains them; breaks: the page says a project is deleted that stays in the menu, lists kept code under Goes, or promises a record HQ removes will remain.", () => {
   const cases = [
     {
       label: "Stage stays",
@@ -1822,7 +1822,7 @@ it("MN102: Delete again starts from what the stopped deletion named: each part i
 });
 
 // witness: apps/web/src/components/zerops/deletion.logic.ts | const switchable = oneMate && parts.length === 0 && repos.length === 0; → const switchable = false;
-it("MN103: The setup files of a project whose only code they are, with nothing of it staying in Zerops, can be set to stay, and the last Mate's Delete is then the Mate's own deletion keeping the project under Git, Kept code; breaks: a person cannot delete only the last Mate of a project without a code repository.", () => {
+it("MN103: The setup files of a project whose only code they are, with nothing of it staying in Zerops, can be set to stay, and the last Mate's Delete is then the Mate's own deletion keeping the project under Code, Kept code; breaks: a person cannot delete only the last Mate of a project without a code repository.", () => {
   const project = bakery({
     placements: [{ projectId: "Z_RYE", kind: "mate", name: "Rye", deletable: true }],
     environments: [],

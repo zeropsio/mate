@@ -1,4 +1,4 @@
-import { InfoIcon, Undo2Icon } from "lucide-react";
+import { Undo2Icon } from "lucide-react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import {
   type ComponentProps,
@@ -87,23 +87,6 @@ export function useSettingsSearchTarget<T extends HTMLElement>(id: string | unde
   return targetRef;
 }
 
-/** Info affordance explaining how a setting interacts with the shared background policy. */
-export function PolicyTooltip({ children }: { readonly children: string }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger
-        delay={200}
-        render={
-          <Button size="icon-sm" variant="ghost" aria-label="Background policy details">
-            <InfoIcon />
-          </Button>
-        }
-      />
-      <TooltipPopup side="top">{children}</TooltipPopup>
-    </Tooltip>
-  );
-}
-
 export function SettingsSection({
   title,
   icon,
@@ -181,13 +164,7 @@ export function SettingsGroup({
 }) {
   const targetRef = useSettingsSearchTarget<HTMLElement>(id);
   return (
-    <Section
-      {...section}
-      actionWraps
-      id={id}
-      ref={targetRef}
-      tabIndex={id === undefined ? undefined : -1}
-    >
+    <Section {...section} id={id} ref={targetRef} tabIndex={id === undefined ? undefined : -1}>
       {bare ? children : <SettingsLines>{children}</SettingsLines>}
     </Section>
   );

@@ -8,7 +8,13 @@ import { variantsOf } from "../specimenLabel";
 type RadioLayout = NonNullable<ComponentProps<typeof RadioGroup>["layout"]>;
 type CardAlign = NonNullable<ComponentProps<typeof RadioCard>["align"]>;
 
-const LAYOUTS = variantsOf<RadioLayout>({ stack: true, list: true, columns: true, row: true });
+const LAYOUTS = variantsOf<RadioLayout>({
+  stack: true,
+  list: true,
+  columns: true,
+  row: true,
+  pictures: true,
+});
 const ALIGNS = variantsOf<CardAlign>({ start: true, center: true });
 
 const ROLES = [

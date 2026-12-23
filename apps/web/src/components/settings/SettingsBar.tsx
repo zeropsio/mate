@@ -4,7 +4,14 @@
  * no page repeats it as a heading.
  */
 import { Link, useLocation } from "@tanstack/react-router";
-import { createContext, type ReactNode, useContext, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { mayReadBilling } from "@t3tools/client-runtime/zerops/billingAccess";
 import { zeropsAccountDisplay } from "@t3tools/client-runtime/zerops";
@@ -73,6 +80,14 @@ export function SettingsBarView({
   viewOnly,
   end,
 }: SettingsBarViewProps) {
+  const pagesRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const scroll = pagesRef.current;
+    const open = scroll?.querySelector<HTMLElement>("[aria-current=page]");
+    if (scroll === null || open == null) return;
+    const [room, page] = [scroll.getBoundingClientRect(), open.getBoundingClientRect()];
+    scroll.scrollLeft += page.left - room.left - (room.width - page.width) / 2;
+  }, [current, pages.length]);
   return (
     <WorkspacePageHeader electron={isElectron}>
       <div className="flex w-full min-w-0 items-center gap-4" data-zerops-surface="settings-bar">
@@ -88,8 +103,9 @@ export function SettingsBarView({
             </Text>
           </span>
         </span>
-        {/* On a phone the room's pages scroll sideways under the bar's own edge. */}
-        <div className="scrollbar-none min-w-0 overflow-x-auto p-px">
+        {/* On a phone the room's pages scroll sideways under the bar's own edge, the open one in
+            view. */}
+        <div className="scrollbar-none min-w-0 overflow-x-auto p-px" ref={pagesRef}>
           <PlaceSwitch label={owner}>
             {pages.map((page) => (
               <Button

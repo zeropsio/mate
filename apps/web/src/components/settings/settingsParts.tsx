@@ -137,6 +137,8 @@ export function SettingsFind({
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={(event) => {
             if (event.key !== "Escape") return;
+            // Its own Escape: the page's leaves for the conversation.
+            event.preventDefault();
             onChange("");
             setOpen(false);
           }}

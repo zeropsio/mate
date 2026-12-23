@@ -4,8 +4,8 @@ import { SidebarInset } from "../ui/sidebar";
 import { SettingsFrame } from "./SettingsBar";
 
 /**
- * A page of the organization's that keeps an address of its own outside `/settings` (Code at
- * `/git`, Usage at `/usage`): beside the menu, under the same bar as every page behind the capsule.
+ * A page behind the capsule, beside the menu, under the one bar they all share: every settings page,
+ * and the two with an address of their own (Code at `/git`, Usage at `/usage`).
  */
 export function SettingsRoutePage({ children }: { readonly children: ReactNode }) {
   return (

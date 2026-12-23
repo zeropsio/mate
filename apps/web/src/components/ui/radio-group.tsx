@@ -20,9 +20,10 @@ type RadioGroupProps = RadioGroupPrimitive.Props & {
   /**
    * `stack` lists its radios down; `list` lists `RadioRow`s down, touching, each lighting its own
    * ground; `columns` sets cards two to a row, 12 px apart (one to a row, 8 px apart, on a phone);
-   * `row` sets like tiles side by side, as wide as each other, 8 px apart.
+   * `row` sets like tiles side by side, as wide as each other, 8 px apart; `pictures` larger ones,
+   * 16 px apart (8 on a phone).
    */
-  readonly layout?: "stack" | "list" | "columns" | "row";
+  readonly layout?: "stack" | "list" | "columns" | "row" | "pictures";
 };
 
 /**
@@ -37,6 +38,7 @@ function RadioGroup({ className, layout = "stack", ...props }: RadioGroupProps) 
         layout === "list" && "flex flex-col",
         layout === "columns" && "grid grid-cols-2 gap-3 max-sm:grid-cols-1 max-sm:gap-2",
         layout === "row" && "grid auto-cols-fr grid-flow-col gap-2",
+        layout === "pictures" && "grid auto-cols-fr grid-flow-col gap-4 max-sm:gap-2",
         className,
       )}
       data-slot="radio-group"
