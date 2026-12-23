@@ -3,7 +3,9 @@
  * The design viewer (`src/designViewer.tsx`) packed as a design handed on carries it: one classic
  * script and one stylesheet among the web client's own files, named by what they hold and told to
  * the app by `virtual:design-viewer`: under a name that stays, a browser or the cache in front of
- * the app hands on the viewer of an earlier release. Packed once with each build; Export and Share copy the two as they stand. A classic
+ * the app hands on the viewer of an earlier release. Packed once with each build; Export and Share
+ * copy the two as they stand. The stylesheet holds the rules of the files the script is built from,
+ * never the whole app's. A classic
  * script, since a folder opened from disk loads no module. A dev server packs it when it is first
  * asked for and again once a file changed.
  */
@@ -45,8 +47,88 @@ const viewerOnly = (): Plugin => ({
         : null,
 });
 
+const ENTRY = NodePath.join(web, "src/designViewer.tsx");
+/** Where the viewer's own stylesheet stands for the pack: beside the app's, which it replaces. */
+const STYLESHEET = NodePath.join(web, "src/design-viewer.css");
+
+/**
+ * The web client's files the viewer's script is built from: its stylesheet's sources, so it
+ * holds the rules of what the viewer draws and nothing of the rest of the app. Read by building the
+ * script once with every stylesheet empty.
+ */
+async function viewerSources(): Promise<ReadonlyArray<string>> {
+  // The web client's own: what it draws is said there (a shared module's words are no classes).
+  const own = NodePath.join(web, "src") + NodePath.sep;
+  const built = await build({
+    configFile: false,
+    root: web,
+    mode: "production",
+    // What the script warns of the pack says once, below.
+    logLevel: "error",
+    publicDir: false,
+    plugins: [
+      viewerOnly(),
+      {
+        name: "mate:design-viewer-no-styles",
+        enforce: "pre",
+        load: (id) => (/\.css(?:\?|$)/u.test(id) ? "" : null),
+      },
+      react(),
+    ],
+    resolve: { tsconfigPaths: true, dedupe: ["react", "react-dom"] },
+    build: {
+      write: false,
+      minify: false,
+      sourcemap: false,
+      lib: { entry: ENTRY, formats: ["iife"], name: "designViewer", fileName: () => VIEWER_SCRIPT },
+    },
+  });
+  const ids = new Set<string>();
+  for (const output of Array.isArray(built) ? built : [built]) {
+    if (!("output" in output)) continue;
+    for (const file of output.output)
+      if (file.type === "chunk") for (const id of file.moduleIds) ids.add(id);
+  }
+  return [...ids].filter(
+    (id) =>
+      /\.[jt]sx?$/u.test(id) &&
+      id.startsWith(own) &&
+      !id.includes(`${NodePath.sep}node_modules${NodePath.sep}`),
+  );
+}
+
+/**
+ * The viewer's stylesheet in the place of the app's (`index.css`, which the viewer imports for the
+ * dev pages): Tailwind with no sources of its own and each file the script is built from named as
+ * one, over the app's foundation, base, tokens and the face's drawing. It holds the rules of what
+ * the viewer draws, never the whole app's.
+ */
+const viewerStylesheet = (sources: ReadonlyArray<string>): Plugin => ({
+  name: "mate:design-viewer-stylesheet",
+  enforce: "pre",
+  resolveId: (id, importer) => (importer === ENTRY && id === "./index.css" ? STYLESHEET : null),
+  load: (id) =>
+    id === STYLESHEET
+      ? [
+          '@import "tailwindcss" source(none);',
+          ...sources.map((file) => `@source ${JSON.stringify(file)};`),
+          ...VIEWER_STYLES.map((file) => `@import ${JSON.stringify(file)};`),
+        ].join("\n")
+      : null,
+});
+
+/** The app's stylesheets the viewer's look stands on. */
+const VIEWER_STYLES = [
+  "./styles/foundation.css",
+  "./styles/base.css",
+  "./styles/tokens.css",
+  "./styles/mate-face.css",
+  "./components/zerops/primitives/MateFaceMoments.css",
+];
+
 /** The viewer's two files by their names. */
 export async function packDesignViewer(): Promise<ReadonlyMap<string, string | Uint8Array>> {
+  const sources = await viewerSources();
   const built = await build({
     configFile: false,
     root: web,
@@ -55,7 +137,7 @@ export async function packDesignViewer(): Promise<ReadonlyMap<string, string | U
     oxc: { jsx: { development: false } },
     logLevel: "warn",
     publicDir: false,
-    plugins: [viewerOnly(), react(), tailwindcss()],
+    plugins: [viewerOnly(), viewerStylesheet(sources), react(), tailwindcss()],
     resolve: { tsconfigPaths: true, dedupe: ["react", "react-dom"] },
     define: { "process.env.NODE_ENV": JSON.stringify("production") },
     build: {
@@ -64,7 +146,7 @@ export async function packDesignViewer(): Promise<ReadonlyMap<string, string | U
       sourcemap: false,
       cssCodeSplit: false,
       lib: {
-        entry: NodePath.join(web, "src/designViewer.tsx"),
+        entry: ENTRY,
         formats: ["iife"],
         name: "designViewer",
         fileName: () => VIEWER_SCRIPT,
