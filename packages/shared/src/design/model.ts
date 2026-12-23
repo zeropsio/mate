@@ -82,6 +82,8 @@ export interface DesignNote extends Point {
   readonly color: string | null;
   /** A picture in it, a file of the design's `assets/`; null for none. */
   readonly picture: string | null;
+  /** The version of its screen it was tried on (`home.v3.html`): keeping that version settles it. */
+  readonly copy?: string;
   readonly replies: ReadonlyArray<{
     readonly by: string;
     readonly who?: NoteWriter | undefined;

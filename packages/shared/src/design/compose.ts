@@ -16,7 +16,7 @@ import {
 } from "./shaders/code.ts";
 import { paintRuntimeScript } from "./shaders/runtime.ts";
 import { readTokens, themeAxes, themedValue } from "./tokens.ts";
-import { isElement, readScreenSource } from "./tree.ts";
+import { isElement, readScreenSource, standsWide } from "./tree.ts";
 
 type Element = DefaultTreeAdapterTypes.Element;
 type ChildNode = DefaultTreeAdapterTypes.ChildNode;
@@ -118,6 +118,12 @@ export const CARD_VARIANT_ATTRIBUTE = "data-card-variant";
 
 /** An element shown only while a switch variable is on: `data-show="var(--show-badge)"`. */
 export const SHOW_ATTRIBUTE = "data-show";
+/**
+ * A text whose words follow a word variable: `data-words="var(--cta-label)"`. It reads the
+ * variable's value in the theme it stands in; its own words in the file stand where the variable
+ * is gone, and come back when it is let go.
+ */
+export const WORDS_ATTRIBUTE = "data-words";
 /** The value chosen of each axis (`theme`, `brand`…); null: its base. */
 type Chosen = Readonly<Record<string, string | null>>;
 
@@ -235,6 +241,19 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
       if (shownBy !== null && variableIn(theme)(shownBy[1]!)?.trim() === "0") {
         if (attributeOf(child, "hidden") == null) child.attrs.push({ name: "hidden", value: "" });
       }
+      // Its words follow a word variable (`data-words`): the value in the theme it stands in,
+      // without the quotes that are the variable's CSS.
+      const wordsBy = SHOWN_BY.exec(attributeOf(child, WORDS_ATTRIBUTE)?.trim() ?? "");
+      const followed = wordsBy === null ? null : variableIn(theme)(wordsBy[1]!);
+      if (followed != null) {
+        child.childNodes = [
+          {
+            nodeName: "#text",
+            value: followed.trim().replace(/^(["'])(.*)\1$/s, "$2"),
+            parentNode: child,
+          } as DefaultTreeAdapterTypes.TextNode,
+        ];
+      }
       const name = partNameOf(child.tagName);
       const found =
         name === null
@@ -283,10 +302,14 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
       input.text,
       varying === null || chosenVariant === null ? null : { prop: varying, value: chosenVariant },
     );
+    // A wide component (a bar, a section) stands the card's width, each variant on a row of its own.
+    const drawn = source.tree.nodes.get(source.tree.nodes.get(source.tree.body)?.children[0] ?? "");
+    const across =
+      drawn !== undefined && standsWide(drawn) ? [{ name: "class", value: "w-full" }] : [];
     const own: Element = {
       nodeName: "div",
       tagName: "div",
-      attrs: [],
+      attrs: [...across],
       namespaceURI: component.namespaceURI,
       childNodes: content.childNodes,
       parentNode: bodyElement,
@@ -307,7 +330,10 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
         nodeName: "div",
         tagName: "div",
         // On the canvas a press on it chooses it: the card then draws it as its own.
-        attrs: input.marked ? [{ name: CARD_VARIANT_ATTRIBUTE, value: variant.value }] : [],
+        attrs: [
+          ...across,
+          ...(input.marked ? [{ name: CARD_VARIANT_ATTRIBUTE, value: variant.value }] : []),
+        ],
         parentNode: bodyElement,
       };
       holder.childNodes = [...expandInstance(instance, input.text).nodes];

@@ -117,7 +117,7 @@ it("DSG-TOKEN-KINDS: A variable reads as a word when quoted, as an on/off when i
   });
 });
 
-// witness: packages/shared/src/design/tokens.ts | if (fits && (best === null || count >= best.parts)) best = { value, parts: count }; → if (fits && best === null) best = { value, parts: count };
+// witness: packages/shared/src/design/tokens.ts | if (fits && (best === null || count >= best.parts)) best = { key, parts: count }; → if (fits && best === null) best = { key, parts: count };
 it("DSG-TOKEN-AXES: A second axis is its own blocks, where two meet a block of both decides as the cascade does, and a theme of one axis reads and writes as it always did; breaks: dark kiln draws kiln's brand", () => {
   const AXES = `@theme {
   --color-brand: #e9644a;

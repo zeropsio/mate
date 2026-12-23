@@ -77,7 +77,7 @@ it("DSG-CARD: A component's file draws as its card: its own content marked as it
       '<div data-card-variant="ghost"> <button class="rounded" data-variant="ghost">Save</button> </div>',
     ].join(""),
   );
-  expect(out.document).toContain('<meta name="viewport" content="width=720">');
+  expect(out.document).toContain('<meta name="viewport" content="width=400">');
 });
 
 // witness: packages/shared/src/design/parts.ts | const mine = within === "own" ? own.get(file) : undefined; → const mine = own.get(file);
@@ -114,6 +114,23 @@ it("DSG-THEMED-VARIANT: A component's variant set to a word variable follows the
     ].map((match) => match[1]);
   expect(variants(null)).toEqual(["solid", "solid"]);
   expect(variants("dark")).toEqual(["ghost", "solid"]);
+});
+
+// witness: packages/shared/src/design/compose.ts | const followed = wordsBy === null ? null : variableIn(theme)(wordsBy[1]!); → const followed = wordsBy === null ? null : variableIn(own.theme)(wordsBy[1]!);
+it("DSG-WORDS-FOLLOW: A text whose words follow a word variable reads the variable's value in the theme it stands in, its own theme when it sets one, without the variable's quotes, and keeps its own words where the variable is gone; breaks: a dark frame's button says the base theme's words, or a text that follows a deleted variable goes empty", () => {
+  const theme = `@theme {\n  --cta-label: "Shop the season";\n}\n[data-theme="dark"] {\n  --cta-label: "Shop tonight";\n}\n`;
+  const screen = `<body><p data-words="var(--cta-label)">Buy</p><p data-theme="dark" data-words="var(--cta-label)">Buy</p><p data-words="var(--gone)">Keep me</p></body>`;
+  const words = [
+    ...composeScreen({
+      text: screen,
+      design: { theme, parts, code: new Map() },
+      assetUrl: () => null,
+      tailwindUrl: "/tw.js",
+      marked: false,
+      showTheme: null,
+    }).live.body.matchAll(/<p[^>]*>([^<]*)<\/p>/g),
+  ].map((match) => match[1]);
+  expect(words).toEqual(["Shop the season", "Shop tonight", "Keep me"]);
 });
 
 // witness: packages/shared/src/design/compose.ts | ...(input.marked ? { emptyPlace } : {}), → ...{},

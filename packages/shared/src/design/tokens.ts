@@ -127,14 +127,26 @@ export const themedValue = (
   token: DesignToken,
   chosen: Readonly<Record<string, string | null>>,
 ): string => {
-  let best: { readonly value: string; readonly parts: number } | null = null;
-  for (const [key, value] of Object.entries(token.themes)) {
+  const key = themedKey(token, chosen);
+  return key === null ? token.value : token.themes[key]!;
+};
+
+/**
+ * The theme a variable's value comes from under a choice (`themedValue`'s winner), as its key
+ * (`dark`); null: the base. A change of the value shown is a change of that theme's.
+ */
+export const themedKey = (
+  token: DesignToken,
+  chosen: Readonly<Record<string, string | null>>,
+): string | null => {
+  let best: { readonly key: string; readonly parts: number } | null = null;
+  for (const key of Object.keys(token.themes)) {
     const parts = themeKeyParts(key);
     const fits = Object.entries(parts).every(([axis, wanted]) => chosen[axis] === wanted);
     const count = Object.keys(parts).length;
-    if (fits && (best === null || count >= best.parts)) best = { value, parts: count };
+    if (fits && (best === null || count >= best.parts)) best = { key, parts: count };
   }
-  return best?.value ?? token.value;
+  return best?.key ?? null;
 };
 
 /** The rules at the file's top level, comments and strings skipped. */

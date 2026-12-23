@@ -65,7 +65,7 @@ Give each big block a \`data-name\`: layers and pointing use it.
 }
 \`\`\`
 
-Every theme names \`paper\`, \`surface\` (a raised ground), \`ink\`, \`muted\`, \`line\`, \`brand\` and \`brand-ink\` (text on brand), and the fonts \`display\` and \`body\`, so a design changes style by changing its theme. Colours follow the theme by themselves; \`dark:\` is for what differs beyond colour. A missing colour goes into \`theme.css\` first, with its dark value: never a hex or \`[arbitrary]\` colour in a screen. A theme can also hold a word (\`--hero-cta: "Book now"\`) a component's prop or text follows (\`cta="var(--hero-cta)"\`), and a switch (\`--show-badge: 1\`, 0 for off) an element follows with \`data-show="var(--show-badge)"\`: drawn hidden where it is 0. A second axis beside dark is any \`data-<axis>\`, a block per value: \`[data-brand="kiln"] { --color-brand: …; }\`, and \`[data-theme="dark"][data-brand="kiln"]\` decides where both set one variable. A screen or element chooses a value as it chooses a theme, \`data-brand="kiln"\`. Add an axis only when asked.
+Every theme names \`paper\`, \`surface\` (a raised ground), \`ink\`, \`muted\`, \`line\`, \`brand\` and \`brand-ink\` (text on brand), and the fonts \`display\` and \`body\`, so a design changes style by changing its theme. Colours follow the theme by themselves; \`dark:\` is for what differs beyond colour. A missing colour goes into \`theme.css\` first, with its dark value: never a hex or \`[arbitrary]\` colour in a screen. A theme can also hold a word (\`--hero-cta: "Book now"\`) a component's prop (\`cta="var(--hero-cta)"\`) or a text (\`data-words="var(--hero-cta)"\`, its own words the fallback) follows, and a switch (\`--show-badge: 1\`, 0 for off) an element follows with \`data-show="var(--show-badge)"\`: drawn hidden where it is 0. A second axis beside dark is any \`data-<axis>\`, a block per value: \`[data-brand="kiln"] { --color-brand: …; }\`, and \`[data-theme="dark"][data-brand="kiln"]\` decides where both set one variable. A screen or element chooses a value as it chooses a theme, \`data-brand="kiln"\`. Add an axis only when asked.
 
 ## Start from a style
 
@@ -130,11 +130,11 @@ A \`<design_context>\` block names what the person pointed at. "This" means that
 
 ## Notes
 
-\`design.json\`'s \`notes\` are what people pinned on the canvas. A \`<design_context>\` block may carry one with the element it is pinned to. Do what it asks, then add to its \`replies\` \`{ "by": "<your name>", "at": "<ISO time>", "text": "<what you changed>" }\`, changing nothing else; \`done\` is the person's. Leave a note of your own only for what the person must see on the canvas.
+\`design.json\`'s \`notes\` are what people pinned on the canvas. Do what it asks, then add to its \`replies\` \`{ "by": "<your name>", "at": "<ISO time>", "text": "<what you changed>" }\`, changing nothing else; \`done\` is the person's. Leave a note of your own only for what the person must see on the canvas.
 
 ## Name what you made
 
-In your answer, name a screen or an element as a link to its file, from the workspace root as the \`<design_context>\` block's folder, with the line an element's start tag stands on: \`[Hero](app-designs/design/checkout/home.html:14)\`, \`[Home](app-designs/design/checkout/home.html)\`. The person presses it to see it on the canvas.
+Say what changed and how it looks now, in the person's words, never file names, keys or design.json. Name a screen or an element as a link to its file, from the workspace root as the \`<design_context>\` block's folder, with the line an element's start tag stands on: \`[Hero](app-designs/design/checkout/home.html:14)\`, \`[Home](app-designs/design/checkout/home.html)\`.
 
 ## From design to code
 

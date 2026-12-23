@@ -9,8 +9,23 @@ type Element = DefaultTreeAdapterTypes.Element;
 type ChildNode = DefaultTreeAdapterTypes.ChildNode;
 type ParentNode = DefaultTreeAdapterTypes.ParentNode;
 
-/** How wide a component's card is drawn: room for a few variants side by side. */
-export const COMPONENT_CARD_WIDTH = 720;
+/**
+ * How wide a component's card is drawn: a small one's room for its variants side by side with a
+ * calm margin, a wide one's (a bar, a section) a screen's, so it stands as a page holds it.
+ */
+export const COMPONENT_CARD_WIDTH = { small: 400, wide: 1200 } as const;
+
+/**
+ * Roots that stand the width of what holds them: a bar, a section, a form, a table. A `nav` is not
+ * one by its tag (a breadcrumb is a nav), nor a `grid` (an icon centred in a square is one): a bar
+ * says it by spreading its links apart, a layout by its columns.
+ */
+const WIDE_TAGS = new Set(["header", "footer", "section", "form", "table", "main", "aside"]);
+const WIDE_CLASSES = /(?:^|\s)(?:w-full|w-screen|justify-between|grid-cols-\S+|container)(?:\s|$)/u;
+
+/** Whether an element stands the width of what holds it: its component is a wide one. */
+export const standsWide = (node: ScreenNode): boolean =>
+  WIDE_TAGS.has(node.tag) || WIDE_CLASSES.test(node.attributes.get("class") ?? "");
 
 /** The width a screen has when its file names none: a desktop page. */
 export const DEFAULT_SCREEN_WIDTH = 1440;
@@ -194,8 +209,16 @@ export const readScreenSource = (text: string): ScreenSource => {
     const element = elements.get(node.id);
     return element === undefined ? (node.text ?? "") : textOf(element).replace(/\s+/g, " ").trim();
   };
+  const drawn = nodes.get(nodes.get(bodyId)?.children[0] ?? "");
   const head: ScreenHead = template
-    ? { title: "", width: COMPONENT_CARD_WIDTH, height: null }
+    ? {
+        title: "",
+        width:
+          drawn !== undefined && standsWide(drawn)
+            ? COMPONENT_CARD_WIDTH.wide
+            : COMPONENT_CARD_WIDTH.small,
+        height: null,
+      }
     : readHead(document);
   // What a name is read from, kept apart from the parsed elements: every node's words and whether
   // it has words of its own. Names themselves are read on first asking (below), and must not hold
@@ -416,6 +439,8 @@ export const INLINE_ELEMENTS = new Set([
 
 const typable = (element: Element): boolean =>
   !element.tagName.startsWith("x-") &&
+  // Words that follow a variable are the variable's: they are changed there, not typed here.
+  !element.attrs.some((attribute) => attribute.name === "data-words") &&
   !VOID_ELEMENTS.has(element.tagName) &&
   element.childNodes.every(
     (child) =>

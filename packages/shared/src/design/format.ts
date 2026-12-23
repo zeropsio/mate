@@ -162,6 +162,7 @@ const readNote = (value: unknown): DesignNote | null => {
     color: isText(value.color) && value.color.trim() !== "" ? value.color : null,
     picture:
       isText(value.picture) && value.picture.startsWith(ASSETS_FOLDER) ? value.picture : null,
+    ...(isText(value.copy) && designFileKind(value.copy) === "screen" ? { copy: value.copy } : {}),
     x: at.x,
     y: at.y,
     replies: replies.flatMap((reply) =>
@@ -483,7 +484,7 @@ export const layDesign = (input: {
       pairedTo.set(page.screen, [...(pairedTo.get(page.screen) ?? []), page]);
     }
   }
-  const sizeOfFile = (file: string) => sizeOf(heads.get(file)!);
+  const sizeOfFile = (file: string) => sizeOf(heads.get(file)!, file);
   const shown = (file: string) => {
     const size = sizeOfFile(file);
     return { width: size.width, height: Math.max(heights.get(file) ?? 0, size.height) };
@@ -687,7 +688,7 @@ const placeVersionRows = (
     if (!base) continue;
     const row = set.members.slice(1).filter((file) => rows.has(file));
     if (row.length === 0) continue;
-    const sizes = row.map((file) => sizeOf(heads.get(file)!));
+    const sizes = row.map((file) => sizeOf(heads.get(file)!, file));
     const span = {
       left: base.x,
       right: base.x + sizes.reduce((sum, size) => sum + size.width + SCREEN_GAP, -SCREEN_GAP),
@@ -739,7 +740,17 @@ export const deviceHeight = (width: number): number => {
   return Math.round(width * 2.16);
 };
 
-const sizeOf = (head: ScreenHead) => ({
+/** A component's card stands at least this tall: it hugs what it draws, never a page around it. */
+const CARD_LEAST_HEIGHT = 200;
+
+/**
+ * The least height a file stands at on the canvas: its own height, else its device's for a
+ * screen, and for a component's card the least that holds a few variants.
+ */
+export const leastHeight = (head: ScreenHead, file: string): number =>
+  head.height ?? (designFileKind(file) === "part" ? CARD_LEAST_HEIGHT : deviceHeight(head.width));
+
+const sizeOf = (head: ScreenHead, file: string) => ({
   width: head.width,
-  height: head.height ?? deviceHeight(head.width),
+  height: leastHeight(head, file),
 });

@@ -807,41 +807,81 @@ export const fileWords = (file: string): string => {
 
 /**
  * What each screen of a design is called wherever screens are listed side by side (the canvas,
- * the layers, a reply, a mention): its title without what most of the design's titles share. A
- * site's name leads or ends every page's title ("Slow Post · Home", "Slow Post · Checkout"), and
- * in a narrow place that shared part is all that is left of each. A rest written as a file's name
- * reads as words, and a screen with no title is called by its file. The file's own title is not
- * changed: this is only how it is shown among the others.
+ * the layers, a reply, a mention): its title without the site's name. The site's name is the part
+ * before (or after) a title's separator that at least two screens carry and that is not itself a
+ * screen of the design, by a title or by a file's words: "Slow Post · Home", "Slow Post ·
+ * Checkout" are Home and Checkout, while "Home · Parcel" and "Home · Roaster" keep Home where Home
+ * is a screen. What is left begins with a capital, and a rest written as a file's name reads as
+ * words; a screen with no title is called by its file. Two screens never come out alike: then both
+ * keep their whole title. The file's own title is not changed: this is only how it is shown.
  */
 export const screenNames = (
   screens: ReadonlyArray<{ readonly file: string; readonly title: string }>,
 ): ReadonlyMap<string, string> => {
   const parts = screens.map((screen) => screen.title.trim().split(TITLE_PARTS));
-  /** The part most screens share at one end, among those whose title has parts at all. */
-  const shared = (pick: (title: ReadonlyArray<string>) => string): string | null => {
-    const counts = new Map<string, number>();
-    for (const title of parts) {
-      if (title.length > 1) counts.set(pick(title), (counts.get(pick(title)) ?? 0) + 1);
-    }
-    const [most] = [...counts].toSorted((a, b) => b[1] - a[1]);
-    return most !== undefined && most[1] >= 2 && most[1] * 2 > screens.length ? most[0] : null;
+  /**
+   * Whether the screens carrying a part are all versions of one screen of that name
+   * (`home.v2.html`, `home.v3.html` beside `home.html` titled Home): the part is then that screen's
+   * name, never a site's. Told by the files, not the titles: a home page titled with the site's
+   * name alone ("Slow Post") does not make the site's name a screen's.
+   */
+  const versionsOf = (part: string, carriers: ReadonlyArray<string>): boolean => {
+    const said = part.toLowerCase();
+    return screens.some((screen) => {
+      const stem = /^(.*)\.html?$/iu.exec(screen.file)?.[1];
+      if (stem === undefined || /\.v\d+$/iu.test(stem)) return false;
+      const named =
+        screen.title.trim().toLowerCase() === said || fileWords(screen.file).toLowerCase() === said;
+      const versions = new RegExp(
+        `^${stem.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}\\.v\\d+\\.html?$`,
+        "iu",
+      );
+      return named && carriers.every((file) => versions.test(file));
+    });
   };
-  const lead = shared((title) => title[0]!);
-  const tail = shared((title) => title.at(-1)!);
+  /** The part at one end that most screens carry, at least two, that is no screen's own name. */
+  const site = (pick: (title: ReadonlyArray<string>) => string): string | null => {
+    const carriers = new Map<string, string[]>();
+    parts.forEach((title, at) => {
+      if (title.length > 1)
+        carriers.set(pick(title), [...(carriers.get(pick(title)) ?? []), screens[at]!.file]);
+    });
+    const [most] = [...carriers]
+      .filter(([part, files]) => files.length >= 2 && !versionsOf(part, files))
+      .toSorted((a, b) => b[1].length - a[1].length);
+    return most?.[0] ?? null;
+  };
+  const lead = site((title) => title[0]!);
+  const tail = site((title) => title.at(-1)!);
+  const shown = (title: string) =>
+    /^[a-z0-9]+(?:[-_.][a-z0-9]+)*$/u.test(title)
+      ? fileWords(title)
+      : title.charAt(0).toUpperCase() + title.slice(1);
   const names = new Map<string, string>();
+  const whole = new Map<string, string>();
   screens.forEach((screen, at) => {
     let title = screen.title.trim();
     const own = parts[at]!;
-    if (own.length > 1 && own[0] === lead) {
+    // A screen titled with the site's name alone (its home page) is called by its file.
+    if (title !== "" && (title === lead || title === tail)) title = "";
+    else if (own.length > 1 && own[0] === lead) {
       title = title.slice(lead.length).replace(TITLE_PARTS, "");
     } else if (own.length > 1 && own.at(-1) === tail) {
       title = title.slice(0, -tail.length).replace(/(?:\s+[·|–—-]|:)\s*$/u, "");
     }
-    if (title === "") title = fileWords(screen.file);
-    names.set(
+    if (title === "")
+      title = /^index\.html?$/iu.test(screen.file) ? "Home" : fileWords(screen.file);
+    names.set(screen.file, shown(title));
+    whole.set(
       screen.file,
-      /^[a-z0-9]+(?:[-_.][a-z0-9]+)*$/u.test(title) ? fileWords(title) : title,
+      screen.title.trim() === "" ? fileWords(screen.file) : screen.title.trim(),
     );
   });
+  // Two screens called alike once the site's name is gone keep their whole titles.
+  const counts = new Map<string, number>();
+  for (const name of names.values()) counts.set(name, (counts.get(name) ?? 0) + 1);
+  for (const [file, name] of names) {
+    if ((counts.get(name) ?? 0) > 1) names.set(file, whole.get(file)!);
+  }
   return names;
 };
