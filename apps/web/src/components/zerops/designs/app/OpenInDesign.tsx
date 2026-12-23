@@ -3,9 +3,9 @@
  * design's own files) opens on its canvas, the screen in view: to use on the person's own Mate, to
  * look at on a colleague's (`designDoor`). Any other file has none.
  */
-import { ShapesIcon } from "lucide-react";
 import { useMemo } from "react";
 
+import { DesignIcon } from "~/components/Icons";
 import { Button } from "~/components/ui/button";
 import { useDesignList } from "../panel/designData";
 import { useDesignReveal } from "../panel/designReveal";
@@ -43,7 +43,7 @@ function OpenNamedDesign(props: { readonly path: string; readonly threadRef: Tur
       size="sm"
       variant="ghost"
     >
-      <ShapesIcon aria-hidden="true" />
+      <DesignIcon aria-hidden="true" />
       Open in Design
     </Button>
   );

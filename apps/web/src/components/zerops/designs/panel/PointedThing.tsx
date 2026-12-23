@@ -8,9 +8,10 @@
  */
 import { designFileKind } from "@t3tools/shared/design/format";
 import type { DesignText } from "@t3tools/shared/design/model";
-import { ShapesIcon, XIcon } from "lucide-react";
+import { XIcon } from "lucide-react";
 import { useMemo } from "react";
 
+import { DesignIcon } from "~/components/Icons";
 import { Button } from "~/components/ui/button";
 import { PictureFrame } from "~/components/ui/picture-frame";
 import { Text } from "~/components/ui/text";
@@ -85,7 +86,7 @@ export function PointedThingView(props: {
   const body = (
     <span className="flex min-w-0 items-center gap-2">
       {page === null ? (
-        <ShapesIcon aria-hidden="true" className="size-4 flex-none text-muted-foreground" />
+        <DesignIcon aria-hidden="true" className="size-4 flex-none text-muted-foreground" />
       ) : (
         <span className="flex flex-none" style={{ width: page.width, height: SHEET_HEIGHT }}>
           <PictureFrame className="size-full" size="mark">

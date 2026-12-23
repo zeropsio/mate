@@ -15,12 +15,12 @@ import {
   PanelRightIcon,
   PlayIcon,
   PresentationIcon,
-  ShapesIcon,
   VariableIcon,
 } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 import { memo, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 
+import { DesignIcon } from "~/components/Icons";
 import { takeKeys } from "~/lib/surfaceKeys";
 import { useShallow } from "zustand/react/shallow";
 
@@ -1034,7 +1034,10 @@ function DesignName() {
   const name = useDesignSession((s) => s.manifest.name ?? "Design");
   return (
     <span className="flex min-w-0 flex-1 items-center gap-2">
-      <ShapesIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+      <DesignIcon
+        aria-hidden
+        className="size-3.5 shrink-0 text-muted-foreground [stroke-width:1.5]"
+      />
       <span className="min-w-0 truncate font-semibold text-foreground text-line">{name}</span>
     </span>
   );

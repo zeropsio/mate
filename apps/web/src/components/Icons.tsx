@@ -512,6 +512,24 @@ export const PiAgentIcon: Icon = ({ className, ...props }) => (
   </svg>
 );
 
+/** Design: a pen's nib a Mate looks out of. */
+export const DesignIcon: Icon = ({ className, ...props }) => (
+  <svg
+    {...props}
+    className={className}
+    fill="none"
+    stroke="currentColor"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    strokeWidth="2"
+    viewBox="0 0 24 24"
+  >
+    <path d="M8 2.5h8" />
+    <path d="M7.2 6.5h9.6l2.6 5.1a2.6 2.6 0 0 1-.4 2.9L12 22l-7-7.5a2.6 2.6 0 0 1-.4-2.9Z" />
+    <path d="M9.7 10.6v2.6M14.3 10.6v2.6" />
+  </svg>
+);
+
 /** Projects & Mates: every project's card in its row, the front one with a Mate's eyes. */
 export const ProjectsIcon: Icon = ({ className, ...props }) => (
   <svg

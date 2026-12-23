@@ -12,7 +12,6 @@ import {
   GitBranch,
   AppWindow,
   Laptop,
-  Shapes,
   Plus,
   TerminalSquare,
   Plug,
@@ -34,7 +33,7 @@ import {
 } from "react";
 
 import { isElectron } from "~/env";
-import { ProjectsIcon } from "./Icons";
+import { DesignIcon, ProjectsIcon } from "./Icons";
 import { PROJECTS_PAGE_NAME } from "./zerops/projects/projectsView.logic";
 import { ExpressMark } from "./express/ExpressMark";
 import { ZeropsMark } from "./ZeropsMark";
@@ -291,7 +290,7 @@ function surfaceLauncherIcon(kind: RightPanelLauncherKind): SurfaceLauncherIcon 
     case "express":
       return ExpressLauncherMark;
     case "design":
-      return Shapes;
+      return DesignIcon;
     case "vault":
       return KeyRound;
     case "services":
@@ -797,7 +796,7 @@ function SurfaceIcon({ surface, theme }: { surface: RightPanelSurface; theme: "l
     case "express":
       return <ExpressMark className="size-4 shrink-0 rounded-mark" />;
     case "design":
-      return <Shapes className="size-4 shrink-0" />;
+      return <DesignIcon className="size-4 shrink-0" />;
     case "vault":
       return <KeyRound className="size-4 shrink-0" />;
     case "services":

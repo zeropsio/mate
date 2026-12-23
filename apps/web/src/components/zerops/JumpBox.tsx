@@ -32,7 +32,6 @@ import {
   PlusIcon,
   SearchIcon,
   TextSearchIcon,
-  ShapesIcon,
 } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -60,7 +59,7 @@ import {
   CommandList,
   CommandShortcut,
 } from "../ui/command";
-import { ProjectsIcon } from "../Icons";
+import { DesignIcon, ProjectsIcon, type Icon } from "../Icons";
 import { SETTINGS_PAGE_ICONS } from "../settings/settingsSectionIcons";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -728,12 +727,12 @@ function JumpRowKeys({ item }: { readonly item: JumpItem }) {
   );
 }
 
-const ACTION_ICON: Record<JumpActionId, typeof SearchIcon> = {
+const ACTION_ICON: Record<JumpActionId, Icon> = {
   "find-file": FileSearchIcon,
   "search-code": TextSearchIcon,
   tools: PlugIcon,
   persona: PersonaIcon,
-  design: ShapesIcon,
+  design: DesignIcon,
 };
 
 /** What the box says when it finds nothing for what was typed. */
@@ -808,7 +807,7 @@ function JumpRow({ item, match }: { readonly item: JumpItem; readonly match: str
       break;
     case "design": {
       const { design } = item;
-      lead = <ShapesIcon aria-hidden="true" className="size-4" />;
+      lead = <DesignIcon aria-hidden="true" className="size-4" />;
       title = <Marked match={match} text={design.name} />;
       sub =
         design.kind === "design"

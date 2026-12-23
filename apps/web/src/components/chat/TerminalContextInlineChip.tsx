@@ -1,7 +1,8 @@
-import { DatabaseIcon, ShapesIcon, TerminalIcon } from "lucide-react";
+import { DatabaseIcon, TerminalIcon } from "lucide-react";
 
 import type { KeyboardEvent } from "react";
 
+import { DesignIcon } from "~/components/Icons";
 import { cn } from "~/lib/utils";
 import type { TerminalContextKind } from "~/lib/terminalContext";
 import {
@@ -22,7 +23,7 @@ interface TerminalContextInlineChipProps {
 
 export function TerminalContextInlineChip(props: TerminalContextInlineChipProps) {
   const { label, tooltipText, expired = false, kind = "terminal", onPress } = props;
-  const Icon = kind === "data" ? DatabaseIcon : kind === "design" ? ShapesIcon : TerminalIcon;
+  const Icon = kind === "data" ? DatabaseIcon : kind === "design" ? DesignIcon : TerminalIcon;
 
   return (
     <Tooltip>

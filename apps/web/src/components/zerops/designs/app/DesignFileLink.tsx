@@ -7,9 +7,9 @@
  * alone. The folder opens the design. Any other file, or Design off, stays as the host draws it.
  */
 import { designFileKind } from "@t3tools/shared/design/format";
-import { ShapesIcon } from "lucide-react";
 import { useLayoutEffect, useMemo, type ReactNode } from "react";
 
+import { DesignIcon } from "~/components/Icons";
 import { InlineButton } from "~/components/ui/button";
 
 import { useDesignFiles, useDesignList } from "../panel/designData";
@@ -120,7 +120,7 @@ function DesignChip({
     >
       {/* Apart from its name as a file chip's sign stands (0.33em). The sign and its name are one
           word: no line breaks between them (U+2060). */}
-      <ShapesIcon aria-hidden="true" className={said ? "size-[1em]" : "me-[0.33em]"} />
+      <DesignIcon aria-hidden="true" className={said ? "size-[1em]" : "me-[0.33em]"} />
       {said ? null : "\u2060"}
       {said ? null : (link.words ?? name)}
     </InlineButton>
