@@ -57,8 +57,9 @@ this repository's checks, inputs and suites. Suites other than T1 run only when 
   After `vp build` in `apps/web`, `node scripts/opening-count.ts` counts on a laptop and `--write`
   lowers the ceilings; `OPENING_SHOT=<path>` keeps a picture of each opening. `scripts/check-openings-ledger.ts`
   refuses a ceiling that rises without a `decision` of its own.
-  An opening above its ceiling is opened up to twice more, because two answers may race: only one
-  that stays above is red.
+  Zerops' searches answer once the page is drawn, so what a page asks before them is always counted.
+  An opening above its ceiling is opened up to twice more, because two answers of HQ or a Mate may
+  race: only one that stays above is red.
   When a page asks a question the recording has no answer to, record again as the head of
   `scripts/opening-count/record.ts` says: the web built here opens against production's answers,
   and the recording keeps nine applications, so a real organization's growth moves no count.

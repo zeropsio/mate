@@ -35,6 +35,8 @@ const sizes = [1, 10] as const;
 const pagesAtOnce = 4;
 /** An opening is over when its words stand and nothing was asked for this long. */
 const quietMs = 1_000;
+/** A page is drawn when its words stand and nothing was asked for this long. */
+const drawnMs = 300;
 const budgetMs = 45_000;
 
 const recording = readRecording();
@@ -194,6 +196,8 @@ async function open(
   /** What the page told HQ of its opening. */
   let told: Array<Record<string, unknown>> = [];
   const problems = new Set<string>();
+  /** Zerops' searches the page waits for; `null` once it is drawn and they answer at once. */
+  let searches: Array<() => void> | null = [];
   const ask = (to: "hq" | "zerops" | "mate" | "files", what: string) => {
     last = performance.now();
     questions.push({ to, what });
@@ -310,6 +314,11 @@ async function open(
     ask(to, `${request.method} ${url.pathname}`);
     if (to === "hq") organisation = organisationOf(request.headers["Authorization"]);
     const said = stand.http(question, organisation);
+    // Zerops' search answers seconds late: what a page asks meanwhile is always counted.
+    if (to === "zerops" && url.pathname.endsWith("/search"))
+      await new Promise<void>((answered) =>
+        searches === null ? answered() : searches.push(answered),
+      );
     if (said === null) problems.add(`${to} was never recorded for ${JSON.stringify(question)}`);
     return answer(said?.status ?? 404, "application/json", JSON.stringify(said?.body ?? {}));
   };
@@ -376,6 +385,12 @@ async function open(
         true;
       // A page that answers late is still drawing: what it draws may ask.
       if (performance.now() - asked > 50) last = performance.now();
+      if (searches !== null && stands && performance.now() - last > drawnMs) {
+        const held = searches;
+        searches = null;
+        for (const answered of held) answered();
+        last = performance.now();
+      }
     }
   };
   let words = opening.words;
@@ -386,6 +401,7 @@ async function open(
     if (opening.press !== undefined) {
       questions = [];
       told = [];
+      searches = [];
       words = opening.press.words;
       await evaluate(opening.press.run);
       await quiet();
