@@ -211,11 +211,39 @@ function* ancestorsOf(element: Element) {
   for (let at: Element | null = element; at !== null; at = at.parentElement) yield at;
 }
 
+/** Whether an element stands inside a menu or dialog of a design's. */
+const inPopupOfRoom = (element: Element) =>
+  [...ancestorsOf(element)].some((each) => popupsOfRooms.has(each));
+
 /** Whether a key was pressed inside a menu or dialog of a design's. */
 export function inRoomPopup(event: KeyboardEvent): boolean {
+  return event.target instanceof Element && inPopupOfRoom(event.target);
+}
+
+/** Whether an element is the design's: in its room, or in a menu or dialog opened from it. */
+export const ofRoom = (room: HTMLElement, element: EventTarget | null): boolean =>
+  element instanceof Element && (room.contains(element) || inPopupOfRoom(element));
+
+/**
+ * Whether a focus is a list or picker of the room closing onto the control that opened it (a
+ * Weight's press, a font's): the canvas takes the keys from there, so a letter is a tool again and
+ * never the closed list's typeahead. A field the person pressed to close it keeps them. `from`:
+ * where the focus came from, or the popup last entered where a list taken away with the focus in
+ * it says nothing (a menu closed by Escape).
+ */
+export function closedOntoControl(
+  stage: HTMLElement,
+  target: EventTarget | null,
+  from: EventTarget | null,
+): boolean {
   return (
-    event.target instanceof Element &&
-    [...ancestorsOf(event.target)].some((each) => popupsOfRooms.has(each))
+    target instanceof HTMLElement &&
+    target !== stage &&
+    !isTyping(target) &&
+    designRoomOf(stage).contains(target) &&
+    from instanceof Element &&
+    !designRoomOf(stage).contains(from) &&
+    inPopupOfRoom(from)
   );
 }
 

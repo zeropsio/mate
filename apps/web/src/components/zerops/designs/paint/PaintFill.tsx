@@ -764,7 +764,7 @@ function FillRow({
             >
               <MenuGroupLabel>Blend</MenuGroupLabel>
               {BLEND_MODES.map((mode) => (
-                <MenuRadioItem key={mode} value={mode}>
+                <MenuRadioItem closeOnClick key={mode} value={mode}>
                   {BLEND_NAMES(mode)}
                 </MenuRadioItem>
               ))}

@@ -1,3 +1,5 @@
+import { surfaceInHand } from "~/lib/surfaceKeys";
+
 /**
  * Typing with nothing to type into goes to the composer: a printable key,
  * unmodified, outside every field, control and open layer. `ChatView` routes
@@ -62,6 +64,8 @@ export function shouldTypeToFocusComposer(event: KeyboardEvent): boolean {
   // A surface that works by keys keeps them all, those it has no use for too: a letter meant for the
   // design canvas's tools must never start a message.
   if (eventPathContainsSelector(event, '[role="application"]')) return false;
+  // Nor one typed with the focus nowhere while that surface is in hand (a list of it just closed).
+  if (surfaceInHand(event)) return false;
   // What is typed in a dialog is its own, modal or not.
   if (eventPathContainsSelector(event, '[role="dialog"]')) return false;
   if (document.querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR)) return false;

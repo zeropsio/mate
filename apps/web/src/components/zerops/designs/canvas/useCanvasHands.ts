@@ -15,7 +15,7 @@ import { DEFAULT_SCREEN_WIDTH, followNodes, nodeSource } from "@t3tools/shared/d
 import { failureWords } from "@t3tools/shared/failureWords";
 import { countWords, oneOrMany } from "@t3tools/shared/listWords";
 
-import { takeKeys } from "~/lib/surfaceKeys";
+import { focusNowhere, takeKeys } from "~/lib/surfaceKeys";
 
 import {
   NOTHING_SELECTED,
@@ -75,11 +75,13 @@ import {
 } from "./geometry";
 import {
   canvasHears,
+  closedOntoControl,
   fieldKeeps,
   holdStage,
   inRoomPopup,
   isTyping,
   leavesField,
+  ofRoom,
   designRoomOf,
   popupEntered,
   settleField,
@@ -758,7 +760,8 @@ export function useCanvasHands(
     const keepKeys = () => {
       requestAnimationFrame(() => {
         const active = document.activeElement;
-        if (active && stage.contains(active)) return;
+        // A list the press opened (its popup stands outside the stage) keeps them too.
+        if (active && (stage.contains(active) || ofRoom(designRoomOf(stage), active))) return;
         stage.focus({ preventScroll: true });
       });
     };
@@ -2265,6 +2268,17 @@ export function useCanvasHands(
         }
         return;
       }
+      // A key pressed with the focus nowhere while the design is in hand is the canvas's, a key
+      // it has no use for too: never the chat's box, never the app's.
+      if (inHand && focusNowhere(target)) {
+        stage.focus({ preventScroll: true });
+        if (actOfKey(event) === null) {
+          if (!withModifier(event)) event.preventDefault();
+          return;
+        }
+        handleKey(event);
+        return;
+      }
       if (target === stage || !(target instanceof Node) || !room.contains(target)) return;
       if (!canvasHears(stage, event) || actOfKey(event) === null) return;
       if (isTyping(target)) settleField(target as HTMLElement);
@@ -2272,11 +2286,37 @@ export function useCanvasHands(
       handleKey(event);
     };
     // A menu or dialog opened from the room has its keys: they are the design's there too.
+    let lastPopup: Element | null = null;
     const onFocusIn = (event: FocusEvent) => {
+      const from = event.relatedTarget ?? lastPopup;
+      lastPopup = null;
+      if (closedOntoControl(stage, event.target, from)) {
+        stage.focus({ preventScroll: true });
+        return;
+      }
       const popup = popupEntered(room, event);
       if (popup) {
+        lastPopup = popup;
         takeKeys(popup, (key) => withModifier(key) && actOfKey(key) !== null && !fieldKeeps(key));
       }
+    };
+    // The design is in the person's hand from a press or a focus in its room (or a popup of it)
+    // until one lands elsewhere. A focus that goes nowhere (the body) leaves it in hand.
+    let inHand = ofRoom(room, document.activeElement);
+    const onPressAnywhere = (event: PointerEvent) => {
+      inHand = ofRoom(room, event.target);
+    };
+    const onFocusAnywhere = (event: FocusEvent) => {
+      inHand = ofRoom(room, event.target);
+    };
+    // A list, a picker or a press of the room that goes away with the focus in it (a font chosen,
+    // a press that unmounts) leaves the keys nowhere: they come back to the canvas while it is in
+    // hand. Where the focus settles is known only once the browser moved it, at the next frame.
+    const onFocusOut = (event: FocusEvent) => {
+      if (event.relatedTarget !== null || !ofRoom(room, event.target)) return;
+      requestAnimationFrame(() => {
+        if (inHand && focusNowhere(document.activeElement)) stage.focus({ preventScroll: true });
+      });
     };
     // Whatever a key in the room does, the keys never end up nowhere; Enter or Escape in a field
     // gives them back to the canvas once the field had them.
@@ -3038,6 +3078,9 @@ export function useCanvasHands(
     stage.addEventListener(PICTURES_PICKED, onPicked);
     document.addEventListener("keydown", onRoomKeyDown);
     document.addEventListener("focusin", onFocusIn);
+    document.addEventListener("focusout", onFocusOut);
+    document.addEventListener("focusin", onFocusAnywhere, true);
+    document.addEventListener("pointerdown", onPressAnywhere, true);
     room.addEventListener("keydown", onRoomKeyCapture, true);
     const giveKeysBack = takeKeys(
       room,
@@ -3045,6 +3088,7 @@ export function useCanvasHands(
         (event.target === stage || canvasHears(stage, event)) &&
         !(event.code === "Tab" && s().selection.kind === "none") &&
         actOfKey(event) !== null,
+      () => inHand,
     );
     const letStageGo = holdStage(store, stage);
     stage.addEventListener("keyup", onKeyUp);
@@ -3073,6 +3117,9 @@ export function useCanvasHands(
       stage.removeEventListener(PICTURES_PICKED, onPicked);
       document.removeEventListener("keydown", onRoomKeyDown);
       document.removeEventListener("focusin", onFocusIn);
+      document.removeEventListener("focusout", onFocusOut);
+      document.removeEventListener("focusin", onFocusAnywhere, true);
+      document.removeEventListener("pointerdown", onPressAnywhere, true);
       room.removeEventListener("keydown", onRoomKeyCapture, true);
       giveKeysBack();
       letStageGo();

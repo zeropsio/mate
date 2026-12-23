@@ -137,7 +137,7 @@ function SizingPress({ hands, axis }: { readonly hands: InspectorHands; readonly
           value={sizing}
         >
           {SIZINGS.map((each) => (
-            <MenuRadioItem key={each.value} value={each.value}>
+            <MenuRadioItem closeOnClick key={each.value} value={each.value}>
               {each.label}
             </MenuRadioItem>
           ))}
