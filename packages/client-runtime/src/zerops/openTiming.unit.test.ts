@@ -96,6 +96,7 @@ it("ZV-OPENDROP: An open is told only when its own conversation paints in sight,
       [{ kind: "route", at: on(A) }, 100],
       [{ kind: "hidden" }, 200],
       [{ kind: "paint", ...A }, 300],
+      [{ kind: "shown" }, 900],
       [{ kind: "route", at: on(B) }, 1000],
       [{ kind: "paint", ...A }, 1010],
       [{ kind: "route", at: HOME }, 1020],
@@ -164,7 +165,7 @@ it("ZV-OPENDOOR: A door pressed for a Mate that is up times its open from the pr
   ]);
 });
 
-// witness: packages/client-runtime/src/zerops/openTiming.ts | if (mate === undefined)\n        return { state: { ...state, open: { ...open, paintAt: now } }, told: null }; → if (mate === undefined) return { state: { ...state, open: null }, told: null };
+// witness: packages/client-runtime/src/zerops/openTiming.ts | return { state: { ...state, open: { ...open, paintAt: now } }, told: null }; → return { state: { ...state, open: null }, told: null };
 it("ZV-OPENEARLY: Words painted before the page knew whose conversation it is are told once a ticket names its Mate, timed to their paint and from the press or the address that led there, and without a project when none ever does; breaks: the fastest openings, whose words come before the link, are told nowhere", () => {
   expect(
     told([

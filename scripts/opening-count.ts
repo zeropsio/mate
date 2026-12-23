@@ -15,9 +15,7 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeTimersPromises from "node:timers/promises";
-import { resolveTestBrowser } from "../apps/web/test/testBrowser.ts";
-import { ZEROPS_SELECTION_STORAGE_KEY } from "../packages/client-runtime/src/zerops/session.ts";
-import { type DevTools, distFile, withBrowser } from "./kit-render.ts";
+import { type DevTools, distFile, testBrowserOf, withBrowser } from "./kit-render.ts";
 import {
   above,
   ceilingOf,
@@ -31,6 +29,8 @@ import { type Question, readRecording } from "./opening-count/recording.ts";
 import { otherOrganisation, sessionOf, standIns } from "./opening-count/stand-ins.ts";
 
 const web = "https://mate.zerops.io";
+/** Where the web keeps the organisation chosen (client-runtime's `ZEROPS_SELECTION_STORAGE_KEY`). */
+const selectionKey = "zerops-mate.zerops-selection.v1";
 const sizes = [1, 10] as const;
 const pagesAtOnce = 4;
 /** An opening is over when its words stand and nothing was asked for this long. */
@@ -85,7 +85,7 @@ if (window === window.top) {
     apply: (Real) => new Real(Real.now() + behind).toString(),
     get: (Real, key) => key === "now" ? () => Real.now() + behind : Reflect.get(Real, key),
   });
-  localStorage.setItem(${JSON.stringify(`${ZEROPS_SELECTION_STORAGE_KEY}:${recording.person}`)}, ${JSON.stringify(JSON.stringify({ userId: recording.person, clientUserId: "Openingsff000000000002", clientId: recording.organisation }))});
+  localStorage.setItem(${JSON.stringify(`${selectionKey}:${recording.person}`)}, ${JSON.stringify(JSON.stringify({ userId: recording.person, clientUserId: "Openingsff000000000002", clientId: recording.organisation }))});
   // Code fetched ahead for the next press waits for an idle moment, which never comes here.
   globalThis.requestIdleCallback = () => 0;
   const say = globalThis.openingSocket;
@@ -386,7 +386,10 @@ async function count(names: readonly string[], slowed = 1) {
   const queue = sizes.flatMap((size) => names.map((name) => ({ name, size }))).values();
   const opened = new Map<string, Opened>();
   await withBrowser(
-    await resolveTestBrowser(process.env["MATE_CHROME_BIN"]),
+    await testBrowserOf(
+      NodePath.resolve(import.meta.dirname, ".."),
+      process.env["MATE_CHROME_BIN"],
+    ),
     async (devTools) => {
       await Promise.all(
         Array.from({ length: pagesAtOnce }, async () => {

@@ -88,6 +88,8 @@ const ALLOWED_MODULES: ReadonlySet<string> = new Set([
   // Own-action records: what this browser itself did or owes, never a copy of a source's answer.
   "apps/web/src/lib/backgroundActivityReporter.ts",
   "apps/web/src/lib/newVersion.ts",
+  // Which build this browser last told HQ an opening of.
+  "apps/web/src/zerops/openMarks.ts",
   "apps/web/src/lib/staleChunk.ts",
   // Which of its own errors this tab told HQ's log of (name and place in our code, no words).
   "apps/web/src/zerops/browserErrors.ts",

@@ -1,3 +1,4 @@
+// @effect-diagnostics globalDate:off -- Host tooling for the openings count.
 /**
  * HQ, Zerops and a Mate as the openings count meets them: each answers from `recording.json`, in a
  * made-up organisation once or ten times as large. An id carries which copy of the organisation's
@@ -8,8 +9,8 @@ import {
   AUTO_UPDATE_POLICY_PROTOCOL,
   APP_WORK_PROTOCOL,
   HQ_NAVIGATION_PROTOCOL,
-} from "../../packages/shared/src/hqStream.ts";
-import { AGENT_USAGE_REPORT_PROTOCOL } from "../../packages/contracts/src/agentUsage.ts";
+} from "@t3tools/shared/hqStream";
+import { AGENT_USAGE_REPORT_PROTOCOL } from "@t3tools/contracts";
 import { type Question, type Recording, sameQuestion } from "./recording.ts";
 
 type Json = Record<string, unknown>;

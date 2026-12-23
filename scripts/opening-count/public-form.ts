@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- Host tooling for the openings count.
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off -- Host tooling for the openings count.
 /**
  * The public form of what production answered while the recorder watched. This repository is public,
  * so a recording names no organisation, project, person, host or id. An id becomes a made-up id of

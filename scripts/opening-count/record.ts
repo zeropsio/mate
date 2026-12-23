@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off globalTimers:off -- Host tooling for the openings count.
+// @effect-diagnostics nodeBuiltinImport:off globalConsole:off globalTimers:off globalDate:off -- Host tooling for the openings count.
 /**
  * Renews `recording.json`, what HQ, Zerops and a Mate answered while each page of the openings count
  * opened once in production. Only the public form (`public-form.ts`) is ever written or printed.

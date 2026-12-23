@@ -113,7 +113,7 @@ export function openedFrame(open: OpenRecord & OpenAsks): HqOpened {
     visit = last === null ? "first" : last === build ? "returning" : "updated";
     lastBuild.write(build);
   }
-  const { orgId, ...record } = open;
+  const { orgId: _orgId, ...record } = open;
   return {
     ...record,
     build,

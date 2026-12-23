@@ -44,13 +44,18 @@ async function statePaths(design: string) {
   return paths;
 }
 
-/** Read the checkout inputs before the gate lets witness replay edit the tree. */
-export async function kitRenderArguments(root: string, browserOverride: string | undefined) {
-  const browserModule = NodePath.join(root, "apps/web/test/testBrowser.ts");
-  const { resolveTestBrowser } = (await import(NodeURL.pathToFileURL(browserModule).href)) as {
+/** The test browser the web package names, or the one of an override. */
+export async function testBrowserOf(root: string, override: string | undefined) {
+  const module = NodePath.join(root, "apps/web/test/testBrowser.ts");
+  const { resolveTestBrowser } = (await import(NodeURL.pathToFileURL(module).href)) as {
     resolveTestBrowser(override: string | undefined): Promise<string>;
   };
-  const executable = await resolveTestBrowser(browserOverride);
+  return resolveTestBrowser(override);
+}
+
+/** Read the checkout inputs before the gate lets witness replay edit the tree. */
+export async function kitRenderArguments(root: string, browserOverride: string | undefined) {
+  const executable = await testBrowserOf(root, browserOverride);
   return [executable, ...(await statePaths(NodePath.join(root, "apps/web/src/design")))];
 }
 
