@@ -41,6 +41,8 @@ export interface MateDesignHand {
   readonly by: "mate" | "subagent" | "crewmate";
   /** Whose subagent it is: the Mate's or the crewmate's name; null for no subagent. */
   readonly of: string | null;
+  /** That Mate's or crewmate's own face: a subagent's plate wears it, as its hand it is. */
+  readonly ofFace?: string | undefined;
   /** It writes the design in another copy of the code: what it writes shows once it is brought back. */
   readonly copy: boolean;
   /** A write of it is under way now; else it rests where it last wrote while its turn runs. */
@@ -263,6 +265,7 @@ export const mateDesignHands: Projection<MateDesignHandsKey, ReadonlyArray<MateD
           words: helper === null ? null : helper.name,
           by: helper === null ? by : "subagent",
           of: helper === null ? null : name,
+          ...(helper === null ? {} : { ofFace: face }),
           copy: !own,
           writing: item !== null && item.state === "running" && !look,
           waiting:

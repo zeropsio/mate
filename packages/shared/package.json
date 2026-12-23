@@ -544,6 +544,10 @@
       "types": "./src/design/parts.ts",
       "import": "./src/design/parts.ts"
     },
+    "./design/props": {
+      "types": "./src/design/props.ts",
+      "import": "./src/design/props.ts"
+    },
     "./design/tokens": {
       "types": "./src/design/tokens.ts",
       "import": "./src/design/tokens.ts"

@@ -5,7 +5,14 @@
 import { html, serialize, type DefaultTreeAdapterTypes } from "parse5";
 
 import type { NodeId } from "./model.ts";
-import { expandInstance, fillDefaults, partNameOf, partTextOf, partVariants } from "./parts.ts";
+import {
+  expandInstance,
+  fillDefaults,
+  PART_NODE_ATTRIBUTE,
+  partNameOf,
+  partTextOf,
+  partVariants,
+} from "./parts.ts";
 import { designFileKind, THEME_FILE } from "./format.ts";
 import {
   CODE_SCRIPT_TYPE,
@@ -92,6 +99,15 @@ export interface ComposeInput {
    * it; its default when none.
    */
   readonly showVariant?: string | null;
+  /**
+   * A component's card stands as a page it is used on stands it: that page's own classes (its
+   * ground, ink, font), its theme, and the width the use stands at there; none: a plain card.
+   */
+  readonly cardGround?: {
+    readonly classes: string;
+    readonly theme: string | null;
+    readonly width: number | null;
+  } | null;
 }
 
 export interface ComposedScreen {
@@ -172,7 +188,15 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
     ? {
         nodeName: "body",
         tagName: "body",
-        attrs: [{ name: "class", value: COMPONENT_CARD_CLASS }],
+        attrs: [
+          {
+            name: "class",
+            value: [COMPONENT_CARD_CLASS, input.cardGround?.classes ?? ""].join(" ").trim(),
+          },
+          ...(input.cardGround?.theme == null
+            ? []
+            : [{ name: "data-theme", value: input.cardGround.theme }]),
+        ],
         namespaceURI: component.namespaceURI,
         childNodes: [],
         parentNode: documentHtml ?? null,
@@ -287,6 +311,14 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
         ...(input.marked ? { emptyPlace, partNodes: own.owner === null } : {}),
       });
       for (const node of expansion.slotted) slottedIn.set(node, own);
+      // A component inside a component is one element of the outer one's file: what it draws
+      // answers by that element's node there, so a press on it names it, not what holds it.
+      const inOuter = child.attrs.find((a) => a.name === PART_NODE_ATTRIBUTE)?.value;
+      if (inOuter !== undefined) {
+        for (const node of expansion.nodes) {
+          if (isElement(node)) node.attrs.push({ name: PART_NODE_ATTRIBUTE, value: inOuter });
+        }
+      }
       const holder: DefaultTreeAdapterTypes.DocumentFragment = {
         nodeName: "#document-fragment",
         childNodes: [...expansion.nodes],
@@ -311,8 +343,14 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
     );
     // A wide component (a bar, a section) stands the card's width, each variant on a row of its own.
     const drawn = source.tree.nodes.get(source.tree.nodes.get(source.tree.body)?.children[0] ?? "");
+    const width = input.cardGround?.width ?? null;
+    // As wide as the use it was gone to from stands: a card that fills its column is drawn so.
     const across =
-      drawn !== undefined && standsWide(drawn) ? [{ name: "class", value: "w-full" }] : [];
+      drawn !== undefined && standsWide(drawn)
+        ? [{ name: "class", value: "w-full" }]
+        : width === null
+          ? []
+          : [{ name: "style", value: `width: ${String(Math.round(width))}px` }];
     const own: Element = {
       nodeName: "div",
       tagName: "div",

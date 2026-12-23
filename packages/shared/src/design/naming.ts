@@ -390,7 +390,10 @@ const shapeOf = (node: ScreenNode, width: number): string => {
     !classes.some((utility) => utility.startsWith("bg-"));
   if (thin || edgeOnly) return "Line";
   if (!painted(node, width)) return "Spacer";
-  return classes.includes("rounded-full") ? "Ellipse" : "Rectangle";
+  // Half of each side is an ellipse; a full radius on a square box is a circle.
+  return classes.includes("rounded-[50%]") || classes.includes("rounded-full")
+    ? "Ellipse"
+    : "Rectangle";
 };
 
 // ── What a list leaves out ─────────────────────────────────────────────────────────────────────

@@ -484,7 +484,7 @@ function paintRuntime(
   const escapeXml = (text: string) =>
     text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
   const maskIds = new WeakMap<MaskNode, string>();
-  const maskDrawn = new WeakMap<MaskNode, string>();
+  let maskDrawn = new WeakMap<MaskNode, string>();
   let maskHolder: MaskNode | null = null;
   let maskCount = 0;
   const outlineOf = (source: MaskNode, at: { left: number; top: number }): string => {
@@ -532,6 +532,9 @@ function paintRuntime(
     const sources = Array.from(pageDocument.querySelectorAll("[data-mask]"));
     if (sources.length === 0) return;
     if (maskHolder === null || !maskHolder.isConnected) {
+      // A page's own edits may take the holder away (a frame's morph keeps only the file's
+      // elements): every mask is drawn again into the new one.
+      maskDrawn = new WeakMap();
       maskHolder = pageDocument.createElementNS("http://www.w3.org/2000/svg", "svg");
       maskHolder.setAttribute("data-mate-masks", "");
       maskHolder.setAttribute("aria-hidden", "true");

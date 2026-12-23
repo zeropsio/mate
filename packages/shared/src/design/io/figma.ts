@@ -1326,7 +1326,8 @@ export function figmaToDesign(
       const shapes = shapesWith(true);
       if (ink && shapes.length > 0) css.push(["color", ink]);
       if (shapes.length === 0 && type === "ELLIPSE") {
-        css.push(["border-radius", "9999px"]);
+        // Half of each side: an ellipse on any box, where a full radius makes a wide one a pill.
+        css.push(["border-radius", "50%"]);
         if (fill?.type === "SOLID") css.push(["background-color", colorOf(fill)]);
         return `${indent}<div class="${classesOf(css)}"${named}></div>`;
       }

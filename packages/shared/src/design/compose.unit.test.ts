@@ -32,7 +32,7 @@ it("DSG-PARTS: An instance draws its part with its props and slots, its own clas
   expect(out.live.body.replace(/\s+/g, " ").trim()).toBe(
     [
       '<button class="rounded mt-4" data-variant="ghost" data-part-node="n1" data-node="n1"><b slot="icon" data-node="n2">*</b>Go</button>',
-      '<section data-part-node="n1" data-node="n3"><h2 data-part-node="n2" data-node="n3">A &amp; B</h2><p data-node="n4">In</p> <button class="rounded" data-variant="solid" data-node="n3"><span data-empty-place="icon" hidden="" data-node="n3"></span>Save</button> </section>',
+      '<section data-part-node="n1" data-node="n3"><h2 data-part-node="n2" data-node="n3">A &amp; B</h2><p data-node="n4">In</p> <button class="rounded" data-variant="solid" data-part-node="n4" data-node="n3"><span data-empty-place="icon" hidden="" data-node="n3"></span>Save</button> </section>',
       '<div data-part-node="n1" data-node="n5"><x-loop data-part-node="n2" data-part-cycle="loop" data-node="n5"></x-loop></div>',
       '<x-none data-node="n6"></x-none>',
     ].join(" "),
@@ -45,6 +45,15 @@ it("DSG-PARTS: An instance draws its part with its props and slots, its own clas
     ],
     ["none"],
   ]);
+});
+
+// witness: packages/shared/src/design/compose.ts |       if (inOuter !== undefined) { →       if (inOuter === undefined) {
+it("DSG-PARTS-INSIDE: A component used inside a component is one element of the outer one's file, and what it draws answers by that element's node there; breaks: a press on the button inside a hero in use names the box around the button, so the button's words take no cursor and a use cannot change them", () => {
+  const out = compose(`<body>\n<x-card title="A"><p>In</p></x-card>\n</body>`);
+  const button = /<button[^>]*>/u.exec(out.live.body)?.[0] ?? "";
+  // The card's file: section n1, h2 n2, its place n3, its button n4.
+  expect(button).toContain('data-part-node="n4"');
+  expect(button).toContain('data-node="n1"');
 });
 
 // witness: packages/shared/src/design/compose.ts | if (TAILWIND_IMPORT.test(statement)) return statement; → return statement;

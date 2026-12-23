@@ -102,3 +102,23 @@ it("DSG-MERGEMOVES: Two parts of one page moved at once by two people both stand
     clashes: [{ label: "Hero", tag: "section", of: "place" }],
   });
 });
+
+// witness: packages/shared/src/design/merge.ts | const twin = isNew(key) ? added.indexOf(text.trim()) : -1; → const twin = keys.some((one) => texts.get(one)!.trim() === text.trim()) ? 0 : -1;
+it("DSG-MERGECOPY: A card one person duplicates stays while another writes in the card beside it, two copies stay two, and only the very same new card put in by both stands once; breaks: a copy vanishes from its maker's screen as a colleague's change arrives, with no word", () => {
+  const [one, two, three] = [
+    card("One", "First"),
+    card("Two", "Second"),
+    card("Three", "Third"),
+  ] as const;
+  const written = card("Three", "The third");
+  const both = (ours: string, theirs: string) => mergePage(base, page(ours), page(theirs))?.text;
+  expect(both(one + two + two + three, one + two + written)).toBe(page(one + two + two + written));
+  expect(both(one + two + written, one + two + two + three)).toBe(page(one + two + two + written));
+  expect(both(one + two + two + two + three, one + two + written)).toBe(
+    page(one + two + two + two + written),
+  );
+  const added = card("Four", "New");
+  expect(both(one + two + three + added, one + two + written + added)).toBe(
+    page(one + two + written + added),
+  );
+});

@@ -508,6 +508,9 @@ export function mergePage(
         }
       }
     const keys = lead.map(({ key }) => key).filter((key) => texts.has(key));
+    /** What the leading side added, by its text: the other adding the very same thing is it, once. */
+    const isNew = (key: string) => /^[ot]:/u.test(key);
+    const added = keys.filter(isNew).map((key) => texts.get(key)!.trim());
     let after = -1;
     for (const { key } of rest) {
       const at = keys.indexOf(key);
@@ -516,9 +519,12 @@ export function mergePage(
         continue;
       }
       const text = texts.get(key);
-      // Both added the very same thing: once.
-      if (text === undefined || keys.some((one) => texts.get(one)!.trim() === text.trim()))
+      if (text === undefined) continue;
+      const twin = isNew(key) ? added.indexOf(text.trim()) : -1;
+      if (twin !== -1) {
+        added.splice(twin, 1);
         continue;
+      }
       keys.splice(after + 1, 0, key);
       after++;
     }

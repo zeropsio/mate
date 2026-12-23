@@ -854,7 +854,8 @@ export function penToDesign(
       leave(`${type || "unknown"} layer`, `${type || "unknown"} layers`);
       return "";
     }
-    if (type === "ellipse") css.push(["border-radius", "9999px"]);
+    // Half of each side: an ellipse on any box, where a full radius makes a wide one a pill.
+    if (type === "ellipse") css.push(["border-radius", "50%"]);
     else cornersOf(node, css);
     groundOf(node, css);
     strokeOf(node, css);
