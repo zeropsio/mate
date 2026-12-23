@@ -42,6 +42,7 @@ import { buildCodexInitializeParams } from "./CodexProvider.ts";
 import { codexSessionAppServerArgs } from "./codexLaunchArgs.ts";
 import { makeCodexCompaction } from "./codexCompaction.ts";
 import { makeCodexMcpLogins } from "./codexMcpLogins.ts";
+import { codexStoppedMail } from "./codexStoppedMail.ts";
 import { expandHomePath } from "../../pathExpansion.ts";
 import type { CodexFileChange, CodexThreadSetup } from "../../spi/codexThreadProfile.ts";
 import {
@@ -1414,6 +1415,8 @@ export const makeCodexSessionRuntime = (
     const reroutedTurnsRef = yield* Ref.make(new Map<string, string>());
     /** Child provider-thread id → its currently running provider turn id. */
     const collabChildLiveTurnsRef = yield* Ref.make(new Map<string, string>());
+    /** Child turns a person's Stop of that child alone asked to end, until each ends. */
+    const stoppedChildTurnsRef = yield* Ref.make<ReadonlySet<string>>(new Set());
     const suppressMemoryConsolidationNotification = makeMemoryConsolidationNotificationFilter();
     const closedRef = yield* Ref.make(false);
     /** The `additionalContext` of the latest `turn/start`, restored after compaction. */
@@ -1669,6 +1672,38 @@ export const makeCodexSessionRuntime = (
         ),
       );
 
+    /** Whether a person asked for this child turn's end, forgotten as it is read. */
+    const takeStoppedChildTurn = (turnId: string) =>
+      Ref.modify(stoppedChildTurnsRef, (current) => {
+        if (!current.has(turnId)) return [false, current] as const;
+        return [true, new Set([...current].filter((each) => each !== turnId))] as const;
+      });
+
+    /**
+     * Tells the agent that started a child that a person stopped it (`codexStoppedMail`), once its
+     * turn ended so: one that finished as the Stop was on its way has its own mail from Codex.
+     */
+    const tellStoppedChild = Effect.fn("CodexSessionRuntime.tellStoppedChild")(function* (
+      child: CollabChildAgentState,
+      turn: { readonly id: string; readonly status: string },
+    ) {
+      if (!(yield* takeStoppedChildTurn(turn.id)) || turn.status !== "interrupted") return;
+      const rootThreadId = currentProviderThreadId(yield* Ref.get(sessionRef));
+      if (rootThreadId === undefined) return;
+      const mail = codexStoppedMail(
+        child,
+        (yield* Ref.get(collabChildAgentsRef)).values(),
+        rootThreadId,
+      );
+      if (mail === null) return;
+      yield* client.request("thread/inject_items", mail).pipe(
+        Effect.catch((cause) =>
+          Effect.logWarning("Codex did not take the word that a subagent was stopped.", { cause }),
+        ),
+        Effect.forkIn(runtimeScope),
+      );
+    });
+
     /**
      * Registers v2 collab children and re-emits their notifications as
      * synthetic `collabAgent/*` events for the adapter's task.* synthesis.
@@ -1883,6 +1918,7 @@ export const makeCodexSessionRuntime = (
                 turn: notification.params.turn,
               },
             });
+            yield* tellStoppedChild(child, notification.params.turn);
             return true;
           case "thread/status/changed":
             yield* emitEvent({
@@ -2926,7 +2962,10 @@ export const makeCodexSessionRuntime = (
           // Its own parked asks first, as interruptTurn does and for its reason.
           yield* settlePendingApprovals("cancel", turnId);
           yield* settlePendingUserInputs({}, turnId);
-          yield* client.request("turn/interrupt", { threadId: childThreadId, turnId });
+          yield* Ref.update(stoppedChildTurnsRef, (current) => new Set([...current, turnId]));
+          yield* client
+            .request("turn/interrupt", { threadId: childThreadId, turnId })
+            .pipe(Effect.tapError(() => takeStoppedChildTurn(turnId)));
         }),
       readThread: Effect.gen(function* () {
         const providerThreadId = yield* readProviderThreadId;

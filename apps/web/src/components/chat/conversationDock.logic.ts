@@ -363,6 +363,18 @@ function spanStart(agent: RuntimeSubagent): string {
 }
 
 /**
+ * When a helper finished what it was given: its end, or, for one that rests until it is addressed
+ * again (Codex's), when it came to rest. Null while it works.
+ */
+function finishedAt(agent: {
+  readonly completedAt: string | null;
+  readonly status: string;
+  readonly updatedAt: string;
+}): string | null {
+  return agent.completedAt ?? (agent.status === "idle" ? agent.updatedAt : null);
+}
+
+/**
  * The helpers of the turn running now, flattened: the direct ones and each
  * workflow's members — those it started, and any from before still working.
  * A helper an earlier turn finished is that turn's history, not this one's.
@@ -381,7 +393,10 @@ function dockHelpers(
       ...group.phases.flatMap((phase) => phase.members),
       ...group.unphasedMembers,
     ]),
-  ].filter((agent) => agent.completedAt === null || Date.parse(agent.completedAt) >= since);
+  ].filter((agent) => {
+    const finished = finishedAt(agent);
+    return finished === null || Date.parse(finished) >= since;
+  });
   if (!turnRuns && !agents.some((agent) => isActiveSubagentStatus(agent.status))) return null;
   return helpersLineOf(agents, waitsOn, awaySince);
 }
@@ -405,7 +420,7 @@ export function helpersLineOf(
   const failed = ordered.filter((agent) => agent.status === "failed");
   const cutOff = ordered.filter((agent) => agent.status === "interrupted");
   const noteworthy = [...waiting, ...failed, ...cutOff];
-  const done = agents.every((agent) => agent.status === "completed");
+  const done = agents.every((agent) => agent.status === "completed" || agent.status === "idle");
   const atWork = ordered.filter((agent) => isActiveSubagentStatus(agent.status));
   const only = noteworthy.length === 0 && atWork.length === 1 ? atWork[0] : undefined;
   const named =

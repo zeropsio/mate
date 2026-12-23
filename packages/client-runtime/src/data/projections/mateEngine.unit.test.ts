@@ -859,6 +859,18 @@ it("PJ105: Background work reads by its kind and its status: a running helper is
   ]);
 });
 
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | const restedAt = item.endedAt ?? item.at; → const restedAt = item.at;
+it("PJ-RESTEDAT: A subagent at rest came to rest when the engine says it finished, never when it started; breaks: Codex's subagents of a long turn read as finished before the turn that watched them finish began, so the row under the reply drops them as they finish", () => {
+  const at = Date.parse("2026-12-23T10:00:00.000Z");
+  const rested = thread(
+    held({
+      runs: [engineRun("thread-ada", 1)],
+      items: [workItem(run1, 2, { status: "idle", at, endedAt: at + 90_000 })],
+    }),
+  )?.activities.find((activity) => activity.kind === "task.updated");
+  expect(rested?.createdAt).toBe("2026-12-23T10:01:30.000Z");
+});
+
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | (item.value.workKind === "helper" || item.value.by.kind === "helper") → (item.value.workKind !== "monitor")
 it("PJ-LEFTCOMMAND: A card whose runs are over waits on the helpers they left working, never on a command its Mate left running in the background; breaks: Finn's `zcp work`, moved to the background at its timeout, held Draft #1's Accept as waiting while Finn works, after he said it was ready", () => {
   const waitsOn = (workKind: "helper" | "shell") =>

@@ -905,7 +905,10 @@ const itemBodyFields = {
     call: Schema.optionalKey(ItemId),
     /** What it said as it ended, in a line: `Background command "…" failed with exit code 3`. */
     report: Schema.optionalKey(Schema.String),
-    /** When the engine learned it ended (finished, failed, stopped, lost). Absent: before it ended. */
+    /**
+     * When the engine learned it ended (finished, failed, stopped, lost) or came to rest (idle).
+     * Absent: while it works.
+     */
     endedAt: Schema.optionalKey(Millis),
     /**
      * Its agent can stop it alone, its run going on (`EngineStopInput.work`). Absent: only a Stop of

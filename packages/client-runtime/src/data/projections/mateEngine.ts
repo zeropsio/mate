@@ -657,6 +657,8 @@ function workActivities(
     item.seq,
   );
   const end = WORK_END_STATUS[item.status];
+  // When it came to rest; one waiting on the person has no such time.
+  const restedAt = item.endedAt ?? item.at;
   // Resting or waiting on the person is no end: the helper reads so, never as working.
   if (end === undefined)
     return item.workKind === "helper" && (item.status === "idle" || item.status === "waiting")
@@ -668,7 +670,7 @@ function workActivities(
             summary,
             { ...payload, status: item.status },
             card,
-            item.at,
+            restedAt,
             item.rev,
           ),
         ]

@@ -42,6 +42,7 @@ import * as CodexClient from "effect-codex-app-server/client";
 
 import { makeCodexWithdrawnReplies } from "../Layers/CodexAdapter.ts";
 import { codexCollabWords } from "../Layers/codexCollabWords.ts";
+import { codexStoppedMail } from "../Layers/codexStoppedMail.ts";
 import codexMultiAgentWire from "../testFixtures/codexMultiAgentWire.json" with { type: "json" };
 import { openCodeExecutionFailure, openCodeSummariseFailure } from "../Layers/OpenCodeAdapter.ts";
 import { antigravityTurnPrompt } from "../acp/AntigravityAcpSupport.ts";
@@ -61,7 +62,12 @@ import {
   localSettingsWithoutAllow,
 } from "../claude/ClaudePermissions.ts";
 import { pendingWorkspaceRescans, workspaceScanWanted } from "../workspaceSnapshots.ts";
-import { openCodeBackgroundResult, openCodeJobTask, openCodeRunIsTurn } from "../opencodeJobs.ts";
+import {
+  openCodeBackgroundResult,
+  openCodeJobTask,
+  openCodeRunIsTurn,
+  openCodeStoppedWord,
+} from "../opencodeJobs.ts";
 import { ProviderInstanceRegistryMutableLayer } from "../Layers/ProviderInstanceRegistryLive.ts";
 import type { AnyProviderDriver, ProviderInstance } from "../ProviderDriver.ts";
 import { ProviderInstanceRegistryMutator } from "../Services/ProviderInstanceRegistryMutator.ts";
@@ -299,6 +305,26 @@ it("PA-COLLAB-WORDS: A Codex call to its subagents says what it does with them i
   expect(said("sendInput", 1)).toBe("Writing to a subagent");
   expect(said("closeAgent", 1)).toBe("Closing a subagent");
   expect(said("someNewTool", 0)).toBe("Working with its subagents");
+});
+
+// witness: apps/server/src/provider/Layers/codexStoppedMail.ts | : [...agents].findLast((agent) => agent.agentPath === recipient)?.agentThreadId; → : [...agents].find((agent) => agent.agentPath === recipient)?.agentThreadId;
+it("PA-STOPPEDMAIL: Codex's word that a person stopped a subagent goes from that subagent to the agent that started it, the Mate or a subagent of its own, to the latest of a name that was used twice, and to nobody for a subagent of Codex's older kind; breaks: the Mate waits on for a subagent the person stopped, then finishes its work itself, or another subagent hears of a stop that is not its own", () => {
+  const agents = [
+    { agentThreadId: "t-glaze-1", agentPath: "/root/glaze" },
+    { agentThreadId: "t-glaze-2", agentPath: "/root/glaze" },
+    { agentThreadId: "t-ash", agentPath: "/root/glaze/ash" },
+    { agentThreadId: "t-old", agentPath: undefined },
+  ];
+  const mailOf = (stopped: (typeof agents)[number]) => codexStoppedMail(stopped, agents, "t-root");
+  expect(mailOf(agents[1]!)).toMatchObject({
+    threadId: "t-root",
+    items: [{ type: "agent_message", author: "/root/glaze", recipient: "/root" }],
+  });
+  expect(mailOf(agents[2]!)).toMatchObject({
+    threadId: "t-glaze-2",
+    items: [{ type: "agent_message", author: "/root/glaze/ash", recipient: "/root/glaze" }],
+  });
+  expect(mailOf(agents[3]!)).toBeNull();
 });
 
 // witness: apps/server/src/provider/Layers/CodexAdapter.ts | .filter(([id, state]) => state === "superseded" && !listed.has(id)) → .filter(([id]) => !listed.has(id))
@@ -1089,6 +1115,18 @@ it("PA-OCRESULT: A finished job's result in OpenCode's inbox is read as the job 
   expect(
     openCodeBackgroundResult({ type: "user", delivery: "steer", payload: { text: "hi" } }),
   ).toBeUndefined();
+});
+
+// witness: apps/server/src/provider/opencodeJobs.ts | resume: false, → resume: true,
+it("PA-STOPPEDWORD: The word that a person stopped an OpenCode subagent goes to the session that started it, names that subagent, and starts no run of its own, so the agent reads it with OpenCode's report of the cancel; breaks: the agent acts on the bare word that it was cancelled and draws the stopped page itself, or the stopped subagent is the one told and works on", () => {
+  const word = openCodeStoppedWord({
+    id: "ses_ash",
+    kind: "subagent",
+    sessionID: "ses_mate",
+    title: "Ash",
+  });
+  expect(word).toMatchObject({ sessionID: "ses_mate", delivery: "steer", resume: false });
+  expect(word.text).toContain("“Ash” (ses_ash)");
 });
 
 // witness: apps/server/src/provider/opencodeJobs.ts | return kinds.length === 0 || kinds.some((kind) => kind !== "compaction"); → return kinds.length === 0 || kinds.every((kind) => kind !== "compaction");

@@ -117,6 +117,30 @@ it("ED77: Background work outlives its turn's end and closes on its own end", ()
   expect(state.items).toEqual({});
 });
 
+// witness: apps/server/src/engine/domain/decide.signals.ts | ...(signal.status === "idle" ? { endedAt: restedAt ?? b.now } : {}), → ...(signal.status === "idle" ? { endedAt: b.now } : {}),
+it("ED-RESTEDAT: A helper that came to rest after its turn (Codex's idle) ended at that moment: a repeat of it, its session's close and its late end keep the time, and it has none while it works again; breaks: a subagent done in the first turn reads as one that finished hours later, when its session closed", () => {
+  const at = (minutes: number, command: Command) => ({ command, at: T0 + minutes * 60_000 });
+  const times = (steps: Parameters<typeof play>[0]) =>
+    play([...proofRunning, at(0, work("running")), at(1, work("idle")), ...steps]).log.flatMap(
+      (e) =>
+        (e._tag === "ItemUpdated" || e._tag === "ItemClosed") && e.body.kind === "work"
+          ? [[e.body.status, e.body.endedAt === undefined ? null : (e.body.endedAt - T0) / 60_000]]
+          : [],
+    );
+  const rested = ["idle", 1];
+  expect(times([at(2, work("idle")), at(5, work("completed"))])).toEqual([
+    rested,
+    ["completed", 1],
+  ]);
+  const restarted: Command = { _tag: "Recovered", bootId: "boot-2" as never, cutEffects: [] };
+  expect(times([at(3, turnEnded), at(5, restarted)])).toEqual([rested, ["completed", 1]]);
+  expect(times([at(3, work("running")), at(4, work("completed"))])).toEqual([
+    rested,
+    ["running", null],
+    ["completed", 4],
+  ]);
+});
+
 // witness: apps/server/src/engine/domain/decide.signals.ts | if (status !== "completed" && status !== "failed") return; → if (status !== "completed") return;
 it("ED78: A helper finishing after its run keeps the conversation going until the turn it wakes", () => {
   const given = [...selfTurning, work("running"), turnEnded];

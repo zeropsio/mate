@@ -13,6 +13,8 @@ import {
   type TaskStartedPayload,
 } from "@t3tools/contracts";
 
+import { STOPPED_ALONE } from "./stoppedAlone.ts";
+
 /** A job's lifecycle as Mate's task events: its start once, its end once. */
 export type OpenCodeJobTask =
   | { readonly type: "task.started"; readonly payload: TaskStartedPayload }
@@ -93,6 +95,20 @@ export function openCodeBackgroundResult(
   if (typeof job !== "string") return undefined;
   return { job, text: words(BACKGROUND_RESULT.exec(item.payload.text)?.[1]) };
 }
+
+/**
+ * The word that a person stopped a job, for the session that started it. OpenCode itself tells that
+ * session only "Subagent cancelled", and runs it to hand that over: this goes first and starts no
+ * run, so the agent reads both at once.
+ */
+export const openCodeStoppedWord = (job: Pick<JobInfo, "id" | "kind" | "sessionID" | "title">) => ({
+  sessionID: job.sessionID,
+  text:
+    `The person stopped the ${job.kind} “${words(job.title) ?? job.id}” (${job.id}) before it ` +
+    `finished. ${STOPPED_ALONE}`,
+  delivery: "steer" as const,
+  resume: false,
+});
 
 /**
  * Whether a run OpenCode starts with no turn of Mate's open is a turn of its own, by what waits

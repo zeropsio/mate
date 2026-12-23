@@ -81,7 +81,12 @@ import {
 import { makeOpenCodeTurnUsage, openCodeContextUsage } from "../../spi/responseUsage.ts";
 import { profiledRuntimeMode } from "../../spi/threadToolPolicy.ts";
 import { isCompactTurn } from "../compactCommand.ts";
-import { openCodeBackgroundResult, openCodeJobTask, openCodeRunIsTurn } from "../opencodeJobs.ts";
+import {
+  openCodeBackgroundResult,
+  openCodeJobTask,
+  openCodeRunIsTurn,
+  openCodeStoppedWord,
+} from "../opencodeJobs.ts";
 import {
   ProviderAdapterProcessError,
   ProviderAdapterRequestError,
@@ -211,6 +216,8 @@ const newOpenCodeTurn = (turnId: TurnId): OpenCodeTurn => ({
 /** A background job as the adapter has told it. */
 interface OpenCodeJob {
   running: boolean;
+  /** OpenCode's latest update of it. */
+  info?: JobInfo;
   /** The tool call that started it. */
   call: string | undefined;
   /** What it returned, read from its result in the inbox before its end is told. */
@@ -992,6 +999,7 @@ export function makeOpenCodeAdapter(
         result: known.result,
       });
       known.running = job.status === "running";
+      known.info = job;
       if (!known.running) known.result = undefined;
       if (task === undefined) return;
       yield* emit({
@@ -2398,9 +2406,22 @@ export function makeOpenCodeAdapter(
     );
 
     // Not `quiet`: OpenCode tells the agent its job was cancelled, so it waits on it no longer.
+    // Who cancelled it is ours to say; a stop goes on without it.
     const stopTask: NonNullable<OpenCodeAdapterShape["stopTask"]> = Effect.fn("stopTask")(
       function* (threadId, taskId) {
         const context = yield* ensureSessionContext(sessions, threadId);
+        const job = context.jobs.get(taskId)?.info;
+        if (job !== undefined) {
+          yield* request("session.synthetic", (signal) =>
+            context.client.session.synthetic(openCodeStoppedWord(job), { signal }),
+          ).pipe(
+            Effect.catch((cause) =>
+              Effect.logWarning("OpenCode did not take the word that a job was stopped.", {
+                cause,
+              }),
+            ),
+          );
+        }
         yield* request("experimental.job.cancel", (signal) =>
           context.client.experimental.job.cancel({ id: taskId }, { signal }),
         );

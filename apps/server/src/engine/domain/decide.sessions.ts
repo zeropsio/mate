@@ -222,7 +222,7 @@ export const sessionClosed = (
       _tag: "ItemClosed",
       runId: item.runId,
       itemId: item.id,
-      body: { ...item.body, status, endedAt: b.now },
+      body: { ...item.body, status, endedAt: item.body.endedAt ?? b.now },
     });
     if (status !== "completed") {
       b.lost.push({ title: item.body.title, runId: item.runId, how: LOST_HOW[reason] });

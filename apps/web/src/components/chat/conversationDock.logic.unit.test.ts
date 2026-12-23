@@ -15,7 +15,7 @@ const turnStartedAt = at("09:10");
 function activity(
   taskId: string,
   time: string,
-  status?: "completed" | "waiting" | "failed",
+  status?: "completed" | "waiting" | "failed" | "idle",
 ): OrchestrationThreadActivity {
   return {
     id: EventId.make(`${taskId}-${time}`),
@@ -48,7 +48,7 @@ function dockFor(
   });
 }
 
-// witness: apps/web/src/components/chat/conversationDock.logic.ts |   ].filter((agent) => agent.completedAt === null || Date.parse(agent.completedAt) >= since); →   ].filter((agent) => agent.completedAt === null || Date.parse(agent.startedAt ?? agent.firstSeenAt) >= since);
+// witness: apps/web/src/components/chat/conversationDock.logic.ts |     return finished === null || Date.parse(finished) >= since; →     return finished === null || Date.parse(agent.startedAt ?? agent.firstSeenAt) >= since;
 it("CS16: The tray keeps a carried-over helper that ends at or after the turn starts, and stands as done until the turn ends; breaks: a helper drops out of the tray as soon as it finishes", () => {
   const activities = [
     activity("old", "08:57"),
@@ -67,6 +67,28 @@ it("CS16: The tray keeps a carried-over helper that ends at or after the turn st
     clock: { startedAt: at("09:07"), endedAt: at("09:12") },
   });
   expect(dockFor(activities, false)).toBeNull();
+});
+
+// witness: apps/web/src/components/chat/conversationDock.logic.ts |   return agent.completedAt ?? (agent.status === "idle" ? agent.updatedAt : null); →   return agent.completedAt;
+it("CS-RESTED: The tray leaves out a subagent that came to rest before this turn, as one that ended before it, and stands as done once all of this turn's rest; breaks: the tray says 9 subagents with the names of two earlier turns' while three work, as Codex rests its subagents and never ends them", () => {
+  const activities = [
+    activity("earlier", "08:57"),
+    activity("earlier", "09:05", "idle"),
+    activity("ash", "09:11"),
+    activity("shino", "09:11"),
+    activity("shino", "09:14", "idle"),
+  ];
+  expect(dockFor(activities, true)?.helpers).toMatchObject({
+    count: 2,
+    done: false,
+    helperIds: ["ash", "shino"],
+    clock: { startedAt: at("09:11"), endedAt: null },
+  });
+  expect(dockFor([...activities, activity("ash", "09:16", "idle")], true)?.helpers).toMatchObject({
+    count: 2,
+    done: true,
+    clock: { startedAt: at("09:11"), endedAt: at("09:16") },
+  });
 });
 
 // witness: apps/web/src/components/ChatView.logic.ts |     input.hasPendingRequest || →     !input.hasPendingRequest ||

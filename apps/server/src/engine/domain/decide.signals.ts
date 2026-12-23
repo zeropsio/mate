@@ -453,6 +453,9 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
         (open?.body.kind === "work"
           ? open.body.stoppable === true
           : b.state.session?.capabilities.stopsWork === true);
+      // A resting helper (Codex's) finished its turn: that moment is its end until it works again,
+      // and stays its end when its session closes.
+      const restedAt = open?.body.kind === "work" ? open.body.endedAt : undefined;
       const body: ItemBody = {
         kind: "work",
         work: signal.work,
@@ -462,6 +465,7 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
         ...(call === undefined ? {} : { call }),
         ...(signal.report === undefined ? {} : { report: signal.report }),
         ...(stoppable ? { stoppable } : {}),
+        ...(signal.status === "idle" ? { endedAt: restedAt ?? b.now } : {}),
       };
       const closed = closedByKey(b.state, signal.work);
       // A word on work that already ended keeps the time it ended.
@@ -479,7 +483,7 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
             _tag: "ItemClosed",
             runId: open.runId,
             itemId: open.id,
-            body: { ...body, endedAt: b.now },
+            body: { ...body, endedAt: restedAt ?? b.now },
           });
           reportIfDue(b, open.runId, open.by, body.status, signal);
           expectAgentTurn(b);
