@@ -8,6 +8,7 @@ import {
   formatPercent,
   formatTokens,
   formatUsageCost,
+  formatUsd,
   formatUsageTokens,
 } from "@t3tools/shared/usageFormat";
 import { isModelCostUnknown, type ModelTotals } from "@t3tools/shared/usageMerge";
@@ -55,12 +56,17 @@ function amount(
     costPartial?: boolean;
     tokensKnown?: boolean;
   },
-) {
-  return metric === "cost"
-    ? row.costKnown === false
-      ? unpriced
-      : formatUsageCost(row)
-    : formatUsageTokens(row);
+): ReactNode {
+  if (metric !== "cost") return formatUsageTokens(row);
+  if (row.costKnown === false) return unpriced;
+  if (row.costPartial !== true) return formatUsd(row.costUsd);
+  // Under the figure, so every figure stands in one column.
+  return (
+    <span className="flex flex-col items-end">
+      {formatUsd(row.costUsd)}
+      <Text variant="note">partial</Text>
+    </span>
+  );
 }
 
 /** The part's share of the whole by the metric shown; none where its cost is not known. */

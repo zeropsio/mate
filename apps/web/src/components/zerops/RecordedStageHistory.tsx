@@ -65,7 +65,7 @@ export function RecordedStageHistory({
           <div className="flex flex-col gap-2 pt-2">
             {children}
             <div>
-              <GitBrowserLink to={{ ...repo, view: "commits" }}>Browse in Git</GitBrowserLink>
+              <GitBrowserLink to={{ ...repo, view: "commits" }}>Browse the code</GitBrowserLink>
             </div>
           </div>
         </CollapsiblePanel>

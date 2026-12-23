@@ -175,7 +175,7 @@ function ManyRow({ many }: { readonly many: ActivityMany }) {
           control={
             <ChevronRightIcon
               aria-hidden="true"
-              className="text-muted-foreground transition-transform duration-200 ease-out-strong group-aria-expanded/row:rotate-90 motion-reduce:transition-none"
+              className="size-4 text-muted-foreground transition-transform duration-200 ease-out-strong group-aria-expanded/row:rotate-90 motion-reduce:transition-none"
             />
           }
           lead={<Face face={many.face} />}

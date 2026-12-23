@@ -312,11 +312,7 @@ export function GitProjectGroup(props: GroupProps) {
       {group.repositories.length > 0 ? (
         <GitRepositoryRows appId={group.appId} repositories={group.repositories} {...props} />
       ) : lines === undefined && group.listed ? (
-        <EmptyState size="list">
-          {group.setup === undefined
-            ? "No code repository."
-            : "No code repository. Its setup is under Setup."}
-        </EmptyState>
+        <EmptyState size="list">No code yet</EmptyState>
       ) : null}
     </SettingsGroup>
   );

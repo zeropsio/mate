@@ -13,7 +13,13 @@ import {
   formatUsdTick,
   formatUsageCost,
 } from "@t3tools/shared/usageFormat";
-import { ChartAxis, ChartReadout, ChartReadoutRow } from "~/components/ui/chart";
+import {
+  ChartAxis,
+  ChartReadout,
+  ChartReadoutRow,
+  Legend,
+  LegendItem,
+} from "~/components/ui/chart";
 import { Text } from "~/components/ui/text";
 import {
   Tooltip,
@@ -27,6 +33,9 @@ const VIEW_WIDTH = 960;
 const VIEW_HEIGHT = 260;
 const TICK_COUNT = 4;
 const PLOT_TOP = 8;
+/** A period's bar: most of its column, never a slab where the periods are few. */
+const BAR_SHARE = 0.76;
+const BAR_MOST = 40;
 
 export type UsageChartMetric = "tokens" | "cost";
 
@@ -121,10 +130,7 @@ export function UsageProviderChart({
 
   const { ticks, stepX, toY, series } = useMemo(() => {
     const columns = buildPeriodColumns(periods, byPeriod, metric);
-    const peak = columns.reduce(
-      (max, column) => column.bands.reduce((inner, band) => Math.max(inner, band.value ?? 0), max),
-      0,
-    );
+    const peak = columns.reduce((max, column) => Math.max(max, column.total ?? 0), 0);
     const hasValues = columns.some((column) => column.total !== null);
     const scale = niceScale(peak === 0 && hasValues ? 1 : peak, TICK_COUNT);
     return {
@@ -236,42 +242,33 @@ export function UsageProviderChart({
               );
             })}
 
-            {periods.map((period, index) => (
-              <g key={period}>
-                {providers.map((provider, providerIndex) => {
-                  const value = series[index]?.bands.find(
-                    (band) => band.provider === provider,
-                  )?.value;
-                  if (value == null) return null;
-                  const width = Math.min(28, (stepX * 0.8) / providers.length);
-                  const height = Math.max(2, VIEW_HEIGHT - toY(value));
-                  return (
-                    <rect
-                      key={provider}
-                      data-usage-value={value}
-                      x={(index + 0.5) * stepX + (providerIndex - providers.length / 2) * width}
-                      y={VIEW_HEIGHT - height}
-                      width={width}
-                      height={height}
-                      fill={PROVIDER_PRESENTATION[provider].color}
-                    />
-                  );
-                })}
-              </g>
-            ))}
-
-            {hoverIndex === null ? null : (
-              <line
-                x1={(hoverIndex + 0.5) * stepX}
-                x2={(hoverIndex + 0.5) * stepX}
-                y1={PLOT_TOP}
-                y2={VIEW_HEIGHT}
-                stroke="currentColor"
-                strokeWidth={1}
-                className="text-muted-foreground"
-                vectorEffect="non-scaling-stroke"
-              />
-            )}
+            {periods.map((period, index) => {
+              const width = Math.min(BAR_MOST, stepX * BAR_SHARE);
+              let below = 0;
+              return (
+                <g key={period} opacity={hoverIndex === null || hoverIndex === index ? 1 : 0.5}>
+                  {providers.map((provider) => {
+                    const value = series[index]?.bands.find(
+                      (band) => band.provider === provider,
+                    )?.value;
+                    if (value == null || value === 0) return null;
+                    const height = Math.max(2, VIEW_HEIGHT - toY(value));
+                    below += height;
+                    return (
+                      <rect
+                        key={provider}
+                        data-usage-value={value}
+                        x={(index + 0.5) * stepX - width / 2}
+                        y={VIEW_HEIGHT - below}
+                        width={width}
+                        height={height}
+                        fill={PROVIDER_PRESENTATION[provider].color}
+                      />
+                    );
+                  })}
+                </g>
+              );
+            })}
           </svg>
           {/* Each period's hover and focus target, over its column: one tooltip names them all. */}
           <div className="absolute inset-0 flex">
@@ -295,6 +292,17 @@ export function UsageProviderChart({
       </div>
 
       <ChartAxis className="ms-16" labels={axis} />
+      {providers.length < 2 ? null : (
+        <Legend className="ms-16 mt-3">
+          {providers.map((provider) => (
+            <LegendItem
+              color={PROVIDER_PRESENTATION[provider].color}
+              key={provider}
+              label={PROVIDER_PRESENTATION[provider].label}
+            />
+          ))}
+        </Legend>
+      )}
     </div>
   );
 }

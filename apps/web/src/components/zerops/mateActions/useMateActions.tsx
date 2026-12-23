@@ -319,7 +319,7 @@ export function tellKept(
     title: project.name,
     description: where.line,
     ...(where.place === "git"
-      ? { actionProps: { children: "Open in Git", onClick: () => openGit(project.appId) } }
+      ? { actionProps: { children: "Open its code", onClick: () => openGit(project.appId) } }
       : {}),
   });
 }

@@ -1,4 +1,4 @@
-import { oneOrMany } from "@t3tools/shared/listWords";
+import { countWords, oneOrMany } from "@t3tools/shared/listWords";
 import { useHourClock } from "../../hooks/useHourClock";
 import { useNowMs } from "../../zerops/useNowMs";
 import { useZeropsSessionOptional } from "../../zerops/ZeropsSessionProvider";
@@ -348,6 +348,10 @@ export function UsagePage({
     canSeeOtherPeople,
   });
   const unpricedShare = merged.costQuality.unpricedShare;
+  const unpricedWords =
+    unpricedShare >= 1
+      ? "No model it used has a price."
+      : `${countWords(Number(report?.pricing.unpricedModelEntries ?? 0), "entry", "entries")} of models without a price are left out.`;
   const oneMate =
     dimensions.mates.length === 1
       ? [
@@ -473,10 +477,18 @@ export function UsagePage({
                           : formatUsd(merged.costUsd)
                         : formatTokens(merged.totalTokens)}
                       {metric === "cost" && unpricedShare > 0 && unpricedShare < 1 ? (
-                        <span className="text-body font-normal text-muted-foreground">
-                          {" "}
-                          · partial
-                        </span>
+                        <Tooltip>
+                          <TooltipTrigger
+                            render={
+                              <Button className="ms-1.5 align-baseline" variant="bare">
+                                <span className="text-body font-normal text-muted-foreground underline decoration-dotted underline-offset-4">
+                                  partial
+                                </span>
+                              </Button>
+                            }
+                          />
+                          <TooltipPopup variant="rich">{unpricedWords}</TooltipPopup>
+                        </Tooltip>
                       ) : null}
                     </p>
                     <Text render={<p />} variant="description">
@@ -484,29 +496,11 @@ export function UsagePage({
                         ? "What the agents’ work is worth at list prices. It is not what you pay."
                         : "What the agents processed, in tokens."}
                     </Text>
-                    <Text render={<p />} variant="note">
-                      {[
-                        sessionsLabel,
-                        windowLabel,
-                        metric === "cost" && unpricedShare > 0
-                          ? unpricedShare >= 1
-                            ? "No usable prices"
-                            : `${formatCount(Number(report?.pricing.unpricedModelEntries ?? 0))} unpriced model entries excluded`
-                          : "",
-                        oneMate,
-                        costsHidden ? COSTS_HIDDEN : "",
-                      ]
-                        .filter((part) => part !== "")
-                        .join(" · ")}
-                      {whoSummary}
-                    </Text>
-                    {costsHidden
-                      ? null
-                      : nativeCosts.map((cost) => (
-                          <Text key={cost.key} render={<p />} variant="note">
-                            {cost.value}
-                          </Text>
-                        ))}
+                    {costsHidden ? (
+                      <Text render={<p />} variant="note">
+                        {COSTS_HIDDEN}
+                      </Text>
+                    ) : null}
                     {report?.coverageMore || report?.groupsMore ? (
                       <Text render={<p />} variant="note" role="status">
                         This report contains more sources or groups than can be shown.
@@ -515,7 +509,6 @@ export function UsagePage({
                     {said(read) ? (
                       <UsageReadStatus read={read} label="usage" onRetry={refresh} />
                     ) : null}
-                    <UsageAutomatedBudget />
                   </>
                 )}
               </div>
@@ -543,6 +536,23 @@ export function UsagePage({
                   />
                 )}
               </div>
+              {/* What it is counted from, at the card's foot: read when somebody asks, not first. */}
+              {settling ? null : (
+                <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-t border-border px-5 py-3">
+                  <Text variant="note">
+                    {[
+                      sessionsLabel,
+                      windowLabel,
+                      oneMate,
+                      ...(costsHidden ? [] : nativeCosts.map((cost) => cost.value)),
+                    ]
+                      .filter((part) => part !== "")
+                      .join(" · ")}
+                    {whoSummary}
+                  </Text>
+                  <UsageAutomatedBudget />
+                </div>
+              )}
               {metric === "tokens" ? (
                 <UsageTotals
                   totals={settling ? null : merged}

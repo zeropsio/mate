@@ -243,7 +243,7 @@ const NAME_LENGTH = "A name has 1 to 100 characters.";
 const NAMES_UNIQUE = "Mate keeps project names unique, so choose another name.";
 
 /** Where a project with no Mate is found, as its name's refusal says it: a surface links it. */
-export const KEPT_CODE_PLACE = "Git, Kept code";
+export const KEPT_CODE_PLACE = "Code, Kept code";
 
 /**
  * Why a project's name will not do, before its press: too long, or held by a project of the

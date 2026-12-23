@@ -917,7 +917,7 @@ export function deletionReview(input: {
       place === "menu"
         ? `It stays in the menu with its ${listWords(keptKinds)}; Delete project… on its General tab deletes the rest any time.`
         : place === "git"
-          ? "It leaves the menu and waits under Git, Kept code: add a Mate to it or delete it there any time."
+          ? "It leaves the menu and waits under Code, Kept code: add a Mate to it or delete it there any time."
           : "Nothing of it stays. This can't be undone.",
   };
   const gone = rows.filter((row) => row.fate === "goes");

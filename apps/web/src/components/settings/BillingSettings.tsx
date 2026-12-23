@@ -333,7 +333,7 @@ function CreditCard({
                   `As of ${asOfWords(line.readAt, clock)}`
                 )
               ) : line.kind === "offer" ? (
-                `${organizationName} is on the free tier: a first top-up of $10 unlocks the paid tier and adds $50`
+                "On the free tier. A first top-up of $10 adds $50."
               ) : line.kind === "out" ? (
                 <span className="text-status-attention-text">{line.words}</span>
               ) : line.kind === "none" ? null : (
@@ -716,7 +716,7 @@ function SpendRow({
       {/* A project the person no longer sees, or one deleted since, still cost what it cost. */}
       <span
         className={cn(
-          "min-w-0 flex-1 truncate font-medium text-body sm:w-40 sm:flex-none",
+          "min-w-0 flex-1 truncate font-medium text-body sm:w-56 sm:flex-none",
           listed ? "text-foreground" : "text-muted-foreground",
         )}
       >
