@@ -26,6 +26,9 @@ import { Toggle } from "~/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "~/components/ui/tooltip";
 
+import type { FileChange } from "../designSession";
+import { valueChange } from "../system/variables.logic";
+
 import {
   lengthOf,
   sharedOf,
@@ -47,7 +50,11 @@ export interface InspectorHands {
   readonly mayEdit: boolean;
   /** One edit, or several as one change (one undo). */
   readonly edit: (edit: ScreenEdit | ReadonlyArray<ScreenEdit>) => void;
+  /** Edits of the screen and other files' changes (the theme's) as one change. */
+  readonly change: (edits: ReadonlyArray<ScreenEdit>, files: ReadonlyArray<FileChange>) => void;
   readonly preview: (edit: ScreenEdit | null) => void;
+  /** How many times the design's files use a variable. */
+  readonly usesOf: (variable: string) => number;
 }
 
 export function InspectorSection({
@@ -488,11 +495,26 @@ export function ColorProp({
 }) {
   const { elements } = hands;
   const set = write ?? ((value: string) => styleEdit(elements, { [property]: value }));
-  const value = sharedOf(elements, (element) => element.computed[property] ?? "");
+  // A drawing that says no fill of its own paints with its shapes' colours, which the page does
+  // not report as one: Mixed, never the black every SVG starts from.
+  const unsaid =
+    property === "fill" &&
+    elements.some(
+      (element) =>
+        element.node.tag === "svg" &&
+        element.declared.fill === undefined &&
+        !element.node.attributes.has("fill"),
+    );
+  const value = unsaid ? null : sharedOf(elements, (element) => element.computed[property] ?? "");
   const variable = ownVariableOf(hands, property);
   const colorTokens = hands.tokens.filter((token) => token.kind === "color");
   const held = !hands.mayEdit;
   const [open, setOpen] = useState(false);
+  // The variable it followed when the picker opened: changed off it, the colour may go to
+  // every use of that variable instead of this one alone.
+  const [followed, setFollowed] = useState<string | null>(null);
+  const shared =
+    open && followed !== null && variable === null && hands.usesOf(followed) > 1 ? followed : null;
   const parsed = value === null ? null : parseColor(value);
   const swatches = [
     {
@@ -509,6 +531,7 @@ export function ColorProp({
     <Popover
       onOpenChange={(next) => {
         setOpen(next);
+        if (next) setFollowed(variable);
         if (!next) hands.preview(null);
       }}
       open={open}
@@ -533,6 +556,24 @@ export function ColorProp({
               : (colorTokens.find((token) => token.name === variable)?.value ?? value ?? "#000000")
           }
         />
+        {shared === null || parsed === null ? null : (
+          // This one alone took the new colour: the others that share it are a press away.
+          <div className="mt-3 grid">
+            <Button
+              onClick={() => {
+                hands.change(
+                  [set(`var(${shared})`)],
+                  [valueChange(shared, null, formatColor(parsed, "hex"))],
+                );
+                setOpen(false);
+              }}
+              size="xs"
+              variant="secondary"
+            >
+              {`Change ${tokenLabel(shared)} everywhere`}
+            </Button>
+          </div>
+        )}
       </PopoverPopup>
     </Popover>
   );

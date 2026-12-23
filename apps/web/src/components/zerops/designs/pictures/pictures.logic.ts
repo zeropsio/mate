@@ -3,7 +3,7 @@
  * element is to a picture, and the ask the composer gets. Nothing here sends: the person reads the
  * ask beside the canvas's chip, says what to show, and sends it.
  */
-import type { ScreenNode } from "@t3tools/shared/design/model";
+import type { ScreenEdit, ScreenNode } from "@t3tools/shared/design/model";
 
 /**
  * What may be asked of a picture: a new one, an editable drawing, another take, a cut-out, the
@@ -65,6 +65,52 @@ export function pictureTargetOf(node: ScreenNode): PictureTarget | null {
   if (fill !== undefined) return { kind: "fill", file: fill };
   if (node.children.length > 0 || (node.text ?? "").trim() !== "") return null;
   return { kind: "box" };
+}
+
+/** A picture's file in a person's words: `assets/my-cake.jpg` → `my cake`. */
+export const wordsOfPicture = (file: string): string =>
+  file
+    .replace(/^.*\//u, "")
+    .replace(/\.[^.]+$/u, "")
+    .replace(/[-_\s]+/gu, " ")
+    .trim();
+
+/**
+ * What puts `file` in as these elements' picture: a picture element's file, and a description
+ * that tells of the new picture, never the old one (its name too where it was that description);
+ * a box's ground, covered. Elements that take no picture are left out.
+ */
+export function newPictureEdits(
+  nodes: ReadonlyArray<ScreenNode>,
+  file: string,
+): ReadonlyArray<ScreenEdit> {
+  const words = wordsOfPicture(file);
+  return nodes.flatMap((node): ScreenEdit[] => {
+    const target = pictureTargetOf(node);
+    if (target === null) return [];
+    if (target.kind !== "image") {
+      return [
+        {
+          kind: "style",
+          nodes: [node.id],
+          set: {
+            "background-image": `url(${file})`,
+            "background-size": "cover",
+            "background-position": "center",
+          },
+        },
+      ];
+    }
+    const said = node.attributes.get("alt");
+    const named = node.attributes.get("data-name");
+    return [
+      { kind: "attribute", nodes: [node.id], name: "src", value: file },
+      { kind: "attribute", nodes: [node.id], name: "alt", value: words },
+      ...(named !== undefined && named === said
+        ? [{ kind: "attribute" as const, nodes: [node.id], name: "data-name", value: words }]
+        : []),
+    ];
+  });
 }
 
 /** Whether `act` can be asked of `target`: all but a new picture or drawing need one to start from. */

@@ -52,6 +52,8 @@ export interface DesignInspectorProps {
   readonly onCloseCard: (file: string) => void;
   /** A component's prop renamed, in its definition and every instance that sets it. */
   readonly onRenameProp: (part: DesignPart, from: string, to: string) => void;
+  /** How many times the design's files use a variable. */
+  readonly usesOf: (variable: string) => number;
   /** Several edits of the selected screen, and other files' changes, as one change. */
   readonly onChange: (edits: ReadonlyArray<ScreenEdit>, files?: ReadonlyArray<FileChange>) => void;
   /** Back from a component's card to where it was gone to from; null when there is no way back. */
@@ -82,7 +84,9 @@ export function DesignInspector(props: DesignInspectorProps) {
     themes: props.themes,
     mayEdit: props.mayEdit,
     edit: props.onEdit,
+    change: (edits, files) => props.onChange(edits, files),
     preview: props.onPreview,
+    usesOf: props.usesOf,
   };
   // A new selection starts every section afresh: a per-side toggle is the selection's own.
   const key = hands.elements.map((element) => element.node.id).join(" ");
@@ -159,7 +163,7 @@ export function DesignInspector(props: DesignInspectorProps) {
   return (
     <aside
       aria-label="Properties"
-      className="flex max-h-full min-h-0 w-65 max-w-full shrink-0 flex-col text-foreground"
+      className="flex max-h-full min-h-0 w-full shrink-0 flex-col text-foreground"
       data-zerops-surface="design-inspector"
     >
       {sections.length === 0 ? (

@@ -77,7 +77,12 @@ export function Pointer({
     | ((
         tip: { readonly x: number; readonly y: number },
         size: { readonly width: number; readonly height: number },
-      ) => { readonly right: boolean; readonly below: boolean })
+      ) => {
+        readonly right: boolean;
+        readonly below: boolean;
+        /** Off the tip altogether, in the stage's pixels from where it stands right and below. */
+        readonly shift?: { readonly x: number; readonly y: number };
+      })
     | undefined;
   /**
    * Among pointers standing close: 0 keeps its chip where it fits; 1 and more turn it to the left
@@ -105,9 +110,18 @@ export function Pointer({
     if (!element) return;
     const size = { width: element.offsetWidth, height: element.offsetHeight };
     const fit = fits.current?.({ x, y }, size) ?? { right: room.current(x), below: true };
-    const side = laneNow.current > 0 || !fit.right ? "left" : "right";
+    const shift = fit.shift ?? null;
+    const side = shift === null && (laneNow.current > 0 || !fit.right) ? "left" : "right";
     if (element.dataset.side !== side) element.dataset.side = side;
-    const above = fit.below ? undefined : "";
+    const down = shift === null ? Math.max(0, laneNow.current - 1) * LANE_PX : 0;
+    const translate =
+      shift === null
+        ? down === 0
+          ? ""
+          : `0 ${String(down)}px`
+        : `${String(Math.round(shift.x))}px ${String(Math.round(shift.y))}px`;
+    if (element.style.translate !== translate) element.style.translate = translate;
+    const above = fit.below || shift !== null ? undefined : "";
     if (element.dataset.above !== above) {
       if (above === undefined) delete element.dataset.above;
       else element.dataset.above = above;
@@ -115,8 +129,6 @@ export function Pointer({
   }, []);
   useEffect(() => {
     laneNow.current = lane;
-    const down = Math.max(0, lane - 1) * LANE_PX;
-    if (chip.current) chip.current.style.translate = down === 0 ? "" : `0 ${String(down)}px`;
     const at = position.current;
     if (at) sideFor(at.x, at.y);
   }, [lane, sideFor]);

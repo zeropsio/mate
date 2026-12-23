@@ -43,7 +43,9 @@ import {
   MenuSubTrigger,
   MenuTrigger,
 } from "~/components/ui/menu";
+import { PictureFrame } from "~/components/ui/picture-frame";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
+import { SelectButton } from "~/components/ui/select";
 import { ScrubField } from "~/components/ui/scrub-field";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
@@ -51,7 +53,6 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { GradientEditor } from "../inspector/GradientEditor";
 import { attributeEdit, BLEND_MODES, sharedOf, styleEdit } from "../inspector/inspector.logic";
 import {
-  ChoiceSelect,
   Choices,
   ColorProp,
   IconPress,
@@ -59,6 +60,7 @@ import {
   InspectorSection,
   type InspectorHands,
 } from "../inspector/InspectorParts";
+import { newPictureEdits, wordsOfPicture } from "../pictures/pictures.logic";
 import { CodeInputs, ShaderGallery } from "./CodeParts";
 import { FillHandles } from "./FillHandles";
 import { PictureCrop } from "./PictureCrop";
@@ -109,6 +111,60 @@ function useUpload() {
 }
 
 const BLEND_NAMES = (mode: string) => mode[0]!.toUpperCase() + mode.slice(1).replaceAll("-", " ");
+
+/** A picture of the design, small, at a line's height beside its words. */
+function PictureMark({ file }: { readonly file: string }) {
+  const url = usePaint().pictureUrl(file);
+  return (
+    <PictureFrame className="size-5 shrink-0" size="mark">
+      {url === null ? null : <img alt="" className="size-full object-cover" src={url} />}
+    </PictureFrame>
+  );
+}
+
+/**
+ * A picture element's picture: a photo from the person's computer first, then the design's own
+ * pictures, each shown small beside its words.
+ */
+function PictureChoice({
+  file,
+  disabled,
+  onChoose,
+}: {
+  /** null: the selected pictures differ. */
+  readonly file: string | null;
+  readonly disabled: boolean;
+  readonly onChoose: (file: string) => void;
+}) {
+  const { assets, upload: canUpload } = usePaint();
+  const upload = useUpload();
+  return (
+    <Menu>
+      <MenuTrigger
+        disabled={disabled}
+        render={<SelectButton icon={null} size="field" variant="flat" />}
+      >
+        {file === null || file === "" ? null : <PictureMark file={file} />}
+        <span className="truncate">
+          {file === null ? "Mixed" : file === "" ? "No picture" : wordsOfPicture(file)}
+        </span>
+      </MenuTrigger>
+      <MenuPopup align="start">
+        <MenuItem disabled={canUpload === null} onClick={() => upload(onChoose)}>
+          <UploadIcon />
+          Use a photo from my computer…
+        </MenuItem>
+        {assets.length > 0 ? <MenuSeparator /> : null}
+        {assets.map((each) => (
+          <MenuItem key={each} onClick={() => onChoose(each)}>
+            <PictureMark file={each} />
+            {wordsOfPicture(each)}
+          </MenuItem>
+        ))}
+      </MenuPopup>
+    </Menu>
+  );
+}
 
 /** How a picture element fills its box (`object-fit`). */
 const OBJECT_FITS = [
@@ -463,12 +519,13 @@ function FillLayers({
                     onClick={() => upload((file) => add(newPicture(file)))}
                   >
                     <UploadIcon />
-                    Upload…
+                    Use a photo from my computer…
                   </MenuItem>
                   {assets.length > 0 ? <MenuSeparator /> : null}
                   {assets.map((file) => (
                     <MenuItem key={file} onClick={() => add(newPicture(file))}>
-                      {file.replace(/^assets\//u, "")}
+                      <PictureMark file={file} />
+                      {wordsOfPicture(file)}
                     </MenuItem>
                   ))}
                 </MenuSubPopup>
@@ -510,15 +567,17 @@ function FillLayers({
       {pictures ? (
         <>
           <InspectorRow label="Picture">
-            <ChoiceSelect
-              choices={assets.map((file) => ({
-                value: file,
-                label: file.replace(/^assets\//u, ""),
-              }))}
+            <PictureChoice
               disabled={!mayEdit}
-              name="Picture"
-              onChoose={(file) => hands.edit(attributeEdit(elements, "src", file))}
-              value={sharedOf(elements, (element) => element.node.attributes.get("src") ?? "")}
+              file={sharedOf(elements, (element) => element.node.attributes.get("src") ?? "")}
+              onChoose={(file) =>
+                hands.edit([
+                  ...newPictureEdits(
+                    elements.map((element) => element.node),
+                    file,
+                  ),
+                ])
+              }
             />
           </InspectorRow>
           {screen === null ? null : <PictureCrop hands={hands} screen={screen} />}

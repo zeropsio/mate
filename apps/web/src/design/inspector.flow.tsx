@@ -37,6 +37,7 @@ const looking = (selection: InspectorSelection, mayEdit = true): DesignInspector
   onCloseCard: ignore,
   onRenameProp: ignore,
   onChange: ignore,
+  usesOf: () => 1,
   onBackFromCard: null,
   themeText: null,
   slotSuggestions: () => [],
@@ -45,7 +46,12 @@ const looking = (selection: InspectorSelection, mayEdit = true): DesignInspector
 });
 
 export default defineFlow<(typeof states.states)[number], DesignInspectorProps>(states, {
-  view: DesignInspector,
+  // As wide as the floating inspector's own holder on the canvas.
+  view: (props) => (
+    <div className="flex max-h-full min-h-0 w-65">
+      <DesignInspector {...props} />
+    </div>
+  ),
   frame: "page",
   states: {
     frame: looking(SELECTIONS.frame),

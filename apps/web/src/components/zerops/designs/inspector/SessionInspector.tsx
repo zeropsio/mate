@@ -17,6 +17,7 @@ import { PressSection } from "../io/PressSection";
 import { goToComponent } from "../libraries/goToComponent";
 import { editsForVariant, renamedProp, slotSuggestions } from "../system/components.logic";
 import { paintSlot } from "../paint/paintSlot";
+import { variableUses } from "../system/variables.logic";
 import { withInnerNodes } from "../canvas/instanceSets";
 import { DesignInspector } from "./DesignInspector";
 import { selectionFromCanvas, usedInDesign } from "./inspector.logic";
@@ -122,6 +123,9 @@ export function SessionInspector() {
           ...(files === undefined ? {} : { files }),
         });
       }}
+      usesOf={(variable) =>
+        variableUses(variable, files).reduce((sum, each) => sum + each.count, 0)
+      }
       onCloseCard={(file) => store.getState().closePart(file)}
       onShowVariant={(file, value) => store.getState().chooseCardVariant(file, value)}
       shownVariant={shownVariant}

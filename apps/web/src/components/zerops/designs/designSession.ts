@@ -352,6 +352,8 @@ export interface DesignSessionState {
   readonly insetRight: number;
   /** The same at its left edge (the layers). */
   readonly insetLeft: number;
+  /** The same at its foot (a narrow canvas's sheet): a selection stands above it, fits keep clear. */
+  readonly insetBottom: number;
   /** The person at this canvas by name, as the notes and replies they write are signed; null unknown. */
   readonly person: string | null;
   /** The same person by their Zerops user id: their own notes say You; null unknown. */
@@ -464,6 +466,7 @@ export interface DesignSessionActions {
   readonly backFromPart: (file: string) => void;
   readonly setInsetRight: (pixels: number) => void;
   readonly setInsetLeft: (pixels: number) => void;
+  readonly setInsetBottom: (pixels: number) => void;
   readonly setPerson: (person: string | null, personId?: string | null) => void;
   readonly setMenu: (menu: DesignSessionState["menu"]) => void;
   /**
@@ -735,8 +738,16 @@ export function createDesignSession(
     return placed;
   };
   const notYetDrawing = (hands: ReadonlyArray<DesignHand>): ReadonlyArray<DesignHand> => {
+    // A Mate starting says so on the page itself: its own pointer comes in with its first
+    // subagent, or with its first write, never before.
+    const subagents = hands.some((hand) => hand.by === "subagent");
     const waiting = hands.filter(
-      (hand) => hand.screen === null && !hand.copy && !hand.waiting && !claims.has(hand.id),
+      (hand) =>
+        hand.screen === null &&
+        !hand.copy &&
+        !hand.waiting &&
+        !claims.has(hand.id) &&
+        (hand.by === "subagent" || subagents),
     );
     return waiting.length === 0 ? NO_WAITING_HANDS : waiting;
   };
@@ -1254,12 +1265,12 @@ export function createDesignSession(
 
     /** `upTo` the most zoom; `share`, the box's width as a share of the room at most instead. */
     const viewToFit = (box: Box, upTo: number, share = false): CanvasView => {
-      const { viewport: whole, insetRight, insetLeft } = get();
+      const { viewport: whole, insetRight, insetLeft, insetBottom } = get();
       // What floats over an edge is not room to fit into; too narrow for both, the left gives way.
       const left = whole.width - insetRight - insetLeft < 240 ? 0 : insetLeft;
       const viewport = {
         width: Math.max(120, whole.width - insetRight - left),
-        height: whole.height,
+        height: Math.max(120, whole.height - insetBottom),
       };
       const pad = Math.min(96, Math.max(24, Math.min(viewport.width, viewport.height) * 0.08));
       // The corner bar stands over the top, and a screen's name over its top edge: clear of both.
@@ -1397,6 +1408,7 @@ export function createDesignSession(
       cameFrom: new Map(),
       insetRight: 0,
       insetLeft: 0,
+      insetBottom: 0,
       person: null,
       personId: null,
       menu: null,
@@ -1745,6 +1757,7 @@ export function createDesignSession(
       },
       setInsetRight: (insetRight) => set({ insetRight }),
       setInsetLeft: (insetLeft) => set({ insetLeft }),
+      setInsetBottom: (insetBottom) => set({ insetBottom }),
       setPerson: (person, personId = null) => set({ person, personId }),
       setMenu: (menu) => set({ menu }),
       openView: () => {

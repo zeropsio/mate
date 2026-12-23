@@ -134,10 +134,10 @@ const ANA: DesignHand = {
  * A version drawn as a real run saves it: the page's head, then a whole section per save, each
  * making the screen taller. `title` names it, `tone` gives its sections their own ground.
  */
-function sectionsOf(title: string, tone: string): ReadonlyArray<string> {
+function sectionsOf(title: string, tone: string, width = 1440): ReadonlyArray<string> {
   const head = `<!doctype html>
 <title>${title}</title>
-<meta name="viewport" content="width=1440" />
+<meta name="viewport" content="width=${String(width)}" />
 <body class="bg-ground font-sans text-ink">
   <main class="mx-auto flex max-w-5xl flex-col gap-14 px-12 py-16">
 `;
@@ -211,10 +211,11 @@ const LIVE: ReadonlyArray<{
       name: "Care guide",
       words: "Care guide",
       face: "rose",
-      screen: "home.v4.html",
+      screen: "home-phone.v2.html",
       writing: true,
     },
-    steps: sectionsOf("Home · V4", "moss"),
+    // A phone page, narrower than its writer's plate far out.
+    steps: sectionsOf("Home, phone · V2", "moss", 390),
     gaps: [12, 9, 15, 8, 12],
   },
 ];

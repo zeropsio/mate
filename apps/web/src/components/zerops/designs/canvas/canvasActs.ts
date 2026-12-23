@@ -33,6 +33,7 @@ import {
   pictureActFits,
   PICTURE_SIGN_INS,
   pictureRoute,
+  newPictureEdits,
   pictureTargetOf,
   type PictureAct,
   type PictureTarget,
@@ -1403,6 +1404,37 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     offered: (_host, session) => session.manifest.isStyle,
     run: (store) =>
       store.getState().changeManifest((manifest) => ({ ...manifest, isStyle: false })),
+  },
+  {
+    id: "picture-own",
+    name: "Use a photo from my computer…",
+    group: "Pictures",
+    keys: null,
+    can: (session) => session.mayEdit && pictureTarget(session) !== null,
+    run: (store) => {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = "image/*";
+      input.addEventListener("change", () => {
+        const chosen = input.files?.[0];
+        if (!chosen) return;
+        void store
+          .getState()
+          .putAsset(chosen)
+          .then((file) => {
+            const session = store.getState();
+            const nodes = picked(session);
+            const tree = nodes ? session.tree(nodes.screen) : null;
+            if (!nodes || !tree) return;
+            const elements = nodes.nodes.flatMap((id) => {
+              const node = tree.nodes.get(id);
+              return node ? [node] : [];
+            });
+            session.edit(nodes.screen, newPictureEdits(elements, file));
+          });
+      });
+      input.click();
+    },
   },
   pictureAct("picture", "Make a picture…"),
   pictureAct("drawing", "Draw an icon or illustration…"),

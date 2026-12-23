@@ -47,8 +47,9 @@ const groupOf = (route: PictureRoute): string =>
       ? "sign-in"
       : `${route.kind}:${route.drawer.instanceId}`;
 
-/** Made here first (crop, shapes), then asked of the Mate. */
+/** A photo of the person's own first, then made here (crop, shapes), then asked of the Mate. */
 const PICTURE_ACT_IDS = [
+  "picture-own",
   "picture-crop",
   "picture-shapes",
   "picture-picture",

@@ -491,6 +491,32 @@ function HandPointer({
       viewport.width - insetRight,
     );
     const bottom = box ? view.y + (box.y + box.height) * view.zoom : Number.POSITIVE_INFINITY;
+    // A page narrower than its plate (a phone far out): the plate stands outside it on free
+    // ground, right of the page where no other page is, else under it.
+    if (box && box.width * view.zoom < size.width + CHIP_OFFSET.x * 2) {
+      const left = view.x + box.x * view.zoom;
+      const pageRight = left + box.width * view.zoom;
+      const free = (cx: number, cy: number) =>
+        cx + size.width <= viewport.width - insetRight &&
+        state.screens.every((file) => {
+          if (file === hand.screen) return true;
+          const other = screenBox(state, file);
+          if (!other) return true;
+          const ox = view.x + other.x * view.zoom;
+          const oy = view.y + other.y * view.zoom;
+          return (
+            cx + size.width <= ox ||
+            cx >= ox + other.width * view.zoom ||
+            cy + size.height <= oy ||
+            cy >= oy + other.height * view.zoom
+          );
+        });
+      const from = { x: x + CHIP_OFFSET.x, y: y + CHIP_OFFSET.y };
+      const beside = { x: pageRight + 8, y: from.y };
+      const under = { x: left, y: bottom + 8 };
+      const to = free(beside.x, beside.y) ? beside : under;
+      return { right: true, below: true, shift: { x: to.x - from.x, y: to.y - from.y } };
+    }
     return {
       right: x + CHIP_OFFSET.x + size.width <= right,
       below: y + CHIP_OFFSET.y + size.height <= bottom,

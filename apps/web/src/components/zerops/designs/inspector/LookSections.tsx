@@ -38,6 +38,7 @@ import {
   FONT_WEIGHTS,
   fontChoices,
   fontNameOf,
+  fontWords,
   hasStroke,
   isHidden,
   sharedOf,
@@ -100,8 +101,11 @@ export function TypeSection({
     const variable = variableOf(element, "font-family");
     if (variable !== null) return `var(${variable})`;
     const name = fontNameOf(element.computed["font-family"] ?? "");
+    // The system's own stack (`-apple-system, …`) is the one System choice, never its code.
     return (
-      fonts.find((choice) => choice.value === name || choice.value === `"${name}"`)?.value ?? name
+      fonts.find((choice) => choice.value === name || choice.value === `"${name}"`)?.value ??
+      fonts.find((choice) => choice.label === fontWords(name))?.value ??
+      name
     );
   });
   // The words on their ground, by the one contrast rule; said only where they fall below AA.

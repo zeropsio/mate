@@ -25,7 +25,6 @@ import type { Box } from "@t3tools/shared/design/model";
 import { codeKindOf } from "@t3tools/shared/design/shaders/code";
 
 import { Button } from "~/components/ui/button";
-import { useMediaQuery } from "~/hooks/useMediaQuery";
 import {
   Menu,
   MenuItem,
@@ -47,6 +46,7 @@ import {
   type DesignSession,
   createDesignSession,
   DesignSessionContext,
+  NOTHING_SELECTED,
   screenBox,
   useDesignSession,
   useDesignSessionStore,
@@ -58,12 +58,14 @@ import { LayersFloat } from "../layers/LayersFloat";
 import { findLayer } from "../layers/layersState";
 import { SelectionName } from "../layers/SelectionName";
 import { BringBackOffers } from "../people/BringBackOffers";
+import { SystemColumn } from "../system/SystemColumn";
 import { usePaintBudget } from "../paint/usePaintBudget";
 import type { PointedDesign } from "../pointed";
 import type { DesignHand, DesignSource } from "../source";
 import { CanvasNotes } from "./CanvasNotes";
 import { CanvasMenus } from "./CanvasMenus";
 import { CanvasOverlay } from "./CanvasOverlay";
+import { CanvasSheet, SheetValues } from "./CanvasSheet";
 import { CanvasToolbar } from "./CanvasToolbar";
 import { Tip } from "./Tip";
 import { play, present } from "../io/playing";
@@ -372,14 +374,24 @@ function CanvasStage({
     return () => observer.disconnect();
   }, [stage]);
   const roomForBoth = stageWidth >= BOTH_COLUMNS;
+  // Too narrow even for one column beside the screens: the one standing is a sheet at the foot.
+  const roomForOne = stageWidth >= ONE_COLUMN;
   const selected = useDesignSession((s) => s.selection.kind !== "none");
   const [front, setFront] = useState<"list" | "inspector">("list");
+  // A press in the list pulled up in the sheet selects with the list still in hand.
+  const listUp = useRef(false);
   useEffect(
     () =>
       store.subscribe((now, before) => {
-        // A pick on the canvas brings the inspector; one made in the list leaves the list in use.
+        // A pick on the canvas brings the inspector; one made in the list, or while the list stands
+        // up as the sheet, leaves the list in use.
         const inList = document.activeElement?.closest("[data-layers]") != null;
-        if (now.selection !== before.selection && now.selection.kind !== "none" && !inList) {
+        if (
+          now.selection !== before.selection &&
+          now.selection.kind !== "none" &&
+          !inList &&
+          !listUp.current
+        ) {
           setFront("inspector");
         }
         if (now.layersOpen && !before.layersOpen) setFront("list");
@@ -388,6 +400,25 @@ function CanvasStage({
   );
   // A design that is gone or refused keeps only the way back: nothing on it can be used.
   const open = sourceState !== "gone" && sourceState !== "refused";
+  const sheet =
+    roomForOne || !open
+      ? null
+      : layersOpen && (front === "list" || !selected)
+        ? "list"
+        : selected && inspector
+          ? "inspector"
+          : null;
+  // The list comes pulled up, as it was asked for; the inspector folded, as a tap is to look.
+  const [sheetUp, setSheetUp] = useState(false);
+  const [sheetOf, setSheetOf] = useState(sheet);
+  if (sheetOf !== sheet) {
+    setSheetOf(sheet);
+    setSheetUp(sheet === "list");
+  }
+  useEffect(() => {
+    listUp.current = sheet === "list" && sheetUp;
+  }, [sheet, sheetUp]);
+  const footRoom = useDesignSession((s) => s.insetBottom);
 
   useCanvasHands(stage, store, {
     onAsk,
@@ -477,6 +508,20 @@ function CanvasStage({
     const timer = setTimeout(stand, STANDS_WITHIN_MS);
     return () => clearTimeout(timer);
   }, [read, stage, stands, store, whole]);
+
+  const inspectorActs = (
+    <>
+      {onAsk ? <MakePicture host={{ ask: onAsk, agent }} /> : null}
+      {onAsk ? (
+        <VersionsAsk
+          mate={mate}
+          models={agent?.subagentModels ?? null}
+          onAsk={(ask, send) => onAsk(ask, undefined, send ? { send: true } : undefined)}
+        />
+      ) : null}
+      {acts}
+    </>
+  );
 
   useFrameWatching(store);
   useFollowingFit(store);
@@ -613,7 +658,9 @@ function CanvasStage({
           </Toolbar>
         ) : null}
       </div>
-      {open ? <LayersFloat folded={!roomForBoth && front !== "list" && selected} /> : null}
+      {open ? (
+        <LayersFloat folded={!roomForOne || (!roomForBoth && front !== "list" && selected)} />
+      ) : null}
       {past ? (
         <div className="absolute top-14 left-1/2 -translate-x-1/2 @5xl:top-3" data-canvas-chrome>
           {past}
@@ -623,20 +670,8 @@ function CanvasStage({
       ) : null}
       {inspector ? (
         <FloatingInspector
-          folded={!roomForBoth && front !== "inspector" && layersOpen}
-          acts={
-            <>
-              {onAsk ? <MakePicture host={{ ask: onAsk, agent }} /> : null}
-              {onAsk ? (
-                <VersionsAsk
-                  mate={mate}
-                  models={agent?.subagentModels ?? null}
-                  onAsk={(ask, send) => onAsk(ask, undefined, send ? { send: true } : undefined)}
-                />
-              ) : null}
-              {acts}
-            </>
-          }
+          folded={!roomForOne || (!roomForBoth && front !== "inspector" && layersOpen)}
+          acts={inspectorActs}
         >
           {inspector}
         </FloatingInspector>
@@ -644,7 +679,51 @@ function CanvasStage({
       <div className="pointer-events-none absolute inset-x-0 top-14 flex justify-center">
         <BringBackOffers at="head" />
       </div>
-      <div className="pointer-events-none absolute inset-x-0 bottom-3 flex flex-col items-center gap-2">
+      {sheet === "list" ? (
+        <CanvasSheet
+          closeLabel="Close the column"
+          key="list"
+          label={COLUMN_PAGES.find((each) => each.page === columnPage)?.name ?? "Layers"}
+          layers
+          line={
+            <>
+              <Text variant="heading">
+                {COLUMN_PAGES.find((each) => each.page === columnPage)?.name}
+              </Text>
+              {selected ? <SelectionName /> : null}
+            </>
+          }
+          onClose={() => setLayersOpen(false)}
+          onUp={setSheetUp}
+          up={sheetUp}
+        >
+          <SystemColumn />
+        </CanvasSheet>
+      ) : sheet === "inspector" ? (
+        <CanvasSheet
+          closeLabel="Select nothing"
+          key="inspector"
+          label="Inspector"
+          line={
+            <>
+              <SelectionName />
+              <SheetValues />
+            </>
+          }
+          onClose={() => store.getState().select(NOTHING_SELECTED)}
+          onUp={setSheetUp}
+          up={sheetUp}
+        >
+          <div className="flex shrink-0 items-center justify-end gap-1 border-b border-rule px-1.5 py-1.5 empty:hidden">
+            {inspectorActs}
+          </div>
+          {inspector}
+        </CanvasSheet>
+      ) : null}
+      <div
+        className="pointer-events-none absolute inset-x-0 bottom-3 flex flex-col items-center gap-2 transition-transform duration-200 ease-out-strong motion-reduce:transition-none"
+        style={sheet === null ? undefined : { translate: `0 ${String(-footRoom)}px` }}
+      >
         <BringBackOffers at="foot" />
         <Notice />
         {open ? (
@@ -704,6 +783,8 @@ const COLUMN_PAGES = [
 
 /** The least canvas width for the list and the inspector both, with 320 px of canvas between. */
 const BOTH_COLUMNS = 272 + INSPECTOR_ROOM + 320;
+/** The least canvas width for one of them floating beside 320 px of canvas. */
+const ONE_COLUMN = INSPECTOR_ROOM + 320;
 
 function FloatingInspector({
   acts,
@@ -712,13 +793,10 @@ function FloatingInspector({
 }: {
   readonly acts: ReactNode;
   readonly children: ReactNode;
-  /** The list stands in its place for now: the canvas is too narrow for both. */
+  /** The list stands in its place for now, or the canvas is too narrow: the sheet holds it. */
   readonly folded: boolean;
 }) {
-  // A phone under a finger looks, comments and types words: the inspector would cover the
-  // canvas it is held over.
-  const phone = useMediaQuery("(pointer: coarse) and (max-width: 640px)");
-  const shown = useDesignSession((s) => s.selection.kind !== "none") && !folded && !phone;
+  const shown = useDesignSession((s) => s.selection.kind !== "none") && !folded;
   const setInsetRight = useDesignSession((s) => s.setInsetRight);
   useEffect(() => {
     setInsetRight(shown ? INSPECTOR_ROOM : 0);
@@ -1324,7 +1402,7 @@ function useClearOfFloats(store: DesignSessionStore) {
     const settle = () => {
       const state = store.getState();
       if (!pending || pressed || state.drag !== null) return;
-      const { selection, view, viewport, insetLeft, insetRight } = state;
+      const { selection, view, viewport, insetLeft, insetRight, insetBottom } = state;
       const place = selection.kind === "nodes" ? screenBox(state, selection.screen) : null;
       const measured = selection.kind === "nodes" ? state.boxes.get(selection.screen) : undefined;
       const boxes =
@@ -1347,7 +1425,23 @@ function useClearOfFloats(store: DesignSessionStore) {
       let by = 0;
       if (right - left > roomRight - roomLeft || left < roomLeft) by = roomLeft - left;
       else if (right > roomRight) by = roomRight - right;
-      if (Math.abs(by) >= 1) state.glideView({ ...view, x: view.x + by });
+      // Over a sheet at the foot it stands above the sheet and the tools on it, under the corner
+      // bar; one taller than the room keeps where it is while a part of it shows.
+      let down = 0;
+      if (insetBottom > 0) {
+        const top = Math.min(...boxes.map((box) => view.y + box.y * view.zoom));
+        const bottom = Math.max(...boxes.map((box) => view.y + (box.y + box.height) * view.zoom));
+        const roomTop = CORNER_CLEAR;
+        const roomBottom = viewport.height - insetBottom - FOOT_TOOLS - FLOAT_CLEAR;
+        if (bottom - top <= roomBottom - roomTop) {
+          if (top < roomTop) down = roomTop - top;
+          else if (bottom > roomBottom) down = roomBottom - bottom;
+        } else if (top > roomBottom - SHOWN_AT_LEAST) down = roomBottom - SHOWN_AT_LEAST - top;
+        else if (bottom < roomTop + SHOWN_AT_LEAST) down = roomTop + SHOWN_AT_LEAST - bottom;
+      }
+      if (Math.abs(by) >= 1 || Math.abs(down) >= 1) {
+        state.glideView({ ...view, x: view.x + by, y: view.y + down });
+      }
     };
     const down = () => {
       pressed = true;
@@ -1363,6 +1457,7 @@ function useClearOfFloats(store: DesignSessionStore) {
       if (
         state.insetLeft !== previous.insetLeft ||
         state.insetRight !== previous.insetRight ||
+        state.insetBottom !== previous.insetBottom ||
         state.selection !== previous.selection
       ) {
         pending = true;
@@ -1409,6 +1504,12 @@ function useWritingHoldsView(store: DesignSessionStore, stage: HTMLElement | nul
 
 /** The room kept between the selection and what floats over the stage's edge. */
 const FLOAT_CLEAR = 16;
+/** The corner bar and a screen's name over its top edge. */
+const CORNER_CLEAR = 88;
+/** The tools' bar standing on a sheet at the foot, with its gap. */
+const FOOT_TOOLS = 48;
+/** Of a selection taller than the room, this much in sight is enough. */
+const SHOWN_AT_LEAST = 96;
 
 /** How often, and how long apart, looks that missed part of the selection are asked again. */
 const LOOKS_RETRIES = 20;

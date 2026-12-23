@@ -15,6 +15,8 @@ export interface PaintDesign {
   readonly assets: ReadonlyArray<string>;
   /** The design's file a page loads at `address` (a picture's computed url); the address itself for none. */
   readonly fileOf: (address: string) => string;
+  /** A picture of the design at the address a page loads it from, for a small picture of it; null for none. */
+  readonly pictureUrl: (file: string) => string | null;
   /** Puts a picture from the person's disk into the design and answers its file; null where none can. */
   readonly upload: ((file: File) => Promise<string>) | null;
   /**
@@ -36,6 +38,7 @@ const NO_DESIGN: PaintDesign = {
   code: new Map(),
   assets: [],
   fileOf: (address) => address,
+  pictureUrl: () => null,
   upload: null,
   change: () => {},
 };
@@ -69,6 +72,7 @@ export function useSessionPaintDesign(): PaintDesign {
     code,
     assets,
     upload: (file) => store.getState().putAsset(file),
+    pictureUrl: (file) => store.getState().assetUrl(file),
     fileOf: (address) => {
       if (assets.includes(address)) return address;
       const { assetUrl } = store.getState();
