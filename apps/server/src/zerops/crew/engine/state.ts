@@ -1316,15 +1316,21 @@ export const usageOf = (state: Pick<CrewState, "usage">, login: string): number 
 
 /**
  * The fullest usage window of the crewmates' logins the run's stop still holds (not let past it,
- * `RunRecord.pastStop`); `null` before any reading.
+ * `RunRecord.pastStop`), and whose it is; `null` before any reading.
  */
-export const usagePercentOf = (state: CrewState): number | null => {
+export const fullestUsage = (
+  state: CrewState,
+): { readonly login: string; readonly percent: number } | null => {
   const past = new Set(state.run?.pastStop ?? []);
-  const readings = membersInOrder(state).flatMap((member) => {
-    const reading = past.has(member.login) ? null : usageOf(state, member.login);
-    return reading === null ? [] : [reading];
+  const readings = membersInOrder(state).flatMap(({ login }) => {
+    const percent = past.has(login) ? null : usageOf(state, login);
+    return percent === null ? [] : [{ login, percent }];
   });
-  return readings.length === 0 ? null : Math.max(...readings);
+  return readings.reduce<(typeof readings)[number] | null>(
+    (fullest, reading) =>
+      fullest === null || reading.percent > fullest.percent ? reading : fullest,
+    null,
+  );
 };
 
 /** The run's clock at `nowMs`: what it kept, and what it counts on since. */

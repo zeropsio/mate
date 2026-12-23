@@ -69,7 +69,7 @@ import {
   reviewsUnderWay,
   shownStateOf,
   tasksInOrder,
-  usagePercentOf,
+  fullestUsage,
   type AttentionRecord,
   type CrewState,
   type MemberRecord,
@@ -640,6 +640,7 @@ const toCrewmate = (
 const toRun = (state: CrewState): CrewRun | null => {
   const run = state.run;
   if (run === null) return null;
+  const usage = fullestUsage(state);
   return {
     id: run.id,
     state: run.state,
@@ -661,7 +662,8 @@ const toRun = (state: CrewState): CrewRun | null => {
     countingFrom: run.since === null ? null : iso(run.since),
     ...(run.state === "paused" && run.pausedAt != null ? { pausedAt: iso(run.pausedAt) } : {}),
     spentUsd: run.spentUsd,
-    usagePercent: usagePercentOf(state),
+    usagePercent: usage?.percent ?? null,
+    ...(usage === null ? {} : { usageLogin: usage.login }),
     options: run.options,
   };
 };

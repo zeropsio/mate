@@ -647,6 +647,8 @@ export const CrewRun = Schema.Struct({
    * it); `null` when none reports any.
    */
   usagePercent: Schema.NullOr(Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 100 }))),
+  /** The login whose window that is; absent where none reports any, and from a Mate that does not say. */
+  usageLogin: Schema.optionalKey(TrimmedNonEmptyString),
   options: CrewRunOptions,
 });
 export type CrewRun = typeof CrewRun.Type;

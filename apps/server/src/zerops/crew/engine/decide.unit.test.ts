@@ -1103,7 +1103,7 @@ it("CD-WAKESAFRESH: A lead's wakes are capped only in a row, counted again from 
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts |         used: usagePercentOf(state), →         used: null,
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |         used: fullestUsage(state)?.percent ?? null, →         used: null,
 it("CD-FINISHROOM: The lead's wake once everything planned has landed says how much of its logins' usage the crew has used and where its run stops; breaks: a lead finishes a brief it fell short of with most of the run's room unused", () => {
   const w = personAccepts("HUD");
   w.tell({ _tag: "Gauge", login: "claudeAgent", windows: [{ percent: 8, resetsAt: null }] });
@@ -1114,6 +1114,17 @@ it("CD-FINISHROOM: The lead's wake once everything planned has landed says how m
       .at(-1)
       ?.includes("The crew has used 8% of its logins' usage; the run has no usage stop."),
   ]).toEqual(["finish", true]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/state.ts |       fullest === null || reading.percent > fullest.percent ? reading : fullest, →       fullest ?? reading,
+it("CD-USAGELOGIN: A run's usage figure is that of its fullest login and says whose it is; breaks: with crewmates on two plans the person reads that one is nearly at its stop and cannot tell which", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), { ...writer("backend"), login: "codex" }));
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.tell({ _tag: "Gauge", login: "claudeAgent", windows: [{ percent: 61, resetsAt: null }] });
+  w.tell({ _tag: "Gauge", login: "codex", windows: [{ percent: 71, resetsAt: null }] });
+  const { run } = crewSnapshotOf(w.state, { ...VIEW, nowMs: w.now });
+  expect([run?.usagePercent, run?.usageLogin]).toEqual([71, "codex"]);
 });
 
 // witness: apps/server/src/zerops/crew/engine/project.ts |       if (stopWithLead(state, task)) return undefined; →       if (!stopWithLead(state, task)) return undefined;

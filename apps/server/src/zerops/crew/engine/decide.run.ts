@@ -89,7 +89,7 @@ import {
   stopKey,
   tasksInOrder,
   nextRenewal,
-  usagePercentOf,
+  fullestUsage,
   type CrewState,
   type LeadWake,
   type MemberRecord,
@@ -363,7 +363,7 @@ const nextWake = (
     return {
       wake: { key: done.key, kind: "finish", taskId: null },
       card: finishCard(done.landed, {
-        used: usagePercentOf(state),
+        used: fullestUsage(state)?.percent ?? null,
         stop: runningRun(state)?.options.stopAtUsagePercent ?? null,
       }),
     };
