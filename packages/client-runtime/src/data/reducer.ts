@@ -368,6 +368,21 @@ function reduceRows(
     )
       continue;
     draft ??= new Map(state.facts);
+    // HQ saying again what is held moves its revision alone: nobody reads the value again.
+    if (
+      held !== null &&
+      current?.revision.kind === "hq" &&
+      row.revision.kind === "hq" &&
+      sameValue(current, {
+        ...fact,
+        method: current.method,
+        via: current.via,
+        revision: current.revision,
+      })
+    ) {
+      draft.set(key, { ...fact, content: held });
+      continue;
+    }
     draft.set(key, fact);
     const deletedMembers = spec.deletedMembers as
       | ((

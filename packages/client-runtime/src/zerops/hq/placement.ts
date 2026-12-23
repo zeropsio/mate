@@ -19,6 +19,7 @@ import type { CandidateRow } from "../projections/candidates.ts";
 import type { ZeropsProject } from "../api/project.ts";
 
 import type { Known } from "../knowledge/known.ts";
+import { keptFor } from "../keptFor.ts";
 import type { HqMate, HqOperation, HqStructure } from "./client.ts";
 
 /** Mate placement readers use app projects/births, independently of environment targets. */
@@ -282,15 +283,26 @@ export type HqMateOfferStates =
     }
   | { readonly held: false; readonly createRecord: HqOfferState };
 
+/** Each Mate the structure holds, by its project: in no application first, then in the first that does. */
+const matesOf = keptFor((structure: MatePlacementStructure) => {
+  const mates = new Map<
+    string,
+    | MatePlacementStructure["ungrouped"][number]
+    | MatePlacementStructure["apps"][number]["projects"][number]
+  >();
+  for (const mate of [
+    ...structure.ungrouped,
+    ...structure.apps.flatMap((app) => app.projects.filter((project) => project.mate != null)),
+  ])
+    if (!mates.has(mate.projectId)) mates.set(mate.projectId, mate);
+  return mates;
+});
+
 export function hqMateOffers(
   structure: MatePlacementStructure,
   projectId: string,
 ): HqMateOfferStates {
-  const mate =
-    structure.ungrouped.find((entry) => entry.projectId === projectId) ??
-    structure.apps
-      .flatMap((app) => app.projects)
-      .find((entry) => entry.projectId === projectId && entry.mate != null);
+  const mate = matesOf(structure).get(projectId);
   if (mate === undefined) {
     return {
       held: false,

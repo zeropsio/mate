@@ -10,6 +10,7 @@ import type { ZeropsUserId } from "@t3tools/contracts";
 
 import { isTokenMember, mateMemberName } from "../../zerops/mateAccess.ts";
 import type { ZeropsOrganizationMember } from "../../zerops/api/account.ts";
+import { keptFor } from "../../zerops/keptFor.ts";
 import { memberPicture } from "../../zerops/memberPicture.ts";
 import type { ProjectionReads } from "../store.ts";
 
@@ -71,8 +72,10 @@ export function zeropsPeople(
   return peopleOfMembers(members.value);
 }
 
-/** Names and pictures from one admitted organization-member list. */
-export function peopleOfMembers(
+/** Names and pictures from one admitted organization-member list, built once for that list. */
+export const peopleOfMembers = keptFor(namedMembers);
+
+function namedMembers(
   members: ReadonlyArray<ZeropsOrganizationMember>,
 ): ReadonlyMap<string, ZeropsPerson> {
   const people = new Map<string, ZeropsPerson>();

@@ -377,6 +377,16 @@ it("ST8: An HQ record a reset leaves out is kept: only an explicit removal takes
   expect(readsOfState(state).members(apps).ids).toEqual(["shop"]);
 });
 
+// witness: packages/client-runtime/src/data/reducer.ts | draft.set(key, { ...fact, content: held }); → draft.set(key, { ...fact, content: held }); changed.add(key);
+it("ST-HQSAME: HQ saying a held value again moves its revision and wakes nobody, and a value it changes wakes its readers; breaks: every Mate's row is worked out again when HQ repeats itself", () => {
+  const again = { ...shop, value: { ...shop.value }, revision: hq("a", 2) };
+  const renamed = { ...shop, value: { ...shop.value, name: "Market" }, revision: hq("a", 3) };
+  const same = reduceAccount(apply(attachedHq(), [resetApps([shop])]), resetApps([again]));
+  expect(same.changed.has("hqApp:shop")).toBe(false);
+  expect(readsOfState(same.state).fact("hqApp", "shop")).toMatchObject({ revision: hq("a", 2) });
+  expect(reduceAccount(same.state, resetApps([renamed])).changed.has("hqApp:shop")).toBe(true);
+});
+
 // witness: packages/client-runtime/src/data/reducer.ts | if (!current(state, input.scopes)) → if (input.kind === "hq-ready" && !current(state, input.scopes))
 it("ST9: A delivery of a superseded HQ registration is fenced out whole", () => {
   const state = apply(attachedHq(), [resetApps([shop], 0)]);

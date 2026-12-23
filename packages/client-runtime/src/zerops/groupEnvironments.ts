@@ -25,6 +25,7 @@ import { environmentKeyed } from "./deployToken.ts";
 import { deploymentReadFailed, type Deployment } from "./flow/deployment.ts";
 import type { Shown } from "./knowledge/known.ts";
 import { PRODUCTION_SETTING_UP } from "./groupFlow.ts";
+import { keptFor } from "./keptFor.ts";
 import { changesCountWords } from "./projectAttention.ts";
 import { STAGE_SETTING_UP } from "./stopComing.ts";
 
@@ -280,18 +281,34 @@ export function listedEnvironmentsOf(
     readonly hq?: HqPlacement | undefined;
   }>,
 ): Pick<ApplicationEnvironmentFacts, "listed" | "devstages"> {
-  const listed: Array<HeldEnvironment> = [];
-  const devstages: Array<{ readonly id: string; readonly name: string }> = [];
-  for (const project of projects) {
-    const membership = readZeropsMembership(project);
-    if (membership.groupId !== groupId) continue;
-    if (membership.role === "devstage")
-      devstages.push({ id: project.id, name: projectNameInApp(project) });
-    const tier = environmentTierForRole(membership.role);
-    if (tier !== undefined) listed.push({ id: project.id, tier });
-  }
-  return { listed, devstages };
+  return listedByApp(projects).get(groupId) ?? NONE_LISTED;
 }
+
+type ListedEnvironments = Pick<ApplicationEnvironmentFacts, "listed" | "devstages">;
+
+const NONE_LISTED: ListedEnvironments = { listed: [], devstages: [] };
+
+const listedByApp = keptFor(
+  (
+    projects: Parameters<typeof listedEnvironmentsOf>[1],
+  ): ReadonlyMap<string, ListedEnvironments> => {
+    const byApp = new Map<
+      string,
+      { listed: Array<HeldEnvironment>; devstages: Array<{ id: string; name: string }> }
+    >();
+    for (const project of projects) {
+      const { groupId, role } = readZeropsMembership(project);
+      if (groupId === undefined) continue;
+      let app = byApp.get(groupId);
+      if (app === undefined) byApp.set(groupId, (app = { listed: [], devstages: [] }));
+      if (role === "devstage")
+        app.devstages.push({ id: project.id, name: projectNameInApp(project) });
+      const tier = environmentTierForRole(role);
+      if (tier !== undefined) app.listed.push({ id: project.id, tier });
+    }
+    return byApp;
+  },
+);
 
 /**
  * The one projection of an application's environments: what it holds — HQ's record (a Zerops one
