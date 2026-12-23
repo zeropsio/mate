@@ -130,7 +130,7 @@ function CommitRows({
         <p className="py-1 ps-15 pe-3 font-sans text-body text-muted-foreground">and more</p>
       ) : null}
       {rest === undefined ? null : (
-        <FoldButton className="mt-1" onClick={onShowAll} size="sm">
+        <FoldButton className="mt-1 -ms-2.5" onClick={onShowAll} size="sm">
           Show all {rest}
         </FoldButton>
       )}

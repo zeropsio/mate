@@ -136,8 +136,8 @@ export function TaskSourcesView({
       <div className="grid min-w-0 gap-4" data-settings-sub-page="">
         <div className="grid min-w-0 justify-items-start gap-1">
           <DoorButton
+            className="-ms-2.5"
             to="back"
-
             data-zerops-sources-back=""
             onClick={form.onBack}
             size="sm"

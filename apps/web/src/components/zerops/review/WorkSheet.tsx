@@ -333,7 +333,7 @@ export function WorkSheet({
     >
       {frame === "page" && trail !== undefined ? <div className="flex min-w-0">{trail}</div> : null}
       {back === undefined ? null : (
-        <div className="-mb-2 flex min-w-0">
+        <div className="-mb-2 -ms-2.5 flex min-w-0">
           <DoorButton to="back" data-review-back="" onClick={back.onPress} size="sm">
             {back.label}
           </DoorButton>
@@ -552,10 +552,10 @@ export function WorkCardSheet({
         data-work-sheet-head=""
       >
         {trail === undefined ? null : (
-          <div className={cn("flex min-w-0", !page && "-mb-2")}>{trail}</div>
+          <div className={cn("flex min-w-0", !page && "-mb-2 -ms-2.5")}>{trail}</div>
         )}
         {back === undefined ? null : (
-          <div className="-mb-2 flex min-w-0">
+          <div className="-mb-2 -ms-2.5 flex min-w-0">
             <DoorButton to="back" data-review-back="" onClick={back.onPress} size="sm">
               {back.label}
             </DoorButton>

@@ -81,12 +81,13 @@ export function ReleaseList({ children }: { readonly children: ReactNode }) {
 }
 
 /**
- * What stands under the rows, on their grid: a quiet verb whose edge starts where the versions do.
+ * What stands under the rows, on their grid: a quiet verb whose words start where the versions do.
  */
 export function ReleaseListFoot({ children }: { readonly children: ReactNode }) {
   return (
     <li className="col-span-full grid min-w-0 grid-cols-subgrid px-3.5 pb-0.5">
-      <span className="col-span-full flex min-w-0 pt-1">{children}</span>
+      {/* A ghost button's own inset is taken back, so its words keep the column's edge. */}
+      <span className="col-span-full -ms-2.5 flex min-w-0 pt-1">{children}</span>
     </li>
   );
 }

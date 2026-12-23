@@ -162,6 +162,7 @@ function renderNodeList({
       {entry.nextCursor !== undefined ? (
         <li style={{ paddingLeft: depth * 12 }}>
           <FoldButton
+            className="-ms-2"
             data-zerops-data-tree-load-more={key}
             disabled={loadingKeys.has(key)}
             onClick={() => onLoadMore(path, entry.nextCursor as string)}

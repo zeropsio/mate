@@ -201,7 +201,8 @@ export function ProjectAccessChips({
       ))}
       {/* Adding people is a quiet tool under the people, never a tile as big as one of them. */}
       {addable === null ? null : (
-        <span className="flex items-center gap-1">
+        // The quiet button's words share the chips' start edge.
+        <span className="-ms-2.5 flex items-center gap-1">
           <AddAccess adding={adding} candidates={addable.candidates} onAdd={addable.onAdd} />
         </span>
       )}
@@ -748,7 +749,8 @@ export function AccessDraftFold({
   const listId = useId();
   return (
     <section aria-label={label} className="flex flex-col gap-1" data-zerops-surface="access-fold">
-      <div className="flex min-h-7 items-center justify-between gap-3">
+      {/* The quiet button's words end on the section's end edge. */}
+      <div className="-me-2.5 flex min-h-7 items-center justify-between gap-3">
         <Label render={<h3 />}>{label}</Label>
         <Button
           aria-controls={open ? listId : undefined}

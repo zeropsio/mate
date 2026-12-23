@@ -30,7 +30,7 @@ export function CrewRunsOnControl({
     return (
       <Button
         aria-label={name}
-        className="min-w-0"
+        className="-ms-2.5 min-w-0"
         data-crew-runs-on
         onClick={onEdit}
         size="sm"
@@ -50,7 +50,7 @@ export function CrewRunsOnControl({
         render={
           <Button
             aria-label={availabilityName(label, availability)}
-            className="min-w-0"
+            className="-ms-2.5 min-w-0"
             data-crew-runs-on
             size="sm"
             variant="ghost"

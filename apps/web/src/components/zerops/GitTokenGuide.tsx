@@ -83,6 +83,7 @@ export function GitTokenGuide({ project }: { readonly project: string }) {
                 )}
                 <p>
                   <DoorButton
+                    className="-ms-2.5"
                     render={<a href={guide.tokenUrl} rel="noopener noreferrer" target="_blank" />}
                     size="sm"
                     to="away"

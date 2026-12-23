@@ -27,9 +27,9 @@ const selectTriggerVariants = cva(
       variant: {
         default:
           "w-full min-w-36 border-input bg-field bg-clip-ground text-foreground shadow-xs/5 ring-ring/24 before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-control)-1px)] not-data-disabled:not-focus-visible:not-aria-invalid:not-data-pressed:before:shadow-edge pointer-coarse:after:absolute pointer-coarse:after:size-full pointer-coarse:after:min-h-11 focus-visible:border-ring focus-visible:ring-[3px] aria-invalid:border-destructive/36 focus-visible:aria-invalid:border-destructive/64 focus-visible:aria-invalid:ring-field-invalid [&_svg:not([class*='opacity-'])]:opacity-80 [&_svg:not([class*='text-'])]:text-icon-muted [[data-disabled],:focus-visible,[aria-invalid],[data-pressed]]:shadow-none",
-        /** A quiet trigger: a hairline edge as a quiet button's, lit on the item's hover ground under the pointer and while open. */
+        /** A quiet trigger: lit on the item's hover ground under the pointer and while open. */
         ghost:
-          "border-foreground/14 text-secondary-label focus-visible:ring-2 focus-visible:ring-ring [:hover,[data-pressed]]:bg-item-hover [:hover,[data-pressed]]:text-foreground",
+          "border-transparent text-secondary-label focus-visible:ring-2 focus-visible:ring-ring [:hover,[data-pressed]]:bg-item-hover [:hover,[data-pressed]]:text-foreground",
         /**
          * A choice in a dense property panel, beside `ScrubField`: the segmented track's ground, no
          * edge until the pointer or the focus is on it.

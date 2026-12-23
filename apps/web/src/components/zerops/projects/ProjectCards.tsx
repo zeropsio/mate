@@ -554,7 +554,10 @@ function CardMates<T>({
       <SectionHeader
         action={
           onAdd === undefined || addWhy !== null ? undefined : (
-            <SectionAction onClick={onAdd}>+ Add a Mate</SectionAction>
+            // Its words end on the card's own edge, its press reaching past them.
+            <span className="-me-2.5 flex">
+              <SectionAction onClick={onAdd}>+ Add a Mate</SectionAction>
+            </span>
           )
         }
         count={mates.length > 1 ? mates.length : undefined}

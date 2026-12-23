@@ -88,7 +88,7 @@ export function DnsRecords({
         )}
       </ul>
       <div>
-        <div>
+        <div className="-ms-2.5">
           <FoldButton aria-expanded={ways} onClick={() => setWays((was) => !was)} size="sm">
             Other ways
           </FoldButton>

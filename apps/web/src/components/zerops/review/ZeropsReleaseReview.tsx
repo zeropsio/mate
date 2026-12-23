@@ -219,6 +219,7 @@ function OutsideCommitsList({
         </Text>
         {list.state === "closed" || list.state === "reading" ? (
           <FoldButton
+            className="-ms-2.5"
             disabled={list.state === "reading"}
             onClick={list.state === "closed" ? list.onShow : undefined}
             size="sm"

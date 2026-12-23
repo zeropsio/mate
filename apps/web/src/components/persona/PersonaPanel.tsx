@@ -361,7 +361,7 @@ export function PersonaPanelBody(
           key={`editor:${String(view.session)}`}
           ref={rootRef}
         >
-          <div className="flex">
+          <div className="-ms-2.5 flex">
             <DoorButton to="back" onClick={() => close(true)} size="sm">
               {PERSONA_PAGE_WORDS.back}
             </DoorButton>

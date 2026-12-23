@@ -624,7 +624,7 @@ function ContrastMark({ pairs }: { readonly pairs: ReturnType<typeof contrastPai
         aria-label={`Contrast ${ratioWords(worst.ratio)}, below AA`}
         delay={150}
         openOnHover
-        render={<Button size="2xs" variant="cell" />}
+        render={<Button size="2xs" variant="ghost" />}
       >
         {ratioWords(worst.ratio).replace(" : 1", "")}
       </PopoverTrigger>
@@ -688,7 +688,7 @@ function VariableCell({
             <MenuTrigger
               disabled={!mayEdit}
               render={
-                <Button className="w-full min-w-0 shrink justify-start" size="xs" variant="cell" />
+                <Button className="w-full min-w-0 shrink justify-start" size="xs" variant="ghost" />
               }
             />
           }
@@ -781,7 +781,7 @@ function VariableCell({
           <PopoverTrigger
             disabled={!mayEdit}
             render={
-              <Button className="w-full min-w-0 shrink justify-start" size="xs" variant="cell" />
+              <Button className="w-full min-w-0 shrink justify-start" size="xs" variant="ghost" />
             }
           />
         }

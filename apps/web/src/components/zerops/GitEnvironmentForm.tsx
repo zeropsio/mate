@@ -249,6 +249,7 @@ export function GitEnvironmentForm({
                   link fills in the name, owner, expiry and permissions.
                 </p>
                 <DoorButton
+                  className="-ms-2.5"
                   render={
                     <a href={repository.guide.tokenUrl} rel="noopener noreferrer" target="_blank" />
                   }
@@ -283,6 +284,7 @@ export function GitEnvironmentForm({
                   names.
                 </p>
                 <DoorButton
+                  className="-ms-2.5"
                   render={
                     <a href={repository.guide.tokenUrl} rel="noopener noreferrer" target="_blank" />
                   }

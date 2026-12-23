@@ -130,7 +130,7 @@ function CompactCard({
             className={cn(
               "relative z-1 col-start-3 row-start-1 -my-1 flex items-center self-center",
               endDrops &&
-                "@max-[26rem]/mate-card:col-span-2 @max-[26rem]/mate-card:col-start-2 @max-[26rem]/mate-card:row-start-3 @max-[26rem]/mate-card:mt-0.5",
+                "@max-[26rem]/mate-card:col-span-2 @max-[26rem]/mate-card:col-start-2 @max-[26rem]/mate-card:row-start-3 @max-[26rem]/mate-card:mt-0.5 @max-[26rem]/mate-card:-ms-2.5",
             )}
           >
             {end}

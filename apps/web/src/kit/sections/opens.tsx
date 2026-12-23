@@ -8,13 +8,13 @@ export default defineKitSection({
   id: "opens",
   title: "Folds and doors",
   purpose:
-    "Presses that say by a sign what they open: a fold turns its ⌄ over, a door ends in the arrow that says where it leads. Both have the edge every press has.",
+    "Presses that say by a sign what they open: a fold turns its ⌄ over, a door ends in the arrow that says where it leads.",
   group: "Chosen",
   kind: "Actions",
   source: "apps/web/src/components/ui/opens.tsx",
   render: () => (
     <Specimens>
-      <SpecimenBlock title="A press that acts, for comparison: the same edge, no sign">
+      <SpecimenBlock title="A press that acts, for comparison: no sign">
         <SpecimenGrid size="lg">
           <Specimen label='<Button variant="ghost">' note="quieter than the main press">
             <Button size="sm" variant="ghost">

@@ -10,7 +10,7 @@ import { Button, InlineButton } from "./button";
 /**
  * Presses that say by a sign what they open: a fold ends in ⌄ and turns it over while open, a door
  * ends in › inside Mate, in ↗ where it leaves Mate, in ⌄ where it opens over this page, and a way
- * back starts with ‹. The sign is on top of the edge every press has, never instead of it.
+ * back starts with ‹. The sign says it is a press, and what comes of it.
  */
 const FOLD_SIGN =
   "transition-[rotate] duration-200 ease-out-strong group-aria-expanded/fold:rotate-180 motion-reduce:transition-none";

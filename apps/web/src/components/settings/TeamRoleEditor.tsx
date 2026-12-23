@@ -85,7 +85,7 @@ export function TeamRoleEditor({
       <FoldButton
         aria-controls={`${id}-advanced`}
         aria-expanded={shown}
-        className="justify-self-start"
+        className="-ms-2.5 justify-self-start"
         onClick={() => setOpen(!shown)}
         size="sm"
       >

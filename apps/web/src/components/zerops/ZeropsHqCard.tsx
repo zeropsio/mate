@@ -104,7 +104,7 @@ function ZeropsHqCardView({
         {view.opens ? (
           <FoldButton
             aria-expanded={open}
-
+            className="-ms-2"
             onClick={() => onOpenChange(!open)}
             size="xs"
           >

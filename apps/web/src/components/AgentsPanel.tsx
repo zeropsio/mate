@@ -571,7 +571,7 @@ export function AgentsPanel({
           <div className="flex min-w-0 flex-col gap-2">
             {/* The way back stands first, where the page's words start. */}
             <Button
-              className="self-start"
+              className="-ms-2.5 self-start"
               onClick={() => select({ kind: "group", id: groupOfCard.id })}
               size="sm"
               variant="ghost"
