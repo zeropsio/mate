@@ -1,0 +1,147 @@
+/**
+ * What a typed number means in a dense property field: a plain number, a sum (`100/3`, `8*2+4`),
+ * a unit kept as written (`1.5rem`) or the field's own when none is typed, or a keyword the field
+ * accepts (`auto`).
+ */
+
+/** A length as CSS writes it: `16px`, `1.5rem`, `50%`, `0.4` (no unit). */
+export interface Length {
+  readonly number: number;
+  readonly unit: string;
+}
+
+const LENGTH = /^(-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?)([a-z%]*)$/iu;
+
+export function readLength(text: string): Length | null {
+  const match = LENGTH.exec(text.trim());
+  if (match === null) return null;
+  return { number: Number(match[1]), unit: (match[2] ?? "").toLowerCase() };
+}
+
+/** Two places at most, no trailing zeros: `33.33`, `16`, `0.5`. */
+export function formatNumber(value: number): string {
+  const rounded = Math.round(value * 100) / 100;
+  return Object.is(rounded, -0) ? "0" : String(rounded);
+}
+
+export const formatLength = (length: Length): string =>
+  `${formatNumber(length.number)}${length.unit}`;
+
+type Token =
+  | { readonly kind: "number"; readonly value: number; readonly unit: string }
+  | { readonly kind: "op"; readonly op: "+" | "-" | "*" | "/" | "(" | ")" };
+
+function tokenize(text: string): Token[] | null {
+  const tokens: Token[] = [];
+  let rest = text.replace(/\s+/gu, "");
+  while (rest !== "") {
+    const op = rest[0];
+    if (op === "+" || op === "-" || op === "*" || op === "/" || op === "(" || op === ")") {
+      tokens.push({ kind: "op", op });
+      rest = rest.slice(1);
+      continue;
+    }
+    const match = /^(\d+\.?\d*|\.\d+)([a-z%]*)/iu.exec(rest);
+    if (match === null) return null;
+    tokens.push({ kind: "number", value: Number(match[1]), unit: (match[2] ?? "").toLowerCase() });
+    rest = rest.slice(match[0].length);
+  }
+  return tokens;
+}
+
+/** A sum of numbers: `+ -` over `* /` over a signed number or a bracket. Null when it is not one. */
+function evaluate(tokens: ReadonlyArray<Token>): { value: number; unit: string } | null {
+  let at = 0;
+  let unit = "";
+  const peek = () => tokens[at];
+  const primary = (): number | null => {
+    const token = tokens[at++];
+    if (token === undefined) return null;
+    if (token.kind === "number") {
+      if (token.unit !== "") {
+        // One unit per sum: `10px + 2rem` has no answer here.
+        if (unit !== "" && unit !== token.unit) return null;
+        unit = token.unit;
+      }
+      return token.value;
+    }
+    if (token.op === "-") {
+      const value = primary();
+      return value === null ? null : -value;
+    }
+    if (token.op === "+") return primary();
+    if (token.op === "(") {
+      const value = sum();
+      const close = tokens[at++];
+      return close?.kind === "op" && close.op === ")" ? value : null;
+    }
+    return null;
+  };
+  const product = (): number | null => {
+    let value = primary();
+    for (let next = peek(); value !== null && next?.kind === "op"; next = peek()) {
+      if (next.op !== "*" && next.op !== "/") break;
+      at++;
+      const right = primary();
+      if (right === null) return null;
+      value = next.op === "*" ? value * right : value / right;
+    }
+    return value;
+  };
+  const sum = (): number | null => {
+    let value = product();
+    for (let next = peek(); value !== null && next?.kind === "op"; next = peek()) {
+      if (next.op !== "+" && next.op !== "-") break;
+      at++;
+      const right = product();
+      if (right === null) return null;
+      value = next.op === "+" ? value + right : value - right;
+    }
+    return value;
+  };
+  const value = sum();
+  if (value === null || at !== tokens.length || !Number.isFinite(value)) return null;
+  return { value, unit };
+}
+
+export interface FieldRules {
+  /** The unit a bare number takes: `px`, `%`, `deg`, or `""` for none. */
+  readonly unit: string;
+  /** Words the field takes as they are: `auto`, `normal`. */
+  readonly keywords?: ReadonlyArray<string>;
+  readonly min?: number;
+  readonly max?: number;
+}
+
+/** What a typed text sets, or null when it means nothing the field takes. */
+export function readTyped(text: string, rules: FieldRules): string | null {
+  const trimmed = text.trim().toLowerCase();
+  if (trimmed === "") return null;
+  if (rules.keywords?.includes(trimmed)) return trimmed;
+  const tokens = tokenize(trimmed);
+  if (tokens === null || tokens.length === 0) return null;
+  const result = evaluate(tokens);
+  if (result === null) return null;
+  const number = Math.min(rules.max ?? Infinity, Math.max(rules.min ?? -Infinity, result.value));
+  return formatLength({ number, unit: result.unit === "" ? rules.unit : result.unit });
+}
+
+/**
+ * The value an arrow or a scrub makes: `steps` steps on from the value shown, in its own unit.
+ * A keyword or nothing starts from `from`, the number the field draws (`auto` → its measured width).
+ */
+export function stepped(
+  value: string | null,
+  steps: number,
+  step: number,
+  rules: FieldRules,
+  from = 0,
+): string {
+  const length = value === null ? null : readLength(value);
+  const unit = length === null ? rules.unit : length.unit;
+  // A rem or an em moves by tenths: a whole one is 16 px.
+  const unitStep = unit === "rem" || unit === "em" ? step / 10 : step;
+  const number = (length?.number ?? from) + steps * unitStep;
+  const bounded = Math.min(rules.max ?? Infinity, Math.max(rules.min ?? -Infinity, number));
+  return formatLength({ number: bounded, unit });
+}

@@ -4,7 +4,7 @@ import { defineKitSection } from "../kitSection";
 import { Specimen, SpecimenBlock, SpecimenGrid, Specimens } from "../Specimen";
 import { specimenLabel } from "../specimenLabel";
 
-const SIZES = ["sm", "compact", "default", "lg", "xl", "hero", "name", "title"] as const;
+const SIZES = ["sm", "compact", "default", "lg", "xl", "hero", "name", "title", "field"] as const;
 
 function InputSpecimens() {
   return (

@@ -13,8 +13,21 @@ type InputProps = Omit<InputPrimitive.Props & React.RefAttributes<HTMLInputEleme
    * name's 16 px step, semibold, so the name keeps its type as it becomes a field.
    * `title`: a name that heads its page, typed while it is new (a crewmate's before Add): the
    * default field at the title's 20 px step, semibold, with the room a field gives its words.
+   * `field`: words in a dense property panel beside `ScrubField`, 28 px at every width in caption
+   * words, on the segmented track's ground with no edge until the pointer or the caret is in it.
    */
-  size?: "sm" | "compact" | "default" | "lg" | "xl" | "hero" | "inline" | "name" | "title" | number;
+  size?:
+    | "sm"
+    | "compact"
+    | "default"
+    | "lg"
+    | "xl"
+    | "hero"
+    | "inline"
+    | "name"
+    | "title"
+    | "field"
+    | number;
   /** Monospace with tabular digits, for paths, commands, colors and numbers. */
   font?: "default" | "mono";
   unstyled?: boolean;
@@ -65,6 +78,7 @@ function Input({
     size === "hero" &&
       "h-11.5 px-[calc(--spacing(4)-1px)] text-emphasis leading-11.5 sm:h-11.5 sm:text-emphasis sm:leading-11.5",
     size === "title" && "h-9 leading-9 sm:h-9 sm:leading-9",
+    size === "field" && "h-7 px-2 text-caption leading-7 sm:h-7 sm:text-caption sm:leading-7",
     size === "inline" &&
       "field-sizing-content h-auto min-w-[1ch] px-0 leading-[inherit] [text-align:inherit] sm:h-auto sm:leading-[inherit]",
     props.type === "search" &&
@@ -110,7 +124,11 @@ function Input({
             size === "inline" &&
             "rounded-mark bg-background px-0.5 ring-1 ring-ring has-aria-invalid:ring-destructive",
           !unstyled &&
+            size === "field" &&
+            "relative inline-flex w-full rounded-control bg-input/40 text-caption text-foreground transition-shadow duration-150 hover:inset-ring hover:inset-ring-border has-focus-visible:inset-ring has-focus-visible:inset-ring-ring has-disabled:opacity-64",
+          !unstyled &&
             size !== "inline" &&
+            size !== "field" &&
             "relative inline-flex w-full rounded-control border border-input bg-field bg-clip-ground text-typed text-foreground shadow-xs/5 ring-ring/24 transition-shadow before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-control)-1px)] not-has-disabled:not-has-focus-visible:not-has-aria-invalid:before:shadow-edge has-focus-visible:has-aria-invalid:border-destructive/64 has-focus-visible:has-aria-invalid:ring-field-invalid has-aria-invalid:border-destructive/36 has-focus-visible:border-ring has-autofill:bg-field-autofill has-disabled:opacity-64 has-[:disabled,:focus-visible,[aria-invalid]]:shadow-none has-focus-visible:ring-[3px] sm:text-body",
           !unstyled && size === "compact" && "rounded-control",
           !unstyled && size === "name" && "font-semibold sm:text-typed",

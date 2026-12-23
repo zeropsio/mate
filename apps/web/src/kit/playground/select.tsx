@@ -22,10 +22,10 @@ export default definePlayground({
   controls: {
     variant: {
       kind: "enum",
-      options: ["default", "ghost", "button"],
+      options: ["default", "ghost", "flat", "button"],
       note: "button: a choice offered as a press",
     },
-    size: { kind: "enum", options: ["xs", "sm", "default", "lg", "compact"] },
+    size: { kind: "enum", options: ["xs", "sm", "default", "lg", "compact", "field"] },
     disabled: { kind: "boolean" },
   },
   initial: { variant: "default", size: "default", disabled: false },

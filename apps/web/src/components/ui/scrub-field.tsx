@@ -1,0 +1,178 @@
+"use client";
+
+import { useRef, useState, type PointerEvent, type ReactNode } from "react";
+
+import { cn } from "~/lib/utils";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
+
+import { readTyped, stepped, type FieldRules } from "./scrub-field.logic";
+
+/** Pixels show bare, as design tools write them: `16`, `1.5rem`, `50%`; a bare number typed is px. */
+const shownLength = (value: string | null): string => value?.replace(/(\d)px$/u, "$1") ?? "";
+
+/** How far the pointer goes for one step of a scrub. */
+const PIXELS_PER_STEP = 2;
+
+export interface ScrubFieldProps {
+  /** As CSS writes it: `16px`, `1.5rem`, `auto`. null when the selected things differ: it says Mixed. */
+  readonly value: string | null;
+  /** What the value is, for its tooltip and a screen reader: "Width". */
+  readonly name: string;
+  /** A letter or an icon before the value, dragged sideways to scrub; null for none. */
+  readonly label: ReactNode;
+  /** The unit a bare number takes; `""` for none. */
+  readonly unit?: string;
+  readonly keywords?: ReadonlyArray<string>;
+  readonly min?: number;
+  readonly max?: number;
+  /** One arrow press, one step of a scrub; ⇧ makes it ten. */
+  readonly step?: number;
+  /** Where an arrow or a scrub starts when the value is a keyword or Mixed: the measured number. */
+  readonly from?: number;
+  readonly disabled?: boolean;
+  /** A value while the label is dragged; null when the drag ends, after `onCommit` when it set one. */
+  readonly onPreview?: (value: string | null) => void;
+  readonly onCommit: (value: string) => void;
+  /** A small press at the field's end (a variable to pick), shown while the pointer or the caret is in the field. */
+  readonly end?: ReactNode;
+}
+
+/**
+ * A number in a dense property panel (a design's inspector), 28 px tall and as wide as its share
+ * of the row, on the segmented track's ground, with no edge until the pointer or the caret is in it. It takes a sum (`100/3`), keeps a
+ * unit as typed (`1.5rem`) and gives a bare number the field's own. Enter or leaving sets it,
+ * Escape puts it back; ↑ ↓ step it (⇧ ten steps); dragging the label sideways scrubs it, showing
+ * each value through `onPreview` and setting the last one on release.
+ */
+export function ScrubField({
+  value,
+  name,
+  label,
+  unit = "px",
+  keywords,
+  min,
+  max,
+  step = 1,
+  from = 0,
+  disabled = false,
+  onPreview,
+  onCommit,
+  end,
+}: ScrubFieldProps) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const scrub = useRef<{ x: number; last: string | null } | null>(null);
+  const rules: FieldRules = {
+    unit,
+    ...(keywords === undefined ? {} : { keywords }),
+    ...(min === undefined ? {} : { min }),
+    ...(max === undefined ? {} : { max }),
+  };
+
+  const commit = (text: string) => {
+    setDraft(null);
+    const next = readTyped(text, rules);
+    if (next !== null && next !== value) onCommit(next);
+  };
+
+  const onPointerDown = (event: PointerEvent<HTMLSpanElement>) => {
+    if (disabled || event.button !== 0) return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    scrub.current = { x: event.clientX, last: null };
+  };
+  const onPointerMove = (event: PointerEvent<HTMLSpanElement>) => {
+    const held = scrub.current;
+    if (held === null) return;
+    const steps =
+      Math.trunc((event.clientX - held.x) / PIXELS_PER_STEP) * (event.shiftKey ? 10 : 1);
+    const next = steps === 0 ? null : stepped(value, steps, step, rules, from);
+    if (next === held.last) return;
+    held.last = next;
+    onPreview?.(next);
+  };
+  const endScrub = (set: boolean) => {
+    const held = scrub.current;
+    if (held === null) return;
+    scrub.current = null;
+    if (set && held.last !== null && held.last !== value) onCommit(held.last);
+    if (held.last !== null) onPreview?.(null);
+  };
+
+  return (
+    <span
+      className={cn(
+        "group/scrub relative flex h-7 w-full min-w-0 items-center rounded-control bg-input/40 text-caption text-foreground tabular-nums outline-none transition-shadow duration-150 hover:inset-ring hover:inset-ring-border focus-within:inset-ring focus-within:inset-ring-ring",
+        disabled && "pointer-events-none opacity-64",
+      )}
+      data-slot="scrub-field"
+    >
+      {label === null ? null : (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <span
+                aria-hidden="true"
+                className="flex h-full w-6 shrink-0 cursor-ew-resize touch-none select-none items-center justify-center text-muted-foreground [&_svg]:size-3.5"
+                data-slot="scrub-field-label"
+                onLostPointerCapture={() => endScrub(true)}
+                onPointerCancel={() => endScrub(false)}
+                onPointerDown={onPointerDown}
+                onPointerMove={onPointerMove}
+                onPointerUp={() => endScrub(true)}
+              />
+            }
+          >
+            {label}
+          </TooltipTrigger>
+          <TooltipPopup>{name}</TooltipPopup>
+        </Tooltip>
+      )}
+      <input
+        aria-label={name}
+        className={cn(
+          "h-full w-full min-w-0 flex-1 bg-transparent pe-1.5 outline-none placeholder:text-muted-foreground",
+          label === null && "ps-2",
+        )}
+        disabled={disabled}
+        onBlur={() => {
+          if (draft !== null) commit(draft);
+        }}
+        onChange={(event) => setDraft(event.target.value)}
+        onFocus={(event) => event.target.select()}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            commit(draft ?? shownLength(value));
+            event.currentTarget.select();
+          } else if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            setDraft(null);
+            event.currentTarget.blur();
+          } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+            event.preventDefault();
+            const base = draft === null ? value : (readTyped(draft, rules) ?? value);
+            const next = stepped(
+              base,
+              (event.key === "ArrowUp" ? 1 : -1) * (event.shiftKey ? 10 : 1),
+              step,
+              rules,
+              from,
+            );
+            setDraft(null);
+            if (next !== value) onCommit(next);
+          }
+        }}
+        placeholder={value === null ? "Mixed" : undefined}
+        spellCheck={false}
+        value={draft ?? shownLength(value)}
+      />
+      {end == null ? null : (
+        // Over the value's end, on the field's own ground: showing it moves nothing under the pointer.
+        <span className="absolute inset-y-1 end-1 hidden bg-background group-focus-within/scrub:flex group-hover/scrub:flex has-data-popup-open:flex pointer-coarse:flex">
+          <span className="flex items-center bg-input/40">{end}</span>
+        </span>
+      )}
+    </span>
+  );
+}

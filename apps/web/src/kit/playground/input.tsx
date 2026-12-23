@@ -2,7 +2,7 @@ import { Input } from "~/components/ui/input";
 
 import { definePlayground, jsxElement } from "../kitPlayground";
 
-const SIZES = ["sm", "compact", "default", "lg", "xl", "hero", "name"] as const;
+const SIZES = ["sm", "compact", "default", "lg", "xl", "hero", "name", "field"] as const;
 
 export default definePlayground({
   section: "input",

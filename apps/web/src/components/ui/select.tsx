@@ -30,6 +30,11 @@ const selectTriggerVariants = cva(
         /** A quiet trigger: lit on the item's hover ground under the pointer and while open. */
         ghost:
           "border-transparent text-secondary-label focus-visible:ring-2 focus-visible:ring-ring [:hover,[data-pressed]]:bg-item-hover [:hover,[data-pressed]]:text-foreground",
+        /**
+         * A choice in a dense property panel, beside `ScrubField`: the segmented track's ground, no
+         * edge until the pointer or the focus is on it.
+         */
+        flat: "w-full min-w-0 border-transparent bg-input/40 text-foreground hover:border-border focus-visible:border-ring data-popup-open:border-ring [&_svg:not([class*='opacity-'])]:opacity-60",
       },
       size: {
         compact:
@@ -38,6 +43,9 @@ const selectTriggerVariants = cva(
         lg: "min-h-10 px-[calc(--spacing(3)-1px)] sm:min-h-9",
         sm: "min-h-8 gap-1.5 px-[calc(--spacing(2.5)-1px)] sm:min-h-7",
         xs: "h-7 gap-1 rounded-control px-[calc(--spacing(2)-1px)] text-body sm:h-6 sm:text-caption [&_svg:not([class*='size-'])]:size-4 sm:[&_svg:not([class*='size-'])]:size-3.5",
+        /** `ScrubField`'s height and type: 28 px at every width, caption words. */
+        field:
+          "h-7 gap-1 rounded-control px-[calc(--spacing(2)-1px)] text-caption sm:text-caption [&_svg:not([class*='size-'])]:size-3.5",
       },
     },
   },
