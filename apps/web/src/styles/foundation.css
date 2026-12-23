@@ -12,11 +12,10 @@
   }
 }
 
-/* The overview, a project's page and a place's page are one place at three depths: going among
-   them (`pageTransitions.ts`, the router's `pages` transition) cross-fades the page's content and
-   nothing else. The window itself is left out of the transition, so the left menu and the frame
-   are drawn live throughout and not a pixel of them changes; the page's ground stays under the
-   fade, so nothing shows through it. The trail above a page's title is one element across the
+/* Going from one page to another (`pageTransitions.ts`, the router's `pages` transition)
+   cross-fades the page's content and nothing else. The window itself is left out of the
+   transition, so the left menu and the frame are drawn live throughout and not a pixel of them
+   changes; the page's ground stays under the fade, so nothing shows through it. The trail above a page's title is one element across the
    pages while it is in view (`pages-trail`): the steps two pages share hold still while the last
    one changes. Left scrolled away, it belongs to its page and comes with it. */
 @media (prefers-reduced-motion: no-preference) {
@@ -24,12 +23,22 @@
     view-transition-name: none;
   }
 
-  html:active-view-transition-type(pages) [data-slot="sidebar-inset"] {
+  /* The outer frame alone: a page may stand in with a framed one while its code loads, and one name
+     on two elements ends the whole transition. */
+  html:active-view-transition-type(pages)
+    [data-slot="sidebar-inset"]:not([data-slot="sidebar-inset"] *) {
     view-transition-name: zerops-page;
   }
 
   html:active-view-transition-type(pages-trail) .page-crumbs {
     view-transition-name: zerops-page-crumbs;
+  }
+
+  html:active-view-transition-type(pages-place)
+    [data-app-bar]
+    [data-slot="place-switch"]
+    [data-raised] {
+    view-transition-name: zerops-page-place;
   }
 
   /* The menu stays pressable while the page fades. */
@@ -55,6 +64,21 @@
   html:active-view-transition-type(pages)::view-transition-group(zerops-page-crumbs) {
     animation-duration: 200ms;
     animation-timing-function: var(--ease-out-strong);
+  }
+
+  /* The place raised in the app bar goes to where the person went; its words change on the way. */
+  html:active-view-transition-type(pages)::view-transition-group(zerops-page-place) {
+    overflow: clip;
+    border-radius: 9999px;
+    animation-duration: var(--duration-slow);
+    animation-timing-function: var(--ease-out-strong);
+  }
+
+  html:active-view-transition-type(pages)::view-transition-old(zerops-page-place),
+  html:active-view-transition-type(pages)::view-transition-new(zerops-page-place) {
+    height: 100%;
+    object-fit: none;
+    object-position: center;
   }
 
   html:active-view-transition-type(pages)::view-transition-old(zerops-page-crumbs),

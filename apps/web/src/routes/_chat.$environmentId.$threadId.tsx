@@ -50,8 +50,20 @@ function ChatThreadRoutePending() {
   );
 }
 
+/**
+ * The conversation this route draws. The address leaves it a moment before the next page is ready:
+ * until that page takes its place the conversation stands, never an empty column between the two,
+ * and the page's transition has something to leave (`pageTransitions.ts`).
+ */
+function useStandingMate(): ReturnType<typeof useOpenMate> {
+  const named = useOpenMate();
+  const [stood, setStood] = useState(named);
+  if (named.threadRef !== null && named !== stood) setStood(named);
+  return named.threadRef === null && named.draftId === null ? stood : named;
+}
+
 function ChatThreadRouteView() {
-  const openMate = useOpenMate();
+  const openMate = useStandingMate();
   const { projectId, serviceId } = openMate;
   // The draft route owns its handover even if the previous server route is still mounted.
   const threadRef = openMate.draftId === null ? openMate.threadRef : null;

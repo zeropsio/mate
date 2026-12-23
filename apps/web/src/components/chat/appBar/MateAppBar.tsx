@@ -628,7 +628,11 @@ export function MateAppBar({
   );
   const take = useTaskTake(groupId, { taskIds: backlogTaskIds });
 
-  const opened = useMateHeaderCues({ environmentId, currentThreadId: threadId });
+  const opened = useMateHeaderCues({
+    opens: here === "mate",
+    environmentId,
+    currentThreadId: threadId,
+  });
   const mateBarFace: BarFace = {
     name: mate.name,
     tint: mate.tint,
