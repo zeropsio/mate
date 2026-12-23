@@ -20,7 +20,7 @@ import * as ZeropsAgentAuth from "./ZeropsAgentAuth.ts";
 import * as ZeropsAgentLoginModule from "./ZeropsAgentLogin.ts";
 import * as ZeropsBrowserStreamModule from "./ZeropsBrowserStream.ts";
 import type * as ZeropsConnectionsModule from "./ZeropsConnections.ts";
-import * as ZeropsMacStreamModule from "./ZeropsMacStream.ts";
+import type * as ZeropsComputersModule from "./ZeropsComputers.ts";
 import {
   AuthExecOperateScope,
   AuthOrchestrationReadScope,
@@ -56,9 +56,9 @@ type ZeropsRpcTag =
   | typeof WS_METHODS.subscribeZeropsAgentAuth
   | typeof WS_METHODS.subscribeZeropsStandUpVerdict
   | typeof WS_METHODS.subscribeZeropsBrowserStream
-  | typeof WS_METHODS.subscribeZeropsMacStream
-  | typeof WS_METHODS.zeropsMacInput
-  | typeof WS_METHODS.zeropsMacForget
+  | typeof WS_METHODS.subscribeZeropsComputers
+  | typeof WS_METHODS.zeropsComputerAct
+  | typeof WS_METHODS.zeropsComputerPicture
   | typeof WS_METHODS.zeropsMateUpdate
   | typeof WS_METHODS.zeropsMateCheckUpdate
   | typeof WS_METHODS.zeropsExtendGrant
@@ -91,7 +91,7 @@ export interface RegisterZeropsRpcDeps {
   /** The Mate's attention, the same instance the link to HQ sends up. */
   readonly zeropsMateAttention: ZeropsMateAttentionModule.ZeropsMateAttention["Service"];
   readonly zeropsBrowserStream: ZeropsBrowserStreamModule.ZeropsBrowserStream["Service"];
-  readonly zeropsMacStream: ZeropsMacStreamModule.ZeropsMacStream["Service"];
+  readonly zeropsComputers: ZeropsComputersModule.ZeropsComputers["Service"];
   readonly zeropsMateUpdate: ZeropsMateUpdate["Service"];
   /** Whether this server is running inside a Zerops project (spec-mate.md §2.9 MU-2). */
   readonly isZeropsEnvironment: boolean;
@@ -208,7 +208,7 @@ export const registerZeropsRpc = (deps: RegisterZeropsRpcDeps): ZeropsRpcHandler
     zeropsSignOut,
     zeropsLogins,
     zeropsBrowserStream,
-    zeropsMacStream,
+    zeropsComputers,
     zeropsDataConsole,
     zeropsGitRemoteProbe,
     zeropsFrameCheck,
@@ -290,10 +290,10 @@ export const registerZeropsRpc = (deps: RegisterZeropsRpcDeps): ZeropsRpcHandler
       Stream.unwrap(zeropsBrowserStream.subscribe).pipe(
         Stream.filter((event) => input.callFrames === true || event.type !== "call-result"),
       ),
-    [WS_METHODS.subscribeZeropsMacStream]: (_input) => Stream.unwrap(zeropsMacStream.subscribe),
-    [WS_METHODS.zeropsMacInput]: (input) =>
-      admit(WS_METHODS.zeropsMacInput, zeropsMacStream.sendInput(input)),
-    [WS_METHODS.zeropsMacForget]: () => admit(WS_METHODS.zeropsMacForget, zeropsMacStream.forget),
+    [WS_METHODS.subscribeZeropsComputers]: (_input) => Stream.unwrap(zeropsComputers.subscribe),
+    [WS_METHODS.zeropsComputerAct]: (input) =>
+      admit(WS_METHODS.zeropsComputerAct, zeropsComputers.act(input)),
+    [WS_METHODS.zeropsComputerPicture]: (input) => zeropsComputers.picture(input),
     [WS_METHODS.zeropsMateUpdate]: (input) =>
       admit(WS_METHODS.zeropsMateUpdate, runZeropsMateUpdate(deps, input)),
     [WS_METHODS.zeropsMateCheckUpdate]: (_input) => runZeropsMateCheckUpdate(deps),

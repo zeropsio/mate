@@ -36,7 +36,7 @@ import * as ZeropsAgentFlagModule from "./ZeropsAgentFlag.ts";
 import * as ZeropsAgentLoginModule from "./ZeropsAgentLogin.ts";
 import * as ZeropsAutomationModule from "./ZeropsAutomation.ts";
 import * as ZeropsBrowserStreamModule from "./ZeropsBrowserStream.ts";
-import * as ZeropsMacStreamModule from "./ZeropsMacStream.ts";
+import * as ZeropsComputersModule from "./ZeropsComputers.ts";
 import * as ZeropsHqLinkModule from "./ZeropsHqLink.ts";
 import * as ZeropsCliModule from "./ZeropsCli.ts";
 import * as ZeropsDataConsoleModule from "./ZeropsDataConsole.ts";
@@ -454,7 +454,7 @@ const liveLayer = Layer.mergeAll(
       );
     }),
   ).pipe(Layer.provide(MateEngineLive)),
-  ZeropsMacStreamModule.layer,
+  ZeropsComputersModule.layer,
   ZeropsMateUpdateLive,
   LoaderStateLive,
   LoaderZcpFollowLive,

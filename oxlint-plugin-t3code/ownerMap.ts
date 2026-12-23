@@ -153,6 +153,34 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // The person's computers connected to a Mate: what each is, what runs there and what was made is
+    // told in one view, so the tab never reads the stream or the wire's types itself.
+    concept: "the person's computers",
+    owner: [
+      `${RUNTIME}/computers.ts`,
+      `${WEB}/zerops/computersLinks.tsx`,
+      `${WEB}/components/zerops/computer.logic.ts`,
+    ],
+    answer: [
+      "usePersonComputers",
+      "PersonComputers",
+      "ComputersView",
+      "ComputerView",
+      "PersonsComputer",
+      "ComputerSystem",
+      "ComputerLines",
+      "ComputerRun",
+      "ComputerMade",
+      "ComputerPicture",
+      "ComputerPress",
+      "browserSystem",
+      "appPlainName",
+      "shownComputer",
+      "systemHoldsFolder",
+    ],
+    derive: [],
+  },
+  {
     // HQ rings a person's devices (Karel 12-21): whether this one rings, which Mates do and what
     // the settings page presses are told here, so no surface asks HQ or the browser again.
     concept: "whether a Mate rings the person, and where",

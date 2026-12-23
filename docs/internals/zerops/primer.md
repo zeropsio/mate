@@ -1,6 +1,8 @@
 # Mate and HQ — domain terms
 
 - A **Mate** is a coding environment in a Zerops project: its code, coding agents and durable work.
+- A **person's computer** is a Mac, a Windows PC or a Linux machine of a person's that one Mate runs
+  things on, in a folder of its own ("Your computers"). A **Mate computer** is the Mate's own container.
 - A **Zerops project** groups services on the platform. It is distinct from an application.
 - A **Platform project** is a Zerops project of the organization that HQ names nowhere (no Mate,
   environment or birth of it); the menu lists it apart from the applications, never as a Mate.

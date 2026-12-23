@@ -1,0 +1,145 @@
+/**
+ * The words of the `computer` command.
+ *
+ * @module computer/command
+ */
+export type ComputerCommand =
+  | { readonly _tag: "help" }
+  | { readonly _tag: "status"; readonly json: boolean }
+  | { readonly _tag: "copy" }
+  | { readonly _tag: "get"; readonly from: string; readonly to: string | undefined }
+  | { readonly _tag: "run"; readonly line: string; readonly label: string | undefined }
+  | { readonly _tag: "runs" }
+  | { readonly _tag: "wait"; readonly id: string }
+  | { readonly _tag: "stop"; readonly id: string }
+  | { readonly _tag: "open"; readonly app: string }
+  | { readonly _tag: "device"; readonly words: ReadonlyArray<string> }
+  | { readonly _tag: "screenshot"; readonly out: string | undefined }
+  | { readonly _tag: "forget" }
+  | { readonly _tag: "setup"; readonly system: "mac" | "windows" | "linux" }
+  | { readonly _tag: "attach"; readonly hello: string }
+  | { readonly _tag: "usage"; readonly message: string };
+
+const usage = (message: string): ComputerCommand => ({ _tag: "usage", message });
+
+/** A command, and the computer it is for where the caller named one. */
+export interface ComputerCall {
+  readonly on: string | undefined;
+  readonly command: ComputerCommand;
+}
+
+/**
+ * `--on` stands right after the first word, before anything of the command's own: a run's line and an
+ * app command's flags are the computer's. `run` takes `--as` there too, which names it for the person.
+ */
+export const parseComputerCall = (args: ReadonlyArray<string>): ComputerCall => {
+  const [word, ...rest] = args;
+  let on: string | undefined;
+  let label: string | undefined;
+  const options = new Set(word === "run" ? ["--on", "--as"] : ["--on"]);
+  while (options.has(rest[0] ?? "")) {
+    const [option, value] = rest.splice(0, 2);
+    if (value === undefined) {
+      return {
+        on,
+        command: usage(
+          `${option} takes ${option === "--on" ? "a computer's name" : "a few words"}.`,
+        ),
+      };
+    }
+    if (option === "--on") on = value;
+    else label = value;
+  }
+  return { on, command: parseCommand(word, rest, label) };
+};
+
+const parseCommand = (
+  word: string | undefined,
+  rest: ReadonlyArray<string>,
+  label: string | undefined,
+): ComputerCommand => {
+  const [first, second] = rest;
+  switch (word) {
+    case undefined:
+    case "help":
+    case "--help":
+    case "-h":
+      return { _tag: "help" };
+    case "status":
+      return { _tag: "status", json: rest.includes("--json") };
+    case "run":
+      // One shell line, as ssh would take it.
+      return rest.join(" ").trim() === ""
+        ? usage(
+            'computer run needs a command: computer run --as "Rendering the lamp" blender -b lamp.blend -a',
+          )
+        : { _tag: "run", line: rest.join(" ").trim(), label };
+    case "copy":
+    case "runs":
+    case "forget":
+      return rest.length === 0 ? { _tag: word } : usage(`computer ${word} takes no arguments.`);
+    case "get":
+      return first === undefined || rest.length > 2
+        ? usage("computer get takes a path there, and where to put it here.")
+        : { _tag: "get", from: first, to: second };
+    case "wait":
+    case "stop":
+      return first === undefined || rest.length > 1
+        ? usage(`computer ${word} takes a run's id (computer runs).`)
+        : { _tag: word, id: first };
+    case "open":
+      return first === undefined || rest.length > 1
+        ? usage("computer open takes one app: a .app in the copy, a bundle id or a name.")
+        : { _tag: "open", app: first };
+    case "device":
+      return rest.length === 0
+        ? usage(
+            "computer device needs agent-device arguments, for example: computer device snapshot -i",
+          )
+        : { _tag: "device", words: rest };
+    case "screenshot":
+      return rest.length > 1
+        ? usage("computer screenshot takes at most one output path.")
+        : { _tag: "screenshot", out: first };
+    case "setup":
+      return first === "mac" || first === "windows" || first === "linux"
+        ? { _tag: "setup", system: first }
+        : usage("computer setup takes mac, windows or linux.");
+    case "attach":
+      return { _tag: "attach", hello: first ?? "" };
+    default:
+      return usage(`Unknown command: computer ${word}. Run computer help.`);
+  }
+};
+
+export const COMPUTER_HELP = `computer - work on the person's own computers: a Mac, a Windows PC or a Linux machine.
+
+  computer status            Which are connected, which system each is, and what is allowed.
+  computer copy              Copy the current directory there (honours .gitignore). What was built
+                             or made there stays.
+  computer run <command>     Run a shell command in that copy (PowerShell on Windows). It goes on if
+                             the connection drops, and this waits for it. --as "<a few words>"
+                             before the command names it for the person, who sees it and can stop it.
+  computer get <path> [to]   Bring a file or a folder back from there.
+  computer runs              What runs there now. computer wait <id> reads on, computer stop <id> ends it.
+
+  With more than one connected, each command says which it is for, right after its first word:
+  computer run --on "Studio PC" --as "Building for Windows" <command>
+
+  What runs there works in a folder of its own and cannot open the person's files or keychain
+  (status says when a system cannot hold it). Renders, builds and a headless browser need no
+  permission from anyone. In that hold:
+  - Chrome: --headless=new --no-sandbox --mute-audio --use-mock-keychain --password-store=basic
+    (Playwright passes all but --mute-audio by itself). On Windows name whole paths to it. A page that locks the mouse moves the
+    person's own pointer: replace requestPointerLock in the page first.
+  - Swift: swift build --disable-sandbox.
+
+  On a Mac, once the person allowed it in Your computers:
+  computer open <app>        Open an app behind the person's windows and show it live in their side
+                             panel: a .app in the copy (build/Counter.app), a bundle id or a name.
+  computer device <args>     Look at and operate an app with agent-device (snapshot -i, press @e3).
+                             Raises the app, so it waits while the person works (exit 75);
+                             --while-in-use as the first word goes ahead with their say-so.
+  computer screenshot [to]   A picture of the open app's window; silent, any time.
+
+  computer forget            End the connection, here and there.`;

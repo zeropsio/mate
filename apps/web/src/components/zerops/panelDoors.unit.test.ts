@@ -74,7 +74,7 @@ it("MN515: The panel offers a colleague every page their project role opens and 
     "agents",
     "crew",
   ]);
-  expect(offered(OWN_MATE_REACH)).toContain("mac");
+  expect(offered(OWN_MATE_REACH)).toContain("computer");
 });
 
 // witness: apps/web/src/components/zerops/panelDoors.logic.ts | surfaces[0] ?? null → null

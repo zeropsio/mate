@@ -34,8 +34,8 @@ const PANEL_DOORS = {
   terminal: "work",
   // Files in the container's code, drawn on a canvas.
   design: "work",
-  // The operator's own: their paired Mac, and pictures that end in their message.
-  mac: "operate",
+  // The operator's own: their computers, and pictures that end in their message.
+  computer: "operate",
   express: "operate",
   // A Chief's alone, and a Chief admits only its person to operate.
   overview: "operate",

@@ -661,7 +661,7 @@ const PANEL = {
   availability: {
     overview: "hidden",
     browser: "available",
-    mac: "available",
+    computer: "available",
     git: "available",
     agents: "hidden",
     crew: "available",
@@ -717,7 +717,7 @@ const COLLEAGUE_PAGES = {
 const NO_PAGE = {
   overview: "hidden",
   browser: "hidden",
-  mac: "hidden",
+  computer: "hidden",
   git: "hidden",
   agents: "hidden",
   crew: "hidden",

@@ -1,0 +1,165 @@
+/**
+ * Which computers are this Mate's: for each a `<id>.json`, which says how it last said it is, for while
+ * it is away, beside the `<id>.sock` its link is served on.
+ *
+ * @module computer/record
+ */
+import {
+  ZeropsComputer,
+  type ZeropsComputerConnect,
+  type ZeropsComputerSystem,
+} from "@t3tools/contracts";
+import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/hostedApp";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+
+export const ComputerRecord = Schema.Struct({ id: Schema.String, computer: ZeropsComputer });
+export type ComputerRecord = typeof ComputerRecord.Type;
+
+const decode = Schema.decodeUnknownOption(Schema.fromJsonString(ComputerRecord));
+export const decodeComputerRecord = (json: string): ComputerRecord | undefined =>
+  Option.getOrUndefined(decode(json));
+
+/** What the Mate keeps of its computers; `unreadable` when that is not all of them. */
+export interface KeptComputers {
+  readonly computers: ReadonlyArray<ComputerRecord>;
+  readonly unreadable: boolean;
+}
+
+/** One kept computer's file: nothing where there is none, `"unreadable"` where it says nothing. */
+export type KeptComputer = ComputerRecord | "unreadable" | undefined;
+
+/** All of them, by name, from each one's file. */
+export const keptComputers = (files: ReadonlyArray<KeptComputer>): KeptComputers => ({
+  computers: files
+    .filter((file): file is ComputerRecord => file !== undefined && file !== "unreadable")
+    .sort((a, b) => a.computer.name.localeCompare(b.computer.name) || a.id.localeCompare(b.id)),
+  unreadable: files.includes("unreadable"),
+});
+
+export const computerPaths = (baseDir: string) => {
+  const dir = `${baseDir}/computers`;
+  return {
+    dir,
+    record: (id: string) => `${dir}/${id}.json`,
+    socket: (id: string) => `${dir}/${id}.sock`,
+  };
+};
+export type ComputerPaths = ReturnType<typeof computerPaths>;
+
+/** The one line that connects a computer to this Mate, for each system. */
+export const connectLines = (project: string, hostname: string): ZeropsComputerConnect => {
+  const words = hostname === "zcp" ? project : `${project} ${hostname}`;
+  const unix = `curl -fsSL ${DEFAULT_HOSTED_APP_URL}/computer.sh | sh -s ${words}`;
+  return {
+    mac: unix,
+    linux: unix,
+    windows: `& ([scriptblock]::Create((irm ${DEFAULT_HOSTED_APP_URL}/computer.ps1))) ${words}`,
+  };
+};
+
+/**
+ * What `computer status --json` prints, and zcp's guidance reads: the shape is the seam between them
+ * (zeropsio/zcp:docs/spec-mate.md §2.10).
+ */
+export interface ComputerStatusReport {
+  readonly connect: ZeropsComputerConnect;
+  readonly computers: ReadonlyArray<ZeropsComputer & { readonly here: boolean }>;
+}
+
+const SYSTEM_NAMES: Readonly<Record<ZeropsComputerSystem, string>> = {
+  mac: "macOS",
+  windows: "Windows",
+  linux: "Linux",
+};
+
+/** Nothing of the sort is connected: worth telling the person how, not another try. */
+export const NONE_EXIT = 69;
+
+const noneText = (connect: ZeropsComputerConnect): string =>
+  [
+    "No computer is connected to this Mate. The person connects theirs by pasting one line:",
+    "",
+    `  Mac or Linux, in Terminal:  ${connect.mac}`,
+    `  Windows, in PowerShell:     ${connect.windows}`,
+    "",
+    "It installs what is missing, asks them to sign in in the browser, and connects the project's VPN.",
+  ].join("\n");
+
+/** How a command names one of them: by its name, or by its id where another has the same name. */
+const nameOf = (record: ComputerRecord, kept: ReadonlyArray<ComputerRecord>): string =>
+  kept.some(({ id, computer }) => id !== record.id && computer.name === record.computer.name)
+    ? record.id
+    : `"${record.computer.name}"`;
+const listed = (kept: ReadonlyArray<ComputerRecord>): string =>
+  kept
+    .map(
+      (record) =>
+        `--on ${nameOf(record, kept)} for ${record.computer.name} (${SYSTEM_NAMES[record.computer.system]})`,
+    )
+    .join(", ");
+
+/** Which computer a command is for, or why that cannot be told; never a guess between two. */
+export const chooseComputer = (
+  kept: ReadonlyArray<ComputerRecord>,
+  on: string | undefined,
+  connect: ZeropsComputerConnect,
+): ComputerRecord | { readonly refused: string; readonly exitCode: number } => {
+  if (kept.length === 0) return { refused: noneText(connect), exitCode: NONE_EXIT };
+  const meant =
+    on === undefined
+      ? kept
+      : kept.filter(
+          ({ id, computer }) => id === on || computer.name.toLowerCase() === on.toLowerCase(),
+        );
+  const [one, another] = meant;
+  if (one !== undefined && another === undefined) return one;
+  const why =
+    one === undefined
+      ? `No computer of this Mate's is named ${on}`
+      : on === undefined
+        ? `This Mate has ${kept.length} computers`
+        : `${meant.length} computers are named ${on}`;
+  return {
+    refused: `${why}. Say which, right after the command's first word: ${listed(kept)}.`,
+    exitCode: 64,
+  };
+};
+
+/** One computer in words, as `computer status` tells it. */
+export const describeComputer = (
+  computer: ComputerStatusReport["computers"][number],
+  connect: ZeropsComputerConnect,
+): string => {
+  const who = `${computer.name} (${SYSTEM_NAMES[computer.system]} ${computer.version})`;
+  if (!computer.here) {
+    return `${who} is not here now: asleep, off, or off this project's VPN. It comes back by itself; if its VPN is off, the person pastes the line there again: ${connect[computer.system]}`;
+  }
+  const apps = {
+    none: "",
+    off: " Seeing and using apps is not allowed there; the person turns it on in Your computers.",
+    asking: " The person is being asked, on that computer, to allow apps.",
+    blocked: ` macOS still withholds ${computer.missing.join(" and ")} from node.`,
+    on: " Apps can be seen and used.",
+  }[computer.apps];
+  return `${who} is connected. ${computer.confined ? "What runs there is held to the Mate's folder." : "What runs there can open the person's files: that system does not hold it to a folder."}${apps}`;
+};
+
+/** `computer status` for an agent or a person reading text; the exit code says whether one is here. */
+export const renderComputerStatus = ({
+  connect,
+  computers,
+}: ComputerStatusReport): { readonly text: string; readonly exitCode: number } =>
+  computers.length === 0
+    ? { exitCode: NONE_EXIT, text: noneText(connect) }
+    : {
+        exitCode: computers.some(({ here }) => here) ? 0 : 1,
+        text: [
+          ...computers.map((computer) => describeComputer(computer, connect)),
+          ...(computers.length > 1
+            ? [
+                "With several, every command says which it is for, right after its first word: --on <name>.",
+              ]
+            : []),
+        ].join("\n"),
+      };

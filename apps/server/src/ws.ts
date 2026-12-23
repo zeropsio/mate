@@ -83,7 +83,7 @@ import { registerMcpRpc } from "./zerops/mcp/registerMcpRpc.ts";
 import { McpServers } from "./zerops/mcp/McpServers.ts";
 import * as ZeropsSignOutModule from "./zerops/ZeropsSignOut.ts";
 import * as ZeropsBrowserStreamModule from "./zerops/ZeropsBrowserStream.ts";
-import * as ZeropsMacStreamModule from "./zerops/ZeropsMacStream.ts";
+import * as ZeropsComputersModule from "./zerops/ZeropsComputers.ts";
 import { isZeropsEnvironment } from "./zerops/ZeropsEnvironment.ts";
 import * as ZeropsDataConsoleModule from "./zerops/ZeropsDataConsole.ts";
 import * as ZeropsFrameCheckModule from "./zerops/ZeropsFrameCheck.ts";
@@ -198,7 +198,7 @@ const makeWsRpcLayer = (
       const mcpServers = yield* Effect.serviceOption(McpServers);
       const zeropsSignOut = yield* ZeropsSignOutModule.ZeropsSignOut;
       const zeropsBrowserStream = yield* ZeropsBrowserStreamModule.ZeropsBrowserStream;
-      const zeropsMacStream = yield* ZeropsMacStreamModule.ZeropsMacStream;
+      const zeropsComputers = yield* ZeropsComputersModule.ZeropsComputers;
       const zeropsMateAttention = yield* ZeropsMateAttention;
       const mateEngine = yield* MateEngine;
       const sessionThread = yield* currentProviderThread;
@@ -294,7 +294,7 @@ const makeWsRpcLayer = (
           zeropsSignOut,
           zeropsLogins,
           zeropsBrowserStream,
-          zeropsMacStream,
+          zeropsComputers,
           zeropsMateAttention,
           zeropsMateUpdate,
           isZeropsEnvironment: isZeropsEnvironment(config),

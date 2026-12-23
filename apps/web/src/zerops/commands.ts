@@ -23,10 +23,11 @@ import {
  *   account signed in afterwards through `agentLoginStart` with its id, or a
  *   Claude API key, which crosses the wire only here — or signs one out and
  *   forgets it.
- * - `macInput` — server scope: `AuthOrchestrationOperateScope`; a click or text for the app
- *   in the paired Mac's live view.
- * - `macForget` — server scope: `AuthOrchestrationOperateScope`; the Mate forgets the paired
- *   Mac, for one that is gone or does not answer.
+ * - `computerAct` — server scope: `AuthOrchestrationOperateScope`; what the person presses in the
+ *   Your computers tab: a click or text for the open app, stopping a run, letting the Mate see and
+ *   use apps, or ending the connection.
+ * - `computerPicture` — server scope: `AuthOrchestrationReadScope`; one picture made on the
+ *   computer, read when the person opens it.
  * - `gitProbeRemote` — server scope: `AuthOrchestrationReadScope`; a read, and
  *   the only party that can answer whether a checkout's remote actually
  *   answers (guide 4.5). The Git tab asks it on open and after each action,
@@ -35,7 +36,10 @@ import {
  * The resulting login state rides the read-only agent-auth feed; callers
  * await these commands only for the RPC result itself.
  */
-import { makeMateMacForgetCommand, makeMateMacInputCommand } from "@t3tools/client-runtime/data";
+import {
+  makePersonComputerActCommand,
+  makePersonComputerPictureCommand,
+} from "@t3tools/client-runtime/data";
 import type { EnvironmentRegistry } from "@t3tools/client-runtime/connection";
 import { Atom } from "effect/reactivity";
 
@@ -59,8 +63,8 @@ export function createZeropsCommandAtoms<R, E>(
 
   const loginRemove = mateActionCommand(runtime, "loginRemove");
 
-  const macInput = makeMateMacInputCommand(runtime);
-  const macForget = makeMateMacForgetCommand(runtime);
+  const computerAct = makePersonComputerActCommand(runtime);
+  const computerPicture = makePersonComputerPictureCommand(runtime);
 
   return {
     standUpRetry,
@@ -72,7 +76,7 @@ export function createZeropsCommandAtoms<R, E>(
     agentSignOut,
     loginAdd,
     loginRemove,
-    macInput,
-    macForget,
+    computerAct,
+    computerPicture,
   };
 }

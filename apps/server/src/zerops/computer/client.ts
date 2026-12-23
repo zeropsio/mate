@@ -1,0 +1,143 @@
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off globalTimers:off
+/**
+ * Asks the connected computer, from anywhere in the container: over the socket `attach` serves its
+ * link on. Plain Node, since the `computer` command and the server share it.
+ *
+ * @module computer/client
+ */
+import * as NodeCrypto from "node:crypto";
+import * as NodeFS from "node:fs";
+import * as NodeHttp2 from "node:http2";
+import * as NodeNet from "node:net";
+
+import type { HostState } from "./wire.ts";
+import { WINDOW } from "./wire.ts";
+
+/** The program this release runs on the computer, packed beside the server's own bundle. */
+const PROGRAM = new URL("./computer-program.mjs", import.meta.url);
+/** The same, for a server that runs from its sources and was packed once. */
+const PACKED_PROGRAM = new URL("../../../dist/computer-program.mjs", import.meta.url);
+/** The program's bytes; nothing for sources that were never packed. */
+export const readProgram = (): Buffer | undefined => {
+  const file = [PROGRAM, PACKED_PROGRAM].find((candidate) => NodeFS.existsSync(candidate));
+  return file === undefined ? undefined : NodeFS.readFileSync(file);
+};
+
+export type Session = NodeHttp2.ClientHttp2Session;
+
+/** A session on the link, or nothing while no computer is connected. */
+export const openLink = (socket: string): Promise<Session | undefined> =>
+  new Promise((resolve) => {
+    const connection = NodeNet.connect(socket);
+    connection.once("error", () => resolve(undefined));
+    connection.once("connect", () => {
+      const session = NodeHttp2.connect("http://computer", {
+        createConnection: () => connection,
+        settings: { initialWindowSize: WINDOW },
+      });
+      session.on("error", () => {});
+      resolve(session);
+    });
+  });
+
+export class ComputerAnswer extends Error {
+  readonly status: number;
+  constructor(status: number, words: string) {
+    super(words);
+    this.status = status;
+  }
+}
+
+export type Asked = NodeHttp2.ClientHttp2Stream;
+
+/** Asks and resolves with the answer's stream once it is a good one; the rest is thrown as said. */
+export const ask = (
+  session: Session,
+  method: string,
+  path: string,
+  send?: (asked: Asked) => void,
+): Promise<Asked> =>
+  new Promise((resolve, reject) => {
+    if (session.destroyed) {
+      reject(new ComputerAnswer(503, "The computer is not here now."));
+      return;
+    }
+    const asked = session.request({ ":method": method, ":path": path });
+    asked.once("error", reject);
+    asked.once("close", () => reject(new ComputerAnswer(503, "The computer is not here now.")));
+    asked.once("response", (headers) => {
+      const status = Number(headers[":status"] ?? 502);
+      if (status === 200) {
+        asked.on("error", () => {});
+        resolve(asked);
+        return;
+      }
+      readAll(asked).then(
+        (words) =>
+          reject(new ComputerAnswer(status, words.toString("utf8") || "It did not answer.")),
+        reject,
+      );
+    });
+    if (send === undefined) asked.end();
+    else send(asked);
+  });
+
+export const readAll = async (source: AsyncIterable<Uint8Array>): Promise<Buffer> => {
+  const chunks: Uint8Array[] = [];
+  for await (const chunk of source) chunks.push(chunk);
+  return Buffer.concat(chunks);
+};
+
+export const askJson = async <A>(
+  session: Session,
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<A> => {
+  const asked = await ask(session, method, path, (stream) =>
+    body === undefined ? stream.end() : stream.end(JSON.stringify(body)),
+  );
+  return JSON.parse((await readAll(asked)).toString("utf8")) as A;
+};
+
+const UPDATE_WAIT_MS = 20_000;
+
+export interface CurrentLink {
+  readonly session: Session;
+  readonly state: HostState;
+}
+
+/** A session with what the computer says of itself now; a link that dropped says nothing. */
+const openStated = async (socket: string): Promise<CurrentLink | undefined> => {
+  const session = await openLink(socket);
+  if (session === undefined) return undefined;
+  try {
+    return { session, state: await askJson<HostState>(session, "GET", "/state") };
+  } catch {
+    session.close();
+    return undefined;
+  }
+};
+
+/**
+ * The link with the program of this release behind it. One that runs another is handed this one,
+ * unless it is busy: what runs there is worth more than the newest program, and the next call asks
+ * again.
+ */
+export const openCurrentLink = async (socket: string): Promise<CurrentLink | undefined> => {
+  const link = await openStated(socket);
+  const program = readProgram();
+  if (link === undefined || program === undefined) return link;
+  const digest = NodeCrypto.createHash("sha256").update(program).digest("hex");
+  if (link.state.program === digest || link.state.runs.length > 0) return link;
+  // It ends to start again as the new one, and may take the link with it before it answers.
+  await ask(link.session, "PUT", "/program", (stream) => stream.end(program)).catch(() => {});
+  link.session.close();
+  for (const since = Date.now(); Date.now() - since < UPDATE_WAIT_MS;) {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const next = await openStated(socket);
+    if (next?.state.program === digest) return next;
+    next?.session.close();
+  }
+  return undefined;
+};

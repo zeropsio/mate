@@ -1,6 +1,6 @@
 import type { ProviderInteractionMode } from "@t3tools/contracts";
 import type { V2TurnStartParams__AdditionalContextEntry } from "effect-codex-app-server/schema";
-import { MAC_HOST_INSTRUCTIONS } from "../macHostInstructions.ts";
+import { COMPUTER_INSTRUCTIONS } from "../computerInstructions.ts";
 import { MATE_PLACES_INSTRUCTIONS } from "../matePlacesInstructions.ts";
 import { CREW_ASK_INSTRUCTIONS, CREW_STEER_INSTRUCTIONS } from "../crewAskInstructions.ts";
 import { PICTURE_ASK_INSTRUCTIONS } from "../pictureAskInstructions.ts";
@@ -183,7 +183,7 @@ export function buildCodexAdditionalContext(
     },
     // An entry of its own: the runtime entry alone sits near Codex's per-entry cap, and a
     // command cut across two entries is no command.
-    mate_mac_host: { kind: "application", value: MAC_HOST_INSTRUCTIONS },
+    mate_computers: { kind: "application", value: COMPUTER_INSTRUCTIONS },
     mate_places: { kind: "application", value: MATE_PLACES_INSTRUCTIONS },
     mate_picture_ask: { kind: "application", value: PICTURE_ASK_INSTRUCTIONS },
     // Longer than one entry keeps whole: in pieces, so its middle (where a crew builds) is read.

@@ -37,45 +37,55 @@ export default mergeConfig(
         },
       },
     },
-    pack: {
-      entry: ["src/bin.ts", "src/attachmentFitWorker.ts"],
-      outDir: "dist",
-      sourcemap: true,
-      // jsonc-parser's main is a UMD wrapper that requires its own files at run
-      // time, which a bundle cannot carry; its ES build has extensionless
-      // imports Node's loader rejects, so source imports the package and only
-      // the bundle swaps in the ES build.
-      alias: {
-        "jsonc-parser": "jsonc-parser/lib/esm/main.js",
-      },
-      clean: true,
-      deps: {
-        // Both halves are required. `alwaysBundle` forces the JS dependencies in
-        // (declared deps are external by default, which is what this change is
-        // undoing). `neverBundle` forces the native packages out: returning
-        // false from `alwaysBundle` only means "no opinion", so a transitive
-        // dependency would still be bundled — which silently inlined
-        // msgpackr-extract and its loader, losing native acceleration.
-        alwaysBundle: shouldBundleCliDependency,
-        neverBundle: (id: string) => isExternalCliDependency(id),
-        onlyBundle: false,
-      },
-      banner: {
-        js: "#!/usr/bin/env node\n",
-      },
-      // Each owner kind's state shape hash, the key of its stored snapshots (`EngineStore`): read
-      // from the server's types when the pack runs, so no other command of this config pays for it.
-      inputOptions: (options) => ({
-        ...options,
-        transform: {
-          ...options.transform,
-          define: {
-            ...options.transform?.define,
-            __MATE_STATE_SHAPES__: JSON.stringify(stateShapeHashes(repositoryRoot)),
-          },
+    pack: [
+      {
+        entry: ["src/bin.ts", "src/attachmentFitWorker.ts"],
+        outDir: "dist",
+        sourcemap: true,
+        // jsonc-parser's main is a UMD wrapper that requires its own files at run
+        // time, which a bundle cannot carry; its ES build has extensionless
+        // imports Node's loader rejects, so source imports the package and only
+        // the bundle swaps in the ES build.
+        alias: {
+          "jsonc-parser": "jsonc-parser/lib/esm/main.js",
         },
-      }),
-    },
+        clean: true,
+        deps: {
+          // Both halves are required. `alwaysBundle` forces the JS dependencies in
+          // (declared deps are external by default, which is what this change is
+          // undoing). `neverBundle` forces the native packages out: returning
+          // false from `alwaysBundle` only means "no opinion", so a transitive
+          // dependency would still be bundled — which silently inlined
+          // msgpackr-extract and its loader, losing native acceleration.
+          alwaysBundle: shouldBundleCliDependency,
+          neverBundle: (id: string) => isExternalCliDependency(id),
+          onlyBundle: false,
+        },
+        banner: {
+          js: "#!/usr/bin/env node\n",
+        },
+        // Each owner kind's state shape hash, the key of its stored snapshots (`EngineStore`): read
+        // from the server's types when the pack runs, so no other command of this config pays for it.
+        inputOptions: (options) => ({
+          ...options,
+          transform: {
+            ...options.transform,
+            define: {
+              ...options.transform?.define,
+              __MATE_STATE_SHAPES__: JSON.stringify(stateShapeHashes(repositoryRoot)),
+            },
+          },
+        }),
+      },
+      {
+        // What runs on the person's own computer (`src/zerops/computer/host/main.ts`): one file that
+        // stands alone, handed over as it is.
+        entry: { "computer-program": "src/zerops/computer/host/main.ts" },
+        outDir: "dist",
+        clean: false,
+        sourcemap: false,
+      },
+    ],
     test: {
       // CI distributes whole files over its shards by measured duration, longest first.
       sequence: { sequencer: SpreadShardSequencer },

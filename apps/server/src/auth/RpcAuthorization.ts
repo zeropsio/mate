@@ -145,9 +145,9 @@ const RPC_ACCESS = {
   [WS_METHODS.subscribeZeropsBrowserStream]: { scope: AuthOrchestrationReadScope, door: "work" },
   // The Mac's live view: its stream holds the read scope, a click or typing operate. Its door is
   // the operator's: the Mac is the operator's own machine.
-  [WS_METHODS.subscribeZeropsMacStream]: { scope: AuthOrchestrationReadScope, door: "operate" },
-  [WS_METHODS.zeropsMacInput]: { scope: AuthOrchestrationOperateScope, door: "operate" },
-  [WS_METHODS.zeropsMacForget]: { scope: AuthOrchestrationOperateScope, door: "operate" },
+  [WS_METHODS.subscribeZeropsComputers]: { scope: AuthOrchestrationReadScope, door: "operate" },
+  [WS_METHODS.zeropsComputerAct]: { scope: AuthOrchestrationOperateScope, door: "operate" },
+  [WS_METHODS.zeropsComputerPicture]: { scope: AuthOrchestrationReadScope, door: "operate" },
   // Voice runs on the operator's own OpenAI key: whether there is one shows to every reader, using
   // or changing it is the operator's.
   [WS_METHODS.subscribeVoice]: { scope: AuthOrchestrationReadScope, door: "read" },

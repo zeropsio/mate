@@ -1133,88 +1133,167 @@ export const ZeropsBrowserStreamEvent = Schema.Union([
 export type ZeropsBrowserStreamEvent = typeof ZeropsBrowserStreamEvent.Type;
 
 /**
- * The live view of the app an agent opened on the paired Mac (the Mac tab).
- * `not-paired`: no Mac is paired with this Mate. `unreachable`: the paired
- * Mac does not answer over the VPN. `no-app`: no app opened yet, or it is not
- * running or has no window. `no-helper`: the Mac has no view helper (a
- * pairing older than the view, or macOS not letting it record).
- * `connecting`: reaching the Mac. `live`: frames are flowing. `unreadable`: the Mate cannot read
- * its pairing or the app to show now, so it cannot say whether a Mac is paired; it reads again.
+ * The person's own computers, connected to this Mate (the Your computers tab): each a Mac, a Windows
+ * PC or a Linux machine the Mate runs things on in a folder of its own.
  */
-export const ZeropsMacStreamStatus = Schema.Literals([
-  "not-paired",
-  "unreachable",
-  "no-app",
-  "no-helper",
-  "connecting",
-  "live",
-  "unreadable",
-]);
-export type ZeropsMacStreamStatus = typeof ZeropsMacStreamStatus.Type;
+export const ZeropsComputerSystem = Schema.Literals(["mac", "windows", "linux"]);
+export type ZeropsComputerSystem = typeof ZeropsComputerSystem.Type;
 
-/** The window's rect on the Mac's screen, in points: where a click on the image lands. */
-export const ZeropsMacWindowBounds = Schema.Struct({
+/**
+ * Whether the Mate may see and use apps there. `none`: this system has no such thing yet. `off`: not
+ * allowed. `asking`: the person is asked on the computer itself. `blocked`: allowed, and the system
+ * still withholds the permissions in `missing`. `on`: everything works.
+ */
+export const ZeropsComputerApps = Schema.Literals(["none", "off", "asking", "blocked", "on"]);
+export type ZeropsComputerApps = typeof ZeropsComputerApps.Type;
+
+export const ZeropsComputer = Schema.Struct({
+  name: Schema.String,
+  system: ZeropsComputerSystem,
+  /** The system's version, as it names itself ("26.5.2"). */
+  version: Schema.String,
+  /** What the Mate runs there is held to its own folder; false where the system cannot hold it. */
+  confined: Schema.Boolean,
+  apps: ZeropsComputerApps,
+  /** With `blocked`: the permissions the system withholds, in its own words. */
+  missing: Schema.Array(Schema.String),
+});
+export type ZeropsComputer = typeof ZeropsComputer.Type;
+
+/** Something the Mate has running on the computer now. */
+export const ZeropsComputerRun = Schema.Struct({
+  id: Schema.String,
+  /** What it is, in a word or two: the program's name, or what the Mate called it. */
+  label: Schema.String,
+  startedAt: Schema.Number,
+});
+export type ZeropsComputerRun = typeof ZeropsComputerRun.Type;
+
+/** A file the Mate's work made on the computer, newest first. */
+export const ZeropsComputerMade = Schema.Struct({
+  /** Its path inside the Mate's folder there. */
+  path: Schema.String,
+  name: Schema.String,
+  kind: Schema.Literals(["picture", "video", "model"]),
+  at: Schema.Number,
+  size: Schema.Number,
+  /** A small JPEG of a picture, base64; absent for the other kinds and for one that cannot be read. */
+  preview: Schema.optional(Schema.String),
+});
+export type ZeropsComputerMade = typeof ZeropsComputerMade.Type;
+
+/** The one line that connects a computer, for each system. */
+export const ZeropsComputerConnect = Schema.Struct({
+  mac: Schema.String,
+  windows: Schema.String,
+  linux: Schema.String,
+});
+export type ZeropsComputerConnect = typeof ZeropsComputerConnect.Type;
+
+/**
+ * Whether a computer answers. `asking`: the Mate has yet to hear from it. `here`: it answers. `away`:
+ * it does not (asleep, off, or off the project's VPN); it comes back by itself.
+ */
+export const ZeropsComputerPresence = Schema.Literals(["asking", "here", "away"]);
+export type ZeropsComputerPresence = typeof ZeropsComputerPresence.Type;
+
+/** One of this Mate's computers as it is now; `runs`, `inUse` and `app` are of one that is `here`. */
+export const ZeropsConnectedComputer = Schema.Struct({
+  id: Schema.String,
+  computer: ZeropsComputer,
+  presence: ZeropsComputerPresence,
+  runs: Schema.Array(ZeropsComputerRun),
+  /** Someone is working on the computer now, so the Mate's clicks wait. */
+  inUse: Schema.Boolean,
+  /** The app the Mate opened last, whose window the frames show. */
+  app: Schema.optional(Schema.String),
+});
+export type ZeropsConnectedComputer = typeof ZeropsConnectedComputer.Type;
+
+export const ZeropsComputersState = Schema.Struct({
+  type: Schema.Literal("state"),
+  computers: Schema.Array(ZeropsConnectedComputer),
+  /** What the person pastes on a computer: to connect one more, or an away one's VPN again. */
+  connect: ZeropsComputerConnect,
+  /** The Mate cannot read all it keeps of its computers, so there may be more than these. */
+  unreadable: Schema.Boolean,
+});
+export type ZeropsComputersState = typeof ZeropsComputersState.Type;
+
+export const ZeropsComputerMadeEvent = Schema.Struct({
+  type: Schema.Literal("made"),
+  /** The computer's id. */
+  computer: Schema.String,
+  items: Schema.Array(ZeropsComputerMade),
+});
+export type ZeropsComputerMadeEvent = typeof ZeropsComputerMadeEvent.Type;
+
+/** A window's rect on the computer's screen, in points: where a click on the image lands. */
+export const ZeropsComputerWindowBounds = Schema.Struct({
   x: Schema.Number,
   y: Schema.Number,
   width: Schema.Number,
   height: Schema.Number,
 });
-export type ZeropsMacWindowBounds = typeof ZeropsMacWindowBounds.Type;
+export type ZeropsComputerWindowBounds = typeof ZeropsComputerWindowBounds.Type;
 
-/** One captured window, as {@link ZeropsBrowserFrame}: base64 image and its pixel size. */
-export const ZeropsMacFrame = Schema.Struct({
+/** The open app's window, captured; `width` and `height` are the image's pixels. */
+export const ZeropsComputerFrame = Schema.Struct({
   type: Schema.Literal("frame"),
+  /** The computer's id. */
+  computer: Schema.String,
   mimeType: Schema.String,
   data: Schema.String,
   width: Schema.Number,
   height: Schema.Number,
-  bounds: ZeropsMacWindowBounds,
+  bounds: ZeropsComputerWindowBounds,
 });
-export type ZeropsMacFrame = typeof ZeropsMacFrame.Type;
+export type ZeropsComputerFrame = typeof ZeropsComputerFrame.Type;
+
+export const ZeropsComputerEvent = Schema.Union([
+  ZeropsComputersState,
+  ZeropsComputerMadeEvent,
+  ZeropsComputerFrame,
+]);
+export type ZeropsComputerEvent = typeof ZeropsComputerEvent.Type;
+
+const ComputerImagePixel = Schema.Number.check(Schema.isGreaterThanOrEqualTo(0));
 
 /**
- * The view's state, sent first and on every change. `inUse`: someone is
- * working on the Mac, so a click or typing from the view would take over
- * their screen and is refused (the `mac device` guard).
+ * What the person presses in the tab, on one computer. `click` and `text` go to the open app,
+ * `stop` ends a run, `apps` asks on the computer to let the Mate see and use apps (or takes that
+ * back), `forget` ends the connection from both sides.
  */
-export const ZeropsMacStateEvent = Schema.Struct({
-  type: Schema.Literal("state"),
-  status: ZeropsMacStreamStatus,
-  macName: Schema.optional(Schema.String),
-  app: Schema.optional(Schema.String),
-  inUse: Schema.Boolean,
-  /**
-   * With `unreachable`: the Mac is awake and connected, and too busy to answer. The view keeps
-   * trying and the person has nothing to do, so no `pairCommands` come with it.
-   */
-  busy: Schema.optional(Schema.Boolean),
-  /**
-   * The commands the person runs on their Mac, while a step of theirs is what the view waits on
-   * (`not-paired`, `unreachable`, `no-helper`): the VPN first, then the pairing.
-   */
-  pairCommands: Schema.optional(Schema.Array(Schema.String)),
-  /**
-   * The commands that disconnect a paired Mac, in every state but `not-paired` and `connecting`:
-   * its setup removed from the Mac (which also makes the Mate forget it), then the VPN.
-   */
-  removeCommands: Schema.optional(Schema.Array(Schema.String)),
-});
-export type ZeropsMacStateEvent = typeof ZeropsMacStateEvent.Type;
-
-export const ZeropsMacStreamEvent = Schema.Union([ZeropsMacFrame, ZeropsMacStateEvent]);
-export type ZeropsMacStreamEvent = typeof ZeropsMacStreamEvent.Type;
-
-const MacImagePixel = Schema.Number.check(Schema.isGreaterThanOrEqualTo(0));
-
-/** `zerops.mac.input`: a click at a pixel of the last frame, or text typed into the app. */
-export const ZeropsMacInput = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal("click"), x: MacImagePixel, y: MacImagePixel }),
+export const ZeropsComputerAct = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("click"), x: ComputerImagePixel, y: ComputerImagePixel }),
   Schema.Struct({
     kind: Schema.Literal("text"),
-    text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1000)),
+    text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2000)),
   }),
+  Schema.Struct({ kind: Schema.Literal("stop"), run: Schema.String }),
+  Schema.Struct({ kind: Schema.Literal("apps"), on: Schema.Boolean }),
+  Schema.Struct({ kind: Schema.Literal("forget") }),
 ]);
-export type ZeropsMacInput = typeof ZeropsMacInput.Type;
+export type ZeropsComputerAct = typeof ZeropsComputerAct.Type;
+
+/** `zerops.computer.act`: a press, and the id of the computer it is for. */
+export const ZeropsComputerActInput = Schema.Struct({
+  computer: Schema.String,
+  act: ZeropsComputerAct,
+});
+export type ZeropsComputerActInput = typeof ZeropsComputerActInput.Type;
+
+/** `zerops.computer.picture`: one picture made there, large enough to look at. */
+export const ZeropsComputerPictureInput = Schema.Struct({
+  computer: Schema.String,
+  path: Schema.String,
+});
+export type ZeropsComputerPictureInput = typeof ZeropsComputerPictureInput.Type;
+export const ZeropsComputerPicture = Schema.Struct({
+  /** A JPEG, base64; absent when the computer is away or the picture is gone. */
+  data: Schema.optional(Schema.String),
+});
+export type ZeropsComputerPicture = typeof ZeropsComputerPicture.Type;
 
 /**
  * `zerops.mate.update`'s success result (spec-mate.md §2.9 MU-2): the

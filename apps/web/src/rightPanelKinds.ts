@@ -86,10 +86,10 @@ const RIGHT_PANEL_KIND_META = {
     // The site under its Mate bar fills the panel, with no head over it (the owner, 2026-10-18).
     availability: (input) => input.zeropsProject,
   },
-  mac: {
+  computer: {
     launcher: {
-      label: "Mac",
-      description: "Watch and use the app on the paired Mac.",
+      label: "Your computers",
+      description: "Let your Mate work on your Mac, PC or Linux machine.",
       shortcut: null,
       unavailableHint: "Available in a Zerops project.",
     },

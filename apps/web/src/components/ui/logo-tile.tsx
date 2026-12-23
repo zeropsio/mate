@@ -12,7 +12,7 @@ import { cn } from "~/lib/utils";
  * Sizes follow the row they lead (`Row`): `md` (32 px) an `md` row's or a card's start, `lg`
  * (36 px) an `lg` row's or a picker's start, both raised on a hairline; `sm` (22 px) a compact
  * line, flat; `xl` (56 px, the card's corner) the mark that heads a place's empty or waiting state
- * (the Mac panel's laptop), raised the same way. The mark inside takes the size its tile gives
+ * (Code with no code yet), raised the same way. The mark inside takes the size its tile gives
  * it: an icon or a logo 16, 18, 14 or 28 px, letters in the tile's own type. `ground="menu"` is the tile on the menu's ground: flat, in the
  * menu's tint and its muted ink. Decorative: the name beside it says what it is.
  */

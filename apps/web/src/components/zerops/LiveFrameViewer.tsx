@@ -2,8 +2,8 @@
  * A live remote view: the latest frame as a plain `<img>` (relayed verbatim,
  * never re-encoded here) under a transparent `<canvas>` that captures pointer
  * and keyboard input in the frame's own coordinates
- * (`mapCanvasPointToDevicePixels`). The agent's browser and the paired Mac's
- * app both show through it; what an input means is the caller's.
+ * (`mapCanvasPointToDevicePixels`). The agent's browser and the app open on the
+ * person's own computer both show through it; what an input means is the caller's.
  */
 import type { ZeropsBrowserFrame } from "@t3tools/contracts";
 import {

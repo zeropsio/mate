@@ -123,7 +123,7 @@ const SURFACE_DISABLED_REASONS = {
   files: "Opens while a project is open",
   agents: "Opens from a chat",
   browser: "Opens from a Mate's chat",
-  mac: "Opens from a Mate's chat",
+  computer: "Opens from a Mate's chat",
   data: "Opens from a Mate's chat",
   git: "Opens from a Mate's chat",
   crew: "Opens from a Mate's chat in crew mode",
@@ -273,7 +273,7 @@ function surfaceLauncherIcon(kind: RightPanelLauncherKind): SurfaceLauncherIcon 
       return Bot;
     case "browser":
       return Globe;
-    case "mac":
+    case "computer":
       return Laptop;
     case "data":
       return Database;
@@ -326,7 +326,7 @@ function surfaceMenuGroup(kind: SurfaceAction["kind"]): "show" | "work" | "mate"
   switch (kind) {
     case "overview":
     case "browser":
-    case "mac":
+    case "computer":
       return "show";
     case "git":
     case "files":
@@ -717,8 +717,8 @@ function surfaceTitle(
           : addressAtUrl(addresses, surface.url);
       return address?.tab ?? "Browser";
     }
-    case "mac":
-      return "Mac";
+    case "computer":
+      return "Your computers";
     case "data":
       return "service" in surface ? surface.service : "Data";
     case "git":
@@ -776,7 +776,7 @@ function SurfaceIcon({ surface, theme }: { surface: RightPanelSurface; theme: "l
       return <Bot className="size-4 shrink-0" />;
     case "browser":
       return <Globe className="size-4 shrink-0" />;
-    case "mac":
+    case "computer":
       return <Laptop className="size-4 shrink-0" />;
     case "data":
       return <Database className="size-4 shrink-0" />;

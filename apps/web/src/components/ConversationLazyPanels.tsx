@@ -3,9 +3,9 @@ import { appLazy } from "../lib/appChunks";
 export const AgentsPanel = appLazy(() =>
   import("./AgentsPanel").then((module) => ({ default: module.AgentsPanel })),
 );
-export const ZeropsMacSurface = appLazy(() =>
-  import("./zerops/ZeropsMacSurface").then((module) => ({
-    default: module.ZeropsMacSurface,
+export const LazyComputerPanel = appLazy(() =>
+  import("./zerops/ZeropsComputerPanel").then((module) => ({
+    default: module.ZeropsComputerPanel,
   })),
 );
 export const LazyCodeChanges = appLazy(() =>

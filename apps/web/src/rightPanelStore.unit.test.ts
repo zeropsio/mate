@@ -163,7 +163,7 @@ it("RP-READABLE: Unknown and malformed saved tabs are discarded while every read
       url: "https://app.example/admin?view=orders#today",
       copy: { number: 2, acquiredAt: "2026-12-17T10:00:00Z" },
     },
-    { id: "mac", kind: "mac" },
+    { id: "computer", kind: "computer" },
     { id: "data", kind: "data" },
     { id: "data:db", kind: "data", service: "db" },
     git,

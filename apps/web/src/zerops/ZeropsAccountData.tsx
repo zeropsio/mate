@@ -32,7 +32,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { useContext, useEffect, useLayoutEffect, useMemo, type ReactNode } from "react";
 
 import { MateBrowserFrames } from "./browserStreamLinks";
-import { MateMacViews } from "./macViewLinks";
+import { PersonComputers } from "./computersLinks";
 import { useAccountWorkspace } from "./accountWorkspace";
 import { useAccountDatabase } from "./accountDatabase";
 import { useAccountBuildLogs } from "./accountBuildLogs";
@@ -246,13 +246,13 @@ export function ZeropsAccountData({ children }: { readonly children: ReactNode }
         <WordsBackReads />
         <AccountDataContext value={value}>
           <MateBrowserFrames store={store}>
-            <MateMacViews store={store}>
+            <PersonComputers store={store}>
               <AccountOperationsContext value={operations}>
                 <SettingsReadHostsContext value={settingsReads}>
                   {children}
                 </SettingsReadHostsContext>
               </AccountOperationsContext>
-            </MateMacViews>
+            </PersonComputers>
           </MateBrowserFrames>
         </AccountDataContext>
       </MateImages>

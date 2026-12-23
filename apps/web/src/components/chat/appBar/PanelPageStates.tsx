@@ -9,7 +9,7 @@
  * - Persona and Tools: the persona is the Mate's settings (`serverEnvironment`) and the tools its
  *   list (`mcpServersEnvironment`); a new reader of either grows the owner map's raw reads.
  * - Vault: its count (`vaultCount`) needs both of the vault's variable reads, two requests.
- * - Mac: whether one is paired arrives only on its live view's stream.
+ * - Your computers: whether any is connected arrives only on its view's stream.
  */
 import { placeSpend, type PlaceSpendRead } from "@t3tools/client-runtime/data/projections/place";
 import { formatCents } from "@t3tools/shared/usageFormat";

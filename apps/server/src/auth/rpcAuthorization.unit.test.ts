@@ -190,14 +190,14 @@ it.effect(
           yield* Deferred.await(started);
           return stream;
         });
-      const macStream = yield* held(WS_METHODS.subscribeZeropsMacStream);
+      const computer = yield* held(WS_METHODS.subscribeZeropsComputers);
       const terminal = yield* held(WS_METHODS.subscribeTerminalEvents);
       expect((yield* connections.extend(connectionId, "watch")).kind).toBe("extended");
       expect(Option.getOrThrow(yield* connections.current(ticket)).admission).toEqual({
         entry: "watches",
         role: "ADMIN",
       });
-      expect(refusal(yield* Fiber.join(macStream))).toBe(REFUSED);
+      expect(refusal(yield* Fiber.join(computer))).toBe(REFUSED);
       expect(terminal.pollUnsafe()).toBeUndefined();
 
       expect((yield* connections.extend(connectionId, "without-standing")).kind).toBe("extended");
@@ -288,18 +288,18 @@ it.effect(
           yield* Deferred.await(started);
           return stream;
         });
-      const macStream = yield* held(WS_METHODS.subscribeZeropsMacStream);
+      const computer = yield* held(WS_METHODS.subscribeZeropsComputers);
       const terminal = yield* held(WS_METHODS.subscribeTerminalEvents);
       yield* TestClock.adjust("1 second");
       // A change that leaves the owner acting keeps the stream.
       yield* PubSub.publish(moved, undefined);
       yield* TestClock.adjust("1 second");
-      expect(macStream.pollUnsafe()).toBeUndefined();
+      expect(computer.pollUnsafe()).toBeUndefined();
 
       yield* Ref.set(acting, "reads-along");
       yield* PubSub.publish(moved, undefined);
       const ended = yield* Effect.raceFirst(
-        Effect.map(Fiber.join(macStream), refusal),
+        Effect.map(Fiber.join(computer), refusal),
         Effect.as(TestClock.adjust(Duration.minutes(1)), "still open"),
       );
       expect(ended).toBe(REFUSED);

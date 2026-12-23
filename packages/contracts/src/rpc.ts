@@ -157,8 +157,10 @@ import {
   ZeropsLoginAddResult,
   ZeropsLoginRemoveInput,
   ZeropsBrowserStreamEvent,
-  ZeropsMacInput,
-  ZeropsMacStreamEvent,
+  ZeropsComputerActInput,
+  ZeropsComputerEvent,
+  ZeropsComputerPicture,
+  ZeropsComputerPictureInput,
   ZeropsDataConsoleError,
   ZeropsDataConsoleRequest,
   ZeropsDataConsoleResponse,
@@ -321,8 +323,8 @@ export const WS_METHODS = {
   zeropsAgentLoginSignOut: "zerops.agentLogin.signOut",
   zeropsLoginAdd: "zerops.login.add",
   zeropsLoginRemove: "zerops.login.remove",
-  zeropsMacInput: "zerops.mac.input",
-  zeropsMacForget: "zerops.mac.forget",
+  zeropsComputerAct: "zerops.computer.act",
+  zeropsComputerPicture: "zerops.computer.picture",
   voiceSetKey: "voice.key.set",
   voiceRemoveKey: "voice.key.remove",
   voiceSetSpeech: "voice.speech.set",
@@ -370,7 +372,7 @@ export const WS_METHODS = {
   subscribeZeropsAgentAuth: "subscribeZeropsAgentAuth",
   subscribeZeropsStandUpVerdict: "subscribeZeropsStandUpVerdict",
   subscribeZeropsBrowserStream: "subscribeZeropsBrowserStream",
-  subscribeZeropsMacStream: "subscribeZeropsMacStream",
+  subscribeZeropsComputers: "subscribeZeropsComputers",
   subscribeVoice: "subscribeVoice",
   subscribeVoiceCall: "subscribeVoiceCall",
   subscribeZeropsDataConsole: "subscribeZeropsDataConsole",
@@ -922,13 +924,13 @@ const WsSubscribeZeropsBrowserStreamRpc = Rpc.make(WS_METHODS.subscribeZeropsBro
 });
 
 /**
- * The live view of the app an agent opened on the paired Mac (the Mac tab):
- * its window and the view's state. Reaches the Mac on the first subscriber and
- * lets go on the last, like the browser view.
+ * The person's computers connected to this Mate (the Your computers tab): whether each is here, what runs
+ * on it, what was made there, and the open app's window. Looks on the first subscriber and lets go on
+ * the last, like the browser view.
  */
-const WsSubscribeZeropsMacStreamRpc = Rpc.make(WS_METHODS.subscribeZeropsMacStream, {
+const WsSubscribeZeropsComputersRpc = Rpc.make(WS_METHODS.subscribeZeropsComputers, {
   payload: Schema.Struct({}),
-  success: ZeropsMacStreamEvent,
+  success: ZeropsComputerEvent,
   error: EnvironmentAuthorizationError,
   stream: true,
 });
@@ -986,15 +988,16 @@ const WsVoiceCallEndedRpc = Rpc.make(WS_METHODS.voiceCallEnded, {
   error: EnvironmentAuthorizationError,
 });
 
-/** A click or typed text for the app in the Mac's live view: the person's own, so it goes ahead while they use the Mac. */
-const WsZeropsMacInputRpc = Rpc.make(WS_METHODS.zeropsMacInput, {
-  payload: ZeropsMacInput,
+/** What the person presses in the Your computers tab: their own go-ahead, so it does not wait for the computer to be free. */
+const WsZeropsComputerActRpc = Rpc.make(WS_METHODS.zeropsComputerAct, {
+  payload: ZeropsComputerActInput,
   error: EnvironmentAuthorizationError,
 });
 
-/** Forgets the paired Mac on the Mate, for one that is gone or does not answer (`mac unpair`). */
-const WsZeropsMacForgetRpc = Rpc.make(WS_METHODS.zeropsMacForget, {
-  payload: Schema.Struct({}),
+/** One picture made on the computer, large enough to look at. */
+const WsZeropsComputerPictureRpc = Rpc.make(WS_METHODS.zeropsComputerPicture, {
+  payload: ZeropsComputerPictureInput,
+  success: ZeropsComputerPicture,
   error: EnvironmentAuthorizationError,
 });
 
@@ -1416,9 +1419,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsZeropsLoginAddRpc,
   WsZeropsLoginRemoveRpc,
   WsSubscribeZeropsBrowserStreamRpc,
-  WsSubscribeZeropsMacStreamRpc,
-  WsZeropsMacInputRpc,
-  WsZeropsMacForgetRpc,
+  WsSubscribeZeropsComputersRpc,
+  WsZeropsComputerActRpc,
+  WsZeropsComputerPictureRpc,
   WsSubscribeVoiceRpc,
   WsVoiceSetKeyRpc,
   WsVoiceRemoveKeyRpc,

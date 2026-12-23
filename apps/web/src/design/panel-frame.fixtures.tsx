@@ -15,7 +15,7 @@ const nothing = () => undefined;
 const AVAILABILITY = {
   overview: "hidden",
   browser: "available",
-  mac: "available",
+  computer: "available",
   git: "available",
   files: "available",
   file: "available",

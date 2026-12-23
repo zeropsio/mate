@@ -9,7 +9,7 @@ import * as CliError from "effect/cli/CliError";
 import * as NetService from "@t3tools/shared/Net";
 import packageJson from "../package.json" with { type: "json" };
 import { sharedServerCommandFlags } from "./cli/config.ts";
-import { macCommand } from "./cli/mac.ts";
+import { computerCommand } from "./cli/computer.ts";
 import { prefoldCommand } from "./cli/prefold.ts";
 import { runDefaultServerCommand, serveCommand, startCommand } from "./cli/server.ts";
 import { serviceCommand } from "./cli/service.ts";
@@ -34,7 +34,7 @@ const makeCli = () =>
       serviceCommand,
       traceCommand,
       triageCommand,
-      macCommand,
+      computerCommand,
       prefoldCommand,
     ]),
   );

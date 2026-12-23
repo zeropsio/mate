@@ -334,7 +334,7 @@ const openInApp = () => ignore;
 const AVAILABILITY = {
   overview: "hidden",
   browser: "available",
-  mac: "hidden",
+  computer: "hidden",
   git: "available",
   agents: "hidden",
   crew: "hidden",

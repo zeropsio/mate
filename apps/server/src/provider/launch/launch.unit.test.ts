@@ -38,7 +38,7 @@ import { mergeProviderInstanceEnvironment } from "../ProviderInstanceEnvironment
 import { makeClaudeAdapter } from "../Layers/ClaudeAdapter.ts";
 import { buildRuntimeInstructions } from "../RuntimeInstructions.ts";
 import { buildCodexAdditionalContext } from "../CodexDeveloperInstructions.ts";
-import { MAC_HOST_INSTRUCTIONS } from "../../macHostInstructions.ts";
+import { COMPUTER_INSTRUCTIONS } from "../../computerInstructions.ts";
 
 const decodeCodexSettings = Schema.decodeSync(CodexSettings);
 
@@ -614,8 +614,8 @@ it.effect(
     ),
 );
 
-// witness: apps/server/src/provider/RuntimeInstructions.ts | ${SCHEDULE_ASK_INSTRUCTIONS}\n${MAC_HOST_INSTRUCTIONS}`}`; → ${SCHEDULE_ASK_INSTRUCTIONS}\n`}${MAC_HOST_INSTRUCTIONS}`;
-it("PL-CODEX-ENTRY-CAP: Every entry Codex gets fits its 4,000-byte cap, and the paired Mac's instructions arrive whole in one entry", () => {
+// witness: apps/server/src/provider/RuntimeInstructions.ts | ${SCHEDULE_ASK_INSTRUCTIONS}\n${COMPUTER_INSTRUCTIONS}`}`; → ${SCHEDULE_ASK_INSTRUCTIONS}\n`}${COMPUTER_INSTRUCTIONS}`;
+it("PL-CODEX-ENTRY-CAP: Every entry Codex gets fits its 4,000-byte cap, and the person's computers' instructions arrive whole in one entry", () => {
   const entries = buildCodexAdditionalContext(
     {
       model: "gpt-6.3-astra",
@@ -627,7 +627,7 @@ it("PL-CODEX-ENTRY-CAP: Every entry Codex gets fits its 4,000-byte cap, and the 
   for (const [key, entry] of Object.entries(entries)) {
     expect({ key, bytes: Buffer.byteLength(entry.value) <= 4_000 }).toEqual({ key, bytes: true });
   }
-  expect(entries.mate_mac_host?.value).toBe(MAC_HOST_INSTRUCTIONS);
+  expect(entries.mate_computers?.value).toBe(COMPUTER_INSTRUCTIONS);
 });
 
 // witness: apps/server/src/mateServing.ts | ZCP_MCP_SERVER in readTomlServers(text, "mcp_servers") → true

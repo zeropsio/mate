@@ -481,7 +481,7 @@ import { Button } from "./ui/button";
 import { useAssetUrls } from "../assets/assetUrls";
 import {
   AgentsPanel,
-  ZeropsMacSurface,
+  LazyComputerPanel,
   LazyCodeChanges,
   ZeropsDataPanel,
   CrewPanel,
@@ -2972,9 +2972,9 @@ function ConversationView(props: ChatViewProps) {
     if (!activeThreadRef) return;
     useRightPanelStore.getState().open(activeThreadRef, "browser");
   }, [activeThreadRef]);
-  const addMacSurface = useCallback(() => {
+  const addComputerSurface = useCallback(() => {
     if (!activeThreadRef) return;
-    useRightPanelStore.getState().open(activeThreadRef, "mac");
+    useRightPanelStore.getState().open(activeThreadRef, "computer");
   }, [activeThreadRef]);
   const chromeMate =
     activeThreadEnvironmentId === null
@@ -5362,8 +5362,8 @@ function ConversationView(props: ChatViewProps) {
       case "browser":
         addBrowserSurface();
         return;
-      case "mac":
-        addMacSurface();
+      case "computer":
+        addComputerSurface();
         return;
       case "data":
         addDataSurface();
@@ -5469,8 +5469,10 @@ function ConversationView(props: ChatViewProps) {
                     }
                   />
                 );
-              case "mac":
-                return <ZeropsMacSurface threadRef={zeropsChrome.threadRef} />;
+              case "computer":
+                return (
+                  <LazyComputerPanel mateName={pageMateName} threadRef={zeropsChrome.threadRef} />
+                );
               case "data":
                 // Every open Data tab stays mounted, the inactive ones hidden:
                 // a switch between db and db2 keeps each tab's tree, selection,

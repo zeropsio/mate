@@ -1,29 +1,21 @@
 /**
- * The Mac's smooth live view: a ScreenCaptureKit streamer the pairing writes to
- * `$ROOT/src/view-stream.swift` and compiles into `$ROOT/bin/view-stream` when
- * the Mac has Apple's command line tools (see `macHostScript.ts`).
+ * The smooth window: a ScreenCaptureKit streamer, compiled on the Mac when apps are allowed there and
+ * Apple's command line tools are installed. The program runs it as its child for each `GET /window`,
+ * so it records under the permission macOS gave the program, and passes its messages on
+ * (`window.ts` has their shape). It exits 77 when macOS refuses the capture.
  *
- * The view helper (`macViewScript.ts`) runs it as its child for each stream, so
- * it records under node's Screen Recording, and passes its messages through
- * with the in-use flag added. It writes the helper's wire without that flag;
- * it exits 77 when macOS refuses the capture, and the helper falls back to its
- * own capture.
+ * The source has no backquote and no dollar-brace, so it sits in this module's raw string unchanged.
  *
- * The source has no backquote and no dollar-brace, so it sits in this module's
- * raw string unchanged; the tests compile it as written to a file.
- *
- * @module macViewStreamScript
+ * @module computer/host/windowStream
  */
 
-export const MAC_VIEW_STREAM_SOURCE = String.raw`// Zerops Mate's smooth live view of one app window on this Mac. Written and compiled by the
-// Mate's pairing; view.mjs runs it as its child, so it records the screen under node's permission.
+export const WINDOW_STREAM_SOURCE = String.raw`// The smooth live window of one app on this Mac, for Zerops Mate.
 //
-// view-stream <app: bundle id, name or .app path> [frames per second] [longest side in pixels]
+// window-stream <app: bundle id, name or .app path> [frames per second] [longest side in pixels]
 //
-// Writes view.mjs's wire to stdout without the in-use flag, which view.mjs adds: a JSON header
-// line, then the bytes it announces. A frame only when the window's picture changed; a state when
-// the app or its window is missing; a tick after a second of silence. Exits 77 when macOS refuses
-// the capture, so view.mjs falls back to its own.
+// Writes to stdout, for each message, a JSON header line and then the bytes it announces. A frame
+// only when the window's picture changed; a state when the app or its window is missing; a tick after
+// a second of silence. Exits 77 when macOS refuses the capture.
 import AppKit
 import CoreImage
 import CoreMedia
@@ -33,7 +25,7 @@ import Foundation
 let noCaptureExit: Int32 = 77
 let arguments = CommandLine.arguments
 guard arguments.count >= 2, !arguments[1].isEmpty else {
-  FileHandle.standardError.write(Data("usage: view-stream <app> [fps] [max side]\n".utf8))
+  FileHandle.standardError.write(Data("usage: window-stream <app> [fps] [max side]\n".utf8))
   exit(64)
 }
 let wanted = arguments[1]
@@ -41,11 +33,11 @@ let fps = min(15, max(0.2, Double(arguments.count > 2 ? arguments[2] : "") ?? 10
 let maxSide = max(64, Int(arguments.count > 3 ? arguments[3] : "") ?? 1600)
 
 func log(_ text: String) {
-  FileHandle.standardError.write(Data(("view-stream: " + text + "\n").utf8))
+  FileHandle.standardError.write(Data(("window-stream: " + text + "\n").utf8))
 }
 
 // One writer: frames come from the capture queue, states and ticks from the main one.
-let output = DispatchQueue(label: "io.zerops.mate.view-stream.output")
+let output = DispatchQueue(label: "io.zerops.mate.window-stream.output")
 var lastSentAt = Date()
 
 func send(_ header: [String: Any], _ bytes: Data? = nil) {
@@ -74,7 +66,7 @@ func findApp() -> NSRunningApplication? {
 }
 
 /// The window the view shows: the frontmost ordinary one (layer 0) the app has, on screen before
-/// off it; tiny and invisible helper windows never count. The same rule as view.mjs's pickWindow.
+/// off it; tiny and invisible helper windows never count. The same rule as the program's pickWindow.
 func resolve() -> (status: String?, pick: Pick?) {
   guard let app = findApp() else { return ("no-app", nil) }
   let info = (CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]]) ?? []
@@ -101,7 +93,7 @@ func refused(_ error: Error) -> Bool {
 }
 
 final class Viewer: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
-  private let frames = DispatchQueue(label: "io.zerops.mate.view-stream.frames")
+  private let frames = DispatchQueue(label: "io.zerops.mate.window-stream.frames")
   private let images = CIContext()
   private let lock = NSLock()
   private var streamedBounds = CGRect.zero
@@ -187,7 +179,7 @@ final class Viewer: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Senda
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
         guard let window = content.windows.first(where: { $0.windowID == pick.id }) else {
           let missing = NSError(
-            domain: "view-stream", code: 1,
+            domain: "window-stream", code: 1,
             userInfo: [NSLocalizedDescriptionKey: "window \(pick.id) is not one ScreenCaptureKit shares"])
           DispatchQueue.main.async { self.failed(missing, generation: started) }
           return

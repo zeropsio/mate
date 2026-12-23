@@ -327,9 +327,9 @@
       "types": "./src/zerops/browserStream.ts",
       "default": "./src/zerops/browserStream.ts"
     },
-    "./zerops/macView": {
-      "types": "./src/zerops/macView.ts",
-      "default": "./src/zerops/macView.ts"
+    "./zerops/computers": {
+      "types": "./src/zerops/computers.ts",
+      "default": "./src/zerops/computers.ts"
     },
     "./zerops/timelineFollow": {
       "types": "./src/zerops/timelineFollow.ts",

@@ -1,8 +1,8 @@
 /**
- * Reads the Mac view helper's stream (`macViewScript.ts`, "Wire"): JSON header
- * lines, each followed by the image bytes it announces.
+ * Reads the open app's window as the computer sends it (`host/window.ts`): JSON header lines, each
+ * followed by the image bytes it announces.
  *
- * @module macViewWire
+ * @module computer/windowWire
  */
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -22,27 +22,25 @@ const Header = Schema.Union([
     width: Schema.Number,
     height: Schema.Number,
     bounds: Bounds,
-    inUse: Schema.Boolean,
   }),
   Schema.Struct({
     type: Schema.Literal("state"),
     status: Schema.Literals(["no-app", "no-window", "no-capture"]),
-    inUse: Schema.Boolean,
   }),
-  Schema.Struct({ type: Schema.Literal("tick"), inUse: Schema.Boolean }),
+  Schema.Struct({ type: Schema.Literal("tick") }),
 ]);
 type Header = typeof Header.Type;
 
 const decodeHeader = Schema.decodeUnknownOption(Schema.fromJsonString(Header));
 
-export type MacViewMessage =
+export type WindowMessage =
   | (Extract<Header, { readonly type: "frame" }> & { readonly bytes: Uint8Array })
   | Exclude<Header, { readonly type: "frame" }>;
 
-/** A header line longer than this is not the helper talking (an error page, a shell's noise). */
+/** A header line longer than this is not the program talking (an error page, a shell's noise). */
 const MAX_HEADER_BYTES = 4096;
-/** A frame larger than this is not one the helper sends (it scales captures down to 1600 px). */
-const MAX_MAC_FRAME_BYTES = 16 * 1024 * 1024;
+/** A frame larger than this is not one the program sends (it scales captures down to 1600 px). */
+const MAX_FRAME_BYTES = 16 * 1024 * 1024;
 
 const NEWLINE = 0x0a;
 
@@ -56,10 +54,10 @@ const concat = (left: Uint8Array, right: Uint8Array): Uint8Array => {
 
 /**
  * An incremental reader: feed it stdout chunks as they come, take whole
- * messages out. Anything that is not the helper's wire makes it `broken`, and
+ * messages out. Anything that is not that makes it `broken`, and
  * the caller drops the connection.
  */
-export const makeMacViewParser = () => {
+export const makeWindowReader = () => {
   let buffer: Uint8Array = new Uint8Array(0);
   let pending: Extract<Header, { readonly type: "frame" }> | undefined;
   let broken = false;
@@ -68,10 +66,10 @@ export const makeMacViewParser = () => {
     get broken() {
       return broken;
     },
-    push(chunk: Uint8Array): ReadonlyArray<MacViewMessage> {
+    push(chunk: Uint8Array): ReadonlyArray<WindowMessage> {
       if (broken) return [];
       buffer = concat(buffer, chunk);
-      const messages: MacViewMessage[] = [];
+      const messages: WindowMessage[] = [];
       while (true) {
         if (pending !== undefined) {
           if (buffer.length < pending.size) break;
@@ -89,7 +87,7 @@ export const makeMacViewParser = () => {
         buffer = buffer.slice(end + 1);
         if (
           header === undefined ||
-          (header.type === "frame" && (header.size <= 0 || header.size > MAX_MAC_FRAME_BYTES))
+          (header.type === "frame" && (header.size <= 0 || header.size > MAX_FRAME_BYTES))
         ) {
           broken = true;
           break;

@@ -40,11 +40,11 @@ export type WatchDirectory = (
 
 const nodeWatch: WatchDirectory = (dir, listener) => NodeFS.watch(dir, listener);
 
-/** One directory's watch, for the names of the files in it; answers its close. */
+/** One directory's watch, for the names of the files in it or for any of them; answers its close. */
 const watchDirectory = (
   watch: WatchDirectory,
   dir: string,
-  names: ReadonlySet<string>,
+  names: ReadonlySet<string> | "any",
   changed: () => void,
   warn: (cause: unknown) => void,
 ) => {
@@ -55,7 +55,7 @@ const watchDirectory = (
     watcher = undefined;
     if (closed) return;
     let watched = dir;
-    let towards = names;
+    let towards: ReadonlySet<string> = names === "any" ? new Set() : names;
     while (!NodeFS.existsSync(watched) && NodePath.dirname(watched) !== watched) {
       towards = new Set([NodePath.basename(watched)]);
       watched = NodePath.dirname(watched);
@@ -69,7 +69,7 @@ const watchDirectory = (
         // One on the way to the directory appeared, or the directory itself went: the watch moves.
         if (watched !== dir ? name === null || towards.has(name) : !NodeFS.existsSync(dir)) {
           moved();
-        } else if (name === null || names.has(name)) {
+        } else if (name === null || names === "any" || names.has(name)) {
           changed();
         }
       }).on("error", (cause) => {
@@ -91,10 +91,9 @@ const watchDirectory = (
   };
 };
 
-/** The live watch on `files`. */
-export const watchFiles = (
-  files: ReadonlyArray<string>,
-  watch: WatchDirectory = nodeWatch,
+const watchNames = (
+  byDirectory: ReadonlyMap<string, ReadonlySet<string> | "any">,
+  watch: WatchDirectory,
 ): WatchFiles =>
   Effect.gen(function* () {
     const changes = yield* Queue.sliding<void>(1);
@@ -103,13 +102,13 @@ export const watchFiles = (
     };
     const runFork = Effect.runForkWith(yield* Effect.context<never>());
     const warn = (cause: unknown) => {
-      runFork(Effect.logWarning("file watch failed", { files, cause: String(cause) }));
+      runFork(
+        Effect.logWarning("file watch failed", {
+          directories: [...byDirectory.keys()],
+          cause: String(cause),
+        }),
+      );
     };
-    const byDirectory = new Map<string, Set<string>>();
-    for (const file of files) {
-      const dir = NodePath.dirname(file);
-      byDirectory.set(dir, (byDirectory.get(dir) ?? new Set()).add(NodePath.basename(file)));
-    }
     for (const [dir, names] of byDirectory) {
       yield* Effect.acquireRelease(
         Effect.sync(() => watchDirectory(watch, dir, names, changed, warn)),
@@ -118,3 +117,20 @@ export const watchFiles = (
     }
     return { next: Queue.take(changes) };
   });
+
+/** The live watch on `files`. */
+export const watchFiles = (
+  files: ReadonlyArray<string>,
+  watch: WatchDirectory = nodeWatch,
+): WatchFiles => {
+  const byDirectory = new Map<string, Set<string>>();
+  for (const file of files) {
+    const dir = NodePath.dirname(file);
+    byDirectory.set(dir, (byDirectory.get(dir) ?? new Set()).add(NodePath.basename(file)));
+  }
+  return watchNames(byDirectory, watch);
+};
+
+/** The live watch on whatever files `dir` holds, as they come and go. */
+export const watchFolder = (dir: string): WatchFiles =>
+  watchNames(new Map([[dir, "any"]]), nodeWatch);

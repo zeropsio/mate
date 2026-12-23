@@ -39,7 +39,7 @@ import { ZeropsLayerLive, ZeropsConnectionsLive } from "./zerops/zeropsFeedsLaye
 import { AgentCliReleaseLive } from "./spi/agentCliRelease.ts";
 import { McpServersLayerLive } from "./zerops/mcp/McpServers.ts";
 import * as ThreadFileWrites from "./zerops/ThreadFileWrites.ts";
-import * as MacCommandShim from "./zerops/mac/MacCommandShim.ts";
+import * as ComputerCommandShim from "./zerops/computer/CommandShim.ts";
 import { ProviderRuntimeEventBusLive } from "./spi/ProviderRuntimeEventBus.ts";
 import { ClaudeThreadExtensionRegistry } from "./spi/claudeThreadProfile.ts";
 import { ServerCommandReadiness } from "./spi/serverCommandReadiness.ts";
@@ -423,8 +423,8 @@ const makeRuntimeDependencies = (options: ServerLayerOptions) =>
     McpServersLayerLive.pipe(Layer.provide(ZeropsLayerLive)),
     // It reads the Mate engine the Zerops feeds compose (the same instance, memoized by reference).
     ThreadFileWrites.layer.pipe(Layer.provide(ZeropsLayerLive)),
-    // Puts `mac` (work on a paired Mac) on the agents' PATH inside a Zerops container.
-    MacCommandShim.layer,
+    // Puts `computer` (work on the person's own computers) on the agents' PATH in a Zerops container.
+    ComputerCommandShim.layer,
     // A Mate's agent CLIs move to the versions this release names, through the one runner below.
     AgentCliReleaseLive,
   ).pipe(

@@ -72,7 +72,7 @@ import { MATE_ENGINE_FAMILIES } from "./mateEngine.ts";
  */
 import { databaseFamily, databaseSessionFamily } from "./database.ts";
 import { mateBrowserFrameFamily } from "./mateBrowserFrame.ts";
-import { mateMacViewFamily } from "./mateMacView.ts";
+import { personComputersFamily } from "./personComputers.ts";
 import { mateDesignFamily } from "./mateDesign.ts";
 import { hqChangeMetadataFamily } from "./hqChangeMetadata.ts";
 import { hqChangeCommitsFamily } from "./hqChangeCommits.ts";
@@ -282,7 +282,7 @@ export const FAMILIES = defineFamilies([
   databaseFamily,
   databaseSessionFamily,
   mateBrowserFrameFamily,
-  mateMacViewFamily,
+  personComputersFamily,
   mateDesignFamily,
   mateUpdateAvailabilityFamily,
   mateUpdateRequestFamily,

@@ -179,10 +179,10 @@ const WORKFLOW_ACTION_WORDS: Readonly<Record<string, WorkflowActionWords>> = {
     "Couldn't choose the default setup",
   ),
   "record-deploy": act("Recording a deploy", "Recorded a deploy", "Couldn't record a deploy"),
-  "mac-pair": act(
-    "Checking the Mac pairing",
-    "Checked the Mac pairing",
-    "Couldn't check the Mac pairing",
+  "connect-computer": act(
+    "Checking your computers",
+    "Checked your computers",
+    "Couldn't check your computers",
   ),
 };
 

@@ -44,7 +44,7 @@ it("RPB-HELPERS: A Mate's side panel offers Helpers once this conversation has h
 // witness: apps/web/src/rightPanelKinds.ts | return RIGHT_PANEL_KINDS.filter(rightPanelKindHasLauncher) → return [...RIGHT_PANEL_KINDS].sort().filter(rightPanelKindHasLauncher)
 it("RPB-ORDER: The Mate's Helpers, Crew and Express pages occupy the end of its launcher when offered, and the Chief's launcher reads Overview, Terminal, Tools, Helpers; breaks: the arrival of an optional page moves a steady page.", () => {
   const steady = pages(mate);
-  const workPages = ["browser", "mac", "git", "files", "data", "terminal"];
+  const workPages = ["browser", "computer", "git", "files", "data", "terminal"];
   expect(steady.filter((kind) => workPages.includes(kind))).toEqual(workPages);
   expect(pages({ ...mate, hasHelpers: true, crewStatus: "none", express: true })).toEqual([
     ...steady,

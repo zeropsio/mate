@@ -91,7 +91,7 @@ const DesignSurface = Schema.Struct({
 const SingletonSurface = Schema.Union([
   singleton("files"),
   singleton("agents"),
-  singleton("mac"),
+  singleton("computer"),
   singleton("data"),
   singleton("git"),
   singleton("crew"),
@@ -209,8 +209,8 @@ const singletonSurface = (kind: SingletonSurfaceKind): RightPanelSurface => {
       return { id: "agents", kind };
     case "browser":
       return { id: "browser", kind };
-    case "mac":
-      return { id: "mac", kind };
+    case "computer":
+      return { id: "computer", kind };
     case "data":
       return { id: "data", kind };
     case "git":
