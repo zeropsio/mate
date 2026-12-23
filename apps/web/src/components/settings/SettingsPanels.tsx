@@ -2,7 +2,7 @@ import { ChevronDownIcon, SlidersHorizontalIcon } from "lucide-react";
 import { ConfirmDialog } from "~/components/ConfirmDialog";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { BackgroundActivityProfile, UnifiedSettings } from "@t3tools/contracts";
+import type { BackgroundActivityProfile } from "@t3tools/contracts";
 import {
   DEFAULT_UNIFIED_SETTINGS,
   MAX_APPEARANCE_CONTRAST,
@@ -18,7 +18,6 @@ import {
   MIN_PROMPT_FONT_SIZE,
   MIN_TERMINAL_FONT_SIZE,
   type ResponseStreamingMode,
-  type TimestampFormat,
 } from "@t3tools/contracts/settings";
 import { resolveServerBackgroundActivitySettings } from "@t3tools/shared/backgroundActivitySettings";
 import * as Duration from "effect/Duration";
@@ -110,16 +109,16 @@ const ANSWER_CHOICES: ReadonlyArray<SettingsOption<ResponseStreamingMode>> = [
   { value: "token", label: "Word by word" },
 ];
 
-const TIME_CHOICES: ReadonlyArray<SettingsOption<TimestampFormat>> = [
+const TIME_CHOICES = [
   { value: "locale", label: "As your system" },
   { value: "24-hour", label: "24 h" },
   { value: "12-hour", label: "12 h" },
-];
+] as const;
 
-const FOLLOW_UP_CHOICES: ReadonlyArray<SettingsOption<UnifiedSettings["followUps"]>> = [
+const FOLLOW_UP_CHOICES = [
   { value: "queue", label: "Waits its turn" },
   { value: "steer", label: "Steers it now" },
-];
+] as const;
 
 /** How much a Mate checks while nobody looks, less to more. */
 const BACKGROUND_CHOICES: ReadonlyArray<SettingsOption<BackgroundActivityProfile>> = [
@@ -599,10 +598,10 @@ function AppearanceSample() {
   );
 }
 
-const DIFF_CHOICES: ReadonlyArray<SettingsOption<UnifiedSettings["diffColorScheme"]>> = [
+const DIFF_CHOICES = [
   { value: "red-green", label: "Green and red" },
   { value: "blue-orange", label: "Blue and orange" },
-];
+] as const;
 
 /** A slider and its value in figures, the value read out with it. */
 function PercentSlider({
@@ -1209,11 +1208,11 @@ function resetTo(changed: boolean, label: string, onReset: () => void): ReactNod
  */
 export function GeneralSettingsPanel() {
   const modifierLabel = isMacPlatform(navigator.platform) ? "⌘" : "Ctrl";
-  const sendChoices: ReadonlyArray<SettingsOption<UnifiedSettings["sendShortcut"]>> = [
+  const sendChoices = [
     { value: "enter", label: "Enter" },
     { value: "mod-enter-multiline", label: `${modifierLabel} Enter for many lines` },
     { value: "mod-enter", label: `${modifierLabel} Enter` },
-  ];
+  ] as const;
   const settings = usePrimarySettings();
   const updateSettings = useUpdatePrimarySettings();
   const projectOrder = useProjectOrder();
