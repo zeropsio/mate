@@ -11,7 +11,9 @@ import * as Fiber from "effect/Fiber";
 
 import type { ZeropsUser } from "../zerops/api/account.ts";
 import {
+  HQ_KEPT_MS,
   hqNavigationLink,
+  type HqKept,
   type HqMoveOffers,
   type HqOpened,
   type HqRoomAsk,
@@ -115,10 +117,12 @@ function startZeropsNavigation(options: {
 
 interface RunningHq extends Omit<
   RunningLink,
-  "revalidate" | "owedRead" | "renew" | "reread" | "visibility"
+  "stop" | "revalidate" | "owedRead" | "renew" | "reread" | "visibility"
 > {
   /** The same organization's HQ reached over a new wire: the next socket opens over it. */
   readonly rewire: (wire: HqWire) => void;
+  /** Ends the link, its facts forgotten; what the next link to the organization may draw again. */
+  readonly stop: () => HqKept | null;
   /** Asks HQ where a Mate may move, as the move opens. */
   readonly moveOffers: (projectId: string) => Promise<HqMoveOffers>;
   /** Asks HQ what lies between two commits; rejects with HQ's words for why it did not answer. */
@@ -147,6 +151,7 @@ function startHqNavigation(options: {
   readonly orgId: string;
   readonly store: AccountStore;
   readonly wire: HqWire;
+  readonly kept?: HqKept | undefined;
 }): RunningHq {
   const { store } = options;
   const link = hqNavigationLink(options);
@@ -177,9 +182,10 @@ function startHqNavigation(options: {
     accessChanged: link.accessChanged,
     rewire: link.rewire,
     stop: () => {
-      link.stop();
+      const kept = link.stop();
       Effect.runSync(supervisor.release);
       Effect.runFork(Fiber.interrupt(fiber));
+      return kept;
     },
   };
 }
@@ -299,6 +305,42 @@ export function observeAccount(options: {
     string,
     { wire: HqWire; readonly ownerId?: string; readonly link: RunningHq }
   >();
+  /**
+   * What HQ said of the organization last left, in memory alone: a return within
+   * {@link HQ_KEPT_MS} draws it again. Beside it, for a switch's one turn, that of the organization
+   * now opening.
+   */
+  const keptOrgs = new Map<
+    string,
+    {
+      readonly ownerId: string | undefined;
+      readonly rows: HqKept;
+      readonly expiry: Fiber.Fiber<void>;
+    }
+  >();
+  const dropKept = (orgId: string) => {
+    const held = keptOrgs.get(orgId);
+    if (held === undefined) return;
+    keptOrgs.delete(orgId);
+    Effect.runFork(Fiber.interrupt(held.expiry));
+  };
+  const keepLeft = (orgId: string, ownerId: string | undefined, rows: HqKept | null) => {
+    for (const other of [...keptOrgs.keys()])
+      if (other === orgId || (other !== shown?.orgId && other !== wantedHq?.orgId)) dropKept(other);
+    if (rows === null || closed || shown === null) return;
+    const expiry = Effect.runFork(
+      Effect.delay(
+        Effect.sync(() => dropKept(orgId)),
+        HQ_KEPT_MS,
+      ),
+    );
+    keptOrgs.set(orgId, { ownerId, rows, expiry });
+  };
+  const recall = ({ orgId, ownerId }: ShownHq): HqKept | undefined => {
+    const held = keptOrgs.get(orgId);
+    dropKept(orgId);
+    return held?.ownerId === ownerId ? held?.rows : undefined;
+  };
   /** The shown organization's HQ link, which carries the screens' HQ holds. */
   let hq: RunningHq | null = null;
   // Every accepted operation holds the detail its handle is observed in until it settles: a
@@ -388,7 +430,7 @@ export function observeAccount(options: {
         continue;
       }
       if (hq === running.link) attachHq(null);
-      running.link.stop();
+      keepLeft(orgId, running.ownerId, running.link.stop());
       hqs.delete(orgId);
     }
     for (const [orgId, next] of wanted)
@@ -396,7 +438,7 @@ export function observeAccount(options: {
         hqs.set(orgId, {
           wire: next.wire,
           ...(next.ownerId === undefined ? {} : { ownerId: next.ownerId }),
-          link: startHqNavigation({ ...next, store: options.store }),
+          link: startHqNavigation({ ...next, store: options.store, kept: recall(next) }),
         });
     attachHq(shown === null ? null : (hqs.get(shown.orgId)?.link ?? null));
   };
@@ -411,7 +453,11 @@ export function observeAccount(options: {
         shown.link.stop();
         shown = null;
       }
-      if (orgId === null) return followHq();
+      if (orgId === null) {
+        followHq();
+        for (const kept of [...keptOrgs.keys()]) dropKept(kept);
+        return;
+      }
       stopStanding ??= holdStandingDemands({
         store: options.store,
         demandDetail: observation.demandDetail,

@@ -4,9 +4,10 @@
  * (`@t3tools/client-runtime/data`); every surface reads HQ's navigation from the store's
  * projections. What the menu says while HQ does not answer is said here, and nowhere else.
  *
- * - **First paint:** nothing of HQ until it answers: no structure this browser kept.
+ * - **First paint:** nothing of HQ until it answers: no structure this browser kept. Back in the
+ *   organization last left (`HqKept`), what HQ said of it stands from the moment HQ is asked again.
  * - **HQ slow:** its connection holds and it is still working on its first answer: the menu says
- *   so, and waits.
+ *   so, over what it kept, if anything, and waits.
  * - **HQ unreachable before it answered** (`menuTree`'s `unreachable`): the menu draws no project
  *   row and the header says HQ isn't reachable; the rows come with its first answer.
  * - **HQ away** (`hqLink`): what was read stands and nothing changes; past its budget, longer than
@@ -71,6 +72,7 @@ export function hqOutage(
       line: `${navigation.refusal}${read ? " Showing what HQ last said." : ""}`,
       again: true,
     };
+  if (navigation.slow) return { kind: "slow", line: HQ_SLOW, again: false };
   if (read) {
     const { link } = navigation;
     const saidAt = hqAwaySaidAt(link);
@@ -88,7 +90,6 @@ export function hqOutage(
       again: true,
     };
   }
-  if (navigation.slow) return { kind: "slow", line: HQ_SLOW, again: false };
   if (navigation.capped)
     return { kind: "unavailable", line: "HQ unavailable. Retrying every minute.", again: true };
   if (menu === "unreachable")

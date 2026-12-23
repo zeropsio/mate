@@ -54,3 +54,21 @@ it("MN17: On a cold load with HQ unreachable the menu draws no project rows and 
   );
   expect(said?.kind).toBe("unavailable");
 });
+
+// witness: apps/web/src/zerops/hqNavigation.tsx | if (navigation.slow) return → if (navigation.slow && !read) return
+it("MN-KEPT-SLOW: Over what the menu kept of an organization, HQ slow to answer again is said; breaks: a person reads rows up to fifteen minutes old as HQ's word of now", () => {
+  const said = hqOutage(
+    {
+      link: { kind: "live" },
+      refusal: null,
+      retrying: false,
+      capped: false,
+      slow: true,
+      structure: {},
+    },
+    "known",
+    "locale",
+    Date.parse("2026-11-21T10:00:00.000Z"),
+  );
+  expect(said?.kind).toBe("slow");
+});

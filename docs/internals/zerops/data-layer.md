@@ -57,6 +57,9 @@ off. A view's demand opens when the view is
 shown and never while it is only rendered: React may hold a render or throw it away. Forgetting returns released detail to
 unknown; it never claims deletion. The last release forgets detail unless its family declares it
 kept for reuse (a return, a remount, a sampled freshness); the account's end forgets the rest.
+Of HQ's facts, leaving an organization keeps only its navigation, in memory, for the one last left
+and 15 minutes; a return draws it once HQ is asked again, and HQ's answer, or that bound, takes what
+the person may no longer read.
 What a release keeps still reads as read: a holder that let a read go on what it said never finds
 it unread and takes it back, which would read it again on every answer.
 Losing a link is not a release. A read asked afresh is answered only by a read begun after the

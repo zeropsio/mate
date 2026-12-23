@@ -44,21 +44,25 @@ import { hqReleaseReview } from "../projections/hqReleaseReview.ts";
 import { environmentsWithJobs } from "../families/hqAppDeliveries.ts";
 import { hqNavigation } from "../projections/hqNavigation.ts";
 import { streamOf } from "../reducer.ts";
-import { makeAccountStore, readsOfState } from "../store.ts";
+import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
 import { STREAM_POLICY } from "../streamMachine.ts";
 import { superviseLink } from "../supervisor.ts";
-import { classifyHqClose, hqNavigationLink, type HqWire } from "./hq.ts";
+import { classifyHqClose, HQ_KEPT_MS, hqNavigationLink, type HqKept, type HqWire } from "./hq.ts";
 import { mateTicketIssuer } from "./hqMateTicket.ts";
 import { makeTaskSourceSettings } from "./hqTaskSources.ts";
 import { makeHqWire } from "./hqWire.ts";
 import { settingId, settingScope } from "../families/hqTaskSources.ts";
 import { standingLiterals } from "../../zerops/standingLiterals.ts";
 
-const opened = (orgId: string, reads: Pick<HqWire, "metadata" | "releaseReview"> = {}) =>
+const opened = (
+  orgId: string,
+  reads: Pick<HqWire, "metadata" | "releaseReview"> = {},
+  kept?: HqKept,
+) =>
   Effect.gen(function* () {
     const store = makeAccountStore(AtomRegistry.make());
     const fixture = hqFixtureWire();
-    const link = hqNavigationLink({ orgId, wire: { ...fixture.wire, ...reads }, store });
+    const link = hqNavigationLink({ orgId, wire: { ...fixture.wire, ...reads }, store, kept });
     const supervisor = yield* superviseLink({ ...link, store, repairSession: Effect.void });
     const fiber = yield* Effect.forkChild(supervisor.run);
     yield* settle;
@@ -1895,6 +1899,49 @@ it.effect(
 
       release();
       yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/hq.ts | Effect.andThen(clock.sleep(Duration.millis(left)), Effect.sync(forgetKept)), → Effect.andThen(clock.sleep(Duration.millis(left)), Effect.void),
+it.effect(
+  "AD-KEPT-BOUND: Kept navigation HQ never confirms goes 15 minutes after its organization was left, or at HQ's refusal, and is asked for whole; breaks: a person taken out of a project keeps seeing it while HQ is silent",
+  () =>
+    Effect.gen(function* () {
+      const first = yield* opened("v265");
+      yield* first.fixture.send(recorded("scope-reset", "mate-hq/navigation.scope-reset.placed"));
+      expect(first.link.stop()).toBeNull();
+      yield* Fiber.interrupt(first.fiber);
+
+      const left = yield* opened("v265");
+      yield* left.fixture.send(recorded("scope-reset", "mate-hq/navigation.scope-reset.placed"));
+      yield* left.fixture.send(recorded("scope-ready", "mate-hq/navigation.scope-ready"));
+      yield* settle;
+      const kept = left.link.stop();
+      yield* Fiber.interrupt(left.fiber);
+      assert(kept !== null);
+      expect(kept.rows.length).toBeGreaterThan(0);
+      const drawn = ({ store }: { readonly store: AccountStore }) =>
+        [...store.state().facts.values()].filter(({ content }) => content.kind === "value").length;
+
+      yield* TestClock.adjust(HQ_KEPT_MS - 1);
+      const back = yield* opened("v265", {}, kept);
+      const refusing = yield* opened("v265", {}, kept);
+      expect([drawn(back), drawn(refusing)]).toEqual([kept.rows.length, kept.rows.length]);
+      yield* refusing.fixture.drop({ outcome: "definitive-refusal", message: "No." });
+      yield* settle;
+      expect(drawn(refusing)).toBe(0);
+      expect(back.link.stop()).toBeNull();
+
+      const silent = yield* opened("v265", {}, kept);
+      yield* TestClock.adjust(1);
+      yield* settle;
+      expect(drawn(silent)).toBe(0);
+      const asks = silent.fixture.sent.flatMap(({ request }) =>
+        request.type === "subscribe" ? [request.scopes[0]!] : [],
+      );
+      expect(asks.length).toBe(2);
+      expect(asks[1]).toMatchObject({ position: "0", knownKeys: [] });
+      expect(drawn(yield* opened("v265", {}, kept))).toBe(0);
     }),
 );
 

@@ -1,4 +1,5 @@
 import { expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import { AtomRegistry } from "effect/reactivity";
 
@@ -7,7 +8,7 @@ import { seedMembers } from "./__fixtures__/hqProjectPeople.ts";
 import { placedMenuRows, placedNames, placementsOf } from "../zerops/hq/placement.ts";
 import { hqNavigation } from "./projections/hqNavigation.ts";
 import { listedProject, projectGone } from "./projections/projects.ts";
-import { hqFixtureWire } from "./__fixtures__/hqWire.ts";
+import { HQ_CORE, hqFixtureWire } from "./__fixtures__/hqWire.ts";
 import { fixtureWire, settle } from "./__fixtures__/zeropsWire.ts";
 import { observeAccount } from "./account.ts";
 import { detailScopeOf } from "./demand.ts";
@@ -171,6 +172,119 @@ it.effect(
         policy: { kind: "known", enabled: true },
         editable: true,
       });
+    }),
+);
+
+/** An account whose organizations' HQs the test drives, each with one project of its own. */
+const twoOrganizations = Effect.gen(function* () {
+  const store = makeAccountStore(AtomRegistry.make());
+  const account = observeAccount({ store, wire: emptyZerops().wire, repairSession: Effect.void });
+  yield* Effect.addFinalizer(() => Effect.sync(() => account.close()));
+  const names = (orgId: string) =>
+    (hqNavigation.derive(readsOfState(store.state()), orgId).structure?.apps ?? []).map(
+      ({ name }) => name,
+    );
+  const enter = (orgId: string, wire: ReturnType<typeof hqFixtureWire>) => {
+    account.show(orgId);
+    account.showHq({ orgId, ownerId: "hq", wire: wire.wire });
+    return settle;
+  };
+  const answer = (
+    wire: ReturnType<typeof hqFixtureWire>,
+    apps: ReadonlyArray<string>,
+    lost: ReadonlyArray<string> = [],
+  ) =>
+    Effect.gen(function* () {
+      yield* wire.send({
+        type: "scope-reset",
+        scope: { kind: "navigation" },
+        values: apps.map((name) => ({
+          key: `app:${name}`,
+          value: { id: name, name, slug: name, revision: 1, projects: [] },
+        })),
+        removals: lost.map((name) => ({ key: `app:${name}`, reason: "no-access" as const })),
+      });
+      yield* wire.send({ type: "scope-ready", core: HQ_CORE, scope: { kind: "navigation" } });
+      yield* settle;
+    });
+  return { store, account, names, enter, answer };
+});
+
+// witness: packages/client-runtime/src/data/account.ts | store: options.store, kept: recall(next) → store: options.store
+it.effect(
+  "ST-KEPT: Back in the organization last left, its projects are drawn once HQ is asked again, no other organization's among them, and what the person lost there goes with HQ's answer; breaks: every switch back waits for HQ on an empty menu, or keeps a project the person was taken out of",
+  () =>
+    Effect.gen(function* () {
+      const { names, enter, answer } = yield* twoOrganizations;
+      const [a, b] = [hqFixtureWire(), hqFixtureWire()];
+      yield* enter("org-a", a);
+      yield* answer(a, ["shop", "mill"]);
+      yield* enter("org-b", b);
+      expect([names("org-a"), names("org-b")]).toEqual([[], []]);
+      yield* answer(b, ["bakery"]);
+
+      const reached = Deferred.makeUnsafe<void>();
+      const back = hqFixtureWire({ open: () => Deferred.await(reached) });
+      yield* enter("org-a", back);
+      expect(names("org-a")).toEqual([]);
+      yield* Deferred.succeed(reached, undefined);
+      yield* settle;
+      expect(back.sent[0]!.request).toMatchObject({
+        type: "subscribe",
+        scopes: [{ position: "0", knownKeys: ["app:shop", "app:mill"] }],
+      });
+      expect([names("org-a"), names("org-b")]).toEqual([["shop", "mill"], []]);
+      yield* answer(back, ["shop"], ["mill"]);
+      expect(names("org-a")).toEqual(["shop"]);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/account.ts | for (const kept of [...keptOrgs.keys()]) dropKept(kept); → void dropKept;
+it.effect(
+  "ST-KEPT-SIGNED-OUT: Signing out drops what was kept, and another HQ or a third organization in between keeps none of it; breaks: the next person at this browser sees the last one's projects",
+  () =>
+    Effect.gen(function* () {
+      const { account, store, names, enter, answer } = yield* twoOrganizations;
+      const leave = Effect.gen(function* () {
+        account.show(null);
+        yield* Effect.promise(async () => account.showHq(null));
+        const a = hqFixtureWire();
+        yield* enter("org-a", a);
+        yield* answer(a, ["shop"]);
+        const b = hqFixtureWire();
+        yield* enter("org-b", b);
+        yield* answer(b, ["bakery"]);
+      });
+      const drawnBack = Effect.gen(function* () {
+        yield* enter("org-a", hqFixtureWire());
+        return names("org-a");
+      });
+      yield* leave;
+      expect(yield* drawnBack).toEqual(["shop"]);
+
+      yield* leave;
+      account.stop();
+      expect(yield* drawnBack).toEqual([]);
+
+      yield* leave;
+      yield* Effect.promise(async () => account.showHq(null));
+      account.stop();
+      yield* enter("org-b", hqFixtureWire());
+      expect(names("org-b")).toEqual([]);
+
+      yield* leave;
+      yield* enter("org-c", hqFixtureWire());
+      expect(yield* drawnBack).toEqual([]);
+
+      yield* leave;
+      account.show("org-a");
+      account.showHq({ orgId: "org-a", ownerId: "another", wire: hqFixtureWire().wire });
+      yield* settle;
+      expect(names("org-a")).toEqual([]);
+
+      yield* leave;
+      account.close();
+      expect(JSON.stringify([...store.state().facts.values()])).not.toContain("shop");
     }),
 );
 

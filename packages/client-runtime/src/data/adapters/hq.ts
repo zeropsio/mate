@@ -253,6 +253,22 @@ interface Registered {
   readonly families: ReadonlyArray<{ readonly spec: AnyFamilySpec; readonly scope: ScopeKey }>;
 }
 
+/** How long an organization left stays in memory (`HqKept`). */
+export const HQ_KEPT_MS = 15 * 60_000;
+
+/**
+ * What HQ's navigation said of an organization as its link ended: drawn again by the next link to
+ * it only once that link has asked HQ, and never past `until`.
+ */
+export interface HqKept {
+  readonly until: number;
+  readonly rows: ReadonlyArray<{
+    readonly family: Row["family"];
+    readonly id: string;
+    readonly value: unknown;
+  }>;
+}
+
 /** The links made in this renderer: each orders its own deliveries (`lifetime`). */
 let lifetimes = 0;
 
@@ -260,6 +276,8 @@ export function hqNavigationLink(options: {
   readonly orgId: string;
   readonly wire: HqWire;
   readonly store: AccountStore;
+  /** What the last link to this organization kept (`stop`). */
+  readonly kept?: HqKept | undefined;
 }): Pick<LinkOptions, "key" | "scopes" | "details" | "attempt" | "childMoved"> & {
   readonly retryDetail: (demand: DetailDemand) => void;
   /**
@@ -297,8 +315,11 @@ export function hqNavigationLink(options: {
    * when it is let go.
    */
   readonly room: (room: HqRoomAsk) => HqRoomShown;
-  /** Ends the link: every scope it holds is let go and forgotten. */
-  readonly stop: () => void;
+  /**
+   * Ends the link: every scope it holds is let go and forgotten. Returns the navigation for the
+   * next link, or null where HQ had not confirmed it as it stood.
+   */
+  readonly stop: () => HqKept | null;
   /** The same HQ reached anew (its session's API again): the next socket opens over it. */
   readonly rewire: (wire: HqWire) => void;
 } {
@@ -313,6 +334,7 @@ export function hqNavigationLink(options: {
   };
   const scopes = [...nav.families.map(({ scope }) => scope), hqProtocolScope(orgId)];
   const deny = (scopes: ReadonlyArray<ScopeKey>) => {
+    if (scopes.includes(nav.families[0]!.scope)) confirmKept?.();
     const now = Effect.runSync(Clock.currentTimeMillis);
     for (const scope of scopes)
       store.dispatch({
@@ -454,6 +476,62 @@ export function hqNavigationLink(options: {
   /** The store scopes a demanded scope feeds: its own, and its riders'. */
   const fedBy = (scope: ScopeKey): ReadonlyArray<ScopeKey> =>
     detailOf(scope)?.families.map((family) => family.scope) ?? [scope];
+
+  /** What the last link kept, until this one drew it, or let it go. */
+  let kept = options.kept ?? null;
+  /** Ends the wait for HQ to confirm the kept rows drawn; null: none are drawn unconfirmed. */
+  let confirmKept: (() => void) | null = null;
+  const forgetKept = () => {
+    if (confirmKept === null) return;
+    confirmKept();
+    forgetPosition(hqScopeKey(NAVIGATION));
+    refresh.add(nav.families[0]!.scope);
+    store.dispatch({ kind: "forget", scopes: nav.families.map(({ scope }) => scope) });
+    wakeAttempt?.();
+  };
+  /** Draws the kept rows, HQ just asked: its answer replaces each, and names what is gone. */
+  const drawKept = (clock: Clock.Clock, generations: ReadonlyArray<DeliveryScope>) => {
+    const recalled = kept;
+    kept = null;
+    const left = (recalled?.until ?? 0) - clock.currentTimeMillisUnsafe();
+    if (recalled === null || left <= 0 || applied > 0 || stopped) return;
+    const bound = Effect.runFork(
+      Effect.andThen(clock.sleep(Duration.millis(left)), Effect.sync(forgetKept)),
+    );
+    confirmKept = () => {
+      confirmKept = null;
+      Effect.runFork(Fiber.interrupt(bound));
+    };
+    const revision = appliedRevision(lifetime);
+    store.dispatch({
+      kind: "delivery",
+      via: "hq-stream",
+      scopes: generations,
+      reset: true,
+      rows: recalled.rows.map((row) => ({ ...row, revision }) as Row),
+      removals: [],
+    });
+  };
+  const keepNavigation = (): HqKept | null => {
+    if (
+      linkClock === undefined ||
+      confirmKept !== null ||
+      fenced.has(hqScopeKey(NAVIGATION)) ||
+      nav.families.some(({ scope }) => streamOf(store.state(), scope).phase !== "live")
+    )
+      return null;
+    const { facts } = store.state();
+    const read = readsOfState(store.state());
+    return {
+      until: linkClock.currentTimeMillisUnsafe() + HQ_KEPT_MS,
+      rows: nav.families.flatMap(({ spec: { family }, scope }) =>
+        read.members(scope).ids.flatMap((id) => {
+          const content = facts.get(factKey(family, id))?.content;
+          return content?.kind === "value" ? [{ family, id, value: content.value }] : [];
+        }),
+      ),
+    };
+  };
 
   /** The segment open now, if any: what a request is sent on. */
   let open: HqSegment | null = null;
@@ -666,7 +744,13 @@ export function hqNavigationLink(options: {
         ...new Set(
           registered.families.flatMap(({ spec, scope }) => {
             const { ids, unverified } = readsOfState(store.state()).members(scope);
-            return [...ids, ...unverified].map((id) => spec.hq!.keyOf(id, registered.owner));
+            const recalled =
+              registered === nav
+                ? (kept?.rows ?? []).filter(({ family }) => family === spec.family)
+                : [];
+            return [...ids, ...unverified, ...recalled.map(({ id }) => id)].map((id) =>
+              spec.hq!.keyOf(id, registered.owner),
+            );
           }),
         ),
       ];
@@ -691,6 +775,8 @@ export function hqNavigationLink(options: {
             if (fenced.get(scopeKey) === "unasked")
               fenced.set(scopeKey, unended.get(scopeKey) ?? 0);
             asking(scopeKey);
+            if (registered === nav)
+              drawKept(yield* Clock.Clock, subscribed.get(scopeKey)!.generations);
           }
         });
       /**
@@ -972,6 +1058,7 @@ export function hqNavigationLink(options: {
                   removals: [],
                 });
               }
+              if (entry.registered === nav) confirmKept?.();
               store.dispatch({ kind: "hq-ready", scopes: entry.generations });
               for (const { scope } of entry.generations)
                 yield* signal(scope, { kind: "baseline-committed" });
@@ -1001,7 +1088,10 @@ export function hqNavigationLink(options: {
                 message: message.reason ?? `HQ could not read this (${message.code}).`,
                 code: message.code,
               };
-              if (message.disposition === "refused") refused.add(scopeKey);
+              if (message.disposition === "refused") {
+                refused.add(scopeKey);
+                if (entry.registered === nav) forgetKept();
+              }
               const jitter = yield* Random.next;
               for (const { scope } of entry.generations)
                 yield* signal(scope, { kind: "fault", fault, jitter });
@@ -1342,6 +1432,7 @@ export function hqNavigationLink(options: {
         Effect.tapError((fault) =>
           Effect.sync(() => {
             if (accessEnded(fault) !== null) deny([...scopes, ...demands.scopes().flatMap(fedBy)]);
+            else if (fault.outcome !== "transient") forgetKept();
           }),
         ),
       );
@@ -1578,8 +1669,10 @@ export function hqNavigationLink(options: {
       wire = next;
     },
     stop: () => {
-      if (stopped) return;
+      if (stopped) return null;
+      const keeping = keepNavigation();
       stopped = true;
+      confirmKept?.();
       // Ending this owning HQ lifetime is distinct from a recoverable segment loss.
       const owned = new Set<ScopeKey>([...scopes, ...demands.scopes().flatMap(fedBy)]);
       for (const fact of store.state().facts.values())
@@ -1593,6 +1686,7 @@ export function hqNavigationLink(options: {
           event: { kind: "demand", demanded: false },
         });
       store.dispatch({ kind: "forget", scopes: [...owned] });
+      return keeping;
     },
   };
 }
