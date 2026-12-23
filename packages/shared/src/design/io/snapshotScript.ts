@@ -124,6 +124,42 @@ interface Page {
   readonly URL: new (address: string, base?: string) => { readonly href: string };
 }
 
+/**
+ * The properties that make an element's look as a page draws it: those it inherits (said on a
+ * child only where they differ from its parent's), then its own. The walker reads these, and a
+ * copy as plain HTML writes these: one list of what a look is.
+ */
+export const INHERITED_LOOK: ReadonlyArray<string> = [
+  "color",
+  "font-family",
+  "font-size",
+  "font-style",
+  "font-weight",
+  "line-height",
+  "letter-spacing",
+  "word-spacing",
+  "text-align",
+  "text-indent",
+  "text-transform",
+  "white-space",
+  "list-style-type",
+  "list-style-position",
+  "direction",
+  "text-shadow",
+  "hyphens",
+  "text-wrap-style",
+  "caption-side",
+  "border-collapse",
+  "border-spacing",
+  // How a page draws its letters' edges: thin light words on a dark ground (antialiased).
+  "-webkit-font-smoothing",
+  "visibility",
+];
+export const OWN_LOOK: ReadonlyArray<string> =
+  "display position top right bottom left z-index float clear flex-direction flex-wrap justify-content align-items align-content align-self justify-self flex-grow flex-shrink flex-basis order row-gap column-gap grid-template-columns grid-template-rows grid-template-areas grid-column-start grid-column-end grid-row-start grid-row-end width height min-width min-height max-width max-height aspect-ratio padding-top padding-right padding-bottom padding-left margin-top margin-right margin-bottom margin-left border-top-width border-right-width border-bottom-width border-left-width border-top-style border-right-style border-bottom-style border-left-style border-top-color border-right-color border-bottom-color border-left-color border-top-left-radius border-top-right-radius border-bottom-right-radius border-bottom-left-radius border-image-source border-image-slice border-image-width border-image-outset border-image-repeat background-color background-image background-size background-position background-repeat background-clip mask-image mask-size mask-position mask-repeat mask-composite mask-clip mask-origin mask-mode box-shadow outline-width outline-style outline-color outline-offset opacity isolation overflow-x overflow-y object-fit object-position transform translate rotate scale filter backdrop-filter mix-blend-mode text-decoration-line vertical-align".split(
+    " ",
+  );
+
 /** Elements written as themselves; any other becomes a `div`, or a `span` when it sits in words. */
 export const KEPT = new Set<string>([
   "h1",
@@ -181,6 +217,8 @@ function snapshotPage(
   selector: string | null,
   limit: number,
   keptTags: ReadonlyArray<string>,
+  inheritedLook: ReadonlyArray<string>,
+  ownLook: ReadonlyArray<string>,
 ): string {
   const drawnAsItself = new Set(keptTags);
   const page = globalThis as unknown as Page;
@@ -217,38 +255,9 @@ function snapshotPage(
     "title",
   ]);
   const REPLACED = new Set(["img", "svg", "video", "canvas", "input", "textarea", "select"]);
-  const INHERITED = new Set([
-    "color",
-    "font-family",
-    "font-size",
-    "font-style",
-    "font-weight",
-    "line-height",
-    "letter-spacing",
-    "word-spacing",
-    "text-align",
-    "text-indent",
-    "text-transform",
-    "white-space",
-    "list-style-type",
-    "list-style-position",
-    "direction",
-    "text-shadow",
-    "hyphens",
-    "text-wrap-style",
-    "caption-side",
-    "border-collapse",
-    "border-spacing",
-    // How a page draws its letters' edges: thin light words on a dark ground (antialiased).
-    "-webkit-font-smoothing",
-  ]);
+  const INHERITED = new Set(inheritedLook);
   const SIZES = new Set(["width", "height", "min-width", "min-height", "max-width", "max-height"]);
-  const LOOK = [
-    ...INHERITED,
-    ..."display position top right bottom left z-index float clear flex-direction flex-wrap justify-content align-items align-content align-self justify-self flex-grow flex-shrink flex-basis order row-gap column-gap grid-template-columns grid-template-rows grid-template-areas grid-column-start grid-column-end grid-row-start grid-row-end width height min-width min-height max-width max-height aspect-ratio padding-top padding-right padding-bottom padding-left margin-top margin-right margin-bottom margin-left border-top-width border-right-width border-bottom-width border-left-width border-top-style border-right-style border-bottom-style border-left-style border-top-color border-right-color border-bottom-color border-left-color border-top-left-radius border-top-right-radius border-bottom-right-radius border-bottom-left-radius border-image-source border-image-slice border-image-width border-image-outset border-image-repeat background-color background-image background-size background-position background-repeat background-clip mask-image mask-size mask-position mask-repeat mask-composite mask-clip mask-origin mask-mode box-shadow outline-width outline-style outline-color outline-offset opacity isolation overflow-x overflow-y object-fit object-position transform translate rotate scale filter backdrop-filter mix-blend-mode text-decoration-line vertical-align".split(
-      " ",
-    ),
-  ];
+  const LOOK = [...inheritedLook, ...ownLook];
   // An inline drawing's paint, which a page's rules often set (`fill: currentColor`), as each
   // shape's own attributes: inherited, so said only where it differs from the shape's parent.
   const PAINT = [
@@ -326,8 +335,7 @@ function snapshotPage(
   // rules reach and nothing is inherited, under the base styles a screen's Tailwind gives every
   // element (its preflight, MIT, in short), so a margin the browser gives a paragraph is kept.
   const host = document.createElement("div");
-  host.style.cssText =
-    "all:initial;position:fixed;visibility:hidden;width:0;height:0;overflow:hidden";
+  host.style.cssText = "all:initial;position:fixed;width:0;height:0;overflow:hidden";
   document.documentElement.append(host);
   const shadow = host.attachShadow({ mode: "open" });
   const base = document.createElement("style");
@@ -966,4 +974,4 @@ export const canvasScript = () => `(${captureCanvases.toString()})()`;
 
 /** The script as an expression a browser evaluates; its value is JSON text. */
 export const snapshotScript = (selector: string | null = null, limit = 4000) =>
-  `(${snapshotPage.toString()})(${JSON.stringify(selector)}, ${limit}, ${JSON.stringify([...KEPT])})`;
+  `(${snapshotPage.toString()})(${JSON.stringify(selector)}, ${limit}, ${JSON.stringify([...KEPT])}, ${JSON.stringify(INHERITED_LOOK)}, ${JSON.stringify(OWN_LOOK)})`;

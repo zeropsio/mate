@@ -223,6 +223,7 @@ function compact(styles: Readonly<Record<string, string>>, root = false): Array<
       "border-collapse": "separate",
       "border-spacing": "0px",
       "-webkit-font-smoothing": "auto",
+      visibility: "visible",
     };
     for (const [name, value] of Object.entries(initial))
       if (out.get(name) === value) out.delete(name);

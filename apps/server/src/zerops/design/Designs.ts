@@ -1747,17 +1747,53 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         .replace(/[^a-z0-9]+/gu, "-")
         .replace(/^-+|-+$/gu, "")
         .slice(0, 40) || "page";
+    // Its row is written with it, a row of its own as an arrival's (`rowArrivals`): a screen that
+    // stood without one would be laid at the end of the last row, then move when the server gave
+    // it its row. A design.json being written (no JSON yet) is left to its writer.
+    const { folder } = yield* locate(input.path);
+    const read = yield* Effect.option(fs.readFile(path.join(folder, MANIFEST_FILE)));
+    let manifest = Option.isNone(read)
+      ? null
+      : { text: decoder.decode(read.value), revision: revisionOf(read.value) };
     // A name the design does not hold: the write refuses one somebody made meanwhile.
-    for (let index = 1; index <= 20; index++) {
+    let index = 1;
+    for (let tries = 0; tries < 20 && index <= 20; tries++) {
       const file = `${index === 1 ? stem : `${stem}-${index}`}.html`;
+      const rowed = manifest === null || readsAsJson(manifest.text);
+      const now = yield* Clock.currentTimeMillis;
+      const current = readManifest(manifest?.text ?? null);
       const result = yield* write(
         {
           path: input.path,
-          edits: [{ file, base: null, text }],
+          edits: [
+            { file, base: null, text },
+            ...(rowed
+              ? [
+                  {
+                    file: MANIFEST_FILE,
+                    base: manifest?.revision ?? null,
+                    text: writeManifest(manifest?.text ?? null, {
+                      ...current,
+                      rows: { ...current.rows, [file]: { at: now, n: 0 } },
+                    }),
+                  },
+                ]
+              : []),
+          ],
           ...(input.writer === undefined ? {} : { writer: input.writer }),
         },
         by,
       );
+      if (result._tag === "conflict") {
+        const standing = result.files.find((each) => each.file === MANIFEST_FILE);
+        // design.json changed meanwhile: the same name again, on it as it stands.
+        if (standing !== undefined && !result.files.some((each) => each.file === file)) {
+          manifest = { text: standing.text, revision: standing.revision };
+          continue;
+        }
+        index++;
+        continue;
+      }
       if (result._tag === "written") {
         return {
           _tag: "brought",
@@ -1767,6 +1803,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           cut: page.cut,
         } satisfies DesignBrought;
       }
+      index++;
     }
     return yield* failure("unwritable", "The page's screen could not be written");
   });
