@@ -134,7 +134,7 @@ const controlVariants = cva(
          * Badge's warning pill as a press, its figures tabular. With `shape="round"`.
          */
         warning:
-          "border-transparent bg-status-attention-surface font-semibold text-status-attention-text tabular-nums [:hover,[data-pressed],[data-popup-open]]:bg-[color-mix(in_oklab,var(--color-status-attention)_22%,var(--color-status-attention-surface))]",
+          "border-transparent bg-status-attention/10 font-medium text-status-attention-text tabular-nums [:hover,[data-pressed],[data-popup-open]]:bg-status-attention/20",
         /** Drawn by `bareButtonClassName` instead: none of the control's look applies. */
         bare: "",
       },

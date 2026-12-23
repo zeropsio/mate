@@ -1909,8 +1909,14 @@ function bringUnfoldedIntoView(rows: HTMLElement): void {
   const scroller = scrollingAncestor(rows);
   const group = rows.closest("[data-zerops-group], [data-zerops-platform-projects]");
   if (scroller === null || group === null) return;
+  // What stands over the list's ends is no room to read in: as `scrollIntoView` keeps clear of it.
+  const { top, bottom } = scroller.getBoundingClientRect();
+  const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(scroller);
   const by = unfoldScroll({
-    view: scroller.getBoundingClientRect(),
+    view: {
+      top: top + (Number.parseFloat(scrollPaddingTop) || 0),
+      bottom: bottom - (Number.parseFloat(scrollPaddingBottom) || 0),
+    },
     unit: { top: group.getBoundingClientRect().top, bottom: rows.getBoundingClientRect().bottom },
   });
   if (by === 0) return;
@@ -2951,7 +2957,7 @@ function MateRowView<T extends RosterCandidate>({
                     onClick={() => {
                       stepStop({ kind: "press", at: Date.now() });
                     }}
-                    size={armed ? "xs" : "icon-sm"}
+                    size={armed ? "xs" : "icon-xs"}
                     variant={armed ? "destructive-ghost" : "sidebar"}
                   />
                 }

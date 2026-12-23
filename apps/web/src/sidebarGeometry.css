@@ -2,11 +2,14 @@
 :root {
   --sidebar-content-inset: 0.75rem;
   /* The headline (the capsule and the presses) is the desktop's top bar; under it the row of all
-     projects, 24 px over the list. */
+     projects, 8 px under it and 12 over the list. */
   --sidebar-menu-headline-height: 4.0625rem;
-  --sidebar-menu-header-height: calc(var(--sidebar-menu-headline-height) + 44px + 24px);
+  --sidebar-menu-header-height: calc(var(--sidebar-menu-headline-height) + 8px + 44px + 12px);
   /* New project, the menu's last row, and what stands around it. */
   --sidebar-menu-foot-height: 64px;
+  /* How far the list runs on under the row over it and the row under it, gone just inside each. */
+  --sidebar-list-under-head: calc(12px + 4px);
+  --sidebar-list-under-foot: 20px;
 }
 
 #boot-shell-menu > [inert] {

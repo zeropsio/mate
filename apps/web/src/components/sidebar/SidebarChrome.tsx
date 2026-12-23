@@ -38,7 +38,8 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
       {capsule === undefined ? (
         <SidebarBrand />
       ) : (
-        <span className="ms-[max(var(--workspace-controls-left),1rem)] mb-px flex flex-none [-webkit-app-region:no-drag]">
+        // Its round end stands on the centre of the faces under it, 41 px in.
+        <span className="ms-[max(var(--workspace-controls-left),21px)] flex flex-none [-webkit-app-region:no-drag]">
           {capsule}
         </span>
       )}

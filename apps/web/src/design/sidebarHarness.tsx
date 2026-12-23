@@ -2148,7 +2148,7 @@ function SidebarFrame({
           </>
         }
       />
-      <div className="ps-3.25 pe-3 pb-6">
+      <div className="relative z-1 mt-2 ps-3.25 pe-3 pb-3">
         <SidebarProjectsRow
           at={overviewOpen ? "all" : null}
           onGo={() => setOpen("")}
@@ -2158,7 +2158,7 @@ function SidebarFrame({
       {/* The list scrolls as the app's does (`SidebarContent`): fading into
           the canvas at an edge only while something is scrolled under it.
           Its inset is the app's list's (`Sidebar`): the menu's 0.75rem, a pixel more at the start. */}
-      <SidebarContent>
+      <SidebarContent under>
         <div className="ps-3.25 pe-3 pb-1">
           <RegistryContext value={comingRegistry ?? reloaded.registry ?? outerRegistry}>
             <SidebarZeropsTree

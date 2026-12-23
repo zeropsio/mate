@@ -33,7 +33,8 @@ function ScrollArea({
   viewportTabIndex,
   ...props
 }: ScrollAreaPrimitive.Root.Props & {
-  scrollFade?: boolean;
+  /** "under": the list runs on under its neighbours and dissolves there (`scroll-fade-under`). */
+  scrollFade?: boolean | "under";
   /** Keep focused and highlighted items clear of the fade. Off for lists
    * whose rows take focus on click, where the scroll would nudge the list. */
   scrollFadePadding?: boolean;
@@ -59,7 +60,8 @@ function ScrollArea({
         className={cn(
           "h-full max-h-[inherit] overflow-auto overscroll-contain rounded-[inherit] outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background data-has-overflow-x:overscroll-x-contain",
           chainVerticalScroll && "overscroll-y-auto",
-          scrollFade &&
+          scrollFade === "under" && "scroll-fade-under",
+          scrollFade === true &&
             "mask-t-from-[calc(100%-min(var(--fade-size),var(--scroll-area-overflow-y-start)))] mask-b-from-[calc(100%-min(var(--fade-size),var(--scroll-area-overflow-y-end)))] mask-l-from-[calc(100%-min(var(--fade-size),var(--scroll-area-overflow-x-start)))] mask-r-from-[calc(100%-min(var(--fade-size),var(--scroll-area-overflow-x-end)))] [--fade-size:1.5rem]",
           scrollFade && scrollFadePadding && "scroll-p-[var(--fade-size)]",
           scrollbarGutter && "scrollbar-gutter-stable",
@@ -104,4 +106,16 @@ function ScrollBar({
   );
 }
 
-export { getVirtualizedScrollFadeClassName, ScrollArea };
+/** What scrolls, as one box: where it grows or shrinks, the edges' fades are measured again. */
+function ScrollAreaContent({ style, ...props }: ScrollAreaPrimitive.Content.Props) {
+  return (
+    <ScrollAreaPrimitive.Content
+      data-slot="scroll-area-content"
+      // Its rows truncate to the room they have.
+      style={{ minWidth: 0, ...style }}
+      {...props}
+    />
+  );
+}
+
+export { getVirtualizedScrollFadeClassName, ScrollArea, ScrollAreaContent };

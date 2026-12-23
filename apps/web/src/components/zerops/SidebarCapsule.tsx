@@ -55,7 +55,7 @@ const GROUND = "bg-capsule ring-1 ring-capsule-edge";
 /** One of its presses: lit under the pointer, on the capsule's own curve. */
 const HALF =
   "flex h-8 items-center rounded-full transition-colors duration-150 ease-out-strong motion-reduce:transition-none";
-const HALF_HOVER = "group-hover/half:bg-sidebar-foreground/8";
+const HALF_HOVER = "group-hover/half:bg-capsule-hover group-data-popup-open/half:bg-capsule-hover";
 
 /** The Chief's mark, in the ring of its work, with its one dot. */
 function ChiefFace({ chief }: { readonly chief: CapsuleChief }) {
@@ -79,12 +79,26 @@ function ChiefFace({ chief }: { readonly chief: CapsuleChief }) {
 }
 
 /** The person, wearing the organization they are in. */
-function PersonFace({ person }: { readonly person: CapsulePerson }) {
+function PersonFace({
+  person,
+  upright = false,
+}: {
+  readonly person: CapsulePerson;
+  readonly upright?: boolean;
+}) {
   return (
     <span className="relative grid flex-none">
       <PersonAvatar name={person.name} picture={person.picture} size={32} />
       {person.organization === null ? null : (
-        <span className="absolute -end-1 -bottom-0.5 grid rounded-mark ring-2 ring-capsule">
+        // Its centre on the photo's edge, cut out of the ground its half wears.
+        <span
+          className={cn(
+            "absolute grid rounded-full ring-2 ring-capsule transition-shadow duration-150 ease-out-strong",
+            upright
+              ? "-end-0.75 -bottom-0.75"
+              : "-end-1.5 bottom-0 group-hover/half:ring-capsule-hover group-data-popup-open/half:ring-capsule-hover",
+          )}
+        >
           <OrganizationMark name={person.organization} size="badge" />
         </span>
       )}
@@ -126,7 +140,7 @@ function ChiefHalf({
         <span
           className={cn(
             HALF,
-            upright ? "w-8 justify-center" : "gap-1 ps-0.5 pe-3",
+            upright ? "w-8 justify-center" : "gap-1.5 ps-0.5 pe-3",
             chief.current
               ? PLACE_RAISED
               : cn(
@@ -164,13 +178,13 @@ export function CapsulePersonFace({
   const mark = <MateMark awake className="h-6 w-5" playful />;
   if (upright)
     return (
-      <span className="grid justify-items-center gap-1">
+      <span className="grid justify-items-center gap-1.5">
         {alone ? <span className="grid size-8 place-items-center">{mark}</span> : null}
-        <PersonFace person={person} />
+        <PersonFace person={person} upright />
       </span>
     );
   return (
-    <span className={cn(HALF, HALF_HOVER, "gap-2 pe-2", alone && "ps-1.5")}>
+    <span className={cn(HALF, HALF_HOVER, "gap-2.5 pe-1", alone && "gap-2 ps-1.5")}>
       {alone ? mark : null}
       <PersonFace person={person} />
       <ChevronDownIcon
@@ -199,9 +213,9 @@ export function SidebarCapsule({
   return (
     <span
       className={cn(
-        "inline-flex flex-none items-center rounded-full",
+        "group/capsule inline-flex flex-none items-center rounded-full",
         GROUND,
-        upright ? "w-11 flex-col gap-1 p-1.5" : "h-10 gap-0.5 p-1",
+        upright ? "w-11 flex-col gap-1.5 p-1.5" : "h-10 p-1",
       )}
       data-zerops-surface="sidebar-capsule"
       ref={ref}
@@ -210,10 +224,12 @@ export function SidebarCapsule({
         <>
           <ChiefHalf chief={chief} upright={upright} />
           {upright ? null : (
+            // As far from the word as from the photo, over the end of the Chief's half: gone while a
+            // half wears its ground.
             <span
               aria-hidden="true"
               className={cn(
-                "me-0.5 h-4 w-px flex-none bg-sidebar-foreground/14",
+                "pointer-events-none -ms-1 me-2.5 h-4 w-px flex-none bg-sidebar-foreground/14 transition-opacity duration-150 ease-out-strong group-has-[:is(button:hover,[data-pressed],[data-popup-open])]/capsule:opacity-0",
                 chief.current && "opacity-0",
               )}
             />

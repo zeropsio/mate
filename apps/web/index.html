@@ -356,12 +356,12 @@
         } catch {
           stored = null;
         }
-        const minimum = 13 * 16;
+        const minimum = 20.25 * 16;
         const maximum = Math.max(minimum, Math.floor(window.innerWidth) - 40 * 16);
         const preferred = stored === null ? 435 : Math.max(minimum, stored);
         root.style.setProperty("--boot-menu-width", `${Math.min(preferred, maximum)}px`);
         // A menu its person left closed is the rail (`SIDEBAR_STATE_STORAGE_KEY`, which its
-        // toggle writes), as the app opens it: its 88 px column and its mark, nothing else.
+        // toggle writes), as the app opens it: its 76 px column and its mark, nothing else.
         let closed = false;
         try {
           closed = window.localStorage.getItem("mate:sidebar-state") === "false";
@@ -370,7 +370,7 @@
         }
         if (closed) {
           root.dataset.bootMenu = "rail";
-          root.style.setProperty("--boot-menu-width", "88px");
+          root.style.setProperty("--boot-menu-width", "76px");
         }
         // As many loading rows as the menu drew last time in the organization this browser has
         // open (`mate:menu-rows:v2` by organization, as `MenuSkeleton` reads it), no more than a

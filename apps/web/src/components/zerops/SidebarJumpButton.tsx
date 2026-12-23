@@ -45,7 +45,7 @@ export function SidebarJumpButton({
         <SearchIcon aria-hidden="true" className="size-5" />
         {shortcut === undefined ? null : (
           <Kbd
-            className="hidden @3xs/sidebar-header:inline-flex pointer-coarse:hidden"
+            className="hidden @min-[22.25rem]/sidebar-header:inline-flex pointer-coarse:hidden"
             size="sm"
             tone="plain"
           >

@@ -14,12 +14,12 @@ function organizationLetters(name: string): string {
 
 const SIZES = {
   /** On a person's photo, at its corner. */
-  badge: "size-4.25 text-[8px]",
+  badge: "size-4.5 text-[8px]",
   sm: "size-5 text-[9px]",
   md: "size-6 text-[10px]",
 } as const;
 
-/** An organization wherever it is named: its letters on a square, as every Zerops app draws it. */
+/** An organization wherever it is named: its letters on a disc. */
 export function OrganizationMark({
   name,
   size = "sm",
@@ -33,7 +33,7 @@ export function OrganizationMark({
     <span
       aria-hidden="true"
       className={cn(
-        "grid flex-none place-items-center rounded-mark bg-foreground leading-none font-bold tracking-tight text-background",
+        "grid flex-none place-items-center rounded-full bg-foreground leading-none font-bold tracking-tight text-background",
         SIZES[size],
         className,
       )}

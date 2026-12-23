@@ -19,7 +19,7 @@ import {
  * spans the whole row.
  *
  * The end of its title line is one room, sized from the row's controls (`rowBoxStyle`):
- * `--menu-verbs-room` is what they cover — 28 px each and the fade before them under a mouse, 44 px
+ * `--menu-verbs-room` is what they cover — 24 px each and the fade before them under a mouse, 44 px
  * each and 8 px apart on touch, where no fade is drawn — and `--menu-end-w` what the time and they
  * take together, as `rowTagsBefore` says per pointer (`rowBoxStyle`). The places' tag stands before
  * that room and the title's meta holds it, so neither the time nor the tag lies under a control.
@@ -30,7 +30,7 @@ import {
  * `useTagsRoom` reads to fold the tag.
  */
 export const ROW_BOX =
-  "group/sidebar-row relative grid grid-cols-[3.625rem_minmax(0,1fr)_auto] [&_[data-slot=row-meta]]:relative [--menu-verbs-room:calc(var(--menu-verbs-n,0)*1.75rem_+_min(var(--menu-verbs-n,0),1)*1rem)] pointer-coarse:[--menu-verbs-room:calc(var(--menu-verbs-n,0)*2.75rem_+_max(var(--menu-verbs-n,0)_-_1,0)*0.5rem)] [--menu-end-w:var(--menu-end-rest)] pointer-fine:hover:[--menu-end-w:var(--menu-end-hover)] pointer-fine:has-focus-visible:[--menu-end-w:var(--menu-end-focus)] pointer-fine:has-data-popup-open:[--menu-end-w:var(--menu-end-focus)] pointer-coarse:[--menu-end-w:var(--menu-end-touch)] data-tags:[&_[data-slot=row-meta]]:min-w-[calc(var(--menu-end-w)+var(--menu-tags-fold-w,0px))] data-tags:[&_[data-slot=row-meta]]:basis-[calc(var(--menu-end-w)+var(--menu-tags-w,0px))] data-tags:[&_[data-slot=row-meta]]:shrink data-tags:[&_[data-slot=row-meta]]:justify-end data-tags:[&_[data-slot=row-heading]]:shrink-0 data-tags:[&_[data-slot=row-heading]]:basis-auto data-tags:[&_[data-slot=row-heading]]:max-w-[calc(100%-var(--menu-end-w)-var(--menu-tags-fold-w,0px)-0.5rem)]";
+  "group/sidebar-row relative grid grid-cols-[3.625rem_minmax(0,1fr)_auto] [&_[data-slot=row-meta]]:relative [--menu-verbs-room:calc(var(--menu-verbs-n,0)*1.5rem_+_min(var(--menu-verbs-n,0),1)*1rem)] pointer-coarse:[--menu-verbs-room:calc(var(--menu-verbs-n,0)*2.75rem_+_max(var(--menu-verbs-n,0)_-_1,0)*0.5rem)] [--menu-end-w:var(--menu-end-rest)] pointer-fine:hover:[--menu-end-w:var(--menu-end-hover)] pointer-fine:has-focus-visible:[--menu-end-w:var(--menu-end-focus)] pointer-fine:has-data-popup-open:[--menu-end-w:var(--menu-end-focus)] pointer-coarse:[--menu-end-w:var(--menu-end-touch)] data-tags:[&_[data-slot=row-meta]]:min-w-[calc(var(--menu-end-w)+var(--menu-tags-fold-w,0px))] data-tags:[&_[data-slot=row-meta]]:basis-[calc(var(--menu-end-w)+var(--menu-tags-w,0px))] data-tags:[&_[data-slot=row-meta]]:shrink data-tags:[&_[data-slot=row-meta]]:justify-end data-tags:[&_[data-slot=row-heading]]:shrink-0 data-tags:[&_[data-slot=row-heading]]:basis-auto data-tags:[&_[data-slot=row-heading]]:max-w-[calc(100%-var(--menu-end-w)-var(--menu-tags-fold-w,0px)-0.5rem)]";
 
 /**
  * What a row's meta keeps for its places' tag: the meta's width before the time and the controls'
@@ -84,9 +84,10 @@ export const ROW_TAGS =
  * A row's controls at the end of its title line, standing in its time's place on the row's own
  * ground, a short fade before them over what the line holds there. On touch they stand after the
  * time with nothing under them, so no fade; the buttons have a 44 px hit area and stand 8 px apart.
+ * Under a mouse their glyphs, not their grounds, end where the time does.
  */
 const ROW_VERBS =
-  "absolute top-2 end-2.5 z-2 h-7 items-center bg-(--menu-ground,var(--color-sidebar)) before:pointer-events-none before:absolute before:inset-y-0 before:end-full before:w-4 before:bg-linear-to-l before:from-(--menu-ground,var(--color-sidebar)) before:to-transparent rtl:before:bg-linear-to-r pointer-coarse:gap-2 pointer-coarse:before:hidden";
+  "absolute top-2 end-1 z-2 h-7 items-center bg-(--menu-ground,var(--color-sidebar)) before:pointer-events-none before:absolute before:inset-y-0 before:end-full before:w-4 before:bg-linear-to-l before:from-(--menu-ground,var(--color-sidebar)) before:to-transparent rtl:before:bg-linear-to-r pointer-coarse:end-2.5 pointer-coarse:gap-2 pointer-coarse:before:hidden";
 
 /**
  * The end of a row's title line as `rowTitleEnd` says for each device and gesture (`rowPointer`),
@@ -146,7 +147,7 @@ export function ProjectPageMark({
             className="pointer-coarse:w-11"
             data-zerops-surface="sidebar-project-page"
             onClick={onOpen}
-            size="icon-sm"
+            size="icon-xs"
             variant="sidebar"
           />
         }
@@ -182,7 +183,7 @@ export function MateSettingsMark({
               if (sidebar?.isMobile) sidebar.setOpenMobile(false);
             }}
             render={<Link {...mateSettingsLocation(groupId, mateKey)} />}
-            size="icon-sm"
+            size="icon-xs"
             variant="sidebar"
           />
         }

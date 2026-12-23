@@ -47,6 +47,7 @@ import { useProjectMateActivity } from "~/zerops/useZeropsAgentActivity";
 import type { ZeropsMateOwner } from "~/zerops/useZeropsMateOwners";
 import { useMateRows } from "~/zerops/useMateRows";
 
+import { SidebarContent } from "../ui/sidebar";
 import { Tooltip, TooltipPopup, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
 import { MateDot } from "./MateDot";
 import { useCrewRows } from "./crew/SidebarCrewMinis";
@@ -758,28 +759,33 @@ export function SidebarRail({
     // Cards open at once, and instantly from one tile to the next while moving along the rail.
     <TooltipProvider closeDelay={0} delay={80} timeout={700}>
       <div
-        className="flex size-full min-h-0 flex-col items-center [--menu-ground:var(--color-sidebar)] [--menu-rail-hover:var(--color-sidebar-row-hover)]"
+        // A pixel in from its start, so everything of it stands on one whole-pixel centre, 38.
+        className="flex size-full min-h-0 flex-col items-center ps-px [--menu-ground:var(--color-sidebar)] [--menu-rail-hover:var(--color-sidebar-row-hover)]"
         data-zerops-surface="sidebar-rail"
       >
-        <div className="flex flex-none flex-col items-center gap-2 pt-3 pb-1">
-          {/* On whole pixels in the rail's 75, so its panel opens exactly over it. */}
-          <span className="mb-1.5 ms-px flex">{capsule}</span>
+        <div className="relative z-1 flex flex-none flex-col items-center gap-2 pt-3 pb-3">
+          <span className="mb-1.5 flex">{capsule}</span>
           <RailProjects at={projectsAt} headline={headline} waiting={waitingCount} />
           {find}
         </div>
-        <div className="flex min-h-0 w-full flex-auto scrollbar-none flex-col items-center gap-0.5 overflow-y-auto overscroll-contain pt-2 pb-3">
-          {tiles.map((tile) => (
-            <RailTileView
-              activeProjectId={activeProjectId}
-              key={tile.key}
-              onFold={onFold}
-              onOpenComing={onOpenComing}
-              onSelect={onSelect}
-              tile={tile}
-            />
-          ))}
+        {/* The tiles run on to the middle of the icon over them and of the one under them. */}
+        <div className="flex min-h-0 w-full flex-auto flex-col [--scroll-fade-length:4.5rem] [--sidebar-list-under-foot:1.75rem] [--sidebar-list-under-head:1.75rem]">
+          <SidebarContent under>
+            <div className="flex flex-col items-center gap-0.5">
+              {tiles.map((tile) => (
+                <RailTileView
+                  activeProjectId={activeProjectId}
+                  key={tile.key}
+                  onFold={onFold}
+                  onOpenComing={onOpenComing}
+                  onSelect={onSelect}
+                  tile={tile}
+                />
+              ))}
+            </div>
+          </SidebarContent>
         </div>
-        <div className="flex flex-none flex-col items-center gap-1.5 pt-2 pb-2">
+        <div className="relative z-1 flex flex-none flex-col items-center gap-1.5 pt-3 pb-2">
           <RailCreditMark />
           {scope}
           {create}

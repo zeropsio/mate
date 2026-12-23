@@ -568,7 +568,8 @@ export default function Sidebar() {
         }
       />
       {zeropsSignedIn ? (
-        <SidebarGroup className="mb-5 shrink-0" variant="list">
+        // The list runs on under it (`SidebarContent`'s `under`).
+        <SidebarGroup className="z-1 mt-2 mb-2 shrink-0" variant="list">
           <SidebarProjectsRow
             at={zeropsProjectsAt}
             onGo={isMobile ? () => setOpenMobile(false) : undefined}
@@ -577,7 +578,10 @@ export default function Sidebar() {
         </SidebarGroup>
       ) : null}
       {/* At the first run the menu's empty place fills what the list leaves, its words centred there. */}
-      <SidebarContent className={zeropsFirstRun ? "min-h-full" : undefined}>
+      <SidebarContent
+        className={zeropsFirstRun ? "min-h-full" : undefined}
+        under={zeropsSignedIn && !zeropsFirstRun}
+      >
         <SidebarGroup variant="list">
           {zeropsSignedIn && !zeropsFirstRun ? (
             <SidebarZeropsTree

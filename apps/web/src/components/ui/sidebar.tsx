@@ -7,7 +7,7 @@ import * as React from "react";
 import { cn } from "~/lib/utils";
 import { Button } from "~/components/ui/button";
 import { Input, type InputProps } from "~/components/ui/input";
-import { ScrollArea } from "~/components/ui/scroll-area";
+import { ScrollArea, ScrollAreaContent } from "~/components/ui/scroll-area";
 import {
   Sheet,
   SheetDescription,
@@ -787,7 +787,8 @@ function SidebarHeader({
     <div
       className={cn(
         variant === "bar"
-          ? "relative flex h-[var(--workspace-topbar-height)] shrink-0 flex-row items-center gap-2"
+          ? // The bar's last pixel is the page header's line beside it.
+            "relative flex h-[var(--workspace-topbar-height)] shrink-0 flex-row items-center gap-2 md:pb-px"
           : "flex flex-col gap-2 p-2",
         dragRegion && DRAG_REGION_CLASS_NAME,
         className,
@@ -803,8 +804,9 @@ function SidebarFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       className={cn(
-        // Its rows stand on the list's own columns (`SidebarGroup`'s `list`).
-        "flex shrink-0 flex-col gap-1 ps-[calc(var(--sidebar-content-inset)+1px)] pe-[var(--sidebar-content-inset)] pb-2",
+        // Its rows stand on the list's own columns (`SidebarGroup`'s `list`), over the rows that run
+        // on under them (`SidebarContent`'s `under`).
+        "relative z-1 flex shrink-0 flex-col gap-1 ps-[calc(var(--sidebar-content-inset)+1px)] pe-[var(--sidebar-content-inset)] pb-2",
         className,
       )}
       data-sidebar="footer"
@@ -814,23 +816,37 @@ function SidebarFooter({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-function SidebarContent({ className, ...props }: React.ComponentProps<"div">) {
+/**
+ * What of the menu scrolls. `under`: its rows run on under the row over it and the row under it and
+ * dissolve there (`--sidebar-list-under-head`, `--sidebar-list-under-foot` in sidebarGeometry.css);
+ * those two stand over it (`relative z-1`).
+ */
+function SidebarContent({
+  className,
+  under = false,
+  ...props
+}: React.ComponentProps<"div"> & { under?: boolean }) {
   return (
     <ScrollArea
       hideScrollbars
-      scrollFade
+      scrollFade={under ? "under" : true}
       scrollFadePadding={false}
       // Mate rows provide keyboard access to this scroll region. Keeping
       // Base UI's viewport out of the tab order lets its presentational role
       // flatten in WebKit instead of becoming a VoiceOver interaction group.
       viewportTabIndex={-1}
-      className="h-auto min-h-0 flex-1"
+      className={cn(
+        "h-auto min-h-0 flex-1",
+        under &&
+          "-mt-(--sidebar-list-under-head) -mb-(--sidebar-list-under-foot) *:data-[slot=scroll-area-viewport]:scroll-pt-(--sidebar-list-under-head) *:data-[slot=scroll-area-viewport]:scroll-pb-(--sidebar-list-under-foot)",
+      )}
     >
-      <div
+      <ScrollAreaContent
         // Reordered rows must not pull the viewport to their new position.
         className={cn(
           // Stacked groups share one inset.
           "flex w-full min-w-0 flex-col [overflow-anchor:none] group-data-[collapsible=icon]:overflow-hidden [&>[data-sidebar=group]+[data-sidebar=group]]:pt-0",
+          under && "pt-(--sidebar-list-under-head) pb-(--sidebar-list-under-foot)",
           className,
         )}
         data-sidebar="content"

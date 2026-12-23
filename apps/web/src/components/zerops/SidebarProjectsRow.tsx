@@ -23,7 +23,7 @@ export function needYouWords(waiting: number): string {
   return oneOrMany(waiting, "1 needs you", `${String(waiting)} need you`);
 }
 
-const LOOK = "flex h-11 w-full min-w-0 items-center gap-3 rounded-card ps-2.5 pe-1";
+const LOOK = "flex h-11 w-full min-w-0 items-center gap-3 rounded-card ps-2.5 pe-2.5";
 const LIGHTS =
   "transition-colors duration-150 ease-out-strong motion-reduce:transition-none hover:bg-sidebar-row-hover";
 
@@ -68,15 +68,15 @@ export function SidebarProjectsRow({
       {waiting === 0 ? null : (
         <Button
           aria-current={at === "waiting" ? "page" : undefined}
-          className="group/waits relative z-1 flex-none motion-safe:transition-opacity motion-safe:duration-200 motion-safe:starting:opacity-0"
+          className="relative z-1 flex-none motion-safe:transition-opacity motion-safe:duration-200 motion-safe:starting:opacity-0"
           data-zerops-surface="sidebar-overview-waiting"
           onClick={onGo}
           render={<Link search={overviewDoor(waiting)} to="/zerops" />}
-          variant="bare"
+          shape="round"
+          size="sm"
+          variant="warning"
         >
-          <span className="grid h-8 place-items-center rounded-control px-1.5 text-body font-medium text-status-attention-text tabular-nums transition-colors duration-150 ease-out-strong group-hover/waits:bg-status-attention-surface motion-reduce:transition-none">
-            {needYouWords(waiting)}
-          </span>
+          {needYouWords(waiting)}
         </Button>
       )}
     </div>
