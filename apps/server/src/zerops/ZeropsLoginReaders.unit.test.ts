@@ -219,12 +219,12 @@ it.effect(
       base: Readonly<Record<string, string>>,
       rows: Readonly<Record<string, Readonly<Record<string, string>>>> = {},
       instanceId = "claudeAgent",
+      status: "authenticated" | "unauthenticated" = "authenticated",
     ) =>
       Effect.gen(function* () {
         const feed = yield* ZeropsAgentAuth.make({
           agentFlag: { markSignedIn: () => Effect.die("Unexpected platform flag write") },
-          refreshProviderAuth: () =>
-            Effect.succeed({ status: "authenticated", checkedAt: 1_000 } as const),
+          refreshProviderAuth: () => Effect.succeed({ status, checkedAt: 1_000 } as const),
           homeDir: "/mate",
           envStorePath: "/env-store",
           environmentOf: (id) =>
@@ -248,6 +248,7 @@ it.effect(
               ? "unlisted"
               : (turnRefusal({ agent, signer, person })?.kind ?? "runs"),
           );
+        yield* TestClock.adjust("2 seconds");
         return {
           signer: yield* of("claude-code", instanceId, signer),
           other: yield* of("claude-code", instanceId, other),
@@ -288,6 +289,11 @@ it.effect(
       const second = { claudeAgent: {}, claude_second: { ANTHROPIC_API_KEY: "" } };
       expect(yield* refusals(key, second, "claude_second"), "the second's blank").toEqual(held);
       expect(yield* refusals(key, second), "the default beside it").toEqual(open);
+      const blanked = { claudeAgent: { ANTHROPIC_API_KEY: "" }, claude_second: {} };
+      expect(
+        yield* refusals(key, blanked, "claude_second", "unauthenticated"),
+        "the second's token beside a signed-out default",
+      ).toMatchObject({ signer: "runs", other: "runs" });
       // A login beyond the default runs on what its home holds, never on the project's token.
       expect(yield* refusals(key, {}, "claudeAgent-work"), "a login of its own").toEqual(held);
     });

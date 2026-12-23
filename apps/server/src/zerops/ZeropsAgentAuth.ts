@@ -32,7 +32,7 @@
  * live-verified to report `authenticated` for Claude Code off
  * `~/.claude.json`'s account section alone, even with the credential
  * artifact itself absent. Instead `refreshProviderAuth` (injected at
- * {@link layer}) runs each agent
+ * {@link layer}) runs each
  * agent's OWN answer (`ZeropsAgentAuthVerify.verifyAgentAuth` —
  * `claude auth status`, and Codex's app-server account) and reduces it to
  * `providerAuth`; that is what gates the flag write. Nothing else runs
@@ -1001,7 +1001,7 @@ export const make = (options: ZeropsAgentAuthOptions) =>
     /**
      * Bridges the injected callback-style {@link watch} into Effect: every
      * `onChange()` call offers to a queue, a forked fiber drains it debounced
-     * into `onEvent`, with `also`'s elements on the same queue. The watcher handle is disposed through a scope
+     * into `onEvent`, with `also`'s elements merged in. The watcher handle is disposed through a scope
      * finalizer — a plain synchronous close, never something the scheduler
      * needs to interrupt mid-flight.
      */
@@ -1102,7 +1102,10 @@ export const make = (options: ZeropsAgentAuthOptions) =>
           if (row === undefined) return undefined;
           const flags = yield* readFlags([agentId], () => instanceId);
           const flagToken = !!flags?.[`ZCP_AGENT_TOKEN_${AGENT_OAUTH_SUFFIX[agentId]}`];
-          return { ...row, flagToken, state: computeAgentAuthState({ ...row, flagToken }) };
+          // The check answers for the default instance; one beside it that brings a token has its own.
+          const beside = flagToken && instanceId !== defaultInstanceIdForAgent(agentId);
+          const read = { ...row, flagToken, ...(beside && { providerAuth: "unknown" as const }) };
+          return { ...read, state: computeAgentAuthState(read) };
         }),
       invalidatePendingMark: (agentId) =>
         Ref.update(state, (current) => ({
