@@ -573,7 +573,7 @@ function exportRuntime(
       .replaceAll('"', "&quot;");
   const round = (value: number) => Math.round(value * 100) / 100;
   const clearColor = (color: string) =>
-    color === "transparent" || /rgba\([^)]*,\s*0\)$/u.test(color) || color === "";
+    color === "transparent" || /^rgba\([^)]*,\s*0\)$|\/\s*0\)$/u.test(color) || color === "";
 
   /** A corner's two radii, across and down. */
   type Corner = readonly [number, number];
@@ -676,6 +676,116 @@ function exportRuntime(
       }),
     );
     return out;
+  };
+
+  /**
+   * Every turned, tilted or moved element of `shown` stood straight while the vector drawing is
+   * made, each with the turn it had as an SVG matrix in the drawing's space (`origin` its top
+   * left): a box's rects and its
+   * words' rects are then its own, and its drawing is turned back as a group, as CSS turns it. A
+   * drawing in an SVG keeps its own transforms; `restore` gives every element back its own.
+   */
+  const straightened = (shown: ReadonlyArray<Element>, origin: DOMRect) => {
+    const every = shown
+      .flatMap((each) => [each, ...each.querySelectorAll("*")])
+      .filter((each) => !(each instanceof SVGElement) || each instanceof SVGSVGElement)
+      .filter((each) => each.parentElement?.closest("svg") == null);
+    const said = every.flatMap((element) => {
+      const look = getComputedStyle(element);
+      if (
+        look.transform === "none" &&
+        look.translate === "none" &&
+        look.rotate === "none" &&
+        look.scale === "none"
+      )
+        return [];
+      return [
+        {
+          element: element as HTMLElement | SVGSVGElement,
+          transform: look.transform,
+          translate: look.translate,
+          rotate: look.rotate,
+          scale: look.scale,
+          origin: look.transformOrigin,
+        },
+      ];
+    });
+    const kept = said.map(({ element }) => ({
+      element,
+      inline: ["transform", "translate", "rotate", "scale", "transition", "will-change"].map(
+        (name) =>
+          [
+            name,
+            element.style.getPropertyValue(name),
+            element.style.getPropertyPriority(name),
+          ] as const,
+      ),
+    }));
+    for (const { element } of said) {
+      element.style.setProperty("transition", "none", "important");
+      for (const name of ["transform", "translate", "rotate", "scale"])
+        element.style.setProperty(name, "none", "important");
+      // What it held in place (an absolute or fixed child) stays held by it.
+      element.style.setProperty("will-change", "transform", "important");
+    }
+    const turns = new Map<Element, string>();
+    for (const each of said) {
+      const rect = each.element.getBoundingClientRect();
+      const length = (part: string | undefined, room: number) =>
+        part === undefined
+          ? 0
+          : part.endsWith("%")
+            ? (room * Number.parseFloat(part)) / 100
+            : Number.parseFloat(part) || 0;
+      const [ox, oy] = each.origin.split(/\s+/u);
+      const pivotX = rect.left - origin.left + length(ox, rect.width);
+      const pivotY = rect.top - origin.top + length(oy, rect.height);
+      let matrix = new DOMMatrix().translate(pivotX, pivotY);
+      if (each.translate !== "none") {
+        const [tx, ty] = each.translate.split(/\s+/u);
+        matrix = matrix.translate(length(tx, rect.width), length(ty, rect.height));
+      }
+      if (each.rotate !== "none") {
+        const parts = each.rotate.split(/\s+/u);
+        const angle = Number.parseFloat(parts.at(-1)!) * (parts.at(-1)!.endsWith("turn") ? 360 : 1);
+        const axis =
+          parts.length === 4
+            ? parts.slice(0, 3).map(Number)
+            : parts[0] === "x"
+              ? [1, 0, 0]
+              : parts[0] === "y"
+                ? [0, 1, 0]
+                : [0, 0, 1];
+        matrix = matrix.rotateAxisAngle(axis[0], axis[1], axis[2], angle);
+      }
+      if (each.scale !== "none") {
+        const [sx, sy = sx] = each.scale.split(/\s+/u).map(Number.parseFloat);
+        matrix = matrix.scale(sx, sy);
+      }
+      if (each.transform !== "none") matrix = matrix.multiply(new DOMMatrix(each.transform));
+      matrix = matrix.translate(-pivotX, -pivotY);
+      if (!matrix.isIdentity)
+        turns.set(
+          each.element,
+          `matrix(${[matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f].map((n) => Math.round(n * 10000) / 10000).join(" ")})`,
+        );
+    }
+    const restore = () => {
+      for (const { element, inline } of kept)
+        for (const [name, value, priority] of inline) {
+          if (name === "transition") continue;
+          if (value === "") element.style.removeProperty(name);
+          else element.style.setProperty(name, value, priority);
+        }
+      // Its own transition back only once it stands turned again: nothing is seen turning.
+      if (kept.length > 0) void document.body.offsetWidth;
+      for (const { element, inline } of kept) {
+        const [, value, priority] = inline.find(([name]) => name === "transition")!;
+        if (value === "") element.style.removeProperty("transition");
+        else element.style.setProperty("transition", value, priority);
+      }
+    };
+    return { turns, restore };
   };
 
   /** A computed `background-image`'s layers, each whole, however many commas each holds. */
@@ -790,7 +900,7 @@ function exportRuntime(
    * The element as SVG shapes, as the browser laid it out: boxes with their grounds, gradients,
    * borders, corners and first shadow; pictures; inline drawings; words line by line at their
    * places, each word where it stands; its filters, clips and masks as SVG says them. What it
-   * cannot say (a backdrop, a transform) it leaves.
+   * cannot say (a backdrop) it leaves; a turned or tilted box is drawn straight and turned back.
    */
   /** What paints an inline drawing's shape, said on it as an attribute, unless it is SVG's own default. */
   const DRAWING_PAINT = [
@@ -835,6 +945,7 @@ function exportRuntime(
     pictures: ReadonlyMap<string, string>,
     ground: string | null,
     grounds: ReadonlyMap<Element, string>,
+    turns: ReadonlyMap<Element, string>,
   ) => {
     let ids = 0;
     const defs: string[] = [];
@@ -1055,7 +1166,10 @@ function exportRuntime(
         case "blur":
           return `<feGaussianBlur stdDeviation="${round(Number.parseFloat(argument) || 0)}"/>`;
         case "drop-shadow": {
-          const color = /^(rgba?\([^)]*\)|#\w+)/u.exec(argument.trim())?.[1] ?? "rgb(0, 0, 0)";
+          const color =
+            /^((?:rgba?|oklch|oklab|lab|lch|hsla?|hwb|color)\([^)]*\)|#\w+)/u.exec(
+              argument.trim(),
+            )?.[1] ?? "rgb(0, 0, 0)";
           const [dx = 0, dy = 0, blur = 0] = [
             ...argument.replace(color, "").matchAll(/-?[\d.]+px/gu),
           ].map((found) => Number.parseFloat(found[0]));
@@ -1137,13 +1251,16 @@ function exportRuntime(
       const edges: string[] = [];
       if (element instanceof SVGSVGElement) {
         return visible
-          ? finish(
-              style,
-              x,
-              y,
-              rect.width,
-              rect.height,
-              placed(element, x, y, rect.width, rect.height),
+          ? turned(
+              element,
+              finish(
+                style,
+                x,
+                y,
+                rect.width,
+                rect.height,
+                placed(element, x, y, rect.width, rect.height),
+              ),
             )
           : "";
       }
@@ -1158,7 +1275,9 @@ function exportRuntime(
         const shadows = style.boxShadow
           .split(/,(?![^(]*\))/u)
           .map((part) =>
-            /^(rgba?\([^)]*\)|#\w+)\s+(-?[\d.]+)px\s+(-?[\d.]+)px\s+([\d.]+)px/u.exec(part.trim()),
+            /^((?:rgba?|oklch|oklab|lab|lch|hsla?|hwb|color)\([^)]*\)|#\w+)\s+(-?[\d.]+)px\s+(-?[\d.]+)px\s+([\d.]+)px/u.exec(
+              part.trim(),
+            ),
           )
           .filter((match): match is RegExpExecArray => match !== null && !clearColor(match[1]!));
         if (shadows.length > 0 && !style.boxShadow.includes("inset")) {
@@ -1355,7 +1474,12 @@ function exportRuntime(
         );
         inner = `<g clip-path="url(#${id})">${inner}</g>`;
       }
-      return finish(style, x, y, rect.width, rect.height, own.join("") + inner);
+      return turned(element, finish(style, x, y, rect.width, rect.height, own.join("") + inner));
+    };
+    /** An element's drawing turned, tilted or moved as CSS shows it, over its straight place. */
+    const turned = (element: Element, drawn: string) => {
+      const turn = turns.get(element);
+      return turn === undefined || drawn === "" ? drawn : `<g transform="${turn}">${drawn}</g>`;
     };
     /**
      * An element's drawing as CSS paints it: its filter, then its clip, then its mask, then its
@@ -1407,7 +1531,7 @@ function exportRuntime(
       const shadows = value
         .split(/,(?![^(]*\))/u)
         .map((part) =>
-          /^(rgba?\([^)]*\)|#\w+)\s+(-?[\d.]+)px\s+(-?[\d.]+)px(?:\s+([\d.]+)px)?/u.exec(
+          /^((?:rgba?|oklch|oklab|lab|lch|hsla?|hwb|color)\([^)]*\)|#\w+)\s+(-?[\d.]+)px\s+(-?[\d.]+)px(?:\s+([\d.]+)px)?/u.exec(
             part.trim(),
           ),
         )
@@ -1487,8 +1611,13 @@ function exportRuntime(
       measure.font = font;
       // A number as a browser sets it: it and a space, ending at the item's start.
       const width = measure.measureText(`${symbol} `).width;
-      return `<text x="${round(start - width)}" y="${round(baseline)}" font-family="${escapeXml(style.fontFamily)}" font-size="${escapeXml(style.fontSize)}" font-weight="${escapeXml(style.fontWeight)}"${paint("fill", style.color)}>${escapeXml(symbol)}</text>`;
+      return `<text x="${round(start - width)}" y="${round(baseline)}" font-family="${escapeXml(style.fontFamily)}" font-size="${escapeXml(style.fontSize)}" font-weight="${escapeXml(style.fontWeight)}"${stretchOf(style)}${paint("fill", style.color)}>${escapeXml(symbol)}</text>`;
     };
+    /** A face's width (a condensed cut) said on its words; nothing for its plain width. */
+    const stretchOf = (look: CSSStyleDeclaration) =>
+      look.fontStretch === "100%" || look.fontStretch === "normal"
+        ? ""
+        : ` font-stretch="${escapeXml(look.fontStretch)}"`;
     const range = document.createRange();
     /** The first words a block shows: what its `::first-letter` takes its letter from. */
     const firstTextOf = (block: Element): Text | null => {
@@ -1535,7 +1664,7 @@ function exportRuntime(
             `${capital.fontStyle} ${capital.fontWeight} ${capital.fontSize} ${capital.fontFamily}`,
           );
           const baseline = rect.top + (rect.height - (up + down)) / 2 + up - origin.top;
-          firstText = `<text x="${round(rect.left - origin.left)}" y="${round(baseline)}" font-family="${escapeXml(capital.fontFamily)}" font-size="${escapeXml(capital.fontSize)}" font-weight="${escapeXml(capital.fontWeight)}"${capital.fontStyle === "normal" ? "" : ` font-style="${escapeXml(capital.fontStyle)}"`} ${paint("fill", capital.color)}>${escapeXml(cased(text.slice(0, firstOwn).trim()))}</text>`;
+          firstText = `<text x="${round(rect.left - origin.left)}" y="${round(baseline)}" font-family="${escapeXml(capital.fontFamily)}" font-size="${escapeXml(capital.fontSize)}" font-weight="${escapeXml(capital.fontWeight)}"${stretchOf(capital)}${capital.fontStyle === "normal" ? "" : ` font-style="${escapeXml(capital.fontStyle)}"`} ${paint("fill", capital.color)}>${escapeXml(cased(text.slice(0, firstOwn).trim()))}</text>`;
         }
       }
       for (const match of text.matchAll(/\S+/gu)) {
@@ -1640,7 +1769,7 @@ function exportRuntime(
           ? ""
           : ` letter-spacing="${escapeXml(style.letterSpacing)}"`;
       const shadow = textShadow(style.textShadow);
-      return `${firstText}<text font-family="${escapeXml(style.fontFamily)}" font-size="${escapeXml(style.fontSize)}" font-weight="${escapeXml(style.fontWeight)}"${style.fontStyle === "normal" ? "" : ` font-style="${escapeXml(style.fontStyle)}"`} ${paint("fill", style.color)}${spacing}${shadow ? ` filter="url(#${shadow})"` : ""}>${words.join(" ")}</text>${lines.join("")}`;
+      return `${firstText}<text font-family="${escapeXml(style.fontFamily)}" font-size="${escapeXml(style.fontSize)}" font-weight="${escapeXml(style.fontWeight)}"${stretchOf(style)}${style.fontStyle === "normal" ? "" : ` font-style="${escapeXml(style.fontStyle)}"`} ${paint("fill", style.color)}${spacing}${shadow ? ` filter="url(#${shadow})"` : ""}>${words.join(" ")}</text>${lines.join("")}`;
     };
     const body = targets.map(draw).join("");
     const width = Math.ceil(origin.width);
@@ -1786,21 +1915,29 @@ function exportRuntime(
         return markup.outerHTML + effectsFor(each);
       })
       .join("\n");
-    const area = new DOMRect(box.left, box.top, box.width, box.height);
-    const words = shown.flatMap((each) => wordsOf(each, area));
+    const words = shown.flatMap((each) =>
+      wordsOf(each, new DOMRect(box.left, box.top, box.width, box.height)),
+    );
     const theme = page.getAttribute("data-theme");
     const pictured = vector
       ? new Map((await Promise.all(shown.map(picturesOf))).flatMap((each) => [...each]))
       : new Map<string, string>();
-    const drawing = vector
-      ? vectorSvg(
-          shown,
-          new DOMRect(box.left, box.top, box.width, box.height),
-          facesOf(css),
-          pictured,
-          node ? null : pageGround,
-          await groundPictures(shown, pictured),
-        )
+    const area = new DOMRect(box.left, box.top, box.width, box.height);
+    const straight = vector ? straightened(shown, area) : null;
+    const drawing = straight
+      ? await groundPictures(shown, pictured)
+          .then((grounds) =>
+            vectorSvg(
+              shown,
+              area,
+              facesOf(css),
+              pictured,
+              node ? null : pageGround,
+              grounds,
+              straight.turns,
+            ),
+          )
+          .finally(straight.restore)
       : null;
     return {
       svg,
