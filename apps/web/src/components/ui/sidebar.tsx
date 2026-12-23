@@ -501,16 +501,64 @@ function clampSidebarWidth(width: number, options: SidebarResolvedResizableOptio
   return Math.max(options.minWidth, Math.min(width, options.maxWidth));
 }
 
+/**
+ * The grip on the menu's edge, at the pointer's height: a short bar that bends into an arrow the
+ * way a press sends the menu, in a stretch of the edge lit around it. Held to drag the width, it is
+ * a bar again. Its height is the edge's own `--grip-y`, set as the pointer moves along it.
+ */
+function EdgeGrip({ points }: { readonly points: "start" | "end" }) {
+  const half =
+    "absolute left-1/2 h-3.25 w-1 -translate-x-1/2 rounded-full bg-sidebar-foreground motion-safe:transition-[rotate] motion-safe:duration-200 motion-safe:ease-out-strong group-data-dragging/edge:rotate-0!";
+  return (
+    <span
+      aria-hidden="true"
+      className="pointer-events-none absolute top-0 left-1/2 opacity-0 transition-opacity duration-150 ease-out-strong [translate:0_var(--grip-y)] group-hover/edge:opacity-100 group-data-dragging/edge:opacity-100 motion-reduce:transition-none"
+    >
+      <span className="absolute -top-28 left-0 h-56 w-0.5 -translate-x-1/2 bg-linear-to-b from-transparent via-capsule-line to-transparent" />
+      <span
+        className={cn(
+          "absolute -top-3 left-0 h-6 w-0 opacity-70 motion-safe:transition-[translate] motion-safe:duration-200 motion-safe:ease-out-strong group-data-dragging/edge:translate-x-0!",
+          points === "start" ? "group-hover/edge:-translate-x-1" : "group-hover/edge:translate-x-1",
+        )}
+      >
+        <span
+          className={cn(
+            half,
+            "top-0 origin-bottom",
+            points === "start" ? "group-hover/edge:rotate-28" : "group-hover/edge:-rotate-28",
+          )}
+        />
+        <span
+          className={cn(
+            half,
+            "bottom-0 origin-top",
+            points === "start" ? "group-hover/edge:-rotate-28" : "group-hover/edge:rotate-28",
+          )}
+        />
+      </span>
+    </span>
+  );
+}
+
+/**
+ * The menu's own edge: a press closes the menu or opens it again, a drag sets its width while it is
+ * open. Under the pointer its grip says which way a press goes (`EdgeGrip`).
+ */
 function SidebarRail({
   className,
+  shortcut,
   onClick,
   onPointerCancel,
   onLostPointerCapture,
   onPointerDown,
+  onPointerEnter,
   onPointerMove,
   onPointerUp,
   ...props
-}: React.ComponentProps<"button">) {
+}: React.ComponentProps<"button"> & {
+  /** The key that does the same, for its tooltip. */
+  readonly shortcut?: string | undefined;
+}) {
   const { open, toggleSidebar } = useSidebar();
   const sidebarInstance = React.use(SidebarInstanceContext);
   const railRef = React.useRef<HTMLButtonElement | null>(null);
@@ -521,8 +569,13 @@ function SidebarRail({
     latestResizable.current = resolvedResizable;
   }, [resolvedResizable]);
   const canResize = resolvedResizable !== null && open;
-  const railLabel = canResize ? "Resize Sidebar" : "Toggle Sidebar";
-  const railTitle = canResize ? "Drag to resize sidebar" : "Toggle Sidebar";
+  const side = sidebarInstance?.side ?? "left";
+  const placeGrip = (event: React.PointerEvent<HTMLButtonElement>) => {
+    const edge = event.currentTarget;
+    const y = event.clientY - edge.getBoundingClientRect().top;
+    edge.style.setProperty("--grip-y", `${String(y)}px`);
+  };
+  const label = open ? "Close the menu" : "Open the menu";
   const resize = useResizeDrag<HTMLButtonElement>((event) => {
     if (!resolvedResizable || !open) return null;
     const rail = event.currentTarget;
@@ -533,7 +586,6 @@ function SidebarRail({
     );
     if (!wrapper || !sidebarRoot || !sidebarContainer) return null;
 
-    const side = sidebarInstance?.side ?? "left";
     let width = clampSidebarWidth(
       sidebarContainer.getBoundingClientRect().width,
       resolvedResizable,
@@ -546,6 +598,7 @@ function SidebarRail({
       element.style.setProperty("transition-duration", "0ms");
     });
     wrapper.style.setProperty("--sidebar-width", `${width}px`);
+    const pressed = width;
 
     return {
       width,
@@ -564,6 +617,8 @@ function SidebarRail({
             wrapper,
           }) ?? true;
         if (accepted) {
+          // Moved: the grip is a bar again, held to drag.
+          if (Math.abs(nextWidth - pressed) > 2) rail.dataset["dragging"] = "";
           wrapper.style.setProperty("--sidebar-width", `${nextWidth}px`);
           width = nextWidth;
         }
@@ -582,6 +637,7 @@ function SidebarRail({
         options?.onResize?.(finalWidth);
       },
       cleanup() {
+        delete rail.dataset["dragging"];
         transitionTargets.forEach((element) => {
           element.style.removeProperty("transition-duration");
         });
@@ -598,13 +654,9 @@ function SidebarRail({
         event.preventDefault();
         return;
       }
-      if (resolvedResizable && open) {
-        event.preventDefault();
-        return;
-      }
       toggleSidebar();
     },
-    [onClick, open, resolvedResizable, toggleSidebar],
+    [onClick, toggleSidebar],
   );
 
   React.useLayoutEffect(() => {
@@ -628,14 +680,16 @@ function SidebarRail({
   }, [resolvedResizable]);
 
   return (
-    <Tooltip>
+    <Tooltip trackCursorAxis="y">
       <TooltipTrigger
+        delay={600}
         render={
           <button
-            aria-label={railLabel}
+            aria-label={label}
             className={cn(
+              "group/edge",
               /* disable pointer events only when offcanvas sidebar is collapsed, that's when the rail sits over the native scrollbar on windows and linux. icon mode stays fully clickable. */
-              "-translate-x-1/2 group-data-[side=left]:-right-4 absolute inset-y-0 z-20 hidden w-4 transition-all ease-out-strong after:absolute after:inset-y-0 after:left-1/2 after:w-[2px] hover:after:bg-sidebar-border group-data-[side=right]:left-0 sm:flex [[data-collapsible=offcanvas][data-state=collapsed]_&]:pointer-events-none",
+              "-translate-x-1/2 group-data-[side=left]:-right-4 absolute inset-y-0 z-20 hidden w-4 transition-all ease-out-strong group-data-[side=right]:left-0 sm:flex [[data-collapsible=offcanvas][data-state=collapsed]_&]:pointer-events-none",
               "in-data-[side=left]:cursor-w-resize in-data-[side=right]:cursor-e-resize",
               "[[data-side=left][data-state=collapsed]_&]:cursor-e-resize [[data-side=right][data-state=collapsed]_&]:cursor-w-resize",
               "group-data-[collapsible=offcanvas]:translate-x-0 hover:group-data-[collapsible=offcanvas]:bg-sidebar group-data-[collapsible=offcanvas]:after:left-full",
@@ -658,7 +712,12 @@ function SidebarRail({
               onPointerDown?.(event);
               if (!event.defaultPrevented) resize.onPointerDown(event);
             }}
+            onPointerEnter={(event) => {
+              placeGrip(event);
+              onPointerEnter?.(event);
+            }}
             onPointerMove={(event) => {
+              placeGrip(event);
               onPointerMove?.(event);
               if (!event.defaultPrevented) resize.onPointerMove(event);
             }}
@@ -670,10 +729,14 @@ function SidebarRail({
             tabIndex={-1}
             type="button"
             {...props}
-          />
+          >
+            <EdgeGrip points={open === (side === "left") ? "start" : "end"} />
+          </button>
         }
       />
-      <TooltipPopup side="right">{railTitle}</TooltipPopup>
+      <TooltipPopup shortcut={shortcut} side="right" sideOffset={8}>
+        {canResize ? `${label}, or drag its edge` : label}
+      </TooltipPopup>
     </Tooltip>
   );
 }

@@ -61,7 +61,10 @@ const HALF_HOVER = "group-hover/half:bg-sidebar-foreground/8";
 function ChiefFace({ chief }: { readonly chief: CapsuleChief }) {
   return (
     <span className="relative grid size-7 flex-none place-items-center">
-      <WorkRing on={chief.works || chief.setup === "running"} />
+      {/* A step nearer than around a face: the capsule's edge and the word stand close. */}
+      <span className="absolute inset-0.5">
+        <WorkRing on={chief.works || chief.setup === "running"} />
+      </span>
       <MateMark
         awake
         className="h-6 w-5"
@@ -69,7 +72,7 @@ function ChiefFace({ chief }: { readonly chief: CapsuleChief }) {
         {...(chief.face === undefined ? {} : { state: chief.face })}
       />
       {chief.dot === null || (chief.dot === "unread" && chief.current) ? null : (
-        <MateDot ground="capsule" place="corner" tone={chief.dot} />
+        <MateDot className="end-0 top-0" ground="capsule" place="corner" tone={chief.dot} />
       )}
     </span>
   );

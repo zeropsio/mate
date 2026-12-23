@@ -59,6 +59,12 @@ export default defineFlow<(typeof states.states)[number], AccountFixtureProps>(s
       panel: {
         name: "Maximiliana Featherstonehaugh-Cholmondeley",
         email: "maximiliana.featherstonehaugh-cholmondeley@research.example",
+        organization: {
+          id: "o1",
+          membershipId: "m1",
+          name: "The Long Now Research Cooperative of Greater Bohemia",
+          roleCode: "OWNER",
+        },
         organizationLine: "The Long Now Research Cooperative of Greater Bohemia · Owner",
       },
     },

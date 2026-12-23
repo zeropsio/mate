@@ -65,14 +65,16 @@ export interface AccountFixtureProps {
 export function AccountFixture({
   chief = CHIEF,
   person = NINA,
-  panel = {},
+  panel,
   upright = false,
 }: AccountFixtureProps) {
   return (
-    <AccountCapsule chief={chief} person={person} upright={upright}>
-      {({ capsule, close }) => (
-        <AccountPanel {...PANEL} capsule={capsule} onLeave={close} upright={upright} {...panel} />
-      )}
-    </AccountCapsule>
+    <span className="flex">
+      <AccountCapsule chief={chief} person={person} upright={upright}>
+        {({ capsule, close }) => (
+          <AccountPanel {...PANEL} capsule={capsule} onLeave={close} upright={upright} {...panel} />
+        )}
+      </AccountCapsule>
+    </span>
   );
 }

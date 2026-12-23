@@ -266,7 +266,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "billing",
-    title: "Billing & spend",
+    title: "Billing",
     to: "/settings/billing",
     searchTerms: ["credit top up payment invoice cost money price"],
   },

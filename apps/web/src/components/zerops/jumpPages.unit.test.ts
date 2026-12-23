@@ -26,7 +26,7 @@ it("MN-JUMPWORDS: The box finds a setting by the words people use for it, and of
   ]);
   expect(firstFor("sign in")).toEqual(["Coding agents", "/settings/providers", "Settings"]);
   expect(firstFor("invite")).toEqual(["Team", "/settings/team", "Settings"]);
-  expect(firstFor("credit")).toEqual(["Billing & spend", "/settings/billing", "Settings"]);
+  expect(firstFor("credit")).toEqual(["Billing", "/settings/billing", "Settings"]);
   expect(firstFor("credit", { withOrganization: true, administers: false })).toBeUndefined();
   expect(firstFor("make the logo bigger")).toBeUndefined();
 });

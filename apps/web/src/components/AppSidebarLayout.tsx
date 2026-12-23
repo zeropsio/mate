@@ -8,8 +8,7 @@ import {
 } from "react";
 import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
 
-import { removeLocalStorageItem } from "../hooks/useLocalStorage";
-import { resolveShortcutCommand } from "../keybindings";
+import { resolveShortcutCommand, shortcutLabelForCommand } from "../keybindings";
 import { isEditableFocused } from "../lib/editableFocus";
 import { isTerminalFocused } from "../lib/terminalFocus";
 import { isModelPickerOpen } from "../modelPickerVisibility";
@@ -192,14 +191,8 @@ export function AppSidebarLayout({
   // that would otherwise refresh a render-time snapshot.
   const viewportWidth = useSyncExternalStore(subscribeToViewportWidth, readViewportWidth);
   const sidebarMaximumWidth = resolveThreadSidebarMaximumWidth(viewportWidth);
-  const resetSidebarWidth = () => {
-    try {
-      removeLocalStorageItem(THREAD_SIDEBAR_WIDTH_STORAGE_KEY);
-    } catch (error) {
-      console.error("Could not clear persisted thread sidebar width.", error);
-    }
-    setSidebarWidth(resolveInitialThreadSidebarWidth(null, viewportWidth));
-  };
+  const keybindings = useAtomValue(primaryServerKeybindingsAtom);
+  const toggleShortcut = shortcutLabelForCommand(keybindings, "sidebar.toggle") ?? undefined;
   // Closed on a desktop, the menu is a 76 px rail of tiles (`SidebarRail`) the open menu docks
   // from (`SidebarStage`).
   // A menu its person left closed comes back closed: the rail, as the first frame drew it.
@@ -248,7 +241,7 @@ export function AppSidebarLayout({
           }}
         >
           <MateSidebar />
-          <SidebarRail onDoubleClick={resetSidebarWidth} />
+          <SidebarRail shortcut={toggleShortcut} />
         </Sidebar>
       </SidebarAccountMenuProvider>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">

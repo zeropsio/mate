@@ -602,6 +602,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   /* The capsule at the menu's head: Mate's own teal, a wash of it on the menu's ground. */
   --color-capsule: color-mix(in oklab, #3fb5a6 17%, var(--sidebar));
   --color-capsule-edge: color-mix(in oklab, #3fb5a6 26%, var(--sidebar));
+  /* The same teal as a line: the menu's edge, lit under the pointer. */
+  --color-capsule-line: color-mix(in oklab, #3fb5a6 80%, var(--sidebar));
   --color-rail-group: color-mix(in oklab, var(--contrast-sidebar-foreground) 4.5%, var(--sidebar));
   --color-rail-group-hover: color-mix(
     in oklab,
