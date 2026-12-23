@@ -110,13 +110,22 @@ export function siteForLink(site: ReadonlyMap<string, Uint8Array>): {
 }
 
 /**
- * The design's state as a link's version says it: its files by their revisions, in one short name,
- * so a link made before a change reads as changed since and offers Update.
+ * How a link's files are made. Raise it by one with a change of the export that people who hold a
+ * link should get (a font that did not come along, a way back): every link made before it then
+ * offers Update, though its design stands as it did.
+ */
+const LINK_MADE = 2;
+
+/**
+ * The design's state as a link's version says it: its files by their revisions and how its files
+ * are made, in one short name, so a link made before a change reads as changed since and offers
+ * Update.
  */
 export function designLinkVersion(revisions: Iterable<readonly [string, string]>): string {
   const said = [...revisions]
     .map(([file, revision]) => `${file}\u0000${revision}`)
     .toSorted()
+    .concat(String(LINK_MADE))
     .join("\u0001");
   // FNV-1a, twice over with two seeds: a change anywhere changes it, and it stays short.
   let one = 0x811c9dc5;
