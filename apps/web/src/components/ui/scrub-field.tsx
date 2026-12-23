@@ -90,7 +90,13 @@ export function ScrubField({
   }, [value]);
   // Escape leaves without the typed value: the blur that follows sets nothing.
   const dropped = useRef(false);
-  const scrub = useRef<{ x: number; last: string | null; moved: boolean } | null>(null);
+  // A pull counts from the value it began at: `value` may follow the preview meanwhile.
+  const scrub = useRef<{
+    x: number;
+    from: string | null;
+    last: string | null;
+    moved: boolean;
+  } | null>(null);
   const rules: FieldRules = {
     unit,
     ...(keywords === undefined ? {} : { keywords }),
@@ -117,7 +123,7 @@ export function ScrubField({
     if (disabled || event.button !== 0) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
-    scrub.current = { x: event.clientX, last: null, moved: false };
+    scrub.current = { x: event.clientX, from: value, last: null, moved: false };
   };
   const onPointerMove = (event: PointerEvent<HTMLElement>) => {
     const held = scrub.current;
@@ -127,7 +133,7 @@ export function ScrubField({
     held.moved = true;
     const steps =
       Math.trunc((event.clientX - held.x) / PIXELS_PER_STEP) * (event.shiftKey ? 10 : 1);
-    const next = steps === 0 ? null : stepped(value, steps, step, rules, from);
+    const next = steps === 0 ? null : stepped(held.from, steps, step, rules, from);
     if (next === held.last) return;
     held.last = next;
     onPreview?.(next);
@@ -140,7 +146,7 @@ export function ScrubField({
       field.current?.focus();
       return;
     }
-    if (set && held.last !== null && held.last !== value) onCommit(held.last);
+    if (set && held.last !== null && held.last !== held.from) onCommit(held.last);
     if (held.last !== null) onPreview?.(null);
   };
 
