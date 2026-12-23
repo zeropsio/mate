@@ -23,6 +23,7 @@ import {
   type DesignClash,
   type DesignCopied,
   type DesignCopyInput,
+  type DesignVectoriseInput,
   type DesignEvent,
   type DesignFile,
   type DesignFileEdit,
@@ -104,6 +105,7 @@ import { DesignLink } from "./designLink.ts";
 import { type LiveWrite, OPEN_AT_MOST } from "./designLive.ts";
 import { type DesignDisk, makeDesignDisk } from "./designDisk.ts";
 import { isDesignName, refusedWords, sameSaved } from "./designSave.ts";
+import { vectorise as traceToSvg } from "./designVectorise.ts";
 import { makeWatches } from "./designWatch.ts";
 import { makeDesignHq } from "./designHq.ts";
 import * as ProjectDesignsModule from "./ProjectDesigns.ts";
@@ -116,6 +118,8 @@ import {
   readSettled,
 } from "./designRead.ts";
 
+/** The longest one picture's tracing may take. */
+const VECTORISE_BOUND = Duration.seconds(30);
 /** How long one read of a working copy may take before it counts as asleep. */
 const READ_BOUND = Duration.seconds(5);
 /**
@@ -193,6 +197,10 @@ export interface DesignsShape {
     input: DesignCopyInput,
     by: DesignBy | null,
   ) => Effect.Effect<DesignCopied, DesignError>;
+  /** One of a design's pictures traced to SVG; nothing is written. */
+  readonly vectorise: (
+    input: DesignVectoriseInput,
+  ) => Effect.Effect<{ readonly svg: string }, DesignError>;
   /** A design found outside the project becomes the project's; answers its path there. */
   readonly move: (
     path: string,
@@ -1117,6 +1125,36 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     return { files: copied.landed };
   });
 
+  const vectorise = Effect.fn("Designs.vectorise")(function* (input: DesignVectoriseInput) {
+    if (!isDesignFileName(input.file) || isDesignTextFile(input.file))
+      return yield* failure("not_a_design_file", "Only a design's pictures are traced");
+    const { folder, exists } = yield* locate(input.path);
+    if (!exists) return yield* failure("not_found", "The design is not there");
+    const read = yield* readSettled(path.join(folder, input.file)).pipe(
+      Effect.provideService(FileSystem.FileSystem, fs),
+      Effect.mapError(() => failure("not_found", "The picture is not in the design")),
+    );
+    if (Option.isNone(read))
+      return yield* failure("unreadable", "The picture kept changing while it was read");
+    const bytes = read.value;
+    if (bytes.length > DESIGN_ASSET_MAX_BYTES)
+      return yield* failure("too_large", "The picture is larger than 10 MB");
+    const kind = sniffAsset(bytes);
+    if (kind === null || kind === ".svg")
+      return yield* failure("not_a_design_file", "Only a picture that is no drawing yet is traced");
+    const svg = yield* Effect.tryPromise(() => traceToSvg(bytes, input.look)).pipe(
+      Effect.timeout(VECTORISE_BOUND),
+      Effect.mapError(() => failure("unreadable", "The picture could not be traced")),
+    );
+    // It stands in a screen's file: a drawing larger than half of what a file may be is no use there.
+    if (encoder.encode(svg).length > DESIGN_FILE_MAX_BYTES / 2)
+      return yield* failure(
+        "too_large",
+        "The picture is too detailed to draw: try Black and white",
+      );
+    return { svg };
+  });
+
   const subscribe = (designPath: string): Stream.Stream<DesignEvent, DesignError> =>
     Stream.unwrap(
       Effect.gen(function* () {
@@ -1519,6 +1557,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     write,
     putAsset,
     copy,
+    vectorise,
     move,
     merge,
     addToDraft,

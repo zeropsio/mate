@@ -31,6 +31,7 @@
     "@noble/hashes": "catalog:",
     "@opencode/client": "2.6.4",
     "@tailwindcss/browser": "4.3.3",
+    "@visioncortex/vtracer": "1.0.0",
     "effect": "catalog:",
     "jpeg-js": "0.4.4",
     "jsonc-parser": "3.3.1",
