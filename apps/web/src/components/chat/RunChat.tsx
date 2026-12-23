@@ -691,21 +691,22 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
   const drewLines = useMemo(() => {
     const inLog = new Set(logged.map(({ item }) => item.key));
     const coming = new Set(row.chatItems.map(({ item }) => item.key));
-    return unnamed.flatMap((drawn) => {
+    // What came after the same line is one line: a command that wrote three pages drew three.
+    const together = new Map<string | null, DrawnLine[]>();
+    for (const drawn of unnamed) {
       const after = drewAfter.get(drawnLineKey(drawn)) ?? null;
       // What it stands after has not landed yet: it comes in with it.
-      if (after !== null && coming.has(after) && !inLog.has(after)) return [];
-      return [
-        {
-          after,
-          line: {
-            key: drawnLineKey(drawn),
-            bubble: <DrewBubble drawn={drawn} />,
-            call: true,
-          } satisfies ChatLine,
-        },
-      ];
-    });
+      if (after !== null && coming.has(after) && !inLog.has(after)) continue;
+      together.set(after, [...(together.get(after) ?? []), drawn]);
+    }
+    return [...together].map(([after, drawn]) => ({
+      after,
+      line: {
+        key: `drew:${after ?? ""}`,
+        bubble: <DrewBubble drawn={drawn} />,
+        call: true,
+      } satisfies ChatLine,
+    }));
   }, [unnamed, drewAfter, logged, row.chatItems]);
   const lines =
     drewLines.length === 0 || stepLines.length === 0

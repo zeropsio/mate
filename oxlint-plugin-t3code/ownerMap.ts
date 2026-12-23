@@ -268,6 +268,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       `${WEB}/zerops/designs/useDesignAtRevision.ts`,
       // The Design tab's reads of them, in the shapes its view and the canvas take.
       `${WEB}/components/zerops/designs/panel/designData.ts`,
+      // A turn's pages as it left them, read from the design's history for its reply.
+      `${WEB}/components/zerops/designs/app/usePagesThen.ts`,
       `${RUNTIME}/designList.ts`,
       `${RUNTIME}/designStanding.ts`,
       `${RUNTIME}/designSitting.ts`,
@@ -308,6 +310,9 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "useDesignHistory",
       "DesignHistoryRead",
       "useReadPast",
+      "usePagesThen",
+      "PagesAsThen",
+      "GivenHistory",
       "useBringBack",
       "sittingWords",
       "whereWords",

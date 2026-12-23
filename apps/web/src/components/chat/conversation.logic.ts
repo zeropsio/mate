@@ -2098,6 +2098,11 @@ export interface OutcomeModel {
    * command, a subagent), as the server observed them (`EngineRunCard.drew`). Absent where it drew none.
    */
   readonly drew?: ReadonlyArray<DesignDrawn>;
+  /**
+   * When its turn ended, ISO: what a design's saved history is read against for the pages as the
+   * turn left them (`pagesThen`). Absent where the turn's end is not known.
+   */
+  readonly endedAt?: string;
 }
 
 /**
@@ -2891,6 +2896,7 @@ export function deriveOutcome(input: {
     ...asksOf(settled),
     ...wroteOf(turn),
     ...(input.drew === undefined || input.drew.length === 0 ? {} : { drew: input.drew }),
+    ...(Number.isFinite(turn.endMs) ? { endedAt: new Date(turn.endMs).toISOString() } : {}),
   };
   return outcome.activity.length === 0 && !outcomeDraws(outcome) && input.unheld !== true
     ? null

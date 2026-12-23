@@ -9,6 +9,7 @@ import {
   designFileKind,
   deviceHeight,
   leastHeight,
+  ownVersionName,
   placeScreens,
   readManifest,
   versionOfFile,
@@ -25,6 +26,45 @@ export function screenTitleOf(files: ReadonlyMap<string, DesignText>, screen: st
 
 /** A design's folder's own name: `app/design/checkout` is `checkout`. */
 const folderName = (path: string): string => path.replace(/\/+$/u, "").split("/").at(-1) ?? path;
+
+/**
+ * A page's name as a reply says it: its own, and for a version of a page the version's own words
+ * ("Farmers Market" of "Monthly bakery box · Farmers Market"), which tell the versions apart where
+ * the page's name before them would be cut to the same letters under each.
+ */
+function ownName(files: ReadonlyMap<string, DesignText>, file: string): string {
+  const name = screenNameIn(files, file);
+  const base = versionOfFile(file)?.base;
+  return base === undefined || !files.has(base)
+    ? name
+    : ownVersionName(name, screenNameIn(files, base));
+}
+
+/**
+ * What a reply says of the files its turn drew that no longer stand and that no saved state
+ * shows: by the names they had where every one is known (`nameOf`: as last saved), else by their
+ * count. Never a file's name, and never which of a page's versions was kept: without the state
+ * of then that is not known.
+ */
+export function noLongerThere(input: {
+  readonly gone: ReadonlyArray<string>;
+  /** What a file was called as last saved; undefined where no save says. */
+  readonly nameOf: (file: string) => string | undefined;
+}): string | null {
+  if (input.gone.length === 0) return null;
+  const names = input.gone.map((file) => {
+    if (designFileKind(file) === "part")
+      return file.replace(/^parts\//u, "").replace(/\.html?$/u, "");
+    const name = input.nameOf(file);
+    const base = versionOfFile(file)?.base;
+    const under = base === undefined ? undefined : input.nameOf(base);
+    return name === undefined || under === undefined ? name : ownVersionName(name, under);
+  });
+  if (names.every((name) => name !== undefined)) return `No longer there: ${names.join(", ")}`;
+  const versions = input.gone.every((file) => versionOfFile(file) !== null);
+  const one = input.gone.length === 1;
+  return `${String(input.gone.length)} ${versions ? (one ? "version is" : "versions are") : one ? "page is" : "pages are"} no longer there`;
+}
 
 /** What a turn touched of a design: its screens in the order it first touched them, and the rest. */
 export interface TurnDesign {
@@ -226,7 +266,7 @@ export function sheetsOf(design: TurnDesign, files: ReadonlyMap<string, DesignTe
           : design.changed.includes(file)
             ? "changed"
             : null,
-        title: screenNameIn(files, desktop ?? file),
+        title: ownName(files, desktop ?? file),
         pair: desktop === null ? null : /-tablet\.html?$/iu.test(file) ? "tablet" : "phone",
       };
     }),

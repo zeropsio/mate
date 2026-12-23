@@ -1613,6 +1613,8 @@ const DRAWS = drawingRun({
   by: params.get("by") ?? "steps",
   then: params.has("then"),
   kept: params.get("kept"),
+  since: params.get("since"),
+  iso: (second) => new Date(STARTED + second * 1000).toISOString(),
 });
 const drawsAt = (t: number) => DRAWS.draws.at(t);
 
@@ -2583,6 +2585,7 @@ function Pane() {
             designs: [{ path: DESIGN_PATH, name: "Checkout" }],
             files: { [DESIGN_PATH]: draws.files },
             hands: { [DESIGN_PATH]: draws.hands },
+            history: { [DESIGN_PATH]: draws.history },
           },
     [draws],
   );

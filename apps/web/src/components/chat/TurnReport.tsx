@@ -773,6 +773,7 @@ function Report({
                   turnKey={outcome.turnKey}
                   wrote={wrote}
                   {...(outcome.drew === undefined ? {} : { drew: outcome.drew })}
+                  {...(outcome.endedAt === undefined ? {} : { endedAt: outcome.endedAt })}
                 />
               </div>
             ) : null}

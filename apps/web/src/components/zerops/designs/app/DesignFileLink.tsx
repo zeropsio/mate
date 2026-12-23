@@ -61,6 +61,10 @@ function NamedDesignFile(props: {
   );
   const files = (named === null ? undefined : given?.files[named.design]) ?? read;
   if (named === null) return props.children;
+  // A file the design no longer holds (a version that was not kept) is its words, no press: a
+  // chip that looked pressable and did nothing said the page was still there.
+  if (named.file !== null && files.size > 0 && !files.has(named.file))
+    return props.words ?? props.children;
   return <DesignChip files={files} link={props} named={named} />;
 }
 

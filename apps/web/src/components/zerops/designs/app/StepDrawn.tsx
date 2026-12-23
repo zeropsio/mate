@@ -9,6 +9,7 @@ import { createContext, use, useMemo, useState } from "react";
 import { InSlotContext } from "~/components/chat/runCardContext";
 import { Button } from "~/components/ui/button";
 import { PictureFrame } from "~/components/ui/picture-frame";
+import { Text } from "~/components/ui/text";
 import { useRightPanelStore } from "~/rightPanelStore";
 
 import { useDesignList, useDesignSource } from "../panel/designData";
@@ -24,6 +25,8 @@ import { useTurnThread, type TurnThread } from "./turnThread";
 /** Which steps of the card around hold which pages now; none in a card whose turn has ended. */
 export const StepPagesContext = createContext<StepPages>(NO_STEP_PAGES);
 
+/** The most pages one line shows as sheets. */
+const MOST_SHEETS = 4;
 /** A step's picture is this high, as the kit's other step pictures are. */
 const STEP_SHEET_HEIGHT = 80;
 
@@ -61,20 +64,28 @@ function StepSheets(props: {
           }),
     [known, props.paths],
   );
-  const designs = [...new Set(named.map((each) => each.design))];
+  // A line that folds many writes shows its newest pages and says how many more it holds: a
+  // step's pictures are one line of the log, never a wall of them.
+  const shown = named.slice(-MOST_SHEETS);
+  const designs = [...new Set(shown.map((each) => each.design))];
   if (designs.length === 0) return null;
   return (
-    <span className="flex min-w-0 flex-wrap gap-1.5 empty:hidden" data-step-drawn="">
+    <span className="flex min-w-0 flex-wrap items-end gap-1.5 empty:hidden" data-step-drawn="">
       {designs.map((design) => (
         <DesignStepSheets
           design={design}
           key={design}
           over={props.over}
-          pages={named.filter((each) => each.design === design)}
+          pages={shown.filter((each) => each.design === design)}
           thread={props.thread}
           writing={props.writing}
         />
       ))}
+      {named.length > shown.length ? (
+        <Text className="ps-1" variant="meta">
+          and {named.length - shown.length} more
+        </Text>
+      ) : null}
     </span>
   );
 }

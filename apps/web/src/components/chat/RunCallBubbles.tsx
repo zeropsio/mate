@@ -237,30 +237,48 @@ function CommandCode({
 }
 
 /**
- * A file of the Mate's designs the server saw the run draw that no call of its own names (a
- * shell's write, a subagent's): a line of its log as a step that wrote it would be, the page under
- * it while it is the newest to hold it (`StepDrawn`).
+ * The files of the Mate's designs the server saw the run draw that no call of its own names (a
+ * shell's write, a subagent's), those that came after one line of its log together: a line of
+ * the log as a step that wrote them would be, the pages under it while it is the newest to hold
+ * them (`StepDrawn`).
  */
-export function DrewBubble({ drawn }: { readonly drawn: DrawnLine }) {
-  const kind = designFileKind(drawn.file);
-  const entries = useMemo(() => [{ id: drawnLineKey(drawn) }], [drawn]);
+export function DrewBubble({ drawn }: { readonly drawn: ReadonlyArray<DrawnLine> }) {
+  const entries = useMemo(
+    () => drawn.flatMap((each) => (each.how === "removed" ? [] : [{ id: drawnLineKey(each) }])),
+    [drawn],
+  );
+  const stands = drawn.filter((each) => each.how !== "removed");
+  const removed = drawn.filter((each) => each.how === "removed");
+  const named = (each: DrawnLine) =>
+    designFileKind(each.file) === "theme" ? (
+      "the theme"
+    ) : (
+      <DesignFileLink path={drawnLinePath(each)}>{screenWords(each.file)}</DesignFileLink>
+    );
+  const listed = (all: ReadonlyArray<DrawnLine>, name: (each: DrawnLine) => ReactNode) =>
+    all.map((each, index) => (
+      <span key={drawnLineKey(each)}>
+        {index === 0 ? " " : index === all.length - 1 ? " and " : ", "}
+        {name(each)}
+      </span>
+    ));
   return (
     <CallRow kind="drew" mark={<DidMark icon={STEP_GLYPH.edit} />}>
       <div>
         <Headline column>
-          {kind === "theme" ? (
-            <span>Changed the theme</span>
-          ) : drawn.how === "removed" ? (
-            <span>Removed {screenWords(drawn.file)}</span>
-          ) : (
-            <span>
-              {drawn.how === "changed" ? "Changed " : "Drew "}
-              <DesignFileLink path={drawnLinePath(drawn)}>{screenWords(drawn.file)}</DesignFileLink>
-            </span>
-          )}
+          <span>
+            {stands.length === 0
+              ? null
+              : stands.every((each) => designFileKind(each.file) === "theme")
+                ? "Changed"
+                : "Drew"}
+            {listed(stands, named)}
+            {removed.length === 0 ? null : stands.length === 0 ? "Removed" : " · removed"}
+            {listed(removed, (each) => screenWords(each.file))}
+          </span>
         </Headline>
       </div>
-      {drawn.how === "removed" ? null : <StepDrawn step={{ entries }} />}
+      {entries.length === 0 ? null : <StepDrawn step={{ entries }} />}
     </CallRow>
   );
 }

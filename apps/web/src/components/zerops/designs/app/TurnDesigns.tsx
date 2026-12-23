@@ -4,8 +4,7 @@
  * design with its first screen in view.
  */
 import type { DesignText } from "@t3tools/shared/design/model";
-import { screenWords } from "@t3tools/client-runtime/zerops/designLooks";
-import { designFileKind } from "@t3tools/shared/design/format";
+import { THEME_FILE, versionOfFile } from "@t3tools/shared/design/format";
 import {
   ChevronRightIcon,
   ComponentIcon,
@@ -44,6 +43,7 @@ import {
   SHEET_LINE_GAP,
   SHEET_GAP,
   designFolderOf,
+  noLongerThere,
   hasDrawing,
   laySheets,
   sheetsOf,
@@ -54,6 +54,8 @@ import {
 import { namedHover } from "../versions/namedInReply";
 import { useDesignDoor } from "../people/useDesignDoor";
 import { TurnAppServiceContext, type TurnThread } from "./turnThread";
+import { keptOf } from "./pagesThen.logic";
+import { usePagesThen, type GivenHistory } from "./usePagesThen";
 import { followUpsOf, type FollowUp } from "./turnFollowUps.logic";
 import { tellShownPages } from "./shownPages";
 import { pointingContext } from "../panel/designPointing";
@@ -68,6 +70,8 @@ export interface GivenDesigns {
   readonly files: Readonly<Record<string, ReadonlyMap<string, DesignText>>>;
   /** Who is on which of a design's files now, by design. */
   readonly hands?: Readonly<Record<string, ReadonlyArray<SheetHand>>>;
+  /** Each design's saved history, where a flow plays one. */
+  readonly history?: Readonly<Record<string, GivenHistory>>;
 }
 const GivenDesignsContext = createContext<GivenDesigns | null>(null);
 
@@ -94,6 +98,8 @@ export function TurnDesigns(props: {
   readonly followUps?: ReadonlyArray<string>;
   /** Its turn: its line says as many pages as its sheets show (`shownPages`). */
   readonly turnKey?: string;
+  /** When its turn ended: the pages are shown as it left them (`usePagesThen`). */
+  readonly endedAt?: string;
 }) {
   if (!touchesDesigns(props.wrote, props.looked, props.drew)) return null;
   return <TurnDesignRows {...props} />;
@@ -106,6 +112,7 @@ function TurnDesignRows(props: {
   readonly drew?: ReadonlyArray<DrawnFile>;
   readonly followUps?: ReadonlyArray<string>;
   readonly turnKey?: string;
+  readonly endedAt?: string;
 }) {
   const given = use(GivenDesignsContext);
   const list = useDesignList(props.threadRef.environmentId);
@@ -135,6 +142,7 @@ function TurnDesignRows(props: {
           key={design.path}
           threadRef={props.threadRef}
           turnKey={props.turnKey}
+          endedAt={props.endedAt}
         />
       ))}
     </div>
@@ -147,12 +155,14 @@ function DesignRow({
   followUps,
   guide,
   turnKey,
+  endedAt,
 }: {
   readonly design: TurnDesign;
   readonly threadRef: TurnThread;
   readonly followUps: boolean;
   readonly guide: string | null;
   readonly turnKey: string | undefined;
+  readonly endedAt: string | undefined;
 }) {
   const given = use(GivenDesignsContext);
   const source = useDesignSource(threadRef.environmentId, design.path);
@@ -161,9 +171,51 @@ function DesignRow({
   const composer = useComposerHandleContext();
   const service = use(TurnAppServiceContext);
   const files = given?.files[design.path] ?? source?.files ?? NO_FILES;
-  const sheets = useMemo(() => sheetsOf(design, files), [design, files]);
+  // The pages as the turn left them, where something saved since changed them: from the design's
+  // history, never today's page under the words of then.
+  const drawn = useMemo(
+    () => [...design.screens, ...design.parts, ...(design.theme ? [THEME_FILE] : [])],
+    [design],
+  );
+  const { pages, names } = usePagesThen({
+    environmentId: threadRef.environmentId,
+    path: design.path,
+    endedAt,
+    files: drawn,
+    savedAt: source?.lastSave?.at ?? null,
+    given: given?.history?.[design.path],
+  });
+  const showing =
+    files.size === 0 || pages.kind === "reading"
+      ? NO_FILES
+      : pages.kind === "then"
+        ? pages.files
+        : files;
+  const sheets = useMemo(() => sheetsOf(design, showing), [design, showing]);
+  // A version of then that is the page today was kept: keeping one makes it the page.
+  const kept = useMemo(() => {
+    if (pages.kind !== "then") return null;
+    const versions = sheets.sheets.flatMap(({ file }) => {
+      const base = versionOfFile(file)?.base;
+      return base === undefined ? [] : [{ file, base, text: showing.get(file)?.text ?? "" }];
+    });
+    const base = versions[0]?.base;
+    if (base === undefined || versions.some((each) => each.base !== base)) return null;
+    return keptOf({
+      versions: new Map(versions.map(({ file, text }) => [file, text])),
+      page: files.get(base)?.text ?? null,
+    });
+  }, [files, pages.kind, sheets.sheets, showing]);
+  const goneSaid = useMemo(
+    () => noLongerThere({ gone: sheets.gone, nameOf: (file) => names.get(file) }),
+    [names, sheets.gone],
+  );
+  // Where a sheet's press goes: its page as it stands, the page a kept version became, nowhere
+  // for one that is gone.
+  const goesTo = (file: string): string | null =>
+    files.has(file) ? file : file === kept ? (versionOfFile(file)?.base ?? null) : null;
   // Its turn's line says the pages these sheets show, once the design is read.
-  const shown = files.size === 0 ? null : sheets.sheets.length;
+  const shown = showing.size === 0 ? null : sheets.sheets.length;
   useEffect(() => {
     if (turnKey !== undefined && shown !== null) tellShownPages(turnKey, design.path, shown);
   }, [design.path, shown, turnKey]);
@@ -187,9 +239,14 @@ function DesignRow({
         }));
   return (
     <DesignSheetsView
-      assets={source?.assets ?? NO_ASSETS}
-      files={files}
+      assets={(pages.kind === "then" ? pages.assets : null) ?? source?.assets ?? NO_ASSETS}
+      files={showing}
       followUps={next}
+      gone={goneSaid}
+      kept={kept}
+      // Changed since with no saved state of then: the pages are today's, and nothing says New.
+      saysHow={pages.kind !== "lost"}
+      goesTo={goesTo}
       library={source?.library}
       name={design.name}
       pages={design.screens.length}
@@ -251,6 +308,18 @@ export function DesignSheetsView(props: {
   readonly onMark?: ((file: string | null) => void) | undefined;
   /** What comes next, at the line's end: each puts its ask in the composer. */
   readonly followUps?: ReadonlyArray<ShownFollowUp>;
+  /** What the turn drew that no longer stands and is not shown, in words (`noLongerThere`). */
+  readonly gone?: string | null;
+  /** The version among the sheets that was kept since, by file. */
+  readonly kept?: string | null;
+  /** Whether a sheet says what the turn did to its page (New, Changed); it does by default. */
+  readonly saysHow?: boolean;
+  /**
+   * The file a sheet's press shows, where its page is shown as it was: its own where it stands,
+   * another's where it became that page, null where it is gone (its sheet is a picture, no press,
+   * and says nothing of today). Absent: every sheet is its own page.
+   */
+  readonly goesTo?: (file: string) => string | null;
 }) {
   const open = props.onOpen;
   const { files, sheets } = props;
@@ -375,6 +444,7 @@ export function DesignSheetsView(props: {
                   const Device = sheet.pair === "tablet" ? TabletIcon : SmartphoneIcon;
                   // Past two lines the last sheet stands for the rest: it opens the design.
                   const rest = sheet.file === last ? laid.more : 0;
+                  const goes = props.goesTo === undefined ? sheet.file : props.goesTo(sheet.file);
                   const picture = (
                     <SheetPicture
                       assetUrl={assetUrl}
@@ -399,7 +469,7 @@ export function DesignSheetsView(props: {
                         className="flex flex-none"
                         style={{ width: sheet.width, height: sheet.height }}
                       >
-                        {open ? (
+                        {open && (rest > 0 || goes !== null) ? (
                           <Button
                             aria-label={
                               rest > 0
@@ -408,9 +478,9 @@ export function DesignSheetsView(props: {
                             }
                             className="min-w-0 flex-1"
                             onBlur={() => props.onMark?.(null)}
-                            onClick={() => open(rest > 0 ? null : sheet.file)}
-                            onFocus={() => props.onMark?.(sheet.file)}
-                            onPointerEnter={() => props.onMark?.(sheet.file)}
+                            onClick={() => open(rest > 0 ? null : goes)}
+                            onFocus={() => props.onMark?.(goes)}
+                            onPointerEnter={() => props.onMark?.(goes)}
                             onPointerLeave={() => props.onMark?.(null)}
                             variant="bare"
                           >
@@ -434,7 +504,13 @@ export function DesignSheetsView(props: {
                         </Text>
                         {/* What the turn did to it, where its run says: a new page in the ink of
                             news, a changed one in the same seat and size, quietly. */}
-                        {rest > 0 || sheet.how === null ? null : sheet.how === "added" ? (
+                        {rest > 0 ? null : props.kept === sheet.file ? (
+                          <Text className="flex-none px-2" variant="label">
+                            Kept
+                          </Text>
+                        ) : sheet.how === null ||
+                          props.saysHow === false ||
+                          goes !== sheet.file ? null : sheet.how === "added" ? (
                           <Badge tone="info">New</Badge>
                         ) : (
                           <Text className="flex-none px-2" variant="label">
@@ -448,17 +524,10 @@ export function DesignSheetsView(props: {
               </div>
             ))}
       </div>
-      {/* What the turn drew that is no longer there stands with the pages, struck: never beside
-          the design's name, where it read as a second design. */}
-      {sheets.gone.length === 0 ? null : (
-        <div className="flex min-w-0 flex-wrap gap-x-3">
-          {sheets.gone.map((file) => (
-            <Text key={file} variant="meta">
-              <span className="sr-only">No longer there: </span>
-              <s>{designFileKind(file) === "part" ? partName(file) : screenWords(file)}</s>
-            </Text>
-          ))}
-        </div>
+      {/* What the turn drew that no longer stands, in the names it had: quiet words, never a
+          struck name, which read as "all of it is deleted" over a version that was kept. */}
+      {props.gone === undefined || props.gone === null ? null : (
+        <Text variant="meta">{props.gone}</Text>
       )}
       {/* Beside each other where the column is wide; in a narrow one what comes next stands under
           the names, on their edge. */}

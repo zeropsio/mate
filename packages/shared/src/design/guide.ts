@@ -93,6 +93,7 @@ Its attributes are the props: \`a | b\` lists choices, the first the default; \`
 3. Real words: the product's own names, numbers that add up, never lorem ipsum.
 4. Phone and desktop are two screens: \`home.html\` at 1440 and \`home-phone.html\` at 390, each composed for its width.
 5. Pictures: SVG you draw inline, coloured with the theme's variables; CSS; or files in \`assets/\`. With an image tool of your own, make it in the design's style at its element's size, into \`assets/\`. No pictures from the network.
+6. Several screens: one after another in the order the person named them, the front page first, each written by a call of its own. Screens that arrive together stand in file order, and the person sees none of them until the last is done.
 
 ## Libraries
 

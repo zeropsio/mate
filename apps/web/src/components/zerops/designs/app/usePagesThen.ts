@@ -1,0 +1,116 @@
+/**
+ * A reply's pages as its turn left them: read from the design's saved history where something
+ * saved since changed them (`pagesThen`), else the pages as they stand. One reading per design and
+ * save, however many replies ask.
+ */
+import type { EnvironmentId } from "@t3tools/contracts";
+import type { DesignText } from "@t3tools/shared/design/model";
+import { useEffect, useMemo, useState } from "react";
+
+import { useDesignHistory, useReadPast } from "../panel/designData";
+import type { DesignSource } from "../source";
+import { pagesThen, type SavedSitting } from "./pagesThen.logic";
+
+/** A design's saved history as a flow gives it, where it is not read from the Mate (a harness). */
+export interface GivenHistory {
+  readonly sittings: ReadonlyArray<
+    SavedSitting & { readonly names?: Readonly<Record<string, string>> }
+  >;
+  /** The design's files as a saved state holds them. */
+  readonly past: (id: string) => ReadonlyMap<string, DesignText>;
+}
+
+export type PagesAsThen =
+  /** As they stand is as the turn left them, or the turn has not ended. */
+  | { readonly kind: "now" }
+  /** Being read from the saved state that holds them. */
+  | { readonly kind: "reading" }
+  | {
+      readonly kind: "then";
+      readonly files: ReadonlyMap<string, DesignText>;
+      readonly assets: DesignSource["assets"] | null;
+    }
+  /** Changed since, and no saved state holds them as they were. */
+  | { readonly kind: "lost" };
+
+const NOW: PagesAsThen = { kind: "now" };
+const READING: PagesAsThen = { kind: "reading" };
+const LOST: PagesAsThen = { kind: "lost" };
+const NO_NAMES: ReadonlyMap<string, string> = new Map();
+
+export function usePagesThen(input: {
+  readonly environmentId: EnvironmentId;
+  readonly path: string;
+  /** When the turn ended; absent for one that has not, or whose end is not known. */
+  readonly endedAt: string | undefined;
+  /** The files the turn drew. */
+  readonly files: ReadonlyArray<string>;
+  /** The design's last save, as its source says it: nothing saved since the turn changed nothing. */
+  readonly savedAt: string | null;
+  readonly given: GivenHistory | undefined;
+}): {
+  readonly pages: PagesAsThen;
+  /** What the turn's files were called as last saved, by file: a name for one that is gone. */
+  readonly names: ReadonlyMap<string, string>;
+} {
+  const { endedAt, given, path, savedAt } = input;
+  // The history is asked only for a design saved after the turn ended: else nothing can differ.
+  const since =
+    endedAt !== undefined && savedAt !== null && Date.parse(savedAt) > Date.parse(endedAt);
+  const read = useDesignHistory(
+    input.environmentId,
+    given === undefined && since ? path : null,
+    savedAt,
+  );
+  const sittings = given?.sittings ?? (read.state === "known" ? read.sittings : null);
+  const verdict = useMemo(
+    () =>
+      sittings === null || endedAt === undefined
+        ? null
+        : pagesThen({ endedAt, sittings, files: input.files }),
+    [endedAt, input.files, sittings],
+  );
+  const stateId = verdict?.kind === "state" ? verdict.id : null;
+  const readPast = useReadPast(input.environmentId, given === undefined ? path : null);
+  const [past, setPast] = useState<{
+    readonly id: string;
+    readonly files: ReadonlyMap<string, DesignText> | null;
+    readonly assets: DesignSource["assets"] | null;
+  } | null>(null);
+  useEffect(() => {
+    if (stateId === null || given !== undefined) return;
+    let current = true;
+    readPast(stateId).then(
+      (source) => {
+        if (current) setPast({ id: stateId, files: source.files, assets: source.assets });
+      },
+      () => {
+        if (current) setPast({ id: stateId, files: null, assets: null });
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [given, readPast, stateId]);
+  const names = useMemo(() => {
+    if (sittings === null) return NO_NAMES;
+    const said = new Map<string, string>();
+    // Newest first: a file's name is the one its last save gave it.
+    for (const sitting of sittings)
+      for (const [file, name] of Object.entries(
+        ("names" in sitting ? sitting.names : undefined) ?? {},
+      ))
+        if (!said.has(file)) said.set(file, name);
+    return said;
+  }, [sittings]);
+  const pages = useMemo((): PagesAsThen => {
+    if (endedAt === undefined || (given === undefined && !since)) return NOW;
+    if (verdict === null) return read.state === "failed" ? LOST : READING;
+    if (verdict.kind === "now") return NOW;
+    if (verdict.kind === "lost") return LOST;
+    if (given !== undefined) return { kind: "then", files: given.past(verdict.id), assets: null };
+    if (past === null || past.id !== verdict.id) return READING;
+    return past.files === null ? LOST : { kind: "then", files: past.files, assets: past.assets };
+  }, [endedAt, given, past, read.state, since, verdict]);
+  return { pages, names };
+}

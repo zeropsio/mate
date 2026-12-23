@@ -19,6 +19,7 @@ import type { DesignText } from "@t3tools/shared/design/model";
 
 import type { SheetHand } from "~/components/zerops/designs/app/TurnDesigns";
 import type { DrawnFile } from "~/components/zerops/designs/app/drawnFiles.logic";
+import type { GivenHistory } from "~/components/zerops/designs/app/usePagesThen";
 
 import { CHECKOUT_PATH, PANEL_DESIGN_FILES } from "./designs.screens.fixtures";
 import type { LiveItem as Item, LiveRun as Run } from "./liveCardHarness";
@@ -29,10 +30,18 @@ export interface DrawingAsk {
   readonly by: string;
   readonly then: boolean;
   readonly kept: string | null;
+  /**
+   * What happened to the design after the turn: `changed` a person drew on its first page since
+   * (the history holds the turn's own state), `unsaved` the same with no saved history to read.
+   */
+  readonly since: string | null;
+  /** The harness's clock: the ISO time of a second of the run. */
+  readonly iso: (second: number) => string;
 }
 let BY = "steps";
 let THEN = false;
 let KEPT: string | null = null;
+let ISO: (second: number) => string = () => "";
 
 const DESIGN_PATH = CHECKOUT_PATH;
 const CHECKOUT = PANEL_DESIGN_FILES[CHECKOUT_PATH] ?? new Map<string, DesignText>();
@@ -243,7 +252,35 @@ export interface Draws {
     readonly files: ReadonlyMap<string, DesignText>;
     readonly drew: ReadonlyArray<DrawnFile> | undefined;
     readonly hands: ReadonlyArray<SheetHand>;
+    /** The design's saved history at `t`: the turn's own sitting once it has written. */
+    readonly history: GivenHistory;
   };
+}
+
+const titleOf = (text: string) => /<title>(.*)<\/title>/u.exec(text)?.[1] ?? "";
+
+/** The Mate's sitting of the writes landed by `t`, as the design's history tells it; none before. */
+function turnSitting(
+  landed: ReadonlyArray<Landed>,
+  files: ReadonlyMap<string, DesignText>,
+): GivenHistory["sittings"] {
+  if (landed.length === 0) return [];
+  const written = [...new Set(landed.map((each) => each.file))];
+  return [
+    {
+      id: "turn",
+      from: ISO(Math.min(...landed.map((each) => each.at))),
+      at: ISO(Math.max(...landed.map((each) => each.at))),
+      by: [{ kind: "mate" }],
+      files: written,
+      names: Object.fromEntries(
+        written.flatMap((file) => {
+          const text = files.get(file)?.text;
+          return text === undefined || !file.endsWith(".html") ? [] : [[file, titleOf(text)]];
+        }),
+      ),
+    },
+  ];
 }
 
 /** The server says what was drawn this long after a write no call names landed. */
@@ -278,6 +315,7 @@ function drawsOf(base: ReadonlyMap<string, DesignText>, landed: ReadonlyArray<La
         });
       const made = {
         files,
+        history: { sittings: turnSitting(done, files), past: () => files },
         drew: drew.size === 0 ? undefined : [...drew.values()],
         hands: under.map((each): SheetHand => ({
           id: `hand-${each.by}-${each.file}`,
@@ -520,7 +558,7 @@ const versionText = (n: number) =>
         "Roasted Tuesday. At your door Thursday.",
       ][n]!,
     ),
-    `Home ${String(n + 2)}`,
+    `Home · ${["Farms by name", "Three and three", "Tuesday to Thursday"][n]!}`,
   );
 
 /** Three versions of Home, a subagent each; `?kept=` one of them kept since. */
@@ -556,12 +594,35 @@ function versions(): Run & { readonly draws: Draws } {
     revision: "home@kept",
     text: titled(keptText, "Home"),
   });
+  const keptAt = run.end + 1.5;
+  let since: ReturnType<Draws["at"]> | undefined;
   return {
     ...run,
     draws: {
       at: (t) => {
         const stands = run.draws.at(t);
-        return t < run.end + 4 ? stands : { ...stands, files: after };
+        if (t < keptAt) return stands;
+        if (since !== undefined) return since;
+        // The person's own sitting: the page changed, the versions gone; the turn's holds them.
+        const then = run.draws.at(run.end);
+        return (since = {
+          ...stands,
+          files: after,
+          history: {
+            sittings: [
+              {
+                id: "kept",
+                from: ISO(keptAt),
+                at: ISO(keptAt),
+                by: [{ kind: "person" }],
+                files: ["home.html", ...VERSION_FILES],
+                names: { "home.html": "Home" },
+              },
+              ...then.history.sittings,
+            ],
+            past: () => then.files,
+          },
+        });
       },
     },
   };
@@ -609,5 +670,56 @@ export function drawingRun(ask: DrawingAsk): Run & { readonly draws: Draws } {
   BY = ask.by;
   THEN = ask.then;
   KEPT = ask.kept;
-  return (RUNS[ask.pages] ?? one)();
+  ISO = ask.iso;
+  const run = (RUNS[ask.pages] ?? one)();
+  return ask.since === null ? run : changedSince(run, ask.since === "unsaved");
+}
+
+/** `run`, its first page drawn on by a person once it has ended: another page's drawing under its name. */
+function changedSince(
+  run: Run & { readonly draws: Draws },
+  unsaved: boolean,
+): Run & { readonly draws: Draws } {
+  const sinceAt = run.end + 1.5;
+  let since: ReturnType<Draws["at"]> | undefined;
+  return {
+    ...run,
+    draws: {
+      at: (t) => {
+        const stands = run.draws.at(t);
+        if (t < sinceAt) return stands;
+        if (since !== undefined) return since;
+        const then = run.draws.at(run.end);
+        const file = then.history.sittings[0]?.files.find((each) => each.endsWith(".html"));
+        const stood = file === undefined ? undefined : then.files.get(file);
+        if (file === undefined || stood === undefined) return stands;
+        const files = new Map(then.files);
+        files.set(file, {
+          file,
+          revision: `${file}@since`,
+          text: titled(TASTE, titleOf(stood.text)),
+        });
+        return (since = {
+          ...stands,
+          files,
+          history: {
+            sittings: unsaved
+              ? []
+              : [
+                  {
+                    id: "since",
+                    from: ISO(sinceAt),
+                    at: ISO(sinceAt),
+                    by: [{ kind: "person" }],
+                    files: [file],
+                    names: { [file]: titleOf(stood.text) },
+                  },
+                  ...then.history.sittings,
+                ],
+            past: () => then.files,
+          },
+        });
+      },
+    },
+  };
 }
