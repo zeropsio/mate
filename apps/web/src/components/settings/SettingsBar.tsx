@@ -72,12 +72,21 @@ export function SettingsBarView({
   end,
 }: SettingsBarViewProps) {
   const pagesRef = useRef<HTMLDivElement>(null);
+  // The open page stands in the middle of the room there is, which the page's own presses take
+  // from once they are drawn.
   useLayoutEffect(() => {
     const scroll = pagesRef.current;
-    const open = scroll?.querySelector<HTMLElement>("[aria-current=page]");
-    if (scroll === null || open == null) return;
-    const [room, page] = [scroll.getBoundingClientRect(), open.getBoundingClientRect()];
-    scroll.scrollLeft += page.left - room.left - (room.width - page.width) / 2;
+    if (scroll === null) return;
+    const centre = () => {
+      const open = scroll.querySelector<HTMLElement>("[aria-current=page]");
+      if (open === null) return;
+      const [room, page] = [scroll.getBoundingClientRect(), open.getBoundingClientRect()];
+      scroll.scrollLeft += page.left - room.left - (room.width - page.width) / 2;
+    };
+    centre();
+    const observer = new ResizeObserver(centre);
+    observer.observe(scroll);
+    return () => observer.disconnect();
   }, [current, pages.length]);
   return (
     <WorkspacePageHeader electron={isElectron}>
@@ -97,19 +106,21 @@ export function SettingsBarView({
         {/* On a phone the room's pages scroll sideways under the bar's own edge, the open one in
             view. */}
         <div className="scrollbar-none min-w-0 overflow-x-auto p-px" ref={pagesRef}>
-          <PlaceSwitch label={owner}>
-            {pages.map((page) => (
-              <Button
-                aria-current={current === page.to ? "page" : undefined}
-                className="group/place"
-                key={page.to}
-                render={<Link to={page.to} />}
-                variant="bare"
-              >
-                <PlaceSwitchItem raised={current === page.to}>{page.label}</PlaceSwitchItem>
-              </Button>
-            ))}
-          </PlaceSwitch>
+          <div className="w-max">
+            <PlaceSwitch label={owner}>
+              {pages.map((page) => (
+                <Button
+                  aria-current={current === page.to ? "page" : undefined}
+                  className="group/place"
+                  key={page.to}
+                  render={<Link to={page.to} />}
+                  variant="bare"
+                >
+                  <PlaceSwitchItem raised={current === page.to}>{page.label}</PlaceSwitchItem>
+                </Button>
+              ))}
+            </PlaceSwitch>
+          </div>
         </div>
         <span className="ms-auto flex flex-none items-center gap-1.5">
           {end}

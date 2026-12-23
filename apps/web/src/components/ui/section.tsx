@@ -180,7 +180,7 @@ function SectionHeader({
       {hasAction ? (
         <span
           className={cn(
-            "flex shrink-0 items-center",
+            "flex max-w-full shrink-0 items-center",
             !group && "ms-auto",
             // Where a group's row wraps on a phone, each part of its action wraps on its own: a
             // short press stays beside the heading, long words take the next line.

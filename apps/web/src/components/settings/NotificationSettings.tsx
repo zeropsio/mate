@@ -264,7 +264,7 @@ function NoRingingMates() {
 }
 
 /** Up to seven faces a row on the page's column, three on a phone. */
-const FACES = "grid grid-cols-[repeat(auto-fill,minmax(112px,1fr))] gap-1 p-2";
+const FACES = "grid grid-cols-[repeat(auto-fill,minmax(96px,1fr))] gap-1 p-2";
 
 function OrganizationMates({
   named,

@@ -552,11 +552,11 @@ export function ShortcutsView({
             description={browser.mac ? "The Mac app has them all" : undefined}
             title={
               browser.count === 0
-                ? "Your browser keeps some shortcuts for itself"
+                ? "Your browser keeps some of these"
                 : oneOrMany(
                     browser.count,
-                    "Your browser keeps one shortcut for itself",
-                    `Your browser keeps ${String(browser.count)} shortcuts for itself`,
+                    "Your browser keeps one of these",
+                    `Your browser keeps ${String(browser.count)} of these`,
                   )
             }
           />

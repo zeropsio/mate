@@ -34,22 +34,25 @@ export function SettingsChoice<T extends string>({
   readonly disabled?: boolean | undefined;
 }) {
   return (
-    <ToggleGroup
-      aria-label={label}
-      disabled={disabled}
-      onValueChange={(next) => {
-        const picked = options.find((option) => option.value === next[0]);
-        // Pressing the chosen one again keeps it: one is always chosen.
-        if (picked !== undefined) onChange(picked.value);
-      }}
-      value={[value]}
-    >
-      {options.map((option) => (
-        <Toggle key={option.value} value={option.value}>
-          {option.label}
-        </Toggle>
-      ))}
-    </ToggleGroup>
+    // On a phone a choice wider than its card scrolls inside it.
+    <div className="scrollbar-none max-w-full overflow-x-auto">
+      <ToggleGroup
+        aria-label={label}
+        disabled={disabled}
+        onValueChange={(next) => {
+          const picked = options.find((option) => option.value === next[0]);
+          // Pressing the chosen one again keeps it: one is always chosen.
+          if (picked !== undefined) onChange(picked.value);
+        }}
+        value={[value]}
+      >
+        {options.map((option) => (
+          <Toggle key={option.value} value={option.value}>
+            {option.label}
+          </Toggle>
+        ))}
+      </ToggleGroup>
+    </div>
   );
 }
 
