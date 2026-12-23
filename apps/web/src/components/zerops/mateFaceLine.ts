@@ -174,8 +174,6 @@ export function useMateFaceLine<T extends CandidateRow>({
     cues: mateFaceCues(activity, watch.restarting, watch.watched),
     restarting: watch.restarting,
   };
-  const retainedReply =
-    view.reply?.kind === "words" && view.reply.lastKnown === true ? view.reply : undefined;
   const signInStanding = useMateSignIn(candidate.project.id);
   const seat = mateOwnerSeat(owner, hqPeople?.owned);
   // Its sign-in holds the reader, as its standing says it (`mateSignIn`'s `asksViewer`).
@@ -292,7 +290,6 @@ export function useMateFaceLine<T extends CandidateRow>({
     deleting,
     outsideHq,
     view,
-    retainedReply,
     status,
     dot,
     badge,

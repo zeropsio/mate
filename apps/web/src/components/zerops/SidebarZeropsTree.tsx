@@ -1,4 +1,4 @@
-import { InlineFold, InlineDoor } from "~/components/ui/opens";
+import { InlineFold } from "~/components/ui/opens";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { Atom } from "effect/reactivity";
 import {
@@ -101,7 +101,6 @@ import { MateOwnerMark } from "./MateOwnerMark";
 import { mateBirthFace, type ZeropsAgentActivity } from "@t3tools/client-runtime/data";
 import type { MateComing, MenuTree } from "@t3tools/client-runtime/data";
 import { useNeedsYou, useNeedsYouByMate } from "~/zerops/useNeedsYou";
-import { zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { comingMember, memberKeyOf, menuComingAtom, menuTreeAtom } from "~/zerops/menuRows";
 import { ListingNotice } from "./SidebarListingNotice";
 import { MateUnit } from "./SidebarMateUnit";
@@ -2569,7 +2568,6 @@ function MateRowView<T extends RosterCandidate>({
     deleting,
     outsideHq,
     view,
-    retainedReply,
     status,
     dot: conversationDot,
     badge,
@@ -2930,18 +2928,6 @@ function MateRowView<T extends RosterCandidate>({
               {press.word}
             </Button>
           ))}
-        </span>
-      )}
-      {outsideHq || retainedReply === undefined ? null : (
-        <span className={cn("absolute bottom-2.5 text-caption", ROW_LINE_END)}>
-          <InlineDoor
-            to="away"
-            render={
-              <a href={zeropsProjectUrl(candidate.project.id)} rel="noreferrer" target="_blank" />
-            }
-          >
-            Open in Platform
-          </InlineDoor>
         </span>
       )}
       {controls === 0 ? null : (

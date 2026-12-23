@@ -252,7 +252,6 @@ export function MateReply({
     <span
       className={cn(
         "truncate block text-body leading-5.5",
-        reply.lastKnown === true && "pe-24",
         REPLY_TONE_CLASS[reply.tone],
         wordsChanged && "animate-words-in motion-reduce:animate-none",
       )}
