@@ -11,6 +11,7 @@ import type { HqSourceHealth } from "@t3tools/shared/hqIntake";
 
 import type { HqOperation } from "../../../zerops/hq/client.ts";
 import type { HqAppDetailValue } from "../../families/hqAppDetail.ts";
+import { hqAppBoardScope, knownAppBoard } from "../../families/hqNavigation.ts";
 import type { Projection, ProjectionReads } from "../../store.ts";
 import { sameValue } from "../equal.ts";
 import type { DetailDemand } from "../../demand.ts";
@@ -329,6 +330,26 @@ export const changeHeld: Projection<
     `${orgId}/${appId}/${press.act}/${"environmentId" in press ? press.environmentId : ""}`,
   derive: (read, key) => changeHeldRead(read, key) ?? null,
   equals: sameValue,
+};
+
+/**
+ * Facts: the project's Board revision. Question: has any of its tasks ever moved? `false`: HQ holds
+ * no task of it to read; `null`: navigation has not said yet; `true` too where navigation ended
+ * without saying, since only the Board itself can answer then. Demand: navigation.
+ */
+export const projectTasksMoved: Projection<
+  { readonly orgId: string; readonly appId: string },
+  boolean | null
+> = {
+  name: "projectTasksMoved",
+  keyOf: ({ orgId, appId }) => `${orgId}/${appId}`,
+  derive: (read, { orgId, appId }) => {
+    const board = knownAppBoard(read, appId);
+    if (board !== undefined) return (board.boardRevision ?? 0) > 0;
+    const scope = hqAppBoardScope(orgId);
+    return read.coverage(scope) === "complete" || read.phase(scope) === "refused" ? true : null;
+  },
+  equals: Object.is,
 };
 
 export interface BoardHistoryKey {

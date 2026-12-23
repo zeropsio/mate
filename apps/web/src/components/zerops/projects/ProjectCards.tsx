@@ -33,6 +33,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
 import { useAccountOrgId, useProjection } from "~/zerops/ZeropsAccountData";
 import { hqMatesAnswered } from "@t3tools/client-runtime/data/projections/mate";
+import { projectTasksMoved } from "@t3tools/client-runtime/data/projections/project";
 import { Atom } from "effect/reactivity";
 import { rememberOverviewCards } from "~/zerops/overviewCardCount";
 import { usePlaceLines } from "../system/usePlaceLines";
@@ -334,20 +335,22 @@ function PlaceDot({ dot }: { readonly dot: PlaceLineData["dot"] }) {
 }
 
 const MATES_UNANSWERED = Atom.make(false);
+const MOVED_UNSAID = Atom.make<boolean | null>(null);
 
 /** How long a card waits for its Board before it paints what it has: HQ may not answer. */
 const BOARD_PATIENCE_MS = 3_000;
 
 /**
  * Reads the project's Board while its card is on screen or one card's width from it: its tasks are
- * read for the cards a person can see, never for the whole organization at once. The card holds no
- * application's detail: what it draws is navigation's, read for every project.
+ * read for the cards a person can see, never for the whole organization at once, and only where
+ * navigation says one of them ever moved (`projectTasksMoved`). The card holds no application's detail:
+ * what it draws is navigation's, read for every project.
  *
- * `answered` once HQ said the Board's tasks, or why not, and its Mates' summaries (whose crews'
- * lines stand under them), or past its patience: until then the card stands in, so its Drafts,
- * Backlog and crews paint with the rest of it, once, whole (`tasks`: `null`
- * until HQ said them, and where the reader may not read the Board or the read failed). Outside an
- * account there is nothing to wait for.
+ * `answered` once HQ said the Board's tasks, that it has none, or why not, and its Mates'
+ * summaries (whose crews' lines stand under them), or past its patience: until then the card stands
+ * in, so its Drafts, Backlog and crews paint with the rest of it, once, whole (`tasks`: `null`
+ * until HQ said them, where it has none, and where the reader may not read the Board or the read
+ * failed). Outside an account there is nothing to wait for.
  *
  * `ahead`: the card is among the first row's, which are certain to be seen: it reads its Board from
  * mount, so the read starts under the overview's wait rather than at its reveal. Read once, it stays
@@ -364,11 +367,19 @@ function useBoardWhileSeen(groupId: string, ahead: boolean) {
   const [painted, setPainted] = useState(false);
   const orgId = useAccountOrgId();
   const held = seen || heldAhead;
-  const board = useAppTaskSource("hqAppTasks", held ? groupId : null).read.setting;
+  const moved = useProjection(
+    projectTasksMoved,
+    held && orgId !== null ? { orgId, appId: groupId } : null,
+    MOVED_UNSAID,
+  );
+  const board = useAppTaskSource("hqAppTasks", moved === true ? groupId : null).read.setting;
   // Out of sight nobody waits for it: a card holds its place there, unread and not busy, until
   // seen, then stands in until it paints with its Board.
   const boardSaid =
-    board.state === "known" || board.state === "failed" || board.state === "withheld";
+    moved === false ||
+    board.state === "known" ||
+    board.state === "failed" ||
+    board.state === "withheld";
   const matesSaid = useProjection(hqMatesAnswered, orgId, MATES_UNANSWERED);
   const answered = painted || orgId === null || waitedOut || (held && boardSaid && matesSaid);
   // Painted once, a card stays painted: letting its Board go off screen takes nothing back.
