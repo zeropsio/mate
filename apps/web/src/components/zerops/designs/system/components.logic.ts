@@ -98,8 +98,9 @@ const slugOf = (words: string) =>
     .replace(/^-+|-+$/gu, "");
 
 /**
- * What a new component is called before the person names it: by the part of a page its tag makes
- * it, else by the kind the layers see in it (a link drawn as a button is a button), never its words.
+ * What a new component is called before the person names it: by its own first words (its
+ * heading's, else the first it says: "Release notes"), else by the part of a page its tag makes
+ * it, else by the kind the layers see in it (a link drawn as a button is a button).
  */
 const TAG_NAMES: Readonly<Record<string, string>> = {
   section: "section",
@@ -123,6 +124,35 @@ const KIND_NAMES: Readonly<Partial<Record<ScreenNode["layer"]["kind"], string>>>
   table: "table",
   shape: "shape",
 };
+
+/** An element's own first words, three at most: its first heading's, else the first it says. */
+function firstWordsOf(tree: ScreenTree, id: NodeId): string | null {
+  const said = (node: ScreenNode | undefined): ScreenNode | null => {
+    if (node === undefined) return null;
+    if ((node.text ?? "").trim() !== "") return node;
+    for (const child of node.children) {
+      const found = said(tree.nodes.get(child));
+      if (found) return found;
+    }
+    return null;
+  };
+  const heading = (node: ScreenNode | undefined): ScreenNode | null => {
+    if (node === undefined) return null;
+    if (/^h[1-6]$/u.test(node.tag) && (node.text ?? "").trim() !== "") return node;
+    for (const child of node.children) {
+      const found = heading(tree.nodes.get(child));
+      if (found) return found;
+    }
+    return null;
+  };
+  const root = tree.nodes.get(id);
+  const words = ((heading(root) ?? said(root))?.text ?? "").trim().split(/\s+/u).slice(0, 3);
+  const name = words
+    .join(" ")
+    .replace(/[^\p{L}\p{N} -]+/gu, "")
+    .trim();
+  return name === "" ? null : name;
+}
 
 /** A name no component has yet: `card`, then `card-2`. */
 export function freePartName(wanted: string, parts: ReadonlyArray<DesignPart>): string {
@@ -154,6 +184,7 @@ export function madeComponent(input: {
   if (node === undefined || parent === undefined || id === tree.body) return null;
   const name = freePartName(
     node.attributes.get("data-name") ??
+      firstWordsOf(tree, id) ??
       TAG_NAMES[node.tag] ??
       KIND_NAMES[node.layer.kind] ??
       "block",

@@ -1,11 +1,23 @@
-/** A design's first screens, small: the first fills the picture, the next two stand beside it. */
+/**
+ * A design by its screens: a line of sheets at one height, each at its own width down to its
+ * device's fold, in the order the design holds them, a screen's phone page right after it. The
+ * line is as tall as the room it is given and runs off that room's end where there are more: the
+ * last sheet fades out there, so a design of twenty reads as a design of many, never as a crop.
+ */
+import { withCompanions } from "@t3tools/shared/design/format";
 import type { DesignText } from "@t3tools/shared/design/model";
 import { useMemo } from "react";
 
+import { PictureFrame } from "~/components/ui/picture-frame";
+
+import { sheetShapeOf } from "../app/turnDesigns.logic";
+import { screenNameIn } from "../screenName";
 import type { DesignLibrary } from "../source";
 import { assetUrlOf, composeLibraryOf, designScreens } from "./designFiles";
 import { ScreenPicture } from "./ScreenPicture";
-import { screenNameIn } from "../screenName";
+
+/** The most sheets a line draws: more never fit a panel's width. */
+const SHEETS_MOST = 8;
 
 export function DesignPicture(props: {
   readonly files: ReadonlyMap<string, DesignText>;
@@ -15,33 +27,39 @@ export function DesignPicture(props: {
   const design = useMemo(() => designScreens(props.files), [props.files]);
   const library = useMemo(() => composeLibraryOf(props.library), [props.library]);
   const assetUrl = useMemo(() => assetUrlOf(props.assets), [props.assets]);
-  const shown = design.screens.slice(0, 3).flatMap((file) => {
-    const text = props.files.get(file)?.text;
-    return text === undefined ? [] : [{ file, text }];
-  });
-  if (shown.length === 0) return null;
-  const picture = (entry: { file: string; text: string }) => (
-    <ScreenPicture
-      assetUrl={assetUrl}
-      className="size-full"
-      key={entry.file}
-      library={library}
-      design={design.page}
-      text={entry.text}
-      title={screenNameIn(props.files, entry.file)}
-    />
+  const sheets = useMemo(
+    () =>
+      withCompanions(design.screens)
+        .slice(0, SHEETS_MOST)
+        .flatMap((file) => {
+          const text = props.files.get(file)?.text;
+          return text === undefined ? [] : [{ file, text, shape: sheetShapeOf(text, file) }];
+        }),
+    [design.screens, props.files],
   );
-  const [first, ...rest] = shown;
-  if (rest.length === 0) return picture(first!);
+  if (sheets.length === 0) return null;
   return (
-    <span className="grid size-full grid-cols-[2fr_1fr] gap-px bg-border">
-      {picture(first!)}
-      <span
-        className="grid min-h-0 gap-px"
-        style={{ gridTemplateRows: `repeat(${String(rest.length)}, 1fr)` }}
-      >
-        {rest.map(picture)}
-      </span>
+    <span className="flex h-full min-w-0 gap-3 overflow-hidden mask-r-from-90%">
+      {sheets.map((sheet) => (
+        <PictureFrame
+          className="h-full flex-none"
+          cut={sheet.shape.cut}
+          key={sheet.file}
+          render={<span />}
+          size="control"
+          style={{ aspectRatio: `${String(sheet.shape.width)} / ${String(sheet.shape.height)}` }}
+        >
+          <ScreenPicture
+            assetUrl={assetUrl}
+            className="size-full"
+            design={design.page}
+            fromTop
+            library={library}
+            text={sheet.text}
+            title={screenNameIn(props.files, sheet.file)}
+          />
+        </PictureFrame>
+      ))}
     </span>
   );
 }

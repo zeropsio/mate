@@ -57,6 +57,7 @@ import {
   ColorProp,
   IconPress,
   InspectorRow,
+  PlainValue,
   InspectorSection,
   type InspectorHands,
 } from "../inspector/InspectorParts";
@@ -664,11 +665,20 @@ function FillRow({
   };
   const opacity = opacityOf(layer.fill);
   const only = hands.elements.length === 1 ? hands.elements[0] : undefined;
+  const label = layer.fill.kind === "picture" ? "Picture" : fillName(layer.fill);
+  // One who only looks reads the fill as it is written down.
+  if (held) {
+    return (
+      <InspectorRow bar="fill.layer" label={label}>
+        <PlainValue label={<ColorSwatch value={fillSwatch(layer.fill)} />}>
+          {describe(layer.fill)}
+          {opacity === null || opacity >= 1 ? "" : ` · ${String(Math.round(opacity * 100))}%`}
+        </PlainValue>
+      </InspectorRow>
+    );
+  }
   return (
-    <InspectorRow
-      bar="fill.layer"
-      label={layer.fill.kind === "picture" ? "Picture" : fillName(layer.fill)}
-    >
+    <InspectorRow bar="fill.layer" label={label}>
       {/* While its editor is open, the fill's own handles stand on the element. */}
       {active && screen !== null && only !== undefined && !held ? (
         <FillHandles

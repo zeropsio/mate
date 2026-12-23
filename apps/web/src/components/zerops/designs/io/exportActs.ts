@@ -562,15 +562,29 @@ export async function exportSite(store: DesignSessionStore): Promise<void> {
     const site = await siteOf(store);
     if (site === null) return;
     const name = store.getState().manifest.name ?? "Design";
-    download(new Blob([zipSite(site.files)], { type: "application/zip" }), `${fileStem(name)}.zip`);
+    const zipName = `${fileStem(name)}.zip`;
+    download(new Blob([zipSite(site.files)], { type: "application/zip" }), zipName);
+    // That it came and what it is called first, then what it lacks and what it leaves out.
     const names = site.missing;
-    if (names.length > 0) {
-      store
-        .getState()
-        .say(
-          `${listWords(names)} could not be put in: the folder lacks ${oneOrMany(names.length, "it", "them")}.`,
-        );
-    }
+    const screens = slidesOf(store.getState()).length;
+    const live = store.getState().manifest.live.length;
+    store
+      .getState()
+      .say(
+        [
+          `Downloaded ${zipName}: ${countWords(screens, "screen")} as pages, with a front page.`,
+          ...(names.length > 0
+            ? [
+                `${listWords(names)} could not be put in: the folder lacks ${oneOrMany(names.length, "it", "them")}.`,
+              ]
+            : []),
+          ...(live > 0
+            ? [
+                `${oneOrMany(live, "The live page stays", "The live pages stay")} out: ${oneOrMany(live, "it is", "they are")} the app's own.`,
+              ]
+            : []),
+        ].join("\n"),
+      );
   } catch (error) {
     store.getState().say(failureWords(error, "The design could not be exported."));
   }

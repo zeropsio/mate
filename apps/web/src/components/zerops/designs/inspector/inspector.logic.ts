@@ -204,7 +204,12 @@ export const partOf = (
 const isFlexOrGrid = (element: InspectedElement) =>
   /flex|grid/u.test(element.computed.display ?? "");
 
-/** Which sections show, in their order: each only where every selected element has it. */
+/**
+ * Which sections show, in their order: each only where every selected element has it. One thing in
+ * hand opens with what it is made of, the same group its bar shows (a text its type, a thing that
+ * lays out its own its layout, a picture or a box its fill), then where it stands, then the rest
+ * in the one order learned once. Several things open with where they stand, as their bar does.
+ */
 export function inspectorSections(
   selection: InspectorSelection,
   parts: ReadonlyArray<DesignPart>,
@@ -232,10 +237,24 @@ export function inspectorSections(
   // A drawn path is coloured by its own stroke and fill, not a box's background and border.
   if (every((e) => e.node.tag === "svg" || e.node.tag === "path")) {
     sections.push("path", "effects", "layer");
-    return sections;
+  } else {
+    sections.push("fill", "stroke", "corners", "effects", "layer");
   }
-  sections.push("fill", "stroke", "corners", "effects", "layer");
-  return sections;
+  // A use of a component already opens with its own choices.
+  if (elements.length > 1 || sections.includes("component")) return sections;
+  const lead: InspectorSectionId = sections.includes("type")
+    ? "type"
+    : sections.includes("path")
+      ? "path"
+      : sections.includes("layout") && isFlexOrGrid(elements[0]!)
+        ? "layout"
+        : "fill";
+  const at = sections.indexOf("position");
+  return [
+    ...sections.slice(0, at),
+    lead,
+    ...sections.slice(at).filter((section) => section !== lead),
+  ];
 }
 
 /** The selected elements a section's edits go to: the body for a screen. */

@@ -27,6 +27,7 @@ import { paintSlot } from "../paint/paintSlot";
 import { variableUses } from "../system/variables.logic";
 import { withInnerNodes, wordsEverywhere } from "../canvas/instanceSets";
 import { DesignInspector } from "./DesignInspector";
+import { DesignLevel } from "./DesignLevel";
 import { InspectorOnBar } from "./InspectorParts";
 import { selectionFromCanvas, usedInDesign } from "./inspector.logic";
 
@@ -105,6 +106,7 @@ export function SessionInspector() {
   return (
     <DesignInspector
       bar={bar}
+      design={<DesignLevel />}
       slot={paintSlot}
       partLink={(part) => <LinkLine part={part.file} />}
       assets={design.assets}

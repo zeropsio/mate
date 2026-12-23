@@ -84,6 +84,8 @@ export interface DesignInspectorProps {
   readonly exportSection?: ReactNode;
   /** A component's link to the app's file, drawn in its card's head. */
   readonly partLink?: (part: DesignPart) => ReactNode;
+  /** What the column says with nothing selected: the design itself (`DesignLevel`). */
+  readonly design?: ReactNode;
 }
 
 export function DesignInspector(props: DesignInspectorProps) {
@@ -224,9 +226,22 @@ export function DesignInspector(props: DesignInspectorProps) {
       data-zerops-surface="design-inspector"
     >
       {sections.length === 0 ? (
-        <div className="p-3">
-          <EmptyState size="line">Select a screen or an element to see its properties.</EmptyState>
-        </div>
+        props.design === undefined ? (
+          <div className="p-3">
+            <EmptyState size="line">
+              Select a screen or an element to see its properties.
+            </EmptyState>
+          </div>
+        ) : (
+          <ScrollArea className="min-h-0 flex-1">
+            <InspectorLooksOnly value={!props.mayEdit}>
+              <List>
+                {props.design}
+                {props.exportSection}
+              </List>
+            </InspectorLooksOnly>
+          </ScrollArea>
+        )
       ) : (
         <ScrollArea className="min-h-0 flex-1" key={key}>
           <InspectorLooksOnly value={!props.mayEdit}>

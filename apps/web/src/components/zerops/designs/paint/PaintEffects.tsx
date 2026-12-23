@@ -37,6 +37,7 @@ import {
   IconPress,
   InspectorRow,
   InspectorSection,
+  PlainValue,
   type InspectorHands,
 } from "../inspector/InspectorParts";
 import {
@@ -235,32 +236,37 @@ export function PaintEffects({ hands }: { readonly hands: InspectorHands }) {
     onPreview: ((value: number | null) => void) | null,
     onRemove: () => void,
     options: { readonly max?: number; readonly unit?: string } = {},
-  ) => (
-    <InspectorRow key={key} label={label}>
-      <ScrubField
-        disabled={!mayEdit}
-        label={null}
-        min={0}
-        name={label}
-        onCommit={(next) => onCommit(Number.parseFloat(next))}
-        {...(onPreview === null
-          ? {}
-          : {
-              onPreview: (next: string | null) =>
-                onPreview(next === null ? null : Number.parseFloat(next)),
-            })}
-        value={value}
-        {...(options.max === undefined ? {} : { max: options.max })}
-        {...(options.unit === undefined ? {} : { unit: options.unit })}
-      />
-      <IconPress
-        disabled={!mayEdit}
-        icon={<MinusIcon />}
-        name={`Remove the ${label.toLowerCase()}`}
-        onPress={onRemove}
-      />
-    </InspectorRow>
-  );
+  ) =>
+    !mayEdit ? (
+      <InspectorRow key={key} label={label}>
+        <PlainValue>{value.replace(/px$/u, "")}</PlainValue>
+      </InspectorRow>
+    ) : (
+      <InspectorRow key={key} label={label}>
+        <ScrubField
+          disabled={!mayEdit}
+          label={null}
+          min={0}
+          name={label}
+          onCommit={(next) => onCommit(Number.parseFloat(next))}
+          {...(onPreview === null
+            ? {}
+            : {
+                onPreview: (next: string | null) =>
+                  onPreview(next === null ? null : Number.parseFloat(next)),
+              })}
+          value={value}
+          {...(options.max === undefined ? {} : { max: options.max })}
+          {...(options.unit === undefined ? {} : { unit: options.unit })}
+        />
+        <IconPress
+          disabled={!mayEdit}
+          icon={<MinusIcon />}
+          name={`Remove the ${label.toLowerCase()}`}
+          onPress={onRemove}
+        />
+      </InspectorRow>
+    );
 
   return (
     <InspectorSection
@@ -523,6 +529,14 @@ function ShadowProp({
   readonly onSet: (shadow: Shadow, final: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
+  // One who only looks reads it as it is written down: its colour, its offsets, its blur.
+  if (disabled) {
+    return (
+      <PlainValue label={<ColorSwatch value={shadow.color} />}>
+        {shadow.x}, {shadow.y} · {shadow.blur}
+      </PlainValue>
+    );
+  }
   const field = (key: "x" | "y" | "blur" | "spread", name: string, label: ReactNode) => (
     <ScrubField
       key={key}

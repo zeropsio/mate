@@ -38,7 +38,12 @@ export function panelGlides(before: PanelStanding | null, now: PanelStanding): b
   );
 }
 
-/** The boundary's answer (`PanelGlideContext`, `panelGlides`), current after each commit. */
+/**
+ * The boundary's answer (`PanelGlideContext`, `panelGlides`), read again only when the conversation
+ * or the panel's being open changes: what the opening itself sets going in the same task (the
+ * design it opens saying it is shown, a measure in a layout effect) renders the boundary again
+ * before the panel reads the answer, and must not take the glide away.
+ */
 export function usePanelGlideAnswer(
   conversation: string | null,
   open: boolean,
@@ -47,9 +52,12 @@ export function usePanelGlideAnswer(
   const last = useRef<PanelStanding | null>(null);
   useLayoutEffect(() => {
     const now = { conversation, open };
-    answer.current = panelGlides(last.current, now);
+    const before = last.current;
+    // React running the effect once more for the same commit changes nothing.
+    if (before?.conversation === conversation && before.open === open) return;
+    answer.current = panelGlides(before, now);
     last.current = now;
-  });
+  }, [conversation, open]);
   return answer;
 }
 
@@ -150,7 +158,11 @@ export function usePanelGlide(hostRef: RefObject<HTMLElement | null>, inline: bo
     // After the commit, before the paint: the boundary has answered by then, and the panel has
     // taken its clamped width.
     queueMicrotask(() => {
-      if (here.current && inlineRef.current && host.isConnected) glideIn(host, row);
+      if (!here.current || !inlineRef.current || !host.isConnected) return;
+      // One opening, one glide: the panel mounting again while it stays open (a sheet becoming
+      // a side) stands in its place.
+      here.current = false;
+      glideIn(host, row);
     });
     return () => {
       // Still in the page: the room it leaves, read before it goes.

@@ -65,9 +65,9 @@ function take(session: DesignSessionStore, screen: string, drawn: number) {
  */
 export function useScreenStill(session: DesignSessionStore, screen: string): ScreenStill | null {
   const still = useStore(stillsOf(session), (state) => state.stills.get(screen) ?? null);
-  // A frame says its height once its page is up: before that there is nothing to ask.
+  // A frame says its height once its page is up (`painted`): before that there is nothing to ask.
   const drawn = useStore(session, (s) =>
-    s.heights.has(screen) ? (s.drawn.get(screen) ?? 0) : null,
+    s.painted.has(screen) ? (s.drawn.get(screen) ?? 0) : null,
   );
   const kept = still?.drawn ?? null;
   useEffect(() => {

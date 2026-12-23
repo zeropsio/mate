@@ -22,6 +22,7 @@ import type { DesignAct } from "./DesignActs";
 import { Card } from "~/components/ui/card";
 import { Failure } from "~/components/ui/failure";
 import { Input } from "~/components/ui/input";
+import { List } from "~/components/ui/list";
 import { Loading } from "~/components/ui/loading";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { LogoTile } from "~/components/ui/logo-tile";
@@ -301,17 +302,19 @@ function WayIn(
           Designs
         </Text>
         {starts ? (
-          <Button onClick={() => props.onWayIn("start")} size="sm" variant="secondary">
+          <Button onClick={() => props.onWayIn("start")} size="sm" variant="primary">
             <PlusIcon aria-hidden="true" />
             New design
           </Button>
         ) : null}
       </header>
       {list.designs.length === 0 ? null : (
-        <div className="grid grid-cols-1 gap-3 @md:grid-cols-2">
-          {list.designs.map((design) => (
-            <DesignCard
+        // Its rows' names stand under the heading's first letter; a row's lit ground hangs past it.
+        <List className="-mx-2.5">
+          {list.designs.map((design, index) => (
+            <DesignRow
               design={design}
+              first={index === 0}
               mate={props.mate}
               drawers={props.drawers(design)}
               key={design.path}
@@ -323,16 +326,16 @@ function WayIn(
               picture={props.picture(design.path)}
             />
           ))}
-        </div>
+        </List>
       )}
       {list.elsewhere.length === 0 ? null : (
         <section className="flex flex-col gap-3">
           <Text render={<h3 />} variant="label">
             {`Only with ${props.mate}`}
           </Text>
-          <div className="grid grid-cols-1 gap-3 @md:grid-cols-2">
+          <List className="-mx-2.5">
             {list.elsewhere.map((design) => (
-              <ElsewhereCard
+              <ElsewhereRow
                 design={design}
                 key={design.path}
                 onMove={
@@ -344,7 +347,7 @@ function WayIn(
                 picture={props.picture(design.path)}
               />
             ))}
-          </div>
+          </List>
         </section>
       )}
     </>
@@ -455,7 +458,7 @@ function StartCard(props: {
 }
 
 /** A design only this Mate has: it opens as any, and one press makes it the project's. */
-function ElsewhereCard(props: {
+function ElsewhereRow(props: {
   readonly design: ListedDesign;
   readonly picture: ReactNode;
   readonly onOpen: () => void;
@@ -475,13 +478,10 @@ function ElsewhereCard(props: {
     });
   };
   return (
-    <Card className="overflow-hidden">
-      <Button aria-label={`Open ${design.name}`} onClick={props.onOpen} variant="bare">
-        <span className="block aspect-[16/10] w-full border-b bg-foreground/4">
-          {props.picture}
-        </span>
-      </Button>
+    <div className="flex min-w-0 flex-col">
+      {/* The same row as a design of the project's, with the one press that brings it there. */}
       <Row
+        badges={<Text variant="meta">{countWords(design.screens, "screen")}</Text>}
         control={
           moves === undefined ? undefined : (
             <Button
@@ -496,66 +496,80 @@ function ElsewhereCard(props: {
             </Button>
           )
         }
-        line={countWords(design.screens, "screen")}
+        onClick={props.onOpen}
+        pressable
+        reading={<span className="mt-2 mb-2 block h-28 min-w-0">{props.picture}</span>}
         title={design.name}
       />
       {failure === null ? null : <Failure cause={failure} />}
-    </Card>
+    </div>
   );
 }
 
-function DesignCard(props: {
+/**
+ * A design in the list: its name and where it stands on one line, who drew it last and when at
+ * the line's end, and under it its screens as a line of sheets. The whole of it opens the design;
+ * the first, the one last drawn in, stands taller.
+ */
+function DesignRow(props: {
   readonly design: ListedDesign;
   readonly mate: string;
   /** Who drew it last. */
   readonly drawers: ReactNode;
   readonly picture: ReactNode;
   readonly now: number;
+  /** The list's first: its sheets stand taller. */
+  readonly first: boolean;
   readonly onOpen: () => void;
   readonly onAct?: ((act: DesignAct) => void) | undefined;
 }) {
   const { design } = props;
-  const acts =
-    props.onAct === undefined ? undefined : (
-      // Its own press beside the card's, which opens the design: over its picture's corner.
-      <span className="absolute top-2 right-2">
-        <Menu>
-          <MenuTrigger
-            render={
-              <Button aria-label={`More for ${design.name}`} size="icon-sm" variant="secondary" />
-            }
-          >
-            <EllipsisIcon />
-          </MenuTrigger>
-          <MenuPopup align="end">
-            <MenuItem onClick={() => props.onAct?.("rename")}>Rename</MenuItem>
-            <MenuItem onClick={() => props.onAct?.("duplicate")}>Duplicate</MenuItem>
-            <MenuItem onClick={() => props.onAct?.("delete")} variant="destructive">
-              Delete
-            </MenuItem>
-          </MenuPopup>
-        </Menu>
-      </span>
-    );
   // Where it stands, in its word alone (`designStanding`): a colleague sees which is merged.
   const standing = designStanding(design, props.mate, false);
   return (
-    <div className="relative flex flex-col">
-      <Card className="overflow-hidden" onClick={props.onOpen} pressable>
-        <span className="block aspect-[16/10] border-b bg-foreground/4">{props.picture}</span>
-        <Row
-          lead={props.drawers}
-          line={
-            standing === null || !standing.listed
-              ? countWords(design.screens, "screen")
-              : `${countWords(design.screens, "screen")} · ${standing.word}`
-          }
-          meta={agoWords(design.changedAt, props.now, { style: "compact" })}
-          title={design.name}
-        />
-      </Card>
-      {acts}
-    </div>
+    <Row
+      badges={
+        <Text variant="meta">
+          {standing === null || !standing.listed
+            ? countWords(design.screens, "screen")
+            : `${countWords(design.screens, "screen")} · ${standing.word}`}
+        </Text>
+      }
+      control={
+        props.onAct === undefined ? undefined : (
+          <Menu>
+            <MenuTrigger
+              render={
+                <Button aria-label={`More for ${design.name}`} size="icon-sm" variant="ghost" />
+              }
+            >
+              <EllipsisIcon />
+            </MenuTrigger>
+            <MenuPopup align="end">
+              <MenuItem onClick={() => props.onAct?.("rename")}>Rename</MenuItem>
+              <MenuItem onClick={() => props.onAct?.("duplicate")}>Duplicate</MenuItem>
+              <MenuItem onClick={() => props.onAct?.("delete")} variant="destructive">
+                Delete
+              </MenuItem>
+            </MenuPopup>
+          </Menu>
+        )
+      }
+      meta={
+        <span className="flex items-center gap-2">
+          {props.drawers}
+          {agoWords(design.changedAt, props.now, { style: "compact" })}
+        </span>
+      }
+      onClick={props.onOpen}
+      pressable
+      reading={
+        <span className={`mt-2 mb-2 block min-w-0 ${props.first ? "h-40" : "h-28"}`}>
+          {props.picture}
+        </span>
+      }
+      title={design.name}
+    />
   );
 }
 

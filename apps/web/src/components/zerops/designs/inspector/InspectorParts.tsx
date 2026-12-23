@@ -116,8 +116,10 @@ export function InspectorSection({
     // column's.
     return <span className="contents *:not-data-bar-row:hidden">{children}</span>;
   }
-  // A section that holds nothing yet (no fill, no stroke) is its title row alone.
+  // A section that holds nothing yet (no fill, no stroke) is its title row alone: the seat of its
+  // add. One who only looks has nothing to read there, and no such row.
   const empty = Children.toArray(children).length === 0;
+  if (looks && empty) return null;
   return (
     <section
       aria-label={title}

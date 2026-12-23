@@ -54,6 +54,7 @@ import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { innerEdits } from "./canvas/instanceSets";
 import { revertChange } from "./canvas/textPatch";
 import { changedElements, viewToSee } from "./canvas/undoSight";
+import { keepMeasured, lastMeasured, measuredFor } from "./pageHeights";
 import { screenNameIn } from "./screenName";
 import type { HitNode, NodeLook, ToFrame, WalkStep } from "./frame/protocol";
 import { madeMeanwhileLine, names } from "./people/clashLines";
@@ -311,6 +312,13 @@ export interface DesignSessionState {
   readonly heights: ReadonlyMap<string, number>;
   /** The screens whose frames have drawn and measured themselves since they came on the canvas. */
   readonly painted: ReadonlySet<string>;
+  /**
+   * The canvas stands, seen: from the moment what is in its view has drawn (`showCanvas`) until
+   * it goes (a tab left). Before, nothing on it moves by itself and nothing glides.
+   */
+  readonly shown: boolean;
+  /** The screen the canvas opens at, asked for before it stood; null for the opening view. */
+  readonly openAt: string | null;
   /** The canvas element's own size, for fitting. */
   readonly viewport: { readonly width: number; readonly height: number };
   readonly view: CanvasView;
@@ -530,10 +538,24 @@ export interface DesignSessionActions {
   readonly setPerson: (person: string | null, personId?: string | null) => void;
   readonly setMenu: (menu: DesignSessionState["menu"]) => void;
   /**
-   * The first view of a design: every screen when that reads (25 % or more), else the screens hands
-   * are drawing, together while that reads, else the first one.
+   * The first view of a design: the screen asked for (`openAt`), else every screen when that reads
+   * (25 % or more), else the screens hands are drawing, together while that reads, else the first
+   * one. Aimed again, unseen, as the screens measure, until the canvas is shown.
    */
   readonly openView: () => void;
+  /** The canvas is shown, or (false) goes out of sight (`shown`). */
+  readonly showCanvas: (shown: boolean) => void;
+  /**
+   * Shows a screen asked for from outside the canvas (a page pressed in the conversation): the
+   * view glides to it, or, while the canvas is not shown yet, opens at it.
+   */
+  readonly showScreen: (screen: string) => void;
+  /**
+   * Where a screen stands on the stage, in its pixels, once `showScreen` has shown it: the box the
+   * view opens or glides to, as the screen measures now (final once the canvas is `shown`). Null
+   * for a screen not on the canvas.
+   */
+  readonly whereShown: (screen: string) => Box | null;
   /**
    * While `fitting`: the opening view again, glided to, after screens came, went or grew, or
    * (`newRoom`) the conversation beside the canvas went or came.
@@ -696,8 +718,6 @@ const READABLE_ZOOM = 0.12;
 export const SCREENS_GLIDE_MS = 260;
 /** A view that follows arriving screens moves quicker than one the person asked for. */
 const REFIT_GLIDE_MS = 250;
-/** How long after opening the view still fits screens as they measure their sizes. */
-const OPENING_SETTLES_MS = 4000;
 /** How soon edits the Mate could not take are sent again while it reads as live. */
 const SEND_AGAIN_MS = 4000;
 const NO_WAITING_HANDS: ReadonlyArray<DesignHand> = [];
@@ -754,6 +774,29 @@ export function screenBox(state: DesignSessionState, screen: string): Box | null
   return { ...place, height: state.heights.get(screen) ?? place.height };
 }
 
+/** Whether any of the screen stands in the canvas's view. */
+export function screenInView(state: DesignSessionState, screen: string): boolean {
+  const box = screenBox(state, screen);
+  if (!box) return false;
+  const { view, viewport } = state;
+  const left = view.x + box.x * view.zoom;
+  const top = view.y + box.y * view.zoom;
+  return (
+    left < viewport.width &&
+    left + box.width * view.zoom > 0 &&
+    top < viewport.height &&
+    top + box.height * view.zoom > 0
+  );
+}
+
+/**
+ * How tall a screen stands from what its frame measured of what it holds: at the height it names,
+ * what it holds cut there; naming none, as tall as it holds and at least its device's height, so
+ * an empty one stands as a frame of that size, never as a line.
+ */
+const standingHeight = (head: ScreenTree["head"], screen: string, measured: number): number =>
+  head.height ?? Math.max(measured, leastHeight(head, screen));
+
 /**
  * `whole`: its first view, and the view that follows it, hold every screen however small.
  * `heights`: what its screens were last seen to measure, until each measures itself.
@@ -801,8 +844,6 @@ export function createDesignSession(
   const turnScreens: string[] = [];
   /** A turn drew while the view was the canvas's own: once it ends, nothing moves by itself. */
   let watched = false;
-  /** When the view opened: its screens settle their sizes a moment after, and it fits them. */
-  let openedAt = 0;
   const placeHands = (hands: ReadonlyArray<DesignHand>): ReadonlyArray<PlacedHand> => {
     for (const id of claims.keys()) if (!hands.some((hand) => hand.id === id)) claims.delete(id);
     const placed = hands.flatMap((hand) => {
@@ -839,8 +880,6 @@ export function createDesignSession(
 
   /** A component's card is titled by its name: its file names no title. */
   const cards = new WeakMap<ScreenTree, ScreenTree>();
-  /** What each screen's frame last measured of what it holds, whatever height the screen names. */
-  const measuredHeights = new Map<string, number>();
   const titledCard = (file: string, tree: ScreenTree): ScreenTree => {
     const known = cards.get(tree);
     if (known) return known;
@@ -1083,8 +1122,53 @@ export function createDesignSession(
           const was = state.livePlaces.get(id);
           return was !== undefined && (was.x !== box.x || was.y !== box.y);
         });
-      if (moved) glide();
-      set(moved ? { heights, places, livePlaces } : { heights });
+      if (!moved) {
+        set({ heights });
+        return;
+      }
+      const view = viewHolding(state, heights, places);
+      if (view !== null) {
+        // What is in view stands still: the view moves with it, and nothing glides.
+        clearTimeout(glidingTimer);
+        set({ heights, places, livePlaces, view, gliding: false });
+        return;
+      }
+      // Seen, the rows glide to their new places; before the canvas is shown they stand there.
+      if (state.shown) glide();
+      set({ heights, places, livePlaces });
+    };
+
+    /**
+     * A screen out of view that grew or shrank moves nothing in view: when every screen in view
+     * keeps its height, the view that keeps the one nearest its middle where it stands, as the rows
+     * above it move; null when nothing in view would move, or a screen in view changed itself.
+     */
+    const viewHolding = (
+      state: DesignSessionState,
+      heights: ReadonlyMap<string, number>,
+      places: ReadonlyMap<string, Box>,
+    ): CanvasView | null => {
+      const seen = state.screens.filter((screen) => screenInView(state, screen));
+      if (seen.some((screen) => state.heights.get(screen) !== heights.get(screen))) return null;
+      const { view, viewport } = state;
+      const middle = {
+        x: (viewport.width / 2 - view.x) / view.zoom,
+        y: (viewport.height / 2 - view.y) / view.zoom,
+      };
+      const away = (box: Box) =>
+        Math.hypot(box.x + box.width / 2 - middle.x, box.y + box.height / 2 - middle.y);
+      const anchor = seen
+        .flatMap((screen) => {
+          const was = state.places.get(screen);
+          const now = places.get(screen);
+          return was && now ? [{ was, now }] : [];
+        })
+        .toSorted((a, b) => away(a.was) - away(b.was))[0];
+      if (!anchor) return null;
+      const dx = anchor.now.x - anchor.was.x;
+      const dy = anchor.now.y - anchor.was.y;
+      if (dx === 0 && dy === 0) return null;
+      return { ...view, x: view.x - dx * view.zoom, y: view.y - dy * view.zoom };
     };
 
     /** Shows the files; screens, places and the selection follow. */
@@ -1154,18 +1238,25 @@ export function createDesignSession(
       // A screen that names its height stands exactly that tall, at once and for everyone: its
       // frame would measure no less than it stood before. One that stops naming it measures anew.
       const heights = new Map(before.heights);
+      const theme = files.get("theme.css")?.text ?? null;
       for (const file of screens) {
-        const own = treeOf(files.get(file)!.text).head.height;
+        const text = files.get(file)!.text;
+        const head = treeOf(text).head;
         const was = before.files.get(file);
         const ownBefore = was === undefined ? null : treeOf(was.text).head.height;
-        if (own !== null) heights.set(file, own);
+        if (head.height !== null) heights.set(file, head.height);
         // Back to as tall as it holds: what its frame last measured of it, the frame not asked to
         // measure again (it reports a height only when it changes, and it had not).
         else if (ownBefore !== null) {
-          const head = treeOf(files.get(file)!.text).head;
-          const content = measuredHeights.get(file);
+          const content = lastMeasured(latest.path, file);
           if (content === undefined) heights.delete(file);
-          else heights.set(file, Math.max(content, leastHeight(head, file)));
+          else heights.set(file, standingHeight(head, file, content));
+        }
+        // Not measured on this canvas yet: as tall as it measured last with this text, so its
+        // rows stand where they will stay from the first frame.
+        else if (!heights.has(file)) {
+          const known = measuredFor(latest.path, file, text, theme);
+          if (known !== undefined) heights.set(file, standingHeight(head, file, known));
         }
       }
       const { places, livePlaces } = placeAll(files, screens, manifest, heights);
@@ -1581,6 +1672,8 @@ export function createDesignSession(
       livePlaces: new Map(),
       heights: options.heights ?? new Map(),
       painted: new Set(),
+      shown: false,
+      openAt: null,
       viewport: { width: 800, height: 600 },
       view: { x: 0, y: 0, zoom: 0.25 },
       tool: "move",
@@ -1877,15 +1970,14 @@ export function createDesignSession(
         });
       },
       setHeight: (screen, measured) => {
-        measuredHeights.set(screen, measured);
-        const { heights, drag, painted } = get();
+        const { heights, drag, painted, files } = get();
+        const text = files.get(screen)?.text;
+        if (text !== undefined) {
+          keepMeasured(latest.path, screen, text, files.get("theme.css")?.text ?? null, measured);
+        }
         if (!painted.has(screen)) set({ painted: new Set(painted).add(screen) });
-        // A screen that names its height stands at it, what it holds cut there. One that names none
-        // stands as tall as what it holds, at least its device's height: an empty one stands as a
-        // frame of that size, never as a line.
         const head = get().tree(screen)?.head;
-        const height =
-          head?.height ?? (head ? Math.max(measured, leastHeight(head, screen)) : measured);
+        const height = head ? standingHeight(head, screen, measured) : measured;
         const now = heights.get(screen);
         // While a hand drags, a screen may grow but does not shrink: resizing its frame each step
         // makes every step wait for the frame to draw again. It settles on release.
@@ -2023,15 +2115,49 @@ export function createDesignSession(
       setPerson: (person, personId = null) => set({ person, personId }),
       setMenu: (menu) => set({ menu }),
       openView: () => {
-        const view = openingView(get(), true);
+        const state = get();
+        const asked = state.openAt === null ? null : screenBox(state, state.openAt);
+        const view = asked ? viewToFit(asked, 1) : openingView(state, true);
         stopGlide();
-        if (view) set({ view, fitting: true });
-        openedAt = performance.now();
+        // At the screen asked for the view is the person's own; the whole design's follows it.
+        if (view) set({ view, fitting: asked === null });
+      },
+      showCanvas: (shown) => {
+        if (get().shown !== shown) set(shown ? { shown, openAt: null } : { shown });
+      },
+      showScreen: (screen) => {
+        const state = get();
+        const box = screenBox(state, screen);
+        if (!state.shown) {
+          set({ openAt: screen });
+          if (box) {
+            stopGlide();
+            set({ view: viewToFit(box, 1), fitting: false, following: null });
+          }
+          return;
+        }
+        if (!box) return;
+        set({ fitting: false, following: null });
+        glideView(viewToFit(box, 1));
+      },
+      whereShown: (screen) => {
+        const box = screenBox(get(), screen);
+        if (!box) return null;
+        const { x, y, zoom } = viewToFit(box, 1);
+        return {
+          x: x + box.x * zoom,
+          y: y + box.y * zoom,
+          width: box.width * zoom,
+          height: box.height * zoom,
+        };
       },
       refit: (newRoom = false) => {
         const state = get();
         // Never under a hand at work: the view follows once the words or the drag are let go.
-        if (!state.fitting || state.drag !== null || state.editingText !== null) return;
+        // Before the canvas is shown its opening aims it (`openView`).
+        if (!state.shown || !state.fitting || state.drag !== null || state.editingText !== null) {
+          return;
+        }
         // A turn's end moves nothing: the view stays where its drawing left it.
         if (watched && state.hands.length === 0 && !newRoom) return;
         const fit = openingView(state);
@@ -2040,9 +2166,10 @@ export function createDesignSession(
         // While a turn draws the view only ever goes out, to hold a page that would stand outside
         // it; it never comes in again until the turn ends.
         const drawing = state.hands.length > 0 && turnScreens.length > 0;
-        // Past the opening, only a turn drawing moves the view by itself: somebody else's change,
-        // or one's own making a screen taller, never does.
-        if (!drawing && !newRoom && performance.now() - openedAt > OPENING_SETTLES_MS) return;
+        // Shown, only a turn drawing moves the view by itself: the opening measured what stands in
+        // it before it was seen, and somebody else's change, or one's own making a screen taller,
+        // never does.
+        if (!drawing && !newRoom) return;
         const moved = drawing ? holdAt(state, now.zoom) : fit;
         if (!moved) return;
         const view = drawing && fit.zoom <= now.zoom ? fit : moved;

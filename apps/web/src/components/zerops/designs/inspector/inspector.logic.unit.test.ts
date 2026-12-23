@@ -4,6 +4,7 @@ import { readScreen } from "@t3tools/shared/design/tree";
 
 import {
   cornersOf,
+  inspectorSections,
   layoutEdit,
   layoutEdits,
   lengthOf,
@@ -101,4 +102,19 @@ it("INS-LAYOUT-TURN: A row turned into a column keeps its children as they stood
     nodes: ["n4"],
     set: { position: null, left: null, top: null, right: null, bottom: null },
   });
+});
+
+// witness: apps/web/src/components/zerops/designs/inspector/inspector.logic.ts | const lead: InspectorSectionId = sections.includes("type") → const lead: InspectorSectionId = sections.includes("stroke")
+it("INS-SECTIONS-LEAD: One thing in hand opens its column with what it is made of, the group its bar shows: a text its type, a thing that lays out its own its layout, a picture or a plain box its fill; where it stands comes second, and several things open with where they stand.", () => {
+  const of = (tag: string, text: string | null, display: string): InspectedElement => {
+    const base = element({ display }, {});
+    return { ...base, node: { ...base.node, tag, text } };
+  };
+  const sections = (...elements: ReadonlyArray<InspectedElement>) =>
+    inspectorSections({ kind: "elements", elements, nodes: new Map(), card: null }, []);
+  expect(sections(of("h1", "Plants", "block")).slice(0, 2)).toEqual(["type", "position"]);
+  expect(sections(of("div", null, "flex")).slice(0, 3)).toEqual(["layout", "position", "fill"]);
+  expect(sections(of("div", null, "block")).slice(0, 3)).toEqual(["fill", "position", "layout"]);
+  expect(sections(of("img", null, "block")).slice(0, 2)).toEqual(["fill", "position"]);
+  expect(sections(of("h1", "A", "block"), of("h1", "B", "block"))[0]).toBe("position");
 });

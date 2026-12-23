@@ -114,8 +114,8 @@ export function DrawnDesign(props: DrawnDesignProps) {
     const found = placeOnCanvas(state, asked);
     if (found !== null) {
       state.select(found);
-      const box = state.places.get(asked.file ?? "");
-      if (box !== undefined) state.fit([box], { upTo: 1 });
+      // Its screen: the canvas opens there, or glides there when it stands already.
+      if (asked.file !== null) state.showScreen(asked.file);
       point(pointedIn(session.getState()), false);
     }
     shown();

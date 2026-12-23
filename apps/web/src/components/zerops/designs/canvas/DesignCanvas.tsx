@@ -11,10 +11,11 @@ import {
   ChevronLeftIcon,
   PanelLeftIcon,
   PanelRightIcon,
+  ShapesIcon,
   PlayIcon,
   PresentationIcon,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { memo, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
 import { takeKeys } from "~/lib/surfaceKeys";
@@ -44,6 +45,7 @@ import { Text } from "~/components/ui/text";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { Toolbar } from "~/components/ui/toolbar";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
+import { MOTION } from "@t3tools/shared/brand";
 
 import {
   type DesignSession,
@@ -51,6 +53,7 @@ import {
   DesignSessionContext,
   NOTHING_SELECTED,
   screenBox,
+  screenInView,
   useDesignSession,
   useDesignSessionStore,
   type DesignSessionStore,
@@ -304,20 +307,20 @@ export function DesignCanvas({
 
 /** How long a canvas that takes another's place is waited for: then it shows as far as it has drawn. */
 const STANDS_WITHIN_MS = 4000;
+/** How long a canvas opening in view waits for what stands in its view to draw: then it shows. */
+const OPENS_WITHIN_MS = 500;
 
-const screenInView = (state: DesignSession, screen: string): boolean => {
-  const box = screenBox(state, screen);
-  if (!box) return false;
-  const { view, viewport } = state;
-  const left = view.x + box.x * view.zoom;
-  const top = view.y + box.y * view.zoom;
-  return (
-    left < viewport.width &&
-    left + box.width * view.zoom > 0 &&
-    top < viewport.height &&
-    top + box.height * view.zoom > 0
-  );
-};
+/**
+ * What stands on the canvas's world (its screens, their marks, the notes) until it is shown:
+ * there, drawing and measuring, unseen; shown, it all comes in together in one short fade, over
+ * the ground and the chrome that stood from the first frame.
+ */
+const arrives = (shown: boolean): CSSProperties =>
+  shown
+    ? prefersReducedMotion()
+      ? {}
+      : { transition: `opacity ${String(MOTION.duration.quick)}ms ${MOTION.easing.out}` }
+    : { opacity: 0 };
 
 // ── The stage ──────────────────────────────────────────────────────────────────────────────────
 
@@ -521,55 +524,66 @@ function CanvasStage({
     observer.observe(stage);
     return () => observer.disconnect();
   }, [stage, store]);
-  // The first time there are screens, they fit: once all are measured, or after a moment.
-  const whole = past !== undefined && !viewed;
-  const fitted = useRef(viewed || whole);
-  const [shown, setShown] = useState(!whole);
-  const measured = useDesignSession(
-    (s) => s.screens.length > 0 && s.screens.every((f) => s.heights.has(f)),
-  );
-  const someScreens = useDesignSession((s) => s.screens.length > 0);
-  useEffect(() => {
-    if (fitted.current || !someScreens || !stage) return;
-    const fit = () => {
-      if (fitted.current) return;
-      fitted.current = true;
-      store.getState().openView();
-      setShown(true);
-    };
-    if (measured) {
-      fit();
-      return;
-    }
-    const timer = setTimeout(fit, 1200);
-    return () => clearTimeout(timer);
-  }, [measured, someScreens, stage, store]);
-  // A state of the past shows once it stands whole, never first at some other size: it is viewed
-  // whole at once, out of sight, since a frame out of view draws and measures nothing.
-  const awaited = whole || onStands !== undefined;
-  const stood = useRef(!awaited);
-  const read = useDesignSession((s) => s.files.size > 0);
-  const stands = useDesignSession(
-    (s) =>
-      !s.gliding && s.screens.every((f) => s.painted.has(f) || (!whole && !screenInView(s, f))),
-  );
+  // The canvas comes in once, whole: out of sight its view is aimed where it will stay (a new
+  // session's opening view, the screen asked for), again as its screens measure, until what stands
+  // in that view has drawn; then all of it comes in together. A session that stood before (a tab
+  // come back to) keeps its view and waits only for its frames. A state of the past is viewed
+  // whole, every screen drawn, since it takes the place of what stands. Read as the canvas mounts:
+  // its host hands the session it made back to it at once.
+  const [hadView] = useState(viewed);
+  const whole = past !== undefined && !hadView;
+  const [shown, setShown] = useState(false);
   const tellStands = useEffectEvent(() => onStands?.());
+  const waitsLong = whole || onStands !== undefined;
   useEffect(() => {
-    if (stood.current || !read || !stage) return;
+    if (!stage) return;
+    const aims = !hadView;
+    const drawn = (s: DesignSession) =>
+      s.screens.every((f) => s.painted.has(f) || (!whole && !screenInView(s, f)));
+    const read = (s: DesignSession) => s.files.size > 0 || s.sourceState !== "reading";
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stood = false;
     const stand = () => {
-      stood.current = true;
-      if (whole) store.getState().openView();
+      if (stood) return;
+      stood = true;
+      unsubscribe();
+      clearTimeout(timer);
+      if (aims) store.getState().openView();
+      store.getState().showCanvas(true);
       setShown(true);
       tellStands();
     };
-    if (stands) {
-      stand();
-      return;
-    }
-    if (whole) store.getState().openView();
-    const timer = setTimeout(stand, STANDS_WITHIN_MS);
-    return () => clearTimeout(timer);
-  }, [read, stage, stands, store, whole]);
+    const look = (s: DesignSession) => {
+      if (!read(s)) return;
+      if (drawn(s)) {
+        stand();
+        return;
+      }
+      timer ??= setTimeout(stand, waitsLong ? STANDS_WITHIN_MS : OPENS_WITHIN_MS);
+    };
+    const unsubscribe = store.subscribe((s, before) => {
+      if (
+        aims &&
+        (s.places !== before.places ||
+          s.viewport !== before.viewport ||
+          s.openAt !== before.openAt ||
+          s.insetLeft !== before.insetLeft ||
+          s.insetRight !== before.insetRight ||
+          s.insetBottom !== before.insetBottom)
+      ) {
+        store.getState().openView();
+        return;
+      }
+      look(s);
+    });
+    if (aims) store.getState().openView();
+    look(store.getState());
+    return () => {
+      unsubscribe();
+      clearTimeout(timer);
+      store.getState().showCanvas(false);
+    };
+  }, [hadView, stage, store, waitsLong, whole]);
 
   const picture = onAsk ? <MakePicture host={{ ask: onAsk, agent }} /> : null;
   const phone = usePhonePage(onAsk && ((ask, how) => onAsk(ask, undefined, how)));
@@ -600,13 +614,16 @@ function CanvasStage({
       tabIndex={0}
     >
       <div
-        className={`absolute top-0 left-0 origin-top-left will-change-transform ${shown ? "" : "invisible"}`}
+        className={`absolute top-0 left-0 origin-top-left will-change-transform ${shown ? "" : "pointer-events-none"}`}
         ref={world}
+        style={arrives(shown)}
       >
         <ScreenFrames source={source} tailwindUrl={tailwindUrl} />
         {beside}
       </div>
-      {shown ? <CanvasOverlay /> : null}
+      <div className="pointer-events-none absolute inset-0" style={arrives(shown)}>
+        {shown ? <CanvasOverlay /> : null}
+      </div>
       <HandMarks
         onStop={onStopHand}
         room={room}
@@ -640,7 +657,10 @@ function CanvasStage({
         }
       />
       <NamedMark />
-      <div className="pointer-events-none absolute inset-0 overflow-hidden *:pointer-events-auto">
+      <div
+        className="pointer-events-none absolute inset-0 overflow-hidden *:pointer-events-auto"
+        style={arrives(shown)}
+      >
         <CanvasNotes assets={assets} mate={mate} onAsk={onAsk} />
       </div>
       <CodeLinks />
@@ -806,8 +826,9 @@ function CanvasStage({
         <BringBackOffers at="foot" />
         <Brought />
         <Notice />
-        {/* What is in hand stands on the tools, at every width, while its column is away. */}
-        {open && selected && sheet === null && !propertiesShown ? (
+        {/* What is in hand stands on the tools, at every width, while its column is away; it
+              comes with the pages it is on. */}
+        {open && shown && selected && sheet === null && !propertiesShown ? (
           <div className="pointer-events-auto max-w-full animate-arrive motion-reduce:animate-none">
             <Toolbar aria-label="What is selected" data-canvas-chrome size="stage">
               <span
@@ -923,6 +944,7 @@ function PropertiesColumn({
   readonly shown: boolean;
 }) {
   const setInsetRight = useDesignSession((s) => s.setInsetRight);
+  const selected = useDesignSession((s) => s.selection.kind !== "none");
   // Under a finger its fields type at 16 px (the kit's, so a browser never zooms into one): it is
   // wider by as much, or "1D1713" reads "1D171".
   const coarse = useMediaQuery("(pointer: coarse)");
@@ -944,11 +966,22 @@ function PropertiesColumn({
       }}
     >
       {/* Its head is the name alone, whole. */}
-      <header className="flex h-11 shrink-0 items-center border-b border-rule px-3.5 empty:hidden">
-        <SelectionName />
+      <header className="flex h-11 shrink-0 items-center border-b border-rule px-3.5">
+        {selected ? <SelectionName /> : <DesignName />}
       </header>
       <div className="flex min-h-0 flex-1 flex-col">{children}</div>
     </div>
+  );
+}
+
+/** The column's head with nothing in hand: the design itself, by its name. */
+function DesignName() {
+  const name = useDesignSession((s) => s.manifest.name ?? "Design");
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-2">
+      <ShapesIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 truncate font-semibold text-foreground text-line">{name}</span>
+    </span>
   );
 }
 
@@ -1209,10 +1242,13 @@ function ScreenFrames({
   const moving = useRef(0);
   useEffect(() => {
     let last = store.getState().view;
-    return store.subscribe(({ view }) => {
+    return store.subscribe(({ view, shown }) => {
       if (view === last) return;
       const step = Math.hypot(view.x - last.x, view.y - last.y);
-      if (step > FAST_STEP || view.zoom !== last.zoom) moving.current = performance.now();
+      // A view aimed again before the canvas is shown is no hand moving it: what stands in it
+      // comes in meanwhile.
+      if (shown && (step > FAST_STEP || view.zoom !== last.zoom))
+        moving.current = performance.now();
       last = view;
     });
   }, [store]);
