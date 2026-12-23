@@ -7,7 +7,16 @@ import { loadDesignStyle } from "@t3tools/shared/design/styles";
 import { designStanding, type DesignStep } from "@t3tools/client-runtime/zerops/designStanding";
 import { drewSince } from "@t3tools/client-runtime/zerops/designSitting";
 import { failureWords } from "@t3tools/shared/failureWords";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+  type RefObject,
+} from "react";
 
 import { useDesignDrawers, useDesignsRead } from "~/zerops/designs/useDesign";
 import { designListMoving, type DesignMove } from "@t3tools/client-runtime/zerops/designList";
@@ -69,6 +78,7 @@ import { useStopDesignHand } from "~/zerops/designs/useDesign";
 import { useDesignRoom } from "~/zerops/designs/useDesignRoom";
 
 import { useDesignVisitedAt } from "../canvas/designVisits";
+import { historyStanding } from "../history/HistoryCard";
 import { designsLastOpenedFirst } from "./designOrder";
 import { DesignActDialog, type DesignAct } from "./DesignActs";
 import { useUiStateStore } from "~/uiStateStore";
@@ -260,7 +270,7 @@ export function DesignPanel(props: DesignPanelProps) {
   const drawersOf = useDesignDrawers(environmentId);
   // The guide's address, as the Mate's server gives it, goes in every design chip as it is.
   const guide = list.state === "known" ? list.guide : null;
-  // Its history is read while the sign is open.
+  // Its history is read while the sign or the history's own card is open.
   const [signOpen, setSignOpen] = useState(false);
   // Ages in the list, the history, and the sign's "Drawn last by Dana, 5 minutes ago".
   const now = useNowMs();
@@ -520,9 +530,13 @@ export function DesignPanel(props: DesignPanelProps) {
   // Read while the sign is open, and once as the design opens: what changed while the person
   // was away is said then (`awayLine`), once.
   const [awayTold, setAwayTold] = useState<string | null>(null);
+  const historyOpen = useSyncExternalStore(
+    useCallback((told: () => void) => canvas?.subscribe(told) ?? (() => {}), [canvas]),
+    () => historyStanding(canvas ?? undefined) !== null,
+  );
   const history = useDesignHistory(
     environmentId,
-    (signOpen || awayTold !== path) && saved !== null ? path : null,
+    (signOpen || historyOpen || awayTold !== path) && saved !== null ? path : null,
     saved?.at ?? null,
   );
   const awayFrom = useDesignVisitedAt(path ?? "");
