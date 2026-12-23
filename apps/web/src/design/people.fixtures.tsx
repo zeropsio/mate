@@ -24,7 +24,14 @@ import {
 } from "./canvas.fixtures";
 import { NOW } from "./time.fixtures";
 
-export type PeopleSceneKind = "walk" | "several" | "live" | "visit" | "view-only" | "asked";
+export type PeopleSceneKind =
+  | "walk"
+  | "several"
+  | "live"
+  | "visit"
+  | "view-only"
+  | "asked"
+  | "start";
 
 const HOME = DESIGN_FILES["home.html"]!;
 const CART = DESIGN_FILES["cart.html"]!;
@@ -224,17 +231,46 @@ const LIVE: ReadonlyArray<{
   },
 ];
 
+/**
+ * A new design started from words, as a real run makes it: empty while Juno reads; its theme alone;
+ * then three subagents each write their page's first section, about at once, and go on a section
+ * at a time.
+ */
+const START: ReadonlyArray<{ readonly hand: DesignHand; readonly steps: ReadonlyArray<string> }> = [
+  ["juno-home", "Home", "violet", "home.html", "card"],
+  ["juno-mend", "What we mend", "rose", "mend.html", "sand"],
+  ["juno-join", "Join in", "amber", "join.html", "moss"],
+].map(([id, name, face, screen, tone]) => ({
+  hand: {
+    ...SUBAGENT,
+    id: id!,
+    name: name!,
+    words: name!,
+    face: face!,
+    screen: screen!,
+    writing: true,
+  },
+  steps: sectionsOf(name!, tone!),
+}));
+/** When the theme lands, the first pages come, and each next section after them. */
+const START_THEME_MS = 4000;
+const START_PAGES_MS = 9000;
+const START_SECTION_MS = 3500;
+
 /** How long between two of Juno's writes. */
 const WRITE_MS = 2600;
 
 export function peopleScene(kind: PeopleSceneKind): DesignCanvasProps {
-  let files: ReadonlyMap<string, DesignText> = memoryFiles(DESIGN_FILES);
+  let files: ReadonlyMap<string, DesignText> =
+    kind === "start" ? new Map() : memoryFiles(DESIGN_FILES);
   let hands: ReadonlyArray<DesignHand> =
     kind === "walk" || kind === "visit" || kind === "view-only" || kind === "asked"
       ? [JUNO]
       : kind === "live"
         ? LIVE.map((one) => ({ ...one.hand, screen: null }))
-        : [JUNO, SUBAGENT, ANA];
+        : kind === "start"
+          ? [JUNO, ...START.map((one) => ({ ...one.hand, screen: null, writing: false }))]
+          : [JUNO, SUBAGENT, ANA];
   let session: DesignSessionStore | null = null;
   // What Juno's turn does now, as its working card would say it.
   let doing: string | null = null;
@@ -314,7 +350,35 @@ export function peopleScene(kind: PeopleSceneKind): DesignCanvasProps {
       sync();
     }, 6000);
   };
+  const begin = () => {
+    // Juno writes the theme; then it waits for the three it started, each at its page.
+    setTimeout(() => {
+      put("design.json", `{ "name": "Repair table" }`);
+      put("theme.css", DESIGN_FILES["theme.css"]!);
+      put("parts/button.html", DESIGN_FILES["parts/button.html"]!);
+      hands = hands.map((one) => (one.id === JUNO.id ? { ...one, screen: "theme.css" } : one));
+      sync();
+    }, START_THEME_MS);
+    for (const [index, { hand, steps }] of START.entries()) {
+      for (const [section, text] of steps.entries()) {
+        setTimeout(
+          () => {
+            put(hand.screen!, text);
+            hands = hands
+              .filter((one) => one.id !== JUNO.id)
+              .map((one) => (one.id === hand.id ? hand : one));
+            sync();
+          },
+          START_PAGES_MS + index * 300 + section * START_SECTION_MS,
+        );
+      }
+    }
+  };
   const start = () => {
+    if (kind === "start") {
+      begin();
+      return;
+    }
     if (kind === "live") {
       live();
       return;

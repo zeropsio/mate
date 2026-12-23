@@ -19,7 +19,7 @@ import {
   VariableIcon,
 } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
-import { memo, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 
 import { takeKeys } from "~/lib/surfaceKeys";
 import { useShallow } from "zustand/react/shallow";
@@ -80,6 +80,7 @@ import { CanvasOverlay } from "./CanvasOverlay";
 import { CanvasSheet, SheetValues } from "./CanvasSheet";
 import { AskPress } from "./AskPress";
 import { HeadActs, HeadMore } from "./HeadActs";
+import { firstSheetPlace, nothingDrawn } from "./firstSheet";
 import { slideWith, useSlide } from "./useSlide";
 import { CanvasToolbar, UndoPresses, ZoomMenu } from "./CanvasToolbar";
 import { Tip } from "./Tip";
@@ -89,6 +90,7 @@ import { NewScreens } from "./NewScreens";
 import { selectedWays } from "./presses";
 import { TextEditor } from "./TextEditor";
 import { useCanvasHands } from "./useCanvasHands";
+import { zoomStill } from "./zoomStill";
 import type { DesignRoom } from "~/zerops/designs/designRoom";
 import { useBringIn } from "../io/bringIn";
 import { BringPage } from "../io/BringPage";
@@ -404,17 +406,18 @@ function CanvasStage({
   const assets = useDesignSession((s) => s.assets);
   const [stage, setStage] = useState<HTMLDivElement | null>(null);
   const world = useRef<HTMLDivElement>(null);
+  /** The layer the world stands in, under the names and the chrome: a zoom's picture is its own. */
+  const worldLayer = useRef<HTMLDivElement>(null);
   const tool = useDesignSession((s) => s.heldTool ?? s.tool);
   const sourceState = useDesignSession((s) => s.sourceState);
   const hasScreens = useDesignSession((s) => s.screens.length > 0);
   // A new design's one page, nothing on it yet: what its Mate starts says it there.
-  const blank = useDesignSession((s) => {
-    const [only, ...more] = s.screens;
-    if (only === undefined) return true;
-    if (more.length > 0) return false;
-    const tree = s.tree(only);
-    return tree !== null && (tree.nodes.get(tree.body)?.children.length ?? 0) === 0;
-  });
+  const blank = useDesignSession(nothingDrawn);
+  // Anybody at work on the design, drawing or still waiting (the corner's faces): an empty design
+  // says its Mate starts, the pointers waiting under the words.
+  const atWork = useDesignSession((s) => s.hands.length > 0 || s.waitingHands.length > 0);
+  const startingWords =
+    starting ?? (atWork && mate !== undefined ? `${mate} is starting` : undefined);
   const setLayersOpen = useDesignSession((s) => s.setLayersOpen);
   const layersOpen = useDesignSession((s) => s.layersOpen);
   const columnPage = useDesignSession((s) => s.columnPage);
@@ -522,26 +525,33 @@ function CanvasStage({
   });
   useBringIn({ ask: onAsk });
 
-  // The view moves the world and the overlay's variables directly: a pan renders nothing.
+  // The view moves the world (`zoomStill`) and the overlay's variables directly, in one task: a pan
+  // renders nothing.
+  const stillName = useId();
   useEffect(() => {
-    if (!stage) return;
+    if (!stage || !world.current || !worldLayer.current) return;
+    const still = zoomStill(worldLayer.current, world.current, stillName);
     const apply = () => {
-      const { view } = store.getState();
-      if (world.current) {
-        world.current.style.transform = `translate3d(${view.x}px, ${view.y}px, 0) scale(${view.zoom})`;
-      }
+      const { view, shown, following, fitting } = store.getState();
+      // Only the person's own zoom is held: a view that follows the design, or the opening's aim,
+      // shows the pages as they are drawn.
+      still.write(view, shown && following === null && !fitting);
       stage.style.setProperty("--vx", `${view.x}`);
       stage.style.setProperty("--vy", `${view.y}`);
       stage.style.setProperty("--vz", `${view.zoom}`);
     };
     apply();
     let last = store.getState().view;
-    return store.subscribe((state) => {
+    const unsubscribe = store.subscribe((state) => {
       if (state.view === last) return;
       last = state.view;
       apply();
     });
-  }, [stage, store]);
+    return () => {
+      unsubscribe();
+      still.stop();
+    };
+  }, [stage, stillName, store]);
 
   // The stage's size, for fitting; the first time there are screens, they fit. The conversation
   // beside it going, coming or dragged wider uncovers or covers the canvas: its pages stand still,
@@ -653,17 +663,61 @@ function CanvasStage({
       role="application"
       tabIndex={0}
     >
-      <div
-        className={`absolute top-0 left-0 origin-top-left will-change-transform ${shown ? "" : "pointer-events-none"}`}
-        ref={world}
-        style={arrives(shown)}
-      >
-        <ScreenFrames source={source} tailwindUrl={tailwindUrl} />
-        {beside}
+      <div className="pointer-events-none absolute inset-0 overflow-clip" ref={worldLayer}>
+        <div
+          className={`absolute top-0 left-0 origin-top-left will-change-transform ${shown ? "pointer-events-auto" : ""}`}
+          ref={world}
+          style={arrives(shown)}
+        >
+          <ScreenFrames source={source} tailwindUrl={tailwindUrl} />
+          {beside}
+        </div>
       </div>
       <div className="pointer-events-none absolute inset-0" style={arrives(shown)}>
         {shown ? <CanvasOverlay /> : null}
       </div>
+      {/* Under the pointers: who is about to draw waits on the page. */}
+      {sourceState === "reading" ||
+      sourceState === "gone" ||
+      sourceState === "refused" ? null : blank && startingWords !== undefined ? (
+        // The page the Mate is about to draw stands there already, and says who is coming.
+        <FirstSheet starting title={startingWords}>
+          <Spinner aria-label={startingWords} size="md" />
+        </FirstSheet>
+      ) : !hasScreens ? (
+        <FirstSheet
+          title={
+            mayEdit
+              ? onAsk && mate !== undefined
+                ? `Tell ${mate} what to draw`
+                : "Nothing is drawn here yet"
+              : "Nothing is drawn here yet"
+          }
+        >
+          {onAsk && mayEdit ? (
+            <div
+              className="pointer-events-auto flex flex-wrap justify-center gap-2"
+              data-canvas-chrome
+            >
+              {FIRST_SCREENS.map((first) => (
+                <Button
+                  key={first.label}
+                  onClick={() => onAsk(first.ask)}
+                  size="sm"
+                  variant="secondary"
+                >
+                  {first.label}
+                </Button>
+              ))}
+            </div>
+          ) : null}
+          {mayEdit ? (
+            <Text className="flex items-center gap-1.5" variant="note">
+              or press <Kbd>F</Kbd> and draw a frame yourself
+            </Text>
+          ) : null}
+        </FirstSheet>
+      ) : null}
       <HandMarks
         onStop={onStopHand}
         room={room}
@@ -723,41 +777,6 @@ function CanvasStage({
         </Standing>
       ) : sourceState === "refused" ? (
         <Standing title="This design cannot be opened">You may not see this Mate's files.</Standing>
-      ) : blank && starting !== undefined ? (
-        // The page the Mate is about to draw stands there already, and says who is coming.
-        <FirstSheet title={starting}>
-          <Spinner aria-label={starting} size="md" />
-        </FirstSheet>
-      ) : !hasScreens ? (
-        <FirstSheet
-          title={
-            mayEdit
-              ? onAsk && mate !== undefined
-                ? `Tell ${mate} what to draw`
-                : "Nothing is drawn here yet"
-              : "Nothing is drawn here yet"
-          }
-        >
-          {onAsk && mayEdit ? (
-            <div className="flex flex-wrap justify-center gap-2">
-              {FIRST_SCREENS.map((first) => (
-                <Button
-                  key={first.label}
-                  onClick={() => onAsk(first.ask)}
-                  size="sm"
-                  variant="secondary"
-                >
-                  {first.label}
-                </Button>
-              ))}
-            </div>
-          ) : null}
-          {mayEdit ? (
-            <Text className="flex items-center gap-1.5" variant="note">
-              or press <Kbd>F</Kbd> and draw a frame yourself
-            </Text>
-          ) : null}
-        </FirstSheet>
       ) : null}
       <div
         className="absolute top-3 empty:hidden"
@@ -1049,16 +1068,35 @@ function LookingLine({ look }: { readonly look: DesignCanvasProps["look"] }) {
  * Where the first screen will stand: a blank page on the canvas, at a page's shape, holding what
  * is said while there is none (what to do first, or who is about to draw).
  */
-function FirstSheet({ title, children }: { readonly title: string; readonly children: ReactNode }) {
+function FirstSheet({
+  starting = false,
+  title,
+  children,
+}: {
+  /** Somebody is about to draw: the words stand higher, their pointers wait under them. */
+  readonly starting?: boolean;
+  readonly title: string;
+  readonly children: ReactNode;
+}) {
+  const place = useDesignSession(useShallow(firstSheetPlace));
+  const beside = useDesignSession((s) => s.insetLeft + s.insetRight > 0);
+  // On a page of the design's own the words go with the view, at once.
+  const onPage = useDesignSession((s) => s.places.size > 0);
   return (
-    <div className="pointer-events-none absolute inset-0 grid place-items-center p-6 pb-24">
-      <div
-        className="pointer-events-auto flex aspect-16/10 w-160 max-w-full flex-col items-center justify-center gap-4 bg-background p-6 text-center ring-1 ring-foreground/10"
-        data-canvas-chrome
-      >
-        <Text variant="headline">{title}</Text>
-        {children}
-      </div>
+    // The canvas's own hands reach through the page: a frame is drawn on it as beside it.
+    <div
+      className={`pointer-events-none absolute flex flex-col items-center gap-4 bg-background px-6 text-center ring-1 ring-foreground/10 ${starting ? "" : "justify-center py-6"}`}
+      style={{
+        left: place.left,
+        top: place.top,
+        width: place.width,
+        minHeight: place.height,
+        ...(starting ? { paddingTop: place.words } : {}),
+        ...(onPage ? {} : slideWith(beside, ["left", "width"])),
+      }}
+    >
+      <Text variant="headline">{title}</Text>
+      {children}
     </div>
   );
 }
@@ -1668,6 +1706,11 @@ function useFollowingFit(store: DesignSessionStore) {
         state.hands === previous.hands &&
         state.viewport === previous.viewport
       ) {
+        return;
+      }
+      // An empty design's first page: the view stands before it is ever painted.
+      if (previous.places.size === 0 && state.places.size > 0) {
+        state.refit();
         return;
       }
       if (timer !== undefined) return;

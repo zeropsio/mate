@@ -20,6 +20,11 @@ export default {
       label: "Juno and two subagents draw three versions a section at a time, as a real run saves",
     },
     {
+      id: "start",
+      group: mates,
+      label: "A new design from words: empty, its theme, three first pages at once, then they grow",
+    },
+    {
       id: "asked",
       group: mates,
       label: "Asked about Home: Juno's hand comes with its first word and says what it does",

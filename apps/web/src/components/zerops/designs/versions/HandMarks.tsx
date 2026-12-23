@@ -45,12 +45,13 @@ import {
   useDesignSession,
   useDesignSessionStore,
   useScreenBox,
-  type DesignSessionState,
+  type DesignSession,
   type DesignSessionStore,
   followedPerson,
   type FrameWalk,
   type PlacedHand,
 } from "../designSession";
+import { firstSheetPlace, nothingDrawn, waitingOnSheet } from "../canvas/firstSheet";
 import { slideWith } from "../canvas/useSlide";
 import { changedLately } from "../people/changedLately";
 import { Pointer, type PointerMotion } from "../people/Pointer";
@@ -673,16 +674,20 @@ const WAITING_FROM_PX = 120;
  */
 /**
  * Where a waiting pointer stands, in the world: beside the design's top right; under its bottom
- * left where the stage has no room beside it; in the view's middle when it has no screen yet. The
- * turn's own hand comes to the page it was asked about, just inside its corner.
+ * left where the stage has no room beside it; on the blank page, under its words, while nothing is
+ * drawn yet. The turn's own hand comes to the page it was asked about, just inside its corner.
  */
 function waitingSpot(
-  s: DesignSessionState,
+  s: DesignSession,
   hand: DesignHand,
   index: number,
 ): { x: number; y: number; zoom: number } {
-  const boxes = s.screens.flatMap((screen) => screenBox(s, screen) ?? []);
   const zoom = s.view.zoom;
+  const boxes = s.screens.flatMap((screen) => screenBox(s, screen) ?? []);
+  if (boxes.length === 0 || nothingDrawn(s)) {
+    const at = waitingOnSheet(firstSheetPlace(s), index);
+    return { x: (at.x - s.view.x) / zoom, y: (at.y - s.view.y) / zoom, zoom };
+  }
   const gap = (index * WAITING_GAP_PX) / zoom;
   const asked =
     s.doing?.conversation === hand.conversation && s.askedScreen !== null
@@ -690,19 +695,14 @@ function waitingSpot(
       : null;
   if (asked) return { x: asked.x + 40 / zoom, y: asked.y + 40 / zoom, zoom };
   const furthest = (s.viewport.width - s.insetRight - CHIP_ROOM - 16 - s.view.x) / zoom;
-  let x = (s.viewport.width / 2 - s.view.x) / zoom;
-  let y = (s.viewport.height / 3 - s.view.y) / zoom + gap;
-  if (boxes.length > 0) {
-    const beside = Math.max(...boxes.map((box) => box.x + box.width)) + 40 / zoom;
-    if (beside <= furthest) {
-      x = beside;
-      y = Math.min(...boxes.map((box) => box.y)) + gap;
-    } else {
-      x = Math.min(...boxes.map((box) => box.x));
-      y = Math.max(...boxes.map((box) => box.y + box.height)) + 48 / zoom + gap;
-    }
-  }
-  return { x, y, zoom };
+  const beside = Math.max(...boxes.map((box) => box.x + box.width)) + 40 / zoom;
+  if (beside <= furthest)
+    return { x: beside, y: Math.min(...boxes.map((box) => box.y)) + gap, zoom };
+  return {
+    x: Math.min(...boxes.map((box) => box.x)),
+    y: Math.max(...boxes.map((box) => box.y + box.height)) + 48 / zoom + gap,
+    zoom,
+  };
 }
 
 function WaitingPointer({
@@ -716,8 +716,6 @@ function WaitingPointer({
 }) {
   const store = useDesignSessionStore();
   const pointer = useRef<PointerMotion>(null);
-  // Beside the design's top right; under its bottom left where the stage has no room beside it;
-  // in the view's middle when it has no screen yet.
   const spot = useDesignSession((s) => {
     const at = waitingSpot(s, hand, index);
     return `${String(Math.round(at.x))} ${String(Math.round(at.y))} ${String(at.zoom)}`;

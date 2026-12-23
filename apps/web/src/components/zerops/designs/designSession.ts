@@ -51,6 +51,8 @@ import { agoWords } from "@t3tools/shared/timeWords";
 
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 
+import { firstPageView, nothingDrawn } from "./canvas/firstSheet";
+import { followingView } from "./canvas/followingView";
 import { innerEdits } from "./canvas/instanceSets";
 import { revertChange } from "./canvas/textPatch";
 import { changedElements, viewToSee } from "./canvas/undoSight";
@@ -841,15 +843,19 @@ export function createDesignSession(
    * The screens the turns under way have drawn, in the order they first did: the view that
    * follows holds them (`openingView`). Forgotten once no hand is left.
    */
+  // The design was opened on what stood in it; one shown empty is opened by its first pages.
+  let opened = true;
   const turnScreens: string[] = [];
   /** A turn drew while the view was the canvas's own: once it ends, nothing moves by itself. */
   let watched = false;
+  const onAPage = (file: string) => /\.html?$/iu.test(file) && !file.includes("/");
   const placeHands = (hands: ReadonlyArray<DesignHand>): ReadonlyArray<PlacedHand> => {
     for (const id of claims.keys()) if (!hands.some((hand) => hand.id === id)) claims.delete(id);
     const placed = hands.flatMap((hand) => {
       const claim = claims.get(hand.id);
       const screen = claim && claim.over === hand.screen ? claim.screen : hand.screen;
-      return screen === null ? [] : [{ ...hand, screen }];
+      // A write of the theme, the manifest or a part stands on no page: it waits beside them.
+      return screen === null || !onAPage(screen) ? [] : [{ ...hand, screen }];
     });
     if (hands.length === 0) turnScreens.length = 0;
     for (const hand of placed) {
@@ -867,7 +873,7 @@ export function createDesignSession(
     const subagents = hands.some((hand) => hand.by === "subagent");
     const waiting = hands.filter(
       (hand) =>
-        hand.screen === null &&
+        (hand.screen === null || !onAPage(hand.screen)) &&
         !hand.copy &&
         !hand.waiting &&
         !claims.has(hand.id) &&
@@ -957,6 +963,13 @@ export function createDesignSession(
         boxes.toSorted((a, b) => b.y - a.y || a.x - b.x),
         READABLE_ZOOM,
       );
+    };
+
+    /** What a design shown empty opens on: its one first page in the blank page's place, or all. */
+    const firstView = (state: DesignSessionState): CanvasView | null => {
+      const fit = openingView(state, true);
+      const [only, ...more] = state.screens.flatMap((screen) => screenBox(state, screen) ?? []);
+      return fit && only && more.length === 0 ? firstPageView(state, only, fit) : fit;
     };
 
     /**
@@ -2117,10 +2130,17 @@ export function createDesignSession(
       openView: () => {
         const state = get();
         const asked = state.openAt === null ? null : screenBox(state, state.openAt);
-        const view = asked ? viewToFit(asked, 1) : openingView(state, true);
+        const view = asked
+          ? viewToFit(asked, 1)
+          : nothingDrawn(state)
+            ? firstView(state)
+            : openingView(state, true);
         stopGlide();
         // At the screen asked for the view is the person's own; the whole design's follows it.
+        // With nothing to open on yet, the view follows: the first pages open it.
+        opened = view !== null;
         if (view) set({ view, fitting: asked === null });
+        else set({ fitting: true });
       },
       showCanvas: (shown) => {
         if (get().shown !== shown) set(shown ? { shown, openAt: null } : { shown });
@@ -2160,27 +2180,31 @@ export function createDesignSession(
         }
         // A turn's end moves nothing: the view stays where its drawing left it.
         if (watched && state.hands.length === 0 && !newRoom) return;
-        const fit = openingView(state);
+        const fit = opened ? openingView(state) : firstView(state);
         if (!fit) return;
         const now = get().view;
         // While a turn draws the view only ever goes out, to hold a page that would stand outside
-        // it; it never comes in again until the turn ends.
+        // it; it never comes in again until the turn ends. Shown, only a turn drawing moves the
+        // view by itself: the opening measured what stands in it before it was seen, and somebody
+        // else's change, or one's own making a screen taller, never does. A design shown empty
+        // is opened by its first pages (`followingView`).
         const drawing = state.hands.length > 0 && turnScreens.length > 0;
-        // Shown, only a turn drawing moves the view by itself: the opening measured what stands in
-        // it before it was seen, and somebody else's change, or one's own making a screen taller,
-        // never does.
-        if (!drawing && !newRoom) return;
-        const moved = drawing ? holdAt(state, now.zoom) : fit;
-        if (!moved) return;
-        const view = drawing && fit.zoom <= now.zoom ? fit : moved;
-        if (
-          Math.abs(view.zoom - now.zoom) < 0.001 &&
-          Math.abs(view.x - now.x) < 1 &&
-          Math.abs(view.y - now.y) < 1
-        ) {
-          return;
-        }
-        glideView(view, drawing ? WATCH_GLIDE_MS : REFIT_GLIDE_MS);
+        const view = followingView({
+          opened,
+          drawing,
+          newRoom,
+          fit,
+          hold: drawing ? holdAt(state, now.zoom) : null,
+          now,
+        });
+        const first = !opened;
+        opened = true;
+        if (!view) return;
+        // The first page comes where the blank page stood: aimed at once, never flown to.
+        if (first) {
+          stopGlide();
+          set({ view });
+        } else glideView(view, drawing ? WATCH_GLIDE_MS : REFIT_GLIDE_MS);
       },
       // A picture or a font is stored by the Mate: it waits for it, said at the press.
       putAsset: (file) =>
