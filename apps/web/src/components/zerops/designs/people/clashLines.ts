@@ -170,7 +170,7 @@ export function clashWords(
       });
     else
       news.push(
-        `${who} and ${names(lost)} both changed ${what}. ${who}'s stands, the other is in Recent changes.`,
+        `${who} and ${names(lost)} both changed ${what}. ${who}'s stands, the other is in History.`,
       );
   }
   return { mine, news };

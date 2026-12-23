@@ -7,3 +7,5 @@
 export const CARD_EDGE = 12;
 /** Under a bar: its 12 px from the top, its 36, and 8 between them. */
 export const CARD_TOP = 56;
+/** The least canvas width at which the cards stand over it; under it they are sheets. */
+export const CARDS_STAND_FROM = 900;

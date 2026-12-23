@@ -6,9 +6,18 @@
  */
 import { MANIFEST_FILE, readManifest, withNotesOf } from "@t3tools/shared/design/format";
 import { failureWords } from "@t3tools/shared/failureWords";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 
 import type { DesignSessionStore } from "../designSession";
+import { HistoryCard, HistoryStands, historyStanding } from "../history/HistoryCard";
 import type { DesignLibrary, DesignSource } from "../source";
 import { PastLine, pastWords } from "./DesignPast";
 import { DrawnDesign, type DrawnDesignProps } from "./DrawnDesign";
@@ -46,20 +55,12 @@ const behind = ({ next }: Looking): "now" | Then | null =>
   next !== null && (next === "now" || isRead(next)) ? next : null;
 const idOf = (one: "now" | Pick<Then, "state">) => (one === "now" ? "now" : one.state.id);
 
-interface LookedAtProps extends Omit<DrawnDesignProps, "past" | "sign" | "heights" | "onStands"> {
+interface LookedAtProps extends Omit<DrawnDesignProps, "past" | "heights" | "onStands"> {
   readonly now: number;
-  /**
-   * The corner's sign: `shown` is the state looked at, `onLook` looks at one, null for now. While
-   * an earlier state is looked at, `past` is what the sign says in place of where the design
-   * stands, and the sign opens the history alone.
-   */
-  readonly sign: (look: {
-    readonly shown: string | null;
-    readonly onLook: (state: PastState | null) => void;
-    readonly past?: { readonly words: string; readonly busy: boolean } | undefined;
-  }) => ReactNode;
   /** Whose work went in after a state, by name: bringing it back takes that along. */
   readonly since?: ((id: string) => ReadonlyArray<string>) | undefined;
+  /** What happened to the design, for the card that lists it; absent: no card. */
+  readonly history?: ComponentProps<typeof HistoryCard>["history"] | undefined;
   /** The Mate's container restarts: an earlier state asked for waits for it. */
   readonly restarting?: boolean | undefined;
   /** Makes the design again what it was; answers why it could not, null once it is. */
@@ -72,7 +73,7 @@ export function DesignLookedAt({
   onLook,
   onStands,
   now,
-  sign,
+  history,
   restarting = false,
   since,
   onBringBack,
@@ -100,17 +101,11 @@ export function DesignLookedAt({
               ? `${drawn.mate ?? "The Mate"} is ${restarting ? "restarting" : "away"}`
               : undefined,
         });
-  const corner = sign({
-    shown: wanted === "now" ? null : wanted.state.id,
-    onLook,
-    ...(words === null ? {} : { past: { words, busy: reading } }),
-  });
   const homeless = said !== null && isRead(said) ? notesWithoutPage(source, said.source) : 0;
   // While an earlier state is looked at the corner is its line, the sign inside it.
   const line =
     said === null || words === null ? undefined : (
       <PastLine
-        history={corner}
         key={said.state.id}
         leaving={wanted === "now"}
         notesWithoutPage={homeless}
@@ -125,39 +120,55 @@ export function DesignLookedAt({
   const plain = looking.shows === "now" && looking.next === null;
   const present = useMemo(() => (plain ? source : { ...source, mayEdit: false }), [plain, source]);
   const canvases = [looking.shows, behind(looking)].filter((canvas) => canvas !== null);
+  const { session } = drawn;
+  // The history stands over every canvas shown here, and each keeps clear of it.
+  const hears = useCallback((told: () => void) => session?.subscribe(told) ?? nothing, [session]);
+  const listed = useSyncExternalStore(hears, () =>
+    history === undefined ? null : historyStanding(session),
+  );
+  const foot = useSyncExternalStore(hears, () => session?.getState().insetBottom ?? 0);
+  const over = useMemo(
+    () => ({ card: listed === "card", foot: listed === "sheet" ? foot : 0, session }),
+    [listed, foot, session],
+  );
   return (
     <div className="relative min-h-0 flex-1">
-      {canvases.map((canvas, at) => {
-        const hidden = at > 0;
-        const stands = hidden ? onStands : undefined;
-        return (
-          <div
-            className={hidden ? "invisible absolute inset-0 flex" : "absolute inset-0 flex"}
-            inert={hidden}
-            key={idOf(canvas)}
-          >
-            {canvas === "now" ? (
-              <DrawnDesign
-                {...drawn}
-                onStands={stands}
-                past={line}
-                sign={line === undefined ? corner : undefined}
-                source={present}
-              />
-            ) : (
-              <DesignThen
-                drawn={drawn}
-                library={source.library ?? null}
-                onStands={stands}
-                past={line}
-                present={source}
-                sign={line === undefined ? corner : undefined}
-                then={canvas}
-              />
-            )}
-          </div>
-        );
-      })}
+      <HistoryStands value={over}>
+        {canvases.map((canvas, at) => {
+          const hidden = at > 0;
+          const stands = hidden ? onStands : undefined;
+          return (
+            <div
+              className={hidden ? "invisible absolute inset-0 flex" : "absolute inset-0 flex"}
+              inert={hidden}
+              key={idOf(canvas)}
+            >
+              {canvas === "now" ? (
+                <DrawnDesign {...drawn} onStands={stands} past={line} source={present} />
+              ) : (
+                <DesignThen
+                  drawn={drawn}
+                  library={source.library ?? null}
+                  onStands={stands}
+                  past={line}
+                  present={source}
+                  then={canvas}
+                />
+              )}
+            </div>
+          );
+        })}
+      </HistoryStands>
+      {session === undefined || history === undefined ? null : (
+        <HistoryCard
+          history={history}
+          looked={wanted === "now" ? null : wanted.state.id}
+          now={now}
+          onLook={onLook}
+          reading={reading}
+          session={session}
+        />
+      )}
     </div>
   );
 }
@@ -195,7 +206,6 @@ function DesignThen(props: {
   /** The library it draws from today: its own state then is not known. */
   readonly library: DesignLibrary | null;
   readonly past: ReactNode;
-  readonly sign: ReactNode;
   readonly onStands: (() => void) | undefined;
 }) {
   const { library, then, present } = props;
@@ -216,7 +226,7 @@ function DesignThen(props: {
       past={props.past}
       room={undefined}
       session={undefined}
-      sign={props.sign}
+      sign={undefined}
       source={source}
     />
   );

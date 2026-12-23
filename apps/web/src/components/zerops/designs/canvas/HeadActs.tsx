@@ -1,9 +1,10 @@
 /**
  * What can be done with the thing in hand, under its name at the head of the properties: a
- * screen's two verbs by name (play from it, build it), a version's one solid press (keep it), the
- * offer a change just earned (the same on the screen's phone page); the rest is under More at the
- * name's end (`HeadMore`). With the column hidden the same acts are in the thing's own menu and in
- * ⌘P.
+ * screen's two verbs by name (play from it, build it), a version's one solid press (keep it); the
+ * rest is under More at the name's end (`HeadMore`). The offer a change just earned (the same on
+ * the screen's phone page) is a sign on the name's line (`PhoneSign`): it comes and goes, and a
+ * line of its own would push everything under the name down each time. With the column hidden the
+ * same acts are in the thing's own menu and in ⌘P.
  */
 import { EllipsisIcon, HammerIcon, PlayIcon, SmartphoneIcon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -19,12 +20,10 @@ import { Tip } from "./Tip";
 
 export function HeadActs({
   onBuild,
-  phone,
   picture,
 }: {
   /** Asks the Mate for what is selected as a page of the app; absent where nothing builds. */
   readonly onBuild: (() => void) | undefined;
-  readonly phone: PhonePageAsk | null;
   /** The picture press, for a picture or an empty box, where it has no seat on the name's line. */
   readonly picture?: ReactNode;
 }) {
@@ -59,13 +58,22 @@ export function HeadActs({
         </>
       ) : null}
       {picture}
-      {phone?.fresh ? (
-        <Button onClick={phone.ask} size="xs" variant="ghost">
-          <SmartphoneIcon aria-hidden className="text-info" />
-          <span className="text-info">{phone.words}</span>
-        </Button>
-      ) : null}
     </div>
+  );
+}
+
+/**
+ * The offer the person's own change just earned, the same on the screen's phone page: one sign on
+ * the name's line, named in full to a reader and under the pointer.
+ */
+export function PhoneSign({ phone }: { readonly phone: PhonePageAsk | null }) {
+  if (!phone?.fresh) return null;
+  return (
+    <Tip label={phone.words}>
+      <Button aria-label={phone.words} onClick={phone.ask} size="icon-xs" variant="ghost">
+        <SmartphoneIcon aria-hidden className="text-info" />
+      </Button>
+    </Tip>
   );
 }
 

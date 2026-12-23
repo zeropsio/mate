@@ -1,6 +1,7 @@
 /**
  * What the card under the canvas's left bar shows: the design's layers, its components or its
- * variables, each opened by its own press on that bar.
+ * variables, each opened by its own press on that bar. Its history is a card of its own in the
+ * same place (`history/HistoryCard.tsx`).
  */
 import { LayersPanel } from "../layers/LayersPanel";
 import { useDesignSession } from "../designSession";

@@ -25,7 +25,6 @@ import {
   DesignLookedAt,
   type Looking,
 } from "~/components/zerops/designs/panel/DesignInTime";
-import { DesignPastList } from "~/components/zerops/designs/panel/DesignPast";
 import { DesignSign } from "~/components/zerops/designs/panel/DesignSign";
 import {
   DesignPanelView,
@@ -46,7 +45,7 @@ import {
   HERO_LINES,
   HERO_SOURCE,
 } from "./designs.screens.fixtures";
-import { memoryWrite } from "./canvas.fixtures";
+import { memoryWrite, textOf } from "./canvas.fixtures";
 import type { EvidenceFixture } from "./mount";
 import { withRunCards } from "./mount";
 import { NOW } from "./time.fixtures";
@@ -180,15 +179,64 @@ const readNoPast = () => Promise.reject(new Error("The Mate didn't answer."));
  */
 let openSession: DesignSessionStore | null = null;
 let openFiles = source(CHECKOUT_PATH).files;
-const OPEN_CHECKOUT: DesignSource = {
-  ...source(CHECKOUT_PATH),
-  write: memoryWrite(
-    () => openFiles,
-    (files) => {
-      openFiles = files;
-      openSession?.getState().sync({ ...OPEN_CHECKOUT, files });
+const tellOpen = (of: DesignSource, files: ReadonlyMap<string, DesignText>) => {
+  openFiles = files;
+  openSession?.getState().sync({ ...of, files });
+};
+/** `junoAfter`: Juno's own agent changes the Bag right after that many of the person's writes. */
+const openCheckout = (junoAfter: number | null): DesignSource => {
+  let writes = 0;
+  const self: DesignSource = {
+    ...source(CHECKOUT_PATH),
+    // As they stand now: a canvas drawn anew (back from an earlier state) reads what was written.
+    get files() {
+      return openFiles;
     },
-  ),
+    write: memoryWrite(
+      () => openFiles,
+      (files) => {
+        tellOpen(self, files);
+        if (++writes !== junoAfter) return;
+        // Found on disk, by no hand and nobody's save: the Mate's own agent wrote it.
+        const cart = openFiles.get("cart.html");
+        if (cart === undefined) return;
+        tellOpen(
+          self,
+          new Map(openFiles).set(
+            "cart.html",
+            textOf("cart.html", cart.text.replace("Your bag", "Your basket")),
+          ),
+        );
+      },
+    ),
+  };
+  return self;
+};
+const OPEN_CHECKOUT = openCheckout(null);
+const JUNO_CHECKOUT = openCheckout(3);
+const VISITED_CHECKOUT: DesignSource = {
+  ...OPEN_CHECKOUT,
+  get files() {
+    return openFiles;
+  },
+  mayEdit: false,
+};
+/** HQ's act as the Mate tells it: every file of the state `id` left, as the person's own bring-back. */
+const bringOpenBack = async (open: DesignSource, id: string): Promise<string | null> => {
+  const then = leftBy(CHECKOUT_PATH, id);
+  const at = SITTINGS.find((sitting) => sitting.id === id)?.at ?? new Date(NOW).toISOString();
+  tellOpen(
+    open,
+    new Map(
+      [...then.files].map(([file, each]) => [
+        file,
+        each.text === openFiles.get(file)?.text
+          ? openFiles.get(file)!
+          : { ...textOf(file, each.text), by: "person" as const, who: [DREW.dana], back: at },
+      ]),
+    ),
+  );
+  return null;
 };
 const holdOpenSession = (store: DesignSessionStore) => {
   openSession = store;
@@ -265,6 +313,16 @@ export interface DesignsScene {
   readonly looking: Looking | null;
   /** Whether an earlier state of it can be read. */
   readonly pastReads: boolean;
+  /** What the project saved of it, as its history's card is told; absent: the six sittings. */
+  readonly saved?: ComponentProps<typeof DesignInTime>["history"] extends infer History
+    ? NonNullable<History> extends { readonly saved: infer Saved }
+      ? Saved
+      : never
+    : never;
+  /** The person may only look. */
+  readonly visitor?: true;
+  /** Juno's own agent changes the Bag right after the person's third change. */
+  readonly junoDraws?: true;
   readonly pointed: PointedDesign | null;
   /** The composer holds the chip of what is pointed at. */
   readonly chip: boolean;
@@ -280,7 +338,7 @@ export interface DesignsScene {
 /** The open design's canvas, as the panel fills it. */
 const canvasOf = (
   open: DesignSource,
-  scene: Pick<DesignsScene, "standing">,
+  scene: Pick<DesignsScene, "standing" | "saved">,
   past: typeof readPast,
 ): ComponentProps<typeof DesignInTime> => ({
   asked: null,
@@ -288,31 +346,27 @@ const canvasOf = (
   now: NOW,
   onAsk: ignore,
   onBack: ignore,
-  onBringBack: async () => null,
+  onBringBack: (id) => bringOpenBack(open, id),
+  person: DREW.dana.name,
+  personId: DREW.dana.id,
   onPoint: ignore,
   onShown: ignore,
   readPast: past,
   since: () => ["Juno"],
+  history: {
+    saved:
+      scene.saved === undefined ? { state: "known", sittings: SITTINGS, last: [] } : scene.saved,
+    merged: scene.standing.word === "Merged" ? true : undefined,
+    faces: (by) => by.map(drawerOf),
+    mate: MATE,
+    me: DREW.dana,
+  },
   screenFile: { openFile: ignore, copyLink: ignore },
-  sign: (look) => (
+  sign: (
     <DesignSign
       name="Checkout"
       onStep={async () => "HQ did not answer: try again in a moment"}
-      past={look.past}
       standing={scene.standing}
-      history={(close) => (
-        <DesignPastList
-          history={{ state: "known", sittings: SITTINGS, last: [] }}
-          library={null}
-          now={NOW}
-          onLook={(sitting) => {
-            look.onLook(sitting);
-            close();
-          }}
-          readPast={past}
-          shown={look.shown}
-        />
-      )}
     />
   ),
   source: open,
@@ -331,11 +385,16 @@ function CheckoutCanvas({
 
 /** The menu's room, the conversation, and the Design tab beside it, at the owner's size. */
 export function DesignsSceneView(scene: DesignsScene) {
+  const standsOn = scene.visitor
+    ? VISITED_CHECKOUT
+    : scene.junoDraws
+      ? JUNO_CHECKOUT
+      : OPEN_CHECKOUT;
   const open: DesignSource | null =
     scene.open === null
       ? null
       : scene.gone === undefined
-        ? OPEN_CHECKOUT
+        ? standsOn
         : { ...OPEN_CHECKOUT, state: "gone", gone: scene.gone };
   const past = scene.pastReads ? readPast : readNoPast;
   const surfaces: RightPanelSurface[] =
@@ -672,6 +731,19 @@ export const designsScenes = {
     looking: { shows: "now", next: { state: SITTINGS[2]! } },
   }),
   "past-unread": scene({ ...base, open: CHECKOUT_PATH, pastReads: false }),
+  "history-reading": scene({ ...base, open: CHECKOUT_PATH, saved: { state: "reading" } }),
+  "history-failed": scene({
+    ...base,
+    open: CHECKOUT_PATH,
+    saved: { state: "failed", message: "The Mate didn't answer." },
+  }),
+  "history-none": scene({
+    ...base,
+    open: CHECKOUT_PATH,
+    saved: { state: "known", sittings: [], last: [] },
+  }),
+  visitor: scene({ ...base, open: CHECKOUT_PATH, visitor: true }),
+  "juno-draws": scene({ ...base, open: CHECKOUT_PATH, junoDraws: true }),
   deleted: scene({
     ...base,
     open: CHECKOUT_PATH,

@@ -83,29 +83,37 @@ export function ExportSection() {
                 value={row.format}
               />
             </span>
-            <IconPress
-              icon={<MinusIcon />}
-              name="Remove this export"
-              onPress={() => setExportRows(settings.filter((_, at) => at !== index))}
-            />
+            {/* Under a finger the press keeps a target of its own after the format. */}
+            <span className="flex shrink-0 pointer-coarse:mx-2.5">
+              <IconPress
+                icon={<MinusIcon />}
+                name="Remove this export"
+                onPress={() => setExportRows(settings.filter((_, at) => at !== index))}
+              />
+            </span>
           </FieldBar>
         </InspectorRow>
       ))}
       {settings.length > 0 ? (
-        <Button
-          aria-busy={busy || undefined}
-          disabled={busy}
-          onClick={() => {
-            setBusy(true);
-            void exportSelection(store, settings).finally(() => setBusy(false));
-          }}
-          size="xs"
-          variant="secondary"
-        >
-          {busy ? <Spinner /> : <DownloadIcon />}
-          <span className="min-w-0 truncate">{words === null ? "Export" : `Export ${words}`}</span>
-          {EXPORT_KEYS === null ? null : <Kbd size="sm">{EXPORT_KEYS}</Kbd>}
-        </Button>
+        // Under a finger its 28 px press keeps 8 px to either side: its target ends at the row above.
+        <div className="grid pointer-coarse:py-2">
+          <Button
+            aria-busy={busy || undefined}
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              void exportSelection(store, settings).finally(() => setBusy(false));
+            }}
+            size="xs"
+            variant="secondary"
+          >
+            {busy ? <Spinner /> : <DownloadIcon />}
+            <span className="min-w-0 truncate">
+              {words === null ? "Export" : `Export ${words}`}
+            </span>
+            {EXPORT_KEYS === null ? null : <Kbd size="sm">{EXPORT_KEYS}</Kbd>}
+          </Button>
+        </div>
       ) : null}
     </InspectorSection>
   );

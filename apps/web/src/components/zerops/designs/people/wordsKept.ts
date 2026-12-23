@@ -2,7 +2,7 @@
  * Nobody's words are lost without a line saying so. The words a person typed on this canvas are
  * remembered (by element, in the text they wrote) until someone else's change to the same screen
  * comes; any of those words it changes or takes away is said once, with who did it where that is
- * known. Recent changes takes their change back, as it does any.
+ * known. History takes their change back, as it does any.
  */
 import type { NodeId, ScreenTree } from "@t3tools/shared/design/model";
 import { followNodes, readScreen } from "@t3tools/shared/design/tree";
@@ -119,5 +119,5 @@ export function wordsTakenLine(
         ? `took away ${first.what}, with your words in it`
         : `wrote over your words in ${first.what}`
       : `changed your words in ${taken.length} places`;
-  return `${someone} ${what}. Recent changes takes theirs back.`;
+  return `${someone} ${what}. History takes theirs back.`;
 }

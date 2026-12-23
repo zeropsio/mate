@@ -99,8 +99,11 @@ export type CanvasSelection =
 
 export const NOTHING_SELECTED: CanvasSelection = { kind: "none" };
 
-/** The pages of the column beside the canvas. */
-export const COLUMN_PAGES = ["layers", "components", "variables"] as const;
+/**
+ * What the canvas's left bar opens under it: the three pages of what the design holds, and its
+ * history, which stands over every state it shows (`history/HistoryCard.tsx`).
+ */
+export const COLUMN_PAGES = ["layers", "components", "variables", "history"] as const;
 export type ColumnPage = (typeof COLUMN_PAGES)[number];
 
 /** A file's new text made from its current one, within a change of several files. */
@@ -223,6 +226,16 @@ export interface DesignChange {
   readonly at: number;
   /** The text field it was typed in (`EditingText.id`): what one typing saves is one step. */
   readonly typing?: number;
+  /**
+   * The change it takes back or makes again, as it was first made: whose it was and when. The
+   * history names a step by this on both sides of the present.
+   */
+  readonly was?: Pick<DesignChange, "by" | "at" | "agent">;
+  /**
+   * Found on disk with nobody writing it through the Mate's server and no hand named: the Mate's
+   * own agent made it (`DesignText.by`), which the host knows by name.
+   */
+  readonly agent?: true;
   readonly files: ReadonlyArray<{
     readonly file: string;
     readonly before: string | null;
@@ -648,6 +661,12 @@ export interface DesignSessionActions {
   readonly createFile: (file: string, text: string) => void;
   /** ⌘Z: takes back the person's own newest change; somebody else's never. */
   readonly undoChange: () => void;
+  /**
+   * Makes the design what it was right after the change `id`, null: before the first one held. It
+   * is undo and redo pressed as often as it takes: every later change taken back, newest first,
+   * anybody's; or the ones taken back made again up to it.
+   */
+  readonly goToChange: (id: number | null) => void;
   /** Takes back one change from the history, anybody's. */
   readonly takeBackChange: (id: number) => void;
   readonly redoChange: () => void;
@@ -1330,6 +1349,7 @@ export function createDesignSession(
       const sameFile =
         last &&
         last.by === change.by &&
+        last.agent === change.agent &&
         (last.by === "You"
           ? change.typing !== undefined && last.typing === change.typing
           : now - last.at < ONE_CHANGE_MS) &&
@@ -1603,6 +1623,11 @@ export function createDesignSession(
         id: ++changeId,
         at: Date.now(),
         by: "You",
+        was: change.was ?? {
+          by: change.by,
+          at: change.at,
+          ...(change.agent ? { agent: true } : {}),
+        },
         files: files as DesignChange["files"],
       };
       set(
@@ -1740,6 +1765,10 @@ export function createDesignSession(
         if (assetsKey(next.assets) !== assetsKey(get().assets)) set({ assets: next.assets });
         const changes: DesignChange["files"][number][] = [];
         const byFile = new Map<string, string | null>();
+        /** Files the Mate's own agent wrote: on disk, by no hand and nobody's save. */
+        const agents = new Set<string>();
+        /** Every file that came is of an earlier state the person themself brought back. */
+        let broughtByMe = true;
         const taken: Array<DesignSession["taken"][number]> = [];
         const shown = get().files;
         // Edits the source tells back have landed: laid over again, an insert would show twice.
@@ -1785,6 +1814,9 @@ export function createDesignSession(
           const themself = saved.length > 0 && saved.every(({ id }) => id === get().personId);
           if (lost !== null && !asked && !themself) taken.push({ ...lost, who: saved });
           byFile.set(file, writer?.name ?? (saved.length > 0 ? names(saved) : null));
+          if (!writer && saved.length === 0 && text !== undefined && text.by === undefined)
+            agents.add(file);
+          if (text !== undefined && !(text.back !== undefined && themself)) broughtByMe = false;
         }
         pending = pending.filter((op) => {
           const how = landed.get(op.file);
@@ -1824,9 +1856,18 @@ export function createDesignSession(
         // Back: what was drawn meanwhile goes now, through the one write path.
         if (back) void flush();
         // The first files are where the session starts, not a change.
-        if (!first) {
-          for (const change of changes)
-            record({ by: byFile.get(change.file) ?? null, files: [change] });
+        if (!first && changes.length > 0) {
+          const whole = changes.some(({ file }) => next.files.get(file)?.back !== undefined);
+          // An earlier state the person brought back is one change of their own: their undo
+          // takes it back whole, like anything else they did.
+          if (whole && broughtByMe) record({ by: "You", files: changes });
+          else
+            for (const change of changes)
+              record({
+                by: byFile.get(change.file) ?? null,
+                files: [change],
+                ...(agents.has(change.file) ? { agent: true as const } : {}),
+              });
         }
         const { following } = get();
         if (following && followedPerson(following) === null) {
@@ -1980,7 +2021,7 @@ export function createDesignSession(
               file,
               apply: (text) =>
                 text === null ? undefined : joinFile(file, theirs, text, mine)?.text,
-              refused: "It changed again meanwhile. Recent changes still has yours.",
+              refused: "It changed again meanwhile. History still has yours.",
             },
           ],
         });
@@ -2442,6 +2483,21 @@ export function createDesignSession(
       undoChange: () => takeBack("undo", (stack) => stack.findLastIndex((c) => c.by === "You")),
       redoChange: () => takeBack("redo", (stack) => stack.length - 1),
       takeBackChange: (id) => takeBack("undo", (stack) => stack.findIndex((c) => c.id === id)),
+      goToChange: (id) => {
+        const { undo, redo } = get();
+        const ahead = redo.findIndex((change) => change.id === id);
+        if (ahead !== -1) {
+          for (let left = redo.length - ahead; left > 0; left--) {
+            takeBack("redo", (stack) => stack.length - 1);
+          }
+          return;
+        }
+        const at = id === null ? -1 : undo.findIndex((change) => change.id === id);
+        if (id !== null && at === -1) return;
+        for (const later of undo.slice(at + 1).toReversed()) {
+          takeBack("undo", (stack) => stack.findIndex((change) => change.id === later.id));
+        }
+      },
       say,
       sayWhile,
       dismissNotice: () => set({ notice: null }),

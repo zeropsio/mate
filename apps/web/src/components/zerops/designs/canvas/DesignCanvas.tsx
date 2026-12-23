@@ -12,6 +12,7 @@ import {
   ChevronRightIcon,
   ComponentIcon,
   EllipsisIcon,
+  HistoryIcon,
   LayersIcon,
   PanelRightIcon,
   PlayIcon,
@@ -80,8 +81,8 @@ import { CanvasMenus } from "./CanvasMenus";
 import { CanvasOverlay } from "./CanvasOverlay";
 import { CanvasSheet, SHEET_GLIDE, SHEET_RISE, SheetValues } from "./CanvasSheet";
 import { AskPress } from "./AskPress";
-import { HeadActs, HeadMore } from "./HeadActs";
-import { CARD_EDGE, CARD_TOP } from "./cards";
+import { HeadActs, HeadMore, PhoneSign } from "./HeadActs";
+import { CARD_EDGE, CARD_TOP, CARDS_STAND_FROM } from "./cards";
 import { firstSheetPlace, nothingDrawn } from "./firstSheet";
 import { slideWith, useSlide } from "./useSlide";
 import { CanvasToolbar, RedoItem, UndoPresses, ZoomGroup, ZoomMenu } from "./CanvasToolbar";
@@ -466,7 +467,9 @@ function CanvasStage({
   const layersByItself = useRef(false);
   useEffect(() => {
     const wanted = layersChosen ?? filling;
-    if (store.getState().layersOpen === wanted) return;
+    // The history open over this canvas stays: coming back to now from a state looked at draws
+    // the canvas anew, and nothing closes by itself.
+    if (store.getState().layersOpen === wanted || store.getState().columnPage === "history") return;
     layersByItself.current = true;
     store.getState().setLayersOpen(wanted);
     layersByItself.current = false;
@@ -503,17 +506,19 @@ function CanvasStage({
       }),
     [store],
   );
+  // The history is its own card over every state the canvas shows; the rest is this canvas's.
+  const historyShown = layersOpen && columnPage === "history";
   // A design that is gone or refused keeps only the way back: nothing on it can be used.
   const open = sourceState !== "gone" && sourceState !== "refused";
   const sheet =
-    roomForOne || !open
+    roomForOne || !open || historyShown
       ? null
       : layersOpen && (front === "list" || !selected)
         ? "list"
         : selected && inspector
           ? "inspector"
           : null;
-  const listShown = layersOpen && roomForOne;
+  const listShown = layersOpen && roomForOne && !historyShown;
   const propertiesShown = Boolean(inspector) && propertiesOpen && roomForOne && open;
   // The list comes pulled up, as it was asked for; the inspector folded, as a tap is to look.
   const [sheetUp, setSheetUp] = useState(false);
@@ -818,11 +823,12 @@ function CanvasStage({
                 </Button>
               </Tip>
             ) : null}
-            {/* Each of the left card's three pages has its own press: it opens that page, and closes it
+            {/* Each of the left card's pages has its own press: it opens that page, and closes it
                 again. No press ever opens another page than the one it names. */}
             {open
               ? COLUMN_PAGES.map((each) => {
-                  const shown = listShown && columnPage === each.page;
+                  const shown =
+                    each.page === "history" ? historyShown : listShown && columnPage === each.page;
                   const press = () => {
                     if (shown) {
                       setLayersOpen(false);
@@ -878,12 +884,13 @@ function CanvasStage({
       {!past && open ? <StandingLine mate={mate} /> : null}
       {inspector ? (
         <PropertiesColumn
-          acts={<HeadActs onBuild={onBuild} phone={phone} />}
+          acts={<HeadActs onBuild={onBuild} />}
           // A picture's one press is a sign: it stands on the name's line, so an element's head
           // is as tall as any other's and nothing under it moves from one selection to the next.
           more={
             <>
               {picture}
+              <PhoneSign phone={phone} />
               <HeadMore onBuild={onBuild} />
             </>
           }
@@ -933,6 +940,7 @@ function CanvasStage({
                 </span>
               </span>
               {versions ? <KeepVersion /> : <SheetValues onUp={() => setSheetUp(true)} />}
+              <PhoneSign phone={phone} />
             </>
           }
           onClose={() => store.getState().select(NOTHING_SELECTED)}
@@ -941,7 +949,7 @@ function CanvasStage({
         >
           {/* What can be done with it, as under the column's name; nothing where there is none. */}
           <div className="flex shrink-0 border-b border-rule px-3 pb-2 has-[>:empty]:hidden">
-            <HeadActs onBuild={onBuild} phone={phone} picture={picture} />
+            <HeadActs onBuild={onBuild} picture={picture} />
           </div>
           {inspector}
         </CanvasSheet>
@@ -1028,6 +1036,7 @@ const COLUMN_PAGES = [
   { page: "layers", name: "Layers", Icon: LayersIcon },
   { page: "components", name: "Components", Icon: ComponentIcon },
   { page: "variables", name: "Variables", Icon: VariableIcon },
+  { page: "history", name: "History", Icon: HistoryIcon },
 ] as const;
 
 /**
@@ -1039,7 +1048,7 @@ function BarMore({
   onPage,
   zoom,
 }: {
-  readonly onPage: (page: "components" | "variables") => void;
+  readonly onPage: (page: Exclude<(typeof COLUMN_PAGES)[number]["page"], "layers">) => void;
   readonly zoom: boolean;
 }) {
   const mayEdit = useDesignSession((s) => s.mayEdit);
@@ -1107,9 +1116,6 @@ function useZoomBehind(
 const leftOf = (element: HTMLElement): number =>
   element.offsetLeft +
   (element.offsetParent instanceof HTMLElement ? leftOf(element.offsetParent) : 0);
-
-/** The least canvas width at which the cards stand over it; under it they are sheets. */
-const CARDS_STAND_FROM = 900;
 
 /**
  * Everything about what is selected, docked at the canvas's right edge while the person has it

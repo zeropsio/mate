@@ -5,12 +5,12 @@
  */
 import { loadDesignStyle } from "@t3tools/shared/design/styles";
 import { designStanding, type DesignStep } from "@t3tools/client-runtime/zerops/designStanding";
+import { drewSince } from "@t3tools/client-runtime/zerops/designSitting";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 
 import { useDesignDrawers, useDesignsRead } from "~/zerops/designs/useDesign";
 import { designListMoving, type DesignMove } from "@t3tools/client-runtime/zerops/designList";
-import { drewSince } from "@t3tools/client-runtime/zerops/designSitting";
 import { useNowMs } from "~/zerops/useNowMs";
 import { copyName } from "@t3tools/shared/design/naming";
 import { create } from "zustand";
@@ -40,7 +40,6 @@ import {
 import { DesignDrawers } from "./DesignDrawers";
 import { heldSession, holdSession } from "../canvas/heldSessions";
 import { DesignInTime } from "./DesignInTime";
-import { DesignPastList } from "./DesignPast";
 import { DesignPanelView, type DesignStart, type DesignWayIn } from "./DesignPanelView";
 import { DesignPicture } from "./DesignPicture";
 import { DesignSign } from "./DesignSign";
@@ -669,6 +668,19 @@ export function DesignPanel(props: DesignPanelProps) {
                         ? drewSince(history.sittings, id, personId ?? null)
                         : []
                     }
+                    history={{
+                      saved: saved === null ? null : history,
+                      merged:
+                        saved?.place?.main === "same" || saved?.place?.main === "behind"
+                          ? true
+                          : undefined,
+                      faces: (by) => drawersOf({ saved: { _tag: "saved", at: null, by: [...by] } }),
+                      mate,
+                      me:
+                        personId === null
+                          ? null
+                          : { kind: "person", id: personId, name: person ?? "You" },
+                    }}
                     onBringBack={bringOpenBack}
                     readPast={readPast}
                     screenFile={screenFile}
@@ -676,31 +688,13 @@ export function DesignPanel(props: DesignPanelProps) {
                     onShown={() => {
                       if (asked !== null) useDesignReveal.getState().settle(asked.at);
                     }}
-                    sign={(look) =>
+                    sign={
                       shown === undefined || standing === null ? undefined : (
                         <DesignSign
                           name={shown.name}
+                          onOpen={setSignOpen}
                           onStep={(step) => takeFurther(shown.path, step)}
                           standing={standing}
-                          past={look.past}
-                          onOpen={setSignOpen}
-                          history={
-                            saved === null
-                              ? undefined
-                              : (close) => (
-                                  <DesignPastList
-                                    history={history}
-                                    library={source.library}
-                                    now={now}
-                                    onLook={(sitting) => {
-                                      look.onLook(sitting);
-                                      close();
-                                    }}
-                                    readPast={readPast}
-                                    shown={look.shown}
-                                  />
-                                )
-                          }
                         />
                       )
                     }

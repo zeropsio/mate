@@ -6,7 +6,6 @@
  * seldom reached by eye (hand, scale) stays on its key, in ⌘P and in the right-press menu.
  */
 import {
-  ChevronDownIcon,
   ChevronUpIcon,
   CircleIcon,
   HexagonIcon,
@@ -25,8 +24,6 @@ import {
 } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 import { memo, useState } from "react";
-
-import { agoWords } from "@t3tools/shared/timeWords";
 
 import { Button } from "~/components/ui/button";
 import {
@@ -295,13 +292,10 @@ function ZoomItem(props: {
   );
 }
 
-/** How many changes the history menu lists, newest first. */
-const HISTORY_SHOWN = 8;
-
 /**
- * Back and forward in the person's own changes, and everybody's latest ones behind the small
- * arrow. Undo stands in the navigation corner at every width: a finger slips on a phone first.
- * Forward and the latest changes leave a narrow canvas's bar (`RedoItem` behind its More).
+ * Back and forward in the person's own changes. Undo stands in the navigation corner at every
+ * width: a finger slips on a phone first; forward leaves a narrow canvas's bar (`RedoItem` behind
+ * its More). Everybody's changes are the history's card.
  */
 export function UndoPresses() {
   const canUndo = useDesignSession((s) => s.mayEdit && s.undo.some((c) => c.by === "You"));
@@ -327,7 +321,6 @@ export function UndoPresses() {
             <Redo2Icon aria-hidden />
           </Button>
         </Tip>
-        <ChangeHistory />
       </span>
     </>
   );
@@ -342,54 +335,5 @@ export function RedoItem() {
       <Redo2Icon aria-hidden />
       {actById("redo")?.name ?? "Redo"}
     </MenuItem>
-  );
-}
-
-/**
- * Everybody's latest changes to the design, who made each and on which screen: a press takes
- * that one back. ⌘Z takes back only the person's own.
- */
-function ChangeHistory() {
-  const changes = useDesignSession((s) => s.undo);
-  const takeBack = useDesignSession((s) => s.takeBackChange);
-  const nameOf = useDesignSession((s) => s.screenName);
-  const shown = changes.slice(-HISTORY_SHOWN).toReversed();
-  // Ages are read when the menu opens.
-  const [now, setNow] = useState(0);
-  return (
-    <Menu onOpenChange={(open) => open && setNow(Date.now())}>
-      <Tip label="Recent changes" side="bottom">
-        <MenuTrigger
-          render={
-            <Button
-              aria-label="Recent changes"
-              disabled={shown.length === 0}
-              size="icon-2xs"
-              variant="ghost"
-            />
-          }
-        >
-          <ChevronDownIcon aria-hidden />
-        </MenuTrigger>
-      </Tip>
-      <MenuPopup align="start" side="bottom">
-        <MenuGroup>
-          <MenuGroupLabel>Take back a change</MenuGroupLabel>
-          {shown.map((change) => {
-            const files = change.files.map((f) => nameOf(f.file));
-            return (
-              <MenuItem key={change.id} onClick={() => takeBack(change.id)}>
-                <span className="min-w-0 flex-1 truncate">
-                  {change.by ?? "Someone"} · {files.join(", ")}
-                </span>
-                <span className="text-muted-foreground tabular-nums">
-                  {agoWords(new Date(change.at).toISOString(), now, { style: "bare" })}
-                </span>
-              </MenuItem>
-            );
-          })}
-        </MenuGroup>
-      </MenuPopup>
-    </Menu>
   );
 }

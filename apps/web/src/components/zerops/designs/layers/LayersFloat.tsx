@@ -4,7 +4,7 @@
  * a fit keeps to the room it leaves (`insetLeft`).
  * Dragged by its far edge it grows as wide as its names need, and is as wide the next time.
  */
-import { useEffect, useRef, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
 
 import { useResizableWidth } from "~/hooks/useResizableWidth";
 
@@ -12,7 +12,8 @@ import { Card } from "~/components/ui/card";
 
 import { CARD_EDGE, CARD_TOP } from "../canvas/cards";
 import { useSlide } from "../canvas/useSlide";
-import { useDesignSession } from "../designSession";
+import { useDesignSession, useDesignSessionStore } from "../designSession";
+import { HistoryStands } from "../history/HistoryCard";
 import { SystemColumn } from "../system/SystemColumn";
 
 const WIDTH = { least: 240, most: 560, first: 260 } as const;
@@ -32,10 +33,18 @@ export function LayersFloat({ folded = false }: { readonly folded?: boolean }) {
   // wide as that while the page shows, and goes back with the page.
   const [need, setNeed] = useState(0);
   const wide = Math.max(width, need);
+  // The history stands over every state of the design, in this card's place and as wide as it
+  // was dragged, or as the sheet at the foot: the canvas of an earlier state keeps clear of it
+  // too (the design's own is told by the sheet itself).
+  const history = use(HistoryStands);
+  const store = useDesignSessionStore();
   useEffect(() => {
     // The screens stand still: the next fit keeps to the room that is left.
-    setInsetLeft(shown ? wide + CARD_EDGE : 0);
-  }, [shown, wide, setInsetLeft]);
+    setInsetLeft(shown ? wide + CARD_EDGE : history.card ? width + CARD_EDGE : 0);
+  }, [shown, history.card, wide, width, setInsetLeft]);
+  useEffect(() => {
+    if (store !== history.session) store.getState().setInsetBottom(history.foot);
+  }, [store, history.session, history.foot]);
   useEffect(() => () => setInsetLeft(0), [setInsetLeft]);
   // Opened by a key (⌥1) the list takes the keyboard from the canvas, and gives it back on closing.
   const float = useRef<HTMLDivElement>(null);
