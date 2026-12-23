@@ -259,7 +259,7 @@ export function PlaceLine({
           // Where the line is narrow its tiles (and a fix before them) take a line of their own
           // under its words, indented past the dot: how it stands and what it runs read whole.
           <span
-            className="relative z-10 flex min-w-0 shrink-0 flex-wrap items-center justify-end gap-2 @max-md/place:order-last @max-md/place:basis-full @max-md/place:justify-start @max-md/place:ps-4"
+            className="relative z-10 flex min-w-0 shrink-0 flex-wrap items-center justify-end gap-2 empty:hidden @max-md/place:order-last @max-md/place:basis-full @max-md/place:justify-start @max-md/place:ps-4"
             data-zerops-place-tiles=""
           >
             {tiles}

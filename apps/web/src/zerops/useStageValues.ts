@@ -28,13 +28,18 @@ export interface StageValueSteps {
   readonly unrestarted: NonNullable<VaultRestartsEnded["failed"]> | undefined;
 }
 
-export function useStageValues(projectId: string, lacks: StageLacks): StageValueSteps {
+/** Whether the person may change the Stage; undefined while that is being read. */
+export function useStageOperator(projectId: string) {
   const orgId = useAccountOrgId();
   const project = useMemo(
     () => (orgId === null ? undefined : { orgId, projectId }),
     [orgId, projectId],
   );
-  const operates = useProjection(projectOperator, project ?? null, UNDECIDED);
+  return { project, operates: useProjection(projectOperator, project ?? null, UNDECIDED) };
+}
+
+export function useStageValues(projectId: string, lacks: StageLacks): StageValueSteps {
+  const { project, operates } = useStageOperator(projectId);
   const view = useProjectVault(operates === true ? projectId : null);
   const run = useSignedInVaultRun();
   const restartAtHq = useRestartReadersAtHq(run, project);

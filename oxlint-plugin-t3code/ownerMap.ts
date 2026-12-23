@@ -2291,6 +2291,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "stageLacksSentence",
       "missingValues",
       "StageLacks",
+      "useStageOperator",
       "useStageValues",
       "StageValueSteps",
     ],
