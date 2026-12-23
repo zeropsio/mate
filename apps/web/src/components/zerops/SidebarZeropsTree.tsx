@@ -97,6 +97,7 @@ import { WorkCount } from "../ui/stops";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { MateAutomatedMark } from "./MateAutomatedMark";
+import { useMateServicesNotBuilt } from "./MateServicesNotBuilt";
 import { MateDot } from "./MateDot";
 import { MateOwnerMark } from "./MateOwnerMark";
 import { mateBirthFace, type ZeropsAgentActivity } from "@t3tools/client-runtime/data";
@@ -215,6 +216,7 @@ import {
   MateSettingsMark,
   ProjectPageMark,
   ROW_BOX,
+  ROW_BOX_MARKED,
   ROW_LINE_END,
   ROW_TAGS,
   TITLE_END,
@@ -2667,6 +2669,7 @@ function MateRowView<T extends RosterCandidate>({
     change,
   });
   const { automated } = useMateRow(candidate.project.id);
+  const notBuilt = useMateServicesNotBuilt(candidate.project.id);
   const workCount = change?.count;
   const warmIntent = useWarmIntent(activity?.threadKey);
   const mayOpen = !deleting && !outsideHq && !noAccess;
@@ -2727,7 +2730,7 @@ function MateRowView<T extends RosterCandidate>({
 
   const body = (tags: ReactNode) => (
     <div
-      className={ROW_BOX}
+      className={cn(ROW_BOX, notBuilt !== null && ROW_BOX_MARKED)}
       style={rowBoxStyle(controls)}
       data-menu-row-box=""
       data-zerops-mate-row={candidate.project.id}
@@ -2784,8 +2787,9 @@ function MateRowView<T extends RosterCandidate>({
         // Resting on it, focusing or touching it warms its conversation, so
         // a press finds its rows already placed (`KeptTimelines`).
         {...warmIntent}
-        onClick={() => {
+        onClick={(event) => {
           if (drag.swallowClick()) return;
+          if (notBuilt?.takes(event) === true) return;
           if (!mayOpen) return;
           // The band leaves for this row in the press's own frame (`slideSelectedBandTo`), and the
           // conversation is drawn once that frame is painted (`afterPaint`).
@@ -2888,6 +2892,8 @@ function MateRowView<T extends RosterCandidate>({
                 </span>
               </>
             )}
+            {/* In the name's own line, so it stays whole where the marks after it give way. */}
+            {notBuilt === null ? null : <span className="ms-1.5 flex">{notBuilt.mark}</span>}
           </span>
         }
         badges={
@@ -3053,6 +3059,7 @@ function MateRowView<T extends RosterCandidate>({
           )}
         </span>
       )}
+      {notBuilt?.press}
       {kid ? null : <ProjectReleasePress />}
     </div>
   );
@@ -3247,7 +3254,6 @@ function MateLastLine({
     case "restart-failed":
     case "mate-change-failed":
     case "handover-failed":
-    case "services-failed":
       return (
         <span
           className="block text-body leading-5.5 truncate text-status-failed-text"

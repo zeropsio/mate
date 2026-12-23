@@ -32,6 +32,12 @@ export default {
     { id: "asks-15", label: "Fifteen asks in one project", shows: "known" },
     { id: "asks-30", label: "Thirty asks in one project", shows: "known" },
     { id: "default", label: "Projects and their Mates", shows: "known" },
+    { id: "service-failed", label: "A Mate whose worker didn't build", shows: "known" },
+    {
+      id: "service-failed-asks",
+      label: "A Mate whose worker didn't build asks you something",
+      shows: "known",
+    },
     { id: "board", label: "Projects with tasks in progress and in the backlog", shows: "known" },
     {
       id: "asks-several",

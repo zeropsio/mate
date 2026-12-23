@@ -19,6 +19,11 @@ export default {
       shows: "overview",
     },
     {
+      id: "service-failed",
+      label: "Almanac · two Mates, Wren's worker didn't build",
+      shows: "overview",
+    },
+    {
       id: "names-first",
       label: "Almanac · no Production yet: Stage's first release counts the change that waits",
       shows: "overview",

@@ -10,12 +10,14 @@ import { cn } from "~/lib/utils";
 import { MateDot } from "../MateDot";
 import { drawn } from "../projects/flowSteps";
 import type { CardMateReading } from "../projects/projectCard.logic";
+import type { ServicesNotBuiltMark } from "../MateServicesNotBuilt";
 
 /**
  * Props: `name`; `face` (its `MateFace`, 32 px on a card); `time` (the right of its name: a
  * `MateRowTime`); `reading` (`cardMateReading(…)`: its line and tone); `line` (drawn in place of
  * the words); `onOpen` (opens its conversation; `undefined` where it cannot open yet); `actions` (a
- * verb its container needs); `mark` (after its name, `MateAutomatedMark`); `crew` (its crew's line,
+ * verb its container needs); `mark` (after its name, `MateAutomatedMark`); `notBuilt` (before it,
+ * `useMateServicesNotBuilt`); `crew` (its crew's line,
  * `CrewPulseRow`). Renders `role="listitem"`: put it in a list.
  */
 export interface MateRowProps {
@@ -33,6 +35,8 @@ export interface MateRowProps {
   readonly actions?: ReactNode;
   /** The mark after its name: an automated Mate's (`MateAutomatedMark`); absent, none. */
   readonly mark?: ReactNode;
+  /** The mark of its project's services that never built, first after its name; `null`: none. */
+  readonly notBuilt?: ServicesNotBuiltMark | null;
   /**
    * Its crews' one line (`CrewPulseRow`), under its own line on the same text edge: the row's press
    * spans it, so it holds no press of its own.
@@ -50,6 +54,7 @@ export function MateRow({
   onOpen,
   actions,
   mark,
+  notBuilt = null,
   crew,
 }: MateRowProps) {
   return (
@@ -66,11 +71,19 @@ export function MateRow({
                 aria-label={`Open ${name}`}
                 className="max-w-full after:absolute after:inset-0"
                 data-ov-mate-open=""
-                onClick={onOpen}
+                onClick={(event) => {
+                  if (notBuilt?.takes(event) !== true) onOpen();
+                }}
                 tone="plain"
               >
                 <span className="truncate">{name}</span>
               </InlineButton>
+            </span>
+          )}
+          {notBuilt === null ? null : (
+            <span className="flex h-5.5">
+              {notBuilt.mark}
+              {notBuilt.press}
             </span>
           )}
           {mark}

@@ -64,6 +64,7 @@ import { Text } from "~/components/ui/text";
 import { LeaveDialogContext } from "~/components/zerops/gitBrowser/GitBrowserLink";
 import { CrewLights, type CrewsPart } from "~/components/zerops/crew/CrewLights";
 import { MateFace, type MateFaceProps } from "~/components/zerops/primitives";
+import type { ServicesNotBuiltMark } from "~/components/zerops/MateServicesNotBuilt";
 import type { MateFaceCue } from "~/zerops/mateMoments.logic";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
@@ -122,6 +123,8 @@ export interface AppBarViewProps {
     | null
     | undefined;
   readonly project: { readonly name: string } | null;
+  /** After the Mate's name in its own conversation: its services that never built. */
+  readonly notBuilt?: ServicesNotBuiltMark | null;
   /** The Mate's work panel: its rows' presses, where they open, its places and its Board. */
   readonly tasks: TasksPanelContent;
   /** The Mate's settings; `null` where its project's Mates do not list it. */
@@ -525,6 +528,7 @@ export function AppBarView({
   here,
   crewmate = null,
   project,
+  notBuilt = null,
   tasks,
   onSettings = null,
   appOnMain = null,
@@ -766,6 +770,16 @@ export function AppBarView({
                 )}
               </PlaceSwitchItem>
             </Button>
+          )}
+          {notBuilt === null || here !== "mate" ? null : (
+            // A finger's room is the bar's whole height: the mark opens for a tap near it.
+            <span
+              className="relative flex h-7 shrink-0 items-center ps-1.5 pointer-coarse:after:absolute pointer-coarse:after:-inset-y-2 pointer-coarse:after:inset-x-0"
+              onClick={(event) => notBuilt.takes(event)}
+            >
+              {notBuilt.mark}
+              {notBuilt.press}
+            </span>
           )}
           {crewPlace}
         </PlaceSwitch>

@@ -255,7 +255,7 @@ export const mateMessageNoticeHeading = (
   title?: string,
   settled?: MateNoticeSettlement,
 ): string => {
-  if ("service" in about) return `${about.service.name} didn't build`;
+  if ("service" in about) return `${about.service.name} didn’t build`;
   const name = title?.trim();
   const change = name || `#${about.number}`;
   const reference = name ? `"${name}"` : change;

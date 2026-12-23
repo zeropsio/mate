@@ -5,30 +5,18 @@
  * GitHub checks failed, or, merged unchecked, its checks failed on main or were not read. A service
  * that did not come up has no Draft, and its sentence names it.
  */
-import type { MateMessageAbout, MateServiceNotice } from "@t3tools/contracts";
+import type { MateMessageAbout } from "@t3tools/contracts";
 import type { HqChange } from "@t3tools/shared/hqChanges";
 
 import { previewBuildFailure, reasonLead } from "../../../zerops/changeNotices.ts";
+import { serviceNotBuiltWords } from "../../../zerops/serviceNotBuilt.ts";
 import { previewFailedRepo } from "../../../zerops/work/workStep.ts";
-
-/** Why Zerops built nothing of a service, for the codes a person can read a cause in. */
-const SERVICE_WHY = new Map([
-  ["zeropsYamlSetupNotFound", "its code has no zerops.yaml setup for it"],
-]);
-
-/** Why the service a notice is about did not build, as a clause; none where its code says nothing. */
-const serviceWhy = (about: MateServiceNotice): string | undefined =>
-  SERVICE_WHY.get(about.service.code ?? "");
 
 export function noticeQuoteOf(
   about: typeof MateMessageAbout.Type,
   build: HqChange["previewBuild"] | undefined,
 ): string {
-  if ("service" in about) {
-    const why = serviceWhy(about);
-    const said = `${about.service.name} didn't build`;
-    return why === undefined ? `${said}.` : `${said}: ${why}.`;
-  }
+  if ("service" in about) return serviceNotBuiltWords(about.service);
   if ("conflict" in about) return "conflicts with the merged code.";
   if ("refused" in about) return "wasn’t merged: it needs a fix.";
   if ("mergedChecks" in about) {

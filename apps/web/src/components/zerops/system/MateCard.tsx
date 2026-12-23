@@ -61,6 +61,7 @@ function CompactCard({
   endDrops = false,
   verbs,
   press,
+  aside,
   surface,
 }: {
   readonly face: ReactNode;
@@ -73,6 +74,8 @@ function CompactCard({
   /** A verb only this card has, on a line under its words. */
   readonly verbs?: ReactNode;
   readonly press?: ReactElement<{ className?: string; children?: ReactNode }> | undefined;
+  /** The press of a mark in `title`, which may not stand inside the card's own. */
+  readonly aside?: ReactNode;
   readonly surface: string;
 }) {
   const body = (
@@ -122,6 +125,7 @@ function CompactCard({
             body,
           )
         )}
+        {aside}
         {end === undefined || end === null ? null : (
           // On the first line's own 20 px: a door's extra height overhangs it.
           <span
@@ -165,6 +169,7 @@ export function OverviewMateCard({
   onOpen,
   actions,
   mark,
+  notBuilt = null,
   doors,
   spent,
 }: MateRowProps & {
@@ -175,15 +180,26 @@ export function OverviewMateCard({
   return (
     <li className="@container/mate-card grid">
       <CompactCard
+        aside={notBuilt?.press}
         end={drawn(doors) ? doors : null}
         endDrops
         face={face}
-        press={onOpen === undefined ? undefined : <Button onClick={onOpen} variant="bare" />}
+        press={
+          onOpen === undefined ? undefined : (
+            <Button
+              onClick={(event) => {
+                if (notBuilt?.takes(event) !== true) onOpen();
+              }}
+              variant="bare"
+            />
+          )
+        }
         stamp={time}
         surface="card-mate"
         title={
           <span className="inline-flex max-w-full items-center gap-1.5 align-top">
             <span className="min-w-0 truncate">{name}</span>
+            {notBuilt?.mark}
             {mark}
           </span>
         }

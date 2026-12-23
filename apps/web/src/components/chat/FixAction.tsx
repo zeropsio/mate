@@ -1,6 +1,8 @@
 import { runFixMate, useFixMates } from "../../zerops/fixMates";
 import { useAskMateToFix, type FixProblem } from "../../zerops/fixRequest";
 import { useZeropsSessionOptional } from "../../zerops/sessionContext";
+import type { ReactNode } from "react";
+
 import { Button, InlineButton } from "~/components/ui/button";
 
 type FixOrigin = { readonly projectId: string; readonly groupId: string | undefined } | undefined;
@@ -17,16 +19,27 @@ export function FixAction({
   mate,
   inline = false,
   label,
+  otherwise = null,
 }: {
   readonly problem: FixProblem;
   readonly mate: FixOrigin;
   /** In a line of words (a grey line of what went wrong): a link in it, not a press beside it. */
   readonly inline?: boolean;
   readonly label?: string | undefined;
+  /** The step where there is no Mate of the person's to ask. */
+  readonly otherwise?: ReactNode;
 }) {
   const session = useZeropsSessionOptional();
-  if (session === null || mate === undefined) return null;
-  return <FixActionOffer inline={inline} label={label} mate={mate} problem={problem} />;
+  if (session === null || mate === undefined) return otherwise;
+  return (
+    <FixActionOffer
+      inline={inline}
+      label={label}
+      mate={mate}
+      otherwise={otherwise}
+      problem={problem}
+    />
+  );
 }
 
 function FixActionOffer({
@@ -34,15 +47,17 @@ function FixActionOffer({
   mate,
   inline,
   label,
+  otherwise,
 }: {
   readonly problem: FixProblem;
   readonly mate: NonNullable<FixOrigin>;
   readonly inline: boolean;
   readonly label: string | undefined;
+  readonly otherwise: ReactNode;
 }) {
   const fixer = runFixMate(useFixMates(mate), mate.projectId);
   const askToFix = useAskMateToFix();
-  if (fixer === undefined) return null;
+  if (fixer === undefined) return otherwise;
   const words = label ?? `Ask ${fixer.name} to fix it`;
   if (inline) {
     return (

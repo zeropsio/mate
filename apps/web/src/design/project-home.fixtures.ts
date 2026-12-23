@@ -13,6 +13,9 @@ import type { CandidateHolding, ZeropsCandidatePresentation } from "~/zerops/use
 import { fixtureMateLink, type EvidenceFixture, type FlowEvidence } from "./mount";
 import {
   knownProjectFixture,
+  failedMateListing,
+  failedMateServices,
+  failedWorker,
   matePlacement,
   projectApp,
   projectDetail,
@@ -1178,7 +1181,15 @@ function fixtureStage(source: string, head: string): HqStage {
 const ALMANAC_HEAD = "c0ffee1".padEnd(40, "0");
 
 function almanac(
-  variant: "stage" | "stages" | "stages-creating" | "mate" | "mates" | "first" | "first-many",
+  variant:
+    | "stage"
+    | "stages"
+    | "stages-creating"
+    | "mate"
+    | "mates"
+    | "service-failed"
+    | "first"
+    | "first-many",
   demoJobs?: ReadonlyArray<HqNavigationJob>,
   roleCode: "OWNER" | "READ_ONLY" = "OWNER",
   demoHeld = false,
@@ -1210,7 +1221,8 @@ function almanac(
     change: 5 + index,
     title,
   }));
-  const mates = variant === "mates" ? [lark, wren] : [lark];
+  const failed = variant === "service-failed";
+  const mates = variant === "mates" || failed ? [lark, wren] : [lark];
   const services = (projectId: string, hosts: ReadonlyArray<readonly [string, string]>) =>
     hosts.map(([service, host]) => ({
       service: {
@@ -1341,16 +1353,23 @@ function almanac(
           ],
         }),
       ],
-      placements: mates.map((mate) => matePlacement(id, mate, mateName(mate))),
+      placements: mates.map((mate) => {
+        const placed = matePlacement(id, mate, mateName(mate));
+        return failed && mate === wren ? failedWorker(placed) : placed;
+      }),
       projects: [
         ...mates.map((mate) => zeropsProject(mate, mateName(mate), ["mate"])),
         ...(withProduction ? [zeropsProject(prod, "almanac-production")] : []),
         ...(withStage ? [zeropsProject(stage, "almanac-stage")] : []),
         ...stages.map(([projectId, stageName]) => zeropsProject(projectId, stageName)),
       ],
-      services: places.map(({ service }) => service),
+      services: [
+        ...places.map(({ service }) => service),
+        ...(failed ? failedMateServices(wren) : []),
+      ],
       routings: places.map(({ routing }) => routing),
       commits: [
+        ...(failed ? [failedMateListing(wren)] : []),
         ...(withProduction ? [listing(prod)] : []),
         ...(withStage ? [listing(stage)] : []),
         ...stages.map(([projectId]) => listing(projectId)),
@@ -1634,6 +1653,7 @@ export const projectHomeFixtures = {
   "names-stage": almanac("stage"),
   "names-mate": almanac("mate"),
   "names-mates": almanac("mates"),
+  "service-failed": almanac("service-failed"),
   "names-first": almanac("first"),
   "names-first-many": almanac("first-many"),
   "overview-kettle": kettle({}),

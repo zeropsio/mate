@@ -5,6 +5,7 @@ import type {
   MateBarRow,
   MateBarSeat,
 } from "@t3tools/client-runtime/zerops/mateBar";
+import type { HqMateFailedService } from "@t3tools/shared/hqStream";
 import type {
   AskedPerson,
   GatePerson,
@@ -768,6 +769,8 @@ const crewPopoverOf = (
 export interface AppBarStageProps extends AppBarViewProps {
   /** The conversation column's width, as the person's window leaves it. */
   readonly column: number;
+  /** The services of its Mate's project that never built. */
+  readonly failed?: ReadonlyArray<HqMateFailedService>;
 }
 
 const stage = (
@@ -790,6 +793,15 @@ const stage = (
   onMate: nothing,
   ...rest,
 });
+
+const FAILED_WORKER: ReadonlyArray<HqMateFailedService> = [
+  {
+    name: "worker",
+    serviceId: "lark-worker",
+    processId: "worker-build",
+    code: "zeropsYamlSetupNotFound",
+  },
+];
 
 /** The conversation column at the reference viewport (1786 wide, menu at 435). */
 const WIDE = 1351;
@@ -1308,6 +1320,8 @@ const WIDE_FIXTURES = {
   "p112-wren-hq": wrenStage(WREN_HQ),
   "p113-wren-whole": wrenStage(WREN_WHOLE),
   "p1-calm": stage(WIDE, QUIET_BAR),
+  "service-failed": { ...stage(WIDE, BAR), failed: FAILED_WORKER },
+  "service-failed-360": { ...stage(PHONE, BAR), failed: FAILED_WORKER },
   "p115-opal": opalStage(OPAL_BAR),
   "p116-lark": stage(WIDE, LARK_SIX),
   "p117-crews": opalStage(OPAL_BAR, { open: "crew" }),

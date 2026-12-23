@@ -33,6 +33,7 @@ import { useProjectMateActivity } from "~/zerops/useZeropsAgentActivity";
 import { useHqProjectPerson, zeropsMateOwnerOf } from "~/zerops/useZeropsMateOwners";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 import { MateAutomatedMark } from "../MateAutomatedMark";
+import { useMateServicesNotBuilt } from "../MateServicesNotBuilt";
 import { MateOwnerMark } from "../MateOwnerMark";
 import { CrewPulseRow } from "../crew/CrewPulseRow";
 import { MateFace } from "../primitives";
@@ -116,6 +117,7 @@ export function OverviewCardMate({
   const session = useZeropsSessionOptional();
   const viewer = session?.user?.id;
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const notBuilt = useMateServicesNotBuilt(projectId);
   const inReview = reviews.length;
   // Its face, its line and its time as its menu row says them (`useMateFaceLine`): the same words
   // in both places. The card says its unsent draft's words itself.
@@ -208,6 +210,7 @@ export function OverviewCardMate({
         face={faceDrawn}
         line={line}
         mark={mark}
+        notBuilt={notBuilt}
         name={name}
         onOpen={onOpen}
         reading={reading}
@@ -223,6 +226,7 @@ export function OverviewCardMate({
       line={line}
       crew={crew}
       mark={mark}
+      notBuilt={notBuilt}
       name={name}
       onOpen={onOpen}
       reading={reading}

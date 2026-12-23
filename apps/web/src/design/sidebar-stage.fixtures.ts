@@ -160,9 +160,13 @@ const service = (name: string, base: string, status: "ACTIVE" | "READY_TO_DEPLOY
   status,
 });
 
-/** A new Mate whose worker, a service its project came with, Zerops did not build. */
-function serviceFailed(): EvidenceFixture<Record<string, never>> {
-  const placed = matePlacement(appId, mateId, "Wren");
+/** A new Mate with services its project came with that Zerops did not build: its worker, or two. */
+function serviceFailed(
+  name = "Wren",
+  names: ReadonlyArray<string> = ["worker"],
+  person?: Parameters<typeof matePlacement>[3],
+): EvidenceFixture<Record<string, never>> {
+  const placed = matePlacement(appId, mateId, name, person);
   const services = [
     {
       ...service("zcp", "zcp@1", "ACTIVE"),
@@ -170,7 +174,7 @@ function serviceFailed(): EvidenceFixture<Record<string, never>> {
       ports: [{ port: 8080, scheme: "http" }],
     },
     service("db", "postgresql@17", "ACTIVE"),
-    service("worker", "nodejs@22", "READY_TO_DEPLOY"),
+    ...names.map((failed) => service(failed, "nodejs@22", "READY_TO_DEPLOY")),
   ];
   return {
     kind: "evidence",
@@ -183,20 +187,18 @@ function serviceFailed(): EvidenceFixture<Record<string, never>> {
           ...placed,
           mate: {
             ...placed.mate,
-            failedServices: [
-              {
-                name: "worker",
-                serviceId: `${mateId}-worker`,
-                processId: "worker-build",
-                code: "zeropsYamlSetupNotFound",
-              },
-            ],
+            failedServices: names.map((failed, at) => ({
+              name: failed,
+              serviceId: `${mateId}-${failed}`,
+              processId: `${failed}-build`,
+              code: at === 0 ? "zeropsYamlSetupNotFound" : "buildFailed",
+            })),
           },
         },
       ],
       projects: [
         {
-          ...zeropsProject(mateId, "Wren", ["mate"]),
+          ...zeropsProject(mateId, name, ["mate"]),
           publicZone: "sprig.prg1-zerops.zone",
           zeropsSubdomainHost: "sprig",
         },
@@ -219,6 +221,11 @@ function serviceFailed(): EvidenceFixture<Record<string, never>> {
 
 export const sidebarStageFixtures = {
   "service-failed": serviceFailed(),
+  "services-failed": serviceFailed("Wren of the recipes and the newsletter", ["worker", "mailer"], {
+    mine: false,
+    entry: "watches",
+    ownerUserId: "studio-colleague",
+  }),
   deploying: fixture(sidebarStageJobs.building),
   failed: fixture(sidebarStageJobs.failed),
 };

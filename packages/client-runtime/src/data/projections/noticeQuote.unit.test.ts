@@ -118,7 +118,7 @@ it("PJ-REFUSALQUOTE: The words a turn quotes for HQ's notice that Core refused t
   ).toBe("wasn’t merged: it needs a fix.");
 });
 
-// witness: packages/client-runtime/src/data/projections/work/noticeQuote.ts | why === undefined ? → why !== undefined ?
+// witness: packages/client-runtime/src/zerops/serviceNotBuilt.ts | why === undefined ? → why !== undefined ?
 it("PJ-SERVICEQUOTE: The words a turn quotes for HQ's notice of a service that did not come up name it, with why where Zerops' code says a cause; breaks: the turn that repairs a new Mate's worker says nothing of what woke it, or quotes a bare code", () => {
   const store = makeAccountStore(AtomRegistry.make());
   const said = (code?: string) =>
@@ -134,8 +134,8 @@ it("PJ-SERVICEQUOTE: The words a turn quotes for HQ's notice of a service that d
       },
     });
   expect(said("zeropsYamlSetupNotFound")).toBe(
-    "worker didn't build: its code has no zerops.yaml setup for it.",
+    "worker didn’t build: its code has no zerops.yaml setup for it.",
   );
-  expect(said("buildFailed")).toBe("worker didn't build.");
-  expect(said()).toBe("worker didn't build.");
+  expect(said("buildFailed")).toBe("worker didn’t build.");
+  expect(said()).toBe("worker didn’t build.");
 });

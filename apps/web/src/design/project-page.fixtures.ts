@@ -85,6 +85,55 @@ export function matePlacement(
   };
 }
 
+/** The worker a Mate's project came with and Zerops did not build. */
+const workerOf = (projectId: string) => ({
+  id: `${projectId}-worker`,
+  projectId,
+  name: "worker",
+  base: "nodejs@22",
+  status: "READY_TO_DEPLOY" as const,
+});
+
+/** A placed Mate as HQ says it with that worker. */
+export function failedWorker(placement: MatePlacement): MatePlacement {
+  const { id: serviceId, name } = workerOf(placement.projectId);
+  return {
+    ...placement,
+    mate: {
+      ...placement.mate,
+      failedServices: [
+        { name, serviceId, processId: `${name}-build`, code: "zeropsYamlSetupNotFound" },
+      ],
+    },
+  };
+}
+
+/** What that Mate's project runs: its own computer and the worker. */
+export const failedMateServices = (projectId: string) => [
+  {
+    id: `${projectId}-zcp`,
+    projectId,
+    name: "zcp",
+    base: "zcp@1",
+    status: "ACTIVE" as const,
+    subdomainAccess: true,
+    ports: [{ port: 8080, scheme: "http" }],
+  },
+  workerOf(projectId),
+];
+
+/** Its project's own listing of those services. */
+export const failedMateListing = (projectId: string) =>
+  projectFixtureBaseline(
+    `zerops:${projectFixtureOrg}:project-services:${projectId}`,
+    failedMateServices(projectId).map((value) => ({
+      family: "service",
+      id: value.id,
+      value,
+      revision: { kind: "zerops", version: 1 },
+    })),
+  );
+
 /**
  * HQ's list of an application's Mates (`mates`), as HQ lists them: each Mate its births make,
  * then each placed Mate no birth holds.

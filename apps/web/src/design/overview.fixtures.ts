@@ -8,6 +8,9 @@ import type { ZeropsProjectsPage } from "~/components/zerops/ZeropsProjectsPage"
 import type { EvidenceFixture, FlowEvidence } from "./mount";
 import type states from "./overview.states";
 import {
+  failedMateListing,
+  failedMateServices,
+  failedWorker,
   matePlacement,
   projectApp,
   projectDetail,
@@ -301,6 +304,8 @@ function askingOverview(
     /** Its agent waits for the owner's sign-in. */
     readonly signIn?: true;
     readonly question?: string;
+    /** A service its project came with never built. */
+    readonly notBuilt?: true;
     /** Its Draft is ready to accept. */
     readonly draft?: true;
     /** The next release, and who asks the owner for it. */
@@ -372,16 +377,25 @@ function askingOverview(
     {
       ...listed,
       apps: [app, postcards],
-      placements: [placement as typeof base, finch],
+      placements: [
+        wrenIs.notBuilt === true
+          ? failedWorker(placement as typeof base)
+          : (placement as typeof base),
+        finch,
+      ],
       projects: [...projects, zeropsProject(teaProduction, "Tea Production")],
       services: [
-        {
-          id: "wren-zcp",
-          projectId: "wren",
-          name: "zcp",
-          base: "zcp@1",
-          status: wrenIs.stopped === true ? "STOPPED" : "ACTIVE",
-        },
+        ...(wrenIs.notBuilt === true
+          ? failedMateServices("wren")
+          : [
+              {
+                id: "wren-zcp",
+                projectId: "wren",
+                name: "zcp",
+                base: "zcp@1",
+                status: wrenIs.stopped === true ? ("STOPPED" as const) : ("ACTIVE" as const),
+              },
+            ]),
         web,
       ],
       routings: [overviewAddress(teaProduction, ["tea.example.com"])],
@@ -406,6 +420,7 @@ function askingOverview(
       },
       commits: [
         roster,
+        ...(wrenIs.notBuilt === true ? [failedMateListing("wren")] : []),
         projectDetail(tea.id, []),
         projectDetail(postcards.id, []),
         projectFixtureBaseline(`zerops:${projectFixtureOrg}:project-services:${teaProduction}`, [
@@ -705,11 +720,36 @@ export const overviewFixtures = {
   "asks-15": overviewDay(asksDay(15)),
   "asks-30": overviewDay(asksDay(30)),
   default: overview(listed),
+  "service-failed": overview(
+    {
+      apps: [tea],
+      placements: [failedWorker(wren)],
+      projects: [
+        { ...projects[0]!, publicZone: "tea.prg1-zerops.zone", zeropsSubdomainHost: "tea" },
+      ],
+      services: failedMateServices("wren"),
+      commits: [projectDetail(tea.id, []), boardTasks(tea.id, []), failedMateListing("wren")],
+    },
+    "",
+    [
+      {
+        projectId: "wren",
+        asked: "Set up the shop",
+        said: "The shop runs. I start on the product page next.",
+        working: false,
+        minutes: 12,
+      },
+    ],
+  ),
   board: overview(boards),
   "asks-several": askingOverview(
     { ...docsHeader, ...search18 },
     { question: "Should sold-out teas stay in the list?", draft: true, releases: threeWanted },
   ),
+  "service-failed-asks": askingOverview(docsHeader, {
+    question: "Should sold-out teas stay in the list?",
+    notBuilt: true,
+  }),
   "asks-release": askingOverview({}, { releases: giftCards }),
   "asks-board": askingOverview(boardAsks),
   "asks-stopped": askingOverview(docsHeader, { stopped: true }),

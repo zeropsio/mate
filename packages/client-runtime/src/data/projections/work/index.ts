@@ -1625,7 +1625,7 @@ export const noticeQuote: Projection<NoticeKey, string> = {
   name: "noticeQuote",
   keyOf: ({ orgId, about }) =>
     "service" in about
-      ? JSON.stringify([orgId, "service", about.service.name])
+      ? JSON.stringify([orgId, "service", about.service.name, about.service.code ?? null])
       : JSON.stringify([
           orgId,
           about.appId,

@@ -33,6 +33,8 @@ import { placementsScope, type MatePartsValue } from "../../families/hqNavigatio
 import { MATE_PROJECT_LINKS } from "../../families/mateLink.ts";
 import { projectsScope } from "../../families/project.ts";
 import type { Projection, ProjectionReads } from "../../store.ts";
+import type { HqMateFailedService } from "@t3tools/shared/hqStream";
+import { servicesNotBuilt } from "../../../zerops/serviceNotBuilt.ts";
 import type { Instant } from "../../../zerops/environments/exchange.ts";
 import { sameValue } from "../equal.ts";
 import { hqAppDetail, mateTierHosts } from "../hqAppDetail.ts";
@@ -294,6 +296,42 @@ export const mateRow: Projection<MateProjectKey, MateRowFacts> = {
     };
   },
   equals: sameValue,
+};
+
+/** What HQ says of the services a placed Mate's project came with that Zerops did not build. */
+const failedServicesOf = (read: ProjectionReads, projectId: string) => {
+  const placement = read.fact("placement", projectId);
+  // Unread, nothing is claimed: the mark says a known fault, and its absence says nothing.
+  if (placement.kind !== "known") return undefined;
+  return placement.value.mate?.failedServices;
+};
+
+/**
+ * Facts: `placement.mate.failedServices` and the project's own services. Question: which services of
+ * this Mate's project never built, so its name wears the mark that says so? None for a Mate still
+ * coming up, on its way off Zerops or with no computer, whose own state is said first, nor to a
+ * reader who may not open it. Demand: navigation, and the project's service listing only where HQ names one.
+ */
+export const mateServicesNotBuilt: Projection<
+  MateProjectKey,
+  ReadonlyArray<HqMateFailedService>
+> = {
+  name: "mateServicesNotBuilt",
+  keyOf: ({ orgId, projectId }) => `${orgId}/${projectId}`,
+  derive: (read, key) => {
+    const failed = failedServicesOf(read, key.projectId);
+    if (failed === undefined) return [];
+    const row = read.derived(mateRow, key);
+    if (!row.mate || row.deleting || row.noContainer || row.settingUp === true) return [];
+    const entry = read.derived(hqProjectPerson, key)?.entry;
+    if (entry === "none" || entry === "read_only") return [];
+    return servicesNotBuilt(failed, read.derived(projectServices, key).services);
+  },
+  equals: sameValue,
+  demand: (read, { projectId }) =>
+    failedServicesOf(read, projectId) === undefined
+      ? []
+      : [{ family: "service", listing: PROJECT_SERVICES, ownerId: projectId }],
 };
 
 /** Who may ask a Mate, and whether the reader may change it. */

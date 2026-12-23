@@ -182,6 +182,8 @@ export default {
     },
     { id: "p51-builder-work", label: "A builder's own work in the tasks panel (P51)" },
     { id: "p53-two-parts", label: "Two parts: a Draft to accept, a builder at work (P53)" },
+    { id: "service-failed", label: "Lark's worker didn't build: the mark after its name" },
+    { id: "service-failed-360", label: "At 360, Lark's worker didn't build" },
     { id: "p115-opal", label: "Opal: three crews, none at work: a mark each, none open" },
     { id: "p116-lark", label: "Lark: one crew of six at rest, six lights" },
     {

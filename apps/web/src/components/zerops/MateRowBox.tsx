@@ -36,6 +36,13 @@ export const ROW_BOX =
   "group/sidebar-row relative grid grid-cols-[3.625rem_minmax(0,1fr)_auto] [&_[data-slot=row-meta]]:relative [--menu-verbs-room:calc(var(--menu-verbs-n,0)*1.5rem_+_min(var(--menu-verbs-n,0),1)*1rem)] pointer-coarse:[--menu-verbs-room:calc(var(--menu-verbs-n,0)*2.75rem_+_max(var(--menu-verbs-n,0)_-_1,0)*0.5rem)] [--menu-end-w:var(--menu-end-rest)] pointer-fine:hover:[--menu-end-w:var(--menu-end-hover)] pointer-fine:has-focus-visible:[--menu-end-w:var(--menu-end-focus)] pointer-fine:has-data-popup-open:[--menu-end-w:var(--menu-end-focus)] pointer-coarse:[--menu-end-w:var(--menu-end-touch)] data-tags:[&_[data-slot=row-meta]]:min-w-[calc(var(--menu-end-w)+var(--menu-tags-fold-w,0px))] data-tags:[&_[data-slot=row-meta]]:basis-[calc(var(--menu-end-w)+var(--menu-tags-w,0px))] data-tags:[&_[data-slot=row-meta]]:shrink data-tags:[&_[data-slot=row-meta]]:justify-end data-tags:[&_[data-slot=row-heading]]:shrink-0 data-tags:[&_[data-slot=row-heading]]:basis-auto data-tags:[&_[data-slot=row-heading]]:max-w-[calc(100%-var(--menu-end-w)-var(--menu-tags-fold-w,0px)-0.5rem)] pointer-coarse:has-data-[zerops-surface=sidebar-project-release-press]:[--menu-release-room:2.75rem] pointer-coarse:[&_[data-slot=row-line]]:pe-(--menu-release-room,0px) pointer-coarse:@max-[15rem]/menu:[--menu-verbs-room:0px] pointer-coarse:@max-[15rem]/menu:[&_[data-slot=row-line]]:pe-[calc(var(--menu-release-room,0px)+var(--menu-verbs-n,0)*2.25rem)]";
 
 /**
+ * A row whose name ends in a mark with a press of its own keeps the controls' room at rest too under
+ * a mouse: under the pointer the mark neither moves nor lies under a control.
+ */
+export const ROW_BOX_MARKED =
+  "pointer-fine:[--menu-end-w:var(--menu-end-hover)] pointer-fine:not-data-tags:[&_[data-slot=row-meta]]:min-w-(--menu-end-hover) pointer-fine:not-data-tags:[&_[data-slot=row-meta]]:justify-end";
+
+/**
  * Where a press at the second line's end stands. On touch it clears the release mark's press with its
  * hit area, and in a narrow menu the controls too.
  */

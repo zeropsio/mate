@@ -646,7 +646,10 @@ shows the change the moment it lands.
 - **The Board** keeps its waiting box, draws no beads and no Mates lane, and its strip puts the
   title first.
 - **The menu.** A row says a Mate's state in words and lights no icon for attention, since a mark
-  that stays lit stops meaning a state; a Mate's own press opens that Mate's settings, for one Mate
+  that stays lit stops meaning a state. One mark stands apart from the state: a red triangle right after the
+  Mate's name while a service its project came with never built, the same on its cards and in its header
+  (`useMateServicesNotBuilt`). It says which and why, with the one step, under a pointer, a tap or a key, and
+  goes when the service runs or is deleted. A Mate's own press opens that Mate's settings, for one Mate
   and in a group. A row keeps its marks (a Mate's settings, its project's page) as drawn for a group
   and for one Mate, on its title line.
 - **Places** draws no grey inset block: a Mate's services read as plain rows, with few labels and

@@ -193,7 +193,7 @@ it("CT-SERVICENOTICE: HQ's notice that a service the project was made with did n
     return item.kind === "notice" ? [item.about, mateMessageNoticeHeading(item.about)] : undefined;
   };
   for (const about of [{ service: { ...service, code: "zeropsYamlSetupNotFound" } }, { service }])
-    expect(headed(about)).toEqual([about, "worker didn't build"]);
+    expect(headed(about)).toEqual([about, "worker didn’t build"]);
 });
 
 // witness: packages/contracts/src/baseSchemas.ts | (value: string) => !known.has(value) → (value: string) => true
