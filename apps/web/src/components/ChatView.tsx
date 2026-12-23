@@ -1242,13 +1242,6 @@ function ConversationView(props: ChatViewProps) {
     [activeKnownTerminalIds, panelTerminalIds],
   );
   const canMaximizeRightPanel = rightPanelOpen && !shouldUseRightPanelSheet;
-  // Over the conversation (a tablet, a zoomed window), the sheet takes the whole window by the
-  // same press and the same room a design takes.
-  const sheetWide =
-    rightPanelOpen &&
-    shouldUseRightPanelSheet &&
-    !isMobileViewport &&
-    maximizedRightPanelThreadKey === routeThreadKey;
   const panelMaximizedByPerson =
     canMaximizeRightPanel && maximizedRightPanelThreadKey === routeThreadKey;
   // A design is drawn with the Mate: it opens wide, the conversation at its own width beside it,
@@ -1258,6 +1251,13 @@ function ConversationView(props: ChatViewProps) {
   // has it.
   const designBeside = useDesignFitsBeside();
   const designShown = activeRightPanelSurface?.kind === "design";
+  // Over the conversation the sheet covers it, so the conversation gives it nothing to stand
+  // beside: a phone's sheet and a design take the whole window; elsewhere (a tablet, a zoomed
+  // window) the panel's own maximise press does.
+  const sheetWide =
+    rightPanelOpen &&
+    shouldUseRightPanelSheet &&
+    (isMobileViewport || designShown || maximizedRightPanelThreadKey === routeThreadKey);
   const designAlone = designShown && canMaximizeRightPanel && !designBeside.fits;
   const chatOverDesign = useRightPanelStore(
     (state) => activeThreadKey !== null && state.chatOverDesign[activeThreadKey] === true,
@@ -3310,10 +3310,13 @@ function ConversationView(props: ChatViewProps) {
   // An ask the canvas writes is seen landing: while its design has the whole row, the conversation
   // comes back, or takes it, before the message box is focused.
   const designAsks = useCallback(() => {
-    if (!designAlone) flushSync(() => setMaximizedRightPanelThreadKey(null));
+    // The sheet covers the conversation whole: it steps off, as for a helper's ask, and the
+    // panel's toggle brings the design back as it was.
+    if (shouldUseRightPanelSheet) flushSync(closePreviewPanel);
+    else if (!designAlone) flushSync(() => setMaximizedRightPanelThreadKey(null));
     else if (activeThreadRef)
       flushSync(() => useRightPanelStore.getState().setChatOverDesign(activeThreadRef, true));
-  }, [activeThreadRef, designAlone]);
+  }, [activeThreadRef, closePreviewPanel, designAlone, shouldUseRightPanelSheet]);
   // Another page in the panel ends the conversation's hold on the row: a design shown again has it.
   useEffect(() => {
     if (!designShown && chatOverDesign && activeThreadRef)
@@ -5848,7 +5851,9 @@ function ConversationView(props: ChatViewProps) {
                 <>
                   {/* A tablet's or a zoomed window's sheet grows to the whole window, as the
                       panel beside the conversation does. */}
-                  <RightPanelMaximizeControl maximized={sheetWide} onToggle={toggleSheetWide} />
+                  {designShown ? null : (
+                    <RightPanelMaximizeControl maximized={sheetWide} onToggle={toggleSheetWide} />
+                  )}
                   {appBarHeads ? null : panelToggleControls}
                 </>
               )}
