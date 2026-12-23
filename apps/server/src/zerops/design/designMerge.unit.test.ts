@@ -1,7 +1,14 @@
 import { assert, describe, it } from "@effect/vitest";
 
 import { againstMain, calledAnew, mergeFiles, newNames, versionFile } from "./designMerge.ts";
-import { isDesignName, readSave, refusalOf, saveMessage, sittingsOf } from "./designSave.ts";
+import {
+  drawersOf,
+  isDesignName,
+  readSave,
+  refusalOf,
+  saveMessage,
+  sittingsOf,
+} from "./designSave.ts";
 
 const files = (entries: Readonly<Record<string, string>>) => new Map(Object.entries(entries));
 
@@ -161,6 +168,21 @@ describe("a save's words", () => {
     });
   });
 
+  // witness: apps/server/src/zerops/design/designSave.ts | ? by.filter(({ id }) => drew.includes(id)) → ? by
+  it("DG-DRAWNLAST: Whoever only wrote a note, or put a screen elsewhere, drew nothing, in a save of their own and in one beside somebody who did; breaks: a design reads as drawn last by the person who asked a question on it", () => {
+    const dana = { kind: "person", id: "u1", name: "Dana" } as const;
+    const juno = { kind: "mate", id: "p1", name: "Juno" } as const;
+    const drawers = (record: Parameters<typeof drawersOf>[0]) =>
+      drawersOf(readSave(saveMessage({ design: "Shop", screens: [], record }))).map(
+        (one) => one.name,
+      );
+    const both = { by: [dana, juno], files: ["design.json", "home.html"] };
+    assert.deepStrictEqual(drawers({ by: [dana], files: ["design.json"] }), []);
+    assert.deepStrictEqual(drawers({ ...both, drew: ["p1"] }), ["Juno"]);
+    assert.deepStrictEqual(drawers(both), ["Dana", "Juno"]);
+    assert.deepStrictEqual(drawers({ by: [dana], files: [] }), ["Dana"]);
+  });
+
   // witness: apps/server/src/zerops/design/designSave.ts | const BEHIND = /non_fast_forward|\bstale\b|ref_conflict| → const BEHIND = /non_fast_forward|\bstale\b|
   it("DG-REFUSAL: HQ's word that another Mate saved first makes the save again on top of theirs at once, a full workspace waits, and any other word is a refusal a person hears; breaks: two Mates saving in one instant read as HQ refusing one of them, for half a minute", () => {
     assert.deepStrictEqual(
@@ -223,15 +245,15 @@ describe("a design's history", () => {
     }));
 
   // witness: apps/server/src/zerops/design/designSave.ts | Date.parse(at) <= SITTING_PAUSE_MS; → Date.parse(at) > SITTING_PAUSE_MS;
-  it("DG-SITTINGS: Many saves of one sitting read as one, named by its last state and by all who drew in it; a pause of over half an hour or hands that did not meet begin another, and a commit nobody drew in belongs to what stood before it; breaks: an afternoon's drawing is a list of eighty saves, or bringing back the last state loses the screen the server placed after it", () => {
+  it("DG-SITTINGS: Many saves of one sitting read as one, named by its last state and by all who drew in it; a pause of over two minutes or hands that did not meet begin another, and a commit nobody drew in belongs to what stood before it; breaks: an afternoon's drawing is a list of eighty saves, or bringing back the last state loses the screen the server placed after it", () => {
     const saves = [
       save("8", "15:20", [], { "design.json": ["p2", "p3"] }),
       save("7", "14:10", [mira], { "cart.html": [null, "c1"] }),
       save("5", "14:00", [dana, opal], { "plans.html": [null, "q1"] }),
       save("4", "13:59", [], { "design.json": ["p1", "p2"] }),
-      save("3", "13:40", [dana], { "home.html": ["h2", "h3"] }),
-      save("2", "13:15", [opal], { "home.html": ["h1", "h2"], "theme.css": [null, "t1"] }),
-      save("1", "12:00", [opal], { "home.html": [null, "h1"] }),
+      save("3", "13:58", [dana], { "home.html": ["h2", "h3"] }),
+      save("2", "13:57", [opal], { "home.html": ["h1", "h2"], "theme.css": [null, "t1"] }),
+      save("1", "13:50", [opal], { "home.html": [null, "h1"] }),
     ];
     assert.deepStrictEqual(read(saves), [
       {
@@ -244,12 +266,25 @@ describe("a design's history", () => {
       {
         id: "5",
         at: at("14:00"),
-        from: at("13:15"),
+        from: at("13:57"),
         by: [dana, opal],
         files: ["plans.html", "design.json", "home.html", "theme.css"],
       },
-      { id: "1", at: at("12:00"), from: at("12:00"), by: [opal], files: ["home.html"] },
+      { id: "1", at: at("13:50"), from: at("13:50"), by: [opal], files: ["home.html"] },
     ]);
+  });
+
+  // witness: apps/server/src/zerops/design/designSave.ts | Date.parse(at) <= SITTING_LASTS_MS; → Date.parse(at) >= 0;
+  it("DG-SITTINGLASTS: Drawing that goes on without a pause is a row for each ten minutes or less of it; breaks: an hour's work has one state to go back to, the one that stands", () => {
+    const saves = Array.from({ length: 30 }, (_, n) =>
+      save(String(n), `14:${String(59 - n).padStart(2, "0")}`, [dana], {
+        "home.html": [`h${String(n + 1)}`, `h${String(n)}`],
+      }),
+    );
+    assert.deepStrictEqual(
+      read(saves).map(({ id }) => id),
+      ["0", "11", "22"],
+    );
   });
 
   // witness: apps/server/src/zerops/design/designSave.ts | open = back === undefined ? sitting : undefined; → open = sitting;
@@ -275,7 +310,7 @@ describe("a design's history", () => {
   it("DG-CAMEANDWENT: A sitting is named by what differs between the design before it and as it left it: a screen that came and went is not in it, and one that left all as it was is none; breaks: a row names a screen no state of the design holds", () => {
     const saves = [
       save("5", "14:06", [dana], { "page.html": ["x1", null], "design.json": ["p1", "p2"] }),
-      save("4", "14:01", [dana], { "page.html": [null, "x1"] }),
+      save("4", "14:05", [dana], { "page.html": [null, "x1"] }),
       save("3", "12:02", [opal], { "home.html": ["h2", "h1"] }),
       save("2", "12:00", [opal], { "home.html": ["h1", "h2"] }),
       save("1", "09:00", [opal], { "home.html": [null, "h1"] }),

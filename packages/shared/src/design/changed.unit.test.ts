@@ -8,7 +8,7 @@ const theme = (sun: string, ink: string) =>
   `@theme {\n  --color-sun: ${sun};\n  --color-ink: ${ink};\n}\n`;
 
 // witness: packages/shared/src/design/changed.ts | if (from.has(node.parent!)) changed.added.push(node.label); → changed.added.push(node.label);
-it("DSG-CHANGEWORDS: What two states of a design differ in is said in a few words: the one sentence written, what was added or deleted, whose look, the order, how many colours, and places only where nothing else differs; breaks: a person opens the rows of the history one by one to find a sentence", () => {
+it("DSG-CHANGEWORDS: What two states of a design differ in is said in a few words: the one sentence written, what was added or deleted, whose look, the order, how many colours, and which screen moved only where nothing else differs; breaks: a person opens the rows of the history one by one to find a sentence", () => {
   const was = page("Spring party", "Saturday", "Dress warm", "RSVP to Ana");
   const card = `<article><h2>Map</h2><p>By the river</p></article>`;
   const said = (now: string) =>
@@ -56,6 +56,41 @@ it("DSG-CHANGEWORDS: What two states of a design differ in is said in a few word
     ),
   ).toBe("Map added and 2 colours");
   expect(changeWords(state("gold", "black", 0), state("gold", "black", 9), ["design.json"])).toBe(
-    "Places",
+    "Invite moved",
   );
+});
+
+// witness: packages/shared/src/design/changed.ts | const written = now.filter(({ id }) => !before.has(id)); → const written = now;
+it("DSG-NOTEWORDS: What two states differ in on the canvas itself is said by its words: the note or the answer written, how many were deleted, the design's new name, the screen that moved; breaks: ten rows of the history read Notes", () => {
+  const note = (id: string, text: string, ...answers: ReadonlyArray<string>) => ({
+    id,
+    text,
+    by: "Ana",
+    at: "2026-12-23T10:00:00Z",
+    x: 0,
+    y: 0,
+    replies: answers.map((answer) => ({ by: "Ben", at: "2026-12-23T10:05:00Z", text: answer })),
+  });
+  const said = (was: object, now: object) =>
+    changeWords(
+      new Map([["design.json", JSON.stringify(was)]]),
+      new Map([["design.json", JSON.stringify(now)]]),
+      ["design.json"],
+      { "invite.html": "Invitation" },
+    );
+  const [price, door] = [note("a", "Is this the right price?"), note("b", "Finding the door")];
+  const place = (x: number) => ({ places: { "invite.html": { x, y: 0 } } });
+  expect([
+    said({ notes: [price] }, { notes: [price, door] }),
+    said({ notes: [price] }, { notes: [note("a", "Is this the right price?", "It is.")] }),
+    said({ notes: [price, door] }, { notes: [price] }),
+    said({ notes: [], name: "Party" }, { notes: [], name: "Winter party" }),
+    said(place(0), place(900)),
+  ]).toEqual([
+    "Note “Finding the door”",
+    "Answer “It is.”",
+    "Note deleted",
+    "Renamed “Winter party”",
+    "Invitation moved",
+  ]);
 });

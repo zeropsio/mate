@@ -9,6 +9,7 @@ import type {
   DesignSaved,
   DesignSitting,
 } from "@t3tools/contracts";
+import { MANIFEST_FILE } from "@t3tools/shared/design/format";
 
 /** The branch a design's saves stand on: one per design, every Mate of the project's. */
 export const DESIGN_BRANCHES = "design/";
@@ -52,11 +53,22 @@ export interface DesignSaveRecord {
   readonly files: ReadonlyArray<string>;
   /** It made the design again what it was: the ISO time of that state. */
   readonly back?: string;
+  /** Those of `by` who drew, by id, where others only wrote notes or moved screens beside them. */
+  readonly drew?: ReadonlyArray<string>;
 }
+
+/** Whose drawing a save holds: a note, or a screen put elsewhere, is none. */
+export const drawersOf = ({ by, files, drew }: DesignSaveRecord): ReadonlyArray<DesignBy> =>
+  drew !== undefined
+    ? by.filter(({ id }) => drew.includes(id))
+    : files.length > 0 && files.every((file) => file === MANIFEST_FILE)
+      ? []
+      : by;
 
 const FILE = "Design-File: ";
 const BY = "Design-By: ";
 const BACK = "Design-Back: ";
+const DREW = "Design-Drew: ";
 
 const list = (words: ReadonlyArray<string>): string =>
   words.length <= 1
@@ -94,6 +106,7 @@ export const saveMessage = (input: {
     ...by.map((one) => `${BY}${one.kind} ${one.id} ${oneLine(one.name)}`),
     ...files.map((file) => `${FILE}${file}`),
     ...(input.record.back === undefined ? [] : [`${BACK}${input.record.back}`]),
+    ...(input.record.drew ?? []).map((id) => `${DREW}${id}`),
     "",
   ].join("\n");
 };
@@ -102,15 +115,22 @@ export const saveMessage = (input: {
 export const readSave = (message: string): DesignSaveRecord => {
   const by: Array<DesignBy> = [];
   const files: Array<string> = [];
+  const drew: Array<string> = [];
   let back: string | undefined;
   for (const line of message.split("\n")) {
     if (line.startsWith(FILE)) files.push(line.slice(FILE.length));
     if (line.startsWith(BACK)) back = line.slice(BACK.length);
+    if (line.startsWith(DREW)) drew.push(line.slice(DREW.length));
     const match = /^Design-By: (person|mate) (\S+) (.+)$/u.exec(line);
     if (match !== null)
       by.push({ kind: match[1] === "person" ? "person" : "mate", id: match[2]!, name: match[3]! });
   }
-  return { by, files, ...(back === undefined ? {} : { back }) };
+  return {
+    by,
+    files,
+    ...(back === undefined ? {} : { back }),
+    ...(drew.length === 0 ? {} : { drew }),
+  };
 };
 
 /** What a person is told where HQ refused a design, with HQ's own answer: pressing again seldom helps. */
@@ -126,8 +146,12 @@ const BUSY = /workspace is (?:full|out of)/iu;
 export const refusalOf = (reason: string): "behind" | "busy" | "refused" =>
   BEHIND.test(reason) ? "behind" : BUSY.test(reason) ? "busy" : "refused";
 
-/** How long a design rests before drawing it again is another sitting. */
-const SITTING_PAUSE_MS = 30 * 60_000;
+/**
+ * How long a design rests before drawing it again is another sitting, and the longest one lasts: a
+ * thing asked of the Mate and drawn, or a few minutes' work by hand, is a row to go back to.
+ */
+const SITTING_PAUSE_MS = 2 * 60_000;
+const SITTING_LASTS_MS = 10 * 60_000;
 
 /** What a save changed of a design: each file by its contents before and after, null for none. */
 export type SavedChanges = ReadonlyArray<{
@@ -157,7 +181,7 @@ const together = (later: SavedChanges, earlier: SavedChanges): SavedChanges => {
 
 /**
  * A design's saves on its own line, newest first, folded into the sittings they were made in: saves
- * close together in time by hands that met. One that names nobody drew nothing (the server placing a
+ * close together in time by hands that met, ten minutes at most. One that names nobody drew nothing (the server placing a
  * screen, the project's own commits), so it is part of what the sitting before it left. A bring-back
  * is a sitting of its own and ends the one before it, so what stood until then can be reached again.
  * One that left the design as it found it is none.
@@ -168,12 +192,13 @@ export const sittingsOf = (saves: ReadonlyArray<SittingSave>): ReadonlyArray<Sit
   let left = undefined as { readonly id: string; readonly changes: SavedChanges } | undefined;
   for (const { sha, at, by, back, changes } of saves) {
     const near = open !== undefined && Date.parse(open.from) - Date.parse(at) <= SITTING_PAUSE_MS;
+    const lasts = open !== undefined && Date.parse(open.at) - Date.parse(at) <= SITTING_LASTS_MS;
     if (by.length === 0 && back === undefined) {
       if (near) open!.changes = together(open!.changes, changes);
       else left = { id: left?.id ?? sha, changes: together(left?.changes ?? [], changes) };
       continue;
     }
-    const met = near && by.some(({ id }) => open!.by.some((one) => one.id === id));
+    const met = near && lasts && by.some(({ id }) => open!.by.some((one) => one.id === id));
     if (met && back === undefined) {
       open!.from = at;
       open!.changes = together(open!.changes, changes);

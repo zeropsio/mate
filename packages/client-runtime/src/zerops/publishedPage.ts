@@ -457,6 +457,22 @@ export function pageLinkMade(mateProjectId: string, title: string, version: stri
 }
 
 /**
+ * A design's link, named as a page's is: its name, `design:<folder>` it is of, and the design's
+ * state (`designLinkVersion`) as its version, so a link made before a change reads as changed.
+ */
+export function designLinkMade(design: {
+  readonly path: string;
+  readonly name: string;
+  readonly version: string;
+}): PageLinkMade {
+  return {
+    title: kept(design.name, ARTIFACT_TITLE_MAX) || "Design",
+    source: kept(`design:${design.path}`, ARTIFACT_SOURCE_MAX),
+    version: design.version,
+  };
+}
+
+/**
  * The page's link among the application's, the newest made of it, and whether the page changed
  * since: the link holds another version than the page shows now. `null` for none.
  */

@@ -11,17 +11,13 @@ const NAMED = 2;
 const componentName = (file: string) =>
   partWords(file.replace(/^.*\//u, "").replace(/\.[^.]*$/u, ""));
 
+type Named = Pick<DesignSitting, "files" | "names">;
+
 /**
- * The state it brought back; else the screens it changed, called what they were called then, never
- * what they are today: today they may be others, or gone. Else its components, else what else of the
- * design it changed.
+ * Where a sitting drew: the screens it changed, called what they were called then, never what they
+ * are today: today they may be others, or gone. Else its components, else what else of the design.
  */
-export function sittingWords(
-  { files, names, back }: Pick<DesignSitting, "files" | "names" | "back">,
-  now: number,
-): string {
-  if (back !== undefined)
-    return `Brought back · as it was ${agoWords(back, now, { style: "sentence" })}`;
+export function whereWords({ files, names }: Named): string {
   const of = (kind: ReturnType<typeof designFileKind>) =>
     files.filter((file) => designFileKind(file) === kind);
   for (const [kind, noun, named] of [
@@ -39,17 +35,47 @@ export function sittingWords(
   return of("manifest").length > 0 ? "Places and notes" : "Details";
 }
 
+type Row = Named & Pick<DesignSitting, "at" | "back" | "what">;
+
+/** The sitting whose state one brought back; a state brought back before is the one it stands for. */
+function broughtFrom(sitting: Row, all: ReadonlyArray<Row>): Row | undefined {
+  let from = sitting;
+  // A state is older than its bring-back, and stands under it.
+  let under = all.slice(all.indexOf(sitting) + 1);
+  while (from.back !== undefined) {
+    const at = under.findIndex((row) => row.at === from.back);
+    if (at === -1) return undefined;
+    from = under[at]!;
+    under = under.slice(at + 1);
+  }
+  return from;
+}
+
+/** What a sitting did: what stands different after it, or of which one it brought the state back. */
+export function sittingWords(sitting: Row, all: ReadonlyArray<Row>, now: number): string {
+  const { back } = sitting;
+  if (back === undefined) return sitting.what ?? whereWords(sitting);
+  const from = broughtFrom(sitting, all);
+  return `Brought back · ${from === undefined ? `as it was ${agoWords(back, now, { style: "sentence" })}` : (from.what ?? whereWords(from))}`;
+}
+
 /**
  * Whose work bringing the state `id` back takes along, by name, each once: whoever drew after it,
- * but the person who asks. What was set aside does not stand, so nothing of it goes.
+ * but the person who asks. What was set aside does not stand, so nothing of it goes, and notes
+ * stay as they are.
  */
 export const drewSince = (
-  sittings: ReadonlyArray<Pick<DesignSitting, "id" | "by" | "beside">>,
+  sittings: ReadonlyArray<Pick<DesignSitting, "id" | "by" | "beside" | "files">>,
   id: string,
   viewer: string | null,
 ): ReadonlyArray<string> => {
   const at = sittings.findIndex((sitting) => sitting.id === id);
-  const later = sittings.slice(0, Math.max(0, at)).filter(({ beside }) => beside !== true);
+  const later = sittings
+    .slice(0, Math.max(0, at))
+    .filter(
+      ({ beside, files }) =>
+        beside !== true && files.some((file) => designFileKind(file) !== "manifest"),
+    );
   return [
     ...new Map(
       later.flatMap(({ by }) =>

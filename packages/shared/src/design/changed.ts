@@ -3,9 +3,9 @@
  * for: the sentence written, the part added, whose look, two colours. Read from the files
  * themselves, so it says what stands different and never what was tried in between.
  */
-import { countWords, listWords } from "../listWords.ts";
+import { countWords, listWords, oneOrMany } from "../listWords.ts";
 import { designFileKind, readManifest } from "./format.ts";
-import type { ScreenTree } from "./model.ts";
+import type { DesignManifest, DesignNote, ScreenTree } from "./model.ts";
 import { fileWords } from "./naming.ts";
 import { readTokens } from "./tokens.ts";
 import { followNodes, readScreen } from "./tree.ts";
@@ -75,6 +75,49 @@ function variableWords(was: string, now: string): ReadonlyArray<string> {
   ];
 }
 
+/** Whether two parts of a design's list say the same. */
+const same = (one: unknown, two: unknown): boolean => JSON.stringify(one) === JSON.stringify(two);
+
+/** What differs in the notes: the one written or answered by its words, else how many. */
+function noteWords(was: ReadonlyArray<DesignNote>, now: ReadonlyArray<DesignNote>) {
+  if (same(was, now)) return [];
+  const before = new Map(was.map((note) => [note.id, note]));
+  const written = now.filter(({ id }) => !before.has(id));
+  const answers = now.flatMap(({ id, replies }) => {
+    const held = before.get(id)?.replies ?? replies;
+    return replies.filter((reply) => !held.some((one) => same(one, reply)));
+  });
+  const deleted = was.filter(({ id }) => !now.some((note) => note.id === id)).length;
+  const told = (texts: ReadonlyArray<string>, noun: string) =>
+    texts.length === 0
+      ? []
+      : texts.length === 1
+        ? [texts[0]!.trim() === "" ? noun : `${noun} “${short(texts[0]!)}”`]
+        : [countWords(texts.length, noun)];
+  const words = [
+    ...told(
+      written.map(({ text }) => text),
+      "note",
+    ),
+    ...told(
+      answers.map(({ text }) => text),
+      "answer",
+    ),
+    ...(deleted === 0
+      ? []
+      : [oneOrMany(deleted, "note deleted", `${String(deleted)} notes deleted`)]),
+  ];
+  return words.length === 0 ? ["notes"] : words;
+}
+
+/** The screens in both lists that stand elsewhere in the later one. */
+const movedIn = (was: DesignManifest, now: DesignManifest): ReadonlyArray<string> =>
+  [...new Set([...Object.keys(was.places), ...Object.keys(was.rows)])].filter(
+    (file) =>
+      (file in now.places || file in now.rows) &&
+      !(same(was.places[file], now.places[file]) && same(was.rows[file], now.rows[file])),
+  );
+
 /**
  * Of `files`, by their texts before and after; null where nothing a person would name differs.
  * `names`: what its screens were called then, by file.
@@ -90,7 +133,8 @@ export function changeWords(
     names[file] ?? (readScreen(text).head.title || fileWords(file));
   const theme: string[] = [];
   let pictures = 0;
-  let notes = false;
+  const list: string[] = [];
+  let moves: ReadonlyArray<string> = [];
   let places = false;
   for (const file of files) {
     const [was, now] = [before.get(file), after.get(file)];
@@ -99,7 +143,10 @@ export function changeWords(
     else if (kind === "theme") theme.push(...variableWords(was ?? "", now ?? ""));
     else if (kind === "manifest") {
       const [one, two] = [readManifest(was ?? null), readManifest(now ?? null)];
-      notes ||= JSON.stringify(one.notes) !== JSON.stringify(two.notes);
+      if (one.name !== null && two.name !== null && one.name !== two.name)
+        list.push(`renamed “${short(two.name)}”`);
+      list.push(...noteWords(one.notes, two.notes));
+      moves = movedIn(one, two);
       places = true;
     } else if (kind !== "screen" && kind !== "part") continue;
     else if (was !== undefined && now !== undefined)
@@ -120,9 +167,14 @@ export function changeWords(
     ...(moved ? ["order"] : []),
     ...theme,
     ...(pictures > 0 ? [countWords(pictures, "picture")] : []),
-    ...(notes ? ["notes"] : []),
+    ...list,
   ];
-  if (words.length === 0 && places) words.push("places");
+  // Where screens stand is said alone: a new one moves others, and is said itself.
+  if (words.length === 0 && moves.length === 1)
+    words.push(`${short(names[moves[0]!] ?? fileWords(moves[0]!))} moved`);
+  else if (words.length === 0 && moves.length > 1)
+    words.push(`${String(moves.length)} screens moved`);
+  else if (words.length === 0 && places) words.push("places");
   if (words.length === 0) return null;
   const said = listWords(
     words.length > SAID ? [...words.slice(0, SAID - 1), "more"] : words.slice(0, SAID),

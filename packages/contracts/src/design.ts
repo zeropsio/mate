@@ -447,6 +447,11 @@ export const DesignSitting = Schema.Struct({
   files: Schema.Array(DesignFileName),
   /** What the screens among them were called then, by file. Absent from an older Mate. */
   names: Schema.optionalKey(Schema.Record(DesignFileName, Schema.String)),
+  /**
+   * What stands different after it, in a person's few words (`changeWords`). Absent: the sitting
+   * the design began in, one that changed nothing a person would name, or an older Mate.
+   */
+  what: Schema.optionalKey(Schema.String),
   /** It brought an earlier state back and drew nothing else: the ISO time that state is of. */
   back: Schema.optionalKey(Schema.String),
   /** Work that did not stand: somebody else's of the same thing did. */
