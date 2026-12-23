@@ -1242,6 +1242,13 @@ function ConversationView(props: ChatViewProps) {
     [activeKnownTerminalIds, panelTerminalIds],
   );
   const canMaximizeRightPanel = rightPanelOpen && !shouldUseRightPanelSheet;
+  // Over the conversation (a tablet, a zoomed window), the sheet takes the whole window by the
+  // same press and the same room a design takes.
+  const sheetWide =
+    rightPanelOpen &&
+    shouldUseRightPanelSheet &&
+    !isMobileViewport &&
+    maximizedRightPanelThreadKey === routeThreadKey;
   const panelMaximizedByPerson =
     canMaximizeRightPanel && maximizedRightPanelThreadKey === routeThreadKey;
   // A design is drawn with the Mate: the conversation stays beside its canvas where both get their
@@ -3269,6 +3276,11 @@ function ConversationView(props: ChatViewProps) {
     }
     useRightPanelStore.getState().toggleVisibility(activeThreadRef);
   }, [activeThreadRef, closePreviewPanel, panelAside, rightPanelOpen]);
+  const toggleSheetWide = useCallback(() => {
+    setMaximizedRightPanelThreadKey((threadKey) =>
+      threadKey === routeThreadKey ? null : routeThreadKey,
+    );
+  }, [routeThreadKey]);
   const toggleRightPanelMaximized = useCallback(() => {
     if (!canMaximizeRightPanel) return;
     if (designAlone && activeThreadRef) {
@@ -3285,7 +3297,7 @@ function ConversationView(props: ChatViewProps) {
   const takeRoomWhile = useCallback(
     (editing: boolean) => {
       if (editing) {
-        if (!canMaximizeRightPanel || maximizedRightPanelThreadKey === routeThreadKey) return;
+        if (!rightPanelOpen || maximizedRightPanelThreadKey === routeThreadKey) return;
         roomTaken.current = true;
         setMaximizedRightPanelThreadKey(routeThreadKey);
       } else if (roomTaken.current) {
@@ -3293,7 +3305,7 @@ function ConversationView(props: ChatViewProps) {
         setMaximizedRightPanelThreadKey(null);
       }
     },
-    [canMaximizeRightPanel, maximizedRightPanelThreadKey, routeThreadKey],
+    [maximizedRightPanelThreadKey, rightPanelOpen, routeThreadKey],
   );
   // A design takes the room as it opens and keeps it on the way back to its list and on to another
   // design: the room goes back once no design is the panel's open tab.
@@ -5833,7 +5845,12 @@ function ConversationView(props: ChatViewProps) {
                   <XIcon />
                 </Button>
               ) : (
-                panelToggleControls
+                <>
+                  {/* A tablet's or a zoomed window's sheet grows to the whole window, as the
+                      panel beside the conversation does. */}
+                  <RightPanelMaximizeControl maximized={sheetWide} onToggle={toggleSheetWide} />
+                  {panelToggleControls}
+                </>
               )}
             </div>
           ) : null
@@ -5871,7 +5888,7 @@ function ConversationView(props: ChatViewProps) {
       </RightPanelTabs>
     );
     return shouldUseRightPanelSheet ? (
-      <RightPanelSheet open onClose={closePreviewPanel}>
+      <RightPanelSheet open onClose={closePreviewPanel} wide={sheetWide}>
         {tabs}
       </RightPanelSheet>
     ) : (

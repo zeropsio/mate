@@ -104,6 +104,10 @@ const hslToRgb = (h: number, s: number, l: number, a: number): Rgba => {
   return { r: f(0), g: f(8), b: f(4), a };
 };
 
+/** A colour a person typed or pasted: a hex with or without its `#` (`F6F1EA`), else as CSS writes it. */
+export const typedColor = (input: string): string =>
+  /^[\da-f]{3,8}$/iu.test(input.trim()) ? `#${input.trim()}` : input;
+
 /** Any colour CSS writes that has one value of its own; null for `currentcolor`, a variable or nonsense. */
 export function parseColor(input: string): Rgba | null {
   const text = input.trim().toLowerCase();

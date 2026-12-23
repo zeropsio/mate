@@ -22,6 +22,7 @@ import { recordedMateFace } from "@t3tools/client-runtime/zerops";
 import {
   ThreadId,
   type DesignAsset,
+  type DesignAssetPut,
   type DesignBrought,
   type DesignPictured,
   type DesignBy,
@@ -107,6 +108,11 @@ export interface DesignRead {
   readonly clashes?: MateDesignRead["clashes"];
   readonly write: (edits: ReadonlyArray<DesignFileEdit>) => Promise<MateDesignWriteAnswer>;
   readonly putAsset: (file: File) => Promise<string>;
+  /**
+   * A font put in the design: its file's name there, and what the file says of itself where the
+   * Mate read it. Absent where nothing reads fonts: a font is then called by its file's name.
+   */
+  readonly putFont?: (file: File) => Promise<DesignAssetPut>;
   /**
    * Copies files of the design at `from` into this one (a library's component and its pictures);
    * answers where each landed: a name taken here gets the next free one, the copied texts follow.
@@ -319,6 +325,17 @@ export function useDesign(
           ),
     [host, key, writer],
   );
+  const putFont = useCallback(
+    (file: File) =>
+      host === null || key === null
+        ? Promise.reject(new Error("The Mate is not connected, so the font was not added."))
+        : host.putFile(
+            key,
+            { name: file.name, bytes: file.size, base64: () => base64Of(file) },
+            writer,
+          ),
+    [host, key, writer],
+  );
   const vectorise = useCallback(
     (file: string, look: "flat" | "bw") =>
       host === null || key === null
@@ -453,6 +470,7 @@ export function useDesign(
       clashes,
       write,
       putAsset,
+      putFont,
       copyFrom,
       vectorise,
       appFiles,
@@ -473,6 +491,7 @@ export function useDesign(
       copyFrom,
       pages,
       putAsset,
+      putFont,
       read.files,
       read.state,
       vectorise,

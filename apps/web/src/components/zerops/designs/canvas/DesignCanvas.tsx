@@ -726,7 +726,18 @@ function FloatingInspector({
   return (
     // As tall as what it holds, up to the room: a short inspector leaves the canvas in sight.
     <div className="pointer-events-none absolute top-3 right-3 bottom-14 flex w-65 animate-arrive flex-col motion-reduce:animate-none">
-      <Card className="pointer-events-auto max-h-full min-h-0" data-canvas-chrome variant="float">
+      <Card
+        className="pointer-events-auto max-h-full min-h-0"
+        data-canvas-chrome
+        // A field left by Enter or Escape gives the keys back to the canvas: the next arrow nudges.
+        onBlur={(event) => {
+          if (event.relatedTarget !== null) return;
+          event.currentTarget
+            .closest<HTMLElement>('[role="application"]')
+            ?.focus({ preventScroll: true });
+        }}
+        variant="float"
+      >
         <header className="flex h-10 shrink-0 items-center gap-2 border-b border-rule ps-3 pe-1.5">
           <SelectionName />
           <span className="flex shrink-0 items-center gap-1">{acts}</span>

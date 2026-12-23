@@ -1,7 +1,7 @@
 /**
- * A design's own fonts by hand: a font file is read for what it is called and how heavy it is,
- * put among the design's files and said to every page by one `@font-face` in the theme file
- * (`shared/design/fonts.ts` writes it, the one place that does). Whoever brings a font, a file
+ * A design's own fonts by hand: a font file is put among the design's files, where the Mate reads
+ * what it is called and how heavy it is, and said to every page by one `@font-face` in the theme
+ * file (`shared/design/fonts.ts` writes it, the one place that does). Whoever brings a font, a file
  * dropped on the canvas, the Font list's "Add a font", a page read from the web, comes here.
  */
 import { THEME_FILE } from "@t3tools/shared/design/format";
@@ -12,12 +12,7 @@ import {
   fontNamed,
   fontTooLarge,
   isFontBytes,
-  readFontTables,
   removeFontFamily,
-  sfntTables,
-  woff2Tables,
-  woffTables,
-  type FontNamed,
 } from "@t3tools/shared/design/fonts";
 import type { DesignToken } from "@t3tools/shared/design/model";
 
@@ -32,51 +27,6 @@ export const isFontByBytes = async (file: File): Promise<boolean> =>
 /** The font files a picker offers. */
 export const FONT_ACCEPT = ".woff2,.woff,.ttf,.otf";
 
-const unpack = async (bytes: Uint8Array, format: string): Promise<Uint8Array> =>
-  new Uint8Array(
-    await new Response(
-      new Blob([bytes as BlobPart])
-        .stream()
-        // "brotli" is a format newer browsers unpack; where one does not, the read below fails
-        // and the font is called by its file's name.
-        .pipeThrough(new DecompressionStream(format as CompressionFormat)),
-    ).arrayBuffer(),
-  );
-
-/**
- * What a font file says of itself; by its file's name where its tables cannot be read. Null for
- * a file whose first bytes are no font's, whatever it is named.
- */
-export async function readFontFile(file: File): Promise<FontNamed | null> {
-  const wanted = new Set(["name", "OS/2", "fvar"]);
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  if (!isFontBytes(bytes)) return null;
-  try {
-    const tables = new Map<string, Uint8Array>();
-    const plain = sfntTables(bytes);
-    const woff = plain === null ? woffTables(bytes) : null;
-    const woff2 = plain === null && woff === null ? woff2Tables(bytes) : null;
-    for (const [tag, at] of plain ?? []) {
-      if (wanted.has(tag)) tables.set(tag, bytes.subarray(at.offset, at.offset + at.length));
-    }
-    for (const [tag, at] of woff ?? []) {
-      if (!wanted.has(tag)) continue;
-      const stored = bytes.subarray(at.offset, at.offset + at.stored);
-      tables.set(tag, at.stored < at.length ? await unpack(stored, "deflate") : stored);
-    }
-    if (woff2 !== null) {
-      const { offset, length } = woff2.packed;
-      const data = await unpack(bytes.subarray(offset, offset + length), "brotli");
-      for (const [tag, at] of woff2.tables) {
-        if (wanted.has(tag)) tables.set(tag, data.subarray(at.offset, at.offset + at.length));
-      }
-    }
-    return readFontTables((tag) => tables.get(tag) ?? null) ?? fontNamed(file.name);
-  } catch {
-    return fontNamed(file.name);
-  }
-}
-
 /**
  * Puts a font into the design: its file among the design's, its face in the theme file. Answers
  * its family, or null when it was refused (too large: said to the person in a plain sentence).
@@ -86,21 +36,24 @@ export async function addDesignFont(store: DesignSessionStore, file: File): Prom
     store.getState().say(fontTooLarge(file.name, file.size));
     return null;
   }
-  const named = await readFontFile(file);
-  if (named === null) {
+  if (!(await isFontByBytes(file))) {
     store
       .getState()
       .say(`${file.name} is not a font: a design takes .woff2, .woff, .ttf and .otf files.`);
     return null;
   }
-  let asset: string;
+  let put: Awaited<ReturnType<ReturnType<DesignSessionStore["getState"]>["putFont"]>>;
   try {
-    asset = await store.getState().putAsset(file);
+    put = await store.getState().putFont(file);
   } catch {
     // The Mate is away, or the person may only look: said, never silent.
     store.getState().say(`${file.name} could not be put into the design.`);
     return null;
   }
+  // The Mate read the file's own tables as it took it in; a font that says nothing, or a Mate
+  // that reads none, leaves the file's name to say it.
+  const named = put.font ?? fontNamed(file.name);
+  const asset = put.file;
   // A change of files alone answers nothing (`changeDesign` answers a screen's edit): the face
   // is written unless the person may no longer edit, which the session says itself.
   if (!store.getState().mayEdit) return null;

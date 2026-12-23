@@ -465,6 +465,11 @@ export interface DesignSessionActions {
   readonly removeFiles: (files: ReadonlyArray<string>) => void;
   /** Puts a picture or font into the design; answers its file name. */
   readonly putAsset: (file: File) => Promise<string>;
+  /**
+   * Puts a font into the design: its file's name there, and what the file says of itself where
+   * the Mate read it (`DesignSource.putFont`); a source that reads no fonts answers the name alone.
+   */
+  readonly putFont: NonNullable<DesignSource["putFont"]>;
   /** One of its pictures traced to SVG on the Mate; writes nothing. */
   readonly vectorise: (file: string, look: "flat" | "bw") => Promise<string>;
   /** Files of the design at `from` copied into this one; where each landed. */
@@ -1029,7 +1034,17 @@ export function createDesignSession(
         ...(extra.openParts ?? before.openParts).filter((file) => files.has(file)),
       ];
       const manifest = manifestNow;
-      const { places, livePlaces } = placeAll(files, screens, manifest, before.heights);
+      // A screen that names its height stands exactly that tall, at once and for everyone: its
+      // frame would measure no less than it stood before. One that stops naming it measures anew.
+      const heights = new Map(before.heights);
+      for (const file of screens) {
+        const own = treeOf(files.get(file)!.text).head.height;
+        const was = before.files.get(file);
+        const ownBefore = was === undefined ? null : treeOf(was.text).head.height;
+        if (own !== null) heights.set(file, own);
+        else if (ownBefore !== null) heights.delete(file);
+      }
+      const { places, livePlaces } = placeAll(files, screens, manifest, heights);
       // A place a person gave stays shown though a design.json comes without it; a screen in its
       // row moves as the rows above it grow.
       for (const [file, box] of places) {
@@ -1054,7 +1069,18 @@ export function createDesignSession(
         selection =
           screensLeft.length > 0 ? { ...selection, screens: screensLeft } : NOTHING_SELECTED;
       }
-      set({ ...typing, offers, ...extra, files, screens, manifest, places, livePlaces, selection });
+      set({
+        ...typing,
+        offers,
+        ...extra,
+        files,
+        screens,
+        manifest,
+        heights,
+        places,
+        livePlaces,
+        selection,
+      });
     };
 
     /** Records a change for undo; answers its id. */
@@ -1514,10 +1540,12 @@ export function createDesignSession(
       setHeight: (screen, measured) => {
         const { heights, drag, painted } = get();
         if (!painted.has(screen)) set({ painted: new Set(painted).add(screen) });
-        // A screen shows at least its own height, or its device's when it names none: an empty
-        // one stands as a frame of that size, never as a line.
+        // A screen that names its height stands at it, what it holds cut there. One that names none
+        // stands as tall as what it holds, at least its device's height: an empty one stands as a
+        // frame of that size, never as a line.
         const head = get().tree(screen)?.head;
-        const height = head ? Math.max(measured, leastHeight(head, screen)) : measured;
+        const height =
+          head?.height ?? (head ? Math.max(measured, leastHeight(head, screen)) : measured);
         const now = heights.get(screen);
         // While a hand drags, a screen may grow but does not shrink: resizing its frame each step
         // makes every step wait for the frame to draw again. It settles on release.
@@ -1662,6 +1690,8 @@ export function createDesignSession(
         glideView(view, drawing ? WATCH_GLIDE_MS : REFIT_GLIDE_MS);
       },
       putAsset: (file) => latest.putAsset(file),
+      putFont: async (file) =>
+        latest.putFont ? latest.putFont(file) : { file: await latest.putAsset(file) },
       vectorise: (file, look) =>
         latest.vectorise?.(file, look) ??
         Promise.reject(new Error("Pictures cannot be traced here.")),

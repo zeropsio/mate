@@ -20,7 +20,8 @@ export function RightPanelResizeHandle({ handlers, className }: Props) {
       role="separator"
       aria-orientation="vertical"
       className={cn(
-        "group absolute inset-y-0 -left-1 z-20 w-2 cursor-col-resize select-none",
+        // A finger takes the edge too: wider to aim at, and its drag never pans the page.
+        "group absolute inset-y-0 -left-1 z-20 w-2 cursor-col-resize touch-none select-none pointer-coarse:-left-3 pointer-coarse:w-6",
         className,
       )}
       {...handlers}

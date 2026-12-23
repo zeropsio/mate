@@ -4,11 +4,11 @@
  */
 import type { DesignToken, ScreenEdit } from "@t3tools/shared/design/model";
 import { DiamondIcon, UnlinkIcon } from "lucide-react";
-import { Children, isValidElement, useState, type ReactNode } from "react";
+import { Children, isValidElement, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { ColorPicker, ColorSwatch } from "~/components/ui/color-picker";
-import { colorFormatOf, formatColor, parseColor } from "~/components/ui/color.logic";
+import { colorFormatOf, formatColor, parseColor, typedColor } from "~/components/ui/color.logic";
 import { Input } from "~/components/ui/input";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
@@ -575,7 +575,8 @@ export function ColorProp({
           onCommit={(percent) => {
             if (parsed === null || value === null) return;
             const alpha = Number.parseFloat(percent) / 100;
-            hands.edit(set(formatColor({ ...parsed, a: alpha }, colorFormatOf(value))));
+            // A hex, as every colour the person writes: the page computes most as `oklch(…)`.
+            hands.edit(set(formatColor({ ...parsed, a: alpha }, "hex")));
           }}
           unit="%"
           value={parsed === null ? null : `${Math.round(parsed.a * 100)}%`}
@@ -605,17 +606,21 @@ function ColorText({
           .slice(1)
           .toUpperCase();
   const [draft, setDraft] = useState<string | null>(null);
+  // Escape leaves without the typed value: the blur that follows sets nothing.
+  const dropped = useRef(false);
   const commit = () => {
+    if (dropped.current) {
+      dropped.current = false;
+      setDraft(null);
+      return;
+    }
     if (draft === null) return;
     setDraft(null);
-    const next = parseColor(/^[\da-f]{3,8}$/iu.test(draft) ? `#${draft}` : draft);
+    const typed = typedColor(draft);
+    const next = parseColor(typed);
     if (next === null) return;
-    onCommit(
-      formatColor(
-        { ...next, a: parsed?.a ?? next.a },
-        value === null ? "hex" : colorFormatOf(value),
-      ),
-    );
+    // Written as typed: a hex stays a hex whatever the page computed the old one as.
+    onCommit(formatColor({ ...next, a: parsed?.a ?? next.a }, colorFormatOf(typed)));
   };
   return (
     <Input
@@ -625,10 +630,12 @@ function ColorText({
       onBlur={commit}
       onChange={(event) => setDraft(event.target.value)}
       onKeyDown={(event) => {
-        if (event.key === "Enter") commit();
+        // Enter sets it and leaves, Escape puts it back and leaves: the keys go back to the canvas.
+        if (event.key === "Enter") event.currentTarget.blur();
         if (event.key === "Escape") {
           event.stopPropagation();
-          setDraft(null);
+          dropped.current = true;
+          event.currentTarget.blur();
         }
       }}
       placeholder={value === null ? "Mixed" : undefined}

@@ -60,6 +60,9 @@ import {
   type InspectorHands,
 } from "./InspectorParts";
 
+/** The longest side a screen takes, in px. */
+const SCREEN_SIDE_MAX = 20_000;
+
 /** A text typed into a field: Enter or leaving sets it, Escape puts it back. */
 function WordsField({
   name,
@@ -128,6 +131,8 @@ export function ScreenSection({
       disabled={!mayEdit}
       keywords={axis === "height" ? ["auto"] : []}
       label={axis === "width" ? "W" : "H"}
+      // A screen past this is no screen a person draws, and a frame that tall stops the page.
+      max={SCREEN_SIDE_MAX}
       min={1}
       name={axis === "width" ? "Screen width" : "Screen height"}
       onCommit={(value) =>

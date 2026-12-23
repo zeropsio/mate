@@ -43,8 +43,8 @@ export interface ScrubFieldProps {
  * A number in a dense property panel (a design's inspector), 28 px tall and as wide as its share
  * of the row, on the dense field's ground, with no edge until the pointer or the caret is in it.
  * At rest it reads rounded to one decimal, degrees as `°`; the caret brings the exact value. It takes a sum (`100/3`), keeps a
- * unit as typed (`1.5rem`) and gives a bare number the field's own. Enter or leaving sets it,
- * Escape puts it back; ↑ ↓ step it (⇧ ten steps); dragging the label sideways scrubs it, showing
+ * unit as typed (`1.5rem`) and gives a bare number the field's own. Enter sets it and leaves the
+ * field, as leaving it does; Escape puts it back and leaves; ↑ ↓ step it (⇧ ten steps); dragging the label sideways scrubs it, showing
  * each value through `onPreview` and setting the last one on release.
  */
 export function ScrubField({
@@ -69,6 +69,8 @@ export function ScrubField({
   useLayoutEffect(() => {
     if (focused) field.current?.select();
   }, [focused]);
+  // Escape leaves without the typed value: the blur that follows sets nothing.
+  const dropped = useRef(false);
   const scrub = useRef<{ x: number; last: string | null; moved: boolean } | null>(null);
   const rules: FieldRules = {
     unit,
@@ -162,7 +164,10 @@ export function ScrubField({
           : {})}
         onBlur={() => {
           setFocused(false);
-          if (draft !== null) commit(draft);
+          if (dropped.current) {
+            dropped.current = false;
+            setDraft(null);
+          } else if (draft !== null) commit(draft);
         }}
         onChange={(event) => setDraft(event.target.value)}
         onFocus={() => setFocused(true)}
@@ -170,11 +175,11 @@ export function ScrubField({
           if (event.key === "Enter") {
             event.preventDefault();
             commit(draft ?? shownLength(value));
-            event.currentTarget.select();
+            event.currentTarget.blur();
           } else if (event.key === "Escape") {
             event.preventDefault();
             event.stopPropagation();
-            setDraft(null);
+            dropped.current = true;
             event.currentTarget.blur();
           } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
             event.preventDefault();

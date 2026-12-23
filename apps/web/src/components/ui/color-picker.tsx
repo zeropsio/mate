@@ -15,10 +15,10 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
 import {
   COLOR_FORMATS,
-  colorFormatOf,
   formatColor,
   hsvaToRgb,
   parseColor,
+  typedColor,
   rgbToHsva,
   type ColorFormat,
   type Hsva,
@@ -98,6 +98,9 @@ const readHsva = (value: string): Hsva | null => {
   return parsed === null ? null : rgbToHsva(parsed);
 };
 
+/** The format the person last picked, for every picker opened after; hex until they pick. */
+let chosenFormat: ColorFormat = "hex";
+
 /** Where a pointer stands on an element, 0–1 on each axis. */
 function fractionAt(event: PointerEvent<HTMLElement>): { x: number; y: number } {
   const box = event.currentTarget.getBoundingClientRect();
@@ -113,7 +116,9 @@ function fractionAt(event: PointerEvent<HTMLElement>): { x: number; y: number } 
  * stays where it was when the colour goes grey. Arrows move a focused thumb (⇧ by ten).
  */
 export function ColorPicker({ value, onValueChange, onValueCommit, swatches }: ColorPickerProps) {
-  const [format, setFormat] = useState<ColorFormat>(() => colorFormatOf(value));
+  // Hex until the person picks another format, and that one from then on: never the format the
+  // page computed (`oklch(…)` for most of Tailwind's colours).
+  const [format, setFormat] = useState<ColorFormat>(() => chosenFormat);
   // `seen` is the value last passed in, `said` the one the picker last gave out. A value from
   // outside (another element picked, an undo) moves the thumbs; the picker's own, passed back,
   // leaves them, so the hue stays where the person put it while the colour is grey.
@@ -227,6 +232,7 @@ export function ColorPicker({ value, onValueChange, onValueCommit, swatches }: C
           onValueChange={(next) => {
             if (next === null) return;
             setFormat(next);
+            chosenFormat = next;
             const written = formatColor(hsvaToRgb(hsva), next);
             say(hsva, written);
             onValueCommit(written);
@@ -250,7 +256,7 @@ export function ColorPicker({ value, onValueChange, onValueCommit, swatches }: C
             className="h-full w-full min-w-0 bg-transparent px-2 font-mono text-2xs outline-none"
             onBlur={() => {
               if (typed === null) return;
-              const parsed = parseColor(typed);
+              const parsed = parseColor(typedColor(typed));
               setTyped(null);
               if (parsed !== null) show(rgbToHsva(parsed), true);
             }}

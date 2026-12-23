@@ -1,6 +1,7 @@
 /**
- * The order the way in lists a Mate's designs: the one this person had open last first, then the
- * rest by their newest change. Never the alphabet: the design just left is the one looked for.
+ * The order the way in lists a Mate's designs: by whichever came last of this person having it
+ * open and its newest change, so the design just left and the one somebody just made both stand
+ * first. Never the alphabet.
  */
 export function designsLastOpenedFirst<T extends { readonly changedAt: string | null }>(
   designs: ReadonlyArray<T & { readonly path: string }>,
@@ -10,8 +11,7 @@ export function designsLastOpenedFirst<T extends { readonly changedAt: string | 
     const ms = at == null ? Number.NaN : Date.parse(at);
     return Number.isFinite(ms) ? ms : Number.NEGATIVE_INFINITY;
   };
-  return designs.toSorted(
-    (a, b) =>
-      time(openedAt(b.path)) - time(openedAt(a.path)) || time(b.changedAt) - time(a.changedAt),
-  );
+  const last = (design: { readonly path: string; readonly changedAt: string | null }) =>
+    Math.max(time(openedAt(design.path)), time(design.changedAt));
+  return designs.toSorted((a, b) => last(b) - last(a));
 }
