@@ -14,7 +14,7 @@ import * as NodeZlib from "node:zlib";
 const brotli = NodeUtil.promisify(NodeZlib.brotliCompress);
 const PACKED = /\.(?:js|css|wasm)$/;
 // The highest quality takes 40 times as long as this one and makes the files 8% smaller. Only the
-// files that the page names (its first script and those the app may load later) get it.
+// files that the page loads itself get it: every opening waits for those.
 const LATER_QUALITY = 9;
 
 export async function packAssets(web: string) {
@@ -24,6 +24,9 @@ export async function packAssets(web: string) {
   NodeFS.mkdirSync(to, { recursive: true });
   const index = NodePath.join(web, "dist", "index.html");
   const page = NodeFS.existsSync(index) ? NodeFS.readFileSync(index, "utf8") : "";
+  const first = new Set(
+    [...page.matchAll(/ (?:src|href)="\/assets\/([^"]+)"/g)].map((match) => match[1]),
+  );
   const names = NodeFS.readdirSync(from).filter((name) => PACKED.test(name));
   const sizes = new Map(
     names.map((name) => [name, NodeFS.statSync(NodePath.join(from, name)).size]),
@@ -37,7 +40,7 @@ export async function packAssets(web: string) {
       const bytes = NodeFS.readFileSync(NodePath.join(from, name));
       const small = await brotli(bytes, {
         params: {
-          [NodeZlib.constants.BROTLI_PARAM_QUALITY]: page.includes(name)
+          [NodeZlib.constants.BROTLI_PARAM_QUALITY]: first.has(name)
             ? NodeZlib.constants.BROTLI_MAX_QUALITY
             : LATER_QUALITY,
           [NodeZlib.constants.BROTLI_PARAM_SIZE_HINT]: bytes.length,
