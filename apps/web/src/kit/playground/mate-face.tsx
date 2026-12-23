@@ -108,6 +108,7 @@ export default definePlayground({
       "Seat it beside a PersonAvatar of the same size: a Mate stands as tall as a person.",
     ],
     dont: [
+      "Turn the ring on for anything but work now: the line around a face means only that.",
       "Draw a Mate as an icon, a letter or a coloured dot.",
       "Recolour it, outline it or put a ring round it with className.",
       "Make idle eyes move: a menu of faces must not blink at you.",

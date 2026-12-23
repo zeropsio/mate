@@ -63,7 +63,7 @@ import { Switch } from "../../ui/switch";
 import { Text } from "../../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "../../ui/tooltip";
 import { TAKEN_TASK_PRESSES } from "../projectAutomation/taskBoard.logic";
-import { CrewLineUp, MateFace, PersonAvatar, WorkRing } from "../primitives";
+import { CrewLineUp, MateFace, PersonAvatar } from "../primitives";
 import type { CrewCardPiece } from "~/components/chat/appBar/CrewsCard";
 import { PiecesMeter } from "~/components/ask/EndedRunRow";
 import type { CrewRunMeter } from "~/components/ask/crewRunCard.logic";
@@ -191,12 +191,12 @@ function CrewAtWork({
             lead: (
               <span className="relative flex shrink-0">
                 <MateFace
+                  ring={piece?.moves === true}
                   shape={face.shape}
                   size={32}
                   state={piece?.moves === true ? "working" : face.mood}
                   tint={face.tint}
                 />
-                <WorkRing on={piece?.moves === true} />
               </span>
             ),
             line: piece?.title ?? caption,

@@ -8,11 +8,24 @@ import { defineKitSection } from "../kitSection";
 import { Specimen, SpecimenBlock, SpecimenGrid, Specimens } from "../Specimen";
 
 /** A Mate's face with its owner's mark cut into its corner, as the menu's row seats them. */
-function SeatedFace({ seat }: { readonly seat: Parameters<typeof MateOwnerMark>[0]["seat"] }) {
+function SeatedFace({
+  seat,
+  works,
+}: {
+  readonly seat: Parameters<typeof MateOwnerMark>[0]["seat"];
+  readonly works?: boolean;
+}) {
   return (
     <span className="relative flex">
       <span className={cn("relative flex", FACE_CUT)}>
-        <MateFace className="size-9" size={32} state="idle" tint="sky" />
+        <MateFace
+          className="size-9"
+          ring={works}
+          ringQuiet
+          size={32}
+          state={works === true ? "working" : "idle"}
+          tint="sky"
+        />
       </span>
       <MateOwnerMark seat={seat} />
     </span>
@@ -37,6 +50,15 @@ export default defineKitSection({
                 kind: "person",
                 mark: ownerMark({ name: "Ada Lovelace", avatarUrl: null, initials: "" }),
               }}
+            />
+          </Specimen>
+          <Specimen label="FACE_CUT, ring" note="At work: the line gives way to the seat as well">
+            <SeatedFace
+              seat={{
+                kind: "person",
+                mark: ownerMark({ name: "Ada Lovelace", avatarUrl: null, initials: "" }),
+              }}
+              works
             />
           </Specimen>
           <Specimen label='seat={{ kind: "nobody" }}' note="An empty seat: nobody's Mate yet">

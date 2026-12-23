@@ -167,7 +167,7 @@
     animation-timing-function: var(--ease-spring);
   }
   100% {
-    rotate: var(--mate-face-step, 0deg);
+    rotate: calc(var(--mate-face-step, 0deg) * var(--mate-face-turn-way, 1));
   }
 }
 

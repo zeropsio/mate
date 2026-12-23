@@ -19,7 +19,6 @@ import {
 } from "~/components/zerops/crew/SidebarCrewMinis";
 import { FaceCluster } from "~/components/zerops/primitives/FaceCluster";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
-import { WorkRing } from "~/components/zerops/primitives/WorkRing";
 import { MateWorkingTime } from "~/components/zerops/SidebarMateWorkingTime";
 
 import { crewsOf, harnessAppBar, QUIET_BAR } from "./app-bar.fixtures";
@@ -296,11 +295,11 @@ function MenuMate({ row }: { readonly row: MenuRow }) {
           <span className="relative flex size-9 items-center justify-center">
             <MateFace
               className="size-9"
+              ring={works}
               size={32}
               state={works ? "working" : "idle"}
               tint={row.tint}
             />
-            <WorkRing on={works} />
           </span>
         ) : (
           <FaceCluster

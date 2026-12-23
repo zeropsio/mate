@@ -1,29 +1,90 @@
 /**
- * The one sign that work is being done: a thin ring turning around whoever does it, a step out from
- * the face. A Mate's face in the menu (its own work or its crews'), a crewmate's in the top bar, the
- * crews card and a task's card all wear this one, and nothing else turns around a face. Every ring
- * on the page turns in one step, so a menu full of them reads as one calm movement. It fades in as
- * work starts and out as it ends, its place kept, so nothing moves beside it. Transform and opacity
- * only; at rest it does not turn at all, and under reduced motion it stands still, open at one end.
+ * The one sign that work is being done: a thin line around whoever does it, a gap out from their own
+ * outline, with a bright third travelling along it. A face draws it itself (`MateFace`'s `ring`), so
+ * the line turns, hops and leans with the shape; several faces share one circle (`FaceCluster`), and
+ * the Chief's mark wears its silhouette. Nothing else turns around a face.
+ *
+ * Every bright third on the page travels in one step, so a menu full of them reads as one calm
+ * movement. The line fades in as work starts and out as it ends, its place kept, so nothing moves
+ * beside it. Transform and opacity only: the line is a still mask and the third a wedge turning
+ * under it, since a dash moved along a path repaints on every frame. At rest nothing turns, and
+ * under reduced motion the third stands still at the top.
  */
-import { useLayoutEffect, useRef } from "react";
+import { MATE_MARK, MATE_SHAPES, type MateShapeId } from "@t3tools/shared/brand";
+import { useLayoutEffect, useRef, type CSSProperties } from "react";
 
 import { cn } from "~/lib/utils";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 
 /** One turn: slow enough to stand in the corner of the eye. */
 const TURN_MS = 2400;
+const GAP_PX = 2.5;
+/** The shared circle stands further out: nearer, the lower faces' own edges cut into it. */
+const CIRCLE_GAP_PX = 4;
+const LINE_PX = 1.5;
+
+/** The bright third, about the point the outline turns about. */
+const THIRD = "conic-gradient(at var(--work-ring-origin), currentColor 120deg, transparent 0)";
+
+/** Undoes the turn of the face's body around it (`mate-face-turn`), about the line's own centre. */
+const LEVEL = {
+  "--mate-face-origin": "var(--work-ring-origin)",
+  "--mate-face-turn-way": -1,
+} as CSSProperties;
+
+/** What it goes around: a Mate's shape, the product's mark, or the circle several faces share. */
+type WorkRingOutline = MateShapeId | "mark" | "circle";
+
+/** The mark's height is its box's; its width is centred in it. */
+const MARK_SCALE = 100 / 52;
+const MARK = {
+  d: MATE_MARK.silhouette,
+  origin: [50, 50],
+  place: `translate(${50 - 21.6 * MARK_SCALE} ${50 - 25.685 * MARK_SCALE}) scale(${MARK_SCALE})`,
+  scale: MARK_SCALE,
+} as const;
+const CIRCLE = {
+  d: "M50 2A48 48 0 1 1 50 98A48 48 0 1 1 50 2Z",
+  origin: [50, 50],
+} as const;
+
+const masks = new Map<string, string>();
+
+/** The line as a mask, in the face's own 100-box and the 30 past it that the smallest face's needs. */
+function lineMask(around: WorkRingOutline, size: number): string {
+  const key = `${around} ${size}`;
+  const known = masks.get(key);
+  if (known !== undefined) return known;
+  const { d, origin } =
+    around === "mark" ? MARK : around === "circle" ? CIRCLE : MATE_SHAPES[around];
+  const out = (size + 2 * (around === "circle" ? CIRCLE_GAP_PX : GAP_PX)) / size;
+  const [x, y] = origin;
+  const width = (LINE_PX * 100) / size / out / (around === "mark" ? MARK.scale : 1);
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-30 -30 160 160">` +
+    `<g transform="translate(${x} ${y}) scale(${out}) translate(${-x} ${-y})">` +
+    `<path d="${d}" transform="${around === "mark" ? MARK.place : ""}" fill="none" stroke="#000" ` +
+    `stroke-width="${width}" stroke-linejoin="round"/></g></svg>`;
+  const mask = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+  masks.set(key, mask);
+  return mask;
+}
 
 export function WorkRing({
   on,
+  around,
+  size,
   quiet = false,
 }: {
   /** Whoever it is around works now. */
   readonly on: boolean;
-  /** Around a colleague's grey face: the ring in the menu's grey. */
-  readonly quiet?: boolean;
+  readonly around: WorkRingOutline;
+  /** The box it goes around, in pixels: the gap and the line are drawn for it. */
+  readonly size: number;
+  /** Around a colleague's grey face: the line in the menu's grey. */
+  readonly quiet?: boolean | undefined;
 }) {
-  const ref = useRef<SVGSVGElement>(null);
+  const ref = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const node = ref.current;
     if (node === null || !on || prefersReducedMotion()) return;
@@ -31,32 +92,38 @@ export function WorkRing({
       duration: TURN_MS,
       iterations: Number.POSITIVE_INFINITY,
     });
-    // From the page's own start, whenever this one began: every ring stands at the same angle.
+    // From the page's own start, whenever this one began: every third stands at the same angle.
     turn.startTime = 0;
     return () => turn.cancel();
   }, [on]);
+  const [x, y] =
+    around === "mark" || around === "circle" ? CIRCLE.origin : MATE_SHAPES[around].origin;
+  const mask = lineMask(around, size);
   return (
     <span
       aria-hidden="true"
       className={cn(
-        "pointer-events-none absolute -inset-1 transition-opacity duration-200 ease-out-strong motion-reduce:transition-none",
+        "pointer-events-none absolute inset-[-30%] overflow-clip bg-current/20 transition-opacity duration-200 ease-out-strong motion-reduce:transition-none",
+        quiet ? "text-status-off" : "text-update-role",
         on ? "opacity-100" : "opacity-0",
       )}
       data-work-ring={on ? "on" : "off"}
+      style={
+        {
+          "--work-ring-origin": `${(x + 30) / 1.6}% ${(y + 30) / 1.6}%`,
+          maskImage: mask,
+          maskSize: "100% 100%",
+        } as CSSProperties
+      }
     >
-      <svg
-        className={cn("size-full", quiet ? "text-status-off" : "text-status-busy")}
-        fill="none"
-        ref={ref}
-        stroke="currentColor"
-        strokeLinecap="round"
-        strokeWidth="1.5"
-        viewBox="0 0 100 100"
-      >
-        <circle cx="50" cy="50" opacity="0.2" r="48" vectorEffect="non-scaling-stroke" />
-        {/* A third of the way round, from the top. */}
-        <path d="M50 2A48 48 0 0 1 91.6 74" vectorEffect="non-scaling-stroke" />
-      </svg>
+      {/* A body of the face's own turned the other way, so the third travels evenly. */}
+      <span className="absolute inset-0" data-mate-face-body="" style={LEVEL}>
+        <span
+          className="absolute inset-0 origin-(--work-ring-origin)"
+          ref={ref}
+          style={{ backgroundImage: THIRD }}
+        />
+      </span>
     </span>
   );
 }

@@ -8,7 +8,7 @@
  * The faces stand in the order given; they are drawn in their keys' order, so when the order
  * changes each travels to its new place rather than being drawn anew. A quiet face wears the
  * menu's grey (`FACE_GREY`), easing into it and out of it. While anyone it stands for works, the
- * one turning ring stands around it (`WorkRing`); while one asks, the needs-you dot in the box's
+ * one turning ring stands around it (`WorkRing`), a circle, or a lone face's own outline; while one asks, the needs-you dot in the box's
  * upper end corner, outside the faces. How many more it stands for is the caller's to draw: beside
  * it, or (the menu's) over its corner as `children`.
  */
@@ -126,6 +126,7 @@ export function FaceCluster({
             className="size-full"
             greets={greets}
             known={face.known ?? true}
+            ring={count === 1 ? works : undefined}
             shape={face.shape}
             size={24}
             state={face.state}
@@ -153,7 +154,7 @@ export function FaceCluster({
       ) : (
         <span className={cn("absolute top-0 left-0 origin-top-left", scaled.scale)}>{box}</span>
       )}
-      <WorkRing on={works} />
+      {count === 1 ? null : <WorkRing around="circle" on={works} size={size} />}
       {asks ? (
         // In the box's upper end corner, the one place no face stands, cut out of the ground.
         <span

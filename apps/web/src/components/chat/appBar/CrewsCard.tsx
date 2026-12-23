@@ -34,7 +34,7 @@ import { PieceClock } from "~/components/zerops/crew/PieceClock";
 import { RunsOnMark } from "~/components/zerops/crew/RunsOnMark";
 import { TurnClock } from "~/components/zerops/crew/TurnClock";
 import { FACE_GREY } from "~/components/zerops/menuFace";
-import { FaceCluster, MateFace, WorkRing } from "~/components/zerops/primitives";
+import { FaceCluster, MateFace } from "~/components/zerops/primitives";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
 import type {
@@ -159,13 +159,13 @@ function Mark({
         <MateFace
           className="size-6"
           greets
+          ring={state === "working"}
           shape={face.shape}
           size={24}
           state={state === "working" ? "working" : state === "asks" ? "needs" : "idle"}
           tint={face.tint}
         />
       </span>
-      <WorkRing on={state === "working"} />
       {state === "asks" ? <Dot corner="top-end" tone="warning" /> : null}
     </span>
   );
