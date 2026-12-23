@@ -683,7 +683,7 @@ export function TasksList({
               ) : (
                 <div className="grid min-w-0 justify-items-start gap-4 pt-1 *:first:w-full">
                   {rowsOf(backlog)}
-                  <div className="-ms-0.5">{openBoard}</div>
+                  <div className="px-2">{openBoard}</div>
                 </div>
               )}
             </CollapsiblePanel>
