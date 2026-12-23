@@ -447,14 +447,23 @@ function CanvasStage({
     });
   }, [stage, store]);
 
-  // The stage's size, for fitting; the first time there are screens, they fit.
+  // The stage's size, for fitting; the first time there are screens, they fit. The conversation
+  // beside it going, coming or dragged wider uncovers or covers the canvas: its pages stand still,
+  // and a view nobody has moved fits the new room.
   useEffect(() => {
     if (!stage) return;
+    let left = leftOf(stage);
     const observer = new ResizeObserver(([entry]) => {
       if (!entry) return;
+      const before = left;
+      left = leftOf(stage);
       store
         .getState()
-        .setViewport({ width: entry.contentRect.width, height: entry.contentRect.height });
+        .setViewport(
+          { width: entry.contentRect.width, height: entry.contentRect.height },
+          left - before,
+        );
+      if (left !== before) store.getState().refit(true);
     });
     observer.observe(stage);
     return () => observer.disconnect();
@@ -780,6 +789,11 @@ const COLUMN_PAGES = [
   { page: "components", name: "Components", Icon: ComponentIcon },
   { page: "variables", name: "Variables", Icon: VariableIcon },
 ] as const;
+
+/** Where an element stands from the window's left, no glide it is in counted. */
+const leftOf = (element: HTMLElement): number =>
+  element.offsetLeft +
+  (element.offsetParent instanceof HTMLElement ? leftOf(element.offsetParent) : 0);
 
 /** The least canvas width for the list and the inspector both, with 320 px of canvas between. */
 const BOTH_COLUMNS = 272 + INSPECTOR_ROOM + 320;

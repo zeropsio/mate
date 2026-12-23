@@ -1251,10 +1251,11 @@ function ConversationView(props: ChatViewProps) {
     maximizedRightPanelThreadKey === routeThreadKey;
   const panelMaximizedByPerson =
     canMaximizeRightPanel && maximizedRightPanelThreadKey === routeThreadKey;
-  // A design is drawn with the Mate: the conversation stays beside its canvas where both get their
-  // minimum. Where not, the design takes the whole row, and its restore press gives the row to the
-  // conversation, the design stepping aside (`chatOverDesign`); neither loses what it shows. Any
-  // opening of a design, and an ask the canvas writes, settle which of the two has it.
+  // A design is drawn with the Mate: it opens wide, the conversation at its own width beside it,
+  // where both get their minimum. Where not, the design takes the whole row, and its restore press
+  // gives the row to the conversation, the design stepping aside (`chatOverDesign`); neither loses
+  // what it shows. Any opening of a design, and an ask the canvas writes, settle which of the two
+  // has it.
   const designBeside = useDesignFitsBeside();
   const designShown = activeRightPanelSurface?.kind === "design";
   const designAlone = designShown && canMaximizeRightPanel && !designBeside.fits;
@@ -1263,7 +1264,6 @@ function ConversationView(props: ChatViewProps) {
   );
   const panelAside = designAlone && chatOverDesign;
   const rightPanelMaximized = designAlone ? !chatOverDesign : panelMaximizedByPerson;
-  const chatMaximizedAway = rightPanelMaximized && (!designShown || designAlone);
   const inlineRightPanelOwnsTitleBar = rightPanelOpen && !shouldUseRightPanelSheet;
 
   const existingOpenTerminalThreadKeys = useMemo(() => {
@@ -3291,8 +3291,8 @@ function ConversationView(props: ChatViewProps) {
       threadKey === routeThreadKey ? null : routeThreadKey,
     );
   }, [activeThreadRef, canMaximizeRightPanel, chatOverDesign, designAlone, routeThreadKey]);
-  // Adobe's editor and a design's canvas are desktop tools: the panel takes the room while one is
-  // open and gives back only the room it took.
+  // Adobe's editor is a desktop tool: the panel takes the room while it is open and gives back only
+  // the room it took.
   const roomTaken = useRef(false);
   const takeRoomWhile = useCallback(
     (editing: boolean) => {
@@ -3307,17 +3307,11 @@ function ConversationView(props: ChatViewProps) {
     },
     [maximizedRightPanelThreadKey, rightPanelOpen, routeThreadKey],
   );
-  // A design takes the room as it opens and keeps it on the way back to its list and on to another
-  // design: the room goes back once no design is the panel's open tab.
-  const designHoldsRoom = useRef(false);
-  const designTakesRoom = useCallback(() => {
-    designHoldsRoom.current = true;
-    takeRoomWhile(true);
-  }, [takeRoomWhile]);
   // An ask the canvas writes is seen landing: while its design has the whole row, the conversation
-  // takes it before the message box is focused.
+  // comes back, or takes it, before the message box is focused.
   const designAsks = useCallback(() => {
-    if (designAlone && activeThreadRef)
+    if (!designAlone) flushSync(() => setMaximizedRightPanelThreadKey(null));
+    else if (activeThreadRef)
       flushSync(() => useRightPanelStore.getState().setChatOverDesign(activeThreadRef, true));
   }, [activeThreadRef, designAlone]);
   // Another page in the panel ends the conversation's hold on the row: a design shown again has it.
@@ -3325,11 +3319,6 @@ function ConversationView(props: ChatViewProps) {
     if (!designShown && chatOverDesign && activeThreadRef)
       useRightPanelStore.getState().setChatOverDesign(activeThreadRef, false);
   }, [activeThreadRef, chatOverDesign, designShown]);
-  useEffect(() => {
-    if (designShown || !designHoldsRoom.current) return;
-    designHoldsRoom.current = false;
-    takeRoomWhile(false);
-  }, [designShown, takeRoomWhile]);
   const {
     closeRightPanelSurface,
     closeOtherRightPanelSurfaces,
@@ -5732,8 +5721,7 @@ function ConversationView(props: ChatViewProps) {
                   />
                 ) : null;
               case "design":
-                // One design's canvas, or the way in to the Mate's designs. Drawing, it takes the
-                // room and keeps the conversation beside it.
+                // One design's canvas, or the way in to the Mate's designs.
                 return designOn ? (
                   <LazyDesignPanel
                     codeFolder={gitCwd ?? null}
@@ -5748,7 +5736,6 @@ function ConversationView(props: ChatViewProps) {
                     mate={pageMateName}
                     listed={"listed" in activeRightPanelSurface}
                     onAsks={designAsks}
-                    onTakeRoom={designTakesRoom}
                     working={isWorking}
                     writable={reach.operate}
                     path={"path" in activeRightPanelSurface ? activeRightPanelSurface.path : null}
@@ -5856,7 +5843,7 @@ function ConversationView(props: ChatViewProps) {
           ) : null
         }
         maximized={rightPanelMaximized}
-        siblingBeside={!chatMaximizedAway}
+        wide={designShown}
         aside={panelAside}
         surfaces={rightPanelState.surfaces}
         activeSurfaceId={activeRightPanelSurface?.id ?? null}
@@ -5926,9 +5913,9 @@ function ConversationView(props: ChatViewProps) {
       <div
         className={cn(
           "flex min-h-0 min-w-0 flex-col overflow-x-hidden",
-          chatMaximizedAway ? "w-0 flex-none" : "flex-1",
+          rightPanelMaximized ? "w-0 flex-none" : "flex-1",
         )}
-        data-chat-column-maximized-away={chatMaximizedAway ? "true" : "false"}
+        data-chat-column-maximized-away={rightPanelMaximized ? "true" : "false"}
       >
         {/* Top bar */}
         <WorkspacePageHeader

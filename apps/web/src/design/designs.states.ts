@@ -10,6 +10,7 @@ export default {
     { id: "new", group: wayIn, label: "A new design beside three: its name and the wall" },
     { id: "elsewhere", group: wayIn, label: "One not in the project" },
     { id: "one-open", group: open, label: "Checkout open, the conversation beside it" },
+    { id: "alone", group: open, label: "The panel maximized: the conversation is away" },
     { id: "past", group: open, label: "Looked at as it was three hours ago" },
     { id: "past-reading", group: open, label: "The same, still being read: nothing is drawn" },
     { id: "past-unread", group: open, label: "Its past cannot be read: a pressed row says why" },

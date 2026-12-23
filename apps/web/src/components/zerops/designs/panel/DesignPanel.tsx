@@ -122,11 +122,6 @@ export interface DesignPanelProps {
   /** The conversation's turn is under way: a design started here from words says its Mate starts. */
   readonly working: boolean;
   /**
-   * A design or the wall a new one starts from shows: the panel takes the room, the conversation
-   * stays beside it. The room goes back once no design is the panel's open tab (`ChatView`).
-   */
-  readonly onTakeRoom: () => void;
-  /**
    * An ask is about to be written in the composer and focused there: the conversation is shown
    * first. A selection's chip alone is not one.
    */
@@ -309,17 +304,6 @@ export function DesignPanel(props: DesignPanelProps) {
       useRightPanelStore.getState().openDesign(threadRef, only, nameOf(only));
     }
   }, [only, onlyTabOpen, path, props.listed, threadRef, wayIn]);
-
-  // Drawing, the panel takes the room, and keeps it back on the list. The wall a new design starts
-  // from takes it too: its pictures are what a person picks by.
-  const wall =
-    path === null &&
-    list.state === "known" &&
-    (wayIn === "start" || (list.designs.length === 0 && list.elsewhere.length === 0));
-  const takeRoom = useEffectEvent(() => props.onTakeRoom());
-  useEffect(() => {
-    if (path !== null || wall) takeRoom();
-  }, [path, wall]);
 
   // What the canvas points at goes to the composer as one chip, only when it changes: a chip taken
   // off stays off until the person points at something else.

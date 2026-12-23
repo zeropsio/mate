@@ -11,7 +11,7 @@ import { useResizableWidth } from "~/hooks/useResizableWidth";
 import { cn } from "~/lib/utils";
 
 import { RightPanelResizeHandle } from "./RightPanelResizeHandle";
-import { usePanelGlide } from "./rightPanelGlide";
+import { usePanelGlide, usePanelSpread } from "./rightPanelGlide";
 
 export type PreviewPanelMode = "inline" | "sheet" | "sidebar" | "embedded";
 
@@ -39,8 +39,8 @@ export const SIBLING_COLUMN_MIN_WIDTH = 360;
  */
 const SIBLING_COLUMN_OPENING_WIDTH = 485;
 /**
- * A maximized panel that keeps its sibling beside it takes the rest of the row, so what is dragged
- * and remembered is the sibling's width: the row growing (the menu closed) gives the panel the room.
+ * A wide panel takes the rest of the row beside its sibling, so what is dragged and remembered is
+ * the sibling's width: the row growing (the menu closed) gives the panel the room.
  */
 const SIBLING_BESIDE_WIDTH_STORAGE_KEY = "t3code:sibling-beside-width";
 const SIBLING_BESIDE_DEFAULT_WIDTH = 416;
@@ -101,8 +101,8 @@ export function getPreviewPanelMaxWidth(viewportWidth: number, containerWidth?: 
 export function PreviewPanelShell(props: {
   mode: PreviewPanelMode;
   maximized?: boolean;
-  /** Maximized, the panel leaves its sibling its own width beside it instead of hiding it. */
-  siblingBeside?: boolean;
+  /** The panel takes the row and its sibling stands at its own width beside it (a design). */
+  wide?: boolean;
   /**
    * Overrides the localStorage key used to persist the panel width. Callers
    * embedding this shell for a different surface (e.g. the pull requests
@@ -122,10 +122,10 @@ export function PreviewPanelShell(props: {
   const hostRef = useRef<HTMLDivElement | null>(null);
   // Only inline non-maximized mode applies `width`/`maxWidth`; skip the
   // container measurement (and its re-renders) everywhere else.
-  const beside = isInline && props.maximized === true && props.siblingBeside === true;
-  const sized = isInline && (!props.maximized || beside);
+  const wide = props.wide === true;
+  const sized = isInline && !props.maximized;
   const { maxWidth, rowWidth } = useClampedMaxWidth(hostRef, sized);
-  usePanelGlide(hostRef, isInline && !props.maximized);
+  usePanelGlide(hostRef, sized);
   const { width, handlers } = useResizableWidth({
     storageKey: props.widthStorageKey ?? PREVIEW_PANEL_WIDTH_STORAGE_KEY,
     defaultWidth: openingPanelWidth(props.defaultWidth ?? PREVIEW_PANEL_DEFAULT_WIDTH, rowWidth),
@@ -140,6 +140,11 @@ export function PreviewPanelShell(props: {
     maxWidth: Math.max(SIBLING_COLUMN_MIN_WIDTH, (rowWidth ?? Infinity) - PANEL_BESIDE_MIN_WIDTH),
     edge: "right",
   });
+  usePanelSpread(
+    hostRef,
+    isInline && props.maximized === true,
+    wide ? sibling.width : (rowWidth ?? width) - width,
+  );
 
   return (
     <div
@@ -153,14 +158,12 @@ export function PreviewPanelShell(props: {
           : "w-full",
         props.aside && "hidden",
       )}
-      style={
-        sized ? { width: beside ? `calc(100% - ${sibling.width}px)` : `${width}px` } : undefined
-      }
+      style={sized ? { width: wide ? `calc(100% - ${sibling.width}px)` : `${width}px` } : undefined}
       data-preview-panel-mode={props.mode}
       inert={props.inert}
       data-preview-panel-maximized={props.maximized ? "true" : "false"}
     >
-      {sized ? <RightPanelResizeHandle handlers={beside ? sibling.handlers : handlers} /> : null}
+      {sized ? <RightPanelResizeHandle handlers={wide ? sibling.handlers : handlers} /> : null}
       {props.children}
     </div>
   );

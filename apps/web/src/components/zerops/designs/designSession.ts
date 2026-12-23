@@ -405,7 +405,8 @@ export interface BringBackOffer {
 export interface DesignSessionActions {
   /** The host hands the session each new value of its source. */
   readonly sync: (source: DesignSource) => void;
-  readonly setViewport: (size: { width: number; height: number }) => void;
+  /** The stage's size, its left edge `leftBy` further right: what is in view stands still on screen. */
+  readonly setViewport: (size: { width: number; height: number }, leftBy?: number) => void;
   readonly setView: (view: CanvasView) => void;
   readonly panBy: (dx: number, dy: number) => void;
   /** Zooms by `factor` keeping the screen point `at` still. */
@@ -477,8 +478,11 @@ export interface DesignSessionActions {
    * are drawing, together while that reads, else the first one.
    */
   readonly openView: () => void;
-  /** While `fitting`: the opening view again, glided to, after screens came, went or grew. */
-  readonly refit: () => void;
+  /**
+   * While `fitting`: the opening view again, glided to, after screens came, went or grew, or
+   * (`newRoom`) the conversation beside the canvas went or came.
+   */
+  readonly refit: (newRoom?: boolean) => void;
   /** Deletes screens' files, through the same queue as every write. */
   readonly removeFiles: (files: ReadonlyArray<string>) => void;
   /** Puts a picture or font into the design; answers its file name. */
@@ -1516,7 +1520,10 @@ export function createDesignSession(
         }
       },
 
-      setViewport: (viewport) => set({ viewport }),
+      setViewport: (viewport, leftBy = 0) => {
+        const { view } = get();
+        set(leftBy === 0 ? { viewport } : { viewport, view: { ...view, x: view.x - leftBy } });
+      },
       setView: (view) => {
         stopGlide();
         set({
@@ -1785,12 +1792,12 @@ export function createDesignSession(
         if (view) set({ view, fitting: true });
         openedAt = performance.now();
       },
-      refit: () => {
+      refit: (newRoom = false) => {
         const state = get();
         // Never under a hand at work: the view follows once the words or the drag are let go.
         if (!state.fitting || state.drag !== null || state.editingText !== null) return;
         // A turn's end moves nothing: the view stays where its drawing left it.
-        if (watched && state.hands.length === 0) return;
+        if (watched && state.hands.length === 0 && !newRoom) return;
         const fit = openingView(state);
         if (!fit) return;
         const now = get().view;
@@ -1799,7 +1806,7 @@ export function createDesignSession(
         const drawing = state.hands.length > 0 && turnScreens.length > 0;
         // Past the opening, only a turn drawing moves the view by itself: somebody else's change,
         // or one's own making a screen taller, never does.
-        if (!drawing && performance.now() - openedAt > OPENING_SETTLES_MS) return;
+        if (!drawing && !newRoom && performance.now() - openedAt > OPENING_SETTLES_MS) return;
         const moved = drawing ? holdAt(state, now.zoom) : fit;
         if (!moved) return;
         const view = drawing && fit.zoom <= now.zoom ? fit : moved;

@@ -161,3 +161,36 @@ export function usePanelGlide(hostRef: RefObject<HTMLElement | null>, inline: bo
     };
   }, [here, hostRef]);
 }
+
+/**
+ * The panel taking the whole row and giving it back: maximized, it is uncovered over where its
+ * sibling stood, `room` px wide; restored, the sibling glides back in from the row's start. What
+ * the panel shows stands still under both.
+ */
+export function usePanelSpread(
+  hostRef: RefObject<HTMLElement | null>,
+  maximized: boolean,
+  room: number,
+): void {
+  const was = useRef(maximized);
+  const roomNow = useRef(room);
+  useLayoutEffect(() => {
+    roomNow.current = room;
+  });
+  useLayoutEffect(() => {
+    const host = hostRef.current;
+    const row = host?.parentElement;
+    if (was.current === maximized) return;
+    was.current = maximized;
+    if (!host || !row || prefersReducedMotion()) return;
+    if (maximized) {
+      host.animate(
+        [{ clipPath: `inset(0 0 0 ${String(roomNow.current)}px)` }, { clipPath: "inset(0)" }],
+        { duration: MOTION.duration.slow, easing: MOTION.easing.inOut },
+      );
+      return;
+    }
+    clipWhile(row, MOTION.duration.slow);
+    for (const column of giversIn(row, host)) glide(column, -roomNow.current, MOTION.duration.slow);
+  }, [hostRef, maximized]);
+}

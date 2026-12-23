@@ -255,6 +255,8 @@ export interface DesignsScene {
   readonly messages: ReadonlyArray<ChatMessage>;
   /** What is typed after an `@` in the composer, its menu open over it. */
   readonly at?: string;
+  /** The panel maximized: the conversation is away. */
+  readonly alone: boolean;
 }
 
 /** The open design's canvas, as the panel fills it. */
@@ -331,25 +333,24 @@ export function DesignsSceneView(scene: DesignsScene) {
     <div className="flex h-dvh bg-background text-foreground">
       <div className="shrink-0 border-e border-border bg-sidebar" style={{ width: 435 }} />
       <div className="flex min-w-0 flex-1">
-        <div className="flex min-w-0 flex-1 flex-col px-3 pt-3 pb-4 sm:px-5 sm:pt-4">
+        <div
+          className={
+            scene.alone
+              ? "w-0 flex-none overflow-x-hidden"
+              : "flex min-w-0 flex-1 flex-col px-3 pt-3 pb-4 sm:px-5 sm:pt-4"
+          }
+        >
           <Transcript {...transcriptOf(scene.messages)} />
           {scene.at === undefined ? null : <AtMenu />}
           <Composer chip={scene.chip} {...(scene.at === undefined ? {} : { at: scene.at })} />
         </div>
         <RightPanelTabs
           activeSurfaceId={surfaces[0]!.id}
-          siblingBeside
+          maximized={scene.alone}
+          wide
           availability={AVAILABILITY}
           defaultWidth={540}
           liveAgentCount={0}
-          // As the product's panel: an open design and the wall a new one starts from take the room.
-          maximized={
-            open !== null ||
-            scene.wayIn === "start" ||
-            (scene.list.state === "known" &&
-              scene.list.designs.length === 0 &&
-              scene.list.elsewhere.length === 0)
-          }
           mode="inline"
           onActivate={ignore}
           onAdd={ignore}
@@ -601,6 +602,7 @@ const scene = (props: DesignsScene): EvidenceFixture<DesignsScene> => ({
 });
 
 const base: DesignsScene = {
+  alone: false,
   list: KNOWN,
   wayIn: "list",
   open: null,
@@ -628,6 +630,7 @@ export const designsScenes = {
     list: { ...KNOWN, designs: DESIGNS.slice(0, 2), elsewhere: [LEFT_BEHIND] },
   }),
   "one-open": scene({ ...base, open: CHECKOUT_PATH }),
+  alone: scene({ ...base, open: CHECKOUT_PATH, alone: true }),
   past: scene({
     ...base,
     open: CHECKOUT_PATH,
