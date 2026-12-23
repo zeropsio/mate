@@ -92,5 +92,7 @@ it("ZV-STAGE-LACKS: A Stage that waits for a value carries it on its stop, excep
   const runs = known({ kind: "running", version, activatedAt: null });
   expect(stage(runs)).toEqual(lacks);
   expect(stage(runs, { projectStatus: "STOPPED" })).toBeUndefined();
-  expect(stage(known({ kind: "deploying", version, previous: null }))).toBeUndefined();
+  // It ran before, so it is not one still being made.
+  const previous = { kind: "running", version, activatedAt: null } as const;
+  expect(stage(known({ kind: "deploying", version, previous }))).toBeUndefined();
 });
