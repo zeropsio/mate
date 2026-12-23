@@ -66,18 +66,20 @@ const HANDLE_AT: Readonly<Record<ResizeHandle, readonly [number, number]>> = {
   w: [0, 0.5],
 };
 
-/** A screen's name, as it stands over the screen at any zoom (`h-6`). */
-const NAME_HEIGHT = 24;
+/** A screen's name line with the air under it: the least room between two lines of screens it needs. */
+const NAME_LINE = 20;
 
 export const CanvasOverlay = memo(function CanvasOverlay() {
   const slot = useOverlaySlot();
   const store = useDesignSessionStore();
   const root = useRef<HTMLDivElement>(null);
-  // Below the zoom where the room between two lines of screens no longer holds a name, only the
-  // selected and the hovered screens wear theirs: no name ever stands over another screen.
+  // Every screen wears its own name over it, cut to its width, down to the zoom where the room
+  // between two lines of screens no longer holds the name's line. Below that there are no names:
+  // the screen under the pointer and the one in hand wear theirs, and no name ever stands over
+  // another screen.
   useEffect(() => {
     const mark = (zoom: number) => {
-      const hidden = LINE_GAP * zoom < NAME_HEIGHT + 2;
+      const hidden = LINE_GAP * zoom < NAME_LINE;
       if (root.current) root.current.dataset.names = hidden ? "hidden" : "shown";
     };
     mark(store.getState().view.zoom);
@@ -130,64 +132,7 @@ function ScreenTitles() {
           versions={sets.get(screen)?.base === screen ? (sets.get(screen)?.versions ?? 0) : 0}
         />
       ))}
-      <LineNames />
     </>
-  );
-}
-
-/** How many screens a line's name names before it counts the rest. */
-const LINE_NAMED = 3;
-
-/**
- * Below the zoom where screens' names hide, each line of screens that starts at the design's left
- * edge is named once, in the free ground left of that edge: its screens' names, the first few
- * and how many more. Lines stand taller than a name at any zoom it shows at, so nothing overlaps.
- */
-function LineNames() {
-  // Read again only when the screens, their places or their names change: a pan renders nothing.
-  const screens = useDesignSession((s) => s.screens);
-  const places = useDesignSession((s) => s.places);
-  const heights = useDesignSession((s) => s.heights);
-  const files = useDesignSession((s) => s.files);
-  const nameOf = useDesignSession((s) => s.screenName);
-  const lines = useMemo(() => {
-    const boxes = screens.flatMap((screen) => {
-      const box = places.get(screen);
-      return box ? [{ screen, box: { ...box, height: heights.get(screen) ?? box.height } }] : [];
-    });
-    if (boxes.length === 0) return [];
-    const left = Math.min(...boxes.map(({ box }) => box.x));
-    const byTop = new Map<number, Array<{ screen: string; x: number }>>();
-    for (const { screen, box } of boxes) {
-      const top = Math.round(box.y);
-      byTop.set(top, [...(byTop.get(top) ?? []), { screen, x: box.x }]);
-    }
-    return [...byTop]
-      .filter(([, members]) => members.some((member) => Math.abs(member.x - left) < 1))
-      .map(([top, members]) => {
-        const names = members.toSorted((a, b) => a.x - b.x).map(({ screen }) => nameOf(screen));
-        const more = names.length - LINE_NAMED;
-        return {
-          key: `${String(top)}`,
-          left,
-          top,
-          words: `${names.slice(0, LINE_NAMED).join(" · ")}${more > 0 ? ` · ${String(more)} more` : ""}`,
-        };
-      });
-    // The files name the screens.
-  }, [screens, places, heights, files, nameOf]); // eslint-disable-line react-hooks/exhaustive-deps
-  return (
-    <div className="hidden group-data-[names=hidden]/overlay:contents">
-      {lines.map(({ key, left, top, words }) => (
-        <div
-          className="absolute top-0 left-0 flex w-56 -translate-x-full justify-end pe-3 text-caption font-medium text-muted-foreground"
-          key={key}
-          style={worldPoint(left, top)}
-        >
-          <span className="truncate">{words}</span>
-        </div>
-      ))}
-    </div>
   );
 }
 
@@ -242,7 +187,7 @@ const ScreenTitle = memo(function ScreenTitle({
         style={{ ...worldBox({ ...at, height: height ?? at.height }), transition: glide }}
       />
       <div
-        className={`absolute top-0 left-0 flex h-6 items-end pb-1 ${selected || marked ? "" : "group-data-[names=hidden]/overlay:invisible"}`}
+        className={`@container absolute top-0 left-0 flex h-6 items-end pb-1 ${selected || marked ? "" : "group-data-[names=hidden]/overlay:invisible"}`}
         style={{
           ...worldPoint(at.x, at.y),
           width: `calc(${at.width}px * var(--vz))`,
@@ -264,7 +209,8 @@ const ScreenTitle = memo(function ScreenTitle({
             <GalleryHorizontalEndIcon aria-label="A version" className="size-3 shrink-0" />
           ) : null}
           <span
-            className={`min-w-0 truncate ${pair === null || selected || marked ? "" : "hidden group-hover/name:inline"}`}
+            // A screen too narrow for more than a letter of its name wears none.
+            className={`min-w-0 truncate @max-[2.5rem]:hidden ${pair === null || selected || marked ? "" : "hidden group-hover/name:inline"}`}
           >
             {title}
           </span>

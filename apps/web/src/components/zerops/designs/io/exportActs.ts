@@ -504,52 +504,67 @@ function pictureOfData(
 }
 
 /**
- * The whole design as one folder that works from disk (a zip): every screen a page, the slides'
- * order first, with its pictures, fonts and theme inside, its presses as in Play, and an index.
+ * The whole design as one folder of files (`siteFiles`): every screen a page, the slides' order
+ * first, with its pictures, fonts and theme inside, its presses as in Play, and an index; with the
+ * names of the files that would not come. Null for a design with no screen. A zip of it is the
+ * export; a public link takes it as it is (`siteForLink`).
  */
-export async function exportSite(store: DesignSessionStore): Promise<void> {
+export async function siteOf(store: DesignSessionStore): Promise<{
+  readonly files: ReadonlyMap<string, Uint8Array>;
+  readonly missing: ReadonlyArray<string>;
+} | null> {
   const session = store.getState();
   const screens = slidesOf(session);
-  if (screens.length === 0) return;
+  if (screens.length === 0) return null;
   const name = session.manifest.name ?? "Design";
   const missing = new Set<string>();
-  try {
-    const pictures: SitePicture[] = [];
-    // Three screens drawn at a time: each is a page of its own to lay out and compile.
-    const drawn: SiteScreen[] = Array.from({ length: screens.length });
-    let next = 0;
-    await Promise.all(
-      Array.from({ length: Math.min(3, screens.length) }, async () => {
-        while (next < screens.length) {
-          const index = next++;
-          drawn[index] = await drawSite(screens[index]!);
-        }
-      }),
-    );
-    async function drawSite(screen: string): Promise<SiteScreen> {
-      const drawing = await drawScreen(session, screen, null);
-      for (const url of drawing.missing) missing.add(missingName(url));
-      for (const [url, data] of Object.entries(drawing.pictures)) {
-        const picture = pictureOfData(data);
-        if (picture) pictures.push({ url, ...picture });
-        else missing.add(missingName(url));
+  const pictures: SitePicture[] = [];
+  // Three screens drawn at a time: each is a page of its own to lay out and compile.
+  const drawn: SiteScreen[] = Array.from({ length: screens.length });
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(3, screens.length) }, async () => {
+      while (next < screens.length) {
+        const index = next++;
+        drawn[index] = await drawSite(screens[index]!);
       }
-      const preview = await rasterize(drawing, 0.4, "image/png");
-      const head = session.tree(screen)?.head;
-      return {
-        file: screen,
-        title: session.screenName(screen),
-        body: drawing.html,
-        css: drawing.css,
-        theme: drawing.theme,
-        preview: new Uint8Array(await preview.arrayBuffer()),
-        ...(head ? { size: { width: head.width, height: head.height } } : {}),
-      };
+    }),
+  );
+  async function drawSite(screen: string): Promise<SiteScreen> {
+    const drawing = await drawScreen(session, screen, null);
+    for (const url of drawing.missing) missing.add(missingName(url));
+    for (const [url, data] of Object.entries(drawing.pictures)) {
+      const picture = pictureOfData(data);
+      if (picture) pictures.push({ url, ...picture });
+      else missing.add(missingName(url));
     }
-    const zip = zipSite(siteFiles({ name, screens: drawn, pictures }));
-    download(new Blob([zip], { type: "application/zip" }), `${fileStem(name)}.zip`);
-    if (missing.size > 0) {
-      const names = [...missing];
+    const preview = await rasterize(drawing, 0.4, "image/png");
+    const head = session.tree(screen)?.head;
+    return {
+      file: screen,
+      title: session.screenName(screen),
+      body: drawing.html,
+      css: drawing.css,
+      theme: drawing.theme,
+      preview: new Uint8Array(await preview.arrayBuffer()),
+      ...(head ? { size: { width: head.width, height: head.height } } : {}),
+    };
+  }
+  return { files: siteFiles({ name, screens: drawn, pictures }), missing: [...missing] };
+}
+
+/**
+ * The whole design as one folder that works from disk (a zip), as `siteOf` makes it, and a word
+ * for what would not come into it.
+ */
+export async function exportSite(store: DesignSessionStore): Promise<void> {
+  try {
+    const site = await siteOf(store);
+    if (site === null) return;
+    const name = store.getState().manifest.name ?? "Design";
+    download(new Blob([zipSite(site.files)], { type: "application/zip" }), `${fileStem(name)}.zip`);
+    const names = site.missing;
+    if (names.length > 0) {
       store
         .getState()
         .say(

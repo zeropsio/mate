@@ -63,6 +63,7 @@ import { namedHover } from "../versions/namedInReply";
 import { useDesignDoor } from "../people/useDesignDoor";
 import { TurnAppServiceContext, useTurnThread, type TurnThread } from "./turnThread";
 import { followUpsOf, type FollowUp } from "./turnFollowUps.logic";
+import { tellShownPages } from "./shownPages";
 import { pointingContext } from "../panel/designPointing";
 import { useComposerHandleContext } from "~/composerHandleContext";
 
@@ -101,6 +102,8 @@ export function TurnDesigns(props: {
    * later turn drew in, by folder name, whose newest reply offers it.
    */
   readonly followUps?: ReadonlyArray<string>;
+  /** Its turn: its line says as many pages as its sheets show (`shownPages`). */
+  readonly turnKey?: string;
 }) {
   if (!useDesignOn() || !touchesDesigns(props.wrote, props.looked, props.drew)) return null;
   return <TurnDesignRows {...props} />;
@@ -153,6 +156,7 @@ function TurnDesignRows(props: {
   readonly writing?: ReadonlyArray<string>;
   readonly drew?: ReadonlyArray<DrawnFile>;
   readonly followUps?: ReadonlyArray<string>;
+  readonly turnKey?: string;
 }) {
   const given = use(GivenDesignsContext);
   const list = useDesignList(props.threadRef.environmentId);
@@ -182,6 +186,7 @@ function TurnDesignRows(props: {
           guide={list.state === "known" ? list.guide : null}
           key={design.path}
           threadRef={props.threadRef}
+          turnKey={props.turnKey}
           working={props.writing !== undefined}
         />
       ))}
@@ -195,6 +200,7 @@ function DesignRow({
   followUps,
   guide,
   working,
+  turnKey,
 }: {
   readonly design: TurnDesign;
   readonly threadRef: TurnThread;
@@ -202,6 +208,7 @@ function DesignRow({
   readonly guide: string | null;
   /** Its turn is still at work: the hands on its pages show, and nothing is offered next. */
   readonly working: boolean;
+  readonly turnKey: string | undefined;
 }) {
   const given = use(GivenDesignsContext);
   const source = useDesignSource(threadRef.environmentId, design.path);
@@ -211,6 +218,11 @@ function DesignRow({
   const service = use(TurnAppServiceContext);
   const files = given?.files[design.path] ?? source?.files ?? NO_FILES;
   const sheets = useMemo(() => sheetsOf(design, files), [design, files]);
+  // Its turn's line says the pages these sheets show, once the design is read.
+  const shown = files.size === 0 ? null : sheets.sheets.length;
+  useEffect(() => {
+    if (turnKey !== undefined && shown !== null) tellShownPages(turnKey, design.path, shown);
+  }, [design.path, shown, turnKey]);
   const live = given?.hands?.[design.path] ?? source?.hands;
   const hands = useMemo(
     () =>
@@ -680,11 +692,10 @@ function SheetPicture(props: {
       {props.text === undefined ? null : (
         <ScreenPicture
           assetUrl={props.assetUrl}
-          // A page longer than its sheet fades out at the foot, under the sheet's own hairline:
-          // a cut that reads as one, never a line through a button.
-          className={props.cut ? "size-full mask-b-from-88%" : "size-full"}
+          className="size-full"
           design={props.design}
           eager
+          fadesFoot
           fromTop
           library={props.library}
           onDrawn={() => {

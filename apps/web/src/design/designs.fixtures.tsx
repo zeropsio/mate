@@ -95,12 +95,26 @@ const sitting = (
   return { id: id.repeat(40), at, from: at, by, files };
 };
 const SITTINGS: ReadonlyArray<DesignSitting> = [
-  sitting("a", 12, [DREW.dana, DREW.juno], ["home.html", "cart.html"]),
-  { ...sitting("f", 25, [DREW.dana], ["home.html"]), back: minutesAgo(60 * 26) },
-  { ...sitting("b", 26, [DREW.dana], ["pay-phone.html"]), names: { "pay-phone.html": "Pay" } },
-  { ...sitting("c", 60 * 3 + 4, [DREW.dana], ["home.html"]), beside: true },
-  sitting("d", 60 * 27, [DREW.juno], ["parts/button.html", "theme.css"]),
-  sitting("e", 60 * 24 * 6, [DREW.dana], ["design.json"]),
+  {
+    ...sitting("a", 12, [DREW.dana, DREW.juno], ["home.html", "cart.html"]),
+    what: "3 texts and 2 colours",
+  },
+  { ...sitting("f", 25, [DREW.dana], ["home.html"]), back: minutesAgo(60 * 27) },
+  {
+    ...sitting("b", 26, [DREW.dana], ["pay-phone.html"]),
+    names: { "pay-phone.html": "Pay" },
+    what: "Pay added",
+  },
+  {
+    ...sitting("c", 60 * 3 + 4, [DREW.dana], ["home.html"]),
+    beside: true,
+    what: "“Fresh from the greenhouse, every Friday morning”",
+  },
+  { ...sitting("d", 60 * 27, [DREW.juno], ["parts/button.html", "theme.css"]), what: "2 colours" },
+  {
+    ...sitting("e", 60 * 24 * 6, [DREW.dana], ["design.json"]),
+    what: "Note “Is this the right price?”",
+  },
 ];
 
 const DESIGNS: ReadonlyArray<DesignSummary> = [

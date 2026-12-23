@@ -18,6 +18,13 @@ import { cn } from "~/lib/utils";
 import { designTailwindUrl } from "./designTailwind";
 import { hasKept, keepFrame, takeKept } from "./keptFrames";
 
+/**
+ * Run in the page (`fadesFoot`): once it is laid out and wherever its frame is resized, a page
+ * taller than its frame gets a fade over its foot into its own ground, read from its body. Only
+ * the page knows how long it is and what it stands on; the picture cannot read into its frame.
+ */
+const FOOT_FADE = `<script>(()=>{const fade=()=>{const root=document.documentElement,body=document.body;if(!body)return;let foot=document.getElementById("picture-foot");if(root.scrollHeight<=innerHeight+8){if(foot)foot.remove();return}if(!foot){foot=document.createElement("div");foot.id="picture-foot";foot.style.cssText="position:fixed;left:0;right:0;bottom:0;height:9%;pointer-events:none;z-index:2147483647";body.append(foot)}let ground=getComputedStyle(body).backgroundColor;if(!ground||ground==="rgba(0, 0, 0, 0)"||ground==="transparent")ground=getComputedStyle(root).backgroundColor;if(!ground||ground==="rgba(0, 0, 0, 0)"||ground==="transparent")ground="#fff";foot.style.background="linear-gradient(to bottom, transparent, "+ground+")"};addEventListener("load",fade);addEventListener("resize",fade);setTimeout(fade,250);setTimeout(fade,1200)})()</script>`;
+
 /** How long a loaded page is given to draw its styles before it takes the one before's place. */
 const STYLES_SETTLE_MS = 120;
 
@@ -44,10 +51,16 @@ export interface ScreenPictureProps {
    * it is taken over in its first paint.
    */
   readonly eager?: boolean;
+  /**
+   * Where the page goes on under the picture's foot, its foot fades into the page's own ground: a
+   * cut that says more follows. A page that ends in the picture is left as it is.
+   */
+  readonly fadesFoot?: boolean;
 }
 
 export function ScreenPicture(props: ScreenPictureProps) {
   const { text, design, assetUrl, library } = props;
+  const fadesFoot = props.fadesFoot === true;
   // Drawn only once near the view: a list of designs or styles pays for the pictures it shows, and
   // composes none of the others (a long page takes a tenth of a second to compose).
   const { ref: box, near: nearView } = useNearViewport<HTMLDivElement>();
@@ -63,8 +76,12 @@ export function ScreenPicture(props: ScreenPictureProps) {
       tailwindUrl: designTailwindUrl(),
       marked: false,
     }).document;
-    return { document, width: head.width, height: head.height };
-  }, [assetUrl, design, library, near, text]);
+    return {
+      document: fadesFoot ? `${document}${FOOT_FADE}` : document,
+      width: head.width,
+      height: head.height,
+    };
+  }, [assetUrl, design, fadesFoot, library, near, text]);
   const [room, setRoom] = useState<{ width: number; height: number } | null>(null);
   // A screen that changes (an agent writing it) loads its new page behind the one standing, which
   // gives way only once the new one has drawn: the picture fills in, never blinks.

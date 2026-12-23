@@ -1130,13 +1130,20 @@ const EFFORT_WORDS: Readonly<Record<ActivityKind, (count: number) => string | nu
  * 1 file read" (K6). Checks and deploys are result rows and never calls; its
  * edits are counted when they were not already named by the run's change.
  */
-export function runEffortWords(outcome: OutcomeModel | null | undefined): string | null {
-  const parts = effortParts(outcome);
+export function runEffortWords(
+  outcome: OutcomeModel | null | undefined,
+  shownPages: number | null = null,
+): string | null {
+  const parts = effortParts(outcome, shownPages);
   return parts.length === 0 ? null : parts.map((part) => part.words).join(" · ");
 }
 
 /** The effort in its parts, in the order it is said; `changed` what changed something for the person. */
-function effortParts(outcome: OutcomeModel | null | undefined): ReadonlyArray<{
+function effortParts(
+  outcome: OutcomeModel | null | undefined,
+  /** The pages its reply shows, once its sheets have said (`shownPages`): the count they hold. */
+  shownPages: number | null = null,
+): ReadonlyArray<{
   readonly words: string;
   readonly changed: boolean;
   readonly bookkeeping: boolean;
@@ -1145,7 +1152,8 @@ function effortParts(outcome: OutcomeModel | null | undefined): ReadonlyArray<{
   const changed = outcome.changes.length > 0 || outcome.landed.length > 0;
   // A turn that drew pages of a design says them, in place of the files it edited: the pages are
   // those files, and "3 pages" is what the reader got.
-  const pages = pagesDrawn(outcome.wrote ?? [], outcome.drew);
+  const drew = pagesDrawn(outcome.wrote ?? [], outcome.drew);
+  const pages = drew === 0 ? 0 : (shownPages ?? drew);
   const drawn =
     pages === 0
       ? []
@@ -1157,7 +1165,7 @@ function effortParts(outcome: OutcomeModel | null | undefined): ReadonlyArray<{
           },
         ];
   const rest = outcome.activity.flatMap((activity) => {
-    if (activity.count <= 0 || (activity.kind === "edit" && (changed || pages > 0))) return [];
+    if (activity.count <= 0 || (activity.kind === "edit" && (changed || drew > 0))) return [];
     const words = EFFORT_WORDS[activity.kind](activity.count);
     return words === null
       ? []
@@ -1181,11 +1189,14 @@ const WORKED_LINE_FACTS = 2;
  * stand on the closed line. File edits come first, then the counts in the
  * order they are said. The rest appear in the opened work.
  */
-export function runEffortFacts(outcome: OutcomeModel | null | undefined): {
+export function runEffortFacts(
+  outcome: OutcomeModel | null | undefined,
+  shownPages: number | null = null,
+): {
   readonly facts: ReadonlyArray<string>;
   readonly rest: ReadonlyArray<string>;
 } {
-  const parts = effortParts(outcome);
+  const parts = effortParts(outcome, shownPages);
   // The Mate's own bookkeeping (its workflow calls, "Zerops guides read") is never one of the
   // line's facts: it said nothing the reader acts on, on every line of a page of tasks.
   const first = [

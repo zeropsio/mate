@@ -56,6 +56,7 @@ import { designName, newDesignFiles, newDesignPath } from "./designStart";
 import { designScreens } from "./designFiles";
 import { lookId, type ProjectLook } from "./StylePicker";
 import { AddLivePage } from "../app/AddLivePage";
+import { SharePress } from "../io/SharePress";
 import { DesignAppProvider, type DesignApp } from "../app/DesignApp";
 import { soleAppService } from "../app/livePage.logic";
 import { buildAsk, drawPageAsk, fixDifferencesAsk, type PreparedAsk } from "../asks";
@@ -698,6 +699,7 @@ export function DesignPanel(props: DesignPanelProps) {
                       )
                     }
                     pageTool={<AddLivePage session={() => session.current} />}
+                    share={<SharePress environmentId={environmentId} mayMake={props.writable} />}
                     source={drawnSource ?? source}
                   />
                   {comparing === null ? null : (

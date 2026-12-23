@@ -2,8 +2,7 @@
  * A design's history: its sittings with a picture of what each left, under the sign in the canvas's
  * corner; and, while one is looked at, the line over the canvas that says so and brings it back.
  */
-import { sittingWords } from "@t3tools/client-runtime/zerops/designSitting";
-import { changeWords } from "@t3tools/shared/design/changed";
+import { sittingWords, whereWords } from "@t3tools/client-runtime/zerops/designSitting";
 import { designFileKind } from "@t3tools/shared/design/format";
 import { readScreen } from "@t3tools/shared/design/tree";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
@@ -40,7 +39,12 @@ export function DesignPastList(props: {
   readonly onLook: (sitting: Sitting | null) => void;
 }) {
   const { history } = props;
-  if (history.state === "reading")
+  const behind = history.state === "known" && history.behind === true;
+  // What was read as the design opened is not its history now: rows stand once they are of its last
+  // save, and stay while a later one is read.
+  const [stood, setStood] = useState(!behind);
+  if (!stood && !behind) setStood(true);
+  if (history.state === "reading" || (behind && !stood))
     return <Loading count={2} label="The design's history" shape="rows" />;
   if (history.state === "failed")
     return <Failure cause="The design's history could not be read." details={history.message} />;
@@ -53,14 +57,11 @@ export function DesignPastList(props: {
         History
       </Text>
       <div className="-mx-2.5 flex max-h-88 flex-col overflow-y-auto">
-        {history.sittings.map((sitting, at) => {
+        {history.sittings.map((sitting) => {
           const isNow = sitting.id === newest;
           return (
             <SittingRow
-              before={
-                history.sittings.slice(at + 1).find((earlier) => earlier.beside !== true)?.id ??
-                null
-              }
+              all={history.sittings}
               isNow={isNow}
               key={sitting.id}
               library={props.library}
@@ -79,7 +80,7 @@ export function DesignPastList(props: {
 
 /** The design as it was after `id`, read once `near`: a long history reads what is looked at. */
 function useStateOf(
-  id: string | null,
+  id: string,
   near: boolean,
   readPast: (id: string) => Promise<DesignSource>,
 ): DesignSource | null {
@@ -87,7 +88,7 @@ function useStateOf(
     null,
   );
   useEffect(() => {
-    if (!near || id === null) return;
+    if (!near) return;
     let current = true;
     readPast(id).then(
       (source) => {
@@ -103,14 +104,10 @@ function useStateOf(
   return read !== null && read.id === id ? read.source : null;
 }
 
-const textsOf = (source: DesignSource) =>
-  new Map([...source.files].map(([file, { text }]) => [file, text]));
-
-/** One sitting: what it changed against the one before it, who drew, and what it left. */
+/** One sitting: what it changed, who drew, and what it left. */
 function SittingRow(props: {
   readonly sitting: Sitting;
-  /** The sitting before it that stands; null for the first, which changed nothing: it began. */
-  readonly before: string | null;
+  readonly all: ReadonlyArray<Sitting>;
   readonly isNow: boolean;
   readonly picked: boolean;
   readonly now: number;
@@ -118,23 +115,16 @@ function SittingRow(props: {
   readonly readPast: (id: string) => Promise<DesignSource>;
   readonly onLook: () => void;
 }) {
-  const { sitting, before, readPast } = props;
+  const { sitting, readPast } = props;
   const { ref, near } = useNearViewport<HTMLSpanElement>();
   const left = useStateOf(sitting.id, near, readPast);
-  const found = useStateOf(before, near && sitting.back === undefined, readPast);
-  const changed = useMemo(
-    () =>
-      left === null || found === null
-        ? null
-        : changeWords(textsOf(found), textsOf(left), sitting.files, sitting.names),
-    [found, left, sitting.files, sitting.names],
-  );
-  const where = sittingWords(sitting, props.now);
+  const title = sittingWords(sitting, props.all, props.now);
+  const where = whereWords(sitting);
   const line = [
     listWords(sitting.by.map(({ name }) => name)),
-    // Its screens, once the title says what was changed in them and does not name them itself.
-    ...(changed !== null &&
-    !changed.includes(where) &&
+    // Its screens, where the title says what was changed in them and does not name them itself.
+    ...(sitting.back === undefined &&
+    !title.includes(where) &&
     sitting.files.some((file) => designFileKind(file) === "screen")
       ? [where]
       : []),
@@ -156,7 +146,7 @@ function SittingRow(props: {
       pressable
       render={<button type="button" />}
       thumbnail
-      title={sitting.back === undefined ? (changed ?? where) : where}
+      title={title}
     />
   );
 }

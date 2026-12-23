@@ -1,3 +1,4 @@
+import { useShownPages } from "../zerops/designs/app/shownPages";
 import {
   chatDraftlessWork,
   type MateWorkLine,
@@ -240,11 +241,12 @@ const NO_EFFORT_FACTS: ReturnType<typeof runEffortFacts> = { facts: [], rest: []
 export function useRunEffort(
   outcome: OutcomeModel | null | undefined,
 ): ReturnType<typeof runEffortFacts> & { readonly words: string | null } {
+  const shown = useShownPages(outcome?.turnKey);
   return useMemo(
     () =>
       outcome === null || outcome === undefined
         ? { ...NO_EFFORT_FACTS, words: null }
-        : { ...runEffortFacts(outcome), words: runEffortWords(outcome) },
-    [outcome],
+        : { ...runEffortFacts(outcome, shown), words: runEffortWords(outcome, shown) },
+    [outcome, shown],
   );
 }

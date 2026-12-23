@@ -365,14 +365,12 @@ export const SHEET_LINE_GAP = 14;
 export const NAME_ROOM = 26;
 /** The least room a sheet has for its name, however narrow its page: every sheet says what it is. */
 const NAME_LEAST = 64;
-/** From this width a page is a desktop's: alone in a reply it fills the column. */
-const WIDE_PAGE = 900;
 /** Below this room the sheets are an index beside the canvas; from it they are the picture. */
 const NARROW_ROOM = 480;
-/** The most a line holds, the most lines, and the tallest a sheet stands, by room. */
+/** The most a line holds, the most lines, and the tallest a sheet stands (and one alone), by room. */
 const LAID = {
-  wide: { across: 4, lines: 2, tallest: 320 },
-  narrow: { across: 3, lines: 2, tallest: 132 },
+  wide: { across: 4, lines: 2, tallest: 320, alone: 422 },
+  narrow: { across: 3, lines: 2, tallest: 132, alone: 200 },
 } as const;
 
 /** A sheet laid in a line: its size, and the room it has with its name. */
@@ -429,31 +427,8 @@ export function laySheets(sheets: ReadonlyArray<DesignSheet> | number, room: num
       scale *= Math.min(0.99, room / taken(line, scale));
     }
   }
-  // One page alone, a desktop's, fills the column: its head large enough to read, cut lower down.
-  const only = shown.length === 1 ? shown[0] : undefined;
-  if (only !== undefined && only.width >= WIDE_PAGE && all.length === 1) {
-    const whole = (only.height * room) / only.width;
-    const height = Math.floor(Math.min(laid.tallest, whole));
-    return {
-      lines: [
-        {
-          height,
-          sheets: [
-            {
-              file: only.file,
-              width: Math.floor(room),
-              height,
-              cut: only.cut || height < Math.floor(whole),
-              room: Math.floor(room),
-              added: only.added,
-            },
-          ],
-        },
-      ],
-      more: 0,
-      height: height + NAME_ROOM,
-    };
-  }
+  // One page alone is the answer: it stands whole to its fold, as wide as the column lets it.
+  if (all.length === 1) scale = Math.min(laid.alone / all[0]!.height, (room - 1) / all[0]!.width);
   const lines = split.map((line) => {
     const sized = line.map((sheet) => ({
       file: sheet.file,

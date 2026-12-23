@@ -78,7 +78,7 @@ function NamedDesignFile(props: {
   };
   return (
     <InlineButton
-      {...(said ? { "aria-label": `Show ${name} on the canvas` } : {})}
+      {...(said ? { "aria-label": `Show ${name} on the canvas`, className: "align-middle" } : {})}
       onBlur={() => namedHover.getState().hover(null)}
       onClick={(event) => {
         event.stopPropagation();
@@ -98,10 +98,7 @@ function NamedDesignFile(props: {
     >
       {/* Apart from its name as a file chip's sign stands (0.33em). The sign and its name are one
           word: no line breaks between them (U+2060). */}
-      <ShapesIcon
-        aria-hidden="true"
-        className={said ? "inline size-[1em] align-[-0.14em]" : "me-[0.33em]"}
-      />
+      <ShapesIcon aria-hidden="true" className={said ? "size-[1em]" : "me-[0.33em]"} />
       {said ? null : "\u2060"}
       {said ? null : (props.words ?? name)}
     </InlineButton>

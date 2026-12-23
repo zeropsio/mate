@@ -236,7 +236,8 @@ export function useCarryDesign(environmentId: EnvironmentId): {
 /** A design's history, and the last save that touched each file. */
 export type DesignHistoryRead =
   | { readonly state: "reading" }
-  | ({ readonly state: "known" } & DesignHistory)
+  /** `behind`: read before the design's last save, and being read again. */
+  | ({ readonly state: "known"; readonly behind?: boolean } & DesignHistory)
   | { readonly state: "failed"; readonly message: string };
 
 const HISTORY_UNREAD: DesignHistoryRead = { state: "reading" };
@@ -251,12 +252,16 @@ export function useDesignHistory(
   savedAt: string | null,
 ): DesignHistoryRead {
   const host = useAtomValue(mateDesignsAtom);
-  const [read, setRead] = useState<{ readonly of: string; readonly history: DesignHistoryRead }>();
+  const [read, setRead] = useState<{
+    readonly of: string;
+    readonly savedAt: string | null;
+    readonly history: DesignHistoryRead;
+  }>();
   useEffect(() => {
     if (host === null || path === null) return;
     let current = true;
     const answer = (history: DesignHistoryRead) => {
-      if (current) setRead({ of: path, history });
+      if (current) setRead({ of: path, savedAt, history });
     };
     host.history({ environmentId, path }).then(
       (history) => answer({ state: "known", ...history }),
@@ -275,10 +280,11 @@ export function useDesignHistory(
       ? history
       : {
           ...history,
+          behind: read.savedAt !== savedAt,
           sittings: history.sittings.map((sitting) => ({ ...sitting, by: named(sitting.by) })),
           last: history.last.map((save) => ({ ...save, by: named(save.by) })),
         };
-  }, [named, path, read]);
+  }, [named, path, read, savedAt]);
 }
 
 /** How long a state read is held: the addresses of its pictures are good for an hour at least. */

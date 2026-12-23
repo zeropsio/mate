@@ -284,6 +284,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "useReadPast",
       "useBringBack",
       "sittingWords",
+      "whereWords",
       "useDesignAssetUrls",
       "useDesignDrawers",
       "useDrawnBy",
@@ -1286,9 +1287,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "linkOpensUntil",
       "LINK_OPENS_FOR_ANYONE",
       "LINK_MADE_BY_DEVELOPERS",
+      "LINK_LIVES",
+      "DESIGN_LINK_OPENS",
+      "useDesignLink",
+      "DesignLinkInput",
     ],
     derive: [],
-    read: "a page's link comes from `usePageLink`, the project's links from `useLinksPage` and `useLinksCount`",
+    read: "a page's link comes from `usePageLink`, a design's from `useDesignLink`, the project's links from `useLinksPage` and `useLinksCount`",
   },
   {
     // What rebuilds by itself after Accept and after a merge to main, at the organization, a

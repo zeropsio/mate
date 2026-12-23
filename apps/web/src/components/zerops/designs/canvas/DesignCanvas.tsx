@@ -139,6 +139,8 @@ export interface DesignCanvasProps {
   readonly onBack?: () => void;
   /** A press among the drawing tools that puts a page of the app on the canvas. */
   readonly pageTool?: ReactNode;
+  /** The design's public link (`SharePress`), first in the view's corner: the host knows whose Mate holds it. */
+  readonly share?: ReactNode;
   /** The design's name and where it stands, in the corner bar. */
   readonly sign?: ReactNode;
   /** Over the canvas in place of what it says of itself: a design shown as it was. */
@@ -193,6 +195,7 @@ export function DesignCanvas({
   onAsk,
   onBack,
   pageTool,
+  share,
   sign,
   past,
   onBuild,
@@ -270,6 +273,7 @@ export function DesignCanvas({
               onBuild={uses ? onBuild : undefined}
               beside={beside}
               pageTool={pageTool}
+              share={share}
               sign={sign}
               past={past}
               inspector={inspector}
@@ -340,6 +344,7 @@ function CanvasStage({
   mate,
   onBack,
   pageTool,
+  share,
   sign,
   past,
   onBuild,
@@ -369,6 +374,7 @@ function CanvasStage({
   readonly beside: ReactNode;
   readonly onBack: (() => void) | undefined;
   readonly pageTool: ReactNode;
+  readonly share: ReactNode;
   readonly sign: ReactNode;
   readonly past: ReactNode;
   readonly onBuild: DesignCanvasProps["onBuild"];
@@ -607,6 +613,8 @@ function CanvasStage({
         view={
           open ? (
             <>
+              {/* Who else may see it stands next to who is here; then the view's own presses. */}
+              {share}
               {hasScreens ? <PlayPresses /> : null}
               <PageChooser />
               <ZoomMenu />

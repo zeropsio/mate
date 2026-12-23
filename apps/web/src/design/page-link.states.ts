@@ -1,5 +1,5 @@
 export default {
-  title: "A page's public link",
+  title: "A public link: a page's, a design's",
   area: "Conversation",
   states: [
     { id: "none", label: "No link yet", shows: "none" },
@@ -14,5 +14,8 @@ export default {
     { id: "reader-made", label: "A reader, a link", shows: "made" },
     { id: "reading", label: "Reading the links", shows: "reading" },
     { id: "failed", label: "Links unreadable", shows: "failed" },
+    { id: "design", label: "A design: no link, what stays behind", shows: "none" },
+    { id: "design-changed", label: "A design: moved on since its link", shows: "made" },
+    { id: "design-too-large", label: "A design too large for a link", shows: "none" },
   ],
 } as const;

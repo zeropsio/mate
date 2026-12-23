@@ -777,6 +777,7 @@ function Report({
                   followUps={outcome.later.designs ?? NO_PATHS}
                   looked={looked}
                   threadRef={designThread}
+                  turnKey={outcome.turnKey}
                   wrote={wrote}
                   {...(outcome.drew === undefined ? {} : { drew: outcome.drew })}
                 />

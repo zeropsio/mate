@@ -40,6 +40,8 @@ export interface DrawnDesignProps {
   readonly look?: DesignCanvasProps["look"];
   readonly onBack: () => void;
   readonly pageTool?: ReactNode;
+  /** The design's public link press (`DesignCanvasProps.share`). */
+  readonly share?: ReactNode;
   /** The design's name and where it stands, in the corner bar. */
   readonly sign?: ReactNode;
   /** While the design is shown as it was: the line that says so. */
@@ -132,6 +134,7 @@ export function DrawnDesign(props: DrawnDesignProps) {
       onStopHand={props.onStopHand}
       onBuild={props.onBuild}
       pageTool={props.pageTool}
+      share={props.share}
       sign={props.sign}
       past={props.past}
       {...(props.onAsk === undefined ? {} : { onAsk: props.onAsk })}

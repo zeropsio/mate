@@ -147,7 +147,14 @@ function StepNowWords({
 }
 
 /** The now line's words, by what the run is doing. */
-function NowWords({ line }: { readonly line: NowLineModel }) {
+function NowWords({
+  line,
+  brief = false,
+}: {
+  readonly line: NowLineModel;
+  /** Its line has no room for all it says: how long it worked gives way first. */
+  readonly brief?: boolean;
+}) {
   switch (line.kind) {
     case "thinking":
       return (
@@ -211,14 +218,16 @@ function NowWords({ line }: { readonly line: NowLineModel }) {
           {line.name === undefined ? null : (
             <span className="me-1.5 font-medium text-foreground">{line.name}</span>
           )}
-          <span
-            className={cn(
-              "tabular-nums",
-              line.failed === true ? "text-status-failed-text" : "text-muted-foreground",
-            )}
-          >
-            {line.meta}
-          </span>
+          {brief ? null : (
+            <span
+              className={cn(
+                "tabular-nums",
+                line.failed === true ? "text-status-failed-text" : "text-muted-foreground",
+              )}
+            >
+              {line.meta}
+            </span>
+          )}
         </>
       );
   }
@@ -381,6 +390,33 @@ export function NowLine({
   const moves =
     !prefersReducedMotion() &&
     (typeof document === "undefined" || document.visibilityState !== "hidden");
+  // Over, its line stands on one line: where the column has no room for all of it, how long it
+  // worked gives way to what it came to ("Juno · 3 pages"), and only then are its words cut. Read
+  // before the paint, and again when the line's room changes.
+  const wordsRef = useRef<HTMLDivElement>(null);
+  const [tight, setTight] = useState(false);
+  const gives =
+    line.kind === "worked" && line.failed !== true && head !== undefined && worked.facts.length > 0;
+  const brief = gives && tight;
+  useLayoutEffect(() => {
+    const element = wordsRef.current;
+    if (!gives || tight || element === null || typeof getComputedStyle !== "function") return;
+    const line = Number.parseFloat(getComputedStyle(element).lineHeight);
+    if (Number.isFinite(line) && element.getBoundingClientRect().height > line * 1.5)
+      setTight(true);
+  });
+  useEffect(() => {
+    const element = wordsRef.current;
+    if (!gives || element === null || typeof ResizeObserver === "undefined") return;
+    let width = element.clientWidth;
+    const rooms = new ResizeObserver(() => {
+      if (element.clientWidth === width) return;
+      width = element.clientWidth;
+      setTight(false);
+    });
+    rooms.observe(element);
+    return () => rooms.disconnect();
+  }, [gives]);
   const headWords = (
     // A change of the words cross-fades in place, paced to once a second (`nowLineCalm.logic`); a
     // first paint is simply there. Over, the line says what the run came to whole: narrow, it
@@ -390,11 +426,11 @@ export function NowLine({
       className={cn(
         RUN_NOW_HEAD,
         head !== undefined && "inline",
-        line.kind === "worked" && "whitespace-normal",
+        line.kind === "worked" && !brief && "whitespace-normal",
         (wordsChanged || risesIn) && moves && "animate-run-now-in",
       )}
     >
-      <NowWords line={line} />
+      <NowWords brief={brief} line={line} />
     </span>
   );
   const toggle = head?.toggle ?? null;
@@ -495,9 +531,10 @@ export function NowLine({
         className={cn(
           RUN_NOW_WORDS,
           // A live head keeps one line beside its clock.
-          head !== undefined && status.live && "truncate",
+          head !== undefined && (status.live || brief) && "truncate",
         )}
         data-work-line={status.face}
+        ref={wordsRef}
       >
         {leaving === null ? null : (
           // The old words leave where they stood, on the run's line; under reduced

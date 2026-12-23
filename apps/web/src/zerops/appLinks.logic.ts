@@ -22,6 +22,13 @@ export const linkOpensUntil = (expiresAt: string): string =>
 /** What anyone who holds a link may do with it, said before one is made. */
 export const LINK_OPENS_FOR_ANYONE = "Anyone with the link can open this page, without signing in.";
 
+/** How long a link lives (HQ ends it 90 days after it was made or last updated). */
+export const LINK_LIVES = "It stays open for 90 days after it is made or last updated.";
+
+/** What anyone who holds a design's link may do with it, said before one is made. */
+export const DESIGN_LINK_OPENS =
+  "Anyone with the link can open this design and click through its screens, without signing in.";
+
 /** Why a reader who only reads the project is offered no link to make. */
 export const LINK_MADE_BY_DEVELOPERS = "People who work on this project can make one.";
 

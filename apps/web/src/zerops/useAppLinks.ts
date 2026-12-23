@@ -6,6 +6,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { appLinks, type AppLinksRead } from "@t3tools/client-runtime/data";
 import {
+  designLinkMade,
   pageLinkMade,
   pageLinkUpload,
   pageLinkVersion,
@@ -105,7 +106,7 @@ export interface PageLinkPresses {
 
 /**
  * A page's link, as its popover shows it (`pageLinkView`), read while the popover is `open`, and
- * its presses: Make a link and Update put the page as `html` and `theme` hold it now.
+ * its presses: Create a public link and Update put the page as `html` and `theme` hold it now.
  */
 export function usePageLink(input: {
   readonly environmentId: EnvironmentId;
@@ -143,6 +144,66 @@ export function usePageLink(input: {
     turnOff: () => {
       if (made !== null && view.kind === "made")
         links.withdraw({ id: view.id, subject: made.source });
+    },
+    again: links.again,
+  };
+}
+
+/** What a design's link is read and made from (`useDesignLink`). */
+export interface DesignLinkInput {
+  /** The Mate whose application holds the link. */
+  readonly environmentId: EnvironmentId;
+  readonly design: { readonly path: string; readonly name: string; readonly version: string };
+  readonly build: () => Promise<ReadonlyMap<string, Uint8Array> | null>;
+  readonly open: boolean;
+}
+
+/**
+ * A design's link, as its popover shows it (`pageLinkView`, by `designLinkMade`), read while the
+ * popover is `open`, and its presses: Create a public link and Update put there the files `build`
+ * makes of the design as it stands then; a `build` that answers null sends nothing. While it makes
+ * them, the press's spinner turns as while it is sent.
+ */
+export function useDesignLink(
+  input: DesignLinkInput,
+): PageLinkPresses & { readonly offered: boolean } {
+  const { design, build, open } = input;
+  const appId = useMateAppId(input.environmentId);
+  const links = useLinks(appId, open);
+  const made = designLinkMade(design);
+  const read = pageLinkView(links.read, made);
+  const [making, setMaking] = useState<"publish" | "update" | null>(null);
+  const view =
+    making !== null && (read.kind === "none" || read.kind === "made")
+      ? { ...read, busy: making }
+      : read;
+  const { ready } = links;
+  const send = async (verb: "publish" | "update") => {
+    if (ready === null || making !== null) return;
+    setMaking(verb);
+    try {
+      const files = await build();
+      if (files === null) return;
+      const upload = {
+        title: made.title,
+        source: made.source,
+        version: made.version,
+        files: [...files].map(([path, bytes]) => ({ path, bytes: new Blob([bytes.slice()]) })),
+      };
+      if (verb === "publish") void ready.host.publish(ready.key, made.source, upload);
+      else if (read.kind === "made")
+        void ready.host.update(ready.key, made.source, read.id, upload);
+    } finally {
+      setMaking(null);
+    }
+  };
+  return {
+    offered: appId !== null,
+    view,
+    make: () => void send("publish"),
+    update: () => void send("update"),
+    turnOff: () => {
+      if (read.kind === "made") links.withdraw({ id: read.id, subject: made.source });
     },
     again: links.again,
   };

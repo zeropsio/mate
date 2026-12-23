@@ -2,12 +2,14 @@
  * What is selected, by the name the layers and the composer's chip give it: the element's own
  * name, the screen's title, or how many. It heads the inspector.
  */
+import { versionOfFile } from "@t3tools/shared/design/format";
 import { countWords } from "@t3tools/shared/listWords";
 
 import { TooltipWhole } from "~/components/ui/tooltip";
 
 import { innerElement } from "../canvas/instanceSets";
 import { useDesignSession } from "../designSession";
+import { ownVersionName } from "../versions/versions.logic";
 import { KindMark, type MarkKind } from "./KindMark";
 import { wordsShown } from "./wordsShown";
 
@@ -18,7 +20,13 @@ export function SelectionName() {
       const [only, ...rest] = selection.screens;
       if (only === undefined) return null;
       if (rest.length > 0) return `several\u0000${countWords(selection.screens.length, "screen")}`;
-      return `screen\u0000${s.screenName(only)}`;
+      // A version is called by what is its own, as its name line on the canvas calls it.
+      const base = versionOfFile(only)?.base;
+      return `screen\u0000${
+        base !== undefined && s.files.has(base)
+          ? ownVersionName(s.screenName(only), s.screenName(base))
+          : s.screenName(only)
+      }`;
     }
     if (selection.kind === "nodes") {
       const [only, ...rest] = selection.nodes;
