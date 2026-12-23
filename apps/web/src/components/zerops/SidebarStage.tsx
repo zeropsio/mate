@@ -12,6 +12,7 @@
 import { memo, type ReactNode } from "react";
 
 import { useSidebar } from "../ui/sidebar";
+import { RowsWait, useCoveredRowsWait } from "./SeenRow";
 
 export function SidebarStage({
   rail,
@@ -29,6 +30,7 @@ export function SidebarStage({
   readonly children: ReactNode;
 }) {
   const { open } = useSidebar();
+  const waits = useCoveredRowsWait();
   if (rail === null) return children;
   return (
     // The rail stands over the open menu, which waits clipped to the rail's edge; opened, it grows
@@ -46,9 +48,11 @@ export function SidebarStage({
         }
         inert={open}
       >
-        <RailUnderMenu covered={open} holds={railHolds}>
-          {rail}
-        </RailUnderMenu>
+        <RowsWait value={open && waits}>
+          <RailUnderMenu covered={open} holds={railHolds}>
+            {rail}
+          </RailUnderMenu>
+        </RowsWait>
       </div>
       <div
         className={
@@ -66,7 +70,7 @@ export function SidebarStage({
               : "flex min-h-0 flex-auto flex-col pt-safe opacity-0 transition-opacity duration-150 ease-out-strong motion-reduce:transition-none"
           }
         >
-          {children}
+          <RowsWait value={!open && waits}>{children}</RowsWait>
         </div>
       </div>
     </div>

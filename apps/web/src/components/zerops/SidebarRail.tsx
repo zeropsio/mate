@@ -54,6 +54,7 @@ import { useCrewRows } from "./crew/SidebarCrewMinis";
 import { mateRunOf } from "./mateFaceLine.logic";
 import { MateOwnerMark } from "./MateOwnerMark";
 import { RailTip } from "./SidebarRailTip";
+import { SeenRow } from "./SeenRow";
 import { FACE_CUT, FACE_CUT_KID, FACE_GREY } from "./menuFace";
 import { MateFace } from "./primitives";
 import {
@@ -480,6 +481,13 @@ function RailComingFace({
   );
 }
 
+/** The name a tile stands over (`RailName`). */
+function railTileName(tile: RailTile<RailMate>): string {
+  if (tile.kind === "coming") return tile.projectName || tile.member.name;
+  if (tile.kind === "mate") return tile.mate.projectName || tile.mate.name;
+  return tile.mates[0]?.projectName ?? "";
+}
+
 function RailTileView({
   tile,
   activeProjectId,
@@ -778,14 +786,24 @@ export function SidebarRail({
           <SidebarContent under>
             <div className="flex flex-col items-center gap-0.5">
               {tiles.map((tile) => (
-                <RailTileView
-                  activeProjectId={activeProjectId}
+                <SeenRow
+                  // An open group stands taller than its tile: built, it keeps its true height.
+                  ahead={tile.current || (tile.kind === "group" && tile.open)}
                   key={tile.key}
-                  onFold={onFold}
-                  onOpenComing={onOpenComing}
-                  onSelect={onSelect}
-                  tile={tile}
-                />
+                  boxClassName="w-17 flex-none"
+                  // As tall as a built tile (`RAIL_LOOK`), its name where that one's stands.
+                  nameClassName="block h-17 truncate px-0.5 pt-11.5 text-center text-caption font-medium text-sidebar-foreground"
+                  name={railTileName(tile)}
+                  surface={tile.kind === "group" ? "sidebar-rail-group" : "sidebar-rail-mate"}
+                >
+                  <RailTileView
+                    activeProjectId={activeProjectId}
+                    onFold={onFold}
+                    onOpenComing={onOpenComing}
+                    onSelect={onSelect}
+                    tile={tile}
+                  />
+                </SeenRow>
               ))}
             </div>
           </SidebarContent>

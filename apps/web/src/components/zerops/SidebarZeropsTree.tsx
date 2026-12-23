@@ -203,6 +203,7 @@ import { movedAnnouncement, useProjectReorder } from "./SidebarProjectReorder";
 import { groupFlowInputOf, groupMemberFactsOf } from "./projects/projectsView.logic";
 import { NO_CONTAINER_LINE } from "@t3tools/client-runtime/zerops/candidates";
 import { NOT_IN_HQ_LINE } from "./ZeropsProjectRow.logic";
+import { SeenRow } from "./SeenRow";
 import { sidebarMenuShown } from "./SidebarStage";
 import { type MateRowKeys, typedIntoField } from "./sidebarRowKeys";
 import { SidebarEmptyPlace } from "./SidebarEmptyPlace";
@@ -832,7 +833,8 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
     useSidebarReveal.getState().setMateOrder(mateOrder.current);
     useSidebarJump.getState().publish(jumpIndex.current);
   });
-  const [, setRevealDraw] = useState(0);
+  // The Mate a reveal lands on, new for every ask: its row is built wherever it stands.
+  const [landing, setLanding] = useState<{ readonly projectId: string } | null>(null);
   useEffect(() => {
     // Another menu's ask is not this one's to answer.
     if (
@@ -847,7 +849,7 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       foldProject(groupId, true);
     }
     focusAfterDraw.current = { target: projectId, drawn: false };
-    setRevealDraw((draws) => draws + 1);
+    setLanding({ projectId });
   }, [menu, candidates, mateFacts, revealing, foldProject]);
   useEffect(() => {
     const { land, next } = landingAfterDraw(focusAfterDraw.current);
@@ -1342,6 +1344,8 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
           projectId={item.project.id}
         >
           <MateRow
+            ahead={active || landing?.projectId === projectId}
+            name={rowName(mateFacts, projectId)}
             keyedReadings={keyedReadings}
             actions={getMateActions?.(item, getActivity?.(item))}
             active={active}
@@ -1457,28 +1461,30 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         folds: false,
         render: () => (
           <RowMarksScope review={review}>
-            <ProjectBareRow
-              current={projectSelected}
-              groupId={id}
-              keys={mateKeys}
-              line={
-                codeStandingLine(codeStandings(id).standing)?.words ??
-                (empty ? "No Mate yet" : undefined)
-              }
-              name={projectName}
-              onDragStart={dragOf}
-              onOpen={() => {
-                if (empty && codeStandings(id).offers.review)
-                  void navigate({
-                    to: "/projects/$projectKey/delete",
-                    params: { projectKey: id },
-                    search: {},
-                  });
-                else refs.openPage();
-              }}
-              onOpenPage={refs.openPage}
-              sites={sites}
-            />
+            <SeenProjectRow ahead={projectSelected} groupId={id} name={projectName}>
+              <ProjectBareRow
+                current={projectSelected}
+                groupId={id}
+                keys={mateKeys}
+                line={
+                  codeStandingLine(codeStandings(id).standing)?.words ??
+                  (empty ? "No Mate yet" : undefined)
+                }
+                name={projectName}
+                onDragStart={dragOf}
+                onOpen={() => {
+                  if (empty && codeStandings(id).offers.review)
+                    void navigate({
+                      to: "/projects/$projectKey/delete",
+                      params: { projectKey: id },
+                      search: {},
+                    });
+                  else refs.openPage();
+                }}
+                onOpenPage={refs.openPage}
+                sites={sites}
+              />
+            </SeenProjectRow>
             {coming.map((member) => comingRow(member, "kid"))}
           </RowMarksScope>
         ),
@@ -1557,65 +1563,67 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       });
     if (current) bandKey = `group:${id}`;
     const row = (
-      <ProjectGroupRow
-        current={current}
-        faces={faces}
-        groupId={id}
-        keyedReadings={keyedReadings}
-        keys={mateKeys}
-        lead={
-          leadEntry === undefined
-            ? undefined
-            : {
-                candidate: leadEntry.item,
-                groupId: group?.groupId,
-                activity: keyedReadings ? undefined : getActivity?.(leadEntry.item),
-                coming: getComing?.(leadEntry.item),
-                conversationsRead: getConversationsRead?.(leadEntry.item) === true,
-                owner: keyedReadings ? undefined : getOwner?.(leadEntry.item),
-                reviewWaits: reviewWaits(leadEntry.item),
-                change: leadStanding,
-                tint: faceOf(leadEntry.item.project).tint,
-                allStopped:
-                  coming.length === 0 &&
-                  ordered.every((entry) => mateFacts[entry.projectId]?.stop === "stopped"),
-              }
-        }
-        mates={mateCount}
-        more={cluster.more}
-        works={!open && readings.some((reading) => reading.working)}
-        name={projectName}
-        pendingNeedsAttention={leadEntry === undefined && coming.some(birthNeedsAttention)}
-        onDragStart={dragOf}
-        onInto={() => {
-          treeRef.current
-            ?.querySelector<HTMLElement>(
-              `[data-zerops-group="${CSS.escape(id)}"] [data-zerops-kids] [data-zerops-row]`,
-            )
-            ?.focus();
-        }}
-        onPress={() => {
-          const press = groupRowPress({
-            open,
-            mine: viewerMates(ordered, mine, coming),
-            current,
-          });
-          toggle(press.open);
-          if (press.select === undefined) return;
-          const chosen = ordered.find((entry) => entry.projectId === press.select);
-          if (chosen === undefined) return;
-          slideSelectedBandTo(chosen.projectId);
-          // Its conversation is drawn once the press's frame, the band setting off, is painted.
-          afterPaint(() => onSelect(chosen.item));
-        }}
-        onToggle={() => {
-          toggle(!open);
-        }}
-        open={open}
-        onOpenPage={refs.openPage}
-        sites={sites}
-        timestampFormat={timestampFormat}
-      />
+      <SeenProjectRow ahead={current} groupId={id} name={projectName} open={open}>
+        <ProjectGroupRow
+          current={current}
+          faces={faces}
+          groupId={id}
+          keyedReadings={keyedReadings}
+          keys={mateKeys}
+          lead={
+            leadEntry === undefined
+              ? undefined
+              : {
+                  candidate: leadEntry.item,
+                  groupId: group?.groupId,
+                  activity: keyedReadings ? undefined : getActivity?.(leadEntry.item),
+                  coming: getComing?.(leadEntry.item),
+                  conversationsRead: getConversationsRead?.(leadEntry.item) === true,
+                  owner: keyedReadings ? undefined : getOwner?.(leadEntry.item),
+                  reviewWaits: reviewWaits(leadEntry.item),
+                  change: leadStanding,
+                  tint: faceOf(leadEntry.item.project).tint,
+                  allStopped:
+                    coming.length === 0 &&
+                    ordered.every((entry) => mateFacts[entry.projectId]?.stop === "stopped"),
+                }
+          }
+          mates={mateCount}
+          more={cluster.more}
+          works={!open && readings.some((reading) => reading.working)}
+          name={projectName}
+          pendingNeedsAttention={leadEntry === undefined && coming.some(birthNeedsAttention)}
+          onDragStart={dragOf}
+          onInto={() => {
+            treeRef.current
+              ?.querySelector<HTMLElement>(
+                `[data-zerops-group="${CSS.escape(id)}"] [data-zerops-kids] [data-zerops-row]`,
+              )
+              ?.focus();
+          }}
+          onPress={() => {
+            const press = groupRowPress({
+              open,
+              mine: viewerMates(ordered, mine, coming),
+              current,
+            });
+            toggle(press.open);
+            if (press.select === undefined) return;
+            const chosen = ordered.find((entry) => entry.projectId === press.select);
+            if (chosen === undefined) return;
+            slideSelectedBandTo(chosen.projectId);
+            // Its conversation is drawn once the press's frame, the band setting off, is painted.
+            afterPaint(() => onSelect(chosen.item));
+          }}
+          onToggle={() => {
+            toggle(!open);
+          }}
+          open={open}
+          onOpenPage={refs.openPage}
+          sites={sites}
+          timestampFormat={timestampFormat}
+        />
+      </SeenProjectRow>
     );
     // Folded, the group is its row alone; a fold under way keeps its Mates drawn until they have
     // folded away. A fragment either way, so the row keeps its node — and the focus of the press
@@ -2396,10 +2404,64 @@ function ProjectBareRow({
 }
 
 /** Memoised (`mateRowPropsEqual`): only the rows whose own props changed redraw with the tree. */
-function MateRowRead<T extends RosterCandidate>(
-  props: Parameters<typeof MateRowView<T>>[0] & { readonly keyedReadings?: boolean },
-) {
-  return props.keyedReadings ? <KeyedMateRow {...props} /> : <MateRowView {...props} />;
+function MateRowRead<T extends RosterCandidate>({
+  ahead,
+  name,
+  keyedReadings,
+  ...props
+}: Parameters<typeof MateRowView<T>>[0] & {
+  readonly ahead: boolean;
+  readonly name: string;
+  readonly keyedReadings?: boolean;
+}) {
+  const { project } = props;
+  return (
+    <SeenRow
+      ahead={ahead}
+      boxMarks={{ "data-zerops-mate-row": props.candidate.project.id }}
+      nameClassName={UNSEEN_ROW}
+      name={project === undefined || sameName(project, name) ? name : `${project} · ${name}`}
+      pressMarks={ROW_PRESS_MARKS}
+      surface="sidebar-mate"
+    >
+      {keyedReadings ? <KeyedMateRow {...props} /> : <MateRowView {...props} />}
+    </SeenRow>
+  );
+}
+
+/** A row not yet seen (`SeenRow`): its name in its place, as tall as the built one (`Row`, `lg`). */
+const UNSEEN_ROW =
+  "block h-16.5 truncate ps-14.5 pe-2.5 pb-8.5 text-start text-prose leading-5.25 font-medium text-foreground";
+
+const ROW_PRESS_MARKS = { "data-zerops-row": "" };
+
+/** A project's row, of several Mates or none, built once seen (`SeenRow`). */
+function SeenProjectRow({
+  ahead,
+  groupId,
+  name,
+  open,
+  children,
+}: {
+  readonly ahead: boolean;
+  readonly groupId: string;
+  readonly name: string;
+  readonly open?: boolean;
+  readonly children: ReactNode;
+}) {
+  return (
+    <SeenRow
+      ahead={ahead}
+      boxMarks={{ "data-zerops-project-row": groupId }}
+      nameClassName={UNSEEN_ROW}
+      expanded={open}
+      name={name}
+      pressMarks={ROW_PRESS_MARKS}
+      surface="sidebar-project"
+    >
+      {children}
+    </SeenRow>
+  );
 }
 
 const MateRow = memo(MateRowRead, mateRowPropsEqual) as typeof MateRowRead;
