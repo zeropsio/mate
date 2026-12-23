@@ -189,18 +189,43 @@ export function crewmateSeated(
   return crewmateSpecOf({ ...placed, readOnly: !writes }, seat === "lead", known);
 }
 
+/**
+ * What readies and checks a builder's copy is its place's, not its own, and no page asks for it:
+ * one that starts to build takes both from a builder of the crew in the same host or pool.
+ */
+const withPlaceCommands = (definition: CrewDefinition, spec: CrewMemberSpec): CrewMemberSpec => {
+  const place = spec.pool ?? spec.host;
+  if (spec.kind !== "writer" || place === undefined) return spec;
+  if (spec.setup !== undefined || spec.check !== undefined) return spec;
+  const there = definition.members.find(
+    (member) =>
+      member.kind === "writer" &&
+      member.handle !== spec.handle &&
+      (member.pool ?? member.host) === place &&
+      (member.setup !== undefined || member.check !== undefined),
+  );
+  if (there === undefined) return spec;
+  return {
+    ...spec,
+    ...(there.setup === undefined ? {} : { setup: there.setup }),
+    ...(there.check === undefined ? {} : { check: there.check }),
+  };
+};
+
 /** The definition with one crewmate replaced (by its handle before the edit) or, for `null`, added. */
 export function withMember(
   definition: CrewDefinition,
   handle: string | null,
   spec: CrewMemberSpec,
 ): CrewDefinition {
+  const before = definition.members.find((member) => member.handle === handle);
+  const next = before?.kind === "writer" ? spec : withPlaceCommands(definition, spec);
   return {
     ...definition,
     members:
       handle === null
-        ? [...definition.members, spec]
-        : definition.members.map((member) => (member.handle === handle ? spec : member)),
+        ? [...definition.members, next]
+        : definition.members.map((member) => (member.handle === handle ? next : member)),
   };
 }
 
