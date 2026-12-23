@@ -12,11 +12,12 @@ import {
   type OpenAsks,
   type OpenRecord,
 } from "@t3tools/client-runtime/zerops/openTiming";
-import { ZEROPS_SELECTION_STORAGE_KEY } from "@t3tools/client-runtime/zerops/session";
 import type { ParsedLocation } from "@tanstack/react-router";
+import * as Schema from "effect/Schema";
 import type { AtomRegistry } from "effect/reactivity";
 
 import type { AppRouter } from "../router";
+import { storedValue } from "../lib/storedState";
 import { configuredHq } from "./accountHq";
 
 /** Routes that lead on to the page the person asked for. */
@@ -100,35 +101,22 @@ function countRequests(): void {
   observer.observe({ type: "resource", buffered: true });
 }
 
-/** Where a browser keeps the build its last told opening ran. */
-const BUILD_KEY = "mate:opened-build";
-
-/** Whether this browser opened Mate before, and with which build; read before the app writes anything. */
-function visitOf(): "first" | "updated" | "returning" {
-  try {
-    const last = window.localStorage.getItem(BUILD_KEY);
-    if (last !== null) return last === import.meta.env.APP_BUILD ? "returning" : "updated";
-    // A browser that chose an organization opened Mate before a build was kept.
-    const opened = Object.keys(window.localStorage).some((key) =>
-      key.startsWith(ZEROPS_SELECTION_STORAGE_KEY),
-    );
-    return opened ? "updated" : "first";
-  } catch {
-    return "first";
-  }
-}
-let visit: ReturnType<typeof visitOf> = "first";
+/** The build the person's last told opening ran in this browser. */
+const lastBuild = storedValue("mate:opened-build", Schema.NullOr(Schema.String), null);
+let visit: HqOpened["visit"];
 
 /** An opening as HQ's `opened` frame takes it, with the build, the visit and the screen. */
-export function openedFrame({ orgId: _, ...record }: OpenRecord & OpenAsks): HqOpened {
-  try {
-    window.localStorage.setItem(BUILD_KEY, import.meta.env.APP_BUILD);
-  } catch {
-    // Without storage every visit is a first one.
+export function openedFrame(open: OpenRecord & OpenAsks): HqOpened {
+  const build = import.meta.env.APP_BUILD;
+  if (visit === undefined) {
+    const last = lastBuild.read();
+    visit = last === null ? "first" : last === build ? "returning" : "updated";
+    lastBuild.write(build);
   }
+  const { orgId, ...record } = open;
   return {
     ...record,
-    build: import.meta.env.APP_BUILD,
+    build,
     visit,
     phone: window.matchMedia("(pointer: coarse) and (max-width: 767px)").matches,
   };
@@ -136,7 +124,6 @@ export function openedFrame({ orgId: _, ...record }: OpenRecord & OpenAsks): HqO
 
 export function markOpens(router: AppRouter): void {
   page = router;
-  visit = visitOf();
   const navigation = performance.getEntriesByType("navigation")[0] as
     | PerformanceNavigationTiming
     | undefined;
