@@ -1,6 +1,7 @@
 /**
  * Settings › Activity: who did what in the organization — its people, Mates, GitHub, HQ and Zerops'
- * operators — newest first, a page at a time. Only its Owners and Admins read it; HQ says so to
+ * operators — by day, newest first, each with its face, a page at a time. Many Mates' one act at
+ * one time is one entry that opens to each. Only its Owners and Admins read it; HQ says so to
  * anyone else.
  */
 import { clockWords } from "@t3tools/shared/dateWords";
@@ -15,6 +16,7 @@ import {
 } from "@t3tools/client-runtime/data";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
+import { BotIcon, ChevronRightIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { hqPlacementsAtom, hqPlacementStatusAtom } from "~/state/zerops";
@@ -22,19 +24,37 @@ import { useAccountOrgId, useDetailDemand, useProjection } from "~/zerops/accoun
 import { useActivityPages } from "~/zerops/useActivity";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 
+import { GitHubIcon } from "../Icons";
+import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { Card } from "../ui/card";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
+import { EmptyState } from "../ui/empty";
+import { Failure } from "../ui/failure";
+import { List } from "../ui/list";
+import { Loading } from "../ui/loading";
+import { LogoTile } from "../ui/logo-tile";
+import { Row } from "../ui/row";
 import { Skeleton } from "../ui/skeleton";
+import { Spinner } from "../ui/spinner";
+import { Text } from "../ui/text";
+import { MateFace, PersonAvatar } from "../zerops/primitives";
+import { formatDayHeading } from "../../timestampFormat";
 import {
-  activityLines,
+  activityFeed,
   activityReferenceLabel,
+  type ActivityFace,
+  type ActivityLine,
+  type ActivityMany,
   type ActivityNames,
   type ActivityPage,
 } from "./activitySettings.logic";
-import { SettingsPageContainer, SettingsSection } from "./settingsLayout";
-import { searchableSetting } from "./settingsSearch";
-import { EmptyState } from "~/components/ui/empty";
-import { Text } from "~/components/ui/text";
-import { List } from "~/components/ui/list";
+import {
+  SettingsGroup,
+  SettingsLines,
+  SettingsPageContainer,
+  useSettingsSearchTarget,
+} from "./settingsLayout";
 
 const UNREAD_MEMBERS = Atom.make<MembersRead>({
   fact: { kind: "unknown" },
@@ -67,94 +87,138 @@ function useActivityNames(): ActivityNames {
     const people = peopleOfMembers(members);
     const named = new Map(projects.map((project) => [project.id, project.name]));
     return {
-      person: (id) => people.get(id)?.name,
+      person: (id) => people.get(id)?.called,
+      picture: (id) => people.get(id)?.avatarUrl,
       mate: (id) => mates[id]?.name,
+      mateLook: (id) => {
+        const mate = mates[id];
+        return mate === undefined ? undefined : { tint: mate.tint, shape: mate.shape };
+      },
       project: (id) => named.get(id),
       listedByHq: placementsCurrent && placements !== null ? (id) => placements.has(id) : null,
     };
   }, [members, projects, mates, placements, placementsCurrent]);
 }
 
-/** One page: its entries, and the way to the older ones on the last page shown. */
-function ActivityPageView({
-  before,
-  lines,
-  last,
-  onOlder,
-  read,
-  again,
-}: ReturnType<typeof activityLines>[number] & {
-  readonly last: boolean;
-  readonly onOlder: (next: string) => void;
-  readonly again: () => void;
-}) {
-  const clock = useHourClock();
-  if (read.state === "unread" || read.state === "reading")
-    return <Skeleton className="mx-3 h-24" />;
-  if (read.state === "withheld")
-    return (
-      <Text className="px-3" render={<p />} variant="description">
-        Only the organization's owners and admins see its activity.
-      </Text>
-    );
-  if (read.state === "failed")
-    return (
-      <Text className="flex items-center gap-3 px-3" render={<div />} variant="description">
-        <span>{read.words}</span>
-        <Button size="sm" variant="secondary" onClick={again}>
-          Try again
-        </Button>
-      </Text>
-    );
-  if (before === null && lines.length === 0)
-    return <EmptyState size="row">Nothing has happened here yet.</EmptyState>;
-  const next = last ? read.page.next : null;
+/** Who did it, at a row's size: a person, a Mate's face, or the mark of a hand that is no one's. */
+function Face({ face }: { readonly face: ActivityFace }) {
+  switch (face.kind) {
+    case "person":
+      return <PersonAvatar name={face.name} picture={face.picture} size={32} />;
+    case "mate":
+      return face.look === null ? (
+        <LogoTile>
+          <BotIcon aria-hidden="true" />
+        </LogoTile>
+      ) : (
+        <MateFace shape={face.look.shape} size={32} state="idle" tint={face.look.tint} />
+      );
+    case "github":
+      return (
+        <LogoTile>
+          <GitHubIcon aria-hidden="true" />
+        </LogoTile>
+      );
+    case "hq":
+      return <LogoTile>HQ</LogoTile>;
+    case "operator":
+      return <LogoTile>Z</LogoTile>;
+  }
+}
+
+/** Who did what: the doer in the ink of names, the act quieter. */
+function Said({ who, what }: { readonly who: string; readonly what: string }) {
   return (
-    <>
-      {read.stale ? (
-        <Text className="px-3" render={<p />} variant="note">
-          HQ could not be read again; this is what it said before.
-        </Text>
-      ) : null}
-      <List data-activity-page={before ?? "newest"} render={<ul />}>
-        {lines.map((line) => (
-          <li
-            key={line.key}
-            className="flex flex-col gap-0.5 px-3 py-2 text-body"
-            data-activity-entry={line.key}
-          >
-            <div className="flex items-baseline gap-2">
-              <span className="font-medium text-foreground">{line.who}</span>
-              <span className="text-foreground">{line.what}</span>
-              {line.outcome !== null ? (
-                <span className="text-caption text-warning-foreground">{line.outcome}</span>
-              ) : null}
-              <Text
-                className="ml-auto shrink-0"
-                render={<time dateTime={line.at} />}
-                variant="meta"
-              >
-                {clockWords(line.at, "dayYearTime", clock)}
-              </Text>
-            </div>
-            {line.subject !== null ? (
-              <Text truncate variant="note">
-                {activityReferenceLabel(line.subject)}
-              </Text>
-            ) : null}
-          </li>
-        ))}
-      </List>
-      {next !== null ? (
-        <div className="px-3">
-          <Button size="sm" variant="secondary" onClick={() => onOlder(next)}>
-            Show older
-          </Button>
-        </div>
-      ) : null}
-    </>
+    <span className="truncate">
+      {who} <span className="font-normal text-muted-foreground">{what}</span>
+    </span>
   );
 }
+
+/** How it ended, where not as asked. */
+const outcomeBadge = (outcome: string | null) =>
+  outcome === null ? undefined : <Badge tone="warning">{outcome}</Badge>;
+
+function At({ at }: { readonly at: string }) {
+  const clock = useHourClock();
+  return (
+    <Text render={<time dateTime={at} />} variant="meta">
+      {clockWords(at, "time", clock)}
+    </Text>
+  );
+}
+
+/** One entry: its face, who did what, what it was done to under it, and when. */
+function EntryRow({ line }: { readonly line: ActivityLine }) {
+  return (
+    <div className="px-2.5 py-1" data-activity-entry={line.key}>
+      <Row
+        badges={outcomeBadge(line.outcome)}
+        // As wide as an entry's chevron, so every time stands in one column.
+        control={<span aria-hidden="true" className="size-4" />}
+        lead={<Face face={line.face} />}
+        line={line.subject === null ? undefined : activityReferenceLabel(line.subject)}
+        meta={<At at={line.at} />}
+        title={<Said what={line.what} who={line.who} />}
+      />
+    </div>
+  );
+}
+
+/** Many Mates' one act at one time: one entry with how many, opening to each. */
+function ManyRow({ many }: { readonly many: ActivityMany }) {
+  return (
+    <Collapsible data-activity-entry={many.key}>
+      <div className="px-2.5 py-1">
+        <Row
+          badges={outcomeBadge(many.outcome)}
+          control={
+            <ChevronRightIcon
+              aria-hidden="true"
+              className="text-muted-foreground transition-transform duration-200 ease-out-strong group-aria-expanded/row:rotate-90 motion-reduce:transition-none"
+            />
+          }
+          lead={<Face face={many.face} />}
+          meta={<At at={many.at} />}
+          pressable
+          render={<CollapsibleTrigger />}
+          title={<Said what={many.what} who={many.who} />}
+        />
+      </div>
+      <CollapsiblePanel>
+        <List edges="top">
+          {many.lines.map((line) => (
+            <EntryRow key={line.key} line={line} />
+          ))}
+        </List>
+      </CollapsiblePanel>
+    </Collapsible>
+  );
+}
+
+/** The feed's shape while its first page is read: a day's heading over a card of entries. */
+function FeedStandIn() {
+  return (
+    <Loading label="The organization's activity">
+      <div className="grid gap-3">
+        <Skeleton className="h-5 w-24" />
+        <Card>
+          <List>
+            {STAND_INS.map((key) => (
+              <div className="flex h-14 items-center gap-3 px-5" key={key}>
+                <Skeleton className="size-8 shrink-0" shape="pill" />
+                <Skeleton className="h-3 w-2/5" />
+                <Skeleton className="ms-auto h-3 w-14" />
+              </div>
+            ))}
+          </List>
+        </Card>
+      </div>
+    </Loading>
+  );
+}
+
+const STAND_INS = ["a", "b", "c", "d", "e"] as const;
 
 export function ActivityPagesView({
   pages,
@@ -167,16 +231,75 @@ export function ActivityPagesView({
   readonly onOlder: (next: string) => void;
   readonly again: (before: string | null) => void;
 }) {
-  const activity = useMemo(() => activityLines(pages, names), [pages, names]);
-  return activity.map((page, index) => (
-    <ActivityPageView
-      {...page}
-      key={page.before ?? "newest"}
-      last={index === activity.length - 1}
-      onOlder={onOlder}
-      again={() => again(page.before)}
-    />
-  ));
+  const feed = useMemo(() => activityFeed(pages, names), [pages, names]);
+  const { days, tail, stale } = feed;
+  const nothing = days.length === 0;
+  const retry = (before: string | null) => (
+    <Button onClick={() => again(before)} size="sm" variant="secondary">
+      Try again
+    </Button>
+  );
+  // Where a found "Activity" lands.
+  const targetRef = useSettingsSearchTarget<HTMLDivElement>("activity");
+  return (
+    <div className="grid gap-12" id="activity" ref={targetRef} tabIndex={-1}>
+      {tail.kind === "reading" && tail.first ? (
+        <FeedStandIn />
+      ) : tail.kind === "withheld" && nothing ? (
+        <Card>
+          <EmptyState>Only the organization's owners and admins see its activity.</EmptyState>
+        </Card>
+      ) : tail.kind === "failed" && tail.first ? (
+        <Card>
+          <Failure action={retry(tail.before)} cause={tail.words} />
+        </Card>
+      ) : nothing ? (
+        <Card>
+          <EmptyState>Nothing has happened here yet.</EmptyState>
+        </Card>
+      ) : (
+        days.map((day, index) => (
+          <SettingsGroup
+            key={day.key}
+            line={
+              index === 0 && stale
+                ? "HQ could not be read again; this is what it said before."
+                : undefined
+            }
+            title={formatDayHeading(day.at)}
+          >
+            {day.items.map((item) =>
+              item.kind === "one" ? (
+                <EntryRow key={item.line.key} line={item.line} />
+              ) : (
+                <ManyRow key={item.key} many={item} />
+              ),
+            )}
+          </SettingsGroup>
+        ))
+      )}
+      {nothing ? null : tail.kind === "older" || tail.kind === "reading" ? (
+        // The older entries are read in the press itself: it holds its place while they come.
+        <Button
+          aria-busy={tail.kind === "reading" || undefined}
+          className="justify-self-start"
+          disabled={tail.kind === "reading"}
+          onClick={tail.kind === "older" ? () => onOlder(tail.next) : undefined}
+          size="sm"
+          variant="secondary"
+        >
+          {tail.kind === "reading" ? <Spinner /> : null}
+          Show older
+        </Button>
+      ) : tail.kind === "failed" ? (
+        <SettingsLines>
+          <div className="px-2.5 py-1">
+            <Failure action={retry(tail.before)} cause={tail.words} />
+          </div>
+        </SettingsLines>
+      ) : null}
+    </div>
+  );
 }
 
 function ActivityFeed() {
@@ -197,9 +320,7 @@ export function ActivitySettings() {
   const orgId = useAccountOrgId();
   return (
     <SettingsPageContainer>
-      <SettingsSection {...searchableSetting("activity")}>
-        <ActivityFeed key={orgId} />
-      </SettingsSection>
+      <ActivityFeed key={orgId} />
     </SettingsPageContainer>
   );
 }

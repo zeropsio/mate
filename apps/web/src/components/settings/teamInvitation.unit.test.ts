@@ -3,10 +3,16 @@ import { expect, it } from "vite-plus/test";
 
 import { productNameActivity } from "../../design/activity.fixtures.ts";
 import { formatShortcutLabel } from "../../keybindings";
-import { activityLines } from "./activitySettings.logic.ts";
+import { activityFeed, type ActivityFeed } from "./activitySettings.logic.ts";
 import { hostedKeybindings } from "./KeybindingsSettings.logic";
 import { taskLimitWrite } from "./taskSourcesSettings.logic.ts";
 import { invitationChange } from "./teamMember.logic.ts";
+
+/** Every entry a feed shows, those many Mates' one entry holds among them. */
+const feedLines = (feed: ActivityFeed) =>
+  feed.days.flatMap(({ items }) =>
+    items.flatMap((item) => (item.kind === "one" ? [item.line] : item.lines)),
+  );
 
 // witness: apps/web/src/components/settings/teamMember.logic.ts | names: input.names, → names: undefined,
 it("TI1: An invitation carries the typed names, membership and project grants to HQ, so HQ can invite an address without an existing account", () => {
@@ -56,9 +62,8 @@ it("TI2: A changed task limit is sent without Save", () => {
 // witness: apps/web/src/components/settings/activitySettings.logic.ts | if (seen.has(key)) continue; → if (seen.has(entry.id)) continue;
 it("TI3: Activity uses HQ's Mate names, identifies projects no longer listed, and keeps one routine Git credential issuance per Mate and day across pages", () => {
   const { initial, props } = productNameActivity;
-  const pages = activityLines(props.pages, props.names);
-  const lines = pages.flatMap(({ lines }) => lines);
-  const beforeHq = activityLines(initial.pages, initial.names).flatMap(({ lines }) => lines);
+  const lines = feedLines(activityFeed(props.pages, props.names));
+  const beforeHq = feedLines(activityFeed(initial.pages, initial.names));
 
   const cases = [
     {
@@ -78,10 +83,13 @@ it("TI3: Activity uses HQ's Mate names, identifies projects no longer listed, an
     },
     {
       behavior: "An older issuance on the same day folds into the latest one even across pages",
-      actual: pages.map(({ lines }) => lines.map(({ key }) => key)),
+      actual: lines.map(({ key }) => key),
       expected: [
-        ["latest-refresh", "revocation", "mira-refresh"],
-        ["failed-refresh", "yesterday-refresh"],
+        "latest-refresh",
+        "revocation",
+        "mira-refresh",
+        "failed-refresh",
+        "yesterday-refresh",
       ],
     },
   ];
@@ -164,13 +172,16 @@ it("TI-DIAGNOSTIC: An operator's diagnostic session is one line naming the Mate,
     entry("restart", "mate_command_run", "restart"),
     entry("long", "diagnostic_session", "conversations,files,state", "2026-12-19T09:27:00.000Z"),
   ];
-  const [page] = activityLines(
-    [{ before: null, read: { state: "known", stale: false, page: { entries, next: null } } }],
-    { ...productNameActivity.props.names, mate: (id) => (id === "mate-wren" ? "Wren" : undefined) },
+  const lines = feedLines(
+    activityFeed(
+      [{ before: null, read: { state: "known", stale: false, page: { entries, next: null } } }],
+      {
+        ...productNameActivity.props.names,
+        mate: (id) => (id === "mate-wren" ? "Wren" : undefined),
+      },
+    ),
   );
-  expect(
-    page?.lines.map(({ who, what, subject }) => ({ who, what, subject: subject ?? null })),
-  ).toEqual([
+  expect(lines.map(({ who, what, subject }) => ({ who, what, subject: subject ?? null }))).toEqual([
     {
       who: "A Zerops operator",
       what: "held a diagnostic session on Wren",
@@ -190,40 +201,93 @@ it("TI-DIAGNOSTIC: An operator's diagnostic session is one line naming the Mate,
 
 // witness: apps/web/src/components/settings/activitySettings.logic.ts |       return "switched the default branch Mate's main follows"; →       return entry.action.replaceAll("_", " ");
 it("TI-MAIN-SWITCH: GitHub's switch of a repository's default branch is told once in Activity, by GitHub, naming the repository and its old and new branch; breaks: the switch reads as HQ's raw action name", () => {
-  const [line] = activityLines(
-    [
-      {
-        before: null,
-        read: {
-          state: "known",
-          stale: false,
-          page: {
-            next: null,
-            entries: [
-              {
-                id: "switch",
-                at: "2026-12-21T02:00:00.000Z",
-                action: "main_branch_switched",
-                outcome: "ok",
-                actor: { kind: "github" },
-                appId: "app",
-                repo: "app",
-                number: null,
-                subjectId: null,
-                subjectLabel: "main → trunk",
-                sha: null,
-                endedAt: null,
-              },
-            ],
+  const [line] = feedLines(
+    activityFeed(
+      [
+        {
+          before: null,
+          read: {
+            state: "known",
+            stale: false,
+            page: {
+              next: null,
+              entries: [
+                {
+                  id: "switch",
+                  at: "2026-12-21T02:00:00.000Z",
+                  action: "main_branch_switched",
+                  outcome: "ok",
+                  actor: { kind: "github" },
+                  appId: "app",
+                  repo: "app",
+                  number: null,
+                  subjectId: null,
+                  subjectLabel: "main → trunk",
+                  sha: null,
+                  endedAt: null,
+                },
+              ],
+            },
           },
         },
+      ],
+      {
+        person: () => undefined,
+        picture: () => undefined,
+        mate: () => undefined,
+        mateLook: () => undefined,
+        project: () => undefined,
+        listedByHq: null,
       },
-    ],
-    { person: () => undefined, mate: () => undefined, project: () => undefined, listedByHq: null },
-  ).flatMap(({ lines }) => lines);
+    ),
+  );
   expect([line?.who, line?.what, line?.subject]).toEqual([
     "GitHub",
     "switched the default branch Mate's main follows",
     { kind: "named", name: "app: main → trunk" },
+  ]);
+});
+
+// witness: apps/web/src/components/settings/activitySettings.logic.ts | const ONE_TIME_MS = 60_000; → const ONE_TIME_MS = 600_000;
+it("TI-MANY-MATES: One command an operator runs on many Mates at one time is one Activity entry saying how many Mates, which opens to each Mate's own line, while the same command minutes later stands alone; breaks: a restart of twenty Mates fills the day with twenty rows, or acts minutes apart fold into one", () => {
+  const restart = (id: string, mate: string, at: string) => ({
+    id,
+    at,
+    action: "mate_command_run",
+    outcome: "ok" as const,
+    actor: { kind: "operator" as const },
+    appId: null,
+    repo: null,
+    number: null,
+    subjectId: mate,
+    subjectLabel: "restart",
+    sha: null,
+    endedAt: null,
+  });
+  const entries = [
+    restart("later", "mate-d", "2026-12-19T08:05:00.000Z"),
+    restart("a", "mate-a", "2026-12-19T08:00:20.000Z"),
+    restart("b", "mate-b", "2026-12-19T08:00:10.000Z"),
+    restart("c", "mate-c", "2026-12-19T08:00:00.000Z"),
+  ];
+  const feed = activityFeed(
+    [{ before: null, read: { state: "known", stale: false, page: { entries, next: null } } }],
+    { ...productNameActivity.props.names, mate: (id) => id.replace("mate-", "Mate ") },
+  );
+  expect(
+    feed.days.flatMap(({ items }) =>
+      items.map((item) =>
+        item.kind === "one"
+          ? { who: item.line.who, what: item.line.what }
+          : { who: item.who, what: item.what, each: item.lines.map(({ what }) => what) },
+      ),
+    ),
+  ).toEqual([
+    { who: "A Zerops operator", what: "restarted Mate d" },
+    {
+      who: "A Zerops operator",
+      what: "restarted 3 Mates",
+      each: ["restarted Mate a", "restarted Mate b", "restarted Mate c"],
+    },
   ]);
 });

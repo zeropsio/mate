@@ -1,3 +1,4 @@
+import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { HqActivityEntry } from "@t3tools/shared/hqActivity";
 import type { ComponentProps } from "react";
 import type { ActivityPagesView } from "~/components/settings/ActivitySettings";
@@ -36,7 +37,9 @@ const members = new Map([
 export const sharedNameActivity = {
   names: {
     person: (id) => members.get(id),
+    picture: () => null,
     mate: () => undefined,
+    mateLook: () => undefined,
     project: () => undefined,
     listedByHq: null,
   },
@@ -170,3 +173,149 @@ export const diagnosticActivity = {
     ]),
   ],
 } satisfies ComponentProps<typeof ActivityPagesView>;
+
+const crew = new Map([
+  ["nina", "Nina"],
+  ["ben", "Ben"],
+  ["iva", "Iva"],
+]);
+const crewMates = new Map<
+  string,
+  { readonly name: string; readonly tint: MateTintId; readonly shape: MateShapeId }
+>([
+  ["mate-lark", { name: "Lark", tint: "sky", shape: "pick" }],
+  ["mate-pip", { name: "Pip", tint: "olive", shape: "clover" }],
+  ["mate-fen", { name: "Fen", tint: "amber", shape: "hexagon" }],
+  ["mate-wren", { name: "Wren", tint: "violet", shape: "gem" }],
+  ["mate-moss", { name: "Moss", tint: "coral", shape: "pentagon" }],
+]);
+
+const crewNames = {
+  person: (id) => crew.get(id),
+  picture: () => null,
+  mate: (id) => crewMates.get(id)?.name,
+  mateLook: (id) => {
+    const mate = crewMates.get(id);
+    return mate === undefined ? undefined : { tint: mate.tint, shape: mate.shape };
+  },
+  project: () => undefined,
+  listedByHq: null,
+} satisfies ComponentProps<typeof ActivityPagesView>["names"];
+
+const act = (
+  id: string,
+  minutes: number,
+  action: string,
+  actor: HqActivityEntry["actor"],
+  more: Partial<HqActivityEntry> = {},
+): HqActivityEntry => ({
+  id,
+  at: minutesAgo(minutes),
+  action,
+  outcome: "ok",
+  actor,
+  appId: null,
+  repo: null,
+  number: null,
+  subjectId: null,
+  subjectLabel: null,
+  sha: null,
+  endedAt: null,
+  ...more,
+});
+
+const mateActor = (id: string) => ({ kind: "mate", mateProjectId: id, forUserId: null }) as const;
+const operator = { kind: "operator" } as const;
+
+/** A day of the organization: people, Mates, HQ and an operator, many Mates' acts at one time each one entry. */
+const crewDay = [
+  act("lark-opened", 12, "opened", mateActor("mate-lark"), {
+    number: 12,
+    repo: "plant-shop",
+    subjectLabel: "Keep the cart between visits",
+  }),
+  act(
+    "ben-merged",
+    46,
+    "merged",
+    { kind: "person", userId: "ben" },
+    {
+      number: 11,
+      repo: "ferry-times",
+      subjectLabel: "Winter timetable",
+    },
+  ),
+  ...["mate-lark", "mate-pip", "mate-fen", "mate-wren", "mate-moss"].map((mate, index) =>
+    act(`git-${mate}`, 80, "mate_git_credential_issued", mateActor(mate), {
+      at: new Date(Date.parse(minutesAgo(80)) - index * 4_000).toISOString(),
+    }),
+  ),
+  ...["mate-pip", "mate-fen", "mate-wren"].map((mate, index) =>
+    act(`restart-${mate}`, 200, "mate_command_run", operator, {
+      at: new Date(Date.parse(minutesAgo(200)) - index * 2_000).toISOString(),
+      subjectId: mate,
+      subjectLabel: "restart",
+    }),
+  ),
+  act("operator-session", 260, "diagnostic_session", operator, {
+    subjectId: "mate-fen",
+    subjectLabel: "files",
+    endedAt: minutesAgo(259),
+  }),
+  act(
+    "iva-revealed",
+    1500,
+    "value_revealed",
+    { kind: "person", userId: "iva" },
+    {
+      outcome: "refused",
+    },
+  ),
+  act(
+    "github-switch",
+    1560,
+    "main_branch_switched",
+    { kind: "github" },
+    {
+      repo: "plant-shop",
+      subjectLabel: "main → trunk",
+    },
+  ),
+  act(
+    "hq-revoked",
+    1620,
+    "mate_git_credential_revoked",
+    { kind: "core" },
+    {
+      subjectId: "mate-moss",
+    },
+  ),
+];
+
+const feed = (pages: ReadonlyArray<ActivityPage>) =>
+  ({
+    names: crewNames,
+    onOlder: () => {},
+    again: () => {},
+    pages,
+  }) satisfies ComponentProps<typeof ActivityPagesView>;
+
+export const crewActivity = feed([page(crewDay)]);
+export const readingActivity = feed([{ before: null, read: { state: "reading" } }]);
+export const failedActivity = feed([
+  { before: null, read: { state: "failed", words: "Couldn't read the activity from HQ." } },
+]);
+export const withheldActivity = feed([{ before: null, read: { state: "withheld" } }]);
+export const emptyActivity = feed([page([])]);
+export const staleActivity = feed([
+  { before: null, read: { state: "known", stale: true, page: { entries: crewDay, next: null } } },
+]);
+export const olderActivity = feed([page(crewDay.slice(0, 4), null, "older")]);
+export const olderReadingActivity = feed([
+  page(crewDay.slice(0, 4), null, "older"),
+  { before: "older", read: { state: "reading" } },
+]);
+export const olderFailedActivity = feed([
+  page(crewDay.slice(0, 4), null, "older"),
+  { before: "older", read: { state: "failed", words: "Couldn't read older activity from HQ." } },
+]);

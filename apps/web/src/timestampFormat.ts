@@ -64,6 +64,20 @@ export function formatShortTimestamp(isoDate: string, timestampFormat: Timestamp
 const shortDay = (date: Date, now: Date): string =>
   dayWords(date, date.getFullYear() === now.getFullYear() ? "day" : "dayYear");
 
+/** A day as it heads what happened on it: "Today", "Yesterday", "Wednesday, Sep 24", "Sep 24, 2025". */
+export function formatDayHeading(iso: string, nowMs: number = Date.now()): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const now = new Date(nowMs);
+  const startOf = (value: Date) =>
+    new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
+  const days = Math.round((startOf(now) - startOf(date)) / 86_400_000);
+  if (days <= 0) return "Today";
+  if (days === 1) return "Yesterday";
+  if (days < 7) return dayWords(date, "weekdayDay");
+  return shortDay(date, now);
+}
+
 /**
  * The conversation's one clock: today `9:14 PM`, the day before `Yesterday
  * 9:14 PM`, older `Sep 24 9:14 PM` (locale order), with the year once the

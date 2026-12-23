@@ -1,5 +1,4 @@
 import { oneOrMany } from "@t3tools/shared/listWords";
-import { dayWords } from "@t3tools/shared/dateWords";
 import { mateNoticeVoice } from "~/zerops/mateNoticeVoice";
 import { useRecordedPerson } from "~/zerops/useZeropsMateOwners";
 import { MateConnectionState } from "../zerops/ZeropsMateEmptyState";
@@ -49,6 +48,7 @@ import { cn } from "~/lib/utils";
 import {
   formatChatTimestampTooltip,
   formatDayAwareTimestamp,
+  formatDayHeading,
   formatUpcomingTimestamp,
   spokenUpcomingTimestamp,
 } from "../../timestampFormat";
@@ -368,20 +368,6 @@ export function DeliveryWhy({
 const spokenUpcoming = (iso: string, timestampFormat: TimestampFormat) =>
   spokenUpcomingTimestamp(iso, timestampFormat);
 
-/** "Today", "Yesterday", "Wednesday, Sep 24", "Sep 24, 2025". */
-function dayLabel(iso: string, nowMs: number = Date.now()): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  const now = new Date(nowMs);
-  const startOf = (value: Date) =>
-    new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
-  const days = Math.round((startOf(now) - startOf(date)) / 86_400_000);
-  if (days <= 0) return "Today";
-  if (days === 1) return "Yesterday";
-  if (days < 7) return dayWords(date, "weekdayDay");
-  return dayWords(date, date.getFullYear() === now.getFullYear() ? "day" : "dayYear");
-}
-
 /** Where a day begins, or where the conversation went quiet for a while. */
 export function Seam({
   row,
@@ -398,7 +384,7 @@ export function Seam({
         : row.seam === "imported"
           ? (row.words ?? "Now on another agent")
           : row.seam === "day"
-            ? dayLabel(row.createdAt)
+            ? formatDayHeading(row.createdAt)
             : row.seam === "new"
               ? `New since ${formatDayAwareTimestamp(row.createdAt, timestampFormat, Date.now(), "within")}`
               : formatDayAwareTimestamp(row.createdAt, timestampFormat);
