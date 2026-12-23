@@ -11,7 +11,11 @@ import {
   type HqStructureValue,
 } from "../families/hqNavigation.ts";
 import { portRoutingsScope } from "../families/publicPortRouting.ts";
-import { routingsScope, type PublicRoutingValue } from "../families/publicRouting.ts";
+import {
+  routingsAheadScope,
+  routingsScope,
+  type PublicRoutingValue,
+} from "../families/publicRouting.ts";
 import { emptyAccount, type AccountState, type ScopeKey } from "../model.ts";
 import { reduceAccount, type AccountInput } from "../reducer.ts";
 import { readsOfState } from "../store.ts";
@@ -113,6 +117,32 @@ const serving = (
 
 const addressesOf = (inputs: ReadonlyArray<AccountInput>, projectId: string) =>
   placeAddressesOf(readsOfState(apply(emptyAccount, inputs)), { orgId: ORG, projectId }).addresses;
+
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | rows: rowsOf(read.members(ahead).ids), → rows: [],
+it("PJ-ROUTINGS-AHEAD: A place's addresses stand from its project's own routings until the organization's search answers, then from that search; breaks: a place says nothing of where it answers for as long as Zerops' search is slow", () => {
+  const known = liveZerops({
+    running: [],
+    projects: [{ id: "p1", publicZone: "fte8c51d7.prg1-zerops.zone", zeropsSubdomainHost: "7f49" }],
+    services: [
+      {
+        id: "s1",
+        projectId: "p1",
+        name: "web",
+        subdomainAccess: true,
+        ports: [{ port: 4001, scheme: "http" }],
+      },
+    ],
+  });
+  const { projectId: _unsaid, ...own } = serving("p1", "s1", 4001, "shop.example.com");
+  const ahead = baselined(routingsAheadScope(ORG, "p1"), [
+    { family: "publicRouting", id: "r1", value: own },
+  ]);
+  const domains = (inputs: ReadonlyArray<AccountInput>) =>
+    addressesOf(inputs, "p1").flatMap(({ host, ownDomain }) => (ownDomain ? [host] : []));
+  expect(domains(known)).toEqual([]);
+  expect(domains([...known, ...ahead])).toEqual(["shop.example.com"]);
+  expect(domains([...known, ...ahead, ...routings({})])).toEqual([]);
+});
 
 // witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | state: "pending", → state: "live",
 it("PJ234: An address a serving routing reaches is live; one only routed, or only its service's switch names, is pending; breaks: a place shows an address that answers nothing as open, or one surface says live where another says not yet", () => {

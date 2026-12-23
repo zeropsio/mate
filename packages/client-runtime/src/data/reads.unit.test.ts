@@ -78,7 +78,7 @@ it("ST32: A project's public access is read from its own routings while the orga
   });
   const atom = projectAddressesAtom("p1");
   const stop = registry.mount(atom);
-  expect(held()).toEqual(["service:project-services:p1"]);
+  expect(held()).toEqual(["publicRouting:routings-ahead:p1", "service:project-services:p1"]);
   const scope = routingsScope(ORG);
   for (const event of [
     { kind: "demand", demanded: true },

@@ -395,6 +395,8 @@ export function zeropsNavigationLink(options: {
       if (spec.family === "service" && detail.member !== true)
         return servicesListingCovers(read, orgId, owner.ownerId);
       const members = read.members(scopeOf(spec, orgId));
+      // A project's routings: the listing names every routing, never the project.
+      if (spec.family === "publicRouting") return members.coverage === "complete";
       return (
         members.coverage === "complete" &&
         (members.ids.includes(owner.ownerId) || members.unverified.includes(owner.ownerId))
@@ -408,6 +410,8 @@ export function zeropsNavigationLink(options: {
       const answer = yield* detail.member === true
         ? getMember(read, scope, owner.ownerId, path)
         : read(path);
+      // Refused a project's routings, the viewer may still read the project.
+      if (spec.family === "publicRouting" && answer.status !== 200) return;
       if (answer.status === 403 || (answer.status === 404 && detail.member !== true)) {
         // A member read names that family's row; a project-scoped listing names its project.
         const family = detail.member === true ? spec.family : "project";

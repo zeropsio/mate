@@ -11,6 +11,9 @@
  * If that too is refused, its GET listing is refreshed by service-switch or routing-process
  * evidence from the organization streams, never by a timer.
  *
+ * Until the organization's search answers, seconds late when Zerops is slow, a drawn project's
+ * routings are read ahead of it by one plain GET (`ROUTINGS_AHEAD`).
+ *
  * @module data/families/publicRouting
  */
 import { processEnded, processRunning } from "../../zerops/platformStatus.ts";
@@ -18,7 +21,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import type { ScopeKey } from "../model.ts";
-import { scopeOf, type FamilySpec } from "./spec.ts";
+import { scopeOf, type DetailListing, type FamilySpec } from "./spec.ts";
 
 /**
  * One domain of a routing and the platform's last word on reaching it: its DNS check (`PENDING`,
@@ -126,6 +129,18 @@ function domainOf(domain: (typeof Row.Type)["domains"][number]): PublicRoutingDo
 const organization = (orgId: string) => [{ name: "clientId", operator: "eq", value: orgId }];
 
 const PROJECT_ROUTINGS = "projectRoutings";
+/** One project's routings read ahead of the organization's listing (`DetailListing.ahead`). */
+export const ROUTINGS_AHEAD = "routings-ahead";
+
+/** Every routing of one project: unsaid, Zerops answers the first twenty alone (2026-12-23). */
+const projectListing: Pick<DetailListing["zerops"], "path" | "items"> = {
+  path: ({ ownerId }) =>
+    `/project/${encodeURIComponent(ownerId ?? "")}/public-http-routing?limit=500`,
+  items: (answer) =>
+    typeof answer === "object" && answer !== null && "list" in answer && Array.isArray(answer.list)
+      ? answer.list
+      : undefined,
+};
 
 export const publicRoutingFamily: FamilySpec<"publicRouting"> = {
   family: "publicRouting",
@@ -211,16 +226,10 @@ export const publicRoutingFamily: FamilySpec<"publicRouting"> = {
             )
           );
         },
-        path: ({ ownerId }) => `/project/${encodeURIComponent(ownerId ?? "")}/public-http-routing`,
-        items: (answer) =>
-          typeof answer === "object" &&
-          answer !== null &&
-          "list" in answer &&
-          Array.isArray(answer.list)
-            ? answer.list
-            : undefined,
+        ...projectListing,
       },
     },
+    { suffix: ROUTINGS_AHEAD, leaving: "removed", ahead: true, zerops: projectListing },
   ],
 };
 
@@ -229,6 +238,10 @@ export const routingsScope = (orgId: string): ScopeKey => scopeOf(publicRoutingF
 /** One project's routings, read while a surface shows it to a viewer the organization's refused. */
 export const projectRoutingsScope = (orgId: string, projectId: string): ScopeKey =>
   `zerops:${orgId}:${PROJECT_ROUTINGS}:${projectId}`;
+
+/** One project's routings as read ahead of the organization's listing. */
+export const routingsAheadScope = (orgId: string, projectId: string): ScopeKey =>
+  `zerops:${orgId}:${ROUTINGS_AHEAD}:${projectId}`;
 
 /** What a surface demands for a project whose routings the organization's search refused. */
 export const PROJECT_ROUTINGS_LISTING = PROJECT_ROUTINGS;

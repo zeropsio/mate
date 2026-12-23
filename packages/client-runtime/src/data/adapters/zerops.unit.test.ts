@@ -8,6 +8,7 @@ import { EnvironmentId, ZeropsUserId } from "@t3tools/contracts";
 
 import { fixtureOrganization } from "../__fixtures__/account.ts";
 import { fixtureWire, settle, type WireRequest } from "../__fixtures__/zeropsWire.ts";
+import { ROUTINGS_AHEAD } from "../families/publicRouting.ts";
 import { makeAccountRuntime } from "../accountRuntime/accountRuntime.ts";
 import type { DoorRequest } from "../accountRuntime/environments.ts";
 import { detailScopeOf } from "../demand.ts";
@@ -1933,6 +1934,31 @@ it.effect(
         fixture.requests.flatMap(({ path }) => (path.startsWith("/project/p1") ? [path] : [])),
       ).toEqual([]);
       yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/zerops.ts | if (spec.family === "publicRouting" && answer.status !== 200) return; → if (spec.family === "publicRouting" && answer.status === 0) return;
+it.effect(
+  "AD-ROUTINGS-AHEAD: A project's routings refused to the viewer ahead of the organization's search leave the project as it reads, and none are read once that search answered; breaks: a member who may read a project loses it from the menu for its addresses",
+  () =>
+    Effect.gen(function* () {
+      const project = { id: "p1", clientId: ORG, name: "Shop", status: "ACTIVE", _version: 1 };
+      const asked = (requests: ReadonlyArray<WireRequest>) =>
+        requests.filter(({ path }) => path.startsWith("/project/p1/public-http-routing")).length;
+      for (const answered of [false, true]) {
+        const store = makeAccountStore(AtomRegistry.make());
+        const fixture = fixtureWire((request) =>
+          request.path === "/public-http-routing/search" && !answered
+            ? Effect.never
+            : platform((path) => ({ items: path === PROJECT_SEARCH ? [project] : [] }))(request),
+        );
+        const { fiber, link } = yield* running(store, fixture);
+        link.demandDetail({ family: "publicRouting", listing: ROUTINGS_AHEAD, ownerId: "p1" });
+        yield* settle;
+        expect(asked(fixture.requests)).toBe(answered ? 0 : 1);
+        expect(readsOfState(store.state()).fact("project", "p1").kind).toBe("known");
+        yield* Fiber.interrupt(fiber);
+      }
     }),
 );
 

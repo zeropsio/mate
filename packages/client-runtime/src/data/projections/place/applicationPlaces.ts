@@ -53,6 +53,8 @@ import {
 import {
   PROJECT_ROUTINGS_LISTING,
   projectRoutingsScope,
+  ROUTINGS_AHEAD,
+  routingsAheadScope,
   routingsScope,
   type PublicRoutingDomain,
   type PublicRoutingValue,
@@ -94,7 +96,10 @@ function refusedAlone(read: ProjectionReads, orgId: string): boolean {
   );
 }
 
-/** One project's routings, from the organization's listing or, where it is refused, the project's. */
+/**
+ * One project's routings, from the organization's listing; until it answers, from the project's own
+ * read ahead of it; where it is refused, from the project's listing.
+ */
 export function projectRoutings(
   read: ProjectionReads,
   { orgId, projectId }: ProjectKey,
@@ -121,14 +126,23 @@ export function projectRoutings(
   }
   const freshness = scopeFreshness(read, routingsScope(orgId));
   if (freshness.unavailableReason !== undefined) return { kind: "failed", readsProject: false };
-  return read.coverage(routingsScope(orgId)) !== "unknown"
-    ? {
+  if (read.coverage(routingsScope(orgId)) !== "unknown")
+    return {
+      kind: "read",
+      complete: freshness.complete,
+      rows: rowsOf(read.index("routingProject", projectId)),
+      readsProject: false,
+    };
+  const ahead = routingsAheadScope(orgId, projectId);
+  const coverage = read.coverage(ahead);
+  return coverage === "unknown"
+    ? { kind: "reading", readsProject: false }
+    : {
         kind: "read",
-        complete: freshness.complete,
-        rows: rowsOf(read.index("routingProject", projectId)),
+        complete: coverage === "complete",
+        rows: rowsOf(read.members(ahead).ids),
         readsProject: false,
-      }
-    : { kind: "reading", readsProject: false };
+      };
 }
 
 /**
@@ -548,9 +562,18 @@ export function placeRoutingsDemand(
     : [];
 }
 
+/** One place's routings read ahead until the organization's search answers: never one per stop of a menu. */
+function routingsAheadDemand(read: ProjectionReads, key: ProjectKey): ReadonlyArray<DetailDemand> {
+  return !projectRoutings(read, key).readsProject &&
+    read.coverage(routingsScope(key.orgId)) === "unknown"
+    ? [{ family: "publicRouting", listing: ROUTINGS_AHEAD, ownerId: key.projectId }]
+    : [];
+}
+
 /**
  * The door's `placePage`, defined beside its rule so the atom host reads it without the door.
- * Holds the project's services and, where the viewer reads them so, its own routings.
+ * Holds the project's services and its own routings, where the viewer reads them so or until the
+ * organization's answer.
  */
 export const addressesOfPlace: Projection<ProjectKey, PlaceAddresses> = {
   name: "placePage",
@@ -560,6 +583,7 @@ export const addressesOfPlace: Projection<ProjectKey, PlaceAddresses> = {
   demand: (read, key) => [
     ...(projectsServices.demand?.(read, { orgId: key.orgId, projectIds: [key.projectId] }) ?? []),
     ...placeRoutingsDemand(read, key),
+    ...routingsAheadDemand(read, key),
   ],
 };
 
