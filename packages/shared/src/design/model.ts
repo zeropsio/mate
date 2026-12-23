@@ -42,10 +42,33 @@ export interface LiveScreen extends Box {
 }
 
 /** A person's or an agent's note, pinned to the canvas or to an element of a screen. */
+/** Who wrote a note or a reply: a person by their Zerops user id, a Mate by its project's. */
+export interface NoteWriter {
+  readonly kind: "person" | "mate";
+  readonly id: string;
+}
+
+/**
+ * The element a note is pinned to, as a reader finds it again in a later text of its screen: its tag
+ * and its name, and which of the elements alike it is in reading order; the note stands at `dx`,
+ * `dy` from its top left. A note whose element is gone stands at its own x and y.
+ */
+export interface NoteAnchor {
+  readonly tag: string;
+  readonly label: string;
+  readonly nth: number;
+  readonly dx: number;
+  readonly dy: number;
+}
+
 export interface DesignNote extends Point {
   readonly id: string;
   readonly text: string;
+  /** The writer's name as they were called then: what a reader without their identity sees. */
   readonly by: string;
+  /** Who wrote it; absent in a note written before writers were kept, or by hand in the file. */
+  readonly who?: NoteWriter | undefined;
+  readonly anchor?: NoteAnchor | undefined;
   readonly at: string;
   /** The screen it is pinned to; x and y are then inside that screen. */
   readonly screen: string | null;
@@ -56,6 +79,7 @@ export interface DesignNote extends Point {
   readonly picture: string | null;
   readonly replies: ReadonlyArray<{
     readonly by: string;
+    readonly who?: NoteWriter | undefined;
     readonly at: string;
     readonly text: string;
   }>;
@@ -78,8 +102,14 @@ export interface DesignLink {
 /** `design.json`: what no screen's own file can say. Every field may be missing from the file. */
 export interface DesignManifest {
   readonly name: string | null;
-  /** Where screens stand. A screen without a place is put after the others (`placeScreens`). */
+  /** Where screens stand that a person put somewhere (or a tidy of a part of the design). */
   readonly places: Readonly<Record<string, Point>>;
+  /**
+   * Screens without a place stand in rows (`placeScreens`): the row they arrived in, named by when
+   * it began, and their order in it. Laid out from the heights they show, so a page that grows
+   * pushes the rows under it.
+   */
+  readonly rows: Readonly<Record<string, RowSpot>>;
   /** Screens in slide order; empty: this design is no presentation. */
   readonly slides: ReadonlyArray<string>;
   readonly live: ReadonlyArray<LiveScreen>;
@@ -95,6 +125,12 @@ export interface DesignManifest {
   readonly isLibrary: boolean;
   /** Its components linked to the app's files, by the component's file: `parts/button.html`. */
   readonly links: Readonly<Record<string, DesignLink>>;
+}
+
+/** A screen's row and its place in it: `at`, when the row began (ms); `n`, its order there. */
+export interface RowSpot {
+  readonly at: number;
+  readonly n: number;
 }
 
 /** What a screen's own `<title>` and `<meta name="viewport">` say. */
@@ -183,6 +219,11 @@ export type ScreenEdit =
       readonly kind: "style";
       readonly nodes: ReadonlyArray<NodeId>;
       readonly set: Readonly<Record<string, string | null>>;
+      /**
+       * Written for one variant of a component only (`data-[variant=ghost]:`, or `in-data-…:` on
+       * an element inside the one that carries the prop); every variant when absent.
+       */
+      readonly when?: { readonly prop: string; readonly value: string };
     }
   | { readonly kind: "text"; readonly node: NodeId; readonly text: string }
   /**

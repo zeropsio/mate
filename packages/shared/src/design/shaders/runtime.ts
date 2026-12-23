@@ -54,6 +54,7 @@ function paintRuntime(
   makePainter: typeof makeShaderPainter,
   prelude: string,
   codeType: string,
+  moving: boolean,
 ): void {
   const flag = page as unknown as { __matePaint?: boolean };
   if (flag.__matePaint) return;
@@ -92,7 +93,7 @@ function paintRuntime(
   }
 
   const inFrame = page.parent !== page;
-  let live = !inFrame;
+  let live = !inFrame || moving;
   let sleeping = false;
   let scale = Math.min(page.devicePixelRatio || 1, 2);
   const motion = page.matchMedia("(prefers-reduced-motion: reduce)");
@@ -558,5 +559,9 @@ function paintRuntime(
   else watch();
 }
 
-/** The runtime as a page's script. */
-export const PAINT_RUNTIME = `(${paintRuntime.toString()})(window, ${makeShaderPainter.toString()}, ${JSON.stringify(SHADER_PRELUDE)}, ${JSON.stringify(CODE_SCRIPT_TYPE)});`;
+/**
+ * The runtime as a page's script. `moving`: its shaders move from the start even in a frame, where
+ * otherwise they show stills until the host says they may move.
+ */
+export const paintRuntimeScript = (moving: boolean): string =>
+  `(${paintRuntime.toString()})(window, ${makeShaderPainter.toString()}, ${JSON.stringify(SHADER_PRELUDE)}, ${JSON.stringify(CODE_SCRIPT_TYPE)}, ${moving});`;

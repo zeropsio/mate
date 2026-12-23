@@ -134,13 +134,13 @@ const declarations = (text: string, block: Block): Declaration[] => {
 };
 
 const kindOf = (name: string, value: string): TokenKind => {
+  // A setting that rides on another (`--font-display--font-variation-settings`) is not of its
+  // namespace's kind: it is no font, and stands among the other values.
+  if (name.includes("--", 2)) return "other";
   if (name.startsWith("--color-")) return "color";
   if (name.startsWith("--font-weight-")) return "number";
   if (name.startsWith("--font-")) return "font";
-  if (
-    /^--(?:spacing|radius|text|container|breakpoint|tracking|blur)(?:-|$)/.test(name) &&
-    !name.includes("--", 2)
-  ) {
+  if (/^--(?:spacing|radius|text|container|breakpoint|tracking|blur)(?:-|$)/.test(name)) {
     return "length";
   }
   const trimmed = value.trim();

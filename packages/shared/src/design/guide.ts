@@ -65,7 +65,7 @@ Give each big block a \`data-name\`: layers and pointing use it.
 }
 \`\`\`
 
-Every theme names \`paper\`, \`surface\` (a raised ground), \`ink\`, \`muted\`, \`line\`, \`brand\` and \`brand-ink\` (text on brand), and the fonts \`display\` and \`body\`, so a design changes style by changing its theme. Colours follow the theme by themselves; \`dark:\` is for what differs beyond colour. A missing colour goes into \`theme.css\` first, with its dark value: never a hex or \`[arbitrary]\` colour in a screen.
+Every theme names \`paper\`, \`surface\` (a raised ground), \`ink\`, \`muted\`, \`line\`, \`brand\` and \`brand-ink\` (text on brand), and the fonts \`display\` and \`body\`, so a design changes style by changing its theme. Colours follow the theme by themselves; \`dark:\` is for what differs beyond colour. A missing colour goes into \`theme.css\` first, with its dark value: never a hex or \`[arbitrary]\` colour in a screen. A theme can also hold a word (\`--hero-cta: "Book now"\`) a component's prop or text follows (\`cta="var(--hero-cta)"\`), and a switch (\`--show-badge: 1\`, 0 for off) an element follows with \`data-show="var(--show-badge)"\`: drawn hidden where it is 0.
 
 ## Start from a style
 

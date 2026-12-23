@@ -6,8 +6,15 @@ import { html, serialize, type DefaultTreeAdapterTypes } from "parse5";
 
 import type { NodeId } from "./model.ts";
 import { expandInstance, fillDefaults, partNameOf, partTextOf, partVariants } from "./parts.ts";
-import { CODE_SCRIPT_TYPE, codeFilesIn, GRAIN_ATTRIBUTE, readCodeHead } from "./shaders/code.ts";
-import { PAINT_RUNTIME } from "./shaders/runtime.ts";
+import { designFileKind, THEME_FILE } from "./format.ts";
+import {
+  CODE_SCRIPT_TYPE,
+  codeFilesIn,
+  codeKindOf,
+  GRAIN_ATTRIBUTE,
+  readCodeHead,
+} from "./shaders/code.ts";
+import { paintRuntimeScript } from "./shaders/runtime.ts";
 import { readTokens } from "./tokens.ts";
 import { isElement, readScreenSource } from "./tree.ts";
 
@@ -21,29 +28,46 @@ export const NODE_ATTRIBUTE = "data-node";
 /** Set on an instance whose part uses itself, at the place the drawing stopped: names that part. */
 export const PART_CYCLE_ATTRIBUTE = "data-part-cycle";
 
-/** The design a design uses as its library, as compose reads it: its components and its theme. */
-export interface ComposeLibrary {
-  /** `parts/button.html` → its text. */
-  readonly parts: ReadonlyMap<string, string>;
-  readonly theme: string | null;
-  /** Its shaders and scripts, for a component of it that names one. */
-  readonly code?: ReadonlyMap<string, string>;
+/** The design a design uses as its library, as compose reads it: its page files, and its address. */
+export interface ComposeLibrary extends DesignPageFiles {
   /** A file of the library as the page can load it: its components' pictures are its own. */
   readonly assetUrl: (file: string) => string | null;
 }
 
-export interface ComposeInput {
-  readonly text: string;
+/**
+ * What of a design a screen's page draws with, besides the screen: its theme, its components and
+ * its shaders and scripts. Read from the design's files by `designPageFiles`, so a page is whole
+ * wherever it is drawn: the canvas, Play, Compare, a picture, an export, an agent's page.
+ */
+export interface DesignPageFiles {
   readonly theme: string | null;
   /** `parts/button.html` → its text. */
   readonly parts: ReadonlyMap<string, string>;
+  /** `shaders/aurora.glsl`, `scripts/bars.js` → its text: each the page names travels in it. */
+  readonly code: ReadonlyMap<string, string>;
+}
+
+/** A design's page files from its text files, by name: `theme.css`, `parts/…`, `shaders/…`, `scripts/…`. */
+export function designPageFiles(
+  files: Iterable<readonly [file: string, text: string]>,
+): DesignPageFiles {
+  let theme: string | null = null;
+  const parts = new Map<string, string>();
+  const code = new Map<string, string>();
+  for (const [file, text] of files) {
+    if (file === THEME_FILE) theme = text;
+    else if (designFileKind(file) === "part") parts.set(file, text);
+    else if (codeKindOf(file) !== null) code.set(file, text);
+  }
+  return { theme, parts, code };
+}
+
+export interface ComposeInput {
+  readonly text: string;
+  /** Its theme, components and code: `designPageFiles` of the design. */
+  readonly design: DesignPageFiles;
   /** Its library, whose components draw what its own parts lack and whose theme comes first. */
   readonly library?: ComposeLibrary | null;
-  /**
-   * The design's shaders and scripts, `shaders/aurora.glsl` → its text: each one the page names
-   * travels in it, for its paint runtime. Missing: an element that names one says so on the page.
-   */
-  readonly code?: ReadonlyMap<string, string>;
   /** A file of the design as the page can load it; null leaves the reference as it stands. */
   readonly assetUrl: (file: string) => string | null;
   /** Where the page loads Tailwind's browser build from. */
@@ -54,6 +78,16 @@ export interface ComposeInput {
   readonly script?: string;
   /** The theme of `theme.css` the page shows (`dark`); none shows the base. */
   readonly showTheme?: string | null;
+  /**
+   * Its shaders move from the start, inside a frame too (Play). Otherwise a framed page shows
+   * stills until its host lets it move, as the canvas does for the few largest on screen.
+   */
+  readonly moving?: boolean;
+  /**
+   * A component's card: the variant its own, editable drawing shows (`ghost`), the others beside
+   * it; its default when none.
+   */
+  readonly showVariant?: string | null;
 }
 
 export interface ComposedScreen {
@@ -76,6 +110,13 @@ export interface ComposedScreen {
 
 /** Where the canvas draws an instance's empty place for content: a spot to drop a component into. */
 export const EMPTY_PLACE_ATTRIBUTE = "data-empty-place";
+
+/** On a component's card, a variant drawn beside its own drawing, by its value: a press chooses it. */
+export const CARD_VARIANT_ATTRIBUTE = "data-card-variant";
+
+/** An element shown only while a switch variable is on: `data-show="var(--show-badge)"`. */
+export const SHOW_ATTRIBUTE = "data-show";
+const SHOWN_BY = /^var\(\s*(--[\w-]+)\s*\)$/u;
 
 /**
  * The spot itself, in the canvas's page only (an export draws nothing there): hidden, so it takes
@@ -127,9 +168,10 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
   // A prop set to a variable takes its value in the theme it stands in: the page's, or the one an
   // element around it sets (data-theme). The library's variables come first, the design's own win.
   const tokens = new Map(
-    [...readTokens(library?.theme ?? "").tokens, ...readTokens(input.theme ?? "").tokens].map(
-      (token) => [token.name, token],
-    ),
+    [
+      ...readTokens(library?.theme ?? "").tokens,
+      ...readTokens(input.design.theme ?? "").tokens,
+    ].map((token) => [token.name, token]),
   );
   const variableIn = (theme: string | null) => (name: string) => {
     const token = tokens.get(name);
@@ -167,11 +209,17 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
       resolveElement(child, own.within === "library" ? resolveInLibrary : resolve);
       const id = own.owner ?? idOf.get(child) ?? null;
       const theme = attributeOf(child, "data-theme") ?? own.theme;
+      // Shown while a switch variable is on (`data-show="var(--show-badge)"`): off in the theme it
+      // stands in, it is drawn hidden, as Hide would write it.
+      const shownBy = SHOWN_BY.exec(attributeOf(child, SHOW_ATTRIBUTE)?.trim() ?? "");
+      if (shownBy !== null && variableIn(theme)(shownBy[1]!)?.trim() === "0") {
+        if (attributeOf(child, "hidden") == null) child.attrs.push({ name: "hidden", value: "" });
+      }
       const name = partNameOf(child.tagName);
       const found =
         name === null
           ? undefined
-          : partTextOf(name, input.parts, library?.parts ?? null, own.within);
+          : partTextOf(name, input.design.parts, library?.parts ?? null, own.within);
       const partText = found?.text;
       if (name !== null && partText === undefined) missing.add(name);
       if (name === null || partText === undefined) {
@@ -208,7 +256,13 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
 
   if (component && bodyElement) {
     const content = (component as DefaultTreeAdapterTypes.Template).content;
-    fillDefaults(content, input.text);
+    const varying = partVariants(input.text)[0]?.prop ?? null;
+    const shown = input.showVariant ?? null;
+    fillDefaults(
+      content,
+      input.text,
+      varying === null || shown === null ? null : { prop: varying, value: shown },
+    );
     const own: Element = {
       nodeName: "div",
       tagName: "div",
@@ -219,7 +273,7 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
     };
     for (const child of own.childNodes) child.parentNode = own;
     // The other variants are drawn as instances would be, unmarked: a press on one picks nothing.
-    const variants = partVariants(input.text).map((variant): Element => {
+    const variants = partVariants(input.text, shown).map((variant): Element => {
       const instance: Element = {
         nodeName: "x-variant",
         tagName: "x-variant",
@@ -232,7 +286,8 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
         ...instance,
         nodeName: "div",
         tagName: "div",
-        attrs: [],
+        // On the canvas a press on it chooses it: the card then draws it as its own.
+        attrs: input.marked ? [{ name: CARD_VARIANT_ATTRIBUTE, value: variant.value }] : [],
         parentNode: bodyElement,
       };
       holder.childNodes = [...expandInstance(instance, input.text).nodes];
@@ -298,7 +353,7 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
     codeFiles.length > 0 ? css.replace(/@theme\s*\{/g, "@theme static {") : css;
   // Under a library the design's own resets (`--color-*: initial`, which every style starts with)
   // would wipe the library's variables: the library's theme sets the baseline then.
-  const ownTheme = takeImports(input.theme ?? "");
+  const ownTheme = takeImports(input.design.theme ?? "");
   const theme = asWritten(library === null ? ownTheme : ownTheme.replace(NAMESPACE_RESET, ""));
   // The library's variables come first, so the design's own value of the same one wins; Tailwind
   // and the dark variant are said once, for both.
@@ -323,7 +378,7 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
   // Code the page names rides at the body's end, so a page changed in place gets its new text too.
   const code = codeFiles
     .map((file) => {
-      const text = input.code?.get(file) ?? library?.code?.get(file);
+      const text = input.design.code.get(file) ?? library?.code.get(file);
       if (text === undefined) return "";
       const inputs = readCodeHead(file, text).inputs.map(({ name, kind, fallback, choices }) => ({
         name,
@@ -358,7 +413,9 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
     ...headKept,
     "</head>",
     `<body${attributesText(bodyElement?.attrs ?? [])}>${body}${
-      painted ? `<script>${PAINT_RUNTIME.replace(/<\/script/gi, "<\\/script")}</script>` : ""
+      painted
+        ? `<script>${paintRuntimeScript(input.moving === true).replace(/<\/script/gi, "<\\/script")}</script>`
+        : ""
     }${
       input.script === undefined
         ? ""

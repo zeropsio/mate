@@ -40,7 +40,9 @@ export const applyEdit = (
   const context: Context = { text, source, tree: source.tree, theme, unit: null };
   switch (edit.kind) {
     case "style":
-      return finish(context, styleEdit(context, edit.nodes, edit.set), () => [...edit.nodes]);
+      return finish(context, styleEdit(context, edit.nodes, edit.set, edit.when), () => [
+        ...edit.nodes,
+      ]);
     case "attribute":
       return finish(context, attributeEdit(context, edit.nodes, edit.name, edit.value), () => [
         ...edit.nodes,
@@ -701,6 +703,7 @@ const styleEdit = (
   context: Context,
   ids: ReadonlyArray<NodeId>,
   set: Readonly<Record<string, string | null>>,
+  when?: { readonly prop: string; readonly value: string },
 ): Splice[] | null => {
   const tailwind = tailwindClasses(context.theme);
   let fileTailwind: boolean | null = null;
@@ -717,11 +720,23 @@ const styleEdit = (
     const classes = node.attributes.get("class") ?? "";
     const style = node.attributes.get("style") ?? "";
     const tokens = classes.split(/\s+/).filter((token) => token !== "");
+    // One variant's look is a class under its prop's state: on the element that carries the prop
+    // (`data-variant="{variant}"`) its own, on one inside it its holder's.
+    const state =
+      when === undefined
+        ? undefined
+        : `${node.attributes.has(`data-${when.prop}`) ? "" : "in-"}data-[${when.prop}=${when.value}]:`;
     const useTailwind =
+      state !== undefined ||
       tokens.some((token) => tailwind.isTailwindClass(token)) ||
       (style.trim() === "" && writesTailwind());
     const patch = new Map<string, string | null>();
-    if (useTailwind) {
+    if (useTailwind && state !== undefined) {
+      // The base and its inline declarations stay: they are every other variant's look.
+      const nextClasses = editClasses(classes, set, tailwind, context.tree.head.width, state);
+      if (nextClasses !== classes)
+        patch.set("class", nextClasses.trim() === "" ? null : nextClasses);
+    } else if (useTailwind) {
       const nextClasses = editClasses(classes, set, tailwind, context.tree.head.width);
       if (nextClasses !== classes)
         patch.set("class", nextClasses.trim() === "" ? null : nextClasses);
@@ -762,12 +777,14 @@ const wrapperLook = (context: Context, style: Readonly<Record<string, string>>) 
  * the strongest width the property is set at there (`md:p-12` on a desktop screen takes
  * `md:pl-5`), replacing the classes of that same width that set the same thing; classes of other
  * widths and of states (`hover:`) stay. A property taken away goes from every width that applies.
+ * Under a `state` (`data-[variant=ghost]:`) it is written, and taken away, under that state alone.
  */
 export const editClasses = (
   value: string,
   set: Readonly<Record<string, string | null>>,
   tailwind: TailwindClasses,
   width: number,
+  state?: string,
 ): string => {
   const leading = /^\s*/.exec(value)![0];
   const trailing = value.length > leading.length ? /\s*$/.exec(value)![0] : "";
@@ -788,15 +805,21 @@ export const editClasses = (
       return strength !== null && covering ? { variants, strength } : null;
     };
     // The strongest width that sets the property here: the base when none does.
-    let variants = "";
+    let variants = state ?? "";
     let strongest = 0;
-    for (const item of items) {
+    for (const item of state === undefined ? items : []) {
       const found = sets(item.token);
       if (found && found.strength > strongest) ({ variants, strength: strongest } = found);
     }
     const utilities = plainUtilities.map((utility) => `${variants}${utility}`);
     const goes = (token: string) => {
       const split = splitVariants(token);
+      if (next === null && state !== undefined) {
+        return (
+          split.variants === state &&
+          probes.some((probe) => tailwind.isReplacedBy(split.utility, probe))
+        );
+      }
       if (next === null) {
         const strength = tailwind.widthStrength(split.variants, width);
         return (

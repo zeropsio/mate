@@ -196,6 +196,25 @@ export const HQ_STREAM_FRAME_SCOPES = 128;
  * (`back`) or still holds linked (`held`).
  */
 export const HqOpenKind = Schema.Literals(["cold", "warm", "first", "back", "held"]);
+
+/**
+ * A design room: the people who have one design of an application open (`zeropsio/mate-hq:
+ * spec/live.md` "Design rooms"). `design` is the folder's name under `design/`. HQ relays what a
+ * tab says of its person (`here`, the web's own members) and reads none of it.
+ */
+export const HQ_ROOMS_PROTOCOL = 1;
+const HqRoomName = {
+  appId: Schema.String,
+  design: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100)),
+};
+const HqRoomHere = Schema.Record(Schema.String, Schema.Unknown);
+export const HqRoomPerson = Schema.Struct({
+  userId: Schema.String,
+  /** The project of the Mate the person's last joining tab named, else null. */
+  mate: Schema.NullOr(Schema.String),
+  here: HqRoomHere,
+});
+export type HqRoomPerson = typeof HqRoomPerson.Type;
 export type HqOpenKind = typeof HqOpenKind.Type;
 export const HqStreamRequest = Schema.Union([
   Schema.Struct({
@@ -243,6 +262,14 @@ export const HqStreamRequest = Schema.Union([
     syncMs: Schema.optionalKey(Schema.Number),
   }),
   Schema.Struct({ type: Schema.Literal("pong") }),
+  Schema.Struct({
+    type: Schema.Literal("room-join"),
+    ...HqRoomName,
+    mate: Schema.optionalKey(Schema.String),
+  }),
+  Schema.Struct({ type: Schema.Literal("room-leave"), ...HqRoomName }),
+  /** Each member replaces the one HQ holds, null removes it; `{}` says the tab is still there. */
+  Schema.Struct({ type: Schema.Literal("room-here"), ...HqRoomName, here: HqRoomHere }),
 ]);
 export type HqStreamRequest = typeof HqStreamRequest.Type;
 
@@ -332,6 +359,26 @@ export const HqCompareError = Schema.Struct({
   reason: Schema.NullOr(Schema.String),
   disposition: Schema.Literals(["refused", "transient"]),
 });
+/** The whole room, every person but the socket's own. */
+export const HqRoomMessage = Schema.Struct({
+  type: Schema.Literal("room"),
+  ...HqRoomName,
+  people: Schema.Array(HqRoomPerson),
+});
+/** Who moved since the last frame, only their changed members (null: removed), and who left. */
+export const HqRoomMovesMessage = Schema.Struct({
+  type: Schema.Literal("room-moves"),
+  ...HqRoomName,
+  moves: Schema.Array(HqRoomPerson),
+  gone: Schema.Array(Schema.String),
+});
+export const HqRoomError = Schema.Struct({
+  type: Schema.Literal("room-error"),
+  ...HqRoomName,
+  code: Schema.String,
+  reason: Schema.NullOr(Schema.String),
+  disposition: Schema.Literals(["refused", "transient"]),
+});
 export const HqStreamMessage = Schema.Union([
   HqScopeDelivery,
   HqScopeFailure,
@@ -341,6 +388,9 @@ export const HqStreamMessage = Schema.Union([
   HqMoveOffersError,
   HqCompareMessage,
   HqCompareError,
+  HqRoomMessage,
+  HqRoomMovesMessage,
+  HqRoomError,
   Schema.Struct({ type: Schema.Literal("ping") }),
 ]);
 export type HqStreamMessage = typeof HqStreamMessage.Type;

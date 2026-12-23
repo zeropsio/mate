@@ -681,7 +681,55 @@ const OpeningFields = {
   relinkSpreadMs: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   /** Absent while HQ names no usage sender for the link. */
   usage: Schema.optionalKey(LinkUsageSender),
+  /** `1` while HQ relays design changes on this link: without it the Mate sends none. */
+  rooms: Schema.optionalKey(Schema.Number),
 };
+
+/**
+ * One file of a design as a Mate's folder took it (mate-hq `spec/mate-link.md`, "Design changes").
+ * Exactly one of: `content` text with its `blob`; `content` null, a removal; `blob` alone, for a file
+ * read from git. `base` names the contents it replaced, absent for a new file.
+ */
+export const DesignChangeFile = Schema.Struct({
+  path: Schema.String,
+  content: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  blob: Schema.optionalKey(Schema.String),
+  base: Schema.optionalKey(Schema.String),
+  /** The person whose hand wrote it; absent for the Mate's agent. HQ passes it on unchecked. */
+  by: Schema.optionalKey(Schema.Struct({ userId: Schema.String, name: Schema.String })),
+});
+export type DesignChangeFile = typeof DesignChangeFile.Type;
+
+const DesignChange = {
+  type: Schema.Literal("design-change"),
+  design: Schema.String,
+  /** Raised for each change of the design within the sending Mate's run. */
+  seq: Schema.Int,
+  files: Schema.Array(DesignChangeFile),
+};
+/** Every design the Mate has open now, the whole set each time. */
+const DesignsOpenUp = Schema.Struct({
+  type: Schema.Literal("designs-open"),
+  designs: Schema.Array(Schema.String),
+});
+export type DesignsOpenUp = typeof DesignsOpenUp.Type;
+/** One write of a design's files, for the project's other Mates that have it open. */
+const DesignChangeUp = Schema.Struct(DesignChange);
+export type DesignChangeUp = typeof DesignChangeUp.Type;
+/** Another Mate's write: its project and run as HQ holds them. Lost, late or doubled, git sets it right. */
+const DesignChangeDown = Schema.Struct({
+  ...DesignChange,
+  mate: Schema.String,
+  run: Schema.String,
+});
+export type DesignChangeDown = typeof DesignChangeDown.Type;
+/** `main` or a design's branch of the project's setup repository moved at HQ: fetch it. */
+const DesignsMovedDown = Schema.Struct({
+  type: Schema.Literal("designs-moved"),
+  branch: Schema.String,
+  head: Schema.String,
+});
+export type DesignsMovedDown = typeof DesignsMovedDown.Type;
 
 /** A task for an automated Mate to work: told again until the Mate says it took it. */
 const TaskDown = Schema.Struct({
@@ -941,6 +989,8 @@ export const KeyLinkUp = Schema.Union([
   }),
   LinkCommandOutputUp,
   ...LinkCommandResultUp.members,
+  DesignsOpenUp,
+  DesignChangeUp,
   Schema.Struct({ type: Schema.Literal("key-refused") }),
   /** The Mate durably recorded the message: HQ keeps the first, and stops sending it. */
   Schema.Struct({ type: Schema.Literal("message-taken"), id: Schema.String }),
@@ -1024,6 +1074,8 @@ export const KeyLinkDown = Schema.Union([
     admission: Admission,
     ...OpeningFields,
   }),
+  DesignChangeDown,
+  DesignsMovedDown,
   /**
    * A session HQ ended: a delivery, kept for the Mate's later links until it answers `delivery-ack`.
    */

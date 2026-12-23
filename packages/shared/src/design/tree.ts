@@ -2,7 +2,8 @@
 import { parse, type DefaultTreeAdapterTypes } from "parse5";
 
 import type { NodeId, ScreenHead, ScreenNode, ScreenTree, TextRange } from "./model.ts";
-import { BODY_LAYER, layerOf, nameOf, type NamingSource } from "./naming.ts";
+import { designFileKind } from "./format.ts";
+import { BODY_LAYER, layerOf, nameOf, screenNames, type NamingSource } from "./naming.ts";
 
 type Element = DefaultTreeAdapterTypes.Element;
 type ChildNode = DefaultTreeAdapterTypes.ChildNode;
@@ -438,6 +439,30 @@ const readHead = (document: DefaultTreeAdapterTypes.Document): ScreenHead => {
   const size = readViewport(viewport ?? "");
   return { title: title ?? "", width: size.width ?? DEFAULT_SCREEN_WIDTH, height: size.height };
 };
+
+/**
+ * A screen's title as its file has it, read from what stands before its body: a list of sixty
+ * screens' names costs sixty heads, not sixty pages. A title written elsewhere is found by
+ * reading the whole file, as `readScreen` does.
+ */
+export const screenTitle = (text: string): string => {
+  const body = /<body[\s>]/iu.exec(text);
+  const head = body === null ? "" : readHead(parse(text.slice(0, body.index))).title;
+  return head !== "" ? head : readScreen(text).head.title;
+};
+
+/**
+ * What each screen of a design is called among the others (`screenNames`), from the design's
+ * files: every surface that lists screens side by side asks here.
+ */
+export const namesOfScreens = (
+  files: Iterable<{ readonly file: string; readonly text: string }>,
+): ReadonlyMap<string, string> =>
+  screenNames(
+    [...files]
+      .filter((each) => designFileKind(each.file) === "screen")
+      .map((each) => ({ file: each.file, title: screenTitle(each.text) })),
+  );
 
 /** `width=1440, height=900`: the numbers it names; `device-width` and the like name none. */
 export const readViewport = (content: string): { width: number | null; height: number | null } => {

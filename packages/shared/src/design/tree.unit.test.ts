@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import { applyEdit } from "./edit.ts";
-import { layerChildren } from "./naming.ts";
+import { layerChildren, screenNames } from "./naming.ts";
 import { followNodes, readScreen } from "./tree.ts";
 
 // witness: packages/shared/src/design/tree.ts | startsTag(text, location.startTag.startOffset, child.tagName) && → true &&
@@ -158,4 +158,67 @@ it("DSG-MARK: An element's mark is read from its classes as they apply on a scre
     ["grid", false, false],
     ["grid", false, true],
   ]);
+});
+
+// witness: packages/shared/src/design/naming.ts | classes.some((utility) => /^p[xy]?-/u.test(utility)) → classes.some((utility) => /^m[xy]?-/u.test(utility))
+it("DSG-PRESS: A link drawn as a button, with a ground of its own and padding around its words, is a button to every surface, and a plain link stays a link; breaks: a page's main press wears the link's mark, and the component made of it is called Link", () => {
+  const tree = readScreen(
+    '<body><a class="rounded bg-brand px-4 py-2.5 text-white">Book a seat</a><a class="underline">Read the terms</a><a class="bg-transparent px-2">Skip</a></body>',
+  );
+  expect([...tree.nodes.values()].slice(1).map((node) => [node.label, node.layer.kind])).toEqual([
+    ["Book a seat", "button"],
+    ["Read the terms", "link"],
+    ["Skip", "link"],
+  ]);
+});
+
+// witness: packages/shared/src/design/naming.ts | return first === "" ? partWords(name) : first; → return first === "" ? first : partWords(name);
+it("DSG-NAME-PROP: On a component's card an element whose words are a prop's place is named by the prop's default, as the card draws it, or by the prop's name where it has none; a screen's own braces stay words; breaks: the inspector and the layers call a button's text {label}", () => {
+  const part = readScreen(
+    '<template label="Save" hint="" tone="moss | clay"><button><span>{label}</span><small>{hint}</small><b>{tone} pot</b></button></template>',
+  );
+  expect([...part.nodes.values()].slice(2).map((node) => node.label)).toEqual([
+    "Save",
+    "Hint",
+    "moss pot",
+  ]);
+  const screen = readScreen("<body><p>{label}</p></body>");
+  expect([...screen.nodes.values()].slice(1).map((node) => node.label)).toEqual(["{label}"]);
+});
+
+// witness: packages/shared/src/design/naming.ts | return most !== undefined && most[1] >= 2 && most[1] * 2 > screens.length ? most[0] : null; → return most !== undefined && most[1] >= 2 ? most[0] : null;
+it("DSG-SCREEN-NAME: Among a design's screens each is called by its title without the lead or tail that most of them share, a rest written as a file's name reads as words, and a screen with no title is called by its file; what only a few share stays; breaks: every screen in the list reads Slow Post and the part that tells them apart is the part that is cut", () => {
+  const names = (titles: Readonly<Record<string, string>>) =>
+    Object.fromEntries(
+      screenNames(Object.entries(titles).map(([file, title]) => ({ file, title }))),
+    );
+  expect(
+    names({
+      "home.html": "Slow Post · home",
+      "checkout.html": "Slow Post · Checkout: payment",
+      "home-phone.html": "Slow Post · home-phone",
+      "about.html": "Slow Post",
+      "order-placed-phone.html": "",
+    }),
+  ).toEqual({
+    "home.html": "Home",
+    "checkout.html": "Checkout: payment",
+    "home-phone.html": "Home, phone",
+    "about.html": "Slow Post",
+    "order-placed-phone.html": "Order placed, phone",
+  });
+  expect(names({ "a.html": "Cart | Fernwood", "b.html": "Checkout | Fernwood" })).toEqual({
+    "a.html": "Cart",
+    "b.html": "Checkout",
+  });
+  // Two of five share a lead: it is theirs, not the design's.
+  expect(
+    names({
+      "a.html": "Settings · Billing",
+      "b.html": "Settings · Team",
+      "c.html": "Home",
+      "d.html": "Cart",
+      "e.html": "Checkout",
+    })["a.html"],
+  ).toBe("Settings · Billing");
 });

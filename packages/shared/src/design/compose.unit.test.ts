@@ -18,8 +18,7 @@ const parts = new Map([
 const compose = (text: string, theme: string | null = null) =>
   composeScreen({
     text,
-    theme,
-    parts,
+    design: { theme, parts, code: new Map() },
     assetUrl: (file) => `/files/${file}`,
     tailwindUrl: "/tailwind.js",
     marked: true,
@@ -69,13 +68,13 @@ it("DSG-PAGE: The page loads Tailwind with the theme, puts web font imports befo
   ]);
 });
 
-// witness: packages/shared/src/design/parts.ts | return varying?.choices?.slice(1).map((value) => ({ prop: varying.name, value })) ?? []; → return varying?.choices?.map((value) => ({ prop: varying.name, value })) ?? [];
-it("DSG-CARD: A component's file draws as its card: its own content marked as its file reads it, each prop at its default, then each other variant once, unmarked", () => {
+// witness: packages/shared/src/design/parts.ts | ?.filter((value) => value !== first) → ?.filter(() => true)
+it("DSG-CARD: A component's file draws as its card: its own content marked as its file reads it, each prop at its default, then each other variant once, its nodes unmarked and the drawing named by its value for a press to choose", () => {
   const out = compose(parts.get("parts/button.html")!);
   expect(out.live.body.replace(/\s+/g, " ")).toBe(
     [
       '<div> <button class="rounded" data-variant="solid" data-node="n1"><slot name="icon" data-node="n2"></slot><slot data-node="n3">Save</slot></button> </div>',
-      '<div> <button class="rounded" data-variant="ghost">Save</button> </div>',
+      '<div data-card-variant="ghost"> <button class="rounded" data-variant="ghost">Save</button> </div>',
     ].join(""),
   );
   expect(out.document).toContain('<meta name="viewport" content="width=720">');
@@ -106,8 +105,7 @@ it("DSG-THEMED-VARIANT: A component's variant set to a word variable follows the
     [
       ...composeScreen({
         text: screen,
-        theme,
-        parts,
+        design: { theme, parts, code: new Map() },
         assetUrl: () => null,
         tailwindUrl: "/tw.js",
         marked: false,
@@ -128,8 +126,7 @@ it("DSG-EMPTY-PLACE: On the canvas an instance's empty place for content, one wi
   const drawn = (marked: boolean) =>
     composeScreen({
       text: screen,
-      theme: null,
-      parts: nav,
+      design: { theme: null, parts: nav, code: new Map() },
       assetUrl: () => null,
       tailwindUrl: "/tw.js",
       marked,
@@ -145,8 +142,7 @@ it("DSG-FRAME-THEME: A frame set to a theme chooses the variants bound to it of 
   const screen = `<body><x-button variant="var(--button-look)">Light</x-button><section data-theme="dark"><x-button variant="var(--button-look)">Dark</x-button></section></body>`;
   const body = composeScreen({
     text: screen,
-    theme,
-    parts,
+    design: { theme, parts, code: new Map() },
     assetUrl: () => null,
     tailwindUrl: "/tw.js",
     marked: false,
@@ -161,8 +157,7 @@ it("DSG-FRAME-THEME: A frame set to a theme chooses the variants bound to it of 
 it("DSG-CLASSPICTURE: A picture a class names loads through its address, every layer of it, the address's underscores kept as underscores for Tailwind", () => {
   const out = composeScreen({
     text: `<body><div class="p-4 bg-[image:linear-gradient(red,_red),_url(assets/a_b.png)] [mask-image:url('assets/m.svg')]"></div></body>`,
-    theme: null,
-    parts: new Map(),
+    design: { theme: null, parts: new Map(), code: new Map() },
     assetUrl: (file) => `https://files.test/${file}?sig=x_y`,
     tailwindUrl: "/tailwind.js",
     marked: false,

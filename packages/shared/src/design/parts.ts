@@ -305,11 +305,16 @@ export const detachInstance = (instance: string, parts: ReadonlyMap<string, stri
  * A component's own content as its card draws it: each `{prop}` at the prop's default, in place,
  * so every element keeps the node its file reads it as.
  */
-export const fillDefaults = (content: ParentNode, partText: string): void => {
+export const fillDefaults = (
+  content: ParentNode,
+  partText: string,
+  chosen?: { readonly prop: string; readonly value: string } | null,
+): void => {
   const props = new Map(
     templateOf(partText).attrs.map((a) => {
       const prop = propOf(a.name, a.value);
-      return [prop.name.toLowerCase(), prop.fallback] as const;
+      const value = chosen?.prop === prop.name ? chosen.value : prop.fallback;
+      return [prop.name.toLowerCase(), value] as const;
     }),
   );
   const fill = (parent: ParentNode) => {
@@ -325,14 +330,23 @@ export const fillDefaults = (content: ParentNode, partText: string): void => {
   fill(content);
 };
 
-/** A component's variants beyond its default: each other choice of its first prop with choices. */
+/**
+ * A component's variants beyond the one its card draws first (`shown`, else its default): each
+ * other choice of its first prop with choices.
+ */
 export const partVariants = (
   partText: string,
+  shown?: string | null,
 ): ReadonlyArray<{ readonly prop: string; readonly value: string }> => {
   const varying = templateOf(partText)
     .attrs.map((a) => propOf(a.name, a.value))
     .find((prop) => prop.choices !== null);
-  return varying?.choices?.slice(1).map((value) => ({ prop: varying.name, value })) ?? [];
+  const first = shown != null && varying?.choices?.includes(shown) ? shown : varying?.choices?.[0];
+  return (
+    varying?.choices
+      ?.filter((value) => value !== first)
+      .map((value) => ({ prop: varying.name, value })) ?? []
+  );
 };
 
 export { partWords } from "./naming.ts";

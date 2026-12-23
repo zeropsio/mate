@@ -54,12 +54,14 @@ it("SHD-CODEHEAD: A code file's @input lines give each input its kind, default, 
 const page = (body: string) =>
   composeScreen({
     text: `<title>A</title><body>${body}</body>`,
-    theme: null,
-    parts: new Map(),
-    code: new Map([
-      ["shaders/glow.glsl", "// @input speed number 1\nvoid main() { fragColor = vec4(1.0); }"],
-      ["scripts/unused.js", "return '';"],
-    ]),
+    design: {
+      theme: null,
+      parts: new Map(),
+      code: new Map([
+        ["shaders/glow.glsl", "// @input speed number 1\nvoid main() { fragColor = vec4(1.0); }"],
+        ["scripts/unused.js", "return '';"],
+      ]),
+    },
     assetUrl: () => null,
     tailwindUrl: "/tailwind.js",
     marked: false,

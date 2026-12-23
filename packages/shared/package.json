@@ -520,6 +520,10 @@
       "types": "./src/design/naming.ts",
       "import": "./src/design/naming.ts"
     },
+    "./design/merge": {
+      "types": "./src/design/merge.ts",
+      "import": "./src/design/merge.ts"
+    },
     "./design/edit": {
       "types": "./src/design/edit.ts",
       "import": "./src/design/edit.ts"

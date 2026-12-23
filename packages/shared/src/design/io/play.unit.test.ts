@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { composeScreen } from "../compose.ts";
+import { composeScreen, designPageFiles } from "../compose.ts";
 import { readScreen } from "../tree.ts";
 import { playStep, pressEdits, pressesOf, pressOf, startPlay, type PlayPress } from "./play.ts";
 
@@ -115,8 +115,7 @@ it("DIO-PLAYSTEP: A prototype goes on to a screen, opens one over it and closes 
 it("DIO-PLAYPART: A press written on a component's instance is its drawn root's in the played page, so a button component leads where its instance says", () => {
   const page = composeScreen({
     text: '<body><x-button data-go="checkout.html" data-motion="slide">Buy</x-button></body>',
-    theme: null,
-    parts: new Map([
+    design: designPageFiles([
       [
         "parts/button.html",
         '<template label="Go"><button class="rounded"><slot>{label}</slot></button></template>',

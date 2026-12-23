@@ -237,11 +237,24 @@ export interface NamingSource {
 const isPart = (node: ScreenNode) => node.tag.startsWith("x-") && node.tag.length > 2;
 const role = (node: ScreenNode) => node.attributes.get("role")?.trim().toLowerCase() ?? "";
 
-const isButton = (node: ScreenNode) =>
+/**
+ * A press: a button by its tag or role, or a link drawn as one, with a ground of its own and
+ * padding around its words (`<a class="bg-brand px-4 py-2">Book a seat</a>`).
+ */
+const isButton = (node: ScreenNode, width: number) =>
   node.tag === "button" ||
   node.tag === "summary" ||
   role(node) === "button" ||
-  (node.tag === "input" && /^(?:button|submit|reset)$/u.test(node.attributes.get("type") ?? ""));
+  (node.tag === "input" && /^(?:button|submit|reset)$/u.test(node.attributes.get("type") ?? "")) ||
+  ((node.tag === "a" || role(node) === "link") && drawnAsButton(node, width));
+
+const drawnAsButton = (node: ScreenNode, width: number) => {
+  const classes = classesAt(node, width);
+  return (
+    classes.some((utility) => utility.startsWith("bg-") && !UNPAINTED.test(utility)) &&
+    classes.some((utility) => /^p[xy]?-/u.test(utility))
+  );
+};
 
 /** Tags that hold things, never words, whatever stands in them: a row of links is no sentence. */
 const HOLDERS = new Set([
@@ -324,7 +337,7 @@ const readKind = (node: ScreenNode, source: NamingSource): LayerKind => {
   }
   if (PICTURES.has(node.tag) || role(node) === "img") return "picture";
   if (isSvgInside(node.tag)) return node.tag === "line" ? "line" : "shape";
-  if (isButton(node)) return "button";
+  if (isButton(node, source.width)) return "button";
   if (FIELDS.has(node.tag) || (node.tag === "label" && !node.typable)) return "field";
   if (node.tag === "a" || role(node) === "link") return "link";
   if (node.tag === "hr") return "line";
@@ -560,6 +573,23 @@ const INPUTS: Readonly<Record<string, string>> = {
   date: "Date",
 };
 
+/**
+ * Words as a component's card shows them: a prop's place (`{label}`) reads the prop's default, as
+ * the card draws it, or the prop's own name where it has none. Only a component's file has props:
+ * its template's attributes, which the tree reads as the body's.
+ */
+const propWords = (words: string, source: NamingSource): string => {
+  if (!words.includes("{")) return words;
+  const props = source.node(source.body)?.attributes;
+  if (props === undefined) return words;
+  return words.replace(/\{([\w-]+)\}/gu, (whole, name: string) => {
+    const value = props.get(name);
+    if (value === undefined) return whole;
+    const first = value.split("|")[0]!.trim();
+    return first === "" ? partWords(name) : first;
+  });
+};
+
 /** A picture's file as its name: `assets/hero-2.png?v=3` reads "hero-2.png". */
 const fileName = (address: string): string | null => {
   if (address === "" || address.startsWith("data:") || address.startsWith("blob:")) return null;
@@ -699,7 +729,7 @@ export const nameOf = (node: ScreenNode, source: NamingSource): string => {
   if (isPart(node)) return partWords(node.tag.slice(2));
   const said = node.attributes.get("aria-label")?.trim();
   const label = said ? cutWords(said) : null;
-  const words = source.words(node);
+  const words = propWords(source.words(node), source);
 
   if (node.tag === "svg") {
     return label ?? (kindIn(node, source) === "icon" ? "Icon" : "Drawing");
@@ -714,16 +744,16 @@ export const nameOf = (node: ScreenNode, source: NamingSource): string => {
     const file = fileName(node.attributes.get("src") ?? node.attributes.get("href") ?? "");
     return alt || label || file || "Picture";
   }
-  if (node.tag === "input" && !isButton(node)) {
+  if (node.tag === "input" && !isButton(node, source.width)) {
     const type = node.attributes.get("type") ?? "";
     return label ?? (INPUTS[type] || node.attributes.get("placeholder")?.trim() || "Field");
   }
   if (isWords(node, source) || holdsWords(node, source)) return cutWords(words);
   // A press, a link or a field with a mark beside its words is still called by its words.
-  if (isButton(node) || node.tag === "a" || node.tag === "label") {
+  if (isButton(node, source.width) || node.tag === "a" || node.tag === "label") {
     if (label !== null) return label;
     if (words !== "" && words.length <= NAME_LENGTH) return words;
-    if (isButton(node)) return "Button";
+    if (isButton(node, source.width)) return "Button";
     if (node.tag === "label") return "Field";
     return node.children.length === 0 ? "Link" : containerName(node, source);
   }
@@ -756,3 +786,62 @@ export const layerOf = (node: ScreenNode, source: NamingSource): Layer => {
 
 /** The body's own: it is the screen, never a row. */
 export const BODY_LAYER: Layer = { kind: "group", absolute: false, undrawn: false, folded: null };
+
+// ── Screens ────────────────────────────────────────────────────────────────────────────────────
+
+/** What sets the parts of a page's title apart: "Slow Post · Checkout", "Checkout | Slow Post". */
+const TITLE_PARTS = /\s+[·|–—]\s+|:\s+|\s+-\s+/u;
+const DEVICES = /^(?:phone|mobile|tablet|desktop)$/iu;
+
+/**
+ * A name written as a file's (`order-placed-phone`, `home.html`) as words: "Order placed, phone",
+ * "Home". The one rule for calling a screen by its file, where it has no title or none is known.
+ */
+export const fileWords = (file: string): string => {
+  const name = file.replace(/^.*\//u, "").replace(/\.html?$/iu, "");
+  const words = name.split(/[-_.\s]+/u).filter((word) => word !== "");
+  const device = words.length > 1 && DEVICES.test(words.at(-1)!) ? words.pop()! : null;
+  const said = partWords(words.join(" ").toLowerCase());
+  return device === null ? said : `${said}, ${device.toLowerCase()}`;
+};
+
+/**
+ * What each screen of a design is called wherever screens are listed side by side (the canvas,
+ * the layers, a reply, a mention): its title without what most of the design's titles share. A
+ * site's name leads or ends every page's title ("Slow Post · Home", "Slow Post · Checkout"), and
+ * in a narrow place that shared part is all that is left of each. A rest written as a file's name
+ * reads as words, and a screen with no title is called by its file. The file's own title is not
+ * changed: this is only how it is shown among the others.
+ */
+export const screenNames = (
+  screens: ReadonlyArray<{ readonly file: string; readonly title: string }>,
+): ReadonlyMap<string, string> => {
+  const parts = screens.map((screen) => screen.title.trim().split(TITLE_PARTS));
+  /** The part most screens share at one end, among those whose title has parts at all. */
+  const shared = (pick: (title: ReadonlyArray<string>) => string): string | null => {
+    const counts = new Map<string, number>();
+    for (const title of parts) {
+      if (title.length > 1) counts.set(pick(title), (counts.get(pick(title)) ?? 0) + 1);
+    }
+    const [most] = [...counts].toSorted((a, b) => b[1] - a[1]);
+    return most !== undefined && most[1] >= 2 && most[1] * 2 > screens.length ? most[0] : null;
+  };
+  const lead = shared((title) => title[0]!);
+  const tail = shared((title) => title.at(-1)!);
+  const names = new Map<string, string>();
+  screens.forEach((screen, at) => {
+    let title = screen.title.trim();
+    const own = parts[at]!;
+    if (own.length > 1 && own[0] === lead) {
+      title = title.slice(lead.length).replace(TITLE_PARTS, "");
+    } else if (own.length > 1 && own.at(-1) === tail) {
+      title = title.slice(0, -tail.length).replace(/(?:\s+[·|–—-]|:)\s*$/u, "");
+    }
+    if (title === "") title = fileWords(screen.file);
+    names.set(
+      screen.file,
+      /^[a-z0-9]+(?:[-_.][a-z0-9]+)*$/u.test(title) ? fileWords(title) : title,
+    );
+  });
+  return names;
+};
