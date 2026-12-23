@@ -12,7 +12,6 @@ import {
   ComponentIcon,
   CopyPlusIcon,
   HammerIcon,
-  ShapesIcon,
   SmartphoneIcon,
   TabletIcon,
 } from "lucide-react";
@@ -29,12 +28,14 @@ import {
   type ReactNode,
 } from "react";
 
+import { DesignIcon } from "~/components/Icons";
 import { Badge } from "~/components/ui/badge";
 import { Button, InlineButton } from "~/components/ui/button";
 import { PictureFrame } from "~/components/ui/picture-frame";
 import { Text } from "~/components/ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
+import { watchPainted } from "~/components/chat/wordsLanding";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
 import { useRightPanelStore } from "~/rightPanelStore";
@@ -285,18 +286,43 @@ const NO_FOLLOW_UPS: ReadonlyArray<ShownFollowUp> = [];
 const NO_ASSETS: ReadonlyMap<string, { readonly url: string }> = new Map();
 const NO_HANDS: ReadonlyArray<SheetHand> = [];
 const NONE_DRAWN: ReadonlySet<string> = new Set();
+/** Where a design's working row stood as last painted, by design: its top in its list, and its sheets. */
+const stoodAt = new Map<string, Stood>();
 /** When a design's working row went, by design: its reply's row takes its place if it follows at once. */
-const lastStood = new Map<string, number>();
-/**
- * How far under the place its reply's row takes a working row's sheets stood, in px: its box's own
- * room over them less the gap the list keeps over a row (measured on a played turn: the sheets
- * stand still in the reply's first frame).
- */
-const STOOD_UNDER_PX = 4;
+const wentAt = new Map<string, number>();
 /** A reply's row takes a working row's place only when it follows it at once, in ms. */
 const HANDED_OVER_MS = 400;
-/** The longest a reply's row is held on its way to its place, whatever the card does, in ms. */
-const HAND_OVER_MOST_MS = 800;
+/** The longest a reply's row is on its way to its place, whatever the card does, in ms. */
+const HAND_OVER_MOST_MS = 1200;
+/** How long a reply's row eases the rest of its way, in ms. */
+const HAND_OVER_EASE_MS = 240;
+
+interface Stood {
+  /** Its top in its list's own terms (`listOf`), px. */
+  readonly top: number;
+  /** The pages it showed as sheets. */
+  readonly files: ReadonlySet<string>;
+}
+
+/** Where the working row of `path` stood, if it went just now: its reply takes its place. */
+function handedOver(path: string): Stood | null {
+  const went = wentAt.get(path);
+  const stood = stoodAt.get(path);
+  return went === undefined || stood === undefined || performance.now() - went > HANDED_OVER_MS
+    ? null
+    : stood;
+}
+
+/** The conversation's list a row of the turn stands in: what scrolls with every row in it. */
+function listOf(element: HTMLElement): HTMLElement | null {
+  return element.closest<HTMLElement>("[data-timeline-root]")?.parentElement?.parentElement ?? null;
+}
+
+/** A strong ease-out over `HAND_OVER_EASE_MS`, from 0 to 1, at `elapsed` ms. */
+function handOverEase(elapsed: number): number {
+  const t = Math.min(1, Math.max(0, elapsed / HAND_OVER_EASE_MS));
+  return 1 - (1 - t) ** 3;
+}
 
 /** A hand on a page while its turn works: whose face stands by the page's name. */
 export interface SheetHand {
@@ -413,64 +439,94 @@ export function DesignSheetsView(props: {
   const [heightBefore, setHeightBefore] = useState(height);
   if (heightBefore !== height) setHeightBefore(height);
   // The turn's end: the pages that stood under the working card are the reply's. The working row
-  // says where it stood as it goes; the reply's row, mounted the same moment with the same
-  // pictures (`keptFrames`), starts there and goes straight to its place while the words come in
-  // above it. Evenly, as the card under it eases: so it never moves the other way first.
+  // says where they stood as last painted and which; the reply's row, mounted the same moment with
+  // the same pictures (`keptFrames`), starts there and goes once to its place, the words coming in
+  // above it. Its sheets that stood are not drawn in again.
   const root = useRef<HTMLDivElement>(null);
   const { path } = props;
+  const [handed] = useState(() => (working || path === undefined ? null : handedOver(path)));
   useLayoutEffect(() => {
     const element = root.current;
-    if (element === null || path === undefined) return;
-    if (working) {
-      return () => {
-        lastStood.set(path, performance.now());
-      };
-    }
-    const went = lastStood.get(path);
-    lastStood.delete(path);
-    if (went === undefined || performance.now() - went > HANDED_OVER_MS) return;
-    // The reply's row lands where the pages' box began, so its sheets stand lower than they stood
-    // by what is over them in it (the words), less the room the pages' box kept over its own. Read
-    // inside the row: where the row itself stands is not known yet, the list places it after this.
-    const row = element.closest<HTMLElement>("[data-timeline-root]")?.parentElement ?? null;
-    if (row === null) return;
-    const by =
-      STOOD_UNDER_PX - (element.getBoundingClientRect().top - row.getBoundingClientRect().top);
+    if (element === null || path === undefined || !working) return;
+    const undo = watchPainted(element, () => {
+      const list = listOf(element);
+      if (list === null) return;
+      stoodAt.set(path, {
+        top: element.getBoundingClientRect().top - list.getBoundingClientRect().top,
+        files: new Set(
+          [...element.querySelectorAll<HTMLElement>("[data-sheet]")].flatMap(
+            (sheet) => sheet.dataset.sheet ?? [],
+          ),
+        ),
+      });
+    });
+    return () => {
+      undo();
+      wentAt.set(path, performance.now());
+    };
+  }, [path, working]);
+  useLayoutEffect(() => {
+    const element = root.current;
+    if (element === null || path === undefined || handed === null) return;
+    wentAt.delete(path);
+    stoodAt.delete(path);
+    const list = listOf(element);
     if (
-      by >= -1 ||
+      list === null ||
       prefersReducedMotion() ||
       typeof requestAnimationFrame !== "function" ||
       typeof ResizeObserver === "undefined"
     )
       return;
-    // Held where it stood while its place is still under that, then let go with it: its place
-    // rises as the card over it eases shut, at the card's own pace, so the row is never timed
-    // against it (a glide of its own dipped 3 to 16 px, running ahead of the card or behind it).
-    // Its place is read once the frame is laid out, after the card's step: read before it, the row
-    // ran a step ahead and fell back that step as it was let go. A mark resized each frame brings
-    // that reading (a `ResizeObserver` hears after every frame callback and before the paint).
-    let applied = by;
-    let stood: number | null = null;
+    // Where its row stands, in the list's own terms: what scrolls moves both.
+    const placeOf = () =>
+      element.getBoundingClientRect().top - applied - list.getBoundingClientRect().top;
+    const stood = handed.top;
+    let applied = 0;
+    // Its place over where they stood: they go up with it, the rest of the way eased.
+    let rose: { readonly by: number; readonly at: number } | null = null;
+    // Its place under where they stood once nothing over it moves: they go down to it, eased.
+    let fell: number | null = null;
     let frame = 0;
     let tick = 0;
     const began = performance.now();
     const mark = document.createElement("span");
     mark.style.cssText = "position:absolute;width:0;height:1px;visibility:hidden";
     element.append(mark);
-    element.style.translate = `0 ${String(by)}px`;
     const stop = () => {
       cancelAnimationFrame(frame);
       laidOut.disconnect();
       mark.remove();
       element.style.translate = "";
     };
-    const laidOut = new ResizeObserver(() => {
-      const place = element.getBoundingClientRect().top - applied;
-      stood ??= place + by;
-      applied = Math.min(0, stood - place);
-      if (applied === 0 || performance.now() - began > HAND_OVER_MOST_MS) stop();
+    const step = () => {
+      const now = performance.now();
+      const place = placeOf();
+      let off: number;
+      if (place <= stood) {
+        // Its place rises as the card over it eases shut, at the card's own pace: never timed
+        // against it (a glide of its own dipped 3 to 16 px, running ahead of the card or behind).
+        rose ??= { by: stood - place, at: now };
+        off = Math.min(rose.by * (1 - handOverEase(now - rose.at)), stood - place);
+      } else if (
+        fell === null &&
+        list.querySelector("[data-folding], [data-room-easing]") !== null
+      ) {
+        // Held where they stood while what is over it still moves: it may yet rise past them.
+        off = stood - place;
+      } else {
+        fell ??= now;
+        off = (stood - place) * (1 - handOverEase(now - fell));
+      }
+      applied = Math.abs(off) < 0.5 ? 0 : off;
+      if ((applied === 0 && (rose !== null || fell !== null)) || now - began > HAND_OVER_MOST_MS)
+        stop();
       else element.style.translate = `0 ${String(applied)}px`;
-    });
+    };
+    // Its place is read once the frame is laid out, after the card's step: read before it, the row
+    // ran a step ahead and fell back that step. A mark resized each frame brings that reading (a
+    // `ResizeObserver` hears after every frame callback and before the paint).
+    const laidOut = new ResizeObserver(step);
     laidOut.observe(mark);
     const next = () => {
       tick += 1;
@@ -479,7 +535,7 @@ export function DesignSheetsView(props: {
     };
     frame = requestAnimationFrame(next);
     return stop;
-  }, [path, working]);
+  }, [handed, path]);
   const follows = props.followUps ?? NO_FOLLOW_UPS;
   const last = laid?.lines.at(-1)?.sheets.at(-1)?.file;
   return (
@@ -524,12 +580,10 @@ export function DesignSheetsView(props: {
       >
         {files.size === 0
           ? null
-          : laid?.lines.map((line) => (
-              <div
-                className="flex flex-none items-end"
-                key={line.sheets[0]?.file}
-                style={{ gap: SHEET_GAP }}
-              >
+          : laid?.lines.map((line, index) => (
+              // A line is a place, not a page: keyed by its first page, every sheet in it was drawn
+              // anew, and faded in again, when a page came before it.
+              <div className="flex flex-none items-end" key={index} style={{ gap: SHEET_GAP }}>
                 {line.sheets.map((sheet) => {
                   const text = files.get(sheet.file)?.text;
                   const { title } = sheet;
@@ -554,7 +608,10 @@ export function DesignSheetsView(props: {
                   );
                   return (
                     <span
-                      className="flex flex-none animate-zerops-appear flex-col gap-1.5"
+                      className={cn(
+                        "flex flex-none flex-col gap-1.5",
+                        handed?.files.has(sheet.file) === true ? null : "animate-zerops-appear",
+                      )}
                       data-sheet={sheet.file}
                       key={sheet.file}
                       style={{ width: sheet.room }}
@@ -651,7 +708,7 @@ export function DesignSheetsView(props: {
               tone="plain"
             >
               {/* Apart from the name as a file chip's sign stands: 0.33em with the press's own gap. */}
-              <ShapesIcon aria-hidden="true" className="me-[0.2em] shrink-0" />
+              <DesignIcon aria-hidden="true" className="me-[0.2em] shrink-0" />
               <span className="truncate">{props.name}</span>
               {/* A place: the text's own ink and the way in after it. What comes next is quieter. */}
               <ChevronRightIcon aria-hidden="true" className="shrink-0 text-muted-foreground" />

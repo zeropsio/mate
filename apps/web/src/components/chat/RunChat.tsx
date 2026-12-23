@@ -198,6 +198,8 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
   // Whether its turn's answer is on its way, as last drawn (`liveHeightOf`).
   const answeringRef = useRef(row.answering);
   answeringRef.current = row.answering;
+  // How tall the pages its run drew stood under it as last painted (`WorkingDesigns`), 0 with none.
+  const pagesUnderRef = useRef(0);
   // Whether the person reads the work this moment — something in it they
   // opened: a run settling then stays open.
   const readingRef = useRef(false);
@@ -257,10 +259,11 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
       swapsRef.current = head !== null && wordsStoodUnder(head);
     }
     endedRef.current = turnOver;
+    // Pages it drew leave for the reply in the same commit, which takes the slot's room with them.
     cardEasesRef.current =
       watchedRef.current &&
       !ctx.syncing &&
-      (!turnOver || !swapsRef.current) &&
+      (!turnOver || (!swapsRef.current && pagesUnderRef.current === 0)) &&
       !foldShutsRef.current;
   });
   // Its turn ends under the person's eyes: the list holds its head where it stood as last painted,
@@ -285,7 +288,13 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
       paintedScrollRef.current = scroll === null ? null : scrollTopAsPainted(scroll);
       const head = root.querySelector<HTMLElement>(":scope > [data-run-head]");
       if (head !== null) headStood(head, head.getBoundingClientRect().top);
-      liveHeightRef.current = liveHeightOf(root, slotRef.current, answeringRef.current);
+      pagesUnderRef.current = pagesUnder(root);
+      liveHeightRef.current = liveHeightOf(
+        root,
+        slotRef.current,
+        answeringRef.current,
+        pagesUnderRef.current,
+      );
       standingLogRef.current = readStandingLog(root);
     });
   }, [live]);
@@ -989,17 +998,13 @@ function liveHeightOf(
   root: HTMLElement,
   slot: HTMLElement | null,
   answering: boolean,
+  pages: number,
 ): number | null {
   const whole = cardHeightOf(root);
-  // The pages its run drew stand under it in its row (`WorkingDesigns`) and are the reply's as the
+  // The pages its run drew stand under it in its row (`pagesUnder`) and are the reply's as the
   // turn ends: their room goes with them, so the reply lands where they stood. Left in, the card
   // held a hole as high as its pages and the reply came in under it.
-  const pages =
-    typeof root.parentElement?.querySelector === "function"
-      ? root.parentElement.querySelector<HTMLElement>(":scope > [data-working-designs]")
-      : null;
-  const height =
-    whole === null || pages === null ? whole : whole - pages.getBoundingClientRect().height;
+  const height = whole === null ? whole : whole - pages;
   if (!answering || height === null || slot === null || typeof getComputedStyle !== "function")
     return height;
   // The words that become the answer stand at the slot's foot (`slotRows`), and the answer lands
@@ -1021,12 +1026,26 @@ function liveHeightOf(
   // Something else standing there as the answer came with the run's end — a thought, a call — lands
   // in the history, and its room is the fold's to close: taken off, a short card had nothing left
   // to fold, and its rows went in one frame over an empty box easing shut.
-  if (slot.dataset.runNow === "items") return height;
+  // Unless pages it drew stand under it: the reply that takes them comes in at once, its words in
+  // the call's room, over the pages (kept, the words came in lower and lay across the pages).
+  if (slot.dataset.runNow === "items" && pages === 0) return height;
   return (
     height -
     slot.getBoundingClientRect().height -
     parseFloat(getComputedStyle(slot).marginTop || "0")
   );
+}
+
+/**
+ * How tall the pages a live card's run drew stand under it in its row (`WorkingDesigns`), 0 with
+ * none: as its turn ends they are the reply's, which comes in where they and the slot stood.
+ */
+function pagesUnder(root: HTMLElement): number {
+  const pages =
+    typeof root.parentElement?.querySelector === "function"
+      ? root.parentElement.querySelector<HTMLElement>(":scope > [data-working-designs]")
+      : null;
+  return pages === null ? 0 : pages.getBoundingClientRect().height;
 }
 
 /** How far an answer's words stand under its ground's top (its body's `pt-2`, `MateProse`). */
