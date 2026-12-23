@@ -18,6 +18,7 @@ import {
 
 import type { DesignSessionStore } from "../designSession";
 import { HistoryCard, HistoryStands, historyStanding } from "../history/HistoryCard";
+import { stepOfLook } from "../history/historyRows";
 import type { DesignLibrary, DesignSource } from "../source";
 import { PastLine, pastWords } from "./DesignPast";
 import { DrawnDesign, type DrawnDesignProps } from "./DrawnDesign";
@@ -112,7 +113,7 @@ export function DesignLookedAt({
         onBringBack={source.mayEdit ? () => onBringBack(said.state.id) : undefined}
         onNow={() => onLook(null)}
         reading={reading}
-        since={since?.(said.state.id)}
+        since={stepOfLook(said.state.id) === undefined ? since?.(said.state.id) : undefined}
         words={words}
       />
     );
@@ -263,6 +264,30 @@ export function DesignInTime({
     }
     const reading = { state };
     askFor(reading);
+    // A step of this sitting is made from the session's own steps, here, and written nowhere.
+    const step = stepOfLook(state.id);
+    if (step !== undefined) {
+      const files = session?.getState().filesAt(step) ?? null;
+      if (files === null) {
+        askFor("now");
+        session?.getState().say("That step was built on since, so it cannot be shown alone.");
+        return;
+      }
+      const heights = session?.getState().heights;
+      setLooking((current) =>
+        current.next === reading
+          ? {
+              ...current,
+              next: {
+                state,
+                source: { ...props.source, files, hands: [], mayEdit: false },
+                ...(heights === undefined ? {} : { heights }),
+              },
+            }
+          : current,
+      );
+      return;
+    }
     readPast(state.id).then(
       (source) => {
         const heights = standing.current?.getState().heights;
@@ -275,12 +300,41 @@ export function DesignInTime({
       },
     );
   };
+  /** A step looked at made the design's own again: one step of the person's, undone as one. */
+  const bringStepBack = (step: number | null): string | null => {
+    const state = session?.getState();
+    const files = state?.filesAt(step) ?? null;
+    if (state === undefined || files === null)
+      return "That step was built on since, so it cannot be brought back alone.";
+    const write = () => {
+      const now = session!.getState();
+      const names = new Set([...now.files.keys(), ...files.keys()]);
+      const changes = [...names].flatMap((file) => {
+        const then = files.get(file)?.text ?? null;
+        return (now.files.get(file)?.text ?? null) === then
+          ? []
+          : [{ file, apply: () => then, refused: "It could not be brought back." }];
+      });
+      if (changes.length > 0) now.changeDesign({ files: changes });
+    };
+    // The design is drawn on again once it stands as it is, out from under the line.
+    if (state.mayEdit) write();
+    else {
+      const stop = session!.subscribe((now) => {
+        if (!now.mayEdit) return;
+        stop();
+        write();
+      });
+    }
+    return null;
+  };
   return (
     <DesignLookedAt
       {...props}
       looking={looking}
       onBringBack={async (id) => {
-        const why = await props.onBringBack(id);
+        const step = stepOfLook(id);
+        const why = step === undefined ? await props.onBringBack(id) : bringStepBack(step);
         if (why === null) askFor("now");
         return why;
       }}

@@ -1,8 +1,9 @@
 /**
  * A design's history, the fourth card under the canvas's left bar: one list, newest first, of what
- * happened to it. A row pressed is the design as it was then: a step of this sitting by undo and
- * redo, a saved state on the canvas in the design's place. It stands over whichever state the
- * canvas shows, so stepping through never takes the list away.
+ * happened to it. A row pressed is the design as it was then, on the canvas in its place for the
+ * one who looks: a step of this sitting or a saved state alike, written for nobody until its line's
+ * Bring it back. It stands over whichever state the canvas shows, so stepping through never takes
+ * the list away.
  */
 import { sittingWords, whereWords } from "@t3tools/client-runtime/zerops/designSitting";
 import { changeWords } from "@t3tools/shared/design/changed";
@@ -32,7 +33,7 @@ import {
 } from "../designSession";
 import type { DesignHistoryRead } from "../panel/designData";
 import { DesignDrawers } from "../panel/DesignDrawers";
-import { designMoments, groupWord, momentHere, type DesignMoment } from "./historyRows";
+import { designMoments, groupWord, momentHere, stepLook, type DesignMoment } from "./historyRows";
 
 type DesignSitting = Extract<DesignHistoryRead, { readonly state: "known" }>["sittings"][number];
 type DesignBy = DesignSitting["by"][number];
@@ -88,7 +89,7 @@ export function HistoryCard(props: {
   readonly looked: string | null;
   /** That state is still being read: its row says so. */
   readonly reading: boolean;
-  readonly onLook: (sitting: DesignSitting | null) => void;
+  readonly onLook: (state: LookedState | null) => void;
 }) {
   const { session } = props;
   const open = useStore(session, (s) => s.layersOpen && s.columnPage === "history");
@@ -151,13 +152,12 @@ function HistoryList(props: {
   readonly now: number;
   readonly looked: string | null;
   readonly reading: boolean;
-  readonly onLook: (sitting: DesignSitting | null) => void;
+  readonly onLook: (state: LookedState | null) => void;
 }) {
   const { session, history, looked, onLook } = props;
   const { saved } = history;
   const undo = useStore(session, (s) => s.undo);
   const redo = useStore(session, (s) => s.redo);
-  const mayEdit = useStore(session, (s) => s.mayEdit);
   const nameOf = useStore(session, (s) => s.screenName);
   // When the design was opened here, by the clock every age in the list is read on.
   const [opened] = useState(props.now);
@@ -169,29 +169,24 @@ function HistoryList(props: {
   const at = momentHere(rows, looked);
   const steps = rows.some((row) => row.kind === "step");
 
-  /** The row's press, or none where it would do nothing: a step to one who only looks. */
-  const goTo = (row: HistoryRow): (() => void) | null => {
+  /**
+   * The row's press: the design as it was then, shown to the one who looks and written for
+   * nobody; only its line's Bring it back makes it so. The newest step not taken back is the
+   * design as it is.
+   */
+  const goTo = (row: HistoryRow): (() => void) => {
     if (row.kind === "step") {
-      if (!mayEdit) return null;
-      return () => {
-        onLook(null);
-        session.getState().goToChange(row.change.id);
-      };
+      const made = new Date(row.change.was?.at ?? row.change.at).toISOString();
+      const isNow = !row.undone && undo.at(-1)?.id === row.change.id;
+      return () => onLook(isNow ? null : { id: stepLook(row.change.id), at: made });
     }
     if (!row.ground) return () => onLook(row.sitting);
-    if (steps && !mayEdit) return null;
-    return () => {
-      onLook(null);
-      if (steps) session.getState().goToChange(null);
-    };
+    return () => onLook(steps ? { id: stepLook(null), at: row.sitting.at } : null);
   };
 
   const list = useRef<HTMLDivElement>(null);
   const step = (by: 1 | -1) => {
-    const pressed = rows.flatMap((row) => {
-      const go = goTo(row);
-      return go === null ? [] : [{ key: row.key, go }];
-    });
+    const pressed = rows.map((row) => ({ key: row.key, go: goTo(row) }));
     const from = pressed.findIndex((row) => row.key === at?.key);
     pressed[from === -1 ? (by === 1 ? 0 : -1) : from + by]?.go();
   };
@@ -317,6 +312,14 @@ function HistoryList(props: {
 }
 
 const NO_SITTINGS: ReadonlyArray<DesignSitting> = [];
+
+/** A state of the design to look at: a saved one, or one of this sitting's steps (`stepLook`). */
+interface LookedState {
+  readonly id: string;
+  /** ISO time it is of. */
+  readonly at: string;
+}
+
 const isSaved = (row: HistoryRow) => row.kind === "saved";
 
 /** A group's word over its rows; where the merged code begins, a hairline to its word. */
@@ -357,7 +360,7 @@ function Line(props: {
   readonly here: boolean;
   /** Taken back: it is there to be made again. */
   readonly quiet?: boolean;
-  readonly go: (() => void) | null;
+  readonly go: () => void;
 }) {
   const said = {
     holdLine: true,
@@ -374,16 +377,12 @@ function Line(props: {
       data-here={props.here ? "" : undefined}
       role="listitem"
     >
-      {props.go === null ? (
-        <Row {...said} />
-      ) : (
-        <Row
-          {...said}
-          onClick={props.go}
-          pressable
-          render={<button aria-current={props.here ? "step" : undefined} type="button" />}
-        />
-      )}
+      <Row
+        {...said}
+        onClick={props.go}
+        pressable
+        render={<button aria-current={props.here ? "step" : undefined} type="button" />}
+      />
     </div>
   );
 }
@@ -398,26 +397,35 @@ function StepLine(props: {
   readonly nameOf: (file: string) => string;
   readonly now: number;
   readonly here: boolean;
-  readonly go: (() => void) | null;
+  readonly go: () => void;
 }) {
   const { change, undone } = props.row;
   const { what, where } = stepWords(change, undone, props.nameOf);
   const first = change.was ?? change;
   // A hand the session names is whoever saved under that name before, else a Mate.
   const called = first.by ?? (first.agent ? props.mate : null);
+  // Whose hands the source named, from the first moment; else a hand found by its name among who
+  // saved, else a Mate.
   const by =
     called === "You"
-      ? props.me
-      : called === null
-        ? null
-        : (props.sittings.flatMap((sitting) => sitting.by).find((one) => one.name === called) ?? {
-            kind: "mate" as const,
-            id: called,
-            name: called,
-          });
+      ? props.me === null
+        ? []
+        : [props.me]
+      : (first.who ??
+        (called === null
+          ? []
+          : [
+              props.sittings
+                .flatMap((sitting) => sitting.by)
+                .find((one) => one.name === called) ?? {
+                kind: "mate" as const,
+                id: called,
+                name: called,
+              },
+            ]));
   return (
     <Line
-      by={by === null ? [] : props.faces([by])}
+      by={props.faces(by)}
       go={props.go}
       quiet={undone}
       here={props.here}
@@ -436,7 +444,7 @@ function SavedLine(props: {
   readonly now: number;
   readonly here: boolean;
   readonly reading: boolean;
-  readonly go: (() => void) | null;
+  readonly go: () => void;
 }) {
   const { sitting } = props;
   const what = sittingWords(sitting, props.all, props.now);
