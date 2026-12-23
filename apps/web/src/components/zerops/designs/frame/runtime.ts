@@ -165,9 +165,10 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     boxesQueued = false;
     const body = document.body;
     if (!body) return;
-    const margin = Number.parseFloat(getComputedStyle(body).marginBottom) || 0;
+    // The root's own box holds the margins its last child lets through the body; the body's
+    // scroll height holds what overflows it.
     const height = Math.ceil(
-      Math.max(body.scrollHeight, body.getBoundingClientRect().bottom + window.scrollY + margin),
+      Math.max(body.scrollHeight, document.documentElement.getBoundingClientRect().height),
     );
     if (height !== lastHeight) {
       lastHeight = height;
