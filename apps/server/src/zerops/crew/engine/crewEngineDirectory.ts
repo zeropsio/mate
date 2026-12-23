@@ -13,6 +13,7 @@
  *
  * @module crew/engine/crewEngineDirectory
  */
+import { projectDesignsIn } from "@t3tools/shared/design/format";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
@@ -198,6 +199,7 @@ export const makeEngineCrewDirectory = (inputs: EngineCrewDirectoryInputs) => {
           handle: member.handle,
           kind: "writer",
           lane,
+          drawing: projectDesignsIn(inputs.workspaceRoot),
           ...(member.pool === null ? {} : { ownApp: appAddressOf(member) }),
           ...(spec.database === "shared" ? { database: "shared" as const } : {}),
         },

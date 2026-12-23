@@ -1,5 +1,6 @@
 import { expect, it } from "@effect/vitest";
 import { ProviderInstanceId, ThreadId } from "@t3tools/contracts";
+import { projectDesignsIn } from "@t3tools/shared/design/format";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -52,7 +53,7 @@ const backend: CrewThreadMember = {
   live: true,
   gate,
   prompt: {
-    member: { handle: "backend", kind: "writer", lane },
+    member: { handle: "backend", kind: "writer", lane, drawing: projectDesignsIn("/var/www") },
     brief: { title: "Snake", text: "Build a snake game.", doneWhen: [] },
     briefVersion: 3,
     job: "The API.",

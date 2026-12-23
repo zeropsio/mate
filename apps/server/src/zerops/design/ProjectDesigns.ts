@@ -26,6 +26,7 @@ import { designFileKind, MANIFEST_FILE, readManifest } from "@t3tools/shared/des
 import { mergePage } from "@t3tools/shared/design/merge";
 import { screenNames } from "@t3tools/shared/design/naming";
 import { screenTitle } from "@t3tools/shared/design/tree";
+import { DESIGN_CHANGE_TITLE } from "@t3tools/shared/hqRecipe";
 import type { DesignChangeDown, DesignsMovedDown } from "@t3tools/shared/mateLink";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
@@ -1214,7 +1215,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           const pushed = yield* git.push(remote, sha, branch);
           if (pushed._tag === "refused") return yield* notNow(refusedWords(pushed.reason));
         }
-        const opened = yield* options.hq.open({ branch, title: `Design: ${called}` });
+        const opened = yield* options.hq.open({ branch, title: `${DESIGN_CHANGE_TITLE}${called}` });
         if (opened._tag !== "opened") {
           yield* Effect.logWarning("HQ opened no change for a design", { design: name, opened });
           return yield* notNow(opened._tag === "refused" ? refusedWords(opened.reason) : NO_ANSWER);

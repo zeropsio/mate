@@ -4,13 +4,11 @@
  */
 import { sha1 } from "@noble/hashes/legacy";
 import { sha256 } from "@noble/hashes/sha2";
+import { DESIGNS_FOLDER } from "@t3tools/shared/design/format";
 import * as Hex from "effect/encoding/Hex";
 
 /** Where an agent inside the container reads the guide, the styles and a design's pages. */
 export const DESIGN_ROUTE_PREFIX = "/api/mate/design/";
-
-/** The folder every working copy keeps its designs in: `<copy>/design/<name>`. */
-export const DESIGNS_FOLDER = "design";
 
 /**
  * Files a person or an agent edits as text; any other file is a picture, a font or ignored. An SVG

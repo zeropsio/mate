@@ -21,6 +21,7 @@ const SYMLINKS: ReadonlyArray<readonly [string, string]> = [
   ["/var/www/appdev/.crew/main-backend/crewfiles", "/var/www/.mate/crew/game"],
   ["/var/www/appdev/.crew/main-backend/sneaky", "/var/www/appdev/.crew/main-backend/.git"],
   ["/var/www/appdev/docs-link", "/var/www/appdev/.crew/main-backend/docs"],
+  ["/var/www/app-designs/design/checkout/app", "/var/www/appdev/src"],
 ];
 const realpath = (path: string): string => {
   for (const [link, target] of SYMLINKS) {
@@ -122,7 +123,7 @@ it("CM43: A crewmate reads and searches only inside the services' trees and the 
 });
 
 // witness: apps/server/src/zerops/crew/CrewPolicy.ts | !isWithin(paths.lexical, lane.mountDir) || !isWithin(paths.real, lane.mountDir) → !isWithin(paths.lexical, lane.mountDir)
-it("CM44: A writer changes files only inside its own copy, never in the Mate's tree, another crewmate's copy or migrations, its copy's .git, or through a symlink or .. out of it, and a reader and the lead change no file", () => {
+it("CM44: A writer changes code only inside its own copy, never in the Mate's tree, another crewmate's copy or migrations, its copy's .git, or through a symlink or .. out of it, and a reader and the lead change no file", () => {
   const inCopy = "/var/www/appdev/.crew/main-backend";
   expect(decision(writer, "Write", { file_path: `${inCopy}/src/api.ts`, content: "x" }).kind).toBe(
     "allow",
@@ -159,6 +160,27 @@ it("CM44: A writer changes files only inside its own copy, never in the Mate's t
   expect(decision(lead, "Edit", { file_path: `${inCopy}/a.ts` }).kind).toBe("deny");
   expect(decision(reader, "NotebookEdit", { notebook_path: `${inCopy}/nb.ipynb` }).kind).toBe(
     "deny",
+  );
+});
+
+// witness: apps/server/src/zerops/crew/CrewPolicy.ts | if (drawn(paths.lexical) && drawn(paths.real)) → if (drawn(paths.lexical))
+it("CM-DRAWS: A builder writes the files of the project's designs, which are in no copy, and nothing beside a design, in its Git or out of it through a symlink, while a reader and the lead draw nothing; breaks: a builder asked for a screen is refused and leaves it in the code, or a link in a design lets it change the Mate's own tree", () => {
+  const home = "/var/www/app-designs";
+  const writes = (ctx: LiveGateContext, path: string) =>
+    decision(ctx, "Write", { file_path: path, content: "x" }).kind;
+  expect([
+    writes(writer, `${home}/design/checkout/home.html`),
+    writes(writer, `${home}/design/checkout/parts/plan-card.html`),
+    writes(writer, `${home}/guide.md`),
+    writes(writer, `${home}/design/loose.html`),
+    writes(writer, `${home}/design/checkout/../../guide.md`),
+    writes(writer, `${home}/design/checkout/.git/config`),
+    writes(writer, `${home}/design/checkout/app/api.ts`),
+    writes(reader, `${home}/design/checkout/home.html`),
+    writes(lead, `${home}/design/checkout/home.html`),
+  ]).toEqual(["allow", "allow", "deny", "deny", "deny", "deny", "deny", "deny", "deny"]);
+  expect(decision(reader, "Read", { file_path: `${home}/design/checkout/home.html` }).kind).toBe(
+    "allow",
   );
 });
 

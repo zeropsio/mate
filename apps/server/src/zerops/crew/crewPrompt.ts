@@ -33,6 +33,8 @@ export type CrewPromptMember =
       readonly handle: string;
       readonly kind: "writer";
       readonly lane: CrewLane;
+      /** Where the project's designs stand and their guide (`projectDesignsIn`). */
+      readonly drawing: { readonly designs: string; readonly guide: string };
       /** A pool writer's: its app's address on its own container, null while unknown. */
       readonly ownApp?: string | null;
       /** Its app shares the service's database (`database: shared`), which the person's app reads. */
@@ -93,16 +95,18 @@ const sharedDatabaseRule = (done: string): string =>
 const writerRules = (
   handle: string,
   lane: CrewLane,
+  drawing: { readonly designs: string; readonly guide: string },
   crewTools: boolean,
   ownApp: string | null | undefined,
   database: "shared" | undefined,
 ): ReadonlyArray<string> => {
   const done = crewTools ? "report done" : "say your work is ready";
   return [
-    `You are @${handle}, a crewmate of this Mate. You change files only in your own copy of the code.`,
+    `You are @${handle}, a crewmate of this Mate. You change files only in your own copy of the code, and in the project's designs where your piece asks for a design.`,
     "",
     `- Your copy is branch ${lane.branch}, checked out at ${lane.mountDir}/.`,
-    `- Where the project guidance says ${lane.mountRoot}/, use ${lane.mountDir}/. Write and edit files only there.`,
+    `- Where the project guidance says ${lane.mountRoot}/, use ${lane.mountDir}/. Write and edit code only there.`,
+    `- A design of the project is drawn in ${drawing.designs}/<name>/, never in your copy: read ${drawing.guide} before you draw, and write its files with your file tools. It saves by itself.`,
     `- Run commands as zcp run ${lane.host} <command>, a shell line as zcp run ${lane.host} sh -c '<line>'; never with plain ssh. They already run in your copy: name its files by their path inside it (src/index.ts), never by an absolute path, and leave out any cd.`,
     `- A command stops after ${CREW_PAYLOAD_TIMEOUT_SECONDS / 60} minutes. Run a server or anything longer in the background, its output in a file under /tmp, and note its PID: zcp run ${lane.host} sh -c 'nohup <command> > /tmp/<name>.log 2>&1 < /dev/null & echo $!'. Look in on it in later commands, waiting at most five minutes in each: zcp run ${lane.host} sh -c 'timeout 300 sh -c "while kill -0 <pid> 2>/dev/null; do sleep 5; done"; tail -n 40 /tmp/<name>.log'.`,
     "- Stop a process only by the PID you noted (kill <pid>), never by a pattern with pkill, killall or kill $(pgrep …): a pattern also matches the shell your command runs in, and other people's processes on a shared service.",
@@ -197,7 +201,14 @@ export const crewSessionContext = (input: CrewPromptInput): string => {
   const crewTools = input.crewTools ?? true;
   const rules =
     member.kind === "writer"
-      ? writerRules(member.handle, member.lane, crewTools, member.ownApp, member.database)
+      ? writerRules(
+          member.handle,
+          member.lane,
+          member.drawing,
+          crewTools,
+          member.ownApp,
+          member.database,
+        )
       : member.kind === "reader"
         ? readerRules(member.handle, crewTools, input.platformTools ?? true)
         : leadRules(member.handle);

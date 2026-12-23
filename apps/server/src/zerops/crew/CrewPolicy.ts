@@ -18,7 +18,8 @@
  *   any time on a pool container of the writer's own, and a reader's browser
  *   on the own app of the writer whose task it reviews.
  * - **Writers:** `Write`/`Edit`/`MultiEdit`/`NotebookEdit` only inside their
- *   own copy by realpath, never on another crewmate's `migrations:` paths.
+ *   own copy by realpath, never on another crewmate's `migrations:` paths, and
+ *   in a design of the project, which is in no copy (`projectDesignsIn`).
  *   `Bash` as `zcp run <host> <command>` to their own host (zeropsio/zcp:
  *   docs/spec-mate.md §6.9a: a dev copy's commands run through `zcp run`, in
  *   a scope of their own, never under the container's SSH task limit), as an
@@ -53,6 +54,7 @@
  * @module CrewPolicy
  */
 import type { CrewMemberKind } from "@t3tools/contracts";
+import { projectDesignsIn } from "@t3tools/shared/design/format";
 
 import { ZCP_CREW_READ_TOOLS } from "../../zcpReadOnlyTools.ts";
 import { shellQuote, zcpRunLine } from "../ZeropsWorkspaceAccess.ts";
@@ -304,6 +306,13 @@ const decideWrite = (ctx: LiveGateContext, raw: unknown): GateDecision => {
   }
   const paths = resolvePaths(ctx, raw);
   if (!paths) return deny("Give the file's absolute path.");
+  // A design is the project's and in nobody's copy: every agent of the Mate draws in the one folder
+  // the server saves, so a builder's screen goes there too.
+  const { designs } = projectDesignsIn(ctx.codeRoot);
+  const drawn = (path: string) =>
+    path.startsWith(`${designs}/`) && path.slice(designs.length + 1).includes("/");
+  if (drawn(paths.lexical) && drawn(paths.real))
+    return hasGitSegment(paths.real) ? deny("git's internals are the engine's.") : allow;
   // These tools write on the zcp container: a scratch file for the host is a command's to write.
   if (!isWithin(paths.lexical, lane.mountDir) || !isWithin(paths.real, lane.mountDir)) {
     return deny(

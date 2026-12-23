@@ -61,12 +61,16 @@ import { pageAddress, pageScreenText, type DesignBrowserShape } from "./designBr
 import { AssetSigningKey } from "../../assets/AssetSigningKey.ts";
 import { resolveListeningPort } from "../../startupAccess.ts";
 import {
-  designFileKind,
+  DESIGNS_FOLDER,
   MANIFEST_FILE,
-  rowArrivals,
+  PROJECT_HOME,
+  designFileKind,
+  projectDesignsIn,
   readManifest,
+  rowArrivals,
   writeManifest,
 } from "@t3tools/shared/design/format";
+import { DESIGN_GUIDE } from "@t3tools/shared/design/guide";
 import type { RowSpot } from "@t3tools/shared/design/model";
 import {
   PAGE_PICTURE,
@@ -82,7 +86,6 @@ import { ZeropsMateKey } from "../ZeropsMateKey.ts";
 import { ZeropsMateState } from "../ZeropsMateState.ts";
 import { ZEROPS_WORKSPACE_ROOT, ZeropsRepositorySource } from "../ZeropsRepositorySource.ts";
 import {
-  DESIGNS_FOLDER,
   freeAssetName,
   freeCopyName,
   isDesignFileName,
@@ -1440,8 +1443,6 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
   });
 });
 
-/** The folder holding the project's designs: a name no service (no dash) and no lease (no number) has. */
-const PROJECT_HOME = "app-designs";
 /** The Mate's own copy of the project's repository, in the server's state. */
 const PROJECT_STATE = "project-designs";
 
@@ -1477,11 +1478,19 @@ const projectDesigns = Effect.fn("Designs.project")(function* (
   branchOf: DesignConversations["branchOf"],
 ) {
   const path = yield* Path.Path;
+  const fs = yield* FileSystem.FileSystem;
   const mateKey = yield* ZeropsMateKey;
   const mateState = yield* ZeropsMateState;
   const draws = yield* AgentDraws;
   const link = yield* DesignLink;
   const hq = yield* makeDesignHq({ hqOrigin: zerops.hqOrigin, mateKey, mateState });
+  const guide = projectDesignsIn(root).guide;
+  yield* fs.makeDirectory(path.dirname(guide), { recursive: true }).pipe(
+    Effect.andThen(fs.writeFileString(guide, DESIGN_GUIDE)),
+    Effect.catchCause((cause) =>
+      Effect.logWarning("The design guide could not be written for the crew", { cause }),
+    ),
+  );
   /** Which project HQ holds the Mate in and what it calls it, asked again once HQ refuses it. */
   let known: { readonly appId: string; readonly name: string } | undefined;
   const remote = (again: boolean) =>

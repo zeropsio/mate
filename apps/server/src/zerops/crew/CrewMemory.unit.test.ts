@@ -1,4 +1,5 @@
 import type { CrewMemberKind } from "@t3tools/contracts";
+import { projectDesignsIn } from "@t3tools/shared/design/format";
 import { expect, it } from "vite-plus/test";
 
 import { crewLane } from "./CrewDefinition.ts";
@@ -132,8 +133,9 @@ it("CM61: A writer's packet reads its own copy on its host, and a writer whose c
     { host: "appdev", mountPath: "/var/www/appdev", remotePath: "/var/www" },
     { crew: "main", handle: "builder" },
   );
+  const drawing = projectDesignsIn("/var/www");
   expect([
-    copyOf(crewmate("writer", { handle: "builder", kind: "writer", lane })),
+    copyOf(crewmate("writer", { handle: "builder", kind: "writer", lane, drawing })),
     copyOf(crewmate("writer", { handle: "builder", kind: "reader" })),
     copyOf(crewmate("reader", { handle: "reviewer", kind: "reader" })),
     copyOf(crewmate("lead", { handle: "lead", kind: "lead" })),
