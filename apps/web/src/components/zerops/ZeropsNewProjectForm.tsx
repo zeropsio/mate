@@ -7,24 +7,17 @@
  * background, and only a press made before they are read waits on them, on the button. Create hands
  * over at once; the person lands on the first Mate's own view.
  */
+import { FoldButton } from "~/components/ui/opens";
 import type { LocationChoice, ProjectNameCheck } from "@t3tools/client-runtime/data";
 import type { ZeropsMateFace } from "@t3tools/client-runtime/zerops";
 import type { ProjectGrant } from "@t3tools/client-runtime/zerops/projectAccess";
 import type { TakenBotNames } from "@t3tools/client-runtime/zerops/projections";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import {
-  ChevronUpIcon,
-  InfoIcon,
-  MapPinIcon,
-  ServerIcon,
-  Settings2Icon,
-  ZapIcon,
-} from "lucide-react";
+import { InfoIcon, MapPinIcon, ServerIcon, ZapIcon } from "lucide-react";
 import {
   useEffect,
   useEffectEvent,
   useMemo,
-  useRef,
   useState,
   type ReactNode,
   type RefObject,
@@ -35,7 +28,7 @@ import { cn } from "~/lib/utils";
 import type { CreateRefusalField, NewProjectAsk } from "~/zerops/newProjectBirth";
 import type { ProjectNames } from "~/zerops/useProjectNames";
 
-import { Button, InlineButton } from "../ui/button";
+import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { Input } from "../ui/input";
 import { RadioCard, RadioGroup } from "../ui/radio-group";
@@ -596,34 +589,19 @@ export function useNewMateShuffle(form: NewProjectForm): MateShuffle {
 
 /**
  * Where the project will run and how many will reach it, in two lines, and *Manage location &
- * access*, which opens both in their place to change them; so does the server or the people named.
+ * access*, the one press that opens both in their place to change them.
  */
 export function NewProjectSetupLines({ form }: { readonly form: NewProjectForm }) {
   const [open, setOpen] = useState(false);
-  const toggle = useRef<HTMLButtonElement>(null);
-  // The words pressed give way to the settings: the focus goes to the press that shuts them.
-  const openFromWords = () => {
-    setOpen(true);
-    toggle.current?.focus({ preventScroll: true });
-  };
   const { access, locations, locationId } = form.input;
   const location = locations.find(({ id }) => id === locationId);
   if (access === undefined && location === undefined) return null;
   return (
     <div className="flex flex-col gap-6 pt-4" data-zerops-new-project="setup">
       <div className={open ? "self-center" : "order-last self-center"}>
-        <Button
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-          ref={toggle}
-          size="lg"
-          type="button"
-          variant="ghost-muted"
-        >
-          {open ? null : <Settings2Icon aria-hidden />}
+        <FoldButton aria-expanded={open} onClick={() => setOpen(!open)} size="lg" type="button">
           {open ? "Hide settings" : "Manage location & access"}
-          {open ? <ChevronUpIcon aria-hidden /> : null}
-        </Button>
+        </FoldButton>
       </div>
       {/* One section, shut or open: the people chosen stay chosen as it shuts. */}
       <div
@@ -638,20 +616,13 @@ export function NewProjectSetupLines({ form }: { readonly form: NewProjectForm }
         ) : location === undefined ? null : (
           <span className="inline-flex flex-wrap items-center justify-center gap-x-1.5">
             Your project will run on
-            <InlineButton aria-expanded={false} onClick={openFromWords} tone="plain">
-              <ServerIcon aria-hidden />
-              <span className="ms-1">{regionPlace(location.name).name} server.</span>
-            </InlineButton>
+            <ServerIcon aria-hidden className="size-4" />
+            {regionPlace(location.name).name} server.
           </span>
         )}
         {access === undefined ? null : (
           <div className={open ? undefined : "sm:whitespace-nowrap"}>
-            {access(
-              form.setUserRoles,
-              undefined,
-              open ? undefined : openFromWords,
-              form.accessHeld,
-            )}
+            {access(form.setUserRoles, undefined, !open, form.accessHeld)}
           </div>
         )}
       </div>

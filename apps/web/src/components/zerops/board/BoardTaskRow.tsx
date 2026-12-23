@@ -13,7 +13,8 @@ import { useState, type ReactNode, type Ref } from "react";
 import type { BoardFace } from "~/zerops/useBoardTasks";
 
 import type { BoardRow } from "../projectAutomation/taskBoard.logic";
-import { Button, InlineButton } from "../../ui/button";
+import { Button } from "../../ui/button";
+import { NameDoor } from "../../ui/opens";
 import { Card } from "../../ui/card";
 import { ComposerFrame } from "../../ui/composer-frame";
 import { Text } from "../../ui/text";
@@ -59,14 +60,13 @@ export function BoardTaskRowView({
             <span className="text-foreground">{row.title}</span>
           ) : (
             // A name that opens what it names, cut at the line's end as the words were.
-            <InlineButton
+            <NameDoor
               aria-label={`Open task ${row.title}`}
               className="max-w-full min-w-0 align-bottom"
               onClick={onOpen}
-              tone="plain"
             >
-              <span className="truncate">{row.title}</span>
-            </InlineButton>
+              {row.title}
+            </NameDoor>
           )}
         </p>
         <span className="flex h-5 min-w-0 items-center">

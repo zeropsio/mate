@@ -100,6 +100,7 @@ import {
 import { hasSpecificPierreIconForFileName, syntheticFileNameForLanguageId } from "../pierre-icons";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "./ui/tooltip";
 import { Button, InlineButton } from "./ui/button";
+import { InlineDoor } from "./ui/opens";
 import { Checkbox } from "./ui/checkbox";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "./ui/collapsible";
 import { ScrollArea } from "./ui/scroll-area";
@@ -1426,9 +1427,9 @@ function ChatMarkdownImageFallback(props: { readonly alt: string; readonly href?
         <TriangleAlertIcon aria-hidden className="size-3.5 shrink-0" />
         {props.alt.length > 0 ? `Picture couldn't load · ${props.alt}` : "Picture couldn't load"}
         {props.href === undefined ? null : (
-          <InlineButton render={<a href={props.href} rel="noreferrer" target="_blank" />}>
+          <InlineDoor render={<a href={props.href} rel="noreferrer" target="_blank" />} to="away">
             Open
-          </InlineButton>
+          </InlineDoor>
         )}
       </Text>
     </PictureFrame>
@@ -1816,6 +1817,7 @@ function RemoteMarkdownImage({
         <span className="min-w-0">
           {`Picture from ${host} not loaded, so that site doesn't learn who's reading. `}
           <InlineButton
+            tone="act"
             aria-label={picture.alt.length > 0 ? `Show ${picture.alt}` : "Show the picture"}
             onClick={(event) => {
               // A badge often stands inside a link: showing it does not follow the link.

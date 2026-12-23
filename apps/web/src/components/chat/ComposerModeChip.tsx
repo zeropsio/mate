@@ -44,7 +44,7 @@ function TakerFace({ face }: { readonly face: BoardFace }) {
 export function ComposerModeRoom() {
   return (
     <span aria-hidden="true" className="invisible flex min-w-0">
-      <Button className="min-w-0" size="xs" tabIndex={-1} type="button" variant="ghost-muted">
+      <Button className="min-w-0" size="xs" tabIndex={-1} type="button" variant="ghost">
         <span className="truncate">{composerModeChip("chat", "", ANY_MATE_NORMAL).label}</span>
         <ChevronDownIcon />
       </Button>
@@ -78,7 +78,7 @@ export function ComposerModeChip({
       <MenuTrigger
         data-chat-composer-mode={mode}
         disabled={disabled}
-        render={<Button className="min-w-0" size="xs" type="button" variant="ghost-muted" />}
+        render={<Button className="min-w-0" size="xs" type="button" variant="ghost" />}
       >
         {mode === "chat" ? null : <SquareKanbanIcon aria-hidden="true" />}
         <span className="truncate">{chip.label}</span>

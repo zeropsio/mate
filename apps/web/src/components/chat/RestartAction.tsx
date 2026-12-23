@@ -40,7 +40,7 @@ export function RestartAction({ services }: { readonly services: ReadonlyArray<V
         aria-label={`Restart ${listWords(services.map((service) => service.hostname))}`}
         aria-busy={restarting}
         size="sm"
-        variant="link"
+        variant="ghost"
         disabled={restarting}
         onClick={() => services.forEach(({ serviceId }) => restart(serviceId))}
       >

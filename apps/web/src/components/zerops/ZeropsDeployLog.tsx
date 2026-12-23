@@ -1,9 +1,10 @@
+import { DoorButton, FoldButton } from "~/components/ui/opens";
 import { useProjectActivityRead } from "~/zerops/activity/useProjectActivity";
 import { useState } from "react";
 import { deployLogProcess, type DeployLogTarget } from "@t3tools/client-runtime/zerops/hq";
 import { useDeployLog } from "~/zerops/activity/useDeployLog";
 import { useOpenPipeline } from "~/zerops/pipelineSearch";
-import { Button, InlineButton } from "../ui/button";
+import { InlineButton } from "../ui/button";
 import { ZeropsBuildLog } from "./ZeropsBuildLog";
 import { PipelineCalculating, PipelineStepList } from "./operation/PipelineStepList";
 import { Text } from "~/components/ui/text";
@@ -30,18 +31,18 @@ export function ZeropsDeployLog({
     // A deploy whose version is known opens its pipeline: one place for a pipeline's detail.
     return (
       <span className="justify-self-end" data-zerops-deploy-job={target.jobId}>
-        <Button onClick={() => openPipeline(versionId)} size="sm" variant="link">
+        <DoorButton onClick={() => openPipeline(versionId)} size="sm">
           View deploy
-        </Button>
+        </DoorButton>
       </span>
     );
   }
   return (
     <>
       <span className="justify-self-end" data-zerops-deploy-job={target.jobId}>
-        <Button aria-expanded={open} onClick={() => setOpen(!open)} size="sm" variant="link">
+        <FoldButton aria-expanded={open} onClick={() => setOpen(!open)} size="sm">
           {open ? "Hide deploy" : unavailable ? "Check deploy history" : "View deploy"}
-        </Button>
+        </FoldButton>
       </span>
       {!open && unavailable ? (
         <Text className="col-span-full" render={<p />} variant="note">
@@ -104,7 +105,7 @@ export function DeployLogDetails({
           {again === undefined ? null : (
             <>
               {" "}
-              <InlineButton onClick={again} tone="muted">
+              <InlineButton tone="act" onClick={again}>
                 Try again
               </InlineButton>
             </>

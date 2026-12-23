@@ -368,7 +368,7 @@ function ReviewVersionPages({
           {read.detail.change.versionsNext === undefined ? null : (
             <Button
               size="sm"
-              variant="link"
+              variant="ghost"
               onClick={() => onCursor(read.detail.change.versionsNext)}
             >
               Older versions
@@ -1233,7 +1233,7 @@ export function ChangeReviewView({
                 disabled={props.operation?.changing === true}
                 size="sm"
                 onClick={latest}
-                variant="link"
+                variant="ghost"
               >
                 Show latest
               </Button>
@@ -1253,7 +1253,7 @@ export function ChangeReviewView({
                 versions={look.versions}
               />
               {props.onOlderVersions === undefined ? null : (
-                <Button onClick={props.onOlderVersions} size="sm" variant="link">
+                <Button onClick={props.onOlderVersions} size="sm" variant="ghost">
                   Older versions
                 </Button>
               )}

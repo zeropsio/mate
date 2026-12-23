@@ -65,10 +65,10 @@ it("MN572: The Board's head under its pill draws no trail and its own title, and
   ]);
 });
 
-/** The head's Task sources press, by what it says: Task sources, or the way back to the Board. */
-function sourcesPress(board: HTMLElement | null): string | null | undefined {
-  const names: ReadonlyArray<string | null> = [SOURCES_WORDS.name, MATE_BAR_WORDS.board];
+/** The head's Task sources press, by what it shows: Task sources, or the way back to the Board. */
+function sourcesPress(board: HTMLElement | null): string | undefined {
+  const names: ReadonlyArray<string> = [SOURCES_WORDS.name, MATE_BAR_WORDS.board];
   return [...(board?.querySelectorAll("button") ?? [])]
-    .find((press) => names.includes(press.getAttribute("aria-label")))
-    ?.getAttribute("aria-label");
+    .map((press) => press.textContent.trim())
+    .find((words) => names.includes(words));
 }

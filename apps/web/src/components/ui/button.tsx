@@ -10,11 +10,11 @@ import { cn } from "~/lib/utils";
 
 /**
  * The one action. `primary` is the single next step on a surface (blue acts), `secondary` sits
- * beside it, `ghost` is a quiet tool, `destructive` only deletes, stops or acts on Production,
- * `link` reads as a word, `sidebar` is a ghost on the menu's own ground, `send` the composer's
+ * beside it, `ghost` a quieter one: with a word it has a hairline edge, so it is seen to be a press
+ * (a glyph alone, in a row of glyphs, has none). `destructive` only deletes, stops or acts on Production,
+ * `sidebar` is a ghost on the menu's own ground, `send` the composer's
  * message-action ink, `scrim` a ghost on a picture's dark stage, `warning` a count that opens what
- * waits, `bare` a press
- * whose content is its look.
+ * waits, `bare` a press whose content is its look.
  * Sizes: `md` by default, `sm` in dense rows, `xs` for a row's verb within its line (a change's
  * Review, everywhere it stands; 24 px, a step taller on a phone like the kit's xs Select), `2xs` a count on a tile's corner, `lg` only for a page's one hero
  * action; `icon-sm` and `icon-md` are the square forms of `sm` and `md`, `icon-xs` a 24 px one in
@@ -90,7 +90,7 @@ const controlVariants = cva(
         outline:
           "[--control-icon-color:var(--contrast-muted-foreground)] border-foreground/12 bg-transparent text-foreground [&:where(:not(:disabled,[aria-disabled=true])):is(:hover,[data-pressed])]:bg-item-hover",
         /**
-         * A quiet tool: under the pointer it lights on the item's hover ground (`bg-item-hover`), a
+         * A quieter press: under the pointer it lights on the item's hover ground (`bg-item-hover`), a
          * step of the ink over whatever it stands on, so it shows alike on a page, a card, a well
          * and a menu; as a menu's trigger it keeps that ground while its popup is open.
          */
@@ -102,9 +102,10 @@ const controlVariants = cva(
         /** `ghost-muted` at the body's weight: an aside among a row's figures (a step's What changed). */
         "ghost-aside":
           "[--control-icon-color:currentColor] border-transparent font-normal text-muted-foreground [:hover,[data-pressed],[data-popup-open]]:bg-item-hover [:hover,[data-pressed],[data-popup-open]]:text-foreground",
+        /** A value in a table's cell, changed in place: a ghost with no edge, so a table of values is no wall of boxes. */
+        cell: "[--control-icon-color:var(--contrast-muted-foreground)] border-transparent text-foreground [:hover,[data-pressed],[data-popup-open]]:bg-item-hover",
         destructive:
           "border-destructive bg-destructive text-primary-foreground shadow-xs shadow-destructive/24 not-disabled:inset-shadow-[0_1px_--theme(--color-white/16%)] [:active,[data-pressed]]:inset-shadow-[0_1px_--theme(--color-black/8%)] [:disabled,:active,[data-pressed]]:shadow-none [:hover,[data-pressed]]:bg-destructive/90",
-        link: "border-transparent text-primary underline-offset-4 [:hover,[data-pressed]]:underline",
         /**
          * A ghost on the menu: under the pointer or while its popup is open, a step of the menu's ink
          * over whatever it stands on, so a row's verb still shows on the row's own hover ground.
@@ -140,6 +141,17 @@ const controlVariants = cva(
       },
     },
     compoundVariants: [
+      // With a word a quiet press has a hairline edge; a glyph alone has none.
+      {
+        class: "border-foreground/14",
+        size: ["2xs", "xs", "sm", "md", "bar", "lg"],
+        variant: ["ghost", "ghost-muted", "ghost-aside"],
+      },
+      {
+        class: "border-destructive/30",
+        size: ["2xs", "xs", "sm", "md", "bar", "lg"],
+        variant: "destructive-ghost",
+      },
       {
         variant: ["secondary", "outline", "sidebar"],
         // A disabled tooltip trigger keeps its hover target and shares the disabled button's ink.
@@ -207,8 +219,13 @@ const inlineButtonVariants = cva(
     defaultVariants: { tone: "default" },
     variants: {
       tone: {
-        /** An action word in a line of text: blue acts. */
-        default: "text-primary",
+        /** A name or an address inside a sentence that leads there, underlined as links are. */
+        default: "text-primary underline decoration-primary/30 hover:decoration-primary",
+        /**
+         * A press in a line of text (Try again, Details, Open): a hairline edge inside the line's
+         * height, so it is seen to be a press.
+         */
+        act: "-my-0.5 rounded-mark px-2 py-0.5 text-foreground inset-ring inset-ring-foreground/18 hover:bg-item-hover hover:no-underline",
         muted: "text-muted-foreground hover:text-foreground",
         /** A name that opens what it names (a file, a release, a run): the text's own ink. */
         plain: "text-foreground",
@@ -221,7 +238,8 @@ const inlineButtonVariants = cva(
          */
         token:
           "inline rounded-mark bg-foreground/6 px-1 whitespace-normal text-foreground box-decoration-clone hover:bg-foreground/10 hover:no-underline [&_svg]:inline [&_svg]:size-[1em] [&_svg]:align-[-0.14em]",
-        destructive: "text-destructive/80 hover:text-destructive",
+        destructive:
+          "-my-0.5 rounded-mark px-2 py-0.5 text-destructive-foreground inset-ring inset-ring-destructive/30 hover:bg-destructive/8 hover:no-underline",
         /** Opens a menu from inside a sentence; the dotted underline marks it as a choice. */
         picker:
           "gap-1.5 text-foreground underline decoration-foreground/30 decoration-dotted decoration-from-font underline-offset-4 hover:decoration-foreground hover:decoration-solid data-popup-open:decoration-foreground data-popup-open:decoration-solid",
@@ -231,8 +249,8 @@ const inlineButtonVariants = cva(
 );
 
 /**
- * A word that acts inside a sentence: it keeps the size of the text around it, is blue, and
- * underlines on hover. A press that stands on its own is a Button.
+ * A press inside a sentence: it keeps the size of the text around it. `act` has an
+ * edge; `default` is a name or an address that leads there. A press that stands on its own is a Button.
  * An icon in it (the arrow that says a link leaves, a file's glyph before its path) is the size of
  * the words, 12 px in a caption and 14 px in body text: it names no size of its own.
  */

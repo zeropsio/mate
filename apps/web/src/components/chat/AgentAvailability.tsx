@@ -4,13 +4,14 @@
  * opens, saying why. A colleague's read-along footer and a held footer draw none: that viewer
  * cannot act on the agent.
  */
+import { InlineDoor } from "~/components/ui/opens";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { CircleAlertIcon, TriangleAlertIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { Badge } from "../ui/badge";
 import { Dot } from "../ui/dot";
-import { Button, InlineButton } from "../ui/button";
+import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import type { ProviderAvailability } from "./providerAvailability.logic";
 
@@ -71,7 +72,7 @@ export function AvailabilityNote({
       )}
       {onOpenSetup === null ? null : (
         <p className="m-0 mt-0.5">
-          <InlineButton onClick={onOpenSetup}>Open coding agent setup</InlineButton>
+          <InlineDoor onClick={onOpenSetup}>Open coding agent setup</InlineDoor>
         </p>
       )}
       {children}

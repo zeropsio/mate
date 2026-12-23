@@ -10,7 +10,7 @@ import { oneOrMany } from "@t3tools/shared/listWords";
 import { PlusIcon, SearchIcon, UsersIcon, XIcon } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 
-import { Button, InlineButton } from "../../ui/button";
+import { Button } from "../../ui/button";
 import { Card } from "../../ui/card";
 import { EmptyState } from "../../ui/empty";
 import { Row } from "../../ui/row";
@@ -277,24 +277,5 @@ function AddPeopleCard({
         </Button>
       </div>
     </Card>
-  );
-}
-
-/** The section shut: how many it reaches (`draftReach`), the people a press that opens it. */
-export function NewProjectReach({
-  reach,
-  onOpen,
-}: {
-  readonly reach: { readonly who: string; readonly rest: string } | null;
-  readonly onOpen: (() => void) | undefined;
-}) {
-  if (reach === null) return null;
-  return (
-    <>
-      <InlineButton aria-expanded={false} onClick={onOpen} tone="plain">
-        {reach.who}
-      </InlineButton>
-      {reach.rest}
-    </>
   );
 }

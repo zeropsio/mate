@@ -166,8 +166,8 @@ function Harness() {
         ) : CREATES ? (
           <FirstRunView
             input={{
-              access: (onChange, _mate, onOpen, held) => (
-                <HarnessAccess held={held} onOpen={onOpen} onChange={onChange} />
+              access: (onChange, _mate, shut, held) => (
+                <HarnessAccess held={held} shut={shut} onChange={onChange} />
               ),
               closed: undefined,
               creating: false,

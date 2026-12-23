@@ -154,11 +154,11 @@ export const ExpandedImageDialog = memo(function ExpandedImageDialog({
               {item.name}
               {reference !== null && original.read.kind === "ready" && original.url ? (
                 <InlineButton
-                  className="ml-3"
+                  className="ml-3 text-current"
                   render={
                     <a download={original.read.occurrence?.name ?? item.name} href={original.url} />
                   }
-                  tone="muted"
+                  tone="act"
                 >
                   Download original
                 </InlineButton>

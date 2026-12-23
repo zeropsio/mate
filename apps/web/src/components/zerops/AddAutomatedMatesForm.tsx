@@ -21,6 +21,7 @@ import { TAB_MAY_CLOSE_LINE } from "~/zerops/mateArrival";
 import { newMateKeyNote, type AutomatedKeyState } from "~/zerops/automatedMate.logic";
 
 import { Button, InlineButton } from "../ui/button";
+import { InlineDoor } from "../ui/opens";
 import {
   DialogDescription,
   DialogFooter,
@@ -191,9 +192,9 @@ export function AddAutomatedMatesForm(props: AddAutomatedMatesFormProps) {
           ) : (
             <>
               {" "}
-              <InlineButton onClick={props.onOpenKeySettings} type="button">
+              <InlineDoor onClick={props.onOpenKeySettings} type="button">
                 Set it in Settings › Automation
-              </InlineButton>
+              </InlineDoor>
             </>
           )
         ) : (
@@ -362,7 +363,9 @@ export function AddAutomatedMatesForm(props: AddAutomatedMatesFormProps) {
           {line === PEOPLE_FAILED && people.kind === "failed" && people.again !== undefined ? (
             <>
               {" "}
-              <InlineButton onClick={people.again}>Try again</InlineButton>
+              <InlineButton tone="act" onClick={people.again}>
+                Try again
+              </InlineButton>
             </>
           ) : null}
         </p>

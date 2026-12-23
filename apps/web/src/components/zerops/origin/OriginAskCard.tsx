@@ -334,7 +334,6 @@ function ChangeInSettings({
   return (
     <span data-origin-settings="">
       <InlineButton
-        className="inline whitespace-normal"
         render={
           <a
             href={href}
@@ -353,6 +352,7 @@ function ChangeInSettings({
             }}
           />
         }
+        tone="act"
       >
         {connect ? "Connect it in Code settings" : "Change in Code settings"}
       </InlineButton>

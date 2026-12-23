@@ -25,6 +25,7 @@ import { cn } from "~/lib/utils";
 import { AnimatedHeight } from "../AnimatedHeight";
 import { PROVIDER_ICON_BY_PROVIDER } from "../chat/providerIconUtils";
 import { Button, InlineButton } from "../ui/button";
+import { OpensSign } from "../ui/opens";
 import { Card } from "../ui/card";
 import { Dot } from "../ui/dot";
 import { Input } from "../ui/input";
@@ -394,7 +395,7 @@ const markSaysIt = (piece: CrewRunPiece): boolean =>
  * goes to the title: the name first, whose face says it, then the time.
  */
 const PIECE_GRID =
-  "grid w-full min-w-0 grid-cols-[1.25rem_minmax(0,1fr)_auto_6.5rem_3rem] items-start gap-x-2.5 text-start @max-lg:grid-cols-[1.25rem_minmax(0,1fr)_auto_2.25rem_3rem] @max-sm:grid-cols-[1.25rem_minmax(0,1fr)_auto_2.25rem]";
+  "grid w-full min-w-0 grid-cols-[1.25rem_minmax(0,1fr)_auto_6.5rem_3rem_1rem] items-start gap-x-2.5 text-start @max-lg:grid-cols-[1.25rem_minmax(0,1fr)_auto_2.25rem_3rem_1rem] @max-sm:grid-cols-[1.25rem_minmax(0,1fr)_auto_2.25rem_1rem]";
 /** All but the title stand on its first line. */
 const PIECE_CELL = "flex h-8 min-w-0 items-center";
 /** A row's lit ground, 8 px past its words on both sides. */
@@ -477,6 +478,11 @@ function PieceLine({
       >
         {piece.time === null ? null : <PieceClock time={piece.time} />}
       </Text>
+      {press === null ? null : (
+        <span className={PIECE_CELL}>
+          <OpensSign />
+        </span>
+      )}
     </>
   );
   const line = (

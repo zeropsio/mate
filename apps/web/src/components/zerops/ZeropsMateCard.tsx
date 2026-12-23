@@ -19,10 +19,10 @@
  * Structural: every word on the line and every verb is the caller's (R5).
  */
 import type { MateMarkState, MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import { ExternalLinkIcon } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 
 import { Button, InlineButton } from "~/components/ui/button";
+import { InlineDoor } from "~/components/ui/opens";
 import { Card } from "~/components/ui/card";
 import { cn } from "~/lib/utils";
 import { MateFace } from "./primitives";
@@ -32,13 +32,13 @@ import { Text } from "~/components/ui/text";
 function PreviewLink({ url }: { readonly url: string }) {
   return (
     <span className="relative z-[1] text-caption">
-      <InlineButton
+      <InlineDoor
         data-zerops-surface="mate-preview"
         render={<a href={url} rel="noreferrer" target="_blank" />}
+        to="away"
       >
-        <ExternalLinkIcon aria-hidden="true" />
         Preview
-      </InlineButton>
+      </InlineDoor>
     </span>
   );
 }

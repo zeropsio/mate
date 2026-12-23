@@ -109,6 +109,7 @@ export function PlaceDoors({
         >
           <KeyRound aria-hidden="true" />
           <span className={WORD[look]}>{PLACE_DOOR_WORDS.vault}</span>
+          <ChevronDownIcon aria-hidden="true" className="size-3 shrink-0 opacity-70" />
         </TooltipTrigger>
         <TooltipPopup side="top">{`${PLACE_DOOR_WORDS.vault} · ${name}`}</TooltipPopup>
       </Tooltip>

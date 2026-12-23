@@ -13,6 +13,7 @@
  * face and its pieces), open with nobody on it. A piece goes by its name, its whole title on hover
  * and in the group's unfolded list. Reports recorded as text keep their original words.
  */
+import { DoorButton, InlineFold } from "~/components/ui/opens";
 import { useHourClock } from "../../hooks/useHourClock";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type {
@@ -23,7 +24,7 @@ import type {
 } from "@t3tools/contracts";
 import type { MateTintId } from "@t3tools/shared/brand";
 import { useNavigate } from "@tanstack/react-router";
-import { ChevronDownIcon, CornerDownRightIcon, UsersIcon } from "lucide-react";
+import { CornerDownRightIcon, UsersIcon } from "lucide-react";
 import { Fragment, use, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
@@ -37,7 +38,7 @@ import { useRowHeightSteps } from "../chat/useRowHeightSteps";
 import { SpeakerTurn } from "../chat/SpeakerTurn";
 import { TimelineRowCtx } from "../chat/timelineContext";
 import { useTimelineRowReading } from "../chat/timelineRowReads";
-import { Button, InlineButton } from "../ui/button";
+import { NameDoor } from "../ui/opens";
 import { Dot, type DotTone } from "../ui/dot";
 import { Row } from "../ui/row";
 import { Text } from "../ui/text";
@@ -260,9 +261,9 @@ export function CrewReportView({
         end={
           onOpen === undefined ? null : (
             // The way on, after what it reports: the run in the Crew tab.
-            <Button className="@max-md:flex-1" onClick={onOpen} size="md" variant="secondary">
+            <DoorButton className="@max-md:flex-1" onClick={onOpen} size="md">
               Open crew run
-            </Button>
+            </DoorButton>
           )
         }
         mark={<AskGlyph kind="crew" />}
@@ -383,9 +384,7 @@ export function CrewReportGroups({
                         {chat === null || onOpenChat === undefined ? (
                           holder.name
                         ) : (
-                          <InlineButton onClick={() => onOpenChat(chat)} tone="plain">
-                            {holder.name}
-                          </InlineButton>
+                          <NameDoor onClick={() => onOpenChat(chat)}>{holder.name}</NameDoor>
                         )}
                       </Text>
                     </span>
@@ -432,16 +431,9 @@ function PieceGroup({
     <section className="grid min-w-0 gap-1.5">
       <Text render={<h4 />} variant="label">
         {lines.some(folds) ? (
-          <InlineButton aria-expanded={open} onClick={() => setOpen(!open)} tone="muted">
+          <InlineFold onClick={() => setOpen(!open)} open={open}>
             {words}
-            <ChevronDownIcon
-              aria-hidden="true"
-              className={cn(
-                "transition-[rotate] duration-200 ease-out-strong motion-reduce:transition-none",
-                open && "rotate-180",
-              )}
-            />
-          </InlineButton>
+          </InlineFold>
         ) : (
           words
         )}
@@ -503,9 +495,7 @@ function Pieces({
       {hidden === 0 ? null : (
         <>
           {" "}
-          <InlineButton onClick={onOpen} tone="muted">
-            +{hidden} more
-          </InlineButton>
+          <InlineFold onClick={onOpen}>+{hidden} more</InlineFold>
         </>
       )}
     </Text>

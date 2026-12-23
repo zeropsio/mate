@@ -3,6 +3,7 @@ import { serviceDashboardUrl } from "@t3tools/client-runtime/zerops/gui";
 import { formatCents } from "@t3tools/shared/usageFormat";
 import {
   ArchiveIcon,
+  ArrowUpRightIcon,
   DatabaseIcon,
   GlobeIcon,
   LayersIcon,
@@ -204,7 +205,17 @@ function ServiceLineRow({
         }
       >
         <span className="flex min-w-0 flex-col text-body text-foreground @2xl/services:flex-row @2xl/services:items-baseline @2xl/services:gap-2">
-          {name}
+          {line.mark === "core" ? (
+            name
+          ) : (
+            <span className="flex min-w-0 items-center gap-1">
+              {name}
+              <ArrowUpRightIcon
+                aria-hidden="true"
+                className="size-3.5 shrink-0 text-muted-foreground"
+              />
+            </span>
+          )}
           {line.detail === undefined ? null : (
             // Narrow it wraps under the name, as the role does; wide it is cut on the name's line.
             <span className="min-w-0 shrink-[2] @2xl/services:truncate">

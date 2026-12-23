@@ -502,7 +502,7 @@ it("CA-WAITLINE: A crew's card on the Crew tab says what its run waits on the re
     { words: "Change Backend's model", more: 0 },
     { words: "2 wait on Claude Code's plan", more: 1 },
     { words: "Finish Lead's run", more: 0 },
-    { words: "Accept Backend's work and 1 more", more: 0 },
+    { words: "Review Backend's work and 1 more piece", more: 0 },
   ]);
 });
 
@@ -653,7 +653,7 @@ it("CA-ORDINAL: A piece's sheet numbers it among its run's pieces, as the run's 
 });
 
 // witness: packages/client-runtime/src/zerops/crew/crewRunStanding.ts | const ofOtherCrew = (id: string) => id.includes("/"); → const ofOtherCrew = (id: string) => id.includes("#");
-it("CA-OTHERCREW: The menu and Needs you name another crew's piece and row by that crew's crewmate, whose ids the Mate prefixes with its crew, though its task id and its kind repeat this crew's; breaks: Needs you says Accept the first crew's lead's work, and the menu says that lead needs you, for another crew's builder's piece", () => {
+it("CA-OTHERCREW: The menu and Needs you name another crew's piece and row by that crew's crewmate, whose ids the Mate prefixes with its crew, though its task id and its kind repeat this crew's; breaks: Needs you says Review the first crew's lead's work, and the menu says that lead needs you, for another crew's builder's piece", () => {
   const seat = (mate: typeof lead) => ({
     handle: mate.handle,
     displayName: mate.displayName,

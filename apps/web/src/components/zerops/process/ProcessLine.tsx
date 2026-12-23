@@ -26,6 +26,7 @@ import { createContext, use, useId, useMemo, type ReactNode } from "react";
 import { GitHubIcon } from "~/components/Icons";
 import { Badge } from "~/components/ui/badge";
 import { Button, InlineButton } from "~/components/ui/button";
+import { NameDoor } from "~/components/ui/opens";
 import { Card } from "~/components/ui/card";
 import { Chip } from "~/components/ui/chip";
 import { CopyLine } from "~/components/ui/copy-line";
@@ -444,9 +445,9 @@ function LineStep({
             <span className={flat ? RING_SMALL : RING} />
           </span>
           <span className={cn(LINE_WORDS, "text-body")}>
-            <InlineButton onClick={() => onPress?.(item.press)} tone="plain">
+            <NameDoor className="max-w-full min-w-0" onClick={() => onPress?.(item.press)}>
               {item.title}
-            </InlineButton>
+            </NameDoor>
           </span>
           {item.meter === undefined && item.word === undefined ? null : (
             <span className={LINE_END}>

@@ -162,7 +162,7 @@ export function MateFilter({
  * The Board's head: its title, with the press to Task sources at the line's end; under it whose
  * work it shows, over the drawing and the lanes it filters; then the drawing alone in its well
  * across the column, centred at the width it draws (`WayPlan.extent`), and the pool under the
- * drawing. On a phone the filter scrolls sideways, the press its icon alone. With no drawing it is
+ * drawing. On a phone the filter scrolls sideways. With no drawing it is
  * its title and what it shows alone.
  */
 export function BoardTop({
@@ -212,9 +212,9 @@ export function SourcesPress({
 }) {
   const words = open ? MATE_BAR_WORDS.board : SOURCES_WORDS.name;
   return (
-    <Button aria-label={words} onClick={onPress} variant={open ? "ghost" : "secondary"}>
+    <Button onClick={onPress} variant={open ? "ghost" : "secondary"}>
       {open ? <ArrowLeftIcon aria-hidden="true" /> : <Settings2Icon aria-hidden="true" />}
-      <span className="max-sm:sr-only">{words}</span>
+      {words}
     </Button>
   );
 }

@@ -11,7 +11,8 @@
  * Files). Each draws what it is handed; the reads, the steps and what each press does are its
  * caller's.
  */
-import { ArrowLeftIcon, CircleCheckIcon, EllipsisIcon, Maximize2Icon, XIcon } from "lucide-react";
+import { DoorButton } from "~/components/ui/opens";
+import { CircleCheckIcon, EllipsisIcon, Maximize2Icon, XIcon } from "lucide-react";
 import {
   Suspense,
   createContext,
@@ -332,11 +333,10 @@ export function WorkSheet({
     >
       {frame === "page" && trail !== undefined ? <div className="flex min-w-0">{trail}</div> : null}
       {back === undefined ? null : (
-        <div className="-mb-2 -ms-2.5 flex min-w-0">
-          <Button data-review-back="" onClick={back.onPress} size="sm" variant="ghost-muted">
-            <ArrowLeftIcon aria-hidden="true" />
+        <div className="-mb-2 flex min-w-0">
+          <DoorButton to="back" data-review-back="" onClick={back.onPress} size="sm">
             {back.label}
-          </Button>
+          </DoorButton>
         </div>
       )}
       <div className="flex min-w-0 items-start gap-2">
@@ -552,14 +552,13 @@ export function WorkCardSheet({
         data-work-sheet-head=""
       >
         {trail === undefined ? null : (
-          <div className={cn("flex min-w-0", !page && "-mb-2 -ms-2.5")}>{trail}</div>
+          <div className={cn("flex min-w-0", !page && "-mb-2")}>{trail}</div>
         )}
         {back === undefined ? null : (
-          <div className="-mb-2 -ms-2.5 flex min-w-0">
-            <Button data-review-back="" onClick={back.onPress} size="sm" variant="ghost-muted">
-              <ArrowLeftIcon aria-hidden="true" />
+          <div className="-mb-2 flex min-w-0">
+            <DoorButton to="back" data-review-back="" onClick={back.onPress} size="sm">
               {back.label}
-            </Button>
+            </DoorButton>
           </div>
         )}
         <div className="grid min-w-0 gap-1.5" data-work-sheet-title="">

@@ -1,3 +1,4 @@
+import { InlineFold, InlineDoor } from "~/components/ui/opens";
 /**
  * Adding a place, Stage or Production: one centred confirm on the kit `Dialog`, the sibling of
  * `ZeropsDeleteDialog` (Karel 12-20: "otevře se ti modal ... abys to ty nějak vědomě odklikl").
@@ -10,14 +11,13 @@
  * named press; pressed, the press says its working word at the same width. The host closes the
  * dialog once HQ took the press: the place's row says *Being created* from then on.
  */
-import { ChevronDownIcon } from "lucide-react";
 import { useState, type ReactNode, type Ref } from "react";
 
 import type { PlaceFoot } from "~/zerops/addPlace.logic";
 import { PLACE_STOPPED_WORDS } from "~/zerops/addPlace.logic";
 import { cn } from "~/lib/utils";
 
-import { Button, InlineButton } from "../../ui/button";
+import { Button } from "../../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../../ui/collapsible";
 import {
   DialogDescription,
@@ -177,7 +177,7 @@ function Foot({
         <Text render={<p />} variant="remark">
           {PLACE_STOPPED_WORDS.line}{" "}
           {onDetails === undefined ? null : (
-            <InlineButton onClick={onDetails}>{PLACE_STOPPED_WORDS.details}</InlineButton>
+            <InlineDoor onClick={onDetails}>{PLACE_STOPPED_WORDS.details}</InlineDoor>
           )}
         </Text>
       );
@@ -210,15 +210,11 @@ function More({
       <CollapsibleTrigger
         className="max-w-full justify-self-start"
         disabled={disabled}
-        render={<InlineButton tone="muted" />}
+        render={<InlineFold />}
       >
         <span className="min-w-0 truncate">
           {said === undefined ? ADD_PLACE_WORDS.more : `${ADD_PLACE_WORDS.more} · ${said}`}
         </span>
-        <ChevronDownIcon
-          aria-hidden="true"
-          className="size-3.5 shrink-0 transition-transform duration-200 ease-out-strong in-data-panel-open:rotate-180 motion-reduce:transition-none"
-        />
       </CollapsibleTrigger>
       <CollapsiblePanel>
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6 pt-5">{children}</div>

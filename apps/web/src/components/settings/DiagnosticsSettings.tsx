@@ -1,3 +1,4 @@
+import { InlineFold } from "~/components/ui/opens";
 import { Dot } from "~/components/ui/dot";
 import { Alert } from "~/components/ui/alert";
 import { CollectionRead } from "../CollectionRead";
@@ -199,9 +200,9 @@ function ExpandableText({
         {text}
       </div>
       {canExpand ? (
-        <InlineButton className="mt-1" tone="muted" onClick={() => setExpanded((value) => !value)}>
+        <InlineFold className="mt-1" open={expanded} onClick={() => setExpanded((value) => !value)}>
           {expanded ? "Show less" : expandLabel}
-        </InlineButton>
+        </InlineFold>
       ) : null}
     </div>
   );

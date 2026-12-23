@@ -301,19 +301,16 @@ export function draftSummary(input: {
 
 /**
  * How many people will reach a new project, as a form says it before its access is opened: the same
- * people `draftSummary` counts, `who` the words that open it. `null` while they are read, or where they cannot be.
+ * people `draftSummary` counts. `null` while they are read, or where they cannot be.
  */
-export function draftReach(
-  view: ProjectPeopleView,
-  organization: string | null,
-): { readonly who: string; readonly rest: string } | null {
+export function draftReach(view: ProjectPeopleView, organization: string | null): string | null {
   if (view.kind !== "people") return null;
   const openers = view.people.filter((person) => person.level !== "hidden").length;
-  if (openers <= 1) return { who: "Only you", rest: " can access it." };
+  if (openers <= 1) return "Only you can access it.";
   const people = `${String(openers)} people`;
   return organization === null
-    ? { who: people, rest: " can access it." }
-    : { who: `${people} from the ${organization}`, rest: " organization can access it." };
+    ? `${people} can access it.`
+    : `${people} from the ${organization} organization can access it.`;
 }
 
 /**

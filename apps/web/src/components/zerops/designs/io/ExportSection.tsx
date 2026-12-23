@@ -91,7 +91,7 @@ export function ExportSection() {
           variant="secondary"
         >
           {busy ? <Spinner /> : <DownloadIcon />}
-          {words === null ? "Export" : `Export ${words}`}
+          <span className="min-w-0 truncate">{words === null ? "Export" : `Export ${words}`}</span>
           {EXPORT_KEYS === null ? null : <Kbd size="sm">{EXPORT_KEYS}</Kbd>}
         </Button>
       ) : null}

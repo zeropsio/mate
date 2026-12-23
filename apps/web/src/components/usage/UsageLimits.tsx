@@ -634,7 +634,9 @@ export function UsageLimitsSection({
         <EmptyState
           action={
             onRetry === undefined ? undefined : (
-              <InlineButton onClick={onRetry}>Try again</InlineButton>
+              <InlineButton onClick={onRetry} tone="act">
+                Try again
+              </InlineButton>
             )
           }
           size="list"

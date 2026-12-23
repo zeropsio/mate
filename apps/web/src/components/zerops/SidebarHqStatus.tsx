@@ -38,7 +38,7 @@ export function SidebarAccountLine({
         {title == null ? null : <span className="opacity-75">{title}</span>}
       </span>
       {actions.map(({ label, run, busy = false }) => (
-        <Button disabled={busy} key={label} onClick={run} size="xs" variant="sidebar">
+        <Button disabled={busy} key={label} onClick={run} size="xs" variant="ghost">
           {label}
         </Button>
       ))}

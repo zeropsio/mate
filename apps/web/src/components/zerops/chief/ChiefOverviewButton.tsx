@@ -30,7 +30,7 @@ export function ChiefOverviewButton({
         else useRightPanelStore.getState().open(way.threadRef, way.panel);
       }}
       size="sm"
-      variant="sidebar"
+      variant="outline"
     >
       <ProjectsIcon />
       <span className="hidden text-line @3xl/header-actions:inline">{PROJECTS_PAGE_NAME}</span>

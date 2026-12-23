@@ -4,9 +4,8 @@
  * before it shows Chrome's broken page, and asks again on Reload (Karel 12-17 #904).
  */
 import type { AppAddress } from "@t3tools/client-runtime/data/projections/place";
-import { ArrowUpRightIcon } from "lucide-react";
 
-import { InlineButton } from "~/components/ui/button";
+import { InlineDoor } from "~/components/ui/opens";
 import { EmptyState } from "~/components/ui/empty";
 import { cn } from "~/lib/utils";
 import { previewFrameNavigation, previewFrameSandbox } from "~/zerops/previewFrame";
@@ -61,10 +60,9 @@ function FrameRefused({ header, url }: { readonly header: string; readonly url: 
   return (
     <EmptyState data-frame-refusal={header} data-framed-page="refused" role="status" size="page">
       This page does not allow being shown inside Mate.{" "}
-      <InlineButton render={<a href={url} rel="noreferrer" target="_blank" />}>
-        Open it in a new tab.
-        <ArrowUpRightIcon aria-hidden="true" />
-      </InlineButton>
+      <InlineDoor render={<a href={url} rel="noreferrer" target="_blank" />} to="away">
+        Open it in a new tab
+      </InlineDoor>
     </EmptyState>
   );
 }

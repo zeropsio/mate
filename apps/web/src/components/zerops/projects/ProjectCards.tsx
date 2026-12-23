@@ -8,6 +8,7 @@
  * Structural like the list it replaced: a Mate's row, the project's menu, the release's door and
  * its waits' verbs are the page's slots (`ZeropsProjectsFlowProps`).
  */
+import { InlineFold, OpensSign } from "~/components/ui/opens";
 import { NO_PRODUCTION_OFFER, type GroupFlow } from "@t3tools/client-runtime/zerops";
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import { countWords } from "@t3tools/shared/listWords";
@@ -77,7 +78,7 @@ import type {
 } from "./ZeropsProjectsFlow";
 import { Alert, AlertDescription, AlertTitle } from "~/components/ui/alert";
 import { Badge, type BadgeTone } from "~/components/ui/badge";
-import { Button, InlineButton } from "~/components/ui/button";
+import { Button } from "~/components/ui/button";
 import { Row } from "~/components/ui/row";
 import { ProjectCreditLine } from "./ProjectCreditLine";
 import { CARD_ROOM, CARD_ROW, RAIL, ROW_CARD } from "./overviewLayout";
@@ -553,10 +554,7 @@ function CardMates<T>({
       <SectionHeader
         action={
           onAdd === undefined || addWhy !== null ? undefined : (
-            // Its words end on the card's own edge, its press reaching past them.
-            <span className="-me-2.5 flex">
-              <SectionAction onClick={onAdd}>+ Add a Mate</SectionAction>
-            </span>
+            <SectionAction onClick={onAdd}>+ Add a Mate</SectionAction>
           )
         }
         count={mates.length > 1 ? mates.length : undefined}
@@ -675,9 +673,8 @@ function CardWaits({
           ))}
           {more > 0 ? (
             <Text className="justify-self-start px-1.5 py-0.5" variant="description">
-              <InlineButton
+              <InlineFold
                 aria-expanded={all}
-                tone="muted"
                 aria-label={
                   all
                     ? `Show fewer waiting in ${project}`
@@ -688,7 +685,7 @@ function CardWaits({
                 }}
               >
                 {all ? "Show fewer" : `+ ${String(more)} more`}
-              </InlineButton>
+              </InlineFold>
             </Text>
           ) : null}
         </div>
@@ -952,6 +949,7 @@ function ProjectCard<T>({
                   to="/group/$groupId/settings"
                 >
                   <GroupName entry={entry} />
+                  <OpensSign className="self-center" />
                 </Link>
               </h2>
               {/* The project's menu stays in sight: its verbs are the overview's, not a hover's. */}

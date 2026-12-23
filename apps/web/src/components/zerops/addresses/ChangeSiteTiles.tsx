@@ -109,13 +109,13 @@ function useSaying(part: ChangePart, words: string | undefined): Saying | undefi
 }
 
 /**
- * One part as a tile, the same button in every state: its mark, its name and its ↗. It opens the
+ * One part as a tile, a button once it has something to open: its mark, its name and its ↗. It opens the
  * part beside the chat (waking it where it sleeps), its ↗ in a new tab (`AddressTile`). While it
  * runs its mark says so and it says nothing more; otherwise it says how it stands after its name
  * (`partTileWords`): Asleep before its ↗ while it opens; while it has nothing to open, its build in
  * words with its meter and clock, that it did not build, or that it has no public address yet.
- * Where the surface says what it waits for already (`said`), the disabled button keeps its mark
- * and its tooltip. Its tooltip says how the part stands and its host, never what a press does.
+ * Where the surface says what it waits for already (`said`), it keeps its mark and its
+ * tooltip. Its tooltip says how the part stands and its host, never what a press does.
  * When its address arrives the waiting words leave, its ↗ takes their room and the room folds
  * away in one short ease. A part with several addresses has its caret past the ↗ in a row of
  * tiles (`caret`), never in a pop: a pop opens no second one.
@@ -189,7 +189,7 @@ function SiteTile({
       {waiting === undefined ? null : <TileWords saying={waiting} />}
     </AddressTile>
   );
-  // Nothing to open: the disabled button takes no pointer, so its tooltip hangs on the tile.
+  // Nothing to open: the tile has no press, so its tooltip hangs on the tile itself.
   if (address !== undefined || part.words === undefined)
     return <Changed part={part}>{tile}</Changed>;
   return (
@@ -311,11 +311,11 @@ type TilePart = ChangePart & { readonly changed?: boolean; readonly main?: true 
 export const CHANGED_HERE = "Changed here";
 
 /**
- * A tile of a part the change changed, with a small dot on its corner: the front door leads a
+ * A tile of a part the change changed, with a small dot on its corner once it has one to open: the front door leads a
  * change's row whether the change changed it or not, so the dot is what says which tiles it did.
  */
 function Changed({ part, children }: { readonly part: TilePart; readonly children: ReactNode }) {
-  if (part.changed !== true) return children;
+  if (part.changed !== true || part.address === undefined) return children;
   return (
     <span className="relative flex min-w-0" data-changed="">
       {children}

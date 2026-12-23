@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { Button } from "../ui/button";
+import { DoorButton } from "~/components/ui/opens";
 import { Card } from "../ui/card";
 import { gitTokenGuide } from "@t3tools/shared/gitTokenGuide";
 import { Input } from "~/components/ui/input";
@@ -82,16 +82,15 @@ export function GitTokenGuide({ project }: { readonly project: string }) {
                   </>
                 )}
                 <p>
-                  <Button
-                    className="-ms-2.5"
+                  <DoorButton
                     render={<a href={guide.tokenUrl} rel="noopener noreferrer" target="_blank" />}
                     size="sm"
-                    variant="link"
+                    to="away"
                   >
                     {guide.host === "unknown"
                       ? "Open likely token settings"
                       : `Create ${guide.host === "github" ? "GitHub fine-grained" : "GitLab personal access"} token`}
-                  </Button>
+                  </DoorButton>
                 </p>
               </>
             )}

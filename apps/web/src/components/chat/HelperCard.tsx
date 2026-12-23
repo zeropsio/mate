@@ -6,6 +6,7 @@
  * A driver that forwards no helper's calls leaves it no steps: its card is
  * its task, what it does now as its driver says it, and its report.
  */
+import { InlineFold } from "~/components/ui/opens";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { RUN_TRAY_WHOLE } from "./runTray";
 import type { OrchestrationThreadActivity, ScopedThreadRef } from "@t3tools/contracts";
@@ -39,7 +40,7 @@ import {
   type TimelineRowSharedState,
 } from "./timelineContext";
 import { Badge } from "~/components/ui/badge";
-import { Button, InlineButton } from "~/components/ui/button";
+import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Row } from "~/components/ui/row";
 import { Text } from "~/components/ui/text";
@@ -71,9 +72,13 @@ function HelperTask({ prompt }: { readonly prompt: string }) {
         {prompt}
       </p>
       {open || cut ? (
-        <InlineButton className="justify-self-start" onClick={() => setOpen((value) => !value)}>
+        <InlineFold
+          className="justify-self-start"
+          open={open}
+          onClick={() => setOpen((value) => !value)}
+        >
           {open ? "Less" : "All of it"}
-        </InlineButton>
+        </InlineFold>
       ) : null}
     </section>
   );

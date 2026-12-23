@@ -194,10 +194,7 @@ function ProjectSettingsBreadcrumb({ projectKey }: { projectKey: string }) {
             className="group/project-title min-w-0 max-w-64"
           >
             <span className="min-w-0 truncate">{selected.displayName}</span>
-            <ChevronDownIcon
-              aria-hidden
-              className="text-muted-foreground opacity-0 transition-opacity group-hover/project-title:opacity-100 group-focus-visible/project-title:opacity-100 pointer-coarse:opacity-100"
-            />
+            <ChevronDownIcon aria-hidden className="text-muted-foreground" />
           </InlineButton>
         ) : projectsRead ? (
           <span className="truncate text-muted-foreground">Unavailable project</span>

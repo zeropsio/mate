@@ -433,7 +433,11 @@ export function UsagePage({
           baseline === "unavailable" ? (
             <Card>
               <EmptyState
-                action={<InlineButton onClick={identityRead.refresh}>Try again</InlineButton>}
+                action={
+                  <InlineButton onClick={identityRead.refresh} tone="act">
+                    Try again
+                  </InlineButton>
+                }
                 size="list"
               >
                 Subscription limits could not be read.
@@ -454,7 +458,9 @@ export function UsagePage({
             <EmptyState
               action={
                 read.kind === "unavailable" ? (
-                  <InlineButton onClick={refresh}>Try again</InlineButton>
+                  <InlineButton onClick={refresh} tone="act">
+                    Try again
+                  </InlineButton>
                 ) : undefined
               }
               size="list"

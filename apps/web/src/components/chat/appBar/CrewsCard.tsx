@@ -25,6 +25,7 @@ import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Dot } from "~/components/ui/dot";
 import { Meter } from "~/components/ui/meter";
+import { OpensSign } from "~/components/ui/opens";
 import { PopoverClose } from "~/components/ui/popover";
 import { Separator } from "~/components/ui/separator";
 import { Spinner } from "~/components/ui/spinner";
@@ -136,10 +137,11 @@ function Line({
       <span
         className={cn(
           ground,
-          "transition-colors duration-150 ease-out-strong pointer-fine:group-hover/line:bg-item-hover",
+          "relative pe-8 transition-colors duration-150 ease-out-strong pointer-fine:group-hover/line:bg-item-hover",
         )}
       >
         {children}
+        <OpensSign className="absolute inset-y-0 end-2 my-auto" />
       </span>
     </PopoverClose>
   );

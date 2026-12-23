@@ -1,8 +1,8 @@
+import { FoldButton } from "~/components/ui/opens";
 import type { ServerProviderSkill } from "@t3tools/contracts";
 import { Fragment, memo, use, useState, type ReactNode } from "react";
 import { ReviewCommentDiff } from "./ReviewCommentDiff";
 import ChatMarkdown, { MESSAGE_HEADING_LEVEL } from "../ChatMarkdown";
-import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { TerminalContextInlineChip } from "./TerminalContextInlineChip";
 import { pointedPlace } from "../zerops/designs/panel/designPointing";
@@ -97,16 +97,14 @@ export const CollapsibleUserMessageBody = memo(function CollapsibleUserMessageBo
           data-user-message-footer="true"
         >
           {canCollapse ? (
-            <Button
+            <FoldButton
               type="button"
               size="sm"
-              variant="ghost"
               aria-expanded={expanded}
               onClick={() => setExpanded((value) => !value)}
-              className="-ml-1"
             >
               {expanded ? "Show less" : "Show full message"}
-            </Button>
+            </FoldButton>
           ) : null}
           {props.footer ? (
             <div className="ml-auto flex items-center gap-2">{props.footer}</div>

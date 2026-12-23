@@ -905,7 +905,7 @@ it("AK-YOURMOVE: A crew run card's line is what its reader is asked to do, as th
   expect([asked(crewOn()), asked(ASKED()), asked(BUILT()), asked(BUILT(), READS_ALONG)]).toEqual([
     "Accept Lead's plan",
     "Answer Erik",
-    "Accept Frontend's work",
+    "Review Frontend's work",
     null,
   ]);
 });

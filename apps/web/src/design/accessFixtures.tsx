@@ -13,7 +13,7 @@ import {
   draftView,
   type DraftInput,
 } from "~/components/zerops/projects/accessDraft.logic";
-import { NewProjectAccess, NewProjectReach } from "~/components/zerops/projects/NewProjectAccess";
+import { NewProjectAccess } from "~/components/zerops/projects/NewProjectAccess";
 import {
   ProjectAccessChips,
   type AccessHeld,
@@ -80,7 +80,7 @@ export function HarnessAccess({
   onChange,
   label = "Who gets access to this project",
   addLabel,
-  onOpen,
+  shut,
   initial = [],
   held,
   chips = false,
@@ -91,7 +91,7 @@ export function HarnessAccess({
   readonly label?: string;
   readonly addLabel?: string;
   /** The section shut: its one line (`ProjectAccessDraft`'s `line`). */
-  readonly onOpen?: (() => void) | undefined;
+  readonly shut?: boolean | undefined;
   /** The grants chosen when it opens. */
   readonly initial?: ReadonlyArray<ProjectGrant>;
   /** What was chosen, held by the form (`AccessHeld`), as the page's own section takes it. */
@@ -118,8 +118,7 @@ export function HarnessAccess({
     [members, list],
   );
   useEffect(() => onChange(list), [list, onChange]);
-  if (onOpen !== undefined)
-    return <NewProjectReach onOpen={onOpen} reach={draftReach(view, "Acme s.r.o.")} />;
+  if (shut) return draftReach(view, "Acme s.r.o.");
   if (names) return draftNames(view);
   if (chips)
     return (

@@ -2,6 +2,7 @@
  * Automated work in Usage: the Automated Mates' mark beside people's faces, an automated Mate's
  * tasks under its row, and the month's automated spend against the organization's budget.
  */
+import { InlineDoor } from "~/components/ui/opens";
 import { monthSpend, type TaskSourceSettingValue } from "@t3tools/client-runtime/data";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -128,7 +129,7 @@ export function UsageMateTaskRowsView({
     return (
       <TaskNote nested={nested}>
         Tasks could not be read.{" "}
-        <InlineButton onClick={again} tone="muted">
+        <InlineButton tone="act" onClick={again}>
           Try again
         </InlineButton>
       </TaskNote>
@@ -209,12 +210,12 @@ export function UsageAutomatedBudget() {
         {budget.reached ? ": they take no more tasks this month" : ""}.
       </span>
       {/* A finger's 40 px around the word on a touch screen. */}
-      <InlineButton
+      <InlineDoor
         className="relative pointer-coarse:after:absolute pointer-coarse:after:-inset-3"
         render={<Link to="/settings/automation" />}
       >
         Change
-      </InlineButton>
+      </InlineDoor>
     </Text>
   );
 }

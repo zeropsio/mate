@@ -21,6 +21,7 @@ import { useRef, useState, type ReactNode } from "react";
 import type { OrgPersonaTemplatesInput } from "../../persona/PersonaPanel.logic";
 import { PersonaPick } from "../../persona/PersonaPick";
 import { Button } from "../../ui/button";
+import { DoorButton } from "../../ui/opens";
 import { Failure } from "../../ui/failure";
 import { Input } from "../../ui/input";
 import {
@@ -108,10 +109,10 @@ export function CrewmatePage(props: CrewmatePageProps) {
         <TooltipTrigger
           render={
             <Button
-              className="-ms-2.5 mb-4.5 self-start"
+              className="mb-4.5 self-start"
               onClick={props.onBack}
               size="sm"
-              variant="ghost-muted"
+              variant="ghost"
             />
           }
         >
@@ -128,9 +129,9 @@ export function CrewmatePage(props: CrewmatePageProps) {
             <NameField fresh={model.fresh} name={props.name} onName={props.onName} />
             <span className="flex shrink-0 items-center gap-2">
               {model.conversation === null ? null : model.conversation === "open" ? (
-                <Button onClick={props.onOpenConversation} size="sm" variant="secondary">
+                <DoorButton onClick={props.onOpenConversation} size="sm">
                   {CREWMATE_WORDS.openConversation}
-                </Button>
+                </DoorButton>
               ) : (
                 <Text className="shrink-0" render={<span />} variant="description">
                   {CREWMATE_WORDS.noConversation}
@@ -164,7 +165,7 @@ export function CrewmatePage(props: CrewmatePageProps) {
             </span>
           </div>
           {/* The pickers wrap rather than cut what they say: a model's name runs long. */}
-          <div className="-ms-1.5 flex min-w-0 flex-wrap items-center gap-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             <CrewmateRunsOn
               catalog={props.catalog}
               {...(props.agentPanel ? { agentPanel: props.agentPanel } : {})}
@@ -188,7 +189,7 @@ export function CrewmatePage(props: CrewmatePageProps) {
               />
             ) : null}
           </div>
-          {props.need === null ? null : <div className="-ms-2.5 flex min-w-0">{props.need}</div>}
+          {props.need === null ? null : <div className="flex min-w-0">{props.need}</div>}
           {props.agentRefused === null ? null : <Failure cause={props.agentRefused} size="line" />}
           {props.showFailed === null ? null : <Failure cause={props.showFailed} size="line" />}
         </div>
@@ -213,11 +214,7 @@ export function CrewmatePage(props: CrewmatePageProps) {
               <Menu>
                 <Tooltip>
                   <TooltipTrigger
-                    render={
-                      <MenuTrigger
-                        render={<Button className="-ms-2.5" size="sm" variant="ghost" />}
-                      />
-                    }
+                    render={<MenuTrigger render={<Button size="sm" variant="ghost" />} />}
                   >
                     {props.place ?? CREWMATE_WORDS.anywhere}
                     <ChevronDownIcon aria-hidden="true" />

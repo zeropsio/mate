@@ -1,3 +1,4 @@
+import { DoorButton } from "~/components/ui/opens";
 import { countWords } from "@t3tools/shared/listWords";
 import type { MateCardState } from "@t3tools/client-runtime/data/mateCard";
 import { ChevronRightIcon, EllipsisIcon } from "lucide-react";
@@ -153,14 +154,13 @@ export function MatePageView(props: MatePageViewProps) {
         <PageHeader
           actions={
             <>
-              <Button
+              <DoorButton
                 disabled={props.openConversation === undefined}
                 onClick={props.openConversation}
                 size="sm"
-                variant="secondary"
               >
                 Open conversation
-              </Button>
+              </DoorButton>
               <MatePageMenu menu={props.menu} name={props.name} />
             </>
           }
@@ -400,7 +400,7 @@ function MateVersion({ version, primary, onCheck, onUpdate, onStopHeld }: MateCo
                 disabled={version.disabled}
                 onClick={onStopHeld}
                 size="2xs"
-                variant="link"
+                variant="ghost"
               >
                 Stop it
               </Button>

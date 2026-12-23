@@ -10,6 +10,7 @@
  * its task. It floats over the page's right edge as the review's dialog does, and moves nothing
  * behind it.
  */
+import { DoorButton } from "~/components/ui/opens";
 import {
   MATE_BAR_WORDS,
   mateTaskGroupName,
@@ -33,6 +34,7 @@ import {
 import { cn } from "~/lib/utils";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
+import { OpensSign } from "~/components/ui/opens";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "~/components/ui/collapsible";
 import { Separator } from "~/components/ui/separator";
 import { Spinner } from "~/components/ui/spinner";
@@ -255,10 +257,7 @@ function TaskRow({
           <RowWayContext value={way}>{press}</RowWayContext>
         </span>
       )}
-      <ChevronRightIcon
-        aria-hidden="true"
-        className="pointer-events-none -ms-2 h-4 w-0 shrink-0 text-muted-foreground opacity-0 transition-[width,margin,opacity] duration-200 ease-out-strong group-focus-within/row:ms-0 group-focus-within/row:w-4 group-focus-within/row:opacity-100 motion-reduce:transition-none pointer-coarse:ms-0 pointer-coarse:w-4 pointer-coarse:opacity-100 pointer-fine:group-hover/row:ms-0 pointer-fine:group-hover/row:w-4 pointer-fine:group-hover/row:opacity-100"
-      />
+      <OpensSign />
     </li>
   );
 }
@@ -529,9 +528,9 @@ export function TasksList({
     content.onBoard();
   };
   const openBoard = (
-    <Button onClick={toBoard} size="sm" variant="ghost-muted">
+    <DoorButton onClick={toBoard} size="sm">
       {MATE_BAR_WORDS.openBoard}
-    </Button>
+    </DoorButton>
   );
   // A step opens its lane in the list, the Backlog unfolded; what merged is the Board's to list.
   const onStep = (step: WayStep) => {

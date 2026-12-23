@@ -9,6 +9,7 @@ import { CopyButton } from "~/components/ui/copy-button";
 import { RealName } from "~/components/ui/real-name";
 import { Separator } from "~/components/ui/separator";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
+import { cn } from "~/lib/utils";
 import { useOpenAddress, type AddressToOpen } from "~/zerops/openInMatePanel";
 
 import { LeaveDialogContext } from "../gitBrowser/GitBrowserLink";
@@ -176,9 +177,9 @@ function TileOpening({
  * An address drawn as a tile for the part it serves, 28 px, a step under the presses beside it:
  * the whole tile is a secondary button that opens it (`TileOpening`), how its part stands said
  * before its ↗ (`words`), and the host is said only in its tooltip; its link is copied from the
- * bar of the browser it opens. With no address yet it is the same button, disabled, with what its
- * part waits for drawn on it (`children`); as the address arrives that leaves, the words and the ↗
- * take its room (`held`) and the room folds away. A part with other addresses has its caret at
+ * bar of the browser it opens. With nothing to press it has no edge, only what its part waits for
+ * (`children`), so nobody presses a word; as the address arrives the edge comes, the words and the
+ * ↗ take the waiting words' room (`held`) and the room folds away. A part with other addresses has its caret at
  * the end (`more`). It keeps to its own box, so a card's row, a sheet's list and a turn's report
  * hold it alike.
  */
@@ -219,14 +220,15 @@ export function AddressTile({
   return (
     <span className="relative flex h-7 max-w-full min-w-0" {...data}>
       {address === undefined ? (
-        <Button
-          aria-label={tileLabel(opens, name)}
-          className="absolute inset-0 size-full"
-          disabled={onPress === undefined}
-          onClick={onPress}
-          size="sm"
-          variant="secondary"
-        />
+        onPress === undefined ? null : (
+          <Button
+            aria-label={tileLabel(opens, name)}
+            className="absolute inset-0 size-full"
+            onClick={onPress}
+            size="sm"
+            variant="secondary"
+          />
+        )
       ) : (
         <TileOpening
           address={address}
@@ -239,7 +241,10 @@ export function AddressTile({
         />
       )}
       <span
-        className={`pointer-events-none relative flex min-w-0 flex-1 items-center gap-2 ps-2.5 ${address === undefined ? "pe-2.5" : ""}`}
+        className={cn(
+          "pointer-events-none relative flex min-w-0 flex-1 items-center gap-2 transition-[padding] duration-200 ease-out motion-reduce:transition-none",
+          address !== undefined ? "ps-2.5" : onPress === undefined ? "pe-2.5" : "px-2.5",
+        )}
       >
         {children}
       </span>

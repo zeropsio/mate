@@ -165,7 +165,7 @@ export interface CrewTabLineInput {
 
 /**
  * The first thing a crew waits on the reader for, in the menu's Needs you words, on whom it stands
- * (`crewNeedOwner`): "Accept Theo's work", "Answer Ines"; `null` while nothing waits.
+ * (`crewNeedOwner`): "Review Theo's work", "Answer Ines"; `null` while nothing waits.
  */
 export function crewNeedOf(
   needs: ReadonlyArray<Pick<CrewAttention, "kind" | "handle" | "agentRefused" | "limit">>,

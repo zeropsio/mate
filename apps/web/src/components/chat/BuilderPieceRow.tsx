@@ -60,7 +60,8 @@ import { useHeldHqAppDetail } from "../../zerops/useHqAppDetail";
 import { useProjectName } from "../../zerops/projectDoor";
 import { useSecondsNowMs } from "../../zerops/useNowMs";
 import { ConversationCard } from "../ask/AskCard";
-import { Button, InlineButton } from "../ui/button";
+import { Button } from "../ui/button";
+import { NameDoor } from "../ui/opens";
 import { Card } from "../ui/card";
 import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -328,9 +329,9 @@ export function HandedPieceCard({
 }) {
   const { at, builder, reviewer } = process;
   const name = (
-    <InlineButton onClick={onOpen} tone="plain">
+    <NameDoor className="max-w-full min-w-0" onClick={onOpen}>
       {title}
-    </InlineButton>
+    </NameDoor>
   );
   if (at === "done")
     return (

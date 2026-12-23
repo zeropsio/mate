@@ -26,6 +26,7 @@
  * own says so (`crewCardOrigin`) — a task card carries that line once the
  * conversation has one. What runs past the composer scrolls above it.
  */
+import { InlineFold } from "~/components/ui/opens";
 import {
   CREW_JOB_WORDS,
   CREW_PREVIOUS_STINT_LINK,
@@ -53,7 +54,7 @@ import { Spinner } from "../../ui/spinner";
 import { Textarea } from "../../ui/textarea";
 import { MateFace } from "../primitives";
 import { MATE_EMPTY_FACE_CLASS, MATE_EMPTY_HEADLINE_CLASS } from "../ZeropsMateEmptyState";
-import { CrewTextButton, CrewTip } from "./CrewParts";
+import { CrewTip } from "./CrewParts";
 import {
   crewmateEmptyModel,
   readFinishedWork,
@@ -410,13 +411,14 @@ function CrewmateWork({
       </ul>
       {all || (work.length <= WORK_SHOWN && !more) ? null : (
         <div className="flex h-7 items-center text-line">
-          <CrewTextButton
-            label={crewShowAllWord(more ? null : work.length)}
-            onPress={() => {
+          <InlineFold
+            onClick={() => {
               setAll(true);
               onShowAll?.();
             }}
-          />
+          >
+            {crewShowAllWord(more ? null : work.length)}
+          </InlineFold>
         </div>
       )}
     </div>

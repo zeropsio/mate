@@ -679,7 +679,7 @@ function VariableCell({
             <MenuTrigger
               disabled={!mayEdit}
               render={
-                <Button className="w-full min-w-0 shrink justify-start" size="xs" variant="ghost" />
+                <Button className="w-full min-w-0 shrink justify-start" size="xs" variant="cell" />
               }
             />
           }
@@ -772,7 +772,7 @@ function VariableCell({
           <PopoverTrigger
             disabled={!mayEdit}
             render={
-              <Button className="w-full min-w-0 shrink justify-start" size="xs" variant="ghost" />
+              <Button className="w-full min-w-0 shrink justify-start" size="xs" variant="cell" />
             }
           />
         }

@@ -639,7 +639,7 @@ export function CodeChanges({ composerDraftTarget, mateName }: CodeChangesProps)
         {previewError ? (
           <Failure
             action={
-              <Button onClick={refreshGitDiff} size="sm" variant="link">
+              <Button onClick={refreshGitDiff} size="sm" variant="ghost">
                 Try again
               </Button>
             }

@@ -23,7 +23,9 @@ export function UsageReadStatus({
       {read.kind === "reading" ? null : (
         <>
           {" "}
-          <InlineButton onClick={onRetry}>Try again</InlineButton>
+          <InlineButton tone="act" onClick={onRetry}>
+            Try again
+          </InlineButton>
         </>
       )}
     </Text>

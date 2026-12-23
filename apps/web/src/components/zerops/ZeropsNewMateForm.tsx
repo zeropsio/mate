@@ -19,12 +19,13 @@
  * tint's shape. A pick sticks. The face is HQ's record from the Mate's birth (its registration),
  * so the Mate wears it everywhere from its first moment.
  */
+import { FoldButton } from "~/components/ui/opens";
 import type { EnvironmentRecipeChoice, ZeropsMateFace } from "@t3tools/client-runtime/zerops";
 import type { MatePersona } from "@t3tools/contracts";
 import type { ProjectGrant } from "@t3tools/client-runtime/zerops/projectAccess";
 import type { TakenBotNames } from "@t3tools/client-runtime/zerops/projections";
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
-import { ChevronDownIcon, PencilIcon, DicesIcon } from "lucide-react";
+import { PencilIcon, DicesIcon } from "lucide-react";
 import {
   useEffect,
   useEffectEvent,
@@ -472,7 +473,7 @@ export function ZeropsNewMateForm({
                   refusal={error}
                   waiting={error === undefined ? line : undefined}
                 />
-                <Button
+                <FoldButton
                   aria-expanded={options}
                   className="w-full"
                   onClick={() => {
@@ -480,17 +481,9 @@ export function ZeropsNewMateForm({
                   }}
                   size="lg"
                   type="button"
-                  variant="ghost-muted"
                 >
                   {options ? "Close" : "More settings"}
-                  <ChevronDownIcon
-                    aria-hidden
-                    className={cn(
-                      "transition-[rotate] duration-200 ease-out-strong",
-                      options ? "rotate-180" : undefined,
-                    )}
-                  />
-                </Button>
+                </FoldButton>
               </div>
             ) : null}
             {/* The options open as a glide, the dialog growing with them (`useOptionsGlide`),

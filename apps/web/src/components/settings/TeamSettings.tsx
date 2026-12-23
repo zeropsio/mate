@@ -294,6 +294,7 @@ function PersonCard({
         {card.trouble === null ? null : <Failure cause={card.trouble} role="alert" size="line" />}
         {offer === null && !card.busy ? null : (
           <InlineButton
+            tone="act"
             aria-busy={card.busy || undefined}
             disabled={card.busy || person.userId === undefined}
             onClick={() => onSendAgain?.(person)}
@@ -307,9 +308,7 @@ function PersonCard({
     <FaceCard
       chips={
         <>
-          <Badge data-part="role" tone="info">
-            {person.role}
-          </Badge>
+          <Badge data-part="role">{person.role}</Badge>
           {person.you ? <Badge data-part="you">You</Badge> : null}
         </>
       }

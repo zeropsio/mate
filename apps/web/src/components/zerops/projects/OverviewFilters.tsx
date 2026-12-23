@@ -11,8 +11,8 @@ import { fadeFillOver } from "~/lib/loadFills";
 import { useCardRowFirstFilled } from "./cardRowFill";
 import { OverviewFiltersStandIn } from "./OverviewStandIn";
 
+import { DoorButton } from "~/components/ui/opens";
 import { Tab, TabCount, TabRow } from "../../ui/tab-strip";
-import { Button } from "../../ui/button";
 import { EmptyState } from "../../ui/empty";
 import { MateFace } from "../primitives";
 import { overviewFilterTabs, type OverviewShow } from "./projectsView.logic";
@@ -143,13 +143,9 @@ export function OverviewFilterEmpty({
 }) {
   const back =
     onShow === undefined ? (
-      <Button render={<Link search={{}} to="/zerops" />} size="sm" variant="link">
-        Show all projects
-      </Button>
+      <DoorButton render={<Link search={{}} to="/zerops" />}>Show all projects</DoorButton>
     ) : (
-      <Button onClick={() => onShow(undefined)} size="sm" variant="link">
-        Show all projects
-      </Button>
+      <DoorButton onClick={() => onShow(undefined)}>Show all projects</DoorButton>
     );
   return (
     <div data-zerops-surface="overview-filter-empty" role="status">

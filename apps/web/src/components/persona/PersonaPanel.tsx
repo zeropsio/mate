@@ -9,20 +9,14 @@
  * does; `PersonaPanel` feeds it from the Mate's settings and HQ and writes through the Mate's one
  * persona writer (`useWriteMatePersona`), so what it shows is always what the Mate shows.
  */
+import { DoorButton, InlineFold } from "~/components/ui/opens";
 import type { EnvironmentId, MatePersona } from "@t3tools/contracts";
 import { MATE_PERSONA_INSTRUCTIONS_MAX_LENGTH } from "@t3tools/contracts";
 import { PREMADE_PERSONA_TEMPLATES } from "@t3tools/shared/personaTemplates";
 import { mateFeedReadsAtom } from "@t3tools/client-runtime/data";
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
-import {
-  ArrowLeftIcon,
-  Building2Icon,
-  DramaIcon,
-  EllipsisIcon,
-  PenLineIcon,
-  type LucideIcon,
-} from "lucide-react";
+import { Building2Icon, DramaIcon, EllipsisIcon, PenLineIcon, type LucideIcon } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { SettingsPanelPage } from "~/components/RightPanelPage";
@@ -368,10 +362,9 @@ export function PersonaPanelBody(
           ref={rootRef}
         >
           <div className="-ms-2">
-            <Button onClick={() => close(true)} size="sm" variant="ghost">
-              <ArrowLeftIcon aria-hidden="true" />
+            <DoorButton to="back" onClick={() => close(true)} size="sm">
               {PERSONA_PAGE_WORDS.back}
-            </Button>
+            </DoorButton>
           </div>
           <PanelRows>
             <EditorHead mate={mate} model={model} start={view.start} />
@@ -471,9 +464,9 @@ export function PersonaPanelBody(
           <PanelGroup
             action={
               group.source === "org" && org.mayWrite ? (
-                <Button onClick={props.onManageTemplates} size="sm" variant="ghost">
+                <DoorButton onClick={props.onManageTemplates} size="sm">
                   {PERSONA_PAGE_WORDS.manage}
-                </Button>
+                </DoorButton>
               ) : null
             }
             data-persona-group={group.key}
@@ -501,7 +494,11 @@ export function PersonaPanelBody(
 function FailureLine(props: { readonly message: string; readonly onRetry: () => void }) {
   return (
     <Failure
-      action={<InlineButton onClick={props.onRetry}>{PERSONA_PAGE_WORDS.tryAgain}</InlineButton>}
+      action={
+        <InlineButton tone="act" onClick={props.onRetry}>
+          {PERSONA_PAGE_WORDS.tryAgain}
+        </InlineButton>
+      }
       cause={props.message}
       role="alert"
       size="line"
@@ -686,11 +683,11 @@ function PersonaCard(props: {
               <Failure
                 action={
                   orgSave.kind === "failed" && orgSave.onCheck !== undefined ? (
-                    <InlineButton onClick={orgSave.onCheck}>
+                    <InlineButton tone="act" onClick={orgSave.onCheck}>
                       {PERSONA_PAGE_WORDS.checkAgain}
                     </InlineButton>
                   ) : (
-                    <InlineButton onClick={() => props.onSaveAsOrg(persona)}>
+                    <InlineButton tone="act" onClick={() => props.onSaveAsOrg(persona)}>
                       {PERSONA_PAGE_WORDS.tryAgain}
                     </InlineButton>
                   )
@@ -738,9 +735,9 @@ function FoldedText(props: { readonly text: string }) {
         {props.text}
       </p>
       {folds ? (
-        <InlineButton onClick={() => setWhole((current) => !current)} tone="muted">
+        <InlineFold open={whole} onClick={() => setWhole((current) => !current)}>
           {whole ? PERSONA_PAGE_WORDS.showLess : PERSONA_PAGE_WORDS.showAll}
-        </InlineButton>
+        </InlineFold>
       ) : null}
     </div>
   );

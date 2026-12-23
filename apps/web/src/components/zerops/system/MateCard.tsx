@@ -19,6 +19,7 @@ import { PlusIcon } from "lucide-react";
 import { cloneElement, type ComponentProps, type ReactElement, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
+import { OpensSign } from "~/components/ui/opens";
 import { Card } from "~/components/ui/card";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { Text } from "~/components/ui/text";
@@ -87,6 +88,7 @@ function CompactCard({
         <span className="min-w-0 truncate text-emphasis leading-5 font-medium text-foreground">
           {title}
         </span>
+        {press === undefined ? null : <OpensSign className="-ms-1" />}
         {stamp === undefined || stamp === null ? null : (
           <Text
             className="inline-flex flex-none items-center gap-1.5 whitespace-nowrap"
@@ -127,9 +129,8 @@ function CompactCard({
           <span
             className={cn(
               "relative z-1 col-start-3 row-start-1 -my-1 flex items-center self-center",
-              // Its first door's icon stands on the words' edge.
               endDrops &&
-                "@max-[26rem]/mate-card:col-span-2 @max-[26rem]/mate-card:col-start-2 @max-[26rem]/mate-card:row-start-3 @max-[26rem]/mate-card:-ms-2.5",
+                "@max-[26rem]/mate-card:col-span-2 @max-[26rem]/mate-card:col-start-2 @max-[26rem]/mate-card:row-start-3 @max-[26rem]/mate-card:mt-0.5",
             )}
           >
             {end}

@@ -9,6 +9,7 @@
  * Read from the application's flow (`projectFlows`) and HQ's records, while the page shows. What a
  * row says is `projectFlow.ts`'s and `groupHistory.ts`'s (rule R5).
  */
+import { FoldButton } from "~/components/ui/opens";
 import { useMarkedLine } from "~/zerops/useMarkedLine";
 import { useAppNeedsYou } from "~/zerops/useNeedsYou";
 import { useNowMs } from "~/zerops/useNowMs";
@@ -990,9 +991,9 @@ export function PlaceReleaseHistory({
           <ZeropsReleaseRows {...rows} every={releases} releases={listed} />
           {earlier === 0 || all ? null : (
             <ReleaseListFoot>
-              <Button onClick={() => setAll(true)} size="sm" variant="ghost">
+              <FoldButton onClick={() => setAll(true)} size="sm">
                 {earlierReleasesLabel(earlier)}
-              </Button>
+              </FoldButton>
             </ReleaseListFoot>
           )}
         </ReleaseList>

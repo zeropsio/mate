@@ -76,7 +76,7 @@ import {
   type AccessHeld,
   type AccessPick,
 } from "./ProjectAccessChips";
-import { NewProjectAccess, NewProjectReach } from "./NewProjectAccess";
+import { NewProjectAccess } from "./NewProjectAccess";
 import { useHiddenEnvironments } from "./ReadAccessRequests";
 import {
   accessChanges,
@@ -99,7 +99,8 @@ import { PersonAvatarStack } from "../primitives";
 import { peopleSummary } from "../project/projectSetup.logic";
 import { SetupRow } from "../project/SetupCard";
 import { AccessUnread, PlaceAccessSummary } from "./PlaceAccessSummary";
-import { Button, InlineButton } from "../../ui/button";
+import { Button } from "../../ui/button";
+import { InlineDoor } from "../../ui/opens";
 
 const NO_ACCESS_MATES = Atom.make<ReadonlyArray<AccessMate>>([]);
 
@@ -583,7 +584,7 @@ export function PlaceAccess({
     <PlaceAccessSummary
       change={
         <span className="justify-self-start text-body">
-          <InlineButton
+          <InlineDoor
             render={
               <Link
                 hash={`access-${projectId}`}
@@ -595,7 +596,7 @@ export function PlaceAccess({
             }
           >
             {placeLinkWords(groupName, view.kind === "table" && view.editable)}
-          </InlineButton>
+          </InlineDoor>
         </span>
       }
       unread={<AccessUnread view={view} />}
@@ -722,7 +723,6 @@ export function ProjectAccessDraft({
   label,
   look = "fold",
   addLabel,
-  onOpen,
   held,
 }: {
   /** The app it is made in; `null` for a brand new app. */
@@ -739,8 +739,6 @@ export function ProjectAccessDraft({
   readonly look?: "fold" | "page" | "settings" | "line" | "chips" | "names";
   /** The page look's *Add people* words (`NewProjectAccess`). */
   readonly addLabel?: string;
-  /** The line look's press: opens the section. */
-  readonly onOpen?: (() => void) | undefined;
   /** What was chosen, held by the form above it (`AccessHeld`); absent, held here. */
   readonly held?: AccessHeld | undefined;
 }) {
@@ -790,7 +788,7 @@ export function ProjectAccessDraft({
     return view.kind === "reading" ? (
       <Skeleton className="h-4 w-64 max-w-full" />
     ) : (
-      <NewProjectReach onOpen={onOpen} reach={draftReach(view, organization)} />
+      draftReach(view, organization)
     );
   if (look === "names")
     return view.kind === "reading" ? (

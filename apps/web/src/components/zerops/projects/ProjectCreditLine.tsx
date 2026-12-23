@@ -15,7 +15,7 @@ import { useAccountDataOptional } from "~/zerops/accountData";
 import { hqCreditUrl } from "~/zerops/hqCredit";
 import { useCreditOffers } from "~/zerops/usePlatformCapabilities";
 
-import { InlineButton } from "../../ui/button";
+import { InlineDoor } from "../../ui/opens";
 import { mayReadBilling } from "@t3tools/client-runtime/zerops/billingAccess";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 
@@ -50,9 +50,12 @@ export function ProjectCreditLine({
     >
       {project?.name ?? "A project"} {stop.sentence}{" "}
       {!stop.topUp ? null : addCredit && orgId !== null ? (
-        <InlineButton render={<a href={hqCreditUrl(orgId)} rel="noreferrer" target="_blank" />}>
+        <InlineDoor
+          render={<a href={hqCreditUrl(orgId)} rel="noreferrer" target="_blank" />}
+          to="away"
+        >
           Top up in HQ
-        </InlineButton>
+        </InlineDoor>
       ) : (
         "Ask an owner to top up."
       )}

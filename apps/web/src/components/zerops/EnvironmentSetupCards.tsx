@@ -1,3 +1,4 @@
+import { DoorButton } from "~/components/ui/opens";
 import { hqOperationOf } from "@t3tools/client-runtime/data";
 import { projectSetup } from "@t3tools/client-runtime/data/projections/project";
 import { Atom } from "effect/reactivity";
@@ -9,7 +10,6 @@ import { useSecondsNowMs } from "~/zerops/useNowMs";
 import { useHqPersonNames } from "~/zerops/useZeropsMateOwners";
 import { useOperationPresses } from "~/zerops/useOperationPresses";
 
-import { Button } from "../ui/button";
 import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../ui/dialog";
 import { Failure } from "../ui/failure";
 import { OperationPressSaid } from "./OperationPressSaid";
@@ -182,9 +182,9 @@ function SetupLine({ card, cause }: { readonly card: ReactNode; readonly cause: 
     <>
       <Failure
         action={
-          <Button onClick={() => setOpen(true)} size="sm" variant="secondary">
+          <DoorButton to="pop" onClick={() => setOpen(true)} size="sm">
             Details
-          </Button>
+          </DoorButton>
         }
         cause={cause}
         size="line"

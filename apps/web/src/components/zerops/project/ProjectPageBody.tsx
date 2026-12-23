@@ -7,6 +7,7 @@
  * the group the overview's flow reads and draws through the same slots and system components its
  * card does, so a place and a Mate say the same on both; nothing on it is said twice.
  */
+import { InlineDoor, NameDoor } from "~/components/ui/opens";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { ZeropsMateVerb } from "../ZeropsMateCard";
 import { Fragment, useRef, useState, type ReactElement, type ReactNode } from "react";
@@ -20,7 +21,7 @@ import { usePlaceLines } from "../system/usePlaceLines";
 import { comingKeyOf } from "~/zerops/projectsInventory";
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 
-import { Button, InlineButton } from "../../ui/button";
+import { Button } from "../../ui/button";
 import { REVIEW_RELEASE_LABEL } from "~/zerops/review";
 import { productionRowsOf } from "~/zerops/putLive.logic";
 import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../../ui/dialog";
@@ -159,7 +160,7 @@ export function AutomatedMatesLine({
         <>
           {" "}
           <span className="whitespace-nowrap">
-            · <InlineButton render={settings}>Automation settings</InlineButton>
+            · <InlineDoor render={settings}>Automation settings</InlineDoor>
           </span>
         </>
       )}
@@ -860,15 +861,14 @@ export function StopLine({
   return (
     <span className="flex min-w-0 items-baseline gap-3 py-2 text-body">
       {notice === null ? (
-        <InlineButton
+        <NameDoor
           data-zerops-environment-id={environment.id}
           render={
             <Link params={{ groupId, projectId: environment.id }} to="/group/$groupId/$projectId" />
           }
-          tone="plain"
         >
           {environmentTitle(environment.tier, environment.name)}
-        </InlineButton>
+        </NameDoor>
       ) : null}
       {notice === null && firstWord !== undefined ? (
         <Text

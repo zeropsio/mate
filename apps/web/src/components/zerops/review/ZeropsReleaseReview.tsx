@@ -1,3 +1,4 @@
+import { DoorButton, FoldButton, OpensSign } from "~/components/ui/opens";
 import { HqProblems } from "./HqProblems";
 import { GitDeliveryStatus } from "../GitDeliveryStatus";
 /**
@@ -217,17 +218,15 @@ function OutsideCommitsList({
           {outsideCommitsWords(outside.count, outside.atLeast)}
         </Text>
         {list.state === "closed" || list.state === "reading" ? (
-          <Button
-            className="-ms-2"
+          <FoldButton
             disabled={list.state === "reading"}
             onClick={list.state === "closed" ? list.onShow : undefined}
             size="sm"
-            variant="link"
           >
             <SpinnerOver waitsFor={list.state === "reading" ? "Comparing" : undefined}>
               Show commits
             </SpinnerOver>
-          </Button>
+          </FoldButton>
         ) : null}
       </div>
       {list.state === "failed" ? (
@@ -556,6 +555,9 @@ function ReleaseChangeRow({
   readonly appId: string | undefined;
 }) {
   const card = useReleaseLook().kind === "card";
+  const opens =
+    onOpen !== undefined &&
+    (row.change !== undefined || (appId !== undefined && row.commit !== undefined));
   const parts = (
     <span className={cn(RELEASE_ROW, "pointer-fine:group-hover/row:bg-item-hover")}>
       {row.change !== undefined ? (
@@ -569,13 +571,14 @@ function ReleaseChangeRow({
       )}
       <ReleaseRowMaker row={row} />
       <Text
-        className={card ? "font-normal" : undefined}
+        className={cn(card && "font-normal", !opens && "col-span-2")}
         render={<span />}
         truncate
         variant="heading"
       >
         {row.title}
       </Text>
+      {opens ? <OpensSign /> : null}
     </span>
   );
   if (onOpen === undefined) return parts;
@@ -653,7 +656,7 @@ function PlanLate({
     >
       {RELEASE_READING_LATE}
       {onAgain !== undefined ? (
-        <InlineButton data-release-plan-again="" onClick={onAgain}>
+        <InlineButton tone="act" data-release-plan-again="" onClick={onAgain}>
           {TRY_AGAIN}
         </InlineButton>
       ) : null}
@@ -677,7 +680,7 @@ function SheetLine({
       {again === undefined ? null : (
         <>
           {" "}
-          <InlineButton data-release-plan-again="" onClick={again.onPress}>
+          <InlineButton tone="act" data-release-plan-again="" onClick={again.onPress}>
             {again.label}
           </InlineButton>
         </>
@@ -805,7 +808,7 @@ function ReleaseVersionField({
             disabled={disabled}
             onClick={() => version.onChange(suggestion.tag.slice(1))}
             size="sm"
-            variant="link"
+            variant="ghost"
           >
             Use it
           </Button>
@@ -1862,9 +1865,9 @@ function RollbackListSection({
           {list.state === "unrecorded" && list.compare !== undefined ? (
             <>
               {" · "}
-              <Button onClick={list.compare} size="sm" variant="link">
+              <DoorButton onClick={list.compare} size="sm">
                 Compare
-              </Button>
+              </DoorButton>
             </>
           ) : null}
         </Text>

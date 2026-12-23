@@ -9,6 +9,7 @@
  * a bar a day for 30 days; then this month by project, each with its share. A member Zerops shows
  * no finances to is told so, never shown a zero.
  */
+import { FoldButton } from "~/components/ui/opens";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { clockWords, dayWords, type HourClock, sameDay } from "@t3tools/shared/dateWords";
 import { useHourClock } from "../../hooks/useHourClock";
@@ -602,9 +603,9 @@ function ProjectsSection({ spending }: { readonly spending: Spending }): JSX.Ele
     <SettingsGroup
       action={
         projects.length > PROJECTS_SHOWN ? (
-          <Button onClick={() => setAll(!all)} size="sm" variant="ghost">
+          <FoldButton onClick={() => setAll(!all)} open={all} size="sm">
             {all ? "Show fewer" : `Show all ${String(projects.length)}`}
-          </Button>
+          </FoldButton>
         ) : undefined
       }
       count={`${monthName(spending.month)} so far`}

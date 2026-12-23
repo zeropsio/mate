@@ -1,4 +1,5 @@
 /** A project's code rows link to each repository and say the state of its remote. */
+import { OpensSign } from "~/components/ui/opens";
 import type { ZeropsProjectFlow } from "~/zerops/projectFlows";
 import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import { HQ_REMOTE_WRITE_VERB, hqOffer } from "@t3tools/shared/hqOffers";
@@ -6,7 +7,7 @@ import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
 import { GitBranchIcon } from "lucide-react";
 import { useState } from "react";
 import { GitHubIcon } from "~/components/Icons";
-import { Button, InlineButton } from "~/components/ui/button";
+import { InlineButton } from "~/components/ui/button";
 import { List } from "~/components/ui/list";
 import { Loading } from "~/components/ui/loading";
 import { RealName } from "~/components/ui/real-name";
@@ -16,7 +17,7 @@ import { useGitMirrorApps } from "~/zerops/useGitMirrorApps";
 import { useGitTargetOperations } from "~/zerops/useGitTargetOperations";
 import { useNowMs } from "~/zerops/useNowMs";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
-import { GitBrowserLink, useGitLinkProps } from "../gitBrowser/GitBrowserLink";
+import { GitBrowserLink } from "../gitBrowser/GitBrowserLink";
 import { mirrorAuthorityLine } from "../gitMirror.logic";
 import {
   repoState,
@@ -146,7 +147,6 @@ function RepoRow({
     actions: {},
   });
   const to = { appId: project, repo: entry.name };
-  const link = useGitLinkProps(to);
   const onGithub = state.destination?.href.startsWith("https://github.com/") === true;
   return (
     <Row
@@ -162,11 +162,7 @@ function RepoRow({
             onToken={() => {}}
             onSetUpGithub={() => {}}
           />
-        ) : (
-          <Button render={<a {...link} />} size="sm" variant="secondary">
-            Open repository
-          </Button>
-        )
+        ) : undefined
       }
       lead={onGithub ? <GitHubIcon aria-hidden="true" /> : <GitBranchIcon aria-hidden="true" />}
       line={
@@ -191,6 +187,7 @@ function RepoRow({
       title={
         <GitBrowserLink to={to} tone="plain">
           <RealName>{entry.name}</RealName>
+          <OpensSign className="self-center" />
         </GitBrowserLink>
       }
     />

@@ -193,6 +193,7 @@ import { MateDetailFailure } from "./MateDetailFailure";
 import { useMateDetailRead } from "~/zerops/accountEnvironments";
 import { ARRIVAL_ACTS_CLASS, MateLinkLine, MateOpeningLine } from "./MateLinkLine";
 import { ZeropsProjectLink } from "./ZeropsProjectLink";
+import { DoorButton } from "~/components/ui/opens";
 import { Button } from "../ui/button";
 import { HAND_OVER_VERB, mateKeyRefused } from "~/zerops/mateHandOver.logic";
 import { SidebarInset } from "../ui/sidebar";
@@ -1724,13 +1725,13 @@ export function ComingBelow({
           {/* The whole process stays in Platform: a quiet link inside the details, never a
               second primary beside the way on. */}
           {setupFailureDetails?.projectUrl === undefined ? null : (
-            <Button
+            <DoorButton
               render={<a href={setupFailureDetails.projectUrl} target="_blank" rel="noreferrer" />}
               size="sm"
-              variant="link"
+              to="away"
             >
               Open the process in Platform
-            </Button>
+            </DoorButton>
           )}
         </FailureDetails>
       )}

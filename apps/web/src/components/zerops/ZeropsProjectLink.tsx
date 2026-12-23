@@ -17,7 +17,7 @@ export function ZeropsProjectLink({ projectUrl }: { readonly projectUrl: string 
         </a>
       }
       size="sm"
-      variant="sidebar"
+      variant="outline"
     />
   );
 }

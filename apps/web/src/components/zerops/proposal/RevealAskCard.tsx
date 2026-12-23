@@ -54,14 +54,16 @@ export function RevealAskCard(props: RevealAskCardProps) {
     state.kind === "working" && state.pressed === null ? (
       props.confirm
     ) : props.value !== null ? (
-      <InlineButton onClick={props.onHide}>Hide</InlineButton>
+      <InlineButton tone="act" onClick={props.onHide}>
+        Hide
+      </InlineButton>
     ) : state.kind === "failed" && props.mayRetry ? (
       <Button onClick={props.onReveal} variant="secondary">
         Try again
       </Button>
     ) : state.kind === "done" && props.mayReveal ? (
       // Its line once told: the way on is a link in it.
-      <InlineButton disabled={props.blocked !== undefined} onClick={props.onReveal}>
+      <InlineButton tone="act" disabled={props.blocked !== undefined} onClick={props.onReveal}>
         Reveal again
       </InlineButton>
     ) : undefined;

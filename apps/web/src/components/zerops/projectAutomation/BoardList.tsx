@@ -8,7 +8,13 @@
  * stop's lane; Needs you is the menu's list. The keyboard walks every row (↑ ↓ or j k): Enter opens
  * a task's panel or a change's review.
  */
-import { changePressWords, flowVerbLabel, type LiveVersion } from "@t3tools/client-runtime/zerops";
+import { DoorButton, FoldButton } from "~/components/ui/opens";
+import {
+  changePressWords,
+  flowVerbLabel,
+  REVIEW_LABEL,
+  type LiveVersion,
+} from "@t3tools/client-runtime/zerops";
 import {
   PLACE_STOP,
   WORK_PHASE_WORDS,
@@ -17,7 +23,7 @@ import {
 import { MATE_BAR_WORDS } from "@t3tools/client-runtime/zerops/mateBar";
 import { WORK_ASK_PRESSES, type SharedHold } from "@t3tools/client-runtime/zerops/work/workStep";
 import type { MateMarkState } from "@t3tools/shared/brand";
-import { ChevronDownIcon, SquareKanbanIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon, SquareKanbanIcon } from "lucide-react";
 
 import {
   useEffect,
@@ -38,7 +44,7 @@ import { useHqProjectPerson } from "~/zerops/useZeropsMateOwners";
 import { cn } from "~/lib/utils";
 
 import { Badge } from "../../ui/badge";
-import { Button, InlineButton } from "../../ui/button";
+import { Button } from "../../ui/button";
 import { Collapsible, CollapsiblePanel } from "../../ui/collapsible";
 import { Dot } from "../../ui/dot";
 import { Failure } from "../../ui/failure";
@@ -555,7 +561,12 @@ function BoardItemRow({
         />
         <TooltipPopup align="start">{title}</TooltipPopup>
       </Tooltip>
-      {end === null ? null : <span className={SEAT}>{end}</span>}
+      {end === null && onOpen === undefined ? null : (
+        <span className={SEAT}>
+          {end}
+          {onOpen === undefined ? null : <ChevronRightIcon aria-hidden="true" className={OPENS} />}
+        </span>
+      )}
     </li>
   );
 }
@@ -651,11 +662,11 @@ function RowWords({ look }: { readonly look: RowLook }) {
 }
 
 /**
- * The presses a row offers: Accept on HQ's `approve` ask, Take, and Let its Mate try again on HQ's `retry` ask, as a change's
- * row does. Every other move of the reader's is said by the row's word and pressed in the task's
- * panel or the change's review, which the row opens.
+ * The presses a row offers: Take, and every move that is the reader's, so a row that waits on them
+ * shows what to press. Marking done and dropping a need stay in the task's panel, where what they
+ * end is read first.
  */
-const ROW_VERBS: ReadonlySet<TaskVerb> = new Set(["approve", "take", "retry"]);
+const ROW_VERBS: ReadonlySet<TaskVerb> = new Set(["approve", "take", "retry", "review", "answer"]);
 
 /**
  * What leads a task's row wherever the Board's rows stand (its lanes, a project's Overview card):
@@ -830,9 +841,20 @@ function ChangeItem({
         <ChangeBylineMark byline={change.byline} className="shrink-0" face={face} state={state} />
       }
       end={
-        ask === null || mate === undefined ? null : (
+        ask !== null && mate !== undefined ? (
           <AskChangeMate appId={changes.appId} ask={ask} item={item} mateName={mate.name} />
-        )
+        ) : change.button !== undefined && item.heldOnBoard !== true ? (
+          <Button
+            aria-label={`${REVIEW_LABEL} ${change.numberLabel}`}
+            onClick={(event) => {
+              open(event.currentTarget);
+            }}
+            size="sm"
+            variant="secondary"
+          >
+            {REVIEW_LABEL}
+          </Button>
+        ) : null
       }
       mark={<WorkMark asks={look.asks} ink={look.ink} number={look.number} phase={look.phase} />}
       onOpen={open}
@@ -961,7 +983,8 @@ function ReleaseOfferPress({ offer }: { readonly offer: ReleaseOffer }) {
       size="xs"
       variant="secondary"
     >
-      {words.label}
+      {/* It opens the release's review, where Release is pressed: the button says so. */}
+      {offer.releasing ? words.label : `${REVIEW_LABEL} release ${offer.tag}`}
     </Button>
   );
   return words.sentence === undefined ? (
@@ -990,7 +1013,7 @@ function MainLaneActions({
   const [first, ...more] = history ?? [];
   if (first === undefined) return children;
   return (
-    <span className="flex min-w-0 items-center gap-3 max-sm:contents">
+    <span className="flex min-w-0 items-center gap-2 max-sm:contents">
       {more.length === 0 ? (
         <MainHistoryLink to={first} />
       ) : (
@@ -1007,9 +1030,9 @@ function MainHistoryLink({ to }: { readonly to: GitLink }) {
     <Tooltip>
       <TooltipTrigger
         render={
-          <InlineButton className="shrink-0" render={<a {...props} />}>
+          <DoorButton render={<a {...props} />} size="xs">
             History
-          </InlineButton>
+          </DoorButton>
         }
       />
       <TooltipPopup>Everything in the merged code, day by day</TooltipPopup>
@@ -1021,10 +1044,9 @@ function MainHistoryPicker({ repositories }: { readonly repositories: ReadonlyAr
   return (
     <Menu>
       <MenuTrigger
-        render={<InlineButton aria-label="History: pick a repository" className="shrink-0" />}
+        render={<DoorButton aria-label="History: pick a repository" size="xs" to="pop" />}
       >
         History
-        <ChevronDownIcon aria-hidden="true" className="ms-1 inline-block size-3.5 align-[-2px]" />
       </MenuTrigger>
       <MenuPopup align="start">
         <MenuGroup>
@@ -1118,7 +1140,7 @@ function LiveVersionPicker({
     <Menu>
       <MenuTrigger
         render={
-          <Button aria-label={`Live, ${label}: pick a version`} size="sm" variant="sidebar" />
+          <Button aria-label={`Live, ${label}: pick a version`} size="sm" variant="outline" />
         }
       >
         <span className="text-line tabular-nums">{label}</span>
@@ -1528,8 +1550,7 @@ export function BoardLanes({
           // An ended lane past its latest few: opened in place, its words on the titles' edge
           // in the rows' line ink, so it reads as the list going on rather than a link of its own.
           <Text className={MORE} render={<div />} variant="remark">
-            <InlineButton
-              aria-expanded={lane.open && lane.unread === 0}
+            <FoldButton
               onClick={() => {
                 // Open, it reads what HQ holds beyond its rows while any is unread; shut, it
                 // opens; open with nothing left to read, it shuts.
@@ -1542,19 +1563,13 @@ export function BoardLanes({
                 });
                 if (!fewer && lane.unread > 0) history?.onShowEarlier();
               }}
-              tone="muted"
+              open={lane.open && lane.unread === 0}
+              size="xs"
             >
               {lane.open && lane.unread === 0
                 ? "Show fewer"
                 : `Show ${String(lane.earlier)} earlier`}
-              <ChevronDownIcon
-                aria-hidden="true"
-                className={cn(
-                  "transition-transform duration-150",
-                  lane.open && lane.unread === 0 && "rotate-180",
-                )}
-              />
-            </InlineButton>
+            </FoldButton>
           </Text>
         ) : null}
       </section>
@@ -1704,8 +1719,14 @@ const TITLE = "col-start-2 row-start-1 min-w-0";
 const WORDS =
   "col-start-3 row-start-1 ms-4 flex min-w-0 max-w-72 justify-end max-sm:col-start-2 max-sm:col-end-4 max-sm:row-start-2 max-sm:ms-0 max-sm:max-w-none max-sm:justify-start";
 
-/** The row's end, inside its ground: the reader's press. */
-const SEAT = "z-1 col-start-4 row-start-1 ms-3 me-2.5 self-center justify-self-end";
+/**
+ * The row's end, inside its ground: the reader's press, then the sign that the row itself opens.
+ * What lies between them is the row's own press.
+ */
+const SEAT =
+  "pointer-events-none z-1 col-start-4 row-start-1 ms-3 me-2.5 flex items-center gap-2 self-center justify-self-end *:pointer-events-auto";
+const OPENS =
+  "pointer-events-none! size-4 text-muted-foreground transition-colors duration-150 group-hover/task:text-foreground";
 
 /**
  * The lanes: each a group 48 px under the last, its head hugging its rows, so its words stand
@@ -1721,7 +1742,7 @@ const LANE = "grid min-w-0 gap-2";
 const META = "truncate text-line leading-4.5 text-muted-foreground tabular-nums";
 
 /** An ended lane past its latest few, on the titles' edge, and its stand-in while read. */
-const MORE = "flex min-h-8 items-center ps-11.5";
+const MORE = "flex min-h-8 items-center ps-9.5";
 
 /** A line of the Board's: a read that failed. */
 const LINE = "flex min-h-10 items-center gap-2 py-1.5";

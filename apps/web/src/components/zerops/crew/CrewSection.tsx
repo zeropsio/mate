@@ -450,7 +450,7 @@ function Line({
                 render={
                   <Button
                     className={cn(
-                      "-ms-2.5 min-w-0 shrink",
+                      "min-w-0 shrink",
                       // A task that waits says so under its name: both stand whole.
                       work.waits != null && "h-auto min-h-7 text-start whitespace-normal",
                     )}
@@ -513,7 +513,6 @@ function Line({
           {presses.onPutBack === null ? null : (
             <Button
               aria-label={TAKEN_TASK_PRESSES.releaseName}
-              className={line.need === null ? "-me-2.5" : undefined}
               disabled={busy}
               onClick={presses.onPutBack}
               size="sm"
@@ -696,7 +695,7 @@ export function NeedPress({
   if (need === null) return null;
   return (
     <Button
-      className={cn("-me-2.5 min-w-0 shrink", pushed && "ms-auto")}
+      className={cn("min-w-0 shrink", pushed && "ms-auto")}
       data-crew-need=""
       onClick={() => onNeed(need.opens)}
       size="sm"
@@ -733,7 +732,7 @@ function WorkNeedPress({
       <TooltipTrigger
         render={
           <Button
-            className="-me-2.5 ms-auto min-w-0 shrink"
+            className="ms-auto min-w-0 shrink"
             data-crew-need=""
             onClick={onOpen}
             size="sm"

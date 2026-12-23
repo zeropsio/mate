@@ -128,7 +128,6 @@ export function ZeropsDataBlob({ blob, name }: ZeropsDataBlobProps) {
     <div className="space-y-2 p-3" data-zerops-data-blob data-zerops-data-blob-kind={preview.kind}>
       {canDownloadBlob(blob) ? (
         <Button
-          className="-ms-2"
           data-zerops-data-download
           render={
             <a
@@ -137,7 +136,7 @@ export function ZeropsDataBlob({ blob, name }: ZeropsDataBlobProps) {
             />
           }
           size="xs"
-          variant="link"
+          variant="ghost"
         >
           Download preview
         </Button>

@@ -18,6 +18,7 @@
  * something renders it. Plain function calls evaluate immediately instead,
  * so the whole expanded tree is present and inspectable from one call.
  */
+import { FoldButton } from "~/components/ui/opens";
 import {
   treePathKey,
   describeKeyExpiry,
@@ -160,16 +161,14 @@ function renderNodeList({
       ))}
       {entry.nextCursor !== undefined ? (
         <li style={{ paddingLeft: depth * 12 }}>
-          <Button
-            className="-ms-2"
+          <FoldButton
             data-zerops-data-tree-load-more={key}
             disabled={loadingKeys.has(key)}
             onClick={() => onLoadMore(path, entry.nextCursor as string)}
             size="xs"
-            variant="link"
           >
             Load more
-          </Button>
+          </FoldButton>
         </li>
       ) : null}
     </ul>

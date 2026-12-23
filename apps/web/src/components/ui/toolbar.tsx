@@ -22,7 +22,8 @@ import { cn } from "~/lib/utils";
  * `FloatingAction`; a choice among a few is a `ToggleGroup`.
  */
 const toolbarVariants = cva(
-  "flex w-fit max-w-full items-center border bg-popover text-popover-foreground",
+  // The bar is the edge of a press that stands in it alone.
+  "flex w-fit max-w-full items-center border bg-popover text-popover-foreground [&>button:only-child]:border-transparent",
   {
     defaultVariants: { size: "sm" },
     variants: {

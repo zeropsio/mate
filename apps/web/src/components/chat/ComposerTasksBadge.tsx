@@ -188,7 +188,7 @@ export const ComposerTasksDrawer = memo(function ComposerTasksDrawer({
     >
       <div className="flex items-center gap-1 px-3 py-1.5 sm:px-4">
         <Button
-          variant="ghost-muted"
+          variant="ghost"
           size="xs"
           className="min-w-0 flex-1 justify-start"
           aria-expanded="true"

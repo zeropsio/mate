@@ -5,7 +5,7 @@
  */
 import type { ReactNode } from "react";
 
-import { InlineButton } from "~/components/ui/button";
+import { NameDoor } from "~/components/ui/opens";
 import { cn } from "~/lib/utils";
 import { MateDot } from "../MateDot";
 import { drawn } from "../projects/flowSteps";
@@ -62,15 +62,14 @@ export function MateRow({
           ) : (
             <span className={NAME}>
               {/* The name opens the Mate: its press spans the row, under the row's own presses. */}
-              <InlineButton
+              <NameDoor
                 aria-label={`Open ${name}`}
                 className="max-w-full after:absolute after:inset-0"
                 data-ov-mate-open=""
                 onClick={onOpen}
-                tone="plain"
               >
-                <span className="truncate">{name}</span>
-              </InlineButton>
+                {name}
+              </NameDoor>
             </span>
           )}
           {mark}
@@ -136,15 +135,14 @@ export function ComingMateRow({
           ) : (
             <span className={NAME}>
               {/* The name opens the Mate: its press spans the row, under the row's own presses. */}
-              <InlineButton
+              <NameDoor
                 aria-label={`Open ${name}`}
                 className="max-w-full after:absolute after:inset-0"
                 data-ov-mate-open=""
                 onClick={onOpen}
-                tone="plain"
               >
-                <span className="truncate">{name}</span>
-              </InlineButton>
+                {name}
+              </NameDoor>
             </span>
           )}
         </span>

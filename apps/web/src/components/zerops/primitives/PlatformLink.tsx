@@ -24,7 +24,7 @@ export function PlatformLink({
       render={<a href={href} rel="noreferrer" target="_blank" />}
       size={compact ? "icon-sm" : "sm"}
       title={compact ? "Open in Platform" : undefined}
-      variant="ghost-muted"
+      variant="ghost"
     >
       {marked ? <ZeropsMark className="size-3.5 shrink-0" /> : null}
       {compact ? null : <span className="max-sm:hidden">Open in Platform</span>}

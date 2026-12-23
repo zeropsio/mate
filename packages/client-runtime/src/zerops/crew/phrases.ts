@@ -763,7 +763,7 @@ export const CREW_LIMIT_PRESS = {
 
 /**
  * What a crewmate's need asks of the reader, by its kind: the phrase every list of what waits says
- * it in ("Accept Theo's work", "Theo wants the shared dev site") and the one word its row ends in.
+ * it in ("Review Theo's work", "Theo wants the shared dev site") and the one word its row ends in.
  * The Crew tab's line, the menu's Needs you and its rows all read this one answer.
  */
 export function crewNeedAct(
@@ -776,14 +776,14 @@ export function crewNeedAct(
   // The word is its press's, which opens where the need is answered: named for what it opens,
   // never for the act its card then offers (a plan's Accept read Accept and only scrolled there).
   if (need.kind === "ready")
-    return { phrase: `Accept ${crewPossessive(name)} work`, word: CREW_RUN_PRESS.review };
+    return { phrase: `Review ${crewPossessive(name)} work`, word: CREW_RUN_PRESS.review };
   if (need.kind === "chat" || need.row === "question")
     return { phrase: `Answer ${name}`, word: "Answer" };
   switch (need.row) {
     case "plan":
       return { phrase: `Accept ${crewPossessive(name)} plan`, word: "See plan" };
     case "ready-to-land":
-      return { phrase: `Accept ${crewPossessive(name)} work`, word: CREW_RUN_PRESS.review };
+      return { phrase: `Review ${crewPossessive(name)} work`, word: CREW_RUN_PRESS.review };
     case "show-on-dev":
       return { phrase: crewShowOnDevAsk(name), word: CREW_ROW_VERBS.letIt };
     case "landing-wait":
@@ -812,12 +812,14 @@ export function crewNeedAct(
 }
 
 /**
- * The reader's move on a crew's built pieces, the first by its builder's name: "Accept Pax's
- * work", "Accept Pax's work and 3 more".
+ * The reader's move on a crew's built pieces, the first by its builder's name: "Review Pax's
+ * work", "Review Pax's work and 3 more pieces".
  */
 export function crewReviewAct(name: string, pieces: number): string {
   const { phrase } = crewNeedAct(name, { kind: "ready" });
-  return pieces > 1 ? `${phrase} and ${pieces - 1} more` : phrase;
+  return pieces > 1
+    ? `${phrase} and ${pieces - 1} more ${pieces === 2 ? "piece" : "pieces"}`
+    : phrase;
 }
 
 /**
@@ -1299,7 +1301,7 @@ export const crewSeatTip = (
 
 /**
  * A crew that holds a Board task, as the task's row, sheet and folded Up next row say it: "Check at
- * work", "Check · Accept Theo's work", "Up next for Docs, after Check", "Up next for Docs".
+ * work", "Check · Review Theo's work", "Up next for Docs, after Check", "Up next for Docs".
  */
 export function crewOnTaskWords(
   on:

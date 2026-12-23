@@ -308,13 +308,12 @@ export function useNewProjectAnswer(): NewProjectAnswer {
     landed,
     form: {
       // A brand new app: its creator, and whom the organization's roles give it.
-      access: (onChange, _mate, onOpen, held) => (
+      access: (onChange, _mate, shut, held) => (
         <ProjectAccessDraft
           groupId={null}
           kind="mate"
           label="Who gets access to this project"
-          look={onOpen === undefined ? "settings" : "line"}
-          onOpen={onOpen}
+          look={shut === true ? "line" : "settings"}
           onChange={onChange}
           held={held}
         />

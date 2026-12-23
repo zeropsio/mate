@@ -18,9 +18,9 @@ export type ThreadToastData = {
     props: ComponentPropsWithoutRef<"button">;
   }>;
   secondaryActionProps?: ComponentPropsWithoutRef<"button">;
-  secondaryActionVariant?: "primary" | "secondary" | "ghost" | "destructive" | "link";
+  secondaryActionVariant?: "primary" | "secondary" | "ghost" | "destructive";
   actionLayout?: "inline" | "stacked-end";
-  actionVariant?: "primary" | "secondary" | "ghost" | "destructive" | "link";
+  actionVariant?: "primary" | "secondary" | "ghost" | "destructive";
 };
 
 export const toastManager = Toast.createToastManager<ThreadToastData>();

@@ -24,6 +24,7 @@ import { AskFooter, AskUnderRow, ConversationCard, askMarks } from "../../ask/As
 import type { AskState } from "../../ask/ask.logic";
 import { NOT_NOW } from "../../ask/ask.logic";
 import { Button } from "../../ui/button";
+import { OpensSign } from "../../ui/opens";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../ui/menu";
 import { Text } from "../../ui/text";
 import { BoardTaskFields } from "./BoardTaskFields";
@@ -263,6 +264,7 @@ export function BoardAskCardView({
                 variant="bare"
               >
                 {shownTitle}
+                <OpensSign className="ms-1 inline-block align-[-0.2em]" />
               </Button>
             )}
           </>

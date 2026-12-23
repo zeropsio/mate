@@ -220,9 +220,7 @@ function FollowRule({
             </Text>
           )}
           {press === null ? null : (
-            // Its words end on the cards' edge.
             <Button
-              className="-me-2"
               disabled={!editable}
               onClick={() => onPick(press.value)}
               size="xs"

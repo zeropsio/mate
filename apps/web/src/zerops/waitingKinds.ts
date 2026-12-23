@@ -11,7 +11,11 @@ import {
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { NeedsYouPerson } from "@t3tools/client-runtime/data";
 import { NEED_WORDS, WORK_PRESS_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
-import { workNeedPhrase, workNeedWord } from "@t3tools/client-runtime/zerops/work/workStep";
+import {
+  workAskPress,
+  workNeedPhrase,
+  workNeedWord,
+} from "@t3tools/client-runtime/zerops/work/workStep";
 import { mateTurnRefused } from "@t3tools/client-runtime/data/mateStatus";
 import { needsSignIn } from "@t3tools/client-runtime/zerops/signInWords";
 
@@ -67,9 +71,15 @@ function releaseAskWords({ by, count, title }: WaitingReleaseAsk): string {
 export const waitingChangeOf = (item: WaitingItem): WaitingChange | undefined =>
   item.kind === "work" ? item.change : "mate" in item ? item.mate.change : undefined;
 
-/** The press a change waits for: Sign in where its Mate needs one first, else its ask's. */
-const changeNeedWord = (change: WaitingChange | undefined): string =>
-  change?.signIn === true ? NEED_WORDS.signIn : workNeedWord(change?.need ?? "accept");
+/**
+ * The press a change waits for: Sign in where its Mate needs one first, else its ask's. An ask
+ * answered on the change's sheet is Review, for the press opens the sheet and accepts nothing.
+ */
+function changeNeedWord(change: WaitingChange | undefined): string {
+  if (change?.signIn === true) return NEED_WORDS.signIn;
+  const need = change?.need ?? "accept";
+  return workAskPress(need) === undefined ? workNeedWord(need) : NEED_WORDS.review;
+}
 
 /** The act a change waits for, said on the work it waits for (`workNeedPhrase`). */
 function changeNeedPhrase(item: WaitingItem, what: string): string {

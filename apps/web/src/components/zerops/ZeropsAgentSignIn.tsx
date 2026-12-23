@@ -1,3 +1,4 @@
+import { InlineFold } from "~/components/ui/opens";
 import { readerReach } from "@t3tools/client-runtime/data/projections/mate";
 import { useMateClaim } from "~/zerops/useMateClaim";
 import * as DateTime from "effect/DateTime";
@@ -674,14 +675,13 @@ function OpenCard({
         <span>{signInFoot(mateName)}</span>
         {attempt === undefined ||
         (steps.kind === "steps" && steps.second.kind === "terminal") ? null : (
-          <InlineButton
-            tone="muted"
+          <InlineFold
             aria-expanded={watching}
             data-sign-in-watch
             onClick={() => setWatching((value) => !value)}
           >
             {watching ? HIDE_WHATS_HAPPENING : SHOW_WHATS_HAPPENING}
-          </InlineButton>
+          </InlineFold>
         )}
       </div>
       {/* What the login prints, as the foot's details: *Show what's happening* unfolds it under
@@ -808,7 +808,7 @@ function OpenCardSteps({
         </span>
         <span className={cn(STEP_HINT_CLASS, "text-status-failed-text")} role="alert">
           {steps.why}{" "}
-          <InlineButton disabled={disabled} onClick={onRetry}>
+          <InlineButton tone="act" disabled={disabled} onClick={onRetry}>
             {words.tryAgain}
           </InlineButton>
         </span>

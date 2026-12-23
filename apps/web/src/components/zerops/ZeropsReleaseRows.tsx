@@ -14,6 +14,7 @@ import type { ReactNode } from "react";
 
 import { Badge } from "~/components/ui/badge";
 import { Button, InlineButton } from "~/components/ui/button";
+import { OpensSign } from "~/components/ui/opens";
 import { Chip } from "~/components/ui/chip";
 import { stopInk } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
@@ -80,13 +81,12 @@ export function ReleaseList({ children }: { readonly children: ReactNode }) {
 }
 
 /**
- * What stands under the rows, on their grid: a quiet verb whose words start where the versions do.
+ * What stands under the rows, on their grid: a quiet verb whose edge starts where the versions do.
  */
 export function ReleaseListFoot({ children }: { readonly children: ReactNode }) {
   return (
     <li className="col-span-full grid min-w-0 grid-cols-subgrid px-3.5 pb-0.5">
-      {/* A ghost button's own inset is taken back, so its words keep the column's edge. */}
-      <span className="col-span-full -ms-2.5 flex min-w-0">{children}</span>
+      <span className="col-span-full flex min-w-0 pt-1">{children}</span>
     </li>
   );
 }
@@ -192,44 +192,48 @@ function ReleaseRow({
           {pill}
           {held}
         </span>
-        <span
-          className={cn(
-            "text-end text-caption whitespace-nowrap text-muted-foreground/80 tabular-nums pointer-coarse:last:col-span-2",
-            release.rollBack &&
-              "transition-opacity duration-150 motion-reduce:transition-none pointer-fine:group-focus-within/release:opacity-0 pointer-fine:group-hover/release:opacity-0",
-            rollingBack && "opacity-0",
-          )}
-        >
-          {when(release.taggedAt)}
-        </span>
-        {release.rollBack ? (
-          // The way back takes the age's place where the row is pointed at or focused, and stays
-          // while it runs. It stands over the row's end on the row's own ground; reached by Tab
-          // like any button.
+        {/* Under a finger: the age, the way back, the sign, side by side. */}
+        <span className="flex items-center justify-end gap-2 pointer-coarse:col-span-2">
           <span
             className={cn(
-              "absolute inset-y-0 end-0 z-10 flex items-center rounded-e-control bg-card transition-opacity duration-150 motion-reduce:transition-none pointer-coarse:static pointer-coarse:bg-transparent",
-              !rollingBack &&
-                // A touch screen points at nothing and an iPhone's tap focuses no row: there it
-                // always stands.
-                "pointer-events-none opacity-0 group-focus-within/release:pointer-events-auto group-focus-within/release:opacity-100 group-hover/release:pointer-events-auto group-hover/release:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100",
+              "text-caption whitespace-nowrap text-muted-foreground/80 tabular-nums",
+              release.rollBack &&
+                "transition-opacity duration-150 motion-reduce:transition-none pointer-fine:group-focus-within/release:opacity-0 pointer-fine:group-hover/release:opacity-0",
+              rollingBack && "opacity-0",
             )}
-            data-zerops-surface="release-roll-back"
           >
-            <span className="flex h-full items-center rounded-e-control bg-item-hover ps-3 pe-3.5 pointer-coarse:bg-transparent pointer-coarse:p-0">
-              <Button
-                disabled={rollingBack}
-                onClick={(event) => {
-                  onRollBack(release.tag, event.currentTarget);
-                }}
-                size="sm"
-                variant="secondary"
-              >
-                {rollingBack ? flowVerbLabel("roll-back", true) : `Roll back to ${release.tag}`}
-              </Button>
-            </span>
+            {when(release.taggedAt)}
           </span>
-        ) : null}
+          {release.rollBack ? (
+            // The way back takes the age's place where the row is pointed at or focused, and stays
+            // while it runs. It stands before the row's sign on the row's own ground; reached by
+            // Tab like any button.
+            <span
+              className={cn(
+                "absolute inset-y-0 end-9 z-10 flex items-center bg-card transition-opacity duration-150 motion-reduce:transition-none pointer-coarse:static pointer-coarse:bg-transparent",
+                !rollingBack &&
+                  // A touch screen points at nothing and an iPhone's tap focuses no row: there it
+                  // always stands.
+                  "pointer-events-none opacity-0 group-focus-within/release:pointer-events-auto group-focus-within/release:opacity-100 group-hover/release:pointer-events-auto group-hover/release:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100",
+              )}
+              data-zerops-surface="release-roll-back"
+            >
+              <span className="flex h-full items-center bg-item-hover ps-3 pointer-coarse:bg-transparent pointer-coarse:p-0">
+                <Button
+                  disabled={rollingBack}
+                  onClick={(event) => {
+                    onRollBack(release.tag, event.currentTarget);
+                  }}
+                  size="sm"
+                  variant="secondary"
+                >
+                  {rollingBack ? flowVerbLabel("roll-back", true) : `Roll back to ${release.tag}`}
+                </Button>
+              </span>
+            </span>
+          ) : null}
+          <OpensSign />
+        </span>
       </div>
     </li>
   );

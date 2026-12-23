@@ -6,12 +6,12 @@
  * spinner, ticks — and under the rule what goes out. Stopped, the step that stopped says why and
  * the press reads *Put it live again* in its slot; live, the address stands where the press stood.
  */
+import { DoorButton } from "~/components/ui/opens";
 import type {
   ProcessPress,
   ProcessReader,
   PutLiveProcess,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
-import { ChevronRightIcon } from "lucide-react";
 import { useId, type ReactNode, type Ref } from "react";
 
 import { ALREADY_LIVE_ELSEWHERE } from "~/zerops/placeSheet";
@@ -37,10 +37,9 @@ export function ProjectTrail({
   readonly onOpen: () => void;
 }) {
   return (
-    <Button onClick={onOpen} size="sm" variant="ghost-muted">
+    <DoorButton onClick={onOpen} size="sm">
       {name}
-      <ChevronRightIcon aria-hidden="true" />
-    </Button>
+    </DoorButton>
   );
 }
 
@@ -134,7 +133,7 @@ export function PutLiveSheet({
           }}
         />
         {view.elsewhere ? (
-          <Button onClick={onElsewhere} size="sm" variant="link">
+          <Button onClick={onElsewhere} size="sm" variant="ghost">
             {ALREADY_LIVE_ELSEWHERE}…
           </Button>
         ) : null}

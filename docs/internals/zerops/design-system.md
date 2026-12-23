@@ -139,7 +139,7 @@ One word for each thing:
 - **Stage**, **Production** — the project's shared environments; "environment" is only their collective word.
 - **Release ‹version›**, **Live** — what a link to the running app opens, named by what it holds. Every set of a
   running copy's parts is one row of tiles, the same component everywhere (`ChangeSiteTiles`): a tile is its
-  part's mark, its name and its ↗ on a secondary button. The tile opens the part beside the chat, its ↗ in a new
+  part's mark, its name and its ↗ on a secondary button, which stands only once it has something to press. The tile opens the part beside the chat, its ↗ in a new
   tab. Running, its mark says so alone; otherwise it says how it stands in a word (Asleep, Building with its meter and
   clock, Stopped with Start, Didn't build). The front door leads, then at most three tiles (two at a phone's width or in a pop), then
   **+N** counting parts, never **+1** (`foldTiles`). A part with several addresses has a caret: its name and "N
@@ -341,12 +341,21 @@ Nested rounded edges run parallel: the outer radius is the inner radius plus the
   inside `rounded-card` inside `rounded-sheet`; `rounded-full` only for a pill or a circle), three
   durations (`--duration-quick`, `--duration-base`, `--duration-slow`) with `ease-out-strong` for
   what arrives and `ease-in-out-strong` for a paired enter and leave.
-- An action always looks like a button and an address like a link: words that act stand on an edge or a
-  ground of their own at rest, however small (`secondary` `xs` beside a heading, `outline` for the quieter
-  of two answers), because plain grey words read as a note and nobody learns they can be pressed.
+- **Every press with words has an edge at rest**, whatever it does: people who see a screen for the first
+  time do not know our kinds of presses, and pass over plain or coloured words as a note. It is a hairline,
+  quieter than the main press beside it: `Button`, or `InlineButton` `tone="act"` in a line of text.
+  A sign on top of the edge says what opens: `FoldButton`/`InlineFold` turn a ⌄ over for more of the same
+  screen, `DoorButton`/`InlineDoor` end in › (a page or panel of Mate), ↗ (out of Mate) or ⌄ (over this
+  page), or start with ‹ (back). Without an edge stand only: a row of a list or
+  a conversation, whose › or ⌄ at its end says it opens; a section's title that folds, its sign in front;
+  a glyph in a row of glyphs; a name or an address inside a sentence (`InlineButton`, blue and underlined);
+  a title or a name that opens what it names, its › right behind it at rest, never only on hover
+  (`NameDoor`, `OpensSign`); a value in a table's cell, changed in place (`cell`); a press alone in a `Toolbar`,
+  whose bar is its edge. What is no press has no edge: people press a boxed word.
+- A row that waits on the person carries its verb as a `Button` at its end; the state's words alone
+  ("Ready to accept") are read as a note.
 - An action is a `Button`: `primary` for the one next step, `secondary` beside it, `ghost` for
-  quiet tools drawn by an icon, `sidebar` for the menu's own presses on its ground, `destructive` only for what deletes, stops or acts on Production, `link` inside
-  text. Buttons are rectangles, except `shape="round"`: the round icon press (the composer's send)
+  a quieter act (its edge is a hairline; a glyph alone has none), `sidebar` for the menu's own presses on its ground, `destructive` only for what deletes, stops or acts on Production. Buttons are rectangles, except `shape="round"`: the round icon press (the composer's send)
   and the pill press (a quiet choice under a name, like Shuffle; the app bar's, `size="bar"`, as tall
   as the place switch). A word that acts inside a sentence
   is `InlineButton`; a name that opens what it names is its `plain` tone. A list's row is `Row`,

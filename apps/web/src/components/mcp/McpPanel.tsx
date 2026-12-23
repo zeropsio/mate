@@ -14,6 +14,7 @@
  *
  * `McpPanelBody` draws the Tools surface. `McpPanel` supplies the Mate's reads and commands.
  */
+import { InlineFold } from "~/components/ui/opens";
 import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
@@ -962,9 +963,9 @@ function ToolNames({ tools }: { readonly tools: ReadonlyArray<McpServerRow["tool
         );
       })}
       {names.length > shown.length ? (
-        <InlineButton onClick={() => setAll(true)} tone="muted">
+        <InlineFold onClick={() => setAll(true)}>
           {MCP_WORDS.more(names.length - shown.length)}
-        </InlineButton>
+        </InlineFold>
       ) : null}
     </span>
   );
@@ -1019,8 +1020,12 @@ function ToolFacts(props: {
           <span data-mcp-sign-in-label>{row.signInLabel ?? MCP_WORDS.whenAsked}</span>
           {row.actions.signOut ? (
             <>
-              {" · "}
-              <InlineButton disabled={props.pending !== null} onClick={() => props.onSignOut(null)}>
+              {" "}
+              <InlineButton
+                tone="act"
+                disabled={props.pending !== null}
+                onClick={() => props.onSignOut(null)}
+              >
                 {MCP_WORDS.signOut}
               </InlineButton>
             </>
@@ -1035,8 +1040,9 @@ function ToolFacts(props: {
                 {item.signer.agent} · {item.words}
                 {item.press === null ? null : (
                   <>
-                    {" · "}
+                    {" "}
                     <InlineButton
+                      tone="act"
                       disabled={props.pending !== null}
                       onClick={() =>
                         item.press === "signIn"

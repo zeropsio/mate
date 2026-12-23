@@ -15,6 +15,7 @@
  *   that runs on elsewhere does: its face live, what was asked and since when, its conversation a
  *   press away. A bare line there said nothing of whether anyone was at it.
  */
+import { InlineFold } from "~/components/ui/opens";
 import {
   RUN_BAND,
   RUN_NOW_HEAD,
@@ -38,7 +39,6 @@ import {
 import {
   ArrowUpRightIcon,
   CheckIcon,
-  ChevronDownIcon,
   CircleAlertIcon,
   CircleSlashIcon,
   CircleXIcon,
@@ -282,9 +282,7 @@ function NoticeLines({
       )}
       {rest === 0 ? null : (
         <Text className="flex min-h-7 items-center ps-7" render={<div />} variant="voice">
-          <InlineButton onClick={() => setAll(true)} tone="muted">
-            {rest} more
-          </InlineButton>
+          <InlineFold onClick={() => setAll(true)}>{rest} more</InlineFold>
         </Text>
       )}
       <Text className="mt-1.5 flex min-h-7 items-center gap-2" render={<p />} variant="voice">
@@ -366,17 +364,9 @@ function PeerMessageRow({
         {folds ? (
           // A quiet line on the words' edge, as a task's Brief is.
           <Text className="flex min-w-0 pt-1" render={<div />} variant="voice">
-            <InlineButton
-              aria-expanded={expanded}
-              onClick={() => setExpanded((shown) => !shown)}
-              tone="muted"
-            >
+            <InlineFold aria-expanded={expanded} onClick={() => setExpanded((shown) => !shown)}>
               {expanded ? "Show less" : "Show more"}
-              <ChevronDownIcon
-                aria-hidden="true"
-                className={expanded ? "ms-0.5 rotate-180" : "ms-0.5"}
-              />
-            </InlineButton>
+            </InlineFold>
           </Text>
         ) : null}
       </>

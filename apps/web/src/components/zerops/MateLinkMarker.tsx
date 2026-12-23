@@ -46,7 +46,7 @@ export function MateLinkMarker({
               )}
               data-mate-link-try={onTryNow === undefined ? undefined : ""}
               onClick={onTryNow}
-              tone={onTryNow === undefined ? "muted" : "default"}
+              tone={onTryNow === undefined ? "muted" : "act"}
             />
           }
         >

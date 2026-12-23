@@ -1,13 +1,13 @@
-import { ChevronDownIcon, CircleAlertIcon } from "lucide-react";
+import { CircleAlertIcon } from "lucide-react";
 import type * as React from "react";
 
 import { cn } from "~/lib/utils";
 
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "./alert";
-import { InlineButton } from "./button";
 import { CodeBlock } from "./code-block";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "./collapsible";
 import { Fact, Facts } from "./facts";
+import { FoldButton, InlineFold } from "./opens";
 import { StatusPage } from "./status-page";
 
 /**
@@ -23,24 +23,16 @@ function FailureWords({ words }: { readonly words: string }) {
 }
 
 const DETAILS_ALIGN = {
-  start: "text-start",
-  center: "text-center",
-  end: "text-end",
+  start: "pt-1.5 text-start",
+  center: "pt-1.5 text-center",
+  end: "pt-1.5 text-end",
 } as const;
 
 type DetailsFields = ReadonlyArray<{ readonly label: string; readonly value: React.ReactNode }>;
 
-/** The press that unfolds Details: muted words in the size of the text around it, a chevron. */
+/** The press that unfolds Details: quiet for its place. */
 function DetailsTrigger({ label }: { readonly label: string }) {
-  return (
-    <CollapsibleTrigger render={<InlineButton tone="muted" />}>
-      {label}
-      <ChevronDownIcon
-        aria-hidden="true"
-        className="size-3.5 transition-transform duration-200 ease-out-strong in-data-panel-open:rotate-180"
-      />
-    </CollapsibleTrigger>
-  );
+  return <CollapsibleTrigger render={<FoldButton size="xs" />}>{label}</CollapsibleTrigger>;
 }
 
 /** What Details unfolds, read from the start whatever stands around it. */
@@ -169,9 +161,11 @@ function Failure({
           // Its action and Details' press share one line in inline flow, so they follow the
           // alignment of the words above; what Details unfolds spans the line under them.
           <Collapsible className="block" data-slot="failure-details" render={<span />}>
-            <span className="block space-x-3">
+            <span className="block space-x-2 pt-1">
               {action}
-              {given(details) ? <DetailsTrigger label="Details" /> : null}
+              {given(details) ? (
+                <CollapsibleTrigger render={<InlineFold />}>Details</CollapsibleTrigger>
+              ) : null}
             </span>
             {given(details) ? <DetailsPanel>{details}</DetailsPanel> : null}
           </Collapsible>
