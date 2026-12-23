@@ -1,0 +1,110 @@
+// @effect-diagnostics nodeBuiltinImport:off -- Vite's build runs in Node, outside Effect.
+/**
+ * The design viewer (`src/designViewer.tsx`) packed as a design handed on carries it: one classic
+ * script and one stylesheet, at `design-viewer/viewer.js` and `design-viewer/viewer.css` of the
+ * web client. Packed once with each build; Export and Share copy the two as they stand. A classic
+ * script, since a folder opened from disk loads no module. A dev server packs it when it is first
+ * asked for and again once a file changed.
+ */
+import * as NodePath from "node:path";
+
+import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react";
+import { build, type Plugin } from "vite-plus";
+
+import { TAILWIND_FILE } from "@t3tools/shared/design/io/site";
+import { VIEWER_SCRIPT, VIEWER_SERVED, VIEWER_STYLE } from "@t3tools/shared/design/io/handedOn";
+
+const web = NodePath.join(import.meta.dirname, "..");
+
+/** Tailwind's browser build is a file of the folder (`TAILWIND_FILE`), never a copy in the script. */
+const viewerOnly = (): Plugin => ({
+  name: "mate:design-viewer-only",
+  enforce: "pre",
+  resolveId: (id) => (id === "@tailwindcss/browser?url" ? "\0viewer-tailwind" : null),
+  load: (id) =>
+    id === "\0viewer-tailwind" ? `export default ${JSON.stringify(TAILWIND_FILE)};` : null,
+});
+
+/** The viewer's two files by their names. */
+export async function packDesignViewer(): Promise<ReadonlyMap<string, string | Uint8Array>> {
+  const built = await build({
+    configFile: false,
+    root: web,
+    // The same file from a dev server as from a build: a visitor's copy is never a dev build.
+    mode: "production",
+    oxc: { jsx: { development: false } },
+    logLevel: "warn",
+    publicDir: false,
+    plugins: [viewerOnly(), react(), tailwindcss()],
+    resolve: { tsconfigPaths: true, dedupe: ["react", "react-dom"] },
+    define: { "process.env.NODE_ENV": JSON.stringify("production") },
+    build: {
+      write: false,
+      minify: true,
+      sourcemap: false,
+      cssCodeSplit: false,
+      lib: {
+        entry: NodePath.join(web, "src/designViewer.tsx"),
+        formats: ["iife"],
+        name: "designViewer",
+        fileName: () => VIEWER_SCRIPT,
+        cssFileName: VIEWER_STYLE.replace(/\.css$/u, ""),
+      },
+    },
+  });
+  const files = new Map<string, string | Uint8Array>();
+  for (const output of Array.isArray(built) ? built : [built]) {
+    if (!("output" in output)) continue;
+    for (const file of output.output) {
+      if (file.fileName !== VIEWER_SCRIPT && file.fileName !== VIEWER_STYLE) continue;
+      files.set(
+        file.fileName,
+        file.type === "chunk"
+          ? file.code
+          : // The app's own face is a file of the app, which no folder holds: the viewer's words
+            // stand in the system's, and nothing is asked for that cannot come.
+            String(file.source).replaceAll(/@font-face\s*\{[^}]*\/fonts\/[^}]*\}/gu, ""),
+      );
+    }
+  }
+  if (files.size !== 2) throw new Error("The design viewer's build made no script and stylesheet");
+  return files;
+}
+
+export function designViewerPlugin(): Plugin {
+  let packed: Promise<ReadonlyMap<string, string | Uint8Array>> | null = null;
+  return {
+    name: "mate:design-viewer",
+    configureServer(server) {
+      server.watcher.on("change", () => {
+        packed = null;
+      });
+      server.middlewares.use((request, response, next) => {
+        const asked = (request.url ?? "").split("?")[0]!;
+        const at = asked.indexOf(`/${VIEWER_SERVED}`);
+        const file = at === -1 ? null : asked.slice(at + VIEWER_SERVED.length + 1);
+        if (file !== VIEWER_SCRIPT && file !== VIEWER_STYLE) return next();
+        packed ??= packDesignViewer();
+        packed.then(
+          (files) => {
+            response.setHeader(
+              "content-type",
+              file === VIEWER_SCRIPT ? "text/javascript" : "text/css",
+            );
+            response.end(files.get(file));
+          },
+          (failed: unknown) => {
+            packed = null;
+            next(failed);
+          },
+        );
+      });
+    },
+    async generateBundle() {
+      for (const [fileName, source] of await packDesignViewer()) {
+        this.emitFile({ type: "asset", fileName: `${VIEWER_SERVED}${fileName}`, source });
+      }
+    },
+  };
+}

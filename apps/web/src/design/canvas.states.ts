@@ -11,6 +11,7 @@ export default {
     { id: "selected", group: working, label: "One element selected" },
     { id: "several", group: working, label: "Several selected" },
     { id: "many", group: working, label: "Sixty screens" },
+    { id: "fonts", group: real, label: "Two faces taken from another site" },
     { id: "empty", group: standing, label: "No screens yet" },
     { id: "starting", group: standing, label: "Started from words: Juno is starting" },
     { id: "away", group: standing, label: "The Mate is away" },

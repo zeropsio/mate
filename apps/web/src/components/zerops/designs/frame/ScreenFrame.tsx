@@ -3,7 +3,7 @@
  * place by the runtime for every later text. It registers its port with the session, measures its
  * own height and sleeps while far out of view.
  */
-import { memo, useEffect, useRef, useState } from "react";
+import { createContext, memo, use, useEffect, useRef, useState } from "react";
 
 import type { ComposedScreen } from "@t3tools/shared/design/compose";
 import type { Box, NodeId, Point, ScreenTree } from "@t3tools/shared/design/model";
@@ -50,6 +50,28 @@ const htmlDataOf = (document: string): Readonly<Record<string, string>> => {
   return data;
 };
 
+/**
+ * A design handed on, as its frames need to know it. Only the design viewer's entry
+ * (`designViewer.tsx`) gives this a value; inside the app nothing does.
+ *
+ * With it a screen's frame keeps its page's origin: a design handed on is opened from disk too,
+ * where a frame without an origin loads nothing of the folder, not a picture and not a font. It is
+ * safe there: beside the frame stands no app and no account, only the same design's own data,
+ * which the folder's pages hold as well; and at a link the service's own sandbox takes the origin
+ * away again.
+ *
+ * `rules`: each screen's rules as Tailwind built them when the design was handed on, so its frame
+ * loads and runs no Tailwind (a megabyte and a half for every frame).
+ */
+export const HandedFrames = createContext<{
+  readonly rules: ReadonlyMap<string, string>;
+  /**
+   * Each screen's picture by its address: on a phone only a few screens' pages are alive at once
+   * (`ScreenFrames`), and every other stands as this.
+   */
+  readonly pictures: ReadonlyMap<string, string>;
+} | null>(null);
+
 export const ScreenFrame = memo(function ScreenFrame({
   screen,
   text,
@@ -62,6 +84,7 @@ export const ScreenFrame = memo(function ScreenFrame({
   glide,
 }: ScreenFrameProps) {
   const store = useDesignSessionStore();
+  const sharesOrigin = use(HandedFrames) !== null;
   const frameRef = useRef<HTMLIFrameElement>(null);
   // The page is loaded once; every later text goes to the runtime.
   const [document] = useState(() => composed.document);
@@ -364,7 +387,7 @@ export const ScreenFrame = memo(function ScreenFrame({
       ref={frameRef}
       className="pointer-events-none absolute top-0 left-0 block border-0"
       data-screen={screen}
-      sandbox="allow-scripts"
+      sandbox={sharesOrigin ? "allow-scripts allow-same-origin" : "allow-scripts"}
       srcDoc={document}
       style={{
         width: place.width,

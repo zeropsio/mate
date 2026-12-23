@@ -374,6 +374,10 @@ export const versionOfFile = (
   return n >= 2 ? { base: `${match[1]!}.${match[3]!}`, n } : null;
 };
 
+/** A version's own name: its title without its screen's ("Breakfast · Weekend chalkboard"). */
+export const ownVersionName = (name: string, base: string) =>
+  name.startsWith(`${base} · `) ? name.slice(base.length + 3) : name;
+
 /** A screen and its versions, the screen first, then by number. */
 export interface VersionSet {
   readonly base: string;

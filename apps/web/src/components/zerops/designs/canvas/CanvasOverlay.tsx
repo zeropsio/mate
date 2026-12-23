@@ -8,7 +8,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Text } from "~/components/ui/text";
-import { desktopOf, LINE_GAP, versionSets } from "@t3tools/shared/design/format";
+import { desktopOf, LINE_GAP, ownVersionName, versionSets } from "@t3tools/shared/design/format";
 import { countWords } from "@t3tools/shared/listWords";
 import { GalleryHorizontalEndIcon, SmartphoneIcon, TabletIcon } from "lucide-react";
 import type { Box, NodeId, Point } from "@t3tools/shared/design/model";
@@ -21,7 +21,6 @@ import {
   useScreenBox,
   type CanvasGuide,
 } from "../designSession";
-import { ownVersionName } from "../versions/versions.logic";
 import { DrawnLines } from "./DrawnLines";
 import { useOverlaySlot } from "./OnCanvas";
 import { PressLines } from "./PressLines";

@@ -12,6 +12,7 @@ export default defineFlow(states, {
     selected: canvasScene("selected"),
     several: canvasScene("several"),
     many: canvasScene("many"),
+    fonts: canvasScene("fonts"),
     empty: canvasScene("empty"),
     starting: { ...canvasScene("empty"), starting: "Juno is starting" },
     away: canvasScene("away"),

@@ -31,8 +31,19 @@ it("DIO-OUTSIDEFONTS: A page whose theme imports a font sheet from another site 
   expect(brought.missing).toEqual([]);
   const folder = siteFiles({
     name: "Ida's breakfast",
-    screens: [{ file: "home.html", title: "Home", page: brought.page, preview: null }],
+    screens: [
+      {
+        file: "home.html",
+        title: "Home",
+        page: brought.page,
+        place: { x: 0, y: 0, width: 1440, height: 900 },
+        rules: null,
+        picture: null,
+      },
+    ],
     tailwind: new Uint8Array(),
+    viewer: { script: new Uint8Array(), style: new Uint8Array() },
+    design: { files: new Map(), assets: new Map(), library: null },
   });
   const home = new TextDecoder().decode(folder.get("home.html"));
   expect(home).not.toMatch(/https?:\/\//u);

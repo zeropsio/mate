@@ -201,7 +201,13 @@ const keysOf = (event: {
 });
 
 type Gesture =
-  | { kind: "pan"; from: Point; view: { x: number; y: number } }
+  | {
+      kind: "pan";
+      from: Point;
+      view: { x: number; y: number };
+      /** Let go where it began, it was a press on a screen of a design handed on: its page opens. */
+      opens?: boolean;
+    }
   | {
       kind: "press";
       from: Point;
@@ -336,6 +342,11 @@ export interface CanvasHandsOptions {
   readonly onAsk?: (() => void) | undefined;
   /** ⌘F: find a layer. */
   readonly onFind?: (() => void) | undefined;
+  /**
+   * A design handed on: a press on a screen opens its page, and any drag moves the view; nothing
+   * is selected.
+   */
+  readonly onOpen?: ((screen: string) => void) | undefined;
 }
 
 export function useCanvasHands(
@@ -348,8 +359,10 @@ export function useCanvasHands(
   // each time), and its release would land on hands that knew nothing of it.
   const ask = useEffectEvent(() => options.onAsk?.());
   const find = useEffectEvent(() => options.onFind?.());
+  const open = useEffectEvent((screen: string) => options.onOpen?.(screen));
   const asks = options.onAsk !== undefined;
   const finds = options.onFind !== undefined;
+  const opens = options.onOpen !== undefined;
   useEffect(() => {
     if (!stage) return;
     const s = () => store.getState();
@@ -1015,8 +1028,13 @@ export function useCanvasHands(
         s().setDrag({ kind: "marker", points: [world] });
         return;
       }
-      if (event.button === 1 || tool() === "hand") {
-        gesture = { kind: "pan", from: local, view: { x: state.view.x, y: state.view.y } };
+      if (event.button === 1 || tool() === "hand" || opens) {
+        gesture = {
+          kind: "pan",
+          from: local,
+          view: { x: state.view.x, y: state.view.y },
+          opens: opens && event.button === 0,
+        };
         return;
       }
       if (tool() === "zoom") {
@@ -1707,7 +1725,12 @@ export function useCanvasHands(
             s().edit(done.screen, { kind: "head", height: done.height });
           }
           return;
-        case "pan":
+        case "pan": {
+          if (!done.opens || Math.hypot(local.x - done.from.x, local.y - done.from.y) >= 4) return;
+          const pressed = screenAt(world);
+          if (pressed) open(pressed.file);
+          return;
+        }
         case "waiting":
           return;
       }
@@ -2330,7 +2353,8 @@ export function useCanvasHands(
       // With nothing selected Tab leaves the canvas, as the browser walks the page.
       if (code === "Tab" && s().selection.kind === "none") return;
       const id = actOfKey(event);
-      const act = id ? actById(id) : undefined;
+      // A design handed on answers the view's keys alone: nothing else it could do is there.
+      const act = id && (!opens || id.startsWith("zoom-")) ? actById(id) : undefined;
       if (!act) return;
       stop();
       if (act.can(s())) {
@@ -2915,7 +2939,8 @@ export function useCanvasHands(
 
     // A right press selects what lies under it, as a press does, and opens the menu there.
     const onContextMenu = (event: MouseEvent) => {
-      if ((event.target as Element).closest("[data-canvas-chrome]")) return;
+      // A design handed on has no menu of ours: the browser's own stays.
+      if (opens || (event.target as Element).closest("[data-canvas-chrome]")) return;
       event.preventDefault();
       const local = localOf(event);
       const open = () => s().setMenu({ kind: "context", at: local });
@@ -3055,7 +3080,7 @@ export function useCanvasHands(
       stage.removeEventListener("paste", onPaste);
       stage.removeEventListener("pointerleave", onLeave);
     };
-  }, [stage, store, asks, finds]);
+  }, [stage, store, asks, finds, opens]);
 
   // A canvas coming into view (its tab, a new design, back to it, a page load) has the keys,
   // unless the person is at work elsewhere.

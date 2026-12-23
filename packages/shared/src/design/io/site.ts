@@ -4,15 +4,75 @@
  * and scripts by name in it, but for the press runtime: here a link or `data-go` goes to the
  * screen's page, back returns, `data-open` opens a screen over it, `data-close` closes it, and a
  * form sends nothing, as in Play. Its pictures are files under `assets/`, Tailwind's browser build
- * one file beside them. `index.html` is the design whole, for somebody who was sent it: its pages
- * as sheets in their own shapes at one scale, a phone's page beside its desktop one under its sign
- * and a page's versions with it (`siteSets`), and Play, which starts at the first. Every page
- * carries a way to the page before it, the one after it and back to them all, so nobody needs the
- * browser's back. The index stands as plain HTML and CSS.
+ * one file beside them. `index.html` is the design whole, for somebody who was sent it: the design
+ * tool's own canvas, looked at (the viewer the web client packs, `viewer/`, and this design as its
+ * one data file, `design.js`: `HandedDesign`), every screen where it stands, where a press on a
+ * screen and Play open its page. Every page carries a way to the page before it, the one after it
+ * and back to the canvas, which then stands where it was left, so nobody needs the browser's
+ * back.
  */
 import { zipSync } from "fflate";
 
-import { desktopOf, deviceHeight, versionOfFile } from "../format.ts";
+import { MANIFEST_FILE } from "../format.ts";
+import type { Box } from "../model.ts";
+import {
+  HANDED_FILE,
+  HANDED_VIEW,
+  handedFiles,
+  handedLibraryFiles,
+  handedScript,
+  VIEWER_SCRIPT,
+  VIEWER_STYLE,
+} from "./handedOn.ts";
+
+/** Carries the canvas's view from a page's address to the page it goes to (`?at=`). */
+const VIEW_QUERY = "at";
+
+/** Where the folder holds the viewer's two files. */
+const VIEWER_FOLDER = "viewer/";
+
+/**
+ * What the index shows at once, while the viewer comes: the canvas's own ground, light and dark
+ * by the visitor's setting; the design's name in its middle; and, as each comes, the picture of
+ * every screen the opening view holds, where the canvas will show that screen
+ * (`OPENING_SCRIPT`). It lies over the canvas, which draws under it and takes it away as it
+ * stands. Its stylesheet stands after it in the page, so none of it waits for that.
+ */
+const OPENING_STYLE = `html, body, #design { height: 100%; margin: 0; } body { background: #f2f5f7; color: #5f6a72; } @media (prefers-color-scheme: dark) { body { background: #151b1a; color: #9faea9; } } #design-opening { position: fixed; inset: 0; z-index: 1; overflow: hidden; background: inherit; pointer-events: none; } #design-opening p { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 24px; font: 500 14px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; text-align: center; } #design-opening div { position: absolute; left: 0; top: 0; transform-origin: 0 0; } #design-opening img { position: absolute; max-width: none; background: #ffffff; }`;
+
+/**
+ * Stands the screens' pictures where the canvas will show the screens: the view the address holds
+ * (back from a page), else the one the design opens on, by the rule the viewer asks too
+ * (`HANDED_VIEW`). Only the pictures in the window are asked for; the first one in takes the
+ * name away.
+ */
+const OPENING_SCRIPT = `(() => {
+  const opening = document.getElementById("design-opening");
+  const world = opening.lastElementChild;
+  const screens = [...world.children].map((picture) => ({
+    x: picture.offsetLeft,
+    y: picture.offsetTop,
+    width: picture.offsetWidth,
+    height: picture.offsetHeight,
+  }));
+  const place = () => {
+    const size = { width: innerWidth, height: innerHeight };
+    const view = designView.heard(decodeURIComponent(location.hash.slice(1)), size) || designView.opening(screens, size);
+    if (!view) return;
+    world.style.transform = "translate(" + view.x + "px, " + view.y + "px) scale(" + view.zoom + ")";
+    // Only the pictures the window shows are asked for: the rest are the canvas's to ask.
+    [...world.children].forEach((picture, at) => {
+      const screen = screens[at];
+      const left = view.x + screen.x * view.zoom;
+      const top = view.y + screen.y * view.zoom;
+      const seen = left < size.width && top < size.height && left + screen.width * view.zoom > 0 && top + screen.height * view.zoom > 0;
+      if (seen && picture.dataset.src && !picture.src) picture.src = picture.dataset.src;
+    });
+  };
+  addEventListener("resize", place);
+  world.addEventListener("load", () => opening.firstElementChild.remove(), { capture: true, once: true });
+  place();
+})();`;
 
 export interface SiteScreen {
   readonly file: string;
@@ -22,18 +82,15 @@ export interface SiteScreen {
    * `TAILWIND_FILE`, no press runtime of its own: the folder puts its own in.
    */
   readonly page: string;
-  /**
-   * Its picture for the index, down to its fold and twice as wide as a sheet is ever drawn there
-   * (`sheetMostPx`); none leaves the index without. `ground`: the colour its page stands on at
-   * the picture's foot, where the page goes on under it: the sheet fades into it.
-   */
-  readonly preview: {
+  /** Where it stands on the design's canvas, as tall as it shows there. */
+  readonly place: Box;
+  /** Its rules as Tailwind built them on the canvas (`builtRulesOf`); null where none were read. */
+  readonly rules: string | null;
+  /** Its picture, the page whole: what stands for it where its page is not alive; null: none. */
+  readonly picture: {
     readonly bytes: Uint8Array;
     /** `webp`, `png`. */
     readonly extension: string;
-    readonly ground?: string | null;
-    /** How high its page is drawn: one shorter than its device's fold is a sheet that short. */
-    readonly height?: number;
   } | null;
   /** Its own size, for when it opens over another: its height null when it names none. */
   readonly size?: { readonly width: number; readonly height: number | null };
@@ -88,7 +145,8 @@ addEventListener("click", (event) => {
     return;
   }
   if (go === "back") history.back();
-  else if (go) location.href = screenOf(go) || go;
+  // On to another screen the canvas's view goes along, for the way back.
+  else if (go) location.href = screenOf(go) ? screenOf(go) + location.search : go;
 }, true);
 addEventListener("submit", (event) => event.preventDefault(), true);`;
 
@@ -112,75 +170,6 @@ const bytesOf = (base64: string) => {
   return bytes;
 };
 
-const DESKTOP_PX = 1440;
-
-/**
- * The index's sets: a page with what belongs to it, in the order of the pages given. A desktop
- * page's phone or tablet page stands right after it, and a page's versions after those, each with
- * its own phone's page; a page whose desktop one or first version is not among them leads a set of
- * its own.
- */
-export function siteSets(files: ReadonlyArray<string>): ReadonlyArray<ReadonlyArray<string>> {
-  const present = new Set(files);
-  const desktop = (file: string) => desktopOf(file, present) ?? file;
-  const lead = (file: string) => {
-    const base = versionOfFile(desktop(file))?.base;
-    return base !== undefined && present.has(base) ? base : desktop(file);
-  };
-  const sets = new Map<string, string[]>();
-  for (const file of files) sets.set(lead(file), [...(sets.get(lead(file)) ?? []), file]);
-  const rank = (file: string) =>
-    (versionOfFile(desktop(file))?.n ?? 1) * 2 + (desktop(file) === file ? 0 : 1);
-  return [...sets.values()].map((set) => set.toSorted((a, b) => rank(a) - rank(b)));
-}
-
-/**
- * The widest a desktop page's sheet is drawn in the index of these pages, in px; its picture is
- * twice that. A design of one page or two stands large, since it is all there is to see; one of
- * many stands as on the canvas, four across a laptop.
- */
-export const sheetMostPx = (files: ReadonlyArray<string>): number => {
-  const sets = siteSets(files).length;
-  return sets <= 2 ? 640 : sets <= 4 ? 480 : 360;
-};
-
-const SIGN = {
-  phone:
-    '<svg viewBox="0 0 24 24" aria-label="Phone page"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></svg>',
-  tablet:
-    '<svg viewBox="0 0 24 24" aria-label="Tablet page"><rect width="16" height="20" x="4" y="2" rx="2"/><path d="M12 18h.01"/></svg>',
-};
-
-/** The index's own look: light and dark by the visitor's setting, down to a phone's width. */
-const indexStyle = (most: number) => `
-  :root { color-scheme: light dark; --ground: #fafaf9; --ink: #18181b; --quiet: #71717a; --line: rgb(0 0 0 / 0.1); --pad: 56px; --gap: 12px; --most: ${most / DESKTOP_PX}px; }
-  @media (prefers-color-scheme: dark) { :root { --ground: #0c0c0d; --ink: #f4f4f5; --quiet: #a1a1aa; --line: rgb(255 255 255 / 0.14); } }
-  /* Between a laptop and a phone two desktop pages stand side by side; on a phone one fills it. */
-  @media (max-width: 960px) { :root { --pad: 32px; --most: calc((100vw - 2 * var(--pad) - 44px) / ${DESKTOP_PX * 2}); } }
-  @media (max-width: 720px) { :root { --pad: 20px; --most: ${most / DESKTOP_PX}px; } }
-  * { box-sizing: border-box; }
-  body { margin: 0; padding: 48px var(--pad) 96px; font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--ground); color: var(--ink); -webkit-font-smoothing: antialiased; }
-  header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; margin: 0 0 40px; }
-  h1 { margin: 0; font-size: 28px; line-height: 1.2; font-weight: 600; letter-spacing: -0.01em; text-wrap: balance; }
-  .play { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 18px 0 14px; border-radius: 999px; background: var(--ink); color: var(--ground); font-weight: 500; text-decoration: none; transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1); }
-  .play::before { content: ""; border-style: solid; border-width: 6px 0 6px 10px; border-color: transparent transparent transparent currentColor; }
-  .play:active { transform: scale(0.97); }
-  .pages { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 44px; }
-  .set { display: flex; max-width: 100%; align-items: flex-end; gap: var(--gap); --s: min(var(--most), (100vw - 2 * var(--pad) - var(--gaps)) / var(--gw)); }
-  /* A name wider than its narrow sheet (a phone's page) takes the row's free room; at the window's
-     edge it is cut, its whole words in its title. */
-  .set a { display: flex; flex-direction: column; gap: 8px; min-width: calc(var(--w) * var(--s)); color: inherit; text-decoration: none; }
-  .pic { position: relative; display: block; width: calc(var(--w) * var(--s)); aspect-ratio: var(--w) / var(--h); overflow: hidden; border-radius: 8px; background: rgb(128 128 128 / 0.12); box-shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 12px 28px -16px rgb(0 0 0 / 0.28); transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1); }
-  .pic img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top left; }
-  .pic::before { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--line); }
-  .pic[data-on]::after { content: ""; position: absolute; inset: auto 0 0; height: 10%; background: linear-gradient(to bottom, transparent, var(--on)); }
-  .set a:hover .pic, .set a:focus-visible .pic { transform: translateY(-2px); }
-  .name { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 13px; line-height: 18px; color: var(--quiet); }
-  .name span { max-width: 26ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .name svg { flex: none; width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  @media (prefers-reduced-motion: reduce) { .play, .pic { transition: none; } }
-`;
-
 /**
  * The way every page carries, at its foot: to the pages together, the page before it and the one
  * after, with its own name between. It has room of its own. It stands in a closed shadow root, so
@@ -194,12 +183,20 @@ const wayOf = (screens: ReadonlyArray<SiteScreen>, index: number): string => {
     to === undefined
       ? `<span aria-hidden="true">${mark}</span>`
       : `<a href="${escapeAttribute(to.file)}" aria-label="${escapeAttribute(`${words}: ${to.title}`)}">${mark}</a>`;
-  return `<div id="design-way"><template shadowrootmode="closed"><style>:host{position:fixed;left:50%;bottom:var(--over,14px);z-index:2147483646;transform:translateX(-50%);transition:bottom 150ms cubic-bezier(0.23,1,0.32,1)}nav{display:flex;align-items:center;gap:2px;padding:4px;border-radius:999px;background:rgb(24 24 27 / 0.88);color:#fafafa;font:500 13px/1 ui-sans-serif,system-ui,sans-serif;box-shadow:0 6px 24px rgb(0 0 0 / 0.25);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}a,span{display:grid;place-items:center;min-width:32px;height:32px;padding:0 10px;border-radius:999px;color:inherit;text-decoration:none;white-space:nowrap}a:hover{background:rgb(255 255 255 / 0.14)}span[aria-hidden]{opacity:0.35}b{max-width:40vw;overflow:hidden;text-overflow:ellipsis;font-weight:500}@media (prefers-reduced-motion:reduce){:host{transition:none}}</style><nav aria-label="This design"><a href="index.html">All pages</a>${link(screens[index - 1], "The page before", "‹")}<span><b>${escapeText(screens[index]!.title)}</b></span>${link(screens[index + 1], "The next page", "›")}</nav></template></div><style id="design-way-room">html{padding-bottom:64px}</style><script>${WAY_STANDS}</script>`;
+  return `<div id="design-way"><template shadowrootmode="closed"><style>:host{position:fixed;left:50%;bottom:var(--over,14px);z-index:2147483646;transform:translateX(-50%);transition:bottom 150ms cubic-bezier(0.23,1,0.32,1)}nav{display:flex;align-items:center;gap:2px;padding:4px;border-radius:999px;background:rgb(24 24 27 / 0.88);color:#fafafa;font:500 13px/1 ui-sans-serif,system-ui,sans-serif;box-shadow:0 6px 24px rgb(0 0 0 / 0.25);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}a,span{display:grid;place-items:center;min-width:32px;height:32px;padding:0 10px;border-radius:999px;color:inherit;text-decoration:none;white-space:nowrap}a:hover{background:rgb(255 255 255 / 0.14)}span[aria-hidden]{opacity:0.35}b{max-width:40vw;overflow:hidden;text-overflow:ellipsis;font-weight:500}@media (prefers-reduced-motion:reduce){:host{transition:none}}</style><nav aria-label="This design" onclick="${WAY_CARRIES}"><a href="index.html">All pages</a>${link(screens[index - 1], "The page before", "‹")}<span><b>${escapeText(screens[index]!.title)}</b></span>${link(screens[index + 1], "The next page", "›")}</nav></template></div><style id="design-way-room">html{padding-bottom:64px}</style><script>${WAY_STANDS}</script>`;
 };
 
 /**
- * Run in each page: in a frame named as one that holds it (a page opened over another, the canvas)
- * the way goes. Else it stands over whatever
+ * On the way's own presses: the view of the canvas this page was opened from (`?${VIEW_QUERY}=`)
+ * goes on to the page before and after, and back to the canvas as its address (`#`), so the
+ * canvas stands where it was left. Inside the way's closed root, where only its own handler
+ * reaches its links; the press itself stays the link's.
+ */
+const WAY_CARRIES = `const way=event.target.closest('a'),at=new URLSearchParams(location.search).get('${VIEW_QUERY}');if(way&&at&&/^[-\\d.,]+$/.test(at)&&!way.search&&!way.hash)way.href=way.getAttribute('href')==='index.html'?'index.html#'+at:way.getAttribute('href')+'?${VIEW_QUERY}='+at`;
+
+/**
+ * Run in each page: in a frame named as one that holds it (a page opened over another) the way
+ * goes. Else it stands over whatever
  * the page pins to the window's foot under it, found where the way would stand, as the page loads,
  * is resized and is scrolled (a sticky foot comes and goes).
  */
@@ -208,7 +205,7 @@ const WAY_STANDS = `(() => {
   if (!way) return;
   // A frame that holds a page says so by its name; at a link every page stands in the service's
   // own frame, so the page never guesses from \`top\`.
-  if (window.name === "design-over" || window.name === "design-canvas") { way.remove(); document.getElementById("design-way-room")?.remove(); return; }
+  if (window.name === "design-over") { way.remove(); document.getElementById("design-way-room")?.remove(); return; }
   const stand = () => {
     let over = 14;
     for (const found of document.elementsFromPoint(innerWidth / 2, innerHeight - 6)) {
@@ -235,6 +232,21 @@ export function siteFiles(input: {
   readonly screens: ReadonlyArray<SiteScreen>;
   /** Tailwind's browser build, which each page loads from `TAILWIND_FILE`. */
   readonly tailwind: Uint8Array;
+  /** The design viewer as the web client packs it: the canvas `index.html` opens. */
+  readonly viewer: { readonly script: Uint8Array; readonly style: Uint8Array };
+  /**
+   * The design's own files by name, as they stand, and the pictures and fonts its screens name,
+   * each as data; of its library the same. What of them goes with it is `handedFiles`' to say.
+   */
+  readonly design: {
+    readonly files: ReadonlyMap<string, string>;
+    readonly assets: ReadonlyMap<string, string>;
+    readonly library: {
+      readonly name: string;
+      readonly files: ReadonlyMap<string, string>;
+      readonly assets: ReadonlyMap<string, string>;
+    } | null;
+  };
 }): ReadonlyMap<string, Uint8Array> {
   const encoder = new TextEncoder();
   const files = new Map<string, Uint8Array>();
@@ -267,70 +279,90 @@ export function siteFiles(input: {
       ]),
     ),
   );
-  const previewOf = (screen: SiteScreen) =>
-    screen.preview === null
+  const pictureOf = (screen: SiteScreen) =>
+    screen.picture === null
       ? null
-      : `previews/${screen.file.replace(/\.html$/u, "")}.${screen.preview.extension}`;
+      : `previews/${screen.file.replace(/\.html$/u, "")}.${screen.picture.extension}`;
   input.screens.forEach((screen, index) => {
+    const picture = pictureOf(screen);
+    if (picture !== null && screen.picture !== null) files.set(picture, screen.picture.bytes);
     // The page as Play runs it; the folder's press runtime and its way go in after its own scripts.
     const page = local(screen.page).replace(
       /<\/body>(?![\s\S]*<\/body>)/u,
       `<script>const SIZES = ${sizes.replaceAll("<", "\\u003c")};\n${PRESSES}</script>${wayOf(input.screens, index)}</body>`,
     );
     files.set(screen.file, encoder.encode(page));
-    const preview = previewOf(screen);
-    if (preview !== null && screen.preview !== null) files.set(preview, screen.preview.bytes);
   });
-  const byFile = new Map(input.screens.map((screen) => [screen.file, screen]));
-  const present = new Set(byFile.keys());
-  const sheet = (file: string) => {
-    const screen = byFile.get(file)!;
-    const width = screen.size?.width ?? DESKTOP_PX;
-    // Its own shape down to its device's fold, as a sheet stands everywhere.
-    const height = Math.min(
-      screen.size?.height ?? screen.preview?.height ?? deviceHeight(width),
-      deviceHeight(width),
-    );
-    const preview = previewOf(screen);
-    const of = desktopOf(file, present);
-    const on = screen.preview?.ground ?? null;
-    return `<a href="${escapeAttribute(file)}" style="--w:${width};--h:${height}"><span class="pic"${
-      on === null ? "" : ` data-on style="--on:${escapeAttribute(on)}"`
-    }>${
-      preview === null ? "" : `<img src="${escapeAttribute(preview)}" alt="" loading="lazy">`
-    }</span><span class="name">${
-      of === null ? "" : /-tablet\.html?$/iu.test(file) ? SIGN.tablet : SIGN.phone
-    }<span title="${escapeAttribute((of === null ? screen : byFile.get(of)!).title)}">${escapeText((of === null ? screen : byFile.get(of)!).title)}</span></span></a>`;
-  };
-  const sets = siteSets(input.screens.map((screen) => screen.file))
-    .map((set) => {
-      const widths = set.reduce(
-        (sum, file) => sum + (byFile.get(file)!.size?.width ?? DESKTOP_PX),
-        0,
-      );
-      return `    <div class="set" style="--gw:${widths};--gaps:${(set.length - 1) * 12}px">\n${set
-        .map((file) => `      ${sheet(file)}`)
-        .join("\n")}\n    </div>`;
-    })
-    .join("\n");
-  const first = input.screens[0];
+  // The design as the viewer's canvas reads it: its files by the allow-list, `design.json` written
+  // anew with nothing but its name and where each screen stands, its pictures and fonts as the
+  // folder's own files (the same ones its pages load).
+  const shown = input.screens.map((screen) => screen.file);
+  const round = (box: Box) => ({ x: Math.round(box.x), y: Math.round(box.y) });
+  const manifest = `${JSON.stringify({
+    name: input.name,
+    places: Object.fromEntries(input.screens.map((screen) => [screen.file, round(screen.place)])),
+  })}\n`;
+  files.set(
+    HANDED_FILE,
+    encoder.encode(
+      local(
+        handedScript({
+          name: input.name,
+          files: {
+            ...handedFiles(input.design.files, shown),
+            [MANIFEST_FILE]: manifest,
+          },
+          assets: Object.fromEntries(input.design.assets),
+          library: input.design.library && {
+            name: input.design.library.name,
+            files: handedLibraryFiles(input.design.library.files),
+            assets: Object.fromEntries(input.design.library.assets),
+          },
+          rules: Object.fromEntries(
+            input.screens.flatMap((screen) =>
+              screen.rules === null ? [] : [[screen.file, screen.rules]],
+            ),
+          ),
+          pictures: Object.fromEntries(
+            input.screens.flatMap((screen) => {
+              const picture = pictureOf(screen);
+              return picture === null ? [] : [[screen.file, picture]];
+            }),
+          ),
+          heights: Object.fromEntries(
+            input.screens.map((screen) => [screen.file, Math.round(screen.place.height)]),
+          ),
+          pages: Object.fromEntries(shown.map((file) => [file, file])),
+          tailwind: TAILWIND_FILE,
+        }),
+      ),
+    ),
+  );
+  files.set(`${VIEWER_FOLDER}${VIEWER_SCRIPT}`, input.viewer.script);
+  files.set(`${VIEWER_FOLDER}${VIEWER_STYLE}`, input.viewer.style);
   files.set(
     "index.html",
     encoder.encode(`<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${escapeText(input.name)}</title>
-<style>${indexStyle(sheetMostPx(input.screens.map((screen) => screen.file)))}</style>
+<style>${OPENING_STYLE}</style>
 </head>
 <body>
-  <header>
-    <h1>${escapeText(input.name)}</h1>
-${first === undefined ? "" : `    <a class="play" href="${escapeAttribute(first.file)}">Play</a>\n`}  </header>
-  <main class="pages">
-${sets}
-  </main>
+  <div id="design-opening"><p>${escapeText(input.name)}</p><div>${input.screens
+    .map((screen) => {
+      const picture = pictureOf(screen);
+      const { x, y } = round(screen.place);
+      return `<img${picture === null ? "" : ` data-src="${escapeAttribute(picture)}"`} alt="" style="left:${String(x)}px;top:${String(y)}px;width:${String(Math.round(screen.place.width))}px;height:${String(Math.round(screen.place.height))}px">`;
+    })
+    .join("")}</div></div>
+  <script>${HANDED_VIEW}\n${OPENING_SCRIPT}</script>
+  <div id="design"></div>
+  <link rel="stylesheet" href="${VIEWER_FOLDER}${VIEWER_STYLE}">
+  <script src="${HANDED_FILE}"></script>
+  <script src="${VIEWER_FOLDER}${VIEWER_SCRIPT}"></script>
 </body>
 </html>
 `),

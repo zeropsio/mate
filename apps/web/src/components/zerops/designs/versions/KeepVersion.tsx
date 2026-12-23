@@ -8,6 +8,7 @@
 import { countWords, oneOrMany } from "@t3tools/shared/listWords";
 import {
   MANIFEST_FILE,
+  ownVersionName,
   readManifest,
   versionSets,
   writeManifest,
@@ -25,7 +26,7 @@ import {
   useDesignSessionStore,
   type DesignSessionStore,
 } from "../designSession";
-import { keepOne, keepSeveral, notesAfterKeep, ownVersionName, setOf } from "./versions.logic";
+import { keepOne, keepSeveral, notesAfterKeep, setOf } from "./versions.logic";
 
 /** The set the selection stands in, and which of its members are selected. */
 function useSelectedSet(): { set: VersionSet; picked: ReadonlyArray<string> } | null {

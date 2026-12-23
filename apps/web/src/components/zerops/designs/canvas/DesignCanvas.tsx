@@ -18,7 +18,7 @@ import {
   VariableIcon,
 } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
-import { memo, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
+import { memo, use, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 
 import { DesignIcon } from "~/components/Icons";
 import { takeKeys } from "~/lib/surfaceKeys";
@@ -63,7 +63,7 @@ import {
   type DesignSessionStore,
 } from "../designSession";
 import { FRAME_RUNTIME } from "../frame/runtime";
-import { ScreenFrame } from "../frame/ScreenFrame";
+import { HandedFrames, ScreenFrame } from "../frame/ScreenFrame";
 import { layersShownPreference, propertiesShownPreference } from "../designPreferences";
 import { LayersFloat } from "../layers/LayersFloat";
 import { findLayer } from "../layers/layersState";
@@ -85,7 +85,7 @@ import { firstSheetPlace, nothingDrawn } from "./firstSheet";
 import { slideWith, useSlide } from "./useSlide";
 import { CanvasToolbar, UndoPresses, ZoomMenu } from "./CanvasToolbar";
 import { Tip } from "./Tip";
-import { play, present } from "../io/playing";
+import { play, playFrom, present } from "../io/playing";
 import { nextPageName } from "./canvasActs";
 import { NewScreens } from "./NewScreens";
 import { selectedWays } from "./presses";
@@ -187,6 +187,11 @@ export interface DesignCanvasProps {
    * the way on ("Ana's design · Edit in Mira"), or "View only". Absent on the person's own Mate.
    */
   readonly look?: VisitorHead | undefined;
+  /**
+   * A design handed on (`designViewer.tsx`): a press on a screen, and Play, open the screen's own
+   * page in place of selecting and playing here.
+   */
+  readonly onOpen?: ((screen: string) => void) | undefined;
 }
 
 /** The head's line for a design opened to look: its words and the one press that goes on, if any. */
@@ -225,6 +230,7 @@ export function DesignCanvas({
   onStands,
   starting,
   look,
+  onOpen,
 }: DesignCanvasProps) {
   // Asking the Mate, stopping it and what acts on the selection are its user's alone: to one who
   // looks they are not there.
@@ -294,6 +300,7 @@ export function DesignCanvas({
               onStopHand={stops}
               room={room}
               look={look}
+              onOpen={onOpen}
               agent={agent}
               screenFile={screenFile}
               source={source}
@@ -380,10 +387,12 @@ function CanvasStage({
   viewed,
   onStands,
   look,
+  onOpen,
 }: {
   /** Its session has a view of its own already. */
   readonly viewed: boolean;
   readonly look: DesignCanvasProps["look"];
+  readonly onOpen: DesignCanvasProps["onOpen"];
   readonly onStands: DesignCanvasProps["onStands"];
   readonly starting: string | undefined;
   readonly onStopHand: DesignCanvasProps["onStopHand"];
@@ -423,6 +432,8 @@ function CanvasStage({
   const layersOpen = useDesignSession((s) => s.layersOpen);
   const columnPage = useDesignSession((s) => s.columnPage);
   const mayEdit = useDesignSession((s) => s.mayEdit);
+  // A design handed on: what leads nowhere with nothing to select is not there.
+  const handed = onOpen !== undefined;
   // Too narrow for the list and the inspector with a canvas between them, one stands at a time:
   // a selection brings the inspector, the list's press the list; both again once there is room.
   const [stageWidth, setStageWidth] = useState(Number.POSITIVE_INFINITY);
@@ -523,6 +534,7 @@ function CanvasStage({
   useCanvasHands(stage, store, {
     onAsk,
     onFind: () => findLayer(store),
+    onOpen,
   });
   useBringIn({ ask: onAsk });
 
@@ -583,14 +595,22 @@ function CanvasStage({
   // its host hands the session it made back to it at once.
   const [hadView] = useState(viewed);
   const whole = past !== undefined && !hadView;
+  const mostAlive = useMostAlive();
   const [shown, setShown] = useState(false);
   const tellStands = useEffectEvent(() => onStands?.());
   const waitsLong = whole || onStands !== undefined;
   useEffect(() => {
     if (!stage) return;
     const aims = !hadView;
-    const drawn = (s: DesignSession) =>
-      s.screens.every((f) => s.painted.has(f) || (!whole && !screenInView(s, f)));
+    // Where only a few pages are alive, the others stand as their pictures: drawn already.
+    const drawn = (s: DesignSession) => {
+      const alive =
+        mostAlive === Infinity ? null : new Set(nearestFirst(s, s.screens).slice(0, mostAlive));
+      return s.screens.every(
+        (f) =>
+          s.painted.has(f) || (!whole && !screenInView(s, f)) || (alive !== null && !alive.has(f)),
+      );
+    };
     const read = (s: DesignSession) => s.files.size > 0 || s.sourceState !== "reading";
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stood = false;
@@ -634,7 +654,7 @@ function CanvasStage({
       clearTimeout(timer);
       store.getState().showCanvas(false);
     };
-  }, [hadView, stage, store, waitsLong, whole]);
+  }, [hadView, mostAlive, stage, store, waitsLong, whole]);
 
   const picture = onAsk ? <MakePicture host={{ ask: onAsk, agent }} /> : null;
   const phone = usePhonePage(onAsk && ((ask, how) => onAsk(ask, undefined, how)));
@@ -727,7 +747,7 @@ function CanvasStage({
             <>
               {/* Who else may see it stands next to who is here; then the view's own presses. */}
               {share}
-              {hasScreens ? <PlayPresses /> : null}
+              {hasScreens ? <PlayPresses onOpen={onOpen} /> : null}
               <PageChooser />
               <ZoomMenu />
               {inspector && roomForOne ? (
@@ -783,7 +803,7 @@ function CanvasStage({
         {past ? (
           // An earlier state looked at: the corner is its own bar, back to now first.
           past
-        ) : onBack || open || sign ? (
+        ) : handed ? null : onBack || open || sign ? (
           <Toolbar aria-label="Design" data-canvas-chrome size="stage">
             {onBack ? (
               <Tip label="All designs" side="bottom">
@@ -831,7 +851,7 @@ function CanvasStage({
           </Toolbar>
         ) : null}
       </div>
-      {open ? <LayersFloat folded={!listShown} /> : null}
+      {open && !handed ? <LayersFloat folded={!listShown} /> : null}
       {!past && open ? <StandingLine mate={mate} /> : null}
       {inspector ? (
         <PropertiesColumn
@@ -1361,6 +1381,33 @@ function ScreenFrames({
   const [mounted, setMounted] = useState<ReadonlySet<string>>(
     () => new Set(nearestFirst(store.getState(), screens).slice(0, SCREENS_AT_ONCE)),
   );
+  // Where every screen has a picture to stand as (a design handed on) and the window is a phone's,
+  // only the few nearest the view are alive: each page is a document of its own to keep, and a
+  // phone keeps few. The others stand as their pictures; which ones is settled as the view rests.
+  const most = useMostAlive();
+  useEffect(() => {
+    if (most === Infinity) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const settle = () => {
+      const state = store.getState();
+      const alive = new Set(nearestFirst(state, state.screens).slice(0, most));
+      setMounted((before) =>
+        before.size === alive.size && [...alive].every((screen) => before.has(screen))
+          ? before
+          : alive,
+      );
+    };
+    settle();
+    const stop = store.subscribe((state, before) => {
+      if (state.view === before.view && state.places === before.places) return;
+      clearTimeout(timer);
+      timer = setTimeout(settle, CALM_MS);
+    });
+    return () => {
+      stop();
+      clearTimeout(timer);
+    };
+  }, [most, store]);
   const moving = useRef(0);
   useEffect(() => {
     let last = store.getState().view;
@@ -1376,7 +1423,7 @@ function ScreenFrames({
   }, [store]);
   useEffect(() => {
     const waiting = screens.filter((screen) => !mounted.has(screen));
-    if (waiting.length === 0) return;
+    if (waiting.length === 0 || most !== Infinity) return;
     let frame = 0;
     const next = () => {
       if (performance.now() - moving.current < CALM_MS) {
@@ -1388,7 +1435,7 @@ function ScreenFrames({
     };
     frame = requestAnimationFrame(next);
     return () => cancelAnimationFrame(frame);
-  }, [screens, mounted, store]);
+  }, [screens, mounted, most, store]);
   return (
     <>
       {screens.map((screen) =>
@@ -1402,10 +1449,20 @@ function ScreenFrames({
   );
 }
 
-/** A screen not loaded yet: a blank page where it stands, as tall as it was last seen. */
+/**
+ * A screen whose page is not alive: where it stands, as tall as it was last seen, its picture
+ * where it has one (a design handed on), else a blank page until it loads.
+ */
 const WaitingScreen = memo(function WaitingScreen({ screen }: { readonly screen: string }) {
   const place = useDesignSession((s) => s.places.get(screen));
   const height = useDesignSession((s) => s.heights.get(screen));
+  const picture = use(HandedFrames)?.pictures.get(screen);
+  // Its picture is asked for once the screen comes into view, and stays.
+  const inView = useDesignSession((s) => screenInView(s, screen));
+  const [asked, setAsked] = useState(inView);
+  useEffect(() => {
+    if (inView) setAsked(true);
+  }, [inView]);
   if (!place) return null;
   return (
     <div
@@ -1416,7 +1473,17 @@ const WaitingScreen = memo(function WaitingScreen({ screen }: { readonly screen:
         height: height ?? place.height,
         transform: `translate(${place.x}px, ${place.y}px)`,
       }}
-    />
+    >
+      {picture === undefined || !asked ? null : (
+        <img
+          alt=""
+          className="absolute inset-0 size-full"
+          decoding="async"
+          draggable={false}
+          src={picture}
+        />
+      )}
+    </div>
   );
 });
 
@@ -1471,13 +1538,18 @@ function PageChooser() {
  * Play, and Present for a design that has slides: the canvas's own acts, as ⌘P and the right
  * press run them.
  */
-function PlayPresses() {
+function PlayPresses({ onOpen }: { readonly onOpen: DesignCanvasProps["onOpen"] }) {
   const store = useDesignSessionStore();
   const slides = useDesignSession((s) => s.manifest.slides.length > 0);
+  const start = () => {
+    const from = playFrom(store.getState());
+    if (onOpen && from !== null) onOpen(from);
+    else play(store.getState());
+  };
   return (
     <>
       <Tip keys="⌥⌘↵" label="Play" side="bottom">
-        <Button aria-label="Play" onClick={() => play(store.getState())} size="xs" variant="ghost">
+        <Button aria-label="Play" onClick={start} size="xs" variant="ghost">
           <PlayIcon aria-hidden />
           <span className="@max-md:hidden">Play</span>
         </Button>
@@ -1500,6 +1572,18 @@ function PlayPresses() {
 
 /** How many screens the canvas opens with at once, nearest the view; the rest come one a frame. */
 const SCREENS_AT_ONCE = 3;
+/** How many screens' pages are alive at once in a phone's window, where the others have pictures. */
+const ALIVE_ON_A_PHONE = 4;
+
+/**
+ * The most screens whose pages are alive at once: a few in a phone's window where every screen
+ * has a picture to stand as (a design handed on), else all of them.
+ */
+function useMostAlive(): number {
+  const pictured = use(HandedFrames)?.pictures !== undefined;
+  const [few] = useState(() => window.matchMedia("(max-width: 700px), (pointer: coarse)").matches);
+  return pictured && few ? ALIVE_ON_A_PHONE : Infinity;
+}
 /** A view step longer than this, in the stage's pixels, is a fast move: no screen mounts under it. */
 const FAST_STEP = 24;
 /** How long after the last fast move a screen may mount again. */
@@ -1556,6 +1640,7 @@ const CanvasScreen = memo(function CanvasScreen({
   const title = useDesignSession((s) => s.screenName(screen));
   const glide = useDesignSession((s) => s.gliding);
   const { design, assetUrl, library } = inputs;
+  const built = use(HandedFrames)?.rules.get(screen);
   const composed = useMemo(
     () =>
       composeScreen({
@@ -1564,6 +1649,7 @@ const CanvasScreen = memo(function CanvasScreen({
         library,
         assetUrl,
         tailwindUrl,
+        built,
         marked: true,
         script: FRAME_RUNTIME,
         showTheme: theme,
@@ -1573,7 +1659,7 @@ const CanvasScreen = memo(function CanvasScreen({
       }),
     // The frame keeps the page it first loaded; each later one (a theme shown too: a variant can
     // follow it) reaches it as a morph, never a reload.
-    [text, design, library, assetUrl, tailwindUrl, theme, variant, axes, cardGround],
+    [text, design, library, assetUrl, tailwindUrl, built, theme, variant, axes, cardGround],
   );
   if (!place) return null;
   const at: Box = by ? { ...place, x: place.x + by.x, y: place.y + by.y } : place;

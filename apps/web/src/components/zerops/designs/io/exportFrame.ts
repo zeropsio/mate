@@ -5,6 +5,7 @@
  * the page out once and draws it again from its own markup, so the picture is the screen.
  */
 import { composeScreen, NODE_ATTRIBUTE } from "@t3tools/shared/design/compose";
+import { builtRulesOf, importedRulesOf } from "@t3tools/shared/design/io/handedOn";
 import { bringOutsideIn } from "@t3tools/shared/design/io/outside";
 import type { NodeId } from "@t3tools/shared/design/model";
 
@@ -40,7 +41,14 @@ export async function pageWithFilesInside(
     readonly tailwindUrl: string;
     readonly script?: string;
   },
-): Promise<{ readonly page: string; readonly left: ReadonlyArray<string> } | null> {
+): Promise<{
+  readonly page: string;
+  readonly left: ReadonlyArray<string>;
+  /** The pictures and fonts the page names, by their names in the design, each as data. */
+  readonly own: ReadonlyMap<string, string>;
+  /** The same of the design's library. */
+  readonly theirs: ReadonlyMap<string, string>;
+} | null> {
   const text = session.files.get(screen)?.text;
   if (text === undefined) return null;
   const library = composeLibraryOf(session.library);
@@ -61,12 +69,18 @@ export async function pageWithFilesInside(
     }).document;
   // Which files the page names: composed once to hear them asked for.
   const named = new Map<string, string>();
-  const hear = (source: (file: string) => string | null) => (file: string) => {
-    const url = source(file);
-    if (url !== null) named.set(url, file);
-    return url;
-  };
-  compose(hear(session.assetUrl), library ? hear(library.assetUrl) : null);
+  const ownNamed = new Map<string, string>();
+  const theirNamed = new Map<string, string>();
+  const hear =
+    (source: (file: string) => string | null, heard: Map<string, string>) => (file: string) => {
+      const url = source(file);
+      if (url !== null) {
+        named.set(url, file);
+        heard.set(file.replace(/^\.\//u, ""), url);
+      }
+      return url;
+    };
+  compose(hear(session.assetUrl, ownNamed), library ? hear(library.assetUrl, theirNamed) : null);
   const data = new Map(
     await Promise.all(
       [...named.keys()].map(async (url) => [url, await designFileAsData(url)] as const),
@@ -87,7 +101,34 @@ export async function pageWithFilesInside(
     { text: outsideText, data: designFileAsData },
   );
   for (const name of brought.missing) left.add(name);
-  return { page: brought.page, left: [...left] };
+  const asData = (heard: ReadonlyMap<string, string>) =>
+    new Map(
+      [...heard].flatMap(([file, url]) => {
+        const bytes = data.get(url) ?? null;
+        return bytes === null ? [] : [[file, bytes] as const];
+      }),
+    );
+  return { page: brought.page, left: [...left], own: asData(ownNamed), theirs: asData(theirNamed) };
+}
+
+/**
+ * A screen's finished rules for a design handed on, out of its frame's still page: what its
+ * styles import, brought inside as the folder's pages have it (a font sheet from another site
+ * becomes its faces as data), then what Tailwind built. Null where the frame built none.
+ */
+export async function rulesBroughtIn(
+  still: string,
+): Promise<{ readonly rules: string; readonly missing: ReadonlyArray<string> } | null> {
+  const built = builtRulesOf(still);
+  if (built === null) return null;
+  const imported = importedRulesOf(still);
+  if (imported === "") return { rules: built, missing: [] };
+  const brought = await bringOutsideIn(`<style>${imported}</style>`, {
+    text: outsideText,
+    data: designFileAsData,
+  });
+  const inside = /^<style>([\s\S]*)<\/style>$/u.exec(brought.page)?.[1] ?? "";
+  return { rules: `${inside}\n${built}`, missing: brought.missing };
 }
 
 let nextId = 0;

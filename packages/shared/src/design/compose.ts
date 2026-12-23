@@ -81,6 +81,13 @@ export interface ComposeInput {
   readonly assetUrl: (file: string) => string | null;
   /** Where the page loads Tailwind's browser build from. */
   readonly tailwindUrl: string;
+  /**
+   * The page's rules as they were built once before (a design handed on): what its styles import
+   * (its fonts, brought inside) and what Tailwind built. They stand in the page as they are: it
+   * imports nothing and loads and runs no Tailwind. A class its own script adds later has no
+   * rule then.
+   */
+  readonly built?: string | undefined;
   /** Marks each element with its node id, for the canvas; an export leaves them out. */
   readonly marked: boolean;
   /** Put at the end of the body as its own script: the canvas's frame runtime. */
@@ -508,11 +515,15 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
     '<meta charset="utf-8">',
     `<meta name="viewport" content="${escapeAttribute(viewport)}">`,
     `<title>${escapeText(head_.title)}</title>`,
-    `<script src="${escapeAttribute(input.tailwindUrl)}"></script>`,
-    ...(plainStyles === ""
+    ...(input.built === undefined
+      ? [`<script src="${escapeAttribute(input.tailwindUrl)}"></script>`]
+      : []),
+    ...(plainStyles === "" || input.built !== undefined
       ? []
       : [`<style>${plainStyles.replace(/<\/style/gi, "<\\/style")}</style>`]),
-    `<style type="text/tailwindcss">${styles.replace(/<\/style/gi, "<\\/style")}</style>`,
+    input.built === undefined
+      ? `<style type="text/tailwindcss">${styles.replace(/<\/style/gi, "<\\/style")}</style>`
+      : `<style>${input.built.replace(/<\/style/gi, "<\\/style")}</style>`,
     ...headKept,
     "</head>",
     `<body${attributesText(bodyElement?.attrs ?? [])}>${body}${

@@ -639,6 +639,7 @@ export type CanvasSceneKind =
   | "drawing"
   | "selected"
   | "several"
+  | "fonts"
   | "many"
   | "empty"
   | "away"
@@ -706,6 +707,21 @@ function tidiedFiles(): Record<string, string> {
   return out;
 }
 
+/**
+ * The six screens with a theme that takes its two faces from another site, as nearly every design a
+ * Mate draws does: Fraunces for its headings, Figtree for the rest.
+ */
+function fontsFiles(): Record<string, string> {
+  const theme = DESIGN_FILES["theme.css"]!.replace(
+    /--font-display:[^;]*;/u,
+    '--font-display: "Fraunces", serif;\n  --font-sans: "Figtree", sans-serif;',
+  ).replace(
+    /^/u,
+    '@import url("https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Fraunces:opsz,wght@9..144,400;9..144,600&display=swap");\n',
+  );
+  return { ...DESIGN_FILES, "theme.css": theme };
+}
+
 /** Sixty screens: the six, ten times over, in rows. */
 function manyFiles(): Record<string, string> {
   const screens = Object.entries(DESIGN_FILES).filter(
@@ -736,6 +752,8 @@ function initialFiles(kind: CanvasSceneKind): Record<string, string> {
       };
     case "gone":
       return {};
+    case "fonts":
+      return fontsFiles();
     case "many":
       return manyFiles();
     case "ledger":
