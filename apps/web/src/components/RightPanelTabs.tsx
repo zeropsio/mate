@@ -33,6 +33,7 @@ import {
 
 import { isElectron } from "~/env";
 import { ProjectsIcon } from "./Icons";
+import { PROJECTS_PAGE_NAME } from "./zerops/projects/projectsView.logic";
 import { ExpressMark } from "./express/ExpressMark";
 import { ZeropsMark } from "./ZeropsMark";
 import {
@@ -728,7 +729,7 @@ function surfaceTitle(
     case "services":
       return "Services";
     case "overview":
-      return "Overview";
+      return PROJECTS_PAGE_NAME;
   }
 }
 
