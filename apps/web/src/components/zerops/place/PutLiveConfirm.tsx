@@ -86,6 +86,7 @@ export function PutLiveConfirm({
   setupMissing,
   nothingMerged,
   findings,
+  lost,
   sending,
   way: picked,
   onWay,
@@ -112,6 +113,8 @@ export function PutLiveConfirm({
   /** Nothing is merged to main yet: Mate on Zerops cannot go, and nothing is picked for the person. */
   readonly nothingMerged: boolean;
   readonly findings?: Problems;
+  /** The start's answer was lost: said, its press the person's again. */
+  readonly lost?: string | undefined;
   readonly sending: boolean;
   /** The way the person picked; `undefined` until they do (Zerops stands for it where it can go). */
   readonly way: PutLiveWay | undefined;
@@ -164,6 +167,7 @@ export function PutLiveConfirm({
           findings: findings !== undefined && findings.length > 0,
           setupMissing,
           hold: view.hold,
+          lost,
           stopped: onDetails !== undefined,
         });
   // With the services listed under it, the line names only the project, its name kept whole.

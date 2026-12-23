@@ -101,6 +101,7 @@ export function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) 
           elsewhere={sheet.elsewhere}
           findings={sheet.findings}
           headingRef={heading}
+          lost={sheet.lost}
           nothingMerged={sheet.nothingMerged}
           onCancel={close}
           onContinue={(address) => setFace({ kind: "git", address })}

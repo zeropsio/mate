@@ -289,7 +289,16 @@ export function makeOperations(options: {
         },
         requestId,
       );
-    if (kindOf(intent).replayByRequestId === true) return admit(null, requestId);
+    // Shown by the owner's facts, it was taken; else the person's own press sends it again.
+    if (kindOf(intent).replayByRequestId === true) {
+      const adopted = adoptable(requestId, intent, false);
+      return admit(
+        adopted === null || adopted === "none"
+          ? null
+          : adoptedReceipt(requestId, intent, owner, adopted),
+        requestId,
+      );
+    }
     // Every ask goes by the handles the record holds first, whoever learned them.
     const handle = store.state().operations.get(requestId)?.handles[0];
     if (handle !== undefined && executor.lookupHandle !== undefined)

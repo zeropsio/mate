@@ -462,11 +462,16 @@ const startDeployKey = shown(
   (read, intent) => structureOf(read, intent.appId)?.operation?.id === intent.id,
 );
 
-const startPutLive = shown(
-  "start-put-live",
-  (intent) => intent.appId,
-  (read, intent) => appOperation(read, intent.appId, intent.start.id) !== undefined,
-);
+// HQ starts one Put live under one id, however often it is asked: a lost answer's press is the
+// person's again.
+const startPutLive = {
+  ...shown(
+    "start-put-live",
+    (intent) => intent.appId,
+    (read, intent) => appOperation(read, intent.appId, intent.start.id) !== undefined,
+  ),
+  replayByRequestId: true as const,
+};
 
 /**
  * HQ's answer is its end: its operation runs on without the tab. Navigation showing the project

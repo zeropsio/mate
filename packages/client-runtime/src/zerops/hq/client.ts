@@ -1660,6 +1660,48 @@ export const HQ_WRITE_UNCERTAIN =
 const uncertain = () =>
   new HqError({ kind: "uncertain", code: "uncertain", message: HQ_WRITE_UNCERTAIN });
 
+/**
+ * A call whose answer never arrived whole. A read is one its reader asks again; a write may have
+ * landed, so its outcome is uncertain and nothing sends it again.
+ */
+const lostAnswer = (write: boolean, cause: unknown): HqError => {
+  if (write) return uncertain();
+  // A read past its deadline is HQ taking long, not HQ gone: a screen still reading says so
+  // with its Try again, while the data layer's retry keeps asking.
+  const late = cause instanceof DOMException && cause.name === "TimeoutError";
+  return new HqError({
+    kind: "unavailable",
+    code: "network",
+    message: late ? HQ_TAKING_LONG : "HQ could not be reached.",
+  });
+};
+
+/**
+ * HQ's answer to one call. `json` and `blob` reject with {@link lostAnswer} for a body that was
+ * cut on its way, and `json` also for one that is not JSON.
+ */
+export interface HqAnswer {
+  readonly status: number;
+  readonly headers: Headers;
+  readonly json: () => Promise<unknown>;
+  readonly blob: () => Promise<Blob>;
+  /** The body as it arrives, for a reader that bounds it; that reader words a cut itself. */
+  readonly body: Response["body"];
+}
+
+const answerOf = (response: Response, write: boolean): HqAnswer => {
+  const lost = (cause: unknown): never => {
+    throw lostAnswer(write, cause);
+  };
+  return {
+    status: response.status,
+    headers: response.headers,
+    json: () => response.json().catch(lost),
+    blob: () => response.blob().catch(lost),
+    body: response.body,
+  };
+};
+
 /** HQ's refusal as its body says it, and the body as JSON; a body that is not HQ's names none. */
 function said(text: string): { readonly refusal: HqRefusal | undefined; readonly body: unknown } {
   try {
@@ -1698,8 +1740,20 @@ const askOf = (url: string, init: RequestInit): CallAsk => {
   };
 };
 
-async function errorOf(response: Response, { gitSetup, merge }: CallAsk): Promise<HqError> {
-  const { refusal, body } = said(await response.text());
+async function errorOf(
+  response: Response,
+  write: boolean,
+  { gitSetup, merge }: CallAsk,
+): Promise<HqError> {
+  const silent = response.status >= 500 || response.status === 429;
+  let text = "";
+  try {
+    text = await response.text();
+  } catch (cause) {
+    // A refusal cut on its way names no reason, so what HQ decided is unknown.
+    if (!silent) return lostAnswer(write, cause);
+  }
+  const { refusal, body } = said(text);
   const problems = refusal?.problems;
   const code = refusal?.code ?? `http_${response.status}`;
   // ProbeRefused owns the host-specific remedy; other refusals keep the client's wording.
@@ -1709,7 +1763,7 @@ async function errorOf(response: Response, { gitSetup, merge }: CallAsk): Promis
         ? refusal.message
         : "Mate could not verify repository access; check the repository address and token settings, then try again."
       : undefined;
-  if (response.status >= 500 || response.status === 429) {
+  if (silent) {
     const box = refusal?.box;
     return new HqError({
       kind: "unavailable",
@@ -1786,9 +1840,9 @@ async function errorOf(response: Response, { gitSetup, merge }: CallAsk): Promis
  * HQ's answer as the call's outcome. A write HQ failed on its way (`5xx`) may have landed — but
  * a `503` writes nothing (mate-hq spec/protocol.md), so HQ is simply not answering right now.
  */
-async function answered(response: Response, write: boolean, ask: CallAsk): Promise<Response> {
-  if (response.ok) return response;
-  const error = await errorOf(response, ask);
+async function answered(response: Response, write: boolean, ask: CallAsk): Promise<HqAnswer> {
+  if (response.ok) return answerOf(response, write);
+  const error = await errorOf(response, write, ask);
   if (write && response.status >= 500 && response.status !== 503) {
     throw uncertain();
   }
@@ -1809,7 +1863,7 @@ async function send(
   url: string,
   init: RequestInit,
   write = false,
-): Promise<Response> {
+): Promise<HqAnswer> {
   const signal = init.signal ?? AbortSignal.timeout(write ? WRITE_TIMEOUT_MS : CALL_TIMEOUT_MS);
   const headers = {
     Accept: "application/json",
@@ -1828,15 +1882,7 @@ async function send(
       ...(write && outlivesTab(init.body) ? { keepalive: true } : {}),
     });
   } catch (cause) {
-    if (write) throw uncertain();
-    // A read past its deadline is HQ taking long, not HQ gone: a screen still reading says so
-    // with its Try again, while the data layer's retry keeps asking.
-    const late = cause instanceof DOMException && cause.name === "TimeoutError";
-    throw new HqError({
-      kind: "unavailable",
-      code: "network",
-      message: late ? HQ_TAKING_LONG : "HQ could not be reached.",
-    });
+    throw lostAnswer(write, cause);
   }
   return answered(response, write, askOf(url, init));
 }
@@ -1858,44 +1904,19 @@ export const hqAccountChanged = () =>
     message: "Your Zerops sign-in changed.",
   });
 
-const json = async <T>(response: Response): Promise<T> => (await response.json()) as T;
+const json = async <T>(answer: HqAnswer): Promise<T> => (await answer.json()) as T;
 
 /**
- * An answer read through the contract's schema (`@t3tools/shared/hqChanges`): one this version of
- * Mate cannot read is refused, never drawn in part.
+ * An answer read through the contract's schema (`@t3tools/shared/hqChanges`): a whole one this
+ * version of Mate cannot read is refused, never drawn in part.
  */
 const decoded =
   <S extends Schema.Decoder<unknown>>(schema: S, what: string) =>
-  async (response: Response): Promise<S["Type"]> =>
+  async (answer: HqAnswer): Promise<S["Type"]> =>
     Option.getOrThrowWith(
-      Schema.decodeUnknownOption(schema)(await bodyOf(response, what)),
+      Schema.decodeUnknownOption(schema)(await answer.json()),
       unreadable(what),
     );
-
-const bodyOf = async (response: Response, what: string): Promise<unknown> => {
-  try {
-    return (await response.json()) as unknown;
-  } catch {
-    throw unreadable(what)();
-  }
-};
-
-/**
- * A read's body, whole. One cut on its way, or not JSON, says nothing of HQ's version: it is a read
- * that never arrived, which its reader asks again. A write's answer keeps {@link bodyOf}, since the
- * write may have landed.
- */
-const arrivedBody = async (response: Response): Promise<unknown> => {
-  try {
-    return (await response.json()) as unknown;
-  } catch {
-    throw new HqError({
-      kind: "unavailable",
-      code: "network",
-      message: "HQ could not be reached.",
-    });
-  }
-};
 
 const commitBeside = Schema.decodeUnknownOption(HqWriteCommit);
 const commitOf = (body: unknown): Partial<HqWriteCommit> =>
@@ -1903,8 +1924,8 @@ const commitOf = (body: unknown): Partial<HqWriteCommit> =>
 
 const decodeChangeWrite =
   <S extends Schema.Decoder<object>>(schema: S, what: string) =>
-  async (response: Response): Promise<CommittedAnswer<S["Type"]>> => {
-    const body = await bodyOf(response, what);
+  async (answer: HqAnswer): Promise<CommittedAnswer<S["Type"]>> => {
+    const body = await answer.json();
     const result = Option.getOrThrowWith(
       Schema.decodeUnknownOption(schema)(body),
       unreadable(what),
@@ -1912,8 +1933,8 @@ const decodeChangeWrite =
     return { ...result, ...commitOf(body) };
   };
 
-const readWriteCommit = async (response: Response): Promise<Partial<HqWriteCommit>> =>
-  response.status === 204 ? {} : commitOf(await bodyOf(response, "a write receipt"));
+const readWriteCommit = async (answer: HqAnswer): Promise<Partial<HqWriteCommit>> =>
+  answer.status === 204 ? {} : commitOf(await answer.json());
 
 /**
  * {@link decoded} for a write that asked for deploys: what it made, and the deploys beside it —
@@ -1923,8 +1944,8 @@ const readDeploysBeside = Schema.decodeUnknownOption(WithDeploys);
 
 const decodedAsked =
   <S extends Schema.Decoder<unknown>>(schema: S, what: string) =>
-  async (response: Response): Promise<Asked<S["Type"]>> => {
-    const body = await bodyOf(response, what);
+  async (answer: HqAnswer): Promise<Asked<S["Type"]>> => {
+    const body = await answer.json();
     return {
       made: Option.getOrThrowWith(Schema.decodeUnknownOption(schema)(body), unreadable(what)),
       deploys: Option.getOrUndefined(readDeploysBeside(body))?.deploys,
@@ -2291,7 +2312,7 @@ export function makeHqApi(input: {
     write = false,
     browse = false,
     sessionPolicy: "normal" | "no-retry" | "existing-once" = "normal",
-  ): Promise<Response> => {
+  ): Promise<HqAnswer> => {
     let renewed = false;
     for (;;) {
       init.signal?.throwIfAborted();
@@ -2339,7 +2360,7 @@ export function makeHqApi(input: {
       | "send-back"
       | "close",
     request: ChangePressRequest<Pin>,
-    readReceipt: (response: Response) => Promise<Answer>,
+    readReceipt: (answer: HqAnswer) => Promise<Answer>,
     method: "POST" | "DELETE" = "POST",
   ): Promise<Answer> => {
     const response = await authorized(
@@ -2477,10 +2498,7 @@ export function makeHqApi(input: {
     Option.getOrThrowWith(
       Option.fromUndefinedOr(
         hqStructureOf(
-          await bodyOf(
-            await authorized("/api/structure", signal === undefined ? {} : { signal }),
-            STRUCTURE,
-          ),
+          await (await authorized("/api/structure", signal === undefined ? {} : { signal })).json(),
         ),
       ),
       unreadable(STRUCTURE),
@@ -2490,7 +2508,7 @@ export function makeHqApi(input: {
    * taken once by the first request for a ticket; `null` for another project, another session or
    * none asked, and the client asks for its own. Whatever the first request finds, it is given up.
    */
-  const takeTicketAhead = async (projectId: string): Promise<Response | null> => {
+  const takeTicketAhead = async (projectId: string): Promise<HqAnswer | null> => {
     const ahead = ticketAhead;
     ticketAhead = undefined;
     if (ahead === undefined) return null;
@@ -2502,7 +2520,7 @@ export function makeHqApi(input: {
     } finally {
       if (taken === null) ahead.release();
     }
-    return taken;
+    return taken === null ? null : answerOf(taken, false);
   };
   // Only a lost release/rollback write answer needs this direct confirmation, never a load.
   const releasesOf = async (appId: string) =>
@@ -3136,7 +3154,7 @@ export function makeHqApi(input: {
     },
     takeChatLink: async (code) => {
       try {
-        return readChatLink(
+        return await readChatLink(
           await authorized(
             "/api/chat-links",
             { method: "POST", body: JSON.stringify({ code }) },
@@ -3161,8 +3179,7 @@ export function makeHqApi(input: {
       return { ownerUserId: answer.ownerUserId };
     },
     slack: async () => readSlack(await authorized("/api/org/slack")),
-    slackManifest: async () =>
-      bodyOf(await authorized("/api/org/slack/manifest"), "the Slack app's manifest"),
+    slackManifest: async () => (await authorized("/api/org/slack/manifest")).json(),
     connectSlack: async (request) =>
       readSlack(
         await authorized(
@@ -3856,29 +3873,22 @@ export function makeHqApi(input: {
             code: "too_slow",
             message: `It took more than ${String(deadline / 60_000)} minutes. Clone the repository instead.`,
           });
-        // Cut on its way, like a call that never arrived.
-        throw new HqError({
-          kind: "unavailable",
-          code: "network",
-          message: "HQ could not be reached.",
-        });
+        throw lostAnswer(false, error);
       }
       return new Blob(chunks, { type: heldType(response.headers.get("content-type")) });
     },
     // A release is named by its tag, which HQ gives no second one: the one HQ holds under it is
     // this one where it tags the same `main` with the same commits.
     reviewRelease: async (appId, request, signal) =>
-      Option.getOrThrowWith(
-        Schema.decodeUnknownOption(ReleaseServicePlan)(
-          await arrivedBody(
-            await authorized(`${releasesPath(appId)}/review`, {
-              ...(signal === undefined ? {} : { signal }),
-              method: "POST",
-              body: JSON.stringify(request),
-            }),
-          ),
-        ),
-        unreadable("a release's plan"),
+      decoded(
+        ReleaseServicePlan,
+        "a release's plan",
+      )(
+        await authorized(`${releasesPath(appId)}/review`, {
+          ...(signal === undefined ? {} : { signal }),
+          method: "POST",
+          body: JSON.stringify(request),
+        }),
       ),
     release: (appId, request) =>
       confirmed(

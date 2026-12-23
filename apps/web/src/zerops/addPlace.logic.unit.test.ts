@@ -32,6 +32,7 @@ const LIVE_CALM = {
   findings: false,
   setupMissing: false,
   hold: undefined,
+  lost: undefined,
   stopped: false,
 } as const;
 
@@ -82,6 +83,18 @@ describe("addPlace.logic", () => {
     });
     expect(putLiveSays({ ...LIVE_CALM, findings: true }).notice).toBe("findings");
     expect(putLiveSays({ ...LIVE_CALM, hold: "Checking…" }).foot).toEqual({
+      kind: "reason",
+      words: "Checking…",
+    });
+  });
+
+  // witness: apps/web/src/zerops/addPlace.logic.ts | foot: { kind: "refused", words: input.lost } → foot: NONE
+  it("CDS-PUT-LIVE-LOST: A Put live whose answer was lost says so beside its press, and says why instead while something holds that press; breaks: the sheet falls silent over a start HQ may have taken, or a held press reads as free", () => {
+    expect(putLiveSays({ ...LIVE_CALM, lost: "Lost." }).foot).toEqual({
+      kind: "refused",
+      words: "Lost.",
+    });
+    expect(putLiveSays({ ...LIVE_CALM, lost: "Lost.", hold: "Checking…" }).foot).toEqual({
       kind: "reason",
       words: "Checking…",
     });

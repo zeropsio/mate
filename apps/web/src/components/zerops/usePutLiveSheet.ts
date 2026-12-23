@@ -96,13 +96,18 @@ type PutLiveIntent = Extract<
 
 /**
  * The press as this sheet holds it: sent and on its way; HQ took it and has not shown the run yet;
- * an answer lost, sent again as the same start; or refused.
+ * an answer lost, its press the person's again: the same start, which HQ applies once; or refused.
  */
 type PutLivePress =
   | { readonly kind: "idle" }
   | { readonly kind: "sending"; readonly intent: PutLiveIntent }
   | { readonly kind: "taken" }
-  | { readonly kind: "uncertain"; readonly intent: PutLiveIntent; readonly reason: string }
+  | {
+      readonly kind: "uncertain";
+      readonly intent: PutLiveIntent;
+      /** How HQ's run stood when its answer was lost: a run HQ shows since is the answer. */
+      readonly under: PutLiveStanding["kind"];
+    }
   | {
       readonly kind: "refused";
       readonly reason: string;
@@ -148,7 +153,8 @@ export function usePutLiveSheet(groupId: string) {
   );
   const [pressed, setPress] = useState<PutLivePress>({ kind: "idle" });
   const press: PutLivePress =
-    pressed.kind === "refused" && !startRefusalStands(pressed.under, standing)
+    (pressed.kind === "refused" || pressed.kind === "uncertain") &&
+    !startRefusalStands(pressed.under, standing)
       ? { kind: "idle" }
       : pressed;
   // Who production is for, as picked; until then Trying it out, the lower cost (Karel 12-20 19:24:
@@ -230,10 +236,7 @@ export function usePutLiveSheet(groupId: string) {
               ? READING_WHAT_GOES_LIVE
               : release?.groupHead === undefined || release.entries.length === 0
                 ? NOTHING_ON_MAIN
-                : press.kind === "uncertain" ||
-                    (press.kind === "refused" &&
-                      press.problems === undefined &&
-                      press.moved !== true)
+                : press.kind === "refused" && press.problems === undefined && press.moved !== true
                   ? press.reason
                   : undefined;
   // Read once what main holds is: no head, or none of its entries merged.
@@ -322,56 +325,58 @@ export function usePutLiveSheet(groupId: string) {
   });
   const putLive = async () => {
     if (orgId === null || entry === undefined || press.kind === "sending") return;
-    if (release?.groupHead === undefined) return;
+    const groupHead = release?.groupHead;
+    if (release === undefined || groupHead === undefined) return;
     const { group, environments: members } = entry;
-    const intent: PutLiveIntent =
-      press.kind === "uncertain"
-        ? press.intent
-        : {
-            kind: "start-put-live",
-            orgId,
-            appId: groupId,
-            start: {
-              id: randomUUID(),
-              production: {
-                name: proposedEnvironmentName({
-                  groupName: group.name,
-                  roleLabel: "production",
-                  taken: members.flatMap(({ item }) =>
-                    item === undefined ? [] : [item.project.name],
-                  ),
-                }),
-                // Asked of nobody here: HQ reads who reaches the app as it starts.
-                access: { changes: [] },
-                ...(shape === undefined ? {} : { corePackage: putLiveCorePackage(shape) }),
-              },
-              release: {
-                tag: release.suggestion,
-                groupHead: release.groupHead,
-                entries: release.entries.map(({ service, commit }) => ({ service, sha: commit })),
-                ...(shape === undefined ? {} : { shape }),
-                ...(plan === undefined || shape === undefined
-                  ? {}
-                  : { services: productionServicesOf(plan, shape) }),
-              },
-              // The press approves what the sheet named, and nothing else.
-              approves: putLiveApproves(
-                firstReview.view.kind === "ready" ? firstReview.view.plan : undefined,
-                creates,
-              ),
-            },
-          };
+    const startOf = (id: string): PutLiveIntent => ({
+      kind: "start-put-live",
+      orgId,
+      appId: groupId,
+      start: {
+        id,
+        production: {
+          name: proposedEnvironmentName({
+            groupName: group.name,
+            roleLabel: "production",
+            taken: members.flatMap(({ item }) => (item === undefined ? [] : [item.project.name])),
+          }),
+          // Asked of nobody here: HQ reads who reaches the app as it starts.
+          access: { changes: [] },
+          ...(shape === undefined ? {} : { corePackage: putLiveCorePackage(shape) }),
+        },
+        release: {
+          tag: release.suggestion,
+          groupHead,
+          entries: release.entries.map(({ service, commit }) => ({ service, sha: commit })),
+          ...(shape === undefined ? {} : { shape }),
+          ...(plan === undefined || shape === undefined
+            ? {}
+            : { services: productionServicesOf(plan, shape) }),
+        },
+        // The press approves what the sheet named, and nothing else.
+        approves: putLiveApproves(
+          firstReview.view.kind === "ready" ? firstReview.view.plan : undefined,
+          creates,
+        ),
+      },
+    });
+    // After a lost answer the same start again, under its own id. One the person changed since is
+    // a new start: HQ gives an application one production, so it refuses it where the first landed.
+    const again =
+      press.kind === "uncertain" &&
+      JSON.stringify(startOf(press.intent.start.id)) === JSON.stringify(press.intent);
+    const intent = again ? press.intent : startOf(randomUUID());
     setPress({ kind: "sending", intent });
     const requestId = intent.start.id;
     try {
-      if (press.kind === "uncertain") await operations.askAgain(requestId);
+      if (again) await operations.askAgain(requestId);
       const { progress, evidence } = await operations.submit(intent, requestId);
       const trouble = writeTrouble(progress, evidence);
       setPress(
         trouble === null
           ? { kind: "taken" }
           : progress.stage === "uncertain"
-            ? { kind: "uncertain", intent, reason: trouble }
+            ? { kind: "uncertain", intent, under: standing.kind }
             : {
                 kind: "refused",
                 reason: trouble,
@@ -388,7 +393,7 @@ export function usePutLiveSheet(groupId: string) {
               },
       );
     } catch {
-      setPress({ kind: "uncertain", intent, reason: HQ_UNFOLLOWED });
+      setPress({ kind: "uncertain", intent, under: standing.kind });
     }
   };
   // The confirm holds its press until production's row shows the run, HQ's operation in any state
@@ -509,6 +514,8 @@ export function usePutLiveSheet(groupId: string) {
     resetPlan: () => setPlanEdits({}),
     changes,
     putLive,
+    /** What the sheet says beside its free press where the start's answer was lost. */
+    lost: press.kind === "uncertain" ? HQ_UNFOLLOWED : undefined,
     /** What HQ's review of the first release found, where it stops the release. */
     findings,
     /** HQ asked its review of the first release again: its request moved, or someone acted. */

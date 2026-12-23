@@ -171,7 +171,7 @@ export type PutLiveWay = "zerops" | "repository" | "outside";
 /**
  * Put live by Mate on Zerops: the notice or the press's line, in one order: on its way,
  * nothing; with nothing merged and no other way, the notice; with other ways, none picked yet;
- * what HQ found; no setup files; why it waits; who it is for; a stopped try.
+ * what HQ found; no setup files; why it waits; the start's lost answer; a stopped try.
  */
 export function putLiveSays(input: {
   readonly sending: boolean;
@@ -183,6 +183,8 @@ export function putLiveSays(input: {
   readonly findings: boolean;
   readonly setupMissing: boolean;
   readonly hold: string | undefined;
+  /** The start's answer was lost: said beside a press that is the person's again. */
+  readonly lost: string | undefined;
   readonly stopped: boolean;
 }): PlaceSays<PutLiveNotice> {
   const foot = (words: string) => ({ notice: undefined, foot: { kind: "reason", words } }) as const;
@@ -192,5 +194,7 @@ export function putLiveSays(input: {
   if (input.findings) return { notice: "findings", foot: NONE };
   if (input.setupMissing) return { notice: "setup-missing", foot: NONE };
   if (input.hold !== undefined) return foot(input.hold);
+  if (input.lost !== undefined)
+    return { notice: undefined, foot: { kind: "refused", words: input.lost } };
   return { notice: undefined, foot: input.stopped ? { kind: "stopped" } : NONE };
 }

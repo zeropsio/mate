@@ -330,6 +330,44 @@ it.effect(
     }),
 );
 
+// witness: packages/client-runtime/src/data/operations/hqWrites.ts | replayByRequestId: true as const, → ...{},
+it.effect(
+  "OP-PUT-LIVE-LOST: A Put live whose answer was lost is sent once, and only the person's next press sends the same start again under its own id; breaks: the sheet stands disabled with no way on, or a second production is started",
+  () =>
+    Effect.gen(function* () {
+      const store = account();
+      const sent: unknown[] = [];
+      const operations = operationsOf(
+        store,
+        hqDoor(async (_url, init) => {
+          sent.push(JSON.parse(String(init?.body)));
+          if (sent.length === 1) throw new TypeError("network error");
+          return Response.json({ id: "live-1" }, { status: 202 });
+        }),
+      );
+      yield* operations.submit(
+        {
+          kind: "start-put-live",
+          orgId: ORG,
+          appId: shop.id,
+          start: {
+            id: "live-1",
+            production: { name: "Shop - Production", access: { changes: [] } },
+            release: { tag: "v0.1.0", groupHead: "a".repeat(40), entries: [] },
+            approves: [],
+          },
+        } as never,
+        "live-1",
+      );
+      expect(sent).toHaveLength(1);
+      expect(progress(store, "live-1")).toMatchObject({ stage: "uncertain" });
+      yield* operations.retry("live-1");
+      expect(sent).toHaveLength(2);
+      expect(sent[1]).toEqual(sent[0]);
+      expect(progress(store, "live-1").stage).not.toBe("uncertain");
+    }),
+);
+
 // witness: packages/client-runtime/src/data/operations/hqWrites.ts | return outcome === "done" || outcome === "unconfirmed_setup" ? { kind: "succeeded" } : null; → return outcome === "done" ? { kind: "succeeded" } : null;
 it.effect(
   "OP67: A birth deletion sends its own id, follows its HQ navigation outcome and presents an unconfirmed-setup warning once before acknowledging it, staying ended afterward; breaks: an accepted start is mistaken for completion, another deletion is followed, the warning repeats, or an acknowledged deletion reopens",

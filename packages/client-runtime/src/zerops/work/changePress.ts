@@ -82,6 +82,16 @@ export function changePressOutcomeStands(
   return hold.kind === "held";
 }
 
+/**
+ * Whether the change's record, read after a press whose answer was lost, says where it stands: the
+ * record is read and no longer offers that act, so HQ took the press or the change moved on. The
+ * record then speaks for itself, and "it may not have gone through" beside it would be untrue.
+ */
+export function changePressResolved(read: ChangePressRead, offered: boolean): boolean {
+  if (read.kind === "gone") return true;
+  return read.kind === "read" && !read.refreshing && !read.unavailable && !offered;
+}
+
 export const CHANGE_PRESS_WORDS = {
   connecting: "Connecting to your account…",
   reading: "Reading it…",

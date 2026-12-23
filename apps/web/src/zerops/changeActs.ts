@@ -12,10 +12,16 @@ import {
   type ReadAfresh,
   type ReadAfreshOptions,
 } from "@t3tools/client-runtime/data";
-import { changeReviewReceipt, type ReviewAction } from "@t3tools/client-runtime/zerops";
+import {
+  changeReviewActions,
+  changeReviewReceipt,
+  type ReviewAction,
+} from "@t3tools/client-runtime/zerops";
+import { changeReviewLook } from "@t3tools/client-runtime/zerops/draftLook";
 import {
   changePressAwaited,
   changePressOutcomeStands,
+  changePressResolved,
   changePressState,
   changePressUnderWay,
   mergeAttemptOutcome,
@@ -243,11 +249,31 @@ export function useChangeReviewPress(read: HqChangeMetadata, drawn?: ChangePress
   const connected = operations !== null && orgId != null;
 
   // The write the record offers now for one of an act's presses.
-  const offers = drawn?.offers;
+  const recordOffers = useMemo(
+    () =>
+      change === undefined
+        ? undefined
+        : changeReviewActions(change, changeReviewLook(change, undefined)),
+    [change],
+  );
+  const offers = drawn?.offers ?? recordOffers;
   const offerAmong = (presses: ReadonlyArray<WritePress>) =>
     offers?.find(
       (action): action is ReviewWriteAction => "write" in action && presses.includes(action.press),
     );
+
+  // A press whose answer was lost, once the record shows where the change stands
+  // (`changePressResolved`): it is over, and the acts the record offers are free.
+  const unconfirmed =
+    answer === "retry" ? pressed : last?.outcome.kind === "unanswered" ? last.press : undefined;
+  const resolved =
+    unconfirmed !== undefined && changePressResolved(read, offerAmong([unconfirmed]) !== undefined);
+  useEffect(() => {
+    if (!resolved) return;
+    sending.current = false;
+    setLast(undefined);
+    setRequest(null);
+  }, [resolved]);
 
   const press = async (next: ReviewWriteAction) => {
     // A press HQ may not have received is asked again under its own id, never sent twice.

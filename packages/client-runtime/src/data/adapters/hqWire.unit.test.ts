@@ -21,6 +21,13 @@ const hqAnswering = (
   status: number,
   body: unknown,
   observe: (url: string, init: RequestInit | undefined) => void = () => {},
+) => hqSending(status, () => Response.json(body, { status }), observe);
+
+/** HQ answering every call with this text as its body, or with the response given. */
+const hqSending = (
+  status: number,
+  body: string | (() => Response),
+  observe: (url: string, init: RequestInit | undefined) => void = () => {},
 ) =>
   makeHqApi({
     reloadRequired: () => {},
@@ -28,7 +35,7 @@ const hqAnswering = (
     orgId: "org",
     fetch: (url, init) => {
       observe(url, init);
-      return Promise.resolve(Response.json(body, { status }));
+      return Promise.resolve(typeof body === "string" ? new Response(body, { status }) : body());
     },
     accessToken: () => Promise.resolve({ token: "person", expiresAt: "2099-01-01T00:00:00Z" }),
     openSocket: () => {
@@ -429,44 +436,67 @@ it("AD122: An unreadable HQ answer passes on the read failure as reported, witho
   expect(classifyHqCall(error)).toEqual({ outcome: "transient", message: error.message });
 });
 
-// witness: packages/client-runtime/src/zerops/hq/client.ts | await arrivedBody( → await ((response: Response) => bodyOf(response, "a release's plan"))(
+// witness: packages/client-runtime/src/zerops/hq/client.ts | json: () => response.json().catch(lost), → json: () => response.json().catch(unreadable("an answer")),
 it.effect(
-  "AD-CUT-REVIEW: A release's plan cut on its way is a read to ask again, and only a whole answer in another shape is a disagreement; breaks: Put live stays off for good and tells the person that HQ or their Mate needs an update",
+  "AD-CUT-ANSWER: An answer of HQ cut on its way is a read to ask again on every read, and only a whole answer in another shape is a disagreement; breaks: a menu, a change or Put live stays off for good and tells the person that HQ or their Mate needs an update",
   () =>
     Effect.gen(function* () {
-      const reviewed = (body: string) => {
-        const api = makeHqApi({
-          reloadRequired: () => {},
-          address: "https://hq.invalid",
-          orgId: "org",
-          fetch: () => Promise.resolve(new Response(body, { status: 200 })),
-          accessToken: () =>
-            Promise.resolve({ token: "person", expiresAt: "2099-01-01T00:00:00Z" }),
-          openSocket: () => {
-            throw new Error("no socket");
-          },
-          now: () => 0,
-          kept: {
-            read: () => ({ token: "session", expiresAtMs: Number.MAX_SAFE_INTEGER }),
-            keep: () => {},
-            forget: () => {},
-          },
-        });
-        return Effect.flip(
-          makeHqWire(api).releaseReview!({
-            appId: "app",
-            request: { tag: "v0.1.0", groupHead: "a".repeat(40), entries: [] },
-          } as never),
-        );
+      const link = { appId: "app", repo: "api", number: 1 } as never;
+      const reads: Record<string, (api: ReturnType<typeof hqAnswering>) => Promise<unknown>> = {
+        "the menu's structure": (api) => api.structure(),
+        "a change": (api) => api.changeMetadata(link),
+        "a release's plan": (api) =>
+          api.reviewRelease("app", { tag: "v0.1.0", groupHead: "a".repeat(40), entries: [] }),
+        "a project's work": (api) => api.liveWorkPage("/api/apps/app/work"),
+        "the Slack app's manifest": (api) => api.slackManifest(),
       };
-      expect(yield* reviewed('{"hash":"","operations":[')).toEqual({
-        outcome: "transient",
-        message: "HQ could not be reached.",
-      });
-      expect(yield* reviewed('{"operations":7}')).toMatchObject({
+      for (const [what, read] of Object.entries(reads)) {
+        const error = yield* Effect.promise(() =>
+          read(hqSending(200, '{"items":[{"id":')).then(
+            () => undefined,
+            (cause: unknown) => cause,
+          ),
+        );
+        expect(classifyHqCall(error), what).toEqual({
+          outcome: "transient",
+          message: "HQ could not be reached.",
+        });
+      }
+      const other = yield* Effect.promise(() =>
+        reads["a release's plan"]!(hqSending(200, '{"operations":7}')).catch(
+          (cause: unknown) => cause,
+        ),
+      );
+      expect(classifyHqCall(other)).toMatchObject({
         outcome: "definitive-refusal",
         code: "unreadable",
       });
+    }),
+);
+
+// witness: packages/client-runtime/src/zerops/hq/client.ts | if (write) return uncertain(); → if (write && cause === null) return uncertain();
+it.effect(
+  "AD-CUT-WRITE: A write whose answer was cut, taken or refused, is sent once and ends uncertain; breaks: a press HQ carried out reads as failed, or is made twice",
+  () =>
+    Effect.gen(function* () {
+      const cutRefusal = () =>
+        new Response(
+          new ReadableStream({ start: (body) => body.error(new TypeError("network error")) }),
+          { status: 409 },
+        );
+      for (const answer of ['{"tag":"v0.1', cutRefusal]) {
+        const sent: string[] = [];
+        const api = hqSending(200, answer, (url, init) => {
+          if (init?.method === "POST") sent.push(url);
+        });
+        const error = yield* Effect.promise(() =>
+          api
+            .release("app", { tag: "v0.1.0", groupHead: "a".repeat(40), entries: [] })
+            .catch((cause: unknown) => cause),
+        );
+        expect(error).toMatchObject({ kind: "uncertain" });
+        expect(sent).toHaveLength(1);
+      }
     }),
 );
 

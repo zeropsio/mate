@@ -83,7 +83,7 @@ it("AD2: The organization's GitHub apps, as HQ sends them, are held whole when a
   }
 });
 
-// witness: packages/client-runtime/src/zerops/hq/client.ts | if (response.status >= 500 || → if (response.status >= 400 ||
+// witness: packages/client-runtime/src/zerops/hq/client.ts | const silent = response.status >= 500 || → const silent = response.status >= 400 ||
 it("AD3: HQ's refusal of the organization's activity to a person it does not let read it, as HQ sends it, ends the read as denied: it waits for the person and is never asked again as an outage", async () => {
   const refusal = recorded("GET /api/activity 403", "mate-hq/activity.not-structure-writer");
   const store = makeAccountStore(AtomRegistry.make());

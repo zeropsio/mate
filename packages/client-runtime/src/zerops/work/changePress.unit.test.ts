@@ -3,6 +3,7 @@ import { expect, it } from "vite-plus/test";
 import {
   changePressAwaited,
   changePressOutcomeStands,
+  changePressResolved,
   changePressSaid,
   changePressState,
   changePressUnderWay,
@@ -110,6 +111,18 @@ it('WSA-PRESSHELDSTANDS: A held press\'s why is said while its hold lasts, and o
     changePressOutcomeStands(gone, back),
     changePressOutcomeStands({ kind: "moved" }, back),
   ]).toEqual([true, false, true, true]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changePress.ts | !read.unavailable && !offered; → !read.unavailable && offered;
+it('WSA-PRESSRESOLVED: A press whose answer was lost is over once the record read since no longer offers it, and stands unconfirmed while the record offers it, is read again or HQ is silent; breaks: "It may not have gone through" left beside Accepted after HQ took the Accept', () => {
+  expect([
+    changePressResolved(settled, false),
+    changePressResolved({ kind: "gone" }, false),
+    changePressResolved(settled, true),
+    changePressResolved({ ...settled, refreshing: true }, false),
+    changePressResolved({ ...settled, unavailable: true }, false),
+    changePressResolved({ kind: "reading" }, false),
+  ]).toEqual([true, true, false, false, false, false]);
 });
 
 const nothingSent: ChangePressesSent = { sent: null, elsewhere: false, settling: false };
