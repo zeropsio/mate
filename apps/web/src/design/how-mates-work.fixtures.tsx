@@ -167,7 +167,7 @@ const HQ_RUNNING: HqCardView = {
   state: { kind: "healthy", tone: "ok", word: "Running" },
   opens: true,
   counts: "12 projects · 23 Mates · 9 online",
-  coreDay: "Version of 2026-12-22",
+  coreDay: "Version of Dec 22",
   core: "2026-12-22 09:14 UTC · 3f9a1c0b7d22",
   troubles: [],
   press: null,

@@ -3,6 +3,7 @@
  * standing, the Core it runs and how its parts stand (`hqStandingAtom`, off HQ's stream, never
  * polled), the structure and the Mates' presence the same stream keeps.
  */
+import { formatDayShort } from "@t3tools/shared/usageFormat";
 import { countWords } from "@t3tools/shared/listWords";
 import type { HqKeys, HqParts, HqStructure } from "@t3tools/client-runtime/zerops/hq";
 import type { UnavailableReason } from "@t3tools/client-runtime/data";
@@ -30,7 +31,7 @@ function coreDayLabel(build: string): string | null {
   const match = IDENTITY.exec(build);
   if (match === null) return `Version ${build}`;
   const [, year, month, day] = match;
-  return `Version of ${year}-${month}-${day}`;
+  return `Version of ${formatDayShort(`${year}-${month}-${day}`)}`;
 }
 
 export interface HqCardInput {

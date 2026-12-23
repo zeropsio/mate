@@ -199,7 +199,7 @@ const WAYS: { readonly [V in FollowValue]: { title: string; line: string; stops:
   },
   "own-merges": {
     title: FOLLOW_VALUE_WORDS["own-merges"],
-    line: "Other merges and pushes wait for Update.",
+    line: "Everything else waits for Update.",
     stops: [["theirs", "another"], null, ["yours", "its own"], ["done", "updated"], null],
   },
   manual: {
@@ -356,9 +356,12 @@ function FollowRule({
               <span className="sr-only">Saving…</span>
             </span>
           ) : null}
-          <Text data-follow-source="" variant="note">
-            {row.source}
-          </Text>
+          {/* Nobody set it: the chosen card's own tag says it is built in. */}
+          {press === null ? null : (
+            <Text data-follow-source="" variant="note">
+              {row.source}
+            </Text>
+          )}
           {press === null ? null : (
             <Button
               disabled={!editable}

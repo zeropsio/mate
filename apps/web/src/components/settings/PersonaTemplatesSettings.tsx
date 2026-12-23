@@ -171,7 +171,7 @@ export function PersonaTemplatesView({
             </div>
           )}
           {read.templates.length === 0 && editor === null ? (
-            <EmptyState size="row">No personas yet.</EmptyState>
+            <EmptyState size="list">No personas yet</EmptyState>
           ) : null}
           {read.templates.map((template) =>
             editorProps !== null && editorInRow && editor?.templateId === template.id ? (
