@@ -165,8 +165,10 @@ export function stepped(
 ): string {
   const length = value === null ? null : readLength(value);
   const unit = length === null ? rules.unit : length.unit;
-  // A rem or an em moves by tenths: a whole one is 16 px.
-  const unitStep = unit === "rem" || unit === "em" ? step / 10 : step;
+  // A rem or an em moves by tenths: a whole one is 16 px. A number with no unit where lengths stand
+  // is a ratio (a line height of 1.05): it moves by twentieths.
+  const ratio = unit === "" && rules.unit !== "" && length !== null && length.number !== 0;
+  const unitStep = ratio ? step / 20 : unit === "rem" || unit === "em" ? step / 10 : step;
   const number = (length?.number ?? from) + steps * unitStep;
   const bounded = Math.min(rules.max ?? Infinity, Math.max(rules.min ?? -Infinity, number));
   return formatLength({ number: bounded, unit });

@@ -326,7 +326,8 @@ export function LayoutSection({
                 }
               />
             ) : (
-              <span className="flex h-7 items-center">
+              // Under a finger its target starts clear of the Gap field beside it.
+              <span className="flex h-7 items-center pointer-coarse:h-11 pointer-coarse:ps-2.5">
                 <TogglePress
                   disabled={!mayEdit}
                   icon={<StretchHorizontalIcon />}

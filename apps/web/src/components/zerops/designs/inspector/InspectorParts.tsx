@@ -408,13 +408,15 @@ export function ChoiceSelect<Value extends string>({
   readonly bare?: boolean;
 }) {
   if (use(InspectorLooksOnly)) {
-    return (
+    const plain = (
       <PlainValue label={sign ?? word}>
         {value === null
           ? "Mixed"
           : (choices.find((choice) => choice.value === value)?.label ?? value)}
       </PlainValue>
     );
+    // In a bar the plain value stands where the field's own would: inside its inner space.
+    return bare ? <span className="flex min-w-0 flex-1 ps-2">{plain}</span> : plain;
   }
   return (
     <Select
@@ -574,7 +576,7 @@ function VariableValue({
           </TooltipWhole>
         }
       />
-      <span className="hidden shrink-0 group-focus-within/variable:flex group-hover/variable:flex pointer-coarse:flex">
+      <span className="hidden shrink-0 group-focus-within/variable:flex group-hover/variable:flex pointer-coarse:mx-2.5 pointer-coarse:flex">
         <IconPress
           disabled={disabled}
           icon={<UnlinkIcon />}
@@ -758,54 +760,59 @@ export function ColorProp({
     { label: "In this design", colors: hands.usedColors.map((used) => ({ value: used })) },
   ];
   const picker = (
-    <Popover
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (next) setFollowed(variable);
-        if (!next) hands.preview(null);
-      }}
-      open={open}
-    >
-      <PopoverTrigger
-        disabled={held}
-        render={<Button aria-label={`${name}, pick a colour`} size="icon-xs" variant="ghost" />}
+    // Under a finger the 24 px swatch keeps a target of its own beside the bar's other presses.
+    <span className="flex shrink-0 pointer-coarse:mx-2.5">
+      <Popover
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (next) setFollowed(variable);
+          if (!next) hands.preview(null);
+        }}
+        open={open}
       >
-        <ColorSwatch value={value ?? "transparent"} />
-      </PopoverTrigger>
-      <PopoverPopup align="end" side="left" sideOffset={12}>
-        <ColorPicker
-          onValueChange={(next) => hands.preview(set(next))}
-          onValueCommit={(next) => {
-            hands.edit(set(next));
-            hands.preview(null);
-          }}
-          swatches={swatches}
-          value={
-            variable === null
-              ? (value ?? "#000000")
-              : (colorTokens.find((token) => token.name === variable)?.value ?? value ?? "#000000")
-          }
-        />
-        {shared === null || parsed === null ? null : (
-          // This one alone took the new colour: the others that share it are a press away.
-          <div className="mt-3 grid">
-            <Button
-              onClick={() => {
-                hands.change(
-                  [set(`var(${shared})`)],
-                  [valueChange(shared, null, formatColor(parsed, "hex"))],
-                );
-                setOpen(false);
-              }}
-              size="xs"
-              variant="secondary"
-            >
-              {`Change ${tokenLabel(shared)} everywhere`}
-            </Button>
-          </div>
-        )}
-      </PopoverPopup>
-    </Popover>
+        <PopoverTrigger
+          disabled={held}
+          render={<Button aria-label={`${name}, pick a colour`} size="icon-xs" variant="ghost" />}
+        >
+          <ColorSwatch value={value ?? "transparent"} />
+        </PopoverTrigger>
+        <PopoverPopup align="end" side="left" sideOffset={12}>
+          <ColorPicker
+            onValueChange={(next) => hands.preview(set(next))}
+            onValueCommit={(next) => {
+              hands.edit(set(next));
+              hands.preview(null);
+            }}
+            swatches={swatches}
+            value={
+              variable === null
+                ? (value ?? "#000000")
+                : (colorTokens.find((token) => token.name === variable)?.value ??
+                  value ??
+                  "#000000")
+            }
+          />
+          {shared === null || parsed === null ? null : (
+            // This one alone took the new colour: the others that share it are a press away.
+            <div className="mt-3 grid">
+              <Button
+                onClick={() => {
+                  hands.change(
+                    [set(`var(${shared})`)],
+                    [valueChange(shared, null, formatColor(parsed, "hex"))],
+                  );
+                  setOpen(false);
+                }}
+                size="xs"
+                variant="secondary"
+              >
+                {`Change ${tokenLabel(shared)} everywhere`}
+              </Button>
+            </div>
+          )}
+        </PopoverPopup>
+      </Popover>
+    </span>
   );
   if (looks) {
     // The colour as it is written down: its variable's name, or its six characters and how much
