@@ -1,10 +1,12 @@
 // @effect-diagnostics nodeBuiltinImport:off -- procfs boundary.
 /**
  * One log line for each socket HQ's ticket admitted, saying how long its opening waited on the
- * Mate: the ticket in, HQ's yes and the first conversation sent, each in ms since the socket opened,
- * and how long the server's thread worked and waited for a processor meanwhile. It names nobody.
+ * Mate: the ticket in, HQ's yes, the first conversation asked for and sent, each in ms since the
+ * socket opened. From yes to asked is the browser's and the way's, from asked to words the Mate's
+ * own reading. It says too how long the server's thread worked and waited for a processor meanwhile. It names nobody.
  */
 import * as NodeFSP from "node:fs/promises";
+import { WS_METHODS } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import type * as RpcServer from "effect/rpc/RpcServer";
 
@@ -35,8 +37,10 @@ export const makeConnectionTiming = Effect.fnUntraced(function* (
   const start = now();
   const before = yield* threadTimes;
   const at: { ticketMs?: number; yesMs?: number } = {};
+  /** When each conversation was asked for, by its request, until the line is told. */
+  const asked = new Map<string, number>();
   let told = false;
-  const tell = (words: { wordsMs?: number }) =>
+  const tell = (words: { askedMs?: number; wordsMs?: number }) =>
     Effect.suspend(() => {
       if (told || at.yesMs === undefined) return Effect.void;
       told = true;
@@ -62,12 +66,25 @@ export const makeConnectionTiming = Effect.fnUntraced(function* (
     /** The protocol, which tells the line once a conversation's opening left for the socket. */
     over: (protocol: RpcServer.Protocol["Service"]): RpcServer.Protocol["Service"] => ({
       ...protocol,
+      run: (receive) =>
+        protocol.run((clientId, message) => {
+          if (
+            !told &&
+            message._tag === "Request" &&
+            message.tag === WS_METHODS.subscribeEngineConversation
+          )
+            asked.set(String(message.id), since());
+          return receive(clientId, message);
+        }),
       send: (clientId, response, transferables) => {
         const sent = protocol.send(clientId, response, transferables);
         return !told && response._tag === "Chunk" && response.values.some(isConversationSent)
           ? Effect.andThen(
               sent,
-              Effect.suspend(() => tell({ wordsMs: since() })),
+              Effect.suspend(() => {
+                const askedMs = asked.get(String(response.requestId));
+                return tell({ ...(askedMs === undefined ? {} : { askedMs }), wordsMs: since() });
+              }),
             )
           : sent;
       },
