@@ -487,11 +487,12 @@ export interface WorkCardSheetProps {
 
 /**
  * The folds under a card sheet's steps: a heading 4 px over what it opens, which stands in line
- * with the heading's words; an open fold keeps 16 px under it, a closed one none, so closed
+ * with the heading's words, and holds 8 px past the sheet's edge for a row's lit ground, which it
+ * would clip; an open fold keeps 16 px under it, a closed one none, so closed
  * headings stand at one even pitch.
  */
 const CARD_FOLDS =
-  "[&_section>[data-slot=section-header]]:mb-0 [&_section>[data-slot=collapsible-panel]]:ps-5.5 [&_section>[data-slot=collapsible-panel][data-open]]:mt-1 [&_section:has(>[data-slot=collapsible-panel][data-open]):not(:last-child)]:pb-4";
+  "[&_section>[data-slot=section-header]]:mb-0 [&_section>[data-slot=collapsible-panel]]:-me-2 [&_section>[data-slot=collapsible-panel]]:ps-5.5 [&_section>[data-slot=collapsible-panel]]:pe-2 [&_section>[data-slot=collapsible-panel][data-open]]:mt-1 [&_section:has(>[data-slot=collapsible-panel][data-open]):not(:last-child)]:pb-4";
 
 /**
  * A piece of work's sheet: its card in the chat in its expanded mode, a change's and a task's with

@@ -437,6 +437,8 @@ export const CrewTask = Schema.Struct({
   ),
   /** When its latest attempt started; absent before one, or from an older server. */
   startedAt: Schema.optionalKey(IsoDateTime),
+  /** When its first attempt started: a send-back starts another; absent as `startedAt`. */
+  begunAt: Schema.optionalKey(IsoDateTime),
   /**
    * A builder's own piece: the person's message opened it in the builder's conversation while no
    * run was on, and its Mate opens its Draft once it lands. Absent for any other.

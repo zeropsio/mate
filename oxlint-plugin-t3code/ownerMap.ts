@@ -1210,6 +1210,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // The crews card, the crew's card in the chat and its side panel say one time of a piece.
+    concept: "how long a crew's piece has taken",
+    owner: [`${RUNTIME}/crew/crewPieceTime.ts`],
+    answer: ["CrewPieceTime", "crewPieceTime"],
+    derive: [],
+    read: "a piece's row carries it as `time` (`CrewRunPiece`, `CrewCardPiece`), drawn by `PieceClock`; `crewPieceTime` from `@t3tools/client-runtime/zerops/crew/crewPieceTime` for a task read raw",
+  },
+  {
     // The crews card, the crew's card in the chat, a proposed crew and a crewmate's own page name
     // one crewmate's agent, model and effort alike.
     concept: "what a crewmate runs on",

@@ -9,6 +9,7 @@
  * marks, one edge every word starts on, and what ends a line.
  */
 import { crewLights } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
+import type { CrewPieceTime } from "@t3tools/client-runtime/zerops/crew/crewPieceTime";
 import { CREW_WAITING_ON_YOU, CREW_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
   MATE_BAR_WORDS,
@@ -29,6 +30,7 @@ import { Separator } from "~/components/ui/separator";
 import { Spinner } from "~/components/ui/spinner";
 import { WaitsOnYou } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
+import { PieceClock } from "~/components/zerops/crew/PieceClock";
 import { RunsOnMark } from "~/components/zerops/crew/RunsOnMark";
 import { TurnClock } from "~/components/zerops/crew/TurnClock";
 import { FACE_GREY } from "~/components/zerops/menuFace";
@@ -52,6 +54,8 @@ export interface CrewCardPiece {
   readonly moves: boolean;
   /** Why it does not move; `null` while it does, or where nothing names it. */
   readonly why: string | null;
+  /** How long it has taken so far (`crewPieceTime`). */
+  readonly time: CrewPieceTime | null;
 }
 
 /** What a crew has on, as its Mate says it (`useCrewCardRuns`). */
@@ -150,7 +154,7 @@ function Mark({
   readonly state: "working" | "asks" | "rest";
 }) {
   return (
-    <span className="relative m-1 flex size-6 shrink-0">
+    <span className="relative m-1 flex size-6 shrink-0 self-center">
       <span className={cn("flex", state === "rest" && FACE_GREY)}>
         <MateFace
           className="size-6"
@@ -169,14 +173,19 @@ function Mark({
 
 const SEP = " \u00b7 ";
 
-/** What a row says: the work whole, two lines at most, then who is on it and what they do now. */
+/**
+ * What a row says: the work whole, two lines at most, then who is on it, their agent's mark before
+ * their name, and what they do now.
+ */
 function WorkWords({
   title,
   quiet = false,
+  runsOn,
   who,
   doing,
 }: {
   readonly title: string;
+  readonly runsOn?: CrewRunsOnMark | undefined;
   /** Nobody moves it now. */
   readonly quiet?: boolean;
   /** Left out where the title is already their name. */
@@ -193,8 +202,9 @@ function WorkWords({
       >
         {title}
       </span>
-      <span className="truncate text-caption leading-4.5 text-muted-foreground">
-        {[who, doing].filter((part) => part !== null).join(SEP)}
+      <span className="flex min-w-0 items-center gap-1.5 text-caption leading-4.5 text-muted-foreground">
+        {runsOn === undefined ? null : <RunsOnMark quiet={quiet} runsOn={runsOn} />}
+        <span className="truncate">{[who, doing].filter((part) => part !== null).join(SEP)}</span>
       </span>
     </span>
   );
@@ -229,6 +239,7 @@ function CrewmateAtWork({
       {piece === undefined ? (
         <WorkWords
           doing={[CREW_WORDS.seats[seat.kind], doing].filter((part) => part !== null).join(SEP)}
+          runsOn={runsOn}
           title={seat.name}
           who={of}
         />
@@ -236,16 +247,21 @@ function CrewmateAtWork({
         <WorkWords
           doing={doing ?? piece.why}
           quiet={!seat.working && !seat.asks}
+          runsOn={runsOn}
           title={piece.title}
           who={who}
         />
       )}
-      <span className="grid auto-rows-min justify-items-end justify-self-end">
-        <Text className="h-5 leading-5" render={<span />} variant="meta">
-          {seat.working && now?.since != null ? <TurnClock since={now.since} /> : null}
-        </Text>
-        {runsOn === undefined ? null : <RunsOnMark runsOn={runsOn} />}
-      </span>
+      {/* The piece's own time; one with no piece in hand, a lead above all, has its turn's. */}
+      <Text className="justify-self-end leading-5" render={<span />} variant="meta">
+        {piece !== undefined ? (
+          piece.time === null ? null : (
+            <PieceClock time={piece.time} />
+          )
+        ) : seat.working && now?.since != null ? (
+          <TurnClock since={now.since} />
+        ) : null}
+      </Text>
     </Line>
   );
 }
@@ -379,21 +395,21 @@ function FreeCrewmate({
   );
 }
 
-/** How far a crew's run is: its pieces in the Mate's code, of how many on its plan. */
+/** How far a crew's run is, on the words' column and the ends': its pieces in the Mate's code, of its plan's. */
 function RunMeter({ crew }: { readonly crew: MateBarCrew }) {
   return crew.progress === undefined ? null : (
-    <span className="flex min-w-0 items-center gap-3">
+    <>
       <Meter
-        className="flex-1"
+        className="col-start-2 mt-2 self-center"
         size="md"
         tone={crew.paused === true ? "neutral" : "primary"}
         value={crew.progress.done / Math.max(1, crew.progress.total)}
       />
-      <Text render={<span />} variant="meta">
+      <Text className="mt-2 justify-self-end" render={<span />} variant="meta">
         <span className="text-foreground">{crew.progress.done}</span>
         {` of ${String(crew.progress.total)}`}
       </Text>
-    </span>
+    </>
   );
 }
 
@@ -429,7 +445,7 @@ function NextPieces({
   const [first, ...later] = next;
   if (first === undefined) return null;
   const titled = (piece: CrewCardRun["next"][number]) => (
-    <span className="flex min-w-0 items-center gap-1.5">
+    <span className="flex min-w-0 items-center gap-1">
       <BuilderFace seat={crew.seats.find((seat) => seat.handle === piece.handle)} />
       <Text render={<span />} truncate variant="remark">
         {piece.title}
@@ -603,7 +619,12 @@ function CrewHands({
         />
       ))}
       {atWork.length === 0 ? null : (
-        <div className={still === null || said ? lines : "col-span-full grid grid-cols-subgrid"}>
+        <div
+          className={cn(
+            "gap-y-0.5",
+            still === null || said ? lines : "col-span-full grid grid-cols-subgrid",
+          )}
+        >
           {atWork.map((seat) => (
             <CrewmateAtWork
               key={seat.handle}
@@ -705,10 +726,8 @@ function CrewAtTask({
               {crew.name}
             </Text>
           ) : null}
-          <span className="mt-2 empty:hidden">
-            <RunMeter crew={crew} />
-          </span>
         </span>
+        <RunMeter crew={crew} />
       </Line>
       <CrewHands {...part} />
       {run?.next[0] === undefined && free.length === 0 ? null : (

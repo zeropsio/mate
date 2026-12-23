@@ -621,6 +621,10 @@
       "types": "./src/zerops/crew/crewRunsOn.ts",
       "default": "./src/zerops/crew/crewRunsOn.ts"
     },
+    "./zerops/crew/crewPieceTime": {
+      "types": "./src/zerops/crew/crewPieceTime.ts",
+      "default": "./src/zerops/crew/crewPieceTime.ts"
+    },
     "./zerops/crew/crewRunBase": {
       "types": "./src/zerops/crew/crewRunBase.ts",
       "default": "./src/zerops/crew/crewRunBase.ts"

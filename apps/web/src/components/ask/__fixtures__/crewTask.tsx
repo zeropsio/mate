@@ -5,6 +5,7 @@
  * size — the left menu's ground, the Mate's answer with the card in it, and beside it the Crew tab
  * (`CrewSection`) or the task's side panel (`CrewChangeSheet`). Fixtures only: nothing here ships.
  */
+import { minutesAgo } from "@t3tools/client-runtime/zerops/__fixtures__/kitClock";
 import { crewRunsOnMarks } from "@t3tools/client-runtime/zerops/crew/crewRunsOn";
 import {
   crewLineUp,
@@ -15,7 +16,7 @@ import type { CrewStartHeld } from "@t3tools/client-runtime/zerops/crew/crewRunS
 import { CREW_PRESS_WORKING } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewTabLine } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import type { ProcessMate, ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
-import type { CrewCommand } from "@t3tools/contracts";
+import type { CrewCommand, CrewTask } from "@t3tools/contracts";
 import { UsersIcon } from "lucide-react";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 
@@ -94,13 +95,25 @@ export interface CrewTaskCardState {
   readonly task?: CrewOnCardInput["task"];
 }
 
-/** The fixtures' run under the crew's own name. */
+/** Its pieces begun, each some minutes apart: how long each has taken shows on its row. */
+const begun = (tasks: ReadonlyArray<CrewTask>): ReadonlyArray<CrewTask> =>
+  tasks.map((task, index) => {
+    if (task.state === "proposed" || task.state === "queued") return task;
+    const minutes = 3 + index * 9;
+    if (task.state !== "landed") return { ...task, begunAt: minutesAgo(minutes) };
+    const landedAt = task.landedAt ?? minutesAgo(1);
+    const begunAt = new Date(Date.parse(landedAt) - minutes * 60_000).toISOString();
+    return { ...task, begunAt, landedAt };
+  });
+
+/** The fixtures' run under the crew's own name, its pieces begun. */
 function runOf(input: CrewRunCardInput, frame: CrewTaskFrame): CrewRunCard | null {
   const crew =
     input.crew === null
       ? null
       : {
           ...input.crew,
+          board: { tasks: begun(input.crew.board.tasks) },
           crew: {
             ...input.crew.crew,
             name: frame.crewName,

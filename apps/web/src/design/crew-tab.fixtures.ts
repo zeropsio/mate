@@ -320,7 +320,7 @@ const pieceNow = (
   title: string,
   moves: boolean,
   why: string | null,
-) => ({ taskId, title, handle, moves, why });
+) => ({ taskId, title, handle, moves, why, time: { since: at(4) } });
 /**
  * Guestbook crew at work: two pieces moving, one waiting on the person, three more up next; its
  * card draws them between its line and its people.

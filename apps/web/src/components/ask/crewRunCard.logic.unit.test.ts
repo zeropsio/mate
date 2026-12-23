@@ -991,6 +991,7 @@ it("AK-PIECESHELVES: A crew's pieces read what waits on the reader, what broke a
     done: false,
     built: false,
     dropped: false,
+    time: null,
     ...fields,
   });
   const { now, next, over } = crewPieceShelves([

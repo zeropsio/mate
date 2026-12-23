@@ -472,7 +472,8 @@ export function CrewFold({
       className={cn(REVEAL, open ? "grid-rows-[1fr]" : "grid-rows-[0fr] opacity-0")}
       inert={!open}
     >
-      <div>{children}</div>
+      {/* It clips what it reveals, so it holds the room a row's lit ground takes past its words. */}
+      <div className="-mx-2 px-2">{children}</div>
     </div>
   );
 }

@@ -5793,6 +5793,25 @@ it("CD162: A piece of the lead's plan says when the person accepted it and when 
   ]).toEqual(["landed", isoAt(acceptedAt), 5 * 60_000, true]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/project.ts |   const first = task.attemptRows?.[0] ?? row; →   const first = row;
+it("CD-BEGUN: A piece sent back starts another attempt and still says when its first began; breaks: a piece half an hour in the making reads as one of two minutes once its reviewer sent it back", () => {
+  const w = underReview();
+  const begun = snapshotNow(w).board.tasks[0]?.startedAt;
+  w.tool("reviewer", { tool: "report", input: { status: "done", summary: "Read." } });
+  w.end("reviewer");
+  w.run("lead");
+  w.advance(5 * 60_000);
+  w.tool("lead", { tool: "review", input: { task: 1, verdict: "reject", note: "Too dark." } });
+  w.end("lead");
+  w.run("backend");
+  const task = snapshotNow(w).board.tasks[0];
+  expect([begun === undefined, task?.begunAt === begun, task?.startedAt === begun]).toEqual([
+    false,
+    true,
+    false,
+  ]);
+});
+
 const startUpNext = (
   w: CrewWorld,
   goal: string,

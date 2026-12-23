@@ -3,6 +3,10 @@ import type { HourClock } from "@t3tools/shared/dateWords";
 import type { CrewLockOwnership } from "@t3tools/client-runtime/zerops/crew/crewAccess";
 import type { CrewMeter } from "@t3tools/client-runtime/zerops/crew/crewMeter";
 import {
+  crewPieceTime,
+  type CrewPieceTime,
+} from "@t3tools/client-runtime/zerops/crew/crewPieceTime";
+import {
   crewRunPieceWords,
   crewRunStanding,
   type CrewDetailedStanding,
@@ -210,6 +214,8 @@ export interface CrewRunPiece {
   readonly built: boolean;
   /** It was taken off the plan: its work is not added. */
   readonly dropped: boolean;
+  /** How long it has taken so far, or took (`crewPieceTime`). */
+  readonly time: CrewPieceTime | null;
 }
 
 /** A plan's pieces as its list stands them, each piece on one shelf. */
@@ -1039,6 +1045,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
           done: piece.lane === "code" || (piece.lane === "off" && piece.task.state !== "discarded"),
           built: piece.lane === "review",
           dropped: piece.lane === "off" && piece.task.state === "discarded",
+          time: crewPieceTime(piece.task, !stopped && crew?.run?.state === "running"),
         };
       });
   }

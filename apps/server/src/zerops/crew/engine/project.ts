@@ -229,10 +229,12 @@ const toTask = (state: CrewState, task: TaskRecord): CrewTask => {
   };
 };
 
-/** When its latest attempt started, where an attempt started. */
-const attemptStart = (task: TaskRecord): Pick<CrewTask, "startedAt"> => {
+/** When its first attempt started and when its latest did, where an attempt started. */
+const attemptStart = (task: TaskRecord): Pick<CrewTask, "begunAt" | "startedAt"> => {
   const row = task.attemptRows?.findLast((attempt) => attempt.attempt === task.counters.attempt);
-  return row === undefined ? {} : { startedAt: iso(row.startedAt) };
+  if (row === undefined) return {};
+  const first = task.attemptRows?.[0] ?? row;
+  return { begunAt: iso(first.startedAt), startedAt: iso(row.startedAt) };
 };
 
 /** A question's offered answers, on its row; nothing where it offers none. */

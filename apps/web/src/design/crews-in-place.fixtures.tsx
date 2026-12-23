@@ -88,13 +88,15 @@ const RUN: CrewCardRun = {
       handle: "kit",
       moves: true,
       why: null,
+      time: { since: minutesAgo(6) },
     },
     {
       taskId: "67",
-      title: "Delivery estimates by postcode",
+      title: "Delivery estimates by postcode, with the days a plant can travel",
       handle: "edda",
       moves: true,
       why: null,
+      time: { since: minutesAgo(31) },
     },
     {
       taskId: "63",
@@ -102,6 +104,7 @@ const RUN: CrewCardRun = {
       handle: "vale",
       moves: true,
       why: null,
+      time: { since: minutesAgo(1) },
     },
   ],
   next: [

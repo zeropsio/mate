@@ -34,6 +34,7 @@ import { PASSED_STOP, StopGlyph, WaitsOnYou } from "../ui/stops";
 import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { CrewFace } from "../zerops/crew/CrewFace";
+import { PieceClock } from "../zerops/crew/PieceClock";
 import { RunsOnMark } from "../zerops/crew/RunsOnMark";
 import { CrewLineUp, MateFace, PersonAvatar } from "../zerops/primitives";
 import type { CrewCardJob } from "./crewCard.logic";
@@ -133,13 +134,14 @@ export function CrewLine({
   return (
     <div className="@container flex min-h-6 w-full min-w-0 items-center gap-2" data-crew-line="">
       {/* One line at any width: the crew's name gives way whole, never cut to a letter (it wraps
-          past the line's one row, out of sight, beside an empty first item); on a phone the seats'
+          past the line's one row, out of sight, beside an empty first item), and on a narrow card
+          its room with it, so the row starts at the card's edge; on a phone the seats'
           captions do too and the name follows the faces, so the row starts at the card's edge and
           every face stays: the lead, the builders, who reviews. */}
       <span className="-m-1.5 flex min-w-0 items-center gap-x-4 overflow-hidden p-1.5">
         {named ? (
           <span
-            className="flex h-5 min-w-0 flex-wrap items-center overflow-hidden @max-sm:order-last"
+            className="flex h-5 min-w-0 flex-wrap items-center overflow-hidden @max-lg:hidden @max-sm:order-last @max-sm:flex"
             data-crew-name=""
           >
             <span aria-hidden="true" className="h-5 w-0" />
@@ -393,9 +395,18 @@ function PieceMark({ piece }: { readonly piece: CrewRunPiece }) {
 const markSaysIt = (piece: CrewRunPiece): boolean =>
   piece.done || piece.dropped || piece.tone === "busy" || (piece.tone === null && !piece.built);
 
-/** The list's columns: the mark, the title with all the room, a word where one is due, whose it is, on what. */
+/**
+ * The list's columns: the mark, the title with all the room, a word where one is due, whose it is
+ * (its agent's mark, its face, its name) and its time. The narrower the list, the more of that room
+ * goes to the title: the name first, whose face says it, then the time.
+ */
 const PIECE_GRID =
-  "grid min-h-8 w-full min-w-0 grid-cols-[1.25rem_minmax(0,1fr)_auto_5.5rem_0.875rem] items-center gap-2.5 text-start @max-md:grid-cols-[1.25rem_minmax(0,1fr)_auto_1rem_0.875rem]";
+  "grid w-full min-w-0 grid-cols-[1.25rem_minmax(0,1fr)_auto_6.5rem_3rem] items-start gap-x-2.5 text-start @max-lg:grid-cols-[1.25rem_minmax(0,1fr)_auto_2.25rem_3rem] @max-sm:grid-cols-[1.25rem_minmax(0,1fr)_auto_2.25rem]";
+/** All but the title stand on its first line. */
+const PIECE_CELL = "flex h-8 min-w-0 items-center";
+/** A row's lit ground, 8 px past its words on both sides. */
+const PIECE_GROUND =
+  "-mx-2 w-[calc(100%+1rem)] rounded-control px-2 transition-colors duration-150 ease-out-strong pointer-fine:group-hover/piece:bg-item-hover";
 
 /**
  * One piece as a row: its mark, its title, where it stands in a word where its mark does not say
@@ -413,40 +424,51 @@ function PieceLine({
   const named = [piece.title, builder?.name, piece.words].filter(Boolean).join(" · ");
   const body = (
     <>
-      <span className="flex w-5 justify-center">
+      <span className={cn(PIECE_CELL, "justify-center")}>
         <PieceMark piece={piece} />
       </span>
-      <span
-        className={cn(
-          "line-clamp-2 min-w-0 py-1 text-body text-foreground",
-          piece.dropped && "text-muted-foreground line-through",
-        )}
-      >
-        {piece.title}
+      <span className="min-w-0 py-1.5">
+        <span
+          className={cn(
+            "line-clamp-2 text-body leading-5 text-foreground",
+            piece.dropped && "text-muted-foreground line-through",
+          )}
+        >
+          {piece.title}
+        </span>
       </span>
       <span
         className={cn(
+          PIECE_CELL,
           "text-caption whitespace-nowrap text-muted-foreground",
           piece.tone === null ? undefined : PLACE_INK[piece.tone],
         )}
       >
         {markSaysIt(piece) ? null : piece.place}
       </span>
-      <Text className="flex min-w-0 items-center gap-1.5" render={<span />} variant="note">
+      <Text className={PIECE_CELL} render={<span />} variant="note">
         {builder === undefined ? null : (
           <>
-            <MateFace size={16} state={piece.busy ? "working" : "idle"} tint={builder.tint} />
-            {/* On a narrow card its face says who: the room goes to the piece's title. */}
-            <span className="truncate @max-md:hidden">{builder.name}</span>
+            {/* What its crewmate runs on now: nothing of what built a finished piece. */}
+            {piece.done || piece.dropped || builder.runsOn === undefined ? (
+              <span className="size-4 shrink-0" />
+            ) : (
+              <RunsOnMark runsOn={builder.runsOn} />
+            )}
+            <span className="ms-1 flex shrink-0">
+              <MateFace size={16} state={piece.busy ? "working" : "idle"} tint={builder.tint} />
+            </span>
+            <span className="ms-1.5 truncate @max-lg:hidden">{builder.name}</span>
           </>
         )}
       </Text>
-      {/* What its crewmate runs on now: nothing of what built a finished piece. */}
-      {piece.done || piece.dropped || builder?.runsOn === undefined ? (
-        <span />
-      ) : (
-        <RunsOnMark runsOn={builder.runsOn} />
-      )}
+      <Text
+        className={cn(PIECE_CELL, "justify-end whitespace-nowrap @max-sm:hidden")}
+        render={<span />}
+        variant="meta"
+      >
+        {piece.time === null ? null : <PieceClock time={piece.time} />}
+      </Text>
     </>
   );
   return (
@@ -466,19 +488,7 @@ function PieceLine({
           )
         }
       >
-        {press === null ? (
-          body
-        ) : (
-          <span
-            className={cn(
-              PIECE_GRID,
-              // Its ground reaches past both text edges, so its columns stand on the other rows'.
-              "-mx-1.5 w-[calc(100%+0.75rem)] rounded-card px-1.5 transition-colors duration-150 ease-out group-hover/piece:bg-item-hover",
-            )}
-          >
-            {body}
-          </span>
-        )}
+        {press === null ? body : <span className={cn(PIECE_GRID, PIECE_GROUND)}>{body}</span>}
       </TooltipTrigger>
       <TooltipPopup className="max-w-sm" side="top">
         {piece.words}
@@ -511,7 +521,12 @@ function PiecesFold({
         onClick={() => setOpen(!open)}
         variant="bare"
       >
-        <span className="-mx-1.5 grid min-h-8 w-[calc(100%+0.75rem)] min-w-0 grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-2.5 rounded-card px-1.5 text-start transition-colors duration-150 ease-out group-hover/piece:bg-item-hover">
+        <span
+          className={cn(
+            "grid min-h-8 min-w-0 grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-2.5 text-start",
+            PIECE_GROUND,
+          )}
+        >
           <span className="flex w-5 justify-center">{mark}</span>
           <Text render={<span />} truncate variant="description">
             {label}
@@ -571,7 +586,8 @@ export function CrewPieceList({
   // code in.
   const left = over.filter((piece) => piece.tone === "off").length;
   return (
-    <div className="grid min-w-0" role="list">
+    // Its rows measure the list itself: the card in the chat and the side panel give it other room.
+    <div className="@container grid min-w-0" role="list">
       {rows(now)}
       {rows(next.slice(0, shown))}
       {later.length === 0 ? null : (

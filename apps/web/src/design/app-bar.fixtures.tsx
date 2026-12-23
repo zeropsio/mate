@@ -1095,6 +1095,7 @@ const movingRuns = (
         handle: "theo",
         moves: true,
         why: null,
+        time: { since: minutesAgo(34) },
       },
       {
         taskId: "t2",
@@ -1102,6 +1103,7 @@ const movingRuns = (
         handle: "rui",
         moves: false,
         why: "Waits for Opal's update",
+        time: { since: minutesAgo(12) },
       },
       {
         taskId: "t3",
@@ -1109,6 +1111,7 @@ const movingRuns = (
         handle: "mira",
         moves: true,
         why: null,
+        time: { since: minutesAgo(1) },
       },
     ],
     now: {

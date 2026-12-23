@@ -15,6 +15,7 @@ import {
 import { crewCountsAsPiece } from "@t3tools/shared/crewPieces";
 import type { CrewDigest } from "@t3tools/shared/mateLink";
 
+import { crewPieceTime, type CrewPieceTime } from "./crewPieceTime.ts";
 import { handedPieceMoment } from "./builderWork.ts";
 import type { CrewClusterFace } from "./crewLineUp.ts";
 import { crewPiecesCounted, crewRunTasks } from "./crewRunStanding.ts";
@@ -331,6 +332,8 @@ export interface CrewPulsePiece {
   readonly moves: boolean;
   /** Why it does not move, in the words its builder's card says it in; `null` while it moves. */
   readonly why: string | null;
+  /** How long it has taken so far (`crewPieceTime`). */
+  readonly time: CrewPieceTime | null;
 }
 
 /** The pieces of a crew's run under way, and those that wait their turn after them. */
@@ -369,6 +372,7 @@ export function crewPulsePieces(input: {
       handle: task.owner,
       moves: true,
       why: null,
+      time: crewPieceTime(task, true),
     }));
     return own.length === 0 ? null : { pieces: own, next: [] };
   }
@@ -404,6 +408,7 @@ export function crewPulsePieces(input: {
               : moment === null
                 ? null
                 : CREW_PROCESS_WORDS.pieceNextTurn,
+        time: crewPieceTime(task, snapshot.run?.state === "running"),
       };
     });
   const next = tasks

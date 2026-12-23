@@ -237,10 +237,11 @@ export function crewPieceStory(
     (need) => need.taskId === task.id && REVIEW_WAIT.has(need.kind),
   )?.at;
   const builtAt = readyAt ?? task.landedAt ?? undefined;
+  const begunAt = task.begunAt ?? task.startedAt;
   const builtMs =
-    task.startedAt === undefined || builtAt === undefined
+    begunAt === undefined || builtAt === undefined
       ? undefined
-      : Date.parse(builtAt) - Date.parse(task.startedAt);
+      : Date.parse(builtAt) - Date.parse(begunAt);
   const words = CREW_PIECE_HISTORY_WORDS;
   const moments: ReadonlyArray<{ readonly words: string; readonly at: string | undefined }> = [
     {
