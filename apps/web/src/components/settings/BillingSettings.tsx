@@ -1,27 +1,29 @@
 /**
- * Settings → Billing & spend: the chosen organization's money, read here, acted on in HQ (hq.zerops.io).
+ * Settings → Billing: the chosen organization's money, read here, acted on in HQ (hq.zerops.io).
  *
- * The balance leads, at the size of a figure people check: what Zerops spends from, how it splits
- * between topped-up and promo credit, and what keeps it going — the automatic top-up, or how long
- * it lasts at the last 30 days' rate — with Top up in HQ beside it. An unverified organization is
- * offered the first top-up that verifies it; a project Zerops will stop soon is named. Then what it
- * spent, by period, over a bar a day for 30 days; then this month by project, each with its share.
- * Invoices, cards and billing details are HQ's alone. A member Zerops shows no finances to is told
- * so, never shown a zero.
+ * The credit leads, at the size of a figure people check: what Zerops spends from, how it splits
+ * between topped-up and promo credit, and under it one line, the most pressing of: not live,
+ * running out, the free tier's first top-up, how long it lasts at this pace (or the automatic
+ * top-up). Top up stands in the bar; a project Zerops will stop soon is named on the card, and
+ * invoices, cards and automatic top-up lead to HQ. Then what it spent from credit, by period, over
+ * a bar a day for 30 days; then this month by project, each with its share. A member Zerops shows
+ * no finances to is told so, never shown a zero.
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { clockWords, dayWords, type HourClock, sameDay } from "@t3tools/shared/dateWords";
 import { useHourClock } from "../../hooks/useHourClock";
 import { useAtomValue } from "@effect/atom-react";
 import {
+  type HqMateIdentity,
   joinSpend,
   listedProjectAtom,
   organizationBillingAtom,
   type OrganizationBilling,
+  shownHqMateIdentitiesAtom,
 } from "@t3tools/client-runtime/data";
 import { formatUsd } from "@t3tools/shared/usageFormat";
-import { ExternalLinkIcon } from "lucide-react";
-import { useMemo, useState, type JSX } from "react";
+import { ArrowUpRightIcon, Building2Icon, FolderIcon } from "lucide-react";
+import { useMemo, useState, type JSX, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 import { useAccountDataOptional, useDetailDemand } from "~/zerops/accountData";
@@ -29,24 +31,26 @@ import { hqCreditUrl } from "~/zerops/hqCredit";
 import { useCreditOffers } from "~/zerops/usePlatformCapabilities";
 import { useZeropsSessionOptional } from "~/zerops/ZeropsSessionProvider";
 
-import { Alert, AlertDescription } from "../ui/alert";
 import { Button } from "../ui/button";
-import { EmptyState } from "../ui/empty";
+import { Card } from "../ui/card";
 import { ChartAxis } from "../ui/chart";
+import { EmptyState } from "../ui/empty";
+import { Failure } from "../ui/failure";
+import { List } from "../ui/list";
+import { Loading } from "../ui/loading";
+import { LogoTile } from "../ui/logo-tile";
 import { Meter } from "../ui/meter";
+import { MoneyRow } from "../ui/money";
+import { Row } from "../ui/row";
 import { ShareBar } from "../ui/share-bar";
 import { Skeleton } from "../ui/skeleton";
-import { Toggle, ToggleGroup } from "../ui/toggle-group";
+import { Text } from "../ui/text";
+import { MateFace } from "../zerops/primitives";
 import { PAGE_BARS, SpendBars } from "../zerops/projects/ProjectSpend";
-import { SettingsPageContainer } from "./settingsLayout";
+import { SettingsBarEnd } from "./SettingsBar";
+import { SettingsGroup, SettingsPageContainer, useSettingsSearchTarget } from "./settingsLayout";
+import { SettingsChoice } from "./settingsParts";
 import { mayReadBilling } from "@t3tools/client-runtime/zerops/billingAccess";
-import { Text } from "~/components/ui/text";
-import { Card } from "~/components/ui/card";
-import { List } from "~/components/ui/list";
-import { Separator } from "~/components/ui/separator";
-
-/** Projects listed before "Show all": the ones that cost most this month. */
-const PROJECTS_SHOWN = 8;
 
 export function BillingSettings(): JSX.Element {
   const organization = useZeropsSessionOptional()?.activeOrganization ?? null;
@@ -70,13 +74,12 @@ export function BillingSettings(): JSX.Element {
   );
 }
 
-/** The page holds nothing for this viewer: why, and who can see it. */
+/** The page holds nothing for this viewer: why, and who can see it, in the card its credit has. */
 function PageNote({ title, words }: { readonly title: string; readonly words: string }) {
   return (
-    // As far from the page's top and foot as before the kit's state held it.
-    <div className="py-14">
+    <Card>
       <EmptyState title={title}>{words}</EmptyState>
-    </div>
+    </Card>
   );
 }
 
@@ -110,8 +113,9 @@ function OrganizationBillingPage({
 }
 
 /**
- * An organization's billing page from its reads: its balance, its spending by day, its projects'
- * cost and the way to HQ; why it holds nothing where Zerops does not share billing with the viewer.
+ * An organization's billing page from its reads: its credit and how long it lasts, Top up in the
+ * bar, what it spent from credit and by project, and the way to HQ; why it holds nothing where
+ * Zerops does not share billing with the viewer.
  */
 export function BillingPageView({
   organizationName,
@@ -128,6 +132,8 @@ export function BillingPageView({
   /** Reads again what failed: the balance, or the spending's two reads. */
   readonly retry: (what: Retried) => void;
 }): JSX.Element {
+  // Where a found "Billing" lands.
+  const targetRef = useSettingsSearchTarget<HTMLDivElement>("billing");
   if (billing.kind === "refused") {
     return (
       <PageNote
@@ -137,8 +143,22 @@ export function BillingPageView({
     );
   }
   return (
-    <div className="flex flex-col gap-12 pb-16" data-zerops-surface="billing">
-      <BalanceCard
+    <div
+      className="grid gap-12"
+      data-zerops-surface="billing"
+      id="billing"
+      ref={targetRef}
+      tabIndex={-1}
+    >
+      {addCredit ? (
+        <SettingsBarEnd>
+          <Button render={<a href={hq} rel="noreferrer" target="_blank" />} size="sm">
+            Top up
+            <ArrowUpRightIcon aria-hidden="true" />
+          </Button>
+        </SettingsBarEnd>
+      ) : null}
+      <CreditCard
         addCredit={addCredit}
         billing={billing}
         hq={hq}
@@ -147,16 +167,6 @@ export function BillingPageView({
       />
       <SpendingSection retry={() => retry("spending")} spending={billing.spending} />
       <ProjectsSection spending={billing.spending} />
-      <Card render={<section />} variant="inset">
-        <div className="flex flex-col items-start justify-between gap-3 px-5 py-4 sm:flex-row sm:items-center">
-          <Text render={<p />} variant="description">
-            Invoices, payment cards, automatic top-up and billing details are in HQ.
-          </Text>
-          <HqButton href={hq} variant="secondary">
-            Open billing in HQ
-          </HqButton>
-        </div>
-      </Card>
     </div>
   );
 }
@@ -180,49 +190,14 @@ const RETRIED = {
   spending: ["projectSpend", "organizationMonthSpend", "organizationAddonSpend"],
 } as const;
 
-/** What failed, said, with the person's way to ask Zerops again. */
-function Failed({
-  surface,
-  words,
-  retry,
-}: {
-  readonly surface: string;
-  readonly words: string;
-  readonly retry: () => void;
-}): JSX.Element {
+function TryAgain({ retry }: { readonly retry: () => void }) {
   return (
-    <div className="flex flex-wrap items-center gap-3" data-zerops-surface={surface}>
-      <Text render={<p />} variant="description">
-        {words}
-      </Text>
-      <Button onClick={retry} size="sm" variant="secondary">
-        Try again
-      </Button>
-    </div>
-  );
-}
-
-function HqButton({
-  href,
-  variant,
-  children,
-}: {
-  readonly href: string;
-  readonly variant: "primary" | "secondary";
-  readonly children: string;
-}) {
-  return (
-    <Button render={<a href={href} rel="noreferrer" target="_blank" />} variant={variant}>
-      {children}
-      <ExternalLinkIcon aria-hidden="true" />
+    <Button onClick={retry} size="sm" variant="secondary">
+      Try again
     </Button>
   );
 }
 
-/**
- * "$1,240.50" at the size people read money at: the sign quiet, the dollars in the ink, the cents
- * smaller and quiet.
- */
 /** The figure split for type: "$64" and ".30". */
 function moneyParts(usd: number): { readonly whole: string; readonly cents: string } {
   const text = formatUsd(usd);
@@ -232,26 +207,78 @@ function moneyParts(usd: number): { readonly whole: string; readonly cents: stri
     : { whole: text.slice(0, point), cents: text.slice(point) };
 }
 
-function Figure({ usd, size }: { readonly usd: number; readonly size: "hero" | "title" }) {
+/**
+ * "$1,240.50" at the size people read money at: the sign quiet, the dollars in the ink, the cents
+ * smaller and quiet; all of it quiet (`held`) where it is not live.
+ */
+function Figure({ usd, held = false }: { readonly usd: number; readonly held?: boolean }) {
   const { whole, cents } = moneyParts(usd);
   const sign = whole.match(/^-?\$/u)?.[0] ?? "";
   return (
-    <span className="font-semibold text-display text-foreground tabular-nums tracking-tight">
+    <span
+      className={cn(
+        "font-semibold text-display tabular-nums tracking-tight",
+        held ? "text-muted-foreground" : "text-foreground",
+      )}
+    >
       <span className="font-normal text-muted-foreground">{sign}</span>
       {whole.slice(sign.length)}
-      <span
-        className={cn(
-          "font-medium text-muted-foreground",
-          size === "hero" ? "text-title" : "text-emphasis",
-        )}
-      >
-        {cents}
-      </span>
+      <span className="font-medium text-muted-foreground text-title">{cents}</span>
     </span>
   );
 }
 
-function BalanceCard({
+/** The one line under the credit: the most pressing of not live, running out, the offer, how long. */
+type CreditLine =
+  | { readonly kind: "held"; readonly readAt: number | null }
+  | { readonly kind: "out"; readonly words: string }
+  | { readonly kind: "offer" }
+  | { readonly kind: "keeps"; readonly words: string }
+  | { readonly kind: "reading" }
+  | { readonly kind: "none" };
+
+function creditLine(billing: OrganizationBilling): CreditLine {
+  const balance = billing.balance;
+  const total = billing.total;
+  if (balance === null || total === null) return { kind: "reading" };
+  if (!billing.live) return { kind: "held", readAt: billing.readAt };
+  const refill = balance.autoTopUp;
+  if (refill !== null && billing.refillDue)
+    return {
+      kind: "out",
+      words: `${total <= 0 ? "Nothing is left" : `Below ${formatUsd(refill.threshold)}`}, and the automatic top-up of ${formatUsd(refill.amount)} has not come: it adds at most ${formatUsd(refill.monthlyLimit)} a month.`,
+    };
+  if (refill === null && total <= 0)
+    return { kind: "out", words: "Nothing is left: stopped projects can't start until a top-up." };
+  if (billing.lastsShort && billing.daysLeft !== null)
+    return {
+      kind: "out",
+      words: `Enough for about ${lastsWords(billing.daysLeft)} at this pace`,
+    };
+  if (billing.verification === "unverified") return { kind: "offer" };
+  if (refill !== null)
+    return {
+      kind: "keeps",
+      words: `Below ${formatUsd(refill.threshold)}, HQ adds ${formatUsd(refill.amount)}, at most ${formatUsd(refill.monthlyLimit)} a month`,
+    };
+  if (billing.daysLeft !== null)
+    return {
+      kind: "keeps",
+      words: `Enough for about ${lastsWords(billing.daysLeft)} at this pace`,
+    };
+  return billing.spending.kind === "reading" ? { kind: "reading" } : { kind: "none" };
+}
+
+/** How long, in the unit a person plans in: "less than a day", "5 days", "3 weeks", "4 months". */
+function lastsWords(days: number): string {
+  if (days < 1) return "less than a day";
+  if (days < 14) return oneOrMany(Math.floor(days), "a day", `${String(Math.floor(days))} days`);
+  if (days < 60) return `${String(Math.floor(days / 7))} weeks`;
+  if (days < 730) return `${String(Math.floor(days / 30))} months`;
+  return `${String(Math.floor(days / 365))} years`;
+}
+
+function CreditCard({
   billing,
   addCredit,
   hq,
@@ -267,141 +294,94 @@ function BalanceCard({
   const clock = useHourClock();
   const balance = billing.balance;
   const total = billing.total;
-  const stops = billing.soonest !== null;
-  // The split shows nothing of an empty balance: the strip opens only for what it holds.
-  const strip =
-    balance !== null &&
-    total !== null &&
-    (total > 0 || billing.verification === "unverified" || stops);
+  const line = creditLine(billing);
+  const pressing = line.kind === "out" || billing.soonest !== null;
   return (
     <Card
-      aria-label="Balance"
-      className="overflow-hidden"
+      aria-label="Credit"
       data-zerops-surface="billing-balance"
       render={<section />}
+      tone={pressing ? "attention" : "default"}
     >
-      <div className="flex flex-col gap-6 p-6 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <h2 className="font-medium text-muted-foreground text-body">Balance</h2>
+      <div className="grid items-end gap-x-8 gap-y-4 px-5 pt-4 pb-5 sm:grid-cols-[minmax(0,1fr)_18rem]">
+        <div className="grid min-w-0 gap-0.5">
+          <Text render={<h2 />} variant="description">
+            Credit
+          </Text>
           {billing.kind === "failed" ? (
-            <Failed
-              retry={retry}
-              surface="billing-balance-failed"
-              words="Zerops didn't give the balance."
-            />
-          ) : balance === null || total === null ? (
-            <Skeleton className="h-10 w-48" />
+            <div className="py-1" data-zerops-surface="billing-balance-failed">
+              <Failure action={<TryAgain retry={retry} />} cause="Zerops didn't give the credit." />
+            </div>
+          ) : total === null ? (
+            <Skeleton className="my-1 h-8 w-48" />
           ) : (
-            <Figure size="hero" usd={total} />
+            <Figure held={!billing.live} usd={total} />
           )}
           {billing.kind === "failed" ? null : (
-            <Text className="min-h-5" render={<p />} variant="description">
-              <Keeps billing={billing} />
-            </Text>
-          )}
-          {balance === null || billing.live ? null : (
             <Text
-              className="text-status-attention-text"
-              data-zerops-surface="billing-balance-not-live"
+              className="min-h-5"
+              data-zerops-surface={line.kind === "held" ? "billing-balance-not-live" : undefined}
               render={<p />}
               variant="description"
             >
-              {billing.readAt === null
-                ? "Not live: the balance Zerops last gave."
-                : `Not live: the balance Zerops gave at ${asOfWords(billing.readAt, clock)}.`}{" "}
-              It updates once Zerops is back.
+              {line.kind === "reading" ? (
+                <Skeleton className="mt-1 h-3.5 w-64" />
+              ) : line.kind === "held" ? (
+                line.readAt === null ? (
+                  "As Zerops last gave it"
+                ) : (
+                  `As of ${asOfWords(line.readAt, clock)}`
+                )
+              ) : line.kind === "offer" ? (
+                `${organizationName} is on the free tier: a first top-up of $10 unlocks the paid tier and adds $50`
+              ) : line.kind === "out" ? (
+                <span className="text-status-attention-text">{line.words}</span>
+              ) : line.kind === "none" ? null : (
+                line.words
+              )}
             </Text>
           )}
         </div>
-        {addCredit ? (
-          <HqButton href={hq} variant="primary">
-            Top up in HQ
-          </HqButton>
-        ) : (
-          <Text className="max-w-56 sm:text-right" render={<p />} variant="description">
-            Owners and members who manage billing top up. Ask an owner.
-          </Text>
+        {balance === null || total === null || total <= 0 ? null : (
+          <ShareBar
+            format={formatUsd}
+            label="Credit"
+            legend
+            parts={[
+              {
+                label: "Topped up",
+                value: Math.max(0, balance.credit),
+                color: "var(--color-spend-compute)",
+              },
+              { label: "Promo", value: Math.max(0, balance.promoCredit), color: PROMO_COLOR },
+            ]}
+          />
         )}
       </div>
-      {balance === null || !strip ? null : (
-        <>
-          <Separator />
-          <div className="flex flex-col gap-3 px-6 py-5">
-            <Split credit={balance.credit} promo={balance.promoCredit} />
-            {billing.verification === "unverified" ? (
-              <Alert variant="success">
-                <AlertDescription>
-                  {organizationName} is on the free tier. A first top-up of $10 unlocks the paid
-                  tier and $50 of promo credit.
-                </AlertDescription>
-              </Alert>
-            ) : null}
-            {billing.soonest === null ? null : (
-              <SoonestStop
-                projectId={billing.soonest.projectId}
-                sentence={billing.soonest.sentence}
-              />
-            )}
-          </div>
-        </>
-      )}
+      <List edges="top">
+        {billing.soonest === null ? null : (
+          <SoonestStop projectId={billing.soonest.projectId} sentence={billing.soonest.sentence} />
+        )}
+        <div className="px-2.5 py-1">
+          <Row
+            control={
+              <Button
+                render={<a href={hq} rel="noreferrer" target="_blank" />}
+                size="sm"
+                variant="ghost"
+              >
+                Open in HQ
+                <ArrowUpRightIcon aria-hidden="true" />
+              </Button>
+            }
+            line={
+              addCredit ? undefined : "Owners and members who manage billing top up. Ask an owner."
+            }
+            title="Invoices, cards and automatic top-up"
+          />
+        </div>
+      </List>
     </Card>
-  );
-}
-
-/** What keeps the balance going: the automatic top-up, else how long it lasts at its rate. */
-function Keeps({ billing }: { readonly billing: OrganizationBilling }) {
-  const balance = billing.balance;
-  if (balance === null || billing.total === null) return <Skeleton className="h-4 w-72" />;
-  const refill = balance.autoTopUp;
-  if (refill !== null && billing.refillDue) {
-    return (
-      <span className="text-status-attention-text">
-        {billing.total <= 0 ? "Nothing is left" : `Below ${formatUsd(refill.threshold)}`}, and the
-        automatic top-up of {formatUsd(refill.amount)} has not come: it adds at most{" "}
-        {formatUsd(refill.monthlyLimit)} a month.
-      </span>
-    );
-  }
-  if (refill !== null) {
-    return (
-      <>
-        Below {formatUsd(refill.threshold)}, HQ adds {formatUsd(refill.amount)}, at most{" "}
-        {formatUsd(refill.monthlyLimit)} a month.
-      </>
-    );
-  }
-  if (billing.total <= 0) return <>Nothing is left: stopped projects can't start until a top-up.</>;
-  if (billing.daysLeft === null) {
-    return billing.spending.kind === "reading" ? <Skeleton className="h-4 w-72" /> : null;
-  }
-  const rate = billing.spending.kind === "read" ? billing.spending.runwayPerDay : null;
-  return (
-    <span className={cn(billing.lastsShort && "text-status-attention-text")}>
-      Lasts about {daysWords(billing.daysLeft)}
-      {rate === null ? "" : ` at ${formatUsd(rate)} a day`} · no automatic top-up
-    </span>
-  );
-}
-
-function daysWords(days: number): string {
-  if (days < 1) return "less than a day";
-  const whole = Math.floor(days);
-  return oneOrMany(whole, "a day", `${String(whole)} days`);
-}
-
-/** How the balance splits between topped-up credit and promo credit, which Zerops spends alike. */
-function Split({ credit, promo }: { readonly credit: number; readonly promo: number }) {
-  return (
-    <ShareBar
-      format={formatUsd}
-      label="Balance"
-      legend
-      parts={[
-        { label: "Topped up", value: Math.max(0, credit), color: "var(--color-spend-compute)" },
-        { label: "Promo credit", value: Math.max(0, promo), color: PROMO_COLOR },
-      ]}
-    />
   );
 }
 
@@ -417,28 +397,46 @@ function SoonestStop({
   readonly sentence: string;
 }): JSX.Element {
   const project = useAtomValue(listedProjectAtom(projectId));
+  const mate = useAtomValue(shownHqMateIdentitiesAtom)[projectId];
   return (
-    <Alert variant="warning">
-      <AlertDescription>
-        {project?.name ?? "A project"} {sentence}
-      </AlertDescription>
-    </Alert>
+    <div className="px-2.5 py-1" data-zerops-surface="billing-soonest-stop">
+      <Row
+        lead={<ProjectFace mate={mate} />}
+        title={
+          <span className="text-status-attention-text">
+            {project?.name ?? "A project"} {sentence}
+          </span>
+        }
+      />
+    </div>
+  );
+}
+
+/** A project by its Mate's face where it is a Mate's, else a folder. */
+function ProjectFace({ mate }: { readonly mate: HqMateIdentity | undefined }) {
+  return mate === undefined ? (
+    <LogoTile>
+      <FolderIcon aria-hidden="true" />
+    </LogoTile>
+  ) : (
+    <MateFace shape={mate.shape} size={32} state="idle" tint={mate.tint} />
   );
 }
 
 type Period = "today" | "last7Days" | "last30Days" | "thisMonth" | "lastMonth";
 
-const PERIODS: ReadonlyArray<{ readonly id: Period; readonly label: string }> = [
-  { id: "today", label: "Today" },
-  { id: "last7Days", label: "7 days" },
-  { id: "last30Days", label: "30 days" },
-  { id: "thisMonth", label: "This month" },
-  { id: "lastMonth", label: "Last month" },
+const PERIODS: ReadonlyArray<{ readonly value: Period; readonly label: string }> = [
+  { value: "today", label: "Today" },
+  { value: "last7Days", label: "7 days" },
+  { value: "last30Days", label: "30 days" },
+  { value: "thisMonth", label: "This month" },
+  { value: "lastMonth", label: "Last month" },
 ];
 
-/** A month by its first day: "December". */
+/** A day or a month by its date: "December", "Nov 8". */
 const monthName = (first: string): string =>
   dayWords(Date.parse(`${first}T12:00:00.000Z`), "month", "UTC");
+const dayName = (day: string): string => dayWords(Date.parse(`${day}T12:00:00.000Z`), "day", "UTC");
 
 type Spending = OrganizationBilling["spending"];
 type SpendingRead = Extract<Spending, { readonly kind: "read" }>;
@@ -450,7 +448,7 @@ type SpendingRead = Extract<Spending, { readonly kind: "read" }>;
 function rateWords(spending: SpendingRead): string {
   const through = spending.ratesThrough;
   if (through === null || through === spending.days.at(-2)) return " on average";
-  return ` on average to ${dayWords(Date.parse(`${through}T12:00:00.000Z`), "day", "UTC")}`;
+  return ` on average to ${dayName(through)}`;
 }
 
 /**
@@ -490,77 +488,83 @@ function SpendingSection({
     [spending],
   );
   return (
-    <section
-      aria-label="Spending"
-      className="flex flex-col gap-5"
-      data-zerops-surface="billing-spending"
+    <SettingsGroup
+      action={
+        spending.kind === "refused" ? undefined : (
+          <SettingsChoice
+            disabled={spending.kind !== "read"}
+            label="Period"
+            onChange={setPeriod}
+            options={PERIODS}
+            value={period}
+          />
+        )
+      }
+      bare
+      title="Spent from credit"
     >
-      <div className="flex flex-col gap-4 px-1 sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex min-w-0 flex-col gap-1">
-          <h2 className="font-medium text-muted-foreground text-body">Spending</h2>
-          {spending.kind === "read" ? (
-            <>
-              <Figure size="title" usd={spending[period]} />
-              <Text render={<p />} variant="note">
-                {periodWords(period, spending)}
-                {spending.readAt === null ? null : ` · as of ${asOfWords(spending.readAt, clock)}`}
-              </Text>
-              {/* Add-on charges are billed apart: the figure and the bars leave them out. */}
-              {Math.abs(spending.addons[period]) >= 0.005 ? (
-                <Text data-zerops-surface="billing-addons" render={<p />} variant="meta">
-                  {`and ${formatUsd(spending.addons[period])} for project add-ons (core, IPv4), billed apart`}
-                </Text>
-              ) : null}
-            </>
-          ) : spending.kind === "refused" ? (
-            <Text render={<p />} variant="description">
-              Spending isn't shared with you.
-            </Text>
-          ) : spending.kind === "unknown" ? (
-            <Failed
-              retry={retry}
-              surface="billing-spending-failed"
-              words="Zerops didn't give the spending, or only part of it."
+      <Card
+        aria-label="Spent from credit"
+        data-zerops-surface="billing-spending"
+        render={<section />}
+      >
+        {spending.kind === "refused" ? (
+          <EmptyState>Spending isn't shared with you.</EmptyState>
+        ) : spending.kind === "unknown" ? (
+          <div className="px-5 py-4" data-zerops-surface="billing-spending-failed">
+            <Failure
+              action={<TryAgain retry={retry} />}
+              cause="Zerops didn't give the spending, or only part of it."
             />
-          ) : (
-            <>
-              <Skeleton className="h-9 w-40" />
-              <Skeleton className="h-4 w-56" />
-            </>
-          )}
-        </div>
-        <ToggleGroup
-          aria-label="Period"
-          onValueChange={(next) => {
-            const picked = PERIODS.find((entry) => entry.id === next[0]);
-            if (picked !== undefined) setPeriod(picked.id);
-          }}
-          value={[period]}
-          variant="segmented"
-        >
-          {PERIODS.map((entry) => (
-            <Toggle key={entry.id} value={entry.id}>
-              {entry.label}
-            </Toggle>
-          ))}
-        </ToggleGroup>
-      </div>
-      <figure className="flex flex-col gap-2 px-1">
-        {series === null || spending.kind !== "read" ? (
-          spending.kind === "reading" ? (
-            <Skeleton className="w-full" style={{ height: PAGE_BARS.height }} />
-          ) : null
+          </div>
         ) : (
-          <>
-            <div className="relative">
-              <SpendBars geometry={PAGE_BARS} series={series} />
-              <AverageLine averageUsd={spending.perDay} maxUsd={series.maxUsd} />
+          <div className="grid gap-5 px-5 pt-4 pb-4">
+            <div className="grid min-w-0 gap-0.5">
+              {spending.kind === "read" ? (
+                <>
+                  <Figure usd={spending[period]} />
+                  <Text render={<p />} variant="description">
+                    {periodWords(period, spending)}
+                    {spending.readAt === null
+                      ? null
+                      : ` · as of ${asOfWords(spending.readAt, clock)}`}
+                  </Text>
+                  {/* Add-on charges are billed apart: the figure and the bars leave them out. */}
+                  {Math.abs(spending.addons[period]) >= 0.005 ? (
+                    <Text data-zerops-surface="billing-addons" render={<p />} variant="meta">
+                      {`and ${formatUsd(spending.addons[period])} for project add-ons (core, IPv4), billed apart`}
+                    </Text>
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  <Skeleton className="my-1 h-8 w-40" />
+                  <Skeleton className="mt-1 h-3.5 w-56" />
+                </>
+              )}
             </div>
-            <ChartAxis labels={["30 days ago", "Today"]} />
-          </>
+            <figure className="m-0 grid gap-2">
+              {series === null || spending.kind !== "read" ? (
+                <Skeleton className="w-full" style={{ height: PAGE_BARS.height }} />
+              ) : (
+                <>
+                  <div className="relative">
+                    <SpendBars geometry={PAGE_BARS} series={series} />
+                    <AverageLine averageUsd={spending.perDay} maxUsd={series.maxUsd} />
+                  </div>
+                  <ChartAxis
+                    labels={[
+                      spending.days[0] === undefined ? "30 days ago" : dayName(spending.days[0]),
+                      "Today",
+                    ]}
+                  />
+                </>
+              )}
+            </figure>
+          </div>
         )}
-      </figure>
-    </section>
+      </Card>
+    </SettingsGroup>
   );
 }
 
@@ -592,8 +596,19 @@ function AverageLine({
 /** The gap the bars keep between a day's two segments, which their height leaves out. */
 const BAR_SEGMENT_GAP = 2;
 
+/** Projects listed before "Show all": the ones that cost most this month. */
+const PROJECTS_SHOWN = 8;
+
 function ProjectsSection({ spending }: { readonly spending: Spending }): JSX.Element | null {
   const [all, setAll] = useState(false);
+  if (spending.kind === "reading")
+    return (
+      <SettingsGroup bare title="By project">
+        <Card size="rows">
+          <Loading count={3} label="What each project cost" shape="rows" />
+        </Card>
+      </SettingsGroup>
+    );
   if (spending.kind !== "read") return null;
   const projects = Object.entries(spending.projects)
     .filter(([, usd]) => usd > 0)
@@ -603,25 +618,21 @@ function ProjectsSection({ spending }: { readonly spending: Spending }): JSX.Ele
   const top = Math.max(projects[0]?.[1] ?? 0, outside);
   const shown = all ? projects : projects.slice(0, PROJECTS_SHOWN);
   return (
-    <section
-      aria-label="This month by project"
-      className="flex flex-col gap-3"
-      data-zerops-surface="billing-projects"
+    <SettingsGroup
+      action={
+        projects.length > PROJECTS_SHOWN ? (
+          <Button onClick={() => setAll(!all)} size="sm" variant="ghost">
+            {all ? "Show fewer" : `Show all ${String(projects.length)}`}
+          </Button>
+        ) : undefined
+      }
+      count={`${monthName(spending.month)} so far`}
+      title="By project"
     >
-      <div className="flex items-baseline justify-between gap-4 px-1">
-        <h2 className="font-medium text-muted-foreground text-body">This month by project</h2>
-        {projects.length === 0 ? null : (
-          <Text variant="meta">
-            {projects.length} {oneOrMany(projects.length, "project", "projects")}
-          </Text>
-        )}
-      </div>
       {projects.length === 0 && outside === 0 ? (
-        <Text className="px-1" render={<p />} variant="description">
-          Nothing has cost anything this month.
-        </Text>
+        <EmptyState size="row">Nothing has cost anything this month.</EmptyState>
       ) : (
-        <List className="flex flex-col" render={<ol />}>
+        <>
           {shown.map(([projectId, usd]) => (
             <ProjectRow
               billedAs={spending.names[projectId]}
@@ -634,6 +645,11 @@ function ProjectsSection({ spending }: { readonly spending: Spending }): JSX.Ele
           ))}
           {outside > 0 ? (
             <SpendRow
+              lead={
+                <LogoTile>
+                  <Building2Icon aria-hidden="true" />
+                </LogoTile>
+              }
               listed={false}
               name="Outside any project"
               share={spending.outsideShare}
@@ -641,16 +657,9 @@ function ProjectsSection({ spending }: { readonly spending: Spending }): JSX.Ele
               usd={outside}
             />
           ) : null}
-        </List>
+        </>
       )}
-      {projects.length > PROJECTS_SHOWN ? (
-        <div className="px-1">
-          <Button onClick={() => setAll(!all)} size="sm" variant="ghost">
-            {all ? "Show fewer" : `Show all ${String(projects.length)}`}
-          </Button>
-        </div>
-      ) : null}
-    </section>
+    </SettingsGroup>
   );
 }
 
@@ -671,8 +680,10 @@ function ProjectRow({
   readonly share: number;
 }): JSX.Element {
   const project = useAtomValue(listedProjectAtom(projectId));
+  const mate = useAtomValue(shownHqMateIdentitiesAtom)[projectId];
   return (
     <SpendRow
+      lead={<ProjectFace mate={mate} />}
       listed={project !== null}
       name={project?.name ?? billedAs ?? "A project no longer listed"}
       share={share}
@@ -682,14 +693,16 @@ function ProjectRow({
   );
 }
 
-/** One row of the month by project: its name, a bar against the costliest row, its cost and share. */
+/** One row of the month by project: its face and name, its share as a bar, its cost and share. */
 function SpendRow({
+  lead,
   name,
   listed,
   usd,
   top,
   share,
 }: {
+  readonly lead: ReactNode;
   readonly name: string;
   /** A project the person no longer sees, or one deleted since, or no project, reads greyed. */
   readonly listed: boolean;
@@ -698,28 +711,29 @@ function SpendRow({
   readonly share: number;
 }): JSX.Element {
   return (
-    <li className="flex min-h-11 items-center gap-4 px-1 py-2">
+    <div className="flex min-h-14 items-center gap-3 px-5 py-2">
+      <span className="flex flex-none">{lead}</span>
       {/* A project the person no longer sees, or one deleted since, still cost what it cost. */}
       <span
         className={cn(
-          "min-w-0 flex-1 truncate text-body",
+          "min-w-0 flex-1 truncate font-medium text-body sm:w-40 sm:flex-none",
           listed ? "text-foreground" : "text-muted-foreground",
         )}
       >
         {name}
       </span>
       <Meter
-        className="hidden w-32 shrink-0 sm:block"
+        className="hidden flex-1 sm:block"
         color="var(--color-spend-compute)"
         size="md"
         value={top > 0 ? Math.max(0.02, usd / top) : 0}
       />
-      <span className="w-20 shrink-0 text-right text-foreground text-body tabular-nums">
-        {formatUsd(usd)}
+      <span className="w-20 shrink-0 text-right font-medium text-body">
+        <MoneyRow usd={usd} />
       </span>
       <Text className="w-9 shrink-0 text-right" variant="meta">
         {share < 1 ? "<1%" : `${String(share)}%`}
       </Text>
-    </li>
+    </div>
   );
 }

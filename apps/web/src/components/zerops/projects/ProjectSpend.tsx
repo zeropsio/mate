@@ -173,7 +173,7 @@ const BARS = {
   radius: "rounded-t-mark",
 } satisfies Omit<BarsGeometry, "height">;
 /** The bars at a page's height: billing's 30 days, read at a glance. */
-export const PAGE_BARS = { ...BARS, height: 88 } satisfies BarsGeometry;
+export const PAGE_BARS = { ...BARS, height: 144 } satisfies BarsGeometry;
 /** The bars on the project page's Spend panel: as tall as the panel leaves. */
 const PANEL_BARS: BarsGeometry = { ...BARS, height: null };
 /**
