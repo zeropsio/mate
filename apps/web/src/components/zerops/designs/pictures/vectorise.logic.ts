@@ -9,6 +9,8 @@ export interface PictureMarks {
   readonly className: string;
   readonly label: string;
   readonly name: string | null;
+  /** The size the picture stood at with no class sizing it: its own width and height. */
+  readonly size: { readonly width: number; readonly height: number } | null;
 }
 
 const escape = (text: string) =>
@@ -39,6 +41,10 @@ export function inlineDrawing(svg: string, marks: PictureMarks): string | null {
     `xmlns="http://www.w3.org/2000/svg"`,
     `viewBox="0 0 ${size.width} ${size.height}"`,
     `preserveAspectRatio="xMidYMid slice"`,
+    // As large as the picture was: without a size an inline drawing fills its parent's width.
+    ...(marks.size === null
+      ? []
+      : [`width="${String(marks.size.width)}"`, `height="${String(marks.size.height)}"`]),
     ...(marks.className ? [`class="${escape(marks.className)}"`] : []),
     ...(marks.name ? [`data-name="${escape(marks.name)}"`] : []),
     `role="img"`,

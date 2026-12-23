@@ -24,6 +24,7 @@ export function usePictureBoxes(file: string | null): BoxesRead {
     void store
       .getState()
       .pictureBoxes(file)
+      .catch((): BoxesRead => ({ kind: "unread" }))
       .then((boxes) => {
         if (live) setRead({ file, boxes });
       });

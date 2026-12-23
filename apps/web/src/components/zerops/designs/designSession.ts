@@ -143,7 +143,21 @@ export type CanvasDrag =
       readonly guides: ReadonlyArray<CanvasGuide>;
     }
   | { readonly kind: "screens"; readonly screens: ReadonlyArray<string>; readonly by: Point }
-  | { readonly kind: "draw"; readonly tool: CanvasTool; readonly from: Point; readonly to: Point }
+  | {
+      readonly kind: "draw";
+      readonly tool: CanvasTool;
+      readonly from: Point;
+      readonly to: Point;
+      /**
+       * Drawn in a container that lays its children out: the gap it will stand in, as a move's
+       * drop (`line` and `outline` in that screen's pixels).
+       */
+      readonly gap?: {
+        readonly screen: string;
+        readonly line: Box | null;
+        readonly outline: Box | null;
+      };
+    }
   /**
    * A path being drawn with the pen, or one of the screen's paths whose points are being moved
    * (`editing` its node); points in the screen's own pixels.
@@ -200,6 +214,8 @@ export interface DesignChange {
 export interface DesignNotice {
   readonly id: number;
   readonly text: string;
+  /** Work under way it says (a page being read): it stands, with its spinner, until that ends. */
+  readonly working?: boolean;
 }
 
 /** A frame as the session talks to it; the canvas registers each screen's. */
@@ -235,6 +251,11 @@ export interface DesignSessionState {
    * file changed under its turn (`whoWrote`). A turn that touched no screen yet is not here.
    */
   readonly hands: ReadonlyArray<PlacedHand>;
+  /**
+   * Those started who have not touched a screen yet (a subagent just begun, a Mate starting): their
+   * pointer waits at the design's edge with their name until they draw.
+   */
+  readonly waitingHands: ReadonlyArray<DesignHand>;
   /** The design it uses as its library, as it stands; null for none. Never written through here. */
   readonly library: DesignLibrary | null;
   /** What the conversation's last turn wrote of the app (`DesignSource.appWrites`). */
@@ -479,6 +500,11 @@ export interface DesignSessionActions {
   readonly takeBackChange: (id: number) => void;
   readonly redoChange: () => void;
   readonly say: (text: string) => void;
+  /**
+   * Says work under way until `work` settles: the notice stands, its spinner in it, and goes when
+   * the work ends unless something else was said meanwhile. The caller says the outcome.
+   */
+  readonly sayWhile: (text: string, work: Promise<unknown>) => void;
   readonly dismissNotice: () => void;
   /** The tree of a screen as shown; cached by text. */
   readonly tree: (screen: string) => ScreenTree | null;
@@ -539,6 +565,7 @@ const READABLE_ZOOM = 0.12;
 export const SCREENS_GLIDE_MS = 260;
 /** A view that follows arriving screens moves quicker than one the person asked for. */
 const REFIT_GLIDE_MS = 250;
+const NO_WAITING_HANDS: ReadonlyArray<DesignHand> = [];
 /** A view watching a turn draw glides out to a new page in the pointer's own unhurried ease. */
 const WATCH_GLIDE_MS = 600;
 /** The room a watching view keeps at its edges, in the stage's pixels; more at the bottom. */
@@ -641,6 +668,12 @@ export function createDesignSession(
     }
     return placed;
   };
+  const notYetDrawing = (hands: ReadonlyArray<DesignHand>): ReadonlyArray<DesignHand> => {
+    const waiting = hands.filter(
+      (hand) => hand.screen === null && !hand.copy && !hand.waiting && !claims.has(hand.id),
+    );
+    return waiting.length === 0 ? NO_WAITING_HANDS : waiting;
+  };
   /** Places already shown, so a new screen never moves another. */
   const held = new Map<string, Point>();
 
@@ -677,6 +710,14 @@ export function createDesignSession(
 
   const store = createStore<DesignSession>()((set, get) => {
     const say = (text: string) => set({ notice: { id: ++noticeId, text } });
+    const sayWhile = (text: string, work: Promise<unknown>) => {
+      const id = ++noticeId;
+      set({ notice: { id, text, working: true } });
+      const end = () => {
+        if (get().notice?.id === id) set({ notice: null });
+      };
+      work.then(end, end);
+    };
 
     /**
      * Every screen (versions too), every page of the running app and every note on the ground:
@@ -1123,6 +1164,7 @@ export function createDesignSession(
       mayEdit: source.mayEdit && source.state === "live",
       pagesOffered: source.bringPage !== undefined,
       hands: placeHands(source.hands),
+      waitingHands: notYetDrawing(source.hands),
       files: new Map(),
       assets: source.assets,
       screens: [],
@@ -1225,6 +1267,7 @@ export function createDesignSession(
           mayEdit: next.mayEdit && next.state === "live",
           pagesOffered: next.bringPage !== undefined,
           hands: placeHands(next.hands),
+          waitingHands: notYetDrawing(next.hands),
           clashes: next.clashes ?? null,
           library: next.library ?? null,
           appWrites: next.appWrites ?? null,
@@ -1716,6 +1759,7 @@ export function createDesignSession(
       redoChange: () => takeBack("redo", (stack) => stack.length - 1),
       takeBackChange: (id) => takeBack("undo", (stack) => stack.findIndex((c) => c.id === id)),
       say,
+      sayWhile,
       dismissNotice: () => set({ notice: null }),
       screenName: (screen) =>
         designFileKind(screen) === "screen"

@@ -89,14 +89,14 @@ function pointedLabel(pointed: PointedDesign): string {
   const screens = new Set(pointed.at.map((entry) => entry.file));
   const count = pointed.at.length;
   if (pointed.at.every((entry) => entry.kind === "element") && screens.size === 1) {
-    return `${countWords(count, "element")} in ${first.title}`;
+    return `${countWords(count, "thing")} in ${first.title}`;
   }
   if (pointed.at.every((entry) => entry.kind === "screen")) {
     return count === 2
       ? listWords(pointed.at.map((entry) => entry.title))
       : countWords(count, "screen");
   }
-  return `${countWords(count, "thing")} in ${designFolderName(pointed.design)}`;
+  return `${countWords(count, "thing")} in ${pointed.name ?? designFolderName(pointed.design)}`;
 }
 
 const linesWords = ([first, last]: readonly [number, number]): string =>

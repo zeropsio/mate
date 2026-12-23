@@ -60,9 +60,9 @@ export function PointedSceneView(scene: PointedScene) {
 
 export const pointedScenes = {
   "box-one": { where: "box", label: "Headline in Home", file: "home.html" },
-  "box-narrow": { where: "box", width: 320, label: "3 elements in Home", file: "home.html" },
+  "box-narrow": { where: "box", width: 320, label: "3 things in Home", file: "home.html" },
   "box-new": { where: "box", label: "Harbour swim", file: null, fresh: true },
   "sent-one": { where: "sent", label: "Headline in Home", file: "home.html", picture: true },
-  "sent-seven": { where: "sent", width: 320, label: "7 elements in Bag", file: "cart.html" },
+  "sent-seven": { where: "sent", width: 320, label: "7 things in Bag", file: "cart.html" },
   "sent-gone": { where: "sent", label: "Hero in Welcome", file: null },
 } as const satisfies Record<string, PointedScene>;

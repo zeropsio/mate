@@ -309,12 +309,26 @@ async function bringOne(
       return insert(`<a href="${escapeAttribute(entry.url)}">${escapeText(entry.url)}</a>`);
     case "html": {
       const width = place ? (s().tree(place.screen)?.head.width ?? 1440) : 1440;
-      // From elsewhere it is cleaned as a page is; the canvas's own copy is its words already.
-      const html = entry.own
-        ? entry.html
-        : ((await cleanPastedHtml(store, entry.html, width)) ?? entry.html);
+      // From elsewhere it is cleaned as a page is, said while it is; the canvas's own copy is its
+      // words already.
+      let cleaned = null;
+      if (!entry.own) {
+        const work = cleanPastedHtml(store, entry.html, width);
+        s().sayWhile("Bringing in what you pasted", work);
+        cleaned = await work;
+      }
+      const html = entry.own ? entry.html : (cleaned?.html ?? entry.html);
       if (place) return insert(html);
-      return newScreen("Pasted", screenFile({ title: "Pasted", width: 1440, body: html }));
+      // A screen of the piece's own size, not a page's.
+      return newScreen(
+        "Pasted",
+        screenFile({
+          title: "Pasted",
+          width: cleaned ? Math.max(40, cleaned.width) : 1440,
+          height: cleaned && cleaned.height > 0 ? cleaned.height : null,
+          body: html,
+        }),
+      );
     }
   }
 }

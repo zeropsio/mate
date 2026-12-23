@@ -49,6 +49,7 @@ import {
   type PlacedHand,
 } from "../designSession";
 import { Pointer, type PointerMotion } from "../people/Pointer";
+import type { DesignHand } from "../source";
 import type { DesignRoom, RoomPerson, RoomPoint } from "~/zerops/designs/designRoom";
 import {
   RoomFaces,
@@ -82,7 +83,10 @@ export const HandMarks = memo(function HandMarks({
   readonly room?: DesignRoom | undefined;
 }) {
   const hands = useDesignSession((s) => s.hands);
+  const waitingHands = useDesignSession((s) => s.waitingHands);
   const store = useDesignSessionStore();
+  // Where a waiting pointer stood when its hand began to draw: its pointer there goes on from it.
+  const [handoff] = useState(() => new Map<string, { x: number; y: number }>());
   const walkers = useWalksToHands(store);
   const lastWalk = useRef(new Map<string, number>()).current;
   const recent = useRecentlyWalked(store, lastWalk);
@@ -190,9 +194,13 @@ export const HandMarks = memo(function HandMarks({
           ? []
           : [<WritingRing hands={writing} key={screen} screen={screen} />];
       })}
+      {waitingHands.map((hand, index) => (
+        <WaitingPointer hand={hand} handoff={handoff} index={index} key={hand.id} />
+      ))}
       {drawn.map((hand) => (
         <HandPointer
           compact={(lanes.get(hand.id) ?? 0) > 0}
+          handoff={handoff}
           hand={hand}
           key={hand.id}
           lane={lanes.get(hand.id) ?? 0}
@@ -259,6 +267,23 @@ const CHIP_ROOM = 180;
 const CHIP_OFFSET = { x: 14, y: 20 };
 /** How far apart, up and down, two pointers' chips stand clear of each other. */
 const CHIP_CLEAR = 30;
+
+/** How long after a walk ends its pointer sets off for where the next thing will stand. */
+const NEXT_AFTER_MS = 1400;
+/** That move's time: one slow glide, as a hand settling. */
+const NEXT_GLIDE_MS = 1600;
+
+/**
+ * Where the next thing will stand after a walk that added elements: under the lowest of them, at
+ * their left. A walk that only changed what stood (a word, a colour) has no next place.
+ */
+function walkUnder(steps: FrameWalk["steps"]): { x: number; y: number } | null {
+  const added = steps.filter((step) => step.kind === "add");
+  if (added.length === 0) return null;
+  const left = Math.min(...added.map((step) => step.box.x));
+  const bottom = Math.max(...added.map((step) => step.box.y + step.box.height));
+  return { x: left + 14, y: bottom + 28 };
+}
 
 /** How long a writer rests between writes before its plate says it is thinking. */
 const IDLE_SAID_MS = 10_000;
@@ -327,6 +352,7 @@ function useWalksToHands(store: DesignSessionStore) {
  */
 function HandPointer({
   hand,
+  handoff,
   walkers,
   onRest,
   compact,
@@ -340,6 +366,8 @@ function HandPointer({
   readonly compact: boolean;
   /** Its chip's place among close pointers (`Pointer`'s lane). */
   readonly lane: number;
+  /** Where its waiting pointer stood before it drew: it comes on from there. */
+  readonly handoff: Map<string, { x: number; y: number }>;
   readonly walkers: Map<string, WalkTo>;
   /** Where it now rests on its screen, for the others in the room. */
   readonly onRest: (hand: string, point: RoomPoint) => void;
@@ -368,10 +396,15 @@ function HandPointer({
   }, [hand.writing, waitIdle]);
   // Where it rests, on which screen and from that screen's corner: a screen moved carries it.
   const rest = useRef<{ screen: string; x: number; y: number } | null>(null);
+  // Once a walk is done, the pointer goes once, slowly, to where the next thing will stand (under
+  // what it just wrote) and waits there; nothing else moves it until the next write.
+  const nextTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(nextTimer.current), []);
 
   useEffect(() => {
     const walkTo: WalkTo = (screen, walk) => {
       restAgain();
+      clearTimeout(nextTimer.current);
       const motion = pointer.current;
       const path = walkPath(walk.steps, { x: 0, y: 0, width: 0, height: 0 });
       const end = walkEnd(path);
@@ -383,6 +416,19 @@ function HandPointer({
       if (prefersReducedMotion()) motion.set(origin().x + end.x, origin().y + end.y);
       else if (walk.animated) motion.walk(path, origin);
       else motion.glide(origin().x + end.x, origin().y + end.y);
+      const under = walkUnder(walk.steps);
+      if (under && walk.animated && !prefersReducedMotion()) {
+        nextTimer.current = setTimeout(
+          () => {
+            const now = pointer.current;
+            if (!now || now.walking() || rest.current?.screen !== screen) return;
+            rest.current = { screen, ...under };
+            onRest(hand.id, { s: screen, x: Math.round(under.x), y: Math.round(under.y) });
+            now.glide(origin().x + under.x, origin().y + under.y, NEXT_GLIDE_MS);
+          },
+          (path.at(-1)?.t ?? 0) + NEXT_AFTER_MS,
+        );
+      }
       // Followed, the view glides once to hold the whole walk, never step by step.
       const bounds = walkBounds(path);
       if (bounds && store.getState().following === hand.id)
@@ -414,9 +460,12 @@ function HandPointer({
     rest.current = null;
     onRest(hand.id, { s: hand.screen, x: Math.round(place.width), y: 0 });
     const corner = { x: place.x + place.width, y: place.y };
+    const from = handoff.get(hand.id);
+    handoff.delete(hand.id);
+    if (motion.at() === null && from) motion.set(from.x, from.y);
     if (motion.at() === null) motion.set(corner.x, corner.y);
     else motion.glide(corner.x, corner.y);
-  }, [hand.id, hand.screen, onRest, place]);
+  }, [handoff, hand.id, hand.screen, onRest, place]);
 
   const face = readMateFace(hand.face);
   const roomRight = (x: number) => {
@@ -502,6 +551,89 @@ function HandPointer({
               </Tooltip>
             </span>
           )}
+        </Toolbar>
+      </div>
+    </Pointer>
+  );
+}
+
+/** How far apart waiting pointers stand, one under the other, in the stage's pixels. */
+const WAITING_GAP_PX = 44;
+/** How far right of the design a waiting pointer comes in from, in the stage's pixels. */
+const WAITING_FROM_PX = 120;
+
+/**
+ * Somebody started who has not drawn yet (a subagent just begun, a Mate starting): its pointer
+ * comes in from beside the design and waits there with its name, one under the other, until its
+ * first write takes it to its screen.
+ */
+function WaitingPointer({
+  hand,
+  index,
+  handoff,
+}: {
+  readonly hand: DesignHand;
+  readonly index: number;
+  readonly handoff: Map<string, { x: number; y: number }>;
+}) {
+  const store = useDesignSessionStore();
+  const pointer = useRef<PointerMotion>(null);
+  // Beside the design's top right; under its bottom left where the stage has no room beside it;
+  // in the view's middle when it has no screen yet.
+  const spot = useDesignSession((s) => {
+    const boxes = s.screens.flatMap((screen) => screenBox(s, screen) ?? []);
+    const zoom = s.view.zoom;
+    const gap = (index * WAITING_GAP_PX) / zoom;
+    const furthest = (s.viewport.width - s.insetRight - CHIP_ROOM - 16 - s.view.x) / zoom;
+    let x = (s.viewport.width / 2 - s.view.x) / zoom;
+    let y = (s.viewport.height / 3 - s.view.y) / zoom + gap;
+    if (boxes.length > 0) {
+      const beside = Math.max(...boxes.map((box) => box.x + box.width)) + 40 / zoom;
+      if (beside <= furthest) {
+        x = beside;
+        y = Math.min(...boxes.map((box) => box.y)) + gap;
+      } else {
+        x = Math.min(...boxes.map((box) => box.x));
+        y = Math.max(...boxes.map((box) => box.y + box.height)) + 48 / zoom + gap;
+      }
+    }
+    return `${String(Math.round(x))} ${String(Math.round(y))} ${String(zoom)}`;
+  });
+  useEffect(() => {
+    const motion = pointer.current;
+    if (!motion) return;
+    const [x = 0, y = 0, zoom = 1] = spot.split(" ").map(Number);
+    if (motion.at() === null) motion.set(x + WAITING_FROM_PX / zoom, y);
+    motion.glide(x, y, NEXT_GLIDE_MS);
+  }, [spot]);
+  useEffect(
+    () => () => {
+      const at = pointer.current?.at();
+      if (at) handoff.set(hand.id, at);
+    },
+    [hand.id, handoff],
+  );
+  const face = readMateFace(hand.face);
+  return (
+    <Pointer
+      colour={`var(--zerops-mate-tint-${readMateFace(hand.face)?.tint ?? "sky"})`}
+      label={
+        hand.by === "subagent" && hand.of !== null
+          ? `${hand.of}'s subagent ${hand.name}`
+          : hand.name
+      }
+      ref={pointer}
+      roomRight={(x) => {
+        const { view, viewport, insetRight } = store.getState();
+        return view.x + x * view.zoom < viewport.width - insetRight - CHIP_ROOM;
+      }}
+    >
+      <div className="w-fit">
+        <Toolbar aria-label={hand.name}>
+          <span className="flex items-center gap-1.5 px-1.5 whitespace-nowrap">
+            <MateFace shape={face?.shape} size={16} state="working" tint={face?.tint ?? "sky"} />
+            <Text variant="meta">{hand.name}</Text>
+          </span>
         </Toolbar>
       </div>
     </Pointer>

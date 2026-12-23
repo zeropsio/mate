@@ -29,7 +29,7 @@ export interface PointerMotion {
   /** Stands at a point at once. */
   readonly set: (x: number, y: number) => void;
   /** Eases to a point; at once with less motion. */
-  readonly glide: (x: number, y: number) => void;
+  readonly glide: (x: number, y: number, ms?: number) => void;
   /** Travels a path from where it stands; `origin` is read each frame (the screen it walks on). */
   readonly walk: (path: ReadonlyArray<WalkPoint>, origin: () => { x: number; y: number }) => void;
   /** Where it stands now, in the world, or null before it was placed. */
@@ -223,7 +223,7 @@ export function Pointer({
         motion.vy = 0;
         draw(x, y);
       },
-      glide: (x, y) => {
+      glide: (x, y, ms = glideMs) => {
         sideFor(x, y);
         if (!position.current || prefersReducedMotion()) {
           stop();
@@ -235,7 +235,7 @@ export function Pointer({
         go({
           at: () => ({ x, y }),
           until: start,
-          stiffness: GLIDE_SETTLE / glideMs,
+          stiffness: GLIDE_SETTLE / ms,
           pulses: [],
           start,
         });

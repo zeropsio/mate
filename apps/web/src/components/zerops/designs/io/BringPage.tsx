@@ -21,7 +21,6 @@ import {
 } from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
-import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 
 import { addLivePage } from "../app/AddLivePage";
@@ -31,8 +30,14 @@ import type { CanvasAct } from "../canvas/canvasActs";
 import { useDesignSession, useDesignSessionStore, type DesignSessionStore } from "../designSession";
 import { ChoiceSelect } from "../inspector/InspectorParts";
 
-/** The address the dialog opens with; null while it is closed. */
-let opened: { readonly url: string } | null = null;
+/** What the dialog opens with (an address, and after a refusal what was asked and why); null while closed. */
+type Opened = {
+  readonly url: string;
+  readonly width?: (typeof WIDTHS)[number]["value"];
+  readonly selector?: string;
+  readonly refusal?: string;
+};
+let opened: Opened | null = null;
 const listeners = new Set<() => void>();
 const watch = (listener: () => void) => {
   listeners.add(listener);
@@ -40,9 +45,25 @@ const watch = (listener: () => void) => {
     listeners.delete(listener);
   };
 };
-export const openBringPage = (url = "") => {
-  opened = { url };
+export const openBringPage = (url = "") => reopenBringPage({ url });
+const reopenBringPage = (state: Opened) => {
+  opened = state;
   for (const listener of listeners) listener();
+};
+
+/** An address as typed (`news.ycombinator.com`) made whole: https unless it says its own scheme. */
+const wholeAddress = (typed: string) => {
+  const trimmed = typed.trim();
+  return /^[a-z][a-z\d+.-]*:\/\//iu.test(trimmed)
+    ? trimmed
+    : `https://${trimmed.replace(/^\/+/u, "")}`;
+};
+const hostOf = (address: string) => {
+  try {
+    return new URL(address).hostname.replace(/^www\./u, "");
+  } catch {
+    return address;
+  }
 };
 const closeBringPage = () => {
   opened = null;
@@ -91,62 +112,69 @@ export function BringPage() {
   const state = useSyncExternalStore(watch, () => opened);
   const offered = useDesignSession((s) => s.pagesOffered);
   if (state === null || !offered) return null;
-  return <BringPageDialog initial={state.url} key={state.url} />;
+  return <BringPageDialog initial={state} key={`${state.url}|${state.refusal ?? ""}`} />;
 }
 
-function BringPageDialog({ initial }: { readonly initial: string }) {
+function BringPageDialog({ initial }: { readonly initial: Opened }) {
   const store = useDesignSessionStore();
   const app = useDesignApp();
-  const [url, setUrl] = useState(initial);
-  const [width, setWidth] = useState<(typeof WIDTHS)[number]["value"]>("1440");
-  const [selector, setSelector] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [refusal, setRefusal] = useState<string | null>(null);
+  const [url, setUrl] = useState(initial.url);
+  const [width, setWidth] = useState<(typeof WIDTHS)[number]["value"]>(initial.width ?? "1440");
+  const [selector, setSelector] = useState(initial.selector ?? "");
+  const refusal = initial.refusal ?? null;
 
-  const bring = async () => {
-    setBusy(true);
-    setRefusal(null);
-    try {
-      const answer = await store.getState().bringPage({
-        url: url.trim(),
-        width: Number(width),
-        ...(selector.trim() === "" ? {} : { selector: selector.trim() }),
-      });
-      if (answer._tag === "refused") {
-        setRefusal(answer.message);
-        return;
-      }
-      closeBringPage();
-      showWhenArrived(store, answer.file);
-      const notes = [
-        ...(answer.picturesLeft > 0
-          ? [
-              `${countWords(answer.picturesLeft, "picture")} ${oneOrMany(answer.picturesLeft, "shows", "show")} from the page's site`,
-            ]
-          : []),
-        ...(answer.cut ? ["the page was longer than a screen takes, so its end was left out"] : []),
-      ];
-      // A face that could not come is said on a line of its own: the words look different.
-      const faces =
-        answer.facesLeft.length > 0
-          ? `\n${listWords(answer.facesLeft)} could not come along: ${oneOrMany(answer.facesLeft.length, "its", "their")} words show in the page's next font.`
-          : "";
-      store
-        .getState()
-        .say(
-          `${notes.length > 0 ? `The page came in; ${listWords(notes)}.` : "The page came in."}${faces}`,
-        );
-    } catch (error) {
-      setRefusal(failureWords(error, "The page could not be brought in."));
-    } finally {
-      setBusy(false);
-    }
+  // The dialog closes at once and the canvas stays the person's: the page arrives as a new
+  // screen, said while it is read; a refusal opens the dialog again with what was asked.
+  const bring = () => {
+    const address = wholeAddress(url);
+    const asked = { url, width, selector };
+    closeBringPage();
+    const work = store.getState().bringPage({
+      url: address,
+      width: Number(width),
+      ...(selector.trim() === "" ? {} : { selector: selector.trim() }),
+    });
+    store.getState().sayWhile(`Reading ${hostOf(address)} in the Mate's browser`, work);
+    work.then(
+      (answer) => {
+        if (answer._tag === "refused") {
+          reopenBringPage({ ...asked, refusal: answer.message });
+          return;
+        }
+        showWhenArrived(store, answer.file);
+        const notes = [
+          ...(answer.picturesLeft > 0
+            ? [
+                `${countWords(answer.picturesLeft, "picture")} ${oneOrMany(answer.picturesLeft, "shows", "show")} from the page's site`,
+              ]
+            : []),
+          ...(answer.cut
+            ? ["the page was longer than a screen takes, so its end was left out"]
+            : []),
+        ];
+        // A face that could not come is said on a line of its own: the words look different.
+        const faces =
+          answer.facesLeft.length > 0
+            ? `\n${listWords(answer.facesLeft)} could not come along: ${oneOrMany(answer.facesLeft.length, "its", "their")} words show in the page's next font.`
+            : "";
+        store
+          .getState()
+          .say(
+            `${notes.length > 0 ? `The page came in; ${listWords(notes)}.` : "The page came in."}${faces}`,
+          );
+      },
+      (error: unknown) =>
+        reopenBringPage({
+          ...asked,
+          refusal: failureWords(error, "The page could not be brought in."),
+        }),
+    );
   };
 
   return (
     <Dialog
       onOpenChange={(open) => {
-        if (!open && !busy) closeBringPage();
+        if (!open) closeBringPage();
       }}
       open
     >
@@ -164,7 +192,7 @@ function BringPageDialog({ initial }: { readonly initial: string }) {
             id="bring-page"
             onSubmit={(event) => {
               event.preventDefault();
-              if (!busy && url.trim() !== "") void bring();
+              if (url.trim() !== "") bring();
             }}
           >
             <div className="flex flex-col gap-1.5">
@@ -173,8 +201,10 @@ function BringPageDialog({ initial }: { readonly initial: string }) {
                 autoFocus
                 id="bring-page-address"
                 onChange={(event) => setUrl(event.target.value)}
-                placeholder="https://"
-                type="url"
+                inputMode="url"
+                placeholder="news.ycombinator.com"
+                spellCheck={false}
+                type="text"
                 value={url}
               />
             </div>
@@ -199,15 +229,15 @@ function BringPageDialog({ initial }: { readonly initial: string }) {
           </form>
         </DialogPanel>
         <DialogFooter variant="bare">
-          <Button disabled={busy} onClick={closeBringPage} type="button" variant="secondary">
+          <Button onClick={closeBringPage} type="button" variant="secondary">
             Cancel
           </Button>
           {/* The page itself on the canvas, live, beside the screens: where the canvas has an app. */}
           {app === null ? null : (
             <Button
-              disabled={busy || typedPlace(url, null, null)?.kind !== "web"}
+              disabled={typedPlace(wholeAddress(url), null, null)?.kind !== "web"}
               onClick={() => {
-                const place = typedPlace(url, null, null);
+                const place = typedPlace(wholeAddress(url), null, null);
                 if (place?.kind !== "web") return;
                 addLivePage(store, { url: place.url, size: liveSizeOf({ width: Number(width) }) });
                 closeBringPage();
@@ -218,13 +248,7 @@ function BringPageDialog({ initial }: { readonly initial: string }) {
               Show it
             </Button>
           )}
-          <Button
-            aria-busy={busy || undefined}
-            disabled={busy || url.trim() === ""}
-            form="bring-page"
-            type="submit"
-          >
-            {busy ? <Spinner /> : null}
+          <Button disabled={url.trim() === ""} form="bring-page" type="submit">
             Bring in
           </Button>
         </DialogFooter>

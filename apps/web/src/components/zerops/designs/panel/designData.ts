@@ -14,6 +14,7 @@ import type {
   ThreadId,
 } from "@t3tools/contracts";
 import { MANIFEST_FILE, neighbourPath, readManifest } from "@t3tools/shared/design/format";
+import type { DesignText } from "@t3tools/shared/design/model";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -375,4 +376,31 @@ export function usePointedDesign(
           },
     [files, listed],
   );
+}
+
+/** Copies files of one design into another of the Mate's (`into` takes the names it can). */
+export function useCopyDesignFiles(
+  environmentId: EnvironmentId,
+): (into: string, from: string, files: ReadonlyArray<string>) => Promise<unknown> {
+  const host = useAtomValue(mateDesignsAtom);
+  const writer = useDesignWriter(environmentId);
+  return useCallback(
+    (into, from, files) =>
+      host === null
+        ? Promise.reject(new Error("The Mate is not connected, so nothing was copied."))
+        : host.copy({ environmentId, path: into }, from, files, writer),
+    [environmentId, host, writer],
+  );
+}
+
+/** One design's files as they stand, read while `path` is given. */
+export function useDesignFilesOf(
+  environmentId: EnvironmentId,
+  path: string | null,
+): {
+  readonly files: ReadonlyMap<string, DesignText>;
+  readonly assets: ReadonlyMap<string, { readonly revision: string; readonly url: string }>;
+} | null {
+  const paths = useMemo(() => (path === null ? [] : [path]), [path]);
+  return useDesignsRead(environmentId, paths)[0] ?? null;
 }

@@ -274,9 +274,49 @@ export function goOut(store: DesignSessionStore) {
 }
 
 /** Enter: into what is selected; words start typing. */
+/** The screens as the canvas is read: line by line from the top, each from the left. */
+const screensInOrder = (session: DesignSession): ReadonlyArray<string> =>
+  session.screens.toSorted((a, b) => {
+    const [at, bt] = [session.places.get(a), session.places.get(b)];
+    return (at?.y ?? 0) - (bt?.y ?? 0) || (at?.x ?? 0) - (bt?.x ?? 0);
+  });
+
+/**
+ * Tab and ⇧Tab: what stands beside the selected, the next or the one before, going round: an
+ * element's siblings, a screen's neighbours as the canvas is read. From several selected (all a
+ * screen holds, after ↵) the first of them, or the last.
+ */
+export function walk(store: DesignSessionStore, step: 1 | -1) {
+  const session = store.getState();
+  const selection = session.selection;
+  const beside = <T>(all: ReadonlyArray<T>, picked: ReadonlyArray<T>): T | undefined => {
+    if (picked.length !== 1) return step > 0 ? picked[0] : picked.at(-1);
+    const at = all.indexOf(picked[0]!);
+    return at < 0 ? all[0] : all[(at + step + all.length) % all.length];
+  };
+  if (selection.kind === "screens") {
+    const next = beside(screensInOrder(session), selection.screens);
+    if (next !== undefined) session.select({ kind: "screens", screens: [next] });
+    return;
+  }
+  if (selection.kind !== "nodes") return;
+  const tree = session.tree(selection.screen);
+  const parent = tree?.nodes.get(selection.nodes[0] ?? "")?.parent;
+  const siblings = parent ? (tree?.nodes.get(parent)?.children ?? []) : [];
+  const next = beside(siblings, selection.nodes);
+  if (next !== undefined)
+    session.select({ kind: "nodes", screen: selection.screen, nodes: [next] });
+}
+
 export function goIn(store: DesignSessionStore) {
   const session = store.getState();
   const selection = session.selection;
+  // With nothing in hand the keys start at the first screen.
+  if (selection.kind === "none") {
+    const first = screensInOrder(session)[0];
+    if (first !== undefined) session.select({ kind: "screens", screens: [first] });
+    return;
+  }
   if (selection.kind === "screens" && selection.screens.length === 1) {
     const screen = selection.screens[0]!;
     const tree = session.tree(screen);
@@ -297,8 +337,11 @@ export function goIn(store: DesignSessionStore) {
     session.select({ kind: "nodes", screen: selection.screen, nodes: children });
 }
 
-/** One place along the parent's order, or to its end; `index` is a gap among the children. */
-export function order(store: DesignSessionStore, step: 1 | -1, toEnd: boolean) {
+/**
+ * `places` along the parent's order (one, or a grid's line), or to its end; `index` is a gap
+ * among the children.
+ */
+export function order(store: DesignSessionStore, step: 1 | -1, toEnd: boolean, places = 1) {
   const session = store.getState();
   const nodes = picked(session);
   const tree = nodes ? session.tree(nodes.screen) : null;
@@ -309,8 +352,14 @@ export function order(store: DesignSessionStore, step: 1 | -1, toEnd: boolean) {
   if (indexes.length === 0) return;
   const first = Math.min(...indexes);
   const last = Math.max(...indexes);
-  const index = toEnd ? (step > 0 ? children.length : 0) : step > 0 ? last + 2 : first - 1;
-  if (index < 0 || index > children.length) return;
+  const index = toEnd
+    ? step > 0
+      ? children.length
+      : 0
+    : step > 0
+      ? Math.min(children.length, last + 1 + places)
+      : Math.max(0, first - places);
+  if (!toEnd && (step > 0 ? last === children.length - 1 : first === 0)) return;
   session.edit(nodes.screen, { kind: "move", nodes: nodes.nodes, parent, index });
 }
 
@@ -339,8 +388,23 @@ export async function nudge(store: DesignSessionStore, dx: number, dy: number) {
     );
     return;
   }
-  // In flow, an arrow moves it one place along its parent's order.
-  order(store, dx + dy > 0 ? 1 : -1, false);
+  // In flow, an arrow moves it along the way its parent lays its children: left and right in a
+  // row, up and down in a column, and in a grid one place sideways or one line up or down. An
+  // arrow across that way does nothing: a column is not turned over by a slip onto →.
+  const layout = first.parentLayout;
+  if (layout === "grid" && dy !== 0) {
+    const tree = store.getState().tree(nodes.screen);
+    const parent = tree?.nodes.get(nodes.nodes[0]!)?.parent;
+    const siblings = parent
+      ? await looksOf(store, nodes.screen, tree!.nodes.get(parent)!.children)
+      : [];
+    const top = siblings[0]?.box.y;
+    const columns = siblings.filter((each) => each.box.y === top).length;
+    if (columns > 0) order(store, dy > 0 ? 1 : -1, false, columns);
+    return;
+  }
+  const along = layout === "row" || layout === "grid" ? dx : dy;
+  if (along !== 0) order(store, along > 0 ? 1 : -1, false);
 }
 
 /**
@@ -1373,6 +1437,22 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     run: (store) => goOut(store),
   },
   {
+    id: "select-next",
+    name: "Select the next beside it",
+    group: "Edit",
+    keys: "⇥",
+    can: (session) => session.selection.kind !== "none",
+    run: (store) => walk(store, 1),
+  },
+  {
+    id: "select-previous",
+    name: "Select the one before it",
+    group: "Edit",
+    keys: "⇧⇥",
+    can: (session) => session.selection.kind !== "none",
+    run: (store) => walk(store, -1),
+  },
+  {
     id: "commands",
     name: "Show commands",
     group: "View",
@@ -1504,7 +1584,15 @@ export const HELD_KEYS: ReadonlyArray<{
 ];
 
 /** What the layers list does on a key of its own. */
-export type LayersKey = "down" | "up" | "open" | "close" | "open-all" | "close-all" | "menu";
+export type LayersKey =
+  | "down"
+  | "up"
+  | "open"
+  | "close"
+  | "open-all"
+  | "close-all"
+  | "menu"
+  | "to-canvas";
 
 /**
  * The layers list's own keys and presses, which no act has: with the keyboard in it the list walks
@@ -1550,6 +1638,11 @@ export const LAYERS_KEYS: ReadonlyArray<{
     ],
   },
   {
+    keys: "↵",
+    name: "Go on at the canvas with the row selected: its keys work there",
+    on: [{ does: "to-canvas", key: "Enter", alt: false, shift: false }],
+  },
+  {
     keys: "⇧F10",
     name: "The menu of the selected row",
     on: [
@@ -1593,6 +1686,8 @@ export function layersKeyOf(event: {
 export function actForKey({ code, meta, ctrl = false, shift, alt }: CanvasKey): string | null {
   if (code === "Escape") return "go-out";
   if (code === "Enter" && !meta) return shift ? "go-out" : "go-in";
+  // With nothing selected the canvas leaves Tab to the browser, so nobody is held in it.
+  if (code === "Tab" && !meta && !alt) return shift ? "select-previous" : "select-next";
   // ? is ⇧/ on most keyboards: the sheet of every key.
   if (code === "Slash" && shift && !meta) return "shortcuts";
   if (ctrl && alt) {

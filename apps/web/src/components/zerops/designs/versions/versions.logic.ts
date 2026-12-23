@@ -5,7 +5,7 @@
  * which counts as the first. They stand in one row under their screen; keeping one replaces the
  * screen with it, keeping several makes them screens of their own.
  */
-import { versionOfFile, type VersionSet } from "@t3tools/shared/design/format";
+import { desktopOf, versionOfFile, type VersionSet } from "@t3tools/shared/design/format";
 import type { DesignNote } from "@t3tools/shared/design/model";
 
 /** The most versions one ask draws, and the least. */
@@ -47,26 +47,66 @@ export interface KeptFile {
 /** The `<title>` a screen's text says. */
 const TITLE = /<title>([\s\S]*?)<\/title>/iu;
 
+/** `text` under the title `under` says, where both have one. */
+const retitled = (text: string, under: string | null): string => {
+  const title = under === null ? null : (TITLE.exec(under)?.[1] ?? null);
+  return title === null || !TITLE.test(text)
+    ? text
+    : text.replace(TITLE, () => `<title>${title}</title>`);
+};
+
+const stemOf = (file: string) => file.replace(/\.html?$/iu, "");
+
+/** A screen's phone and tablet pages standing beside it, by name (`home-phone.html`). */
+export function companionsOf(file: string, screens: ReadonlyArray<string>): ReadonlyArray<string> {
+  const all = new Set(screens);
+  return screens.filter((screen) => desktopOf(screen, all) === file);
+}
+
+/** `companion` of `from` as the same page of `to`: `home.v3-phone.html` of home.v3 is `home-phone.html`. */
+const companionFor = (companion: string, from: string, to: string) =>
+  `${stemOf(to)}${companion.slice(stemOf(from).length)}`;
+
 /**
- * Keeping one version: it becomes the screen, under the screen's own title, and every other
- * version goes. Keeping the screen itself takes every version away.
+ * The phone and tablet pages of a screen that stay as they were when `kept` takes its place: those
+ * the kept version has none of. Empty when it brings each of them, or the screen itself is kept.
+ */
+export function companionsLeft(
+  set: VersionSet,
+  kept: string,
+  screens: ReadonlyArray<string>,
+): ReadonlyArray<string> {
+  if (kept === set.base) return [];
+  const brought = new Set(
+    companionsOf(kept, screens).map((each) => companionFor(each, kept, set.base)),
+  );
+  return companionsOf(set.base, screens).filter((each) => !brought.has(each));
+}
+
+/**
+ * Keeping one version: it becomes the screen, under the screen's own title, its phone and tablet
+ * pages becoming the screen's; every other version goes with its own. Keeping the screen itself
+ * takes every version away.
  */
 export function keepOne(
   set: VersionSet,
   kept: string,
+  screens: ReadonlyArray<string>,
   textOf: (file: string) => string | null,
 ): ReadonlyArray<KeptFile> {
-  const gone = set.members.slice(1).map((file) => ({ file, text: null }));
+  const gone = set.members
+    .slice(1)
+    .flatMap((file) => [file, ...companionsOf(file, screens)])
+    .map((file) => ({ file, text: null }));
   if (kept === set.base) return gone;
   const text = textOf(kept);
-  const baseText = textOf(set.base);
   if (text === null) return [];
-  const title = baseText === null ? null : (TITLE.exec(baseText)?.[1] ?? null);
-  const retitled =
-    title === null || !TITLE.test(text)
-      ? text
-      : text.replace(TITLE, () => `<title>${title}</title>`);
-  return [{ file: set.base, text: retitled }, ...gone];
+  const brought = companionsOf(kept, screens).flatMap((companion) => {
+    const own = textOf(companion);
+    const to = companionFor(companion, kept, set.base);
+    return own === null ? [] : [{ file: to, text: retitled(own, textOf(to)) }];
+  });
+  return [{ file: set.base, text: retitled(text, textOf(set.base)) }, ...brought, ...gone];
 }
 
 /**
@@ -82,7 +122,8 @@ export function keepSeveral(
   const taken = new Set(screens);
   const changes: KeptFile[] = [];
   for (const file of set.members.slice(1)) {
-    changes.push({ file, text: null });
+    const companions = companionsOf(file, screens);
+    changes.push({ file, text: null }, ...companions.map((each) => ({ file: each, text: null })));
     if (!kept.includes(file)) continue;
     const text = textOf(file);
     const version = versionOfFile(file);
@@ -93,6 +134,11 @@ export function keepSeveral(
     const name = `${stem}-${String(n)}.html`;
     taken.add(name);
     changes.push({ file: name, text });
+    // Its phone and tablet pages stand beside it under its new name.
+    for (const companion of companions) {
+      const own = textOf(companion);
+      if (own !== null) changes.push({ file: companionFor(companion, file, name), text: own });
+    }
   }
   return changes;
 }

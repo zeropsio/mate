@@ -107,7 +107,7 @@ export function PointedThingView(props: {
 
   const words = (
     <span className="flex min-w-0 flex-col">
-      <Text truncate variant="label">
+      <Text truncate variant="heading">
         {props.label}
       </Text>
       <Text truncate variant="meta">

@@ -189,7 +189,7 @@ const LIVE: ReadonlyArray<{
     hand: { ...JUNO, screen: "home.v2.html" },
     steps: sectionsOf("Home · V2", "card"),
     // Its second save comes while the first is still walked.
-    gaps: [1, 1.6, 11, 9, 13],
+    gaps: [4, 1.6, 11, 9, 13],
   },
   {
     hand: {
@@ -201,7 +201,7 @@ const LIVE: ReadonlyArray<{
       writing: true,
     },
     steps: sectionsOf("Home · V3", "sand"),
-    gaps: [3, 12, 8, 14, 10],
+    gaps: [8, 12, 8, 14, 10],
   },
   {
     hand: {
@@ -214,7 +214,7 @@ const LIVE: ReadonlyArray<{
       writing: true,
     },
     steps: sectionsOf("Home · V4", "moss"),
-    gaps: [5, 9, 15, 8, 12],
+    gaps: [12, 9, 15, 8, 12],
   },
 ];
 
@@ -227,7 +227,7 @@ export function peopleScene(kind: PeopleSceneKind): DesignCanvasProps {
     kind === "walk"
       ? [JUNO]
       : kind === "live"
-        ? LIVE.map((one) => one.hand)
+        ? LIVE.map((one) => ({ ...one.hand, screen: null }))
         : [JUNO, SUBAGENT, ANA];
   let session: DesignSessionStore | null = null;
   const sourceNow = (): DesignSource => ({
@@ -260,6 +260,8 @@ export function peopleScene(kind: PeopleSceneKind): DesignCanvasProps {
         at += (gaps[index] ?? 10) * 1000;
         setTimeout(() => {
           put(hand.screen!, text);
+          // Started with no screen, as a subagent is until its first write names one.
+          hands = hands.map((one) => (one.id === hand.id ? hand : one));
           sync();
         }, at);
       }
@@ -267,6 +269,7 @@ export function peopleScene(kind: PeopleSceneKind): DesignCanvasProps {
     }
     setTimeout(() => {
       files = memoryFiles(DESIGN_FILES);
+      hands = LIVE.map((one) => ({ ...one.hand, screen: null }));
       sync();
       setTimeout(live, 2000);
     }, longest + 6000);

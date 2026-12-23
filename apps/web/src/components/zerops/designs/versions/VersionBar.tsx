@@ -29,7 +29,9 @@ import {
   type VersionSet,
 } from "@t3tools/shared/design/format";
 
-import { keepOne, keepSeveral, notesAfterKeep, setOf } from "./versions.logic";
+import { phoneTooAsk } from "../asks";
+import { useCanvasAsk, useCanvasMate } from "../canvas/canvasAsk";
+import { companionsLeft, keepOne, keepSeveral, notesAfterKeep, setOf } from "./versions.logic";
 
 /** A world point on the stage, for a mark that keeps its own size. */
 const worldPoint = (x: number, y: number): CSSProperties => ({
@@ -124,6 +126,11 @@ function Bar({
 }) {
   const last = picked.at(-1)!;
   const box = useScreenBox(last);
+  const ask = useCanvasAsk();
+  const mate = useCanvasMate();
+  const screens = useDesignSession((s) => s.screens);
+  // A version kept without the phone page its screen has leaves that page as it was.
+  const left = picked.length === 1 ? companionsLeft(set, last, screens) : [];
   if (!box) return null;
   const at = set.members.indexOf(last) + 1;
   const textOf = (file: string) => store.getState().files.get(file)?.text ?? null;
@@ -131,7 +138,7 @@ function Bar({
     const state = store.getState();
     const changes =
       picked.length === 1
-        ? keepOne(set, last, textOf)
+        ? keepOne(set, last, state.screens, textOf)
         : keepSeveral(set, picked, state.screens, textOf);
     // A note tried on a kept copy is settled by the keep: in the same change, one undo step.
     const gone = set.members.slice(1).filter((file) => !picked.includes(file));
@@ -204,15 +211,29 @@ function Bar({
         {mayEdit ? (
           <>
             {picked.length === 1 ? <Separator className="mx-1 h-4" orientation="vertical" /> : null}
-            <Tip label={keepLine(set, picked)}>
-              <Button onClick={keep} size="sm" variant="ghost">
-                {oneOrMany(
-                  picked.length,
-                  "Keep this one",
-                  `Keep ${countWords(picked.length, "version")}`,
-                )}
-              </Button>
-            </Tip>
+            {left.length > 0 ? (
+              <>
+                <Text variant="meta">
+                  {oneOrMany(
+                    left.length,
+                    "Its phone page stays as it was",
+                    "Its other sizes stay as they were",
+                  )}
+                </Text>
+                {ask ? (
+                  <Button
+                    onClick={() => ask(phoneTooAsk({ screens: 1 }), { send: true })}
+                    size="sm"
+                    variant="ghost"
+                  >
+                    {`Ask ${mate} for its phone page`}
+                  </Button>
+                ) : null}
+              </>
+            ) : null}
+            <Button onClick={keep} size="sm" variant="ghost">
+              {keepWords(set, picked)}
+            </Button>
           </>
         ) : null}
       </Toolbar>
@@ -220,12 +241,17 @@ function Bar({
   );
 }
 
-/** What keeping does, said before the press. */
-function keepLine(set: VersionSet, picked: ReadonlyArray<string>): string {
-  if (picked.length > 1) return "Each becomes a screen of its own; the other versions go.";
+/** What keeping does, on its press: what is kept and what goes. */
+function keepWords(set: VersionSet, picked: ReadonlyArray<string>): string {
+  const versions = set.members.length - 1;
+  if (picked.length > 1) {
+    const going = set.members.slice(1).filter((file) => !picked.includes(file)).length;
+    const kept = `Keep these ${String(picked.length)} as screens`;
+    return going === 0 ? kept : `${kept}, delete ${countWords(going, "version")}`;
+  }
   return picked[0] === set.base
-    ? "The screen stays as it is; its versions go."
-    : "It takes the screen's place; the other versions go.";
+    ? `Keep the screen, delete ${oneOrMany(versions, "its version", `its ${String(versions)} versions`)}`
+    : `Keep this one, delete ${oneOrMany(versions, "the other", `the other ${String(versions)}`)}`;
 }
 
 function Tip({

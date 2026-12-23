@@ -141,7 +141,7 @@ function CommandList_({
 
 // ── A right press ──────────────────────────────────────────────────────────────────────────────
 
-/** The acts under a right press, in sections; Copy as stands first. */
+/** The acts under a right press, in sections: the first few stand on top, the rest under More. */
 const CONTEXT_SECTIONS: ReadonlyArray<ReadonlyArray<string>> = [
   ["duplicate", "delete"],
   ["rename", "hide", "lock"],
@@ -155,6 +155,13 @@ const CONTEXT_SECTIONS: ReadonlyArray<ReadonlyArray<string>> = [
   ["library-take-in"],
   ["zoom-selection", "ask"],
 ];
+/**
+ * What a right press offers first, the things everybody knows; everything else waits under More.
+ * Of these, those the selection allows, in this order.
+ */
+const FIRST_ACTS: ReadonlyArray<string> = ["duplicate", "delete", "rename", "group", "play", "ask"];
+const FIRST_COUNT = 5;
+
 const SCREEN_SECTIONS: ReadonlyArray<ReadonlyArray<string>> = [
   ["duplicate", "rename", "delete"],
   ["align-left", "align-center", "align-right", "align-top", "align-middle", "align-bottom"],
@@ -222,6 +229,14 @@ function ContextMenu({
       }),
     )
     .filter((acts) => acts.length > 0);
+  const offered = new Set(sections.flat().map((act) => act.id));
+  const first = FIRST_ACTS.filter((id) => offered.has(id))
+    .slice(0, FIRST_COUNT)
+    .map((id) => actById(id)!);
+  const firstIds = new Set(first.map((act) => act.id));
+  const more = sections
+    .map((acts) => acts.filter((act) => !firstIds.has(act.id)))
+    .filter((acts) => acts.length > 0);
   const copies = COPY_ACT_IDS.flatMap((id) => {
     const act = actById(id);
     return act && act.can(session) ? [act] : [];
@@ -266,26 +281,37 @@ function ContextMenu({
         }
       />
       <MenuPopup align="start" anchor={anchor} side="bottom" sideOffset={2}>
-        {copies.length > 0 ? (
-          <MenuSub>
-            <MenuSubTrigger>Copy as</MenuSubTrigger>
-            <MenuSubPopup>
-              {copies.map((act) => (
-                <MenuItem key={act.id} onClick={() => run(act)}>
-                  {act.name.replace(/^Copy as /u, "")}
-                </MenuItem>
-              ))}
-            </MenuSubPopup>
-          </MenuSub>
+        {first.length > 0 ? <MenuGroupRows acts={first} first onRun={run} /> : null}
+        {more.length > 0 || copies.length > 0 ? (
+          <>
+            {first.length > 0 ? <MenuSeparator /> : null}
+            <MenuSub>
+              <MenuSubTrigger>More</MenuSubTrigger>
+              <MenuSubPopup>
+                {copies.length > 0 ? (
+                  <MenuSub>
+                    <MenuSubTrigger>Copy as</MenuSubTrigger>
+                    <MenuSubPopup>
+                      {copies.map((act) => (
+                        <MenuItem key={act.id} onClick={() => run(act)}>
+                          {act.name.replace(/^Copy as /u, "")}
+                        </MenuItem>
+                      ))}
+                    </MenuSubPopup>
+                  </MenuSub>
+                ) : null}
+                {more.map((acts, index) => (
+                  <MenuGroupRows
+                    acts={acts}
+                    first={index === 0 && copies.length === 0}
+                    key={acts[0]!.id}
+                    onRun={run}
+                  />
+                ))}
+              </MenuSubPopup>
+            </MenuSub>
+          </>
         ) : null}
-        {sections.map((acts, index) => (
-          <MenuGroupRows
-            acts={acts}
-            first={index === 0 && copies.length === 0}
-            key={acts[0]!.id}
-            onRun={run}
-          />
-        ))}
         {session.selection.kind === "screens" && session.mayEdit ? (
           <MoveToPage screens={session.selection.screens} />
         ) : null}

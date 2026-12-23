@@ -68,6 +68,9 @@ import { useStopDesignHand } from "~/zerops/designs/useDesign";
 import { useDesignRoom } from "~/zerops/designs/useDesignRoom";
 
 import { useDesignVisitedAt } from "../canvas/designVisits";
+import { designsLastOpenedFirst } from "./designOrder";
+import { DesignActDialog, type DesignAct } from "./DesignActs";
+import { useUiStateStore } from "~/uiStateStore";
 import { awayLine } from "../people/awayLine";
 
 /** What the panel asks of the conversation's composer (`ChatComposerHandle`). */
@@ -111,6 +114,8 @@ export interface DesignPanelProps {
   readonly app: Pick<DesignApp, "addresses" | "from" | "groupId">;
   /** The person came back to the list from a design: it stays the list, even with one design. */
   readonly listed: boolean;
+  /** The person may change this Mate's designs: rename, duplicate and delete them from the list. */
+  readonly writable: boolean;
   /** The conversation's turn is under way: a design started here from words says its Mate starts. */
   readonly working: boolean;
   /**
@@ -154,6 +159,18 @@ export function DesignPanel(props: DesignPanelProps) {
   // and the tab on its old place becomes its new place's (`designMoved`).
   const [move, setMove] = useState<DesignMove | null>(null);
   const list = useMemo(() => designListMoving(read, move), [move, read]);
+  // The way in lists the design last opened first (`designsLastOpenedFirst`).
+  const visits = useUiStateStore((state) => state.threadLastVisitedAtById);
+  const inOrder = useMemo(
+    () =>
+      list.state !== "known"
+        ? list
+        : {
+            ...list,
+            designs: designsLastOpenedFirst(list.designs, (at) => visits[`design:${at}`]),
+          },
+    [list, visits],
+  );
   // The project's designs whose look was saved as a style: read whole, to start from and to draw.
   const lookPaths = useMemo(
     () =>
@@ -220,6 +237,10 @@ export function DesignPanel(props: DesignPanelProps) {
     [list, path],
   );
   const [wayIn, setWayIn] = useState<DesignWayIn>("list");
+  // A design's card in the list renaming, duplicating or deleting it (`DesignActDialog`).
+  const [acting, setActing] = useState<{ readonly path: string; readonly act: DesignAct } | null>(
+    null,
+  );
 
   // A design is called by its design.json name wherever it is said: its tab, its chip.
   const listed = (at: string) =>
@@ -535,8 +556,28 @@ export function DesignPanel(props: DesignPanelProps) {
     ask();
   };
 
+  const actingOn = acting === null ? undefined : listed(acting.path);
+  const actDialog =
+    acting === null ||
+    actingOn === undefined ||
+    list.state !== "known" ||
+    list.home === null ? null : (
+      <DesignActDialog
+        act={acting.act}
+        environmentId={environmentId}
+        home={list.home}
+        name={actingOn.name}
+        onClose={() => setActing(null)}
+        onMade={(to, called) => openDesign(to, called)}
+        path={acting.path}
+        taken={[...list.designs, ...list.elsewhere].map((design) => design.path)}
+        write={write}
+      />
+    );
+
   return (
     <DesignAppProvider value={app}>
+      {actDialog}
       <DesignLibrariesContext value={libraries}>
         <div className="flex min-h-0 flex-1 flex-col" onKeyDownCapture={onKeyDownCapture}>
           <DesignPanelView
@@ -621,7 +662,7 @@ export function DesignPanel(props: DesignPanelProps) {
                 </div>
               )
             }
-            list={list}
+            list={inOrder}
             mate={mate}
             now={now}
             drawers={(design) => <DesignDrawers by={drawersOf(design)} />}
@@ -634,6 +675,11 @@ export function DesignPanel(props: DesignPanelProps) {
               }
             }}
             onOpen={openDesign}
+            onAct={
+              list.state === "known" && list.home !== null && props.writable
+                ? (at, act) => setActing({ path: at, act })
+                : undefined
+            }
             onStart={start}
             fromApp={props.codeFolder !== null}
             onWayIn={showWayIn}

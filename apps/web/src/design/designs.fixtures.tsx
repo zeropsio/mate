@@ -356,6 +356,7 @@ export function DesignsSceneView(scene: DesignsScene) {
           <RightPanelPage kind="design">
             <DesignPanelView
               looks={LOOKS}
+              onAct={() => undefined}
               canvas={
                 open === null ? null : (
                   <CheckoutCanvas {...canvasOf(open, scene, past)} looking={scene.looking} />

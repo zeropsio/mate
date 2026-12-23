@@ -692,10 +692,15 @@ export function RightPanelEmptyState(props: { actions: readonly SurfaceAction[] 
   );
 }
 
+/** A design's tab name: its design.json name, else its folder's as a person names it. */
+const designTabName = (surface: { readonly path: string; readonly name?: string }) =>
+  surface.name ?? screenWords(surface.path.split("/").at(-1) ?? surface.path);
+
 function surfaceTitle(
   surface: RightPanelSurface,
   terminalLabelsById: ReadonlyMap<string, string>,
   addresses: ReadonlyArray<AppAddress> | undefined,
+  surfaces: ReadonlyArray<RightPanelSurface>,
 ): string {
   switch (surface.kind) {
     case "files":
@@ -736,10 +741,20 @@ function surfaceTitle(
       return "Adobe Express";
     case "design":
       // A design's tab says its design.json name; until that is read, its folder's as a person
-      // names it (`app/design/coffee-subscription` is "Coffee subscription").
-      return "path" in surface
-        ? (surface.name ?? screenWords(surface.path.split("/").at(-1) ?? surface.path))
-        : "Design";
+      // names it (`app/design/coffee-subscription` is "Coffee subscription"). Two open designs of
+      // one name each say their folder too ("Coffee subscription · coffee-subscription-2").
+      if (!("path" in surface)) return "Design";
+      {
+        const name = designTabName(surface);
+        const twin = surfaces.some(
+          (other) =>
+            other.kind === "design" &&
+            "path" in other &&
+            other.path !== surface.path &&
+            designTabName(other) === name,
+        );
+        return twin ? `${name} · ${surface.path.split("/").at(-1) ?? surface.path}` : name;
+      }
     case "vault":
       return "Vault";
     case "services":
@@ -1040,7 +1055,7 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
           items={props.surfaces.map((surface) => ({
             id: surface.id,
             icon: <SurfaceIcon surface={surface} theme={resolvedTheme} />,
-            label: surfaceTitle(surface, props.terminalLabelsById, props.addresses),
+            label: surfaceTitle(surface, props.terminalLabelsById, props.addresses, props.surfaces),
           }))}
           onSelect={(id) => {
             const surface = props.surfaces.find((candidate) => candidate.id === id);
@@ -1050,7 +1065,12 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
           {props.surfaces.map((surface) => {
             const active = surface.id === props.activeSurfaceId;
             const pending = props.pendingSurfaceIds.has(surface.id);
-            const title = surfaceTitle(surface, props.terminalLabelsById, props.addresses);
+            const title = surfaceTitle(
+              surface,
+              props.terminalLabelsById,
+              props.addresses,
+              props.surfaces,
+            );
             const drafted =
               surface.kind === "browser"
                 ? browserDraft(surface, props.addresses, props.groupId)

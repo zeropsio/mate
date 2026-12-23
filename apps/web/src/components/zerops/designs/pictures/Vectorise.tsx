@@ -88,8 +88,16 @@ export function openVectorise(store: DesignSessionStore, screen: string, node: N
       className: element.attributes.get("class") ?? "",
       label: element.attributes.get("alt") ?? "",
       name: element.attributes.get("data-name") ?? null,
+      size: sizeOf(element.attributes.get("width"), element.attributes.get("height")),
     },
   });
+}
+
+/** A picture's own width and height attributes, in pixels; null without both. */
+function sizeOf(width: string | undefined, height: string | undefined) {
+  const w = Number(width);
+  const h = Number(height);
+  return w > 0 && h > 0 ? { width: w, height: h } : null;
 }
 
 /** Puts `html` in the picture element's place, unless the element changed since the dialog opened. */
@@ -130,6 +138,9 @@ function VectoriseDialog({ picture }: { readonly picture: Opened }) {
   const [look, setLook] = useState<Look>("flat");
   const [traced, setTraced] = useState<Partial<Record<Look, Traced>>>({});
   const [refusal, setRefusal] = useState<string | null>(null);
+  // The picture's own size, read as the preview loads it, where its element names none.
+  const [natural, setNatural] = useState<{ width: number; height: number } | null>(null);
+  const marks = { ...picture.marks, size: picture.marks.size ?? natural };
   const shown = traced[look];
 
   useEffect(() => {
@@ -152,8 +163,7 @@ function VectoriseDialog({ picture }: { readonly picture: Opened }) {
     };
   }, [look, picture, traced]);
 
-  const drawing =
-    shown !== undefined && "svg" in shown ? inlineDrawing(shown.svg, picture.marks) : null;
+  const drawing = shown !== undefined && "svg" in shown ? inlineDrawing(shown.svg, marks) : null;
   const close = () => setOpened(null);
   const put = () => {
     if (drawing === null) return;
@@ -198,7 +208,17 @@ function VectoriseDialog({ picture }: { readonly picture: Opened }) {
             <div className="grid grid-cols-2 gap-3">
               <figure className="flex min-w-0 flex-col gap-1.5">
                 <PictureFrame className="h-48 w-full" size="control">
-                  <img alt="" className="size-full object-contain" src={picture.address} />
+                  <img
+                    alt=""
+                    className="size-full object-contain"
+                    onLoad={(event) =>
+                      setNatural({
+                        width: event.currentTarget.naturalWidth,
+                        height: event.currentTarget.naturalHeight,
+                      })
+                    }
+                    src={picture.address}
+                  />
                 </PictureFrame>
                 <Text render={<figcaption />} variant="meta">
                   Picture

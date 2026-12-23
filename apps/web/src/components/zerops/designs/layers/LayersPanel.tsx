@@ -32,7 +32,8 @@ import {
 } from "~/components/ui/menu";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 
-import { goIn, goOut, layersKeyOf } from "../canvas/canvasActs";
+import { goOut, layersKeyOf } from "../canvas/canvasActs";
+import { focusCanvas } from "../canvas/canvasFocus";
 import { screenBox, useDesignSession, useDesignSessionStore } from "../designSession";
 import { instanceChanges } from "../system/instance.logic";
 import { INDENT } from "./drop";
@@ -602,14 +603,15 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
       }
       return;
     }
-    if (!meta && event.key === "Enter") {
+    if (does === "to-canvas") {
+      // The row stays selected and the canvas has the keys: arrows move it, ↵ goes into it.
       handled();
-      if (event.shiftKey) goOut(session);
-      else if (row?.hasChildren) {
-        // Into what is selected: its row opens and what it holds is selected, as on the canvas.
-        layers.getState().setOpen([row.key], true);
-        goIn(session);
-      }
+      focusCanvas(session);
+      return;
+    }
+    if (!meta && event.key === "Enter" && event.shiftKey) {
+      handled();
+      goOut(session);
       return;
     }
     if (row && does === "menu") {

@@ -124,6 +124,22 @@ interface DropTarget {
   readonly tree: ScreenTree;
 }
 
+/**
+ * Whether an element takes in what is drawn or dropped on it: a page, a section, a frame, or
+ * anything that already holds elements. Never words, and never a drawn shape: an empty box that
+ * lays nothing out is a rectangle or an ellipse, and what is drawn on it stands beside it, above.
+ */
+const takesIn = (tree: ScreenTree, id: NodeId): boolean => {
+  const node = tree.nodes.get(id);
+  if (!node || !CONTAINERS.has(node.tag) || isLocked(tree, id)) return false;
+  if (node.children.length > 0) return !node.typable;
+  if ((node.text ?? "").trim() !== "") return false;
+  return (
+    node.tag !== "div" ||
+    /(?:^|\s)(?:inline-)?(?:flex|grid)(?:\s|$)/u.test(node.attributes.get("class") ?? "")
+  );
+};
+
 /** A parent as something carried from outside lands in it. */
 interface LandingTarget extends DropTarget {
   /** Whether it lays its children out (a row, a column, a grid): else they stand where put. */
@@ -226,7 +242,13 @@ type Gesture =
       screen: string | null;
       candidates: ReadonlyArray<{ id: string; box: Box }>;
     }
-  | { kind: "draw"; from: Point; tool: CanvasTool }
+  | {
+      kind: "draw";
+      from: Point;
+      tool: CanvasTool;
+      /** The gap it will stand in, where its container lays its children out. */
+      gap: { screen: string; line: Box | null; outline: Box | null } | null;
+    }
   /** One finger down: a tap selects where it lifts; a drag moves the view. */
   | { kind: "finger"; from: Point; view: { x: number; y: number }; moved: boolean }
   /** Two fingers: they pan and zoom the view together. */
@@ -918,7 +940,22 @@ export function useCanvasHands(
         drawing === "star" ||
         drawing === "frame"
       ) {
-        if (state.mayEdit) gesture = { kind: "draw", from: local, tool: drawing };
+        if (state.mayEdit) {
+          const drawn: Extract<Gesture, { kind: "draw" }> = {
+            kind: "draw",
+            from: local,
+            tool: drawing,
+            gap: null,
+          };
+          gesture = drawn;
+          // In a container that lays its children out it will stand in a gap: asked once, at
+          // the press, and shown while it is drawn.
+          void landingAt(worldOf(local), "words").then((landing) => {
+            if (landing && landing.free === undefined) {
+              drawn.gap = { screen: landing.screen, line: landing.line, outline: landing.outline };
+            }
+          });
+        }
         return;
       }
       if (drawing === "text" || drawing === "note") {
@@ -1262,8 +1299,15 @@ export function useCanvasHands(
         case "draw": {
           const from = worldOf(gesture.from);
           const to = worldOf(local);
-          if (gesture.kind === "draw") s().setDrag({ kind: "draw", tool: gesture.tool, from, to });
-          else s().setDrag({ kind: "marquee", from, to });
+          if (gesture.kind === "draw") {
+            s().setDrag({
+              kind: "draw",
+              tool: gesture.tool,
+              from,
+              to,
+              ...(gesture.gap === null ? {} : { gap: gesture.gap }),
+            });
+          } else s().setDrag({ kind: "marquee", from, to });
           return;
         }
       }
@@ -1713,54 +1757,35 @@ export function useCanvasHands(
     };
 
     // ── Making things ────────────────────────────────────────────────────────────────────────
-    /** The element a new one goes in at a point, with its layout and where it stands. */
-    const placeAt = async (
-      world: Point,
-    ): Promise<{
-      screen: string;
-      parent: NodeId;
-      index: number;
-      look: NodeLook | null;
-      local: Point;
-    } | null> => {
-      const at = screenAt(world);
-      if (!at) return null;
-      const tree = treeOf(at.file);
-      const port = s().frame(at.file);
-      if (!tree || !port) return null;
-      const local = inScreen(at.file, world);
-      const chain = (await port.hit(local)).map((c) => c.node);
-      const parent =
-        chain.toReversed().find((node) => CONTAINERS.has(tree.nodes.get(node)?.tag ?? "")) ??
-        tree.body;
-      const [look] = await port.looks([parent]);
-      return {
-        screen: at.file,
-        parent,
-        index: tree.nodes.get(parent)?.children.length ?? 0,
-        look: look ?? null,
-        local,
-      };
-    };
-
+    /**
+     * Puts a new element in at a point, where anything lands there (`landingAt`): in the gap
+     * under the point of a container that lays its children out, else at the point itself, or
+     * at `size`'s corner when it was drawn as a box.
+     */
     const insertAt = async (world: Point, size: Box | null, html: (place: string) => string) => {
-      const target = await placeAt(world);
-      if (!target) {
+      const landing = await landingAt(world, "words");
+      if (!landing) {
         s().say("Draw inside a screen.");
         return null;
       }
-      const flowing = target.look && /flex|grid/u.test(target.look.style.display ?? "");
-      const origin = target.look?.box ?? { x: 0, y: 0 };
-      const isBody = target.parent === s().tree(target.screen)?.body;
-      const place = flowing
-        ? "shrink-0"
-        : `absolute left-[${Math.round((size?.x ?? target.local.x) - (isBody ? 0 : origin.x))}px] top-[${Math.round((size?.y ?? target.local.y) - (isBody ? 0 : origin.y))}px]`;
-      const edits: ScreenEdit[] = [];
-      if (!flowing && !isBody && target.look?.position === "static") {
-        edits.push({ kind: "style", nodes: [target.parent], set: { position: "relative" } });
+      let place = "shrink-0";
+      if (landing.free) {
+        const point = inScreen(landing.screen, world);
+        const left = landing.free.x + ((size?.x ?? point.x) - point.x);
+        const top = landing.free.y + ((size?.y ?? point.y) - point.y);
+        place = `absolute left-[${Math.round(left)}px] top-[${Math.round(top)}px]`;
       }
-      edits.push({ kind: "insert", parent: target.parent, index: target.index, html: html(place) });
-      return { screen: target.screen, applied: s().edit(target.screen, edits) };
+      const edits: ScreenEdit[] = [];
+      if (landing.free?.anchor) {
+        edits.push({ kind: "style", nodes: [landing.parent], set: { position: "relative" } });
+      }
+      edits.push({
+        kind: "insert",
+        parent: landing.parent,
+        index: landing.index,
+        html: html(place),
+      });
+      return { screen: landing.screen, applied: s().edit(landing.screen, edits) };
     };
 
     const placeShape = async (shape: CanvasTool, from: Point, to: Point) => {
@@ -2107,12 +2132,13 @@ export function useCanvasHands(
       event.dataTransfer !== null && [...event.dataTransfer.types].includes(COMPONENT_TYPE);
 
     /**
-     * Where something carried from outside (a component from its column, a file, copied markup)
-     * lands at a point of the canvas: the one answer both for what is shown while it is held and
-     * for the drop. A component's empty place takes a component; a picture takes a photo in its
+     * Where something new lands at a point of the canvas, carried from outside (a component from
+     * its column, a file, copied markup) or drawn there (a shape, a text): the one answer both
+     * for what is shown while it is held or drawn and for where it is put. A component's empty place takes a component; a picture takes a photo in its
      * place; a container that lays its children out takes it in the gap under the pointer, as a
      * moved element's drop; any other container takes a file or markup at the point itself, as
-     * a shape drawn there, and a component among its children. Null off every screen.
+     * a shape drawn there, and a component among its children. Only what takes things in is
+     * such a container (`takesIn`): a drawn shape never is. Null off every screen.
      */
     type Carried = "component" | "files" | "words";
     interface Landing extends IncomingPlace {
@@ -2122,8 +2148,7 @@ export function useCanvasHands(
       readonly replaces?: NodeId;
     }
     const componentPlaces = new Map<string, Promise<LandingTarget | null>>();
-    const landingAt = async (local: Point, carried: Carried): Promise<Landing | null> => {
-      const world = worldOf(local);
+    const landingAt = async (world: Point, carried: Carried): Promise<Landing | null> => {
       const at = screenAt(world);
       const port = at ? s().frame(at.file) : null;
       const tree = at ? treeOf(at.file) : null;
@@ -2156,15 +2181,7 @@ export function useCanvasHands(
         };
       }
       const parent =
-        chain.toReversed().find((entry) => {
-          const node = tree.nodes.get(entry.node);
-          return (
-            node !== undefined &&
-            CONTAINERS.has(node.tag) &&
-            !node.typable &&
-            !isLocked(tree, entry.node)
-          );
-        })?.node ?? tree.body;
+        chain.toReversed().find((entry) => takesIn(tree, entry.node))?.node ?? tree.body;
       const key = `${at.file}\u0000${parent}`;
       let found = componentPlaces.get(key);
       if (!found) {
@@ -2211,7 +2228,7 @@ export function useCanvasHands(
       const { local, carried } = componentAt;
       componentAt = null;
       try {
-        const landing = await landingAt(local, carried);
+        const landing = await landingAt(worldOf(local), carried);
         if (!landing) {
           if (s().drag?.kind === "move") s().setDrag(null);
           return;
@@ -2354,7 +2371,7 @@ export function useCanvasHands(
         return;
       }
       const picture = transfer.files.find(isPictureFile);
-      void landingAt(local, transfer.files.length > 0 ? "files" : "words").then((landing) => {
+      void landingAt(world, transfer.files.length > 0 ? "files" : "words").then((landing) => {
         if (!landing) return;
         if (landing.replaces !== undefined && picture) {
           replacePicture(landing.screen, landing.replaces, picture);

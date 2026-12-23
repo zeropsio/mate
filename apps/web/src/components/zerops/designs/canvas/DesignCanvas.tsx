@@ -344,6 +344,14 @@ function CanvasStage({
   const tool = useDesignSession((s) => s.heldTool ?? s.tool);
   const sourceState = useDesignSession((s) => s.sourceState);
   const hasScreens = useDesignSession((s) => s.screens.length > 0);
+  // A new design's one page, nothing on it yet: what its Mate starts says it there.
+  const blank = useDesignSession((s) => {
+    const [only, ...more] = s.screens;
+    if (only === undefined) return true;
+    if (more.length > 0) return false;
+    const tree = s.tree(only);
+    return tree !== null && (tree.nodes.get(tree.body)?.children.length ?? 0) === 0;
+  });
   const setLayersOpen = useDesignSession((s) => s.setLayersOpen);
   const layersOpen = useDesignSession((s) => s.layersOpen);
   const columnPage = useDesignSession((s) => s.columnPage);
@@ -477,7 +485,7 @@ function CanvasStage({
       aria-label="Design canvas"
       // The canvas's own chrome draws its icons at a thinner stroke than the app's, as a design
       // tool's panels do: at 12–16 px a stroke of 2 reads bolder than the words beside it.
-      className={`@container relative min-w-0 flex-1 touch-none overflow-hidden contain-strict bg-muted outline-none select-none [&_[data-canvas-chrome]_svg.lucide]:[stroke-width:1.5] ${CURSORS[tool] ?? "cursor-default"}`}
+      className={`@container relative min-w-0 flex-1 touch-none overflow-hidden contain-strict bg-muted outline-ring select-none focus-visible:outline-2 focus-visible:-outline-offset-2 not-focus-visible:outline-none [&_[data-canvas-chrome]_svg.lucide]:[stroke-width:1.5] ${CURSORS[tool] ?? "cursor-default"}`}
       ref={setStage}
       role="application"
       tabIndex={0}
@@ -519,7 +527,7 @@ function CanvasStage({
         </Standing>
       ) : sourceState === "refused" ? (
         <Standing title="This design cannot be opened">You may not see this Mate's files.</Standing>
-      ) : !hasScreens && starting !== undefined ? (
+      ) : blank && starting !== undefined ? (
         <Standing title={starting}>
           <Spinner aria-label={starting} size="md" />
         </Standing>
@@ -781,7 +789,7 @@ function Notice() {
   const notice = useDesignSession((s) => s.notice);
   const dismiss = useDesignSession((s) => s.dismissNotice);
   useEffect(() => {
-    if (!notice) return;
+    if (!notice || notice.working) return;
     const timer = setTimeout(dismiss, NOTICE_MS);
     return () => clearTimeout(timer);
   }, [notice, dismiss]);
@@ -793,7 +801,8 @@ function Notice() {
       role="status"
     >
       <Card variant="float">
-        <span className="px-3 py-2 text-caption whitespace-pre-line text-foreground">
+        <span className="flex items-center gap-2 px-3 py-2 text-caption whitespace-pre-line text-foreground">
+          {notice.working ? <Spinner /> : null}
           {notice.text}
         </span>
       </Card>

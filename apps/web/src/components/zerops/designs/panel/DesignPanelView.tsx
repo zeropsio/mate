@@ -17,10 +17,13 @@ import {
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
+import { EllipsisIcon } from "lucide-react";
+import type { DesignAct } from "./DesignActs";
 import { Card } from "~/components/ui/card";
 import { Failure } from "~/components/ui/failure";
 import { Input } from "~/components/ui/input";
 import { Loading } from "~/components/ui/loading";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { LogoTile } from "~/components/ui/logo-tile";
 import { Row } from "~/components/ui/row";
 import { Spinner } from "~/components/ui/spinner";
@@ -59,6 +62,8 @@ export interface DesignPanelViewProps {
   readonly wayIn: DesignWayIn;
   readonly onWayIn: (page: DesignWayIn) => void;
   readonly onOpen: (path: string) => void;
+  /** Renames, duplicates or deletes a design from its card; absent where the person may not. */
+  readonly onAct?: ((path: string, act: DesignAct) => void) | undefined;
   /** Answers why it could not, or null once the design stands. */
   readonly onStart: (start: DesignStart) => Promise<string | null>;
   /** This conversation's code holds an app a design can start from. */
@@ -293,6 +298,9 @@ function WayIn(
               drawers={props.drawers(design)}
               key={design.path}
               now={props.now}
+              onAct={
+                props.onAct === undefined ? undefined : (act) => props.onAct?.(design.path, act)
+              }
               onOpen={() => props.onOpen(design.path)}
               picture={props.picture(design.path)}
             />
@@ -472,24 +480,50 @@ function DesignCard(props: {
   readonly picture: ReactNode;
   readonly now: number;
   readonly onOpen: () => void;
+  readonly onAct?: ((act: DesignAct) => void) | undefined;
 }) {
   const { design } = props;
+  const acts =
+    props.onAct === undefined ? undefined : (
+      // Its own press beside the card's, which opens the design: over its picture's corner.
+      <span className="absolute top-2 right-2">
+        <Menu>
+          <MenuTrigger
+            render={
+              <Button aria-label={`More for ${design.name}`} size="icon-sm" variant="secondary" />
+            }
+          >
+            <EllipsisIcon />
+          </MenuTrigger>
+          <MenuPopup align="end">
+            <MenuItem onClick={() => props.onAct?.("rename")}>Rename</MenuItem>
+            <MenuItem onClick={() => props.onAct?.("duplicate")}>Duplicate</MenuItem>
+            <MenuItem onClick={() => props.onAct?.("delete")} variant="destructive">
+              Delete
+            </MenuItem>
+          </MenuPopup>
+        </Menu>
+      </span>
+    );
   // Where it stands, in its word alone (`designStanding`): a colleague sees which is merged.
   const standing = designStanding(design, props.mate, false);
   return (
-    <Card className="overflow-hidden" onClick={props.onOpen} pressable>
-      <span className="block aspect-[16/10] border-b bg-foreground/4">{props.picture}</span>
-      <Row
-        lead={props.drawers}
-        line={
-          standing === null || !standing.listed
-            ? countWords(design.screens, "screen")
-            : `${countWords(design.screens, "screen")} · ${standing.word}`
-        }
-        meta={agoWords(design.changedAt, props.now, { style: "compact" })}
-        title={design.name}
-      />
-    </Card>
+    <div className="relative flex flex-col">
+      <Card className="overflow-hidden" onClick={props.onOpen} pressable>
+        <span className="block aspect-[16/10] border-b bg-foreground/4">{props.picture}</span>
+        <Row
+          lead={props.drawers}
+          line={
+            standing === null || !standing.listed
+              ? countWords(design.screens, "screen")
+              : `${countWords(design.screens, "screen")} · ${standing.word}`
+          }
+          meta={agoWords(design.changedAt, props.now, { style: "compact" })}
+          title={design.name}
+        />
+      </Card>
+      {acts}
+    </div>
   );
 }
 

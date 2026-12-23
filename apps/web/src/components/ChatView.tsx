@@ -5738,6 +5738,7 @@ function ConversationView(props: ChatViewProps) {
                     onAsks={designAsks}
                     onTakeRoom={designTakesRoom}
                     working={isWorking}
+                    writable={reach.operate}
                     path={"path" in activeRightPanelSurface ? activeRightPanelSurface.path : null}
                     threadRef={threadRef}
                     app={{

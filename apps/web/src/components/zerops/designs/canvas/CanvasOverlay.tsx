@@ -340,7 +340,13 @@ function DragMarks() {
       : undefined,
   );
   // A drop may land in another screen: its line and outline stand in that screen's place.
-  const dropPlace = useScreenBox(drag?.kind === "move" && drag.drop ? drag.drop.screen : null);
+  const dropPlace = useScreenBox(
+    drag?.kind === "move" && drag.drop
+      ? drag.drop.screen
+      : drag?.kind === "draw" && drag.gap
+        ? drag.gap.screen
+        : null,
+  );
   if (!drag) return null;
   switch (drag.kind) {
     case "move": {
@@ -417,6 +423,18 @@ function DragMarks() {
             style={worldBox(box)}
           />
           <SizeLabel box={box} />
+          {drag.gap?.outline && dropPlace ? (
+            <div
+              className="absolute top-0 left-0 ring-2 ring-info"
+              style={worldBox(offset(drag.gap.outline, dropPlace))}
+            />
+          ) : null}
+          {drag.gap?.line && dropPlace ? (
+            <div
+              className="absolute top-0 left-0 rounded-full bg-info"
+              style={worldBox(offset(drag.gap.line, dropPlace))}
+            />
+          ) : null}
         </>
       );
     }
