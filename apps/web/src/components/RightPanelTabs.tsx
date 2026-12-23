@@ -11,6 +11,7 @@ import {
   GitBranch,
   Globe,
   Laptop,
+  PenTool,
   Plus,
   TerminalSquare,
   Plug,
@@ -127,6 +128,7 @@ const SURFACE_DISABLED_REASONS = {
   mcp: "Opens from a chat",
   persona: "Update this Mate to give it a persona",
   express: "Adobe Express isn't set up in this build",
+  design: "Opens from a Mate's chat",
   vault: "Opens from a Mate's chat",
   services: "Opens from a Mate's chat",
   overview: "Opens from the Chief's chat",
@@ -283,6 +285,8 @@ function surfaceLauncherIcon(kind: RightPanelLauncherKind): SurfaceLauncherIcon 
       return PersonaIcon;
     case "express":
       return ExpressLauncherMark;
+    case "design":
+      return PenTool;
     case "vault":
       return KeyRound;
     case "services":
@@ -334,6 +338,7 @@ function surfaceMenuGroup(kind: SurfaceAction["kind"]): "show" | "work" | "mate"
     case "agents":
     case "crew":
     case "express":
+    case "design":
       return "mate";
   }
 }
@@ -724,6 +729,9 @@ function surfaceTitle(
       return "Persona";
     case "express":
       return "Adobe Express";
+    case "design":
+      // A design's tab is named by its folder: `app/design/checkout` is "checkout".
+      return "path" in surface ? (surface.path.split("/").at(-1) ?? surface.path) : "Design";
     case "vault":
       return "Vault";
     case "services":
@@ -777,6 +785,8 @@ function SurfaceIcon({ surface, theme }: { surface: RightPanelSurface; theme: "l
       return <PersonaIcon className="size-4 shrink-0" />;
     case "express":
       return <ExpressMark className="size-4 shrink-0 rounded-mark" />;
+    case "design":
+      return <PenTool className="size-4 shrink-0" />;
     case "vault":
       return <KeyRound className="size-4 shrink-0" />;
     case "services":

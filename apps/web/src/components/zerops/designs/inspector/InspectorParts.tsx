@@ -1,0 +1,585 @@
+/**
+ * The rows every inspector section is built of: a section with its head, a row with its label in
+ * the one label column, presses with tooltips, and numbers and colours that may be variables.
+ */
+import type { DesignToken, ScreenEdit } from "@t3tools/shared/design/model";
+import { DiamondIcon, UnlinkIcon } from "lucide-react";
+import { useState, type ReactNode } from "react";
+
+import { Button } from "~/components/ui/button";
+import { ColorPicker, ColorSwatch } from "~/components/ui/color-picker";
+import { colorFormatOf, formatColor, parseColor } from "~/components/ui/color.logic";
+import { Input } from "~/components/ui/input";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
+import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
+import { ScrubField } from "~/components/ui/scrub-field";
+import {
+  Select,
+  SelectItem,
+  SelectPopup,
+  SelectTrigger,
+  SelectValue,
+} from "~/components/ui/select";
+import { Text } from "~/components/ui/text";
+import { Toggle } from "~/components/ui/toggle";
+import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
+
+import {
+  lengthOf,
+  sharedOf,
+  styleEdit,
+  tokenLabel,
+  variableOf,
+  type InspectedElement,
+  type InspectedProperty,
+} from "./inspector.logic";
+
+/** What every section is handed: the selected elements and the two ways to change them. */
+export interface InspectorHands {
+  readonly elements: ReadonlyArray<InspectedElement>;
+  readonly tokens: ReadonlyArray<DesignToken>;
+  readonly usedColors: ReadonlyArray<string>;
+  readonly mayEdit: boolean;
+  readonly edit: (edit: ScreenEdit) => void;
+  readonly preview: (edit: ScreenEdit | null) => void;
+}
+
+export function InspectorSection({
+  title,
+  actions,
+  children,
+}: {
+  readonly title: string;
+  /** Presses at the head's end: add, remove, a mode. */
+  readonly actions?: ReactNode;
+  readonly children?: ReactNode;
+}) {
+  return (
+    <section aria-label={title} className="flex flex-col gap-1.5 px-3 pt-2 pb-3">
+      <header className="flex h-7 items-center justify-between gap-2">
+        <Text variant="heading">{title}</Text>
+        {actions === undefined ? null : (
+          <span className="flex items-center gap-0.5">{actions}</span>
+        )}
+      </header>
+      {children}
+    </section>
+  );
+}
+
+/** A row: its label in the one label column, its controls in the rest. */
+export function InspectorRow({
+  label,
+  children,
+}: {
+  readonly label: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div className="grid min-h-7 grid-cols-[3.5rem_minmax(0,1fr)] items-center gap-2">
+      <Text truncate variant="meta">
+        {label}
+      </Text>
+      <div className="flex min-w-0 items-center gap-1.5">{children}</div>
+    </div>
+  );
+}
+
+/** An icon press with its name in a tooltip. */
+export function IconPress({
+  name,
+  icon,
+  onPress,
+  disabled = false,
+  reason,
+}: {
+  readonly name: string;
+  readonly icon: ReactNode;
+  readonly onPress: () => void;
+  readonly disabled?: boolean;
+  /** Why it cannot go now, said in its tooltip in place of its name. */
+  readonly reason?: string;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            aria-disabled={disabled || undefined}
+            aria-label={name}
+            onClick={disabled ? undefined : onPress}
+            size="icon-xs"
+            variant="ghost"
+          />
+        }
+      >
+        {icon}
+      </TooltipTrigger>
+      <TooltipPopup>{disabled && reason !== undefined ? reason : name}</TooltipPopup>
+    </Tooltip>
+  );
+}
+
+/** A press that stays on or off: a mode of the section (per side, absolute, visible). */
+export function TogglePress({
+  name,
+  icon,
+  pressed,
+  onPressedChange,
+  disabled = false,
+}: {
+  readonly name: string;
+  readonly icon: ReactNode;
+  readonly pressed: boolean;
+  readonly onPressedChange: (pressed: boolean) => void;
+  readonly disabled?: boolean;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Toggle
+            aria-label={name}
+            disabled={disabled}
+            onPressedChange={onPressedChange}
+            pressed={pressed}
+            size="xs"
+            variant="ghost"
+          />
+        }
+      >
+        {icon}
+      </TooltipTrigger>
+      <TooltipPopup>{name}</TooltipPopup>
+    </Tooltip>
+  );
+}
+
+/** One of a few choices on the segmented track, each an icon with its name in a tooltip, or words. */
+export function Choices<Value extends string>({
+  name,
+  value,
+  choices,
+  onChoose,
+  disabled = false,
+}: {
+  readonly name: string;
+  /** null: the selected elements differ; no segment stands chosen. */
+  readonly value: Value | null;
+  readonly choices: ReadonlyArray<{
+    readonly value: Value;
+    readonly label: string;
+    readonly icon?: ReactNode;
+  }>;
+  readonly onChoose: (value: Value) => void;
+  readonly disabled?: boolean;
+}) {
+  return (
+    <ToggleGroup
+      aria-label={name}
+      className="w-full"
+      disabled={disabled}
+      onValueChange={(values: ReadonlyArray<unknown>) => {
+        const picked = choices.find((choice) => choice.value === values[0]);
+        if (picked !== undefined) onChoose(picked.value);
+      }}
+      value={value === null ? [] : [value]}
+    >
+      {choices.map((choice) =>
+        choice.icon === undefined ? (
+          <ToggleGroupItem className="flex-1" key={choice.value} value={choice.value}>
+            {choice.label}
+          </ToggleGroupItem>
+        ) : (
+          <Tooltip key={choice.value}>
+            <TooltipTrigger
+              render={
+                <ToggleGroupItem
+                  aria-label={choice.label}
+                  className="flex-1"
+                  value={choice.value}
+                />
+              }
+            >
+              {choice.icon}
+            </TooltipTrigger>
+            <TooltipPopup>{choice.label}</TooltipPopup>
+          </Tooltip>
+        ),
+      )}
+    </ToggleGroup>
+  );
+}
+
+/** A choice among several on the flat ground: a font, a weight, a blend. */
+export function ChoiceSelect<Value extends string>({
+  name,
+  value,
+  choices,
+  onChoose,
+  disabled = false,
+}: {
+  readonly name: string;
+  readonly value: Value | null;
+  readonly choices: ReadonlyArray<{ readonly value: Value; readonly label: string }>;
+  readonly onChoose: (value: Value) => void;
+  readonly disabled?: boolean;
+}) {
+  return (
+    <Select
+      disabled={disabled}
+      onValueChange={(next: unknown) => {
+        const picked = choices.find((choice) => choice.value === next);
+        if (picked !== undefined) onChoose(picked.value);
+      }}
+      value={value}
+    >
+      <SelectTrigger aria-label={name} size="field" variant="flat">
+        <SelectValue placeholder="Mixed">
+          {(picked: unknown) =>
+            picked === null
+              ? "Mixed"
+              : (choices.find((choice) => choice.value === picked)?.label ?? String(picked))
+          }
+        </SelectValue>
+      </SelectTrigger>
+      <SelectPopup>
+        {choices.map((choice) => (
+          <SelectItem key={choice.value} value={choice.value}>
+            {choice.label}
+          </SelectItem>
+        ))}
+      </SelectPopup>
+    </Select>
+  );
+}
+
+/** The design's variables a value can take, in a menu at its field's end. */
+function VariableMenu({
+  tokens,
+  onPick,
+  trigger,
+}: {
+  readonly tokens: ReadonlyArray<DesignToken>;
+  readonly onPick: (token: DesignToken) => void;
+  readonly trigger: ReactNode;
+}) {
+  return (
+    <Menu>
+      {trigger}
+      <MenuPopup align="end">
+        {tokens.map((token) => (
+          <MenuItem key={token.name} onClick={() => onPick(token)}>
+            <span className="min-w-0 flex-1 truncate">{tokenLabel(token.name)}</span>
+            <Text variant="meta">{token.value}</Text>
+          </MenuItem>
+        ))}
+      </MenuPopup>
+    </Menu>
+  );
+}
+
+const variableTrigger = (
+  <Tooltip>
+    <TooltipTrigger
+      render={
+        <MenuTrigger
+          render={<Button aria-label="Use a variable" size="icon-2xs" variant="ghost-muted" />}
+        />
+      }
+    >
+      <DiamondIcon />
+    </TooltipTrigger>
+    <TooltipPopup>Use a variable</TooltipPopup>
+  </Tooltip>
+);
+
+/** A value set to a variable: its name, a press to pick another, and one to detach it. */
+function VariableValue({
+  name,
+  tokens,
+  swatch,
+  disabled,
+  onPick,
+  onDetach,
+}: {
+  readonly name: string;
+  readonly tokens: ReadonlyArray<DesignToken>;
+  readonly swatch?: string;
+  readonly disabled: boolean;
+  readonly onPick: (token: DesignToken) => void;
+  readonly onDetach: () => void;
+}) {
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-0.5">
+      <VariableMenu
+        onPick={onPick}
+        tokens={tokens}
+        trigger={
+          <MenuTrigger
+            disabled={disabled}
+            render={
+              <Button className="min-w-0 flex-1 justify-start" size="xs" variant="secondary" />
+            }
+          >
+            {swatch === undefined ? <DiamondIcon /> : <ColorSwatch value={swatch} />}
+            <span className="truncate">{tokenLabel(name)}</span>
+          </MenuTrigger>
+        }
+      />
+      <IconPress
+        disabled={disabled}
+        icon={<UnlinkIcon />}
+        name="Detach the variable"
+        onPress={onDetach}
+      />
+    </span>
+  );
+}
+
+export interface NumberPropProps {
+  readonly hands: InspectorHands;
+  /** The property it reads, and writes unless `write` says otherwise. */
+  readonly property: InspectedProperty;
+  readonly name: string;
+  readonly label: ReactNode;
+  readonly unit?: string;
+  readonly keywords?: ReadonlyArray<string>;
+  readonly min?: number;
+  readonly max?: number;
+  readonly step?: number;
+  /** Variables of this kind may be picked; none: only numbers. */
+  readonly variables?: DesignToken["kind"];
+  readonly disabled?: boolean;
+  /** What the field shows; the property's length by default. */
+  readonly read?: (element: InspectedElement) => string;
+  /** The edit a value makes; the property set to it by default. */
+  readonly write?: (value: string) => ScreenEdit;
+}
+
+/** A number of the selection, Mixed where it differs, scrubbed with a preview, or a variable. */
+export function NumberProp({
+  hands,
+  property,
+  name,
+  label,
+  unit = "px",
+  keywords,
+  min,
+  max,
+  step,
+  variables,
+  disabled = false,
+  read,
+  write,
+}: NumberPropProps) {
+  const { elements } = hands;
+  const set = write ?? ((value: string) => styleEdit(elements, { [property]: value }));
+  const tokens =
+    variables === undefined ? [] : hands.tokens.filter((token) => token.kind === variables);
+  const variable = sharedOf(elements, (element) => variableOf(element, property));
+  const held = disabled || !hands.mayEdit;
+  const pick = (token: DesignToken) => hands.edit(set(`var(${token.name})`));
+  if (variable !== null) {
+    return (
+      <VariableValue
+        disabled={held}
+        name={variable}
+        onDetach={() => {
+          const measured = elements[0]?.computed[property];
+          if (measured !== undefined) hands.edit(set(measured));
+        }}
+        onPick={pick}
+        tokens={tokens}
+      />
+    );
+  }
+  const from = Number.parseFloat(elements[0]?.computed[property] ?? "");
+  return (
+    <ScrubField
+      disabled={held}
+      end={
+        tokens.length === 0 || held ? null : (
+          <VariableMenu onPick={pick} tokens={tokens} trigger={variableTrigger} />
+        )
+      }
+      label={label}
+      name={name}
+      onCommit={(value) => hands.edit(set(value))}
+      onPreview={(value) => hands.preview(value === null ? null : set(value))}
+      unit={unit}
+      value={sharedOf(elements, read ?? ((element) => lengthOf(element, property)))}
+      {...(keywords === undefined ? {} : { keywords })}
+      {...(min === undefined ? {} : { min })}
+      {...(max === undefined ? {} : { max })}
+      {...(step === undefined ? {} : { step })}
+      {...(Number.isFinite(from) ? { from } : {})}
+    />
+  );
+}
+
+/**
+ * A colour of the selection: its swatch opens the picker, then its hex and its opacity. A
+ * variable shows by name. Several selected with different colours say Mixed.
+ */
+export function ColorProp({
+  hands,
+  property,
+  name,
+  write,
+}: {
+  readonly hands: InspectorHands;
+  readonly property: InspectedProperty;
+  readonly name: string;
+  readonly write?: (value: string) => ScreenEdit;
+}) {
+  const { elements } = hands;
+  const set = write ?? ((value: string) => styleEdit(elements, { [property]: value }));
+  const value = sharedOf(elements, (element) => element.computed[property] ?? "");
+  const variable = sharedOf(elements, (element) => variableOf(element, property));
+  const colorTokens = hands.tokens.filter((token) => token.kind === "color");
+  const held = !hands.mayEdit;
+  const [open, setOpen] = useState(false);
+  const parsed = value === null ? null : parseColor(value);
+  const swatches = [
+    {
+      label: "Variables",
+      colors: colorTokens.map((token) => ({
+        value: `var(${token.name})`,
+        drawn: token.value,
+        name: tokenLabel(token.name),
+      })),
+    },
+    { label: "In this design", colors: hands.usedColors.map((used) => ({ value: used })) },
+  ];
+  const picker = (
+    <Popover
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) hands.preview(null);
+      }}
+      open={open}
+    >
+      <PopoverTrigger
+        disabled={held}
+        render={<Button aria-label={`${name}, pick a colour`} size="icon-xs" variant="ghost" />}
+      >
+        <ColorSwatch value={value ?? "transparent"} />
+      </PopoverTrigger>
+      <PopoverPopup align="end" side="left" sideOffset={12}>
+        <ColorPicker
+          onValueChange={(next) => hands.preview(set(next))}
+          onValueCommit={(next) => {
+            hands.edit(set(next));
+            hands.preview(null);
+          }}
+          swatches={swatches}
+          value={
+            variable === null
+              ? (value ?? "#000000")
+              : (colorTokens.find((token) => token.name === variable)?.value ?? value ?? "#000000")
+          }
+        />
+      </PopoverPopup>
+    </Popover>
+  );
+  if (variable !== null) {
+    return (
+      <span className="flex min-w-0 flex-1 items-center gap-0.5">
+        {picker}
+        <VariableValue
+          disabled={held}
+          name={variable}
+          onDetach={() => {
+            if (value !== null) hands.edit(set(value));
+          }}
+          onPick={(token) => hands.edit(set(`var(${token.name})`))}
+          tokens={colorTokens}
+        />
+      </span>
+    );
+  }
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-1">
+      {picker}
+      <ColorText
+        disabled={held}
+        key={value ?? ""}
+        name={name}
+        onCommit={(next) => hands.edit(set(next))}
+        value={value}
+      />
+      <span className="w-16 shrink-0">
+        <ScrubField
+          disabled={held || parsed === null}
+          label={null}
+          max={100}
+          min={0}
+          name={`${name} opacity`}
+          onCommit={(percent) => {
+            if (parsed === null || value === null) return;
+            const alpha = Number.parseFloat(percent) / 100;
+            hands.edit(set(formatColor({ ...parsed, a: alpha }, colorFormatOf(value))));
+          }}
+          unit="%"
+          value={parsed === null ? null : `${Math.round(parsed.a * 100)}%`}
+        />
+      </span>
+    </span>
+  );
+}
+
+/** A colour typed as hex; Enter or leaving sets it, Escape puts it back. */
+function ColorText({
+  value,
+  name,
+  disabled,
+  onCommit,
+}: {
+  readonly value: string | null;
+  readonly name: string;
+  readonly disabled: boolean;
+  readonly onCommit: (value: string) => void;
+}) {
+  const parsed = value === null ? null : parseColor(value);
+  const shown =
+    parsed === null
+      ? ""
+      : formatColor({ ...parsed, a: 1 }, "hex")
+          .slice(1)
+          .toUpperCase();
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    if (draft === null) return;
+    setDraft(null);
+    const next = parseColor(/^[\da-f]{3,8}$/iu.test(draft) ? `#${draft}` : draft);
+    if (next === null) return;
+    onCommit(
+      formatColor(
+        { ...next, a: parsed?.a ?? next.a },
+        value === null ? "hex" : colorFormatOf(value),
+      ),
+    );
+  };
+  return (
+    <Input
+      aria-label={name}
+      disabled={disabled}
+      font="mono"
+      onBlur={commit}
+      onChange={(event) => setDraft(event.target.value)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") commit();
+        if (event.key === "Escape") {
+          event.stopPropagation();
+          setDraft(null);
+        }
+      }}
+      placeholder={value === null ? "Mixed" : undefined}
+      size="field"
+      spellCheck={false}
+      value={draft ?? shown}
+    />
+  );
+}

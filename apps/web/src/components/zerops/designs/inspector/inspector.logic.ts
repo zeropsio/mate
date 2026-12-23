@@ -1,0 +1,817 @@
+/**
+ * What the design inspector shows for a selection and the edit each of its controls makes. Pure:
+ * it reads the selected nodes, their measured boxes and styles and the design's variables, and
+ * answers sections, values and `ScreenEdit`s. It holds nothing of the design.
+ */
+import type {
+  Box,
+  DesignPart,
+  DesignToken,
+  NodeId,
+  ScreenEdit,
+  ScreenHead,
+  ScreenNode,
+  ScreenTree,
+} from "@t3tools/shared/design/model";
+
+/** What the frame runtime measures for a selected element: `getComputedStyle` of these. */
+export const INSPECTED_PROPERTIES = [
+  "display",
+  "position",
+  "flex-direction",
+  "flex-wrap",
+  "flex-grow",
+  "justify-content",
+  "align-items",
+  "align-self",
+  "justify-items",
+  "row-gap",
+  "column-gap",
+  "grid-template-columns",
+  "width",
+  "height",
+  "left",
+  "top",
+  "rotate",
+  "margin-left",
+  "margin-right",
+  "padding-top",
+  "padding-right",
+  "padding-bottom",
+  "padding-left",
+  "font-family",
+  "font-weight",
+  "font-size",
+  "line-height",
+  "letter-spacing",
+  "text-align",
+  "text-transform",
+  "text-decoration-line",
+  "color",
+  "background-color",
+  "background-image",
+  "background-size",
+  "object-fit",
+  "border-top-width",
+  "border-right-width",
+  "border-bottom-width",
+  "border-left-width",
+  "border-top-color",
+  "border-top-style",
+  "border-top-left-radius",
+  "border-top-right-radius",
+  "border-bottom-right-radius",
+  "border-bottom-left-radius",
+  "box-shadow",
+  "filter",
+  "backdrop-filter",
+  "opacity",
+  "mix-blend-mode",
+] as const;
+
+export type InspectedProperty = (typeof INSPECTED_PROPERTIES)[number];
+
+/** One selected element as the canvas measures it in its screen's frame. */
+export interface InspectedElement {
+  readonly node: ScreenNode;
+  /** Where it stands in its screen, in CSS pixels from the screen's top left. */
+  readonly box: Box;
+  /** `getComputedStyle` of `INSPECTED_PROPERTIES`. */
+  readonly computed: Readonly<Partial<Record<InspectedProperty, string>>>;
+  /**
+   * The values the file itself sets, as written (`var(--color-brand)`, `1.5rem`), from its
+   * classes' rules and its `style`; a property the file leaves alone is missing.
+   */
+  readonly declared: Readonly<Partial<Record<string, string>>>;
+  /** Its parent element, which decides what its size and place mean; null for the body. */
+  readonly parent: {
+    readonly box: Box;
+    readonly display: string;
+    readonly flexDirection: string;
+    readonly alignItems: string;
+    readonly position: string;
+  } | null;
+}
+
+export type InspectorSelection =
+  | { readonly kind: "none" }
+  /** A screen itself: its `<title>`, viewport and theme, and its body's look. */
+  | { readonly kind: "screen"; readonly head: ScreenHead; readonly body: InspectedElement }
+  | {
+      readonly kind: "elements";
+      readonly elements: ReadonlyArray<InspectedElement>;
+      /** The screen's tree, for what fills an instance's slots. */
+      readonly nodes: ReadonlyMap<NodeId, ScreenNode>;
+    };
+
+export type InspectorSectionId =
+  | "screen"
+  | "component"
+  | "position"
+  | "layout"
+  | "type"
+  | "fill"
+  | "stroke"
+  | "corners"
+  | "effects"
+  | "layer";
+
+/** Elements that hold no children of their own. */
+const VOID = new Set([
+  "img",
+  "input",
+  "br",
+  "hr",
+  "video",
+  "iframe",
+  "svg",
+  "textarea",
+  "select",
+  "canvas",
+]);
+/** Elements whose words are what they are for. */
+const WORDS = new Set([
+  "p",
+  "span",
+  "a",
+  "button",
+  "label",
+  "li",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "strong",
+  "em",
+  "small",
+  "blockquote",
+  "figcaption",
+  "td",
+  "th",
+  "code",
+  "input",
+  "textarea",
+]);
+
+export const isInstance = (node: ScreenNode): boolean => node.tag.startsWith("x-");
+
+/** The component an instance draws: `x-button` → `button`. */
+export const partOf = (
+  node: ScreenNode,
+  parts: ReadonlyArray<DesignPart>,
+): DesignPart | undefined =>
+  isInstance(node) ? parts.find((part) => `x-${part.name}` === node.tag) : undefined;
+
+const isFlexOrGrid = (element: InspectedElement) =>
+  /flex|grid/u.test(element.computed.display ?? "");
+
+/** Which sections show, in their order: each only where every selected element has it. */
+export function inspectorSections(
+  selection: InspectorSelection,
+  parts: ReadonlyArray<DesignPart>,
+): ReadonlyArray<InspectorSectionId> {
+  if (selection.kind === "none") return [];
+  if (selection.kind === "screen") return ["screen", "layout", "fill"];
+  const { elements } = selection;
+  if (elements.length === 0) return [];
+  const every = (test: (element: InspectedElement) => boolean) => elements.every(test);
+  const first = elements[0]!.node.tag;
+  const sections: InspectorSectionId[] = [];
+  if (every((e) => e.node.tag === first && partOf(e.node, parts) !== undefined)) {
+    sections.push("component");
+  }
+  sections.push("position");
+  if (every((e) => isFlexOrGrid(e) || (!VOID.has(e.node.tag) && e.node.text === null))) {
+    sections.push("layout");
+  }
+  if (every((e) => e.node.text !== null || WORDS.has(e.node.tag) || isInstance(e.node))) {
+    sections.push("type");
+  }
+  sections.push("fill", "stroke", "corners", "effects", "layer");
+  return sections;
+}
+
+/** The selected elements a section's edits go to: the body for a screen. */
+export const targetsOf = (selection: InspectorSelection): ReadonlyArray<InspectedElement> =>
+  selection.kind === "none"
+    ? []
+    : selection.kind === "screen"
+      ? [selection.body]
+      : selection.elements;
+
+/** The one value every element has, or null when they differ: the field says Mixed. */
+export function sharedOf<T>(
+  elements: ReadonlyArray<InspectedElement>,
+  read: (element: InspectedElement) => T,
+): T | null {
+  const [first, ...rest] = elements;
+  if (first === undefined) return null;
+  const value = read(first);
+  return rest.every((element) => read(element) === value) ? value : null;
+}
+
+const VARIABLE = /^var\(\s*(--[\w-]+)\s*(?:,[^)]*)?\)$/u;
+
+/** The variable a property is set to, `--color-brand`, or null when it is a plain value. */
+export function variableOf(element: InspectedElement, property: string): string | null {
+  const declared = element.declared[property];
+  return declared === undefined ? null : (VARIABLE.exec(declared.trim())?.[1] ?? null);
+}
+
+/** A length as the field shows it: the file's own words when they are a plain length, else measured. */
+export function lengthOf(element: InspectedElement, property: InspectedProperty): string {
+  const declared = element.declared[property]?.trim();
+  if (declared !== undefined && /^-?[\d.]+(px|rem|em|%)?$/u.test(declared)) return declared;
+  const computed = element.computed[property] ?? "";
+  if (computed === "normal" || computed === "auto" || computed === "none") return computed;
+  const number = Number.parseFloat(computed);
+  return Number.isFinite(number) ? `${Math.round(number * 100) / 100}px` : computed;
+}
+
+export const styleEdit = (
+  elements: ReadonlyArray<InspectedElement>,
+  set: Readonly<Record<string, string | null>>,
+): ScreenEdit => ({ kind: "style", nodes: elements.map((element) => element.node.id), set });
+
+export const attributeEdit = (
+  elements: ReadonlyArray<InspectedElement>,
+  name: string,
+  value: string | null,
+): ScreenEdit => ({
+  kind: "attribute",
+  nodes: elements.map((element) => element.node.id),
+  name,
+  value,
+});
+
+// ── Position and size ──────────────────────────────────────────────────────────────────────────
+
+export type Axis = "width" | "height";
+export type Sizing = "fixed" | "fill" | "hug";
+
+const isRow = (direction: string) => !direction.startsWith("column");
+
+/** Fixed, Fill or Hug, read from what the file sets and what its parent's layout does with it. */
+export function sizingOf(element: InspectedElement, axis: Axis): Sizing {
+  const { declared, parent } = element;
+  const set = declared[axis]?.trim();
+  if (set === "100%" || set === "stretch") return "fill";
+  if (set !== undefined && set !== "auto" && set !== "fit-content" && set !== "max-content") {
+    return "fixed";
+  }
+  const display = element.computed.display ?? "block";
+  if (parent !== null && /flex/u.test(parent.display)) {
+    const main = isRow(parent.flexDirection) === (axis === "width");
+    if (main) {
+      const grow = Number.parseFloat(element.computed["flex-grow"] ?? "0");
+      return grow > 0 ? "fill" : "hug";
+    }
+    const self = element.computed["align-self"] ?? "auto";
+    const stretches =
+      self === "stretch" || (self === "auto" && /normal|stretch/u.test(parent.alignItems));
+    return stretches ? "fill" : "hug";
+  }
+  if (axis === "width" && /^(block|flex|grid|list-item|table)$/u.test(display)) return "fill";
+  return "hug";
+}
+
+/** The edit that makes the elements Fixed (at their measured size), Fill or Hug on one axis. */
+export function sizingEdit(
+  elements: ReadonlyArray<InspectedElement>,
+  axis: Axis,
+  sizing: Sizing,
+): ScreenEdit {
+  const first = elements[0];
+  const parent = first?.parent ?? null;
+  const flex = parent !== null && /flex/u.test(parent.display);
+  const main = flex && isRow(parent.flexDirection) === (axis === "width");
+  const size = (element: InspectedElement) =>
+    `${Math.round(axis === "width" ? element.box.width : element.box.height)}px`;
+  if (sizing === "fixed") {
+    const value = sharedOf(elements, size) ?? (first === undefined ? "0px" : size(first));
+    return styleEdit(
+      elements,
+      main
+        ? { [axis]: value, flex: null, "flex-grow": null, "flex-shrink": "0" }
+        : { [axis]: value, "align-self": null },
+    );
+  }
+  if (sizing === "fill") {
+    if (main) return styleEdit(elements, { [axis]: null, flex: "1 1 0%", "flex-shrink": null });
+    if (flex) return styleEdit(elements, { [axis]: null, "align-self": "stretch" });
+    return styleEdit(elements, { [axis]: axis === "width" ? null : "100%" });
+  }
+  if (main)
+    return styleEdit(elements, {
+      [axis]: null,
+      flex: null,
+      "flex-grow": null,
+      "flex-shrink": null,
+    });
+  if (flex) {
+    const stretched = /normal|stretch/u.test(parent.alignItems);
+    return styleEdit(elements, { [axis]: null, "align-self": stretched ? "flex-start" : null });
+  }
+  return styleEdit(elements, { [axis]: axis === "width" ? "fit-content" : null });
+}
+
+export const isPlacedFreely = (element: InspectedElement): boolean =>
+  /absolute|fixed/u.test(element.computed.position ?? "");
+
+/** Its place inside its parent, in whole pixels. */
+export const placeOf = (element: InspectedElement): { readonly x: number; readonly y: number } => ({
+  x: Math.round(element.box.x - (element.parent?.box.x ?? 0)),
+  y: Math.round(element.box.y - (element.parent?.box.y ?? 0)),
+});
+
+/**
+ * Taking the elements out of their parent's layout where they stand, or putting them back. A
+ * parent that places nothing (`static`) becomes `relative` first, so the place means its parent's.
+ */
+export function freePlacementEdits(
+  elements: ReadonlyArray<InspectedElement>,
+  free: boolean,
+): ReadonlyArray<ScreenEdit> {
+  if (!free) return [styleEdit(elements, { position: null, left: null, top: null })];
+  const parents = elements.flatMap((element) =>
+    element.parent !== null && element.parent.position === "static" && element.node.parent !== null
+      ? [element.node.parent]
+      : [],
+  );
+  const edits: ScreenEdit[] = [];
+  if (parents.length > 0) {
+    edits.push({ kind: "style", nodes: [...new Set(parents)], set: { position: "relative" } });
+  }
+  for (const element of elements) {
+    const { x, y } = placeOf(element);
+    edits.push(styleEdit([element], { position: "absolute", left: `${x}px`, top: `${y}px` }));
+  }
+  return edits;
+}
+
+export const ALIGN_TO = ["start", "center", "end"] as const;
+const ALIGN_WORDS = ["flex-start", "center", "flex-end"] as const;
+export type AlignTo = (typeof ALIGN_TO)[number];
+
+/**
+ * Aligning on one axis: freely placed elements move inside their parent (one) or to the edge of
+ * all of them (several); an element in a flex layout aligns itself across it; a block centres
+ * by its margins. Null when its parent's layout places it on that axis: the press says so.
+ */
+export function alignEdits(
+  elements: ReadonlyArray<InspectedElement>,
+  axis: "x" | "y",
+  to: AlignTo,
+): ReadonlyArray<ScreenEdit> | null {
+  if (elements.length === 0) return null;
+  if (elements.every(isPlacedFreely)) {
+    const size = (element: InspectedElement) =>
+      axis === "x" ? element.box.width : element.box.height;
+    const start = (element: InspectedElement) => (axis === "x" ? element.box.x : element.box.y);
+    const parentStart = (element: InspectedElement) =>
+      axis === "x" ? (element.parent?.box.x ?? 0) : (element.parent?.box.y ?? 0);
+    const single = elements.length === 1 ? elements[0]! : null;
+    const from = single === null ? Math.min(...elements.map(start)) : parentStart(single);
+    const to_ =
+      single === null
+        ? Math.max(...elements.map((element) => start(element) + size(element)))
+        : from +
+          (axis === "x" ? (single.parent?.box.width ?? 0) : (single.parent?.box.height ?? 0));
+    return elements.map((element) => {
+      const at =
+        to === "start"
+          ? from
+          : to === "end"
+            ? to_ - size(element)
+            : (from + to_ - size(element)) / 2;
+      return styleEdit([element], {
+        [axis === "x" ? "left" : "top"]: `${Math.round(at - parentStart(element))}px`,
+      });
+    });
+  }
+  const parent = elements[0]!.parent;
+  if (parent === null || elements.some((element) => element.parent?.display !== parent.display)) {
+    return null;
+  }
+  if (/flex/u.test(parent.display)) {
+    const across = isRow(parent.flexDirection) ? "y" : "x";
+    if (axis !== across) return null;
+    return [styleEdit(elements, { "align-self": ALIGN_WORDS[ALIGN_TO.indexOf(to)] ?? null })];
+  }
+  if (axis === "y") return null;
+  return [
+    styleEdit(elements, {
+      "margin-left": to === "start" ? null : "auto",
+      "margin-right": to === "end" ? null : "auto",
+    }),
+  ];
+}
+
+// ── Layout ─────────────────────────────────────────────────────────────────────────────────────
+
+export const LAYOUT_MODES = ["none", "row", "column", "wrap", "grid"] as const;
+export type LayoutMode = (typeof LAYOUT_MODES)[number];
+
+export function layoutOf(element: InspectedElement): LayoutMode {
+  const display = element.computed.display ?? "block";
+  if (/grid/u.test(display)) return "grid";
+  if (!/flex/u.test(display)) return "none";
+  if ((element.computed["flex-direction"] ?? "row").startsWith("column")) return "column";
+  return element.computed["flex-wrap"] === "wrap" ? "wrap" : "row";
+}
+
+export function layoutEdit(
+  elements: ReadonlyArray<InspectedElement>,
+  mode: LayoutMode,
+): ScreenEdit {
+  const reset = { "flex-direction": null, "flex-wrap": null, "grid-template-columns": null };
+  switch (mode) {
+    case "none":
+      return styleEdit(elements, {
+        ...reset,
+        display: null,
+        gap: null,
+        "justify-content": null,
+        "align-items": null,
+      });
+    case "row":
+      return styleEdit(elements, { ...reset, display: "flex" });
+    case "column":
+      return styleEdit(elements, { ...reset, display: "flex", "flex-direction": "column" });
+    case "wrap":
+      return styleEdit(elements, { ...reset, display: "flex", "flex-wrap": "wrap" });
+    case "grid":
+      return styleEdit(elements, {
+        ...reset,
+        display: "grid",
+        "grid-template-columns": "repeat(2, minmax(0, 1fr))",
+      });
+  }
+}
+
+/** A cell of the 3 × 3 alignment pad: 0 start, 1 centre, 2 end on each axis. */
+export interface PadCell {
+  readonly x: 0 | 1 | 2;
+  readonly y: 0 | 1 | 2;
+}
+
+const cellOf = (value: string | undefined): 0 | 1 | 2 =>
+  /center/u.test(value ?? "") ? 1 : /end/u.test(value ?? "") ? 2 : 0;
+const GRID_WORDS = ["start", "center", "end"] as const;
+
+/** Where the pad's dot stands: its children's alignment, by the layout's own axes. */
+export function padOf(element: InspectedElement): PadCell {
+  const mode = layoutOf(element);
+  const justify = cellOf(element.computed[mode === "grid" ? "justify-items" : "justify-content"]);
+  const align = cellOf(element.computed["align-items"]);
+  return mode === "column" ? { x: align, y: justify } : { x: justify, y: align };
+}
+
+export const spacesBetween = (element: InspectedElement): boolean =>
+  element.computed["justify-content"] === "space-between";
+
+export function padEdit(
+  elements: ReadonlyArray<InspectedElement>,
+  mode: LayoutMode,
+  cell: PadCell,
+  between: boolean,
+): ScreenEdit {
+  if (mode === "grid") {
+    return styleEdit(elements, {
+      "justify-items": GRID_WORDS[cell.x],
+      "align-items": GRID_WORDS[cell.y],
+    });
+  }
+  const [main, across] = mode === "column" ? [cell.y, cell.x] : [cell.x, cell.y];
+  return styleEdit(elements, {
+    "justify-content": between ? "space-between" : main === 0 ? null : ALIGN_WORDS[main],
+    "align-items": ALIGN_WORDS[across],
+  });
+}
+
+// ── Padding and corners: one, two or four values ───────────────────────────────────────────────
+
+export type SidesShape = "one" | "two" | "four";
+const PADDING = ["padding-top", "padding-right", "padding-bottom", "padding-left"] as const;
+export const CORNERS = [
+  "border-top-left-radius",
+  "border-top-right-radius",
+  "border-bottom-right-radius",
+  "border-bottom-left-radius",
+] as const;
+
+/** Top, right, bottom, left as each field shows them. */
+export const paddingOf = (element: InspectedElement): readonly [string, string, string, string] => [
+  lengthOf(element, PADDING[0]),
+  lengthOf(element, PADDING[1]),
+  lengthOf(element, PADDING[2]),
+  lengthOf(element, PADDING[3]),
+];
+
+export function sidesShapeOf(sides: readonly [string, string, string, string]): SidesShape {
+  const [top, right, bottom, left] = sides;
+  if (top === right && right === bottom && bottom === left) return "one";
+  if (top === bottom && left === right) return "two";
+  return "four";
+}
+
+/** Padding written in the fewest words: all, vertical and horizontal, or each side. */
+export function paddingEdit(
+  elements: ReadonlyArray<InspectedElement>,
+  sides: readonly [string, string, string, string],
+): ScreenEdit {
+  const clear = {
+    padding: null,
+    "padding-block": null,
+    "padding-inline": null,
+    "padding-top": null,
+    "padding-right": null,
+    "padding-bottom": null,
+    "padding-left": null,
+  };
+  const [top, right, bottom, left] = sides;
+  switch (sidesShapeOf(sides)) {
+    case "one":
+      return styleEdit(elements, { ...clear, padding: top });
+    case "two":
+      return styleEdit(elements, { ...clear, "padding-block": top, "padding-inline": right });
+    case "four":
+      return styleEdit(elements, {
+        ...clear,
+        "padding-top": top,
+        "padding-right": right,
+        "padding-bottom": bottom,
+        "padding-left": left,
+      });
+  }
+}
+
+export const cornersOf = (element: InspectedElement): readonly [string, string, string, string] => [
+  lengthOf(element, CORNERS[0]),
+  lengthOf(element, CORNERS[1]),
+  lengthOf(element, CORNERS[2]),
+  lengthOf(element, CORNERS[3]),
+];
+
+export function cornersEdit(
+  elements: ReadonlyArray<InspectedElement>,
+  corners: readonly [string, string, string, string],
+): ScreenEdit {
+  const clear = Object.fromEntries(CORNERS.map((corner) => [corner, null]));
+  if (sidesShapeOf(corners) === "one") {
+    return styleEdit(elements, {
+      ...clear,
+      "border-radius": corners[0] === "0px" ? null : corners[0],
+    });
+  }
+  return styleEdit(elements, {
+    ...clear,
+    "border-radius": null,
+    ...Object.fromEntries(CORNERS.map((corner, index) => [corner, corners[index] ?? "0px"])),
+  });
+}
+
+// ── Stroke ─────────────────────────────────────────────────────────────────────────────────────
+
+const BORDER_WIDTHS = [
+  "border-top-width",
+  "border-right-width",
+  "border-bottom-width",
+  "border-left-width",
+] as const;
+
+export const strokeWidthsOf = (
+  element: InspectedElement,
+): readonly [string, string, string, string] => [
+  lengthOf(element, BORDER_WIDTHS[0]),
+  lengthOf(element, BORDER_WIDTHS[1]),
+  lengthOf(element, BORDER_WIDTHS[2]),
+  lengthOf(element, BORDER_WIDTHS[3]),
+];
+
+export const hasStroke = (element: InspectedElement): boolean =>
+  (element.computed["border-top-style"] ?? "none") !== "none" &&
+  strokeWidthsOf(element).some((width) => Number.parseFloat(width) > 0);
+
+export function strokeWidthEdit(
+  elements: ReadonlyArray<InspectedElement>,
+  widths: readonly [string, string, string, string],
+): ScreenEdit {
+  const clear = Object.fromEntries(BORDER_WIDTHS.map((side) => [side, null]));
+  if (sidesShapeOf(widths) === "one") {
+    return styleEdit(elements, { ...clear, "border-width": widths[0] });
+  }
+  return styleEdit(elements, {
+    ...clear,
+    "border-width": null,
+    ...Object.fromEntries(BORDER_WIDTHS.map((side, index) => [side, widths[index] ?? "0px"])),
+  });
+}
+
+export const addStrokeEdit = (elements: ReadonlyArray<InspectedElement>): ScreenEdit =>
+  styleEdit(elements, {
+    "border-width": "1px",
+    "border-style": "solid",
+    "border-color": "#d4d4d8",
+  });
+
+export const removeStrokeEdit = (elements: ReadonlyArray<InspectedElement>): ScreenEdit =>
+  styleEdit(elements, {
+    "border-width": null,
+    "border-style": null,
+    "border-color": null,
+    ...Object.fromEntries(BORDER_WIDTHS.map((side) => [side, null])),
+  });
+
+// ── Type ───────────────────────────────────────────────────────────────────────────────────────
+
+export const FONT_WEIGHTS = [
+  ["100", "Thin"],
+  ["200", "Extra light"],
+  ["300", "Light"],
+  ["400", "Regular"],
+  ["500", "Medium"],
+  ["600", "Semibold"],
+  ["700", "Bold"],
+  ["800", "Extra bold"],
+  ["900", "Black"],
+] as const;
+
+/** The family's first name, unquoted: `"Inter", system-ui` → `Inter`. */
+export const fontNameOf = (family: string): string =>
+  (family.split(",")[0] ?? "").trim().replace(/^["']|["']$/gu, "");
+
+/** Fonts a person picks from: the design's font variables first, then the ones its screens use. */
+export function fontChoices(
+  tokens: ReadonlyArray<DesignToken>,
+  used: ReadonlyArray<string>,
+): ReadonlyArray<{ readonly value: string; readonly label: string }> {
+  const fromTokens = tokens
+    .filter((token) => token.kind === "font")
+    .map((token) => ({ value: `var(${token.name})`, label: tokenLabel(token.name) }));
+  const plain = [
+    ...new Set([...used.map(fontNameOf), "Inter", "system-ui", "Georgia", "ui-monospace"]),
+  ]
+    .filter((name) => name !== "")
+    .map((name) => ({ value: /\s/u.test(name) ? `"${name}"` : name, label: name }));
+  return [...fromTokens, ...plain];
+}
+
+/** A variable named for a person: `--color-brand` → `brand`, `--radius-lg` → `radius lg`. */
+export function tokenLabel(name: string): string {
+  const bare = name.replace(/^--/u, "");
+  const known = /^(color|font|text|spacing)-(.+)$/u.exec(bare);
+  return (known?.[2] ?? bare).replaceAll("-", " ");
+}
+
+/** Variables that fit a kind of value. */
+export const tokensFor = (
+  tokens: ReadonlyArray<DesignToken>,
+  kind: DesignToken["kind"],
+): ReadonlyArray<DesignToken> => tokens.filter((token) => token.kind === kind);
+
+// ── Screen ─────────────────────────────────────────────────────────────────────────────────────
+
+export const SCREEN_PRESETS = [
+  { id: "desktop", label: "Desktop", width: 1440, height: 900 },
+  { id: "laptop", label: "Laptop", width: 1280, height: 800 },
+  { id: "tablet", label: "Tablet", width: 768, height: 1024 },
+  { id: "phone", label: "Phone", width: 390, height: 844 },
+  { id: "phone-small", label: "Small phone", width: 360, height: 640 },
+] as const;
+
+/** The preset a screen's width is, or null for a size of its own. */
+export const screenPresetOf = (head: ScreenHead) =>
+  SCREEN_PRESETS.find((preset) => preset.width === head.width) ?? null;
+
+/** Its theme: the body's `data-theme`, null for the base one. */
+export const themeOf = (body: InspectedElement): string | null =>
+  body.node.attributes.get("data-theme") ?? null;
+
+// ── Component instance ─────────────────────────────────────────────────────────────────────────
+
+/** A prop's value on an instance: its attribute, else the component's default. */
+export const propValueOf = (node: ScreenNode, name: string, fallback: string): string =>
+  node.attributes.get(name) ?? fallback;
+
+/** Setting a prop to its default takes the attribute away, so the file says only what differs. */
+export const propEdit = (
+  elements: ReadonlyArray<InspectedElement>,
+  name: string,
+  value: string,
+  fallback: string,
+): ScreenEdit => attributeEdit(elements, name, value === fallback ? null : value);
+
+/** What fills each slot of an instance: its children with `slot="name"`, the rest the default one. */
+export function slotFillers(
+  node: ScreenNode,
+  nodes: ReadonlyMap<NodeId, ScreenNode>,
+  slots: ReadonlyArray<string>,
+): ReadonlyArray<{ readonly slot: string; readonly children: ReadonlyArray<ScreenNode> }> {
+  const children = node.children.flatMap((id) => {
+    const child = nodes.get(id);
+    return child === undefined ? [] : [child];
+  });
+  return slots.map((slot) => ({
+    slot,
+    children: children.filter((child) => (child.attributes.get("slot") ?? "") === slot),
+  }));
+}
+
+// ── Layer ──────────────────────────────────────────────────────────────────────────────────────
+
+export const BLEND_MODES = [
+  "normal",
+  "multiply",
+  "screen",
+  "overlay",
+  "darken",
+  "lighten",
+  "color-dodge",
+  "color-burn",
+  "hard-light",
+  "soft-light",
+  "difference",
+  "exclusion",
+  "hue",
+  "saturation",
+  "color",
+  "luminosity",
+] as const;
+
+/** Hidden by HTML's own word: the `hidden` attribute, which the layers list shows too. */
+export const isHidden = (element: InspectedElement): boolean =>
+  element.node.attributes.has("hidden");
+
+// ── From the canvas ────────────────────────────────────────────────────────────────────────────
+
+/** What the canvas's frame measures for an element (its `NodeLook`), in the inspector's terms. */
+export interface MeasuredLook {
+  readonly node: NodeId;
+  readonly box: Box;
+  readonly style: Readonly<Record<string, string>>;
+  readonly declared: Readonly<Record<string, string>>;
+  readonly parent: InspectedElement["parent"];
+}
+
+/**
+ * The inspector's selection from the canvas's: a screen alone (its body measured), or elements of
+ * one screen. Elements are shown once every one of them is measured, never a part of them.
+ */
+export function selectionFromCanvas(input: {
+  readonly tree: ScreenTree | null;
+  /** null: a screen itself is selected; else its elements. */
+  readonly nodes: ReadonlyArray<NodeId> | null;
+  readonly looks: ReadonlyArray<MeasuredLook>;
+}): InspectorSelection {
+  const { tree, nodes, looks } = input;
+  if (tree === null) return { kind: "none" };
+  const inspected = (id: NodeId): InspectedElement | null => {
+    const look = looks.find((each) => each.node === id);
+    const node = tree.nodes.get(id);
+    if (look === undefined || node === undefined) return null;
+    return {
+      node,
+      box: look.box,
+      computed: look.style,
+      declared: look.declared,
+      parent: look.parent,
+    };
+  };
+  if (nodes === null) {
+    const body = inspected(tree.body);
+    return body === null ? { kind: "none" } : { kind: "screen", head: tree.head, body };
+  }
+  const elements = nodes.map(inspected);
+  if (elements.length === 0 || elements.some((element) => element === null))
+    return { kind: "none" };
+  return {
+    kind: "elements",
+    elements: elements.filter((element): element is InspectedElement => element !== null),
+    nodes: tree.nodes,
+  };
+}
+
+const COLOR_WORDS = /#[\da-f]{3,8}\b|\b(?:rgba?|hsla?|oklch)\([^)]*\)/giu;
+const FONT_FAMILY = /font-family\s*:\s*([^;"}]+)/giu;
+
+/** The colours and font families a design's files write, most written first. */
+export function usedInDesign(texts: ReadonlyArray<string>): {
+  readonly colors: ReadonlyArray<string>;
+  readonly fonts: ReadonlyArray<string>;
+} {
+  const count = (pattern: RegExp, group: number) => {
+    const counts = new Map<string, number>();
+    for (const text of texts) {
+      for (const match of text.matchAll(pattern)) {
+        const value = (match[group] ?? "").trim();
+        if (value !== "" && !value.includes("var("))
+          counts.set(value, (counts.get(value) ?? 0) + 1);
+      }
+    }
+    return [...counts].toSorted((a, b) => b[1] - a[1]).map(([value]) => value);
+  };
+  return { colors: count(COLOR_WORDS, 0).slice(0, 16), fonts: count(FONT_FAMILY, 1).slice(0, 8) };
+}

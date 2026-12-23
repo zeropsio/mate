@@ -32,6 +32,8 @@ const PANEL_DOORS = {
   git: "work",
   data: "work",
   terminal: "work",
+  // Files in the container's code, drawn on a canvas.
+  design: "work",
   // The operator's own: their paired Mac, and pictures that end in their message.
   mac: "operate",
   express: "operate",

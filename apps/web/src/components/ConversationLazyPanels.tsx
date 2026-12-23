@@ -28,6 +28,11 @@ export const McpPanel = appLazy(() =>
 export const ExpressPanel = appLazy(() =>
   import("./express/ExpressPanel").then((module) => ({ default: module.ExpressPanel })),
 );
+export const LazyDesignPanel = appLazy(() =>
+  import("./zerops/designs/panel/DesignPanel").then((module) => ({
+    default: module.DesignPanel,
+  })),
+);
 export const MatePersonaPanel = appLazy(() =>
   import("./persona/PersonaPanel").then((module) => ({ default: module.PersonaPanel })),
 );

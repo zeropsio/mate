@@ -179,6 +179,8 @@ import { CrewAskSignInContext } from "./ask/CrewAsk";
 import { PictureAskContext, usePictureAsks } from "./ask/PictureAsk";
 import { ScheduleAskContext, useScheduleAsksSetAside } from "./ask/ScheduleAsk";
 import { useExpressOn } from "./express/useExpressOn";
+import { useDesignTabs } from "./zerops/designs/panel/useDesignTabs";
+import { DESIGN_CHAT_BESIDE } from "./zerops/designs/panel/designRoom";
 import { whenShown } from "../zerops/browserSignals";
 import { useThreadOnScreen } from "../zerops/threadOnScreen";
 import { startAskPlaces, startAskPlacesKey } from "./ask/startAsk.logic";
@@ -487,6 +489,7 @@ import {
   ZeropsProjectsPage,
   McpPanel,
   ExpressPanel,
+  LazyDesignPanel,
   MatePersonaPanel,
   VaultPanelContainer,
   MateServicesTab,
@@ -2896,6 +2899,7 @@ function ConversationView(props: ChatViewProps) {
     addServicesSurface,
     addPersonaSurface,
     addExpressSurface,
+    addDesignSurface,
   } = useRightPanelSurfaceOpeners({ activeThreadRef, activeProject });
   // Turning Express off closes its tab; read only once the switch is known, so a reload keeps it.
   const clientSettingsHydrated = useClientSettingsHydrated();
@@ -2904,6 +2908,7 @@ function ConversationView(props: ChatViewProps) {
     if (expressOn || !clientSettingsHydrated || !expressTabOpen || !activeThreadRef) return;
     useRightPanelStore.getState().closeSurface(activeThreadRef, "express");
   }, [activeThreadRef, clientSettingsHydrated, expressOn, expressTabOpen]);
+  const designOn = useDesignTabs(activeThreadRef, rightPanelState.surfaces, clientSettingsHydrated);
   /**
    * A change's address at HQ a Mate wrote into its conversation opens on the
    * change's own page here. Anything this account's HQ does not own is left
@@ -3234,17 +3239,17 @@ function ConversationView(props: ChatViewProps) {
       threadKey === routeThreadKey ? null : routeThreadKey,
     );
   }, [canMaximizeRightPanel, routeThreadKey]);
-  // Adobe's editor is a desktop tool: the panel takes the room while it is open and gives back
-  // only the room it took.
-  const expressMaximizedPanel = useRef(false);
-  const onExpressEditingChange = useCallback(
+  // Adobe's editor and a design's canvas are desktop tools: the panel takes the room while one is
+  // open and gives back only the room it took.
+  const roomTaken = useRef(false);
+  const takeRoomWhile = useCallback(
     (editing: boolean) => {
       if (editing) {
         if (!canMaximizeRightPanel || maximizedRightPanelThreadKey === routeThreadKey) return;
-        expressMaximizedPanel.current = true;
+        roomTaken.current = true;
         setMaximizedRightPanelThreadKey(routeThreadKey);
-      } else if (expressMaximizedPanel.current) {
-        expressMaximizedPanel.current = false;
+      } else if (roomTaken.current) {
+        roomTaken.current = false;
         setMaximizedRightPanelThreadKey(null);
       }
     },
@@ -4495,6 +4500,13 @@ function ConversationView(props: ChatViewProps) {
         return;
       }
 
+      // Design is a Labs preview: off, its keys stay the page's.
+      if (command === "rightPanel.design" && designOn) {
+        event.preventDefault();
+        event.stopPropagation();
+        addDesignSurface();
+        return;
+      }
       if (command === "rightPanel.toggleMaximized") {
         event.preventDefault();
         event.stopPropagation();
@@ -4663,6 +4675,8 @@ function ConversationView(props: ChatViewProps) {
     toggleRightPanelMaximized,
     toggleTerminalVisibility,
     composerRef,
+    designOn,
+    addDesignSurface,
   ]);
 
   const queuedMessages = useQueuedMessages(activeThreadKey ?? "");
@@ -5324,6 +5338,7 @@ function ConversationView(props: ChatViewProps) {
       crewStatus: crew.status,
       chief: chiefConversation,
       express: expressOn,
+      design: designOn,
       crewmate: activeThreadShell?.crew != null,
     }),
     reach,
@@ -5372,6 +5387,9 @@ function ConversationView(props: ChatViewProps) {
         return;
       case "express":
         addExpressSurface();
+        return;
+      case "design":
+        addDesignSurface();
         return;
       case "overview":
         addOverviewSurface();
@@ -5553,7 +5571,21 @@ function ConversationView(props: ChatViewProps) {
                       composerRef.current?.addDroppedFiles(files, { keepOriginal: true })
                     }
                     threadId={threadRef.threadId}
-                    onEditingChange={onExpressEditingChange}
+                    onEditingChange={takeRoomWhile}
+                  />
+                ) : null;
+              case "design":
+                // One design's canvas, or the way in to the Mate's designs. Drawing, it takes the
+                // room and keeps the conversation beside it.
+                return designOn ? (
+                  <LazyDesignPanel
+                    composer={composerRef}
+                    key={`${threadRef.environmentId}:${activeRightPanelSurface.id}`}
+                    mate={pageMateName}
+                    onDrawingChange={takeRoomWhile}
+                    path={"path" in activeRightPanelSurface ? activeRightPanelSurface.path : null}
+                    threadRef={threadRef}
+                    workingFolder={gitCwd ?? null}
                   />
                 ) : null;
               case "overview":
@@ -5714,7 +5746,11 @@ function ConversationView(props: ChatViewProps) {
       <div
         className={cn(
           "flex min-h-0 min-w-0 flex-col overflow-x-hidden",
-          rightPanelMaximized ? "w-0 flex-none" : "flex-1",
+          rightPanelMaximized
+            ? activeRightPanelSurface?.kind === "design"
+              ? DESIGN_CHAT_BESIDE
+              : "w-0 flex-none"
+            : "flex-1",
         )}
         data-chat-column-maximized-away={rightPanelMaximized ? "true" : "false"}
       >

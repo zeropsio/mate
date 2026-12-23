@@ -253,6 +253,10 @@ One word for each thing:
 - **Put it on your domain** — the first own domain, everywhere it is offered; **Manage addresses** once
   there is one.
 - **page** — what the side panel opens; never surface.
+- **design**, **screen**, **component** — a design is a folder of screens in a Mate's code, drawn in
+  the side panel's **Design** tab; a component is a design's reusable part. Never "board" (the task
+  Board's), "artboard" or "frame" for a screen. What the canvas points at is one chip in the composer,
+  named by what it is and where: **Hero in Home**, **Home**, **3 elements in Home**.
 - **Mate computer** — a Mate's zcp service, led by the Mate logo; its hostname `zcp` and Zerops Control Plane
   stand only as a quiet addition or in its tooltip.
 

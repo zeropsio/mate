@@ -5,6 +5,9 @@ import ChatMarkdown, { MESSAGE_HEADING_LEVEL } from "../ChatMarkdown";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { TerminalContextInlineChip } from "./TerminalContextInlineChip";
+import { pointedPlace } from "../zerops/designs/panel/designPointing";
+import { useDesignReveal } from "../zerops/designs/panel/designReveal";
+import { useDesignOn } from "../zerops/designs/panel/useDesignOn";
 import type { ParsedTerminalContextEntry } from "~/lib/terminalContext";
 import { cn } from "~/lib/utils";
 import {
@@ -25,6 +28,9 @@ import {
 
 const UserMessageTerminalContextInlineLabel = memo(
   function UserMessageTerminalContextInlineLabel(props: { context: ParsedTerminalContextEntry }) {
+    // A design's chip opens its design and shows what it pointed at.
+    const designOn = useDesignOn();
+    const place = designOn ? pointedPlace(props.context) : null;
     const tooltipText =
       props.context.body.length > 0
         ? `${props.context.header}\n${props.context.body}`
@@ -35,6 +41,7 @@ const UserMessageTerminalContextInlineLabel = memo(
         label={props.context.header}
         tooltipText={tooltipText}
         kind={props.context.kind}
+        {...(place === null ? {} : { onPress: () => useDesignReveal.getState().show(place) })}
       />
     );
   },

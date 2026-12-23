@@ -76,6 +76,16 @@ const DataSurface = Schema.Struct({
   service: Schema.NonEmptyString,
 }).check(Schema.makeFilter(({ id, service }) => id === `data:${service}`));
 
+/**
+ * One design's canvas: its folder in the Mate's workspace (`app/design/checkout`). The singleton
+ * `design` is the way in, which lists the designs or starts the first.
+ */
+const DesignSurface = Schema.Struct({
+  id: Schema.TemplateLiteral(["design:", Schema.String]),
+  kind: Schema.Literal("design"),
+  path: Schema.NonEmptyString,
+}).check(Schema.makeFilter(({ id, path }) => id === `design:${path}`));
+
 const SingletonSurface = Schema.Union([
   singleton("files"),
   singleton("agents"),
@@ -86,6 +96,7 @@ const SingletonSurface = Schema.Union([
   singleton("mcp"),
   singleton("persona"),
   singleton("express"),
+  singleton("design"),
   singleton("vault"),
   singleton("services"),
   singleton("overview"),
@@ -97,6 +108,7 @@ const Surface = Schema.Union([
   TerminalSurface,
   FileSurface,
   DataSurface,
+  DesignSurface,
 ]);
 
 export type RightPanelSurface = typeof Surface.Type;
@@ -152,6 +164,8 @@ interface RightPanelStoreState {
   keepCopy: (url: string, copy: AddressCopy) => void;
   /** One Data tab per service, opened from the service's card or the picker; the singleton `data` picker is replaced when it is the one open. */
   openData: (ref: ScopedThreadRef, service: string) => void;
+  /** One tab per design; the way in (singleton `design`) hands over to the tab it opened. */
+  openDesign: (ref: ScopedThreadRef, path: string) => void;
   openFile: (ref: ScopedThreadRef, relativePath: string, line?: number) => void;
   /** Drops a file tab's line reveal once the person dismisses it, only while it is still `revealRequestId`. */
   settleFileReveal: (ref: ScopedThreadRef, relativePath: string, revealRequestId: number) => void;
@@ -205,6 +219,8 @@ const singletonSurface = (kind: SingletonSurfaceKind): RightPanelSurface => {
       return { id: "persona", kind };
     case "express":
       return { id: "express", kind };
+    case "design":
+      return { id: "design", kind };
     case "vault":
       return { id: "vault", kind };
     case "services":
@@ -351,6 +367,25 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
               pickerIndex === -1
                 ? [...current.surfaces, surface]
                 : current.surfaces.map((entry, index) => (index === pickerIndex ? surface : entry));
+            return { isOpen: true, activeSurfaceId: surface.id, surfaces };
+          }),
+        })),
+      openDesign: (ref, path) =>
+        set((state) => ({
+          byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) => {
+            const surface: RightPanelSurface = { id: `design:${path}`, kind: "design", path };
+            if (current.surfaces.some((entry) => entry.id === surface.id)) {
+              return {
+                isOpen: true,
+                activeSurfaceId: surface.id,
+                surfaces: current.surfaces.filter((entry) => entry.id !== "design"),
+              };
+            }
+            const wayInIndex = current.surfaces.findIndex((entry) => entry.id === "design");
+            const surfaces =
+              wayInIndex === -1
+                ? [...current.surfaces, surface]
+                : current.surfaces.map((entry, index) => (index === wayInIndex ? surface : entry));
             return { isOpen: true, activeSurfaceId: surface.id, surfaces };
           }),
         })),

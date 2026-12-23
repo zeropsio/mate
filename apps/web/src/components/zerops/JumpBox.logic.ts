@@ -407,13 +407,17 @@ function stopFoundBy(stop: JumpStop, text: string): boolean {
 }
 
 /** What the box does, rather than finds. */
-export type JumpActionId = "find-file" | "search-code" | "tools" | "persona";
+export type JumpActionId = "find-file" | "search-code" | "tools" | "persona" | "design";
 
 export interface JumpAction {
   readonly id: JumpActionId;
   readonly title: string;
   /** The keybinding whose keys its row shows, where it has one. */
-  readonly shortcutCommand: "filePicker.toggle" | "projectSearch.toggle" | undefined;
+  readonly shortcutCommand:
+    | "filePicker.toggle"
+    | "projectSearch.toggle"
+    | "rightPanel.design"
+    | undefined;
   /** Listed before anything is typed; without it only its words find it. */
   readonly listed: boolean;
   /** What it is found by besides its title. */
@@ -427,6 +431,8 @@ export interface JumpActionsMate {
   readonly tools: boolean;
   /** Its persona panel draws; absent for the Chief. */
   readonly persona: boolean;
+  /** Its designs: the person's Design Labs switch is on and the Design tab draws for them. */
+  readonly design: boolean;
 }
 
 /**
@@ -474,6 +480,17 @@ export function jumpActions(mate: JumpActionsMate | undefined): ReadonlyArray<Ju
             shortcutCommand: undefined,
             listed: false,
             words: ["persona", "personality", "voice", "style", "how it talks"],
+          },
+        ]
+      : []),
+    ...(mate.design
+      ? [
+          {
+            id: "design" as const,
+            title: `${mate.name}'s designs`,
+            shortcutCommand: "rightPanel.design" as const,
+            listed: false,
+            words: ["design", "canvas", "screens", "mockup", "draw", "figma", "prototype"],
           },
         ]
       : []),

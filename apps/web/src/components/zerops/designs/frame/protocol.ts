@@ -1,0 +1,223 @@
+/**
+ * What the canvas and a screen's frame say to each other. A screen draws in its own sandboxed
+ * `<iframe sandbox="allow-scripts">`, so the two only talk by `postMessage`; the frame's runtime
+ * (`runtime.ts`) answers from inside. Every message the canvas reads is checked for its source
+ * window and its shape (`readFrameMessage`): a screen's own script may post anything.
+ *
+ * Coordinates are the screen's own CSS pixels from its top left, as its page lays out at width
+ * `ScreenHead.width`; the canvas places and scales them.
+ */
+import type { Box, NodeId } from "@t3tools/shared/design/model";
+
+/** Marks every message of this protocol, both ways. */
+export const FRAME_PROTOCOL = "mate-design-frame/1";
+
+/** What the canvas tells a frame. */
+export type ToFrame =
+  /**
+   * The screen's new text, composed: the frame changes its page in place, never loads again.
+   * New elements draw in, moved ones ease to their place, changed colours ease.
+   */
+  | {
+      readonly kind: "morph";
+      /** The theme's and the screen's web-font imports, as a plain style before Tailwind's. */
+      readonly imports: string;
+      readonly styles: string;
+      readonly bodyAttributes: Readonly<Record<string, string>>;
+      readonly body: string;
+      readonly theme: string | null;
+      /**
+       * False when the person made the change, or asked for less motion: it lands at once.
+       */
+      readonly animate: boolean;
+    }
+  /** Which elements lie under a point, for a press or the pointer passing. */
+  | { readonly kind: "hit"; readonly id: number; readonly x: number; readonly y: number }
+  /** The elements whose boxes the canvas draws over: the frame answers them again at each change. */
+  | { readonly kind: "watch"; readonly nodes: ReadonlyArray<NodeId> }
+  /** Their computed look, for the inspector and the text editor. */
+  | {
+      readonly kind: "styles";
+      readonly id: number;
+      readonly nodes: ReadonlyArray<NodeId>;
+    }
+  /**
+   * A look shown while a hand drags or a value is scrubbed, never written: CSS properties set
+   * inline on the elements. An empty `set` takes every preview away.
+   */
+  | {
+      readonly kind: "preview";
+      readonly nodes: ReadonlyArray<NodeId>;
+      readonly set: Readonly<Record<string, string | null>>;
+    }
+  /**
+   * The text editor stands over this element: its own words are hidden, then follow `text`. With
+   * `node` null the editor leaves: `text` given stays as the words, none puts the old ones back.
+   */
+  | { readonly kind: "text-edit"; readonly node: NodeId | null; readonly text?: string }
+  /** Out of view: animations stop and changes wait; the page stays drawn. */
+  | { readonly kind: "sleep"; readonly asleep: boolean };
+
+/** One element under a point, outermost first in `FromFrame.hit`. */
+export interface HitNode {
+  readonly node: NodeId;
+  readonly box: Box;
+}
+
+/** The parts of an element's computed look the canvas and the inspector read. */
+export interface NodeLook {
+  readonly node: NodeId;
+  readonly box: Box;
+  /** Its parent's layout, for dragging: `flex` with its direction, `grid`, or plain flow. */
+  readonly parentLayout: "row" | "column" | "grid" | "flow";
+  /** `static`, `relative`, `absolute`, … */
+  readonly position: string;
+  /** Selected properties of `getComputedStyle`, by CSS name. */
+  readonly style: Readonly<Record<string, string>>;
+  /**
+   * The values the file itself sets, as written (`var(--color-brand)`, `1.5rem`): from the rules
+   * its classes match and its own `style`, by longhand CSS name. A property left alone is missing.
+   */
+  readonly declared: Readonly<Record<string, string>>;
+  /** Its parent element, which decides what its size and place mean; null for the body. */
+  readonly parent: {
+    readonly box: Box;
+    readonly display: string;
+    readonly flexDirection: string;
+    readonly alignItems: string;
+    readonly position: string;
+  } | null;
+}
+
+/** What a frame tells the canvas. */
+export type FromFrame =
+  /** The runtime is up and has drawn its first page. */
+  | { readonly kind: "ready" }
+  /** The page's content height changed: a screen without a height in its viewport follows it. */
+  | { readonly kind: "height"; readonly height: number }
+  /** Under the point, outermost to deepest; empty over the page's own ground. */
+  | { readonly kind: "hit"; readonly id: number; readonly chain: ReadonlyArray<HitNode> }
+  /** The watched elements' boxes, sent after every change of layout. A gone element is absent. */
+  | { readonly kind: "boxes"; readonly boxes: Readonly<Record<NodeId, Box>> }
+  | { readonly kind: "styles"; readonly id: number; readonly looks: ReadonlyArray<NodeLook> }
+  /** A picture, font or stylesheet the page could not load. */
+  | { readonly kind: "asset-error"; readonly url: string };
+
+interface Envelope<T> {
+  readonly protocol: typeof FRAME_PROTOCOL;
+  readonly message: T;
+}
+
+export const frameEnvelope = <T extends ToFrame | FromFrame>(message: T): Envelope<T> => ({
+  protocol: FRAME_PROTOCOL,
+  message,
+});
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+const isNumber = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value);
+const isBox = (value: unknown): value is Box =>
+  isRecord(value) &&
+  isNumber(value.x) &&
+  isNumber(value.y) &&
+  isNumber(value.width) &&
+  isNumber(value.height);
+
+const strings = (record: Record<string, unknown>): Record<string, string> => {
+  const out: Record<string, string> = {};
+  for (const [name, value] of Object.entries(record))
+    if (typeof value === "string") out[name] = value;
+  return out;
+};
+
+/**
+ * A frame's message, or null when it is not one: checked whole, since the page's own scripts can
+ * post the same window anything. The caller checks the source window first.
+ */
+export function readFrameMessage(data: unknown): FromFrame | null {
+  if (!isRecord(data) || data.protocol !== FRAME_PROTOCOL || !isRecord(data.message)) return null;
+  const message = data.message;
+  switch (message.kind) {
+    case "ready":
+      return { kind: "ready" };
+    case "height":
+      return isNumber(message.height) && message.height >= 0
+        ? { kind: "height", height: message.height }
+        : null;
+    case "hit": {
+      if (!isNumber(message.id) || !Array.isArray(message.chain)) return null;
+      const chain: HitNode[] = [];
+      for (const entry of message.chain) {
+        if (!isRecord(entry) || typeof entry.node !== "string" || !isBox(entry.box)) return null;
+        chain.push({ node: entry.node, box: entry.box });
+      }
+      return { kind: "hit", id: message.id, chain };
+    }
+    case "boxes": {
+      if (!isRecord(message.boxes)) return null;
+      const boxes: Record<NodeId, Box> = {};
+      for (const [node, box] of Object.entries(message.boxes)) {
+        if (!isBox(box)) return null;
+        boxes[node] = box;
+      }
+      return { kind: "boxes", boxes };
+    }
+    case "styles": {
+      if (!isNumber(message.id) || !Array.isArray(message.looks)) return null;
+      const looks: NodeLook[] = [];
+      for (const look of message.looks) {
+        if (
+          !isRecord(look) ||
+          typeof look.node !== "string" ||
+          !isBox(look.box) ||
+          typeof look.position !== "string" ||
+          !isRecord(look.style) ||
+          (look.parentLayout !== "row" &&
+            look.parentLayout !== "column" &&
+            look.parentLayout !== "grid" &&
+            look.parentLayout !== "flow")
+        ) {
+          return null;
+        }
+        const parent = look.parent;
+        if (
+          parent !== null &&
+          !(
+            isRecord(parent) &&
+            isBox(parent.box) &&
+            typeof parent.display === "string" &&
+            typeof parent.flexDirection === "string" &&
+            typeof parent.alignItems === "string" &&
+            typeof parent.position === "string"
+          )
+        ) {
+          return null;
+        }
+        looks.push({
+          node: look.node,
+          box: look.box,
+          parentLayout: look.parentLayout,
+          position: look.position,
+          style: strings(look.style),
+          declared: isRecord(look.declared) ? strings(look.declared) : {},
+          parent:
+            parent === null
+              ? null
+              : {
+                  box: parent.box as Box,
+                  display: parent.display as string,
+                  flexDirection: parent.flexDirection as string,
+                  alignItems: parent.alignItems as string,
+                  position: parent.position as string,
+                },
+        });
+      }
+      return { kind: "styles", id: message.id, looks };
+    }
+    case "asset-error":
+      return typeof message.url === "string" ? { kind: "asset-error", url: message.url } : null;
+    default:
+      return null;
+  }
+}

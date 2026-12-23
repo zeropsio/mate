@@ -171,6 +171,7 @@ import {
   replaceMentionWithInlineContextPlaceholder,
   removeInlineTerminalContextPlaceholder,
 } from "../../lib/terminalContext";
+import { designChipChange } from "../zerops/designs/panel/designPointing";
 import { useComposerPathSearch } from "../../lib/composerPathSearchState";
 import {
   type DataMentionEntry,
@@ -345,6 +346,15 @@ export interface ChatComposerHandle {
   }) => void;
   /** Insert a terminal context from the terminal drawer. */
   addTerminalContext: (selection: TerminalContextSelection) => void;
+  /**
+   * What the design canvas points at, as the composer's one design chip (`designChipChange`); null
+   * takes it away. The caret stays where it is unless `focus` puts it after the chip.
+   */
+  pointDesign: (
+    selection: TerminalContextSelection | null,
+    /** `held`: only changes a chip that stands; one the person took off does not come back. */
+    options?: { focus?: boolean; held?: boolean },
+  ) => void;
   /** Get the current prompt/effort/model state for use in send. */
   getSendContext: () => {
     prompt: string;
@@ -2081,6 +2091,49 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     ],
   );
 
+  const pointDesign = useCallback(
+    (selection: TerminalContextSelection | null, options?: { focus?: boolean; held?: boolean }) => {
+      if (!activeThread || isChoiceOnlyPendingQuestion) return;
+      const change = designChipChange(
+        promptRef.current,
+        composerTerminalContextsRef.current,
+        selection,
+      );
+      if (change.kind === "remove") removeComposerTerminalContextFromDraft(change.contextId);
+      if (change.kind === "replace") {
+        setComposerDraftTerminalContexts(composerDraftTarget, [...change.contexts]);
+      }
+      if (change.kind === "insert" && selection !== null && !options?.held) {
+        const inserted = insertComposerDraftTerminalContext(
+          composerDraftTarget,
+          change.prompt,
+          {
+            id: randomUUID(),
+            threadId: activeThread.id,
+            createdAt: new Date().toISOString(),
+            ...selection,
+          },
+          change.index,
+        );
+        if (inserted) promptRef.current = change.prompt;
+      }
+      if (options?.focus && editorHolds(composerWaits) === "draft") {
+        window.requestAnimationFrame(() => composerEditorRef.current?.focusAtEnd());
+      }
+    },
+    [
+      activeThread,
+      composerDraftTarget,
+      composerTerminalContextsRef,
+      composerWaits,
+      insertComposerDraftTerminalContext,
+      isChoiceOnlyPendingQuestion,
+      promptRef,
+      removeComposerTerminalContextFromDraft,
+      setComposerDraftTerminalContexts,
+    ],
+  );
+
   /**
    * Resolves a picked mention's schema, then swaps the typed `@db` text for
    * its chip in ONE mutation over `promptRef` — never by reading the editor
@@ -3193,6 +3246,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         );
       },
       addTerminalContext: attachContextAtCursor,
+      pointDesign,
       getSendContext: () => ({
         prompt: promptRef.current,
         images: composerImagesRef.current,
@@ -3219,6 +3273,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       composerDraftTarget,
       composerTerminalContexts,
       insertComposerDraftTerminalContext,
+      pointDesign,
       promptRef,
       composerImagesRef,
       composerTerminalContextsRef,

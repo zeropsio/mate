@@ -1,0 +1,20 @@
+import { DesignCanvas } from "~/components/zerops/designs/canvas/DesignCanvas";
+
+import { canvasScene } from "./canvas.fixtures";
+import states from "./canvas.states";
+import { defineFlow } from "./mount";
+
+export default defineFlow(states, {
+  view: DesignCanvas,
+  frame: "page",
+  states: {
+    drawing: canvasScene("drawing"),
+    selected: canvasScene("selected"),
+    several: canvasScene("several"),
+    many: canvasScene("many"),
+    empty: canvasScene("empty"),
+    away: canvasScene("away"),
+    gone: canvasScene("gone"),
+    "look-only": canvasScene("look-only"),
+  },
+});

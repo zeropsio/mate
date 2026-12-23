@@ -119,6 +119,10 @@
       "types": "./src/zerops/index.ts",
       "default": "./src/zerops/index.ts"
     },
+    "./zerops/designList": {
+      "types": "./src/zerops/designList.ts",
+      "default": "./src/zerops/designList.ts"
+    },
     "./zerops/bootstrapStood": {
       "types": "./src/zerops/bootstrapStood.ts",
       "default": "./src/zerops/bootstrapStood.ts"

@@ -1,0 +1,97 @@
+/**
+ * One design on the canvas in the side panel. The canvas owns the selection; this tells the panel
+ * what it points at, and shows on it the place a sent chip asks for.
+ */
+import { nodeLines } from "@t3tools/shared/design/tree";
+import { useEffect, useEffectEvent, useState } from "react";
+
+import { DesignCanvas } from "../canvas/DesignCanvas";
+import type { DesignSession, DesignSessionStore } from "../designSession";
+import { SessionInspector } from "../inspector/SessionInspector";
+import type { PointedDesign } from "../pointed";
+import type { DesignSource } from "../source";
+import { pointedBy, type PointedPlace } from "./designPointing";
+import { designTailwindUrl } from "./designTailwind";
+
+export interface DrawnDesignProps {
+  readonly source: DesignSource;
+  readonly onAsk: () => void;
+  /**
+   * What is selected now; null for nothing. `picked` is false when the person selected nothing
+   * new: the text moved under the selection, or a chip's place was shown.
+   */
+  readonly onPoint: (pointed: PointedDesign | null, picked: boolean) => void;
+  /** The place a sent chip asks for, until `onShown`. */
+  readonly asked: PointedPlace | null;
+  readonly onShown: () => void;
+}
+
+const pointedIn = (session: DesignSession): PointedDesign | null =>
+  pointedBy(session.path, session.selection, (screen) => {
+    const text = session.files.get(screen)?.text;
+    const tree = session.tree(screen);
+    return text === undefined || tree === null ? null : { text, tree };
+  });
+
+export function DrawnDesign(props: DrawnDesignProps) {
+  const { source, asked } = props;
+  const [session, setSession] = useState<DesignSessionStore | null>(null);
+  const point = useEffectEvent(props.onPoint);
+  const shown = useEffectEvent(props.onShown);
+
+  useEffect(
+    () =>
+      session?.subscribe((state, before) => {
+        if (state.drag !== null) return;
+        if (state.selection === before.selection && state.files === before.files) return;
+        point(pointedIn(state), state.files === before.files);
+      }),
+    [session],
+  );
+
+  const read = source.files.size > 0;
+  useEffect(() => {
+    if (session === null || asked === null || !read) return;
+    const state = session.getState();
+    const found = placeOnCanvas(state, asked);
+    if (found !== null) {
+      state.select(found);
+      const box = state.places.get(asked.file ?? "");
+      if (box !== undefined) state.fit([box], { upTo: 1 });
+      point(pointedIn(session.getState()), false);
+    }
+    shown();
+  }, [asked, read, session]);
+
+  return (
+    <DesignCanvas
+      inspector={<SessionInspector />}
+      onAsk={props.onAsk}
+      onSession={setSession}
+      source={source}
+      tailwindUrl={designTailwindUrl()}
+    />
+  );
+}
+
+/** The element a chip named, by its lines; its screen when the text has moved on since. */
+function placeOnCanvas(
+  session: DesignSession,
+  place: PointedPlace,
+): DesignSession["selection"] | null {
+  const { file, lines } = place;
+  if (file === null) return null;
+  const text = session.files.get(file)?.text;
+  const tree = session.tree(file);
+  if (text === undefined || tree === null) return null;
+  const node =
+    lines === null
+      ? undefined
+      : [...tree.nodes.keys()].find((id) => {
+          const [first, last] = nodeLines(text, tree, id);
+          return first === lines[0] && last === lines[1];
+        });
+  return node === undefined
+    ? { kind: "screens", screens: [file] }
+    : { kind: "nodes", screen: file, nodes: [node] };
+}

@@ -255,7 +255,7 @@ const PersistedTerminalContextDraft = Schema.Struct({
   terminalLabel: Schema.String,
   lineStart: Schema.Number,
   lineEnd: Schema.Number,
-  kind: Schema.optionalKey(Schema.Literals(["terminal", "data"])),
+  kind: Schema.optionalKey(Schema.Literals(["terminal", "data", "design"])),
   token: Schema.optionalKey(Schema.String),
 });
 type PersistedTerminalContextDraft = typeof PersistedTerminalContextDraft.Type;
@@ -880,6 +880,10 @@ function createEmptyThreadDraft(): ComposerThreadDraftState {
  * changed must still be the same chip, not a second one.
  */
 function terminalContextDedupKey(context: TerminalContextDraft): string {
+  // One design chip a draft: what the canvas points at now.
+  if (context.kind === "design") {
+    return "design";
+  }
   if (context.kind === "data") {
     return `data\u0000${context.terminalId}`;
   }
@@ -1219,7 +1223,9 @@ function normalizePersistedTerminalContextDraft(
   const normalizedLineStart = Math.max(1, Math.floor(lineStart));
   const normalizedLineEnd = Math.max(normalizedLineStart, Math.floor(lineEnd));
   const kind =
-    candidate.kind === "data" ? "data" : candidate.kind === "terminal" ? "terminal" : undefined;
+    candidate.kind === "data" || candidate.kind === "design" || candidate.kind === "terminal"
+      ? candidate.kind
+      : undefined;
   const token = typeof candidate.token === "string" ? candidate.token.trim() : "";
   return {
     id,

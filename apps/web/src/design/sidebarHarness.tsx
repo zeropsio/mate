@@ -2460,6 +2460,7 @@ const HARNESS_ACTIONS = offeredJumpActions({
   files: true,
   tools: true,
   persona: true,
+  design: false,
 });
 
 const NO_MATE_OPENED: ReadonlyArray<string> = [];

@@ -1,0 +1,17 @@
+const working = "Working on a design";
+const standing = "How the design stands";
+
+export default {
+  title: "Design canvas",
+  area: "Panels",
+  states: [
+    { id: "drawing", group: working, label: "Juno draws a screen" },
+    { id: "selected", group: working, label: "One element selected" },
+    { id: "several", group: working, label: "Several selected" },
+    { id: "many", group: working, label: "Sixty screens" },
+    { id: "empty", group: standing, label: "No screens yet" },
+    { id: "away", group: standing, label: "The Mate is away" },
+    { id: "gone", group: standing, label: "The design is gone" },
+    { id: "look-only", group: standing, label: "Look only" },
+  ],
+} as const;

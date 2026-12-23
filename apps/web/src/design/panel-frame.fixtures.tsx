@@ -28,6 +28,7 @@ const AVAILABILITY = {
   agents: "available",
   crew: "available",
   express: "available",
+  design: "hidden",
 } as const;
 
 /** The pages a harness draws: a tab of its own kind, with nothing of its own to name. */

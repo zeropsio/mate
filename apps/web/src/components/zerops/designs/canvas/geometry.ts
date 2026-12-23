@@ -1,0 +1,400 @@
+/**
+ * The canvas's arithmetic: where a point lies, which element a press picks, where a dragged
+ * element lands and what it snaps to. Pure, over boxes the frames measured.
+ */
+import type { Box, NodeId, Point, ScreenTree } from "@t3tools/shared/design/model";
+
+import type { CanvasGuide, CanvasSelection, CanvasView } from "../designSession";
+
+export const toWorld = (view: CanvasView, point: Point): Point => ({
+  x: (point.x - view.x) / view.zoom,
+  y: (point.y - view.y) / view.zoom,
+});
+
+export const toScreen = (view: CanvasView, point: Point): Point => ({
+  x: view.x + point.x * view.zoom,
+  y: view.y + point.y * view.zoom,
+});
+
+export const contains = (box: Box, point: Point) =>
+  point.x >= box.x &&
+  point.x <= box.x + box.width &&
+  point.y >= box.y &&
+  point.y <= box.y + box.height;
+
+export const intersects = (a: Box, b: Box) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+export const boxBetween = (a: Point, b: Point): Box => ({
+  x: Math.min(a.x, b.x),
+  y: Math.min(a.y, b.y),
+  width: Math.abs(a.x - b.x),
+  height: Math.abs(a.y - b.y),
+});
+
+export function unionOf(boxes: ReadonlyArray<Box>): Box | null {
+  if (boxes.length === 0) return null;
+  const left = Math.min(...boxes.map((b) => b.x));
+  const top = Math.min(...boxes.map((b) => b.y));
+  const right = Math.max(...boxes.map((b) => b.x + b.width));
+  const bottom = Math.max(...boxes.map((b) => b.y + b.height));
+  return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+/** Whether `node` is `ancestor` or stands inside it. */
+export function isWithin(tree: ScreenTree, node: NodeId, ancestor: NodeId): boolean {
+  for (
+    let current: NodeId | null = node;
+    current;
+    current = tree.nodes.get(current)?.parent ?? null
+  ) {
+    if (current === ancestor) return true;
+  }
+  return false;
+}
+
+/** A locked element and everything in it cannot be picked on the canvas. */
+export function isLocked(tree: ScreenTree, node: NodeId): boolean {
+  for (
+    let current: NodeId | null = node;
+    current;
+    current = tree.nodes.get(current)?.parent ?? null
+  ) {
+    if (tree.nodes.get(current)?.attributes.has("data-locked")) return true;
+  }
+  return false;
+}
+
+/** Within this many pixels on every side, a box is the same as another. */
+const SAME_BOX = 4;
+
+const sameBox = (a: Box, b: Box) =>
+  Math.abs(a.x - b.x) <= SAME_BOX &&
+  Math.abs(a.y - b.y) <= SAME_BOX &&
+  Math.abs(a.x + a.width - (b.x + b.width)) <= SAME_BOX &&
+  Math.abs(a.y + a.height - (b.y + b.height)) <= SAME_BOX;
+
+/**
+ * The elements a press can stop at, outermost first: a wrapper that says nothing of its own is
+ * passed over. That is an element filling most of the screen (a page's `main`), and one whose
+ * only child stands in nearly its whole box. The layers list still shows every level.
+ */
+export function pressable(
+  chain: ReadonlyArray<{ readonly node: NodeId; readonly box: Box }>,
+  tree: ScreenTree,
+  screen: { readonly width: number; readonly height: number },
+): ReadonlyArray<NodeId> {
+  const open = chain.filter((entry) => !isLocked(tree, entry.node));
+  return open
+    .filter((entry, index) => {
+      const next = open[index + 1];
+      if (!next) return true;
+      const fills =
+        entry.box.width >= screen.width * 0.75 && entry.box.height >= screen.height * 0.5;
+      const onlyChild =
+        tree.nodes.get(entry.node)?.children.length === 1 &&
+        tree.nodes.get(next.node)?.parent === entry.node &&
+        sameBox(entry.box, next.box);
+      return !fills && !onlyChild;
+    })
+    .map((entry) => entry.node);
+}
+
+/**
+ * What a press picks from the elements under it (`pressable`, outermost first). A plain press
+ * picks the outermost, or, beside an element already selected, its sibling at the same depth:
+ * the person went in, and stays in. `deeper` goes one level in from the selection (a double
+ * press), and straight to the words under the pointer when the selection is not on its way to
+ * them; `deepest` takes the innermost (⌘).
+ */
+export function pickNode(input: {
+  readonly chain: ReadonlyArray<NodeId>;
+  readonly selection: CanvasSelection;
+  readonly screen: string;
+  readonly tree: ScreenTree;
+  readonly mode: "outer" | "deeper" | "deepest";
+}): NodeId | null {
+  const chain = input.chain;
+  if (chain.length === 0) return null;
+  if (input.mode === "deepest") return chain.at(-1)!;
+  const selected =
+    input.selection.kind === "nodes" && input.selection.screen === input.screen
+      ? input.selection.nodes
+      : [];
+  if (input.mode === "deeper") {
+    const at = chain.findIndex((node) => selected.includes(node));
+    // Words already selected stay selected: the press types in them.
+    if (at !== -1 && input.tree.nodes.get(chain[at]!)?.typable) return chain[at]!;
+    const words = chain.findLast((node) => input.tree.nodes.get(node)?.typable === true);
+    if (at === -1) return words ?? chain[0]!;
+    if (words && chain.indexOf(words) > at) return words;
+    return chain[at + 1] ?? chain[at]!;
+  }
+  // Already selected under the pointer: keep it, so a drag takes all of the selection.
+  for (const node of chain) if (selected.includes(node)) return node;
+  // The deepest element whose parent holds something selected: the same level as the selection.
+  for (let index = chain.length - 1; index > 0; index -= 1) {
+    const parent = chain[index - 1]!;
+    if (selected.some((node) => input.tree.nodes.get(node)?.parent === parent))
+      return chain[index]!;
+  }
+  return chain[0]!;
+}
+
+export interface DropPlace {
+  readonly index: number;
+  /** The insertion line, in the screen's pixels. */
+  readonly line: Box;
+}
+
+/**
+ * Where a dragged element lands among its siblings: before the first sibling whose middle the
+ * pointer has not passed, along the parent's axis. `siblings` excludes the dragged ones but keeps
+ * their indexes in the parent.
+ */
+export function dropAmong(
+  siblings: ReadonlyArray<{ readonly index: number; readonly box: Box }>,
+  axis: "row" | "column",
+  point: Point,
+  parent: Box,
+): DropPlace {
+  const along = (box: Box) => (axis === "row" ? box.x + box.width / 2 : box.y + box.height / 2);
+  const at = axis === "row" ? point.x : point.y;
+  let chosen = siblings.find((sibling) => at < along(sibling.box));
+  // In a wrapping row, the row the pointer is on decides first.
+  if (axis === "row") {
+    const sameRow = siblings.filter((s) => point.y >= s.box.y && point.y <= s.box.y + s.box.height);
+    if (sameRow.length > 0) chosen = sameRow.find((s) => at < along(s.box)) ?? undefined;
+    if (sameRow.length > 0 && !chosen) {
+      const last = sameRow.at(-1)!;
+      const next = siblings[siblings.indexOf(last) + 1];
+      return {
+        index: next ? next.index : siblings.at(-1)!.index + 1,
+        line: {
+          x: last.box.x + last.box.width + 1,
+          y: last.box.y,
+          width: 2,
+          height: last.box.height,
+        },
+      };
+    }
+  }
+  const thick = 2;
+  if (!chosen) {
+    const last = siblings.at(-1);
+    const index = last ? last.index + 1 : 0;
+    if (!last) {
+      return {
+        index,
+        line:
+          axis === "row"
+            ? { x: parent.x + 1, y: parent.y, width: thick, height: parent.height }
+            : { x: parent.x, y: parent.y + 1, width: parent.width, height: thick },
+      };
+    }
+    return {
+      index,
+      line:
+        axis === "row"
+          ? {
+              x: last.box.x + last.box.width + 1,
+              y: last.box.y,
+              width: thick,
+              height: last.box.height,
+            }
+          : {
+              x: last.box.x,
+              y: last.box.y + last.box.height + 1,
+              width: last.box.width,
+              height: thick,
+            },
+    };
+  }
+  return {
+    index: chosen.index,
+    line:
+      axis === "row"
+        ? { x: chosen.box.x - 1 - thick, y: chosen.box.y, width: thick, height: chosen.box.height }
+        : { x: chosen.box.x, y: chosen.box.y - 1 - thick, width: chosen.box.width, height: thick },
+  };
+}
+
+/**
+ * Moves `box` by up to `within` pixels so one of its edges or its middle meets another's, on each
+ * axis; answers the shift and the lines it met on.
+ */
+export function snapBox(
+  box: Box,
+  others: ReadonlyArray<Box>,
+  within: number,
+): { readonly dx: number; readonly dy: number; readonly guides: ReadonlyArray<CanvasGuide> } {
+  const xs = (b: Box) => [b.x, b.x + b.width / 2, b.x + b.width];
+  const ys = (b: Box) => [b.y, b.y + b.height / 2, b.y + b.height];
+  let dx = 0;
+  let bestX = within + 1;
+  let dy = 0;
+  let bestY = within + 1;
+  for (const other of others) {
+    for (const mine of xs(box)) {
+      for (const theirs of xs(other)) {
+        const d = theirs - mine;
+        if (Math.abs(d) < Math.abs(bestX)) {
+          bestX = d;
+          dx = d;
+        }
+      }
+    }
+    for (const mine of ys(box)) {
+      for (const theirs of ys(other)) {
+        const d = theirs - mine;
+        if (Math.abs(d) < Math.abs(bestY)) {
+          bestY = d;
+          dy = d;
+        }
+      }
+    }
+  }
+  if (Math.abs(bestX) > within) dx = 0;
+  if (Math.abs(bestY) > within) dy = 0;
+  const moved = { ...box, x: box.x + dx, y: box.y + dy };
+  const guides: CanvasGuide[] = [];
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.5;
+  for (const other of others) {
+    for (const x of xs(moved)) {
+      if (dx !== 0 || Math.abs(bestX) <= within) {
+        if (xs(other).some((theirs) => near(theirs, x))) {
+          const top = Math.min(moved.y, other.y);
+          const bottom = Math.max(moved.y + moved.height, other.y + other.height);
+          guides.push({ from: { x, y: top }, to: { x, y: bottom }, label: null });
+        }
+      }
+    }
+    for (const y of ys(moved)) {
+      if (dy !== 0 || Math.abs(bestY) <= within) {
+        if (ys(other).some((theirs) => near(theirs, y))) {
+          const left = Math.min(moved.x, other.x);
+          const right = Math.max(moved.x + moved.width, other.x + other.width);
+          guides.push({ from: { x: left, y }, to: { x: right, y }, label: null });
+        }
+      }
+    }
+  }
+  return { dx, dy, guides: guides.slice(0, 8) };
+}
+
+/** The gaps from `box` to `other` on each side where they do not overlap: ⌥ over an element. */
+export function distances(box: Box, other: Box): ReadonlyArray<CanvasGuide> {
+  const out: CanvasGuide[] = [];
+  const midY = box.y + box.height / 2;
+  const midX = box.x + box.width / 2;
+  const inside =
+    other.x <= box.x &&
+    other.y <= box.y &&
+    other.x + other.width >= box.x + box.width &&
+    other.y + other.height >= box.y + box.height;
+  const label = (n: number) => `${Math.round(n)}`;
+  if (inside) {
+    // Inside its container: the four insets.
+    out.push({
+      from: { x: other.x, y: midY },
+      to: { x: box.x, y: midY },
+      label: label(box.x - other.x),
+    });
+    out.push({
+      from: { x: box.x + box.width, y: midY },
+      to: { x: other.x + other.width, y: midY },
+      label: label(other.x + other.width - box.x - box.width),
+    });
+    out.push({
+      from: { x: midX, y: other.y },
+      to: { x: midX, y: box.y },
+      label: label(box.y - other.y),
+    });
+    out.push({
+      from: { x: midX, y: box.y + box.height },
+      to: { x: midX, y: other.y + other.height },
+      label: label(other.y + other.height - box.y - box.height),
+    });
+    return out.filter((g) => g.label !== "0");
+  }
+  if (other.x >= box.x + box.width) {
+    out.push({
+      from: { x: box.x + box.width, y: midY },
+      to: { x: other.x, y: midY },
+      label: label(other.x - box.x - box.width),
+    });
+  } else if (other.x + other.width <= box.x) {
+    out.push({
+      from: { x: other.x + other.width, y: midY },
+      to: { x: box.x, y: midY },
+      label: label(box.x - other.x - other.width),
+    });
+  }
+  if (other.y >= box.y + box.height) {
+    out.push({
+      from: { x: midX, y: box.y + box.height },
+      to: { x: midX, y: other.y },
+      label: label(other.y - box.y - box.height),
+    });
+  } else if (other.y + other.height <= box.y) {
+    out.push({
+      from: { x: midX, y: other.y + other.height },
+      to: { x: midX, y: box.y },
+      label: label(box.y - other.y - other.height),
+    });
+  }
+  return out;
+}
+
+/** A resized box from the handle dragged: ⇧ keeps its ratio, ⌥ grows it about its middle. */
+export function resizeBox(
+  start: Box,
+  handle: ResizeHandle,
+  by: Point,
+  keepRatio: boolean,
+  fromMiddle: boolean,
+): Box {
+  const west = handle.includes("w");
+  const east = handle.includes("e");
+  const north = handle.includes("n");
+  const south = handle.includes("s");
+  let dw = east ? by.x : west ? -by.x : 0;
+  let dh = south ? by.y : north ? -by.y : 0;
+  if (fromMiddle) {
+    dw *= 2;
+    dh *= 2;
+  }
+  let width = Math.max(1, start.width + dw);
+  let height = Math.max(1, start.height + dh);
+  if (keepRatio && start.width > 0 && start.height > 0) {
+    const ratio = start.width / start.height;
+    if (!north && !south) height = width / ratio;
+    else if (!east && !west) width = height * ratio;
+    else if (Math.abs(dw / start.width) > Math.abs(dh / start.height)) height = width / ratio;
+    else width = height * ratio;
+  }
+  let x = start.x;
+  let y = start.y;
+  if (fromMiddle) {
+    x = start.x + (start.width - width) / 2;
+    y = start.y + (start.height - height) / 2;
+  } else {
+    if (west) x = start.x + start.width - width;
+    else if (!east) x = start.x + (start.width - width) / 2;
+    if (north) y = start.y + start.height - height;
+    else if (!south) y = start.y + (start.height - height) / 2;
+  }
+  return { x, y, width, height };
+}
+
+export type ResizeHandle = "n" | "ne" | "e" | "se" | "s" | "sw" | "w" | "nw";
+export const RESIZE_HANDLES: ReadonlyArray<ResizeHandle> = [
+  "nw",
+  "n",
+  "ne",
+  "e",
+  "se",
+  "s",
+  "sw",
+  "w",
+];

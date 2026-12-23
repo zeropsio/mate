@@ -18,7 +18,9 @@ export function ComposerPendingTerminalContextChip({
   const tooltipText = expired
     ? kind === "data"
       ? `Data context expired. Remove and re-add ${label} to include it in your message.`
-      : `Terminal context expired. Remove and re-add ${label} to include it in your message.`
+      : kind === "design"
+        ? `Select ${label} on the canvas again to include it in your message.`
+        : `Terminal context expired. Remove and re-add ${label} to include it in your message.`
     : context.text;
 
   return (

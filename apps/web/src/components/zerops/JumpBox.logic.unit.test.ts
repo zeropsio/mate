@@ -125,10 +125,16 @@ it("MN-JUMPACTIONS: The jump box's actions are only what works where the person 
   const titles = (input: Parameters<typeof jumpActions>[0]) =>
     jumpActions(input).map((action) => action.title);
   expect(titles(undefined)).toEqual([]);
-  expect(titles({ name: "Nova", files: false, tools: true, persona: false })).toEqual([
-    "Nova's tools",
-  ]);
-  const actions = jumpActions({ name: "Nova", files: true, tools: true, persona: true });
+  expect(
+    titles({ name: "Nova", files: false, tools: true, persona: false, design: false }),
+  ).toEqual(["Nova's tools"]);
+  const actions = jumpActions({
+    name: "Nova",
+    files: true,
+    tools: true,
+    persona: true,
+    design: false,
+  });
   const inNova = { actions, here: "p-nova" };
   const listed = ["action:find-file", "action:search-code"];
   expect(itemsOf(list("", inNova))).toEqual(["mate:p-noel", ...listed]);

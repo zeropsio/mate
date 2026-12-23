@@ -5,7 +5,9 @@ import type { ThreadId } from "@t3tools/contracts";
  * label and the wire block both carry a line range. A `"data"` context comes
  * from the Data panel or an `@` mention in a Zerops project thread: it has no
  * meaningful line range anywhere the user can see, and `token` is the mention
- * (`db.public.orders`) its inline chip materializes into.
+ * (`db.public.orders`) its inline chip materializes into. A `"design"` context is
+ * what the person points at on a design's canvas (`designPointing.ts`), read the
+ * same way: its label, its mention and its lines as they are.
  */
 export interface TerminalContextSelection {
   terminalId: string;
@@ -17,10 +19,11 @@ export interface TerminalContextSelection {
   token?: string;
 }
 
-export type TerminalContextKind = "terminal" | "data";
+export type TerminalContextKind = "terminal" | "data" | "design";
 
+/** A context named by what it is, not by terminal lines: a table, or what a design points at. */
 function isDataContext(selection: { kind?: TerminalContextKind }): boolean {
-  return selection.kind === "data";
+  return selection.kind === "data" || selection.kind === "design";
 }
 
 export interface TerminalContextDraft extends TerminalContextSelection {
@@ -48,14 +51,14 @@ export interface ParsedTerminalContextEntry {
   header: string;
   body: string;
   kind: TerminalContextKind;
-  /** A data context's mention (`db.public.orders`), read back off its block header. */
+  /** A data or design context's mention (`db.public.orders`), read back off its block header. */
   token?: string;
 }
 
 export const INLINE_TERMINAL_CONTEXT_PLACEHOLDER = "\uFFFC";
 
 const TRAILING_CONTEXT_BLOCK_PATTERN =
-  /\n*<(terminal|data)_context>\n([\s\S]*?)\n<\/\1_context>\s*$/;
+  /\n*<(terminal|data|design)_context>\n([\s\S]*?)\n<\/\1_context>\s*$/;
 
 export function normalizeTerminalContextText(text: string): string {
   return text.replace(/\r\n/g, "\n").replace(/^\n+|\n+$/g, "");
@@ -157,7 +160,8 @@ function buildTerminalContextBlock(contexts: ReadonlyArray<TerminalContextSelect
   const blocks: string[] = [];
   for (const [tag, contexts] of [
     ["terminal", normalizedContexts.filter((context) => !isDataContext(context))],
-    ["data", normalizedContexts.filter((context) => isDataContext(context))],
+    ["data", normalizedContexts.filter((context) => context.kind === "data")],
+    ["design", normalizedContexts.filter((context) => context.kind === "design")],
   ] as const) {
     if (contexts.length === 0) continue;
     const lines: string[] = [];
@@ -225,7 +229,10 @@ export function extractTrailingTerminalContexts(prompt: string): ExtractedTermin
     const match = TRAILING_CONTEXT_BLOCK_PATTERN.exec(remainder);
     if (!match) break;
     groups.unshift(
-      parseTerminalContextEntries(match[2] ?? "", match[1] === "data" ? "data" : "terminal"),
+      parseTerminalContextEntries(
+        match[2] ?? "",
+        match[1] === "data" || match[1] === "design" ? match[1] : "terminal",
+      ),
     );
     remainder = remainder.slice(0, match.index);
   }
@@ -290,7 +297,9 @@ function parseTerminalContextEntries(
     if (headerMatch) {
       commitCurrent();
       const rawHeader = headerMatch[1]!;
-      const tokenMatch = kind === "data" ? DATA_CONTEXT_HEADER_TOKEN_PATTERN.exec(rawHeader) : null;
+      const tokenMatch = isDataContext({ kind })
+        ? DATA_CONTEXT_HEADER_TOKEN_PATTERN.exec(rawHeader)
+        : null;
       current = {
         header: tokenMatch ? (tokenMatch[1] ?? rawHeader) : rawHeader,
         bodyLines: [],

@@ -347,6 +347,7 @@ const AVAILABILITY = {
   mcp: "available",
   persona: "available",
   express: "available",
+  design: "hidden",
   change: "available",
   draft: "available",
   task: "available",

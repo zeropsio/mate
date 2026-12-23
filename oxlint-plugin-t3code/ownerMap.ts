@@ -199,6 +199,48 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // The design panel's list, one design's files with its writes, and the hands on its screens:
+    // the canvas draws what these say and writes only through them.
+    concept: "a Mate's designs",
+    owner: [
+      `${WEB}/zerops/designs/useDesign.ts`,
+      // The Design tab's reads of them, in the shapes its view and the canvas take.
+      `${WEB}/components/zerops/designs/panel/designData.ts`,
+      `${RUNTIME}/designList.ts`,
+    ],
+    answer: [
+      "useDesigns",
+      "useDesign",
+      "useDesignHands",
+      "DesignRead",
+      "DesignAssetEntry",
+      "useDesignList",
+      "useDesignSource",
+      "useWriteDesign",
+      "DesignListView",
+      "designListView",
+    ],
+    derive: [],
+  },
+  {
+    // The person's Design Labs switch, and the conversation's Design tabs that follow it.
+    concept: "whether this person draws designs",
+    owner: [
+      `${WEB}/components/zerops/designs/panel/useDesignOn.ts`,
+      `${WEB}/components/zerops/designs/panel/useDesignTabs.ts`,
+    ],
+    answer: ["useDesignOn", "useDesignTabs"],
+    derive: [],
+  },
+  {
+    // What a person points at on a design's canvas, as the composer's one chip and the message's
+    // <design_context> block, and that block read back when its chip is pressed.
+    concept: "what a design's canvas points at, as a message carries it",
+    owner: [`${WEB}/components/zerops/designs/panel/designPointing.ts`],
+    answer: ["designChipChange", "pointingContext", "pointingKey", "pointedPlace", "ASK_KEYS"],
+    derive: [],
+  },
+  {
     // A row about a project is led by its Mate's face, as HQ records it: Activity, Billing, Code.
     concept: "each Mate's recorded face by its project",
     owner: [`${WEB}/zerops/mateFaces.ts`],

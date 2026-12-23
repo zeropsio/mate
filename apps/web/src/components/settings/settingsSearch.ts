@@ -213,6 +213,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: ["labs experimental design pictures images side panel firefly"],
   },
   {
+    id: "labs-design",
+    title: "Design",
+    to: "/settings/general",
+    searchTerms: ["labs experimental canvas screens mockup prototype figma side panel"],
+  },
+  {
     id: "keybindings",
     title: "Shortcuts",
     to: "/settings/keybindings",

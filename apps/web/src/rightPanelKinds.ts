@@ -34,6 +34,8 @@ export interface RightPanelAvailabilityInput {
   readonly chief?: boolean;
   /** The person's Adobe Express Labs switch is on in a build with Adobe's key (`useExpressOn`). */
   readonly express?: boolean;
+  /** The person's Design Labs switch is on (`useDesignOn`). */
+  readonly design?: boolean;
   /** A crewmate's conversation: its persona is its crew's (`CrewmatePage`), not its Mate's. */
   readonly crewmate?: boolean;
 }
@@ -62,7 +64,7 @@ interface RightPanelKindMeta {
 const projectAvailability = (input: RightPanelAvailabilityInput): RightPanelAvailability =>
   input.projectOpen ? "available" : "unavailable";
 
-/** Launcher order: the steady pages first, then those that come and go (Helpers, Crew, Express). */
+/** Launcher order: the steady pages first, then those that come and go (Helpers, Crew, Labs). */
 const RIGHT_PANEL_KIND_META = {
   // The organization's cards, a Chief's alone: its header's Overview opens them too.
   overview: {
@@ -209,6 +211,17 @@ const RIGHT_PANEL_KIND_META = {
     // Its own head carries Adobe's mark, and its editor fills the panel with no head over it.
     // A Labs preview: nothing of it shows until the person turns it on (`useExpressOn`).
     availability: (input) => (input.express === true ? "available" : "hidden"),
+  },
+  // Screens drawn with the Mate, files in its code. A Labs preview, like Express.
+  design: {
+    launcher: {
+      label: "Design",
+      description: "Draw screens with your Mate.",
+      // Data holds D.
+      shortcut: null,
+      unavailableHint: "Available in a Zerops project.",
+    },
+    availability: (input) => (input.design === true ? input.zeropsProject : "hidden"),
   },
 } satisfies Record<RightPanelKind, RightPanelKindMeta>;
 

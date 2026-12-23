@@ -1,0 +1,536 @@
+/**
+ * The design canvas over a made-up design: a small plant shop's checkout, six screens on desktop
+ * and phone, four components and a dark theme, held in memory by a source that guards its writes
+ * as the Mate does, and an agent that draws a seventh screen step by step. as while drawing.
+ *
+ * The flow's view is `DesignCanvas` itself: each state hands it a source over files held here,
+ * and the scripted agent writes through the session the canvas hands back (`onSession`).
+ */
+import type { DesignText } from "@t3tools/shared/design/model";
+
+import type { DesignCanvasProps } from "~/components/zerops/designs/canvas/DesignCanvas";
+import type { DesignSessionStore } from "~/components/zerops/designs/designSession";
+import { SessionInspector } from "~/components/zerops/designs/inspector/SessionInspector";
+import type {
+  DesignEdit,
+  DesignHand,
+  DesignSource,
+  DesignWriteAnswer,
+} from "~/components/zerops/designs/source";
+
+export const DESIGN_PATH = "app/design/checkout";
+
+const THEME = `@theme {
+  --color-brand: #2f6f4f;
+  --color-brand-ink: #ffffff;
+  --color-ground: #faf8f3;
+  --color-card: #ffffff;
+  --color-ink: #1d2420;
+  --color-muted: #66706a;
+  --color-line: #e5e1d7;
+  --color-moss: #cfe3d3;
+  --color-clay: #ecd3c4;
+  --color-sand: #efe6cf;
+  --radius-card: 14px;
+  --font-display: "Iowan Old Style", "Palatino", Georgia, serif;
+}
+
+[data-theme="dark"] {
+  --color-brand: #7cc79b;
+  --color-brand-ink: #0c1a12;
+  --color-ground: #121614;
+  --color-card: #1a201d;
+  --color-ink: #edf2ee;
+  --color-muted: #9aa59f;
+  --color-line: #2b332e;
+  --color-moss: #2c4234;
+  --color-clay: #4a3429;
+  --color-sand: #433c2b;
+}
+`;
+
+const BUTTON = `<template variant="solid | ghost" size="md | sm" label="Button">
+  <button
+    class="inline-flex items-center justify-center gap-2 rounded-full font-medium data-[variant=solid]:bg-brand data-[variant=solid]:text-brand-ink data-[variant=ghost]:border data-[variant=ghost]:border-line data-[variant=ghost]:text-ink data-[size=md]:h-11 data-[size=md]:px-5 data-[size=md]:text-sm data-[size=sm]:h-9 data-[size=sm]:px-4 data-[size=sm]:text-sm"
+    data-variant="{variant}"
+    data-size="{size}"
+  ><slot>{label}</slot></button>
+</template>
+`;
+
+const NAV = `<template active="shop">
+  <header class="flex h-16 items-center gap-10 border-b border-line bg-card px-10">
+    <a class="font-display text-xl text-ink">Fernwood</a>
+    <nav class="flex gap-6 text-sm text-muted">
+      <a>Shop</a>
+      <a>Care guides</a>
+      <a>Gifts</a>
+    </nav>
+    <div class="ml-auto flex items-center gap-3"><slot name="actions"></slot></div>
+  </header>
+</template>
+`;
+
+const PRICE = `<template amount="24" note="">
+  <span class="inline-flex items-baseline gap-2"><span class="font-medium text-ink">€{amount}</span><span class="text-xs text-muted">{note}</span></span>
+</template>
+`;
+
+const PRODUCT_CARD = `<template name="Plant" price="24" tone="moss | clay | sand">
+  <article class="flex flex-col gap-3">
+    <div class="aspect-[4/5] rounded-card data-[tone=moss]:bg-moss data-[tone=clay]:bg-clay data-[tone=sand]:bg-sand" data-tone="{tone}"></div>
+    <div class="flex items-baseline justify-between gap-3">
+      <h3 class="text-sm font-medium text-ink">{name}</h3>
+      <x-price amount="{price}"></x-price>
+    </div>
+  </article>
+</template>
+`;
+
+const HOME = `<!doctype html>
+<title>Home</title>
+<meta name="viewport" content="width=1440" />
+<body class="bg-ground font-sans text-ink">
+  <x-nav active="shop">
+    <x-button slot="actions" variant="ghost" size="sm">Sign in</x-button>
+    <x-button slot="actions" size="sm">Cart (2)</x-button>
+  </x-nav>
+  <main class="mx-auto flex max-w-6xl flex-col gap-24 px-10 py-20">
+    <section class="grid grid-cols-2 items-center gap-16" data-name="Hero">
+      <div class="flex flex-col gap-6">
+        <p class="text-sm font-medium tracking-wide text-brand uppercase">Spring arrivals</p>
+        <h1 class="font-display text-6xl leading-[1.05] text-ink">Plants that settle in and stay.</h1>
+        <p class="max-w-md text-lg leading-8 text-muted">Grown slowly in our greenhouse, potted in clay and sent with a care card written for your room.</p>
+        <div class="flex gap-3">
+          <x-button>Shop the season</x-button>
+          <x-button variant="ghost">Find your plant</x-button>
+        </div>
+      </div>
+      <div class="aspect-[5/6] rounded-card bg-gradient-to-br from-moss to-sand"></div>
+    </section>
+    <section class="flex flex-col gap-8" data-name="Bestsellers">
+      <div class="flex items-end justify-between">
+        <h2 class="font-display text-3xl">Bestsellers</h2>
+        <a class="text-sm text-brand">See all 48</a>
+      </div>
+      <div class="grid grid-cols-4 gap-6">
+        <x-product-card name="Fiddle leaf fig" price="64" tone="moss"></x-product-card>
+        <x-product-card name="Snake plant" price="32" tone="sand"></x-product-card>
+        <x-product-card name="Terracotta pot, 18 cm" price="18" tone="clay"></x-product-card>
+        <x-product-card name="Monstera" price="48" tone="moss"></x-product-card>
+      </div>
+    </section>
+  </main>
+  <footer class="border-t border-line px-10 py-10 text-sm text-muted">Fernwood Greenhouse · Free delivery over €60</footer>
+</body>
+`;
+
+const PRODUCT = `<!doctype html>
+<title>Product</title>
+<meta name="viewport" content="width=1440" />
+<body class="bg-ground font-sans text-ink">
+  <x-nav>
+    <x-button slot="actions" size="sm">Cart (2)</x-button>
+  </x-nav>
+  <main class="mx-auto grid max-w-6xl grid-cols-[1.1fr_1fr] gap-16 px-10 py-16">
+    <div class="grid grid-cols-2 gap-4" data-name="Gallery">
+      <div class="col-span-2 aspect-square rounded-card bg-moss"></div>
+      <div class="aspect-square rounded-card bg-sand"></div>
+      <div class="aspect-square rounded-card bg-clay"></div>
+    </div>
+    <div class="flex flex-col gap-6">
+      <p class="text-sm text-muted">Indoor trees</p>
+      <h1 class="font-display text-5xl">Fiddle leaf fig</h1>
+      <x-price amount="64" note="incl. VAT"></x-price>
+      <p class="leading-7 text-muted">A tall, glossy-leafed tree for bright rooms. Ours are two years old, about 90 cm, and already used to life indoors.</p>
+      <div class="flex flex-col gap-3">
+        <p class="text-sm font-medium">Pot</p>
+        <div class="flex gap-2">
+          <span class="rounded-full border border-ink px-4 py-2 text-sm">Terracotta</span>
+          <span class="rounded-full border border-line px-4 py-2 text-sm text-muted">Stone</span>
+          <span class="rounded-full border border-line px-4 py-2 text-sm text-muted">No pot</span>
+        </div>
+      </div>
+      <x-button class="w-full">Add to cart</x-button>
+      <ul class="flex flex-col gap-2 border-t border-line pt-6 text-sm text-muted">
+        <li>Bright, indirect light</li>
+        <li>Water when the top 3 cm are dry</li>
+        <li>Arrives in 2–3 days</li>
+      </ul>
+    </div>
+  </main>
+</body>
+`;
+
+const line = (
+  name: string,
+  detail: string,
+  price: string,
+  tone: string,
+) => `      <li class="flex items-center gap-5 py-5">
+        <div class="size-20 rounded-xl bg-${tone}"></div>
+        <div class="flex flex-1 flex-col gap-1">
+          <p class="font-medium">${name}</p>
+          <p class="text-sm text-muted">${detail}</p>
+        </div>
+        <p class="font-medium">€${price}</p>
+      </li>`;
+
+const CART = `<!doctype html>
+<title>Cart</title>
+<meta name="viewport" content="width=1440" />
+<body class="bg-ground font-sans text-ink">
+  <x-nav></x-nav>
+  <main class="mx-auto grid max-w-6xl grid-cols-[1fr_380px] gap-12 px-10 py-16">
+    <section class="flex flex-col gap-4">
+      <h1 class="font-display text-4xl">Your cart</h1>
+      <ul class="divide-y divide-line border-y border-line">
+${line("Fiddle leaf fig", "Terracotta pot · 90 cm", "64", "moss")}
+${line("Snake plant", "Stone pot · 60 cm", "32", "sand")}
+      </ul>
+    </section>
+    <aside class="flex h-fit flex-col gap-4 rounded-card border border-line bg-card p-6" data-name="Summary">
+      <div class="flex justify-between text-sm"><span class="text-muted">Subtotal</span><span>€96</span></div>
+      <div class="flex justify-between text-sm"><span class="text-muted">Delivery</span><span>Free</span></div>
+      <div class="flex justify-between border-t border-line pt-4 font-medium"><span>Total</span><span>€96</span></div>
+      <x-button>Go to checkout</x-button>
+    </aside>
+  </main>
+</body>
+`;
+
+const field = (label: string, value: string) => `        <label class="flex flex-col gap-2 text-sm">
+          <span class="text-muted">${label}</span>
+          <span class="flex h-11 items-center rounded-lg border border-line bg-card px-3 text-ink">${value}</span>
+        </label>`;
+
+const CHECKOUT = `<!doctype html>
+<title>Checkout</title>
+<meta name="viewport" content="width=1440" />
+<body class="bg-ground font-sans text-ink">
+  <x-nav></x-nav>
+  <main class="mx-auto grid max-w-6xl grid-cols-[1fr_380px] gap-12 px-10 py-16">
+    <form class="flex flex-col gap-10">
+      <section class="flex flex-col gap-4">
+        <h2 class="font-display text-2xl">Contact</h2>
+${field("Email", "mira@example.com")}
+      </section>
+      <section class="grid grid-cols-2 gap-4" data-name="Address">
+        <h2 class="col-span-2 font-display text-2xl">Delivery</h2>
+${field("First name", "Mira")}
+${field("Last name", "Hollis")}
+${field("Street", "Linden Row 14")}
+${field("City", "Utrecht")}
+      </section>
+      <section class="flex flex-col gap-3">
+        <h2 class="font-display text-2xl">Arrives</h2>
+        <div class="flex items-center justify-between rounded-lg border-2 border-brand bg-card p-4 text-sm"><span>Thursday, by courier</span><span>Free</span></div>
+        <div class="flex items-center justify-between rounded-lg border border-line bg-card p-4 text-sm text-muted"><span>Tomorrow, before noon</span><span>€9</span></div>
+      </section>
+      <x-button>Pay €96</x-button>
+    </form>
+    <aside class="flex h-fit flex-col gap-3 rounded-card bg-sand/60 p-6 text-sm">
+      <p class="font-medium">2 plants</p>
+      <p class="text-muted">Fiddle leaf fig, Snake plant</p>
+    </aside>
+  </main>
+</body>
+`;
+
+const HOME_PHONE = `<!doctype html>
+<title>Home, phone</title>
+<meta name="viewport" content="width=390" />
+<body class="bg-ground font-sans text-ink">
+  <header class="flex h-14 items-center justify-between border-b border-line bg-card px-5">
+    <span class="font-display text-lg">Fernwood</span>
+    <span class="text-sm text-brand">Cart (2)</span>
+  </header>
+  <section class="flex flex-col gap-4 px-5 py-8" data-name="Hero">
+    <p class="text-xs font-medium tracking-wide text-brand uppercase">Spring arrivals</p>
+    <h1 class="font-display text-4xl leading-tight">Plants that settle in and stay.</h1>
+    <div class="aspect-[4/3] rounded-card bg-gradient-to-br from-moss to-sand"></div>
+    <x-button class="w-full">Shop the season</x-button>
+  </section>
+  <section class="grid grid-cols-2 gap-4 px-5 pb-10">
+    <x-product-card name="Fiddle leaf fig" price="64" tone="moss"></x-product-card>
+    <x-product-card name="Snake plant" price="32" tone="sand"></x-product-card>
+  </section>
+</body>
+`;
+
+const step = (title: string, when: string, done: boolean) => `      <li class="flex gap-4">
+        <span class="mt-1 size-3 shrink-0 rounded-full ${done ? "bg-brand" : "border border-line"}"></span>
+        <div class="flex flex-col"><span class="${done ? "" : "text-muted"}">${title}</span><span class="text-xs text-muted">${when}</span></div>
+      </li>`;
+
+const ORDER_PHONE = `<!doctype html>
+<title>Order placed, phone</title>
+<meta name="viewport" content="width=390" />
+<body class="bg-ground font-sans text-ink">
+  <main class="flex flex-col gap-8 px-5 py-12">
+    <div class="flex size-14 items-center justify-center rounded-full bg-moss text-2xl text-brand">✓</div>
+    <div class="flex flex-col gap-2">
+      <h1 class="font-display text-3xl">Thank you, Mira.</h1>
+      <p class="text-muted">Your plants are being packed. We write when they leave the greenhouse.</p>
+    </div>
+    <ol class="flex flex-col gap-5 text-sm" data-name="Progress">
+${step("Order placed", "Today, 10:42", true)}
+${step("Packed", "Expected tomorrow", false)}
+${step("On its way", "Thursday", false)}
+    </ol>
+    <x-button variant="ghost" class="w-full">Track delivery</x-button>
+  </main>
+</body>
+`;
+
+const MANIFEST = `{
+  "name": "Checkout",
+  "places": {
+    "home.html": { "x": 0, "y": 0 },
+    "product.html": { "x": 1560, "y": 0 },
+    "cart.html": { "x": 3120, "y": 0 },
+    "checkout.html": { "x": 4680, "y": 0 },
+    "home-phone.html": { "x": 6240, "y": 0 },
+    "order-phone.html": { "x": 6750, "y": 0 }
+  }
+}
+`;
+
+export const DESIGN_FILES: Readonly<Record<string, string>> = {
+  "design.json": MANIFEST,
+  "theme.css": THEME,
+  "parts/button.html": BUTTON,
+  "parts/nav.html": NAV,
+  "parts/price.html": PRICE,
+  "parts/product-card.html": PRODUCT_CARD,
+  "home.html": HOME,
+  "product.html": PRODUCT,
+  "cart.html": CART,
+  "checkout.html": CHECKOUT,
+  "home-phone.html": HOME_PHONE,
+  "order-phone.html": ORDER_PHONE,
+};
+
+/** The screen the agent draws, one step at a time: each step is the whole file as it then stands. */
+const ACCOUNT_PARTS = [
+  `  <x-nav>
+    <x-button slot="actions" size="sm">Cart (2)</x-button>
+  </x-nav>`,
+  `  <main class="mx-auto flex max-w-5xl flex-col gap-12 px-10 py-16">`,
+  `    <div class="flex items-center gap-5">
+      <div class="size-16 rounded-full bg-clay"></div>
+      <div class="flex flex-col gap-1">
+        <h1 class="font-display text-4xl">Hello, Mira</h1>
+        <p class="text-muted">Member since March · 3 orders</p>
+      </div>
+    </div>`,
+  `    <section class="grid grid-cols-3 gap-5" data-name="Plants at home">`,
+  `      <div class="flex flex-col gap-3 rounded-card border border-line bg-card p-5"><div class="aspect-video rounded-xl bg-moss"></div><p class="font-medium">Fiddle leaf fig</p><p class="text-sm text-muted">Water on Thursday</p></div>`,
+  `      <div class="flex flex-col gap-3 rounded-card border border-line bg-card p-5"><div class="aspect-video rounded-xl bg-sand"></div><p class="font-medium">Snake plant</p><p class="text-sm text-muted">Doing well</p></div>`,
+  `      <div class="flex flex-col gap-3 rounded-card border border-line bg-card p-5"><div class="aspect-video rounded-xl bg-clay"></div><p class="font-medium">Calathea</p><p class="text-sm text-muted">Mist the leaves today</p></div>`,
+  `    </section>`,
+  `    <section class="flex items-center justify-between rounded-card bg-brand p-8 text-brand-ink" data-name="Care plan">
+      <div class="flex flex-col gap-1"><p class="font-display text-2xl">Care plan</p><p class="opacity-80">A reminder before each plant needs you.</p></div>
+      <span class="rounded-full bg-brand-ink/15 px-5 py-2 text-sm">On</span>
+    </section>`,
+  `  </main>`,
+];
+
+/** The agent's file after `count` steps; unclosed elements read closed, as HTML does. */
+export function accountScreen(count: number): string {
+  return `<!doctype html>
+<title>Account</title>
+<meta name="viewport" content="width=1440" />
+<body class="bg-ground font-sans text-ink">
+${ACCOUNT_PARTS.slice(0, count).join("\n")}
+</body>
+`;
+}
+export const ACCOUNT_STEPS = ACCOUNT_PARTS.length;
+
+export const AGENT: DesignHand = {
+  id: "juno",
+  name: "Juno",
+  face: "sky",
+  screen: "account.html",
+};
+
+// ── An in-memory design, guarded as the Mate guards its files ────────────────────────────────
+
+export interface MemoryDesign {
+  readonly files: ReadonlyMap<string, DesignText>;
+  readonly hands: ReadonlyArray<DesignHand>;
+}
+
+let revisions = 0;
+export const textOf = (file: string, text: string): DesignText => ({
+  file,
+  revision: `r${++revisions}`,
+  text,
+});
+
+export const memoryFiles = (files: Readonly<Record<string, string>>) =>
+  new Map(Object.entries(files).map(([file, text]) => [file, textOf(file, text)]));
+
+/**
+ * Writes all or none: a stale base answers `conflict` with the files as they stand. `apply` hands
+ * the new files to the host, which makes the next source.
+ */
+export function memoryWrite(
+  current: () => ReadonlyMap<string, DesignText>,
+  apply: (next: ReadonlyMap<string, DesignText>) => void,
+) {
+  return async (edits: ReadonlyArray<DesignEdit>): Promise<DesignWriteAnswer> => {
+    // A Mate answers over the network: never in the same task.
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    const files = current();
+    const stale = edits.filter((edit) => (files.get(edit.file)?.revision ?? null) !== edit.base);
+    if (stale.length > 0) {
+      return {
+        kind: "conflict",
+        files: stale.flatMap((edit) => files.get(edit.file) ?? []),
+        removed: stale.filter((edit) => !files.has(edit.file)).map((edit) => edit.file),
+      };
+    }
+    const next = new Map(files);
+    const written: DesignText[] = [];
+    for (const edit of edits) {
+      if (edit.text === null) next.delete(edit.file);
+      else {
+        const text = textOf(edit.file, edit.text);
+        next.set(edit.file, text);
+        written.push(text);
+      }
+    }
+    apply(next);
+    return { kind: "written", files: written };
+  };
+}
+
+export const noAssets: DesignSource["assets"] = new Map();
+
+// ── The scenes ───────────────────────────────────────────────────────────────────────────────
+
+/** How long the agent takes between two steps of its screen. */
+const STEP_MS = 650;
+
+export type CanvasSceneKind =
+  | "drawing"
+  | "selected"
+  | "several"
+  | "many"
+  | "empty"
+  | "away"
+  | "gone"
+  | "look-only";
+
+/** Sixty screens: the six, ten times over, in rows. */
+function manyFiles(): Record<string, string> {
+  const screens = Object.entries(DESIGN_FILES).filter(
+    ([file]) => !file.includes("/") && file.endsWith(".html"),
+  );
+  const out: Record<string, string> = { ...DESIGN_FILES };
+  const places: Record<string, { x: number; y: number }> = {};
+  for (const [file] of screens) delete out[file];
+  for (let row = 0; row < 10; row += 1) {
+    let x = 0;
+    for (const [file, text] of screens) {
+      const name = `${file.replace(".html", "")}-${row + 1}.html`;
+      out[name] = text.replace(/<title>([^<]*)<\/title>/u, `<title>$1 ${row + 1}</title>`);
+      places[name] = { x, y: row * 2400 };
+      x += file.includes("phone") ? 510 : 1560;
+    }
+  }
+  out["design.json"] = `${JSON.stringify({ name: "Checkout", places }, null, 2)}\n`;
+  return out;
+}
+
+function initialFiles(kind: CanvasSceneKind): Record<string, string> {
+  switch (kind) {
+    case "empty":
+      return {
+        "design.json": DESIGN_FILES["design.json"]!,
+        "theme.css": DESIGN_FILES["theme.css"]!,
+      };
+    case "gone":
+      return {};
+    case "many":
+      return manyFiles();
+    default:
+      return { ...DESIGN_FILES };
+  }
+}
+
+/**
+ * One state's canvas: its files in memory, written as the Mate writes them, and in the drawing
+ * states an agent that writes its screen one step at a time once the canvas is up. Selection
+ * states select once every screen has measured.
+ */
+export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
+  let files: ReadonlyMap<string, DesignText> = memoryFiles(initialFiles(kind));
+  let hands: ReadonlyArray<DesignHand> = [];
+  let session: DesignSessionStore | null = null;
+  const sourceNow = (): DesignSource => ({
+    path: DESIGN_PATH,
+    state: kind === "away" ? "away" : kind === "gone" ? "gone" : "live",
+    files,
+    assets: noAssets,
+    mayEdit: kind !== "look-only",
+    write,
+    putAsset: async (file) => `assets/${file.name.replace(/[^\w.-]+/gu, "-")}`,
+    hands,
+  });
+  const write = memoryWrite(
+    () => files,
+    (next) => {
+      files = next;
+      session?.getState().sync(sourceNow());
+    },
+  );
+  const draw = () => {
+    const screen = kind === "many" ? "account-1.html" : AGENT.screen;
+    hands = [{ ...AGENT, screen }];
+    let step = 0;
+    const timer = setInterval(() => {
+      step += 1;
+      files = new Map(files).set(screen, textOf(screen, accountScreen(step)));
+      session?.getState().sync(sourceNow());
+      // Done: the agent leaves the screen after its last write, as a turn ends after its tools.
+      if (step >= ACCOUNT_STEPS) {
+        clearInterval(timer);
+        hands = [];
+        session?.getState().sync(sourceNow());
+      }
+    }, STEP_MS);
+  };
+  const select = (store: DesignSessionStore) => {
+    const unsubscribe = store.subscribe((state) => {
+      if (!state.screens.every((s) => state.heights.has(s))) return;
+      unsubscribe();
+      const tree = state.tree("home.html");
+      if (!tree) return;
+      const nodes = [...tree.nodes.values()];
+      const picked =
+        kind === "selected"
+          ? nodes.filter((n) => n.tag === "h1").slice(0, 1)
+          : nodes.filter((n) => n.tag === "x-product-card");
+      setTimeout(() => {
+        store
+          .getState()
+          .select({ kind: "nodes", screen: "home.html", nodes: picked.map((n) => n.id) });
+        store.getState().fitSelection();
+      }, 300);
+    });
+  };
+  return {
+    source: sourceNow(),
+    inspector: <SessionInspector />,
+    onSession: (store) => {
+      // The canvas hands its session once; a second hand (a remount) changes nothing.
+      if (session === store) return;
+      session = store;
+      if (kind === "drawing" || kind === "many") draw();
+      if (kind === "selected" || kind === "several") select(store);
+    },
+  };
+}

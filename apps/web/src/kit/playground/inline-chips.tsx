@@ -5,9 +5,9 @@ import type { TerminalContextKind } from "~/lib/terminalContext";
 import { definePlayground, jsxCode, jsxElement } from "../kitPlayground";
 import { variantsOf } from "../specimenLabel";
 
-/** What the chip names: terminal lines, a table (both `TerminalContextKind`), or a skill. */
+/** What the chip names: terminal lines, a table, what a design points at (`TerminalContextKind`), or a skill. */
 const CHIPS = [
-  ...variantsOf<TerminalContextKind>({ terminal: true, data: true }),
+  ...variantsOf<TerminalContextKind>({ terminal: true, data: true, design: true }),
   "skill",
 ] as const;
 
@@ -27,7 +27,7 @@ export default definePlayground({
     'import { TerminalContextInlineChip } from "~/components/chat/TerminalContextInlineChip";',
   ].join("\n"),
   controls: {
-    chip: { kind: "enum", options: CHIPS, note: "terminal lines, a table, or a skill" },
+    chip: { kind: "enum", options: CHIPS, note: "terminal lines, a table, a design, or a skill" },
     label: { kind: "text", note: "what it names, short" },
     expired: { kind: "boolean", note: "the lines it named are gone: terminal and data only" },
     text: { kind: "enum", options: TEXT_SIZES, note: "the words around it: it scales with them" },
@@ -43,7 +43,13 @@ export default definePlayground({
           expired={expired}
           kind={chip}
           label={label}
-          tooltipText={chip === "data" ? `Table ${label}` : `Terminal lines ${label}`}
+          tooltipText={
+            chip === "data"
+              ? `Table ${label}`
+              : chip === "design"
+                ? `Design ${label}`
+                : `Terminal lines ${label}`
+          }
         />
       )}{" "}
       and tell me why the build stopped.

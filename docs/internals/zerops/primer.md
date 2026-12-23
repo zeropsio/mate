@@ -53,6 +53,10 @@
   pool while it is a Draft, its preview at Accept, its main's preview at Merge, and production with
   the next release.
 - A **repository** is one codebase's durable history.
+- A **design** is a folder `design/<name>` of a working copy, drawn by a person and their Mates on
+  the side panel's canvas; its files are its only record, and git merges it like code. A **screen**
+  is one HTML file of it: its `<title>` names it, its viewport says its size. A **component** is one
+  of its parts (`parts/<name>.html`), used on a screen as `<x-name>`.
 - A project's **code standing** is how its code stands in HQ: in use, asked, kept (nothing placed,
   with code or only setup held), or being deleted.
 - A **recipe** describes how an application is built and run in its environments.

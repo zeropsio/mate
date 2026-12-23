@@ -21,9 +21,9 @@ export function buildInlineTerminalContextText(contexts: ReadonlyArray<InlineLab
 
 export function formatInlineTerminalContextLabel(context: InlineLabelSource): string {
   const trimmedHeader = context.header.trim();
-  if (context.kind === "data") {
+  if (context.kind === "data" || context.kind === "design") {
     return formatInlineTerminalContextSelectionLabel({
-      kind: "data",
+      kind: context.kind,
       terminalLabel: trimmedHeader,
       lineStart: 1,
       lineEnd: 1,

@@ -30,6 +30,7 @@ import { Atom } from "effect/reactivity";
 import { useEffect, useMemo, useState } from "react";
 
 import { useConversationToolsStore } from "~/conversationToolsStore";
+import { useDesignOn } from "./designs/panel/useDesignOn";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { zeropsMateAt } from "~/zerops/mateIdentities";
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
@@ -215,6 +216,7 @@ function useJumpActions(
   const mates = useAtomValue(zeropsMatesAtom);
   const at = environmentId === null ? null : zeropsMateAt(mates, environmentId);
   const mate = at?.kind === "mate" ? at.mate : undefined;
+  const designOn = useDesignOn();
   const actions = useMemo(
     () =>
       jumpActions(
@@ -225,9 +227,10 @@ function useJumpActions(
               files: panelDraws({ kind: "files" }, reach),
               tools: panelDraws({ kind: "mcp" }, reach),
               persona: mate.chief !== true && panelDraws({ kind: "persona" }, reach),
+              design: designOn && panelDraws({ kind: "design" }, reach),
             },
       ),
-    [mate, reach],
+    [designOn, mate, reach],
   );
   const act = (id: JumpActionId) => {
     switch (id) {
@@ -244,6 +247,10 @@ function useJumpActions(
       case "persona":
         close();
         if (threadRef !== null) useRightPanelStore.getState().open(threadRef, "persona");
+        return;
+      case "design":
+        close();
+        if (threadRef !== null) useRightPanelStore.getState().open(threadRef, "design");
         return;
     }
   };

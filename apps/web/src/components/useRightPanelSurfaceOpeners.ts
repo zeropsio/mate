@@ -5,7 +5,16 @@ import { useCallback, useMemo } from "react";
 import { useRightPanelStore } from "../rightPanelStore";
 
 /** The pages a conversation opens as they are, with nothing to ask of them first. */
-type PlainPage = "agents" | "data" | "git" | "crew" | "vault" | "services" | "persona" | "express";
+type PlainPage =
+  | "agents"
+  | "data"
+  | "git"
+  | "crew"
+  | "vault"
+  | "services"
+  | "persona"
+  | "express"
+  | "design";
 
 /** The right panel's tab openers for the conversation on screen (`ConversationView`'s launcher, header and composer). */
 export function useRightPanelSurfaceOpeners({
@@ -33,6 +42,7 @@ export function useRightPanelSurfaceOpeners({
       addServicesSurface: opener("services"),
       addPersonaSurface: opener("persona"),
       addExpressSurface: opener("express"),
+      addDesignSurface: opener("design"),
     };
   }, [activeThreadRef]);
   return { addFilesSurface, ...plain };
