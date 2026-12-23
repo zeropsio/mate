@@ -85,6 +85,8 @@ export interface SubagentsPage {
     readonly failed: number;
     readonly branches: ReadonlyArray<SubagentBranch>;
   };
+  /** Every subagent the lists show, top to bottom, folded phases included. */
+  readonly order: ReadonlyArray<string>;
 }
 
 const STANDS: Record<RuntimeSubagent["status"], SubagentStand> = {
@@ -242,6 +244,18 @@ function branchesOf(group: HelperGroup, waitingOn: string | null): ReadonlyArray
   });
 }
 
+const withUnder = (row: SubagentRow): ReadonlyArray<string> => [
+  row.id,
+  ...row.under.flatMap(withUnder),
+];
+
+const idsOf = ({ holds }: SubagentBranch): ReadonlyArray<string> =>
+  holds.kind === "subagent"
+    ? withUnder(holds.row)
+    : [...holds.workflow.phases.flatMap(({ members }) => members), ...holds.workflow.members].map(
+        ({ id }) => id,
+      );
+
 export function subagentsPage(
   groups: ReadonlyMap<string, HelperGroup>,
   waitingOn: string | null,
@@ -271,5 +285,6 @@ export function subagentsPage(
       failed: failedIn(endedHelpers),
       branches: ended.map(({ branch }) => branch),
     },
+    order: [...atWork, ...ended].flatMap(({ branch }) => idsOf(branch)),
   };
 }

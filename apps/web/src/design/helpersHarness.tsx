@@ -27,7 +27,6 @@ import {
 } from "@t3tools/client-runtime/state/subagentRuntime";
 
 import { AgentsPanel } from "~/components/AgentsPanel";
-import { RightPanelPage } from "~/components/RightPanelPage";
 import { deriveDock } from "~/components/chat/conversationDock.logic";
 import { showHelpers } from "~/components/chat/helperFocus";
 import { helperGroupsOf } from "~/components/chat/helperGroups.logic";
@@ -39,6 +38,7 @@ import {
 } from "~/components/chat/timelineContext";
 import { deriveWorkLogEntries } from "~/session-logic";
 import { helperFailure, helperLaunches, helperTurn, helperWait } from "./helpers.fixtures";
+import { HarnessPage } from "./panel-frame.fixtures";
 import "../index.css";
 
 const NOW = Date.now();
@@ -278,6 +278,15 @@ const BATCHES: OrchestrationThreadActivity[] = [
   helper("b-join", 2600, "Draw Repair table Join in", "Draw the Join in page of the repair table."),
   helper("b-mend", 2601, "Draw Repair table What we mend", "Draw the What we mend page."),
   helper("b-home", 2602, "Draw Repair table Home", "Draw the Home page of the repair table."),
+  ...call("b-join", "j1", 2598, 2, read("/var/www/app/design/repair-table/home.html")),
+  ...call("b-join", "j2", 2590, 9, edit("/var/www/app/design/repair-table/join.html")),
+  ...call(
+    "b-join",
+    "j3",
+    2570,
+    4,
+    bash("node look.mjs join.html", "Look at Join in, light and dark"),
+  ),
   usage("b-join", 2560, 31_200, 11),
   usage("b-mend", 2550, 104_600, 19),
   usage("b-home", 2550, 45_900, 16),
@@ -300,6 +309,23 @@ const BATCHES: OrchestrationThreadActivity[] = [
   usage("b-seeds-home", 8, 12_400, 5),
   usage("b-seeds", 8, 9_800, 4),
 ];
+
+/**
+ * The same batches as a real Mate's server hands them out today: a name, times and a report, with
+ * no task, model or tokens.
+ */
+const AS_SENT: OrchestrationThreadActivity[] = BATCHES.filter(
+  ({ payload }) => (payload as { usageSnapshot?: boolean }).usageSnapshot !== true,
+).map((sent) => {
+  const {
+    prompt: _prompt,
+    role: _role,
+    model: _model,
+    effort: _effort,
+    ...kept
+  } = sent.payload as Record<string, unknown>;
+  return { ...sent, payload: kept } as unknown as OrchestrationThreadActivity;
+});
 
 const member = (
   id: string,
@@ -367,9 +393,11 @@ const activities =
       ]
     : state === "batches" || state === "finishing"
       ? BATCHES
-      : state === "workflow"
-        ? WORKFLOW
-        : ACTIVITIES;
+      : state === "as-sent"
+        ? AS_SENT
+        : state === "workflow"
+          ? WORKFLOW
+          : ACTIVITIES;
 const readOf = (rows: ReadonlyArray<OrchestrationThreadActivity>) => {
   const model = deriveAgentPanelModel({ agents: foldSubagentActivities(rows) });
   const workLog = deriveWorkLogEntries(rows);
@@ -448,23 +476,18 @@ function Harness() {
         ) : null}
       </main>
       {panelOpen ? (
-        <aside
-          className="absolute inset-y-0 end-0 z-10 h-full max-w-full border-l border-border bg-background sm:relative"
-          style={{ width }}
-        >
-          <RightPanelPage kind="agents">
-            <AgentsPanel
-              activities={page.activities}
-              environmentId={ENVIRONMENT}
-              model={page.model}
-              groups={page.groups}
-              threadId={THREAD}
-              waitingOn={waitingOn}
-              showsScript
-              onAnswer={state === "needs-answer" ? ignore : undefined}
-            />
-          </RightPanelPage>
-        </aside>
+        <HarnessPage page="agents" width={width}>
+          <AgentsPanel
+            activities={page.activities}
+            environmentId={ENVIRONMENT}
+            model={page.model}
+            groups={page.groups}
+            threadId={THREAD}
+            waitingOn={waitingOn}
+            showsScript
+            onAnswer={state === "needs-answer" ? ignore : undefined}
+          />
+        </HarnessPage>
       ) : null}
     </div>
   );

@@ -11,7 +11,11 @@ export function StandMark({ mark }: Pick<SubagentStand, "mark">) {
   return mark === "running" ? (
     <Spinner role="presentation" size="sm" tone="busy" />
   ) : (
-    <StepGlyph state={mark} />
+    // A stopped one's mark is read on its own here: in the muted ink, never the faint one.
+    <StepGlyph
+      state={mark}
+      {...(mark === "stopped" ? { className: "text-muted-foreground" } : {})}
+    />
   );
 }
 

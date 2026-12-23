@@ -8,7 +8,7 @@
  */
 import { InlineFold } from "~/components/ui/opens";
 import { oneOrMany } from "@t3tools/shared/listWords";
-import { RUN_TRAY_WHOLE } from "./runTray";
+import { RUN_TRAY_HEAD, RUN_TRAY_WHOLE } from "./runTray";
 import type { OrchestrationThreadActivity, ScopedThreadRef } from "@t3tools/contracts";
 import {
   emptyAgentPanelModel,
@@ -18,6 +18,7 @@ import {
 } from "@t3tools/client-runtime/state/subagentRuntime";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
+import { statusLabel } from "@t3tools/client-runtime/zerops/statusPresentation";
 import { subagentName } from "@t3tools/client-runtime/zerops/subagentName";
 import { useCallback, useMemo, useState } from "react";
 
@@ -162,6 +163,7 @@ export function HelperCard({
   const now = helperNowWords(helper);
   const leftOut = useMemo(() => helperCallsLeftOut(helper, activities), [helper, activities]);
   const report = helper.status === "failed" ? (helper.error ?? helper.result) : helper.result;
+  const reports = !live && report !== null && report !== "";
   const cost = helperCostWords(helper);
   const stand = subagentStand(helper, waitingOn);
   return (
@@ -174,31 +176,36 @@ export function HelperCard({
         >
           {subagentName(helper.title, helper.role)}
         </h2>
-        <Text variant="note" className="flex items-center gap-1" render={<p />}>
-          <StandMark mark={stand.mark} />
-          {/* While it waits, the card under this says on whom. */}
-          {stand.word !== null && helper.status !== "waiting" ? (
-            <>
-              <StandWord ink={stand.ink} word={stand.word} />
-              <span aria-hidden>·</span>
-            </>
-          ) : null}
-          <span>
-            {`Started by ${startedBy} ${formatDayAwareTimestamp(helper.startedAt ?? helper.firstSeenAt, clock, undefined, "within")}`}
+        <Text variant="note" className="flex gap-1.5" render={<div />}>
+          <span className="flex h-lh items-center">
+            <StandMark mark={stand.mark} />
           </span>
-          {/* Its run's head keeps its time, where it has one. */}
-          {record !== null ? null : (
-            <>
-              <span aria-hidden>·</span>
-              <StandClock {...helperSpan(helper)} />
-            </>
-          )}
+          <div className="grid min-w-0 gap-0.5">
+            <p>
+              {/* While it waits, the card under this says on whom. */}
+              {helper.status === "waiting" ? (
+                "Waiting"
+              ) : stand.word === null ? (
+                live ? (
+                  "Working"
+                ) : (
+                  statusLabel("done")
+                )
+              ) : (
+                <StandWord ink={stand.ink} word={stand.word} />
+              )}
+              {/* Its turn's head says how long it worked, where it has one. */}
+              {record === null ? (
+                <>
+                  {" · "}
+                  <StandClock {...helperSpan(helper)} />
+                </>
+              ) : null}
+              {` · Started ${formatDayAwareTimestamp(helper.startedAt ?? helper.firstSeenAt, clock, undefined, "within")} by ${startedBy}`}
+            </p>
+            {cost === null ? null : <p>{cost}</p>}
+          </div>
         </Text>
-        {cost === null ? null : (
-          <Text variant="note" render={<p />}>
-            {cost}
-          </Text>
-        )}
       </header>
       {helper.status === "waiting" ? (
         <Card variant="flat" size="rows">
@@ -226,44 +233,42 @@ export function HelperCard({
         </Card>
       ) : null}
       {helper.prompt ? <HelperTask prompt={helper.prompt} /> : null}
-      {record !== null ? (
-        <TimelineRowCtx value={shared}>
-          <TimelineRowActivityCtx value={activity}>
-            <div className="grid min-w-0 gap-2">
-              {leftOut > 0 ? (
-                <Text variant="note" render={<p />}>
-                  {oneOrMany(
-                    leftOut,
-                    "1 earlier call not shown",
-                    `${leftOut} earlier calls not shown`,
-                  )}
-                </Text>
-              ) : null}
-              <div className={cn(RUN_TRAY_WHOLE, "min-w-0")}>
-                <RunChat row={record} />
-              </div>
-            </div>
-          </TimelineRowActivityCtx>
-        </TimelineRowCtx>
-      ) : live && now !== null ? (
-        // No steps to draw: what it does now, as its driver says it.
-        <p className="text-foreground/80 text-line">{now}</p>
-      ) : null}
-      {!live && report ? (
-        <section className="grid gap-1">
-          <SectionHeader
-            level={3}
-            size="panel"
-            title={helper.status === "failed" ? "Why it failed" : "Its report"}
-          />
-          <ChatMarkdown
-            className={helper.status === "failed" ? "text-status-failed-text" : "text-foreground"}
-            cwd={undefined}
-            text={report}
-            threadRef={threadRef}
-          />
-        </section>
-      ) : null}
+      {/* Its turn as the conversation draws the Mate's: what it did folded to a line, its report under
+          it in the same card. */}
+      {record === null && !reports && (!live || now === null) ? null : (
+        <div className="grid min-w-0 gap-2">
+          {leftOut > 0 ? (
+            <Text variant="note" render={<p />}>
+              {oneOrMany(leftOut, "1 earlier call not shown", `${leftOut} earlier calls not shown`)}
+            </Text>
+          ) : null}
+          <div className={cn(RUN_TRAY_WHOLE, "grid min-w-0 gap-2")} data-helper-turn>
+            {record !== null ? (
+              <TimelineRowCtx value={shared}>
+                <TimelineRowActivityCtx value={activity}>
+                  <div className={cn("min-w-0", reports && RUN_TRAY_HEAD)}>
+                    <RunChat row={record} />
+                  </div>
+                </TimelineRowActivityCtx>
+              </TimelineRowCtx>
+            ) : live && now !== null ? (
+              // No steps to draw: what it does now, as its driver says it.
+              <p className="text-foreground/80 text-line">{now}</p>
+            ) : null}
+            {reports ? (
+              <ChatMarkdown
+                className={cn(
+                  "pb-1",
+                  helper.status === "failed" ? "text-status-failed-text" : "text-foreground",
+                )}
+                cwd={undefined}
+                text={report ?? ""}
+                threadRef={threadRef}
+              />
+            ) : null}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
