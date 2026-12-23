@@ -1,16 +1,15 @@
 /**
- * "Who can ask <Mate>" on a Mate's page: two choices in place, the one in force chosen; its owner
- * picks, which saves at once with its refusal beside it; another reader reads it. Pattern: as
- * `FollowSettingCard` (a titled card of radio rows saving in place); differs: one setting, the owner's.
+ * "Who can ask <Mate>" on a Mate's page: two cards, the one in force chosen; its owner picks, which
+ * saves at once with its refusal under the title; another reader reads it. As `FollowRules`, which
+ * every choice of a rule is drawn as; its owner's alone.
  */
 import type { MateAsks } from "@t3tools/client-runtime/zerops/hq";
 import { useRef } from "react";
 
-import { Card } from "~/components/ui/card";
-import { List } from "~/components/ui/list";
-import { RadioGroup, RadioRow } from "~/components/ui/radio-group";
-import { Row } from "~/components/ui/row";
-import { Section } from "~/components/ui/section";
+import { SettingsGroup } from "~/components/settings/settingsLayout";
+import { RadioMark } from "~/components/settings/settingsParts";
+import { RadioCard, RadioGroup } from "~/components/ui/radio-group";
+import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import { pickIsChosen } from "~/zerops/follow.logic";
 import { useMateAsksSetting } from "~/zerops/useMateAsks";
@@ -34,60 +33,65 @@ export function MateAsksSettingView(props: MateAsksSettingViewProps) {
   // Set by the last pointer press or key; the arrow keys move the focus and save nothing.
   const chosen = useRef(false);
   return (
-    <Section data-mate-asks="" title="Asks from other Mates">
-      <Card size="rows">
-        <List>
-          <Row
-            line={
+    <SettingsGroup
+      action={
+        props.saving ? (
+          <span className="flex" role="status">
+            <Spinner size="sm" tone="muted" />
+            <span className="sr-only">Saving…</span>
+          </span>
+        ) : words.note === null ? undefined : (
+          <Text variant="note">{words.note}</Text>
+        )
+      }
+      bare
+      line={
+        <>
+          {words.line}
+          {props.trouble === null ? null : (
+            <Text role="alert" variant="error">
+              {" "}
+              {props.trouble}
+            </Text>
+          )}
+        </>
+      }
+      title={words.title}
+    >
+      <RadioGroup
+        aria-label={words.title}
+        data-mate-asks=""
+        disabled={!props.mine || props.saving}
+        layout="columns"
+        onKeyDown={(event) => {
+          chosen.current = pickIsChosen(event);
+        }}
+        onPointerDown={(event) => {
+          chosen.current = pickIsChosen(event);
+        }}
+        onValueChange={(picked) => {
+          if (!chosen.current || picked === props.asks) return;
+          chosen.current = false;
+          props.onPick(picked as MateAsks);
+        }}
+        value={props.asks}
+      >
+        {words.choices.map((choice) => (
+          <RadioCard
+            key={choice.value}
+            title={
               <>
-                {words.line}
-                {props.trouble === null ? null : (
-                  <Text className="block pt-1" render={<span role="alert" />} variant="note">
-                    {props.trouble}
-                  </Text>
-                )}
+                <RadioMark on={choice.value === props.asks} />
+                <span className="min-w-0 truncate">{choice.label}</span>
               </>
             }
-            lineWraps
-            meta={props.saving ? "Saving…" : undefined}
-            size="sm"
-            title={words.title}
-          />
-        </List>
-        <RadioGroup
-          aria-label={words.title}
-          disabled={!props.mine || props.saving}
-          layout="list"
-          onKeyDown={(event) => {
-            chosen.current = pickIsChosen(event);
-          }}
-          onPointerDown={(event) => {
-            chosen.current = pickIsChosen(event);
-          }}
-          onValueChange={(picked) => {
-            if (!chosen.current || picked === props.asks) return;
-            chosen.current = false;
-            props.onPick(picked as MateAsks);
-          }}
-          value={props.asks}
-        >
-          {words.choices.map((choice) => (
-            <RadioRow
-              key={choice.value}
-              line={choice.effect}
-              lineWraps
-              title={choice.label}
-              value={choice.value}
-            />
-          ))}
-        </RadioGroup>
-        {words.note === null ? null : (
-          <Text className="block px-3 pb-3" render={<p />} variant="note">
-            {words.note}
-          </Text>
-        )}
-      </Card>
-    </Section>
+            value={choice.value}
+          >
+            <span className="ps-5.5">{choice.effect}</span>
+          </RadioCard>
+        ))}
+      </RadioGroup>
+    </SettingsGroup>
   );
 }
 

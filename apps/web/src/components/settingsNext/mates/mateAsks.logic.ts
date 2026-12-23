@@ -12,7 +12,7 @@ export interface MateAsksWords {
   readonly title: string;
   readonly line: string;
   readonly choices: ReadonlyArray<MateAsksChoice>;
-  /** Said under the choices where the reader cannot change them; none for its owner. */
+  /** Said beside the title where the reader cannot change them; none for its owner. */
   readonly note: string | null;
 }
 
@@ -30,21 +30,17 @@ export function mateAsksWords(
   const where = project === undefined || project.trim() === "" ? `${name}'s project` : project;
   return {
     title: `Who can ask ${name}`,
-    line: `Another Mate's ask reaches ${name} straight away when everyone who uses that Mate can open ${where}. Otherwise it waits for a Send.`,
+    line: `An ask reaches ${name} straight away where everyone who uses the asking Mate can open ${where}, else after one Send.`,
     choices: [
       {
         value: "people",
         label: "People with access",
-        effect: mine
-          ? `Your Mates and your colleagues' Mates, when everyone who uses them can open ${where}.`
-          : `Its owner's Mates and colleagues' Mates, when everyone who uses them can open ${where}.`,
+        effect: mine ? "Your Mates and your colleagues'." : "Its owner's Mates and colleagues'.",
       },
       {
         value: "owner",
         label: mine ? "Only my Mates" : "Only its owner's Mates",
-        effect: mine
-          ? `Only your own Mates. Your colleagues' Mates can't ask ${name}.`
-          : `Only its owner's own Mates. Colleagues' Mates can't ask ${name}.`,
+        effect: mine ? "Your colleagues' Mates can't ask." : "Colleagues' Mates can't ask.",
       },
     ],
     note: mine ? null : `Only ${name}'s owner changes this.`,

@@ -121,7 +121,7 @@ export interface MatePageViewProps {
   readonly services?: ReactNode;
   /** Who may ask it (`MateAsksSetting`): after How it works, what it lets other Mates do. */
   readonly asks?: ReactNode;
-  /** How changes move, folded shut under Advanced (`FollowSettingsBlock advanced`), last. */
+  /** How changes move, folded shut under Advanced (`FollowSettingsFold`), last. */
   readonly follow?: ReactNode;
   readonly costAndVersion: MateCostAndVersion;
   readonly dialogs?: ReactNode;

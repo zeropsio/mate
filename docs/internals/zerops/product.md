@@ -64,9 +64,8 @@ this page adds only what a design needs on top. User-facing words are the
   public part of the project. It stays its author's; anyone allowed may merge or close it. Its pull
   request step opens it on GitHub, in a new tab.
 - **Preview** (V: **Preview**, **Open**, **Check again**): A change's own: its accepted version
-  joined with main as it was when the Preview was built. Two settings, under **How changes move** (folded
-  under **Advanced** on a project's and a Mate's page, its heading naming any rule not built-in),
-  decide what builds again by itself; the organization sets them, a project or a Mate may
+  joined with main as it was when the Preview was built. Two settings, **After Accept** and
+  **After Merge** (folded under **Advanced** on a project's and a Mate's page), decide what builds again by itself; the organization sets them, a project or a Mate may
   choose otherwise, and the nearest choice wins. _After Accept_: **Check once** (default) keeps the
   Preview built at Accept and Merge stays open on it while other changes merge, unless the change
   clashes with main: its Mate's repair then builds it again, as after any failed check (primer.md); **Check after every merge** builds it again on

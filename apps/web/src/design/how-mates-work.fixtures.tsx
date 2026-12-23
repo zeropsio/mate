@@ -15,16 +15,11 @@ const nothing = () => {};
 
 // As `followRows` says them at the organization's level.
 const EFFECTS = {
-  "build-once":
-    "Other merges build nothing again: the passing Preview still counts for Merge. Only a clash with main has the Mate fix it and the Preview build again.",
-  "follow-main":
-    "The Preview builds again each time another change merges. Merge waits until it passes.",
-  "every-push":
-    "Right away, each time main moves: a merge in Mate or a push to its branch on GitHub.",
-  "own-merges":
-    "Each Mate's merged app takes that Mate's merges right away. Other merges and pushes on GitHub wait for Update merged app.",
-  manual:
-    "They stay on what they run and show Out of date until someone presses Update merged app.",
+  "build-once": "Only a clash with main checks it again.",
+  "follow-main": "Merge waits until it passes again.",
+  "every-push": "Also a push on GitHub.",
+  "own-merges": "Everything else waits for Update.",
+  manual: "It says Out of date till then.",
 } as const;
 const LABELS = {
   "build-once": "Check once",
@@ -46,10 +41,10 @@ function rule(
   return {
     setting,
     title: setting === "afterAccept" ? "After Accept" : "After Merge",
-    question:
+    line:
       setting === "afterAccept"
-        ? "Other changes can merge between Accept and Merge. What happens to the Preview then?"
-        : undefined,
+        ? "Changing this rechecks every accepted change open now."
+        : "When a Mate's own copy of the merged app is brought up to date.",
     source: "Using the default",
     press: null,
     value,
@@ -60,8 +55,6 @@ function rule(
       builtIn: one === "build-once" || one === "every-push",
       checked: one === value,
     })),
-    after:
-      setting === "afterAccept" ? "Changing this rechecks every accepted change open now." : null,
     ...more,
   };
 }

@@ -5,7 +5,10 @@
 import { SearchIcon } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
+import { cn } from "~/lib/utils";
+
 import { Button } from "../ui/button";
+import { Dot } from "../ui/dot";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
 import { Tab, TabCount, TabLabel, TabPress, TabRow } from "../ui/tab-strip";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
@@ -53,6 +56,25 @@ export function SettingsChoice<T extends string>({
         ))}
       </ToggleGroup>
     </div>
+  );
+}
+
+/** The radio's mark on a card's first line: the card's own outline says the pick too. */
+export function RadioMark({ on }: { readonly on: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "grid size-4 shrink-0 place-items-center rounded-full border transition-colors duration-150 ease-out-strong",
+        on ? "border-primary bg-primary" : "border-input bg-field",
+      )}
+    >
+      {on ? (
+        <span className="flex text-primary-foreground">
+          <Dot size="sm" tone="current" />
+        </span>
+      ) : null}
+    </span>
   );
 }
 

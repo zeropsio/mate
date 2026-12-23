@@ -32,56 +32,45 @@ export const FOLLOW_VALUE_WORDS: { readonly [V in HqFollowValue]: string } = {
   manual: "Only by hand",
 };
 
-/** The block the two settings stand in, the same at every level: its title. */
-export const FOLLOW_BLOCK_TITLE = "How changes move";
-
-/**
- * What After Accept asks, said at the level it is read at. After Merge asks nothing: its choices'
- * effects say what moves the merged app, since main moves by a push on GitHub as well as a merge.
- */
-const QUESTIONS: { readonly [L in FollowLevelName]: string } = {
-  organisation:
-    "Other changes can merge between Accept and Merge. What happens to the Preview then?",
-  application:
-    "Other changes can merge between Accept and Merge. What happens to the Preview then?",
-  mate: "Other changes can merge between Accept and Merge. What happens to this Mate's Previews then?",
-};
-
 /** HQ's own default for each setting, where no level sets one. */
 export const FOLLOW_DEFAULTS: { readonly [S in HqFollowSettingName]: HqFollowValue } = {
   afterAccept: "build-once",
   afterMerge: "every-push",
 };
 
-/** The fold that holds How changes move on a project's and a Mate's page. */
+/** The fold that holds the two on a project's and a Mate's page. */
 export const FOLLOW_ADVANCED_TITLE = "Advanced";
 
-/** What a value does, in a line beside its choice. */
-function effectOf(level: FollowLevelName, value: HqFollowValue): string {
-  switch (value) {
-    case "build-once":
-      return "Other merges build nothing again: the passing Preview still counts for Merge. Only a clash with main has the Mate fix it and the Preview build again.";
-    case "follow-main":
-      return "The Preview builds again each time another change merges. Merge waits until it passes.";
-    case "every-push":
-      return "Right away, each time main moves: a merge in Mate or a push to its branch on GitHub.";
-    case "own-merges":
-      return level === "mate"
-        ? "Right away, each time this Mate merges a change. Other merges and pushes on GitHub wait for Update merged app."
-        : "Each Mate's merged app takes that Mate's merges right away. Other merges and pushes on GitHub wait for Update merged app.";
-    case "manual":
-      return level === "mate"
-        ? "It stays on what it runs and shows Out of date until someone presses Update merged app."
-        : "They stay on what they run and show Out of date until someone presses Update merged app.";
-  }
-}
-
-/** The line under After Accept's choices: what a change of it does to the work open now. */
-const RECHECKS: { readonly [L in FollowLevelName]: string } = {
-  organisation: "Changing this rechecks every accepted change open now.",
-  application: "Changing this rechecks every accepted change open now.",
-  mate: "Changing this rechecks every accepted change of this Mate open now.",
+/** What a value does, in the one line its choice says; the choice's picture says the order. */
+const EFFECTS: { readonly [V in HqFollowValue]: string } = {
+  "build-once": "Only a clash with main checks it again.",
+  "follow-main": "Merge waits until it passes again.",
+  "every-push": "Also a push on GitHub.",
+  "own-merges": "Everything else waits for Update.",
+  manual: "It says Out of date till then.",
 };
+
+/**
+ * The line under a setting's title, at the level it is read at: what a change of After Accept does
+ * to the work open now, and what After Merge brings up to date.
+ */
+const LINES: {
+  readonly [S in HqFollowSettingName]: { readonly [L in FollowLevelName]: string };
+} = {
+  afterAccept: {
+    organisation: "Changing this rechecks every accepted change open now.",
+    application: "Changing this rechecks every accepted change open now.",
+    mate: "Changing this rechecks every accepted change of this Mate open now.",
+  },
+  afterMerge: {
+    organisation: "When a Mate's own copy of the merged app is brought up to date.",
+    application: "When a Mate's own copy of the merged app is brought up to date.",
+    mate: "When its own copy of the merged app is brought up to date.",
+  },
+};
+
+export const followLine = (setting: HqFollowSettingName, level: FollowLevelName): string =>
+  LINES[setting][level];
 
 /** The level above, as the source line names it. */
 const ABOVE = { application: "organization", mate: "project" } as const;
@@ -142,16 +131,14 @@ export interface FollowSourcePress {
 export interface FollowRow {
   readonly setting: HqFollowSettingName;
   readonly title: string;
-  /** What it asks; none for After Merge, whose choices say it. */
-  readonly question: string | undefined;
+  /** What it is about, or what changing it does to the work open now. */
+  readonly line: string;
   /** Where the value in force comes from. */
   readonly source: string;
   readonly press: FollowSourcePress | null;
   readonly value: HqFollowValue;
   /** Every choice, shown in place; a reader who may not set this level sees them unpressable. */
   readonly choices: ReadonlyArray<FollowChoice>;
-  /** What changing it does to the work open now; `null` where it does nothing to it. */
-  readonly after: string | null;
 }
 
 export type FollowRows =
@@ -170,11 +157,10 @@ export type FollowRows =
     };
 
 function pressOf(level: FollowLevelName, held: HqFollowSetting): FollowSourcePress | null {
-  const words = FOLLOW_VALUE_WORDS[held.value];
   if (level === "organisation")
     return held.set === null ? null : { label: "Use the default", value: null };
-  if (held.set === null) return { label: `Keep ${words} for ${HERE[level]}`, value: held.value };
-  return { label: `Use the ${ABOVE[level]}'s setting`, value: null };
+  if (held.set === null) return { label: `Keep for ${HERE[level]}`, value: held.value };
+  return { label: `Use the ${ABOVE[level]}'s`, value: null };
 }
 
 export function followRows(
@@ -194,18 +180,17 @@ export function followRows(
     return {
       setting,
       title: FOLLOW_TITLES[setting],
-      question: setting === "afterAccept" ? QUESTIONS[level] : undefined,
+      line: followLine(setting, level),
       source: followFromWords(level, held, nameOf),
       press: writer ? pressOf(level, held) : null,
       value: held.value,
       choices: held.choices.map((value) => ({
         value,
         label: FOLLOW_VALUE_WORDS[value],
-        effect: effectOf(level, value),
+        effect: EFFECTS[value],
         builtIn: value === FOLLOW_DEFAULTS[setting],
         checked: held.value === value,
       })),
-      after: setting === "afterAccept" ? RECHECKS[level] : null,
     };
   };
   return {

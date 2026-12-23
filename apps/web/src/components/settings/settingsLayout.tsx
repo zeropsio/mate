@@ -157,7 +157,10 @@ export function SettingsGroup({
   bare = false,
   children,
   ...section
-}: Pick<ComponentProps<typeof Section>, "title" | "mark" | "count" | "action" | "line"> & {
+}: Pick<
+  ComponentProps<typeof Section>,
+  "title" | "mark" | "count" | "action" | "line" | "level"
+> & {
   readonly id?: string | undefined;
   readonly bare?: boolean | undefined;
   readonly children: ReactNode;

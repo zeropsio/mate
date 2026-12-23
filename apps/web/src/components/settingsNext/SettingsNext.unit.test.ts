@@ -144,8 +144,8 @@ async function general(page: HTMLElement) {
   };
 }
 
-// witness: apps/web/src/components/zerops/FollowSettings.tsx | {props.children} → {null}
-it("SNP7: The overview folds the project's name, its Rename… press and Delete project… shut under Advanced, after How changes move.", async () => {
+// witness: apps/web/src/components/zerops/FollowSettings.tsx | {children} → {null}
+it("SNP7: The overview folds the project's name, its Rename… press and Delete project… shut under Advanced, after the rules After Accept and After Merge.", async () => {
   const drawnGeneral = await drawn("overview-kettle", general);
   expect(drawnGeneral).toEqual({
     shut: ["Advanced"],

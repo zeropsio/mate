@@ -1,102 +1,255 @@
 /**
- * How changes move (`follow.logic`): one titled block, the same at the organization, a project and a
- * Mate. Each rule shows every choice in place with its effect, the built-in one tagged, the one in
- * force chosen; under its question where that value comes from and one press between this level
- * and the one above. A choice saves in place, its refusal beside it.
+ * How changes move (`follow.logic`), the same at the organization, a project and a Mate: when an
+ * accepted change is checked again, and when a Mate's own copy of the merged app is brought up to
+ * date.
+ *
+ * Each rule is a choice of cards, each card drawn as what happens on one line of five stops: blue
+ * is a press of yours or your Mate's, a ring somebody else's merge, a green check what happens by
+ * itself. The same stop stands in the same place on every card of a rule; one that does not happen
+ * is a gap. Beside its title where the value in force comes from and one press between this level
+ * and the one above. A choice saves in place, its refusal under the title.
  */
-import { Button } from "~/components/ui/button";
-import { Card } from "~/components/ui/card";
-import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
-import { List } from "~/components/ui/list";
-import { RadioGroup, RadioRow } from "~/components/ui/radio-group";
-import { Row } from "~/components/ui/row";
-import { Section, SectionHeader } from "~/components/ui/section";
-import { Text } from "~/components/ui/text";
+import { CheckIcon } from "lucide-react";
 import { type ReactNode, useRef } from "react";
+
+import { Badge } from "~/components/ui/badge";
+import { Button } from "~/components/ui/button";
+import { Collapsible, CollapsiblePanel } from "~/components/ui/collapsible";
+import { Loading } from "~/components/ui/loading";
+import { RadioCard, RadioGroup } from "~/components/ui/radio-group";
+import { SectionHeader } from "~/components/ui/section";
+import { Spinner } from "~/components/ui/spinner";
+import { Text } from "~/components/ui/text";
 import {
-  FOLLOW_BLOCK_TITLE,
   FOLLOW_ADVANCED_TITLE,
+  FOLLOW_TITLES,
+  followLine,
   type FollowLevel,
+  type FollowLevelName,
   type FollowRow,
-  type FollowRows,
   type FollowValue,
   pickIsChosen,
 } from "~/zerops/follow.logic";
 import { useFollowSettings } from "~/zerops/useFollowSettings";
 
+import { SettingsGroup, SettingsRow } from "../settings/settingsLayout";
+import { RadioMark } from "../settings/settingsParts";
 import { searchableSetting } from "../settings/settingsSearch";
 
-function statusOf(rows: FollowRows): string | null {
-  if (rows.kind === "reading") return "Waiting for HQ…";
-  if (rows.kind === "failed") return rows.words;
-  return null;
+type Stop = readonly ["yours" | "theirs" | "done", string] | null;
+
+/** The line's five places: a card's stops by place, the same place on every card of a rule. */
+const PLACES = ["first", "second", "third", "fourth", "fifth"] as const;
+
+/** Each choice as what happens, in order. */
+const STOPS: { readonly [V in FollowValue]: ReadonlyArray<Stop> } = {
+  "build-once": [
+    ["yours", "Accept"],
+    ["done", "checked"],
+    ["theirs", "another"],
+    null,
+    ["yours", "Merge"],
+  ],
+  "follow-main": [
+    ["yours", "Accept"],
+    ["done", "checked"],
+    ["theirs", "another"],
+    ["done", "again"],
+    ["yours", "Merge"],
+  ],
+  "every-push": [
+    ["theirs", "another"],
+    ["done", "updated"],
+    ["yours", "its own"],
+    ["done", "updated"],
+    null,
+  ],
+  "own-merges": [["theirs", "another"], null, ["yours", "its own"], ["done", "updated"], null],
+  manual: [
+    ["theirs", "another"],
+    null,
+    ["yours", "its own"],
+    ["yours", "Update"],
+    ["done", "updated"],
+  ],
+};
+
+const STOP_MARK = {
+  yours: <span className="size-3.5 rounded-full bg-primary" />,
+  theirs: <span className="size-3 rounded-full border-2 border-muted-foreground bg-card" />,
+  done: (
+    <span className="grid size-4 place-items-center rounded-full bg-status-ok text-card">
+      <CheckIcon className="size-2.5" strokeWidth={3.5} />
+    </span>
+  ),
+} as const;
+
+/** A card's five stops on one line, a gap where one does not happen. */
+function Track({ stops }: { readonly stops: ReadonlyArray<Stop> }) {
+  return (
+    <span aria-hidden="true" className="relative mt-3 grid grid-cols-5">
+      <span className="absolute inset-x-[10%] top-2 h-0.5 -translate-y-1/2 bg-border" />
+      {PLACES.map((place, at) => {
+        const stop = stops[at] ?? null;
+        return (
+          <span className="relative grid justify-items-center gap-1.5" key={place}>
+            <span className="grid h-4 place-items-center">
+              {stop === null ? null : STOP_MARK[stop[0]]}
+            </span>
+            <Text variant="note">{stop?.[1] ?? "\u00a0"}</Text>
+          </span>
+        );
+      })}
+    </span>
+  );
 }
 
-function FollowSettingCard({
-  row,
+/** Both rules at a level, each its own heading and its cards; `heading` where they stand in a fold. */
+export function FollowRules({
+  level,
+  heading,
   rows,
+  save,
+  again,
+}: {
+  readonly level: FollowLevelName;
+  readonly heading?: 3;
+} & ReturnType<typeof useFollowSettings>) {
+  // Settings' search finds the organization's.
+  const idOf = (setting: FollowRow["setting"]) =>
+    level === "organisation"
+      ? searchableSetting(
+          setting === "afterAccept" ? "zerops-follow-accept" : "zerops-follow-merge",
+        ).id
+      : undefined;
+  if (rows.kind !== "shown")
+    return (
+      <>
+        {(["afterAccept", "afterMerge"] as const).map((setting) => (
+          <SettingsGroup
+            bare={rows.kind === "reading"}
+            id={idOf(setting)}
+            key={setting}
+            level={heading}
+            line={followLine(setting, level)}
+            title={FOLLOW_TITLES[setting]}
+          >
+            {rows.kind === "reading" ? (
+              <Loading count={setting === "afterAccept" ? 2 : 3} label="The rules" shape="cards" />
+            ) : (
+              <SettingsRow
+                control={
+                  <Button onClick={again} size="sm" variant="secondary">
+                    Retry read
+                  </Button>
+                }
+                description={<span role="alert">{rows.words}</span>}
+                title="HQ didn't answer"
+              />
+            )}
+          </SettingsGroup>
+        ))}
+      </>
+    );
+  const { note } = rows;
+  return (
+    <>
+      {rows.rows.map((row, at) => (
+        <FollowRule
+          editable={rows.editable}
+          heading={heading}
+          id={idOf(row.setting)}
+          key={row.setting}
+          onPick={(value) => save({ setting: row.setting, value })}
+          row={row}
+          saving={rows.saving}
+          said={
+            at === 0 && (note !== null || rows.alert !== null) ? (
+              <>
+                {note}
+                {rows.alert === null ? null : (
+                  <Text role="alert" variant="error">
+                    {note === null ? null : " "}
+                    {rows.alert}
+                  </Text>
+                )}
+              </>
+            ) : null
+          }
+        />
+      ))}
+    </>
+  );
+}
+
+function FollowRule({
+  row,
+  id,
+  heading,
+  editable,
+  saving,
+  said,
   onPick,
-  organisation,
 }: {
   readonly row: FollowRow;
-  readonly rows: Extract<FollowRows, { kind: "shown" }>;
+  readonly id: string | undefined;
+  readonly heading: 3 | undefined;
+  readonly editable: boolean;
+  readonly saving: boolean;
+  /** A stale read's note or a refused write's words, over the cards. */
+  readonly said: ReactNode;
   readonly onPick: (value: FollowValue | null) => void;
-  /** Settings › Zerops: its search finds each setting. */
-  readonly organisation: boolean;
 }) {
   // Set by the last pointer press or key; the arrow keys move the focus and save nothing.
   const chosen = useRef(false);
   const { press } = row;
   return (
-    <Card
-      data-follow-setting={row.setting}
-      id={
-        organisation
-          ? searchableSetting(
-              row.setting === "afterAccept" ? "zerops-follow-accept" : "zerops-follow-merge",
-            ).id
-          : undefined
+    <SettingsGroup
+      action={
+        <span className="flex items-center gap-2">
+          {saving ? (
+            <span className="flex" role="status">
+              <Spinner size="sm" tone="muted" />
+              <span className="sr-only">Saving…</span>
+            </span>
+          ) : null}
+          {/* Nobody set it: the chosen card's own tag says it is built in. */}
+          {press === null ? null : (
+            <Text data-follow-source="" variant="note">
+              {row.source}
+            </Text>
+          )}
+          {press === null ? null : (
+            // Its words end on the cards' edge.
+            <Button
+              className="-me-2"
+              disabled={!editable}
+              onClick={() => onPick(press.value)}
+              size="xs"
+              variant="ghost"
+            >
+              {press.label}
+            </Button>
+          )}
+        </span>
       }
-      size="rows"
+      bare
+      id={id}
+      level={heading}
+      line={
+        <>
+          {row.line}
+          {said === null ? null : <> {said}</>}
+        </>
+      }
+      title={row.title}
     >
-      <List>
-        <Row
-          line={
-            <>
-              {row.question}
-              <Text
-                className={row.question === undefined ? "block" : "block pt-1"}
-                data-follow-source=""
-                render={<span />}
-                variant="note"
-              >
-                {row.source}
-                {press === null ? null : (
-                  <>
-                    {" · "}
-                    <Button
-                      disabled={!rows.editable}
-                      onClick={() => onPick(press.value)}
-                      size="2xs"
-                      variant="link"
-                    >
-                      {press.label}
-                    </Button>
-                  </>
-                )}
-              </Text>
-            </>
-          }
-          lineWraps
-          meta={rows.saving ? "Saving…" : undefined}
-          size="sm"
-          title={row.title}
-        />
-      </List>
       <RadioGroup
         aria-label={row.title}
-        disabled={!rows.editable}
-        layout="list"
+        className={row.choices.length >= 3 ? "sm:grid-cols-3" : undefined}
+        data-follow-setting={row.setting}
+        disabled={!editable}
+        layout="columns"
         onKeyDown={(event) => {
           chosen.current = pickIsChosen(event);
         }}
@@ -111,41 +264,39 @@ function FollowSettingCard({
         value={row.value}
       >
         {row.choices.map((choice) => (
-          <RadioRow
+          <RadioCard
             key={choice.value}
-            line={choice.effect}
-            lineWraps
-            meta={choice.builtIn ? "Built-in" : undefined}
-            title={choice.label}
+            title={
+              <>
+                <RadioMark on={choice.checked} />
+                <span className="min-w-0 truncate">{choice.label}</span>
+                {choice.builtIn ? <Badge>Built-in</Badge> : null}
+              </>
+            }
             value={choice.value}
-          />
+          >
+            <span className="ps-5.5">{choice.effect}</span>
+            <Track stops={STOPS[choice.value]} />
+          </RadioCard>
         ))}
       </RadioGroup>
-      {row.after === null ? null : (
-        <Text className="block px-3 pb-3" render={<p />} variant="note">
-          {row.after}
-        </Text>
-      )}
-    </Card>
+    </SettingsGroup>
   );
 }
 
 /**
- * The organization's (Settings › Zerops), a project's (its settings) or a Mate's (its page): one block
- * with both rules. `advanced` (a project's and a Mate's page) folds it shut under Advanced, and
- * folds `children` in after it: what else that page keeps out of sight (a project's own name and
- * Delete), each section on the page's 48 px rhythm.
+ * A project's or a Mate's rules on its page, folded shut under Advanced with `children` after them:
+ * what else that page keeps out of sight (a project's own name and Delete), each section on the
+ * page's 48 px rhythm.
  */
-export function FollowSettingsBlock(
-  props:
-    | { readonly level: FollowLevel; readonly advanced?: false }
-    | { readonly level: FollowLevel; readonly advanced: true; readonly children?: ReactNode },
-) {
-  const { level } = props;
-  const { rows, save, again } = useFollowSettings(level);
-  if (props.advanced !== true) {
-    return <FollowBlock again={again} level={level} rows={rows} save={save} />;
-  }
+export function FollowSettingsFold({
+  level,
+  children,
+}: {
+  readonly level: FollowLevel;
+  readonly children?: ReactNode;
+}) {
+  const follow = useFollowSettings(level);
   return (
     <Collapsible
       className="flex min-w-0 flex-col gap-3"
@@ -155,63 +306,10 @@ export function FollowSettingsBlock(
       <SectionHeader folds title={FOLLOW_ADVANCED_TITLE} />
       <CollapsiblePanel>
         <div className="flex min-w-0 flex-col gap-12">
-          <FollowBlock again={again} heading={3} level={level} rows={rows} save={save} />
-          {props.children}
+          <FollowRules heading={3} level={level.level} {...follow} />
+          {children}
         </div>
       </CollapsiblePanel>
     </Collapsible>
-  );
-}
-
-function FollowBlock({
-  level,
-  rows,
-  save,
-  again,
-  heading,
-}: {
-  readonly level: FollowLevel;
-  readonly heading?: 3;
-} & ReturnType<typeof useFollowSettings>) {
-  return (
-    <Section data-follow-block="" level={heading} title={FOLLOW_BLOCK_TITLE}>
-      {rows.kind !== "shown" ? (
-        <Card size="rows">
-          <List>
-            <Row
-              control={
-                rows.kind === "failed" ? (
-                  <Button onClick={again} size="sm" variant="secondary">
-                    Retry read
-                  </Button>
-                ) : undefined
-              }
-              line={statusOf(rows)}
-              lineWraps
-              size="sm"
-              title={FOLLOW_BLOCK_TITLE}
-            />
-          </List>
-        </Card>
-      ) : (
-        <>
-          {rows.note === null && rows.alert === null ? null : (
-            <Text className="px-1" render={<p />} variant="note">
-              {rows.note}
-              {rows.alert === null ? null : <span role="alert"> {rows.alert}</span>}
-            </Text>
-          )}
-          {rows.rows.map((row) => (
-            <FollowSettingCard
-              key={row.setting}
-              onPick={(value) => save({ setting: row.setting, value })}
-              organisation={level.level === "organisation"}
-              row={row}
-              rows={rows}
-            />
-          ))}
-        </>
-      )}
-    </Section>
   );
 }

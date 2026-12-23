@@ -46,7 +46,7 @@ import { HAND_OVER_AGAIN } from "~/zerops/mateHandOver.logic";
 import { MatePageLink, SettingsSubPage } from "../SettingsSubPage";
 import { MateServiceList, useMateServices } from "./MateServices";
 import { MateMainPreview } from "~/components/zerops/place/MateMainPreview";
-import { FollowSettingsBlock } from "~/components/zerops/FollowSettings";
+import { FollowSettingsFold } from "~/components/zerops/FollowSettings";
 
 import { MateAsksSetting } from "./MateAsksSetting";
 import type { MateSubPage, SettingsSearch } from "../settingsNext.logic";
@@ -511,11 +511,11 @@ function ExistingMatePage({
       services={reach.live ? <MateServiceList services={services} /> : undefined}
       mainPreview={<MateMainPreview form="page" groupId={groupId} mateProjectId={projectId} />}
       follow={
-        <FollowSettingsBlock advanced level={{ level: "mate", projectId }}>
+        <FollowSettingsFold level={{ level: "mate", projectId }}>
           {controlsEnvironment !== undefined && reading.person?.entry === "operates" ? (
             <LiveMateExperimental environmentId={controlsEnvironment} name={name} open={pageLink} />
           ) : null}
-        </FollowSettingsBlock>
+        </FollowSettingsFold>
       }
       asks={<MateAsksSetting name={name} projectId={projectId} />}
     />

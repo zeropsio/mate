@@ -11,7 +11,7 @@ describe("mateAsksWords", () => {
       "People with access",
       "Only my Mates",
     ]);
-    expect(words.choices[0]?.effect).toContain("can open Billing API");
+    expect(words.line).toContain("can open Billing API");
     expect(words.note).toBeNull();
   });
 

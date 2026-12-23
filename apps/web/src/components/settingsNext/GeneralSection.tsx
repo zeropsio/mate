@@ -9,7 +9,7 @@ import { Section } from "~/components/ui/section";
 import { Skeleton } from "~/components/ui/skeleton";
 import { PageBody } from "~/components/ui/page";
 import { ZeropsRenameProjectDialog } from "~/components/zerops/ZeropsRenameProjectDialog";
-import { FollowSettingsBlock } from "~/components/zerops/FollowSettings";
+import { FollowSettingsFold } from "~/components/zerops/FollowSettings";
 
 /**
  * The project's own settings, all folded shut under Advanced: How changes move, then the project
@@ -29,7 +29,7 @@ export function GeneralSection({
   const [renaming, setRenaming] = useState(false);
   return (
     <PageBody data-settings-general="">
-      <FollowSettingsBlock advanced level={{ level: "application", appId: groupId }}>
+      <FollowSettingsFold level={{ level: "application", appId: groupId }}>
         <Section level={3} title="Project">
           <Card size="rows">
             <List>
@@ -87,7 +87,7 @@ export function GeneralSection({
             </List>
           </Card>
         </Section>
-      </FollowSettingsBlock>
+      </FollowSettingsFold>
       {renaming && name !== undefined ? (
         <ZeropsRenameProjectDialog groupId={groupId} onClose={() => setRenaming(false)} />
       ) : null}

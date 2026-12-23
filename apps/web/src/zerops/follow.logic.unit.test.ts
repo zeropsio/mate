@@ -50,21 +50,19 @@ it("CDS-FOLLOW-CHOICES: Every level shows the setting's choices with their effec
   expect(app.kind === "shown" && app.rows[0]).toMatchObject({
     title: "After Accept",
     source: "From the organization · set by Jana",
-    after: "Changing this rechecks every accepted change open now.",
+    line: "Changing this rechecks every accepted change open now.",
     choices: [
       {
         value: "build-once",
         label: "Check once",
-        effect:
-          "Other merges build nothing again: the passing Preview still counts for Merge. Only a clash with main has the Mate fix it and the Preview build again.",
+        effect: "Only a clash with main checks it again.",
         builtIn: true,
         checked: false,
       },
       {
         value: "follow-main",
         label: "Check after every merge",
-        effect:
-          "The Preview builds again each time another change merges. Merge waits until it passes.",
+        effect: "Merge waits until it passes again.",
         builtIn: false,
         checked: true,
       },
@@ -77,7 +75,7 @@ it("CDS-FOLLOW-CHOICES: Every level shows the setting's choices with their effec
   ]);
 });
 
-// witness: apps/web/src/zerops/follow.logic.ts |   if (held.set === null) return { label: `Keep ${words} for ${HERE[level]}`, value: held.value }; →   if (held.set === null) return null;
+// witness: apps/web/src/zerops/follow.logic.ts |   if (held.set === null) return { label: `Keep for ${HERE[level]}`, value: held.value }; →   if (held.set === null) return null;
 it("CDS-FOLLOW-PRESS: Under a value from above the press keeps it on this level by writing it; under this level's own the press writes null to take the level above's; the organization's goes back to the default only when set", () => {
   const press = (
     level: "organisation" | "application" | "mate",
@@ -87,15 +85,15 @@ it("CDS-FOLLOW-PRESS: Under a value from above the press keeps it on this level 
     return rows.kind === "shown" ? rows.rows[0]?.press : undefined;
   };
   expect(press("application", { from: "organisation" })).toEqual({
-    label: "Keep Check once for this project",
+    label: "Keep for this project",
     value: "build-once",
   });
   expect(press("mate", { set: "follow-main", value: "follow-main", from: "mate" })).toEqual({
-    label: "Use the project's setting",
+    label: "Use the project's",
     value: null,
   });
   expect(press("application", { set: "build-once", from: "application" })).toEqual({
-    label: "Use the organization's setting",
+    label: "Use the organization's",
     value: null,
   });
   expect(press("organisation", {})).toBeNull();
