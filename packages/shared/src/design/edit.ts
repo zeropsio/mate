@@ -660,7 +660,11 @@ const attributeSplices = (
     let at: number;
     let separator = " ";
     if (lastEnd === null) {
-      at = node.startTag[0] + 1 + node.tag.length;
+      // After the tag's name as the text writes it: a component's `<template>` reads as its body.
+      at =
+        node.startTag[0] +
+        1 +
+        (/^<([^\s/>]+)/.exec(text.slice(node.startTag[0]))?.[1]?.length ?? 0);
     } else {
       at = lastEnd;
       const lastStart = Math.max(
