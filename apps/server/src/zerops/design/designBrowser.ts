@@ -176,7 +176,21 @@ export function decodeSnapshot(
   // Only the attributes a screen writes, and an address only of the web or a picture's own data.
   const attributes: Record<string, string> = {};
   for (const [name, entry] of Object.entries(strings(value.attributes))) {
-    if (!["src", "alt", "href", "placeholder", "type", "colspan", "rowspan"].includes(name))
+    if (
+      ![
+        "src",
+        "alt",
+        "href",
+        "placeholder",
+        "type",
+        "colspan",
+        "rowspan",
+        "name",
+        "value",
+        "checked",
+        "selected",
+      ].includes(name)
+    )
       continue;
     if ((name === "colspan" || name === "rowspan") && !/^\d{1,3}$/u.test(entry)) continue;
     if ((name === "src" || name === "href") && !/^(https?:|data:image\/)/iu.test(entry)) continue;

@@ -158,6 +158,34 @@ export function incomingTaker(host: BringInHost): IncomingTaker {
   };
 }
 
+/**
+ * Pasted fields whose group (`name`) the screen already uses take a name of their own: a choice
+ * from elsewhere never joins one of the page's by accident.
+ */
+function ownGroups(html: string, screen: string): string {
+  const named = (text: string) =>
+    new Set(
+      [...text.matchAll(/<(?:input|select|textarea)\b[^>]*?\sname="([^"]+)"/giu)].map(
+        (found) => found[1]!,
+      ),
+    );
+  const taken = named(screen);
+  const renamed = new Map<string, string>();
+  for (const name of named(html)) {
+    if (!taken.has(name)) continue;
+    let next = 2;
+    while (taken.has(`${name}-${next}`)) next++;
+    renamed.set(name, `${name}-${next}`);
+    taken.add(`${name}-${next}`);
+  }
+  if (renamed.size === 0) return html;
+  return html.replace(
+    /(<(?:input|select|textarea)\b[^>]*?\sname=")([^"]+)"/giu,
+    (whole, start: string, name: string) =>
+      renamed.has(name) ? `${start}${renamed.get(name)!}"` : whole,
+  );
+}
+
 /** Copied markup without a document's wrapping or the copying browser's own marks. */
 function cleanCopiedHtml(html: string): string {
   const body = /<body[^>]*>([\s\S]*)<\/body>/iu.exec(html)?.[1] ?? html;
@@ -395,7 +423,11 @@ async function bringOne(
       const html = entry.own ? entry.html : (cleaned?.html ?? entry.html);
       // Its page's variables come into the design's with it.
       const theme = cleaned?.theme ? [cleaned.theme] : [];
-      if (at) return insert(html, theme);
+      if (at)
+        return insert(
+          entry.own ? html : ownGroups(html, s().files.get(at.screen)?.text ?? ""),
+          theme,
+        );
       // A piece's screen is of its own size; a page's is the window's width and flows: it names
       // no height, so it grows as it is changed. Called as the page calls itself.
       const title = titleOf(entry.html) ?? "Pasted";

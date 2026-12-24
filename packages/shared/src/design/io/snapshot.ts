@@ -431,6 +431,14 @@ export function snapshotToHtml(
       attributes.push(`placeholder="${escapeAttribute(placeholder)}"`);
     }
     if (tag === "input" && type) attributes.push(`type="${escapeAttribute(type)}"`);
+    // A field's group, its answer, and whether it is chosen: a choice of two stays one.
+    const { name, value, checked, selected } = element.attributes;
+    if (["input", "select", "textarea"].includes(tag) && name)
+      attributes.push(`name="${escapeAttribute(name)}"`);
+    if ((tag === "input" || tag === "option") && value !== undefined)
+      attributes.push(`value="${escapeAttribute(value)}"`);
+    if (tag === "input" && checked !== undefined) attributes.push("checked");
+    if (tag === "option" && selected !== undefined) attributes.push("selected");
     for (const name of ["colspan", "rowspan"] as const) {
       const span = element.attributes[name];
       if ((tag === "td" || tag === "th") && span && /^\d{1,3}$/u.test(span))

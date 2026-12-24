@@ -63,6 +63,9 @@ interface El extends Item {
   readonly alt?: string;
   readonly href?: string;
   readonly type?: string;
+  /** A field's state as it stands: a choice chosen, an option picked. */
+  readonly checked?: boolean;
+  readonly selected?: boolean;
   readonly width?: number;
   readonly height?: number;
   getAttribute(name: string): string | null;
@@ -709,6 +712,19 @@ function snapshotPage(
     const placeholder = element.getAttribute("placeholder");
     if (placeholder) attributes.placeholder = placeholder;
     if (tag === "input" && element.type) attributes.type = element.type;
+    // A field keeps what makes it one: its group (`name`), what it answers (`value`), and
+    // whether it is chosen as the page stands, typed in or not.
+    if (tag === "input" || tag === "select" || tag === "textarea") {
+      const name = element.getAttribute("name");
+      if (name) attributes.name = name;
+    }
+    if (tag === "input" || tag === "option") {
+      const value = element.getAttribute("value");
+      if (value !== null) attributes.value = value;
+    }
+    if (tag === "input" && /^(radio|checkbox)$/u.test(element.type ?? "") && element.checked)
+      attributes.checked = "";
+    if (tag === "option" && element.selected) attributes.selected = "";
     if (tag === "td" || tag === "th") {
       for (const name of ["colspan", "rowspan"]) {
         const span = element.getAttribute(name);
