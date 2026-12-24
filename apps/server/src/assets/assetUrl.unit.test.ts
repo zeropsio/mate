@@ -11,6 +11,7 @@ import * as Path from "effect/Path";
 import * as ServerConfig from "../config.ts";
 import { MateEngine } from "../engine/MateEngine.ts";
 import { inertMateEngine } from "../engine/testing/inertEngine.ts";
+import type { RecordText } from "../engine/read/recordTexts.ts";
 import type { ProjectionSnapshotQuery } from "../orchestration/Services/ProjectionSnapshotQuery.ts";
 import * as ProjectFaviconResolver from "../project/ProjectFaviconResolver.ts";
 import * as T3ProjectFileLoader from "../project/T3ProjectFileLoader.ts";
@@ -39,9 +40,13 @@ const disk = Effect.gen(function* () {
 // The conversation's workspace and its record's stored texts, as the engine names them.
 let workspaceRoot = "";
 let markdownRoot: string | undefined;
-let record: Array<{ readonly text: string; readonly words: boolean; readonly plain?: true }> = [];
-const said = (text: string) =>
-  record.push({ text: JSON.stringify({ kind: "note", text }), words: true });
+let record: Array<RecordText> = [];
+const said = (text: string, note?: string, pictures?: ReadonlyArray<object>) =>
+  record.push({
+    text: JSON.stringify({ kind: "note", text, ...(pictures ? { pictures } : {}) }),
+    words: true,
+    ...(note === undefined ? {} : { note }),
+  });
 const called = (body: object) =>
   record.push({ text: JSON.stringify({ kind: "call", ...body }), words: false });
 const provided = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -349,6 +354,49 @@ const PIXEL = Buffer.from(
 );
 const drawing = (width: number) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="10"/>`;
+
+// witness: apps/server/src/assets/ImageAsset.ts | if (asset !== undefined) add(kept, note, target); → if (asset === undefined) add(kept, note, target);
+it.effect(
+  "AS-KEPT-FIRST: A picture asked by its path is the kept one when one answer alone shows it by its path, and the file as it stands when a second one does, until the file is gone; breaks: an answer that shows a file drawn anew shows the picture an earlier answer kept",
+  () =>
+    provided(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { root } = yield* disk;
+        workspaceRoot = root;
+        record = [];
+        const home = path.join(root, "home.svg");
+        const text = `![Home](${home})`;
+        yield* fs.writeFileString(home, drawing(20));
+        yield* retainMedia({
+          resource: { _tag: "workspace-file", threadId: thread, path: home },
+          sourcePath: home,
+          canonicalFile: yield* fs.realPath(home),
+        });
+        yield* fs.writeFileString(home, drawing(30));
+        const width = createAssetUrl({
+          projectionSnapshotQuery: {} as ProjectionSnapshotQuery["Service"],
+          reach: Effect.succeed(WORKER),
+        })({
+          resource: { _tag: "workspace-file", threadId: thread, path: home },
+          imageMode: "reference",
+        }).pipe(
+          Effect.map((image) => ("imageDimensions" in image ? image.imageDimensions?.width : null)),
+        );
+        // One long answer comes as its row and as its whole text; one with a copy of its own asks for that.
+        said(text, "first");
+        record.push({ text, words: true, plain: true, note: "first" });
+        said("Preview only", "own", [{ target: home, asset: "mate-asset:x" }]);
+        record.push({ text, words: true, plain: true, note: "own" });
+        expect(yield* width).toBe(20);
+        said(text, "second");
+        expect(yield* width).toBe(30);
+        yield* fs.remove(home);
+        expect(yield* width).toBe(20);
+      }),
+    ),
+);
 
 // witness: apps/server/src/assets/RetainedMedia.ts | kept.push({ target, asset: `mate-asset:${id}`, width, height }); → kept.push({ target, width, height });
 it.effect(

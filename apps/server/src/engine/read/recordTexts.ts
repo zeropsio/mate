@@ -12,6 +12,8 @@ export interface RecordText {
   readonly words: boolean;
   /** A text kept whole beside its item's preview (`engine_item_detail`): the words themselves, not JSON. */
   readonly plain?: true;
+  /** The Mate's note the text is of, by its item: a long one comes as its row and as its whole text. */
+  readonly note?: string;
 }
 
 /**
@@ -35,17 +37,20 @@ export const readRecordTexts = Effect.fn("readRecordTexts")(function* (
     readonly text: string;
     readonly words: number;
     readonly plain: number;
+    readonly note: string | null;
   }>`
-    SELECT body_json AS text, kind IN ('person', 'note') AS words, 0 AS plain FROM engine_item
+    SELECT body_json AS text, kind IN ('person', 'note') AS words, 0 AS plain,
+      CASE kind WHEN 'note' THEN item_id END AS note
+    FROM engine_item
     WHERE engine_item.conversation_id = ${conversationId}
       AND ${sql.or(inner.map((needle) => sql`instr(body_json, ${needle}) > 0`))}
     UNION ALL
-    SELECT data_json AS text, 0 AS words, 0 AS plain FROM engine_item_data
+    SELECT data_json AS text, 0 AS words, 0 AS plain, NULL AS note FROM engine_item_data
     WHERE conversation_id = ${conversationId}
       AND ${sql.or(inner.map((needle) => sql`instr(data_json, ${needle}) > 0`))}
     UNION ALL
     SELECT engine_item_detail.body AS text, engine_item.kind IN ('person', 'note') AS words,
-      1 AS plain
+      1 AS plain, CASE engine_item.kind WHEN 'note' THEN engine_item.item_id END AS note
     FROM engine_item_detail JOIN engine_item
       ON engine_item.item_id = engine_item_detail.item_id
       AND engine_item.conversation_id = ${conversationId}
@@ -55,5 +60,6 @@ export const readRecordTexts = Effect.fn("readRecordTexts")(function* (
     text: row.text,
     words: Number(row.words) === 1,
     ...(Number(row.plain) === 1 ? { plain: true as const } : {}),
+    ...(row.note === null ? {} : { note: row.note }),
   })) as ReadonlyArray<RecordText>;
 });
