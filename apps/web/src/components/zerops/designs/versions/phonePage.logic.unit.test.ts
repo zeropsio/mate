@@ -17,7 +17,9 @@ it("VER-PHONE-PAGE: A screen with a phone page beside it can have that page foll
     [null, false, null, null],
   ];
   for (const [screen, part, width, page] of table) {
-    expect(phonePageOf({ screen, part, width, screens: SCREENS })).toEqual(page);
+    expect(phonePageOf({ screen, part, width, screens: SCREENS, pages: new Set(SCREENS) })).toEqual(
+      page,
+    );
   }
 });
 

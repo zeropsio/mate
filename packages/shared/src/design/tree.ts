@@ -2,7 +2,7 @@
 import { parse, type DefaultTreeAdapterTypes } from "parse5";
 
 import type { Layer, NodeId, ScreenHead, ScreenNode, ScreenTree, TextRange } from "./model.ts";
-import { designFileKind } from "./format.ts";
+import { designFileKind, type DesignPages, type PageSelf } from "./format.ts";
 import { BODY_LAYER, layerOf, nameOf, screenNames, type NamingSource } from "./naming.ts";
 
 type Element = DefaultTreeAdapterTypes.Element;
@@ -567,6 +567,27 @@ export const screenTitle = (text: string): string => {
   const body = /<body[\s>]/iu.exec(text);
   const head = body === null ? "" : readHead(parse(text.slice(0, body.index))).title;
   return head !== "" ? head : readScreen(text).head.title;
+};
+
+/** What a screen's text says of itself (`PageSelf`): its head alone is read. */
+export const pageSelfOf = (text: string): PageSelf => {
+  const body = /<body[\s>]/iu.exec(text);
+  const head = readHead(parse(body === null ? text : text.slice(0, body.index)));
+  return { name: head.title, width: head.width };
+};
+
+/** A design's pages as `desktopOf` reads them, from its files' texts. */
+export const pagesOfTexts = (
+  files: Iterable<{ readonly file: string; readonly text: string }>,
+): DesignPages => {
+  const selves = new Map<string, PageSelf>();
+  for (const { file, text } of files)
+    if (designFileKind(file) === "screen") selves.set(file, pageSelfOf(text));
+  return {
+    has: (file) => selves.has(file),
+    keys: () => selves.keys(),
+    self: (file) => selves.get(file) ?? null,
+  };
 };
 
 /**

@@ -5,7 +5,12 @@
  * which counts as the first. They stand in one row under their screen; keeping one replaces the
  * screen with it, keeping several makes them screens of their own.
  */
-import { desktopOf, versionOfFile, type VersionSet } from "@t3tools/shared/design/format";
+import {
+  desktopOf,
+  versionOfFile,
+  type DesignPages,
+  type VersionSet,
+} from "@t3tools/shared/design/format";
 import type { DesignNote } from "@t3tools/shared/design/model";
 
 /** The most versions one ask draws, and the least. */
@@ -58,14 +63,20 @@ const retitled = (text: string, under: string | null): string => {
 const stemOf = (file: string) => file.replace(/\.html?$/iu, "");
 
 /** A screen's phone and tablet pages standing beside it, by name (`home-phone.html`). */
-export function companionsOf(file: string, screens: ReadonlyArray<string>): ReadonlyArray<string> {
-  const all = new Set(screens);
-  return screens.filter((screen) => desktopOf(screen, all) === file);
+export function companionsOf(
+  file: string,
+  screens: ReadonlyArray<string>,
+  pages: DesignPages,
+): ReadonlyArray<string> {
+  return screens.filter((screen) => desktopOf(screen, pages) === file);
 }
 
 /** `companion` of `from` as the same page of `to`: `home.v3-phone.html` of home.v3 is `home-phone.html`. */
 const companionFor = (companion: string, from: string, to: string) =>
-  `${stemOf(to)}${companion.slice(stemOf(from).length)}`;
+  // One paired by its own name ("Home, phone") keeps its file: it is no name's copy.
+  companion.startsWith(`${stemOf(from)}-`)
+    ? `${stemOf(to)}${companion.slice(stemOf(from).length)}`
+    : companion;
 
 /**
  * The phone and tablet pages of a screen that stay as they were when `kept` takes its place: those
@@ -75,12 +86,13 @@ export function companionsLeft(
   set: VersionSet,
   kept: string,
   screens: ReadonlyArray<string>,
+  pages: DesignPages,
 ): ReadonlyArray<string> {
   if (kept === set.base) return [];
   const brought = new Set(
-    companionsOf(kept, screens).map((each) => companionFor(each, kept, set.base)),
+    companionsOf(kept, screens, pages).map((each) => companionFor(each, kept, set.base)),
   );
-  return companionsOf(set.base, screens).filter((each) => !brought.has(each));
+  return companionsOf(set.base, screens, pages).filter((each) => !brought.has(each));
 }
 
 /**
@@ -93,14 +105,15 @@ export function keepOne(
   kept: string,
   screens: ReadonlyArray<string>,
   textOf: (file: string) => string | null,
+  pages: DesignPages,
 ): ReadonlyArray<KeptFile> {
   const gone = set.members
     .slice(1)
-    .flatMap((file) => [file, ...companionsOf(file, screens)])
+    .flatMap((file) => [file, ...companionsOf(file, screens, pages)])
     .map((file) => ({ file, text: null }));
   const text = textOf(kept);
   if (text === null) return [];
-  const brought = companionsOf(kept, screens).flatMap((companion) => {
+  const brought = companionsOf(kept, screens, pages).flatMap((companion) => {
     const own = textOf(companion);
     const to = companionFor(companion, kept, set.base);
     return own === null ? [] : [{ file: to, text: retitled(own, textOf(to)) }];
@@ -117,11 +130,12 @@ export function keepSeveral(
   kept: ReadonlyArray<string>,
   screens: ReadonlyArray<string>,
   textOf: (file: string) => string | null,
+  pages: DesignPages,
 ): ReadonlyArray<KeptFile> {
   const taken = new Set(screens);
   const changes: KeptFile[] = [];
   for (const file of set.members.slice(1)) {
-    const companions = companionsOf(file, screens);
+    const companions = companionsOf(file, screens, pages);
     changes.push({ file, text: null }, ...companions.map((each) => ({ file: each, text: null })));
     if (!kept.includes(file)) continue;
     const text = textOf(file);

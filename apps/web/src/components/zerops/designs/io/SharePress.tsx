@@ -33,6 +33,8 @@ import { phonePagesAsk, type PreparedAsk } from "../asks";
 import { Tip } from "../canvas/Tip";
 import { useDesignSession, useDesignSessionStore } from "../designSession";
 import { withoutPhonePage } from "../versions/phonePage.logic";
+import { sessionPages } from "../sessionPages";
+import { deviceOfPage } from "@t3tools/shared/design/format";
 import { exportSite, siteOf, siteScreensOf } from "./exportActs";
 import { designFileAsData } from "./exportRuntime";
 
@@ -192,8 +194,12 @@ function PhonePages({
     const session = { ...store.getState(), files };
     const held = siteScreensOf(session).held;
     return {
-      without: withoutPhonePage(held, (screen) => session.tree(screen)?.head.width ?? null),
-      none: !held.some((screen) => /-(?:phone|mobile)\.html?$/iu.test(screen)),
+      without: withoutPhonePage(
+        held,
+        (screen) => session.tree(screen)?.head.width ?? null,
+        sessionPages(session),
+      ),
+      none: !held.some((screen) => deviceOfPage(screen, sessionPages(session)) === "phone"),
     };
   }, [store, files]);
   if (lacking.without.length === 0) return null;

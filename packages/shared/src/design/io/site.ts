@@ -13,7 +13,13 @@
  */
 import { zipSync } from "fflate";
 
-import { desktopOf, MANIFEST_FILE } from "../format.ts";
+import {
+  desktopOf,
+  deviceOfPage,
+  MANIFEST_FILE,
+  type DesignPages,
+  type PageDevice,
+} from "../format.ts";
 import type { Box } from "../model.ts";
 import {
   HANDED_FILE,
@@ -392,6 +398,9 @@ export function pressScripts(input: {
     readonly height: number | null;
     /** The page itself, which says what of it moves to the next by name. */
     readonly page: string;
+    /** Its own name and the width it is drawn at, where known: "Home, phone" at 390 is Home's. */
+    readonly name?: string;
+    readonly drawn?: number;
   }>;
 }): { readonly head: string; readonly body: string } {
   const safe = (value: unknown) => JSON.stringify(value).replaceAll("<", "\\u003c");
@@ -401,10 +410,17 @@ export function pressScripts(input: {
   const moves = Object.fromEntries(input.pages.map((each) => [each.file, movesOf(each.page)]));
   const mark = markOf(`${input.name}\n${input.pages.map((each) => each.file).join("\n")}`);
   // A phone's page leads to phone pages on any window; a desktop page on a phone's window.
-  const device = deviceOf(input.here, new Set(input.pages.map((each) => each.file)));
+  const all = sitePages(
+    input.pages.map((each) => ({
+      file: each.file,
+      width: each.drawn ?? each.width,
+      name: each.name,
+    })),
+  );
+  const device = deviceOfPage(input.here, all);
   const onDevice = {
     always: device !== "desktop",
-    pages: devicePagesOf(input.pages)[device === "desktop" ? "phone" : device],
+    pages: devicePagesOf(input.pages, all)[device === "desktop" ? "phone" : device],
   };
   return {
     head: `<style>@view-transition{navigation:auto}\n${MOTION_CSS}</style><script>const HERE = ${safe(input.here)};\nconst MOVES = ${safe(moves)};\n${MOVES_IN}\n${WHOLE_PAGE_RUNTIME}</script>`,
@@ -436,10 +452,29 @@ const bytesOf = (base64: string) => {
   return bytes;
 };
 
-/** A page's device by its name: a desktop screen's `-phone` or `-mobile` page, its `-tablet` one. */
-type SiteDevice = "desktop" | "phone" | "tablet";
-const deviceOf = (file: string, all: ReadonlySet<string>): SiteDevice =>
-  desktopOf(file, all) === null ? "desktop" : /-tablet\.html?$/iu.test(file) ? "tablet" : "phone";
+type SiteDevice = PageDevice;
+
+/** The pages a folder or a link holds as `desktopOf` reads them: by file, own name and width. */
+const sitePages = (
+  list: ReadonlyArray<{
+    readonly file: string;
+    readonly width: number;
+    readonly name?: string | undefined;
+  }>,
+): DesignPages => {
+  const selves = new Map(
+    list.map((each) => [each.file, { name: each.name ?? "", width: each.width }] as const),
+  );
+  return {
+    has: (file) => selves.has(file),
+    keys: () => selves.keys(),
+    self: (file) => selves.get(file) ?? null,
+  };
+};
+const pagesOfScreens = (screens: ReadonlyArray<SiteScreen>) =>
+  sitePages(
+    screens.map((screen) => ({ file: screen.file, width: screen.place.width, name: screen.title })),
+  );
 
 /**
  * The pages a visitor goes through on a device, in the design's order: each page's own page for
@@ -450,7 +485,7 @@ function pagesOn(
   screens: ReadonlyArray<SiteScreen>,
   device: SiteDevice,
 ): ReadonlyArray<SiteScreen> {
-  const all = new Set(screens.map((screen) => screen.file));
+  const all = pagesOfScreens(screens);
   return screens.flatMap((screen) => {
     if (desktopOf(screen.file, all) !== null) return [];
     const own =
@@ -458,7 +493,7 @@ function pagesOn(
         ? undefined
         : screens.find(
             (each) =>
-              desktopOf(each.file, all) === screen.file && deviceOf(each.file, all) === device,
+              desktopOf(each.file, all) === screen.file && deviceOfPage(each.file, all) === device,
           );
     // Said by the page's own name: on the phone it is the page, not its phone's copy.
     return [own === undefined ? screen : { ...own, title: screen.title }];
@@ -467,14 +502,14 @@ function pagesOn(
 
 /** Each desktop page's own page for a device, where it has one: `home.html` → `home-phone.html`. */
 function devicePagesOf(
-  screens: ReadonlyArray<Pick<SiteScreen, "file">>,
+  screens: ReadonlyArray<{ readonly file: string }>,
+  all: DesignPages,
 ): Record<SiteDevice, Record<string, string>> {
-  const all = new Set(screens.map((screen) => screen.file));
   const pages: Record<SiteDevice, Record<string, string>> = { desktop: {}, phone: {}, tablet: {} };
   for (const screen of screens) {
     const desktop = desktopOf(screen.file, all);
     if (desktop === null) continue;
-    pages[deviceOf(screen.file, all)][desktop] ??= screen.file;
+    pages[deviceOfPage(screen.file, all)][desktop] ??= screen.file;
   }
   return pages;
 }
@@ -490,9 +525,9 @@ function devicePagesOf(
  * aside (`WAY_STANDS`). Not in a page opened over another (`data-open`), which has its own way back.
  */
 const wayOf = (screens: ReadonlyArray<SiteScreen>, file: string): string => {
-  const all = new Set(screens.map((screen) => screen.file));
+  const all = pagesOfScreens(screens);
   const desktop = desktopOf(file, all) ?? file;
-  const device = deviceOf(file, all);
+  const device = deviceOfPage(file, all);
   const link = (to: SiteScreen | undefined, words: string, mark: string) =>
     to === undefined
       ? `<span aria-hidden="true">${mark}</span>`
@@ -602,14 +637,17 @@ export function siteScreens(input: {
   /** Every screen, in the canvas's order. */
   readonly screens: ReadonlyArray<string>;
   readonly leadsTo: (screen: string) => ReadonlyArray<string>;
+  /** What each page says of itself (`desktopOf`); by the files' names alone without it. */
+  readonly pages?: DesignPages;
 }): { readonly held: ReadonlyArray<string>; readonly left: number } {
   const slides = input.slides.filter((slide) => input.screens.includes(slide));
   if (slides.length === 0) return { held: input.screens, left: 0 };
   const all = new Set(input.screens);
+  const pages = input.pages ?? all;
   const reached = new Set(slides);
   const waiting = [...slides];
   for (let screen = waiting.shift(); screen !== undefined; screen = waiting.shift()) {
-    const widths = input.screens.filter((each) => desktopOf(each, all) === screen);
+    const widths = input.screens.filter((each) => desktopOf(each, pages) === screen);
     for (const next of [...widths, ...input.leadsTo(screen)]) {
       if (reached.has(next) || !all.has(next)) continue;
       reached.add(next);
@@ -681,6 +719,8 @@ export function siteFiles(input: {
     width: screen.size?.width ?? 480,
     height: screen.size?.height ?? null,
     page: screen.page,
+    name: screen.title,
+    drawn: screen.place.width,
   }));
   input.screens.forEach((screen) => {
     const picture = pictureOf(screen);

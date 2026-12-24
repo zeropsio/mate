@@ -16,7 +16,8 @@ import {
   type HandedDesign,
   type HandedViews,
 } from "@t3tools/shared/design/io/handedOn";
-import { desktopOf } from "@t3tools/shared/design/format";
+import { desktopOf, deviceOfPage } from "@t3tools/shared/design/format";
+import { pagesOfTexts } from "@t3tools/shared/design/tree";
 import type { DesignText } from "@t3tools/shared/design/model";
 import { createRoot } from "react-dom/client";
 
@@ -76,11 +77,10 @@ if (handed && views && root) {
   };
   const at = () => decodeURIComponent(location.hash.slice(1));
   /** A desktop page's phone page, for a phone's window: `home.html`'s `home-phone.html`. */
+  const pages = pagesOfTexts(Object.entries(handed.files).map(([file, text]) => ({ file, text })));
   const phoneOf = (screen: string) =>
     Object.keys(handed.pages).find(
-      (file) =>
-        /-(?:phone|mobile)\.html?$/iu.test(file) &&
-        desktopOf(file, { has: (each) => each === screen }) === screen,
+      (file) => deviceOfPage(file, pages) === "phone" && desktopOf(file, pages) === screen,
     ) ?? null;
   const open = (asked: string) => {
     // Play with nothing chosen, on a phone's window, plays the page drawn for a phone.

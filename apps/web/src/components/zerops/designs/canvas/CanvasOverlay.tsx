@@ -9,7 +9,14 @@ import { memo, use, useEffect, useMemo, useRef, useState, type ReactNode } from 
 import { useShallow } from "zustand/react/shallow";
 
 import { Text } from "~/components/ui/text";
-import { desktopOf, LINE_GAP, ownVersionName, versionSets } from "@t3tools/shared/design/format";
+import {
+  desktopOf,
+  deviceOfPage,
+  LINE_GAP,
+  ownVersionName,
+  versionSets,
+} from "@t3tools/shared/design/format";
+import { sessionPages } from "../sessionPages";
 import { countWords } from "@t3tools/shared/listWords";
 import { GalleryHorizontalEndIcon, SmartphoneIcon, TabletIcon } from "lucide-react";
 import type { Box, NodeId, Point } from "@t3tools/shared/design/model";
@@ -192,7 +199,7 @@ const ScreenTitle = memo(function ScreenTitle({
   // A version is called by what is its own: "Home · Centred story" under Home is Centred story.
   // A phone or tablet page by its pair's name: its sign says the rest.
   const title = useDesignSession((s) => {
-    const desktop = desktopOf(screen, s.files);
+    const desktop = desktopOf(screen, sessionPages(s));
     return desktop !== null
       ? s.screenName(desktop)
       : versionOf === null
@@ -211,13 +218,10 @@ const ScreenTitle = memo(function ScreenTitle({
   );
   // A screen's phone or tablet page wears that sign before its pair's name, cut to its width, so
   // far out it still says which page it is and never stands over the next page's name.
-  const pair = useDesignSession((s) =>
-    desktopOf(screen, s.files) === null
-      ? null
-      : /-tablet\.html?$/iu.test(screen)
-        ? "tablet"
-        : "phone",
-  );
+  const pair = useDesignSession((s) => {
+    const device = deviceOfPage(screen, sessionPages(s));
+    return device === "desktop" ? null : device;
+  });
   const Sign = pair === "tablet" ? TabletIcon : SmartphoneIcon;
   // A tidy glides the screens; their edge and name go with them.
   const glide = useDesignSession((s) => (s.gliding ? GLIDE : undefined));

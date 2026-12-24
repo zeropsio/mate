@@ -75,6 +75,7 @@ import { designFields, stayedWords } from "./conditionFields";
 import { PLAY_PROTOCOL, playScript, readPlayed, toPlayed } from "./playRuntime";
 import { screensInOrder, setPlaying, usePlaying, type Playing } from "./playing";
 import { CanvasHandContext } from "../canvas/canvasHand";
+import { sessionPages } from "../sessionPages";
 
 /** The longest a step waits for the screen shown to say it has moved, past its motion. */
 const MOVED_WAIT_MS = MOTION_MS + 1500;
@@ -379,7 +380,10 @@ function PlayerView({
         const from = playedScreen(playing.state);
         const onDevice =
           press.kind === "go" || press.kind === "open"
-            ? { ...press, screen: onPlayedDevice(from, press.screen, screens) }
+            ? {
+                ...press,
+                screen: onPlayedDevice(from, press.screen, screens, sessionPages(store.getState())),
+              }
             : press;
         const next = playStep({ ...playing.state, memory: message.memory }, onDevice);
         // A screen opened by an element of the screen beneath stands by it where it asks to.
@@ -674,10 +678,11 @@ function PlayerHead(props: {
   const present = playing.kind === "present";
   // Every screen to go to, as the canvas orders them; a phone or tablet page is reached by its
   // device beside, so the list names each page once.
-  const siblings = screen === null || present ? [] : playedSiblings(screen, screens);
+  const pages = sessionPages(store.getState());
+  const siblings = screen === null || present ? [] : playedSiblings(screen, screens, pages);
   const listed = present
     ? playing.slides
-    : screensInOrder(store.getState()).filter((each) => desktopOf(each, new Set(screens)) === null);
+    : screensInOrder(store.getState()).filter((each) => desktopOf(each, pages) === null);
   // A phone page goes by its page's name: the device beside says which of them this is.
   const shown = present ? screen : (siblings[0]?.screen ?? screen);
   const name = useDesignSession((s) => (shown === null ? "" : s.screenName(shown)));
@@ -691,7 +696,7 @@ function PlayerHead(props: {
       ...playing,
       state: playStep(playing.state, {
         kind: "go",
-        screen: onPlayedDevice(screen, to, screens),
+        screen: onPlayedDevice(screen, to, screens, pages),
         motion: "fade",
       }),
     });

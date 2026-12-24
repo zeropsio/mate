@@ -497,15 +497,73 @@ export const ROW_WRAP = 6400;
  */
 export const ARRIVAL_ROW_MS = 5 * 60 * 1000;
 
-/** The phone or tablet screen of a desktop one, by name: `home-phone.html` of `home.html`. */
-export const desktopOf = (
-  file: string,
-  files: { readonly has: (file: string) => boolean },
-): string | null => {
+/**
+ * The desktop page a phone or tablet page is drawn beside, the one answer every reader takes (Play,
+ * a shared design and its folder, versions, the asks, the canvas): by its file's name
+ * (`home-phone.html` of `home.html`), else by its own name, the desktop page's followed by phone,
+ * mobile or tablet ("Home, phone"), where it is drawn that wide and that desktop page is there.
+ */
+export const desktopOf = (file: string, pages: DesignPages): string | null => {
   const named = /^(.+)-(?:phone|mobile|tablet)\.(html?)$/iu.exec(file);
-  if (!named) return null;
-  const base = `${named[1]}.${named[2]}`;
-  return files.has(base) ? base : null;
+  if (named) {
+    const base = `${named[1]}.${named[2]}`;
+    if (pages.has(base)) return base;
+  }
+  const own = pages.self?.(file);
+  const said = own ? DEVICE_NAMED.exec(own.name.trim()) : null;
+  if (!own || !said || pages.keys === undefined) return null;
+  const device = said[2]!.toLowerCase() === "tablet" ? "tablet" : "phone";
+  if (deviceOfWidth(own.width) !== device) return null;
+  const desktopName = said[1]!.trim().toLowerCase();
+  for (const other of pages.keys()) {
+    if (other === file || designFileKind(other) !== "screen") continue;
+    const theirs = pages.self?.(other);
+    if (theirs && deviceOfWidth(theirs.width) === "desktop")
+      if (theirs.name.trim().toLowerCase() === desktopName) return other;
+  }
+  return null;
+};
+
+/** What a page says of itself: its own name (its `<title>`) and the width it is drawn for. */
+export interface PageSelf {
+  readonly name: string;
+  readonly width: number;
+}
+
+/**
+ * A design's pages as `desktopOf` reads them: which there are, every one of them, and what each
+ * says of itself. A reader that knows no more than the files' names gets the answer by name alone.
+ */
+export interface DesignPages {
+  readonly has: (file: string) => boolean;
+  readonly keys?: () => Iterable<string>;
+  readonly self?: (file: string) => PageSelf | null;
+}
+
+/** "Home, phone", "Home - Mobile", "Home (tablet)", "Home tablet": the page it is drawn beside. */
+const DEVICE_NAMED = /^(.+?)\s*(?:,\s*|[-–—]\s*|\(\s*|\[\s*|\s)(phone|mobile|tablet)\s*[)\]]?$/iu;
+
+/** A width this narrow is a phone's; under a laptop's width, a tablet's. */
+const PHONE_BELOW = 600;
+const TABLET_BELOW = 1024;
+
+export type PageDevice = "desktop" | "tablet" | "phone";
+
+/** The device a width is drawn for. */
+export const deviceOfWidth = (width: number): PageDevice =>
+  width < PHONE_BELOW ? "phone" : width < TABLET_BELOW ? "tablet" : "desktop";
+
+/**
+ * The device a page is drawn for among the design's pages: a desktop page's own phone or tablet
+ * page (`desktopOf`) is that device's, said by its file's name or its width; any other is a desktop
+ * page, whatever its width.
+ */
+export const deviceOfPage = (file: string, pages: DesignPages): PageDevice => {
+  if (desktopOf(file, pages) === null) return "desktop";
+  if (/-tablet\.html?$/iu.test(file)) return "tablet";
+  if (/-(?:phone|mobile)\.html?$/iu.test(file)) return "phone";
+  const width = pages.self?.(file)?.width;
+  return width !== undefined && deviceOfWidth(width) === "tablet" ? "tablet" : "phone";
 };
 
 /** A design's start page, which leads its pages wherever nothing else says their order. */

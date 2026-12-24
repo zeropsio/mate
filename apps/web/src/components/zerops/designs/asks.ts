@@ -176,15 +176,13 @@ export function phoneFollowsAsk(input: {
   readonly title: string;
   readonly file: string;
   readonly pages: ReadonlyArray<string>;
+  /** Its one other page is a tablet's (`deviceOfPage`). */
+  readonly tablet: boolean;
   /** What is pointed at is something inside the screen, not the screen itself. */
   readonly part: boolean;
 }): PreparedAsk {
   const one = input.pages.length === 1;
-  const which = one
-    ? /-tablet\.html?$/iu.test(input.pages[0] ?? "")
-      ? "tablet page"
-      : "phone page"
-    : "other sizes";
+  const which = one ? (input.tablet ? "tablet page" : "phone page") : "other sizes";
   return input.part
     ? ask(
         `Make the same change on ${one ? `the ${which}` : `its ${which}`} too.`,

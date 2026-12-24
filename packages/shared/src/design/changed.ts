@@ -14,7 +14,7 @@ import {
 import type { DesignManifest, DesignNote, ScreenTree } from "./model.ts";
 import { fileWords } from "./naming.ts";
 import { readTokens } from "./tokens.ts";
-import { followNodes, readScreen } from "./tree.ts";
+import { followNodes, pagesOfTexts, readScreen } from "./tree.ts";
 
 /** Things named one by one; more are only said to be more: the row's title is one line. */
 const SAID = 2;
@@ -292,16 +292,20 @@ export function changeWords(
   /** Pages, apart from their elements: new, deleted, drawn anew; versions new and kept. */
   const pages = { added: [] as string[], deleted: [] as string[], redrawn: 0, versions: 0 };
   const all = new Set([...before.keys(), ...after.keys()]);
+  // What each page says of itself, as it stands now, else as it stood.
+  const drawn = pagesOfTexts(
+    [...all].map((file) => ({ file, text: after.get(file) ?? before.get(file) ?? "" })),
+  );
   /** A version of a screen there is, or its phone or tablet page: it goes with its screen. */
   const versionOf = (file: string) => {
-    const version = versionOfFile(desktopOf(file, all) ?? file);
+    const version = versionOfFile(desktopOf(file, drawn) ?? file);
     return version !== null && all.has(version.base) ? version : null;
   };
   // Keeping a version: the screen takes its text, under its own title, and the versions go.
   const kept = files.flatMap((file) => {
     const version = versionOf(file);
     const was = before.get(file);
-    if (!version || was === undefined || after.has(file) || desktopOf(file, all) !== null)
+    if (!version || was === undefined || after.has(file) || desktopOf(file, drawn) !== null)
       return [];
     const base = after.get(version.base);
     const becomes = [...after]
@@ -315,7 +319,8 @@ export function changeWords(
     const kind = designFileKind(file);
     if (kind === "screen" && versionOf(file) !== null) {
       // Its own words are its screen's: what came and went of it is the versions'.
-      if (kept.length === 0 && was === undefined && desktopOf(file, all) === null) pages.versions++;
+      if (kept.length === 0 && was === undefined && desktopOf(file, drawn) === null)
+        pages.versions++;
       continue;
     }
     // A keep is said by what was kept: the screen it became and the pages it brought are its own.

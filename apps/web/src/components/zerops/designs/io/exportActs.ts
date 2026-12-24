@@ -5,6 +5,7 @@
  */
 import { composeScreen } from "@t3tools/shared/design/compose";
 import { designFileKind, THEME_FILE } from "@t3tools/shared/design/format";
+import { sessionPages } from "../sessionPages";
 import { htmlFile, stylesAsClasses } from "@t3tools/shared/design/io/htmlOut";
 import { writePdf, type PdfPage } from "@t3tools/shared/design/io/pdf";
 import { screenOf, withMoves } from "@t3tools/shared/design/io/play";
@@ -710,7 +711,12 @@ export function siteScreensOf(session: DesignSession) {
       return to === null ? [] : [to];
     });
   };
-  return siteScreens({ slides: session.manifest.slides, screens, leadsTo });
+  return siteScreens({
+    slides: session.manifest.slides,
+    screens,
+    leadsTo,
+    pages: sessionPages(session),
+  });
 }
 
 export async function siteOf(store: DesignSessionStore): Promise<{

@@ -6,6 +6,8 @@ import { designLookOf, screenWords } from "@t3tools/client-runtime/zerops/design
 import {
   MANIFEST_FILE,
   desktopOf,
+  deviceOfPage,
+  type DesignPages,
   designFileKind,
   deviceHeight,
   leastHeight,
@@ -266,11 +268,19 @@ export function sheetsOf(design: TurnDesign, files: ReadonlyMap<string, DesignTe
   const stands = (file: string) => files.has(file) && !design.removed.includes(file);
   const touched = design.screens.length === 0 && design.theme ? all : design.screens.filter(stands);
   const present = new Set(all);
+  const pages: DesignPages = {
+    has: (file) => present.has(file),
+    keys: () => present,
+    self: (file) => {
+      const head = heads.get(file);
+      return head === undefined ? null : { name: head.title, width: head.width };
+    },
+  };
   const shown = new Set(touched);
   const ordered = pagesInOrder(all, places).filter((file) => shown.has(file));
   return {
     sheets: ordered.map((file) => {
-      const desktop = desktopOf(file, present);
+      const desktop = desktopOf(file, pages);
       return {
         file,
         ...sheetShapeOf(files.get(file)!.text, file),
@@ -280,7 +290,7 @@ export function sheetsOf(design: TurnDesign, files: ReadonlyMap<string, DesignTe
             ? "changed"
             : null,
         title: ownName(files, desktop ?? file),
-        pair: desktop === null ? null : /-tablet\.html?$/iu.test(file) ? "tablet" : "phone",
+        pair: desktop === null ? null : deviceOfPage(file, pages) === "tablet" ? "tablet" : "phone",
       };
     }),
     parts: design.parts.filter(stands),

@@ -4,10 +4,12 @@
  * that went off at the press surprised the person who had read the other. `fresh` while the person changed that screen by hand since its phone page was last
  * asked to follow: the head of the properties then carries the offer.
  */
+import { deviceOfPage } from "@t3tools/shared/design/format";
 import { useState } from "react";
 
 import { phoneFollowsAsk, phoneTooAsk, type PreparedAsk } from "../asks";
 import { useDesignSession, useDesignSessionStore } from "../designSession";
+import { sessionPages } from "../sessionPages";
 import { ownChangeOf, phonePageOf, phonePageWords } from "./phonePage.logic";
 
 export interface PhonePageAsk {
@@ -37,10 +39,11 @@ export function usePhonePage(onAsk: ((ask: PreparedAsk) => void) | undefined): P
   // The change each screen's phone page was last asked to follow.
   const [asked, setAsked] = useState<ReadonlyMap<string, number>>(new Map());
   if (!onAsk || !mayEdit) return null;
-  const page = phonePageOf({ screen, part, width, screens });
+  const pages = sessionPages(store.getState());
+  const page = phonePageOf({ screen, part, width, screens, pages });
   if (page === null) return null;
   return {
-    ...phonePageWords(page),
+    ...phonePageWords(page, pages),
     fresh: page.kind === "follow" && changed !== null && changed > (asked.get(page.screen) ?? -1),
     ask: () => {
       const state = store.getState();
@@ -54,6 +57,7 @@ export function usePhonePage(onAsk: ((ask: PreparedAsk) => void) | undefined): P
           title: state.screenName(page.screen),
           file: page.screen,
           pages: page.pages,
+          tablet: page.pages.length === 1 && deviceOfPage(page.pages[0]!, pages) === "tablet",
           part,
         }),
       );

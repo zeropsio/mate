@@ -11,6 +11,7 @@ import { deckOf } from "@t3tools/shared/design/io/slides";
 
 import type { CanvasAct } from "../canvas/canvasActs";
 import type { DesignSession } from "../designSession";
+import { sessionPages } from "../sessionPages";
 import { narrowRoom, playedSiblings } from "./played.logic";
 
 export type Playing =
@@ -85,7 +86,9 @@ export function play(session: DesignSession) {
   const screen = playFrom(session);
   if (screen === null) return;
   const phone = narrowRoom(session.viewport.width)
-    ? playedSiblings(screen, session.screens).find((each) => each.device === "phone")
+    ? playedSiblings(screen, session.screens, sessionPages(session)).find(
+        (each) => each.device === "phone",
+      )
     : undefined;
   setPlaying({ kind: "play", state: startPlay(phone?.screen ?? screen) });
 }

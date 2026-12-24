@@ -3,7 +3,7 @@
  * page beside it can have them follow it; one that has none can get one. A change the person just
  * made on such a screen brings the offer to the head of the properties, once per change.
  */
-import { desktopOf } from "@t3tools/shared/design/format";
+import { desktopOf, deviceOfPage, type DesignPages } from "@t3tools/shared/design/format";
 
 import { companionsOf } from "./versions.logic";
 
@@ -25,12 +25,13 @@ export function phonePageOf(input: {
   /** The screen's own width, where it is read. */
   readonly width: number | null;
   readonly screens: ReadonlyArray<string>;
+  readonly pages: DesignPages;
 }): PhonePage | null {
   const { screen, screens } = input;
   if (screen === null) return null;
   // A phone page is the one that follows, never followed.
-  if (desktopOf(screen, new Set(screens)) !== null) return null;
-  const pages = companionsOf(screen, screens);
+  if (desktopOf(screen, input.pages) !== null) return null;
+  const pages = companionsOf(screen, screens, input.pages);
   if (pages.length > 0) return { kind: "follow", screen, pages };
   if (input.part || input.width === null || input.width <= PHONE_WIDEST) return null;
   return { kind: "draw", screen };
@@ -43,11 +44,11 @@ export function phonePageOf(input: {
 export function withoutPhonePage(
   screens: ReadonlyArray<string>,
   widthOf: (screen: string) => number | null,
+  all: DesignPages,
 ): ReadonlyArray<string> {
-  const all = new Set(screens);
   const phones = new Set(
     screens.flatMap((screen) =>
-      /-(?:phone|mobile)\.html?$/iu.test(screen) ? [desktopOf(screen, all)] : [],
+      deviceOfPage(screen, all) === "phone" ? [desktopOf(screen, all)] : [],
     ),
   );
   return screens.filter((screen) => {
@@ -58,14 +59,17 @@ export function withoutPhonePage(
 }
 
 /** A press's words for it: said the same at the head of the properties and in Ask's menu; `short` where room is tight. */
-export function phonePageWords(page: PhonePage): {
+export function phonePageWords(
+  page: PhonePage,
+  pages: DesignPages,
+): {
   readonly words: string;
   readonly short: string;
 } {
   if (page.kind === "draw") return { words: "A phone page of it", short: "Phone page" };
   const [only, ...more] = page.pages;
   if (more.length > 0) return { words: "On its other sizes too", short: "Other sizes too" };
-  return /-tablet\.html?$/iu.test(only ?? "")
+  return only !== undefined && deviceOfPage(only, pages) === "tablet"
     ? { words: "On the tablet page too", short: "Tablet too" }
     : { words: "On the phone page too", short: "Phone too" };
 }

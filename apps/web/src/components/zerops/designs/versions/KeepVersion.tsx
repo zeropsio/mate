@@ -26,6 +26,7 @@ import {
   useDesignSessionStore,
   type DesignSessionStore,
 } from "../designSession";
+import { sessionPages } from "../sessionPages";
 import { keepOne, keepSeveral, notesAfterKeep, setOf } from "./versions.logic";
 
 /** The set the selection stands in, and which of its members are selected. */
@@ -117,8 +118,8 @@ export function KeepVersion({ solid = false }: { readonly solid?: boolean }) {
     const baseAt = screenBox(state, set.base);
     const changes =
       picked.length === 1
-        ? keepOne(set, last, state.screens, textOf)
-        : keepSeveral(set, picked, state.screens, textOf);
+        ? keepOne(set, last, state.screens, textOf, sessionPages(state))
+        : keepSeveral(set, picked, state.screens, textOf, sessionPages(state));
     // A note tried on a kept copy is settled by the keep: in the same change, one undo step.
     const gone = set.members.slice(1).filter((file) => !picked.includes(file));
     const before = state.undo.at(-1)?.id;

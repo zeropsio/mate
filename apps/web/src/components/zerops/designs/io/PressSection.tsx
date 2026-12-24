@@ -13,6 +13,7 @@ import { useMemo } from "react";
 
 import { applyEdit } from "@t3tools/shared/design/edit";
 import { desktopOf, THEME_FILE } from "@t3tools/shared/design/format";
+import { sessionPages } from "../sessionPages";
 import {
   conditionEdits,
   conditionOf,
@@ -177,7 +178,7 @@ export function PressSection() {
   const nextPage = () => {
     const order = screensInOrder(store.getState());
     const at = order.indexOf(screen);
-    const held = new Set(screens);
+    const held = sessionPages(store.getState());
     const phone = desktopOf(screen, held) !== null;
     const after = [...order.slice(at + 1), ...order.slice(0, at)].filter((file) => file !== screen);
     return after.find((file) => (desktopOf(file, held) !== null) === phone) ?? after[0];

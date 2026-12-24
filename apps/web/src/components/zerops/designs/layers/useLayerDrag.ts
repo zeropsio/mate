@@ -19,6 +19,7 @@ import { nodeSource } from "@t3tools/shared/design/tree";
 
 import { useDesignSessionStore, type DesignSessionStore } from "../designSession";
 import { desktopOf, SCREEN_GAP } from "@t3tools/shared/design/format";
+import { sessionPages } from "../sessionPages";
 
 import {
   dropAt,
@@ -220,8 +221,7 @@ export function useLayerDrag(input: {
     };
   }, [inHand]);
   /** A phone's screen stands after its desktop's wherever that goes, by the canvas's own rule. */
-  const follows = (screen: string) =>
-    desktopOf(screen, new Set(session.getState().screens)) !== null;
+  const follows = (screen: string) => desktopOf(screen, sessionPages(session.getState())) !== null;
   const pressed = useRef<{ x: number; y: number; row: LayerRow; pointer: number } | null>(null);
   const dragging = useRef<Dragging | null>(null);
   const shown = useRef<LayerDrop | null>(null);
