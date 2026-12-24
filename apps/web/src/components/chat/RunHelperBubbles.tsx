@@ -41,8 +41,13 @@ export function HelpersBubble({ entry }: { readonly entry: WorkLogEntry }) {
   );
   const threadRef = ctx.threadRef;
   const pressable = opens && threadRef !== null && target !== null;
-  const title = [oneOrMany(count, "1 subagent", `${count} subagents`), ...states].join(" · ");
-  const namesLine = names.join(", ");
+  // One named subagent is said by its name, its sign saying what it is: three rows of "1
+  // subagent · …" said the same word three times over the names that tell them apart.
+  const alone = count === 1 && names.length === 1 ? (names[0] ?? null) : null;
+  const title = [alone ?? oneOrMany(count, "1 subagent", `${count} subagents`), ...states].join(
+    " · ",
+  );
+  const namesLine = alone === null ? names.join(", ") : "";
   return (
     <CallRow
       kind="helpers"
@@ -61,7 +66,7 @@ export function HelpersBubble({ entry }: { readonly entry: WorkLogEntry }) {
         className="[&_[data-slot=row-title]]:w-full"
         title={
           <span className="flex min-w-0 items-center">
-            <span className="shrink-0">{title}</span>
+            <span className={alone === null ? "shrink-0" : "min-w-0 truncate"}>{title}</span>
             {namesLine === "" ? null : (
               <span className="@container/helper-names min-w-0 flex-1">
                 <span className="hidden truncate text-muted-foreground @min-[11ch]/helper-names:block">
