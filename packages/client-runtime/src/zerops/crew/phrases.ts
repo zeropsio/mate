@@ -1152,8 +1152,6 @@ export const CREW_WORDS = {
   give: CREW_PROCESS_WORDS.giveTask,
   /** Give it a task, off: a crew nobody leads cannot plan a task. */
   giveOff: "Add a lead first",
-  /** The Board has nothing untaken this crew could be given. */
-  giveNone: "Nothing on the Board to give",
   /** Under Give it a task's tasks: the Board's New task, written for this crew and given it. */
   newTask: "New task…",
   /** A standing crew's builders' copies are being made. */
@@ -1171,7 +1169,8 @@ export const CREW_WORDS = {
   /** The Crew tab of a Mate with no crew. */
   noCrew: "No crew yet",
   /** Under it: what a crew is for. */
-  noCrewLine: "A lead plans a task, builders build its parts, and a reviewer reads each one.",
+  noCrewLine:
+    "For a task too big for one Mate: a lead plans it, builders build its parts, a reviewer reads each one.",
   /** A ghost seat's menu: someone the Mate has no crewmate for yet. */
   newCrewmate: "New crewmate…",
   /** Under a crewmate the Mate proposes that it does not have yet. */

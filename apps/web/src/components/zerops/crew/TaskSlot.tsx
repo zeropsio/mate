@@ -117,25 +117,19 @@ export function TaskSlot({
         <div className="flex flex-col gap-1 p-1" data-crew-give="">
           {give.held === null ? (
             <>
-              {give.tasks.length === 0 ? (
-                <Text className="px-2 pt-2 pb-1" variant="description">
-                  {CREW_WORDS.giveNone}
-                </Text>
-              ) : (
-                give.tasks.map((task) => (
-                  <Button
-                    className="group/task flex w-full text-start"
-                    key={task.id}
-                    onClick={() => {
-                      setOpen(false);
-                      give.onGive(task.id);
-                    }}
-                    variant="bare"
-                  >
-                    {item(<StopGlyph label={WORK_PHASE_WORDS[0]} stop={0} />, task.title)}
-                  </Button>
-                ))
-              )}
+              {give.tasks.map((task) => (
+                <Button
+                  className="group/task flex w-full text-start"
+                  key={task.id}
+                  onClick={() => {
+                    setOpen(false);
+                    give.onGive(task.id);
+                  }}
+                  variant="bare"
+                >
+                  {item(<StopGlyph label={WORK_PHASE_WORDS[0]} stop={0} />, task.title)}
+                </Button>
+              ))}
               {/* A task not on the Board yet is written here, in the Board's own dialog. */}
               {give.onNewTask === null ? null : (
                 <Button

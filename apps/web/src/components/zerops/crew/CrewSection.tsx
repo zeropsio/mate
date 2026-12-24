@@ -291,7 +291,7 @@ function CrewPeople({
 /** Who may take a seat of this kind, behind its row. */
 type SeatMenu = (kind: CrewMemberKind) => ReactNode;
 
-/** A seat nobody holds, as a row: nobody's ring and what seating someone does, a press where it may. */
+/** A seat nobody holds, as a row: the press that seats someone, as Give it a task is one. */
 function EmptySeat({
   kind,
   label,
@@ -301,24 +301,17 @@ function EmptySeat({
   readonly label: string;
   readonly menu: SeatMenu | undefined;
 }) {
-  const row = {
-    "data-crew-line-up-ghost": kind,
-    lead: (
-      <span className="relative grid size-8 place-items-center text-muted-foreground">
-        <span aria-hidden="true" className="flex size-8 text-muted-foreground/30">
-          <NobodyRing stroke={0.75} />
-        </span>
-        {menu === undefined ? null : <PlusIcon aria-hidden="true" className="absolute size-3.5" />}
-      </span>
-    ),
-    size: "md",
-    title: <span className="font-normal text-muted-foreground">{label}</span>,
-  } as const;
   // Where nobody may seat someone, the row says what whoever sits there does.
   if (menu === undefined)
     return (
       <Row
-        {...row}
+        data-crew-line-up-ghost={kind}
+        lead={
+          <span aria-hidden="true" className="flex size-8 text-muted-foreground/30">
+            <NobodyRing stroke={0.75} />
+          </span>
+        }
+        size="md"
         title={
           <span className="font-normal text-muted-foreground">{CREW_WORDS.seatDoes[kind]}</span>
         }
@@ -327,7 +320,14 @@ function EmptySeat({
     );
   return (
     <Menu>
-      <Row {...row} pressable render={<MenuTrigger />} />
+      <Row
+        data-crew-line-up-ghost={kind}
+        lead={<PlusIcon aria-hidden="true" className="text-primary" />}
+        pressable
+        render={<MenuTrigger />}
+        size="md"
+        title={label}
+      />
       {menu(kind)}
     </Menu>
   );
@@ -416,6 +416,21 @@ export function CrewSection({
         {CREW_WORDS.edit}
       </Button>
     );
+  // What a start waits for, and why a copy failed, stand whole: their line wraps for them. Edited or
+  // made, it is the crew's own setting, which stands under the people it is about.
+  const own = (
+    <div
+      className="flex min-h-12 min-w-0 items-center gap-x-3 px-2.5 py-1.5 has-data-[slot=row]:p-0 *:data-[slot=row]:flex-1 has-data-crew-whole:flex-wrap has-data-crew-whole:gap-y-1"
+      data-crew-line={line.kind}
+    >
+      {lock === null || reads ? <Line line={line} presses={presses} /> : <LockLine lock={lock} />}
+      {line.kind === "edit" && lock === null && removable === false ? (
+        <Text className="basis-full" data-crew-whole="" render={<span />} variant="description">
+          {CREW_WORDS.removeCrewOff}
+        </Text>
+      ) : null}
+    </div>
+  );
   return (
     <PanelGroup action={action} data-crew-card={line.kind} title={called}>
       <Card size="rows" variant="flat">
@@ -425,27 +440,7 @@ export function CrewSection({
               <CrewNameField name={name} onName={onName} />
             </div>
           ) : null}
-          {/* What a start waits for, and why a copy failed, stand whole: their line wraps for them. */}
-          <div
-            className="flex min-h-12 min-w-0 items-center gap-x-3 px-2.5 py-1.5 has-data-[slot=row]:p-0 *:data-[slot=row]:flex-1 has-data-crew-whole:flex-wrap has-data-crew-whole:gap-y-1"
-            data-crew-line={line.kind}
-          >
-            {lock === null || reads ? (
-              <Line line={line} presses={presses} />
-            ) : (
-              <LockLine lock={lock} />
-            )}
-            {line.kind === "edit" && lock === null && removable === false ? (
-              <Text
-                className="basis-full"
-                data-crew-whole=""
-                render={<span />}
-                variant="description"
-              >
-                {CREW_WORDS.removeCrewOff}
-              </Text>
-            ) : null}
-          </div>
+          {named ? null : own}
           <CrewPeople
             atWork={line.kind === "work"}
             ghostMenu={ghostMenu}
@@ -455,6 +450,7 @@ export function CrewSection({
             pieces={line.kind === "work" ? pieces : NO_PIECES}
             runsOn={runsOn}
           />
+          {named ? own : null}
           {reads ? (
             <div data-crew-lock="">
               <LockLine lock={lock} />
@@ -719,18 +715,21 @@ function AsksFirstSwitch({ presses }: { readonly presses: CrewCardPresses }) {
         render={
           <label
             className={cn(
-              "inline-flex min-w-0 items-center gap-2 text-line",
+              "inline-flex min-w-0 items-center gap-3 text-line",
               asksFirst.offered ? "cursor-pointer text-foreground" : "text-muted-foreground",
             )}
             data-crew-asks-first=""
           />
         }
       >
-        <Switch
-          checked={asksFirst.on}
-          disabled={!asksFirst.offered || presses.busy}
-          onCheckedChange={asksFirst.onChange}
-        />
+        {/* In the column the people's marks take, its words on their names' edge. */}
+        <span className="flex w-8 shrink-0 justify-center">
+          <Switch
+            checked={asksFirst.on}
+            disabled={!asksFirst.offered || presses.busy}
+            onCheckedChange={asksFirst.onChange}
+          />
+        </span>
         <span className="min-w-0 truncate">{CREW_WORDS.asksFirst}</span>
       </TooltipTrigger>
       <TooltipPopup>
