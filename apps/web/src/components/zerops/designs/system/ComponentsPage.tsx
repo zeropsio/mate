@@ -58,6 +58,7 @@ import { goToComponent } from "../libraries/goToComponent";
 import { showEveryState } from "./everyState";
 import { takeablePart, takeInPart } from "../libraries/takeIn";
 import { LibraryMenuItems, useLibraryWords } from "../libraries/LibraryPress";
+import { focusCanvas } from "../canvas/canvasFocus";
 import { composeLibraryOf } from "../panel/designFiles";
 import { ScreenPicture } from "../panel/ScreenPicture";
 import {
@@ -285,6 +286,8 @@ export function ComponentsPage() {
         ],
       },
     });
+    // What was put in is chosen on the canvas: its keys go there too (⎋ goes to its parent, 2.22).
+    focusCanvas(store);
   };
 
   const rename = (part: DesignPart, to: string) => {
