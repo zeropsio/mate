@@ -156,6 +156,23 @@ export function ColorPicker({ value, onValueChange, onValueCommit, swatches }: C
     else onValueChange?.(written);
   };
 
+  /**
+   * What was typed becomes the colour; false while it cannot be read as one, which stays as
+   * typed, said so, to be put right.
+   */
+  const keepTyped = () => {
+    if (typed === null) return true;
+    const parsed = parseColor(typedColor(typed));
+    if (parsed === null) {
+      setUnread(true);
+      return false;
+    }
+    setTyped(null);
+    setUnread(false);
+    show(rgbToHsva(parsed), true);
+    return true;
+  };
+
   const dragged = (place: (at: { x: number; y: number }) => Hsva) => ({
     onPointerDown: (event: PointerEvent<HTMLDivElement>) => {
       if (event.button !== 0) return;
@@ -263,18 +280,7 @@ export function ColorPicker({ value, onValueChange, onValueCommit, swatches }: C
             aria-invalid={unread || undefined}
             aria-label="Colour"
             className="h-full w-full min-w-0 bg-transparent px-2 font-mono text-2xs outline-none"
-            onBlur={() => {
-              if (typed === null) return;
-              const parsed = parseColor(typedColor(typed));
-              // What cannot be read as a colour stays as typed, said so, to be put right.
-              if (parsed === null) {
-                setUnread(true);
-                return;
-              }
-              setTyped(null);
-              setUnread(false);
-              show(rgbToHsva(parsed), true);
-            }}
+            onBlur={() => keepTyped()}
             onChange={(event) => {
               setTyped(event.target.value);
               setUnread(false);
@@ -282,9 +288,10 @@ export function ColorPicker({ value, onValueChange, onValueCommit, swatches }: C
             // One press chooses the whole value, to be typed over.
             onFocus={(event) => event.currentTarget.select()}
             onKeyDown={(event) => {
+              // Enter keeps the colour and the keys stay here: the next Escape closes the picker,
+              // never a field it left them to (1.1).
               if (event.key === "Enter") {
-                if (typed !== null && parseColor(typedColor(typed)) === null) setUnread(true);
-                else event.currentTarget.blur();
+                if (keepTyped()) event.currentTarget.select();
               }
               // Escape drops what was typed; with nothing typed it closes the picker.
               if (event.key === "Escape" && typed !== null) {
