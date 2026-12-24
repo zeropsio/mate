@@ -1,3 +1,4 @@
+import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { JobInfo, OpenCodeClient, SessionInboxItem } from "@opencode/client";
 import {
   ClaudeSettings,
@@ -37,6 +38,9 @@ import { standingAnswer } from "../providerStatusCache.ts";
 import { probeClaudeWorkspaceSnapshot } from "../Layers/ClaudeProvider.ts";
 import { summariseOutcome } from "../claude/ClaudeFailures.ts";
 import { compactBoundaryTokenUsageSnapshot } from "../claude/ClaudeTokenUsage.ts";
+import { makeClaudeResumeCursor } from "../claude/ClaudeResumeCursor.ts";
+import type { ClaudeAdapterKit, ClaudeSessionContext } from "../claude/ClaudeSessionState.ts";
+import { makeClaudeSystemMessages } from "../claude/ClaudeSystemMessages.ts";
 
 import * as CodexClient from "effect-codex-app-server/client";
 
@@ -717,6 +721,47 @@ it("PA-COMPACTED: Right after a Claude compaction the context counts what Claude
   });
   expect(compactBoundaryTokenUsageSnapshot(boundary, undefined, 200_000)).toBeUndefined();
 });
+
+// witness: apps/server/src/provider/claude/ClaudeSystemMessages.ts | context.instructions = context.processInstructions; → context.instructions = undefined;
+it.effect(
+  "PA-COMPACTEDINSTRUCTIONS: After a Claude compaction a session holds the instructions its process runs with, whatever it held before; breaks: the next message carries the whole instructions again, said to have changed, though none did",
+  () =>
+    Effect.gen(function* () {
+      const kit = {
+        nowIso: Effect.succeed("2026-12-24T00:00:00.000Z"),
+        makeEventStamp: () =>
+          Effect.succeed({
+            eventId: EventId.make("event"),
+            createdAt: "2026-12-24T00:00:00.000Z",
+          }),
+        offerRuntimeEvent: () => Effect.void,
+      } as unknown as ClaudeAdapterKit;
+      const messages = makeClaudeSystemMessages(
+        kit,
+        {
+          resumeCursor: makeClaudeResumeCursor(kit),
+          runtimeEmit: { emitThreadTokenUsage: () => Effect.void },
+          toolCalls: {},
+          messages: {},
+        } as unknown as Parameters<typeof makeClaudeSystemMessages>[1],
+        undefined,
+      );
+      const context = {
+        session: { threadId: ThreadId.make("thread") },
+        instructions: "a reminder's",
+        processInstructions: "the process's",
+        turnStartMessageIds: [],
+        query: { getContextUsage: () => Promise.resolve({ totalTokens: 18_018 }) },
+      } as unknown as ClaudeSessionContext;
+      yield* messages.handleSystemMessage(context, {
+        type: "system",
+        subtype: "compact_boundary",
+        compact_metadata: { trigger: "auto", pre_tokens: 38_278 },
+      } as unknown as SDKMessage);
+      expect(context.instructions).toBe("the process's");
+      expect(context.session.resumeCursor).toMatchObject({ instructions: "the process's" });
+    }),
+);
 
 /**
  * A Codex app-server over memory: what the client writes (`sent`, one message per line) and a

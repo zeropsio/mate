@@ -552,8 +552,6 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
       const freshMark = instructionsMark(appended);
       const heardMark =
         existingResumeSessionId === undefined ? freshMark : resumeState?.instructions;
-      const startMark =
-        existingResumeSessionId === undefined ? freshMark : resumeState?.startInstructions;
 
       yield* Effect.annotateCurrentSpan({
         "provider.kind": PROVIDER,
@@ -638,7 +636,6 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               ? { turnStartMessageIds: resumeState.turnStartMessageIds }
               : {}),
             ...(heardMark ? { instructions: heardMark } : {}),
-            ...(startMark ? { startInstructions: startMark } : {}),
           },
           createdAt: startedAt,
           updatedAt: startedAt,
@@ -663,7 +660,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           currentEffort: effectiveEffort ?? undefined,
           resumeSessionId: existingResumeSessionId,
           instructions: heardMark,
-          startInstructions: startMark,
+          processInstructions: freshMark,
           crewInstructions: threadSetup === undefined ? undefined : appended,
           pendingApprovals,
           pendingUserInputs,

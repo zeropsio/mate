@@ -65,8 +65,6 @@ export interface ClaudeResumeState {
   readonly turnStartMessageIds?: ReadonlyArray<string | null>;
   /** The mark of the instructions its Claude session holds: a resume keeps its first prompt. */
   readonly instructions?: string;
-  /** The mark of the system prompt its Claude session began with: compaction returns to it. */
-  readonly startInstructions?: string;
 }
 
 export interface ClaudeTurnState {
@@ -212,8 +210,8 @@ export interface ClaudeSessionContext {
   resumeSessionId: string | undefined;
   /** The mark of the instructions its Claude session holds; another one hears the current ones. */
   instructions: string | undefined;
-  /** The mark of the system prompt it began with, which it holds again after compacting. */
-  readonly startInstructions: string | undefined;
+  /** The mark of the instructions its process runs with, which it holds again after compacting. */
+  readonly processInstructions: string;
   /** A crewmate's whole appended prompt, fixed at start: Mate's instructions and its crew context. */
   readonly crewInstructions: string | undefined;
   readonly pendingApprovals: Map<ApprovalRequestId, PendingApproval>;

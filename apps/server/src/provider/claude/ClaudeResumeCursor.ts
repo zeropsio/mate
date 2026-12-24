@@ -42,7 +42,6 @@ export function readClaudeResumeState(resumeCursor: unknown): ClaudeResumeState 
     turnCount?: unknown;
     turnStartMessageIds?: unknown;
     instructions?: unknown;
-    startInstructions?: unknown;
   };
 
   const threadIdCandidate = typeof cursor.threadId === "string" ? cursor.threadId : undefined;
@@ -72,9 +71,6 @@ export function readClaudeResumeState(resumeCursor: unknown): ClaudeResumeState 
     ...(resumeSessionAt ? { resumeSessionAt } : {}),
     ...(turnStartMessageIds ? { turnStartMessageIds } : {}),
     ...(typeof cursor.instructions === "string" ? { instructions: cursor.instructions } : {}),
-    ...(typeof cursor.startInstructions === "string"
-      ? { startInstructions: cursor.startInstructions }
-      : {}),
     ...(turnCountValue !== undefined && Number.isInteger(turnCountValue) && turnCountValue >= 0
       ? { turnCount: turnCountValue }
       : {}),
@@ -113,7 +109,6 @@ export const makeClaudeResumeCursor = (kit: ClaudeAdapterKit) => {
       turnCount: context.turnStartMessageIds.length,
       turnStartMessageIds: [...context.turnStartMessageIds],
       ...(context.instructions ? { instructions: context.instructions } : {}),
-      ...(context.startInstructions ? { startInstructions: context.startInstructions } : {}),
     };
 
     context.session = {

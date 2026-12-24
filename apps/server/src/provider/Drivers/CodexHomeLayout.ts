@@ -48,6 +48,9 @@ const REPLACEABLE_SHARED_RUNTIME_ENTRIES = new Set([
   "thread-writer-locks",
   ".sqlite-maintenance.lock",
 ]);
+// The instructions an account gives its own Codex. A file of its own in the shadow home stays; an
+// account without one reads the shared home's.
+const OWN_INSTRUCTION_ENTRIES = new Set(["AGENTS.md", "AGENTS.override.md"]);
 
 function resolveHomePath(path: Path.Path, value: string | undefined): string {
   const expanded =
@@ -259,6 +262,7 @@ const ensureSymlink = Effect.fn("CodexHomeLayout.ensureSymlink")(function* (inpu
   );
 
   if (state._tag === "NotSymlink") {
+    if (OWN_INSTRUCTION_ENTRIES.has(input.entryName)) return;
     if (!REPLACEABLE_SHARED_RUNTIME_ENTRIES.has(input.entryName)) {
       return yield* new CodexShadowHomeEntryConflictError({
         sharedHomePath: input.sharedHomePath,

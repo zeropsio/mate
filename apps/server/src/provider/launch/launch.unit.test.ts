@@ -196,6 +196,37 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+// witness: apps/server/src/provider/Drivers/CodexHomeLayout.ts | const OWN_INSTRUCTION_ENTRIES = new Set(["AGENTS.md", "AGENTS.override.md"]); → const OWN_INSTRUCTION_ENTRIES = new Set<string>();
+it.effect(
+  "PL-OWNAGENTS: A second Codex account keeps the instructions file of its own beside the shared entries, and one without its own reads the shared home's; breaks: an account with its own AGENTS.md can't start",
+  () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const sharedHome = yield* fileSystem.makeTempDirectoryScoped({
+        prefix: "t3code-codex-shared-",
+      });
+      const shadowRoot = yield* fileSystem.makeTempDirectoryScoped({
+        prefix: "t3code-codex-shadow-root-",
+      });
+      const shadowHome = path.join(shadowRoot, "shadow");
+      yield* fileSystem.makeDirectory(shadowHome, { recursive: true });
+      for (const name of ["AGENTS.md", "AGENTS.override.md", "config.toml"])
+        yield* fileSystem.writeFileString(path.join(sharedHome, name), "shared\n");
+      yield* fileSystem.writeFileString(path.join(shadowHome, "AGENTS.md"), "own\n");
+      const layout = yield* resolveCodexHomeLayout(
+        decodeCodexSettings({ homePath: sharedHome, shadowHomePath: shadowHome }),
+      );
+      const made = yield* Effect.exit(materializeCodexShadowHome(layout));
+      expect(made._tag).toBe("Success");
+      const read = (name: string) => fileSystem.readFileString(path.join(shadowHome, name));
+      expect(yield* read("AGENTS.md")).toBe("own\n");
+      expect(yield* read("AGENTS.override.md")).toBe("shared\n");
+      expect(yield* read("config.toml")).toBe("shared\n");
+      expect(yield* fileSystem.readFileString(path.join(sharedHome, "AGENTS.md"))).toBe("shared\n");
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 // witness: apps/server/src/provider/Drivers/CodexHomeLayout.ts | const PRIVATE_ENTRY_NAMES = new Set(["auth.json", "auth.lock", "models_cache.json"]); → const PRIVATE_ENTRY_NAMES = new Set(["auth.json", "auth.lock"]);
 it.effect(
   "PL6: A Codex shadow home links the shared home's sessions, config and MCP OAuth locks, replacing a lock directory Codex made locally, while its auth and models cache stay its own files and Codex's local log, memories and tmp directories stay as they are",

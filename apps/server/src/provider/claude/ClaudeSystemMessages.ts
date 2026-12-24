@@ -216,8 +216,9 @@ export const makeClaudeSystemMessages = (
         });
         return;
       case "compact_boundary": {
-        // Compaction drops every reminder that led a message; the session holds its first prompt.
-        context.instructions = context.startInstructions;
+        // Compaction drops every reminder that led a message, and composes the system prompt again
+        // from what this process runs with.
+        context.instructions = context.processInstructions;
         yield* updateResumeCursor(context);
         if (context.turnState) {
           context.turnState.latestAssistantUsage = undefined;

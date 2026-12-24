@@ -22,11 +22,12 @@ each option on its way to the agent, and the Claude Code facts that path relies 
 - **The meter's numerator** is the input of the latest request. Right after a Claude compaction it
   is the count Claude Code holds (`getContextUsage`, detail `summary`), because `post_tokens`
   leaves out the system prompt and tools the next request carries.
-- **Mate's instructions** are the system prompt a Claude session starts with. A session that holds
-  other instructions than the current ones (a release changed them, a persona switched, or a
-  compaction folded away the copy its earlier message carried) gets the current ones once, leading
-  its next message (`apps/server/src/resumedInstructions.ts`). Each resend therefore means the
-  current text differs from the session's system prompt.
+- **Mate's instructions** are the system prompt a Claude process starts with. A resumed session
+  keeps the prompt it began with until it compacts, which composes it again from the running
+  process's instructions. A session that holds other instructions than the current ones (a release
+  changed them, a persona switched) gets the current ones once, leading its next message
+  (`apps/server/src/resumedInstructions.ts`). Each resend therefore means the current text differs
+  from what the session holds.
 - **What an agent hears in every request is said in one place.** Zerops and the code are zcp's to
   tell, in the rules file it writes into the project. The person and the app are Mate's
   (`PERSON_INSTRUCTIONS` in `apps/server/src/provider/RuntimeInstructions.ts`), after how the
