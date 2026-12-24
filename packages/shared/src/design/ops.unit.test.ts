@@ -1822,3 +1822,38 @@ it("DSG-OPS-FILEOPS-SAYS: A page written whole is said as ops that, put on the p
   const unsaid = fileOps(FILE, project(box("Price:")), box("Cost:"), { seat: "eva", clock: 4 });
   expect(unsaid.unsaid).toBeDefined();
 });
+
+// witness: packages/shared/src/design/tree.ts |   if (node.typable || node.mixed === true || node.line === true) return true; →   if (node.typable || node.mixed === true) return true;
+it("DSG-OPS-WORDSINLINKS: Words a step writes stand on every base, whatever the element holds there yet: Ana types a word before the links of a menu she had typed in before, and the fold on a project that holds neither typing gives her words as the fold on her save does; words typed beside a button's icon stand where the button has no words yet; breaks: on one Mate her words are refused and told lost, on the other they stand", () => {
+  const text = page(`<nav><a href="#">One</a><a href="#">Two</a></nav>`);
+  const base = project(text);
+  const [nav, one, two] = [...base.ids.values()];
+  const first = step("ana", 4, { op: "runs", id: nav!, to: ["w5 "], from: [] });
+  const second = step("ana", 5, {
+    op: "runs",
+    id: nav!,
+    to: ["m8 ", { node: one!, runs: ["One"] }, { node: two!, runs: ["Two"] }],
+    from: ["w5", { node: one!, runs: ["One"] }, { node: two!, runs: ["Two"] }],
+  });
+  const saved = pageNow(FILE, base, [first]);
+  const fresh = pageNow(FILE, base, [first, second]);
+  expect(fresh.lost).toEqual([]);
+  expect(fresh.text).toContain("m8 <a");
+  // As a reader reads it (the blank a save left before the menu's end aside).
+  const reads = (text: string) => text.replace(/\s+/gu, " ").replace(/ </gu, "<");
+  expect(reads(pageNow(FILE, { text: saved.text, ids: saved.ids }, [first, second]).text)).toBe(
+    reads(fresh.text),
+  );
+  // A button with only its icon yet: words typed beside the icon stand on a base without words.
+  const icon = project(page(`<button><img src="i.png" alt=""></button>`));
+  const [button, img] = [...icon.ids.values()];
+  const typed = step("ana", 6, {
+    op: "runs",
+    id: button!,
+    to: [{ node: img!, runs: [], kept: true }, " Buy"],
+    from: [{ node: img!, runs: [], kept: true }],
+  });
+  const bought = pageNow(FILE, icon, [typed]);
+  expect(bought.lost).toEqual([]);
+  expect(bought.text).toContain("Buy</button>");
+});

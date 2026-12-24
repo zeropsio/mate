@@ -172,6 +172,7 @@ export const readScreenSource = (text: string, reading: ScreenReading = {}): Scr
         text: wordsOf(child),
         typable: typable(child) && !linkGroup(child),
         ...(mixedLine(child) ? { mixed: true as const } : {}),
+        ...(wordsLine(child) ? { line: true as const } : {}),
         label: "",
         layer: BODY_LAYER,
         ...ranges,
@@ -463,6 +464,7 @@ export function carriedSource(
       text: node.text,
       typable: node.typable,
       ...(node.mixed ? { mixed: true as const } : {}),
+      ...(node.line ? { line: true as const } : {}),
       range: moved(node.range),
       startTag: moved(node.startTag),
       endTag: node.endTag === null ? null : moved(node.endTag),
@@ -677,6 +679,24 @@ const isThing = (element: Element) =>
   (element.tagName.startsWith("x-") && element.tagName !== "x-set");
 
 /**
+ * What may hold words a step writes, whatever it holds now: nothing in it but words, marks, line
+ * breaks and things, never a box (a menu of links, a button with only its icon yet).
+ */
+const wordsLine = (element: Element): boolean => {
+  if (element.tagName.startsWith("x-") || VOID_ELEMENTS.has(element.tagName)) return false;
+  if (element.namespaceURI === SVG_NAMESPACE && !SVG_WORDS.has(element.tagName.toLowerCase()))
+    return false;
+  if (element.attrs.some((attribute) => attribute.name === "data-words")) return false;
+  return element.childNodes.every(
+    (child) =>
+      !isElement(child) ||
+      child.tagName === "br" ||
+      isThing(child) ||
+      (INLINE_ELEMENTS.has(child.tagName) && typable(child)),
+  );
+};
+
+/**
  * A line of words with things among them: words of its own, and nothing else in it but marks,
  * line breaks and things. Never a box that holds other boxes.
  */
@@ -698,13 +718,16 @@ const mixedLine = (element: Element): boolean => {
 
 /**
  * Whether words can be written in an element: it holds only words and their marks (`typable`),
+ * or words, marks, links and things and no box (`line`, also with no words in it yet),
  * or it is a component in use, or what a use changes of one (`x-set`), whose own content is only
  * words and their marks: a button's words are the button's own content.
  */
 export const writesWords = (tree: Pick<ScreenTree, "nodes">, id: NodeId): boolean => {
   const node = tree.nodes.get(id);
   if (!node) return false;
-  if (node.typable || node.mixed === true) return true;
+  // Words a step wrote are the element's whatever it holds now (no words yet, links side by
+  // side): what may be written is the same on every base.
+  if (node.typable || node.mixed === true || node.line === true) return true;
   return (
     node.tag.startsWith("x-") &&
     node.children.every((child) => {

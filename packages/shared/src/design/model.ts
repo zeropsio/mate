@@ -303,6 +303,12 @@ export interface ScreenNode {
    * picture, a component): the words are written, the things stay as written.
    */
   readonly mixed?: true;
+  /**
+   * It holds nothing but words, marks, line breaks and things, no box (a menu of links, a button
+   * with only its icon yet): words a step writes into it are its words (`writesWords`), whatever
+   * the canvas offers there.
+   */
+  readonly line?: true;
   /** What every surface calls it (`naming.ts`): the name it was given, its words, or what it is. */
   readonly label: string;
   readonly layer: Layer;
