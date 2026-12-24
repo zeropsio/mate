@@ -1,9 +1,9 @@
 /**
- * Taking back one change of a file without touching what came after it: the change is the span
- * that differs between its two texts, found again in today's text by its own words and a little
- * of what stood around them. When that span has been changed since, there is no answer: undo
- * never overwrites something newer.
+ * Taking back one step of a file without touching what came after it, whoever made that: a page,
+ * a component, the design's list and its theme element by element and value by value (`joinFile`),
+ * any other text by the span the step changed. Undo never overwrites something newer.
  */
+import { joinFile, type DesignMet } from "@t3tools/shared/design/join";
 
 /** How much of the unchanged text on each side finds the span again. */
 const CONTEXT = 24;
@@ -34,11 +34,31 @@ function differingSpan(before: string, after: string): Span {
 }
 
 /**
+ * `current` with the step from `before` to `after` taken back: what the step changed goes back to
+ * how it was, on the file as it stands now. `met`: the very things it changed were changed again
+ * since, so nothing is taken back; null where the file cannot be read as the step left it.
+ */
+export function takeBackStep(
+  file: string,
+  current: string | null,
+  before: string | null,
+  after: string | null,
+): { readonly text: string | null } | { readonly met: ReadonlyArray<DesignMet> } | null {
+  if (current === null) return after === null ? { text: before } : null;
+  if (current === after) return { text: before };
+  // A page the step made, drawn on since, or one somebody made where it took one away.
+  if (before === null || after === null) return { met: [{ file, of: "all", label: "" }] };
+  const joined = joinFile(file, after, before, current);
+  if (joined === null) return revertChange(current, before, after);
+  return joined.met.length > 0 ? { met: joined.met } : { text: joined.text };
+}
+
+/**
  * `current` with the change from `before` to `after` taken back, or null when the changed span
  * is not there as the change left it. `before` null: the change made the file; taking it back
  * answers null text only while the file is exactly as made (`{ text: null }`).
  */
-export function revertChange(
+function revertChange(
   current: string,
   before: string | null,
   after: string | null,

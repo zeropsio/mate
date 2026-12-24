@@ -120,6 +120,30 @@ export function takenWords(
   return { who, what, line: `${who} took back ${what}.`, press: "Bring it back" };
 }
 
+/**
+ * Said once where an undo does not go: what the step changed was changed again since, by `whose`
+ * ("You", a name; null: not known). `met` names those things; empty: the file could not be read.
+ */
+export function builtOnLine(
+  met: ReadonlyArray<Pick<Met, "of" | "label">>,
+  file: string,
+  nameOf: (screen: string) => string,
+  whose: string | null,
+): string {
+  const labels = [
+    ...new Set(met.flatMap(({ of, label }) => (of === "all" || label === "" ? [] : [label]))),
+  ];
+  const page = designFileKind(file) === "screen" ? nameOf(file) : null;
+  const thing =
+    labels.length === 0
+      ? (page ?? "it")
+      : `${labels.length > NAMED ? `${String(labels.length)} things` : listWords(labels.map((one) => `“${short(one)}”`))}${page === null ? "" : ` on ${page}`}`;
+  if (met.length === 0 && whose === null)
+    return "That change was built on since, so it was not taken back.";
+  if (whose === "You") return `Not taken back: you changed ${thing} again after that.`;
+  return `Not taken back: ${whose ?? "somebody"} changed ${thing} after you.`;
+}
+
 /** Said over several of them at once. */
 export const sameThingsLine = (whos: ReadonlySet<string>): string => {
   const [only] = whos;

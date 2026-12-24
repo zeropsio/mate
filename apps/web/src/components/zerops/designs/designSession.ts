@@ -59,7 +59,7 @@ import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { firstPageView, nothingDrawn } from "./canvas/firstSheet";
 import { followingView } from "./canvas/followingView";
 import { innerEdits } from "./canvas/instanceSets";
-import { revertChange } from "./canvas/textPatch";
+import { takeBackStep } from "./canvas/textPatch";
 import { changedElements, viewToSee } from "./canvas/undoSight";
 import { keepMeasured, lastMeasured, measuredFor } from "./pageHeights";
 import { screenNameIn } from "./screenName";
@@ -72,7 +72,7 @@ import type {
   WalkStep,
 } from "./frame/protocol";
 import { joinedPathNow } from "./paint/joinedLoader";
-import { madeMeanwhileLine, names } from "./people/clashLines";
+import { builtOnLine, madeMeanwhileLine, names } from "./people/clashLines";
 import { ownWork, type WorkTaken } from "./people/ownWork";
 import { ownWrites } from "./people/ownWrites";
 import { whoWrote } from "./people/whoWrote";
@@ -1590,6 +1590,7 @@ export function createDesignSession(
       const { undo, selection } = get();
       const last = undo.at(-1);
       const now = Date.now();
+      const mine = change.by === "You";
       const sameFiles =
         last !== undefined &&
         last.files.length === change.files.length &&
@@ -1609,14 +1610,15 @@ export function createDesignSession(
           at: now,
           files: last.files.map((one, at) => ({ ...one, after: change.files[at]!.after })),
         };
-        set({ undo: [...undo.slice(0, -1), merged], redo: [] });
+        set({ undo: [...undo.slice(0, -1), merged], ...(mine ? { redo: [] } : {}) });
         return merged.id;
       }
       const id = ++changeId;
-      const chosen = change.by === "You" ? { chosen: selection } : {};
+      const chosen = mine ? { chosen: selection } : {};
+      // A step of the person's own ends what they took back; somebody else's drawing does not.
       set({
         undo: [...undo, { ...change, ...chosen, id, at: now }].slice(-HISTORY_HELD),
-        redo: [],
+        ...(mine ? { redo: [] } : {}),
       });
       return id;
     };
@@ -1830,10 +1832,8 @@ export function createDesignSession(
         file,
         refused: "That change was built on since, so it was not taken back.",
         apply: (text) => {
-          // A file the change deleted comes back only while nothing stands in its place.
-          if (after === null) return text === null ? before : undefined;
-          if (text === null) return undefined;
-          return revertChange(text, before, after)?.text;
+          const back = takeBackStep(file, text, before, after);
+          return back !== null && "text" in back ? back.text : undefined;
         },
       }));
 
@@ -1877,35 +1877,29 @@ export function createDesignSession(
       const change = stack[index];
       if (!change) return;
       const shown = state.files;
-      const files = change.files.map(({ file, before, after }) => {
+      const backs = change.files.map(({ file, before, after }) => {
         const current = shown.get(file)?.text ?? null;
-        const reverted =
-          current === null
-            ? after === null
-              ? { text: before }
-              : null
-            : revertChange(current, before, after);
-        return reverted ? { file, before: current, after: reverted.text } : null;
+        return { file, current, back: takeBackStep(file, current, before, after) };
       });
       const rest = stack.filter((_, at) => at !== index);
-      if (files.some((f) => f === null)) {
+      const stuck = backs.find(({ back }) => back === null || "met" in back);
+      if (stuck !== undefined) {
         set(from === "undo" ? { undo: rest } : { redo: rest });
         // Said once: the step leaves the stack, so the next press goes on to the one before it.
-        // What stands on it is the newest later change to the same page, whoever made it.
-        const touched = new Set(change.files.map(({ file }) => file));
+        // Who changed it since: the newest later change to that file, whoever made it.
         const on = state.undo.findLast(
-          (later) => later.at > change.at && later.files.some(({ file }) => touched.has(file)),
+          (later) => later.at > change.at && later.files.some(({ file }) => file === stuck.file),
         );
-        const page = [...touched].find((file) => designFileKind(file) === "screen");
-        const where = page === undefined ? "" : ` on ${get().screenName(page)}`;
-        const whose = on === undefined ? null : (on.was ?? on).by;
-        say(
-          whose === null || whose === undefined
-            ? "That change was built on since, so it was not taken back."
-            : `Not taken back: ${whose === "You" ? "your" : `${whose}'s`} later change${where} stands on it.`,
-        );
+        const whose = on === undefined ? null : ((on.was ?? on).by ?? null);
+        const met = stuck.back !== null && "met" in stuck.back ? stuck.back.met : [];
+        say(builtOnLine(met, stuck.file, get().screenName, whose));
         return;
       }
+      const files = backs.map(({ file, current, back }) => ({
+        file,
+        before: current,
+        after: (back as { readonly text: string | null }).text,
+      }));
       const inverse: DesignChange = {
         id: ++changeId,
         at: Date.now(),
@@ -2939,22 +2933,19 @@ export function createDesignSession(
         const texts = new Map<string, string | null>([...files].map(([file, t]) => [file, t.text]));
         const takenBack = (change: DesignChange) =>
           change.files.every(({ file, before, after }) => {
-            const current = texts.get(file) ?? null;
-            const reverted =
-              current === null
-                ? after === null
-                  ? { text: before }
-                  : null
-                : revertChange(current, before, after);
-            if (reverted) texts.set(file, reverted.text);
-            return reverted !== null;
+            const back = takeBackStep(file, texts.get(file) ?? null, before, after);
+            if (back !== null && "text" in back) texts.set(file, back.text);
+            return back !== null && "text" in back;
           });
         const ahead = redo.findIndex((change) => change.id === id);
         const at = id === null ? -1 : undo.findIndex((change) => change.id === id);
         if (ahead === -1 && id !== null && at === -1) return null;
-        const steps =
-          ahead !== -1 ? redo.slice(ahead).toReversed() : undo.slice(at + 1).toReversed();
-        if (!steps.every(takenBack)) return null;
+        if (ahead === -1) {
+          // Every change is a step of the list, anybody's: each file stood then as the first
+          // step after that moment found it.
+          for (const { files: changed } of undo.slice(at + 1).toReversed())
+            for (const { file, before } of changed) texts.set(file, before);
+        } else if (!redo.slice(ahead).toReversed().every(takenBack)) return null;
         return new Map(
           [...texts].flatMap(([file, text]) =>
             text === null
