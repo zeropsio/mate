@@ -156,7 +156,10 @@ it("CDS-HELDWORDS-TAB: words a closed tab still held go on in the tab left open,
     expect(useHeldWords.getState().byProject["p-Vera"]).toEqual({ ...vera, sending: "lost" });
 
     // This page holds both now under its own key, for whoever comes after it.
-    const [own, ...more] = [...values.values()].map((raw) => JSON.parse(raw));
+    // Another store may save on this storage meanwhile; only the held words are read here.
+    const [own, ...more] = [...values].flatMap(([key, raw]) =>
+      key.startsWith(keyOf("")) ? [JSON.parse(raw)] : [],
+    );
     expect(more).toEqual([]);
     expect(Object.keys(own)).toEqual(["p-Una", "p-Vera"]);
   } finally {
