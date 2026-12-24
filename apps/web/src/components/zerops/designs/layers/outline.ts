@@ -184,6 +184,8 @@ export interface LayerRow {
   readonly within: boolean;
   /** A screen that is a version of the one above it. */
   readonly version: boolean;
+  /** While something is looked for, a screen found by its own name: the keys stop on it too. */
+  readonly found?: boolean;
   readonly top: number;
   readonly height: number;
 }
@@ -443,8 +445,19 @@ export function outlineRows(input: OutlineInput): ReadonlyArray<LayerRow> {
           height: elementRow,
         });
       }
-      if (found.length === 0) continue;
-      push({ ...head, open: true, hasChildren: true });
+      // A page is found by its name as well as by what it holds.
+      const named =
+        needle !== "" &&
+        input.filter.kinds.size === 0 &&
+        !input.filter.onlySelected &&
+        plain(head.label).includes(needle);
+      if (found.length === 0 && !named) continue;
+      push({
+        ...head,
+        open: found.length > 0,
+        hasChildren: found.length > 0,
+        ...(named ? { found: true } : {}),
+      });
       for (const row of found) push(row);
       continue;
     }

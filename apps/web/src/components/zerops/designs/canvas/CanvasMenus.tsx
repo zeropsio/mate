@@ -89,6 +89,23 @@ function CommandList_({
       items: acts.toSorted((a, b) => Number(b.can(session)) - Number(a.can(session))),
     }));
   }, [host, query, store]);
+  // Pages are found by their names too: one goes there.
+  const pages = useMemo(() => {
+    const words = query.trim().toLowerCase();
+    if (words === "") return [];
+    const state = store.getState();
+    return state.screens.flatMap((file) => {
+      const name = state.screenName(file);
+      return name.toLowerCase().includes(words) ? [{ id: `page:${file}`, file, name }] : [];
+    });
+  }, [query, store]);
+  const goTo = (file: string) => {
+    const state = store.getState();
+    state.setMenu(null);
+    state.select({ kind: "screens", screens: [file] });
+    state.showScreen(file);
+    stage?.focus({ preventScroll: true });
+  };
   const session = store.getState();
   return (
     <CommandDialog
@@ -101,7 +118,10 @@ function CommandList_({
     >
       <CommandDialogPopup aria-label="Canvas commands">
         <Command
-          items={groups.flatMap((group) => group.items.map((act) => act.id))}
+          items={[
+            ...pages.map((page) => page.id),
+            ...groups.flatMap((group) => group.items.map((act) => act.id)),
+          ]}
           mode="none"
           onValueChange={(next) => setQuery(typeof next === "string" ? next : "")}
           value={query}
@@ -109,6 +129,18 @@ function CommandList_({
           <CommandInput placeholder="Find a command" />
           <CommandPanel>
             <CommandList>
+              {pages.length > 0 ? (
+                <CommandGroup items={pages}>
+                  <CommandGroupLabel>Pages</CommandGroupLabel>
+                  <CommandCollection>
+                    {(page: (typeof pages)[number]) => (
+                      <CommandItem key={page.id} onClick={() => goTo(page.file)} value={page.id}>
+                        {page.name}
+                      </CommandItem>
+                    )}
+                  </CommandCollection>
+                </CommandGroup>
+              ) : null}
               {groups.map((group) => (
                 <CommandGroup items={group.items} key={group.label}>
                   <CommandGroupLabel>{group.label}</CommandGroupLabel>

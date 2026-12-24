@@ -120,13 +120,19 @@ function FindRow({ layers }: { readonly layers: LayersStore }) {
           if (event.key !== "Escape" && event.key !== "Enter" && event.key !== "ArrowDown") return;
           event.preventDefault();
           if (event.key === "Escape") layers.getState().setFind("");
-          // The list takes the keys: Enter and ↓ go to the first layer found.
+          // The list takes the keys: Enter goes to the first layer or page found, ↓ on from the
+          // selected one.
           const tree = event.currentTarget
             .closest("[data-layers]")
             ?.querySelector<HTMLElement>("[role=tree]");
           tree?.focus({ preventScroll: true });
           if (event.key !== "Escape") {
-            tree?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+            tree?.dispatchEvent(
+              new KeyboardEvent("keydown", {
+                key: event.key === "Enter" ? "Home" : "ArrowDown",
+                bubbles: true,
+              }),
+            );
           }
         }}
         placeholder="Find a layer"
@@ -609,10 +615,13 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
   // ── Keys ───────────────────────────────────────────────────────────────────────────────────
   const moveTo = (to: number, shift: boolean, step = 1) => {
     let at = Math.max(0, Math.min(rows.length - 1, to));
-    // Among what was found the keys go from layer to layer, past the screens that hold them.
-    while (flat && rows[at]?.node === null && rows[at + step] !== undefined) at += step;
+    // Among what was found the keys go from layer to layer, past the screens that only hold
+    // them; a screen found by its own name is one of what was found.
+    const passed = (each: LayerRow | undefined) =>
+      flat && each !== undefined && each.node === null && each.found !== true;
+    while (passed(rows[at]) && rows[at + step] !== undefined) at += step;
     const row = rows[at];
-    if (!row || (flat && row.node === null)) return;
+    if (!row || passed(row)) return;
     select(row, { shift, meta: false });
     revealed.current = row.key;
   };
@@ -643,7 +652,7 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
       handled();
       const step = does === "down" ? 1 : -1;
       // With nothing selected the keys start at the first layer found, or at the list's end.
-      const first = flat ? rows.findIndex((each) => each.node !== null) : 0;
+      const first = flat ? rows.findIndex((each) => each.node !== null || each.found === true) : 0;
       const start =
         lastAt.current === null || flat ? null : Math.min(lastAt.current, rows.length - 1);
       moveTo(
@@ -651,6 +660,13 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
         event.shiftKey,
         step,
       );
+      return;
+    }
+    // Home and End: the first and the last row (while finding: the first and last found).
+    if (!meta && (event.key === "Home" || event.key === "End")) {
+      handled();
+      if (event.key === "Home") moveTo(0, event.shiftKey);
+      else moveTo(rows.length - 1, event.shiftKey, -1);
       return;
     }
     if (row && at !== undefined && (does === "open" || does === "open-all")) {
