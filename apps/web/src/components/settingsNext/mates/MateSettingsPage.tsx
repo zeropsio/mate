@@ -14,7 +14,7 @@ import { mateOutOfCredit } from "@t3tools/client-runtime/data/mateStatus";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { organizationKeyRefused } from "@t3tools/shared/openCodeKeyProviders";
 import { Atom } from "effect/reactivity";
-import { Suspense, useState, type ReactElement } from "react";
+import { Suspense, useState, type ReactElement, type ReactNode } from "react";
 
 import { McpPanel, MatePersonaPanel } from "~/components/ConversationLazyPanels";
 import { Card } from "~/components/ui/card";
@@ -41,6 +41,7 @@ import { newProjectView } from "~/zerops/newProjectBirth";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { useProjectCapabilities } from "~/zerops/usePlatformCapabilities";
+import { useMateRow } from "~/zerops/useMateRow";
 import { recordVaultWrite } from "~/zerops/vaultTurnNotes";
 import { HAND_OVER_AGAIN } from "~/zerops/mateHandOver.logic";
 
@@ -83,6 +84,9 @@ import { useMateLead } from "./useMateLead";
 const NO_PROJECT_MATES = Atom.make<ReadonlyArray<ProjectMate> | undefined>(undefined);
 const NO_CARDS = Atom.make<MateCardsRead>({ read: "reading", cards: [], whoseTogether: undefined });
 const NO_PAGE = Atom.make<MatePageFacts>({ version: undefined });
+/** A Vault row's line while whether the reader reads its values is not known yet. */
+const READING_VALUES = <Loading label="Reading values" shape="line" />;
+
 const NO_REACH = Atom.make<ReturnType<typeof readerReach.derive>>({
   said: false,
   doors: { read: false, work: false, administer: false, operate: false },
@@ -261,16 +265,34 @@ function ExistingMatePage({
     { page: true },
   );
   const { name, face, orgId, chip, automatedKey, deletion } = reading;
-  const reach = matePageReach(
-    useProjection(readerReach, orgId === null ? null : { orgId, projectId }, NO_REACH),
-    mateGoing(deletion),
+  const reachReading = useProjection(
+    readerReach,
+    orgId === null ? null : { orgId, projectId },
+    NO_REACH,
   );
+  const reach = matePageReach(reachReading, mateGoing(deletion));
   const { writable } = reach;
   // Its live rows read the Mate for whoever it opens for; its verbs stay `writable`'s.
   const controlsEnvironment = reach.live ? environmentId : undefined;
   useMateScreenLease(reach.live ? projectId : null);
-  const platformAccess = useProjectCapabilities(reach.live ? projectId : undefined).read;
+  const capabilities = useProjectCapabilities(reach.live ? projectId : undefined);
+  const platformAccess = capabilities.read;
+  // What How it works will hold, while HQ's word on the reader and Zerops' on their role are read:
+  // its rows stand in their places from the first frame, not 0.35 s later over Services.
+  const { up } = useMateRow(projectId);
+  const reachUnsaid = !reachReading.said;
+  const accessUnknown = reachUnsaid || (reach.live && !capabilities.projectAccessKnown);
+  // Its server's rows (Persona, Tools) while the link that reaches it is found: HQ has not said
+  // whether the reader reaches it, or it does and its link is not known yet (0.35 s on a first visit).
+  const serverComing = up && (reachUnsaid || (reach.live && environmentId === undefined));
   const vault = useProjectVault(platformAccess && orgId !== null ? projectId : null);
+  // The Vault is Zerops' own: its row stands whether or not this tab reaches the Mate's server.
+  const vaultLine =
+    platformAccess && orgId !== null
+      ? vaultCount(vault).words
+      : accessUnknown
+        ? READING_VALUES
+        : undefined;
   const values = useValues(
     sub === "vault" && platformAccess && orgId !== null ? { orgId, projectId } : null,
     vault,
@@ -470,13 +492,14 @@ function ExistingMatePage({
       fixedBy={fixedBy}
       howItWorks={
         controlsEnvironment === undefined ? (
-          // Not reached: the section keeps its place with the rows HQ answers.
+          // Not reached: the section keeps its place with the rows HQ answers; while its link is
+          // found, a Mate that is up holds the rows its server brings.
           <MateHowItWorks
-            connected={false}
+            connected={serverComing}
             open={pageLink}
             persona={undefined}
             tools={undefined}
-            vault={undefined}
+            vault={vaultLine}
           />
         ) : (
           <LiveMateHowItWorks
@@ -484,7 +507,7 @@ function ExistingMatePage({
             connected={connected}
             environmentId={controlsEnvironment}
             open={pageLink}
-            vault={platformAccess && orgId !== null ? vaultCount(vault).words : undefined}
+            vault={vaultLine}
           />
         )
       }
@@ -537,7 +560,7 @@ function LiveMateHowItWorks({
   readonly arriving: boolean;
   readonly connected: boolean;
   readonly open: (page: MateSubPage) => ReactElement;
-  readonly vault: string | undefined;
+  readonly vault: ReactNode | undefined;
 }) {
   const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
   const tools = useMcpServers({ environmentId, threadId: undefined }).state;

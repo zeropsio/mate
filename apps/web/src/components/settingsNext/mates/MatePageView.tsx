@@ -52,8 +52,8 @@ export interface MateHowItWorksAnswers {
   readonly persona: string | null | undefined;
   /** The tools its person added; unread while undefined. */
   readonly tools: ReadonlyArray<string> | "failed" | undefined;
-  /** Its Vault's count, where the reader's Zerops role reads its project. */
-  readonly vault: string | undefined;
+  /** Its Vault's count, where the reader's Zerops role reads its project; a stand-in while unknown. */
+  readonly vault: ReactNode | undefined;
   /** Whether this tab reaches the Mate: Persona and Tools are its own server's, drawn where it is. */
   readonly connected: boolean;
   readonly open: (page: MateSubPage) => ReactElement;
