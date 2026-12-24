@@ -792,3 +792,101 @@ export const themeCandidates = (paths: ReadonlyArray<string>): ReadonlyArray<str
     .filter((path) => best > 0 && score(path) === best)
     .toSorted((a, b) => a.length - b.length || a.localeCompare(b));
 };
+
+/** An app's Tailwind config (`tailwind.config.js`, `.ts`, `.mjs`, `.cjs`) by its path. */
+export const isTailwindConfig = (path: string): boolean =>
+  /(?:^|\/)tailwind\.config\.(?:js|ts|mjs|cjs)$/u.test(path);
+
+/**
+ * The colours a Tailwind config states (`theme.colors`, `theme.extend.colors`), as the theme's
+ * variables Tailwind 4 names them (`brand.DEFAULT` → `--color-brand`, `brand.dark` →
+ * `--color-brand-dark`), in one `@theme` block: read from its text, never run. Only what is
+ * written out counts (a quoted colour in an object of quoted keys and words); a value worked out
+ * by code (an import, a call, a spread, `hsl(var(--x))` that the stylesheet states) is not.
+ */
+export const tailwindConfigTheme = (source: string): string => {
+  // Its comments out, its strings as they are (`"./src/**/*.tsx"` holds no comment).
+  let text = "";
+  for (let at = 0; at < source.length;) {
+    const character = source[at]!;
+    if (character === '"' || character === "'" || character === "`") {
+      let end = at + 1;
+      while (end < source.length && source[end] !== character) end += source[end] === "\\" ? 2 : 1;
+      text += source.slice(at, end + 1);
+      at = end + 1;
+    } else if (source.startsWith("//", at)) {
+      const end = source.indexOf("\n", at);
+      at = end === -1 ? source.length : end;
+    } else if (source.startsWith("/*", at)) {
+      const end = source.indexOf("*/", at + 2);
+      at = end === -1 ? source.length : end + 2;
+    } else {
+      text += character;
+      at += 1;
+    }
+  }
+  const found = new Map<string, string>();
+  /** The object literal that starts at `at` (its `{`): each key's string or inner object. */
+  const read = (at: number, prefix: string): number => {
+    let index = at + 1;
+    const skipSpace = () => {
+      while (index < text.length && /[\s,]/u.test(text[index]!)) index += 1;
+    };
+    const stringAt = (): string | null => {
+      const quote = text[index];
+      if (quote !== '"' && quote !== "'" && quote !== "`") return null;
+      let end = index + 1;
+      while (end < text.length && text[end] !== quote) end += text[end] === "\\" ? 2 : 1;
+      const value = text.slice(index + 1, end);
+      index = end + 1;
+      return quote === "`" && value.includes("${") ? null : value;
+    };
+    /** Past one value of any kind: to the `,` or `}` that ends it at this depth. */
+    const skipValue = () => {
+      let depth = 0;
+      while (index < text.length) {
+        const character = text[index]!;
+        if (character === '"' || character === "'" || character === "`") {
+          stringAt();
+          continue;
+        }
+        if ("{[(".includes(character)) depth += 1;
+        else if ("}])".includes(character)) {
+          if (depth === 0) return;
+          depth -= 1;
+        } else if (character === "," && depth === 0) return;
+        index += 1;
+      }
+    };
+    for (;;) {
+      skipSpace();
+      if (index >= text.length || text[index] === "}") return index + 1;
+      if (text.startsWith("...", index)) {
+        skipValue();
+        continue;
+      }
+      const quoted = stringAt();
+      const key = quoted ?? /^[\w$-]+/u.exec(text.slice(index))?.[0] ?? null;
+      if (quoted === null) index += key?.length ?? 1;
+      skipSpace();
+      if (key === null || text[index] !== ":") {
+        skipValue();
+        continue;
+      }
+      index += 1;
+      skipSpace();
+      const name = key === "DEFAULT" ? prefix : prefix === "" ? key : `${prefix}-${key}`;
+      if (text[index] === "{") index = read(index, name);
+      else {
+        const value = stringAt();
+        if (value !== null && name !== "" && !/var\(/u.test(value)) found.set(name, value.trim());
+        skipValue();
+      }
+    }
+  };
+  for (const match of text.matchAll(/\bcolors\s*:\s*\{/gu))
+    read(match.index + match[0].length - 1, "");
+  if (found.size === 0) return "";
+  const lines = [...found].map(([name, value]) => `  --color-${name}: ${value};`);
+  return `@theme {\n${lines.join("\n")}\n}\n`;
+};

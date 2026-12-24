@@ -13,6 +13,8 @@ import {
   writeManifest,
 } from "@t3tools/shared/design/format";
 import {
+  isTailwindConfig,
+  tailwindConfigTheme,
   themeAgreed,
   themeCandidates,
   themeDifferences,
@@ -56,6 +58,24 @@ export interface AppThemeRead {
 
 /** A file as a person knows it: its name, never its path. */
 const fileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+
+/**
+ * The app's theme as a stylesheet: the file's own text, a Tailwind config's written colours as
+ * the variables they make (read, never run), and beside a stylesheet the config's colours under
+ * it, so the stylesheet's own value wins where both state one. null: the file could not be read.
+ */
+async function appThemeText(
+  state: Pick<ReturnType<DesignSessionStore["getState"]>, "appFile" | "appFiles">,
+  file: string,
+): Promise<string | null> {
+  const text = await state.appFile(file);
+  if (text === null) return null;
+  if (isTailwindConfig(file)) return tailwindConfigTheme(text);
+  const config = (await state.appFiles("tailwind.config")).find(isTailwindConfig);
+  const colours =
+    config === undefined ? "" : tailwindConfigTheme((await state.appFile(config)) ?? "");
+  return colours === "" ? text : `${colours}\n${text}`;
+}
 
 const sameRecord = (a: Readonly<Record<string, string>>, b: Readonly<Record<string, string>>) =>
   JSON.stringify(a) === JSON.stringify(b);
@@ -161,14 +181,19 @@ function useAppThemeReading(active: boolean): AppThemeRead {
     const state = store.getState();
     void (async () => {
       const candidates =
-        remembered !== null ? [remembered] : themeCandidates(await state.appFiles("css"));
+        remembered !== null
+          ? [remembered]
+          : themeCandidates([
+              ...(await state.appFiles("css")),
+              ...(await state.appFiles("tailwind.config")).filter(isTailwindConfig),
+            ]);
       const file = picked ?? candidates[0];
       if (!current) return;
       if (file === undefined) {
         setFound({ kind: "none" });
         return;
       }
-      const css = await state.appFile(file);
+      const css = await appThemeText(state, file);
       if (current) setFound({ kind: "found", candidates, file, css });
     })();
     return () => {
@@ -178,13 +203,10 @@ function useAppThemeReading(active: boolean): AppThemeRead {
   useEffect(() => {
     if (written === null || watched === null) return;
     let current = true;
-    void store
-      .getState()
-      .appFile(watched)
-      .then((css) => {
-        if (current)
-          setFound((was) => (was.kind === "found" && was.file === watched ? { ...was, css } : was));
-      });
+    void appThemeText(store.getState(), watched).then((css) => {
+      if (current)
+        setFound((was) => (was.kind === "found" && was.file === watched ? { ...was, css } : was));
+    });
     return () => {
       current = false;
     };
