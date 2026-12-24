@@ -39,7 +39,7 @@ import { userAskOf } from "@t3tools/shared/userAsk";
 import { Conversations } from "../Conversations.ts";
 import { openValueAsks, originMayAnswer, type OpenValueAsk } from "../domain/decide.asks.ts";
 import { isUsageWake } from "../domain/evolve.ts";
-import { usageWakeResumes } from "../domain/state.ts";
+import { usageWakeResumes } from "../domain/decide.queue.ts";
 import type { AwaitedAnswer } from "../domain/mateAsks.ts";
 import { ENGINE_MIGRATIONS_TABLE } from "../store/migrations.ts";
 import { taskTitleOf } from "./conversationRow.ts";

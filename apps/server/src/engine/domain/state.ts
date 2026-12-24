@@ -330,6 +330,8 @@ interface ClosedItem {
   readonly helper?: string;
   /** The latest run that tells of the helper, where its own had ended (`HelpersTold`). */
   readonly toldIn?: RunId;
+  /** A driver's word about the turn (an error, a limit), which its agent never said. */
+  readonly notAgents?: true;
 }
 
 /** A closed item found by the driver's key, and the run it closed in. */
@@ -671,15 +673,6 @@ export const newerPersonMessage = (
   const joined = wake.joins === null ? undefined : state.runs[wake.joins];
   return state.lastPersonSeq > (joined?.sinceSeq ?? wake.armedSeq);
 };
-
-/**
- * A usage wake resumes the run it joins when it fires: never in an archived conversation, never
- * when a person message sent since runs instead, never in a crewmate's chat, whose crew decides.
- */
-export const usageWakeResumes = (
-  state: ConversationState,
-  wake: { readonly joins: RunId | null; readonly armedSeq: number },
-): boolean => !state.archived && !newerPersonMessage(state, wake) && !crewCarriesOn(state);
 
 /**
  * A lease bound to the conversation, with the task whose run acquired it, if any.

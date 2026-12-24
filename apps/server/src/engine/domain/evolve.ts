@@ -625,6 +625,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
                   [item.key]: {
                     itemId: event.itemId,
                     digest: contentDigest(event.body),
+                    ...(item.by.kind === "engine" ? { notAgents: true as const } : {}),
                     ...(event.body.kind === "work" && event.body.endedAt !== undefined
                       ? { endedAt: event.body.endedAt }
                       : {}),

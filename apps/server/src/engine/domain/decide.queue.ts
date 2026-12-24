@@ -30,12 +30,14 @@ import * as told from "./told.ts";
 import {
   attachmentsOf,
   crewCarriesOn,
+  newerPersonMessage,
   type ConversationState,
   type OpenItem,
   type RunRecord,
   toldOf,
 } from "./state.ts";
 import { type StepBuilder, isLive, needsPrepare } from "./decide.step.ts";
+import { isUsageWake } from "./evolve.ts";
 
 export const queueRun = (
   b: StepBuilder,
@@ -145,14 +147,21 @@ const lapseUnread = (b: StepBuilder): void => {
 /** An item's place in its run: its id ends with it. */
 const ordinalOf = (item: ItemId): number => Number(item.slice(item.lastIndexOf("/") + 1));
 
-/** Whether the agent showed anything in the run after the item at `ordinal`: only it asks, and only its items carry a driver's key. */
+/**
+ * Whether the agent showed anything in the run after the item at `ordinal`: only it asks, and only
+ * its items carry a driver's key, beside the driver's own word on an error or a limit.
+ */
 const shownAfter = (state: ConversationState, run: RunRecord, ordinal: number): boolean =>
   run.nextRequestOrdinal > 1 ||
   Object.values(state.closedItems[run.id] ?? {}).some(
-    ({ itemId }) => ordinalOf(itemId) > ordinal,
+    ({ itemId, notAgents }) => notAgents !== true && ordinalOf(itemId) > ordinal,
   ) ||
   Object.values(state.items).some(
-    (item) => item.runId === run.id && item.key !== null && ordinalOf(item.id) > ordinal,
+    (item) =>
+      item.runId === run.id &&
+      item.key !== null &&
+      item.by.kind !== "engine" &&
+      ordinalOf(item.id) > ordinal,
   );
 
 /**
@@ -178,38 +187,92 @@ export const unheardRun = (state: ConversationState, run: RunRecord): boolean =>
 const shownIn = (state: ConversationState, run: RunRecord): boolean =>
   shownAfter(state, run, run.trigger.kind === "person" ? ordinalOf(run.trigger.itemId) : 0);
 
+const isLimitResume = (run: RunRecord): boolean =>
+  run.trigger.kind === "wake" && isUsageWake(run.trigger.cause);
+
 /**
- * The run a person's press goes on with (Try again, Continue), when its own words never reached the
- * agent, or went with its session before the agent showed anything of them.
+ * The run a limit's resume or a person's press goes on with (Try again, Continue), when its own
+ * words never reached the agent, or its turn ended before the agent showed anything of them.
  */
 const unheardBefore = (state: ConversationState, run: RunRecord): RunRecord | undefined => {
-  if (run.trigger.kind !== "person" || run.joins === null) return undefined;
-  const before = state.runs[run.joins];
-  if (before === undefined || before.maintenance || isSlashCommand(before.text)) return undefined;
+  const goesOn = run.trigger.kind === "person" || isLimitResume(run);
+  const before = run.joins === null ? undefined : state.runs[run.joins];
+  if (!goesOn || before === undefined || before.maintenance || !needsPrepare(before))
+    return undefined;
   const lost =
     before.end?.kind === "crashed" ||
     before.end?.kind === "cut-by-restart" ||
+    before.end?.kind === "usage-limit" ||
     (before.personBody !== null && before.personBody.delivery.state !== "delivered");
   return lost && !shownIn(state, before) ? before : undefined;
 };
 
-/**
- * What a run's turn says and carries: its own words and files, after those of the run it goes on
- * with that the agent may never have had. "Try again" alone would name nothing.
- */
-export const wordsOf = (
+interface Words {
+  readonly text: string;
+  readonly files: ReadonlyArray<PersonAttachment>;
+}
+
+/** What a run says, and what of the runs it goes on with the agent may never have had (`lost`). */
+const saidIn = (
   state: ConversationState,
   run: RunRecord,
-): { readonly text: string; readonly files: ReadonlyArray<PersonAttachment> } => {
+): { readonly own: Words; readonly lost?: Words & { readonly after: string } } => {
   const own = { text: toldOf(run), files: attachmentsOf(run) };
   const before = unheardBefore(state, run);
-  if (before === undefined) return own;
-  const lost = wordsOf(state, before);
+  if (before === undefined) return { own };
+  const said = saidIn(state, before);
+  // A resume has no words of its own: it says the ones it resumes.
+  const all = [
+    ...(said.lost === undefined ? [] : [said.lost]),
+    ...(isLimitResume(before) ? [] : [said.own]),
+  ];
+  if (all.length === 0) return { own };
   return {
-    text: `${told.resentWith(lost.text, "your session ended")}\n\n${own.text}`,
-    files: [...lost.files, ...own.files],
+    own,
+    lost: {
+      text: all.map(({ text }) => text).join("\n\n"),
+      files: all.flatMap(({ files }) => files),
+      after: before.end?.kind === "usage-limit" ? "a usage limit" : "your session ended",
+    },
   };
 };
+
+/**
+ * What a run's turn says and carries: its own words and files, after those the agent may never have
+ * had. "Try again" or "Continue where you left off" alone would name nothing.
+ */
+export const wordsOf = (state: ConversationState, run: RunRecord): Words => {
+  const { own, lost } = saidIn(state, run);
+  if (lost === undefined) return own;
+  const again = told.resentWith(lost.text, lost.after);
+  if (isLimitResume(run)) return { text: again, files: lost.files };
+  // A slash command runs only alone.
+  if (isSlashCommand(lost.text)) return own;
+  return { text: `${again}\n\n${own.text}`, files: [...lost.files, ...own.files] };
+};
+
+/** Whether a usage wake resumes a message its agent never read: it goes before what waits. */
+export const resumesUnheard = (
+  state: ConversationState,
+  wake: { readonly joins: RunId | null },
+): boolean => {
+  const run = wake.joins === null ? undefined : state.runs[wake.joins];
+  if (run?.end?.kind !== "usage-limit" || run.maintenance || shownIn(state, run)) return false;
+  return run.trigger.kind === "person" || (isLimitResume(run) && resumesUnheard(state, run));
+};
+
+/**
+ * A usage wake resumes the run it joins when it fires: never in an archived conversation or in a
+ * crewmate's chat, whose crew decides, and never for work that a person message sent since
+ * replaces. A message the agent never read is no such work: both are answered, in their order.
+ */
+export const usageWakeResumes = (
+  state: ConversationState,
+  wake: { readonly joins: RunId | null; readonly armedSeq: number },
+): boolean =>
+  !state.archived &&
+  !crewCarriesOn(state) &&
+  (!newerPersonMessage(state, wake) || resumesUnheard(state, wake));
 
 /** A person's message steered into a turn whose agent never took it. */
 export const unreadSteer = (item: OpenItem): item is SteeredItem =>

@@ -697,8 +697,21 @@ it.effect(
 
 const RESET = T0 + 3_600_000;
 const limit = signal({ kind: "usage-limit", resetsAt: RESET });
-/** A rework aimed at #6 that hit a usage limit resetting at `RESET`. */
-const reworkPaused = [aimedAt(6, "Fix #6"), prepared(1), opened(1), sent(1), limit];
+/** A rework aimed at #6, at work when it hit a usage limit resetting at `RESET`. */
+const reworkPaused = [
+  aimedAt(6, "Fix #6"),
+  prepared(1),
+  opened(1),
+  sent(1),
+  signal({
+    kind: "item-opened",
+    turn: turn(1),
+    key: "step-1",
+    by: { kind: "mate" },
+    body: { kind: "note", text: "Reading #6", streaming: true, answer: false },
+  }),
+  limit,
+];
 
 // witness: apps/server/src/engine/read/conversationView.ts | [...usageResumes, ...runs → [...runs
 it.effect(

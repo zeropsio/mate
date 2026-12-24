@@ -37,7 +37,8 @@ A Mate's crews take turns, and a crew's turn ends only once the run its report q
 since that run ships what the crew landed and may move the dev services the next crew works on.
 A message is heard once its agent shows anything of it; a driver that took it has not read it.
 Cut before that, by a restart, its run goes again as itself: the same words, files, mode and place,
-its sender admitted anew. A session's end leaves a message sent into a turn unread the same way, and
+its sender admitted anew; by a usage limit, the run that resumes it says its words, before what
+waits. A session's end leaves a message sent into a turn unread the same way, and
 it waits as a run of its own. A run cut at work is continued by another that joins it.
 A restart sends or continues a run's work again at most twice in a row; a third cut in a row ends
 it, since the work may be what brings the server down. Server sequences order the record; client

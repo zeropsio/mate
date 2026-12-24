@@ -13,6 +13,7 @@ import type { ConversationState } from "./state.ts";
 import {
   T,
   T0,
+  atWork,
   ended,
   fired,
   opened,
@@ -33,8 +34,12 @@ const resumeOf = (n: number) => wakeId(conversation, "usage-resume", r(n));
 const probeOf = (n: number) => wakeId(conversation, "usage-probe", r(n));
 const sentTurn = (run: number) =>
   settled(r(run), "provider.send", { kind: "ok", value: { providerTurnId: `t${run}` } });
-const proofRunning = [send("go"), prepared(1), opened(1), sentTurn(1)];
-const limited = [...running, signal({ kind: "usage-limit", resetsAt: T0 + 60 * MINUTE })];
+const proofRunning = [send("go"), prepared(1), opened(1), sentTurn(1), atWork(1)];
+const limited = [
+  ...running,
+  atWork(1),
+  signal({ kind: "usage-limit", resetsAt: T0 + 60 * MINUTE }),
+];
 const unknownLimit = signal({ kind: "usage-limit", resetsAt: null });
 const reset = T0 + 24 * 60 * MINUTE;
 const pausedOn = [
@@ -80,7 +85,7 @@ it("ED52: A usage limit ends its run and holds every later message until the pro
   expect(play([...limited, send("still there?")]).state.runs[r(2)]?.state).toBe("queued");
 });
 
-// witness: apps/server/src/engine/domain/state.ts | !newerPersonMessage(state, wake) && → newerPersonMessage(state, wake) &&
+// witness: apps/server/src/engine/domain/decide.queue.ts | (!newerPersonMessage(state, wake) || → (newerPersonMessage(state, wake) ||
 it("ED53: At the reset the limited work resumes as a run that joins the limited one and acts for its principal, unless a message sent during the limit goes first", () => {
   const resumed = play([...limited, fired("usage-resume", r(1), T0 + 60 * MINUTE)]);
   expect(resumed.state.runs[r(2)]).toMatchObject({

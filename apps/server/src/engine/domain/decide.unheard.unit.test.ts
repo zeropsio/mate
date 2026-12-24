@@ -19,6 +19,7 @@ import {
   sent,
   settled,
   signal,
+  T,
   T0,
   turnEnded,
 } from "../testing/scene.ts";
@@ -80,6 +81,7 @@ it("ED-UNHEARD-LOGIN: A message queued at an account's usage limit is sent under
   // stopped again before its agent had written anything of the message down.
   const limited = [
     ...running,
+    atWork(1),
     signal({ kind: "usage-limit", resetsAt: T0 + 60 * MINUTE, credentialFingerprint: "A" }),
     send("is the stage live?"),
     recovered,
@@ -140,6 +142,61 @@ it("ED-UNHEARD-ORDER: Two messages waiting when a restart comes before the first
     prepared(2),
   ];
   expect(heard(both).map((words) => words.split("\n").at(-1))).toEqual(["hello", "hello", "newer"]);
+});
+
+/** The person's turn began and met the limit before its agent showed anything; the driver says so after. */
+const limitedUnread = (resetsAt: number | null) => [
+  send("fix the belts", { attachments: [picture] }),
+  prepared(1),
+  opened(1),
+  sent(1),
+  signal(
+    { kind: "usage-limit", resetsAt, credentialFingerprint: "A" },
+    {
+      kind: "item-closed",
+      turn: T(1),
+      key: "s1.n1",
+      by: { kind: "engine" },
+      body: { kind: "marker", marker: { kind: "error", reason: "Claude usage limit reached." } },
+    },
+  ),
+];
+const bo = { kind: "person", subject: "bo" } as const;
+
+// witness: apps/server/src/engine/domain/decide.queue.ts | (!newerPersonMessage(state, wake) || resumesUnheard(state, wake)) → !newerPersonMessage(state, wake)
+it("ED-UNHEARD-LIMIT: A message whose turn met the usage limit before its agent showed anything goes again once the limit lifts, before one sent since, in its own words and files and as its own sender; breaks: the newer message replaces it, and it reads as sent and is never answered", () => {
+  const again =
+    "(Sent again after a usage limit; it may have reached you already.)\n\nfix the belts";
+  const lifted = [
+    ...limitedUnread(T0 + 60 * MINUTE),
+    { command: send("is the stage live?"), by: bo },
+    usageOf("B"),
+  ];
+  const { state } = play(lifted);
+  expect(state).toMatchObject({ activeRunId: r(3), queue: [r(2)] });
+  expect(state.runs[r(3)]).toMatchObject({ joins: r(1), principal: { subject: "ana" } });
+  const both = [...lifted, prepared(3), sent(3), atWork(3), ended(3), prepared(2)];
+  expect(heard(both)).toEqual(["fix the belts", again, "is the stage live?"]);
+  const files = play([...lifted, prepared(3)]).effects.map((effect) => effect.payload);
+  expect(files).toContainEqual(expect.objectContaining({ attachments: [picture] }));
+  // Refused again, it still goes first, in the same words.
+  const refused = signal({ kind: "usage-limit", turn: T(3), resetsAt: T0 + 90 * MINUTE });
+  const third = [
+    ...lifted,
+    prepared(3),
+    sent(3),
+    refused,
+    { command: { _tag: "Continue" } as Command, by: bo },
+  ];
+  expect(play(third).state).toMatchObject({ activeRunId: r(4), queue: [r(2)] });
+  expect(heard([...third, prepared(4)])).toEqual(["fix the belts", again, again]);
+});
+
+// witness: apps/server/src/engine/domain/decide.send.ts | tryPastLimit(b, "the person wrote again"); → admitNext(b);
+it("ED-UNHEARD-WROTE: Writing again while nobody knows when the limit lifts sends the message it left unread first, then the new one, and the press answers with the new one; breaks: the first is dropped for the newer one and reads as sent", () => {
+  const wrote = play([...limitedUnread(null), send("anyone there?")]);
+  expect(wrote.state).toMatchObject({ activeRunId: r(3), queue: [r(2)], pausedUntil: null });
+  expect(wrote.decision).toMatchObject({ step: { result: { runId: r(2) } } });
 });
 
 // witness: apps/server/src/engine/domain/evolve.ts | prepare: run.prepare === "done" ? "none" : run.prepare, → prepare: run.prepare,

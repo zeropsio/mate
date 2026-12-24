@@ -20,7 +20,6 @@ import {
   type RunRecord,
   crewCarriesOn,
   newerPersonMessage,
-  usageWakeResumes,
 } from "./state.ts";
 import { Rejected, type StepBuilder } from "./decide.step.ts";
 import {
@@ -33,7 +32,7 @@ import {
 } from "./decide.lostWork.ts";
 import { idleWakeId, closeSession } from "./decide.sessions.ts";
 import { reopenCarried } from "./decide.carried.ts";
-import { queueRun } from "./decide.queue.ts";
+import { queueRun, resumesUnheard, usageWakeResumes } from "./decide.queue.ts";
 import { WATCHDOG_SILENCE_MS, admitNext, armWatchdog, actsForSomeone } from "./decide.runs.ts";
 
 const nextCronTime = (expression: string, now: number): number => {
@@ -151,7 +150,9 @@ export const wakeFired = (
     case "usage-resume":
     case "usage-probe":
       // A crewmate's limit only held the queue: its crew decides how it goes on.
-      if (usageWakeResumes(b.state, wake)) startFromWake(b, wake.kind, id, wake);
+      if (usageWakeResumes(b.state, wake)) {
+        startFromWake(b, wake.kind, id, wake, resumesUnheard(b.state, wake));
+      }
       admitNext(b);
       return;
     default:
@@ -252,10 +253,11 @@ const startFromWake = (
     readonly text: string | null;
     readonly about?: RunDraft;
   },
+  first = false,
 ): void => {
   // A run that continues another (a restart's continuation, a usage resume) works as it did.
   const joined = wake.joins === null ? undefined : b.state.runs[wake.joins];
-  queueRun(b, {
+  const run = queueRun(b, {
     trigger: () => ({ kind: "wake", cause, wakeId: id }),
     joins: wake.joins,
     principal: wake.principal,
@@ -264,6 +266,8 @@ const startFromWake = (
     ...(joined === undefined ? {} : { interactionMode: joined.interactionMode }),
     ...(wake.about === undefined ? {} : { about: wake.about }),
   });
+  if (first && b.state.queue.length > 1)
+    b.emit({ _tag: "RunRequeued", runId: run, reason: "its message came before those waiting" });
   admitNext(b);
 };
 

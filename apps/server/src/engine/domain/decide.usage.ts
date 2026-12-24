@@ -108,8 +108,8 @@ export const limitGone = (state: ConversationState, usage: ProviderUsageReport):
 };
 
 /**
- * The pause a usage limit holds lifts and the work tries the provider now: the held message first,
- * else the limited run's resume. A provider that still refuses ends that run as a usage limit
+ * The pause a usage limit holds lifts and the work tries the provider now: a message the limit left
+ * unread first, then the held one, else the limited run's resume. A provider that still refuses ends that run as a usage limit
  * again, and the pause is back until the reset it names.
  */
 export const tryPastLimit = (b: StepBuilder, reason: string): void => {

@@ -23,7 +23,7 @@ import { admitNext, endRun, actsForSomeone } from "./decide.runs.ts";
 import { applyTurnSettings, refuseOverWork } from "./decide.settings.ts";
 import { steerInto } from "./decide.steer.ts";
 import { takenBrief } from "./decide.taskChange.ts";
-import { cancelUsageWakes } from "./decide.usage.ts";
+import { tryPastLimit } from "./decide.usage.ts";
 import { steeredFrom, TYPED } from "./itemFrom.ts";
 
 export const send = (b: StepBuilder, command: Extract<Command, { _tag: "Send" }>): void => {
@@ -117,8 +117,11 @@ export const send = (b: StepBuilder, command: Extract<Command, { _tag: "Send" }>
   b.result = { ...b.result, itemId: item };
   if (b.state.pausedUntil === "unknown" && from.kind !== "mate") {
     // A limit whose reset nobody knows holds the queue until its probe or the person: they wrote.
-    cancelUsageWakes(b, "the person wrote again");
-    b.emit({ _tag: "UsagePauseLifted", reason: "the person wrote again" });
+    // The press answers with their message, also where one the limit left unread goes first.
+    const { result } = b;
+    tryPastLimit(b, "the person wrote again");
+    b.result = result;
+    return;
   }
   admitNext(b);
 };
