@@ -1416,10 +1416,22 @@ export function useCanvasHands(
           const current = s().selection;
           const offered =
             mode === "deepest" ? chain.map((c) => c.node) : pressable(chain, tree, at.box);
+          // A double press goes one step in from what its first press chose, picked against what
+          // was selected before that press (the first one's answer may still be on its way).
+          const first =
+            mode === "deeper"
+              ? pickNode({
+                  chain: offered,
+                  selection: before,
+                  screen: at.file,
+                  tree,
+                  mode: "outer",
+                })
+              : null;
           const node = pickNode({
             chain: offered,
-            // A double press picks against what was selected before its first press.
-            selection: mode === "deeper" ? before : current,
+            selection:
+              first === null ? current : { kind: "nodes", screen: at.file, nodes: [first] },
             screen: at.file,
             tree,
             mode,
@@ -1448,25 +1460,22 @@ export function useCanvasHands(
           // (`instanceSets.ts`).
           const deepest = chain.at(-1);
           const inner = deepest?.inner;
-          // The use under the pointer: the one picked, or on a double press the one the pointer
-          // is in, however far out the selection stood.
-          const use =
-            partNameOf(tree.nodes.get(node)?.tag ?? "") !== null
-              ? node
-              : mode === "deeper" &&
-                  deepest !== undefined &&
-                  partNameOf(tree.nodes.get(deepest.node)?.tag ?? "") !== null
-                ? deepest.node
-                : null;
+          // The use picked. A double press goes into it only from the use itself: from further
+          // out it chooses the use, one step in, the same one its layer chooses.
+          const use = partNameOf(tree.nodes.get(node)?.tag ?? "") !== null ? node : null;
           const composite =
             inner === undefined || use === null || deepest?.node !== use
               ? null
               : innerLine(s(), at.file, use, inner.node);
           const wasInside = use !== null && wasSelected.some((each) => each.startsWith(`${use}/`));
+          const beforeHere =
+            before.kind === "nodes" && before.screen === at.file ? before.nodes : [];
+          const usePicked =
+            use !== null && beforeHere.some((each) => each === use || each.startsWith(`${use}/`));
           if (
             composite !== null &&
             !shift &&
-            (mode === "deeper" || (mode === "outer" && wasInside))
+            ((mode === "deeper" && usePicked) || (mode === "outer" && wasInside))
           ) {
             const found = innerElement(s(), at.file, composite);
             if (found && mode === "deeper" && found.writable && s().mayEdit) {
