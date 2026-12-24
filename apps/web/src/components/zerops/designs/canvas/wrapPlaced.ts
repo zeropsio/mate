@@ -35,7 +35,7 @@ function laidOut(look: NodeLook): Box {
 }
 
 /** Where a freely placed thing's containing block starts on the page, from its own left and top. */
-function originOf(look: NodeLook): { x: number; y: number } {
+export function originOf(look: NodeLook): { x: number; y: number } {
   const box = laidOut(look);
   return {
     x: box.x - lengthOf(look.style["margin-left"]) - lengthOf(look.style.left),

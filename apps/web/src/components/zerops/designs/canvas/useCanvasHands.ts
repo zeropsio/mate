@@ -13,7 +13,12 @@ import { designFileKind, THEME_FILE } from "@t3tools/shared/design/format";
 import { pressEdits, pressOf } from "@t3tools/shared/design/io/play";
 import { partNameOf } from "@t3tools/shared/design/parts";
 import { readTokens } from "@t3tools/shared/design/tokens";
-import { DEFAULT_SCREEN_WIDTH, followNodes, nodeSource } from "@t3tools/shared/design/tree";
+import {
+  DEFAULT_SCREEN_WIDTH,
+  followNodes,
+  nodeSource,
+  readScreen,
+} from "@t3tools/shared/design/tree";
 import { failureWords } from "@t3tools/shared/failureWords";
 import { countWords, oneOrMany } from "@t3tools/shared/listWords";
 
@@ -46,6 +51,7 @@ import { PICTURES_PICKED } from "./pickPictures";
 import { componentFieldOf } from "./componentField";
 import { innerElement, innerLine } from "./instanceSets";
 import { pressTargets } from "./presses";
+import { originOf } from "./wrapPlaced";
 import { drawMark } from "./drawMark";
 import { putNote } from "./putNote";
 import { textLookOf } from "./textLook";
@@ -1835,7 +1841,7 @@ export function useCanvasHands(
           return;
         case "move":
           // ⌥ as the pointer lets go decides: a copy, or the thing itself.
-          finishMove({ ...done, duplicate: keys.altKey }, drag);
+          finishMove({ ...done, duplicate: keys.altKey }, drag, world);
           return;
         case "link":
           finishLink(done, world);
@@ -1997,6 +2003,8 @@ export function useCanvasHands(
     const finishMove = (
       given: Extract<Gesture, { kind: "move" }>,
       drag: ReturnType<typeof s>["drag"],
+      /** Where the pointer let go. */
+      world: Point,
     ) => {
       let done = given;
       const session = s();
@@ -2029,6 +2037,12 @@ export function useCanvasHands(
         return;
       }
       if (done.free) {
+        // Let go over another page: it goes into that page where it is seen.
+        const over = screenAt(world);
+        if (over && over.file !== done.screen && done.nodes.every((node) => !node.includes("/"))) {
+          void moveFreeInto(done, drag.by, over.file);
+          return;
+        }
         const set = (look: NodeLook): Record<string, string> => {
           const left = Number.parseFloat(look.style.left ?? "");
           const top = Number.parseFloat(look.style.top ?? "");
@@ -2139,6 +2153,79 @@ export function useCanvasHands(
         settleRoom();
         session.say("That element cannot go there.");
       }
+    };
+
+    /**
+     * Freely placed things let go over another page: written into that page's body at the place
+     * they are seen, and out of their own (kept with ⌥), as one change.
+     */
+    const moveFreeInto = async (
+      done: Extract<Gesture, { kind: "move" }>,
+      by: Point,
+      file: string,
+    ) => {
+      const session = s();
+      const from = screenBox(session, done.screen);
+      const to = screenBox(session, file);
+      const tree = treeOf(done.screen);
+      const target = treeOf(file);
+      const text = session.files.get(done.screen)?.text;
+      const [body] = target ? ((await (await session.wake(file))?.looks([target.body])) ?? []) : [];
+      session.preview(done.screen, null);
+      if (!from || !to || !tree || !target || text === undefined || !body) return;
+      // What a free thing in the page's body stands against: the body when it places, else the page.
+      const ground =
+        body.position === "static"
+          ? { x: 0, y: 0 }
+          : {
+              x: body.box.x + Number.parseFloat(body.style["border-left-width"] ?? "0"),
+              y: body.box.y + Number.parseFloat(body.style["border-top-width"] ?? "0"),
+            };
+      let moved = text;
+      for (const look of done.looks) {
+        const origin = originOf(look);
+        const left = Number.parseFloat(look.style.left ?? "") || 0;
+        const top = Number.parseFloat(look.style.top ?? "") || 0;
+        moved =
+          applyEdit(moved, {
+            kind: "style",
+            nodes: [look.node],
+            set: {
+              left: px(left + by.x + from.x + origin.x - to.x - ground.x),
+              top: px(top + by.y + from.y + origin.y - to.y - ground.y),
+              right: null,
+              bottom: null,
+            },
+          })?.text ?? moved;
+      }
+      const placed = readScreen(moved);
+      const html = done.nodes.map((node) => nodeSource(moved, placed, node).trim()).join("\n");
+      const nodes = done.nodes;
+      const insert = {
+        file,
+        edits: [
+          {
+            kind: "insert" as const,
+            parent: target.body,
+            index: target.nodes.get(target.body)?.children.length ?? 0,
+            html,
+          },
+        ],
+      };
+      const put = done.duplicate
+        ? session.changeDesign({ screen: insert })
+        : session.changeDesign({
+            screen: insert,
+            files: [
+              {
+                file: done.screen,
+                apply: (now) =>
+                  now === text ? applyEdit(now, { kind: "remove", nodes })?.text : undefined,
+                refused: "What you dragged was changed meanwhile, so it stayed where it was.",
+              },
+            ],
+          });
+      if (!put) session.say("That element cannot go there.");
     };
 
     // ── The pen ───────────────────────────────────────────────────────────────────────────────
