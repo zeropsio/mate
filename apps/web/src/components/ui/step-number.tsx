@@ -11,7 +11,8 @@ import { Spinner } from "./spinner";
  * change live): its number — or `icon`, a step that is a place rather than a turn — in a 24 px disc
  * on the muted ground. `current` fills it with the action's blue for the step the person is on now
  * (an ask's next step, a wizard's open page); `busy` turns it into a spinner while the step runs,
- * `done` into a check on the success tint, `attention` and `failed` into a mark on the attention
+ * `done` into a check on the success tint, `passed` into a quiet one on the muted ground (a step
+ * behind on the way to the one that counts), `attention` and `failed` into a mark on the attention
  * and failed tints. A step's progress that the person does not drive, as a log of it, is
  * ProcessSteps. `size="sm"` is an 18 px disc for steps said in a sentence's line rather than as a
  * list's lead (what happens next, a domain's records named in order).
@@ -40,6 +41,7 @@ const stepNumberVariants = cva(
         current: "bg-primary text-primary-foreground",
         busy: "text-foreground",
         done: "bg-status-ok/24 text-status-ok-text",
+        passed: "bg-muted text-muted-foreground",
         attention: "bg-status-attention/20 text-status-attention-text",
         failed: "bg-status-failed/20 text-status-failed-text",
       },
@@ -66,7 +68,7 @@ const stepNumberVariants = cva(
   },
 );
 
-type StepNumberState = "todo" | "current" | "busy" | "done" | "attention" | "failed";
+type StepNumberState = "todo" | "current" | "busy" | "done" | "passed" | "attention" | "failed";
 type StepNumberTone = "muted" | "tint" | "annotation";
 
 function StepNumber({
@@ -100,7 +102,7 @@ function StepNumber({
       data-state={state}
       {...props}
     >
-      {state === "done" ? (
+      {state === "done" || state === "passed" ? (
         <CheckIcon />
       ) : state === "busy" ? (
         <Spinner />

@@ -189,7 +189,8 @@ const RING_SMALL = "size-4.5 rounded-full ring-2 ring-foreground/16 ring-inset";
 /**
  * A step's mark, which says who acts at the step under way: the reader's face with the amber dot
  * where it waits on them, a colleague's face where it waits on them (`waitsFor`), the Mate's face
- * while it works, the spinner while a check runs. A done step wears the green check, a failed one
+ * while it works, the spinner while a check runs. A done step wears a quiet check, the one that went
+ * live a green one, a failed one
  * the failed ink's cross, one still to come an empty ring.
  */
 function LineMark({
@@ -197,12 +198,15 @@ function LineMark({
   actor,
   reader,
   waitsFor,
+  live,
   small,
 }: {
   readonly mark: ProcessStepMark;
   readonly actor: ProcessActor | undefined;
   readonly reader: ProcessPerson;
   readonly waitsFor: ProcessPerson | undefined;
+  /** It is the step that takes the work live, the way's one green. */
+  readonly live: boolean;
   /** On a card, at its lead's size: the line's one step beside a 16 px glyph. */
   readonly small: boolean;
 }) {
@@ -210,7 +214,7 @@ function LineMark({
   const ring = small ? RING_SMALL : RING;
   switch (mark) {
     case "done":
-      return <StepNumber n={0} size={size} state="done" />;
+      return <StepNumber n={0} size={size} state={live ? "done" : "passed"} />;
     case "failed":
       return <StepNumber icon={<XIcon strokeWidth={3} />} n={0} size={size} state="failed" />;
     case "yours":
@@ -377,6 +381,7 @@ function LineStep({
             {failedOnly ? (
               <LineMark
                 actor={undefined}
+                live={false}
                 mark="failed"
                 reader={item.person}
                 small={flat}
@@ -506,6 +511,7 @@ function LineStep({
       <span className={markClass}>
         <LineMark
           actor={item.actor}
+          live={item.key === "live"}
           mark={item.mark}
           reader={reader.person}
           small={flat}

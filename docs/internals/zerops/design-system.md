@@ -388,7 +388,8 @@ Nested rounded edges run parallel: the outer radius is the inner radius plus the
   stands over it. Work on a stop is the one turning ring, never a blink: around the Mate itself, standing in the stop's
   place, where one Mate is at it (`StopAtWork`), else the stop's own ring (a crew's work, a check, a merge, a release,
   which turns Production). Whose face stands there is not drawn again beside the words of the same card. A crew's piece
-  wears no stop's mark: who is at it leads its row, a check once it is in, nothing while it is planned. Work
+  wears no stop's mark: who is at it leads its row, a check once it is in, nothing while it is planned. The steps
+  under a path follow it: quiet checks behind, green for the one that went live. Work
   that waits on the reader keeps its stop's mark, and one mark says that it waits: `WaitsOnYou`, a small
   amber dot on the glyph's top-end edge (`StopGlyph`'s `waits`), drawn from HQ's ask of the reader alone, never a
   loose dot beside the row or an amber count. On a work's card the mark stands on its path's stop alone: its press says the rest. On a crew's task the mark stands on the

@@ -12,6 +12,7 @@ const STATES = variantsOf<StepNumberState>({
   current: true,
   busy: true,
   done: true,
+  passed: true,
   attention: true,
   failed: true,
 });
