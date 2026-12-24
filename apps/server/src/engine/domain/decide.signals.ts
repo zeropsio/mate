@@ -35,12 +35,12 @@ import {
 import { ENGINE, Rejected, type StepBuilder, isLive } from "./decide.step.ts";
 import { BY_THE_PERSON, LOST_HOW, personStopped, noteLostWork } from "./decide.lostWork.ts";
 import { turnDueWakeId, expectAgentTurn, closeSession, sessionClosed } from "./decide.sessions.ts";
+import { queueRun } from "./decide.queue.ts";
 import {
   WATCHDOG_SILENCE_MS,
   CONTINUE_TEXT,
   type EndFacts,
   admitNext,
-  queueRun,
   isAutoCompaction,
   takeUpCompaction,
   dispatch,

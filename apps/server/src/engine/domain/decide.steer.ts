@@ -5,7 +5,6 @@
  */
 import {
   itemId as deriveItemId,
-  runId as deriveRunId,
   type EffectId,
   type ItemId,
   type PersonAttachment,
@@ -17,7 +16,8 @@ import type { Command } from "./command.ts";
 import type { ConversationState, RunRecord } from "./state.ts";
 import { calledWith, requeuedWith, steeredWith, toldWith } from "./told.ts";
 import { Rejected, type StepBuilder, isLive } from "./decide.step.ts";
-import { actsForSomeone, admitNext, isAutoCompaction, queueRun } from "./decide.runs.ts";
+import { isSteeredItem, queueSteered } from "./decide.queue.ts";
+import { actsForSomeone, admitNext, isAutoCompaction } from "./decide.runs.ts";
 import type { ItemFrom } from "@t3tools/contracts";
 import { TYPED, typedAbout } from "./itemFrom.ts";
 import { applyTurnSettings } from "./decide.settings.ts";
@@ -142,9 +142,7 @@ export const requeue = (b: StepBuilder, command: Extract<Command, { _tag: "Reque
   const item = b.state.items[command.itemId];
   if (
     item === undefined ||
-    item.runId === null ||
-    item.body.kind !== "person" ||
-    item.by.kind !== "person" ||
+    !isSteeredItem(item) ||
     item.body.delivery.state === "queued" ||
     item.body.delivery.state === "refused" ||
     item.body.movedTo !== undefined
@@ -165,29 +163,9 @@ export const requeue = (b: StepBuilder, command: Extract<Command, { _tag: "Reque
       "The person stopped this turn: their message stays where they sent it and nothing runs after it.",
     );
   const body = item.body;
-  const queued = deriveItemId(deriveRunId(b.state.conversationId, b.state.nextRunOrdinal), 1);
-  const queuedRun = queueRun(b, {
-    trigger: () => ({ kind: "person", itemId: queued }),
-    joins: null,
-    principal: item.by.principal,
-    maintenance: false,
+  const queued = queueSteered(b, item, {
     text: requeuedWith(calledWith(body.text, body.from)),
-  });
-  b.emit({
-    _tag: "ItemOpened",
-    runId: queuedRun,
-    itemId: queued,
-    key: null,
-    by: item.by,
-    body: {
-      kind: "person",
-      text: body.text,
-      attachments: [...body.attachments],
-      sendId: b.envelope.commandId,
-      // Where it came from goes with it: the Draft it was aimed at is the moved task's, not the turn's.
-      from: body.from,
-      delivery: { state: "queued", at: null },
-    },
+    sendId: b.envelope.commandId,
   });
   // The person's words stand once, where they now wait: the turn's copy is marked moved.
   b.emit({

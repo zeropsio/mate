@@ -3,11 +3,7 @@
  *
  * @module engine/domain/decide.carried
  */
-import {
-  requestId as deriveRequestId,
-  wakeId as deriveWakeId,
-  type RunEnd,
-} from "@t3tools/contracts";
+import { requestId as deriveRequestId, type RunEnd } from "@t3tools/contracts";
 
 import {
   isAskedAgainByMessage,
@@ -17,14 +13,9 @@ import {
 } from "./state.ts";
 import type { StepBuilder } from "./decide.step.ts";
 
-/** The answer a run's message carries: its own, or the one of the run it continues after a restart. */
-export const answerCarried = (b: StepBuilder, run: RunRecord): OpenRequest | undefined => {
-  const own = b.state.answering[run.id];
-  if (own !== undefined || run.joins === null || run.trigger.kind !== "wake") return own;
-  const continues =
-    run.trigger.wakeId === deriveWakeId(b.state.conversationId, "restart-continuation", run.joins);
-  return continues ? b.state.answering[run.joins] : undefined;
-};
+/** The answer a run's message carries. */
+export const answerCarried = (b: StepBuilder, run: RunRecord): OpenRequest | undefined =>
+  b.state.answering[run.id];
 
 /** The message carrying an answer never reached the agent: the person answers again. */
 export const reopenCarried = (b: StepBuilder, carried: OpenRequest, reason: string): void => {

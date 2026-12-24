@@ -34,7 +34,8 @@ export const tellTaskStarted = (b: StepBuilder, run: RunRecord): void => {
   if (run.trigger.kind !== "person") return;
   const taskId = takenBrief(b, run.personBody?.from);
   if (taskId === undefined) return;
-  b.effect("task.started", run.id, 1, null, {
+  // Told once per send that began: a brief that goes again begins its task again.
+  b.effect("task.started", run.id, run.sendAttempts, null, {
     taskId,
     conversationId: b.state.conversationId,
   } satisfies TaskStartedPayload);

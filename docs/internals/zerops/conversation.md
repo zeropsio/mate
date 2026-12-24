@@ -19,6 +19,18 @@ where a test sentence names that row, and updates the row in the same commit.
 
 ## Rules, newest first
 
+- A message a person sent is answered, or the conversation says that it may not have arrived and
+  offers Try again. It counts as read once the Mate shows anything of it: words, a thought, a step,
+  an ask. Cut by a restart before that (a sign-in to another account and an update restart the Mate
+  too), it goes again by itself, first in line, with its words, files and mode, and its sender's
+  right to the agent is judged anew. One sent during work that its session's end left unread waits
+  as **Queued** and gets a turn of its own; the turn it was sent into draws it no more. After three
+  restarts in a row it goes no more: its run broke off, and Try again says its words and files with
+  the press. A session whose process died is not tried again by itself, for the same reason.
+  _Why:_ A message queued at a usage limit went out as the login was changed, the restart took it
+  from the agent's memory, and it read as sent and was never answered (12-24).
+  _Held by:_ ED-UNHEARD-LOGIN, ED-UNHEARD-ORDER, ED-UNHEARD-ADMITTED, ED-UNHEARD-THIRD,
+  ED-PRESS-CARRIES, ED-UNREAD-SESSION, ED-UNREAD-GOES-ONCE, PJ-SENT-AGAIN
 - What a message needs before its agent hears it is made ready as the person writes. Where the work
   stands is read then, and read again while they write: the message takes a read of the last half
   minute, which says when it was made, and any other message reads its own. _Why:_ zcp's read takes
@@ -248,8 +260,9 @@ where a test sentence names that row, and updates the row in the same commit.
   CS-RECEIPT-FACT
 - A message steered in as the turn ended by itself stays open after the run ends, on a driver that
   reports pickup: Claude takes it into its next turn and says so then, which closes it read at that
-  time, drawn in the turn that took it. Not taken by the time the next run ends, or the session
-  closes, it closes as it is, claiming no read; so at most one ended run's messages wait. _Why:_
+  time, drawn in the turn that took it. Not taken by the time the next run ends, or an idle
+  session closes, it closes as it is, claiming no read; so at most one ended run's messages wait.
+  Any other end of the session sends it again (the first rule). _Why:_
   The run's end closed it first and the engine dropped the agent's later word, so a message the
   agent read stayed "not reported" for good. _Held by:_ ED-LATE-PICKUP, PJ-STEERED-NO-CLAIM
 - The agent's reply to a mid-turn message is its next public note after it: the steer note asks

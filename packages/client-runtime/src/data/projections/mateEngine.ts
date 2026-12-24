@@ -351,6 +351,8 @@ function messageOf(
       if (item.delivery.state === "refused" && wentBack(item.runId)) return null;
       // Taken back after the Stop that left it unread: it never reached the agent.
       if (item.takenBack !== undefined) return null;
+      // Its session ended before the agent read it: it waits as its sender's own message, drawn once.
+      if (item.movedTo !== undefined && item.delivery.state !== "steered") return null;
       // An answer to a question asked by message stands on that question, as every agent's does.
       if (item.from.kind === "answer") return null;
       // Its own run started: it waits no more, whatever its delivery says yet (it lags the run's
@@ -1740,7 +1742,9 @@ function engineThreadOf(
   // Messages the agent moved behind their turn (`queue_after_this`): each one's queued copy.
   const movedHere = new Set(
     items.flatMap((item) =>
-      item.kind === "person" && item.movedTo !== undefined ? [item.movedTo as string] : [],
+      item.kind === "person" && item.movedTo !== undefined && item.delivery.state === "steered"
+        ? [item.movedTo as string]
+        : [],
     ),
   );
   for (const item of items) {

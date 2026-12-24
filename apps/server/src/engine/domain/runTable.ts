@@ -18,9 +18,10 @@ export const RUN_MOVES = {
   RunStarted: { from: ["admitted", "sending"], to: "running" },
   RunWaiting: { from: ["running"], to: "waiting" },
   RunResumed: { from: ["waiting"], to: "running" },
-  // To the queue's head: a preparation the agent's own turn overtook, a send that never left, a
-  // compaction put before a message already waiting.
-  RunRequeued: { from: ["queued", "admitted", "sending"], to: "queued" },
+  // To the queue's head: a preparation the agent's own turn overtook, a send that never left or was
+  // cut, a turn a restart cut before the agent gave a sign of having read its message, a compaction
+  // put before a message already waiting.
+  RunRequeued: { from: ["queued", "admitted", "sending", "running"], to: "queued" },
   RunEnded: { from: ["queued", "admitted", "sending", "running", "waiting"], to: "ended" },
 } as const satisfies Record<
   string,

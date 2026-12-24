@@ -613,7 +613,7 @@ it.effect(
       const filed = yield* rowAfter(buildLeft, [buildDone, ...free], [ownTurn], lands);
       const recovered: Command = { _tag: "Recovered", bootId: "boot-2" as never, cutEffects: [] };
       const restarted = yield* rowAfter(
-        [aimedAt(6, "Fix #6"), prepared(1), opened(1), sent(1), recovered],
+        [aimedAt(6, "Fix #6"), prepared(1), opened(1), sent(1), commandRuns(1), recovered],
         [{ _tag: "WakeFired", wakeId: wakeId(conversation, "restart-continuation", r(1)) }],
       );
       const held = yield* rowAfter([

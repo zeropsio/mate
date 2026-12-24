@@ -852,8 +852,9 @@ const itemBodyFields = {
     /** Who or what the message came from, and what came with it (`ItemFrom`). */
     from: ItemFrom,
     /**
-     * The agent moved it behind the turn it was sent into (`queue_after_this`): it stands, and runs,
-     * as this queued item; drawn there alone, not also in the turn.
+     * It stands, and runs, as this queued item, drawn there alone, not also in the turn it was sent
+     * into: the agent moved it behind that turn (`queue_after_this`), or, with its delivery
+     * `unknown`, the turn's session ended before the agent took it and it goes again.
      */
     movedTo: Schema.optionalKey(ItemId),
     /**
@@ -1702,8 +1703,9 @@ export const RunEnded = event("RunEnded", {
 });
 export const RunNotContinued = event("RunNotContinued", { runId: RunId, reason: Schema.String });
 /**
- * A run goes back to the head of the queue before its message reached the agent: a restart cut
- * its send before it started, or the agent opened a turn of its own while the run was prepared.
+ * A run goes back to the head of the queue, its message waiting as when it was sent, to be admitted
+ * and sent anew: a restart cut it before the agent gave a sign of having read the message, its
+ * session could not take it, or the agent opened a turn of its own while the run was prepared.
  */
 export const RunRequeued = event("RunRequeued", {
   runId: RunId,

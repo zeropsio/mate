@@ -406,6 +406,36 @@ it("PJ-MOVED-BY-AGENT: A queued message the agent moved out of its turn as a sep
   ]);
 });
 
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | if (item.movedTo !== undefined && item.delivery.state !== "steered") return null; → if (item.movedTo !== undefined && item.delivery.state === "steered") return null;
+it("PJ-SENT-AGAIN: A message whose session ended before the agent read it stands once, as its sender's own message waiting for a turn, with no word of the agent moving it; breaks: it stands twice, or the unread copy reads as sent into the ended turn", () => {
+  const run2 = "thread-ada/r/2";
+  const state = held({
+    runs: [
+      engineRun("thread-ada", 1),
+      engineRun("thread-ada", 2, { state: "queued", end: null, startedAt: null, endedAt: null }),
+    ],
+    items: [
+      personItem(run1, 1, "Fix the footer"),
+      personItem(run1, 2, "Also the logo", {
+        delivery: { state: "unknown", at: 5_000 },
+        movedTo: `${run2}/i/1` as never,
+      }),
+      personItem(run2, 1, "Also the logo", { delivery: { state: "queued", at: null } }),
+    ],
+  });
+  expect(
+    thread(state)
+      ?.messages.filter((message) => message.text === "Also the logo")
+      .map((message) => {
+        const { queued, movedByAgent } = message as {
+          readonly queued?: true;
+          readonly movedByAgent?: true;
+        };
+        return { queued, movedByAgent };
+      }),
+  ).toEqual([{ queued: true, movedByAgent: undefined }]);
+});
+
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | ...(item.delivery.takenAt === undefined ? {} : { takenAt: iso(item.delivery.takenAt) }), → ...{},
 it("PJ-STEER-TAKEN: A message steered into a running turn carries the time its agent's model took it, once the engine recorded one, and a message the agent moved behind the turn says it moved; one not yet taken carries no time; breaks: the card says Read with no time, or never says Read", () => {
   const T = engineRun("thread-ada", 1).startedAt ?? 0;

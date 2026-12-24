@@ -148,6 +148,25 @@ export const requeuedWith = (told: string): string =>
   `<zerops-note>The person sent this while you worked on something else; you moved it here, to do after that work, with queue_after_this. That work has ended: take this up now.</zerops-note>\n\n${told}`;
 
 /**
+ * What the agent hears with a message that goes again after a cut that may have let it arrive. A
+ * slash command goes alone, as `toldWith` keeps it.
+ */
+export const resentWith = (told: string, after: string): string =>
+  isSlashCommand(told)
+    ? told
+    : `(Sent again after ${after}; it may have reached you already.)\n\n${told}`;
+
+/**
+ * What the agent hears with a message sent into a turn whose session ended (`how`) before it gave a
+ * sign of having read it, as that message goes again in a turn of its own. The cut turn is not
+ * continued beside it, so it goes on with that turn's work too.
+ */
+export const sentAgainWith = (told: string, how: string): string =>
+  isSlashCommand(told)
+    ? told
+    : `<zerops-note>The person sent this while you worked, and ${how} before you gave a sign of having read it: it is sent again and may have reached you already. Answer it, then carry on with the work it came into unless it says otherwise or that work is done.</zerops-note>\n\n${told}`;
+
+/**
  * What the agent also hears of the person's words steered into a run another Mate's message
  * started: they are the person's, answered here, while the turn's end still goes back to that Mate.
  */

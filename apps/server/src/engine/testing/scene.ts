@@ -134,10 +134,13 @@ export const opened = (
     },
     options.n,
   );
-export const sent = (run: number) => settled(r(run), "provider.send", { kind: "ok" });
-/** Run n's admission settles: its send may go. */
-export const prepared = (run: number, outcome: EffectOutcome = { kind: "ok" }) =>
-  settled(r(run), "run.prepare", outcome);
+/** Run n's message is taken; `n` counts the run's sends. */
+export const sent = (run: number, n = 1) => settled(r(run), "provider.send", { kind: "ok" }, n);
+/** Run n's admission settles: its send may go. `n` counts the run's admissions. */
+export const prepared = (run: number, outcome: EffectOutcome = { kind: "ok" }, n = 1) =>
+  settled(r(run), "run.prepare", outcome, n);
+/** A message going again is admitted again: its run's `n`th admission settles. */
+export const admittedAgain = (run: number, n = 2) => prepared(run, { kind: "ok" }, n);
 export const signal = (...signals: ReadonlyArray<ProviderSignal>): Command => ({
   _tag: "ProviderSignals",
   sessionId: s1,
@@ -157,6 +160,15 @@ export const stop = (run?: number): Command =>
 export const withdraw = (run: number): Command => ({ _tag: "Withdraw", runId: r(run) });
 export const note = (key: string) =>
   ({ kind: "note", text: `note ${key}`, streaming: true, answer: false }) as const;
+
+/** The agent's first step in run n's turn: from here on it has read the message. */
+export const atWork = (n = 1, session: string = s1): Command => ({
+  _tag: "ProviderSignals",
+  sessionId: SessionId.make(session),
+  signals: [
+    { kind: "item-opened", turn: T(n), key: `step-${n}`, by: { kind: "mate" }, body: note("step") },
+  ],
+});
 
 // ── scenes ──────────────────────────────────────────────────────────────────────────────────
 

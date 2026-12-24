@@ -1,6 +1,8 @@
 import { expect, it } from "vite-plus/test";
 import { effectId, requestId } from "@t3tools/contracts";
 import {
+  admittedAgain,
+  atWork,
   fired,
   note,
   opened,
@@ -27,27 +29,28 @@ const recovered = (cut: ReadonlyArray<string> = []) =>
 
 // witness: apps/server/src/engine/domain/decide.restart.ts | if (refusal === null && !crewRun) { → if (refusal === null && !crewRun && run.state !== "running") {
 it("ED45: A restart cuts the live run and arms its continuation: a new run that joins the cut one, acts for its principal and resumes its session's thread", () => {
-  const cut = play([...running, recovered()]);
+  const working = [...running, atWork()];
+  const cut = play([...working, recovered()]);
   expect(cut.state.runs[r(1)]?.end).toMatchObject({ kind: "cut-by-restart" });
   expect(cut.events.find((e) => e._tag === "WakeArmed")).toMatchObject({
     kind: "restart-continuation",
     joins: r(1),
   });
-  const continued = play([...running, recovered(), fired("restart-continuation", r(1), T0)]);
+  const continued = play([...working, recovered(), fired("restart-continuation", r(1), T0)]);
   expect(continued.state.runs[r(2)]).toMatchObject({
     state: "admitted",
     joins: r(1),
     principal: { kind: "person", subject: "ana" },
   });
   expect(
-    play([...running, recovered(), fired("restart-continuation", r(1), T0), prepared(2)]).effects,
+    play([...working, recovered(), fired("restart-continuation", r(1), T0), prepared(2)]).effects,
   ).toMatchObject([{ kind: "session.open", payload: { resume: "native-1" } }]);
 });
 
-// witness: apps/server/src/engine/domain/decide.restart.ts | if (state.lastPersonSeq > run.sinceSeq) return "a newer person message"; → if (state.lastPersonSeq < run.sinceSeq) return "a newer person message";
+// witness: apps/server/src/engine/domain/decide.restart.ts | state.lastPersonSeq > run.sinceSeq && → state.lastPersonSeq < run.sinceSeq &&
 it("ED46: A restart does not continue a run when a newer person message waits, a Stop was asked, the turn was maintenance or the conversation is archived", () => {
   const rows = [
-    { given: [...running, send("newer")], reason: "a newer person message" },
+    { given: [...running, atWork(), send("newer")], reason: "a newer person message" },
     { given: [...running, stop()], reason: "a Stop was asked" },
     {
       given: [
@@ -75,12 +78,18 @@ it("ED46: A restart does not continue a run when a newer person message waits, a
   expect(archivedOwnTurn.state.runs[r(2)]?.end).toMatchObject({ notContinued: "archived" });
   expect(archivedOwnTurn.events.some((e) => e._tag === "WakeArmed")).toBe(false);
   expect(
-    play([...running, recovered(), send("I'm back"), fired("restart-continuation", r(1), T0)]).state
-      .runs[r(1)]?.end,
+    play([
+      ...running,
+      atWork(),
+      recovered(),
+      send("I'm back"),
+      fired("restart-continuation", r(1), T0),
+    ]).state.runs[r(1)]?.end,
   ).toMatchObject({ notContinued: "a newer person message" });
   expect(
     play([
       ...running,
+      atWork(),
       recovered(),
       { _tag: "Archive" },
       fired("restart-continuation", r(1), T0),
@@ -92,7 +101,12 @@ it("ED46: A restart does not continue a run when a newer person message waits, a
 it("ED181: A restart arms the continuation of a crew's report the Mate's conversation was answering, as the crew's, while a run in a crewmate's own conversation is left to its crew; breaks: a crew's end report a restart cut is never answered and its Draft never described", () => {
   const crew = { kind: "crew", startedBy: "ana" } as const;
   const report = [{ command: send("Run 4 ended: 3 landed."), by: crew }, prepared(1), opened(1)];
-  const answered = play([...report, settled(r(1), "provider.send", { kind: "ok" }), recovered()]);
+  const answered = play([
+    ...report,
+    settled(r(1), "provider.send", { kind: "ok" }),
+    atWork(),
+    recovered(),
+  ]);
   expect(answered.events.find((e) => e._tag === "WakeArmed")).toMatchObject({
     kind: "restart-continuation",
     joins: r(1),
@@ -120,21 +134,22 @@ it("ED181: A restart arms the continuation of a crew's report the Mate's convers
   expect(own.events.some((e) => e._tag === "WakeArmed")).toBe(false);
 });
 
-// witness: apps/server/src/engine/domain/decide.restart.ts | if (cutsInARow(state, run) >= CUTS_IN_A_ROW) return `cut by ${CUTS_IN_A_ROW} restarts in a row`; → if (cutsInARow(state, run) > CUTS_IN_A_ROW) return `cut by ${CUTS_IN_A_ROW} restarts in a row`;
+// witness: apps/server/src/engine/domain/decide.restart.ts | if (cutsInARow(state, run) >= CUTS_IN_A_ROW) return CUT_TOO_OFTEN; → if (cutsInARow(state, run) > CUTS_IN_A_ROW) return CUT_TOO_OFTEN;
 it("ED182: A run whose work two restarts in a row cut is continued again, and one a third cut in a row is not; breaks: work that brings its server down is started again after every restart, for good", () => {
   const goesOn = (n: number) => [
     fired("restart-continuation", r(n - 1), T0),
     prepared(n),
     opened(n, { session: `s${n}` }),
     settled(r(n), "provider.send", { kind: "ok" }),
+    atWork(n, `s${n}`),
     recovered(),
   ];
-  const twice = play([...running, recovered(), ...goesOn(2)]);
+  const twice = play([...running, atWork(), recovered(), ...goesOn(2)]);
   expect(twice.events.find((e) => e._tag === "WakeArmed")).toMatchObject({
     kind: "restart-continuation",
     joins: r(2),
   });
-  const thrice = play([...running, recovered(), ...goesOn(2), ...goesOn(3)]);
+  const thrice = play([...running, atWork(), recovered(), ...goesOn(2), ...goesOn(3)]);
   expect(thrice.state.runs[r(3)]?.end).toMatchObject({
     kind: "cut-by-restart",
     notContinued: "cut by 3 restarts in a row",
@@ -143,8 +158,8 @@ it("ED182: A run whose work two restarts in a row cut is continued again, and on
 });
 
 // witness: apps/server/src/engine/domain/decide.restart.ts | if (run !== undefined && run.state === "sending" && neverSent.has(run.id) && !crewRun) { → if (run !== undefined && run.state === "admitted" && neverSent.has(run.id) && !crewRun) {
-it("ED47: A restart puts a message whose send never started back at the head, to go as it was", () => {
-  const scene = play([
+it("ED47: A restart puts a message whose send never started back at the head, to go as it was once its admission is asked anew", () => {
+  const cut = [
     ...running,
     turnEnded,
     send("second"),
@@ -154,26 +169,46 @@ it("ED47: A restart puts a message whose send never started back at the head, to
       bootId: "boot-2" as never,
       cutEffects: [],
       unstartedEffects: [effectId(r(2), "provider.send", 1)],
-    },
-  ]);
+    } as const,
+  ];
+  const scene = play(cut);
   expect(scene.state.runs[r(2)]).toMatchObject({ state: "admitted", text: "second" });
-  expect(scene.effects).toMatchObject([{ kind: "session.open" }]);
+  expect(scene.effects).toMatchObject([{ kind: "run.prepare" }]);
+  expect(play([...cut, admittedAgain(2)]).effects).toMatchObject([{ kind: "session.open" }]);
+  const again = play([...cut, admittedAgain(2), opened(2, { session: "s2" })]);
+  expect(again.effects).toMatchObject([{ kind: "provider.send", payload: { text: "second" } }]);
 });
 
-// witness: apps/server/src/engine/domain/decide.restart.ts | ? resentText(toldOf(run), "a server restart") → ? continueText(run)
-it("ED48: A message whose send a restart cut mid-flight goes again in its own words, marked", () => {
-  const scene = play([
+// witness: apps/server/src/engine/domain/decide.queue.ts | if (run.state === "sending") return true; → if (run.state === "sending") return false;
+it("ED48: A message whose send a restart cut mid-flight goes again itself, its words marked, its files and its mode with it; breaks: a plan asked for with a picture goes again as a note to carry on, without the picture, and the agent starts the work", () => {
+  const picture = {
+    type: "image",
+    id: "pic-1",
+    name: "shot.png",
+    mimeType: "image/png",
+    sizeBytes: 12,
+  } as const;
+  const cut = [
     ...running,
     turnEnded,
-    send("second"),
+    send("second", { attachments: [picture], interactionMode: "plan" }),
     prepared(2),
     recovered([effectId(r(2), "provider.send", 1)]),
+  ];
+  const scene = play(cut);
+  expect(scene.state.runs[r(2)]).toMatchObject({ state: "admitted", end: null });
+  expect(delivery(scene.log)).toBe("queued");
+  expect(scene.events.some((e) => e._tag === "WakeArmed")).toBe(false);
+  expect(play([...cut, admittedAgain(2), opened(2, { session: "s2" })]).effects).toMatchObject([
+    {
+      kind: "provider.send",
+      payload: {
+        text: "(Sent again after a server restart; it may have reached you already.)\n\nsecond",
+        attachments: [picture],
+        interactionMode: "plan",
+      },
+    },
   ]);
-  expect(scene.state.runs[r(2)]?.end).toMatchObject({ kind: "cut-by-restart" });
-  expect(scene.events.find((e) => e._tag === "WakeArmed")).toMatchObject({
-    kind: "restart-continuation",
-    text: "(Sent again after a server restart; it may have reached you already.)\n\nsecond",
-  });
 });
 
 // witness: apps/server/src/engine/domain/decide.effects.ts | if (run.sendAttempts >= 2 && run.stopAsked === null) return false; → if (run.sendAttempts >= 1 && run.stopAsked === null) return false;
@@ -185,27 +220,16 @@ it("ED49: A message the session could not take goes again once, on a new session
       { kind: "failed", reason: "no live session", undelivered: true },
       n,
     );
-  expect(play([send("go"), prepared(1), opened(1), undelivered()]).effects).toMatchObject([
-    { kind: "session.open" },
-  ]);
-  expect(
-    play([send("go"), prepared(1), opened(1), undelivered(), opened(1, { session: "s2", n: 2 })])
-      .effects,
-  ).toMatchObject([
+  const again = [send("go"), prepared(1), opened(1), undelivered(), admittedAgain(1)];
+  expect(play(again).effects).toMatchObject([{ kind: "session.open" }]);
+  expect(play([...again, opened(1, { session: "s2", n: 2 })]).effects).toMatchObject([
     {
       kind: "provider.send",
       effectId: effectId(r(1), "provider.send", 2),
       payload: { text: "go" },
     },
   ]);
-  const failed = play([
-    send("go"),
-    prepared(1),
-    opened(1),
-    undelivered(),
-    opened(1, { session: "s2", n: 2 }),
-    undelivered(2),
-  ]);
+  const failed = play([...again, opened(1, { session: "s2", n: 2 }), undelivered(2)]);
   expect(failed.state.runs[r(1)]?.end).toMatchObject({ kind: "failed" });
   expect(delivery(failed.log)).toBe("refused");
 });
@@ -224,6 +248,7 @@ it("ED-STOPPEDTWICE: A message the person stopped while it went again ends stopp
     prepared(1),
     opened(1),
     undelivered(1),
+    admittedAgain(1),
     opened(1, { session: "s2", n: 2 }),
     stop(),
     undelivered(2),
@@ -233,10 +258,9 @@ it("ED-STOPPEDTWICE: A message the person stopped while it went again ends stopp
 });
 
 // witness: apps/server/src/engine/domain/decide.runs.ts | if (run.personBody?.delivery.state === "queued") { → if (run.personBody?.delivery.state === "queued" && end.kind !== "usage-limit") {
-it("ED50: A person's message never reads queued once its run has ended: a failed send, a restart, an exited session, a usage limit and a turn never seen to start each settle its delivery", () => {
+it("ED50: A person's message never reads queued once its run has ended: a failed send, an exited session, a usage limit and a turn never seen to start each settle its delivery", () => {
   const endings = [
     settled(r(1), "provider.send", { kind: "failed", reason: "socket closed" }),
-    recovered([effectId(r(1), "provider.send", 1)]),
     [
       signal({ kind: "session-exited", reason: "exit 137" }),
       settled(r(1), "provider.send", {
@@ -287,8 +311,9 @@ it("ED-EXITSENDING: A session that exits while a message is on its way leaves th
   const sends = (scene: ReturnType<typeof play>) =>
     scene.effects.filter((e) => e.kind === "session.open" || e.kind === "provider.send");
 
-  expect(sends(play([...sending, failed(true)]))).toMatchObject([{ kind: "session.open" }]);
-  const again = [...sending, failed(true), opened(1, { session: "s2", n: 2 })];
+  const requeued = [...sending, failed(true), admittedAgain(1)];
+  expect(sends(play(requeued))).toMatchObject([{ kind: "session.open" }]);
+  const again = [...requeued, opened(1, { session: "s2", n: 2 })];
   expect(sends(play(again))).toMatchObject([{ kind: "provider.send", payload: { text: "go" } }]);
 
   const twice = play([...again, failed(true, 2)]);

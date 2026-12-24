@@ -392,15 +392,22 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
       return withRun(
         {
           ...state,
+          // The brief it began with went with it: the next session reads the record into one anew.
+          brief: state.runs[event.runId]?.briefed === true ? "due" : (state.brief ?? null),
           queue: [event.runId, ...state.queue.filter((id) => id !== event.runId)],
           activeRunId: state.activeRunId === event.runId ? null : state.activeRunId,
         },
         event.runId,
-        (run) => ({
+        ({ briefed: _given, ...run }) => ({
           ...run,
           state: RUN_MOVES.RunRequeued.to,
           sessionId: null,
+          turn: null,
+          providerTurnId: null,
           admittedAt: null,
+          startedAt: null,
+          // Who may use the agent, and as which account, may have changed since: asked anew.
+          prepare: run.prepare === "done" ? "none" : run.prepare,
           awaitsMessage: false,
           unresponsiveSince: null, // its next send is watched afresh
           ...(event.resentAfter === undefined ? {} : { resentAfter: event.resentAfter }),
@@ -798,7 +805,7 @@ const evolveKnown = (state: ConversationState, event: KnownEngineEvent): Convers
               : { text: event.brief },
       };
     case "BriefGiven":
-      return { ...state, brief: null };
+      return withRun({ ...state, brief: null }, event.runId, (run) => ({ ...run, briefed: true }));
     case "SessionClosed":
       return {
         ...state,

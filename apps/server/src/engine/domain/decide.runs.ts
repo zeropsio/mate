@@ -4,23 +4,18 @@
  * @module engine/domain/decide.runs
  */
 import {
-  runId as deriveRunId,
   wakeId as deriveWakeId,
   type ItemActor,
   type ItemBody,
   type PersonAttachment,
-  type Principal,
-  type ProviderInteractionMode,
   type RotateSessionReason,
   type RequestId,
   type RunEnd,
   type RunEndSource,
   type RunId,
-  type RunTrigger,
   type TurnHandle,
   isCardAsk,
   getProviderAttachmentLimitError,
-  type RunDraft,
 } from "@t3tools/contracts";
 import { isSlashCommand } from "@t3tools/shared/userAsk";
 
@@ -29,7 +24,6 @@ import { closeLateSteers } from "./decide.sessions.ts";
 import * as told from "./told.ts";
 import {
   activeRun,
-  attachmentsOf,
   crewCarriesOn,
   type ConversationState,
   type OpenItem,
@@ -63,7 +57,8 @@ import {
   misfit,
   turnDueWakeId,
 } from "./decide.sessions.ts";
-import { answerCarried, reopenCarried, askAgainByMessage } from "./decide.carried.ts";
+import { answerCarried, reopenCarried, askAgainByMessage, SESSION_ENDS } from "./decide.carried.ts";
+import { reportsPickup, unheardSteer, unreadSteer, wordsOf } from "./decide.queue.ts";
 
 /** Silence after which the watchdog marks a run unresponsive. */
 export const WATCHDOG_SILENCE_MS = 10 * 60_000;
@@ -91,53 +86,11 @@ export const continueText = (run: Pick<RunRecord, "lastSaid">): string => {
   }
 };
 
-/** A message cut mid-send (by `after`) goes again in its own words, marked so the agent knows. */
-export const resentText = (text: string, after: string): string =>
-  `(Sent again after ${after}; it may have reached you already.)\n\n${text}`;
-
 /** What a run's end carries beyond its kind: its cost, its context, why it broke off. */
 export type EndFacts = Pick<
   Extract<EventDraft, { readonly _tag: "RunEnded" }>,
   "costUsd" | "context" | "detail" | "refusal" | "credentialFingerprint"
 >;
-
-export const queueRun = (
-  b: StepBuilder,
-  input: {
-    readonly trigger: (run: RunId) => RunTrigger;
-    readonly joins: RunId | null;
-    readonly principal: Principal;
-    readonly maintenance: boolean;
-    readonly text: string;
-    readonly interactionMode?: ProviderInteractionMode;
-    readonly locale?: string;
-    readonly joinsLatest?: true;
-    /** The Draft the wake that queues it names (`RunQueued.about`). */
-    readonly about?: RunDraft;
-  },
-): RunId => {
-  lapseUnread(b);
-  const ordinal = b.state.nextRunOrdinal;
-  const id = deriveRunId(b.state.conversationId, ordinal);
-  b.emit({
-    _tag: "RunQueued",
-    runId: id,
-    ordinal,
-    trigger: input.trigger(id),
-    joins: input.joins,
-    principal: input.principal,
-    maintenance: input.maintenance,
-    text: input.text,
-    ...(input.interactionMode === undefined || input.interactionMode === "default"
-      ? {}
-      : { interactionMode: input.interactionMode }),
-    ...(input.locale === undefined ? {} : { locale: input.locale }),
-    ...(input.joinsLatest === true ? { joinsLatest: true as const } : {}),
-    ...(input.about === undefined ? {} : { about: input.about }),
-  });
-  b.result = { ...b.result, runId: id };
-  return id;
-};
 
 /** A compaction requested at a turn's end, rather than a person's maintenance command. */
 export const isAutoCompaction = (run: RunRecord): boolean =>
@@ -341,8 +294,9 @@ export const dispatch = (b: StepBuilder, run: RunRecord, justOpened = false): vo
   if (closeFor !== null) return closeSession(b, closeFor);
   if (session !== null) {
     const selection = selectionOf(b.state);
-    const said = withLostWorkNote(b, run);
-    const words = run.resentAfter === undefined ? said : resentText(said, run.resentAfter);
+    const { text: own, files } = wordsOf(b.state, run);
+    const said = withLostWorkNote(b, run, own);
+    const words = run.resentAfter === undefined ? said : told.resentWith(said, run.resentAfter);
     const refused = told.refusedWith(words, run);
     const text = withBrief(b, run, told.whereWith(refused, run, chapterTask(b.state, run)));
     const effect = b.effect("provider.send", run.id, run.sendAttempts + 1, run.id, {
@@ -350,7 +304,7 @@ export const dispatch = (b: StepBuilder, run: RunRecord, justOpened = false): vo
       sessionId: session.id,
       turn: run.id,
       text,
-      attachments: attachmentsOf(run).filter(isSent),
+      attachments: files.filter(isSent),
       ...(selection === null ? {} : { modelSelection: selection }),
       ...(run.interactionMode === "default" ? {} : { interactionMode: run.interactionMode }),
       // Which HQ Mate message the turn serves, for zcp to chain the agent's asks to other Mates,
@@ -454,22 +408,24 @@ export const redispatch = (b: StepBuilder): void => {
   if (run?.state === "admitted") dispatch(b, run);
 };
 
-type Delivery = "delivered" | "steered" | "refused" | "unknown";
-
-const personBody = (run: RunRecord, delivery: Delivery, at: number): ItemBody | null =>
-  run.personBody === null ? null : { ...run.personBody, delivery: { state: delivery, at } };
+type Delivery = "queued" | "delivered" | "steered" | "refused" | "unknown";
 
 /** A run's message reads as its delivery says, and so does each message folded into its turn. */
 export const updatePerson = (b: StepBuilder, run: RunRecord, delivery: Delivery) => {
-  const body = personBody(run, delivery, b.now);
-  if (body === null || run.trigger.kind !== "person") return;
-  b.emit({ _tag: "ItemUpdated", runId: run.id, itemId: run.trigger.itemId, body });
+  if (run.personBody === null || run.trigger.kind !== "person") return;
+  const said = { state: delivery, at: delivery === "queued" ? null : b.now };
+  b.emit({
+    _tag: "ItemUpdated",
+    runId: run.id,
+    itemId: run.trigger.itemId,
+    body: { ...run.personBody, delivery: said },
+  });
   for (const message of run.folded) {
     b.emit({
       _tag: "ItemUpdated",
       runId: message.runId,
       itemId: message.itemId,
-      body: { ...message.body, delivery: { state: delivery, at: b.now } },
+      body: { ...message.body, delivery: said },
     });
   }
 };
@@ -490,18 +446,14 @@ export const endRun = (
   closeLateSteers(b, run.id);
   for (const item of Object.values(b.state.items)) {
     if (item.runId !== run.id || item.body.kind === "work") continue;
-    // One steered in as the turn ended by itself: its agent takes it into its next turn and says
-    // so then, so it stays open for that word (`closeLateSteers` bounds it).
-    if (end.kind === "completed" && unreadSteer(item) && reportsPickup(b.state)) continue;
+    // One its agent never took: it takes one that came as the turn ended by itself into its next
+    // turn and says so then, so it stays open for that word (`closeLateSteers` bounds it), and its
+    // session's end sends it again (`queueUnheard`).
+    if (end.kind !== "stopped" && staysUnread(b.state, item, end)) continue;
     // A message the person steered in and stopped before the agent took it: the Stop cancelled
     // it (Claude reports pickup, so the engine knows), and it stays open, unread, until they take
     // it back or the next run is queued (b80 R3).
-    if (
-      end.kind === "stopped" &&
-      item.body.kind === "person" &&
-      unreadSteer(item) &&
-      reportsPickup(b.state)
-    ) {
+    if (end.kind === "stopped" && unreadSteer(item) && reportsPickup(b.state)) {
       b.emit({
         _tag: "ItemUpdated",
         runId: run.id,
@@ -532,11 +484,7 @@ export const endRun = (
     askAgainByMessage(b, run, request, end);
   }
   const carried = answerCarried(b, run);
-  // A message a restart cut mid-flight goes again, marked, by the run continuing it (rule: a cut
-  // send is reconciled, never re-sent blindly): its answer waits for that run's evidence.
-  const resent =
-    end.kind === "cut-by-restart" && end.notContinued === undefined && run.state === "sending";
-  if (carried !== undefined && !resent) {
+  if (carried !== undefined) {
     reopenCarried(b, carried, `The answer's message did not reach the agent (${end.kind}).`);
   }
   cancelWatchdog(b, run, "run ended");
@@ -549,9 +497,18 @@ export const endRun = (
 };
 
 /**
- * A message that goes again on a new session: back to the head of the queue. One the person asked
- * to stop ends stopped instead: a resend never undoes a Stop. One sent again after a cut that may
- * have let it reach the agent (`resentAfter`) reads so; any other never reached it.
+ * Whether an unread steer outlives its turn's end. Where the driver reports pickup, always. Where it
+ * reports none, only an end that takes the session with it leaves it unread: after any other the
+ * session holds it, and the next turn there reads it.
+ */
+const staysUnread = (state: ConversationState, item: OpenItem, end: RunEnd): boolean =>
+  unheardSteer(state, item) && (reportsPickup(state) || SESSION_ENDS.has(end.kind));
+
+/**
+ * A message that goes again on a new session: back to the head of the queue, as it was sent. One
+ * the person asked to stop ends stopped instead: a resend never undoes a Stop. One sent again after
+ * a cut that may have let it reach the agent (`resentAfter`) reads so to the agent; any other never
+ * reached it.
  */
 export const sendAgain = (
   b: StepBuilder,
@@ -564,38 +521,10 @@ export const sendAgain = (
     return;
   }
   b.emit({ _tag: "RunRequeued", runId: run.id, ...why });
-};
-
-/** A person's message steered into a turn whose agent never took it. */
-const unreadSteer = (item: OpenItem): boolean =>
-  item.by.kind === "person" &&
-  item.body.kind === "person" &&
-  item.body.delivery.state === "steered" &&
-  item.body.delivery.takenAt === undefined &&
-  item.body.delivery.unread === undefined &&
-  item.body.movedTo === undefined;
-
-/**
- * The agent's driver reports when its model takes a steered message and its Stop cancels the rest
- * (`steerTaken`, Claude): only then does "not taken" mean "not read". Another agent's steer may
- * sit in its session already.
- */
-const reportsPickup = (state: ConversationState): boolean =>
-  state.session?.capabilities.steerTaken === true;
-
-/**
- * The messages a Stop left unread lapse as the next run is queued: they stay unread, and are no
- * longer taken back. So at most one stopped run's messages wait at a time.
- */
-const lapseUnread = (b: StepBuilder): void => {
-  for (const item of Object.values(b.state.items)) {
-    if (item.body.kind !== "person" || item.body.delivery.unread !== "waits") continue;
-    b.emit({
-      _tag: "ItemClosed",
-      runId: item.runId,
-      itemId: item.id,
-      body: { ...item.body, delivery: { ...item.body.delivery, unread: "lapsed" } },
-    });
+  // Its turn had begun: it reads as waiting again until the next one does.
+  if (run.state === "running") {
+    cancelWatchdog(b, run, "its message goes again");
+    updatePerson(b, run, "queued");
   }
 };
 

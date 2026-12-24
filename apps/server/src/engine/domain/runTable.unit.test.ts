@@ -12,6 +12,7 @@ import {
 import type { Command, ProviderSignal } from "./command.ts";
 import { RUN_MOVES } from "./runTable.ts";
 import {
+  atWork,
   ended,
   opened,
   play,
@@ -34,11 +35,17 @@ type Step = Command | { readonly command: Command; readonly at: number };
 
 /**
  * Every state run 2 can be in, entered the way a run reaches it: queued behind a running run 1,
- * the rest after run 1 ended on the session that stays open.
+ * the rest after run 1 ended on the session that stays open. Running, its agent has shown a step.
  */
-const first: ReadonlyArray<Step> = [send(), prepared(1), opened(1, { steer: true }), sent(1)];
+const first: ReadonlyArray<Step> = [
+  send(),
+  prepared(1),
+  opened(1, { steer: true }),
+  sent(1),
+  atWork(1),
+];
 const admitted: ReadonlyArray<Step> = [...first, ended(1), send("next")];
-const runningTwo: ReadonlyArray<Step> = [...admitted, prepared(2), sent(2)];
+const runningTwo: ReadonlyArray<Step> = [...admitted, prepared(2), sent(2), atWork(2)];
 const STATES: Record<RunState, ReadonlyArray<Step>> = {
   queued: [...first, send("next")],
   admitted,
@@ -187,7 +194,7 @@ const TABLE: ReadonlyArray<readonly [input: string, ...outcomes: ReadonlyArray<s
     "Recovered",
     "admitted",
     "stays",
-    "ended cut-by-restart",
+    "admitted",
     "ended cut-by-restart",
     "ended cut-by-restart",
     "stays",

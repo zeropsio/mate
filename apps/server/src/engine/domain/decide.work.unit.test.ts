@@ -6,6 +6,7 @@ import { AGENT_TURN_DUE_MS } from "./decide.sessions.ts";
 import type { ConversationState } from "./state.ts";
 import { engineStateBlockers } from "../updateIdle.ts";
 import {
+  admittedAgain,
   ended,
   fired,
   note,
@@ -634,6 +635,7 @@ it("ED-LIMITBESIDE: A usage limit that parks a turn filed beside a run's own (th
         ownTurn("x1"),
         limit,
         sessionClosed(),
+        admittedAgain(2),
         opened(2, { selfTurns: true, steer: true, session: "s2" }),
       ],
       firstRunLeft(),
@@ -725,6 +727,7 @@ it("ED-REQUEUEWATCHED: A message the watchdog found stuck on its way and sent ag
       ownTurn("x1"),
       limit,
       sessionClosed(),
+      admittedAgain(2),
       opened(2, { selfTurns: true, steer: true, session: "s2" }),
     ],
     firstRunLeft(),

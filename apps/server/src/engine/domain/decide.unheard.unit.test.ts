@@ -1,0 +1,303 @@
+/**
+ * A message is answered once, or says that it was not: what becomes of one its agent gave no sign of
+ * having read, whatever happens to that agent meanwhile (a login changed, a restart, a limit).
+ */
+import { expect, it } from "vite-plus/test";
+import type { ChatImageAttachment, KnownEngineEvent, TurnHandle } from "@t3tools/contracts";
+
+import type { Command } from "./command.ts";
+import {
+  admittedAgain,
+  atWork,
+  ended,
+  opened,
+  play,
+  prepared,
+  r,
+  running,
+  send,
+  sent,
+  settled,
+  signal,
+  T0,
+  turnEnded,
+} from "../testing/scene.ts";
+
+const MINUTE = 60_000;
+type Step = Parameters<typeof play>[0][number];
+
+const recovered: Command = { _tag: "Recovered", bootId: "boot-2" as never, cutEffects: [] };
+const exited = signal({ kind: "session-exited", reason: "exit 137" });
+const closed = settled("s1", "session.close", { kind: "ok" });
+const picture = {
+  type: "image",
+  id: "img-1",
+  name: "belts.png",
+  mimeType: "image/png",
+  sizeBytes: 2048,
+} as unknown as ChatImageAttachment;
+
+/** Everything handed to an agent over the steps: each message sent, and each put into a turn. */
+const heard = (steps: ReadonlyArray<Step>): ReadonlyArray<string> =>
+  steps.flatMap((_, index) =>
+    play(steps.slice(0, index + 1)).effects.flatMap((effect) =>
+      effect.kind === "provider.send" || effect.kind === "provider.steer"
+        ? [(effect.payload as { readonly text: string }).text]
+        : [],
+    ),
+  );
+
+/** Each message of the person's as the conversation last had it: its words and its delivery. */
+const reads = (log: ReadonlyArray<KnownEngineEvent>): Readonly<Record<string, string>> =>
+  Object.fromEntries(
+    log.flatMap((event) =>
+      (event._tag === "ItemOpened" ||
+        event._tag === "ItemUpdated" ||
+        event._tag === "ItemClosed") &&
+      event.body.kind === "person"
+        ? [
+            [
+              `${event.runId?.split("/").at(-1)}: ${event.body.text}`,
+              event.body.movedTo === undefined ? event.body.delivery.state : "moved",
+            ],
+          ]
+        : [],
+    ),
+  );
+
+const usageOf = (credentialFingerprint: string) => ({
+  command: {
+    _tag: "ProviderUsage",
+    usage: { checkedAt: T0 + MINUTE, windows: [], credentialFingerprint },
+  } as Command,
+  by: { kind: "engine" } as const,
+  at: T0 + MINUTE,
+});
+
+// witness: apps/server/src/engine/domain/decide.queue.ts | run.state === "running" && → run.state === "waiting" &&
+it("ED-UNHEARD-LOGIN: A message queued at an account's usage limit is sent under the login that lifts it, and one whose turn began but showed nothing as that login's restart came waits again and goes once more in its own words, answered once; breaks: it reads as sent, the session holds nothing of it, and nobody answers", () => {
+  // The recorded case: the login changed, the pause lifted, the turn began, and the Mate's server
+  // stopped again before its agent had written anything of the message down.
+  const limited = [
+    ...running,
+    signal({ kind: "usage-limit", resetsAt: T0 + 60 * MINUTE, credentialFingerprint: "A" }),
+    send("is the stage live?"),
+    recovered,
+    usageOf("B"),
+    prepared(2),
+    opened(2, { session: "s2" }),
+    sent(2),
+  ];
+  expect(reads(play(limited).log)).toMatchObject({ "2: is the stage live?": "delivered" });
+
+  const cut = play([...limited, recovered]);
+  expect(reads(cut.log)).toMatchObject({ "2: is the stage live?": "queued" });
+  expect(cut.events.some((event) => event._tag === "WakeArmed")).toBe(false);
+
+  const answered = [
+    ...limited,
+    recovered,
+    admittedAgain(2),
+    opened(2, { session: "s3", n: 2 }),
+    sent(2, 2),
+    atWork(2, "s3"),
+  ];
+  const own = heard(answered).filter((words) => words.includes("is the stage live?"));
+  expect(own).toEqual([
+    "is the stage live?",
+    "(Sent again after a server restart; it may have reached you already.)\n\nis the stage live?",
+  ]);
+  expect(reads(play(answered).log)).toMatchObject({ "2: is the stage live?": "delivered" });
+  // At work on it when the next restart comes: its work is continued, the message never sent again.
+  const later = play([...answered, recovered]);
+  expect(later.state.runs[r(2)]?.end).toMatchObject({ kind: "cut-by-restart" });
+  expect(later.events).toContainEqual(expect.objectContaining({ kind: "restart-continuation" }));
+  expect(heard([...answered, recovered])).toEqual(heard(answered));
+});
+
+// witness: apps/server/src/engine/domain/decide.restart.ts | !(run.trigger.kind === "person" && unheardRun(state, run)) → !(run.trigger.kind === "wake" && unheardRun(state, run))
+it("ED-UNHEARD-ORDER: Two messages waiting when a restart comes before the first showed anything are both answered, the first one first; breaks: the first is dropped for the newer one and reads as sent", () => {
+  const cut = [...running, send("newer"), recovered];
+  expect(play(cut).state).toMatchObject({ activeRunId: r(1), queue: [r(2)] });
+  const both = [
+    ...cut,
+    admittedAgain(1),
+    opened(1, { session: "s2", n: 2 }),
+    sent(1, 2),
+    atWork(1, "s2"),
+    {
+      _tag: "ProviderSignals",
+      sessionId: "s2" as never,
+      signals: [
+        {
+          kind: "turn-ended",
+          turn: r(1) as string as TurnHandle,
+          outcome: { kind: "completed" },
+          source: "agent",
+        },
+      ],
+    } as Command,
+    prepared(2),
+  ];
+  expect(heard(both).map((words) => words.split("\n").at(-1))).toEqual(["hello", "hello", "newer"]);
+});
+
+// witness: apps/server/src/engine/domain/evolve.ts | prepare: run.prepare === "done" ? "none" : run.prepare, → prepare: run.prepare,
+it("ED-UNHEARD-ADMITTED: A message that goes again is admitted again before its agent hears it, and one refused now is not sent; breaks: it runs under a login its sender may no longer use", () => {
+  const cut = play([...running, recovered]);
+  expect(cut.effects.map((effect) => effect.kind)).toEqual(["run.prepare"]);
+  const refused = [
+    ...running,
+    recovered,
+    prepared(1, { kind: "failed", reason: "someone-else", refused: true }, 2),
+    opened(1, { session: "s2", n: 2 }),
+  ];
+  expect(play(refused).state.runs[r(1)]?.end).toMatchObject({
+    kind: "failed",
+    reason: "someone-else",
+  });
+  expect(heard(refused)).toEqual(["hello"]);
+});
+
+/** One more restart before the agent shows anything: the message is sent, its turn begins, and that is all. */
+const cutAgain = (n: number) => [
+  admittedAgain(1, n),
+  opened(1, { session: `s${n}`, n }),
+  sent(1, n),
+  recovered,
+];
+const files = send("fix the belts", { attachments: [picture] });
+const givenUp = [files, prepared(1), opened(1), sent(1), recovered, ...cutAgain(2), ...cutAgain(3)];
+
+// witness: apps/server/src/engine/domain/decide.restart.ts | updatePerson(b, run, "unknown"); → updatePerson(b, run, "delivered");
+it("ED-UNHEARD-THIRD: A message three restarts in a row cut before its agent showed anything is sent no more by itself, says that it may not have arrived, and ends its run as one to try again; breaks: it goes again after every restart for good, or reads as sent", () => {
+  const { state, log } = play(givenUp);
+  expect(state.runs[r(1)]).toMatchObject({
+    state: "ended",
+    end: {
+      kind: "crashed",
+      reason: "The server restarted three times before the agent read the message.",
+    },
+  });
+  expect(reads(log)).toEqual({ "1: fix the belts": "unknown" });
+  expect(state.queue).toEqual([]);
+});
+
+// witness: apps/server/src/engine/domain/decide.queue.ts | return lost && !shownIn(state, before) ? before : undefined; → return undefined;
+it("ED-PRESS-CARRIES: Try again on a message its agent may never have had says that message again with its files, before the press's own words, and says nothing again of one the agent answered into; breaks: the agent is told only to try again and asks what", () => {
+  const press = send("Try again.", { continues: r(1) });
+  const lost = play([...givenUp, press, prepared(2), opened(2, { session: "s4" })]);
+  expect(lost.effects).toMatchObject([
+    {
+      kind: "provider.send",
+      payload: {
+        text: "(Sent again after your session ended; it may have reached you already.)\n\nfix the belts\n\nTry again.",
+        attachments: [picture],
+      },
+    },
+  ]);
+  const begun = [files, prepared(1), opened(1), sent(1)];
+  const crashed = play([...begun, exited, press, prepared(2), opened(2, { session: "s2" })]);
+  expect(crashed.effects).toMatchObject([
+    { payload: { text: expect.stringContaining("fix the belts"), attachments: [picture] } },
+  ]);
+  const worked = play([
+    ...begun,
+    atWork(),
+    exited,
+    press,
+    prepared(2),
+    opened(2, { session: "s2" }),
+  ]);
+  expect(worked.effects).toMatchObject([{ payload: { text: "Try again.", attachments: [] } }]);
+});
+
+const claude = [
+  send(),
+  prepared(1),
+  opened(1, { steer: true, steerTaken: true }),
+  sent(1),
+  atWork(),
+];
+const codex = [send(), prepared(1), opened(1, { steer: true }), sent(1), atWork()];
+const into = `${r(1)}/i/3`;
+const steer = { _tag: "Steer", runId: r(1), text: "and the docs" } as const;
+const steered = settled(into, "provider.steer", { kind: "ok" });
+const taken = signal({ kind: "message-taken", turn: into as TurnHandle });
+const nextStep = signal({
+  kind: "item-opened",
+  turn: r(1) as string as TurnHandle,
+  key: "later",
+  by: { kind: "mate" },
+  body: { kind: "note", text: "on it", streaming: true, answer: false },
+});
+const limit = signal({ kind: "usage-limit", resetsAt: T0 + 60 * MINUTE, parks: true });
+
+// witness: apps/server/src/engine/domain/decide.queue.ts | if (reportsPickup(state) || state.effects[steerEffect(item.id)] !== undefined) return true; → if (state.effects[steerEffect(item.id)] !== undefined) return true;
+it("ED-UNREAD-SESSION: A message sent into a turn whose session ends before the agent took it waits as its sender's own message and is answered in a turn of its own, whichever way the session ended; one the agent took, or showed a step after where its driver reports no pickup, is left as it is; breaks: it reads as sent into a turn that never read it", () => {
+  const rows: ReadonlyArray<readonly [string, ReadonlyArray<Step>, moved: boolean]> = [
+    ["Claude, a restart", [...claude, steer, steered, nextStep, recovered], true],
+    ["Claude, its process gone", [...claude, steer, steered, exited], true],
+    ["Claude, a usage limit", [...claude, steer, steered, limit, closed], true],
+    [
+      "Claude, signed out",
+      [
+        ...claude,
+        steer,
+        steered,
+        turnEnded,
+        { _tag: "CloseSession", reason: "signed-out" },
+        closed,
+      ],
+      true,
+    ],
+    [
+      "Claude, new tools",
+      [...claude, steer, steered, turnEnded, { _tag: "ReplaceTools" }, closed],
+      true,
+    ],
+    ["Claude, taken", [...claude, steer, steered, taken, recovered], false],
+    ["Codex, a restart", [...codex, steer, steered, recovered], true],
+    ["Codex, its process gone", [...codex, steer, steered, exited], true],
+    ["Codex, still on its way", [...codex, steer, nextStep, recovered], true],
+    ["Codex, a step after it", [...codex, steer, steered, nextStep, recovered], false],
+    [
+      "Codex, its turn over",
+      [...codex, steer, steered, turnEnded, { _tag: "ReplaceTools" }, closed],
+      false,
+    ],
+  ];
+  const told = rows.map(([name, steps]) => {
+    const { log, state } = play(steps);
+    const { "1: and the docs": there, "2: and the docs": again } = reads(log);
+    return [name, there === "moved", again === "queued", state.runs[r(2)]?.principal.kind];
+  });
+  expect(told).toEqual(
+    rows.map(([name, , moved]) => [name, moved, moved, moved ? "person" : undefined]),
+  );
+});
+
+// witness: apps/server/src/engine/domain/decide.queue.ts | interactionMode: b.run(item.runId).interactionMode, → interactionMode: "default",
+it("ED-UNREAD-GOES-ONCE: A message sent into a turn a restart cut goes again once, in the turn's own mode, with the work it came into, in place of that work's own continuation; breaks: the cut work and the message both run, or a word on a plan starts the work", () => {
+  const plan = [
+    send("plan it", { interactionMode: "plan" }),
+    prepared(1),
+    opened(1, { steer: true, steerTaken: true }),
+    sent(1),
+    atWork(),
+    steer,
+    steered,
+    recovered,
+  ];
+  const { state } = play(plan);
+  expect(state.runs[r(2)]).toMatchObject({ state: "admitted", interactionMode: "plan" });
+  const again = [...plan, prepared(2), opened(2, { session: "s2" }), sent(2)];
+  const words = heard(again).filter((said) => said.includes("and the docs"));
+  expect(words).toHaveLength(2);
+  expect(words[1]).toContain("carry on with the work it came into");
+  const wake = play(plan).state.wakes;
+  const continuation = Object.values(wake).find((one) => one.kind === "restart-continuation");
+  const fired = { command: { _tag: "WakeFired", wakeId: continuation!.id } as Command, at: T0 };
+  expect(play([...again, fired]).state.runs[r(3)]).toBeUndefined();
+  expect(play([...again, atWork(2, "s2"), ended(2)]).state.queue).toEqual([]);
+});

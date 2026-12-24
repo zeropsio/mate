@@ -35,9 +35,13 @@ engine arms no continuation, usage resume or lost-work turn for it. A crew's rep
 conversation is carried on there like any run: the crew tells it once and carries no run on there.
 A Mate's crews take turns, and a crew's turn ends only once the run its report queued has ended,
 since that run ships what the crew landed and may move the dev services the next crew works on.
-A restart continues a run's work at most twice in a row; a third cut in a row ends it, since the
-work may be what brings the server down. Server sequences order the record; client clocks are for
-display.
+A message is heard once its agent shows anything of it; a driver that took it has not read it.
+Cut before that, by a restart, its run goes again as itself: the same words, files, mode and place,
+its sender admitted anew. A session's end leaves a message sent into a turn unread the same way, and
+it waits as a run of its own. A run cut at work is continued by another that joins it.
+A restart sends or continues a run's work again at most twice in a row; a third cut in a row ends
+it, since the work may be what brings the server down. Server sequences order the record; client
+clocks are for display.
 Only evidence ends work. A timer may schedule observation or mark unresponsiveness, but cannot
 settle an outcome. Store the context given to the agent without storing vault secrets.
 

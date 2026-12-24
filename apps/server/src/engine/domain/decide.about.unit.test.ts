@@ -6,6 +6,7 @@ import { runAbout } from "./state.ts";
 import {
   T,
   T0,
+  atWork,
   ended,
   fired,
   opened,
@@ -75,7 +76,12 @@ it("ED-ABOUTJOINS: A run works on what the run it joins works on, then on what i
   ]);
   expect(probed.state.runs[r(3)]?.joins, "a resume of a resume").toBe(r(2));
   expect(about(probed, 3)).toEqual([7]);
-  const continued = play([...aimedRunning(7), recovered, fired("restart-continuation", r(1), T0)]);
+  const continued = play([
+    ...aimedRunning(7),
+    atWork(),
+    recovered,
+    fired("restart-continuation", r(1), T0),
+  ]);
   expect(continued.state.runs[r(2)]?.joins).toBe(r(1));
   expect(about(continued, 2), "a restart's continuation").toEqual([7]);
   const aimedState = play(aimedRunning(7)).state;
@@ -104,7 +110,7 @@ it("ED-ABOUTJOINS: A run works on what the run it joins works on, then on what i
   expect(compacted.state.runs[r(2)]).toMatchObject({ maintenance: true, joins: r(1) });
   expect(compacted.state.runs[r(3)]?.joins, "a self turn after the hidden compaction").toBe(r(2));
   expect(about(compacted, 3)).toEqual([7]);
-  const free = play([...running, recovered, fired("restart-continuation", r(1), T0)]);
+  const free = play([...running, atWork(), recovered, fired("restart-continuation", r(1), T0)]);
   expect(about(free, 2), "the continuation of a typed message's run").toEqual([]);
   const watched = play([
     send("ship #6", { from: aimed(6) }),
@@ -151,7 +157,7 @@ it("ED-CONTINUES: A person's press that goes on with the run that broke off (Try
   const again = send("Try again", { continues: r(1) });
   const failed = [...aimedRunning(7), ended(1, { kind: "failed", class: "provider", words: "x" })];
   const crashed = [...aimedRunning(7), signal({ kind: "session-exited", reason: "exit 137" })];
-  const cut = [...aimedRunning(7), recovered];
+  const cut = [...aimedRunning(7), atWork(), recovered];
   for (const [kind, scene] of [
     ["failed", play([...failed, again])],
     ["crashed", play([...crashed, again])],
@@ -175,7 +181,12 @@ it("ED-CONTINUESONCE: A press that goes on with a run too late is refused, never
   const twice = play([...crashed, again, again]);
   expect(refusal(twice), "pressed twice").toBe("run-continued");
   expect(Object.keys(twice.state.runs), "one retry").toEqual([r(1), r(2)]);
-  const continued = [...aimedRunning(7), recovered, fired("restart-continuation", r(1), T0)];
+  const continued = [
+    ...aimedRunning(7),
+    atWork(),
+    recovered,
+    fired("restart-continuation", r(1), T0),
+  ];
   expect(refusal(play([...continued, again])), "the restart's continuation").toBe("run-continued");
   expect(refusal(play([...crashed, send("Something else"), again])), "newer work").toBe(
     "nothing-to-continue",
@@ -324,7 +335,7 @@ it("ED-ABOUTAPP: A run names each Draft with its application: an aimed message i
   expect(about(older, 1), "an older client's aim").toEqual([]);
 });
 
-// witness: apps/server/src/engine/domain/decide.steer.ts |       from: body.from, →       from: TYPED,
+// witness: apps/server/src/engine/domain/decide.queue.ts | from: item.body.from, → from: { kind: "person" },
 it("ED-REQUEUE-ABOUT: A message aimed at a Draft that the agent moves behind its turn takes its Draft with it: the moved task's run works on it and the turn it left no longer does; breaks: the moved task runs about no Draft while the wrong run stays tied to it", () => {
   const moved = play([
     ...aimedRunning(7),

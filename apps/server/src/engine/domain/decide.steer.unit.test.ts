@@ -338,7 +338,7 @@ it("ED-WOKEN-BY: A turn the agent starts itself keeps on its run's trigger the b
   expect(unnamed.state.runs[r(2)]?.trigger).toEqual({ kind: "wake", cause: "self", wakeId: null });
 });
 
-// witness: apps/server/src/engine/domain/decide.steer.ts | trigger: () => ({ kind: "person", itemId: queued }), → trigger: () => ({ kind: "wake", cause: "self", wakeId: null }),
+// witness: apps/server/src/engine/domain/decide.queue.ts | trigger: () => ({ kind: "person", itemId: queued }), → trigger: () => ({ kind: "wake", cause: "self", wakeId: null }),
 it("ED-REQUEUE: The agent moves a person's message sent into its turn behind the turn, as that person's own waiting message, which runs when the turn ends; breaks: another task sent mid-turn is folded into the current work or lost", () => {
   const steered = [
     ...runningWithSteer,
@@ -444,7 +444,7 @@ it("ED-REQUEUE-STOPPED: A move of a message behind a turn the person stopped is 
   expect(after.state.queue).toEqual([]);
 });
 
-// witness: apps/server/src/engine/domain/decide.runs.ts |   state.session?.capabilities.steerTaken === true; →   state.session?.capabilities.steer === true;
+// witness: apps/server/src/engine/domain/decide.queue.ts |   state.session?.capabilities.steerTaken === true; →   state.session?.capabilities.steer === true;
 it("ED-UNREAD-AT-STOP: A message steered into a turn the person stopped before the agent took it, on a driver that reports pickup, is marked unread and stays open until the person takes it back or the next run is queued, then lapses; taken back it closes and goes from the agent's brief; one the agent took, or on a driver that reports no pickup, closes as before; breaks: a message the Stop cancelled reads as read, its take back fails forever, or a message an agent may hold is offered to send again", () => {
   const claude = [send(), prepared(1), opened(1, { steer: true, steerTaken: true }), sent(1)];
   const steer = { _tag: "Steer", runId: r(1), text: "and the docs" } as const;
@@ -508,7 +508,7 @@ it("ED-UNREAD-AT-STOP: A message steered into a turn the person stopped before t
   });
 });
 
-// witness: apps/server/src/engine/domain/decide.runs.ts |     if (end.kind === "completed" && unreadSteer(item) && reportsPickup(b.state)) continue; →     if (false) continue;
+// witness: apps/server/src/engine/domain/decide.runs.ts | if (end.kind !== "stopped" && staysUnread(b.state, item, end)) continue; → if (false) continue;
 it('ED-LATE-PICKUP: A message steered in as the turn ended by itself, on a driver that reports pickup, stays open after the run ends, and the agent\'s word that it took it (in its next turn) closes it read at that time; not taken by the time the next run ends, it closes as it is, with no read; breaks: a message the agent read in its next turn stays "not reported" forever, or one never taken reads as read', () => {
   const claude = [send(), prepared(1), opened(1, { steer: true, steerTaken: true }), sent(1)];
   const steer = { _tag: "Steer", runId: r(1), text: "and the docs" } as const;

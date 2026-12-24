@@ -450,7 +450,8 @@ it.effect(
       }).toEqual({
         claimed: Option.some("replayable"),
         report: { requeued: 1, recovered: 2, deferred: [] },
-        liveRun: { state: "ended", end_kind: "cut-by-restart" },
+        // Its agent showed nothing of the message yet: the run waits to send it again.
+        liveRun: { state: "admitted", end_kind: null },
         unopened: "cut",
         replayable: "pending",
       });

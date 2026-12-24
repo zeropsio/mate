@@ -5,13 +5,14 @@
  */
 import type { Principal, RunId, RunTrigger, TurnHandle } from "@t3tools/contracts";
 
-import { activeRun, attachmentsOf, type RunRecord } from "./state.ts";
+import { activeRun, type RunRecord } from "./state.ts";
 import { steeredWith } from "./told.ts";
 import { takeResults } from "./decide.drew.ts";
 import type { StepBuilder } from "./decide.step.ts";
 import { withLostWorkNote } from "./decide.lostWork.ts";
 import { endTurnDue, misfit } from "./decide.sessions.ts";
-import { isAutoCompaction, queueRun, markStarted } from "./decide.runs.ts";
+import { queueRun, wordsOf } from "./decide.queue.ts";
+import { isAutoCompaction, markStarted } from "./decide.runs.ts";
 import { takenBrief } from "./decide.taskChange.ts";
 
 /**
@@ -109,6 +110,8 @@ export const waitingMessage = (b: StepBuilder): RunRecord | undefined => {
   if (first?.state !== "admitted") return;
   if (first.trigger.kind !== "person" || first.principal.kind !== "person") return;
   if (first.maintenance || first.interactionMode !== "default") return;
+  // One that goes again may have reached the agent: only a send of its own says so to it.
+  if (first.resentAfter !== undefined) return;
   if (takenBrief(b, first.personBody?.from) !== undefined) return;
   return first.personBody?.delivery.state === "queued" ? first : undefined;
 };
@@ -126,13 +129,13 @@ export const joinOwnTurn = (
 ): void => {
   const session = b.state.session!;
   const item = (run.trigger as Extract<RunTrigger, { kind: "person" }>).itemId;
-  const attachments = attachmentsOf(run);
+  const { text, files } = wordsOf(b.state, run);
   b.effect("provider.steer", item, 1, run.id, {
     runId: run.id,
     sessionId: session.id,
     itemId: item,
-    text: steeredWith(withLostWorkNote(b, run)),
-    ...(attachments.length === 0 ? {} : { attachments: [...attachments] }),
+    text: steeredWith(withLostWorkNote(b, run, text)),
+    ...(files.length === 0 ? {} : { attachments: [...files] }),
     // Admitted for the instance of the session the words go into.
     instanceId: session.instanceId ?? b.state.agent?.instanceId ?? null,
     principal: run.principal,

@@ -33,13 +33,8 @@ import {
 } from "./decide.lostWork.ts";
 import { idleWakeId, closeSession } from "./decide.sessions.ts";
 import { reopenCarried } from "./decide.carried.ts";
-import {
-  WATCHDOG_SILENCE_MS,
-  queueRun,
-  admitNext,
-  armWatchdog,
-  actsForSomeone,
-} from "./decide.runs.ts";
+import { queueRun } from "./decide.queue.ts";
+import { WATCHDOG_SILENCE_MS, admitNext, armWatchdog, actsForSomeone } from "./decide.runs.ts";
 
 const nextCronTime = (expression: string, now: number): number => {
   const parsed = Cron.parse(expression);

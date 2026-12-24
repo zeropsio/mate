@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import { requestId, SessionId } from "@t3tools/contracts";
 import {
+  admittedAgain,
   ended,
   fired,
   note,
@@ -620,9 +621,8 @@ it("ED185: The gate's words on a call its driver refused without them reach the 
     reason: "no live session",
     undelivered: true,
   });
-  expect(play([...first, undelivered, opened(1, { session: "s2", n: 2 })]).effects).toMatchObject([
-    { kind: "provider.send", payload: { text: block } },
-  ]);
+  const again = [...first, undelivered, admittedAgain(1), opened(1, { session: "s2", n: 2 })];
+  expect(play(again).effects).toMatchObject([{ kind: "provider.send", payload: { text: block } }]);
   const next = play([
     ...first,
     settled(r(1), "provider.send", { kind: "ok" }),
@@ -698,8 +698,14 @@ it("ED141: A run's send carries the where text its admission read, on each send 
     reason: "no live session",
     undelivered: true,
   });
-  expect(play([...first, undelivered, opened(1, { session: "s2", n: 2 })]).effects).toMatchObject([
-    { kind: "provider.send", payload: { text: block } },
+  const again = [
+    ...first,
+    undelivered,
+    prepared(1, { kind: "ok", value: { where: "NOW" } }, 2),
+    opened(1, { session: "s2", n: 2 }),
+  ];
+  expect(play(again).effects, "read anew for the second send").toMatchObject([
+    { kind: "provider.send", payload: { text: block.replace("W\n", "NOW\n") } },
   ]);
   const next = play([
     ...first,

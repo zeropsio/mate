@@ -132,6 +132,8 @@ export interface RunRecord {
   readonly sendAttempts: number;
   /** What cut a send of its message that may have reached the agent (`RunRequeued`). */
   readonly resentAfter?: string;
+  /** Its turn began with the brief a new agent gets (`BriefGiven`): one that goes again needs it again. */
+  readonly briefed?: true;
   /** Its admission (`run.prepare`): none asked, asked, or settled — the send waits on it. */
   readonly prepare: "none" | "asked" | "done";
   /** The agent instance its latest admission ask was for: an admission holds for that one only. */

@@ -10,27 +10,33 @@ import {
   type RunId,
 } from "@t3tools/contracts";
 
-import {
-  activeRun,
-  crewCarriesOn,
-  toldOf,
-  type ConversationState,
-  type RunRecord,
-} from "./state.ts";
+import { activeRun, crewCarriesOn, type ConversationState, type RunRecord } from "./state.ts";
 import { type StepBuilder, isLive } from "./decide.step.ts";
 import { sessionClosed } from "./decide.sessions.ts";
 import { reopenCarried, waitsOnQuestion } from "./decide.carried.ts";
-import { continueText, resentText, admitNext, dispatch, endRun, sendAgain } from "./decide.runs.ts";
+import { unheardRun } from "./decide.queue.ts";
+import {
+  continueText,
+  admitNext,
+  dispatch,
+  endRun,
+  sendAgain,
+  updatePerson,
+} from "./decide.runs.ts";
 
 /**
  * How many restarts in a row may cut a run's work before it is no longer continued: by then the
  * work itself may be what brings the server down, and continuing it again would loop.
  */
 const CUTS_IN_A_ROW = 3;
+const CUT_TOO_OFTEN = `cut by ${CUTS_IN_A_ROW} restarts in a row`;
 
-/** How many restarts in a row cut the work a run carries: its own cut, and each it continues. */
+/**
+ * How many restarts in a row cut the work a run carries: its own cut, and each it continues. One
+ * whose agent showed nothing yet was cut at every send of it.
+ */
 const cutsInARow = (state: ConversationState, run: RunRecord): number => {
-  let cuts = 1;
+  let cuts = unheardRun(state, run) ? Math.max(1, run.sendAttempts) : 1;
   let at = run;
   while (
     at.trigger.kind === "wake" &&
@@ -45,21 +51,58 @@ const cutsInARow = (state: ConversationState, run: RunRecord): number => {
   return cuts;
 };
 
+const UNREAD_THRICE = "The server restarted three times before the agent read the message.";
+
 /** Why a cut run waiting on its person's answer is not continued: their answer goes on with it. */
 export const QUESTION_WAITS = "its question waits for your answer";
 
-/** Why a cut run is not continued, or null when every guard passes. */
+/** Why a cut run goes on no more, or null when every guard passes. */
 export const continuationRefusal = (state: ConversationState, run: RunRecord): string | null => {
   if (state.archived) return "archived";
-  if (cutsInARow(state, run) >= CUTS_IN_A_ROW) return `cut by ${CUTS_IN_A_ROW} restarts in a row`;
+  if (cutsInARow(state, run) >= CUTS_IN_A_ROW) return CUT_TOO_OFTEN;
   if (run.stopAsked !== null) return "a Stop was asked";
   if (run.maintenance) return "a maintenance turn";
-  if (state.lastPersonSeq > run.sinceSeq) return "a newer person message";
+  // A message of the person's the agent never read is no work a newer one replaces: both are theirs
+  // to have answered, in the order they came.
+  if (
+    state.lastPersonSeq > run.sinceSeq &&
+    !(run.trigger.kind === "person" && unheardRun(state, run))
+  )
+    return "a newer person message";
   // The person's answer goes on with it, as their message: a continuation would go on without it.
   if (waitsOnQuestion(state, run)) return QUESTION_WAITS;
   return null;
 };
 
+const record = (b: StepBuilder, id: EffectId, reason: string): void => {
+  const effect = b.state.effects[id];
+  if (effect === undefined) return;
+  b.emit({
+    _tag: "EffectOutcomeRecorded",
+    effectId: id,
+    kind: effect.kind,
+    outcome: { kind: "cut", reason },
+  });
+};
+
+/** The item of an answer whose steer a restart cut: its question asks for it again, so it never goes again itself. */
+const unanswered = (b: StepBuilder, steer: EffectId): void => {
+  const item = b.state.items[steer.slice(0, steer.indexOf("/e/provider.steer/"))];
+  if (item?.body.kind !== "person") return;
+  b.emit({
+    _tag: "ItemUpdated",
+    runId: item.runId,
+    itemId: item.id,
+    body: { ...item.body, delivery: { state: "unknown", at: b.now } },
+  });
+};
+
+/**
+ * What a restart leaves of the conversation. The run it cut goes on: one whose agent gave no sign of
+ * having read its message goes again as itself, with that message's words, files and mode, and one
+ * at work is continued by a run that joins it. A session keeps what the agent answered and may hold
+ * nothing of a message its driver had only just taken, so "continue" would leave that one unanswered.
+ */
 export const recovered = (
   b: StepBuilder,
   cutEffects: ReadonlyArray<EffectId>,
@@ -68,30 +111,30 @@ export const recovered = (
   restart: MateRestart | undefined,
   lastWords: { readonly runId: RunId; readonly tail: string } | undefined,
 ): void => {
-  const record = (id: EffectId, reason: string) => {
-    const effect = b.state.effects[id];
-    if (effect === undefined) return undefined;
-    b.emit({
-      _tag: "EffectOutcomeRecorded",
-      effectId: id,
-      kind: effect.kind,
-      outcome: { kind: "cut", reason },
-    });
-    return effect;
-  };
-  for (const id of cutEffects) {
-    // An answer steered into a turn the restart cut may not have arrived, and nothing sends it
-    // again: the person answers again.
-    const carried =
-      b.state.effects[id]?.kind === "provider.steer" ? b.state.answering[id] : undefined;
-    record(id, "the server restarted");
-    if (carried !== undefined)
-      reopenCarried(b, carried, "The server restarted before the agent took the answer.");
-  }
   const neverSent = new Set<string>();
-  for (const id of unstartedEffects) {
-    const effect = record(id, "the server restarted before it was tried");
-    if (effect?.kind === "provider.send" && effect.runId !== null) neverSent.add(effect.runId);
+  const steers: Array<readonly [EffectId, string]> = [];
+  for (const [ids, reason] of [
+    [cutEffects, "the server restarted"],
+    [unstartedEffects, "the server restarted before it was tried"],
+  ] as const) {
+    for (const id of ids) {
+      const effect = b.state.effects[id];
+      const carried = effect?.kind === "provider.steer" ? b.state.answering[id] : undefined;
+      if (effect?.kind === "provider.steer" && carried === undefined) {
+        // A message on its way into the turn: settled once the session's end has read it so.
+        steers.push([id, reason]);
+        continue;
+      }
+      record(b, id, reason);
+      if (effect?.kind === "provider.send" && effect.runId !== null && ids === unstartedEffects)
+        neverSent.add(effect.runId);
+      if (carried !== undefined) {
+        // An answer steered into a turn the restart cut may not have arrived, and nothing sends it
+        // again: the person answers again.
+        unanswered(b, id);
+        reopenCarried(b, carried, "The server restarted before the agent took the answer.");
+      }
+    }
   }
   const run = activeRun(b.state);
   const crewRun = run !== undefined && crewCarriesOn(b.state);
@@ -101,16 +144,28 @@ export const recovered = (
   } else if (run !== undefined && isLive(run)) {
     // A crewmate's run ends cut with no continuation: its crew sends it again, or holds.
     const refusal = crewRun ? null : continuationRefusal(b.state, run);
+    const unheard = !crewRun && unheardRun(b.state, run);
+    if (unheard && refusal === null) {
+      const reason = "the server restarted before the agent showed it had read the message";
+      sendAgain(b, run, { reason, resentAfter: "a server restart" });
+      return afterRestart(b, steers);
+    }
+    // Its turn began, and nothing says that the agent read it: it never reads as answered.
+    if (unheard && run.state === "running" && run.stopAsked === null)
+      updatePerson(b, run, "unknown");
     endRun(
       b,
       run,
-      {
-        kind: "cut-by-restart",
-        continuedBy: null,
-        ...(refusal === null ? {} : { notContinued: refusal }),
-        ...(words === undefined ? {} : { words }),
-        ...(restart === undefined ? {} : { restart }),
-      },
+      unheard && refusal === CUT_TOO_OFTEN
+        ? // Nothing sends it again by itself: its person is told, and Try again says it again.
+          { kind: "crashed", reason: UNREAD_THRICE }
+        : {
+            kind: "cut-by-restart",
+            continuedBy: null,
+            ...(refusal === null ? {} : { notContinued: refusal }),
+            ...(words === undefined ? {} : { words }),
+            ...(restart === undefined ? {} : { restart }),
+          },
       "inferred-from-restart",
       neverSent.has(run.id) ? "refused" : "unknown",
     );
@@ -123,21 +178,23 @@ export const recovered = (
         cron: null,
         principal: run.principal,
         joins: run.id,
-        // A send cut mid-flight may or may not have arrived: its own words go again, marked.
-        text:
-          run.state === "sending"
-            ? resentText(toldOf(run), "a server restart")
-            : continueText(
-                run.lastSaid?.kind === "answer" && lastWords?.runId === run.id
-                  ? { lastSaid: { kind: "answer", tail: lastWords.tail } }
-                  : run,
-              ),
+        text: continueText(
+          run.lastSaid?.kind === "answer" && lastWords?.runId === run.id
+            ? { lastSaid: { kind: "answer", tail: lastWords.tail } }
+            : run,
+        ),
       });
     }
   }
+  afterRestart(b, steers);
+};
+
+/** The session is gone with the server, and the queue goes on. */
+const afterRestart = (b: StepBuilder, steers: ReadonlyArray<readonly [EffectId, string]>): void => {
   if (b.state.session !== null) {
     sessionClosed(b, b.state.session.id, "restart");
   }
+  for (const [id, reason] of steers) record(b, id, reason);
   const admitted = activeRun(b.state);
   if (admitted?.state === "admitted") {
     // Its admission, requeued with the replay-safe work, still settles first.

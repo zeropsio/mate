@@ -3,6 +3,7 @@ import { SessionId, type Principal } from "@t3tools/contracts";
 
 import type { Command } from "./command.ts";
 import {
+  admittedAgain,
   ended,
   opened,
   play,
@@ -272,6 +273,27 @@ it("ED137: The agent that takes a started conversation over is sent a brief of t
   expect(afterwards.effects).toMatchObject([
     { kind: "provider.send", payload: { sessionId: "s2", text: "third" } },
   ]);
+});
+
+// witness: apps/server/src/engine/domain/evolve.ts | state.runs[event.runId]?.briefed === true ? "due" → state.runs[event.runId]?.briefed === true ? null
+it("ED-UNHEARD-BRIEF: A message that goes again because its agent showed nothing of it takes the brief it went with along; breaks: the agent that takes the conversation over answers it blind", () => {
+  const taken = [...started, choose("codex", "codex"), send("next"), prepared(2), sessionClosed()];
+  const briefedOpen = settled(r(2), "session.open", {
+    kind: "ok",
+    value: {
+      sessionId: "s2",
+      driver: "codex",
+      model: "m2",
+      nativeRef: "native-2",
+      capabilities: { steer: false },
+      requestedModel: "m2",
+      instanceId: "codex",
+      brief: "Person: go",
+    },
+  });
+  const recovered: Command = { _tag: "Recovered", bootId: "boot-2" as never, cutEffects: [] };
+  const again = play([...taken, briefedOpen, sentTurn(2), recovered, admittedAgain(2)]);
+  expect(again.effects).toMatchObject([{ kind: "session.open", payload: { brief: true } }]);
 });
 
 // witness: apps/server/src/engine/domain/decide.settings.ts | keepsThread: true → keepsThread: false
