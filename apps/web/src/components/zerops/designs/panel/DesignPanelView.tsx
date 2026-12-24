@@ -474,24 +474,28 @@ function WayIn(
       </header>
       {said}
       {list.designs.length === 0 ? null : (
-        // Its rows' names stand under the heading's first letter; a row's lit ground hangs past it.
-        <List className="-mx-2.5">
-          {designs.map((design, index) => (
-            <DesignRow
-              design={design}
-              first={index === 0}
-              mate={props.mate}
-              drawers={props.drawers(design)}
-              key={design.path}
-              now={props.now}
-              onAct={
-                props.onAct === undefined ? undefined : (act) => props.onAct?.(design.path, act)
-              }
-              onOpen={() => props.onOpen(design.path)}
-              picture={props.picture(design.path)}
-            />
-          ))}
-        </List>
+        <>
+          <KeysToFirstRow />
+          {/* Its rows' names stand under the heading's first letter; a row's lit ground hangs
+              past it. */}
+          <List className="-mx-2.5">
+            {designs.map((design, index) => (
+              <DesignRow
+                design={design}
+                first={index === 0}
+                mate={props.mate}
+                drawers={props.drawers(design)}
+                key={design.path}
+                now={props.now}
+                onAct={
+                  props.onAct === undefined ? undefined : (act) => props.onAct?.(design.path, act)
+                }
+                onOpen={() => props.onOpen(design.path)}
+                picture={props.picture(design.path)}
+              />
+            ))}
+          </List>
+        </>
       )}
       {list.elsewhere.length === 0 ? null : (
         <section className="flex flex-col gap-3">
@@ -704,6 +708,24 @@ function ElsewhereRow(props: {
       {failure === null ? null : <Failure cause={failure} />}
     </div>
   );
+}
+
+/**
+ * Back from a design ("All designs", by Enter too) the keys were on what went with it: the list's
+ * first design takes them, never the page's start, nine presses away. Before the person did
+ * anything (a page load) they stay where they are.
+ */
+function KeysToFirstRow() {
+  const mark = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const active = document.activeElement;
+    if (!navigator.userActivation.hasBeenActive || (active !== null && active !== document.body))
+      return;
+    mark.current?.nextElementSibling
+      ?.querySelector<HTMLElement>("[data-slot=row-press]")
+      ?.focus({ preventScroll: true });
+  }, []);
+  return <span hidden ref={mark} />;
 }
 
 /**
