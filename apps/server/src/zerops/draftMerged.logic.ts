@@ -45,13 +45,26 @@ export const mainHeadsOf = (repos: HqMateState["repos"]): ReadonlyMap<string, st
 /**
  * The repositories whose main's preview the Mate holds off `main` (`stageHead` named and not
  * `main`'s head): a merged Draft's wake waits on none of them, as they never run the merge.
+ *
+ * A `null` alone does not say so: HQ also names it for a repository whose `main` waits until its
+ * change has landed in every repository, which it runs right after. Only a held Mate has a
+ * `stageHead` on every repository, and an application of one repository has no such wait.
  */
-const heldStagesOf = (repos: HqMateState["repos"]): ReadonlySet<string> =>
-  new Set(
+const heldStagesOf = (repos: HqMateState["repos"]): ReadonlySet<string> => {
+  const holds =
+    repos.length === 1 ||
+    (repos.every((repo) => repo.stageHead !== undefined) &&
+      repos.some((repo) => repo.stageHead !== null));
+  return new Set(
     repos.flatMap((repo) =>
-      repo.stageHead !== undefined && repo.stageHead !== repo.mainHead ? [repo.name] : [],
+      repo.stageHead !== undefined &&
+      repo.stageHead !== repo.mainHead &&
+      (repo.stageHead !== null || holds)
+        ? [repo.name]
+        : [],
     ),
   );
+};
 
 /**
  * The merged Draft with only the merges of repositories whose main's preview follows `main`, and

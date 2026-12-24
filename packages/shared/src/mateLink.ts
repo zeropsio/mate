@@ -881,8 +881,8 @@ export const MateStateAnswer = Schema.Struct({
         mainHead: Schema.NullOr(Sha),
         /**
          * The commit the Mate's main's preview of the repository runs as HQ names it: `mainHead`
-         * while it follows main, the pinned commit while held, `null` held with none pinned;
-         * absent, it follows main.
+         * while it follows main, the pinned commit while held, `null` held with none pinned or
+         * waiting for a change to land in every repository; absent, it follows main.
          */
         stageHead: Schema.optionalKey(Schema.NullOr(Sha)),
       }),

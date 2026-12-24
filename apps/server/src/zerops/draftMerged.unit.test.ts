@@ -220,8 +220,8 @@ it("RH-MERGEDMAIN: A merged Draft's main's previews run it once each one's activ
   );
 });
 
-// witness: apps/server/src/zerops/draftMerged.logic.ts | repo.stageHead !== undefined && repo.stageHead !== repo.mainHead ? [repo.name] : [], → [],
-it("RH-HELDSTAGE: A merged Draft's wake waits only on the main's previews that follow main: a repository whose stage HQ holds on another commit or on none is not waited on, and one HQ names no stage for or holds on main's head is; breaks: the conversation that handed the Draft over waits half an hour for a stage its Mate holds", () => {
+// witness: apps/server/src/zerops/draftMerged.logic.ts | (repo.stageHead !== null || holds) → true
+it("RH-HELDSTAGE: A merged Draft's wake waits only on the main's previews that follow main: a repository whose stage HQ holds on another commit, or on none while another is held, is not waited on, and one HQ names no stage for, holds on main's head or leaves empty until its change has landed everywhere is; breaks: the conversation that handed the Draft over waits half an hour for a stage its Mate holds, or hears a stage is held by hand while its change is half landed", () => {
   const draft = mergedDraftOf([change(12, sha("c"), ["api", "web"])], 12);
   assert.isDefined(draft);
   if (draft === undefined) return;
@@ -238,9 +238,18 @@ it("RH-HELDSTAGE: A merged Draft's wake waits only on the main's previews that f
       noStage: waited(undefined, undefined),
       following: waited(sha("c"), undefined),
       heldOnOld: waited(sha("b"), sha("c")),
-      heldOnNone: waited(null, null),
+      heldOnNone: waited(null, sha("c")),
+      halfLanded: waited(null, undefined),
+      noneLanded: waited(null, null),
     },
-    { noStage: ["api", "web"], following: ["api", "web"], heldOnOld: ["web"], heldOnNone: [] },
+    {
+      noStage: ["api", "web"],
+      following: ["api", "web"],
+      heldOnOld: ["web"],
+      heldOnNone: ["web"],
+      halfLanded: ["api", "web"],
+      noneLanded: ["api", "web"],
+    },
   );
 });
 
