@@ -26,8 +26,7 @@ import { useOpenReview, type OpenReview } from "~/zerops/review";
 import { hqPlacementsAtom } from "~/state/zerops";
 import { useThreadDetail } from "~/state/entities";
 import { threadEnvironment } from "~/state/threads";
-import { useAtomCommand } from "~/state/use-atom-command";
-import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
+import { useMateCommand, useMateOfEnvironment } from "~/zerops/accountEnvironments";
 import { useMateFaces } from "~/zerops/useBoardTasks";
 import { useNowMs } from "~/zerops/useNowMs";
 import {
@@ -162,7 +161,7 @@ function BoardAsk({
   // A direct put (no `from`) is keyed by its card alone: this conversation's ask names it.
   const card = forMate === null ? requestId : `${threadRef.threadId}/${requestId}`;
   const put = useAppTaskPut(appId, card);
-  const answerBoardAsk = useAtomCommand(threadEnvironment.answerBoardAsk, {
+  const answerBoardAsk = useMateCommand(threadEnvironment.answerBoardAsk, {
     reportFailure: false,
   });
 
@@ -473,7 +472,7 @@ function BoardPlan({
   const appId = app?.id ?? null;
   const writes = useBoardTaskWrites(appId);
   const put = useAppTaskPut(appId, requestId);
-  const answerBoardAsk = useAtomCommand(threadEnvironment.answerBoardAsk, {
+  const answerBoardAsk = useMateCommand(threadEnvironment.answerBoardAsk, {
     reportFailure: false,
   });
   const [titles, setTitles] = useState(() => plan.map((task) => task.title));

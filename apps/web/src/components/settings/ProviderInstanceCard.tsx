@@ -450,6 +450,7 @@ export function ProviderInstanceCard({
   );
   const updateCommand = versionAdvisory?.updateCommand ?? null;
   const hasCompatibilityWarning =
+    summary.status !== "checking" &&
     compatibility !== undefined &&
     compatibility.status !== "supported" &&
     compatibility.status !== "unknown";

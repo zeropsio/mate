@@ -10,7 +10,7 @@ import {
 } from "~/components/ask/startAsk.logic";
 import type { StartAskReading } from "~/components/chat/timelineContext";
 import { threadEnvironment } from "~/state/threads";
-import { useAtomCommand } from "~/state/use-atom-command";
+import { useMateCommand } from "~/zerops/accountEnvironments";
 
 /** A start card's two verbs, an answer and the person's Not needed, both on the thread's request. */
 const { respondToUserInput, dismissUserInput } = threadEnvironment;
@@ -30,8 +30,8 @@ export function useStartAnswer({
   readonly watching: boolean;
 }): ComponentProps<typeof StartAsk> {
   const answeredAt = useAnsweredAt();
-  const reply = useAtomCommand(respondToUserInput, { reportFailure: false });
-  const dismiss = useAtomCommand(dismissUserInput, { reportFailure: false });
+  const reply = useMateCommand(respondToUserInput, { reportFailure: false });
+  const dismiss = useMateCommand(dismissUserInput, { reportFailure: false });
   const sent = useRef(false);
   const [sending, setSending] = useState<StartAnswer>();
   const [dismissing, setDismissing] = useState(false);

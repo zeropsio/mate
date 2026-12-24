@@ -31,7 +31,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { useParams } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { useAtomCommand } from "~/state/use-atom-command";
+import { useMateCommand } from "~/zerops/accountEnvironments";
 import { resolveThreadRouteRef } from "~/threadRoutes";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { useHqAppMateWork } from "~/zerops/useZeropsMateNextStep";
@@ -98,7 +98,7 @@ export function useCrewTry(
   const mateName = mate?.name;
   const { open: routes } = usePlaceAddresses(projectId);
   const inventory = useHqAppMateWork(mate?.groupId)[projectId ?? ""]?.work;
-  const runCommand = useAtomCommand(crewCommands.command, { reportFailure: false });
+  const runCommand = useMateCommand(crewCommands.command, { reportFailure: false });
   const thread = useParams({ strict: false, select: resolveThreadRouteRef });
   const open = useOpenCopyAddress(thread?.environmentId === environmentId ? thread : null);
   const [pending, setPending] = useState(false);

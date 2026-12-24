@@ -31,7 +31,7 @@ import {
 } from "../ui/dialog";
 import { projectEnvironment } from "~/state/projects";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
-import { useAtomCommand } from "~/state/use-atom-command";
+import { useMateCommand } from "~/zerops/accountEnvironments";
 import { Text } from "~/components/ui/text";
 import { Card } from "~/components/ui/card";
 import { failureWords } from "@t3tools/shared/failureWords";
@@ -55,7 +55,7 @@ export const ProposedPlanCard = memo(function ProposedPlanCard({
   const [isSaveDialogOpen, setIsSaveDialogOpen] = useState(false);
   const [savePath, setSavePath] = useState("");
   const [isSavingToWorkspace, setIsSavingToWorkspace] = useState(false);
-  const writeProjectFile = useAtomCommand(projectEnvironment.writeFile, {
+  const writeProjectFile = useMateCommand(projectEnvironment.writeFile, {
     reportFailure: false,
   });
   const { copyToClipboard, isCopied } = useCopyToClipboard({

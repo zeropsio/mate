@@ -8,9 +8,9 @@
  */
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import type {
-  AtomCommand,
   AtomCommandOptions,
   AtomCommandResult,
+  MateCommand,
 } from "@t3tools/client-runtime/state/runtime";
 import type { AccountEnvironments } from "@t3tools/client-runtime/data/accountRuntime";
 import { normalizeOrigin, type ZeropsCandidate } from "@t3tools/client-runtime/zerops/candidates";
@@ -22,13 +22,10 @@ import {
 } from "@t3tools/client-runtime/data";
 import type { IdentityExchangeReason } from "@t3tools/client-runtime/zerops/diagnostics";
 import {
-  environmentTarget,
   indexDescriptors,
-  isTerminalReachability,
   mateLink,
   reachabilityPhrase,
   resolveEnvironment,
-  selectReachability,
   type ConnectOutcome,
   type DescriptorIndex,
   type EnvironmentMachine,
@@ -37,14 +34,16 @@ import {
 } from "@t3tools/client-runtime/zerops/environments";
 import type { ZeropsIdentityExchangeResult } from "@t3tools/client-runtime/zerops/identityExchange";
 import { EnvironmentId } from "@t3tools/contracts";
-import { Atom, type AtomRegistry } from "effect/reactivity";
+import * as Cause from "effect/Cause";
+import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 import { useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { useAtomCommand } from "../state/use-atom-command";
-import { hqMatesAtom, hqProjectOf, hqProjectAtom } from "../state/zerops";
+import { hqMatesAtom, hqProjectAtom, hqProjectOf } from "../state/zerops";
 import { invalidateZerops } from "./accountInvalidations";
-import { onAccountLifetimeClose } from "./accountLifetime";
+import { captureAccountLifetime, onAccountLifetimeClose } from "./accountLifetime";
+import { pressOnMate, type PressedMates } from "./matePress";
 import { useAccountDataOptional, useProjectServices } from "./ZeropsAccountData";
 import { useInventoryCandidates } from "./inventoryContext";
 import { batchedPerTask } from "./taskBatch";
@@ -257,97 +256,31 @@ const NO_DETAIL_PROJECT = Atom.make<string | null>(null);
 
 // ── An action's lease ────────────────────────────────────────────────────────────────────────
 
-/**
- * How long an action waits for the Mate it holds to connect before it is sent anyway: twice the
- * p90 of an open as measured (15 s), the bound a command waits for its capability too.
- */
-const MATE_HOLD_WAIT_MS = 30_000;
-
-/**
- * What an action's lease reaches: the stage's `hold`, and the Mates as the account's store holds
- * them — read now, and heard as they change.
- */
-interface HeldEnvironments {
-  readonly hold: AccountEnvironments["hold"];
-  readonly machines: () => ReadonlyMap<TargetKey, EnvironmentMachine>;
-  readonly subscribe: (listener: () => void) => () => void;
-}
-
-/** The stage's lease over the Mates as `registry` holds them; null while no stage is bound. */
-function heldEnvironments(
-  environments: AccountEnvironments | null,
+/** The stage's lease over the Mates as `registry` holds them. */
+function pressedMates(
+  environments: AccountEnvironments,
   registry: AtomRegistry.AtomRegistry,
-): HeldEnvironments | null {
-  if (environments === null) return null;
+): PressedMates {
   return {
     hold: environments.hold,
     machines: () => registry.get(shownMateLinksAtom).machines,
-    subscribe: (listener) => registry.subscribe(shownMateLinksAtom, listener),
+    expected: (environmentId) =>
+      (registry.get(hqMatesAtom)?.mates.size ?? 0) === 0 ||
+      registry.get(hqProjectAtom(environmentId)) !== null,
+    subscribe: (listener) => {
+      const unsubscribes = [
+        registry.subscribe(shownMateLinksAtom, listener),
+        registry.subscribe(hqMatesAtom, listener),
+      ];
+      return () => {
+        for (const unsubscribe of unsubscribes) unsubscribe();
+      };
+    },
+    after: (ms, run) => {
+      const timer = setTimeout(run, ms);
+      return () => clearTimeout(timer);
+    },
   };
-}
-
-/**
- * Whether a command for `environmentId` can go: its Mate's link is up on that environment's
- * credential, or nothing would bring it up — no Mate is named for it (`named`: HQ names its
- * project), or the one named settled on a verdict no wait changes.
- */
-function readyToSend(
-  environments: HeldEnvironments,
-  environmentId: EnvironmentId,
-  named: boolean,
-): boolean {
-  const target = environmentTarget(environments.machines(), environmentId);
-  if (target === undefined) return !named;
-  const { credential, link } = target.machine;
-  if (credential.kind === "held" && credential.environmentId === environmentId) {
-    if (link.phase === "connected") return true;
-  }
-  return isTerminalReachability(selectReachability(target.machine, environmentId));
-}
-
-/** Resolves once a command for `environmentId` can go, or after `MATE_HOLD_WAIT_MS`. */
-function untilReadyToSend(
-  environments: HeldEnvironments,
-  environmentId: EnvironmentId,
-  named: boolean,
-): Promise<void> {
-  if (readyToSend(environments, environmentId, named)) return Promise.resolve();
-  return new Promise((resolve) => {
-    const done = () => {
-      clearTimeout(timer);
-      unsubscribe();
-      resolve();
-    };
-    const timer = setTimeout(done, MATE_HOLD_WAIT_MS);
-    const unsubscribe = environments.subscribe(() => {
-      if (readyToSend(environments, environmentId, named)) done();
-    });
-  });
-}
-
-/**
- * Runs `command` with the Mate of `environmentId` held connected — an action's lease (A9): a
- * command sent from outside the Mate's own view (a menu's Stop, a clone's Retry, a chat's rename)
- * connects a parked Mate, or one this browser never registered that HQ names (`named`), and is
- * sent once its link is up — a command on a link that is not fails at once — or once it waited
- * `MATE_HOLD_WAIT_MS`. It lets the Mate go however the command ends. Where no account is bound,
- * the command runs as it is.
- */
-async function whileMateHeld<T>(
-  environments: HeldEnvironments | null,
-  environmentId: EnvironmentId,
-  command: () => Promise<T>,
-  options: { readonly named?: boolean } = {},
-): Promise<T> {
-  const release = environments?.hold(environmentId);
-  try {
-    if (environments !== null) {
-      await untilReadyToSend(environments, environmentId, options.named ?? false);
-    }
-    return await command();
-  } finally {
-    release?.();
-  }
 }
 
 /**
@@ -363,22 +296,32 @@ export function useMateHeld(environmentId: EnvironmentId | null): void {
 }
 
 /**
- * A Mate's command as a surface outside its own view sends it: with its action lease, once its
- * Mate is connected. HQ's word is read as it is sent, so no surface re-renders on HQ's every word.
+ * A press on a Mate as every surface sends it (`pressOnMate`): once its Mate is connected, however
+ * early it was pressed. HQ's word is read as it is sent, so no surface re-renders on HQ's every
+ * word. Where no account is bound, the command runs as it is.
  */
 export function useMateCommand<A, E, W extends { readonly environmentId: EnvironmentId }>(
-  command: AtomCommand<W, A, E>,
+  command: MateCommand<W, A, E>,
   options?: string | AtomCommandOptions,
 ): (value: W) => Promise<AtomCommandResult<A, E>> {
-  const send = useAtomCommand(command, options);
+  const { onceConnected } = command;
+  const send = useAtomCommand(onceConnected, options);
   const environments = useAccountEnvironments();
   const atoms = useContext(RegistryContext);
   return useCallback(
-    (value: W) =>
-      whileMateHeld(heldEnvironments(environments, atoms), value.environmentId, () => send(value), {
-        named: hqProjectOf(atoms.get(hqMatesAtom), value.environmentId) !== null,
-      }),
-    [atoms, environments, send],
+    (value: W) => {
+      if (environments === null) return send(value);
+      // The account of the press: one signed out while it waited sends nothing.
+      const alive = captureAccountLifetime();
+      return pressOnMate(
+        pressedMates(environments, atoms),
+        value.environmentId,
+        JSON.stringify([onceConnected.label, value]),
+        () =>
+          alive() ? send(value) : Promise.resolve(AsyncResult.failure<A, E>(Cause.interrupt(0))),
+      );
+    },
+    [atoms, environments, onceConnected, send],
   );
 }
 

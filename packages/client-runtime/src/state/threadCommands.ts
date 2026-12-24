@@ -11,6 +11,7 @@ import {
   createAtomCommandScheduler,
   createEnvironmentCommand,
   createEnvironmentRpcCommand,
+  mateCommands,
 } from "./runtime.ts";
 import type {
   ArchiveThreadInput,
@@ -242,5 +243,5 @@ export function createThreadEnvironmentAtoms<R, E>(
       concurrency,
     }),
   };
-  return { ...commands, snapshotAtom };
+  return { ...mateCommands(commands), snapshotAtom };
 }

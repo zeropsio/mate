@@ -14,7 +14,7 @@ import {
 import { useCallback } from "react";
 
 import { serverEnvironment } from "../../state/server";
-import { agentInstall } from "../settings/providerStatus";
+import { agentInstall, agentUpdating } from "../settings/providerStatus";
 import { useAtomCommand } from "../../state/use-atom-command";
 
 /**
@@ -39,8 +39,7 @@ const MODEL_LIST_WAIT_MS = 30_000;
  */
 export function modelListState(status: ServerProvider, nowMs?: number): ModelListState | null {
   if (!status.enabled || agentInstall(status) === "missing") return null;
-  const update = status.updateState?.status;
-  if (update === "queued" || update === "running") return "updating";
+  if (agentUpdating(status)) return "updating";
   if (status.inventory === "unreachable") return "unreachable";
   if (status.models.length > 0) return null;
   if (status.inventory === "pending")

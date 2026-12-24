@@ -3,7 +3,7 @@ import { type EnvironmentId, type ZeropsAgentId, ZeropsAgentLoginError } from "@
 import * as Schema from "effect/Schema";
 import { useCallback } from "react";
 
-import { useAtomCommand } from "../state/use-atom-command";
+import { useMateCommand } from "~/zerops/accountEnvironments";
 import { zeropsCommands } from "../state/zeropsCommands";
 
 const isLoginRefusal = Schema.is(ZeropsAgentLoginError);
@@ -19,7 +19,7 @@ export function useAgentLogin(
   agentId: ZeropsAgentId,
   loginId?: string,
 ) => Promise<{ readonly why: string | undefined } | null> {
-  const startLogin = useAtomCommand(zeropsCommands.agentLoginStart, "zerops agent login start");
+  const startLogin = useMateCommand(zeropsCommands.agentLoginStart, "zerops agent login start");
   return useCallback(
     async (agentId: ZeropsAgentId, loginId?: string) => {
       if (environmentId === null) return { why: undefined };

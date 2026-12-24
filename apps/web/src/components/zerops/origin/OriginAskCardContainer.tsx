@@ -20,8 +20,7 @@ import { ConversationWatchContext } from "~/components/chat/conversationWatch";
 
 import { useThreadDetail } from "~/state/entities";
 import { threadEnvironment } from "~/state/threads";
-import { useAtomCommand } from "~/state/use-atom-command";
-import { useMateOfEnvironment } from "~/zerops/accountEnvironments";
+import { useMateCommand, useMateOfEnvironment } from "~/zerops/accountEnvironments";
 import { useMateRow } from "~/zerops/useMateRow";
 import { useGithubReach, useGitMirrorApps } from "~/zerops/useGitMirrorApps";
 import { githubName } from "@t3tools/client-runtime/zerops/repoState";
@@ -144,7 +143,7 @@ function AskCard({
   const pendingRef = useRef<OriginAskSaid | null>(null);
   const nameOf = usePersonNames(location?.orgId ?? undefined, "you");
   const answeredAt = useAnsweredAt();
-  const answerOriginAsk = useAtomCommand(threadEnvironment.answerOriginAsk, {
+  const answerOriginAsk = useMateCommand(threadEnvironment.answerOriginAsk, {
     reportFailure: false,
   });
   const tell = useCallback(
