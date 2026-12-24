@@ -42,6 +42,7 @@ import {
 } from "@t3tools/client-runtime/zerops/composer/promptField";
 import {
   agentTakesTurn,
+  modelStanding,
   providerChrome,
   sendBlock,
 } from "@t3tools/client-runtime/zerops/composer/sendBlock";
@@ -861,8 +862,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // the thread's own selection instead of swapping in the setup button and
   // back once the catalog lands.
   const providerCatalogPending = providerState === "pending";
-  // A conversation still named by HQ alone (`aheadShell`) has no model until its Mate says it.
-  const modelPending = providerCatalogPending || activeThreadModelSelection?.model === "";
+  const modelPending =
+    providerCatalogPending ||
+    modelStanding({ model: activeThreadModelSelection?.model, begun: routeKind === "server" }) ===
+      "unread";
   const showProviderUnavailable = providerState === "unavailable";
   const providerSetupInstanceId = noProviderAvailable ? unavailableProviderInstanceId : undefined;
   // The agent the conversation asked for while none is picked: Send names it as away.

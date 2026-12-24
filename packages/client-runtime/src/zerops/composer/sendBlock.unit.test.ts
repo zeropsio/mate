@@ -1,11 +1,19 @@
 import { expect, it } from "vite-plus/test";
-import { agentTakesTurn, providerChrome, sendBlock } from "./sendBlock.ts";
+import { agentTakesTurn, modelStanding, providerChrome, sendBlock } from "./sendBlock.ts";
 
 // witness: packages/client-runtime/src/zerops/composer/sendBlock.ts | return input.catalogKnown ? → return !input.catalogKnown ?
 it("CP28: Before the provider catalog has arrived the composer waits for it, and says no provider is available only once it is known", () => {
   expect(providerChrome({ picked: false, catalogKnown: false })).toBe("pending");
   expect(providerChrome({ picked: false, catalogKnown: true })).toBe("unavailable");
   expect(providerChrome({ picked: true, catalogKnown: false })).toBe("picked");
+});
+
+// witness: packages/client-runtime/src/zerops/composer/sendBlock.ts | return input.begun && input.model === "" ? → return input.model === "" ?
+it("CP-MODELSTANDING: A conversation HQ names before its Mate says the model waits for it, while one nothing is chosen for leaves the choice to the person; breaks: the model picker of a new conversation in a project with no default model stays empty and doesn't open", () => {
+  expect(modelStanding({ model: "", begun: true })).toBe("unread");
+  expect(modelStanding({ model: "", begun: false })).toBe("unchosen");
+  expect(modelStanding({ model: "claude-opus-5-5", begun: true })).toBe("named");
+  expect(modelStanding({ model: "claude-opus-5-5", begun: false })).toBe("named");
 });
 
 // witness: packages/client-runtime/src/zerops/composer/sendBlock.ts | input.providerBlock === null && input.zeropsBlock === null → input.providerBlock === null

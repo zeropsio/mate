@@ -7,6 +7,19 @@ export function providerChrome(input: {
   return input.catalogKnown ? "unavailable" : "pending";
 }
 
+/**
+ * What the composer knows of the conversation's model: its name, or without one either that the Mate
+ * hasn't said it yet ("unread": HQ's row names only the agent) or, in a conversation not begun, that
+ * no default is set and the person chooses it ("unchosen").
+ */
+export function modelStanding(input: {
+  model: string | undefined;
+  begun: boolean;
+}): "named" | "unread" | "unchosen" {
+  if (input.model !== undefined && input.model !== "") return "named";
+  return input.begun && input.model === "" ? "unread" : "unchosen";
+}
+
 /** Can the picked agent take this turn given the provider and Zerops blocks? */
 export function agentTakesTurn(input: {
   providerPicked: boolean;
