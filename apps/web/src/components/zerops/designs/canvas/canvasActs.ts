@@ -602,6 +602,16 @@ const copied = new WeakMap<
   }
 >();
 
+/** Copies an ⌥ drag made, and where what they copy stood: a ⌘D next goes as far on (c1/1.22). */
+export function rememberCopies(
+  store: DesignSessionStore,
+  screen: string,
+  copies: ReadonlyArray<NodeId>,
+  at: ReadonlyArray<Box>,
+) {
+  copied.set(store, { screen, copies, at });
+}
+
 /**
  * ⌘D: copies of the selected, selected. Copies of the last copies, once those were moved, go as far
  * on again, as in Figma: copy, move, ⌘D, ⌘D lays an even row.

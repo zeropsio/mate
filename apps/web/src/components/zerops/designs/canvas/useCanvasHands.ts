@@ -59,6 +59,7 @@ import { originOf } from "./wrapPlaced";
 import { drawMark } from "./drawMark";
 import { putNote } from "./putNote";
 import { pageTextFace, textLookOf } from "./textLook";
+import { rememberCopies } from "./canvasActs";
 import {
   copyScreens,
   newScreenAt,
@@ -2335,7 +2336,14 @@ export function useCanvasHands(
           nodes: [node],
           set: set(done.looks[i] ?? done.looks[0]!),
         }));
-        session.edit(done.screen, edits);
+        const placed = session.edit(done.screen, edits);
+        if (done.duplicate && placed)
+          rememberCopies(
+            store,
+            done.screen,
+            nodes,
+            done.looks.map((look) => look.box),
+          );
         return;
       }
       session.preview(done.screen, null);
