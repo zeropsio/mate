@@ -1,15 +1,17 @@
 /**
  * The place sheet's faces (`PlaceSheetHost.tsx`): *Put live* and *Add a Stage*, each first its
- * confirm (`AddPlaceDialog`) before anything runs, then, opened from the place's row, its run's
- * steps (`PutLiveSheet`, `StageSheet`), each with the Git form its sheet leads to. The confirm
- * closes itself once HQ took its press: the place's row carries the run from there. Their code loads on the first sheet opened, not with every page.
+ * confirm (`AddPlaceDialog`) before anything runs, then its run's steps (`PutLiveSheet`,
+ * `StageSheet`), each with the Git form its sheet leads to. Put live stays open from its press to
+ * live, and opens where it stands from Production's row; a Stage's confirm closes itself once HQ
+ * took its press: its row carries the run from there. Their code loads on the first sheet opened, not with every page.
  */
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useAccountOrgId } from "~/zerops/accountData";
 import { usePlaceSheet, type PlaceSheetAsk } from "~/zerops/placeSheet";
 import { useOpenReview } from "~/zerops/review";
+import { useFirstMerge } from "~/zerops/useFirstMerge";
 import { usePutLiveSheet } from "./usePutLiveSheet";
 import { useStageSheet } from "./useStageSheet";
 
@@ -18,10 +20,9 @@ import { GitEnvironmentForm } from "./GitEnvironmentForm";
 import { useGitEnvironmentFormInputs } from "./useGitEnvironmentFormInputs";
 import { PutLiveSheet } from "./PutLiveSheet";
 import { StageSheet } from "./StageSheet";
-import { ProjectLimit } from "./ZeropsCreditForecast";
+import { ProjectLimit, ProjectLimitPress, type ProjectLimitHeld } from "./ZeropsCreditForecast";
 import { ZeropsOperationEnd } from "./ZeropsOperationEnd";
 import { ZeropsUnplacedProject } from "./ZeropsUnplacedProject";
-import { ReleaseSeatRead } from "./review/ReleaseSeat";
 import { ProjectAccessDraft } from "./projects/ProjectPeople";
 import { proposedEnvironmentName } from "./ZeropsEnvironmentCreationDialog.logic";
 import { StageDraftForm, StageOwnMateField, stageProblemAt } from "./stage/StageForm";
@@ -31,20 +32,36 @@ import { StageConfirm } from "./place/StageConfirm";
 import type { PutLiveWay } from "~/zerops/addPlace.logic";
 
 /**
- * The sheet's faces: the confirm (or its run's steps), its steps, the confirm opened on its other
- * ways whatever runs (`ways`, *Already live elsewhere…*), and the Git form at its token.
+ * The window's faces: the confirm, or once pressed its run; the confirm again after a stop (`ask`),
+ * or opened on its other ways whatever runs (`ways`); and the Git form at its token.
  */
 type PutLiveFace =
   | { readonly kind: "sheet" }
-  | { readonly kind: "details" }
+  | { readonly kind: "ask" }
   | { readonly kind: "ways" }
   | { readonly kind: "git"; readonly address: string };
 
 export function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) {
+  return (
+    <ProjectLimitPress organizationId={useAccountOrgId()}>
+      {(limit) => <PutLiveWindow ask={ask} limit={limit} />}
+    </ProjectLimitPress>
+  );
+}
+
+function PutLiveWindow({
+  ask,
+  limit,
+}: {
+  readonly ask: PlaceSheetAsk;
+  /** Zerops' project limit where it stands: Put live makes a project too. */
+  readonly limit: ProjectLimitHeld | undefined;
+}) {
   const { groupId } = ask;
   const sheet = usePutLiveSheet(groupId);
+  const firstMerge = useFirstMerge(groupId);
+  const steps = sheet.nothingMerged ? firstMerge : sheet.setupAhead;
   const close = usePlaceSheet((state) => state.close);
-  const navigate = useNavigate();
   const openReview = useOpenReview();
   const [face, setFace] = useState<PutLiveFace>({
     kind: ask.elsewhere === true ? "ways" : "sheet",
@@ -52,23 +69,37 @@ export function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) 
   const [picked, setPicked] = useState<PutLiveWay | undefined>(undefined);
   const heading = useRef<HTMLHeadingElement>(null);
   const { standing, view, project } = sheet;
-  const onProject = () => {
-    close();
-    void navigate({ to: "/group/$groupId/settings", params: { groupId } });
-  };
   const end = sheet.waiting.end;
-  // HQ took the press and production's row says Being created: the confirm closes.
-  useEffect(() => {
-    if (sheet.pressed === "taken") close();
-  }, [sheet.pressed, close]);
-  // Taken, it closes as it was: the confirm with its press under way, never the run's steps for
-  // the moment the dialog takes to go (the frames of 12-20 caught them between).
-  const sending = sheet.pressed === "sending" || sheet.pressed === "taken";
-  const stoppedMay = view.at === "failed" && view.press?.act === "put-live";
-  // Before anything runs, or again after a stop: the confirm. A run's steps open from its row.
+  // The window stays from the press to live: the confirm until HQ took the press, then its run.
+  const sending = sheet.pressed === "sending";
   const confirm =
-    (face.kind === "sheet" && (sending || view.at === "ready" || stoppedMay)) ||
-    face.kind === "ways";
+    face.kind === "ways" ||
+    face.kind === "ask" ||
+    // Pressed again over a stop, the window goes from the stop to the run, never by the question.
+    (face.kind === "sheet" && (view.at === "ready" || (sending && standing.kind !== "failed")));
+  // What moves the step ahead stands elsewhere: the window makes way for it.
+  const ahead =
+    steps?.press === undefined
+      ? steps
+      : {
+          ...steps,
+          press: {
+            ...steps.press,
+            go: () => {
+              close();
+              steps.press?.go();
+            },
+          },
+        };
+  const putLive = async () => {
+    await sheet.putLive();
+    setFace((now) => (now.kind === "ask" ? { kind: "sheet" } : now));
+  };
+  // What the window holds changed under its reader: its new title takes the focus.
+  const titled = useCallback((title: HTMLHeadingElement | null) => {
+    heading.current = title;
+    title?.focus();
+  }, []);
   // Opened on its other ways, the first of them stands picked until the person picks.
   const firstOther: PutLiveWay | undefined =
     sheet.elsewhere.outside !== undefined
@@ -79,7 +110,7 @@ export function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) 
   const way = picked ?? (face.kind === "ways" ? firstOther : undefined);
   return (
     <DialogPopup
-      className={confirm ? undefined : "max-w-md"}
+      act={confirm ? (way ?? "ask") : view.at}
       data-zerops-surface={confirm ? "put-live-confirm" : "put-live-sheet"}
       // Its title, never a press: nothing lights a ring the person did not ask for.
       initialFocus={heading}
@@ -100,12 +131,14 @@ export function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) 
           creates={sheet.creates}
           elsewhere={sheet.elsewhere}
           findings={sheet.findings}
-          headingRef={heading}
+          headingRef={titled}
           lost={sheet.lost}
-          nothingMerged={sheet.nothingMerged}
-          onCancel={close}
+          changed={sheet.plan?.changed}
+          kept={sheet.kept}
+          ahead={ahead}
+          limit={limit}
+          onCancel={face.kind === "ask" ? () => setFace({ kind: "sheet" }) : close}
           onContinue={(address) => setFace({ kind: "git", address })}
-          onDetails={stoppedMay ? () => setFace({ kind: "details" }) : undefined}
           onSaved={close}
           onWay={(next) => {
             setPicked(next);
@@ -115,7 +148,7 @@ export function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) 
           onPress={() => {
             switch (view.press?.act) {
               case "put-live":
-                void sheet.putLive();
+                void putLive();
                 return;
               case "ask-to-fix":
                 close();
@@ -141,7 +174,6 @@ export function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) 
               />
             )
           }
-          setupMissing={sheet.setupMissing}
           shape={sheet.shape}
           shapes={sheet.shapes}
           view={view}
@@ -151,9 +183,8 @@ export function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) 
       ) : (
         <PutLiveSheet
           changes={sheet.changes}
-          seat={
-            <ReleaseSeatRead groupId={groupId} inProduction={view.at === "live"} tag={undefined} />
-          }
+          chosen={sheet.chosen}
+          limit={limit}
           foot={
             standing.kind === "failed" && standing.unplacedProjectId !== undefined ? (
               <ZeropsUnplacedProject projectId={standing.unplacedProjectId} />
@@ -167,10 +198,10 @@ export function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) 
               />
             )
           }
-          headingRef={heading}
+          headingRef={titled}
+          onChange={view.shapeOpen ? () => setFace({ kind: "ask" }) : undefined}
           onClose={close}
           waiting={sheet.waiting}
-          onElsewhere={() => setFace({ kind: "ways" })}
           stepPresses={sheet.stepPresses}
           onStepPress={(press) => {
             if (press.act === "ask-to-fix") close();
@@ -179,8 +210,9 @@ export function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) 
           onPress={() => {
             switch (view.press?.act) {
               case "put-live":
-                // A stop's steps: its press goes back to the confirm, its answers kept.
-                setFace({ kind: "sheet" });
+                // Again as it was pressed here; opened on an earlier stop, who it is for is asked.
+                if (sheet.chosen === undefined) setFace({ kind: "ask" });
+                else void putLive();
                 return;
               case "review":
                 close();
@@ -201,18 +233,11 @@ export function PutLiveSheetContainer({ ask }: { readonly ask: PlaceSheetAsk }) 
             }
           }}
           findings={sheet.findings}
-          onProject={onProject}
-          onShape={sheet.setShape}
+          place={sheet.place}
           process={sheet.process}
           project={project}
           reader={sheet.reader}
-          shape={sheet.shape}
-          shapes={sheet.shapes}
-          view={
-            stoppedMay && view.press !== undefined
-              ? { ...view, press: { ...view.press, label: START_AGAIN } }
-              : view
-          }
+          view={view}
         />
       )}
     </DialogPopup>

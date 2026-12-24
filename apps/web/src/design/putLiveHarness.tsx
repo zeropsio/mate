@@ -18,8 +18,7 @@
  *   the release itself: the press held with its words), `again` (a read HQ could not make, its
  *   next step HQ's operator's: Check again beside it); `elsewhere` and `elsewhere-git` its other answer; `git` the Git form at its
  *   repository's token; `stage` the Stage sheet, with `&recipe=loading`
- *   and `&stage=running|done|blocked|stopped|waiting|waiting-other`. Under the sheet's title the
- *   missing Stage, or with `&seat=stage` Stage's tiles; once live, Production's.
+ *   and `&stage=running|done|blocked|stopped|waiting|waiting-other`.
  *
  * Served by the dev server at `/design-put-live.html` (`?theme=dark`). Fixtures only: nothing
  * here ships, and no route imports this module.
@@ -32,10 +31,15 @@ import type {
   PutLiveProcess,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import type { RolloutStep } from "@t3tools/client-runtime/zerops/work/releaseSteps";
-import type { ChangeSites } from "@t3tools/client-runtime/zerops/changeSites";
 import { RELEASE_STEPS_AHEAD } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import { DEPLOY_NOT_BUILT, failedDeployWayOut } from "@t3tools/client-runtime/zerops/flow";
 import * as Schema from "effect/Schema";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterContextProvider,
+} from "@tanstack/react-router";
 import { StrictMode, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -46,8 +50,6 @@ import { PlaceSheetDialog } from "~/components/zerops/PlaceSheetHost";
 import { ProductionRowView } from "~/components/zerops/ProductionRow";
 import { PutLiveSheet } from "~/components/zerops/PutLiveSheet";
 import { PutLiveConfirm } from "~/components/zerops/place/PutLiveConfirm";
-import { ReleaseSeat } from "~/components/zerops/review/ReleaseSeat";
-import type { ReleaseSeatView } from "~/zerops/releaseSheet.logic";
 import { StageSheet } from "~/components/zerops/StageSheet";
 import { ZeropsUnplacedProject } from "~/components/zerops/ZeropsUnplacedProject";
 import { OutsideProductionForm } from "~/components/zerops/project/OutsideProduction";
@@ -56,12 +58,16 @@ import type { PlaceLine as PlaceLineData } from "~/components/zerops/projects/pr
 import type { ReviewReleaseRow } from "~/components/zerops/review/ZeropsReviewSurface";
 import { PlaceLine } from "~/components/zerops/system";
 import { DialogPopup } from "~/components/ui/dialog";
+import { ZeropsSessionContext } from "~/zerops/sessionContext";
+import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";
 import { stageSheet, stageSheetNow, stageStandingOf } from "~/zerops/addStage.logic";
+import { linesOn, PLATFORM_LIMITS, shapesSaying } from "~/zerops/productionPlan.logic";
 import { wayOutStepPresses } from "~/zerops/releaseSheet.logic";
 import {
   firstReleaseOf,
   makerOf,
   putLiveCause,
+  putLivePlanServices,
   putLiveServices,
   putLiveShapes,
   putLiveSheetOf,
@@ -80,8 +86,6 @@ const SHEET = params.get("sheet");
 const RECIPE_READING = params.get("recipe") === "loading";
 /** The Stage sheet's state: `ready`, `running`, `done`, `blocked` or `stopped`. */
 const STAGE = params.get("stage") ?? "ready";
-/** Under the sheet's title: the missing Stage, or with `&seat=stage` Stage's tiles; once live, Production's. */
-const SEAT_STAGE = params.get("seat") === "stage";
 /**
  * A waiting run's presses after a press (`&press=continuing|ending|refused`): its Continue on its
  * way, its End on its way, or HQ's refusal under them; untouched without it.
@@ -120,38 +124,6 @@ const WAITING: OperationPresses | undefined =
           }
         : undefined;
 
-/** Tea shop's parts as tiles at a place, each serving at its host. */
-const seatSites = (place: "stage" | "production", hosts: ReadonlyArray<string>): ChangeSites => ({
-  place,
-  changed: ["app", "api"].map((name, index) => ({
-    key: name,
-    name,
-    mark: "running",
-    words: "Running",
-    address: {
-      url: `https://${hosts[index] ?? ""}`,
-      host: hosts[index] ?? "",
-      groupId: "tea-shop",
-    },
-  })),
-  unchanged: [],
-});
-const seatOf = (live: boolean): ReleaseSeatView =>
-  live
-    ? {
-        kind: "production",
-        sites: seatSites("production", ["teashop.example", "api.teashop.example"]),
-      }
-    : SEAT_STAGE
-      ? {
-          kind: "stage",
-          sites: seatSites("stage", [
-            "app-1c2d-3000.prg1.zerops.app",
-            "api-1c2d-8080.prg1.zerops.app",
-          ]),
-        }
-      : { kind: "missing", onAdd: noop, adding: false, blocked: undefined };
-
 /** An invented production tier, highly available as recipes write it, with a part of each kind. */
 const TIER = [
   "services:",
@@ -179,6 +151,11 @@ const TIER = [
 /** Production's tier as `lacking` has it: no api, which the application runs. */
 const SHEET_TIER =
   SHEET === "lacking" ? TIER.replace("  - hostname: api\n    type: nodejs@24\n", "") : TIER;
+/** Its parts as the answers are priced by: each runtime may run as several. */
+const SHEET_PLAN = linesOn(
+  putLivePlanServices(SHEET_TIER, () => PLATFORM_LIMITS),
+  putLiveServices(SHEET_TIER).map(({ hostname }) => ({ service: hostname, containers: "several" })),
+);
 /** HQ's finding where a tier has no part the application runs (`tier_runtime_missing`): api. */
 function lacksPart(tier: "production" | "stage", file: string) {
   return {
@@ -697,7 +674,7 @@ function sheetState(name: string): {
         shape: "small",
         process: {
           started: { by: { id: "ada", name: "Ada" }, at: at(3) },
-          setup: { state: "now" },
+          setup: { state: "next" },
           steps: RELEASE_STEPS_AHEAD,
           tag: "v0.1.0",
         },
@@ -763,7 +740,7 @@ function sheetState(name: string): {
         shape: "small",
         process: {
           started,
-          setup: { state: "now" },
+          setup: { state: "next" },
           steps: RELEASE_STEPS_AHEAD,
           tag: "v0.1.0",
         },
@@ -929,7 +906,7 @@ function Sheet() {
     const started =
       STAGE === "ready" || STAGE === "blocked" ? undefined : { ...STAGE_STARTED, by: STAGE_MAKER };
     return (
-      <DialogPopup className="max-w-md" initialFocus={heading} showCloseButton={false}>
+      <DialogPopup initialFocus={heading} showCloseButton={false}>
         <StageSheet
           findings={STAGE === "blocked" ? STAGE_FINDINGS : undefined}
           headingRef={heading}
@@ -962,7 +939,7 @@ function Sheet() {
     );
   }
   return (
-    <DialogPopup className="max-w-md" initialFocus={heading} showCloseButton={false}>
+    <DialogPopup initialFocus={heading} showCloseButton={false}>
       {SHEET === "git" ? (
         <GitEnvironmentForm
           address="github.com/acme/teashop"
@@ -987,7 +964,7 @@ function Sheet() {
             repositories: REPOS,
           }}
           headingRef={heading}
-          nothingMerged={false}
+          ahead={undefined}
           onCancel={noop}
           onContinue={noop}
           onPress={noop}
@@ -996,7 +973,6 @@ function Sheet() {
           onWay={noop}
           project="Tea shop"
           sending={false}
-          setupMissing={false}
           shape={shape}
           shapes={shapes}
           view={view}
@@ -1006,7 +982,6 @@ function Sheet() {
       ) : (
         <PutLiveSheet
           changes={CHANGES}
-          seat={<ReleaseSeat seat={seatOf(view.at === "live")} />}
           findings={FINDINGS}
           headingRef={heading}
           foot={
@@ -1014,18 +989,16 @@ function Sheet() {
               <ZeropsUnplacedProject projectId="0f1e2d3c4b5a69788796a5b4c3d2e1f0" />
             ) : undefined
           }
+          chosen={shapesSaying(shapes, SHEET_PLAN, {})?.find((choice) => choice.shape === shape)}
+          place={{ groupId: "g-1", environmentId: "production" }}
+          onChange={noop}
           onClose={noop}
-          onElsewhere={noop}
           onPress={noop}
-          onProject={noop}
-          onShape={setShape}
           onStepPress={noop}
           stepPresses={SHEET === "release-failed" ? RELEASE_FAILED_PRESSES : undefined}
           process={process}
           project="Tea shop"
           reader={READER}
-          shape={shape}
-          shapes={shapes}
           view={view}
           waiting={WAITING}
         />
@@ -1034,14 +1007,26 @@ function Sheet() {
   );
 }
 
+const VIEWER = {
+  user: { id: "u-harness" },
+  activeOrganization: null,
+} as unknown as ZeropsSessionValue;
+
+const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
+
 function Harness() {
   return (
-    <TooltipProvider>
-      <Doors />
-      <PlaceSheetDialog onClose={noop} open={SHEET !== null}>
-        {SHEET === null ? null : <Sheet />}
-      </PlaceSheetDialog>
-    </TooltipProvider>
+    // A live place's addresses lead to its page: the links need the app's routes around them.
+    <RouterContextProvider router={router}>
+      <ZeropsSessionContext.Provider value={VIEWER}>
+        <TooltipProvider>
+          <Doors />
+          <PlaceSheetDialog onClose={noop} open={SHEET !== null}>
+            {SHEET === null ? null : <Sheet />}
+          </PlaceSheetDialog>
+        </TooltipProvider>
+      </ZeropsSessionContext.Provider>
+    </RouterContextProvider>
   );
 }
 

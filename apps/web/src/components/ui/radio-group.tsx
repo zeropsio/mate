@@ -75,7 +75,7 @@ type RadioCardProps = Omit<RadioPrimitive.Root.Props, "children" | "title"> & {
   readonly align?: "start" | "center";
 };
 
-/** A choice drawn as a card on a tinted ground: its name and the lines under it, the chosen one outlined in blue on its surface's own ground. */
+/** A choice drawn as a card on a tinted ground: its name and the lines under it, the chosen one outlined and tinted in blue. */
 function RadioCard({ className, title, children, align = "start", ...props }: RadioCardProps) {
   return (
     <RadioPrimitive.Root
@@ -83,7 +83,7 @@ function RadioCard({ className, title, children, align = "start", ...props }: Ra
         "flex min-w-0 cursor-pointer flex-col outline-none transition-[background-color,border-color] duration-150 ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-disabled:cursor-default data-disabled:not-data-checked:opacity-55",
         align === "center"
           ? "relative min-h-22 items-center justify-center gap-1 rounded-control border border-border bg-card px-3 py-4 text-center not-data-checked:not-data-disabled:hover:border-foreground/30 data-checked:border-foreground"
-          : "gap-1.5 rounded-card border-[1.5px] border-transparent bg-foreground/4 px-4 py-3.5 text-start not-data-checked:not-data-disabled:hover:bg-foreground/7 data-checked:border-primary data-checked:bg-transparent max-sm:gap-0.5 max-sm:py-3",
+          : "gap-1.5 rounded-card border-[1.5px] border-transparent bg-foreground/4 px-4 py-3.5 text-start not-data-checked:not-data-disabled:hover:bg-foreground/7 data-checked:border-primary data-checked:bg-primary/6 max-sm:gap-0.5 max-sm:py-3",
         className,
       )}
       data-slot="radio-card"

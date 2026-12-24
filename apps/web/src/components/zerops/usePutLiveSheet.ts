@@ -27,6 +27,8 @@ import { outsideAddressOf } from "./project/outsideProduction.logic";
 import { randomUUID } from "~/lib/utils";
 
 import { useAccountOrgId } from "~/zerops/accountData";
+import { PUT_LIVE_WORDS } from "~/zerops/addPlace.logic";
+import { setupStepsAhead } from "~/zerops/firstMerge.logic";
 import {
   HQ_UNFOLLOWED,
   useAccountOperations,
@@ -58,6 +60,7 @@ import {
 import { useReleaseServicePlan } from "~/zerops/useReleaseServicePlan";
 import {
   editPlan,
+  keptForGood,
   linesOn,
   productionPlan,
   productionServicesOf,
@@ -86,6 +89,11 @@ const NOTHING_ON_MAIN = "Nothing is merged yet, so there is nothing to release."
 const RECIPE_READING = "Reading how the project runs…";
 const SETUP_MISSING =
   "The project has no setup files for production yet: ask the Mate to add them.";
+/** What the reader's Mate is asked where Production has no setup files. */
+const SETUP_ASK = {
+  what: "The project has no setup files for production yet",
+  ask: "Add them in a change, so it can be put live.",
+} as const;
 const SETUP_UNREADABLE = "Mate can't read the setup files right now.";
 const READING_WHAT_GOES_LIVE = "Reading what goes live…";
 
@@ -101,7 +109,8 @@ type PutLiveIntent = Extract<
 type PutLivePress =
   | { readonly kind: "idle" }
   | { readonly kind: "sending"; readonly intent: PutLiveIntent }
-  | { readonly kind: "taken" }
+  /** `after`: when the stop it was pressed again over stopped; HQ shows that stop until it shows the run. */
+  | { readonly kind: "taken"; readonly after: string | undefined }
   | {
       readonly kind: "uncertain";
       readonly intent: PutLiveIntent;
@@ -157,7 +166,7 @@ export function usePutLiveSheet(groupId: string) {
     !startRefusalStands(pressed.under, standing)
       ? { kind: "idle" }
       : pressed;
-  // Who production is for, as picked; until then Trying it out, the lower cost (Karel 12-20 19:24:
+  // How production runs, as picked; until then Standard, the lower cost (Karel 12-20 19:24:
   // a press held for an unpicked answer reads as broken, never as a choice to make).
   const [picked, setShape] = useState<PutLiveShapeChoice["shape"] | undefined>(undefined);
   const project = entry?.group.name ?? "The project";
@@ -304,7 +313,11 @@ export function usePutLiveSheet(groupId: string) {
     standing,
     // Pressed here: the run stands from the press until HQ shows it, on any device.
     pressedHere:
-      press.kind === "sending" || (press.kind === "taken" && standing.kind === "none" && !placed),
+      press.kind === "sending" ||
+      (press.kind === "taken" &&
+        (standing.kind === "failed"
+          ? standing.failure.at === press.after
+          : standing.kind === "none" && !placed)),
     placed,
     version,
     offered,
@@ -313,6 +326,7 @@ export function usePutLiveSheet(groupId: string) {
     shapes: shapes?.length,
     shape,
     hold,
+    reading: hold === RECIPE_READING || hold === READING_WHAT_GOES_LIVE,
     elsewhereOffered: outside.editable === true || gitOffered,
     readerId: viewer,
     nameOf,
@@ -366,6 +380,8 @@ export function usePutLiveSheet(groupId: string) {
       press.kind === "uncertain" &&
       JSON.stringify(startOf(press.intent.start.id)) === JSON.stringify(press.intent);
     const intent = again ? press.intent : startOf(randomUUID());
+    // The answer it goes with is the person's from here, picked or left as it stood.
+    setShape(shape);
     setPress({ kind: "sending", intent });
     const requestId = intent.start.id;
     try {
@@ -374,7 +390,7 @@ export function usePutLiveSheet(groupId: string) {
       const trouble = writeTrouble(progress, evidence);
       setPress(
         trouble === null
-          ? { kind: "taken" }
+          ? { kind: "taken", after: standing.kind === "failed" ? standing.failure.at : undefined }
           : progress.stage === "uncertain"
             ? { kind: "uncertain", intent, under: standing.kind }
             : {
@@ -396,9 +412,6 @@ export function usePutLiveSheet(groupId: string) {
       setPress({ kind: "uncertain", intent, under: standing.kind });
     }
   };
-  // The confirm holds its press until production's row shows the run, HQ's operation in any state
-  // (its outcome too), and no clock lets go of it (Karel 12-21 #1579).
-  const held = press.kind === "taken" && standing.kind === "none" && !placed;
   const failure = standing.kind === "failed" ? standing.failure : undefined;
   // HQ's put_live phases before its release are production's own set-up.
   const releasing = (standing.kind === "going" && standing.releasing) || standing.kind === "review";
@@ -456,6 +469,7 @@ export function usePutLiveSheet(groupId: string) {
       ? { site: { host: site.host, url: site.url } }
       : {}),
   };
+  const shaped = shapesSaying(shapes, services, planEdits);
   // The Zerops project the press makes, as its start names it.
   const zeropsName =
     entry === undefined
@@ -469,19 +483,31 @@ export function usePutLiveSheet(groupId: string) {
         });
   return {
     project,
+    /** Nothing is merged to main yet: the steps still ahead of a first release. */
+    nothingMerged,
+    /** Production as its page is addressed, once HQ holds it. */
+    place:
+      productionProject === undefined ? undefined : { groupId, environmentId: productionProject },
     standing,
     view,
-    /**
-     * The press here: idle, on its way, taken by HQ, its answer lost, or refused. Taken, it stays
-     * on its way until production's row shows the run (`held`).
-     */
-    pressed: held ? ("sending" as const) : press.kind,
+    /** The press here: idle, on its way, taken by HQ, its answer lost, or refused. */
+    pressed: press.kind,
     /** Each service the press creates; `undefined` while the setup files are read. */
     creates,
-    /** Main has changes merged but no setup file for production. */
-    setupMissing: recipe.state === "absent" && !nothingMerged,
-    /** Nothing is merged to main yet: Production comes with the first release. */
-    nothingMerged,
+    /** Changes are merged and nothing says what production runs on: its setup stands ahead. */
+    setupAhead:
+      recipe.state !== "absent" || nothingMerged
+        ? undefined
+        : {
+            steps: setupStepsAhead(project, asker?.name),
+            press:
+              asker === undefined
+                ? undefined
+                : {
+                    label: PUT_LIVE_WORDS.askSetup(asker.name),
+                    go: () => askMateToFix(asker.mateProjectId, SETUP_ASK),
+                  },
+          },
     zeropsName,
     process,
     /** Its release's failed step's way out (`failedDeployWayOut`): its presses and their acts. */
@@ -501,9 +527,13 @@ export function usePutLiveSheet(groupId: string) {
     },
     reader,
     /** The answers with what each costs, the picked one saying what the person changed of it. */
-    shapes: shapesSaying(shapes, shape, services, planEdits),
+    shapes: shaped,
     shape,
+    /** The answer the person gave here; none where the window opened on a run already under way. */
+    chosen: shaped?.find((choice) => choice.shape === picked),
     setShape,
+    /** The managed services whose number of copies the answer decides for good. */
+    kept: keptForGood(services),
     /** Production's services as they will be created, the person's edits over the answer. */
     plan,
     editPlan: (hostname: string, change: Partial<ServiceSettings>) => {

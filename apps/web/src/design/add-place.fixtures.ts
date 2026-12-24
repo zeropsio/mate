@@ -3,8 +3,14 @@
  * it creates, the sheet as `putLiveSheetOf` says it unpicked, picked and after a stop, and the
  * change that goes out. Data only.
  */
+import type {
+  ProcessReader,
+  PutLiveProcess,
+} from "@t3tools/client-runtime/zerops/work/processSteps";
+import type { RolloutStep } from "@t3tools/client-runtime/zerops/work/releaseSteps";
 import type { RepoListEntry } from "@t3tools/shared/hqChanges";
 
+import type { FirstMergeDoor } from "~/zerops/useFirstMerge";
 import type { ReviewReleaseRow } from "~/components/zerops/review/ZeropsReviewSurface";
 import type { ProductionSlot, PutLiveSheetView } from "~/zerops/putLive.logic";
 
@@ -15,14 +21,42 @@ const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 export const LIVE_SHAPES = [
   {
     shape: "small",
-    title: "Trying it out",
-    figures: "The app is down for a while when a server fails or Zerops does maintenance.",
+    title: "Standard",
+    figures:
+      "Goes offline for 3 to 10 minutes when its server is updated, sometimes weekly. Longer if it fails.",
+    from: 3.99,
+    monthly: "About $4\u201315 a month",
+    range: "$4 a month at rest, up to $15 at its busiest.",
+    online: [
+      { name: "App", stays: false },
+      { name: "Database", stays: false },
+    ],
   },
   {
     shape: "available",
-    title: "For real customers",
-    figures:
-      "Every part that can run as several copies keeps running when a server fails or Zerops does maintenance.",
+    title: "High availability",
+    figures: "Stays online while servers are updated, and if one fails.",
+    from: 20.6,
+    monthly: "About $21\u201361 a month",
+    range: "$21 a month at rest, up to $61 at its busiest.",
+    online: [
+      { name: "App", stays: true },
+      { name: "Database", stays: true },
+    ],
+  },
+] as const;
+
+/** The answers while HQ's review is read: what holds of any plan, no price of the dearer one. */
+export const LIVE_SHAPES_READING = [
+  LIVE_SHAPES[0],
+  {
+    shape: "available",
+    title: "High availability",
+    figures: "Stays online while servers are updated, and if one fails, wherever it can.",
+    online: [
+      { name: "App", stays: undefined },
+      { name: "Database", stays: true },
+    ],
   },
 ] as const;
 
@@ -36,6 +70,7 @@ const READY: PutLiveSheetView = {
   title: "Put live",
   press: { act: "put-live", label: "Put live", held: true },
   hold: undefined,
+  reading: false,
   elsewhere: true,
   shapeOpen: true,
   wentOut: false,
@@ -46,28 +81,24 @@ export const LIVE_VIEW = {
   picked: { ...READY, press: { act: "put-live", label: "Put live", held: false } },
   /** Nothing merged: HQ's verdict holds the press with its sentence, nothing to ask yet. */
   unmerged: { ...READY, hold: "Nothing is merged to put live yet.", shapeOpen: false },
-  /** No setup file for Production on main, though changes are merged. */
-  setupMissing: { ...READY, hold: "No setup files for Production yet.", shapeOpen: false },
   checking: {
     ...READY,
     press: { act: "put-live", label: "Put live", held: true },
     hold: "Checking that its first release can go out…",
+    reading: true,
   },
   moved: {
     ...READY,
     press: { act: "check-again", label: "Check again", held: false },
     hold: "Something new was merged since. Check it again.",
   },
-  otherSetup: { ...READY, hold: "Waits for another change on this project to finish." },
+  otherSetup: {
+    ...READY,
+    hold: "Renaming the project is under way on Almanac. Put live once it ends.",
+  },
   findings: { ...READY, press: { act: "ask-to-fix", label: "Ask Lark to fix it", held: false } },
   /** Only Mate on Zerops is offered: no other way to pick. */
   alone: { ...READY, elsewhere: false },
-  failed: {
-    ...READY,
-    at: "failed",
-    title: "Didn't go live",
-    press: { act: "put-live", label: "Release again", held: false },
-  },
 } as const satisfies Record<string, PutLiveSheetView>;
 
 /** What HQ found: a part the tier's setup file leaves out, the Mate's to add. */
@@ -101,6 +132,7 @@ export const LIVE_CHANGES: ReadonlyArray<ReviewReleaseRow> = [
 /** Production's row: its offer, its set-up under way, and again after a stop. */
 export const LIVE_SLOTS = {
   offer: { kind: "offer" },
+  unmerged: { kind: "nothing-yet", reason: "Nothing is merged to put live yet." },
   creating: { kind: "run", step: "setting-up", meter: { done: 0, total: 4 }, since: NOW - 136_000 },
   failed: { kind: "again", may: true },
 } as const satisfies Record<string, ProductionSlot>;
@@ -140,4 +172,173 @@ export const STAGE_PROBLEMS: Readonly<Record<string, string>> = {
   "stage-name-taken": "This project already has Production.",
   "stage-name-empty": "Name the Stage.",
   "stage-branch": "Name the branch.",
+};
+
+/** Who reads the window once it was pressed: the one who pressed it. */
+export const LIVE_READER: ProcessReader = {
+  person: { id: "dana", name: "Dana" },
+  now: NOW,
+  clock: () => "2:14 PM",
+};
+
+const releaseSteps = (states: ReadonlyArray<RolloutStep["state"]>): ReadonlyArray<RolloutStep> =>
+  (["build", "deploy", "check", "live"] as const).map((name, index) => ({
+    name,
+    state: states[index] ?? "next",
+    at: states[index] === "done" ? ago(4 - index) : null,
+  }));
+
+const AHEAD = releaseSteps([]);
+const PRESSED = { by: LIVE_READER.person, at: ago(3) };
+
+type LiveProcess = Pick<PutLiveProcess, "started" | "setup" | "steps" | "site">;
+
+/** The window once it was pressed, by state: what it says and how far its steps are. */
+const LIVE_RUNS = {
+  "live-going": {
+    view: { at: "running", title: "Putting it live" },
+    process: { started: PRESSED, setup: { state: "now", since: NOW - 136_000 }, steps: AHEAD },
+  },
+  "live-releasing": {
+    view: { at: "running", title: "Putting it live" },
+    process: { started: PRESSED, setup: { state: "done" }, steps: releaseSteps(["done", "now"]) },
+  },
+  "live-waiting": {
+    view: {
+      at: "waiting",
+      title: "On hold",
+      press: { act: "continue", label: "Continue", held: false },
+      hold: "Your Zerops sign-in ran out before it finished.",
+    },
+    process: { started: PRESSED, setup: { state: "next" }, steps: AHEAD },
+  },
+  "live-waiting-other": {
+    view: { at: "waiting", title: "Waits for Ada to continue" },
+    process: {
+      started: { by: { id: "ada", name: "Ada" }, at: ago(3) },
+      setup: { state: "next" },
+      steps: AHEAD,
+    },
+  },
+  "live-failed": {
+    view: {
+      at: "failed",
+      title: "Didn't go live",
+      press: { act: "put-live", label: "Put live again", held: false },
+      shapeOpen: true,
+    },
+    process: {
+      started: PRESSED,
+      setup: {
+        state: "failed",
+        cause: "Zerops refused it: this organization has reached its number of projects.",
+      },
+      steps: AHEAD,
+    },
+  },
+  "live-live": {
+    view: { at: "live", title: "Live", wentOut: true },
+    process: {
+      setup: { state: "done" },
+      steps: releaseSteps(["done", "done", "done", "done"]),
+      site: {
+        host: "almanac-af95-3000.prg1.zerops.app",
+        url: "https://almanac-af95-3000.prg1.zerops.app",
+      },
+    },
+  },
+} as const satisfies Record<
+  string,
+  {
+    readonly view: Pick<PutLiveSheetView, "at" | "title"> & Partial<PutLiveSheetView>;
+    readonly process: LiveProcess;
+  }
+>;
+
+export type PressedRun = keyof typeof LIVE_RUNS;
+export const isPressedRun = (state: string): state is PressedRun => state in LIVE_RUNS;
+
+/** What the pressed window draws in a state: its view and its steps. */
+export function liveRunOf(state: PressedRun): {
+  readonly view: PutLiveSheetView;
+  readonly process: PutLiveProcess;
+} {
+  const run: { readonly view: Partial<PutLiveSheetView>; readonly process: LiveProcess } =
+    LIVE_RUNS[state];
+  const view: PutLiveSheetView = {
+    ...READY,
+    press: undefined,
+    elsewhere: false,
+    shapeOpen: false,
+    ...run.view,
+  };
+  return {
+    view,
+    process: {
+      ...run.process,
+      process: "put-live",
+      tag: "v0.1.0",
+      mayPress: view.press !== undefined,
+      waitsOnReader: view.press?.act === "continue",
+      parts: LIVE_CREATES.map(({ hostname }) => hostname),
+    },
+  };
+}
+
+/** What stands before a first release, as `useFirstMerge` answers it in each state. */
+const go = () => undefined;
+export const LIVE_AHEAD: Readonly<Record<string, FirstMergeDoor>> = {
+  "live-unmerged": {
+    steps: [
+      { title: "Merge \u201cPick a dish by season\u201d", state: "yours" },
+      { title: "Put it live", state: "ahead" },
+    ],
+    press: { label: "Review change", go },
+  },
+  "live-setup-missing": {
+    steps: [
+      { title: "Lark writes what Almanac runs on", state: "yours" },
+      { title: "Merge it", state: "ahead" },
+      { title: "Put it live", state: "ahead" },
+    ],
+    press: { label: "Ask Lark to write it\u2026", go },
+  },
+  "live-unmerged-several": {
+    steps: [
+      { title: "Merge a change", said: "3 are ready", state: "yours" },
+      { title: "Put it live", state: "ahead" },
+    ],
+    press: { label: "Review 3 changes", go },
+  },
+  "live-unmerged-making": {
+    steps: [
+      { title: "Lark is building \u201cPick a dish by season\u201d", state: "busy" },
+      { title: "Merge it", state: "ahead" },
+      { title: "Put it live", state: "ahead" },
+    ],
+    press: { label: "Open Lark", go },
+  },
+  "live-unmerged-waits": {
+    steps: [
+      { title: "Merge \u201cPick a dish by season\u201d", said: "waits for Ada", state: "ahead" },
+      { title: "Put it live", state: "ahead" },
+    ],
+    press: undefined,
+  },
+  "live-unmerged-no-mate": {
+    steps: [
+      { title: "Add a Mate to build it", state: "yours" },
+      { title: "Merge it", state: "ahead" },
+      { title: "Put it live", state: "ahead" },
+    ],
+    press: { label: "Add a Mate", go },
+  },
+  "live-unmerged-nothing": {
+    steps: [
+      { title: "Tell Lark what to build", state: "yours" },
+      { title: "Merge it", state: "ahead" },
+      { title: "Put it live", state: "ahead" },
+    ],
+    press: { label: "Open Lark", go },
+  },
 };

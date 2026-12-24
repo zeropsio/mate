@@ -139,6 +139,8 @@ export function ProductionRowView({
     // Where it cannot put it live here, the press stays in its seat: it opens the dialog where its
     // other way, already live elsewhere, is open to the reader, and is held where neither is.
     putLiveHeld: () => press(WORDS.putLiveOpen, onOpen, elsewhere === "refused"),
+    // Nothing to put live yet: the window holds the steps to it, so its press is never a dead one.
+    putLiveAhead: () => press(WORDS.putLiveOpen, onOpen, false, false, true),
     again: () => press(WORDS.againOpen, onOpen),
     review: () => press(WORDS.reviewPress, onReview),
     // The ask stands on the release's card; a reader with the other way keeps it in the seat.
@@ -205,6 +207,10 @@ export function ProductionRowView({
           "relative -my-1 flex min-w-0 items-center gap-2",
           // The press ends the row whether or not words stand before it.
           reasoned && "grow [&>button]:ml-auto",
+          // On a phone the page's reason takes the second line, from the words' edge, its press at the end.
+          page &&
+            (slot.kind === "nothing-yet" || slot.kind === "who-can") &&
+            "max-sm:my-0 max-sm:w-full max-sm:pl-4 max-sm:[&>button]:ml-auto",
         )}
       >
         {view.end}
@@ -267,6 +273,7 @@ function rowParts(
   presses: {
     readonly putLive: () => ReactNode;
     readonly putLiveHeld: () => ReactNode;
+    readonly putLiveAhead: () => ReactNode;
     readonly again: () => ReactNode;
     readonly review: () => ReactNode;
     /** Asking for the first release, where it is the reader's to ask (`ProductionSlot.ask`). */
@@ -300,7 +307,7 @@ function rowParts(
           <>
             {/* Nothing merged: the one thing to do, in the menu's words (HQ's verdict says the same). */}
             {presses.quiet(WORDS.mergeFirst)}
-            {presses.putLiveHeld()}
+            {presses.putLiveAhead()}
           </>
         ),
       };

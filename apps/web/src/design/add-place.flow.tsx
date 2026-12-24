@@ -11,6 +11,7 @@ import { DialogPopup } from "~/components/ui/dialog";
 import { Text } from "~/components/ui/text";
 import { PlaceSheetDialog } from "~/components/zerops/PlaceSheetHost";
 import { ProductionRowView } from "~/components/zerops/ProductionRow";
+import { PutLiveSheet } from "~/components/zerops/PutLiveSheet";
 import { PutLiveConfirm } from "~/components/zerops/place/PutLiveConfirm";
 import { PutLivePlanned } from "~/components/zerops/place/PutLivePlanned";
 import { StageConfirm } from "~/components/zerops/place/StageConfirm";
@@ -26,13 +27,18 @@ import { HarnessAccess } from "./accessFixtures";
 import states from "./add-place.states";
 import { defineFlow } from "./mount";
 import {
+  LIVE_AHEAD,
   lacksPart,
   STAGE_HOLDS_SAID,
   STAGE_PROBLEMS,
   LIVE_CHANGES,
+  isPressedRun,
   LIVE_CREATES,
+  LIVE_READER,
+  liveRunOf,
   LIVE_REPOS,
   LIVE_SHAPES,
+  LIVE_SHAPES_READING,
   LIVE_SLOTS,
   LIVE_VIEW,
 } from "./add-place.fixtures";
@@ -43,11 +49,13 @@ const noop = () => undefined;
 type State = (typeof states.states)[number]["id"];
 
 const slotOf = (state: State) =>
-  state === "live-creating"
-    ? LIVE_SLOTS.creating
-    : state === "live-failed"
-      ? LIVE_SLOTS.failed
-      : LIVE_SLOTS.offer;
+  (state in LIVE_AHEAD && state !== "live-setup-missing") || state === "rows-unmerged"
+    ? LIVE_SLOTS.unmerged
+    : state === "live-creating" || state === "live-going" || state === "live-releasing"
+      ? LIVE_SLOTS.creating
+      : state === "live-failed"
+        ? LIVE_SLOTS.failed
+        : LIVE_SLOTS.offer;
 
 /** *Production and stage* as the project page draws it, each place one row. */
 function Rows({ state }: { readonly state: State }) {
@@ -185,10 +193,6 @@ const addressOf = (typed: string) =>
 const OUTSIDE = { editable: true, press: { kind: "idle" }, save: noop, reset: noop } as const;
 
 const LIVE_VIEWS: Partial<Record<State, (typeof LIVE_VIEW)[keyof typeof LIVE_VIEW]>> = {
-  "live-failed": LIVE_VIEW.failed,
-  "live-unmerged": LIVE_VIEW.unmerged,
-  "live-unmerged-alone": { ...LIVE_VIEW.unmerged, elsewhere: false },
-  "live-setup-missing": LIVE_VIEW.setupMissing,
   "live-checking": LIVE_VIEW.checking,
   "live-moved": LIVE_VIEW.moved,
   "live-other-change": LIVE_VIEW.otherSetup,
@@ -200,15 +204,26 @@ const WAYS: Partial<Record<State, PutLiveWay>> = {
   "live-way-outside": "outside",
 };
 
+/** Zerops' project limit, reached before the first top-up. */
+const LIMIT = {
+  notice: (
+    <CreditForecastLine
+      forecast={{ projects: 2, limit: 2 }}
+      organizationId="org-harness"
+      press="none"
+    />
+  ),
+  topUp: "https://hq.example.test/credit",
+};
+
 function LiveDialog({ state }: { readonly state: State }) {
   const way = WAYS[state];
-  const nothingMerged = state === "live-unmerged" || state === "live-unmerged-alone";
-  const setupMissing = state === "live-setup-missing";
+  const ahead = LIVE_AHEAD[state];
   const shape =
-    nothingMerged || setupMissing ? undefined : state === "live-customers" ? "available" : "small";
-  const base = LIVE_VIEWS[state] ?? LIVE_VIEW.unpicked;
+    ahead !== undefined ? undefined : state === "live-customers" ? "available" : "small";
+  const base = ahead === undefined ? (LIVE_VIEWS[state] ?? LIVE_VIEW.unpicked) : LIVE_VIEW.unmerged;
   const view = base === LIVE_VIEW.unpicked && shape !== undefined ? LIVE_VIEW.picked : base;
-  const bare = nothingMerged || setupMissing;
+  const bare = ahead !== undefined;
   return (
     <PutLiveConfirm
       changes={bare ? [] : LIVE_CHANGES}
@@ -216,25 +231,25 @@ function LiveDialog({ state }: { readonly state: State }) {
       elsewhere={{
         addressOf,
         outside: OUTSIDE,
-        repositories: state === "live-unmerged-alone" ? undefined : LIVE_REPOS,
+        repositories: LIVE_REPOS,
       }}
       findings={
         state === "live-findings"
           ? lacksPart("production", "4 — Small Production/import.yaml")
           : undefined
       }
-      nothingMerged={nothingMerged}
+      ahead={ahead}
+      limit={state === "live-limit" ? LIMIT : undefined}
       onCancel={noop}
       onContinue={noop}
-      onDetails={state === "live-failed" ? noop : undefined}
       onPress={noop}
       onSaved={noop}
       onShape={noop}
       onWay={noop}
       project="Almanac"
       sending={state === "live-sending"}
-      setupMissing={setupMissing}
       shape={shape}
+      kept={["the database"]}
       shapes={bare ? undefined : LIVE_SHAPES}
       view={view}
       way={way}
@@ -474,23 +489,46 @@ function PlanDialog({ state }: { readonly state: State }) {
       onPress={noop}
       onSaved={noop}
       onWay={noop}
-      nothingMerged={false}
+      ahead={undefined}
       opened={plan.opened}
       project="Almanac"
       sending={false}
-      setupMissing={false}
       way={undefined}
       services={plan.services}
       shape={plan.shape}
-      shapes={LIVE_SHAPES}
-      view={LIVE_VIEW.picked}
+      shapes={state === "plan-unread" ? LIVE_SHAPES_READING : LIVE_SHAPES}
+      view={state === "plan-unread" ? LIVE_VIEW.checking : LIVE_VIEW.picked}
       zeropsName="Almanac - production"
     />
   );
 }
 
+/** The same window once it was pressed: its steps, a stop, or its address. */
+function RunDialog({ state }: { readonly state: State }) {
+  if (!isPressedRun(state)) return null;
+  const { view, process } = liveRunOf(state);
+  return (
+    <PutLiveSheet
+      changes={LIVE_CHANGES}
+      chosen={LIVE_SHAPES[0]}
+      limit={state === "live-failed" ? LIMIT : undefined}
+      onChange={noop}
+      onClose={noop}
+      onPress={noop}
+      place={{ groupId: "g-1", environmentId: "production" }}
+      process={process}
+      project="Almanac"
+      reader={LIVE_READER}
+      view={view}
+    />
+  );
+}
+
 const dialogOf = (state: State): "stage" | "live" | undefined =>
-  state === "rows" || state === "stage-creating" || state === "live-creating"
+  state === "rows" ||
+  state === "rows-unmerged" ||
+  state === "stage-creating" ||
+  state === "live-creating"
     ? undefined
     : state.startsWith("stage-")
       ? "stage"
@@ -504,7 +542,10 @@ function AddPlaceAt({ state }: { readonly state: State }) {
       <PlaceSheetDialog onClose={noop} open={dialog !== undefined}>
         <DialogPopup initialFocus={false} key={state} showCloseButton={false}>
           {dialog === "stage" ? <StageDialog state={state} /> : null}
-          {dialog === "live" && PLANS[state] === undefined ? <LiveDialog state={state} /> : null}
+          {dialog === "live" && PLANS[state] === undefined && !isPressedRun(state) ? (
+            <LiveDialog state={state} />
+          ) : null}
+          <RunDialog state={state} />
           {dialog === "live" ? <PlanDialog state={state} /> : null}
         </DialogPopup>
       </PlaceSheetDialog>

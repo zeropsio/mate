@@ -35,20 +35,27 @@ export const PLACE_STOPPED_WORDS = {
 export const PUT_LIVE_WORDS = {
   /** The first release, its own step since it creates Production: Put live (Aleš, Karel 12-20 23:12). */
   title: (project: string) => `Put ${project} live`,
-  line: "Your app at its public address, for the people who use it.",
+  line: "Public on the internet. You get its address once it runs.",
+  /** Its one question, asked by what the answers are: either is right for a real app (the owner, 12-24). */
+  asks: (project: string) => `How should ${project} run?`,
+  /** What the pick decides for good: the kinds whose variant is set as they are made. */
+  kept: (kept: string, app: boolean) =>
+    app
+      ? `You can change this later for the app, not for ${kept}.`
+      : `This can't be changed later for ${kept}.`,
   press: "Put live",
   working: "Putting it live…",
   open: "Put live…",
-  /** The press waits for who it is for, never answered for the person. */
-  chooseWay: "Choose how it goes live.",
-  setupMissing: {
-    title: "No setup files for Production yet",
-    line: "Ask the Mate to add them, then put it live.",
-  },
-  nothingMerged: {
-    title: "Nothing to release yet",
-    line: "Merge a change, then put it live.",
-  },
+  going: (project: string) => `Putting ${project} live`,
+  live: (project: string) => `${project} is live`,
+  stopped: (project: string) => `${project} didn't go live`,
+  waits: (project: string) => `${project} waits for you`,
+  /** Live, where who it is for is not known here. */
+  liveLine: "Anyone with the address can open it.",
+  carriesOn: "It carries on if you close this.",
+  goesOut: "What goes out",
+  wentOut: "What went out",
+  askSetup: (mate: string) => `Ask ${mate} to write it\u2026`,
 } as const;
 
 /** What a Stage shows, in the dialog's line under its title: main or its branch. */
@@ -107,7 +114,7 @@ export function placeProject(
 
 /** What stands above the press where the way out is elsewhere; the press's line is empty then. */
 export type StageNotice = "git-only" | "findings" | "limit" | "setup-missing";
-export type PutLiveNotice = "findings" | "setup-missing" | "nothing-merged";
+export type PutLiveNotice = "findings" | "limit";
 
 /**
  * Why the press waits, at the press: one short line, HQ's refusal, or that the last try stopped.
@@ -170,18 +177,15 @@ export type PutLiveWay = "zerops" | "repository" | "outside";
 
 /**
  * Put live by Mate on Zerops: the notice or the press's line, in one order: on its way,
- * nothing; with nothing merged and no other way, the notice; with other ways, none picked yet;
- * what HQ found; no setup files; why it waits; the start's lost answer; a stopped try.
+ * nothing; the steps still ahead of it, nothing more; what HQ found; Zerops' project limit; why it waits; the start's lost answer; a stopped try.
  */
 export function putLiveSays(input: {
   readonly sending: boolean;
-  readonly nothingMerged: boolean;
-  /** Another way than Zerops is offered (`PutLiveSheetView.elsewhere`). */
-  readonly otherWays: boolean;
-  /** The way picked; `undefined` while none is. */
-  readonly way: PutLiveWay | undefined;
+  /** Steps stand ahead of it (nothing merged, no setup): they say why, and the press moves them. */
+  readonly ahead: boolean;
   readonly findings: boolean;
-  readonly setupMissing: boolean;
+  /** Zerops' project limit stands: a release that makes a project would be refused. */
+  readonly limit: boolean;
   readonly hold: string | undefined;
   /** The start's answer was lost: said beside a press that is the person's again. */
   readonly lost: string | undefined;
@@ -189,10 +193,9 @@ export function putLiveSays(input: {
 }): PlaceSays<PutLiveNotice> {
   const foot = (words: string) => ({ notice: undefined, foot: { kind: "reason", words } }) as const;
   if (input.sending) return { notice: undefined, foot: NONE };
-  if (input.nothingMerged && !input.otherWays) return { notice: "nothing-merged", foot: NONE };
-  if (input.way === undefined) return foot(PUT_LIVE_WORDS.chooseWay);
+  if (input.ahead) return { notice: undefined, foot: NONE };
   if (input.findings) return { notice: "findings", foot: NONE };
-  if (input.setupMissing) return { notice: "setup-missing", foot: NONE };
+  if (input.limit) return { notice: "limit", foot: NONE };
   if (input.hold !== undefined) return foot(input.hold);
   if (input.lost !== undefined)
     return { notice: undefined, foot: { kind: "refused", words: input.lost } };

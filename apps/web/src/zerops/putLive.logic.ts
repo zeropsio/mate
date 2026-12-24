@@ -8,6 +8,7 @@
  * Pure: what each door's slot holds, what the sheet says and offers, and where HQ's run stands.
  */
 import { hqOperationOf, operationFailureWords } from "@t3tools/client-runtime/data";
+import type { OnlineLine } from "./productionPlan.logic";
 import { problemSaid, type HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import type { GroupFlowProduction, ProductionOffer } from "@t3tools/client-runtime/zerops";
 import type { RolloutStep } from "@t3tools/client-runtime/zerops/work/releaseSteps";
@@ -218,9 +219,9 @@ export const PRODUCTION_SLOT_WORDS = {
    * The one thing to do where nothing is merged yet, beside "Not live yet": what putting it live
    * creates is said beside its press, once there is something to put live (Karel 12-21 17:41).
    */
-  mergeFirst: "Merge a change into main first.",
-  /** The row's press after a stop: the confirm again, its answers kept. */
-  againOpen: "Start again…",
+  mergeFirst: "Merge a change first",
+  /** The row's press after a stop: the window at what stopped it. */
+  againOpen: "Put live again…",
   /** The run's one word on the row, from the press until its first release is live (F2). */
   settingUp: "Production being created",
   /** The same where the row already names Production. */
@@ -233,7 +234,7 @@ export const PRODUCTION_SLOT_WORDS = {
   reviewPress: "Review release",
   onHold: "On hold",
   failed: "Didn't go live",
-  again: "Release again",
+  again: "Put live again",
 } as const;
 
 /** Production's release as the application's flow says it, for its slot (`productionSlotOf`). */
@@ -420,6 +421,8 @@ export interface PutLiveSheetView {
     | undefined;
   /** Why the press waits, beyond who it is for, said once under the steps. */
   readonly hold: string | undefined;
+  /** `hold` is a read still on its way: the press turns while it is held, and no line says it. */
+  readonly reading: boolean;
   /** *Already live elsewhere…* stands beside the press: the sheet's one other answer. */
   readonly elsewhere: boolean;
   /** Who it is for may still be answered; once pressed, the answer stands as a fact. */
@@ -611,6 +614,8 @@ export function putLiveSheetOf(input: {
    * not (its setup files read, absent or unreadable) unless HQ refuses the reader.
    */
   readonly hold: string | undefined;
+  /** `hold` is a read still on its way (the setup files, what goes live). */
+  readonly reading?: boolean | undefined;
   /** The reader may say production runs elsewhere. */
   readonly elsewhereOffered: boolean;
   /** The reader's Zerops user id: a run's review is its maker's (`madeBy`) alone. */
@@ -647,15 +652,17 @@ export function putLiveSheetOf(input: {
             : notLiveTitle(input.release?.tag),
     press: undefined,
     hold: undefined,
+    reading: false,
     elsewhere: false,
     shapeOpen: false,
     wentOut: at === "live" && reached === "live",
     ...rest,
   });
   const putLive = (label: string): Partial<PutLiveSheetView> => {
-    if (input.hold !== undefined) return ready(label);
+    if (input.hold !== undefined) return { ...ready(label), reading: input.reading === true };
     const { firstRelease } = input;
-    if (firstRelease === "checking") return ready(label, FIRST_RELEASE_CHECKING);
+    if (firstRelease === "checking")
+      return { ...ready(label, FIRST_RELEASE_CHECKING), reading: true };
     // HQ's findings and their press say why it's blocked: nothing more is said under the steps.
     // The Mate's fix is the Mate's press; anyone else's (HQ's next step names who) is followed by
     // the reader's Check again, which claims nothing of when it passes.
@@ -741,7 +748,11 @@ export function putLiveSheetOf(input: {
         input.offered
           ? putLive(PRODUCTION_SLOT_WORDS.putLive)
           : // Put live waits (nothing merged yet): its other way, already live elsewhere, is open.
-            { hold: unoffered, elsewhere: input.elsewhereOffered },
+            {
+              hold: unoffered,
+              reading: input.reading === true && input.refusal === undefined,
+              elsewhere: input.elsewhereOffered,
+            },
       );
   }
 }
@@ -835,6 +846,12 @@ export interface PutLiveShapeChoice {
   readonly figures: string;
   /** What it costs a month at rest, in dollars (`shapesSaying`); none until every number is known. */
   readonly from?: number | undefined;
+  /** What it costs a month, in whole dollars: "About $4–15 a month"; none until it is known. */
+  readonly monthly?: string | undefined;
+  /** Why that is a range: "$4 a month at rest, up to $15 at its busiest."; none where it is one sum. */
+  readonly range?: string | undefined;
+  /** Its picture: what stays online under it; `undefined` until every number is known. */
+  readonly online?: ReadonlyArray<OnlineLine> | undefined;
 }
 
 /** A service the press creates in production: its hostname, and what it runs in people's words. */
@@ -892,23 +909,23 @@ export function highlyAvailableCopies(type: string): number | undefined {
 }
 
 /**
- * The two answers to who production is for, by what a server's failure or Zerops' maintenance does
- * to the app (Karel 12-21 12:30, #1527: say what running highly available brings). For real
- * customers it holds for what can run as several copies: each row says which part runs one, and why.
+ * The two ways production runs, by what a server's failure or Zerops' maintenance does to the app:
+ * one app either way, offline for it or not (the owner, 12-24: said for people who build and for people who
+ * don't, and never as two copies of an app). What a plan can't keep online is said on the answer.
  */
 export function putLiveShapes(yaml: string): ReadonlyArray<PutLiveShapeChoice> {
   if ((recipeTierRunning(yaml) ?? []).length === 0) return [];
   return [
     {
       shape: "small",
-      title: "Trying it out",
-      figures: "The app is down for a while when a server fails or Zerops does maintenance.",
+      title: "Standard",
+      figures:
+        "Goes offline for 3 to 10 minutes when its server is updated, sometimes weekly. Longer if it fails.",
     },
     {
       shape: "available",
-      title: "For real customers",
-      figures:
-        "Every part that can run as several copies keeps running when a server fails or Zerops does maintenance.",
+      title: "High availability",
+      figures: "Stays online while servers are updated, and if one fails, wherever it can.",
     },
   ];
 }

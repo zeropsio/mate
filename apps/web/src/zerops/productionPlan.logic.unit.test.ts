@@ -50,7 +50,7 @@ const search: PlanService = {
 
 describe("productionPlan", () => {
   // witness: apps/web/src/zerops/productionPlan.logic.ts |  return { ha: grown > 1, upTo: grown }; →   return { ha, upTo: grown };
-  it("CDS-PLAN-PRESET: For real customers presets every managed service highly available and a runtime whose setup says it can run several growing to 4 containers, any other runtime one, Trying it out one non-HA container, a type with no HA variant stays non-HA, and a runtime that can run several takes its number as its only setting; breaks: a part that keeps files on its disk is started twice, a tryout production is billed for HA containers, or Meilisearch is sent as HA and HQ refuses it", () => {
+  it("CDS-PLAN-PRESET: High availability presets every managed service highly available and a runtime whose setup says it can run several growing to 4 containers, any other runtime one, Standard one non-HA container, a type with no HA variant stays non-HA, and a runtime that can run several takes its number as its only setting; breaks: a part that keeps files on its disk is started twice, a tryout production is billed for HA containers, or Meilisearch is sent as HA and HQ refuses it", () => {
     expect(presetOf(app, "small")).toEqual({
       ha: false,
       upTo: 1,
@@ -207,7 +207,7 @@ describe("productionPlan", () => {
       { shape: "available", title: "", figures: "" },
     ];
     const prices = (services: ReadonlyArray<PlanService>) =>
-      shapesSaying(shapes, "available", services, {})?.map(({ from }) => from !== undefined);
+      shapesSaying(shapes, services, {})?.map(({ from }) => from !== undefined);
     expect(prices(bare)).toEqual([true, false]);
     expect(prices(read)).toEqual([true, true]);
   });

@@ -5,7 +5,7 @@
  * `productionPlan`; this draws it, and the press creates production with it. Fine tuning (database profiles, disk, scaling thresholds) is
  * Zerops' own, said once under the rows with its link: the project does not exist yet.
  */
-import { ArrowUpRightIcon, ChevronDownIcon } from "lucide-react";
+import { ChevronDownIcon } from "lucide-react";
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { formatUsd } from "@t3tools/shared/usageFormat";
 import { oneOrMany } from "@t3tools/shared/listWords";
@@ -21,7 +21,7 @@ import {
   type ServiceSettings,
 } from "~/zerops/productionPlan.logic";
 
-import { Button, InlineButton } from "../../ui/button";
+import { InlineButton } from "../../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../../ui/collapsible";
 import { List } from "../../ui/list";
 import {
@@ -35,8 +35,6 @@ import { Row } from "../../ui/row";
 import { Switch } from "../../ui/switch";
 import { Text } from "../../ui/text";
 import { Toggle, ToggleGroup } from "../../ui/toggle-group";
-
-const SCALING_DOCS = "https://docs.zerops.io/features/scaling";
 
 /** What the app must handle once a runtime whose setup has no line runs as several containers. */
 const SEVERAL_CONTAINERS =
@@ -59,17 +57,7 @@ export function ProductionServices({
   const [open, setOpen] = useState<string | undefined>(opened);
   return (
     <div className="grid min-w-0 gap-2">
-      <div className="flex min-h-5 items-baseline justify-between gap-3">
-        <Text render={<p />} variant="heading">
-          Services
-        </Text>
-        {plan.changed === 0 ? null : (
-          <InlineButton disabled={disabled} onClick={onReset} tone="muted">
-            Reset {plan.changed} {oneOrMany(plan.changed, "service", "services")}
-          </InlineButton>
-        )}
-      </div>
-      <List edges>
+      <List edges="top">
         {plan.rows.map((row) => (
           <ServiceRow
             disabled={disabled}
@@ -81,53 +69,28 @@ export function ProductionServices({
           />
         ))}
       </List>
-      <Total plan={plan} />
       {plan.severalContainers ? (
         <Text render={<p />} variant="note">
           {SEVERAL_CONTAINERS}
         </Text>
       ) : null}
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <Text className="min-w-0 flex-1" render={<p />} variant="note">
-          Tune disk, database settings and scaling in Zerops once it runs.
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-3">
+        <Text className="min-w-0" render={<p />} variant="note">
+          {plan.core.usd > 0 ? `The project itself is ${usd(plan.core.usd)} of the price. ` : ""}
+          {plan.partial ? "Storage is priced by what it stores. " : ""}
+          Disk and database settings can be tuned once it runs.
         </Text>
-        <Button
-          render={<a href={SCALING_DOCS} rel="noreferrer" target="_blank" />}
-          size="sm"
-          variant="outline"
-        >
-          Scaling in Zerops
-          <ArrowUpRightIcon aria-hidden="true" />
-        </Button>
+        {plan.changed === 0 ? null : (
+          <InlineButton disabled={disabled} onClick={onReset} tone="muted">
+            Reset {plan.changed} {oneOrMany(plan.changed, "service", "services")}
+          </InlineButton>
+        )}
       </div>
     </div>
   );
 }
 
 const usd = (value: number) => formatUsd(value);
-
-/**
- * The month's estimate: from what runs at rest, up to what everything grown to its limits costs.
- * Its room stands empty until HQ says how many containers each part can run.
- */
-function Total({ plan }: { readonly plan: ProductionPlan }) {
-  if (plan.total === undefined) return <div aria-hidden="true" className="min-h-10" />;
-  return (
-    <div className="flex items-start justify-between gap-4 pt-1">
-      <Text className="min-w-0" render={<p />} variant="note">
-        Estimate
-        {plan.core.usd > 0 ? `, including the project's ${usd(plan.core.usd)} monthly fee` : ""}.
-        {plan.partial ? " Storage is priced by what it stores." : ""}
-      </Text>
-      <div className="grid shrink-0 justify-items-end">
-        <span className="text-body font-semibold tabular-nums text-foreground">
-          from {usd(plan.total.from)} / month
-        </span>
-        <Text variant="meta">up to {usd(plan.total.upTo)} at peak</Text>
-      </div>
-    </div>
-  );
-}
 
 function ServiceRow({
   row,

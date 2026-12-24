@@ -18,6 +18,7 @@ import {
 } from "~/components/ui/dialog-styles";
 import { ScrollArea } from "~/components/ui/scroll-area";
 import { gatedPortal } from "~/components/ui/portal-gate";
+import { useEasedHeight } from "~/components/ui/useEasedHeight";
 import { useHeldHeight } from "~/components/ui/useHeldHeight";
 import { ControlledOpenContext, renderRetainedPopup } from "~/components/ui/retainedPopup";
 
@@ -176,6 +177,7 @@ function DialogPopup({
   keepMounted = false,
   backdrop = "blur",
   placement = "top",
+  act,
   ...props
 }: DialogPrimitive.Popup.Props & {
   size?: DialogSize;
@@ -191,9 +193,15 @@ function DialogPopup({
    * document shown as large as it goes.
    */
   placement?: "top" | "center" | "window";
+  /**
+   * What it holds now, by name, where it stays open from one act to the next (a question, its run,
+   * its end): the window's height eases to each act's, its foot riding on its edge.
+   */
+  act?: string | undefined;
 }) {
-  const held = useHeldHeight(props.ref, placement === "top");
-  const { ref, finalFocus } = useOpenerFinalFocus(held);
+  const held = useHeldHeight(props.ref, placement === "top" && act === undefined);
+  const { ref: opened, finalFocus } = useOpenerFinalFocus(held);
+  const ref = useEasedHeight(opened, act);
   const fills = placement === "window";
   return (
     <DialogPortal keepMounted={keepMounted}>

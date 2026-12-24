@@ -1634,6 +1634,18 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "a crew piece's sheet reads its piece, faces, story and reader through `useCrewTaskSheet`, and sends its presses through `useCrewTaskPress`",
   },
   {
+    // Put live shows the way there while nothing can go out, and at Zerops' project limit its press
+    // is the way out: both read one door, whatever the project has open.
+    concept: "what stands before a first release",
+    owner: [
+      `${WEB}/zerops/firstMerge.logic.ts`,
+      `${WEB}/zerops/useFirstMerge.ts`,
+      `${WEB}/zerops/useProjectLimit.ts`,
+    ],
+    answer: ["FirstMergeDoor", "StepAhead", "setupStepsAhead", "useFirstMerge", "useProjectLimit"],
+    derive: ["firstMergeOf", "firstMergePress", "stepsAhead"],
+  },
+  {
     // The Crew tab's card and the crews' card under the top bar give a crew a task by one press, and
     // say the same of a crew that has none.
     concept: "a crew with no task, and giving it one",

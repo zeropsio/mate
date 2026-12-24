@@ -1,6 +1,6 @@
 /**
  * Production's services before it is created, service by service: what each runs on as the answer
- * to who it is for sets it (*Trying it out*, *For real customers*), the few settings a person may
+ * to who it is for sets it (*Standard*, *High availability*), the few settings a person may
  * change over it, and what that costs by Zerops' price list (Karel 12-21 14:07, 14:39, 14:40;
  * #1545, #1540). How many containers a runtime runs follows from its setup's line, as HQ reads it
  * (`linesOn`): several, one with its reason, or no line, which runs one until the person says more.
@@ -31,7 +31,7 @@ export interface PlanService {
   /** The servers a highly available managed service runs on; `undefined` where it is not counted. */
   readonly servers?: number | undefined;
   /**
-   * The containers a runtime's setup declares: For real customers HQ keeps them where they are above
+   * The containers a runtime's setup declares: under High availability HQ keeps them where they are above
    * its 2 to 4 (mate-hq spec/delivery.md, production shape).
    */
   readonly declared?: { readonly least: number; readonly most: number | undefined } | undefined;
@@ -130,7 +130,7 @@ export function limitsOf(
   };
 }
 
-/** The containers a runtime that can run several grows to For real customers (Karel 14:39). */
+/** The containers a runtime that can run several grows to under High availability (Karel 14:39). */
 const CUSTOMERS_UP_TO = 4;
 
 /** The containers a highly available runtime starts with: Zerops keeps it up through maintenance. */
@@ -145,7 +145,7 @@ export interface RunSettings extends ServiceSettings {
 export type PlanEdits = Readonly<Record<string, Partial<ServiceSettings>>>;
 
 /**
- * What an answer sets. Trying it out: every service on one container, non-HA. For real customers
+ * What an answer sets. Standard: every service on one container, non-HA. High availability
  * (Karel 14:39: everything highly available, and more containers): every managed service HA.
  * There a runtime whose setup says it can run several runs 2 growing to 4, any other one.
  * Either way shared processors up to 2 cores and 2 GB a container keep the bill known.
@@ -233,7 +233,7 @@ export function editPlan(
 ): PlanEdits {
   const preset = settingsOf(service, shape, {});
   // HA switched on a runtime with no line moves its containers with it: off, one container (a
-  // worker, runner or cron runs its jobs once); on, at least what For real customers grows to.
+  // worker, runner or cron runs its jobs once); on, at least what High availability grows to.
   const now = settingsOf(service, shape, edits);
   const moved =
     service.managed || change.ha === undefined || change.upTo !== undefined || change.ha === now.ha
@@ -348,6 +348,8 @@ export interface ProductionPlan {
   readonly changed: number;
   /** What runs apart from the picked answer, said on it: "worker and cron: 1 container." */
   readonly edited: string | undefined;
+  /** The parts that go down with their server: one container, or a managed service on one. */
+  readonly alone: ReadonlyArray<string>;
   /** Some runtime with no line may run as several containers: what the app must handle stands under the rows. */
   readonly severalContainers: boolean;
 }
@@ -372,7 +374,7 @@ export function productionPlan(
   shape: ProductionShape,
   edits: PlanEdits,
 ): ProductionPlan {
-  // Trying it out runs every part on one container, whatever its line says.
+  // Standard runs every part on one container, whatever its line says.
   const unread = ({ managed, line }: PlanService) =>
     !managed && line === undefined && shape === "available";
   const rows = services.map((service): PlanRow => {
@@ -409,6 +411,10 @@ export function productionPlan(
       edited.length === 0
         ? undefined
         : `${[...Map.groupBy(edited, (row) => changeWords(row.service, shape, row.settings))].map(([words, rows]) => `${listWords(rows.map((row) => row.service.hostname))}: ${words}`).join("; ")}.`,
+    // A part with no price is storage, which Zerops keeps by itself.
+    alone: rows.flatMap((row) =>
+      row.price === undefined || row.settings.ha ? [] : [row.service.hostname],
+    ),
     // By the most a runtime grows to, HA or not: a non-HA worker growing to 4 runs its jobs four times.
     severalContainers: rows.some(
       (row) => row.service.line?.kind === "none" && row.settings.upTo > 1,
@@ -416,16 +422,93 @@ export function productionPlan(
   };
 }
 
-/** The answers with what each costs, and the picked one saying what the person changed of it. */
+/**
+ * What an answer means for the people who use the app while a server is updated or fails: a part on
+ * one server is offline for 3 to 10 minutes each time its server is updated, which a region can need
+ * every week, and until it is back where it fails (docs.zerops.io help/maintenance, 2026-12-24).
+ */
+function onlineSaid(plan: ProductionPlan, shape: ProductionShape): string {
+  if (shape === "small")
+    return "Goes offline for 3 to 10 minutes when its server is updated, sometimes weekly. Longer if it fails.";
+  const { alone, rows } = plan;
+  if (alone.length === 0) return "Stays online while servers are updated, and if one fails.";
+  if (ownStays(rows))
+    return `Stays online while servers are updated, and if one fails, except ${listWords(alone)}.`;
+  // The app's own parts run on one server either way: what it buys is only where the data is kept.
+  const kept = dataNamed(
+    kindsOf(rows.filter(({ settings }) => settings.ha).map(({ service }) => service)),
+  );
+  return kept.length === 0
+    ? "The app runs on one server, so it still goes offline."
+    : `Only ${listWords(kept)} ${oneOrMany(kept.length, "stays", "stay")} online. The app runs on one server, so it still goes offline.`;
+}
+
+/** Whether the app's own parts stay online, or its services where it has none of its own. */
+function ownStays(rows: ReadonlyArray<PlanRow>): boolean {
+  const own = rows.filter(({ service }) => !service.managed);
+  return (own.length === 0 ? rows : own).some(({ settings }) => settings.ha);
+}
+
+/** One line of an answer's picture: the app, or where it keeps its data, and whether it stays online. */
+export interface OnlineLine {
+  readonly name: "App" | "Database";
+  /** `undefined` while it is not known yet. */
+  readonly stays: boolean | undefined;
+}
+
+/** An answer's picture: its app, and its database where it has one. */
+function onlineLines({ rows, total }: ProductionPlan): ReadonlyArray<OnlineLine> {
+  const data = rows.filter(({ service }) => isDatabase(service.kind));
+  return [
+    { name: "App", stays: total === undefined ? undefined : ownStays(rows) },
+    ...(data.length === 0
+      ? []
+      : [{ name: "Database" as const, stays: data.every(({ settings }) => settings.ha) }]),
+  ];
+}
+
+const DATABASES = /^(?:PostgreSQL|MariaDB|ClickHouse)\b/u;
+const isDatabase = (kind: string): boolean => DATABASES.test(kind);
+
+/** Kinds as anyone names them: "the database" for PostgreSQL, a cache or a search by its own name. */
+const dataNamed = (kinds: ReadonlyArray<string>): ReadonlyArray<string> => [
+  ...new Set(kinds.map((kind) => (isDatabase(kind) ? "the database" : kind))),
+];
+
+/** What an answer costs a month, in whole dollars, and why it is a range where it is one. */
+function priceSaid(total: Price): { readonly monthly: string; readonly range?: string } {
+  const [from, upTo] = [Math.round(total.from), Math.round(total.upTo)];
+  if (upTo <= from) return { monthly: `About $${String(from)} a month` };
+  return {
+    monthly: `About $${String(from)}\u2013${String(upTo)} a month`,
+    range: `$${String(from)} a month at rest, up to $${String(upTo)} at its busiest.`,
+  };
+}
+
+/**
+ * What the answer decides for good, as anyone names it (`dataNamed`): a managed service's number of
+ * servers can't be changed once it is made.
+ */
+export const keptForGood = (services: ReadonlyArray<PlanService>): ReadonlyArray<string> =>
+  dataNamed(kindsOf(services.filter(({ managed, haOffered }) => managed && haOffered)));
+
+/** Each kind once, without its version: "PostgreSQL". */
+const kindsOf = (services: ReadonlyArray<PlanService>): ReadonlyArray<string> => [
+  ...new Set(services.map(({ kind }) => kind.replace(/ [\d.]+$/u, ""))),
+];
+
+/** The answers as the services stand under them: what each means, costs and keeps online. */
 export function shapesSaying<
   T extends {
     readonly shape: ProductionShape;
     readonly figures: string;
     readonly from?: number | undefined;
+    readonly monthly?: string | undefined;
+    readonly range?: string | undefined;
+    readonly online?: ReadonlyArray<OnlineLine> | undefined;
   },
 >(
   shapes: ReadonlyArray<T> | undefined,
-  shape: ProductionShape | undefined,
   services: ReadonlyArray<PlanService>,
   edits: PlanEdits,
 ): ReadonlyArray<T> | undefined {
@@ -434,7 +517,10 @@ export function shapesSaying<
     return {
       ...choice,
       from: plan.total?.from,
-      figures: (choice.shape === shape ? plan.edited : undefined) ?? choice.figures,
+      ...(plan.total === undefined ? {} : priceSaid(plan.total)),
+      online: onlineLines(plan),
+      // While some part's number is not known, what holds of any plan.
+      figures: plan.total === undefined ? choice.figures : onlineSaid(plan, choice.shape),
     };
   });
 }

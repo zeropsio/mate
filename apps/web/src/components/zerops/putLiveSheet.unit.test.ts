@@ -397,7 +397,7 @@ it("MN-PUT-LIVE-SHEET-WHO-CAN: A reader HQ refuses Put live who opens the sheet 
   expect([sheet.at, sheet.press, sheet.hold]).toEqual(["ready", undefined, reason]);
 });
 
-// witness: apps/web/src/zerops/putLive.logic.ts |     if (firstRelease === "checking") return ready(label, FIRST_RELEASE_CHECKING); →     if (firstRelease === "checking") return ready(label);
+// witness: apps/web/src/zerops/putLive.logic.ts | return { ...ready(label, FIRST_RELEASE_CHECKING), reading: true }; → return { ...ready(label), reading: true };
 it("MN-PUT-LIVE-FIRST-REVIEW: Put live is offered only once HQ's review of the first release passed: while it reads the press waits and says why, where it blocks nothing is offered that would set production up, its Mate's fix is the one press, and where someone else acts the reader may check again; breaks: production is set up, paid core included, for a release HQ then refuses", () => {
   const ready = {
     standing: { kind: "none" } as const,

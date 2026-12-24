@@ -5,7 +5,7 @@
  */
 import type { ComponentProps } from "react";
 
-import type { PlanEdits, PlanService } from "~/zerops/productionPlan.logic";
+import { keptForGood, type PlanEdits, type PlanService } from "~/zerops/productionPlan.logic";
 import { useProductionPlan } from "~/zerops/useProductionPlan";
 
 import { ProductionServices } from "./ProductionServices";
@@ -20,7 +20,10 @@ export function PutLivePlanned({
   opened,
   shapes,
   ...confirm
-}: Omit<ConfirmProps, "shape" | "onShape" | "plan" | "creates"> & {
+}: Omit<
+  ConfirmProps,
+  "shape" | "onShape" | "plan" | "creates" | "changed" | "kept" | "planOpen"
+> & {
   readonly services: ReadonlyArray<PlanService>;
   readonly shape: NonNullable<ConfirmProps["shape"]>;
   readonly edits?: PlanEdits | undefined;
@@ -31,6 +34,8 @@ export function PutLivePlanned({
     <PutLiveConfirm
       {...confirm}
       creates={services.map(({ hostname, kind }) => ({ hostname, kind }))}
+      changed={held.plan.changed}
+      kept={keptForGood(services)}
       onShape={held.pick}
       plan={
         <ProductionServices
@@ -41,6 +46,7 @@ export function PutLivePlanned({
           plan={held.plan}
         />
       }
+      planOpen={opened !== undefined}
       shape={held.shape}
       shapes={held.shapes}
     />

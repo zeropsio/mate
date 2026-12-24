@@ -15,6 +15,7 @@ import {
   type ProcessStepMark,
   type ProcessStepView,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
+import { elapsedWords } from "@t3tools/shared/timeWords";
 import { PROCESS_STEP_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
   CHANGE_CARD_WORDS,
@@ -29,7 +30,6 @@ import { Button, InlineButton } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Chip } from "~/components/ui/chip";
 import { CopyLine } from "~/components/ui/copy-line";
-import { formatElapsed } from "~/components/ui/progress.logic";
 import { Progress } from "~/components/ui/progress";
 import { StepNumber } from "~/components/ui/step-number";
 import { WaitsOnYou } from "~/components/ui/stops";
@@ -160,8 +160,6 @@ export interface ProcessLineProps {
   readonly writing?: boolean | undefined;
   /** A write of the surface's is held: its acts are drawn held and, pressed, say why. */
   readonly held?: boolean | undefined;
-  /** A step of the surface's own before the derived ones, in their grammar (`ProcessAsk`). */
-  readonly lead?: ReactNode;
   /**
    * What the reader's step needs before its presses (the values a release adds to production's
    * vault first): over them, in their block.
@@ -614,36 +612,7 @@ function LineStep({
 /** How long a running step has run: it ticks here alone, never the line. */
 function StepClock({ since }: { readonly since: number }) {
   const nowMs = useSecondsNowMs(true);
-  return <span>{formatElapsed(nowMs - since)}</span>;
-}
-
-/**
- * A question the surface asks on its own step, in the line's grammar: the reader's dot while it
- * waits on them, a tick once answered, its words, and its answers under them (a Put live's
- * who it is for).
- */
-export function ProcessAsk({
-  question,
-  answered,
-  children,
-}: {
-  readonly question: string;
-  readonly answered: boolean;
-  readonly children: ReactNode;
-}) {
-  return (
-    <li className={LINE_STEP} data-process-mark={answered ? "done" : "yours"}>
-      <span className={LINE_MARK}>
-        {answered ? (
-          <StepNumber n={0} state="done" />
-        ) : (
-          <Badge aria-label="Waits on you" dot tone="warning" />
-        )}
-      </span>
-      <span className={cn(LINE_WORDS, "text-body font-medium")}>{question}</span>
-      <span className={LINE_UNDER}>{children}</span>
-    </li>
-  );
+  return <span>{elapsedWords(nowMs - since, { style: "clock", notation: "units" })}</span>;
 }
 
 /**
@@ -662,7 +631,6 @@ export function ProcessLine({
   yours,
   writing = false,
   held = false,
-  lead,
   needs,
   folded = false,
   beside,
@@ -673,7 +641,6 @@ export function ProcessLine({
   return (
     <Writing value={presses}>
       <ol aria-label="Steps" className="m-0 grid min-w-0 list-none p-0" data-process-line="">
-        {lead}
         {view.steps.map((item, index) =>
           folded && index !== view.current ? null : (
             <LineStep

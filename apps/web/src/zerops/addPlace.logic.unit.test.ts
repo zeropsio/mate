@@ -3,7 +3,6 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   ADD_STAGE_WORDS,
   placeCreates,
-  PUT_LIVE_WORDS,
   putLiveSays,
   stageDialogLine,
   stageOpenedBy,
@@ -26,11 +25,11 @@ const STAGE_CALM = {
 
 const LIVE_CALM = {
   sending: false,
-  nothingMerged: false,
+  ahead: false,
   otherWays: true,
   way: "zerops",
   findings: false,
-  setupMissing: false,
+  limit: false,
   hold: undefined,
   lost: undefined,
   stopped: false,
@@ -67,18 +66,10 @@ describe("addPlace.logic", () => {
     });
   });
 
-  // witness: apps/web/src/zerops/addPlace.logic.ts | if (input.nothingMerged && !input.otherWays) return { notice: "nothing-merged", foot: NONE }; → if (input.nothingMerged) return { notice: "nothing-merged", foot: NONE };
-  it("CDS-ADD-PLACE-WAYS: Put live with nothing merged asks a way where another is offered, and says there is nothing to put live only where none is; breaks: a person who could say where it already runs is told only to merge a change", () => {
-    expect(putLiveSays({ ...LIVE_CALM, nothingMerged: true, otherWays: false })).toEqual({
-      notice: "nothing-merged",
-      foot: { kind: "none" },
-    });
-    expect(putLiveSays({ ...LIVE_CALM, nothingMerged: true, way: undefined }).foot).toEqual({
-      kind: "reason",
-      words: PUT_LIVE_WORDS.chooseWay,
-    });
-    expect(putLiveSays({ ...LIVE_CALM, setupMissing: true, hold: "x" })).toEqual({
-      notice: "setup-missing",
+  // witness: apps/web/src/zerops/addPlace.logic.ts | if (input.ahead) return { notice: undefined, foot: NONE }; → if (input.ahead) return { notice: undefined, foot: { kind: "reason", words: "x" } };
+  it("CDS-ADD-PLACE-WAYS: While steps stand ahead of Put live they alone say why, whatever else holds it, and each hold is said once; breaks: a person with nothing merged reads a hold they can do nothing about beside the step that is theirs", () => {
+    expect(putLiveSays({ ...LIVE_CALM, ahead: true, hold: "x", findings: true })).toEqual({
+      notice: undefined,
       foot: { kind: "none" },
     });
     expect(putLiveSays({ ...LIVE_CALM, findings: true }).notice).toBe("findings");

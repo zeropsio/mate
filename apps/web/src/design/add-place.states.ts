@@ -49,28 +49,28 @@ export default {
     { id: "stage-failed", label: "A Stage that stopped: the dialog again, its steps a link" },
     {
       id: "live-confirm",
-      label: "First release: Trying it out picked by default, the press ready",
+      label: "First release: Standard picked by default, the press ready",
     },
     { id: "live-picked", label: "First release, picked: what goes out, what it creates" },
     {
       id: "live-customers",
-      label: "First release, For real customers picked: what it runs, what the app needs",
+      label: "First release, High availability picked: what it runs, what the app needs",
     },
     { id: "live-checking", label: "First release while its first release is checked" },
     { id: "live-moved", label: "First release after what goes out changed: Check again" },
     { id: "live-other-change", label: "First release while another change runs: it waits" },
     {
       id: "live-setup-missing",
-      label: "First release with no setup files for Production: the warning",
+      label: "Merged, and nothing says what it runs on: its setup stands ahead",
     },
-    {
-      id: "live-unmerged",
-      label: "First release with nothing merged, other ways offered: none picked",
-    },
-    {
-      id: "live-unmerged-alone",
-      label: "First release with nothing merged and no other way: Close only",
-    },
+    { id: "rows-unmerged", label: "Production with nothing merged: Merge a change first" },
+    { id: "live-unmerged", label: "Nothing merged, a change ready: Review change" },
+    { id: "live-unmerged-several", label: "Nothing merged, several changes ready" },
+    { id: "live-unmerged-making", label: "Nothing merged, a change being built: its Mate opens" },
+    { id: "live-unmerged-waits", label: "Nothing merged, a colleague merges it: Close" },
+    { id: "live-unmerged-nothing", label: "No change yet: tell the Mate what to build" },
+    { id: "live-unmerged-no-mate", label: "No change and no Mate of the reader's: Add a Mate" },
+    { id: "live-limit", label: "At Zerops' project limit: said before the press, which waits" },
     {
       id: "live-findings",
       label: "First release HQ refused on findings: the Mate is asked to fix them",
@@ -90,7 +90,7 @@ export default {
     {
       id: "plan-runtime",
       label:
-        "Put live with its services, For real customers: the app that can run several opened, its number alone",
+        "Put live with its services, High availability: the app that can run several opened, its number alone",
     },
     {
       id: "plan-database-ha",
@@ -139,6 +139,11 @@ export default {
     },
     { id: "live-sending", label: "First release pressed: on its way to HQ" },
     { id: "live-creating", label: "Production being created: its row opens its steps" },
-    { id: "live-failed", label: "Production that stopped: the dialog again, its steps a link" },
+    { id: "live-going", label: "The same window once pressed: Production is set up" },
+    { id: "live-releasing", label: "The same window: its first release deploys" },
+    { id: "live-waiting", label: "The same window: it waits for the reader to continue" },
+    { id: "live-waiting-other", label: "A colleague's Put live that waits for them" },
+    { id: "live-failed", label: "It stopped: why on the step that did, Put live again" },
+    { id: "live-live", label: "It is live: its address, a domain, what went out" },
   ],
 } as const satisfies FlowStates;

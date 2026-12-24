@@ -1,276 +1,266 @@
 /**
- * The *Put live* sheet, in the release sheet's anatomy (`WorkCardSheet`, `ProcessLine`): its
- * project over its title; who it is for, two tiles with their figures; the reader's step with the
- * press and the sheet's one other answer, *Already live elsewhere…*; then production set up and its
- * first release's steps (build, deploy, check, live), the same rows from ready to live — rings, a
- * spinner, ticks — and under the rule what goes out. Stopped, the step that stopped says why and
- * the press reads *Put live again* in its slot; live, the address stands where the press stood.
+ * *Put live* once it was pressed, in the confirm's own frame (`AddPlaceDialog`), so the window it
+ * was pressed in only changes what it holds: its title, the answer on the line under it, then its
+ * steps (`ProcessLine`), the press and Close in the foot. Stopped, the step that stopped says why
+ * and the press is *Put live again*; live, its address leads, to open or to copy, and how it got
+ * there folds under it. What went out is the one row every act has.
  */
 import type {
   ProcessPress,
   ProcessReader,
   PutLiveProcess,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
-import { formatUsd } from "@t3tools/shared/usageFormat";
+import { oneOrMany } from "@t3tools/shared/listWords";
 import { ChevronRightIcon } from "lucide-react";
-import { useId, type ReactNode, type Ref } from "react";
+import type { ReactNode, Ref } from "react";
 
-import { ALREADY_LIVE_ELSEWHERE } from "~/zerops/placeSheet";
+import { PUT_LIVE_WORDS, type PlaceFoot } from "~/zerops/addPlace.logic";
 import type { PutLiveSheetView, PutLiveShapeChoice } from "~/zerops/putLive.logic";
 import type { OperationPresses } from "~/zerops/useOperationPresses";
 
-import { Button } from "../ui/button";
-import { RadioGroup, RadioRow } from "../ui/radio-group";
-import { Text } from "../ui/text";
+import { PlacePageLink } from "../settingsNext/SettingsSubPage";
+import { Alert, AlertAction, AlertTitle } from "../ui/alert";
+import { InlineButton } from "../ui/button";
+import { CopyButton } from "../ui/copy-button";
+import { Dot } from "../ui/dot";
+import { Row } from "../ui/row";
 import { HqProblems } from "./review/HqProblems";
-import { OperationPressSaid, operationPressSays } from "./OperationPressSaid";
-import { ProcessAsk, ProcessLine, StepPress } from "./process/ProcessLine";
-import { ReleaseChangeRows, WhatGoesOut } from "./review/ZeropsReleaseReview";
-import { WorkCardSheet } from "./review/WorkSheet";
+import { AddPlaceDialog } from "./place/AddPlaceDialog";
+import { topUpPress } from "./place/PutLiveConfirm";
+import { WhatRow, WhatRows } from "./place/WhatRow";
+import type { ProjectLimitHeld } from "./ZeropsCreditForecast";
+import { ProcessLine, StepPress } from "./process/ProcessLine";
+import { ReleaseChangeRows } from "./review/ZeropsReleaseReview";
 import type { ReviewReleaseRow } from "./review/ZeropsReviewSurface";
-
-/** Its project over its title, which opens the project's page. */
-export function ProjectTrail({
-  name,
-  onOpen,
-}: {
-  readonly name: string;
-  readonly onOpen: () => void;
-}) {
-  return (
-    <Button onClick={onOpen} size="sm" variant="ghost-muted">
-      {name}
-      <ChevronRightIcon aria-hidden="true" />
-    </Button>
-  );
-}
 
 export function PutLiveSheet({
   project,
   view,
   process,
   reader,
-  shapes,
-  shape,
+  chosen,
   changes,
-  seat,
   foot,
   findings,
-  onShape,
+  onChange,
   onPress,
-  stepPresses,
+  stepPresses = NO_PRESSES,
   onStepPress,
-  onElsewhere,
-  onProject,
   onClose,
   headingRef,
   waiting,
+  limit,
+  sending = false,
+  place,
 }: {
   readonly project: string;
   readonly view: PutLiveSheetView;
   /** Its steps from the press to live (`processSteps`' `put-live`). */
   readonly process: PutLiveProcess;
   readonly reader: ProcessReader;
-  /** Who production may be for, from the setup files; `undefined` while they are read. */
-  readonly shapes: ReadonlyArray<PutLiveShapeChoice> | undefined;
-  readonly shape: PutLiveShapeChoice["shape"] | undefined;
+  /** Who it is for, as it was pressed; `undefined` where that is not known here. */
+  readonly chosen: PutLiveShapeChoice | undefined;
   /** What goes out with its first release; `undefined` while HQ's offer is read. */
   readonly changes: ReadonlyArray<ReviewReleaseRow> | undefined;
-  /**
-   * Under its title, where its release can be looked at (`ReleaseSeat`): Stage, or the missing
-   * Stage, before it is live; Production once it is.
-   */
-  readonly seat?: ReactNode;
-  /** Under the steps, past why the press waits: what a stop left, or its End. */
+  /** Under the steps: what a stop left, or its End. */
   readonly foot?: ReactNode;
   /** What HQ's review of the first release found, where it stops the release before set-up. */
   readonly findings?: Parameters<typeof HqProblems>[0]["problems"];
-  readonly onShape: (shape: PutLiveShapeChoice["shape"]) => void;
+  /** Back to the question, its answer kept; none where it may not be answered again. */
+  readonly onChange?: (() => void) | undefined;
   /** The press on the reader's step (`view.press`). */
   readonly onPress: () => void;
   /** Its release's failed step's way out (`failedDeployWayOut`), where it offers the reader one. */
   readonly stepPresses?: ReadonlyArray<ProcessPress> | undefined;
   readonly onStepPress?: ((press: ProcessPress) => void) | undefined;
-  readonly onElsewhere: () => void;
-  readonly onProject: () => void;
   readonly onClose: () => void;
   /** Its title, which takes the focus as the sheet opens, so no press lights a ring unasked. */
   readonly headingRef?: Ref<HTMLHeadingElement> | undefined;
   /**
    * The Continue and End of a run that waits for the reader (`useOperationPresses`): the
-   * Continue's working word and hold, and what HQ said of either, under the reader's step.
+   * Continue's working word and hold, and what HQ said of either, at the press.
    */
   readonly waiting?: OperationPresses | undefined;
+  /** Zerops' project limit, after a stop: again would stop there again, so the press is the way out. */
+  readonly limit?: ProjectLimitHeld | undefined;
+  /** Pressed again, and HQ has not answered yet. */
+  readonly sending?: boolean;
+  /** Production as its page is addressed: where a domain of the person's own is set. */
+  readonly place?: { readonly groupId: string; readonly environmentId: string } | undefined;
 }) {
-  const asked = useId();
+  // Live by HQ, its release still on its way, is under way to the reader; one whose release
+  // stopped did not go live.
+  const stopped =
+    view.at === "failed" ||
+    (view.at === "live" && process.steps.some(({ state }) => state === "failed"));
+  const going = !stopped && (view.at === "running" || (view.at === "live" && !view.wentOut));
+  const site = view.wentOut ? process.site : undefined;
   const { press } = view;
-  // The reader's Continue, on its way: its working word, held; what came of it, under their step.
+  // The reader's Continue, on its way: its working word, held; what came of it, at the press.
   const continuing = press?.act === "continue" ? waiting?.continue : undefined;
-  // Why a held press waits stands right under it, where the eye goes when it does not answer;
-  // a hold with no press of the reader's stays under the steps. Said once, either way.
-  const holdAtPress = press?.held === true && view.hold !== undefined;
-  const yours =
-    press === undefined ? (
-      stepPresses === undefined || stepPresses.length === 0 ? null : (
-        <>
-          {stepPresses.map((each) => (
-            <StepPress key={each.act} onPress={onStepPress} press={each} />
-          ))}
-        </>
-      )
-    ) : (
-      <>
-        <StepPress
-          onPress={press.held ? undefined : onPress}
-          press={{
-            act:
-              press.act === "ask-to-fix"
-                ? "ask-to-fix"
-                : press.act === "check-again"
-                  ? "try-again"
-                  : "release",
-            label: continuing?.word ?? press.label,
-            look: "primary",
-            disabled: continuing?.held === true,
-          }}
-        />
-        {view.elsewhere ? (
-          <Button onClick={onElsewhere} size="sm" variant="link">
-            {ALREADY_LIVE_ELSEWHERE}…
-          </Button>
-        ) : null}
-      </>
-    );
-  // A reader HQ refuses has nothing to answer before a run: the ask stands only where it is
-  // theirs to answer, or answered.
-  const askShown =
-    (shapes === undefined || shapes.length > 0) &&
-    (view.shapeOpen || shape !== undefined || view.at !== "ready");
-  return (
-    <WorkCardSheet
-      card={
-        <div className="grid min-w-0 gap-4">
-          <ProcessLine
-            lead={
-              askShown ? (
-                <ProcessAsk
-                  answered={shape !== undefined || !view.shapeOpen}
-                  question="Who is it for?"
-                >
-                  <PutLiveShapeTiles
-                    disabled={!view.shapeOpen}
-                    id={asked}
-                    onShape={onShape}
-                    shape={shape}
-                    shapes={shapes}
-                  />
-                </ProcessAsk>
-              ) : null
-            }
-            process={process}
-            reader={reader}
-            writing={press?.held === true}
-            under={
-              !holdAtPress && press?.act === "continue" && operationPressSays(waiting)
-                ? { yours: <OperationPressSaid presses={waiting} /> }
-                : holdAtPress
-                  ? {
-                      "put-live": (
-                        <Text render={<p />} role="status" variant="remark">
-                          {view.hold}
-                        </Text>
-                      ),
-                    }
-                  : undefined
-            }
-            yours={yours}
-          />
-        </div>
-      }
-      foot={
-        (view.hold === undefined || holdAtPress) &&
-        foot === undefined &&
-        findings === undefined ? undefined : (
+  // One press in the foot: the reader's step's own, else the failed step's first way out.
+  const [first, ...others] = press === undefined ? stepPresses : [undefined, ...stepPresses];
+  const label = press?.label ?? first?.label;
+  const answer = chosen === undefined ? [] : [chosen.title, chosen.monthly ?? []].flat();
+  const limited = view.at === "failed" && limit !== undefined;
+  const steps = (
+    <ProcessLine
+      process={process}
+      reader={reader}
+      writing={press?.held === true}
+      yours={
+        others.length === 0 ? null : (
           <>
-            {/* What HQ's review of the first release found: the reader's step holds its ask. */}
-            <HqProblems asked={view.press?.act === "ask-to-fix"} problems={findings} />
-            {view.hold === undefined || holdAtPress ? null : (
-              <Text render={<p />} role="status" variant="remark">
-                {view.hold}
-              </Text>
+            {others.flatMap((each) =>
+              each === undefined
+                ? []
+                : [<StepPress key={each.act} onPress={onStepPress} press={each} />],
             )}
-            {foot}
           </>
         )
       }
-      headingRef={headingRef}
-      onClose={onClose}
-      sites={seat}
-      title={view.title}
-      trail={<ProjectTrail name={project} onOpen={onProject} />}
-    >
-      {changes === undefined || changes.length === 0 ? null : (
-        <WhatGoesOut
-          count={String(changes.length)}
-          outcome={view.wentOut ? { kind: "released", at: undefined } : { kind: "offered" }}
-        >
+    />
+  );
+  const out =
+    changes === undefined || changes.length === 0 ? null : (
+      <WhatRow
+        meta={`${String(changes.length)} ${oneOrMany(changes.length, "change", "changes")}`}
+        title={view.wentOut ? PUT_LIVE_WORDS.wentOut : PUT_LIVE_WORDS.goesOut}
+      >
+        <div className="px-3 pt-1 pb-3">
           <ReleaseChangeRows rows={changes} />
-        </WhatGoesOut>
-      )}
-    </WorkCardSheet>
+        </div>
+      </WhatRow>
+    );
+  return (
+    <AddPlaceDialog
+      foot={footOf({ going, hold: view.hold, waiting })}
+      headingRef={headingRef}
+      leave="close"
+      line={
+        <>
+          {site !== undefined
+            ? PUT_LIVE_WORDS.liveLine
+            : answer.length > 0
+              ? answer.join(" \u00b7 ")
+              : PUT_LIVE_WORDS.line}
+          {onChange === undefined || !stopped ? null : (
+            <>
+              {" \u00b7 "}
+              <InlineButton onClick={onChange}>Change</InlineButton>
+            </>
+          )}
+        </>
+      }
+      makes={
+        site === undefined ? (
+          <>
+            {steps}
+            {foot}
+            {out === null ? null : <WhatRows>{out}</WhatRows>}
+          </>
+        ) : (
+          <>
+            <LiveAddress site={site} />
+            {place === undefined ? null : (
+              <WhatRows>
+                <Row
+                  control={
+                    <ChevronRightIcon aria-hidden="true" className="size-4 text-muted-foreground" />
+                  }
+                  controlStays
+                  pressable
+                  render={
+                    <PlacePageLink
+                      groupId={place.groupId}
+                      place={place.environmentId}
+                      sub="addresses"
+                    />
+                  }
+                  size="sm"
+                  title="Use your own domain"
+                />
+              </WhatRows>
+            )}
+          </>
+        )
+      }
+      notice={
+        findings !== undefined && findings.length > 0 ? (
+          <HqProblems asked={press?.act === "ask-to-fix"} problems={findings} />
+        ) : limited ? (
+          limit.notice
+        ) : undefined
+      }
+      onCancel={onClose}
+      onPress={() => {
+        if (press !== undefined) onPress();
+        else if (first !== undefined) onStepPress?.(first);
+      }}
+      press={
+        limited
+          ? topUpPress(limit)
+          : site !== undefined
+            ? { label: "Open", working: "Open", sending: false, held: false, href: site.url }
+            : label === undefined
+              ? undefined
+              : {
+                  label: continuing?.word ?? label,
+                  working: press?.act === "put-live" ? PUT_LIVE_WORDS.working : label,
+                  sending,
+                  held:
+                    press?.held === true || continuing?.held === true || first?.disabled === true,
+                }
+      }
+      title={
+        going
+          ? PUT_LIVE_WORDS.going(project)
+          : view.wentOut
+            ? PUT_LIVE_WORDS.live(project)
+            : stopped
+              ? PUT_LIVE_WORDS.stopped(project)
+              : press?.act === "continue" || press?.act === "review"
+                ? PUT_LIVE_WORDS.waits(project)
+                : // Whose turn it is, of which project: nothing else in the window names it.
+                  `${project} ${view.title.charAt(0).toLowerCase()}${view.title.slice(1)}`
+      }
+    />
   );
 }
 
-/**
- * *Who is it for?*: one tile per answer the setup files give, with its figures; never picked for
- * the person. Both tiles' room is held while the files are read.
- */
-export function PutLiveShapeTiles({
-  shapes,
-  shape,
-  onShape,
-  disabled,
-  id,
+const NO_PRESSES: ReadonlyArray<ProcessPress> = [];
+
+/** The foot's line: what HQ said of the reader's press, why it waits, or that it may be closed. */
+function footOf({
+  going,
+  hold,
+  waiting,
 }: {
-  readonly shapes: ReadonlyArray<PutLiveShapeChoice> | undefined;
-  readonly shape: PutLiveShapeChoice["shape"] | undefined;
-  readonly onShape: (shape: PutLiveShapeChoice["shape"]) => void;
-  readonly disabled?: boolean | undefined;
-  readonly id?: string | undefined;
-}) {
-  if (shapes === undefined)
-    // Both tiles' room, held empty while the setup files are read.
-    return <span aria-hidden="true" className="block min-h-18" />;
+  readonly going: boolean;
+  readonly hold: string | undefined;
+  readonly waiting: OperationPresses | undefined;
+}): PlaceFoot {
+  if (waiting?.failure != null) return { kind: "refused", words: waiting.failure };
+  const words = waiting?.line ?? hold ?? (going ? PUT_LIVE_WORDS.carriesOn : undefined);
+  return words === undefined ? { kind: "none" } : { kind: "reason", words };
+}
+
+/** What a first release ends on: its address, live, to open or to copy. */
+function LiveAddress({ site }: { readonly site: { readonly host: string; readonly url: string } }) {
   return (
-    <RadioGroup
-      aria-label="Who is it for?"
-      disabled={disabled}
-      id={id}
-      className="-mx-3"
-      layout="list"
-      onValueChange={(value) => {
-        const chosen = shapes.find((choice) => choice.shape === value);
-        if (chosen !== undefined) onShape(chosen.shape);
-      }}
-      value={shape ?? null}
-    >
-      {shapes.map((choice) => (
-        <RadioRow
-          key={choice.shape}
-          line={choice.figures}
-          lineWraps
-          meta={
-            choice.from === undefined ? undefined : (
-              <span className="tabular-nums text-foreground">
-                from {formatUsd(choice.from)} / month
-              </span>
-            )
-          }
-          size="sm"
-          title={choice.title}
-          value={choice.shape}
-        />
-      ))}
-    </RadioGroup>
+    <Alert icon={<Dot tone="success" />} surface="tint" variant="success">
+      <AlertTitle>
+        <InlineButton
+          className="wrap-anywhere whitespace-normal"
+          render={<a href={site.url} rel="noopener noreferrer" target="_blank" />}
+          tone="plain"
+        >
+          {site.host}
+        </InlineButton>
+      </AlertTitle>
+      <AlertAction>
+        <CopyButton label="the address" value={site.host} />
+      </AlertAction>
+    </Alert>
   );
 }

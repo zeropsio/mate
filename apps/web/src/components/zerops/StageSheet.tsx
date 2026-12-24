@@ -9,6 +9,7 @@ import type {
   AddStageProcess,
   ProcessReader,
 } from "@t3tools/client-runtime/zerops/work/processSteps";
+import { ChevronRightIcon } from "lucide-react";
 import { useState, type ReactNode, type Ref } from "react";
 
 import type { StageSheetModel } from "~/zerops/addStage.logic";
@@ -18,11 +19,20 @@ import { Button } from "../ui/button";
 import { Skeleton } from "../ui/skeleton";
 import { Text } from "../ui/text";
 import { ProcessLine, StepPress } from "./process/ProcessLine";
-import { ProjectTrail } from "./PutLiveSheet";
 import { HqProblems } from "./review/HqProblems";
 import { OperationPressSaid, operationPressSays } from "./OperationPressSaid";
 import { WorkCardSheet } from "./review/WorkSheet";
 import { ZeropsOperationEndDialog } from "./ZeropsOperationEnd";
+
+/** Its project over its title, which opens the project's page. */
+function ProjectTrail({ name, onOpen }: { readonly name: string; readonly onOpen: () => void }) {
+  return (
+    <Button onClick={onOpen} size="sm" variant="ghost-muted">
+      {name}
+      <ChevronRightIcon aria-hidden="true" />
+    </Button>
+  );
+}
 
 export function StageSheet({
   model,

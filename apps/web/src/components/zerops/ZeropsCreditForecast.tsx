@@ -12,6 +12,7 @@
 import type { ReactNode } from "react";
 
 import { useCreditForecast } from "~/zerops/useCreditForecast";
+import { useProjectLimit } from "~/zerops/useProjectLimit";
 import { hqCreditUrl } from "~/zerops/hqCredit";
 import { useCreditOffers } from "~/zerops/usePlatformCapabilities";
 
@@ -35,6 +36,9 @@ function creditForecastWords({ projects, limit }: CreditForecastAnswer): {
   };
 }
 
+/** The way out's name, wherever it is pressed. */
+export const TOP_UP = "Top up in HQ";
+
 /** What the forecast answers of an unverified organization at its limit: its projects and the limit. */
 type CreditForecastAnswer = { readonly projects: number; readonly limit: number };
 
@@ -57,13 +61,48 @@ export function ProjectLimit({
   );
 }
 
+/** The limit for a window whose own press becomes the way out: the notice without one, and where it is. */
+export interface ProjectLimitHeld {
+  readonly notice: ReactNode;
+  /** Where the reader tops up; none where only an owner may. */
+  readonly topUp: string | undefined;
+}
+
+/** {@link ProjectLimitHeld} where the organization is at the limit; `undefined` below it. */
+export function ProjectLimitPress({
+  organizationId,
+  children,
+}: {
+  readonly organizationId: string | null;
+  readonly children: (limit: ProjectLimitHeld | undefined) => ReactNode;
+}) {
+  const limit = useProjectLimit(organizationId);
+  return children(
+    limit === undefined
+      ? undefined
+      : {
+          notice: (
+            <CreditForecastLine
+              forecast={limit.forecast}
+              organizationId={limit.organizationId}
+              press="none"
+            />
+          ),
+          topUp: limit.topUp,
+        },
+  );
+}
+
 /** The line itself, for a dialog that reads the limit before it opens (`useCreditForecastRead`). */
 export function CreditForecastLine({
   forecast,
   organizationId,
+  press = "here",
 }: {
   readonly forecast: CreditForecastAnswer;
   readonly organizationId: string;
+  /** `none` where the surface's own press is the way out (`ProjectLimitPress`). */
+  readonly press?: "here" | "none";
 }) {
   const { addCredit } = useCreditOffers();
   const words = creditForecastWords(forecast);
@@ -79,14 +118,14 @@ export function CreditForecastLine({
       <AlertDescription>
         {addCredit ? words.line : `${words.line} Ask an owner to top up.`}
       </AlertDescription>
-      {addCredit ? (
+      {addCredit && press === "here" ? (
         <AlertAction>
           <Button
             render={<a href={hqCreditUrl(organizationId)} rel="noreferrer" target="_blank" />}
             size="xs"
             variant="outline"
           >
-            Top up in HQ
+            {TOP_UP}
             <ArrowUpRightIcon aria-hidden="true" />
           </Button>
         </AlertAction>

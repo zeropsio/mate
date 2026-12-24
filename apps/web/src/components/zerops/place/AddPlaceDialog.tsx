@@ -10,6 +10,7 @@
  * named press; pressed, the press says its working word at the same width. The host closes the
  * dialog once HQ took the press: the place's row says *Being created* from then on.
  */
+import { ArrowUpRightIcon } from "lucide-react";
 import { useState, type ReactNode, type Ref } from "react";
 
 import type { PlaceFoot } from "~/zerops/addPlace.logic";
@@ -27,7 +28,10 @@ import {
   DialogTitle,
 } from "../../ui/dialog";
 import { Failure } from "../../ui/failure";
+import { Spinner } from "../../ui/spinner";
 import { Text } from "../../ui/text";
+
+const LEAVE = { cancel: "Cancel", close: "Close", back: "Back" } as const;
 
 export const ADD_PLACE_WORDS = { more: "More options", cancel: "Cancel", close: "Close" } as const;
 
@@ -39,16 +43,18 @@ export function AddPlaceDialog({
   makes,
   notice,
   more,
+  elsewhere,
   foot,
   press,
   onPress,
   onCancel,
   onDetails,
   headingRef,
+  leave = "cancel",
 }: {
   readonly title: string;
-  /** What the place is, in one line. */
-  readonly line: string;
+  /** What the place is, in one line; under way, the answer it was started with. */
+  readonly line: ReactNode;
   /** How it comes about, where it has more than one way (Production). */
   readonly way?: ReactNode;
   /** The one thing the person answers: a Stage's name, who Production is for, a way's field. */
@@ -66,6 +72,8 @@ export function AddPlaceDialog({
         readonly children: ReactNode;
       }
     | undefined;
+  /** The way to a place this press does not make, said last in the panel. */
+  readonly elsewhere?: ReactNode;
   readonly foot: PlaceFoot;
   /** The named press; none where nothing can be pressed here: the foot is a single Close. */
   readonly press:
@@ -75,6 +83,10 @@ export function AddPlaceDialog({
         readonly working: string;
         readonly sending: boolean;
         readonly held: boolean;
+        /** Held by a read on its way: what is read, said to a screen reader; the press turns. */
+        readonly reading?: string | undefined;
+        /** Where it leads outside Mate: the press is a link to it. */
+        readonly href?: string | undefined;
       }
     | undefined;
   readonly onPress: () => void;
@@ -83,10 +95,15 @@ export function AddPlaceDialog({
   readonly onDetails?: (() => void) | undefined;
   /** Its title, which takes the focus as it opens, so no press lights a ring unasked. */
   readonly headingRef?: Ref<HTMLHeadingElement> | undefined;
+  /**
+   * What the other press does: before the press *Cancel*; under way *Close*, which stops nothing;
+   * on a way beside the first, *Back* to it.
+   */
+  readonly leave?: keyof typeof LEAVE;
 }) {
   const sending = press?.sending === true;
   return (
-    <div className="flex min-h-0 flex-col" data-add-place="">
+    <div className="flex min-h-0 flex-1 flex-col" data-add-place="">
       <DialogHeader>
         <DialogTitle ref={headingRef} tabIndex={-1}>
           {title}
@@ -94,36 +111,52 @@ export function AddPlaceDialog({
         <DialogDescription>{line}</DialogDescription>
       </DialogHeader>
       <DialogPanel>
-        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6 transition-opacity duration-200 ease-out-strong starting:opacity-0 motion-reduce:transition-none">
+          {notice}
           {way}
           {ask}
           {makes}
-          {notice}
           {more === undefined ? null : (
             <More disabled={sending} open={more.open} said={more.said}>
               {more.children}
             </More>
           )}
+          {elsewhere}
         </div>
       </DialogPanel>
-      <DialogFooter className="sm:flex-col sm:items-stretch sm:justify-start">
+      <DialogFooter className="mt-auto sm:flex-col sm:items-stretch sm:justify-start">
         <div className="flex flex-col gap-x-4 gap-y-3 sm:flex-row sm:items-center">
           <div className="min-w-0 flex-1 max-sm:empty:hidden sm:min-h-5" role="status">
             <Foot foot={foot} onDetails={onDetails} />
           </div>
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <div className="flex gap-2 sm:justify-end">
             {press === undefined ? (
-              <Button onClick={onCancel} type="button" variant="outline">
+              <Button className="max-sm:flex-1" onClick={onCancel} type="button" variant="outline">
                 {ADD_PLACE_WORDS.close}
               </Button>
+            ) : press.href !== undefined ? (
+              <>
+                <Button onClick={onCancel} type="button" variant="ghost">
+                  {LEAVE[leave]}
+                </Button>
+                <Button
+                  className="max-sm:flex-1"
+                  render={<a href={press.href} rel="noreferrer" target="_blank" />}
+                  variant="primary"
+                >
+                  {press.label}
+                  <ArrowUpRightIcon aria-hidden="true" />
+                </Button>
+              </>
             ) : (
               <>
                 <Button disabled={sending} onClick={onCancel} type="button" variant="ghost">
-                  {ADD_PLACE_WORDS.cancel}
+                  {LEAVE[leave]}
                 </Button>
                 <Button
-                  aria-busy={sending || undefined}
-                  aria-label={sending ? press.working : press.label}
+                  aria-busy={sending || press.reading !== undefined || undefined}
+                  aria-label={sending ? press.working : (press.reading ?? press.label)}
+                  className="max-sm:flex-1"
                   disabled={press.held || sending}
                   onClick={onPress}
                   type="button"
@@ -132,14 +165,24 @@ export function AddPlaceDialog({
                   <span className="grid">
                     <span
                       aria-hidden={sending}
-                      className={cn("col-start-1 row-start-1", sending && "invisible")}
+                      className={cn(
+                        "col-start-1 row-start-1 flex items-center justify-center gap-1.5",
+                        sending && "invisible",
+                      )}
                     >
+                      {press.reading === undefined ? null : (
+                        <Spinner aria-hidden="true" role="presentation" size="sm" />
+                      )}
                       {press.label}
                     </span>
                     <span
                       aria-hidden={!sending}
-                      className={cn("col-start-1 row-start-1", !sending && "invisible")}
+                      className={cn(
+                        "col-start-1 row-start-1 flex items-center justify-center gap-1.5",
+                        !sending && "invisible",
+                      )}
                     >
+                      <Spinner aria-hidden="true" role="presentation" size="sm" />
                       {press.working}
                     </span>
                   </span>

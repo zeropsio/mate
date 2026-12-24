@@ -40,7 +40,7 @@ export function useProductionPlan(
   return {
     shape,
     plan,
-    shapes: shapesSaying(shapes, shape, services, edits),
+    shapes: shapesSaying(shapes, services, edits),
     pick,
     edit: (hostname, change) => {
       const service = services.find((each) => each.hostname === hostname);
