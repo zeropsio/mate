@@ -11,8 +11,7 @@ import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { appLazy } from "~/lib/appChunks";
 import { cn } from "~/lib/utils";
-import { useAccountDataOptional } from "~/zerops/accountData";
-import { useOperationPresses } from "~/zerops/useOperationPresses";
+import { useOldKeyDelete } from "~/zerops/useOldKeyDelete";
 import { useTaskMarkDone, useTaskReply } from "~/zerops/useTaskSession";
 import { useAskMate } from "~/zerops/useAskMate";
 import { useSendCard } from "~/zerops/useSendCard";
@@ -30,7 +29,6 @@ import {
   projectWaitLabel,
   type NeedsYouEntry,
   type WaitingMateItem,
-  type WaitingOldKey,
   type WaitingReleaseAsk,
 } from "~/zerops/waiting.logic";
 import { fixRequest, type NeedsYouAct } from "~/zerops/waitingKinds";
@@ -260,20 +258,12 @@ function ReleaseAskedWait({
 /** A handed-over Mate's old key, deleted in place; HQ's refusal is said under the press. */
 function OldKeyWait({
   entry,
-  oldKey: { groupId, operationId },
+  oldKey,
 }: {
   readonly entry: Extract<NeedsYouEntry, { readonly kind: "one" }>;
-  readonly oldKey: WaitingOldKey;
+  readonly oldKey: Parameters<typeof useOldKeyDelete>[0];
 }) {
-  const orgId = useAccountDataOptional()?.orgId ?? null;
-  const presses = useOperationPresses(
-    orgId === null
-      ? undefined
-      : { kind: "continue-operation", orgId, id: operationId, appId: groupId },
-    undefined,
-    entry.row.word ?? undefined,
-    "Deleting…",
-  );
+  const presses = useOldKeyDelete(oldKey, entry.row.word ?? undefined);
   const press = presses.continue;
   const said = presses.failure !== null || presses.line !== null;
   return (
