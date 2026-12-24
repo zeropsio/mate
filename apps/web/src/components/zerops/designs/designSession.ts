@@ -1201,6 +1201,8 @@ export function createDesignSession(
   let keptSeats = new Set<string>();
   /** The browser could not keep them: said once. */
   let keepSaid = false;
+  /** The page the person's last edit or undo was on: what holds still as the pages settle. */
+  let workedOn: string | null = null;
   /** The steps a closed tab left of this design are put on once, when its Mate first speaks. */
   let adopted = false;
   /** This canvas's own mark, the end of its seat: claimed at its first step, let go as it goes. */
@@ -1817,13 +1819,16 @@ export function createDesignSession(
           Math.max(box.x - middle.x, 0, middle.x - box.x - box.width),
           Math.max(box.y - middle.y, 0, middle.y - box.y - box.height),
         );
+      // The page the person is working on holds still first: their own edit never slides it.
       const anchor = seen
         .flatMap((screen) => {
           const was = screenBox(state, screen);
           const now = places.get(screen);
-          return was && now ? [{ was, now }] : [];
+          return was && now ? [{ screen, was, now }] : [];
         })
-        .toSorted((a, b) => away(a.was) - away(b.was))[0];
+        .toSorted((a, b) =>
+          a.screen === workedOn ? -1 : b.screen === workedOn ? 1 : away(a.was) - away(b.was),
+        )[0];
       if (!anchor) return null;
       const dx = anchor.now.x - anchor.was.x;
       const dy = anchor.now.y - anchor.was.y;
@@ -2129,6 +2134,8 @@ export function createDesignSession(
     };
     /** The person's new steps, shown at once, kept in the browser and sent. */
     const queue = (made: ReadonlyArray<PendingStep>, extra: Parameters<typeof show>[1] = {}) => {
+      workedOn =
+        made.find(({ step }) => designFileKind(step.file) === "screen")?.step.file ?? workedOn;
       pending = [...pending, ...made];
       let folded = fold();
       const rowed = rowsOf(made, folded.files);
@@ -2449,22 +2456,12 @@ export function createDesignSession(
     };
 
     /**
-     * The one rule for what is in view with the cards open: whole on the stage beside the cards,
-     * nothing moves. Else `box` (world) comes into the room between the cards and the bars, moved
-     * no further than it must (`viewToSee`): that room's margins say where a glide brings it, and
-     * are no test, which a page fitted to the stage would fail by a few pixels.
+     * The one rule for what an act shows: any of `box` (world) in sight between the cards and the
+     * bars, nothing moves and the zoom stays; out of sight, it comes in by the shortest move at the
+     * same zoom (`viewToSee`).
      */
     const see = (box: Box) => {
       const { view, viewport, insetLeft, insetRight, insetBottom } = get();
-      const left = view.x + box.x * view.zoom;
-      const top = view.y + box.y * view.zoom;
-      if (
-        left >= insetLeft &&
-        top >= 0 &&
-        left + box.width * view.zoom <= viewport.width - insetRight &&
-        top + box.height * view.zoom <= viewport.height - insetBottom
-      )
-        return;
       const to = viewToSee(
         view,
         {
@@ -2482,8 +2479,8 @@ export function createDesignSession(
     };
 
     /**
-     * What an undo or a redo changed is seen: in view already, nothing moves; else the view glides
-     * just far enough to hold it, at its zoom, and goes out only when it does not fit (`viewToSee`).
+     * What an undo or a redo changed is seen: any of it in sight, nothing moves; else the view
+     * glides at its zoom just far enough to bring it in (`viewToSee`).
      */
     const seeTakenBack = async (
       files: DesignChange["files"],

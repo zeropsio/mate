@@ -67,33 +67,22 @@ export interface SeenView {
 }
 
 /**
- * The view that holds `box` (world), moved no further than it must: null when it is in view
- * already; at the same zoom when it fits there; else zoomed out until it fits, never in.
+ * The view in which `box` (world) is in sight, at the same zoom, moved no further than it must:
+ * null when any of it is in sight already (an edit or an undo never moves a view that shows what
+ * it changed). Out of sight, it comes in whole where it fits; where it does not, it fills the room
+ * from its nearer side. The zoom never changes.
  */
 export function viewToSee(view: SeenView, room: ViewRoom, box: Box): SeenView | null {
   const left = view.x + box.x * view.zoom;
   const top = view.y + box.y * view.zoom;
   const right = left + box.width * view.zoom;
   const bottom = top + box.height * view.zoom;
-  if (left >= room.left && right <= room.right && top >= room.top && bottom <= room.bottom) {
-    return null;
-  }
-  const width = room.right - room.left;
-  const height = room.bottom - room.top;
-  const zoom = Math.min(
-    view.zoom,
-    width / Math.max(1, box.width),
-    height / Math.max(1, box.height),
-  );
-  if (zoom < view.zoom) {
-    return {
-      zoom,
-      x: room.left + (width - box.width * zoom) / 2 - box.x * zoom,
-      y: room.top + (height - box.height * zoom) / 2 - box.y * zoom,
-    };
-  }
-  const by = (low: number, high: number, from: number, to: number) =>
-    low < from ? from - low : high > to ? to - high : 0;
+  if (right > room.left && left < room.right && bottom > room.top && top < room.bottom) return null;
+  /** The shortest shift along one side that brings `[low, high]` into `[from, to]`. */
+  const by = (low: number, high: number, from: number, to: number) => {
+    if (high - low <= to - from) return low < from ? from - low : high > to ? to - high : 0;
+    return high <= from ? to - high : low >= to ? from - low : 0;
+  };
   return {
     zoom: view.zoom,
     x: view.x + by(left, right, room.left, room.right),
