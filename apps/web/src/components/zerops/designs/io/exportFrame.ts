@@ -10,7 +10,7 @@ import { bringOutsideIn } from "@t3tools/shared/design/io/outside";
 import { withMoves } from "@t3tools/shared/design/io/play";
 import type { NodeId } from "@t3tools/shared/design/model";
 
-import type { DesignSession } from "../designSession";
+import { screenBox, type DesignSession } from "../designSession";
 import { composeLibraryOf, pageFilesOf } from "../panel/designFiles";
 import { designTailwindUrl } from "../panel/designTailwind";
 import {
@@ -158,7 +158,7 @@ export async function drawScreen(
   const width = tree.head.width;
   // The frame the canvas shows: the height the screen names, else the one the canvas gives it (what
   // it holds, at least its device's height), never what its flowing content alone measures.
-  const height = tree.head.height ?? session.heights.get(screen) ?? 900;
+  const height = tree.head.height ?? screenBox(session, screen)?.height ?? 900;
 
   const frame = document.createElement("iframe");
   frame.setAttribute("sandbox", "allow-scripts");
