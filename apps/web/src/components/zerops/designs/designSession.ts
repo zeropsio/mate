@@ -57,6 +57,7 @@ import { agoWords } from "@t3tools/shared/timeWords";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 
 import { firstPageView, nothingDrawn } from "./canvas/firstSheet";
+import { lighterPicture } from "./io/lighterPicture";
 import {
   keptViewOpens,
   READ_ZOOM,
@@ -2935,10 +2936,11 @@ export function createDesignSession(
           set({ view });
         } else glideView(view, drawing ? WATCH_GLIDE_MS : REFIT_GLIDE_MS);
       },
-      // A picture or a font is stored by the Mate: it waits for it, said at the press.
+      // A picture or a font is stored by the Mate: it waits for it, said at the press. A picture
+      // goes as its same pixels in fewer bytes, by whichever way it came (`lighterPicture`).
       putAsset: async (file) => {
         if (get().sourceState !== "live") throw awayWithFile();
-        const name = await latest.putAsset(file);
+        const name = await latest.putAsset(await lighterPicture(file));
         if (!get().assets.has(name)) set({ assetsComing: new Set(get().assetsComing).add(name) });
         return name;
       },
