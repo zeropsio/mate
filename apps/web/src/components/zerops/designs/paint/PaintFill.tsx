@@ -59,6 +59,7 @@ import {
   drawnColors,
   sharedOf,
   styleEdit,
+  tokenLabel,
 } from "../inspector/inspector.logic";
 import {
   Choices,
@@ -481,10 +482,10 @@ function FillLayers({
   // A video fits, crops and rounds as a picture does; how it plays is its own switches.
   const videos = elements.every((element) => element.node.tag === "video");
   // The design's own colours, its brand first: a new gradient or mesh starts in them.
-  const colors = hands.tokens
+  const colorTokens = hands.tokens
     .filter((token) => token.kind === "color")
-    .toSorted((a, b) => Number(b.name.includes("brand")) - Number(a.name.includes("brand")))
-    .map((token) => `var(${token.name})`);
+    .toSorted((a, b) => Number(b.name.includes("brand")) - Number(a.name.includes("brand")));
+  const colors = colorTokens.map((token) => `var(${token.name})`);
   return (
     <InspectorSection
       actions={
@@ -503,12 +504,43 @@ function FillLayers({
               <TooltipPopup>Add a fill</TooltipPopup>
             </Tooltip>
             <MenuPopup align="end">
-              <MenuItem
-                disabled={base}
-                onClick={() => hands.edit(styleEdit(elements, { "background-color": "#ffffff" }))}
-              >
-                Colour
-              </MenuItem>
+              {/* The design's own colours stand beside white: a brand fill is one press (1.8). */}
+              {colorTokens.length === 0 || base ? (
+                <MenuItem
+                  disabled={base}
+                  onClick={() => hands.edit(styleEdit(elements, { "background-color": "#ffffff" }))}
+                >
+                  Colour
+                </MenuItem>
+              ) : (
+                <MenuSub>
+                  <MenuSubTrigger>Colour</MenuSubTrigger>
+                  <MenuSubPopup>
+                    <MenuItem
+                      onClick={() =>
+                        hands.edit(styleEdit(elements, { "background-color": "#ffffff" }))
+                      }
+                    >
+                      <ColorSwatch value="#ffffff" />
+                      White
+                    </MenuItem>
+                    <MenuSeparator />
+                    {colorTokens.map((token) => (
+                      <MenuItem
+                        key={token.name}
+                        onClick={() =>
+                          hands.edit(
+                            styleEdit(elements, { "background-color": `var(${token.name})` }),
+                          )
+                        }
+                      >
+                        <ColorSwatch value={token.value} />
+                        {tokenLabel(token.name)}
+                      </MenuItem>
+                    ))}
+                  </MenuSubPopup>
+                </MenuSub>
+              )}
               <MenuItem onClick={() => add(startingGradient("linear", colors))}>
                 Linear gradient
               </MenuItem>
