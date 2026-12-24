@@ -1127,13 +1127,16 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     by: DesignBy | null,
   ) {
     if (input.base64.length > Math.ceil(DESIGN_ASSET_MAX_BYTES / 3) * 4 + 4)
-      return yield* failure("too_large", "The picture is larger than 10 MB");
+      return yield* failure("too_large", "The file is larger than 10 MB");
     const bytes = Uint8Array.from(Buffer.from(input.base64, "base64"));
     if (bytes.length > DESIGN_ASSET_MAX_BYTES)
-      return yield* failure("too_large", "The picture is larger than 10 MB");
+      return yield* failure("too_large", "The file is larger than 10 MB");
     const extension = sniffAsset(bytes);
     if (extension === null)
-      return yield* failure("not_a_design_file", "Only pictures and fonts are put in a design");
+      return yield* failure(
+        "not_a_design_file",
+        "Only pictures, videos and fonts are put in a design",
+      );
     const { folder } = yield* locate(input.path);
     const file = yield* lockOf(folder).withPermits(1)(
       Effect.gen(function* () {

@@ -14,7 +14,7 @@ export const WORKSPACE_IMAGE_PREVIEW_EXTENSIONS = [
 ] as const;
 
 /** The films a message plays in its place: what a browser plays by itself. */
-const WORKSPACE_FILM_PREVIEW_EXTENSIONS = [".m4v", ".mov", ".mp4", ".webm"] as const;
+export const WORKSPACE_FILM_PREVIEW_EXTENSIONS = [".m4v", ".mov", ".mp4", ".webm"] as const;
 
 const IMAGE_MIME_TYPE_BY_EXTENSION = new Map([
   [".avif", "image/avif"],

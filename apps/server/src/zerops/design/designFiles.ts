@@ -45,7 +45,7 @@ export const isDesignFileName = (file: string): boolean => {
 /** A text file of a design: the canvas edits it and the stream carries its text. */
 export const isDesignTextFile = (file: string): boolean => TEXT_EXTENSIONS.has(extensionOf(file));
 
-/** A picture or font the page loads by its signed address. */
+/** A picture, video or font the page loads by its signed address. */
 export const isDesignAssetFile = (file: string): boolean => ASSET_EXTENSIONS.has(extensionOf(file));
 
 /**
@@ -94,6 +94,15 @@ const ASSET_SIGNATURES: ReadonlyArray<{
     extension: ".avif",
     matches: (b) => ascii(b, 4, "ftyp") && (ascii(b, 8, "avif") || ascii(b, 8, "avis")),
   },
+  // A film: an ISO file of another brand than a picture's (`isom`, `mp42`, `qt  `), or WebM.
+  { extension: ".mov", matches: (b) => ascii(b, 4, "ftyp") && ascii(b, 8, "qt  ") },
+  { extension: ".mp4", matches: (b) => ascii(b, 4, "ftyp") && !ascii(b, 8, "heic") },
+  {
+    extension: ".webm",
+    matches: (b) =>
+      startsWith(b, [0x1a, 0x45, 0xdf, 0xa3]) &&
+      new TextDecoder().decode(b.subarray(0, 64)).includes("webm"),
+  },
   { extension: ".woff2", matches: (b) => ascii(b, 0, "wOF2") },
   { extension: ".woff", matches: (b) => ascii(b, 0, "wOFF") },
   { extension: ".otf", matches: (b) => ascii(b, 0, "OTTO") },
@@ -128,7 +137,7 @@ function isSvg(bytes: Uint8Array): boolean {
   );
 }
 
-/** The extension the bytes are, or null for anything that is no picture or font we serve. */
+/** The extension the bytes are, or null for anything that is no picture, film or font we serve. */
 export const sniffAsset = (bytes: Uint8Array): string | null =>
   ASSET_SIGNATURES.find((signature) => signature.matches(bytes))?.extension ?? null;
 

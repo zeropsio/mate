@@ -22,6 +22,7 @@ import {
   isWorkspacePreviewEntryPath,
   mediaMimeTypeFromExtension,
   WORKSPACE_BROWSER_PREVIEW_EXTENSIONS,
+  WORKSPACE_FILM_PREVIEW_EXTENSIONS,
   WORKSPACE_IMAGE_PREVIEW_EXTENSIONS,
 } from "@t3tools/shared/filePreview";
 import type { ImageDimensions } from "@t3tools/shared/imageDimensions";
@@ -91,6 +92,8 @@ const INLINE_VIDEO_MIME_TYPE_PATTERN = /^video\/[\w!#$&^.+-]+$/i;
 const PREVIEW_ASSET_EXTENSIONS = new Set([
   ...WORKSPACE_BROWSER_PREVIEW_EXTENSIONS,
   ...WORKSPACE_IMAGE_PREVIEW_EXTENSIONS,
+  // A design's videos play in its sandboxed frames from the folder's address.
+  ...WORKSPACE_FILM_PREVIEW_EXTENSIONS,
   ".css",
   ".js",
   ".mjs",
