@@ -135,7 +135,15 @@ export function FollowRules({
             title={FOLLOW_TITLES[setting]}
           >
             {rows.kind === "reading" ? (
-              <Loading height={126} label="The rules" shape="area" />
+              // Its cards' height: one row of them, on a phone one card under another (118 px
+              // each, 8 px apart): After Accept has two, After Merge three.
+              <Loading
+                className={
+                  setting === "afterAccept" ? "h-31.5 max-sm:h-61" : "h-31.5 max-sm:h-92.5"
+                }
+                label="The rules"
+                shape="area"
+              />
             ) : (
               <SettingsRow
                 control={
