@@ -524,6 +524,10 @@
       "types": "./src/design/format.ts",
       "import": "./src/design/format.ts"
     },
+    "./design/grids": {
+      "types": "./src/design/grids.ts",
+      "import": "./src/design/grids.ts"
+    },
     "./design/tree": {
       "types": "./src/design/tree.ts",
       "import": "./src/design/tree.ts"

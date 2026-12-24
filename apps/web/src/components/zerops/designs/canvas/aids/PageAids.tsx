@@ -9,7 +9,13 @@ import { useEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
 
 import { Input } from "~/components/ui/input";
-import type { PageGuides } from "@t3tools/shared/design/model";
+import {
+  GRID_ATTRIBUTE,
+  gridBands,
+  readGrids,
+  type LayoutGrid,
+} from "@t3tools/shared/design/grids";
+import type { Box, NodeId, PageGuides, ScreenTree } from "@t3tools/shared/design/model";
 
 import {
   NOTHING_SELECTED,
@@ -20,7 +26,7 @@ import {
   type DesignSessionStore,
 } from "../../designSession";
 import { worldPoint } from "../geometry";
-import { RULER } from "./aids";
+import { pageInHand, RULER } from "./aids";
 import { useLayoutGuidesShown } from "./aidsShown";
 import { flatCanvas, inkOf } from "./flatCanvas";
 import {
@@ -37,7 +43,27 @@ const REACH = 4;
 
 /** What the guides are drawn from: a change of none of these leaves them as they stand. */
 const drawnFrom = (s: DesignSession) =>
-  [s.view, s.viewport, s.places, s.heights, s.manifest, s.screens] as const;
+  [s.view, s.viewport, s.places, s.heights, s.manifest, s.screens, s.files, s.boxes] as const;
+
+/** Each element of a page that wears grids, its body first, read once per reading of the file. */
+const gridded = new WeakMap<
+  ScreenTree,
+  ReadonlyArray<{ node: NodeId; grids: ReadonlyArray<LayoutGrid> }>
+>();
+function griddedOf(tree: ScreenTree) {
+  let found = gridded.get(tree);
+  if (!found) {
+    found = [...tree.nodes.values()].flatMap((node) => {
+      const grids = readGrids(node.attributes.get(GRID_ATTRIBUTE));
+      return grids.length === 0 ? [] : [{ node: node.id, grids }];
+    });
+    gridded.set(tree, found);
+  }
+  return found;
+}
+
+/** Below this many stage pixels between two lines of an even grid, it is not drawn. */
+const GRID_LEAST = 6;
 
 const NONE: PageGuides = { x: [], y: [] };
 
@@ -85,11 +111,16 @@ function PageAidsDrawn() {
     const probes = probe.current;
     const stage = drawOn?.closest<HTMLElement>('[role="application"]');
     if (!drawOn || !probes || !stage) return;
+    const framed = new Map<string, Readonly<Record<NodeId, Box>>>();
     let ink = "transparent";
+    let band = "transparent";
+    let rule = "transparent";
     let label = { ground: "transparent", words: "transparent", font: "11px sans-serif" };
     const readInks = () => {
-      const [line, tag] = [...probes.children];
+      const [line, tag, grid] = [...probes.children];
       ink = inkOf(line ?? null);
+      band = inkOf(grid ?? null, "backgroundColor");
+      rule = inkOf(grid ?? null);
       label = {
         ground: inkOf(tag ?? null, "backgroundColor"),
         words: inkOf(tag ?? null),
@@ -132,6 +163,54 @@ function PageAidsDrawn() {
         if (axis === "x") tagAt(tag, sharp(at) + 4, Math.max(a, RULER) + 12);
         else tagAt(tag, Math.max(a, state.insetLeft + RULER) + 4, sharp(at) - 12);
       };
+      // The grids first, under the guides: the page's over it whole, a frame's over its box.
+      const paintGrids = (grids: ReadonlyArray<LayoutGrid>, at: Box) => {
+        const left = view.x + at.x * view.zoom;
+        const top = view.y + at.y * view.zoom;
+        if (left + at.width * view.zoom < 0 || top + at.height * view.zoom < 0) return;
+        if (left > width || top > height) return;
+        for (const grid of grids) {
+          if (grid.kind === "grid") {
+            const step = grid.size * view.zoom;
+            if (step < GRID_LEAST) continue;
+            context.fillStyle = rule;
+            const right = Math.min(width, left + at.width * view.zoom);
+            const bottom = Math.min(height, top + at.height * view.zoom);
+            const fromX = left + Math.max(0, Math.ceil(-left / step)) * step;
+            const fromY = top + Math.max(0, Math.ceil(-top / step)) * step;
+            for (let x = fromX; x <= right; x += step)
+              context.fillRect(sharp(x), Math.max(0, top), hair, bottom - Math.max(0, top));
+            for (let y = fromY; y <= bottom; y += step)
+              context.fillRect(Math.max(0, left), sharp(y), right - Math.max(0, left), hair);
+            continue;
+          }
+          context.fillStyle = band;
+          for (const each of gridBands(grid, at.width, at.height)) {
+            context.fillRect(
+              left + each.x * view.zoom,
+              top + each.y * view.zoom,
+              each.width * view.zoom,
+              each.height * view.zoom,
+            );
+          }
+        }
+      };
+      for (const screen of state.screens) {
+        const tree = state.tree(screen);
+        const found = tree ? griddedOf(tree) : [];
+        if (found.length === 0) continue;
+        const box = screenBox(state, screen);
+        if (!box) continue;
+        const measured = { ...framed.get(screen), ...state.boxes.get(screen) };
+        for (const { node, grids } of found) {
+          if (node === tree?.body) {
+            paintGrids(grids, box);
+            continue;
+          }
+          const own = measured[node];
+          if (own) paintGrids(grids, { ...own, x: own.x + box.x, y: own.y + box.y });
+        }
+      }
       for (const screen of state.screens) {
         const guides = state.manifest.guides[screen] ?? NONE;
         if (guides.x.length + guides.y.length === 0) continue;
@@ -186,9 +265,30 @@ function PageAidsDrawn() {
       }
     };
     const drawn = flatCanvas(drawOn, paint, readInks);
+    // The frames with grids on the page in hand, as its live frame measures them: asked again at
+    // each change it draws.
+    let asked = "";
+    const askFrames = (state: DesignSession) => {
+      const screen = pageInHand(state);
+      const tree = screen === null ? null : state.tree(screen);
+      const key = screen === null ? "" : `${screen}\u0000${String(state.drawn.get(screen) ?? 0)}`;
+      if (key === asked) return;
+      asked = key;
+      const port = screen === null ? null : state.frame(screen);
+      const nodes = tree
+        ? griddedOf(tree).flatMap(({ node }) => (node === tree.body ? [] : [node]))
+        : [];
+      if (screen === null || !port || nodes.length === 0) return;
+      void port.looks(nodes).then((looks) => {
+        framed.set(screen, Object.fromEntries(looks.map((look) => [look.node, look.box])));
+        drawn.draw();
+      });
+    };
+    askFrames(store.getState());
     let before = drawnFrom(store.getState());
     const unsubscribe = store.subscribe((state) => {
       const now = drawnFrom(state);
+      askFrames(state);
       if (now.every((value, index) => value === before[index])) return;
       before = now;
       drawn.draw();
@@ -292,6 +392,7 @@ function PageAidsDrawn() {
       <div className="hidden" ref={probe}>
         <span className="text-annotation" />
         <span className="bg-annotation text-2xs font-medium text-stage-foreground" />
+        <span className="bg-annotation/10 text-annotation/25" />
       </div>
     </>
   );

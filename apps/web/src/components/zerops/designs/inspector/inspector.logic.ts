@@ -155,7 +155,9 @@ export type InspectorSectionId =
   | "path"
   | "shape"
   | "effects"
-  | "layer";
+  | "layer"
+  /** The layout grids a page or one frame is drawn to. */
+  | "grid";
 
 /** Elements that hold no children of their own. */
 const VOID = new Set([
@@ -244,7 +246,7 @@ export function inspectorSections(
   }: { readonly wordsFirst?: boolean; readonly drawn?: boolean } = {},
 ): ReadonlyArray<InspectorSectionId> {
   if (selection.kind === "none") return [];
-  if (selection.kind === "screen") return drawn ? ["screen"] : ["screen", "layout", "fill"];
+  if (selection.kind === "screen") return drawn ? ["screen"] : ["screen", "layout", "fill", "grid"];
   if (selection.kind === "component") return ["definition"];
   const { elements } = selection;
   if (elements.length === 0) return [];
@@ -285,6 +287,10 @@ export function inspectorSections(
     sections.push("path", "effects", "layer");
   } else {
     sections.push("fill", "stroke", "effects", "layer");
+  }
+  // One frame that holds others may be drawn to a grid of its own, as a page is.
+  if (elements.length === 1 && every(laysOut) && !every((e) => isDrawn(e.node.tag))) {
+    sections.push("grid");
   }
   return sections;
 }

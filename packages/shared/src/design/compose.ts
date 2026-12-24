@@ -14,6 +14,7 @@ import {
   partVariants,
 } from "./parts.ts";
 import { designFileKind, THEME_FILE } from "./format.ts";
+import { GRID_ATTRIBUTE } from "./grids.ts";
 import {
   CODE_SCRIPT_TYPE,
   codeFilesIn,
@@ -198,6 +199,10 @@ const NAMESPACE_RESET = /--[a-z0-9-]*\*\s*:\s*initial\s*;?/giu;
 
 export const composeScreen = (input: ComposeInput): ComposedScreen => {
   const source = readScreenSource(input.text);
+  // A layout grid is the drawing hand's: no page drawn, played or handed on carries it.
+  for (const element of source.elements.values()) {
+    element.attrs = element.attrs.filter((attribute) => attribute.name !== GRID_ATTRIBUTE);
+  }
   const idOf = new Map<Element, NodeId>();
   for (const [id, element] of source.elements) idOf.set(element, id);
   // Each element's effects are filters the page holds at its end; the element's filter points there.

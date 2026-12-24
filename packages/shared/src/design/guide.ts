@@ -114,6 +114,10 @@ Its attributes are the props: \`a | b\` lists choices, the first the default; \`
 5. Pictures: SVG you draw inline, coloured with the theme's variables; CSS; or files in \`assets/\`. With an image tool of your own, make it once its screen's frame stands, in the design's style at its element's size, into \`assets/\`. No pictures from the network.
 6. Several screens: one after another in the order the person named them, the front page first, each written by a call of its own. Screens that arrive together stand in file order, and the person sees none of them until the last is done.
 
+## Layout grids
+
+A page or a frame may wear the grid the person draws to, on its own element: \`<body data-grid="columns 12 gutter 24 margin 80">\`, several apart with \`;\` (\`rows 6 gutter 16 margin 0\`, \`grid 8\` for even 8 px squares). Draw to it: blocks start and end on the columns' edges, the gutter is the gap between them and the margin the room at the sides (here \`px-20\`, \`gap-6\`, \`grid-cols-12\`). Keep the attribute as it stands when you rewrite the page, and set or change one only when asked.
+
 ## Joined shapes
 
 \`<svg data-join="unite">\` (or \`subtract\`, \`intersect\`, \`exclude\`) is one shape made of the shapes in it: its first child \`<path data-joined>\` draws it, the others (\`rect\`, \`ellipse\`, \`polygon\`, \`path\`, with \`visibility="hidden"\`) are its parts. Change the parts, never the \`d\`: the screen you look at and the canvas draw it anew from them; look at the screen when done. Subtract takes every later part from the first.

@@ -6,6 +6,7 @@
 import { parseFragment, serialize, type DefaultTreeAdapterTypes } from "parse5";
 
 import { NODE_ATTRIBUTE, PART_CYCLE_ATTRIBUTE } from "../compose.ts";
+import { GRID_ATTRIBUTE } from "../grids.ts";
 import { classReplaces, PART_NODE_ATTRIBUTE } from "../parts.ts";
 import { designLengths, utilitiesFor } from "../utilities.ts";
 
@@ -21,7 +22,12 @@ const inert = (markup: string) =>
 const styleOf = (css: string) => `<style>\n${css.replace(/<\/style/giu, "<\\/style")}\n</style>`;
 
 /** What the canvas marks its pages with: no file handed on carries them. */
-const OUR_MARKS = new Set([NODE_ATTRIBUTE, PART_NODE_ATTRIBUTE, PART_CYCLE_ATTRIBUTE]);
+const OUR_MARKS = new Set([
+  NODE_ATTRIBUTE,
+  PART_NODE_ATTRIBUTE,
+  PART_CYCLE_ATTRIBUTE,
+  GRID_ATTRIBUTE,
+]);
 /** A press's attributes that name the page it leads to. */
 const WAYS = new Set(["data-go", "data-open", "data-else", "data-else-open"]);
 /** What only a head holds: in a body it says the page's rules or title a second time. */

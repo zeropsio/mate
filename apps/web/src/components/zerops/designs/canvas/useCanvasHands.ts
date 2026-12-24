@@ -1650,7 +1650,15 @@ export function useCanvasHands(
             const moved = { ...start, x: start.x + dx, y: start.y + dy };
             const snapped = keys.metaKey
               ? { dx: 0, dy: 0, guides: [] }
-              : snapBox(moved, gesture.others, SNAP / zoom, snapLinesOf(s(), gesture.screen));
+              : snapBox(
+                  moved,
+                  gesture.others,
+                  SNAP / zoom,
+                  snapLinesOf(s(), gesture.screen, {
+                    child: gesture.nodes[0],
+                    box: gesture.origin?.box,
+                  }),
+                );
             // Snapping never pulls a held move off its axis.
             const total = heldToAxis({ x: dx + snapped.dx, y: dy + snapped.dy }, held, {
               x: dx,
@@ -1783,7 +1791,10 @@ export function useCanvasHands(
                   gesture.handle,
                   gesture.others,
                   SNAP / zoom,
-                  snapLinesOf(s(), gesture.screen),
+                  snapLinesOf(s(), gesture.screen, {
+                    child: gesture.nodes[0],
+                    box: gesture.looks[0]?.parent?.box,
+                  }),
                 );
           const box = snapped.box;
           s().setDrag({

@@ -4,6 +4,7 @@
  * defaults, a slot `children`, a named slot a prop of its own, an instance's classes merged onto
  * its root), and the theme as CSS variables (`themeCss`, `:root` and each theme's own block).
  */
+import { GRID_ATTRIBUTE } from "../grids.ts";
 import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
 
 import { deviceHeight } from "../format.ts";
@@ -198,7 +199,7 @@ function writeNode(node: ChildNode, indent: string, writing: Writing, inLine: bo
   for (const attribute of element.attrs) {
     const raw = attribute.prefix ? `${attribute.prefix}:${attribute.name}` : attribute.name;
     if (raw.startsWith("on")) continue;
-    if (raw === "slot") continue;
+    if (raw === "slot" || raw === GRID_ATTRIBUTE) continue;
     if (decided?.drop.has(raw)) continue;
     const own = nameOf(raw);
     if (raw === "style") {

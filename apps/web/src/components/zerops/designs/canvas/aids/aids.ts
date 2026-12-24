@@ -2,9 +2,15 @@
  * What the drawing hand's aids (rulers, guides, layout grids) read of the canvas: the page they
  * count from, the extent marked on the rulers, the ruler's steps. Pure, over the session.
  */
-import type { Box, PageGuides, Point } from "@t3tools/shared/design/model";
+import {
+  GRID_ATTRIBUTE,
+  gridLines,
+  readGrids,
+  type LayoutGrid,
+} from "@t3tools/shared/design/grids";
+import type { Box, NodeId, PageGuides, Point } from "@t3tools/shared/design/model";
 
-import { screenBox, type DesignSessionState } from "../../designSession";
+import { screenBox, type DesignSession, type DesignSessionState } from "../../designSession";
 import { NO_LINES, unionOf, type SnapLines } from "../geometry";
 import { layoutGuidesShown } from "./aidsShown";
 
@@ -64,20 +70,53 @@ const NO_GUIDES: PageGuides = { x: [], y: [] };
 export const guidesOf = (state: DesignSessionState, screen: string): PageGuides =>
   state.manifest.guides[screen] ?? NO_GUIDES;
 
+/** The grids an element of `screen` wears, by its `data-grid`; the page's are its body's. */
+export function gridsOf(
+  state: DesignSession,
+  screen: string,
+  node: NodeId | null = null,
+): ReadonlyArray<LayoutGrid> {
+  const tree = state.tree(screen);
+  if (!tree) return [];
+  return readGrids(tree.nodes.get(node ?? tree.body)?.attributes.get(GRID_ATTRIBUTE));
+}
+
 /**
- * What an edge drawn, moved or resized on `screen` snaps to besides its neighbours: the page's
- * guides, while they show.
+ * What an edge drawn, moved or resized on `screen` snaps to besides its neighbours, while they
+ * show: the page's guides and its grids' lines, and the grids of the frame `inside` stands in
+ * (its parent, whose box the hand measured), in the page's pixels.
  */
-export function snapLinesOf(state: DesignSessionState, screen: string): SnapLines {
+export function snapLinesOf(
+  state: DesignSession,
+  screen: string,
+  inside?: { readonly child: NodeId | undefined; readonly box: Box | undefined },
+): SnapLines {
   if (!layoutGuidesShown.read()) return NO_LINES;
-  return guidesOf(state, screen);
+  const guides = guidesOf(state, screen);
+  const page = screenBox(state, screen);
+  const own = page ? gridLines(gridsOf(state, screen), page.width, page.height) : NO_LINES;
+  const tree = state.tree(screen);
+  const parent =
+    inside?.child === undefined ? null : (tree?.nodes.get(inside.child)?.parent ?? null);
+  const frame =
+    parent !== null && parent !== tree?.body && inside?.box !== undefined
+      ? (() => {
+          const box = inside.box;
+          const lines = gridLines(gridsOf(state, screen, parent), box.width, box.height);
+          return { x: lines.x.map((x) => x + box.x), y: lines.y.map((y) => y + box.y) };
+        })()
+      : NO_LINES;
+  return {
+    x: [...guides.x, ...own.x, ...frame.x],
+    y: [...guides.y, ...own.y, ...frame.y],
+  };
 }
 
 /**
  * A point drawn with a tool, in the world's pixels, met with a line of the page it stands on
  * within `within` on each axis, as an edge moved is.
  */
-export function snapPointOf(state: DesignSessionState, point: Point, within: number): Point {
+export function snapPointOf(state: DesignSession, point: Point, within: number): Point {
   for (const screen of state.screens) {
     const box = screenBox(state, screen);
     if (

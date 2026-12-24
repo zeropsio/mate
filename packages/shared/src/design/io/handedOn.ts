@@ -5,6 +5,7 @@
  * screen stands and what it is called. No notes, replies, people, conversation or history go
  * with it. It is a script, not a file to fetch: a folder opened from disk fetches nothing.
  */
+import { withoutGrids } from "../grids.ts";
 import { designFileKind, THEME_FILE } from "../format.ts";
 import { partFileOf } from "../parts.ts";
 import { codeKindOf } from "../shaders/code.ts";
@@ -64,7 +65,7 @@ export function handedFiles(
   const take = (file: string) => {
     const text = files.get(file);
     if (text === undefined || taken.has(file)) return;
-    taken.set(file, text);
+    taken.set(file, withoutGrids(text));
     for (const use of text.matchAll(PART_USE)) take(partFileOf(use[1]!.toLowerCase()));
   };
   for (const screen of screens) take(screen);

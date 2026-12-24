@@ -30,6 +30,7 @@ import {
 } from "./LookSections";
 import { ComponentSection, DefinitionSection, ScreenSection } from "./ScreenSections";
 import { UsesSection } from "./UsesSection";
+import { GridSection } from "../canvas/aids/GridSection";
 import { propBindingsOf } from "@t3tools/shared/design/props";
 
 /** The sections another part draws on the same hands: paint's fills, shaders and effects. */
@@ -215,6 +216,8 @@ export function DesignInspector(props: DesignInspectorProps) {
         return <Fragment key={name}>{props.slot("effects", hands)}</Fragment>;
       case "layer":
         return <LayerSection hands={hands} key={name} />;
+      case "grid":
+        return <GridSection hands={hands} key={name} />;
     }
   };
   return (
