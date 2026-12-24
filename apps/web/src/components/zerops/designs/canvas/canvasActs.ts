@@ -1329,10 +1329,24 @@ const textAlignAct = (align: keyof typeof TEXT_ALIGN_NAMES, keys: string): Canva
 async function retype(
   store: DesignSessionStore,
   set: (look: NodeLook, all: ReadonlyArray<NodeLook>) => Record<string, string | null> | null,
+  /** A look of words: written only on what shows words, itself or inside it (a box has none). */
+  words = false,
 ) {
   const nodes = picked(store.getState());
-  if (!nodes) return;
-  const looks = await looksOf(store, nodes.screen, nodes.nodes);
+  const tree = nodes ? store.getState().tree(nodes.screen) : null;
+  if (!nodes || !tree) return;
+  const shows = (id: NodeId): boolean => {
+    const node = tree.nodes.get(id);
+    return (
+      node !== undefined &&
+      ((node.text ?? "").trim() !== "" ||
+        partNameOf(node.tag) !== null ||
+        node.children.some(shows))
+    );
+  };
+  const taken = words ? nodes.nodes.filter((id) => id.includes("/") || shows(id)) : nodes.nodes;
+  if (taken.length === 0) return;
+  const looks = await looksOf(store, nodes.screen, taken);
   const edits = looks.flatMap((look) => {
     const values = set(look, looks);
     return values === null ? [] : [{ kind: "style" as const, nodes: [look.node], set: values }];
@@ -1361,12 +1375,16 @@ const toggleAct = (
   keys,
   can: editsPicked,
   run: (store) =>
-    void retype(store, (look, all) => {
-      const off = all.every(has);
-      return {
-        [property]: off ? (look.declared[property] === undefined ? plain : null) : on,
-      };
-    }),
+    void retype(
+      store,
+      (look, all) => {
+        const off = all.every(has);
+        return {
+          [property]: off ? (look.declared[property] === undefined ? plain : null) : on,
+        };
+      },
+      true,
+    ),
 });
 
 const TYPE_ACTS: ReadonlyArray<CanvasAct> = [
@@ -1401,10 +1419,14 @@ const TYPE_ACTS: ReadonlyArray<CanvasAct> = [
     keys,
     can: editsPicked,
     run: (store) =>
-      void retype(store, (look) => {
-        const size = Number.parseFloat(look.style["font-size"] ?? "");
-        return Number.isFinite(size) ? { "font-size": px(Math.max(1, size + by)) } : null;
-      }),
+      void retype(
+        store,
+        (look) => {
+          const size = Number.parseFloat(look.style["font-size"] ?? "");
+          return Number.isFinite(size) ? { "font-size": px(Math.max(1, size + by)) } : null;
+        },
+        true,
+      ),
   })),
   ...(
     [
@@ -1418,11 +1440,15 @@ const TYPE_ACTS: ReadonlyArray<CanvasAct> = [
     keys,
     can: editsPicked,
     run: (store) =>
-      void retype(store, (look) => ({
-        "font-weight": String(
-          Math.min(900, Math.max(100, Math.round(weightOf(look) / 100) * 100 + by)),
-        ),
-      })),
+      void retype(
+        store,
+        (look) => ({
+          "font-weight": String(
+            Math.min(900, Math.max(100, Math.round(weightOf(look) / 100) * 100 + by)),
+          ),
+        }),
+        true,
+      ),
   })),
 ];
 
