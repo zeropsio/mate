@@ -164,6 +164,11 @@ export function ZeropsDataPanel({
   // A console that does not offer the summary yet leaves the identity quiet: nothing to retry.
   const summaryUnoffered = summaryRead?.code === "unsupported";
   const summaryError = summaryUnoffered ? undefined : summaryRead?.error;
+  // Not asked yet reads as being read: the console is still opening.
+  const summaryReading =
+    database.summary === undefined &&
+    !summaryUnoffered &&
+    (summaryRead?.pending === true || summaryError === undefined);
   const {
     services,
     tree,
@@ -704,14 +709,9 @@ export function ZeropsDataPanel({
       </Card>
     ) : null;
 
+  // While the console opens the page stands in its shape, its lists reading.
   const sessionLine =
-    status === "idle" || status === "starting" ? (
-      // Never a state word: the console opening is not the database starting (the onboarding run,
-      // 2026-10-16: "Starting" over a database half an hour up).
-      <Text render={<p />} variant="note" data-zerops-data-starting>
-        Opening this project's data…
-      </Text>
-    ) : status === "unavailable" ? (
+    status === "unavailable" ? (
       <div className="space-y-2">
         <Text render={<p />} variant="note" data-zerops-data-unavailable>
           {session?.reason !== undefined
@@ -864,11 +864,12 @@ export function ZeropsDataPanel({
     failedTreeReads.filter(([, state]) => !state.pending).map(([target]) => target.slice(5)),
   );
 
+  const rootLastRead = database.lastRead[`tree/${treePathKey({ service, segments: [] })}`];
   const treeView = (
     <div className="space-y-1">
       <Text render={<p />} variant="note">
-        {database.summary?.bucket ? `Bucket: ${database.summary.bucket}` : noun} · {loadedCount}{" "}
-        loaded · Total unknown
+        {database.summary?.bucket ? `Bucket: ${database.summary.bucket}` : noun}
+        {rootLastRead === undefined ? null : ` · ${loadedCount} loaded · Total unknown`}
       </Text>
       <Input
         aria-label="Filter loaded items"
@@ -908,16 +909,12 @@ export function ZeropsDataPanel({
           </div>
         );
       })}
-      {database.lastRead[`tree/${treePathKey({ service, segments: [] })}`] !== undefined ? (
-        <Text render={<p />} variant="meta">
-          Last read{" "}
-          {clockWords(
-            database.lastRead[`tree/${treePathKey({ service, segments: [] })}`]!,
-            "timeSeconds",
-            clock,
-          )}
-        </Text>
-      ) : null}
+      {/* Its line stands empty until the first read, so the list never moves down for it. */}
+      <Text className="min-h-4" render={<p />} variant="meta">
+        {rootLastRead === undefined
+          ? null
+          : `Last read ${clockWords(rootLastRead, "timeSeconds", clock)}`}
+      </Text>
       {selectedService?.family === "kv" ? (
         <Text render={<p />} variant="note">
           Prefix totals unknown · Scan is not a snapshot
@@ -1276,19 +1273,20 @@ export function ZeropsDataPanel({
           <div className="space-y-1 px-3 pt-3 text-caption" data-zerops-data-identity>
             <div className="flex items-center justify-between gap-2">
               <span className="min-w-0" style={{ color: "var(--zerops-mate-mark-side)" }}>
-                {service} ·{" "}
-                {platformService
-                  ? zeropsTypeShort(platformService)
-                  : (selectedService?.type ?? "Type unknown")}{" "}
-                · {platformStatus ? platformLabel(platformStatus) : "Status unknown"} ·{" "}
-                {database.summary?.size === undefined
-                  ? "Size unknown"
-                  : `${database.summary.size} B`}
+                {[
+                  service,
+                  platformService ? zeropsTypeShort(platformService) : selectedService?.type,
+                  platformStatus ? platformLabel(platformStatus) : undefined,
+                  database.summary?.size === undefined ? undefined : `${database.summary.size} B`,
+                ]
+                  .filter((fact) => fact !== undefined)
+                  .join(" · ")}
               </span>
               <span>Read only</span>
             </div>
-            <div className="flex items-center justify-between gap-2">
-              {database.summary === undefined && database.readStates.summary?.pending ? (
+            {/* As tall as its press from the first frame: the press comes with the summary. */}
+            <div className="flex min-h-7 items-center justify-between gap-2">
+              {summaryReading ? (
                 <Loading label="The connection summary" shape="line" />
               ) : (
                 <span className="truncate">
@@ -1306,7 +1304,7 @@ export function ZeropsDataPanel({
                     ? "Copy endpoint/path"
                     : "Copy masked connection"}
                 </Button>
-              ) : summaryUnoffered ? null : (
+              ) : summaryUnoffered || summaryReading ? null : (
                 <Button
                   size="sm"
                   variant="ghost"
@@ -1321,33 +1319,36 @@ export function ZeropsDataPanel({
             {summaryError === undefined || database.summary ? null : (
               <p data-zerops-data-summary-error>{summaryError}</p>
             )}
-            {affordances?.canQuery && !database.withheld && !serviceStopped ? (
+            {/* SQL comes once the console says the service takes it, so it stands last. */}
+            <div className="flex">
               <Button
                 size="sm"
                 variant="ghost"
-                data-zerops-data-query-toggle
+                data-zerops-data-refresh
                 onClick={() => {
-                  setSqlOpen(!sqlOpen);
-                  setShowList(false);
+                  requestServices();
+                  for (const entry of Object.values(tree.entries)) {
+                    if (entry.loaded) loadTreePage(entry.path);
+                  }
+                  refreshDetail();
                 }}
               >
-                SQL
+                Refresh
               </Button>
-            ) : null}
-            <Button
-              size="sm"
-              variant="ghost"
-              data-zerops-data-refresh
-              onClick={() => {
-                requestServices();
-                for (const entry of Object.values(tree.entries)) {
-                  if (entry.loaded) loadTreePage(entry.path);
-                }
-                refreshDetail();
-              }}
-            >
-              Refresh
-            </Button>
+              {affordances?.canQuery && !database.withheld && !serviceStopped ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  data-zerops-data-query-toggle
+                  onClick={() => {
+                    setSqlOpen(!sqlOpen);
+                    setShowList(false);
+                  }}
+                >
+                  SQL
+                </Button>
+              ) : null}
+            </div>
           </div>
           <div className="flex shrink-0 items-center justify-between gap-2 px-3 pt-3 pb-2">
             <div className="flex min-w-0 items-center gap-2">

@@ -758,7 +758,7 @@ export function ProjectAccessDraft({
     );
   if (look === "names")
     return view.kind === "reading" ? (
-      <Skeleton className="inline-block h-4 w-52 max-w-full align-middle" />
+      <Skeleton className="inline-block h-4 w-72 max-w-full align-middle" />
     ) : view.kind === "unreadable" ? (
       view.line
     ) : (
