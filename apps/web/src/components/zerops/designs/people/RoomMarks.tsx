@@ -991,12 +991,18 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
       for (const { who, met, deleted, broughtBack, ...change } of offered) {
         const { file } = change;
         const by = who.length > 0 ? names(who) : (lastAt.current.get(file) ?? "Someone");
+        // The person themself through another Mate is "you", with that Mate's name.
+        const me = who.find((one) => one.kind === "person" && one.id === state.personId);
+        const self =
+          me === undefined
+            ? null
+            : { mate: me.mate === undefined ? null : (room?.mateOf(me.mate)?.name ?? null) };
         later(file, () => {
           const now = store.getState();
           const text = now.files.get(file)?.text;
           if (text === undefined ? change.theirs === "" : asideStands(change, text))
             now.offerBack({
-              ...takenWords({ file, met, deleted, broughtBack }, now.screenName, by),
+              ...takenWords({ file, met, deleted, broughtBack }, now.screenName, by, self),
               change,
             });
         });

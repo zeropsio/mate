@@ -116,11 +116,16 @@ it("PPL-CLASHCOUNT: A thing whose two changes of mine both went is one thing in 
 
 // witness: apps/web/src/components/zerops/designs/people/clashLines.ts | if (broughtBack.length > 0) { → if (false) {
 it("PPL-TAKENWORDS: What another's change did to my own work is said as what is known of it: a thing deleted, a thing I deleted brought back, else only that they changed the page after me; never took back unless somebody did; breaks: a deletion or a bring back is told as taken back", () => {
-  const said = (deleted: ReadonlyArray<string>, broughtBack: ReadonlyArray<string>) => {
+  const said = (
+    deleted: ReadonlyArray<string>,
+    broughtBack: ReadonlyArray<string>,
+    self: { readonly mate: string | null } | null = null,
+  ) => {
     const { line, press } = takenWords(
       { file: "home.html", met: [], deleted, broughtBack },
       () => "Home",
       "Ben",
+      self,
     );
     return [line, press ?? null];
   };
@@ -129,5 +134,17 @@ it("PPL-TAKENWORDS: What another's change did to my own work is said as what is 
     ["Ben deleted 2 things you changed.", "Bring them back"],
     ["Ben brought back “Card”, which you deleted.", "Delete it"],
     ["Ben changed Home after you did.", null],
+  ]);
+  const mira = { mate: "Mira" };
+  expect([
+    said(["k0"], [], mira),
+    said(["k0", "k1"], [], mira),
+    said([], ["Card"], mira),
+    said([], [], mira),
+  ]).toEqual([
+    ["You deleted “k0” with Mira, which you had changed here.", "Bring it back"],
+    ["You deleted 2 things with Mira, which you had changed here.", "Bring them back"],
+    ["You brought back “Card” with Mira, which you had deleted here.", "Delete it"],
+    ["You changed Home with Mira after that.", null],
   ]);
 });

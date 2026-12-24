@@ -112,12 +112,19 @@ export function takenWords(
   { file, met, deleted, broughtBack }: Pick<WorkTaken, "file" | "met" | "deleted" | "broughtBack">,
   nameOf: (screen: string) => string,
   who: string,
+  /** It was the person themself through another Mate: that Mate's name, null not known. */
+  self: { readonly mate: string | null } | null = null,
 ): Omit<BringBackOffer, "id" | "change"> {
+  const by = self === null ? who : "You";
+  const at = self?.mate == null ? "" : ` with ${self.mate}`;
+  /** What the person did here, after the thing: "you changed", or "you had changed here". */
+  const here = (count: number, did: string) =>
+    self === null ? `${oneOrMany(count, ", which", "")} you ${did}` : `, which you had ${did} here`;
   if (met.length === 1 && met[0]!.of === "all" && met[0]!.kind === "gone")
     return {
-      who,
-      what: `${nameOf(file)}, which ${who} deleted`,
-      line: `${who} deleted ${nameOf(file)}, with what you changed in it.`,
+      who: by,
+      what: `${nameOf(file)}, which ${by} deleted`,
+      line: `${by} deleted ${nameOf(file)}${at}, with what you changed in it${self === null ? "" : " here"}.`,
       press: "Bring it back",
     };
   const gone = met.length > 0 && met.every(({ kind }) => kind === "gone");
@@ -129,15 +136,19 @@ export function takenWords(
       countWords(lost.length, "thing"),
     );
     return {
-      who,
-      what: `${what}, which ${who} deleted`,
-      line: `${who} deleted ${what}${oneOrMany(lost.length, ", which", "")} you changed.`,
+      who: by,
+      what: `${what}, which ${by} deleted`,
+      line: `${by} deleted ${what}${at}${here(lost.length, "changed")}.`,
       press: oneOrMany(lost.length, "Bring it back", "Bring them back"),
     };
   }
   if (met.length > 0) {
     const what = thingsWords(met, nameOf);
-    return { who, what, line: `${who} changed ${what} after you did.` };
+    return {
+      who: by,
+      what,
+      line: `${by} changed ${what}${at}${self === null ? " after you did" : " after that"}.`,
+    };
   }
   // What the person had deleted, brought back: bringing theirs back deletes it again.
   if (broughtBack.length > 0) {
@@ -147,15 +158,19 @@ export function takenWords(
       countWords(broughtBack.length, "thing"),
     );
     return {
-      who,
-      what: `${what}, which ${who} brought back`,
-      line: `${who} brought back ${what}${oneOrMany(broughtBack.length, ", which", "")} you deleted.`,
+      who: by,
+      what: `${what}, which ${by} brought back`,
+      line: `${by} brought back ${what}${at}${here(broughtBack.length, "deleted")}.`,
       press: oneOrMany(broughtBack.length, "Delete it", "Delete them"),
     };
   }
   // Nothing more is known of it than the page: said so, and theirs to bring back.
   const place = designFileKind(file) === "theme" ? "the variables" : nameOf(file);
-  return { who, what: place, line: `${who} changed ${place} after you did.` };
+  return {
+    who: by,
+    what: place,
+    line: `${by} changed ${place}${at}${self === null ? " after you did" : " after that"}.`,
+  };
 }
 
 /** Clashes by the thing each is of: one thing with two lost changes is one (file, name, tag). */
