@@ -331,6 +331,13 @@ type FolderEvent =
       readonly files: ReadonlyArray<DesignFile>;
     });
 
+/** A folder's event before the number of the state it tells is put on it. */
+type Unversioned = FolderEvent extends infer E
+  ? E extends FolderEvent
+    ? Omit<E, "version">
+    : never
+  : never;
+
 /** A write as the folder took it: its files as written, before any canvas is shown them. */
 type FolderWrite =
   | { readonly _tag: "written"; readonly files: ReadonlyArray<DesignFile> }
@@ -347,7 +354,7 @@ const LOOK_ONLY = "A design found here is only looked at: designs are drawn in t
 /** The seat a look-only design's events carry: nobody draws on it. */
 const NOBODY = "";
 
-const snapshotOf = (path: string, state: DesignState, prefix: string): FolderEvent => ({
+const snapshotOf = (path: string, state: DesignState, prefix: string): Unversioned => ({
   _tag: "snapshot",
   path,
   files: [...state.files.values()],
@@ -511,6 +518,8 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     string,
     {
       readonly changes: Queue.Queue<void>;
+      /** The number of the state told last: what a write's answer says it was read from. */
+      readonly version: () => number;
       readonly wrote: (
         files: ReadonlyArray<DesignFile>,
         removed: ReadonlyArray<string>,
@@ -591,6 +600,13 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       const designPath = path.relative(root, folder);
       const lock = lockOf(folder);
       const events = yield* PubSub.unbounded<FolderEvent>();
+      /** The state shown last, by number: raised with every state told, under the design's lock. */
+      let version = 0;
+      const publish = (event: Unversioned) =>
+        Effect.suspend(() => {
+          version += 1;
+          return PubSub.publish(events, { ...event, version } as FolderEvent);
+        });
       const changes = yield* Queue.sliding<void>(1);
       const watches = makeWatches(() => {
         Queue.offerUnsafe(changes, undefined);
@@ -702,7 +718,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         const name = projectName(designPath);
         const deletion =
           project === undefined || name === null ? null : yield* project.designs.deletionOf(name);
-        return { _tag: "gone", ...deletion } satisfies FolderEvent;
+        return { _tag: "gone", ...deletion } satisfies Unversioned;
       });
 
       const refresh = Effect.gen(function* () {
@@ -716,7 +732,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         if (Option.isNone(read)) return;
         const next = read.value;
         if (next === null) {
-          if (state !== null) yield* PubSub.publish(events, yield* goneEvent);
+          if (state !== null) yield* publish(yield* goneEvent);
           state = null;
           watches.set([folder, ...above]);
           return;
@@ -732,7 +748,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
               ),
             ),
           );
-          yield* PubSub.publish(events, snapshotOf(designPath, state ?? next, address.prefix));
+          yield* publish(snapshotOf(designPath, state ?? next, address.prefix));
           return;
         }
         const before = state;
@@ -768,7 +784,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
             ),
           by: null,
         });
-        yield* PubSub.publish(events, {
+        yield* publish({
           _tag: "changed",
           files: withRows(
             diff.files.map((file) => ({
@@ -795,7 +811,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           Effect.gen(function* () {
             address = yield* addressOf(folder);
             if (state === null || state.assets.size === 0) return;
-            yield* PubSub.publish(events, {
+            yield* publish({
               _tag: "changed",
               files: [],
               assets: assetsOf(state, address.prefix),
@@ -813,9 +829,10 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
 
       watched.set(folder, {
         changes,
+        version: () => version,
         clashed: (clashes, asides) =>
           Effect.asVoid(
-            PubSub.publish(events, {
+            publish({
               _tag: "changed",
               files: [],
               assets: [],
@@ -843,7 +860,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
                 // Taken as steps before any canvas is told it.
                 if (by !== "project")
                   yield* tellOthers(folder, before, { files, removed, pictures: false, by });
-                yield* PubSub.publish(events, {
+                yield* publish({
                   _tag: "changed",
                   files: withRows(
                     files.map((file) => ({
@@ -905,8 +922,13 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
               // Its first settle may have just put it down: the folder is read as it stands now.
               if (state === null) yield* refresh;
               const subscription = yield* PubSub.subscribe(events);
-              const first: FolderEvent =
-                state === null ? yield* goneEvent : snapshotOf(designPath, state, address.prefix);
+              // The state as it stands now, by the number of the last one told.
+              const first: FolderEvent = {
+                ...(state === null
+                  ? yield* goneEvent
+                  : snapshotOf(designPath, state, address.prefix)),
+                version,
+              } as FolderEvent;
               return Stream.concat(Stream.make(first), Stream.fromSubscription(subscription)).pipe(
                 Stream.map(ordered),
               );
@@ -1224,10 +1246,12 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           project === undefined || name === null
             ? result.files.map((file) => ({ ...file, ids: [] }))
             : project.designs.shownFiles(name, result.files);
+        // Read under the design's lock, with the files: the state they were read from.
+        const version = watched.get(folder)?.version() ?? 0;
         return result._tag === "conflict"
-          ? { ...result, files }
+          ? { ...result, files, version }
           : // Texts alone: the design list's acts, which make no step of a person's.
-            { _tag: "written", files, took: [] };
+            { _tag: "written", files, took: [], version };
       }),
     );
     /**
@@ -1273,6 +1297,8 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         _tag: "written",
         files: project.designs.shownFiles(name, files),
         took: taken.took,
+        // Read under the design's lock, with the files: the state they were read from.
+        version: watched.get(folder)?.version() ?? 0,
       };
       return answer;
     }).pipe(
