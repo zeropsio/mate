@@ -3,7 +3,8 @@
  * a component, the design's list and its theme element by element and value by value (`joinFile`),
  * any other text by the span the step changed. Undo never overwrites something newer.
  */
-import { joinFile, type DesignMet } from "@t3tools/shared/design/join";
+import type { DesignMet } from "@t3tools/shared/design/join";
+import { joinsByThing, undoStep } from "@t3tools/shared/design/steps";
 
 /** How much of the unchanged text on each side finds the span again. */
 const CONTEXT = 24;
@@ -43,19 +44,27 @@ export function takeBackStep(
   current: string | null,
   before: string | null,
   after: string | null,
-): { readonly text: string | null } | { readonly met: ReadonlyArray<DesignMet> } | null {
-  if (current === null) return after === null ? { text: before } : null;
-  if (current === after) return { text: before };
-  // A page the step made, drawn on since, or one somebody made where it took one away.
-  if (before === null || after === null) return { met: [{ file, of: "all", label: "" }] };
-  const joined = joinFile(file, after, before, current);
-  if (joined === null) return revertChange(current, before, after);
-  if (joined.met.length > 0) return { met: joined.met };
-  // What somebody took away since stays away: a step on it finds no place, never brings it back.
-  const kept = joinFile(file, after, before, current, "stand");
-  if (kept !== null && kept.text !== joined.text)
-    return { met: [{ file, of: "words", label: "", removal: true }] };
-  return { text: joined.text };
+):
+  | { readonly text: string | null; readonly gone: ReadonlyArray<DesignMet> }
+  | { readonly met: ReadonlyArray<DesignMet> }
+  | null {
+  // Any other text: by the span the step changed, or not at all.
+  if (
+    !joinsByThing(file) &&
+    current !== null &&
+    before !== null &&
+    after !== null &&
+    current !== after
+  ) {
+    const back = revertChange(current, before, after);
+    return back === null ? null : { ...back, gone: [] };
+  }
+  const back = undoStep(file, { before, after }, current);
+  if ("refused" in back) return { met: back.refused };
+  // Everything it set was set again since: nothing to take back, and that is said.
+  if (back.text === current && back.gone.length === 0 && current !== before)
+    return { met: [{ file, of: "words", label: "" }] };
+  return back;
 }
 
 /**

@@ -120,7 +120,7 @@ describe("a design's save, put together of the project and the steps not saved y
     assert.strictEqual(put.mine.size, 0);
   });
 
-  // witness: apps/server/src/zerops/design/designSaves.ts | if (after === null) return { text: null, lost: [] }; → if (after === null) return { text: now, lost: [] };
+  // witness: packages/shared/src/design/steps.ts | if (after === null) return { text: null, lost: [] }; → if (after === null) return { text: now, lost: [] };
   it("DG-SAVEDELETE: A page deleted after seeing a colleague's unsaved change to it stays deleted for everyone, whichever saves first, and the colleague whose change went with it is told; breaks: a deleted page comes back and nobody is told", () => {
     const PLANS = "plans.html";
     const plans = page(10, "p1", "p2");
@@ -159,5 +159,47 @@ describe("a design's save, put together of the project and the steps not saved y
       juno.lost.map(({ file, removal }) => [file, removal]),
       [[PLANS, true]],
     );
+  });
+
+  // witness: apps/server/src/zerops/design/designSaves.ts | if (put.made || [...before.values()].some((one) => standsOn(name, step, one))) from = one.at; → if (put.made) from = one.at;
+  it("DG-SAVEWAITS: A step on something another made and has not saved waits for their save, and goes with nothing of theirs; where their thing goes unsaved, mine on it has no place and is told; breaks: a page deleted under a colleague's unsaved page comes back, or their unsaved drawing is saved as mine", () => {
+    const S6 = "s6.html";
+    const made = { before: null, after: page(10), clock: 1, seat: "juno" };
+    const deleted = { before: page(10), after: null, clock: 2, seat: "mira" };
+    const waits = designNow({
+      project: new Map([[HOME, page(40)]]),
+      holds: new Map(),
+      mine: new Map([[S6, [deleted]]]),
+      theirs: new Map([[S6, [made]]]),
+    });
+    assert.deepStrictEqual(
+      [waits.save.has(S6), waits.see.has(S6), waits.waiting.get(S6)],
+      [false, false, 0],
+    );
+    // Juno saved the page: the deletion goes now.
+    const after = designNow({
+      project: new Map([
+        [HOME, page(40)],
+        [S6, page(10)],
+      ]),
+      holds: new Map([["juno", new Map([[S6, 1]])]]),
+      mine: new Map([[S6, [deleted]]]),
+      theirs: new Map([[S6, [made]]]),
+    });
+    assert.deepStrictEqual([after.save.has(S6), after.waiting.size], [false, 0]);
+    // Fern's k10, never saved: Ana deleted it and put it back; neither goes with her save.
+    const k10 = step(page(40), page(40, "k10"), 1, "hull");
+    const del = step(page(40, "k10"), page(40), 2, "juno");
+    const back = step(page(40), page(40, "k10"), 3, "juno");
+    const gone = designNow({
+      project: new Map([[HOME, page(40)]]),
+      holds: new Map(),
+      mine: files(del, back),
+      theirs: NONE,
+      dropped: files(k10),
+    });
+    assert.strictEqual(gone.save.get(HOME), page(40));
+    assert.strictEqual(gone.mine.size, 0);
+    assert.strictEqual(gone.lost.length, 2);
   });
 });

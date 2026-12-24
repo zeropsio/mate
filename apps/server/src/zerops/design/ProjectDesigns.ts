@@ -38,6 +38,7 @@ import {
   type Joined,
 } from "@t3tools/shared/design/join";
 import { screenNames } from "@t3tools/shared/design/naming";
+import { undoStep } from "@t3tools/shared/design/steps";
 import { screenTitle } from "@t3tools/shared/design/tree";
 import { DESIGN_CHANGE_TITLE } from "@t3tools/shared/hqRecipe";
 import type { DesignChangeDown } from "@t3tools/shared/mateLink";
@@ -104,7 +105,7 @@ import {
   type SavedChanges,
 } from "./designSave.ts";
 import { nextPass } from "./designPace.ts";
-import { designNow, type DesignHolds, takeBack, type StepLost } from "./designSaves.ts";
+import { designNow, type DesignHolds, type StepLost } from "./designSaves.ts";
 import { makeWatches } from "./designWatch.ts";
 
 /**
@@ -974,8 +975,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         if (read?.has(file)) before = read.get(file) ?? null;
         else if (held !== undefined) {
           let text = yield* contentOf(file, was);
-          for (const change of held.changes.toReversed())
-            text = takeBack(file, yield* stepTexts(file, change), text);
+          for (const change of held.changes.toReversed()) {
+            const back = undoStep(file, yield* stepTexts(file, change), text);
+            if ("text" in back) text = back.text;
+          }
           before = yield* idOf(file, text);
         }
       }
@@ -1027,7 +1030,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     Effect.gen(function* () {
       const others = theirsHere.get(name);
       // Not followed by their own save in time: taken back out here, to come with that save.
-      for (const file of lateOf(name, now)) others!.delete(file);
+      const dropped = new Map<string, ReadonlyArray<Step>>();
+      for (const file of lateOf(name, now)) {
+        dropped.set(file, others!.get(file)!.changes);
+        others!.delete(file);
+      }
       const texts = new Map<string, string>();
       for (const [file, id] of project) texts.set(file, (yield* contentOf(file, id))!);
       const textSteps = (all: Iterable<readonly [string, ReadonlyArray<Step>]>) =>
@@ -1046,6 +1053,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         holds,
         mine: new Map(mineTexts),
         theirs: new Map(theirsTexts),
+        dropped: new Map(yield* textSteps(dropped)),
       });
       /** Of each file's steps, those the project does not hold yet. */
       const leftOf = (

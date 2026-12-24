@@ -27,7 +27,8 @@
  * gives its contents.
  */
 import { designFileKind, MANIFEST_FILE } from "@t3tools/shared/design/format";
-import { joinFile, type DesignMet } from "@t3tools/shared/design/join";
+import type { DesignMet } from "@t3tools/shared/design/join";
+import { carryStep as carry, standsOn } from "@t3tools/shared/design/steps";
 
 import { calledAnew } from "./designMerge.ts";
 
@@ -59,64 +60,6 @@ export type DesignHolds = ReadonlyMap<string, ReadonlyMap<string, number>>;
 /** What of a step found no place: the things it changed that somebody took away. */
 export type StepLost = DesignMet & { readonly step: Step };
 
-/** Whether the page merge reads this kind of file; any other is taken whole. */
-const joined = (file: string) => {
-  const kind = designFileKind(file);
-  return kind === "screen" || kind === "part" || kind === "manifest" || kind === "theme";
-};
-
-/** The whole file gone from under a step. */
-const gone = (file: string): DesignMet => ({ file, of: "all", label: "", removal: true });
-
-/**
- * One step carried onto a file as it stands. Where both changed one value, the later stands:
- * the step's unless `newer` says the file's is. A deletion stands against any change, whichever
- * came first: where somebody took away what the step changed, that stays away and the step's
- * thing is `lost`; what the step took away goes, whatever was changed on it. `made`: the step
- * made a file where somebody else made one by that name meanwhile.
- */
-export function carry(
-  file: string,
-  step: Step,
-  now: string | null,
-  newer: "step" | "file" = "step",
-): {
-  readonly text: string | null;
-  readonly lost: ReadonlyArray<DesignMet>;
-  readonly made?: true;
-} {
-  const { before, after } = step;
-  if (now === after) return { text: now, lost: [] };
-  if (now === before) return { text: after, lost: [] };
-  if (before === null) return { text: now, lost: [], made: true };
-  if (after === null) return { text: null, lost: [] };
-  if (now === null) return { text: null, lost: [gone(file)] };
-  if (!joined(file)) return { text: newer === "step" ? after : now, lost: [] };
-  // The later text second, its value standing; what the second took away goes all the same.
-  const put =
-    newer === "step"
-      ? joinFile(file, before, now, after, "stand")
-      : joinFile(file, before, after, now, "stand");
-  if (put === null) return { text: now, lost: [gone(file)] };
-  const removed = put.met.filter(({ removal }) => removal);
-  if (removed.length === 0) return { text: put.text, lost: [] };
-  // The first took away what the second changed. Their deletion stays, and the step's thing is
-  // lost; the step's own deletion goes on.
-  if (newer === "step") {
-    const kept = joinFile(file, before, after, now, "stand");
-    return { text: kept?.text ?? now, lost: removed };
-  }
-  return { text: joinFile(file, before, now, after, "stand")?.text ?? now, lost: [] };
-}
-
-/** One step taken back out of a file as it stands, as undo does: what came since stays. */
-export function takeBack(file: string, step: Step, now: string | null): string | null {
-  const { before, after } = step;
-  if (now === after) return before;
-  if (now === null || before === null || after === null || !joined(file)) return now;
-  return joinFile(file, after, before, now)?.text ?? now;
-}
-
 /** A free name for a page made here where another took its name: `home-2.html`. */
 const freeName = (file: string, taken: ReadonlySet<string>): string => {
   const at = file.lastIndexOf(".");
@@ -143,6 +86,8 @@ export function designNow<S extends Step>(input: {
   readonly holds: DesignHolds;
   readonly mine: FileSteps<S>;
   readonly theirs: FileSteps<S>;
+  /** Their steps taken out unsaved (their own save did not follow in time): what stood on them goes. */
+  readonly dropped?: FileSteps<S>;
 }): {
   readonly save: DesignTexts;
   readonly see: DesignTexts;
@@ -161,7 +106,19 @@ export function designNow<S extends Step>(input: {
         return kept.length === 0 ? [] : [[file, kept] as const];
       }),
     );
-  const [mine, theirs] = [left(input.mine), left(input.theirs)];
+  const [theirs, kept] = [left(input.theirs), left(input.mine)];
+  const lost: Array<StepLost> = [];
+  // A step of mine on something theirs that went unsaved has no place, nor do the steps after it.
+  const mine = new Map(
+    [...kept].flatMap(([file, steps]) => {
+      const gone = input.dropped?.get(file) ?? [];
+      const at = steps.findIndex((step) => gone.some((one) => standsOn(file, step, one)));
+      if (at === -1) return [[file, steps] as const];
+      for (const step of steps.slice(at))
+        lost.push({ file, of: "all", label: "", removal: true, step });
+      return at === 0 ? [] : [[file, steps.slice(0, at)] as const];
+    }),
+  );
   /** The latest step the project's file holds. */
   const stampOf = (file: string): Stamp => {
     let stamp: Stamp = { clock: -Infinity, seat: "" };
@@ -176,7 +133,6 @@ export function designNow<S extends Step>(input: {
   const taken = new Set([...save.keys(), ...mine.keys(), ...theirs.keys()]);
   const renamed = new Map<string, string>();
   const waiting = new Map<string, number>();
-  const lost: Array<StepLost> = [];
   for (const file of new Set([...mine.keys(), ...theirs.keys()])) {
     const stamp = stampOf(file);
     const newer = (step: Step) => (later(step, stamp) ? "step" : "file");
@@ -189,12 +145,16 @@ export function designNow<S extends Step>(input: {
     let saved = save.get(name) ?? null;
     let seen = see.get(name) ?? null;
     let from = -1;
+    /** Their steps not saved yet so far in the order, each seat's as one. */
+    const before = new Map<string, Step>();
     for (const one of all) {
       const { step } = one;
       const shown = carry(name, step, seen, newer(step));
       if (!one.mine) {
         // Their page made under a name taken meanwhile waits for their save to be named.
         if (!shown.made) seen = shown.text;
+        const was = before.get(step.seat);
+        before.set(step.seat, was === undefined ? step : { ...step, before: was.before });
         continue;
       }
       if (shown.made) {
@@ -208,10 +168,10 @@ export function designNow<S extends Step>(input: {
       seen = shown.text;
       for (const gone of shown.lost) lost.push({ ...gone, file: name, step });
       if (from !== -1) continue;
-      const kept = carry(name, step, saved, newer(step));
+      const put = carry(name, step, saved, newer(step));
       // Made on another's that the project does not hold yet: it goes with the save after theirs.
-      if (kept.made || (kept.lost.length > 0 && shown.lost.length === 0)) from = one.at;
-      else saved = kept.text;
+      if (put.made || [...before.values()].some((one) => standsOn(name, step, one))) from = one.at;
+      else saved = put.text;
     }
     if (from !== -1) waiting.set(file, from);
     for (const [files, text] of [

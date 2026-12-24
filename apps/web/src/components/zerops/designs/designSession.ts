@@ -2106,19 +2106,27 @@ export function createDesignSession(
         return { file, current, back: takeBackStep(file, current, before, after) };
       });
       const rest = stack.filter((_, at) => at !== index);
+      /** Who changed a file since: the newest later change to it, whoever made it. */
+      const whoseAfter = (file: string) => {
+        const on = state.undo.findLast(
+          (later) => later.at > change.at && later.files.some((one) => one.file === file),
+        );
+        return on === undefined ? null : ((on.was ?? on).by ?? null);
+      };
       const stuck = backs.find(({ back }) => back === null || "met" in back);
       if (stuck !== undefined) {
         set(from === "undo" ? { undo: rest } : { redo: rest });
         // Said once: the step leaves the stack, so the next press goes on to the one before it.
-        // Who changed it since: the newest later change to that file, whoever made it.
-        const on = state.undo.findLast(
-          (later) => later.at > change.at && later.files.some(({ file }) => file === stuck.file),
-        );
-        const whose = on === undefined ? null : ((on.was ?? on).by ?? null);
         const met = stuck.back !== null && "met" in stuck.back ? stuck.back.met : [];
-        say(builtOnLine(met, stuck.file, get().screenName, whose));
+        say(builtOnLine(met, stuck.file, get().screenName, whoseAfter(stuck.file)));
         return;
       }
+      // Taken back where it still stands; what somebody took away meanwhile is said once.
+      const partly = backs.find(
+        ({ back }) => back !== null && "gone" in back && back.gone.length > 0,
+      );
+      if (partly !== undefined && partly.back !== null && "gone" in partly.back)
+        say(builtOnLine(partly.back.gone, partly.file, get().screenName, whoseAfter(partly.file)));
       const files = backs.map(({ file, current, back }) => ({
         file,
         before: current,

@@ -536,6 +536,10 @@
       "types": "./src/design/tree.ts",
       "import": "./src/design/tree.ts"
     },
+    "./design/steps": {
+      "types": "./src/design/steps.ts",
+      "import": "./src/design/steps.ts"
+    },
     "./design/naming": {
       "types": "./src/design/naming.ts",
       "import": "./src/design/naming.ts"
