@@ -187,11 +187,17 @@ export function ScrubField({
         aria-invalid={refused || undefined}
         aria-label={name}
         className={cn(
-          "h-full w-full min-w-0 flex-1 bg-transparent pe-1.5 outline-none placeholder:text-muted-foreground",
+          // Under a finger its words are 16 px: a phone zooms the whole page into a smaller field.
+          "h-full w-full min-w-0 flex-1 bg-transparent pe-1.5 outline-none placeholder:text-muted-foreground pointer-coarse:text-[length:max(1em,16px)]",
           label === null && !bare && "ps-2",
           bare && "text-end",
         )}
         disabled={disabled}
+        // A number that is never below zero and has no word to type is asked for by the number
+        // keys (a phone's has no minus).
+        {...(keywords === undefined && min !== undefined && min >= 0
+          ? { inputMode: "decimal" as const }
+          : {})}
         // Without a label of its own, the field itself is dragged sideways to change its value.
         {...(label === null && !focused
           ? {
