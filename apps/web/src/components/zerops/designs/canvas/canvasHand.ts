@@ -51,8 +51,10 @@ export interface CanvasHand {
   readonly usePropertiesShown: () => readonly [boolean, (shown: boolean) => void];
   /** Whether the left column stands, as the person left it; null until they chose. */
   readonly useLayersShown: () => readonly [boolean | null, (shown: boolean) => void];
-  /** What follows the view and only writes: the system's pages, new screens, the text editor. */
+  /** What follows the view and only writes: the system's pages, the text editor. */
   readonly OnStage: ComponentType<{ readonly onAsk: DesignCanvasProps["onAsk"] }>;
+  /** The pages that arrived out of view, named in the corner bar. */
+  readonly NewPages: ComponentType;
   /** Over the canvas: Bring a page, the pen's and the picture's pickers. */
   readonly Pickers: ComponentType;
   readonly Notes: Part<Of<typeof import("./CanvasNotes"), "CanvasNotes">>;
@@ -92,6 +94,7 @@ export const NO_HAND: CanvasHand = {
   usePropertiesShown: () => [false, nothing],
   useLayersShown: () => [null, nothing],
   OnStage: nothing,
+  NewPages: nothing,
   Pickers: nothing,
   Notes: nothing,
   Menus: nothing,

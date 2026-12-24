@@ -957,6 +957,7 @@ function CanvasStage({
               </span>
             ) : null}
             {sign}
+            {open ? <hand.NewPages /> : null}
             {open ? <LookingLine look={look} /> : null}
           </Toolbar>
         ) : null}

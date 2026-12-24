@@ -60,7 +60,7 @@ const MOVES: Record<ViewCause, ReadonlyArray<ViewOwner>> = {
  * when it holds it already); for a turn's end, its new pages in the free part of the canvas, as
  * many as stand at `READ_ZOOM`, the first always; for measured pages, the fit again. While a turn
  * draws the view only widens, and never under `RECOGNISED_ZOOM`: past that the new pages are named
- * at the edge (`NewScreens`).
+ * in the corner bar (`NewScreens`).
  */
 export function viewMove(input: {
   readonly owner: ViewOwner;

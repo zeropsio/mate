@@ -60,7 +60,6 @@ const OnStage: CanvasHand["OnStage"] = ({ onAsk }) => {
       <AppThemeReader />
       <SystemPages />
       <SystemToCome />
-      <NewScreens />
       <TextEditor />
     </>
   );
@@ -83,6 +82,7 @@ export const canvasHand: CanvasHand = {
   usePropertiesShown: propertiesShownPreference.useValue,
   useLayersShown: layersShownPreference.useValue,
   OnStage,
+  NewPages: NewScreens,
   Pickers,
   Notes: CanvasNotes,
   Menus: CanvasMenus,
