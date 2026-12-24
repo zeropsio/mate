@@ -56,6 +56,7 @@ import { DesignInTime } from "./DesignInTime";
 import { DesignPanelView, type DesignStart, type DesignWayIn } from "./DesignPanelView";
 import { DesignPicture } from "./DesignPicture";
 import { DesignSign } from "./DesignSign";
+import { useRoomKeys } from "./useRoomKeys";
 import { pointingContext, pointingKey } from "./designPointing";
 import { useOpenMate } from "~/zerops/useOpenMate";
 import { liveDoingKey, useLiveDoing } from "~/zerops/designs/liveDoing";
@@ -175,6 +176,8 @@ const useStartedFromWords = create<{
 
 export function DesignPanel(props: DesignPanelProps) {
   const { threadRef, path, composer } = props;
+  const roomRoot = useRef<HTMLDivElement | null>(null);
+  useRoomKeys(roomRoot);
   const environmentId = threadRef.environmentId;
   const mate = props.mate ?? "this Mate";
   // The person signs the notes and replies they write with their own name, as everyone reads them.
@@ -836,7 +839,11 @@ export function DesignPanel(props: DesignPanelProps) {
     <DesignAppProvider value={app}>
       {actDialog}
       <DesignLibrariesContext value={libraries}>
-        <div className="flex min-h-0 flex-1 flex-col" onKeyDownCapture={onKeyDownCapture}>
+        <div
+          className="flex min-h-0 flex-1 flex-col"
+          onKeyDownCapture={onKeyDownCapture}
+          ref={roomRoot}
+        >
           <DesignPanelView
             looks={looks}
             onBringBack={bringOpenBack}
