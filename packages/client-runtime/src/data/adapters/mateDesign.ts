@@ -67,7 +67,9 @@ export function foldDesign(held: MateDesignValue | undefined, event: DesignEvent
   let files: Map<string, DesignText>;
   let assets: Map<string, DesignAsset>;
   let skipped: ReadonlyArray<string>;
+  let versions: Map<string, number>;
   if (event._tag === "snapshot") {
+    // A subscription's first word: the whole design anew, every file at its number.
     files = new Map(
       event.files.map((file) => [file.file, sameText(heldFiles.get(file.file), file)]),
     );
@@ -75,16 +77,27 @@ export function foldDesign(held: MateDesignValue | undefined, event: DesignEvent
       event.assets.map((asset) => [asset.file, sameAsset(heldAssets.get(asset.file), asset)]),
     );
     skipped = event.skipped;
+    versions = new Map([...files.keys(), ...assets.keys()].map((file) => [file, event.version]));
   } else {
     files = new Map(heldFiles);
     assets = new Map(heldAssets);
+    versions = new Map(before?.versions ?? []);
+    // What the held design has from a newer state of the Mate stays: answers and changes come by
+    // separate ways and in either order (SAVES-OPS.md §6b).
+    const takes = (file: string) => {
+      if ((versions.get(file) ?? -1) > event.version) return false;
+      versions.set(file, event.version);
+      return true;
+    };
     for (const file of event.removed) {
+      if (!takes(file)) continue;
       files.delete(file);
       assets.delete(file);
     }
-    for (const file of event.files) files.set(file.file, sameText(heldFiles.get(file.file), file));
+    for (const file of event.files)
+      if (takes(file.file)) files.set(file.file, sameText(heldFiles.get(file.file), file));
     for (const asset of event.assets)
-      assets.set(asset.file, sameAsset(heldAssets.get(asset.file), asset));
+      if (takes(asset.file)) assets.set(asset.file, sameAsset(heldAssets.get(asset.file), asset));
     const told = new Set([...event.removed, ...event.files.map((file) => file.file)]);
     skipped = (before?.skipped ?? []).filter((file) => !told.has(file));
   }
@@ -100,24 +113,34 @@ export function foldDesign(held: MateDesignValue | undefined, event: DesignEvent
     event._tag === "changed" && clashed.length > 0
       ? { seq: (before?.clashes?.seq ?? 0) + 1, list: clashed, asides: event.asides ?? [] }
       : before?.clashes;
-  // The Mate's place in the order, as every snapshot and change says it.
+  // The Mate's place in the order, as every snapshot and change says it; its counter never goes
+  // back, whatever came last, so a canvas never stamps a step too low.
+  const clock =
+    event._tag === "snapshot" || before?.order.seat !== event.seat
+      ? event.clock
+      : Math.max(before.order.clock, event.clock);
   const order =
     before?.order.seat === event.seat &&
-    before.order.clock === event.clock &&
+    before.order.clock === clock &&
     before.order.look === event.look
       ? before.order
       : {
           seat: event.seat,
-          clock: event.clock,
+          clock,
           ...(event.look === true ? { look: true as const } : {}),
         };
+  const sameVersions =
+    before !== null &&
+    before.versions.size === versions.size &&
+    [...versions].every(([file, at]) => before.versions.get(file) === at);
   if (
     before !== null &&
     nextFiles === heldFiles &&
     nextAssets === heldAssets &&
     sameSkipped &&
     clashes === before.clashes &&
-    order === before.order
+    order === before.order &&
+    sameVersions
   )
     return before;
   return {
@@ -127,6 +150,7 @@ export function foldDesign(held: MateDesignValue | undefined, event: DesignEvent
     skipped: sameSkipped && before !== null ? before.skipped : skipped,
     ...(clashes === undefined ? {} : { clashes }),
     order,
+    versions: sameVersions ? before.versions : versions,
   };
 }
 
@@ -204,7 +228,7 @@ export function makeMateDesignWire(options: {
       client[WS_METHODS.subscribeDesign]({ path: options.key.path }).pipe(
         Stream.catchTag("DesignError", (error) =>
           error.failure === "not_found"
-            ? Stream.succeed<DesignEvent>({ _tag: "gone" })
+            ? Stream.succeed<DesignEvent>({ _tag: "gone", version: 0 })
             : error.failure === "unreadable"
               ? Stream.fail({ message: error.message })
               : Stream.fail({ message: error.message, refused: true as const }),

@@ -265,10 +265,21 @@ export function makeDesignWrites(options: {
         result._tag === "conflict"
           ? result.removed
           : edits.flatMap((edit) => (edit.text === null ? [edit.file] : []));
-      commitDesignAnswer(store, key, { _tag: "changed", files: result.files, assets: [], removed });
+      commitDesignAnswer(store, key, {
+        _tag: "changed",
+        files: result.files,
+        assets: [],
+        removed,
+        version: result.version,
+      });
       return result._tag === "written"
-        ? { kind: "written", files: result.files, took: result.took }
-        : { kind: "conflict", files: result.files, removed: result.removed };
+        ? { kind: "written", files: result.files, took: result.took, version: result.version }
+        : {
+            kind: "conflict",
+            files: result.files,
+            removed: result.removed,
+            version: result.version,
+          };
     }
     if (record?.submission === "uncertain" || record?.submission === "uncertain-unasked") {
       // Steps are their own identity: the Mate takes each once, so they go again.

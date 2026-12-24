@@ -21,6 +21,7 @@ function rig() {
   sink.session();
   sink.event({
     _tag: "snapshot",
+    version: 1,
     seat: "juno",
     clock: 0,
     path: key.path,
@@ -43,6 +44,7 @@ it("AD-DESIGNKEEPS: A change to one screen of a design keeps every other screen'
     const before = r.read();
     r.sink.event({
       _tag: "changed",
+      version: 2,
       seat: "juno",
       clock: 0,
       files: [file("cart.html", "c2")],
@@ -56,6 +58,7 @@ it("AD-DESIGNKEEPS: A change to one screen of a design keeps every other screen'
     // A later snapshot naming the same revisions keeps them too, and drops what it no longer names.
     r.sink.event({
       _tag: "snapshot",
+      version: 3,
       seat: "juno",
       clock: 0,
       path: key.path,
@@ -77,6 +80,7 @@ it("AD-DESIGNOWN: The person's own edit shows as soon as the Mate answers it, a 
   try {
     commitDesignAnswer(r.store, key, {
       _tag: "changed",
+      version: 4,
       files: [file("home.html", "h2", "<title>Home</title><p>new</p>")],
       assets: [],
       removed: [],
@@ -85,6 +89,7 @@ it("AD-DESIGNOWN: The person's own edit shows as soon as the Mate answers it, a 
     expect(written?.revision).toBe("h2");
     r.sink.event({
       _tag: "changed",
+      version: 5,
       seat: "juno",
       clock: 0,
       files: [file("cart.html", "c2")],
@@ -95,6 +100,7 @@ it("AD-DESIGNOWN: The person's own edit shows as soon as the Mate answers it, a 
     const shown = r.read();
     r.sink.event({
       _tag: "changed",
+      version: 6,
       seat: "juno",
       clock: 0,
       files: [file("home.html", "h2", "<title>Home</title><p>new</p>")],
@@ -111,11 +117,12 @@ it("AD-DESIGNOWN: The person's own edit shows as soon as the Mate answers it, a 
 it("AD-DESIGNGONE: A design whose folder is gone reads as gone with no screens, and shows its screens again when the folder returns", () => {
   const r = rig();
   try {
-    r.sink.event({ _tag: "gone" });
+    r.sink.event({ _tag: "gone", version: 0 });
     expect(r.read().state).toBe("gone");
     expect(r.read().files.size).toBe(0);
     r.sink.event({
       _tag: "snapshot",
+      version: 7,
       seat: "juno",
       clock: 0,
       path: key.path,
@@ -137,6 +144,7 @@ it("AD-DESIGNWHOGONE: A design deleted while I have it open keeps the name it wa
     const manifest = file("design.json", "m1", JSON.stringify({ name: "Saturday invite" }));
     r.sink.event({
       _tag: "changed",
+      version: 8,
       seat: "juno",
       clock: 0,
       files: [manifest],
@@ -145,9 +153,9 @@ it("AD-DESIGNWHOGONE: A design deleted while I have it open keeps the name it wa
     });
     const by = [{ kind: "person", id: "ana", name: "Ana" }] as const;
     const back = "a".repeat(40);
-    r.sink.event({ _tag: "gone", by, back });
+    r.sink.event({ _tag: "gone", version: 0, by, back });
     expect(r.read().gone).toMatchObject({ called: "Saturday invite", by, back });
-    r.sink.event({ _tag: "gone" });
+    r.sink.event({ _tag: "gone", version: 0 });
     expect(r.read().gone).toMatchObject({ called: "Saturday invite", back });
   } finally {
     r.dispose();
@@ -177,6 +185,7 @@ it("AD-DESIGNASSET: A picture's renewed address replaces the one that lapses, th
   try {
     r.sink.event({
       _tag: "changed",
+      version: 9,
       seat: "juno",
       clock: 0,
       files: [],
@@ -184,6 +193,69 @@ it("AD-DESIGNASSET: A picture's renewed address replaces the one that lapses, th
       removed: [],
     });
     expect(r.read().assets.get("assets/hero.png")?.url).toBe("/api/assets/two");
+  } finally {
+    r.dispose();
+  }
+});
+
+// witness: packages/client-runtime/src/data/adapters/mateDesign.ts | if ((versions.get(file) ?? -1) > event.version) return false; → if (versions.get(file) === -2) return false;
+it("AD-DESIGNORDER: What the Mate shows of a design is taken per file by the number of the state it was read at: an older answer never replaces a newer change, of that file only, a file removed later is not brought back by an older answer, the Mate's counter never goes back, and a snapshot of a Mate started again begins anew", () => {
+  const r = rig();
+  try {
+    const changed = (
+      version: number,
+      over: Partial<Extract<Parameters<typeof r.sink.event>[0], { _tag: "changed" }>> = {},
+    ) =>
+      r.sink.event({
+        _tag: "changed",
+        version,
+        seat: "juno",
+        clock: 0,
+        files: [],
+        assets: [],
+        removed: [],
+        ...over,
+      });
+    const answer = (version: number, files: ReadonlyArray<ReturnType<typeof file>>) =>
+      commitDesignAnswer(r.store, key, {
+        _tag: "changed",
+        version,
+        files,
+        assets: [],
+        removed: [],
+      });
+    changed(7, { files: [file("cart.html", "c7")] });
+    answer(6, [file("cart.html", "c6"), file("home.html", "h6")]);
+    expect(r.read().files.get("cart.html")?.revision).toBe("c7");
+    expect(r.read().files.get("home.html")?.revision).toBe("h6");
+    changed(8, { removed: ["theme.css"] });
+    answer(7, [file("theme.css", "t7")]);
+    expect(r.read().files.has("theme.css")).toBe(false);
+    changed(9, { clock: 5 });
+    changed(10, { clock: 3 });
+    expect(r.read().order?.clock).toBe(5);
+    r.sink.event({
+      _tag: "changed",
+      version: 11,
+      seat: "juno",
+      clock: 3,
+      files: [file("cart.html", "c11")],
+      assets: [],
+      removed: [],
+    });
+    expect(r.read().files.get("cart.html")?.revision).toBe("c11");
+    r.sink.session();
+    r.sink.event({
+      _tag: "snapshot",
+      version: 1,
+      seat: "juno",
+      clock: 0,
+      path: key.path,
+      files: [file("cart.html", "c1")],
+      assets: [],
+      skipped: [],
+    });
+    expect(r.read().files.get("cart.html")?.revision).toBe("c1");
   } finally {
     r.dispose();
   }

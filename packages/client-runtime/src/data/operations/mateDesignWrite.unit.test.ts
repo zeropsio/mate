@@ -23,6 +23,7 @@ const design = (...files: ReadonlyArray<ReturnType<typeof file>>) => ({
   assets: new Map(),
   skipped: [],
   order: { seat: "juno", clock: 0 },
+  versions: new Map<string, number>(),
 });
 
 // witness: packages/client-runtime/src/data/operations/mateDesignWrite.ts | if ((now?.revision ?? null) !== edit.base) moved = true; → if ((now?.revision ?? null) === edit.base) moved = true;
@@ -41,6 +42,7 @@ it("OP-DESIGNLOST: An edit whose answer was lost reads as written once its files
     kind: "written",
     files: [file("home.html", "h2", "<p>new</p>")],
     took: [],
+    version: 0,
   });
   expect(
     designWriteShown(
@@ -51,6 +53,7 @@ it("OP-DESIGNLOST: An edit whose answer was lost reads as written once its files
     kind: "conflict",
     files: [file("home.html", "h3", "<p>theirs</p>"), file("old.html", "o1", "x")],
     removed: [],
+    version: 0,
   });
 });
 
@@ -61,6 +64,7 @@ function rig(send: (sink: ReturnType<typeof makeMateDesignSink>) => ReturnType<D
   sink.session();
   sink.event({
     _tag: "snapshot",
+    version: 1,
     seat: "juno",
     clock: 0,
     path: key.path,
@@ -100,7 +104,12 @@ function rig(send: (sink: ReturnType<typeof makeMateDesignSink>) => ReturnType<D
 it("OP-DESIGNCONFLICT: An edit made on files somebody changed first answers a conflict with the files as they stand, and the design shows them at once", async () => {
   const theirs = file("home.html", "h2", "<p>theirs</p>");
   const r = rig(() =>
-    Effect.succeed<DesignWriteResult>({ _tag: "conflict", files: [theirs], removed: [] }),
+    Effect.succeed<DesignWriteResult>({
+      _tag: "conflict",
+      files: [theirs],
+      removed: [],
+      version: 5,
+    }),
   );
   try {
     const answer = await r.writes.write(
@@ -108,7 +117,7 @@ it("OP-DESIGNCONFLICT: An edit made on files somebody changed first answers a co
       [{ file: "home.html", base: "h1", text: "<p>mine</p>" }],
       undefined,
     );
-    expect(answer).toEqual({ kind: "conflict", files: [theirs], removed: [] });
+    expect(answer).toEqual({ kind: "conflict", files: [theirs], removed: [], version: 5 });
     expect(r.read().files.get("home.html")?.revision).toBe("h2");
   } finally {
     r.dispose();
@@ -121,6 +130,7 @@ it("OP-DESIGNNOTAGAIN: An edit whose answer was lost is never sent again, and th
     Effect.suspend(() => {
       sink.event({
         _tag: "changed",
+        version: 2,
         seat: "juno",
         clock: 0,
         files: [file("home.html", "h2", "<p>mine</p>")],
@@ -140,6 +150,7 @@ it("OP-DESIGNNOTAGAIN: An edit whose answer was lost is never sent again, and th
       kind: "written",
       files: [file("home.html", "h2", "<p>mine</p>")],
       took: [],
+      version: 2,
     });
     expect(r.sent).toHaveLength(1);
   } finally {

@@ -31,12 +31,15 @@ export type MateDesignWriteAnswer =
       readonly files: ReadonlyArray<DesignText>;
       /** The steps of the write the Mate holds now (`DesignWriteResult.took`). */
       readonly took: ReadonlyArray<DesignStamp>;
+      /** The Mate's state `files` were read at: older than a change already held, they are not news. */
+      readonly version: number;
     }
   /** Somebody wrote first; `files` stand now. The canvas makes its edit again on them. */
   | {
       readonly kind: "conflict";
       readonly files: ReadonlyArray<DesignText>;
       readonly removed: ReadonlyArray<string>;
+      readonly version: number;
     }
   /**
    * Nothing was written. `again`: nobody refused it, the Mate could not be reached (not sent, or
@@ -67,12 +70,15 @@ export function designWriteShown(
     const now = design.files.get(edit.file);
     return now === undefined ? [] : [now];
   });
-  if (written) return { kind: "written", files: standing, took: [] };
+  // Read from the design as it is held: as new as anything held of those files.
+  const version = Math.max(0, ...edits.map((edit) => design.versions.get(edit.file) ?? 0));
+  if (written) return { kind: "written", files: standing, took: [], version };
   if (!moved) return null;
   return {
     kind: "conflict",
     files: standing,
     removed: edits.flatMap((edit) => (design.files.has(edit.file) ? [] : [edit.file])),
+    version,
   };
 }
 

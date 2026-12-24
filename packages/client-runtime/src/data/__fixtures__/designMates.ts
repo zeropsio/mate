@@ -113,6 +113,8 @@ export function designMates(
         }, options.lateMs());
     }
   };
+  /** Each answer the fixture Mates give, numbered as a Mate numbers its states. */
+  let answered = 0;
   const mates = new Map<string, DesignMate>();
   for (const seat of new Set(seats)) {
     heard.set(seat, { steps: [], keys: new Set() });
@@ -146,6 +148,7 @@ export function designMates(
           kind: "written",
           files: edits.flatMap((edit) => now.get(edit.file) ?? []),
           took,
+          version: ++answered,
         };
       },
     });
@@ -197,6 +200,7 @@ export function memoryMate(
         kind: "conflict",
         files: stale.flatMap((edit) => files.get(edit.file) ?? []),
         removed: stale.filter((edit) => !files.has(edit.file)).map((edit) => edit.file),
+        version: revision,
       };
     const next = new Map(files);
     const written: DesignText[] = [];
@@ -243,7 +247,7 @@ export function memoryMate(
       }
     }
     apply(next);
-    return { kind: "written", files: written, took };
+    return { kind: "written", files: written, took, version: revision };
   };
 }
 

@@ -51,6 +51,11 @@ export type MateDesignValue =
        * said them (`DesignSnapshot`).
        */
       readonly order: DesignOrder;
+      /**
+       * By file (and picture), the number of the Mate's state it was last taken from, a removal's
+       * too (`DesignSnapshot.version`): an older answer or change never replaces it.
+       */
+      readonly versions: ReadonlyMap<string, number>;
     }
   /** The folder is not there: deleted, or its working copy is on a branch without it. */
   | ({ readonly kind: "gone" } & DesignGone);
