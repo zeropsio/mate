@@ -10,6 +10,7 @@ import {
   designOps,
   diffOps,
   fileNow,
+  fileOps,
   type GonePlaces,
   type Id,
   type IdMap,
@@ -19,7 +20,6 @@ import {
   type OpStep,
   type Place,
 } from "@t3tools/shared/design/ops";
-import { readTokens } from "@t3tools/shared/design/tokens";
 
 import type { Mine, Theirs } from "./designRecord.ts";
 
@@ -30,75 +30,6 @@ export interface Stamp {
 }
 
 const isPage = (file: string) => ["screen", "part"].includes(designFileKind(file));
-
-/** A theme's tokens by their id, `t:--name` for the base value and `t:--name@dark` for a theme's. */
-const tokensOf = (text: string): ReadonlyMap<string, string> => {
-  const found = new Map<string, string>();
-  for (const token of readTokens(text).tokens) {
-    if (token.value !== "") found.set(`t:${token.name}`, token.value);
-    for (const [theme, value] of Object.entries(token.themes))
-      found.set(`t:${token.name}@${theme}`, value);
-  }
-  return found;
-};
-
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-const readJson = (text: string): Record<string, unknown> | null => {
-  try {
-    const json: unknown = JSON.parse(text === "" ? "{}" : text);
-    return isObject(json) ? json : null;
-  } catch {
-    return null;
-  }
-};
-const pathPart = (key: string) => key.replaceAll("~", "~0").replaceAll("/", "~1");
-/** `design.json`'s entries by their path: a key, and an object's keys one deeper (`/places/home.html`). */
-const entriesOf = (json: Record<string, unknown>): ReadonlyMap<string, unknown> =>
-  new Map(
-    Object.entries(json).flatMap(([key, value]) =>
-      isObject(value)
-        ? Object.entries(value).map(
-            ([inner, one]) => [`/${pathPart(key)}/${pathPart(inner)}`, one] as const,
-          )
-        : [[`/${pathPart(key)}`, value] as const],
-    ),
-  );
-
-/**
- * What a write of `file` did, as ops: `before` the text it was made on with its ids (null: no such
- * file), `after` what it left (null: it took the file away). New elements take the step's ids.
- */
-export function fileOps(
-  file: string,
-  before: IdText | null,
-  after: string | null,
-  stamp: Stamp,
-): ReadonlyArray<Op> {
-  if (before === null) return after === null ? [] : [{ op: "make", file, text: after }];
-  if (after === null) return [{ op: "drop", file, was: before.text }];
-  if (before.text === after) return [];
-  if (isPage(file)) return diffOps(before, after, stamp);
-  const kind = designFileKind(file);
-  if (kind === "theme") {
-    const [was, now] = [tokensOf(before.text), tokensOf(after)];
-    return [...new Set([...was.keys(), ...now.keys()])].flatMap((id): ReadonlyArray<Op> => {
-      const [from, to] = [was.get(id) ?? null, now.get(id) ?? null];
-      return from === to ? [] : [{ op: "token", id, to, from }];
-    });
-  }
-  if (kind === "manifest") {
-    const [a, b] = [readJson(before.text), readJson(after)];
-    // Not JSON (yet): its writer is not done.
-    if (a === null || b === null) return [];
-    const [was, now] = [entriesOf(a), entriesOf(b)];
-    return [...new Set([...was.keys(), ...now.keys()])].flatMap((id): ReadonlyArray<Op> => {
-      const [from, to] = [was.get(id) ?? null, now.get(id) ?? null];
-      return JSON.stringify(from) === JSON.stringify(to) ? [] : [{ op: "entry", id, to, from }];
-    });
-  }
-  return [{ op: "whole", file, to: after, from: before.text }];
-}
 
 /**
  * The ids of `after`, the text a step's ops left of `before`: where a page's ops put back on it give
@@ -333,6 +264,8 @@ export function putTogether(input: {
   readonly log: ReadonlyArray<OpStep>;
   readonly now: number;
   readonly within: number;
+  /** The design's `theme.css`: which classes set what. */
+  readonly theme: string | null;
 }): {
   readonly save: ReadonlyMap<string, IdText>;
   readonly see: ReadonlyMap<string, IdText>;
@@ -360,6 +293,7 @@ export function putTogether(input: {
     mine: input.mine.map(({ step }) => step),
     theirs: theirs.map(({ step }) => step),
     dropped: dropped.map(({ step }) => step),
+    theme: input.theme,
     gone: goneOf([
       ...input.log,
       ...input.mine.map(({ step }) => step),

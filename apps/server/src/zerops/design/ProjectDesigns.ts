@@ -29,6 +29,7 @@ import {
 import {
   designFileKind,
   MANIFEST_FILE,
+  THEME_FILE,
   readManifest,
   withNotesOf,
 } from "@t3tools/shared/design/format";
@@ -39,7 +40,7 @@ import {
   type DesignMet,
   type Joined,
 } from "@t3tools/shared/design/join";
-import type { IdText, Op, OpStep } from "@t3tools/shared/design/ops";
+import { fileOps, type IdText, type Op, type OpStep } from "@t3tools/shared/design/ops";
 import { DESIGN_CHANGE_TITLE } from "@t3tools/shared/hqRecipe";
 import type { DesignChangeDown } from "@t3tools/shared/mateLink";
 import * as Clock from "effect/Clock";
@@ -108,7 +109,6 @@ import {
   type Theirs,
 } from "./designRecord.ts";
 import {
-  fileOps,
   idsAfter,
   putTogether,
   renamedOp,
@@ -992,6 +992,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         log: record.log.map(({ step }) => step),
         now: yield* Clock.currentTimeMillis,
         within: OTHERS_SAVE_WITHIN_MS,
+        theme: project.get(THEME_FILE)?.text ?? null,
       });
       const shown: Record<string, Held> = {};
       for (const [file, it] of put.see) shown[file] = yield* heldOf(file, it);
@@ -2074,7 +2075,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         record,
         writes.map(({ path: file }) => file),
       );
-      if (taken !== record) yield* keepRecord(name, taken);
+      if (taken !== record) {
+        yield* keepRecord(name, taken);
+        wrote(yield* Clock.currentTimeMillis);
+      }
       const steps = untold.get(name) ?? [];
       untold.delete(name);
       if (steps.length === 0) return;
@@ -2341,7 +2345,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         // Not settled here yet: the first settle takes it, the hand known on it.
         if (record === undefined) return;
         const taken = yield* takeOwn(name, record, files.keys(), by);
-        if (taken !== record) yield* keepRecord(name, taken);
+        if (taken === record) return;
+        yield* keepRecord(name, taken);
+        // Somebody draws: a look that comes before the folder's watch says so saves nothing yet.
+        wrote(yield* Clock.currentTimeMillis);
       }).pipe(
         Effect.catchCause((cause) =>
           Effect.logWarning("A person's write was not taken as a step yet", { cause }),
@@ -2391,7 +2398,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           mine: [...record.mine, ...made.map((step) => ({ step, by: { ...by, mate: me } }))],
           clock: Math.max(record.clock, ...made.map(({ clock }) => clock)),
         };
-        if (made.length > 0) untold.set(name, [...(untold.get(name) ?? []), ...made]);
+        if (made.length > 0) {
+          untold.set(name, [...(untold.get(name) ?? []), ...made]);
+          wrote(yield* Clock.currentTimeMillis);
+        }
         const put = yield* putDown(name, ours, record, (edits) =>
           Effect.map(disk.write(folder, edits, "person"), (wrote) => wrote._tag !== "conflict"),
         );

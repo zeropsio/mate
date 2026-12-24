@@ -40,6 +40,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
         log: [],
         now,
         within: 45_000,
+        theme: null,
       });
     assert.strictEqual(at(50_000).dropped.length, 0);
     assert.match(at(50_000).see.get(HOME)!.text, /shade-0 shade-1/u);
