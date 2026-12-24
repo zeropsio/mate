@@ -3,7 +3,6 @@
  * name, which computer it shows, and what a system promises before a computer of it is connected.
  */
 import type { ComputerSystem, ComputerView } from "@t3tools/client-runtime/zerops/computers";
-import { listWords } from "@t3tools/shared/listWords";
 
 /**
  * The system the line starts on: the one the person's browser runs on (`navigator.platform`),
@@ -48,18 +47,6 @@ export function shownComputer(
     computers.find((one) => one.presence === "here") ??
     computers[0]
   );
-}
-
-/** Since macOS 27.3 the person adds an app here by hand, and chooses the apps it may use. */
-const ADDED_BY_HAND = "System & App Protection Override";
-
-/** What the person does in System Settings, for the lists that miss the app `name`. */
-export function allowWords(name: string, missing: ReadonlyArray<string>): string {
-  const named = (lists: ReadonlyArray<string>) => listWords(lists.map((list) => `"${list}"`));
-  const turnedOn = missing.filter((list) => list !== ADDED_BY_HAND);
-  if (turnedOn.length === missing.length) return `turn on ${name} under ${named(missing)}.`;
-  const added = `press + under ${named([ADDED_BY_HAND])}, choose ${name} and add the apps it may use.`;
-  return turnedOn.length === 0 ? added : `${added} Then turn it on under ${named(turnedOn)}.`;
 }
 
 /**

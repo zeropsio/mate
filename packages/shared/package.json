@@ -447,6 +447,10 @@
       "types": "./src/listWords.ts",
       "import": "./src/listWords.ts"
     },
+    "./macAccess": {
+      "types": "./src/macAccess.ts",
+      "import": "./src/macAccess.ts"
+    },
     "./mcpCredential": {
       "types": "./src/mcpCredential.ts",
       "import": "./src/mcpCredential.ts"

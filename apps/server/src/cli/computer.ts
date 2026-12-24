@@ -45,6 +45,7 @@ import {
   describeComputer,
   NONE_EXIT,
   renderComputerStatus,
+  reported,
 } from "../zerops/computer/record.ts";
 import { renderSetup } from "../zerops/computer/setupScripts.ts";
 import {
@@ -99,7 +100,7 @@ const report = async (paths: ComputerPaths): Promise<ComputerStatusReport> => ({
     keptOf(paths).map(async ({ id, computer }) => {
       const link = await openCurrentLink(paths.socket(id));
       link?.session.close();
-      return { ...(link?.state.computer ?? computer), here: link !== undefined };
+      return reported(link?.state.computer ?? computer, link !== undefined);
     }),
   ),
 });

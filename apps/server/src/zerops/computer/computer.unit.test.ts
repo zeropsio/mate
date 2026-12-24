@@ -3,7 +3,7 @@ import { expect, it } from "vite-plus/test";
 import { admit } from "./attach.ts";
 import { newestMade, wanted } from "./host/files.ts";
 import { labelOf } from "./host/runs.ts";
-import { allowWords, listOf, personWorking, withheldIn } from "./host/apps.ts";
+import { listOf, personWorking, withheldIn } from "./host/apps.ts";
 import {
   ATTACH_ELSEWHERE,
   ATTACH_FORGOTTEN,
@@ -15,7 +15,7 @@ import {
   piece,
   readFiles,
 } from "./wire.ts";
-import { chooseComputer, type ComputerRecord, describeComputer, keptComputers } from "./record.ts";
+import { chooseComputer, type ComputerRecord, keptComputers, reported } from "./record.ts";
 import { computersState, screenPoint } from "../ZeropsComputers.ts";
 
 const computer: ComputerRecord["computer"] = {
@@ -182,20 +182,12 @@ it("YC-POINT: A click on the picture of a window lands on the same spot of the w
   expect(screenPoint(frame, { x: 400, y: 300 })).toEqual({ x: 300, y: 200 });
 });
 
-// witness: apps/server/src/zerops/computer/record.ts | from ${computer.listedAs ?? "node"}. → from Zerops Mate Connector.
+// witness: apps/server/src/zerops/computer/record.ts | askToAllow(computer.listedAs ?? "node", computer.missing) → askToAllow("Zerops Mate Connector", computer.missing)
 it("YC-LISTED: The Mate names the entry the Mac's own settings show; breaks: a person whose Mac still lists node is sent to look for an app that is not there", () => {
-  const blocked = {
-    ...computer,
-    id: kept.id,
-    here: true,
-    system: "mac" as const,
-    apps: "blocked" as const,
-    missing: ["Accessibility"],
-  };
-  const connect = { mac: "", linux: "", windows: "" };
-  expect(describeComputer(blocked, connect)).toContain("withholds Accessibility from node.");
-  expect(describeComputer({ ...blocked, listedAs: "Zerops Mate Connector" }, connect)).toContain(
-    "withholds Accessibility from Zerops Mate Connector.",
+  const blocked = { ...computer, apps: "blocked" as const, missing: ["Accessibility"] };
+  expect(reported(blocked, true).allow).toContain('turn on node under "Accessibility".');
+  expect(reported({ ...blocked, listedAs: "Zerops Mate Connector" }, true).allow).toContain(
+    'turn on Zerops Mate Connector under "Accessibility".',
   );
 });
 
@@ -214,13 +206,6 @@ it("YC-MACLIST: A permission is named by the list this Mac's settings have; brea
     "Screen Recording",
     "Screen & System Audio Recording",
   ]);
-  const screen = "Screen & System Audio Recording";
-  expect(allowWords("Connector", ["Accessibility", screen])).toBe(
-    `turns Connector on under Accessibility and ${screen}`,
-  );
-  expect(allowWords("Connector", ["System & App Protection Override", screen])).toBe(
-    `presses + under System & App Protection Override, chooses Connector and adds the apps it may use, then turns Connector on under ${screen}`,
-  );
   expect(withheldIn("control yes\nscreen no\n")).toEqual(["screen"]);
   expect(withheldIn("")).toEqual(["control", "screen"]);
 });

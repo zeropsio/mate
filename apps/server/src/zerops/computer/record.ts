@@ -10,6 +10,7 @@ import {
   type ZeropsComputerSystem,
 } from "@t3tools/contracts";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/hostedApp";
+import { askToAllow } from "@t3tools/shared/macAccess";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -64,8 +65,26 @@ export const connectLines = (project: string, hostname: string): ZeropsComputerC
  */
 export interface ComputerStatusReport {
   readonly connect: ZeropsComputerConnect;
-  readonly computers: ReadonlyArray<ZeropsComputer & { readonly here: boolean }>;
+  readonly computers: ReadonlyArray<
+    ZeropsComputer & {
+      readonly here: boolean;
+      /** With `blocked`: what to ask the person for, which zcp repeats. */
+      readonly allow?: string;
+    }
+  >;
 }
+
+/** One computer as `computer status` reports it. */
+export const reported = (
+  computer: ZeropsComputer,
+  here: boolean,
+): ComputerStatusReport["computers"][number] => ({
+  ...computer,
+  here,
+  ...(computer.apps === "blocked"
+    ? { allow: askToAllow(computer.listedAs ?? "node", computer.missing) }
+    : {}),
+});
 
 const SYSTEM_NAMES: Readonly<Record<ZeropsComputerSystem, string>> = {
   mac: "macOS",
@@ -139,7 +158,7 @@ export const describeComputer = (
     none: "",
     off: " Seeing and using apps is not allowed there; the person turns it on in Your computers.",
     asking: " The person is being asked, on that computer, to allow apps.",
-    blocked: ` macOS still withholds ${computer.missing.join(" and ")} from ${computer.listedAs ?? "node"}.`,
+    blocked: ` macOS has not let the Mate use apps there yet. Ask the person to ${computer.allow}`,
     on: " Apps can be seen and used.",
   }[computer.apps];
   return `${who} is connected. ${computer.confined ? "What runs there is held to the Mate's folder." : "What runs there can open the person's files: that system does not hold it to a folder."}${apps}`;

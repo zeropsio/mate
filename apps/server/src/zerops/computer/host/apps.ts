@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalDate:off globalTimers:off
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off globalConsole:off globalTimers:off
 /**
  * Seeing and using apps on a Mac: opening one behind the person's windows, clicking and typing in it
  * through agent-device, and its window, live.
@@ -16,6 +16,7 @@ import * as NodePath from "node:path";
 import type * as NodeStream from "node:stream";
 
 import type { ZeropsComputerApps } from "@t3tools/contracts";
+import { ADDED_BY_HAND, askToAllow } from "@t3tools/shared/macAccess";
 
 import packedTools from "../connector/tools.tgz";
 import { END, ERR, OUT, piece } from "../wire.ts";
@@ -34,9 +35,6 @@ type Permission = "control" | "screen";
 const PERMISSIONS: ReadonlyArray<Permission> = ["control", "screen"];
 const PERMISSION_WAIT_MS = 5 * 60_000;
 
-/** Since macOS 27.3 the person adds an app here by hand, and chooses the apps it may use. */
-const ADDED_BY_HAND = "System & App Protection Override";
-
 /** The list in this Mac's Privacy & Security settings where the person turns a permission on. */
 export const listOf = (permission: Permission, version: string): string => {
   const [major = 0, minor = 0] = version.split(".").map(Number);
@@ -47,18 +45,6 @@ export const listOf = (permission: Permission, version: string): string => {
   return major === 27 && minor < 3 ? "Device Control and Data Access" : ADDED_BY_HAND;
 };
 
-/** What the person does in Privacy & Security for the lists that miss the app `name`. */
-export const allowWords = (name: string, lists: ReadonlyArray<string>): string => {
-  const on = lists.filter((list) => list !== ADDED_BY_HAND);
-  return [
-    on.length < lists.length
-      ? `presses + under ${ADDED_BY_HAND}, chooses ${name} and adds the apps it may use`
-      : "",
-    on.length > 0 ? `turns ${name} on under ${on.join(" and ")}` : "",
-  ]
-    .filter(Boolean)
-    .join(", then ");
-};
 /** agent-device commands that move nothing on screen, so they run while the person works. */
 const MOVES_NOTHING = new Set([
   "apps",
@@ -223,11 +209,12 @@ export const makeApps = (options: AppsOptions) => {
     child?.kill();
   };
 
-  const daemonUp = async () => {
+  const daemonUp = async (): Promise<boolean> => {
     for (let tries = 0; tries < 30; tries++) {
-      if (NodeFS.existsSync(NodePath.join(state, "daemon.json"))) return;
+      if (NodeFS.existsSync(NodePath.join(state, "daemon.json"))) return true;
       await sleep(500);
     }
+    return false;
   };
 
   /** What macOS withholds now; with `asked`, the person is asked for that one first. */
@@ -310,8 +297,14 @@ export const makeApps = (options: AppsOptions) => {
     if (mine !== turn) return;
     if (lacking.length > 0) return say("blocked", lacking);
     startDaemon();
-    await daemonUp();
-    if (mine === turn) say("on");
+    const up = await daemonUp();
+    if (mine !== turn) return;
+    // What drives the apps did not install or start: turning it on again tries again.
+    if (!up) {
+      console.error("agent-device did not install or start.");
+      stopDaemon();
+    }
+    say(up ? "on" : "off");
   };
 
   const ask = async (): Promise<boolean> => {
@@ -364,7 +357,7 @@ export const makeApps = (options: AppsOptions) => {
     status === "on"
       ? undefined
       : status === "blocked"
-        ? `macOS has not let ${options.listedAs} use apps yet. In System Settings > Privacy & Security the person ${allowWords(options.listedAs, lists())}. Then they press "Check again" in Your computers.`
+        ? `macOS has not let ${options.listedAs} use apps yet. Ask the person to ${askToAllow(options.listedAs, lists())}`
         : 'The person has not allowed seeing and using apps on this Mac. Ask them to turn on "See and use apps" in Your computers, in the side panel. Renders, builds and a headless browser need none of it.';
 
   /** Runs one command for the Mate, telling its output in pieces to `to`. */

@@ -46,8 +46,8 @@ import { APP_NAME } from "./macApp.ts";
 import {
   install,
   LEFT_FOR_GOOD,
-  listedAsNode,
   moveUnderApp,
+  startedByApp,
   type Service,
   uninstall,
   writePid,
@@ -182,12 +182,9 @@ const readJson = async <A>(source: AsyncIterable<Uint8Array>): Promise<A> =>
 const run = async (root: string): Promise<void> => {
   if (!NodeFS.existsSync(settingsFile(root))) NodeProcess.exit(LEFT_FOR_GOOD);
   let settings = readSettings(root);
-  // Ends here when it moved: the service that starts through the app is the one that goes on.
-  if (listedAsNode(serviceOf(root, settings.project))) {
-    moveUnderApp(serviceOf(root, settings.project));
-  }
-  const listedAs =
-    SYSTEM === "mac" && !listedAsNode(serviceOf(root, settings.project)) ? APP_NAME : undefined;
+  // The service that starts through the app is the one that goes on.
+  if (moveUnderApp(serviceOf(root, settings.project))) NodeProcess.exit(LEFT_FOR_GOOD);
+  const listedAs = startedByApp(root) ? APP_NAME : undefined;
   writePid(root, "run");
   const place = placeOf(settings);
   const held = canConfine(place, NodeProcess.execPath, settingsFile(root));
@@ -543,7 +540,9 @@ const setup = async (word: string): Promise<void> => {
         ? `Your Mate works in ${workspace} and can't open your other files.`
         : `Your Mate works in ${workspace}. This computer can't keep it there, so it can open your other files too.`,
     );
-    if (SYSTEM === "mac") console.log(`This Mac's settings list it as "${APP_NAME}".`);
+    if (SYSTEM === "mac" && kept) {
+      console.log(`This Mac's settings list it as "${APP_NAME}".`);
+    }
     if (!kept)
       console.log(
         "After a restart, paste the line again: this computer has nothing to start it by itself.",

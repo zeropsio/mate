@@ -104,17 +104,22 @@ const agentDomain = (): string => {
 /** launchd takes no service while the last one of its name still ends, which it lets last 5 s. */
 const AGENT_WAIT_MS = 10_000;
 
-/** Puts the app in place and has macOS start this project through it. */
+/** Puts the app in place and has macOS start this project through it; false when it does not. */
 const startAgent = (service: Service): boolean => {
-  placeApp();
-  NodeFS.rmSync(nodeLink(service.root), { force: true });
-  NodeFS.symlinkSync(service.node, nodeLink(service.root));
-  NodeFS.mkdirSync(NodePath.dirname(agentFile(service)), { recursive: true });
-  NodeFS.writeFileSync(agentFile(service), plist(service));
-  const domain = agentDomain();
-  for (const since = Date.now(); Date.now() - since < AGENT_WAIT_MS;) {
-    if (run("launchctl", ["bootstrap", domain, agentFile(service)])) return true;
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250);
+  try {
+    placeApp();
+    NodeFS.rmSync(nodeLink(service.root), { force: true });
+    NodeFS.symlinkSync(service.node, nodeLink(service.root));
+    NodeFS.mkdirSync(NodePath.dirname(agentFile(service)), { recursive: true });
+    NodeFS.writeFileSync(agentFile(service), plist(service));
+    const domain = agentDomain();
+    for (const since = Date.now(); Date.now() - since < AGENT_WAIT_MS;) {
+      if (run("launchctl", ["bootstrap", domain, agentFile(service)])) return true;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250);
+    }
+    console.error("macOS did not start the Zerops Mate Connector app.");
+  } catch (error) {
+    console.error(error);
   }
   return false;
 };
@@ -123,22 +128,19 @@ const endAgent = (name: string) => {
   for (const domain of agentDomains()) run("launchctl", ["bootout", `${domain}/${name}`]);
 };
 
-/** Whether macOS still starts this project's Node.js itself, and so lists it as `node`. */
-export const listedAsNode = (service: Service): boolean =>
-  service.system === "mac" && NodeFS.existsSync(agentPath(label(service)));
+/** Whether the app started this program, so macOS lists it by the app's name; else as `node`. */
+export const startedByApp = (root: string): boolean => process.argv0 === nodeLink(root);
 
 /**
- * Moves a computer connected before the app existed under the app. The new service starts first, and
- * the old one, which runs this, ends last: if the app cannot start, the connection stays as it is.
+ * Moves a computer connected before the app existed under the app; true when it did. The new service
+ * starts first, and the old one, which runs this, ends last: if the app cannot start, the connection
+ * stays as it is. Only the old service moves: the app's own program would take itself off.
  */
-export const moveUnderApp = (service: Service): void => {
-  try {
-    if (startAgent(service)) return endAgent(label(service));
-    console.error("macOS did not start the Zerops Mate Connector app.");
-  } catch (error) {
-    console.error(error);
-  }
-  endAgent(agentLabel(service));
+export const moveUnderApp = (service: Service): boolean => {
+  if (service.system !== "mac" || process.env["XPC_SERVICE_NAME"] !== label(service)) return false;
+  const moved = startAgent(service);
+  endAgent(moved ? label(service) : agentLabel(service));
+  return moved;
 };
 
 /** Starts it now and at every sign-in; false when it lasts only until the computer restarts. */
