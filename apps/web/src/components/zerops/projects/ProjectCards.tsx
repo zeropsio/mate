@@ -592,12 +592,12 @@ const CARD_MATES = 3;
  */
 function CardMates<T>({
   entry,
-  props,
+  reading,
   onAdd,
   addWhy = null,
 }: {
   readonly entry: ProjectsFlowGroup<T>;
-  readonly props: ZeropsProjectsFlowProps<T>;
+  readonly reading: CardReading;
   readonly onAdd?: (() => void) | undefined;
   /** Why the project takes no Mate now, known before the press: *Add a Mate* stands off with it. */
   readonly addWhy?: string | null;
@@ -609,7 +609,7 @@ function CardMates<T>({
     CARD_MATES,
   ).shown.slice(0, CARD_MATES);
   const more = mates.length - shown.length;
-  const setUps = props.setUpMate?.(entry) ?? [];
+  const { setUps } = reading;
   return (
     // A card's Mates stand apart by air alone, on the card's own ground: no rule above them; their
     // label hugs the first row, whose own padding is its hover's, not air.
@@ -635,14 +635,14 @@ function CardMates<T>({
       {shown.map((mate) =>
         mate.kind === "coming" ? (
           <CardComingMate
-            birth={props.renderComingBirth?.(mate.mate.projectId)}
+            birth={reading.births.get(mate.mate.projectId)}
             key={comingKeyOf(entry.group, mate.mate.projectId)}
             mate={mate}
           />
         ) : (
-          <Fragment key={props.getKey(mate.item)}>
+          <Fragment key={reading.rows.get(mate.mate.projectId)?.key}>
             {/* The row is face, name, what it is doing and when, as the menu's row says it. */}
-            {props.renderMate(mate.item, { layout: "row" })}
+            {reading.rows.get(mate.mate.projectId)?.row}
           </Fragment>
         ),
       )}
@@ -881,9 +881,69 @@ function StopReads<T>({ entry }: { readonly entry: ProjectsFlowGroup<T> }) {
  * its run or its address (`ProductionRow`); what waits on the viewer; its Board's Drafts and Backlog (`CardBoard`); and its
  * Mates. Its changes, its history and production's rarer verbs are on its pages and in its ··· (P2).
  */
+/**
+ * What the page's readings say of one card (`cardReadingOf`), read once for each draw of the list:
+ * its words, its doors' and places' facts, its menu and each of its Mates' rows, as the card draws
+ * them. The card is drawn again only when this, its entry or its place in the row says otherwise.
+ */
+interface CardReading {
+  readonly quiet: string | undefined;
+  /** The page has a release door at all, and what it draws for this card. */
+  readonly releaseVerb: boolean;
+  readonly releaseDoor: ReactNode;
+  readonly settingUps: ReturnType<NonNullable<CardPage["stageSettingUp"]>>;
+  readonly placeFacts: ReturnType<NonNullable<CardPage["cardPlaces"]>> | undefined;
+  readonly devstage: ReturnType<NonNullable<CardPage["stageDevstage"]>> | undefined;
+  readonly addMate: ReturnType<NonNullable<CardPage["addMate"]>> | undefined;
+  readonly productionOffer: ReturnType<NonNullable<CardPage["productionOffer"]>>;
+  readonly cardWaits: ReturnType<NonNullable<CardPage["cardWaits"]>>;
+  readonly setUps: ReturnType<NonNullable<CardPage["setUpMate"]>>;
+  readonly groupMenu: ReactNode;
+  /** Each listed Mate's row and its key, by project. */
+  readonly rows: ReadonlyMap<string, { readonly key: string; readonly row: ReactNode }>;
+  /** Each coming Mate's birth, by project. */
+  readonly births: ReadonlyMap<string, ReturnType<NonNullable<CardPage["renderComingBirth"]>>>;
+}
+
+type CardPage = ZeropsProjectsFlowProps<never>;
+
+function cardReadingOf<T>(
+  entry: ProjectCardProps<T>["entry"],
+  props: ZeropsProjectsFlowProps<T>,
+): CardReading {
+  const rows = new Map<string, { readonly key: string; readonly row: ReactNode }>();
+  const births = new Map<string, ReturnType<NonNullable<CardPage["renderComingBirth"]>>>();
+  for (const { projectId, coming } of entry.flow.mates) {
+    const item = entry.mates.get(projectId);
+    if (item !== undefined)
+      rows.set(projectId, {
+        key: props.getKey(item),
+        row: props.renderMate(item, { layout: "row" }),
+      });
+    else if (coming !== undefined) births.set(projectId, props.renderComingBirth?.(projectId));
+  }
+  return {
+    quiet: entry.line ?? props.heldWords?.(entry.group.groupId),
+    releaseVerb: props.renderReleaseVerb !== undefined,
+    releaseDoor: props.renderReleaseVerb?.(entry),
+    settingUps: props.stageSettingUp?.(entry) ?? [],
+    placeFacts: props.cardPlaces?.(entry),
+    devstage: entry.flow.stages.length > 0 ? undefined : props.stageDevstage?.(entry),
+    addMate: props.addMate?.(entry),
+    productionOffer: props.productionOffer?.(entry) ?? NO_PRODUCTION_OFFER,
+    cardWaits: props.cardWaits?.(entry) ?? [],
+    setUps: props.setUpMate?.(entry) ?? [],
+    groupMenu: props.renderGroupMenu(entry),
+    rows,
+    births,
+  };
+}
+
 interface ProjectCardProps<T> {
   readonly entry: ProjectsFlowGroup<T>;
-  readonly props: ZeropsProjectsFlowProps<T>;
+  readonly reading: CardReading;
+  readonly openWaitMate: CardPage["openWaitMate"];
+  readonly openPlaceVault: CardPage["openPlaceVault"];
   readonly focused: boolean;
   readonly ahead: boolean;
 }
@@ -932,86 +992,48 @@ function sameDrawn(a: unknown, b: unknown, depth = 0): boolean {
   );
 }
 
-/** The page's readings a card asks of its own entry (`ProjectCardView`). */
-const CARD_READINGS = [
-  "renderReleaseVerb",
-  "stageSettingUp",
-  "cardPlaces",
-  "stageDevstage",
-  "addMate",
-  "productionOffer",
-  "cardWaits",
-  "setUpMate",
-  "renderGroupMenu",
-] as const;
-
-/** The page's verbs a card hands on as they are. */
-const CARD_VERBS = ["openWaitMate", "openPlaceVault", "heldWords", "renderComingBirth"] as const;
-
 /**
- * A card draws again only for what it shows: its entry, and what the page's readings say of it
- * (its menu, its places, its Mates' rows…). The page hands every card the same props object, new
- * on each of its draws: compared as it was, every card drew again on every draw of the overview.
+ * A card draws again only for what it shows: its entry, its reading (`cardReadingOf`) and its
+ * place, its verbs by being there. The page's props are new on each of its draws: compared as
+ * they were, every card drew again on every draw of the overview.
  */
 function sameCard<T>(before: ProjectCardProps<T>, after: ProjectCardProps<T>): boolean {
-  if (before.focused !== after.focused || before.ahead !== after.ahead) return false;
-  if (!sameDrawn(before.entry, after.entry)) return false;
-  const was = before.props;
-  const now = after.props;
-  if (was === now) return true;
-  // A verb only by being there: a card draws a door it is handed, whichever function it is.
-  for (const name of CARD_VERBS)
-    if ((was[name] === undefined) !== (now[name] === undefined)) return false;
-  const id = after.entry.group.groupId;
-  if (!sameDrawn(was.heldWords?.(id), now.heldWords?.(id))) return false;
-  for (const name of CARD_READINGS) {
-    const read = (props: ProjectCardProps<T>["props"], entry: ProjectCardProps<T>["entry"]) =>
-      (props[name] as ((entry: ProjectCardProps<T>["entry"]) => unknown) | undefined)?.(entry);
-    if (!sameDrawn(read(was, before.entry), read(now, after.entry))) return false;
-  }
-  // Its Mates as its rows draw them (`CardMates`): each listed one's row, each coming one's birth.
-  for (const { projectId, coming } of after.entry.flow.mates) {
-    const item = after.entry.mates.get(projectId);
-    if (item === undefined) {
-      if (
-        coming !== undefined &&
-        !sameDrawn(was.renderComingBirth?.(projectId), now.renderComingBirth?.(projectId))
-      )
-        return false;
-    } else if (
-      was.getKey(item) !== now.getKey(item) ||
-      !sameDrawn(was.renderMate(item, { layout: "row" }), now.renderMate(item, { layout: "row" }))
-    )
-      return false;
-  }
-  return true;
+  return (
+    before.focused === after.focused &&
+    before.ahead === after.ahead &&
+    (before.openWaitMate === undefined) === (after.openWaitMate === undefined) &&
+    (before.openPlaceVault === undefined) === (after.openPlaceVault === undefined) &&
+    sameDrawn(before.entry, after.entry) &&
+    sameDrawn(before.reading, after.reading)
+  );
 }
 
 const ProjectCard = memo(ProjectCardView, sameCard) as typeof ProjectCardView;
 
-function ProjectCardView<T>({ entry, props, focused, ahead }: ProjectCardProps<T>) {
+function ProjectCardView<T>({
+  entry,
+  reading,
+  openWaitMate,
+  openPlaceVault,
+  focused,
+  ahead,
+}: ProjectCardProps<T>) {
   const { group, flow } = entry;
   const { tasks: boardTasks, counts, ...board } = useBoardWhileSeen(group.groupId, ahead);
-  const quiet = entry.line ?? props.heldWords?.(group.groupId);
+  const { quiet, releaseDoor, settingUps, placeFacts, devstage, addMate, cardWaits } = reading;
   const ready = cardReady(flow);
-  const releaseDoor = props.renderReleaseVerb?.(entry);
   const releaseCarries = useReleaseOffers().get(group.groupId);
   // The page's door decides whether a release is offered here at all (`releaseOffers`). Where the
   // page gives none, the card says what the flow says. An offer never waits on the viewer: it
   // stands as ready for production, outside what waits on them.
-  const releaseShown =
-    props.renderReleaseVerb === undefined ? ready !== undefined : drawn(releaseDoor);
+  const releaseShown = reading.releaseVerb ? drawn(releaseDoor) : ready !== undefined;
   // Each Stage being added that no row carries yet says how far it has got on a new line of its
   // own; a Stage HQ placed reads its own creation on its row (`stageCreationOf`).
-  const settingUps = props.stageSettingUp?.(entry) ?? [];
-  const placeFacts = props.cardPlaces?.(entry);
-  const devstage = flow.stages.length > 0 ? undefined : props.stageDevstage?.(entry);
   const stageComing =
     flow.stages.length === 0 &&
     devstage === undefined &&
     flow.creatingStages.length > 0 &&
     settingUps.length === 0;
-  const addMate = props.addMate?.(entry);
   const removing = useStagesBeingRemoved(group.groupId);
   const lines = usePlaceLines(flow, placeFacts, false).map((line) =>
     line.kind === "stage" && line.projectId !== undefined && line.projectId in removing
@@ -1021,19 +1043,14 @@ function ProjectCardView<T>({ entry, props, focused, ahead }: ProjectCardProps<T
   const production = lines.find((line) => line.kind === "production");
   const notLive = flow.production.kind === "absent";
   // Production's one slot (`ProductionRow`): Put live and its run, or its own line.
-  const slot = useProductionSlot(
-    group.groupId,
-    props.productionOffer?.(entry) ?? NO_PRODUCTION_OFFER,
-    flow.production,
-  );
+  const slot = useProductionSlot(group.groupId, reading.productionOffer, flow.production);
   const productionRows = productionRowsOf(slot.slot, !notLive && production !== undefined);
   // A broken production first, the most urgent; then the rest in Needs you's order (`needsYouIn`).
   const broken =
     production !== undefined && (production.dot === "down" || production.dot === "failed")
       ? production
       : undefined;
-  const cardWaits = props.cardWaits?.(entry) ?? [];
-  const openMate = props.openWaitMate;
+  const openMate = openWaitMate;
   const waits =
     openMate === undefined
       ? []
@@ -1120,7 +1137,7 @@ function ProjectCardView<T>({ entry, props, focused, ahead }: ProjectCardProps<T
               </h2>
               {/* The project's menu stays in sight: its verbs are the overview's, not a hover's. */}
               <span className="-me-2 ms-auto flex flex-none text-muted-foreground">
-                {props.renderGroupMenu(entry)}
+                {reading.groupMenu}
               </span>
             </div>
             {quiet === undefined ? null : <CardQuietLine words={quiet} />}
@@ -1133,7 +1150,7 @@ function ProjectCardView<T>({ entry, props, focused, ahead }: ProjectCardProps<T
             data-zerops-surface="card-places"
           >
             {production !== undefined && productionRows.own ? (
-              <CardPlace groupId={group.groupId} line={production} onVault={props.openPlaceVault} />
+              <CardPlace groupId={group.groupId} line={production} onVault={openPlaceVault} />
             ) : null}
             {productionRows.slot ? (
               <ProductionRow beside={productionRows.own} density="card" slot={slot} />
@@ -1145,7 +1162,7 @@ function ProjectCardView<T>({ entry, props, focused, ahead }: ProjectCardProps<T
                   groupId={group.groupId}
                   key={`stage:${line.projectId ?? line.name}`}
                   line={line}
-                  onVault={props.openPlaceVault}
+                  onVault={openPlaceVault}
                 />
               ))}
             {settingUps.map((settingUp) => (
@@ -1187,7 +1204,7 @@ function ProjectCardView<T>({ entry, props, focused, ahead }: ProjectCardProps<T
               addWhy={addMate?.why ?? null}
               entry={entry}
               onAdd={addMate?.onAdd}
-              props={props}
+              reading={reading}
             />
             <StopReads entry={entry} />
           </CardBody>
@@ -1351,7 +1368,9 @@ export function ProjectCards<T>({
           entry={entry}
           focused={pulsed === entry.group.groupId}
           key={entry.group.groupId}
-          props={props}
+          openPlaceVault={props.openPlaceVault}
+          openWaitMate={props.openWaitMate}
+          reading={cardReadingOf(entry, props)}
         />
       ))}
     </CardRow>
