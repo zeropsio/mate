@@ -139,7 +139,7 @@ const DOCUMENT: FigmaDocument = {
   ],
 };
 
-// witness: packages/shared/src/design/io/figma.ts |       if (num(node.stackSpacing) > 0) →       if (num(node.stackSpacing) < 0)
+// witness: packages/shared/src/design/io/figma.ts |       } else if (num(node.stackSpacing) > 0) css.push(["gap", spacing]); →       } else if (num(node.stackSpacing) < 0) css.push(["gap", spacing]);
 it("DIO-FIGFRAME: A frame on a Figma page becomes a screen of its size that clips as the frame does, whose auto layout is flex with its gap, padding and alignment, a text its words in its font, and a child that fills the cross axis stretches", () => {
   const home = figmaToDesign(DOCUMENT, () => false).files.find(
     (file) => file.file === "home.html",
@@ -761,4 +761,148 @@ it("DIO-FIGPRESS: A Figma prototype's clicks play: going to a frame goes to its 
   expect(home).toMatch(/<a href="https:\/\/example\.com\/help"[^>]*>\s*<div[^>]*data-name="Help"/u);
   expect(tag("Peek")).not.toContain("data-go");
   expect([...design.skipped.values()].map((each) => each.count)).toEqual([1]);
+});
+
+/** A geometry blob: a square path from (0, 0) of `size`, as Figma's commands write it. */
+const square = (size: number) => {
+  const view = new DataView(new ArrayBuffer(4 * 9 + 1));
+  const points = [
+    [1, 0, 0],
+    [2, size, 0],
+    [2, size, size],
+    [2, 0, size],
+  ] as const;
+  let at = 0;
+  for (const [command, x, y] of points) {
+    view.setUint8(at, command);
+    view.setFloat32(at + 1, x, true);
+    view.setFloat32(at + 5, y, true);
+    at += 9;
+  }
+  view.setUint8(at, 0);
+  return new Uint8Array(view.buffer);
+};
+
+/** An avatar: a round mask under a picture and a badge, and a ring cut from a disc by a smaller one. */
+const SHAPES: FigmaDocument = {
+  blobs: [square(40), square(40), square(20)],
+  pictures: new Map([[COVER, new Uint8Array([1])]]),
+  nodes: [
+    { guid: guid(0), type: "DOCUMENT" },
+    { guid: guid(1), parentIndex: under(0, "!"), type: "CANVAS", name: "Page" },
+    {
+      guid: guid(10),
+      parentIndex: under(1, "!"),
+      type: "FRAME",
+      name: "Profile",
+      size: { x: 400, y: 400 },
+    },
+    ...(
+      [
+        [11, "ELLIPSE", "Round", { mask: true, fillPaints: solid(white) }],
+        [12, "RECTANGLE", "Face", { fillPaints: picture(COVER) }],
+        [13, "RECTANGLE", "Badge", { fillPaints: solid(white) }],
+      ] as const
+    ).map(([id, type, name, extra]) => ({
+      guid: guid(id),
+      parentIndex: under(10, String.fromCharCode(33 + id)),
+      type,
+      name,
+      size: { x: 80, y: 80 },
+      transform: { m00: 1, m01: 0, m02: 20, m10: 0, m11: 1, m12: 30 },
+      ...extra,
+    })),
+    {
+      guid: guid(20),
+      parentIndex: under(10, "~"),
+      type: "BOOLEAN_OPERATION",
+      booleanOperation: "SUBTRACT",
+      name: "Ring",
+      size: { x: 40, y: 40 },
+      transform: { m00: 1, m01: 0, m02: 200, m10: 0, m11: 1, m12: 200 },
+      fillPaints: solid(white),
+      fillGeometry: [{ commandsBlob: 0, windingRule: "EVENODD" }],
+    },
+    ...(
+      [
+        [21, "Disc", 1, 0],
+        [22, "Hole", 2, 10],
+      ] as const
+    ).map(([id, name, blob, offset]) => ({
+      guid: guid(id),
+      parentIndex: under(20, String.fromCharCode(33 + id)),
+      type: "ELLIPSE",
+      name,
+      size: { x: 40, y: 40 },
+      transform: { m00: 1, m01: 0, m02: offset, m10: 0, m11: 1, m12: offset },
+      fillGeometry: [{ commandsBlob: blob }],
+    })),
+  ],
+};
+
+// witness: packages/shared/src/design/io/figma.ts |       at = until === -1 ? children.length : until - 1; →       at = at + 0;
+it("DIO-FIGMASK: A Figma mask is not drawn: the layers above it stand in a box of its place and shape that cuts them, placed from its corner; breaks: an avatar's square photo drawn over its round mask", () => {
+  const profile = figmaToDesign(SHAPES, () => false).files.find(
+    (file) => file.file === "profile.html",
+  )!.text;
+  const cut = /<div[^>]*data-name="Round"[^>]*>([\s\S]*?)<\/div>/u.exec(profile)?.[1] ?? "";
+  expect(cut).toContain('data-name="Face"');
+  expect(cut).toContain('data-name="Badge"');
+  expect(profile.match(/data-name="Face"/gu)).toHaveLength(1);
+});
+
+// witness: packages/shared/src/design/io/figma.ts |   SUBTRACT: "subtract", →   SUBTRACT: "unite",
+it("DIO-FIGJOIN: A Figma boolean of shapes is a joined shape of the same kind: Figma's outline drawn, each of its shapes kept unseen as a part; breaks: a ring that becomes a flat drawing no one can change", () => {
+  const profile = figmaToDesign(SHAPES, () => false).files.find(
+    (file) => file.file === "profile.html",
+  )!.text;
+  const ring = /<svg[^>]*data-name="Ring"[^>]*>[\s\S]*?<\/svg>/u.exec(profile)?.[0] ?? "";
+  expect(ring).toContain('data-join="subtract"');
+  expect(/<svg[^>]*>\s*<path ([^>]*)>/u.exec(ring)?.[1]).toContain("data-joined");
+  expect(ring.match(/visibility="hidden"/gu)).toHaveLength(2);
+});
+
+// witness: packages/shared/src/design/io/figma.ts |       const kind = grid.axis === "Y" ? "rows" : "columns"; →       const kind = grid.axis === "X" ? "rows" : "columns";
+it("DIO-FIGGRID: A Figma frame's shown layout grids are its grids: stripes along x columns, along y rows, a square grid by its size, centred columns by the margin that centres them; a hidden grid is none; breaks: columns read as rows", () => {
+  const page = figmaToDesign(
+    {
+      blobs: [],
+      pictures: new Map(),
+      nodes: [
+        { guid: guid(0), type: "DOCUMENT" },
+        { guid: guid(1), parentIndex: under(0, "!"), type: "CANVAS", name: "Page" },
+        {
+          guid: guid(10),
+          parentIndex: under(1, "!"),
+          type: "FRAME",
+          name: "Desk",
+          size: { x: 1440, y: 900 },
+          layoutGrids: [
+            {
+              pattern: "STRIPES",
+              axis: "X",
+              type: "STRETCH",
+              numSections: 12,
+              gutterSize: 24,
+              offset: 80,
+            },
+            {
+              pattern: "STRIPES",
+              axis: "Y",
+              type: "CENTER",
+              numSections: 2,
+              gutterSize: 20,
+              sectionSize: 300,
+            },
+            { pattern: "GRID", sectionSize: 8 },
+            { pattern: "GRID", sectionSize: 4, visible: false },
+          ],
+        },
+      ],
+    },
+    () => false,
+  ).files.find((file) => file.file === "desk.html")!.text;
+  expect(/data-grid="([^"]*)"/u.exec(page)?.[1]).toBe(
+    "columns 12 gutter 24 margin 80; rows 2 gutter 20 margin 140; grid 8",
+  );
 });

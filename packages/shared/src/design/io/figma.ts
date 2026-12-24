@@ -18,6 +18,7 @@ import { decompress } from "fzstd";
 
 import { BROUGHT_ATTRIBUTE } from "../compose.ts";
 import { deviceHeight } from "../format.ts";
+import { GRID_ATTRIBUTE, writeGrids, type LayoutGrid } from "../grids.ts";
 import { broughtClassesFor } from "./brought.ts";
 import { readKiwiMessage, readKiwiSchema, type KiwiValue } from "./kiwi.ts";
 import {
@@ -562,6 +563,47 @@ const OVERLAY_PLACES: Readonly<Record<string, string>> = {
   MANUAL: "by",
 };
 
+/**
+ * A frame's shown layout grids as the design's (`columns 12 gutter 24 margin 80; grid 8`): Figma's
+ * stripes along x columns, along y rows; stretched ones as they are, centred ones by the margin
+ * that centres them, ones kept to a side by that side's margin.
+ */
+function gridsOf(node: Record_, width: number, height: number): string | null {
+  const grids = ((node.layoutGrids ?? []) as ReadonlyArray<Record_>).flatMap(
+    (grid): LayoutGrid[] => {
+      if (grid.visible === false) return [];
+      if (grid.pattern === "GRID") {
+        const size = num(grid.sectionSize, 10);
+        return size >= 1 ? [{ kind: "grid", size: round2(size) }] : [];
+      }
+      const kind = grid.axis === "Y" ? "rows" : "columns";
+      const count = Math.round(num(grid.numSections));
+      if (count < 1) return [];
+      const gutter = num(grid.gutterSize);
+      const length = kind === "columns" ? width : height;
+      const covered = count * num(grid.sectionSize) + (count - 1) * gutter;
+      const margin =
+        grid.type === "CENTER"
+          ? Math.max(0, (length - covered) / 2)
+          : Math.max(0, num(grid.offset));
+      return [{ kind, count, gutter: round2(gutter), margin: round2(margin) }];
+    },
+  );
+  return writeGrids(grids);
+}
+
+/** Figma's boolean operations as the design's joins. */
+const JOINS: Readonly<Record<string, string>> = {
+  UNION: "unite",
+  SUBTRACT: "subtract",
+  INTERSECT: "intersect",
+  XOR: "exclude",
+};
+
+/** A side kept at the middle of its frame: `calc(50% - 15px)`. */
+const fromMiddle = (offset: number) =>
+  `calc(50% ${offset < 0 ? "-" : "+"} ${Math.round(Math.abs(offset) * 100) / 100}px)`;
+
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
 /**
@@ -825,8 +867,9 @@ function textWithLists(
   const lines = (((node.textData ?? {}) as Record_).lines ?? []) as ReadonlyArray<Record_>;
   const kindOf = (line: Record_ | undefined) =>
     line?.lineType === "ORDERED_LIST" ? "ol" : line?.lineType === "UNORDERED_LIST" ? "ul" : null;
-  if (!lines.some((line) => kindOf(line) !== null)) return null;
   const characters = [...text];
+  const spaced = num(node.paragraphSpacing) > 0 && characters.includes("\n");
+  if (!spaced && !lines.some((line) => kindOf(line) !== null)) return null;
   const paragraphs: Array<readonly [number, number]> = [];
   for (let at = 0, start = 0; at <= characters.length; at++) {
     if (at === characters.length || characters[at] === "\n") {
@@ -1574,6 +1617,75 @@ export function figmaToDesign(
     return { attributes, url };
   };
 
+  /**
+   * The frame a layer is placed in: its size, so the layer keeps to the sides it is pinned to, and
+   * whether its height is its own (a screen's body grows with what flows in it).
+   */
+  type Holder = { readonly width: number; readonly height: number; readonly tall: boolean };
+
+  /**
+   * A frame's children drawn in order. A mask (a layer the file marks as one) is not drawn: the
+   * layers above it, up to the next mask, stand in a box of its place and shape that cuts them
+   * (round for an ellipse, its corners for a box, its outline for a drawing), placed from its
+   * corner. Under an auto layout a mask is drawn as a layer.
+   */
+  const masked = (
+    children: ReadonlyArray<Record_>,
+    layout: "HORIZONTAL" | "VERTICAL" | null,
+    indent: string,
+    holder: Holder | null,
+  ): string[] => {
+    const out: string[] = [];
+    for (let at = 0; at < children.length; at++) {
+      const child = children[at]!;
+      if (child.mask !== true || child.visible === false || layout !== null) {
+        const html = layer(child, layout, indent, false, "body", holder);
+        if (html) out.push(html);
+        continue;
+      }
+      const until = children.findIndex((each, index) => index > at && each.mask === true);
+      const cut = children.slice(at + 1, until === -1 ? children.length : until);
+      at = until === -1 ? children.length : until - 1;
+      const transform = (child.transform ?? {}) as Record_;
+      const size = (child.size ?? {}) as Record_;
+      const x = num(transform.m02);
+      const y = num(transform.m12);
+      const shape: Array<readonly [string, string]> = [
+        ["position", "absolute"],
+        ["left", px(x)],
+        ["top", px(y)],
+        ["width", px(num(size.x))],
+        ["height", px(num(size.y))],
+        ["overflow", "hidden"],
+      ];
+      const outline = pathOf(
+        document.blobs[
+          num(((child.fillGeometry ?? []) as ReadonlyArray<Record_>)[0]?.commandsBlob, -1)
+        ],
+      );
+      if (child.type === "ELLIPSE") shape.push(["border-radius", "50%"]);
+      else if (RECTANGLES.has(String(child.type)) || child.type === "FRAME") {
+        if (num(child.cornerRadius) > 0) shape.push(["border-radius", px(num(child.cornerRadius))]);
+      } else if (outline) shape.push(["clip-path", `path('${outline}')`]);
+      const kids = cut
+        .map((each) => {
+          const own = (each.transform ?? {}) as Record_;
+          return layer(
+            { ...each, transform: { ...own, m02: num(own.m02) - x, m12: num(own.m12) - y } },
+            null,
+            `${indent}  `,
+            false,
+          );
+        })
+        .filter(Boolean);
+      const name = String(child.name ?? "Mask");
+      out.push(
+        `${indent}<div class="${classesOf(shape)}" data-name="${escapeAttribute(name)}">${kids.length > 0 ? `\n${kids.join("\n")}\n${indent}` : ""}</div>`,
+      );
+    }
+    return out;
+  };
+
   /** One layer as HTML; a link out of the design holds it, laying nothing out itself. */
   const layer = (
     node: Record_,
@@ -1581,8 +1693,9 @@ export function figmaToDesign(
     indent: string,
     root: boolean,
     rootTag = "body",
+    parent: Holder | null = null,
   ): string => {
-    const html = drawLayer(node, parentLayout, indent, root, rootTag);
+    const html = drawLayer(node, parentLayout, indent, root, rootTag, parent);
     const url = root || html === "" ? null : pressOf(node).url;
     return url
       ? `${indent}<a href="${escapeAttribute(url)}" target="_blank" class="contents">\n${html.replace(/^/gmu, "  ")}\n${indent}</a>`
@@ -1595,7 +1708,8 @@ export function figmaToDesign(
     parentLayout: "HORIZONTAL" | "VERTICAL" | null,
     indent: string,
     root: boolean,
-    rootTag = "body",
+    rootTag: string,
+    parent: Holder | null,
   ): string => {
     // A hidden layer draws nothing, unless an instance shows it: then it stands hidden, its
     // instance's `x-set` showing it.
@@ -1611,21 +1725,64 @@ export function figmaToDesign(
     if (node.visible === false) css.push(["class", "hidden"]);
     const name = String(node.name ?? "");
 
-    // Its place: free under a plain frame, in the flow of an auto layout.
+    // Its place: free under a plain frame, in the flow of an auto layout. Figma's place is its
+    // turned top left corner; CSS turns about the middle, so the box stands where its middle is.
+    // A frame's children keep to the sides they are pinned to (constraints) when it is resized.
+    let spanned: string | null = null;
+    let spannedHeight: string | null = null;
     if (!root) {
+      const a = num(transform.m00, 1);
+      const b = num(transform.m01);
+      const d = num(transform.m10);
+      const e = num(transform.m11, 1);
+      const turned = Math.abs(b) > 0.001 || Math.abs(d) > 0.001 || a < 0 || e < 0;
+      const flipped = a * e - b * d < 0;
+      const x = turned
+        ? num(transform.m02) + (a * width + b * height) / 2 - width / 2
+        : num(transform.m02);
+      const y = turned
+        ? num(transform.m12) + (d * width + e * height) / 2 - height / 2
+        : num(transform.m12);
       if (parentLayout === null || node.stackPositioning === "ABSOLUTE") {
-        css.push(
-          ["position", "absolute"],
-          ["left", px(num(transform.m02))],
-          ["top", px(num(transform.m12))],
-        );
+        css.push(["position", "absolute"]);
+        const pinned = parent !== null && parent.width > 0;
+        const across = pinned ? String(node.horizontalConstraint ?? "MIN") : "MIN";
+        const W = parent?.width ?? 0;
+        if (across === "MAX") css.push(["right", px(W - x - width)]);
+        else if (across === "CENTER") css.push(["left", fromMiddle(x - W / 2)]);
+        else if (across === "SCALE") {
+          css.push(["left", `${round2((x / W) * 100)}%`]);
+          spanned = `${round2((width / W) * 100)}%`;
+        } else if (across === "STRETCH") {
+          css.push(["left", px(x)], ["right", px(W - x - width)]);
+          spanned = "auto";
+        } else css.push(["left", px(x)]);
+        const down = parent?.tall === true ? String(node.verticalConstraint ?? "MIN") : "MIN";
+        const H = parent?.height ?? 0;
+        if (down === "MAX") css.push(["bottom", px(H - y - height)]);
+        else if (down === "CENTER") css.push(["top", fromMiddle(y - H / 2)]);
+        else if (down === "SCALE") {
+          css.push(["top", `${round2((y / H) * 100)}%`]);
+          spannedHeight = `${round2((height / H) * 100)}%`;
+        } else if (down === "STRETCH") {
+          css.push(["top", px(y)], ["bottom", px(H - y - height)]);
+          spannedHeight = "auto";
+        } else css.push(["top", px(y)]);
       }
-      if (Math.abs(num(transform.m01)) > 0.001) {
+      if (turned) {
         const degrees = Math.round(
-          (Math.atan2(num(transform.m10), num(transform.m00)) * 180) / Math.PI,
+          (Math.atan2(flipped ? -d : d, flipped ? -a : a) * 180) / Math.PI,
         );
         if (degrees !== 0) css.push(["rotate", `${degrees}deg`]);
+        if (flipped) css.push(["scale", "-1 1"]);
       }
+      // The least and most a layer may be, where the file says.
+      const least = ((node.minSize as Record_ | undefined)?.value ?? {}) as Record_;
+      const most = ((node.maxSize as Record_ | undefined)?.value ?? {}) as Record_;
+      if (num(least.x) > 0) css.push(["min-width", px(num(least.x))]);
+      if (num(least.y) > 0) css.push(["min-height", px(num(least.y))]);
+      if (num(most.x) > 0 && num(most.x) < 1e6) css.push(["max-width", px(num(most.x))]);
+      if (num(most.y) > 0 && num(most.y) < 1e6) css.push(["max-height", px(num(most.y))]);
     }
     const grows = num(node.stackChildPrimaryGrow) > 0;
     const stretches = node.stackChildAlignSelf === "STRETCH";
@@ -1652,10 +1809,14 @@ export function figmaToDesign(
     if (!root) {
       if (fillsWidth)
         css.push(parentLayout === "HORIZONTAL" ? ["flex", "1 1 0%"] : ["align-self", "stretch"]);
-      else if (!hugsWidth) css.push(["width", px(width)]);
+      else if (spanned !== null && !hugsWidth) {
+        if (spanned !== "auto") css.push(["width", spanned]);
+      } else if (!hugsWidth) css.push(["width", px(width)]);
       if (fillsHeight) {
         if (parentLayout === "VERTICAL") css.push(["flex", "1 1 0%"]);
         else if (!fillsWidth) css.push(["align-self", "stretch"]);
+      } else if (spannedHeight !== null && !hugsHeight) {
+        if (spannedHeight !== "auto") css.push(["height", spannedHeight]);
       } else if (!hugsHeight) css.push(["height", px(height)]);
       if (parentLayout !== null && !fillsWidth && !fillsHeight) css.push(["flex-shrink", "0"]);
     }
@@ -1817,6 +1978,14 @@ export function figmaToDesign(
         if (styled?.look.some(([each, own]) => each === property && own === value) !== true)
           css.push([property, value]);
       }
+      // A box of its own height holds its words at its top, middle or bottom; words cut short end
+      // in an ellipsis after the lines the file allows.
+      if (node.textAutoResize === "NONE" || node.textAutoResize === "TRUNCATE") {
+        if (node.textAlignVertical === "CENTER") css.push(["align-content", "center"]);
+        else if (node.textAlignVertical === "BOTTOM") css.push(["align-content", "end"]);
+      }
+      if (node.textTruncation === "ENDING" && num(node.maxLines) > 0)
+        css.push(["look", `line-clamp-${Math.round(num(node.maxLines))}`]);
       const align = String(node.textAlignHorizontal ?? "LEFT");
       if (align !== "LEFT")
         css.push(["text-align", align === "JUSTIFIED" ? "justify" : align.toLowerCase()]);
@@ -1830,8 +1999,11 @@ export function figmaToDesign(
       const propName = prop ? propNames.get(idOf(prop.defID)) : undefined;
       if (propName && insidePart)
         return `${indent}<p class="${classesOf(css)}"${named}>{${propName}}</p>`;
-      // Lists stand in a block of their own: a paragraph cannot hold one.
+      // Lists, and paragraphs with room between them, stand in a block of their own: a
+      // paragraph cannot hold one.
       const listed = textWithLists(node, text, family, colorOf);
+      if (listed !== null && num(node.paragraphSpacing) > 0)
+        css.push(["look", `space-y-[${px(num(node.paragraphSpacing))}]`]);
       if (listed !== null) return `${indent}<div class="${classesOf(css)}"${named}>${listed}</div>`;
       return `${indent}<p class="${classesOf(css)}"${named}>${styledRuns(node, text, family, colorOf)}</p>`;
     }
@@ -1916,7 +2088,37 @@ export function figmaToDesign(
             : []),
         ];
       };
-      const shapes = shapesWith(true);
+      // A boolean of shapes is a joined shape: Figma's outline first, its parts kept unseen.
+      const parts =
+        type === "BOOLEAN_OPERATION" && fill?.type === "SOLID" && filled.length === 1
+          ? (tree.children.get(idOf(node.guid)) ?? []).map((child) => {
+              const d = pathOf(
+                document.blobs[
+                  num(((child.fillGeometry ?? []) as ReadonlyArray<Record_>)[0]?.commandsBlob, -1)
+                ],
+              );
+              const t = (child.transform ?? {}) as Record_;
+              const matrix = [
+                t.m00 ?? 1,
+                t.m10 ?? 0,
+                t.m01 ?? 0,
+                t.m11 ?? 1,
+                t.m02 ?? 0,
+                t.m12 ?? 0,
+              ]
+                .map((value) => round2(num(value)))
+                .join(" ");
+              return d
+                ? `<path data-name="${escapeAttribute(String(child.name ?? "Shape"))}" visibility="hidden" d="${d}"${matrix === "1 0 0 1 0 0" ? "" : ` transform="matrix(${matrix})"`} />`
+                : "";
+            })
+          : [];
+      const joined =
+        parts.length > 1 && parts.every(Boolean) ? JOINS[String(node.booleanOperation)] : undefined;
+      const shapes = shapesWith(true).map((shape, index) =>
+        joined && index === 0 ? shape.replace("<path ", '<path data-joined="" ') : shape,
+      );
+      if (joined) shapes.push(...parts);
       if (ink && shapes.length > 0) css.push(["color", ink]);
       if (shapes.length === 0 && type === "ELLIPSE") {
         // Half of each side: an ellipse on any box, where a full radius makes a wide one a pill.
@@ -1949,7 +2151,7 @@ export function figmaToDesign(
         pictures.set(hash, new TextEncoder().encode(svg));
         return `${indent}<img src="${FIGMA_PICTURE}${hash}" alt="" class="${classesOf(css)}"${named} />`;
       }
-      return `${indent}<svg class="${classesOf(css)}" viewBox="${box}" overflow="visible"${named}>\n${shapes.map((shape) => `${indent}  ${shape}`).join("\n")}\n${indent}</svg>`;
+      return `${indent}<svg class="${classesOf(css)}" viewBox="${box}" overflow="visible"${named}${joined ? ` data-join="${joined}"` : ""}>\n${shapes.map((shape) => `${indent}  ${shape}`).join("\n")}\n${indent}</svg>`;
     }
     if (type === "INSTANCE") {
       const symbol = idOf((node.symbolData as Record_ | undefined)?.symbolID);
@@ -2063,9 +2265,16 @@ export function figmaToDesign(
         : null;
     if (layout) {
       css.push(["display", "flex"], ["flex-direction", layout === "HORIZONTAL" ? "row" : "column"]);
-      if (node.stackWrap === "WRAP") css.push(["flex-wrap", "wrap"]);
-      if (num(node.stackSpacing) > 0)
-        css.push(["gap", boundOf(node, "STACK_SPACING") ?? px(num(node.stackSpacing))]);
+      const spacing = boundOf(node, "STACK_SPACING") ?? px(num(node.stackSpacing));
+      if (node.stackWrap === "WRAP") {
+        // Wrapped, the rows keep their own spacing between them.
+        css.push(["flex-wrap", "wrap"]);
+        if (num(node.stackSpacing) > 0)
+          css.push([layout === "HORIZONTAL" ? "column-gap" : "row-gap", spacing]);
+        const between = num(node.stackCounterSpacing, num(node.stackSpacing));
+        if (between > 0)
+          css.push([layout === "HORIZONTAL" ? "row-gap" : "column-gap", px(between)]);
+      } else if (num(node.stackSpacing) > 0) css.push(["gap", spacing]);
       const left = num(node.stackHorizontalPadding);
       const topPadding = num(node.stackVerticalPadding);
       const right = num(node.stackPaddingRight, left);
@@ -2076,6 +2285,7 @@ export function figmaToDesign(
         CENTER: "center",
         MAX: "flex-end",
         SPACE_BETWEEN: "space-between",
+        SPACE_EVENLY: "space-evenly",
       };
       const items: Record<string, string> = {
         CENTER: "center",
@@ -2086,6 +2296,14 @@ export function figmaToDesign(
       const primary = justify[String(node.stackPrimaryAlignItems)];
       if (primary) css.push(["justify-content", primary]);
       css.push(["align-items", items[String(node.stackCounterAlignItems)] ?? "flex-start"]);
+      // A child placed freely in an auto layout stands in this frame, not one further out.
+      if (
+        (tree.children.get(idOf(node.guid)) ?? []).some(
+          (child) => child.stackPositioning === "ABSOLUTE",
+        ) &&
+        !css.some(([property]) => property === "position")
+      )
+        css.push(["position", "relative"]);
     } else if (
       (tree.children.get(idOf(node.guid)) ?? []).length > 0 &&
       !css.some(([p]) => p === "position")
@@ -2093,9 +2311,13 @@ export function figmaToDesign(
       css.push(["position", "relative"]);
     }
     const slot = insidePart ? slotOf(node) : undefined;
-    const drawnKids = (tree.children.get(idOf(node.guid)) ?? [])
-      .map((child) => layer(child, layout, `${indent}${slot ? "    " : "  "}`, false))
-      .filter((html) => html !== "");
+    // A group's or a section's children are placed on what holds it: they keep no sides of it.
+    const holder: Holder | null =
+      type === "GROUP" || type === "SECTION"
+        ? null
+        : { width, height, tall: !root || rootTag === "div" };
+    const inner = `${indent}${slot ? "    " : "  "}`;
+    const drawnKids = masked(tree.children.get(idOf(node.guid)) ?? [], layout, inner, holder);
     const kids = slot
       ? [
           `${indent}  <slot name="${escapeAttribute(slot)}">${drawnKids.length > 0 ? `\n${drawnKids.join("\n")}\n${indent}  ` : ""}</slot>`,
@@ -2104,7 +2326,8 @@ export function figmaToDesign(
     const classes = classesOf(css);
     const tag = root ? rootTag : "div";
     // A screen's body and a part's root keep their own look in any design.
-    const open = `${indent}<${tag}${classes ? ` class="${classes}"` : ""}${root ? ` ${BROUGHT_ATTRIBUTE}` : named}${modesWorn(node, root)}>`;
+    const grids = gridsOf(node, width, height);
+    const open = `${indent}<${tag}${classes ? ` class="${classes}"` : ""}${root ? ` ${BROUGHT_ATTRIBUTE}` : named}${modesWorn(node, root)}${grids ? ` ${GRID_ATTRIBUTE}="${grids}"` : ""}>`;
     return kids.length === 0
       ? `${open}</${tag}>`
       : `${open}\n${kids.join("\n")}\n${indent}</${tag}>`;
@@ -2426,7 +2649,9 @@ export function figmaToDesign(
       /<svg([^>]*)>([\s\S]*?)<\/svg>/gu,
       (whole, attributes: string, inner: string) => {
         const key = `${/viewBox="[^"]*"/u.exec(attributes)?.[0] ?? ""}|${inner.trim()}`;
-        if (inner.length < 600 || inner.includes(" id=")) return whole;
+        // A joined shape keeps its outline and parts as its own children.
+        if (inner.length < 600 || inner.includes(" id=") || attributes.includes("data-join"))
+          return whole;
         const id = seen.get(key);
         if (id) return `<svg${attributes}><use href="#${id}" /></svg>`;
         const own = `figma-drawing-${contentHash(key).slice(0, 10)}`;
