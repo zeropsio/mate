@@ -2249,6 +2249,8 @@ export function createDesignSession(
       for (const file of new Set(made.map(({ step }) => step.file))) {
         const text = files.get(file)?.text;
         work.changed(file, before.get(file)?.text ?? null, text ?? null, Date.now());
+        for (const { step } of made)
+          if (step.file === file) work.stepped(file, step.ops, files.get(file), Date.now());
         if (text === undefined) ownTexts.delete(file);
         else if (designFileKind(file) === "screen") ownTexts.set(file, text);
       }
@@ -2772,7 +2774,7 @@ export function createDesignSession(
               claims.set(writer.id, { screen: file, over: writer.screen });
           }
           const saved = text?.who ?? [];
-          const lost = work.changedBy(file, was?.text ?? null, now, Date.now());
+          const lost = work.changedBy(file, was?.text ?? null, text ?? null, Date.now());
           // The Mate's own agent draws what it was asked to, and an earlier state is brought back whole.
           // A page taken away tells nobody: a person's doing while no turn of the Mate runs.
           const asked =

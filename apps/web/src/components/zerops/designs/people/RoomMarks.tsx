@@ -988,7 +988,7 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
         );
       };
       const offered = state.taken === before.taken ? [] : state.taken;
-      for (const { who, met, deleted, broughtBack, ...change } of offered) {
+      for (const { who, met, deleted, broughtBack, backable, ...change } of offered) {
         const { file } = change;
         const by = who.length > 0 ? names(who) : (lastAt.current.get(file) ?? "Someone");
         // The person themself through another Mate is "you", with that Mate's name.
@@ -1000,11 +1000,12 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
         later(file, () => {
           const now = store.getState();
           const text = now.files.get(file)?.text;
-          if (text === undefined ? change.theirs === "" : asideStands(change, text))
-            now.offerBack({
-              ...takenWords({ file, met, deleted, broughtBack }, now.screenName, by, self),
-              change,
-            });
+          if (text === undefined ? change.theirs === "" : asideStands(change, text)) {
+            const words = takenWords({ file, met, deleted, broughtBack }, now.screenName, by, self);
+            // A press only where it brings back what the sentence names; else the sentence alone.
+            if (backable) now.offerBack({ ...words, change });
+            else now.say(words.line);
+          }
         });
       }
       if (state.files === before.files && state.ownTexts === before.ownTexts) return;

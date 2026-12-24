@@ -1,13 +1,16 @@
 /**
  * What a person changed in a design lately, held against what others change after it: where that
  * takes the person's own away, they are told and offered it back, as whoever is overruled in the
- * same moment is. Each file is held as it would stand without the person's work, so two steps of
- * theirs are one, however others drew in between.
+ * same moment is. What is theirs is known by the ids their own steps made or set values on, and a
+ * later file by its own ids: what stands, and as they left it, takes nothing; no likeness of texts.
+ * Each file is also held as it would stand without the person's work, for what bringing it back
+ * writes.
  */
-import { changeWords } from "@t3tools/shared/design/changed";
 import { designFileKind } from "@t3tools/shared/design/format";
 import { joinFile } from "@t3tools/shared/design/join";
-import { readScreen } from "@t3tools/shared/design/tree";
+import type { DesignText } from "@t3tools/shared/design/model";
+import type { Op } from "@t3tools/shared/design/ops";
+import { elementOrder, readScreen } from "@t3tools/shared/design/tree";
 
 import type { DesignSource } from "../source";
 
@@ -31,45 +34,92 @@ export interface WorkTaken {
   /** The file as it stands ("" where it was taken away), and with the person's own back in it. */
   readonly theirs: string;
   readonly mine: string;
-  /** What both changed; empty where theirs only put back what stood before the person's. */
+  /** The person's things another's change set otherwise ("changed after you"). */
   readonly met: ReadonlyArray<WorkMet>;
-  /**
-   * Where nothing both changed (`met` empty): the things of the person's the other's change
-   * deleted, and those it brought back that the person had deleted, by Layers' names.
-   */
+  /** The person's things it took away, and those the person had deleted it brought back. */
   readonly deleted: ReadonlyArray<string>;
   readonly broughtBack: ReadonlyArray<string>;
+  /** Whether `mine` holds the person's own again: a press to bring it back does what it says. */
+  readonly backable: boolean;
 }
 
-/** A page's things by tag, with Layers' names: what one text holds more of than another. */
-const thingsIn = (file: string, text: string): Map<string, ReadonlyArray<string>> => {
-  const byTag = new Map<string, Array<string>>();
-  if (designFileKind(file) !== "screen" && designFileKind(file) !== "part") return byTag;
-  const tree = readScreen(text);
-  for (const node of tree.nodes.values()) {
-    if (node.id === tree.body) continue;
-    byTag.set(node.tag, [...(byTag.get(node.tag) ?? []), node.label]);
-  }
-  return byTag;
-};
-/**
- * The names of things `from` holds more of than `to`, by tag: words written otherwise are no
- * thing gone. Of a tag's names, those `to` lacks, else its last.
- */
-const fewerIn = (
-  from: Map<string, ReadonlyArray<string>>,
-  to: Map<string, ReadonlyArray<string>>,
-): ReadonlyArray<string> =>
-  [...from].flatMap(([tag, names]) => {
-    const left = to.get(tag) ?? [];
-    const more = names.length - left.length;
-    if (more <= 0) return [];
-    const missing = names.filter((name) => !left.includes(name));
-    return (missing.length >= more ? missing : names).slice(-more);
+/** One element of the person's, by its id: what they made, deleted, or set on it lately. */
+interface Thing {
+  made: boolean;
+  deleted: boolean;
+  /** The class tokens their steps put on it, and those they took off. */
+  readonly put: Set<string>;
+  readonly took: Set<string>;
+  readonly attrs: Map<string, string | null>;
+  /** The words they wrote in it, where a text step wrote them whole. */
+  words: string | null;
+  label: string;
+  tag: string;
+  at: number;
+}
+
+/** A page's elements by id, with what each holds: Layers' name, tag, class tokens, attributes. */
+const byId = (file: DesignText) => {
+  const elements = new Map<
+    string,
+    {
+      readonly label: string;
+      readonly tag: string;
+      readonly classes: ReadonlySet<string>;
+      readonly attrs: ReadonlyMap<string, string>;
+      readonly words: string | null;
+    }
+  >();
+  const ids = file.ids ?? [];
+  const tree = readScreen(file.text);
+  const order = elementOrder(tree);
+  if (order.length !== ids.length) return elements;
+  order.forEach((node, at) => {
+    const one = tree.nodes.get(node);
+    if (one === undefined) return;
+    elements.set(ids[at]!, {
+      label: one.label,
+      tag: one.tag,
+      classes: new Set((one.attributes.get("class") ?? "").split(/\s+/u).filter(Boolean)),
+      attrs: one.attributes,
+      words: one.text,
+    });
   });
+  return elements;
+};
+
+/** A class token the person put on (`on`) or took off a thing. */
+const mark = (one: Thing, token: string, on: boolean) => {
+  (on ? one.took : one.put).delete(token);
+  (on ? one.put : one.took).add(token);
+};
+
+/** A page or a component's card: what has ids to know things by. */
+const hasIds = (file: string) =>
+  designFileKind(file) === "screen" || designFileKind(file) === "part";
 
 export function ownWork() {
   const files = new Map<string, { readonly without: string; readonly at: number }>();
+  /** The person's things by file and id. */
+  const things = new Map<string, Map<string, Thing>>();
+  const thingOf = (file: string, id: string, now: number): Thing => {
+    const here = things.get(file) ?? new Map<string, Thing>();
+    things.set(file, here);
+    const one = here.get(id) ?? {
+      made: false,
+      deleted: false,
+      put: new Set<string>(),
+      took: new Set<string>(),
+      attrs: new Map<string, string | null>(),
+      words: null,
+      label: "",
+      tag: "",
+      at: now,
+    };
+    one.at = now;
+    here.set(id, one);
+    return one;
+  };
   return {
     /** The person changes a file: how it stood and stands; null: not there. */
     changed: (file: string, before: string | null, after: string | null, now: number) => {
@@ -78,72 +128,157 @@ export function ownWork() {
       const lately = held !== undefined && now - held.at <= LATELY_MS;
       return files.set(file, { without: lately ? held.without : (before ?? after), at: now });
     },
+    /**
+     * The person's own step's ops on a file, and the file as it shows after it: what of theirs it
+     * made, set or deleted, and of what they had, only what still stands so (an undo of their own
+     * takes it off).
+     */
+    stepped: (file: string, ops: ReadonlyArray<Op>, shown: DesignText | undefined, now: number) => {
+      if (!hasIds(file)) return;
+      for (const op of ops) {
+        if (op.op === "insert") thingOf(file, op.id, now).made = true;
+        else if (op.op === "delete")
+          for (const id of [op.id, ...op.ids]) thingOf(file, id, now).deleted = true;
+        else if (op.op === "style") {
+          const one = thingOf(file, op.id, now);
+          for (const token of op.drop) mark(one, token, false);
+          for (const token of op.add) mark(one, token, true);
+        } else if (op.op === "class") {
+          const one = thingOf(file, op.id, now);
+          mark(one, op.name, op.to);
+        } else if (op.op === "attr") thingOf(file, op.id, now).attrs.set(op.name, op.to);
+        else if (op.op === "text") thingOf(file, op.id, now).words = op.to;
+      }
+      const here = things.get(file);
+      if (here === undefined) return;
+      const present = shown === undefined ? null : byId(shown);
+      for (const [id, one] of here) {
+        const stands = present?.get(id);
+        // What stands no longer as the person's own steps left it (their own undo, a later step of
+        // theirs) is not theirs to be told of.
+        if (one.deleted ? stands !== undefined : stands === undefined) {
+          here.delete(id);
+          continue;
+        }
+        if (stands === undefined) continue;
+        one.label = stands.label;
+        one.tag = stands.tag;
+        for (const token of one.put) if (!stands.classes.has(token)) one.put.delete(token);
+        for (const token of one.took) if (stands.classes.has(token)) one.took.delete(token);
+        for (const [name, value] of one.attrs)
+          if ((stands.attrs.get(name) ?? null) !== value) one.attrs.delete(name);
+        if (one.words !== null && stands.words !== one.words) one.words = null;
+      }
+    },
     /** What was held under `was` is `file` now. */
     renamed: (was: string, file: string) => {
       const held = files.get(was);
       files.delete(was);
       if (held !== undefined) files.set(file, held);
+      const own = things.get(was);
+      things.delete(was);
+      if (own !== undefined) things.set(file, own);
     },
-    /** Somebody else changed a file; what that took of the person's, or null. */
+    /**
+     * Somebody else changed a file; what that took of the person's, or null: by the file's ids,
+     * each thing of theirs taken away, brought back after they deleted it, or set otherwise.
+     */
     changedBy: (
       file: string,
       before: string | null,
-      after: string | null,
+      after: DesignText | null,
       now: number,
     ): WorkTaken | null => {
       const held = files.get(file);
-      if (held === undefined) return null;
       // The page itself taken away under the person's recent work: theirs is nothing at all.
-      if (after === null && before !== null && now - held.at <= LATELY_MS) {
+      if (after === null) {
+        const lately = held !== undefined && now - held.at <= LATELY_MS;
         files.delete(file);
-        return {
-          file,
-          theirs: "",
-          mine: before,
-          met: [GONE(file)],
-          deleted: [],
-          broughtBack: [],
-        };
+        things.delete(file);
+        return lately && before !== null
+          ? {
+              file,
+              theirs: "",
+              mine: before,
+              met: [GONE(file)],
+              deleted: [],
+              broughtBack: [],
+              backable: true,
+            }
+          : null;
       }
-      const without =
-        before === null || after === null || now - held.at > LATELY_MS
-          ? undefined
-          : joinFile(file, before, held.without, after)?.text;
-      if (without === undefined) {
-        files.delete(file);
-        return null;
+      if (held !== undefined && before !== null) {
+        const without =
+          now - held.at > LATELY_MS
+            ? undefined
+            : joinFile(file, before, held.without, after.text)?.text;
+        if (without === undefined) files.delete(file);
+        else files.set(file, { ...held, without });
       }
-      files.set(file, { ...held, without });
-      // The person's work made again on the file as it now stands, which leads: what only comes
-      // back in another order or put together with theirs stands there already, and is no loss.
-      const again = joinFile(file, held.without, before!, after!);
-      // With the person's own word where both changed one thing: what bringing it back writes.
-      const kept = joinFile(file, held.without, after!, before!);
-      if (again === null || kept === null) return null;
-      // What both changed, each their own way: gone where theirs took it away.
-      const met = kept.met.map(({ removal, ...one }): WorkMet => ({
-        ...one,
-        kind: removal === true ? "gone" : "both",
-      }));
-      // Put together again a file can differ in its spaces alone: only what a person would name counts.
-      const said =
-        met.length > 0 || designFileKind(file) === "manifest"
+      const here = things.get(file);
+      if (here === undefined || !hasIds(file)) return null;
+      const stands = byId(after);
+      if (stands.size === 0 && (after.ids?.length ?? 0) > 0) return null;
+      const met: Array<WorkMet> = [];
+      const deleted: Array<string> = [];
+      const broughtBack: Array<string> = [];
+      for (const [id, one] of here) {
+        if (now - one.at > LATELY_MS) {
+          here.delete(id);
+          continue;
+        }
+        const standing = stands.get(id);
+        const said = { file, label: one.label, tag: one.tag };
+        if (one.deleted) {
+          if (standing !== undefined) {
+            broughtBack.push(standing.label);
+            here.delete(id);
+          }
+          continue;
+        }
+        if (standing === undefined) {
+          // Its box taken away takes it too: each told once, by what took them.
+          if (one.made || one.put.size + one.took.size + one.attrs.size > 0 || one.words !== null)
+            deleted.push(one.label);
+          here.delete(id);
+          continue;
+        }
+        const otherwise =
+          [...one.put].some((token) => !standing.classes.has(token)) ||
+          [...one.took].some((token) => standing.classes.has(token)) ||
+          [...one.attrs].some(([name, value]) => (standing.attrs.get(name) ?? null) !== value);
+        const written = one.words !== null && standing.words !== one.words;
+        if (otherwise || written) {
+          met.push({
+            ...said,
+            label: standing.label,
+            of: written ? "words" : "look",
+            kind: "both",
+          });
+          // Its look is theirs now; what the person made stays theirs to be told of.
+          if (one.made) {
+            one.put.clear();
+            one.took.clear();
+            one.attrs.clear();
+            one.words = null;
+          } else here.delete(id);
+        }
+      }
+      if (met.length + deleted.length + broughtBack.length === 0) return null;
+      // What bringing it back writes: the person's work put on the file as it stands.
+      const kept =
+        held === undefined || before === null
           ? null
-          : changeWords(new Map([[file, after!]]), new Map([[file, again.text]]), [file]);
-      if (met.length === 0 && said === null) return null;
-      // Nothing both changed: what the other's change did to the person's own, where a thing tells it.
-      const [mineHas, nowHas] =
-        met.length > 0
-          ? [new Map(), new Map()]
-          : [thingsIn(file, kept.text), thingsIn(file, after!)];
-      return {
-        file,
-        theirs: after!,
-        mine: kept.text,
-        met,
-        deleted: fewerIn(mineHas, nowHas),
-        broughtBack: fewerIn(nowHas, mineHas),
-      };
+          : joinFile(file, held.without, after.text, before);
+      const mine = kept?.text ?? before ?? after.text;
+      // A press brings back only what the text it writes holds again, and the page lacks now.
+      const has = (text: string, label: string) =>
+        [...readScreen(text).nodes.values()].filter((node) => node.label === label).length;
+      const backable =
+        kept !== null &&
+        deleted.every((label) => has(mine, label) > has(after.text, label)) &&
+        broughtBack.every((label) => has(mine, label) < has(after.text, label));
+      return { file, theirs: after.text, mine, met, deleted, broughtBack, backable };
     },
   };
 }
