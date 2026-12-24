@@ -67,6 +67,7 @@ import { environmentProjects } from "~/state/projects";
 import { environmentThreadStateAtom } from "~/state/threads";
 import type { ChatMessage } from "~/types";
 import { AccountDataContext, AccountStoreContext, type AccountData } from "~/zerops/accountData";
+import { openAccountLifetime } from "~/zerops/accountLifetime";
 import { bindAccountFlow } from "~/zerops/accountForge";
 import {
   accountOperations,
@@ -292,6 +293,10 @@ function isMountFixture<Props extends object>(
       (fixture.kind === "route" && "route" in fixture))
   );
 }
+
+// The design pages' own account: what a page keeps in the browser (a canvas's unsent steps) is
+// kept under it, never a real account's.
+openAccountLifetime("design-flows");
 
 const ignore = () => {};
 const noSessionChange = async () => {};

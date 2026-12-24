@@ -12,10 +12,10 @@ import {
   type Id,
   type IdMap,
   type IdText,
+  type LostOp,
   type Op,
   type OpStep,
 } from "@t3tools/shared/design/ops";
-import { readTokens } from "@t3tools/shared/design/tokens";
 
 /** A step's place in every Mate's order: its seat and its counter. */
 export interface Stamp {
@@ -39,7 +39,11 @@ const NO_IDS: IdMap = new Map();
  */
 export function idsOfFile(
   file: string,
-  told: { readonly text: string; readonly revision: string; readonly ids?: ReadonlyArray<Id> },
+  told: {
+    readonly text: string;
+    readonly revision: string;
+    readonly ids?: ReadonlyArray<Id> | undefined;
+  },
   held: IdText | undefined,
 ): IdMap {
   if (!hasIds(file)) return NO_IDS;
@@ -111,7 +115,7 @@ export function foldFile(
   base: IdText | null,
   steps: ReadonlyArray<OpStep>,
   theme: string | null,
-): { readonly file: IdText | null; readonly lost: ReadonlyArray<Op> } {
+): { readonly file: IdText | null; readonly lost: ReadonlyArray<LostOp> } {
   if (steps.length === 0) return { file: base, lost: [] };
   return fileNow(file, base, steps, { theme });
 }
@@ -158,74 +162,4 @@ export function runOn(
   });
   const replaced = new Set(keys);
   return [...earlier.filter((op) => !replaced.has(keyOf(op)!)), ...merged];
-}
-
-// ── What a change that is no screen edit did, as ops ───────────────────────────────────────────
-
-/** A theme's tokens by their id, `t:--name` for the base value and `t:--name@dark` for a theme's. */
-const tokensOf = (text: string): ReadonlyMap<string, string> => {
-  const found = new Map<string, string>();
-  for (const token of readTokens(text).tokens) {
-    if (token.value !== "") found.set(`t:${token.name}`, token.value);
-    for (const [theme, value] of Object.entries(token.themes))
-      found.set(`t:${token.name}@${theme}`, value);
-  }
-  return found;
-};
-
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-const readJson = (text: string): Record<string, unknown> | null => {
-  try {
-    const json: unknown = JSON.parse(text === "" ? "{}" : text);
-    return isObject(json) ? json : null;
-  } catch {
-    return null;
-  }
-};
-const pathPart = (key: string) => key.replaceAll("~", "~0").replaceAll("/", "~1");
-/** `design.json`'s entries by their path: a key, and an object's keys one deeper. */
-const entriesOf = (json: Record<string, unknown>): ReadonlyMap<string, unknown> =>
-  new Map(
-    Object.entries(json).flatMap(([key, value]) =>
-      isObject(value)
-        ? Object.entries(value).map(
-            ([inner, one]) => [`/${pathPart(key)}/${pathPart(inner)}`, one] as const,
-          )
-        : [[`/${pathPart(key)}`, value] as const],
-    ),
-  );
-
-/**
- * What a change of `file` did, as ops: `before` the file as shown with its ids (null: none),
- * `after` what the change left (null: it took the file away). New elements take the step's ids.
- */
-export function changeOps(
-  file: string,
-  before: IdText | null,
-  after: string | null,
-  stamp: Stamp,
-): ReadonlyArray<Op> {
-  if (before === null) return after === null ? [] : [{ op: "make", file, text: after }];
-  if (after === null) return [{ op: "drop", file, was: before.text }];
-  if (before.text === after) return [];
-  if (hasIds(file)) return diffOps(before, after, stamp);
-  const kind = designFileKind(file);
-  if (kind === "theme") {
-    const [was, now] = [tokensOf(before.text), tokensOf(after)];
-    return [...new Set([...was.keys(), ...now.keys()])].flatMap((id): ReadonlyArray<Op> => {
-      const [from, to] = [was.get(id) ?? null, now.get(id) ?? null];
-      return from === to ? [] : [{ op: "token", id, to, from }];
-    });
-  }
-  if (kind === "manifest") {
-    const [a, b] = [readJson(before.text), readJson(after)];
-    if (a === null || b === null) return [{ op: "whole", file, to: after, from: before.text }];
-    const [was, now] = [entriesOf(a), entriesOf(b)];
-    return [...new Set([...was.keys(), ...now.keys()])].flatMap((id): ReadonlyArray<Op> => {
-      const [from, to] = [was.get(id) ?? null, now.get(id) ?? null];
-      return JSON.stringify(from) === JSON.stringify(to) ? [] : [{ op: "entry", id, to, from }];
-    });
-  }
-  return [{ op: "whole", file, to: after, from: before.text }];
 }

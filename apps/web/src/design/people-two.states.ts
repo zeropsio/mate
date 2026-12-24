@@ -9,5 +9,11 @@ export default {
     { id: "late", group: together, label: "Changes reach the other Mate seconds late" },
     { id: "seats", group: together, label: "Ana at two Mates of hers, and Ben" },
     { id: "crowd", group: together, label: "Five seats, two canvases: four faces beside each" },
+    {
+      id: "tabs",
+      group: together,
+      label: "Ana's two tabs at one Mate; the right one's link is lost",
+    },
+    { id: "away", group: together, label: "Ada's link is lost for a while, then back" },
   ],
 } as const;

@@ -134,15 +134,23 @@ export function editOps(
       const from = node ? textOf(page.text, tree, edit.node) : "";
       return [{ op: "text", id: idOf(edit.node), to: edit.text, from }];
     }
-    case "words":
+    case "words": {
+      // An inline element among the words by its id, which every Mate knows it by.
+      const named = (runs: ReadonlyArray<WordRun>): ReadonlyArray<WordRun> =>
+        runs.map((run) =>
+          typeof run === "string" || "break" in run
+            ? run
+            : { ...run, node: idOf(run.node), runs: named(run.runs) },
+        );
       return [
         {
           op: "runs",
           id: idOf(edit.node),
-          to: edit.runs,
-          from: runsOf(page.text, tree, edit.node),
+          to: named(edit.runs),
+          from: named(runsOf(page.text, tree, edit.node)),
         },
       ];
+    }
     case "insert":
       return [
         {

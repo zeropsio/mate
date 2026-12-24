@@ -2,86 +2,36 @@
  * What a person drew on a design and their Mate does not hold yet: their steps, kept in this
  * browser per design and seat until the Mate's answer names them (`took`), so a reload, a lost
  * link, a Mate's restart or a tab opened again tomorrow puts them on what the Mate shows and sends
- * them again, which is harmless (SAVES-OPS.md §6b). And the tab's own mark, the end of its seat.
+ * them again, which is harmless (SAVES-OPS.md §6b). And each canvas's own mark, the end of its seat.
  *
- * One interface (`UnsentSteps`); the panel keeps them under the signed-in account
- * (`accountUnsentSteps`), the test page in a store of its own.
+ * Kept under the signed-in account, so another account in this browser never sends them.
  */
 import { DesignOpStep, DesignFileName } from "@t3tools/contracts";
 import type { OpStep } from "@t3tools/shared/design/ops";
 import * as Schema from "effect/Schema";
 
-import { writeBrowserStorage } from "../../lib/storage";
+import { storedValue } from "../../lib/storedState";
 import { accountLocalStorage } from "../accountLifetime";
 import { webLocks } from "../keptSessions";
 
-// ── The tab's mark ──────────────────────────────────────────────────────────────────────────────
+// ── A canvas's mark ─────────────────────────────────────────────────────────────────────────────
 
-const MARK_KEY = "mate:design-tab";
-const lockOf = (mark: string) => `mate:design-tab:${mark}`;
-const freshMark = () => Math.random().toString(36).slice(2, 8).padEnd(6, "0");
-
-/** The mark this tab stamps with once it is its own; null while the claim is under way. */
-let mark: string | null = null;
-
-/** Holds `mark`'s lock for as long as the tab lives. */
-function hold(claimed: string) {
-  void webLocks()?.request(lockOf(claimed), () => new Promise<never>(() => {}));
-}
+const lockOf = (mark: string) => `mate:design-seat:${mark}`;
+/** The marks this page holds: never claimed twice. */
+const held = new Set<string>();
 
 /**
- * Claims the tab's mark: the one `sessionStorage` kept (a reload keeps its seat and goes on with
- * its own steps), unless another tab holds it. A duplicated tab, and some restores, copy
- * `sessionStorage`: two tabs would stamp the same steps, so the second takes a new one. Without
- * Web Locks every load takes a new one.
+ * A new mark for a canvas, the end of its seat (`<the Mate's seat>.<mark>`), held by a Web Lock
+ * while the page lives: no other canvas, tab or duplicated tab ever stamps with it, and a mark
+ * nobody holds is a closed page's, whose unsent steps another canvas of the person's sends.
  */
-function claim() {
-  if (typeof window === "undefined") return;
-  const locks = webLocks();
-  let kept: string | null = null;
-  try {
-    kept = window.sessionStorage.getItem(MARK_KEY);
-  } catch {
-    kept = null;
-  }
-  if (locks === undefined || kept === null) {
-    takeFresh();
-    return;
-  }
-  const wanted = kept;
-  void locks.request(lockOf(wanted), { ifAvailable: true }, (lock) => {
-    // Stamped already with a fresh one meanwhile: that stays.
-    if (mark !== null) return undefined;
-    if (lock === null) {
-      takeFresh();
-      return undefined;
-    }
-    mark = wanted;
-    return new Promise<never>(() => {});
-  });
-}
-
-function takeFresh() {
-  const fresh = freshMark();
-  mark = fresh;
-  try {
-    window.sessionStorage.setItem(MARK_KEY, fresh);
-  } catch {
-    // A tab that keeps nothing takes a new mark at its next load.
-  }
-  hold(fresh);
-}
-
-claim();
-
-/**
- * The tab's mark, the end of every seat it stamps (`<the Mate's seat>.<mark>`). Asked before the
- * claim answered (it answers in a moment, long before a design is read), a new one is taken:
- * a step is never stamped with a mark another tab may hold.
- */
-export function tabMark(): string {
-  if (mark === null) takeFresh();
-  return mark!;
+export function claimMark(): string {
+  let mark: string;
+  do mark = Math.random().toString(36).slice(2, 10).padEnd(8, "0");
+  while (held.has(mark));
+  held.add(mark);
+  void webLocks()?.request(lockOf(mark), () => new Promise<never>(() => {}));
+  return mark;
 }
 
 // ── Unsent steps ────────────────────────────────────────────────────────────────────────────────
@@ -92,22 +42,7 @@ export interface UnsentKey {
   readonly path: string;
 }
 
-/** A person's unsent steps of one design, kept until their Mate holds them. */
-export interface UnsentSteps {
-  /**
-   * The steps kept of this design that no open tab answers for: this tab's own from before a
-   * reload, and those of a tab closed before its Mate took them, of any seat of this Mate's.
-   */
-  readonly load: (key: UnsentKey) => Promise<ReadonlyArray<OpStep>>;
-  /**
-   * Keeps `steps` as one seat's unsent ones, in place of what it kept of that seat; none forgets
-   * the seat. False when the browser could not keep them (full, or refused).
-   */
-  readonly keep: (key: UnsentKey, seat: string, steps: ReadonlyArray<OpStep>) => boolean;
-}
-
 const KeptSteps = Schema.Array(Schema.Struct({ ...DesignOpStep.fields, file: DesignFileName }));
-const decodeKept = Schema.decodeUnknownOption(Schema.fromJsonString(KeptSteps));
 
 const PREFIX = "design-steps:";
 const keyOf = (key: UnsentKey, seat: string) =>
@@ -127,80 +62,45 @@ const seatOfKey = (stored: string, key: UnsentKey): string | null => {
   }
 };
 
-/** A place to keep strings by key, and to list its keys. */
-interface Shelf {
-  readonly get: (key: string) => string | null;
-  readonly set: (key: string, value: string) => boolean;
-  readonly remove: (key: string) => void;
-  readonly keys: () => ReadonlyArray<string>;
-}
+/** One seat's kept steps, read and written through the account's own storage. */
+const shelfOf = (stored: string) => storedValue(stored, KeptSteps, []);
 
-function unsentOn(shelf: Shelf): UnsentSteps {
-  return {
-    load: async (key) => {
-      const seats = shelf.keys().flatMap((stored) => {
-        const seat = seatOfKey(stored, key);
-        return seat === null ? [] : [{ stored, seat }];
-      });
-      if (seats.length === 0) return [];
-      // A seat whose tab is open is that tab's to send; its lock says it lives.
-      const held = new Set(
-        ((await webLocks()?.query())?.held ?? []).flatMap((lock) =>
-          lock.name === undefined ? [] : [lock.name],
-        ),
-      );
-      const own = tabMark();
-      return seats.flatMap(({ stored, seat }) => {
-        const ofTab = seat.slice(key.seat.length + 1);
-        if (ofTab !== own && held.has(lockOf(ofTab))) return [];
-        const raw = shelf.get(stored);
-        if (raw === null) return [];
-        const read = decodeKept(raw);
-        // Unreadable: written by a build that no longer reads it, or broken; nothing to send.
-        if (read._tag === "None") {
-          shelf.remove(stored);
-          return [];
-        }
-        return read.value;
-      });
-    },
-    keep: (key, seat, steps) => {
-      const stored = keyOf(key, seat);
-      if (steps.length === 0) {
-        shelf.remove(stored);
-        return true;
-      }
-      try {
-        return shelf.set(stored, JSON.stringify(steps));
-      } catch {
-        return false;
-      }
-    },
-  };
-}
-
-/** Kept under the signed-in account, so another account in this browser never sends them. */
-export const accountUnsentSteps: UnsentSteps = unsentOn({
-  get: (key) => accountLocalStorage.getItem(key),
-  set: (key, value) => accountLocalStorage.setItem(key, value),
-  remove: (key) => accountLocalStorage.removeItem(key),
-  keys: () => accountLocalStorage.keys(),
-});
-
-/** Kept in this browser under `prefix`: a test page's own people, each by their own prefix. */
-export function browserUnsentSteps(prefix: string): UnsentSteps {
-  const storage = () => window.localStorage;
-  return unsentOn({
-    get: (key) => storage().getItem(`${prefix}${key}`),
-    set: (key, value) => writeBrowserStorage(storage(), `${prefix}${key}`, value),
-    remove: (key) => storage().removeItem(`${prefix}${key}`),
-    keys: () => {
-      const found: string[] = [];
-      for (let index = 0; index < storage().length; index += 1) {
-        const key = storage().key(index);
-        if (key?.startsWith(prefix)) found.push(key.slice(prefix.length));
-      }
-      return found;
-    },
-  });
-}
+export const accountUnsentSteps = {
+  /**
+   * The steps kept of this design that no open canvas answers for: those of a page closed (a
+   * reload too) before its Mate took them, of any seat of this Mate's.
+   */
+  load: async (key: UnsentKey): Promise<ReadonlyArray<OpStep>> => {
+    const seats = accountLocalStorage.keys().flatMap((stored) => {
+      const seat = seatOfKey(stored, key);
+      return seat === null ? [] : [{ stored, seat }];
+    });
+    if (seats.length === 0) return [];
+    // A seat whose canvas is open is that canvas's to send; its lock says it lives.
+    const locked = new Set(
+      ((await webLocks()?.query())?.held ?? []).flatMap((lock) =>
+        lock.name === undefined ? [] : [lock.name],
+      ),
+    );
+    return seats.flatMap(({ stored, seat }) => {
+      const mark = seat.slice(key.seat.length + 1);
+      return locked.has(lockOf(mark)) || held.has(mark) ? [] : shelfOf(stored).read();
+    });
+  },
+  /**
+   * Keeps `steps` as one seat's unsent ones, in place of what it kept of that seat; none forgets
+   * the seat. False when the browser could not keep them (full, refused, or no account open).
+   */
+  keep: (key: UnsentKey, seat: string, steps: ReadonlyArray<OpStep>): boolean => {
+    const stored = keyOf(key, seat);
+    if (steps.length === 0) {
+      accountLocalStorage.removeItem(stored);
+      return true;
+    }
+    try {
+      return accountLocalStorage.setItem(stored, JSON.stringify(steps));
+    } catch {
+      return false;
+    }
+  },
+};

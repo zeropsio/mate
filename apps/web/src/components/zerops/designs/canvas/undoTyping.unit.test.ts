@@ -4,27 +4,10 @@ import { readScreen } from "@t3tools/shared/design/tree";
 
 import { createDesignSession } from "../designSession";
 import type { DesignSource } from "../source";
-import { takeBackStep } from "./textPatch";
 
 const HOME = "home.html";
 const page = (...lines: ReadonlyArray<string>) =>
   `<title>Invite</title>\n<body>\n${lines.map((line) => `  ${line}\n`).join("")}</body>\n`;
-
-// witness: packages/shared/src/design/steps.ts | const back = joinFile(file, after, before, now, "stand"); → const back = joinFile(file, after, before, now);
-it("CNV-UNDOGONE: Taking back my change to a thing somebody deleted since finds no place, the thing stays deleted; their undo of the deletion brings it back once; breaks: an undo brings back what a colleague deleted, and their own undo then makes it twice", () => {
-  const [red, blue] = ['<h1 class="text-red-500">Hi</h1>', '<h1 class="text-blue-500">Hi</h1>'];
-  const deleted = page("<p>Come</p>");
-  // Ana recoloured the heading; Ben deleted it after. Her undo leaves it deleted, and says so.
-  expect(takeBackStep(HOME, deleted, page(red, "<p>Come</p>"), page(blue, "<p>Come</p>"))).toEqual({
-    text: deleted,
-    gone: [{ file: HOME, of: "words", label: "", removal: true }],
-  });
-  // Ben takes his deletion back: the heading is there once, as he deleted it.
-  expect(takeBackStep(HOME, deleted, page(blue, "<p>Come</p>"), deleted)).toEqual({
-    text: page(blue, "<p>Come</p>"),
-    gone: [],
-  });
-});
 
 // witness: apps/web/src/components/zerops/designs/designSession.ts | show(files, { ...extra, ownTexts }, true); → show(files, { ...extra, ownTexts });
 it("CNV-UNDOTYPING: My own undo taking away the line I am writing in ends the writing in silence; somebody else taking it away is said; breaks: my own undo is told to me as somebody else's deletion", () => {

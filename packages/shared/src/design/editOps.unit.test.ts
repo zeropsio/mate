@@ -45,3 +45,24 @@ it("DSG-EDIT-OPS: A person's edit said as ops on ids, applied by the ops' own ru
     },
   ]);
 });
+
+// witness: packages/shared/src/design/editOps.ts | from: named(runsOf(page.text, tree, edit.node)), → from: [],
+it("DSG-EDIT-OPS-WORDS: Words typed over an element's words, with an inline element among them, said as ops whose `from` put back on the typed page gives the page it was typed on; breaks: taking back a typed sentence wipes the element's words", () => {
+  const before = `<!doctype html><html><head><title>Home</title></head><body><p class="m-2">Hello <em>there</em> &amp; welcome</p></body></html>`;
+  const tree = readScreen(before);
+  const [p, em] = ["p", "em"].map(
+    (tag) => [...tree.nodes.values()].find((one) => one.tag === tag)!.id,
+  );
+  const known = idsOf(before, "c0");
+  const edit: ScreenEdit = {
+    kind: "words",
+    node: p!,
+    runs: ["Bye ", { node: em!, runs: ["you"] }, " now"],
+  };
+  const [op] = editOps({ text: before, ids: known }, edit, step, () => null);
+  const typed = applyOps("home.html", before, known, [op!]);
+  expect(typed.text).toBe(applyEdit(before, edit, null)?.text);
+  if (op?.op !== "runs") throw new Error("a words edit is a runs op");
+  const back = applyOps("home.html", typed.text, typed.ids, [{ ...op, to: op.from, from: op.to }]);
+  expect(back.text).toBe(before);
+});

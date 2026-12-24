@@ -11,5 +11,7 @@ export default defineFlow(states, {
     late: twoPeople("late"),
     seats: twoPeople("seats"),
     crowd: twoPeople("crowd"),
+    tabs: twoPeople("tabs"),
+    away: twoPeople("away"),
   },
 });
