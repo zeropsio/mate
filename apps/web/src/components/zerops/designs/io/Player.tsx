@@ -603,7 +603,8 @@ function PlayerView({
           actual={actual}
           back={back}
           close={close}
-          fitted={fitted}
+          // A phone's page that is the screen itself fills the room: no size to say of it.
+          fitted={bare ? 1 : fitted}
           forward={forward}
           listOpen={listOpen}
           onListOpen={setListOpen}
