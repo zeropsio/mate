@@ -1260,6 +1260,40 @@ describe("structure decided by the order", () => {
     expect(saved.text).not.toContain("<section>");
   });
 
+  const boxed = step(
+    "juno",
+    1,
+    { op: "insert", id: "s:juno:1:0", html: "<div></div>", parent: "c:p0:0", after: null },
+    {
+      op: "move",
+      id: "c:p0:1",
+      from: { parent: "c:p0:0", after: null },
+      parent: "s:juno:1:0",
+      after: null,
+    },
+  );
+  // witness: packages/shared/src/design/ops.ts | step.ops.some((op) => takenOut(op) || needs(op).some((id) => needsTheirs(step, id))); → step.ops.some((op) => takenOut(op) || needsOf(op).some((id) => needsTheirs(step, id)));
+  it("DSG-OPS-UNDONEEDS: Ben deletes the grid Ana put in a box of hers and takes it back at once, before Ana's Mate saved her box; his taking back waits for her save; breaks: Ben's save carries the undo and has no grid, gone from the project though nobody deleted it", () => {
+    const gone = step("mira", 2, {
+      op: "delete",
+      id: "c:p0:1",
+      was: '<div class="grid"><p>A</p><p>B</p></div>',
+      ids: ["c:p0:1", "c:p0:2", "c:p0:3"],
+      parent: "s:juno:1:0",
+      after: null,
+    });
+    const back = step("mira", 3, { op: "undo", of: { seat: "mira", clock: 2 } });
+    const now = designOps({
+      project: new Map([[FILE, project(shelf)]]),
+      holds: new Map(),
+      known: [],
+      seat: "mira",
+      mine: [gone, back],
+      theirs: [boxed],
+    });
+    expect(now.waiting).toEqual([back]);
+  });
+
   // witness: packages/shared/src/design/ops.ts | madeUnsaved.has(step.file) || → false ||
   it("DSG-OPS-WAITPAGE: Ben deleting Ana's new page before her Mate saved it, and taking that back, waits for her save; breaks: Ben's Mate saves Ana's page as his, and her save makes it twice", () => {
     const made = {

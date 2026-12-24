@@ -1681,11 +1681,26 @@ export function designOps(input: {
   const ready: Array<OpStep> = [];
   const waiting: Array<OpStep> = [];
   const behind = new Set<string>();
+  // What an op needs standing; an undo, what the ops it takes back need where they go back to.
+  const needs = (op: Op, seen: ReadonlySet<string> = new Set()): ReadonlyArray<Id> => {
+    if (op.op !== "undo") return needsOf(op);
+    const key = stepKey(op.of);
+    if (seen.has(key)) return [];
+    return (all.get(key)?.ops ?? []).flatMap((one) =>
+      one.op === "delete"
+        ? [one.parent]
+        : one.op === "move"
+          ? [one.id, one.from.parent]
+          : one.op === "insert" || one.op === "restore"
+            ? []
+            : needs(one, new Set([...seen, key])),
+    );
+  };
   for (const step of mine) {
     const waits =
       behind.has(step.file) ||
       madeUnsaved.has(step.file) ||
-      step.ops.some((op) => needsOf(op).some((id) => needsTheirs(step, id)));
+      step.ops.some((op) => needs(op).some((id) => needsTheirs(step, id)));
     if (waits) {
       behind.add(step.file);
       waiting.push(step);
