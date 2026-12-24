@@ -2046,26 +2046,35 @@ export function designOps(input: {
     });
   };
   const ownBefore = new Map<string, IdText | null>();
-  // Only another's unsaved step earlier than mine in that file can explain it, and only its
-  // save ends the wait: with none, nothing waits (a wait must have something to wait for).
-  const theirsBefore = (step: OpStep) =>
-    theirs.some(
-      (their) => their.file === step.file && unsaved.has(stepKey(their)) && later(step, their),
+  /** The moves and deletions of another's unsaved steps earlier than mine in that file. */
+  const theirTakings = (step: OpStep) =>
+    theirs.flatMap((their) =>
+      their.file === step.file && unsaved.has(stepKey(their)) && later(step, their)
+        ? their.ops.flatMap((one) =>
+            one.op === "move"
+              ? [{ id: one.id, from: one.from.parent }]
+              : one.op === "delete"
+                ? [{ id: one.id, from: one.parent }]
+                : [],
+          )
+        : [],
     );
   const unseenInside = (step: OpStep, op: Op) => {
-    if (!theirsBefore(step)) return false;
-    // Words of mine that leave out a thing standing in their element in my own steps' fold, but
-    // not taken out by my own step: saved before the other's step, the words would drop it too.
+    // Words of mine that leave out a thing another's unsaved step took out of their element
+    // (moved out, deleted, dissolved there), not taken out by my own step: saved before that
+    // step, the words would drop it too.
     if (op.op === "runs") {
-      const page = ownPage(step);
-      if (page == null) return false;
       const named = new Set(keptIn(op.to));
       const own = new Set(
         step.ops.flatMap((one) => (one.op === "delete" ? [one.id, ...one.ids] : [])),
       );
-      return inside(page, op.id, true).some((id) => !named.has(id) && !own.has(id));
+      return theirTakings(step).some(
+        ({ id, from }) => from === op.id && !named.has(id) && !own.has(id),
+      );
     }
     if (op.op !== "delete" || op.ids.every((id) => id === op.id)) return false;
+    // Only where another moved or deleted something before it is my own fold read (once a step).
+    if (theirTakings(step).length === 0) return false;
     const page = ownPage(step);
     return page != null && inside(page, op.id).some((id) => !op.ids.includes(id));
   };
