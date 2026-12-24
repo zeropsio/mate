@@ -60,8 +60,6 @@ export const applyEdit = (
       return finish(context, attributeEdit(context, edit.nodes, edit.name, edit.value), () => [
         ...edit.nodes,
       ]);
-    case "text":
-      return finish(context, textEdit(context, edit.node, edit.text), () => [edit.node]);
     case "words":
       return finish(context, wordsEdit(context, edit.node, edit.runs), () => [edit.node]);
     case "head":
@@ -1114,18 +1112,6 @@ const escapeText = (text: string) =>
 
 /** Words as the file writes them: escaped, a line break as `<br>`. */
 export const textHtml = (text: string) => text.split("\n").map(escapeText).join("<br>");
-
-const textEdit = (context: Context, id: NodeId, words: string): Splice[] | null => {
-  const node = context.tree.nodes.get(id);
-  if (!node || !canHold(node) || node.startTag[0] === node.startTag[1]) return null;
-  const [from, to] = contentOf(node);
-  const inner = context.text.slice(from, to);
-  const html = textHtml(words);
-  if (inner.trim() === "") return [{ from, to, insert: html }];
-  const lead = /^\s*/.exec(inner)![0].length;
-  const trail = /\s*$/.exec(inner)![0].length;
-  return [{ from: from + lead, to: to - trail, insert: html }];
-};
 
 /**
  * What a person typed in a typable element, written over what it held. Each inline element that

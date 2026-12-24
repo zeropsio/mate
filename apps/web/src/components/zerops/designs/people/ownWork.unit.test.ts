@@ -114,7 +114,7 @@ it("PPL-WORKONWAY: Somebody's change made before mine reached the Mate takes not
       html: `<div data-name="k0" class="size-4"></div>`,
     },
     { kind: "remove", nodes: [of("h3")] },
-    { kind: "text", node: of("h1"), text: "Hello" },
+    { kind: "words", node: of("h1"), runs: ["Hello"] },
   ];
   // Ana takes the bold word out of h5, on the page as it stood before any of mine.
   const hers = editOps(
@@ -298,7 +298,9 @@ it("PPL-WORKWHOSE: Only another person's or another Mate's change takes my work,
     store.getState().sync(source(start));
     store.getState().setPerson("Ben", "ben");
     const heading = [...readScreen(start).nodes.values()].find((node) => node.tag === "h1")!.id;
-    store.getState().edit(HOME, { kind: "text", node: heading, text: "Ben weekends" });
+    store
+      .getState()
+      .edit(HOME, { kind: "attribute", nodes: [heading], name: "title", value: "Ben weekends" });
     for (let tick = 0; tick < 5; tick += 1) await Promise.resolve();
     // The Mate tells the person's own write back, then the other's change over it.
     store.getState().sync(source(store.getState().files.get(HOME)!.text, { by: "person" }));

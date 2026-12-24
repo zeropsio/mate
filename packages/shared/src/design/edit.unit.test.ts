@@ -319,11 +319,17 @@ const trial = (draw: Draw, text: string, tree: ScreenTree): Trial | null => {
       if (!target) return null;
       const next = `${words(draw)}${chance(draw, 0.3) ? ` & <${pick(draw, WORDS)}>` : ""}${chance(draw, 0.3) ? `\n${words(draw)}` : ""}`;
       const plain = /^[\w ]+$/.test(text.slice(target.startTag[1], target.endTag![0]));
+      const lines = (words: string): ReadonlyArray<WordRun> =>
+        words
+          .split("\n")
+          .flatMap((line, at) => (at === 0 ? [line] : [{ break: true as const }, line]));
       return {
-        edit: { kind: "text", node: target.id, text: next },
+        edit: { kind: "words", node: target.id, runs: lines(next) },
         zone: [target.startTag[1], target.endTag![0]],
         check: (after) => expect(after.nodes.get(target.id)!.text).toBe(next),
-        inverse: plain ? () => ({ kind: "text", node: target.id, text: target.text! }) : undefined,
+        inverse: plain
+          ? () => ({ kind: "words", node: target.id, runs: lines(target.text!) })
+          : undefined,
       };
     }
     case "attribute": {

@@ -108,7 +108,9 @@ it("PPL-TWOTABS: Ana's second tab, its link lost, writes words in a heading and 
   tab.changeDesign({
     screen: {
       file: HOME,
-      edits: [{ kind: "text", node: nodeOf(second.store, "Bestsellers"), text: "Our bestsellers" }],
+      edits: [
+        { kind: "words", node: nodeOf(second.store, "Bestsellers"), runs: ["Our bestsellers"] },
+      ],
     },
   });
   tab.changeDesign({
@@ -386,7 +388,7 @@ it("PPL-TOLDBACK: Ana sets a heading to Hi, then to Hey; Ben at another Mate, he
     [...readScreen(textOf(store)).nodes.values()].find((node) => node.tag === "h1")!.id;
   const type = (store: DesignSessionStore, text: string) =>
     store.getState().changeDesign({
-      screen: { file: HOME, edits: [{ kind: "text", node: heading(store), text }] },
+      screen: { file: HOME, edits: [{ kind: "words", node: heading(store), runs: [text] }] },
     });
   for (const hand of ["Ben", "her second tab", "the agent"] as const) {
     const mates = designMates({ [HOME]: PAGE }, ["juno", "mira"], {
@@ -480,7 +482,7 @@ it("PPL-TOLDWHILESENT: Ana's recolour of a heading is on its way, its answer lat
   ben.getState().changeDesign({
     screen: {
       file: HOME,
-      edits: [{ kind: "text", node: nodeOf(ben, "Hello"), text: "Hello there" }],
+      edits: [{ kind: "words", node: nodeOf(ben, "Hello"), runs: ["Hello there"] }],
     },
   });
   await until(juno, (text) => text.includes("Hello there"));

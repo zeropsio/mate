@@ -23,7 +23,7 @@ it("DSG-EDIT-OPS: A person's edit said as ops on ids, applied by the ops' own ru
   const edits: ReadonlyArray<ScreenEdit> = [
     { kind: "style", nodes: [node("h1")], set: { "font-weight": "700" } },
     { kind: "attribute", nodes: [node("h1")], name: "class", value: "text-xl underline" },
-    { kind: "text", node: node("p"), text: "First" },
+    { kind: "words", node: node("p"), runs: ["First"] },
     { kind: "insert", parent: readScreen(page).body, index: 2, html: "<hr>" },
     { kind: "move", nodes: [node("p", 1)], parent: readScreen(page).body, index: 0 },
     { kind: "duplicate", nodes: [node("p")] },
@@ -610,13 +610,6 @@ it("DSG-OPS-BREAKGOESWITH: A line break goes with its words when their element i
       (text) => ({ kind: "words", node: tagged(text, "h1"), runs: ["Warm bread"] }),
       (text) => ({ kind: "remove", nodes: [tagged(text, "h1")] }),
     ]),
-  ).toEqual([]);
-});
-
-// witness: packages/shared/src/design/editOps.ts |         if (node !== undefined && node.children.length > 0) { →         if (false) {
-it("DSG-EDIT-OPS-TEXTONLINE: Words set whole on a line that holds things are its words around the things kept whole: Ana sets the line to “Plain” and ⌘Z gives “Hello world and more words” again; breaks: the line comes back with its tags as words, “&lt;i&gt;world&lt;/i&gt;”", () => {
-  expect(
-    course(LINE, [(text) => ({ kind: "text", node: tagged(text, "p"), text: "Plain" })]),
   ).toEqual([]);
 });
 

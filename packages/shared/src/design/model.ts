@@ -338,7 +338,6 @@ export type ScreenEdit =
        */
       readonly when?: { readonly prop: string; readonly value: string };
     }
-  | { readonly kind: "text"; readonly node: NodeId; readonly text: string }
   /**
    * What a person typed in a typable element: its inline elements that stay are written with
    * their own tags, untouched; one left out goes; only the words are written anew.

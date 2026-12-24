@@ -107,7 +107,7 @@ it("PPL-TYPINGSTEP: However often one typing is saved while its field is open, U
     store.getState().changeDesign({
       screen: {
         file: HOME,
-        edits: [{ kind: "text", node: line(page("Saturday"), "Saturday")!, text: words }],
+        edits: [{ kind: "words", node: line(page("Saturday"), "Saturday")!, runs: [words] }],
       },
       typing,
     });
@@ -137,7 +137,7 @@ it("PPL-NEWNAME: When another person's new screen took the name mine was made un
   const node = line(mine, "Mine")!;
   store.getState().select({ kind: "nodes", screen: NEW, nodes: [node] });
   store.getState().setEditingText({ screen: NEW, node });
-  store.getState().edit(NEW, { kind: "text", node, text: "Mine still" });
+  store.getState().edit(NEW, { kind: "words", node, runs: ["Mine still"] });
 
   store
     .getState()

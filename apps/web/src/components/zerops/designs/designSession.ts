@@ -1069,12 +1069,7 @@ const lookRun = (
         .join("|")}`;
 
 /** Edits that change no element's place in the tree: what was selected stays selected. */
-const KEEPS_CHOICE: ReadonlySet<ScreenEdit["kind"]> = new Set([
-  "style",
-  "attribute",
-  "text",
-  "words",
-]);
+const KEEPS_CHOICE: ReadonlySet<ScreenEdit["kind"]> = new Set(["style", "attribute", "words"]);
 /**
  * Whether a person may draw on a source: one who may edit, once the Mate's place in the order is
  * read with the design (every step is stamped by it), and never a design found in a copy, which is
