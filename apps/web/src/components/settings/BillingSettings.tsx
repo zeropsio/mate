@@ -575,8 +575,11 @@ function AverageLine({
 /** The gap the bars keep between a day's two segments, which their height leaves out. */
 const BAR_SEGMENT_GAP = 2;
 
-/** What the card holds once read, a line of add-ons with it: figure, two lines, bars and their days. */
-const SPENDING_HEIGHT = 82 + 20 + PAGE_BARS.height + 24;
+/**
+ * What the card holds once read, a line of add-ons with it: the edge, figure and two lines, the
+ * gap, bars, their days and the edge.
+ */
+const SPENDING_HEIGHT = 16 + 76 + 20 + PAGE_BARS.height + 24 + 16;
 
 /** Projects listed before "Show all": the ones that cost most this month. */
 const PROJECTS_SHOWN = 8;
