@@ -995,10 +995,12 @@ export function useCanvasHands(
         // finger's reach, and two taps on it write in it): there only a handle it lands on counts.
         const onHandle = (event.target as Element).closest("[data-handle]") !== null;
         const handle = onHandle || !fingerTakes(event, local) ? handleNear(local) : null;
-        // The link's dot stands a hair past the right edge: a finger nearer to it than to that
-        // edge's handle draws a link, never stretches the box.
+        // The link's dot stands a hair past the right edge's middle: a finger within its reach
+        // draws a link, never stretches the box. The edge stretches anywhere else along it; only a
+        // corner nearer than the dot is the corner's.
         const link = linkNear(local);
-        if (link && (!handle || link.away <= awayFrom(handle, local))) {
+        const corner = handle !== null && (handle.getAttribute("data-handle") ?? "").length === 2;
+        if (link && (!corner || link.away <= awayFrom(handle, local))) {
           mouseFinger = event.pointerId;
           onPointerDown(asMouse({ pointerId: event.pointerId, target: link.element }, local));
           return;
