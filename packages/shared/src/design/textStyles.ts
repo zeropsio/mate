@@ -294,3 +294,21 @@ export const wholeTextStyles = (theme: string, css: string): string => {
   }
   return out;
 };
+
+/**
+ * A design's theme once the app's variables came into it: each of the app's text styles stands
+ * whole, its face and case too where the app's own utility states them (`font-family:
+ * var(--font-display)`), so the design draws the app's own type classes as the app does.
+ */
+export const withAppTextStyles = (design: string, app: string): string => {
+  let out = design;
+  const own = readTextStyles(design);
+  for (const style of readTextStyles(app)) {
+    const here = own.find((each) => each.name === style.name);
+    if (here === undefined) continue;
+    const values = { ...here.values };
+    for (const property of TEXT_STYLE_PROPERTIES) values[property] ??= style.values[property];
+    out = writeTextStyle(out, { name: style.name, values });
+  }
+  return out;
+};

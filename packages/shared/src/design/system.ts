@@ -17,6 +17,7 @@ import type { DesignPart, DesignToken } from "./model.ts";
 import { partWords, readPart } from "./parts.ts";
 import { readScreen, standsWide } from "./tree.ts";
 import { aliasOf, bringInTheme, readTokens, themeAgreed, type ThemeDifference } from "./tokens.ts";
+import { withAppTextStyles } from "./textStyles.ts";
 import { designLengths } from "./utilities.ts";
 
 export type SystemPageKind =
@@ -1054,7 +1055,7 @@ const BARE_THEME = `@theme {
 
 /** The app's stylesheet as a design's theme: every variable it states, in each theme it states it. */
 export const themeFromApp = (css: string): string => {
-  const theme = bringInTheme(BARE_THEME, css);
+  const theme = withAppTextStyles(bringInTheme(BARE_THEME, css), css);
   const rule = pageLookRule(pageLookOf(css));
   return rule === "" ? theme : `${theme}${rule}\n`;
 };

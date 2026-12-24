@@ -23,6 +23,7 @@ import {
   type ThemeDifference,
 } from "@t3tools/shared/design/tokens";
 import { wroteAppFile } from "@t3tools/shared/design/model";
+import { withAppTextStyles } from "@t3tools/shared/design/textStyles";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { useEffect, useMemo, useState } from "react";
 import { createStore, useStore, type StoreApi } from "zustand";
@@ -97,7 +98,10 @@ export function bringInAppTheme(
       {
         file: THEME_FILE,
         apply: (text) => {
-          brought = writeDifferences(text ?? "", only ?? themeDifferences(text ?? "", css));
+          brought = withAppTextStyles(
+            writeDifferences(text ?? "", only ?? themeDifferences(text ?? "", css)),
+            css,
+          );
           return brought;
         },
         refused: "The theme could not be saved.",
