@@ -210,10 +210,6 @@ const HQ_STOPPED = new Map<string, string>([
     "project_write_in_flight",
     "An earlier change to the project has not settled yet. Try again in a moment.",
   ],
-  [
-    "stage_apply_in_flight",
-    "A change to the stage has not settled. The project is still in its application.",
-  ],
   ["superseded", "Deleting a Mate on its project ended this setup."],
   [
     "ended",

@@ -71,7 +71,6 @@ it("PJ128: A stopped operation reads by who stopped it: Zerops' refusal as Zerop
     "invitation_moved",
     "names_required",
     "busy",
-    "stage_apply_in_flight",
     "renamed_since",
     "rename_refused",
     "project_gone",

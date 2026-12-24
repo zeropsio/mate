@@ -349,8 +349,6 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   mate_cannot_hold_stage:
     "This Mate's computer can't keep its merged app as it is yet: update the Mate, then try again.",
   stage_follows: "The merged app already stays up to date, so there is nothing to update.",
-  // A deploy to a Stage refused while that Stage still takes its last change.
-  stage_apply_in_flight: "This Stage is still taking its last change. Try again once that ends.",
   mode_not_allowed: "This project no longer offers that mode.",
   name_length: NAME_LENGTH,
   face_length: "A face has at most 64 characters.",
@@ -378,10 +376,9 @@ const STRUCTURE_WORDS: Readonly<Record<string, string>> = {
   birth_project_unplaced:
     "A Mate being set up here has a Zerops project that was never taken in. Delete that Mate on its own first, then delete this again.",
   mate_not_found: "There is no such Mate.",
-  // A Stage's removal (mate-hq structure lifecycle, start admission, deploys reconcile).
+  // A Stage's removal (mate-hq structure lifecycle, start admission).
   mate_inside: "This Stage holds its own Mate. Delete that Mate, and the Stage goes with it.",
   stage_rollout_running: "A deploy to this Stage is running. Remove it once the deploy ends.",
-  stage_removal_running: "This Stage is being removed, so nothing more is sent to it.",
   // A change whose branch shares no history with main (mate-hq changes).
   unrelated_history: "This branch shares no history with main, so it can't be merged into it.",
   // Push tag again, said by its own words wherever it reaches a person (`PUSH_TAG_WORDS`).
