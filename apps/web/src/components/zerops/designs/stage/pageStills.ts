@@ -33,7 +33,7 @@ export interface PageStills {
   readonly failed: (screen: string) => boolean;
   /**
    * The page's own ground colour as its words say it (a CSS colour), for its place until its
-   * still comes; null where they do not say it plainly.
+   * still comes and under it as it fades in; null where they do not say it plainly.
    */
   readonly ground: (screen: string) => string | null;
 }

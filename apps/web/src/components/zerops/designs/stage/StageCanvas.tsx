@@ -114,7 +114,9 @@ function pagesOf(
           }
         : {}),
       still,
-      ground: still ? null : groundOf(screen),
+      // Its own ground stands under its picture too: a first picture fades in over the page's
+      // colour, never over the canvas's.
+      ground: groundOf(screen),
       // A frame that stands seen covers it; one let go of no longer does, gone or not yet. While a
       // zoom holds the frames as a picture, or far out but for the page typed in, each page's own
       // current picture stands over them.
