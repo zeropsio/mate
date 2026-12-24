@@ -419,7 +419,8 @@ it.effect(
         const [elsewhere] = yield* keepAnswerPictures(other, "![Home](home.svg)", at);
         yield* fs.remove(home);
         expect([first?.width, second?.width]).toEqual([20, 30]);
-        const of = (reach: typeof READER, asset = "") =>
+        // A picture its answer names no copy of is asked for by its path, as the chat does.
+        const of = (reach: typeof READER, asset = home) =>
           asked(reach, { _tag: "workspace-file", path: asset }, "reference");
         for (const reach of [WORKER, READER])
           expect([

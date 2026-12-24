@@ -146,7 +146,8 @@ it.effect(
         workspaceRoot: cwd,
       });
       expect(recorded.imageDimensions).toEqual({ width: 1, height: 1 });
-      for (const id of ["shot-6"]) {
+      // The same picture named from the checkout its conversation holds is the same copy.
+      for (const id of ["shot-6", "checkout/shot-6"]) {
         const issued = yield* asked(cwd, id).pipe(Effect.orElseSucceed(() => null));
         expect(issued?.imageDimensions).toEqual({ width: 1, height: 1 });
         expect(Array.from(yield* fs.readFile((yield* servedPath(issued)) ?? ""))).toEqual(
