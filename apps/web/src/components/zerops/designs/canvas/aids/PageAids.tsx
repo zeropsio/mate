@@ -286,9 +286,17 @@ function PageAidsDrawn() {
     };
     askFrames(store.getState());
     let before = drawnFrom(store.getState());
-    const unsubscribe = store.subscribe((state) => {
+    const unsubscribe = store.subscribe((state, previous) => {
       const now = drawnFrom(state);
       askFrames(state);
+      // Something else chosen, by any hand (a press, Tab, the layers): the guide is let go.
+      if (
+        state.selection !== previous.selection &&
+        state.selection.kind !== "none" &&
+        hand.getState().chosen !== null
+      ) {
+        hand.setState({ chosen: null, typing: null });
+      }
       if (now.every((value, index) => value === before[index])) return;
       before = now;
       drawn.draw();
