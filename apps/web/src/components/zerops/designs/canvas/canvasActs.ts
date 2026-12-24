@@ -482,14 +482,21 @@ export async function nudge(store: DesignSessionStore, dx: number, dy: number) {
   if (!nodes) return;
   const run = `nudge:${nodes.screen}:${nodes.nodes.join()}`;
   const textNow = () => store.getState().files.get(nodes.screen)?.text;
-  const write = (from: ReadonlyMap<NodeId, Point>, byX: number, byY: number) => {
+  /**
+   * Writes only the way it moved: what another person moves the other way meanwhile stands, here
+   * and wherever the write is made again on their change. `pin`: it stands nowhere yet, so both.
+   */
+  const write = (from: ReadonlyMap<NodeId, Point>, byX: number, byY: number, pin = false) => {
     const places = new Map([...from].map(([node, at]) => [node, { x: at.x + byX, y: at.y + byY }]));
     const done = store.getState().edit(
       nodes.screen,
       [...places].map(([node, at]) => ({
         kind: "style" as const,
         nodes: [node],
-        set: { left: px(at.x), top: px(at.y) },
+        set: {
+          ...(pin || byX !== 0 ? { left: px(at.x) } : {}),
+          ...(pin || byY !== 0 ? { top: px(at.y) } : {}),
+        },
       })),
     );
     const text = textNow();
@@ -515,6 +522,11 @@ export async function nudge(store: DesignSessionStore, dx: number, dy: number) {
   const first = looks[0];
   if (!first) return;
   if (isFree(first)) {
+    const pin = looks.some(
+      (look) =>
+        !Number.isFinite(Number.parseFloat(look.style.left ?? "")) ||
+        !Number.isFinite(Number.parseFloat(look.style.top ?? "")),
+    );
     write(
       new Map(
         looks.map((look) => {
@@ -532,6 +544,7 @@ export async function nudge(store: DesignSessionStore, dx: number, dy: number) {
       ),
       presses.dx,
       presses.dy,
+      pin,
     );
     return;
   }
