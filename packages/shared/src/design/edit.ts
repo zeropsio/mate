@@ -946,6 +946,16 @@ const covers = (shorthand: string, longhand: string) =>
  * A `style` attribute's text with the properties set: an existing declaration takes the new value
  * in place unless a later one would cover it; a new one comes last, written as the others are.
  */
+/** An inline style's declarations by property, as the page applies them: the last one counts. */
+export const readDeclarations = (value: string): ReadonlyMap<string, string> => {
+  const declarations = new Map<string, string>();
+  for (const chunk of splitTopLevel(value, ";")) {
+    const found = /^\s*([\w-]+)\s*:([\s\S]*)$/.exec(chunk);
+    if (found) declarations.set(found[1]!.toLowerCase(), found[2]!.trim());
+  }
+  return declarations;
+};
+
 export const editDeclarations = (
   value: string,
   set: Readonly<Record<string, string | null>>,

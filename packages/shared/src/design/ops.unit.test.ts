@@ -278,6 +278,22 @@ describe("a page put together of ops on its elements' ids", () => {
     }
   });
 
+  // witness: packages/shared/src/design/ops.ts |       if (name === "style") { →       if (false) {
+  it("DSG-OPS-INLINE: Two writes from one copy that change two properties of one inline style each stand: an inline style is diffed one property at a time; breaks: Ana's move down and Ben's move right of the same box, unseen by each other, keep only one", () => {
+    const copy = project(page('<div style="top: 10px; left: 10px">Box</div>'));
+    const ana = diffOps(copy, page('<div style="top: 90px; left: 10px">Box</div>'), {
+      seat: "juno",
+      clock: 4,
+    });
+    const ben = diffOps(copy, page('<div style="top: 10px; left: 70px">Box</div>'), {
+      seat: "mira",
+      clock: 4,
+    });
+    const both = pageNow(FILE, copy, [step("juno", 4, ...ana), step("mira", 4, ...ben)]).text;
+    expect(both).toContain("top: 90px");
+    expect(both).toContain("left: 70px");
+  });
+
   // witness: packages/shared/src/design/ops.ts | if (!nowIds.has(parent)) continue; → continue;
   it("DSG-OPS-OUTSIDE: A page written anew from an old copy is diffed once against that copy: what it changed goes on, what a person drew since stands; diffed and put back on its own copy it gives the page as written; breaks: an agent's rewrite takes away what a person drew meanwhile", () => {
     const copy = project(page("<h1>Guestbook</h1>", '<p class="text-sm">Come</p>'));

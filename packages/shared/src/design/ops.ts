@@ -8,7 +8,14 @@
  */
 import type { DesignOp } from "@t3tools/contracts";
 
-import { applyEdit, blockOf, startTagSplices, stylePatch, textHtml } from "./edit.ts";
+import {
+  applyEdit,
+  blockOf,
+  readDeclarations,
+  startTagSplices,
+  stylePatch,
+  textHtml,
+} from "./edit.ts";
 import { designFileKind } from "./format.ts";
 import type { NodeId, ScreenTree, TextRange, WordRun } from "./model.ts";
 import { dedent } from "./parts.ts";
@@ -1811,6 +1818,18 @@ export function diffOps(
       if (!cb.has(name)) ops.push({ op: "class", id, name, to: false, from: true });
     for (const name of new Set([...a.attributes.keys(), ...b.attributes.keys()])) {
       if (name === "class") continue;
+      if (name === "style") {
+        // One op per property: two people's left and top on one element both stand.
+        const [was, now] = [
+          readDeclarations(a.attributes.get(name) ?? ""),
+          readDeclarations(b.attributes.get(name) ?? ""),
+        ];
+        for (const prop of new Set([...was.keys(), ...now.keys()])) {
+          const [x, y] = [was.get(prop) ?? null, now.get(prop) ?? null];
+          if (x !== y) ops.push({ op: "style", id, prop, to: y, from: x });
+        }
+        continue;
+      }
       const [x, y] = [a.attributes.get(name) ?? null, b.attributes.get(name) ?? null];
       if (x !== y) ops.push({ op: "attr", id, name, to: y, from: x });
     }
