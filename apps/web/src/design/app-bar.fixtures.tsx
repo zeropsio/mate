@@ -29,6 +29,8 @@ import { HeldTaskPress } from "~/components/chat/appBar/__fixtures__/heldTaskPre
 import { TaskPress, type TasksPanelContent } from "~/components/chat/appBar/TasksPanel";
 import { ProviderDriverKind } from "@t3tools/contracts";
 import { CrewsCard, type CrewCardRun, type CrewCardWait } from "~/components/chat/appBar/CrewsCard";
+import { TaskSlot } from "~/components/zerops/crew/TaskSlot";
+import type { CrewGiving } from "~/zerops/crew/useCrewGiving";
 import {
   CrewmateMenuItems,
   CrewmateSheetRows,
@@ -745,6 +747,19 @@ const colleaguePages = (role: keyof typeof COLLEAGUE_PAGES) =>
     onAddTerminal: nothing,
   });
 
+/** The Board's tasks a crew with none may be given. */
+const BACKLOG_GIVING: CrewGiving = {
+  tasks: [
+    { id: "newest", title: "Newest entries first" },
+    { id: "gift", title: "Gift wrapping at checkout" },
+    { id: "readme", title: "Write the README" },
+  ],
+  giving: null,
+  onGive: nothing,
+  onNewTask: nothing,
+  held: null,
+};
+
 const crewPopoverOf = (
   bar: MateBar,
   mateName: string,
@@ -763,6 +778,9 @@ const crewPopoverOf = (
       onFace={() => nothing}
       rowOf={listRowOf()}
       waits={waits}
+      resting={(crew) => (
+        <TaskSlot busy={false} crew={crew.name} give={BACKLOG_GIVING} off={false} />
+      )}
     />
   );
 
@@ -1139,9 +1157,21 @@ const movingRuns = (
     still: null,
     upNext: null,
     runsOn: {
-      theo: { driver: ProviderDriverKind.make("codex"), words: "Codex · GPT-6.3-Astra · High" },
-      rui: { driver: ProviderDriverKind.make("claudeAgent"), words: "Claude Code · Opus 5.6" },
-      mira: { driver: ProviderDriverKind.make("codex"), words: "Codex · GPT-6.3-Astra · High" },
+      theo: {
+        driver: ProviderDriverKind.make("codex"),
+        words: "Codex · GPT-6.3-Astra · High",
+        model: "GPT-6.3-Astra High",
+      },
+      rui: {
+        driver: ProviderDriverKind.make("claudeAgent"),
+        words: "Claude Code · Opus 5.6",
+        model: "Opus 5.6",
+      },
+      mira: {
+        driver: ProviderDriverKind.make("codex"),
+        words: "Codex · GPT-6.3-Astra · High",
+        model: "GPT-6.3-Astra High",
+      },
     },
   },
   docs: {
@@ -1177,6 +1207,34 @@ const LARK_SIX: MateBar = {
       ],
     },
   ]),
+};
+const CODEX_HIGH = {
+  driver: ProviderDriverKind.make("codex"),
+  words: "Codex · GPT-6.3-Astra · High",
+  model: "GPT-6.3-Astra High",
+};
+const CLAUDE_OPUS = {
+  driver: ProviderDriverKind.make("claudeAgent"),
+  words: "Claude Code · Opus 5.6",
+  model: "Opus 5.6",
+};
+/** The same crew with no task: only what each of them runs on. */
+const LARK_AT_REST: Readonly<Record<string, CrewCardRun>> = {
+  crew: {
+    pieces: [],
+    now: {},
+    next: [],
+    still: null,
+    upNext: null,
+    runsOn: {
+      nell: CLAUDE_OPUS,
+      rui: CODEX_HIGH,
+      kit: CODEX_HIGH,
+      edda: CLAUDE_OPUS,
+      moss: CODEX_HIGH,
+      vale: CLAUDE_OPUS,
+    },
+  },
 };
 const opalStage = (bar: MateBar, rest: Partial<AppBarViewProps> = {}) =>
   stage(WIDE, bar, { mate: OPAL, project: GUESTBOOK_APP, ...rest });
@@ -1324,6 +1382,10 @@ const WIDE_FIXTURES = {
   "service-failed-360": { ...stage(PHONE, BAR), failed: FAILED_WORKER },
   "p115-opal": opalStage(OPAL_BAR),
   "p116-lark": stage(WIDE, LARK_SIX),
+  "p155-crew-at-rest": stage(WIDE, LARK_SIX, {
+    open: "crew",
+    crewPopover: crewPopoverOf(LARK_SIX, LARK.name, null, [], LARK_AT_REST),
+  }),
   "p117-crews": opalStage(OPAL_BAR, { open: "crew" }),
   "p118-crews-work": opalStage(OPAL_AT_WORK, { open: "crew" }),
   "p127-crews-used-up": opalStage(OPAL_AT_WORK, {

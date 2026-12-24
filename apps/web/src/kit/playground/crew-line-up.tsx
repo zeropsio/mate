@@ -1,8 +1,6 @@
 import { crewLineUp, type CrewLineUpSeat } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
-import { CREW_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
 
 import { Card } from "~/components/ui/card";
-import { MenuItem, MenuPopup } from "~/components/ui/menu";
 import { CrewLineUp } from "~/components/zerops/primitives";
 
 import { definePlayground, jsxCode, jsxElement } from "../kitPlayground";
@@ -59,7 +57,6 @@ import { CrewLineUp } from "~/components/zerops/primitives";`,
     },
     first: { kind: "enum", options: FACE_STATES, note: "its first crewmate's state" },
     size: { kind: "enum", options: ["44", "32"], note: "44 a card's body, 32 a popover's" },
-    editing: { kind: "boolean", note: "ghost seats end Builds and Reviews; faces can be removed" },
     you: { kind: "boolean", note: "the reader stands in Reviews while nobody sits there" },
     narrow: { kind: "boolean", note: "a card too narrow for its line: Builds wraps" },
     presses: { kind: "boolean", note: "faces open their crewmate; without, they only show" },
@@ -69,57 +66,43 @@ import { CrewLineUp } from "~/components/zerops/primitives";`,
     builders: "as is",
     first: "as is",
     size: "44",
-    editing: false,
     you: true,
     narrow: false,
     presses: true,
   },
-  render: ({ crew, builders, first, size, editing, you, narrow, presses }) => (
+  render: ({ crew, builders, first, size, you, narrow, presses }) => (
     <Card className={narrow ? "w-72" : "w-124.5 max-w-full"} size="md" variant="flat">
       <CrewLineUp
-        ghostMenu={
-          presses
-            ? () => (
-                <MenuPopup align="start" width="sm">
-                  <MenuItem onClick={ignore}>{CREW_WORDS.newCrewmate}</MenuItem>
-                </MenuPopup>
-              )
-            : undefined
-        }
         lineUp={crewLineUp({
           seats: seatsOf(crew, builders, first),
           you: you ? KIT_READER : null,
-          editing,
+          editing: false,
           size: size === "32" ? 32 : 44,
         })}
         onFace={presses ? ignore : undefined}
-        onRemove={presses ? ignore : undefined}
       />
     </Card>
   ),
-  jsx: ({ size, editing, you, presses }) =>
+  jsx: ({ size, you, presses }) =>
     jsxElement(
       "CrewLineUp",
       {
         lineUp: jsxCode(
-          `crewLineUp({ seats, you: ${you ? "reader" : "null"}, editing: ${String(editing)}, size: ${size} })`,
+          `crewLineUp({ seats, you: ${you ? "reader" : "null"}, editing: false, size: ${size} })`,
         ),
         onFace: presses ? jsxCode("openCrewmate") : undefined,
-        onRemove: presses && editing ? jsxCode("removeFromCrew") : undefined,
-        ghostMenu: presses && editing ? jsxCode("(kind) => <MenuPopup>…</MenuPopup>") : undefined,
       },
       undefined,
       {},
     ),
   usage: {
     do: [
-      "Draw a crew's people with it wherever they are shown: the Crew tab's card, the crews' popover, the Mate's proposal, a standing crew offered.",
+      "Draw a crew with it before it does the task: the Mate's proposal, a standing crew offered.",
       "Build its view model with crewLineUp from the crew's seats and the reader; it decides the ghost seats and the size.",
       "Give a face a press where it opens something: a crewmate's page, its conversation, its job.",
-      "Hand the ghost seats a menu while the crew is edited: the Mate's other crewmates, then New crewmate.",
     ],
     dont: [
-      "List a crew as rows or a table of labels: its people are faces on one line.",
+      "Draw a crew that stands with it: on the Crew tab and under the top bar its people are rows, the same at work, at rest and while it is edited.",
       "Put what a crewmate runs on on its corner: the corner says its state only.",
       "Scale it down or clip it to fit: past six faces it draws at 36, and Builds wraps under its caption.",
       "Make the reader a press: You stands in Reviews and opens nothing.",

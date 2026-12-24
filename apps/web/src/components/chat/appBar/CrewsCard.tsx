@@ -153,7 +153,7 @@ function Mark({
   state,
 }: {
   readonly face: Pick<MateBarSeat, "tint" | "shape">;
-  readonly state: "working" | "asks" | "rest";
+  readonly state: "working" | "asks" | "rest" | "free";
 }) {
   return (
     <span className="relative m-1 flex size-6 shrink-0 self-center">
@@ -749,26 +749,67 @@ function CrewAtTask({
   );
 }
 
-/** A Mate's one crew with no task: its name and its people. */
-function CrewAlone(part: CrewPartProps) {
+/**
+ * Someone of a crew with no task: the row they will work on, with nothing on it yet. What they do in
+ * the crew stands after their name, what they run on at the line's end.
+ */
+function CrewmateAtRest({
+  seat,
+  runsOn,
+  picked,
+  onOpen,
+}: {
+  readonly seat: MateBarSeat;
+  readonly runsOn: CrewRunsOnMark | undefined;
+  readonly picked: boolean;
+  readonly onOpen: (() => void) | null;
+}) {
+  return (
+    <Line className="items-center" onOpen={onOpen} picked={picked}>
+      <Mark face={seat} state="free" />
+      <span className="flex min-w-0 items-baseline gap-2">
+        <span className="truncate text-body leading-5">{seat.name}</span>
+        <Text className="shrink-0" render={<span />} variant="meta">
+          {CREW_WORDS.seats[seat.kind]}
+        </Text>
+      </span>
+      <span className="flex justify-self-end">
+        {runsOn === undefined ? null : <RunsOnMark runsOn={runsOn} />}
+      </span>
+    </Line>
+  );
+}
+
+/**
+ * A Mate's one crew with no task: the place its task goes (`slot`), where its task stands once it
+ * works, then what of it waits on the reader, then its people, a row each in the order the work
+ * flows. Where nothing can be given, the crew's name stands there.
+ */
+function CrewAlone({ slot, ...part }: CrewPartProps & { readonly slot: ReactNode }) {
   const { crew, run, waits, picked, onFace } = part;
   const { free } = handsOf(crew, run, waits);
   return (
-    <section aria-label={crew.name} className={cn(GRID, "min-w-0 pt-2 pb-3")}>
-      <Line className="items-center py-1.5">
-        <Text className="col-span-2" render={<h4 />} truncate variant="headline">
-          {crew.name}
-        </Text>
-        {crew.doing.kind === "setting-up" ? (
-          <Text render={<span />} variant="meta">
-            {CREW_WORDS.settingUp}
+    <section aria-label={crew.name} className={cn(GRID, "min-w-0 pt-2 pb-2")}>
+      {slot === null ? (
+        <Line className="items-center py-2">
+          <Text className="col-span-3" render={<h4 />} truncate variant="headline">
+            {crew.name}
           </Text>
-        ) : null}
-      </Line>
+        </Line>
+      ) : (
+        <div className="col-span-full grid min-w-0">{slot}</div>
+      )}
       <CrewHands {...part} />
-      <div className="col-span-full grid grid-cols-subgrid">
-        <FreeCrewmates crew={crew} onFace={onFace} picked={picked} seats={free} under="name" />
-      </div>
+      <span aria-hidden="true" className="col-span-full h-1" />
+      {free.map((seat) => (
+        <CrewmateAtRest
+          key={seat.handle}
+          onOpen={onFace(crew, seat.handle)}
+          picked={picked === seat.handle}
+          runsOn={run?.runsOn[seat.handle]}
+          seat={seat}
+        />
+      ))}
     </section>
   );
 }
@@ -835,6 +876,7 @@ export function CrewsCard({
   onCrew,
   onCrewTab,
   rowOf,
+  resting,
 }: {
   readonly mateName: string;
   /** The Mate's crews in the order they were made (`mateBar`). */
@@ -856,6 +898,11 @@ export function CrewsCard({
   readonly onCrewTab: (() => void) | null;
   /** A crew's task as the Mate's work list draws it, and where its press goes. */
   readonly rowOf: (row: MateBarRow) => MatePopoverRow;
+  /**
+   * What stands where the task of the Mate's one crew will, while it has none (`CrewRestingTask`):
+   * *Give it a task*, its set-up, or its name.
+   */
+  readonly resting?: ((crew: MateBarCrew) => ReactNode) | undefined;
 }) {
   const several = crews.length > 1;
   const partOf = (crew: MateBarCrew): CrewPartProps => ({
@@ -909,7 +956,9 @@ export function CrewsCard({
               </div>
             </>
           ) : (
-            rest.map((crew) => <CrewAlone key={crew.id} {...partOf(crew)} />)
+            rest.map((crew) => (
+              <CrewAlone key={crew.id} slot={resting?.(crew) ?? null} {...partOf(crew)} />
+            ))
           )}
         </AnimatedHeight>
       </div>

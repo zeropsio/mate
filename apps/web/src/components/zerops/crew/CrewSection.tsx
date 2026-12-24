@@ -1,20 +1,20 @@
 /**
  * A crew on the Crew tab: a group of the page (`PanelGroup`) headed by the crew's name with Edit at
- * its end, over its card: one line by the crew's state (`crewTabLine`), what it works on now with
- * its meter; then who does what now, a row each; then its people by role (`CrewLineUp`). Every
- * state keeps one line, so the card keeps its height and nothing under it moves, but *Remove
- * crew*'s question: what it would lose is said in full, wrapping, never cut off.
+ * its end, over its card: the crew's task first, by its state (`crewTabLine`), then its people, a row
+ * each (`CrewPeople`). A crew at rest is the same card with no work in it: where its task will stand
+ * is the press that gives it one (`TaskSlot`), and each row says its seat and its model where it will
+ * say its piece. So a crew looks like itself whatever it is at, and nobody changes place. What a
+ * start waits for, and *Remove crew*'s question, stand whole, wrapping, never cut off.
  *
  * Edit turns the card into its editing state where it stands: Done (and *Remove crew*) at the
- * heading's end in Edit's place, the name a field at the card's top, a ghost seat after each seat
- * group's faces, a remove mark on each face, and the line holding the crew's *Lead asks before
+ * heading's end in Edit's place, the name a field at the card's top, an empty seat's row after each
+ * seat's people, a removal at the end of each row, and the line holding the crew's *Lead asks before
  * building* where it has a lead. *Remove crew* asks on the line. A new crew is this editing state
  * with *Create crew* and Cancel at the heading's end.
  *
  * A crew that waits on the reader ends its line in one ghost press: the needs-you dot, then what
  * waits (`CrewTabNeed`), and a quiet "+N" for the rest. At work it says what its run waits on the
- * reader for, as the run's card does (`crewWaitLine`), in the meter's place, and does what its
- * task's press does: brings the task's card, where it is answered, into view.
+ * reader for, as the run's card does (`crewWaitLine`), in the meter's place, and brings the task's card, where it is answered, into view.
  *
  * A viewer who may not run it reads its work on the same line and its pieces under it, and why it
  * offers no press under its people (`lock`); at rest, that reason is its line.
@@ -29,6 +29,7 @@ import type {
   CrewTabNeed,
 } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import type { CrewLineUpModel, CrewSeatOpen } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
+import type { CrewRunsOnMarks } from "@t3tools/client-runtime/zerops/crew/crewRunsOn";
 import { upNextWork } from "@t3tools/client-runtime/zerops/work/workCard";
 import {
   CREW_TASK_WORDS,
@@ -36,6 +37,7 @@ import {
   crewCreateOff,
   crewDefaultName,
   crewRemoveAsk,
+  crewSeatRemoveTip,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
   PROCESS_PRESS_WORDS,
@@ -43,27 +45,32 @@ import {
   WORK_ENDED_WORD,
 } from "@t3tools/client-runtime/zerops/phaseWords";
 import type { CrewMemberKind } from "@t3tools/contracts";
-import { ChevronDownIcon, PlusIcon } from "lucide-react";
+import { PlusIcon, XIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
 
 import { PanelGroup, PanelRowEnd } from "../../sidePanel/PanelPageParts";
+import type { CrewGiving } from "~/zerops/crew/useCrewGiving";
+import { TaskSlot } from "./TaskSlot";
 import { TurnClock } from "./TurnClock";
 import { Button } from "../../ui/button";
 import { Card } from "../../ui/card";
 import { Dot } from "../../ui/dot";
 import { Failure } from "../../ui/failure";
 import { Input } from "../../ui/input";
+import { Menu, MenuTrigger } from "../../ui/menu";
 import { Row } from "../../ui/row";
-import { Popover, PopoverPopup, PopoverTrigger } from "../../ui/popover";
 import { Spinner } from "../../ui/spinner";
 import { StopGlyph } from "../../ui/stops";
 import { Switch } from "../../ui/switch";
 import { Text } from "../../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { TAKEN_TASK_PRESSES } from "../projectAutomation/taskBoard.logic";
-import { CrewLineUp, MateFace, PersonAvatar } from "../primitives";
+import { MateFace, PersonAvatar } from "../primitives";
+import { FACE_GREY } from "../menuFace";
+import { NobodyRing } from "../primitives/PersonAvatar";
+import { RunsOnMark } from "./RunsOnMark";
 import type { CrewCardPiece } from "~/components/chat/appBar/CrewsCard";
 import { PiecesMeter } from "~/components/ask/EndedRunRow";
 import type { CrewRunMeter } from "~/components/ask/crewRunCard.logic";
@@ -76,36 +83,12 @@ export interface CrewLockRow {
   readonly press: ReactNode;
 }
 
-/** A Board task the crew may be given. */
-interface CrewGiveTask {
-  readonly id: string;
-  readonly title: string;
-}
-
 /** The presses and facts the card's line draws, by its kind. */
 export interface CrewCardPresses {
   /** A press is on its way: the line's presses wait. */
   readonly busy: boolean;
-  /** *Give it a task*: the Board's tasks, and that a Give is on its way. */
-  readonly give: {
-    readonly tasks: ReadonlyArray<CrewGiveTask>;
-    readonly giving: boolean;
-    readonly onGive: (taskId: string) => void;
-    /**
-     * The Board's New task, written for this crew and given it once put; `null` where none may be
-     * put (`CrewGive.newTaskMate`).
-     */
-    readonly onNewTask: (() => void) | null;
-    /**
-     * Why a start would be refused now, in the Mate's words (`snapshot.landing`), with the ask to
-     * the Mate that clears it; `null` while a task may be given.
-     */
-    readonly held: {
-      readonly words: string;
-      readonly ask: string;
-      readonly onAsk: () => void;
-    } | null;
-  };
+  /** *Give it a task* (`TaskSlot`). */
+  readonly give: CrewGiving;
   /** The task the crew works and how far its pieces are, where its run counts them. */
   readonly work: {
     readonly title: string;
@@ -161,70 +144,121 @@ export interface CrewSectionPiece {
   readonly face: { readonly tint: MateTintId; readonly shape: MateShapeId; readonly name: string };
 }
 
+/** A state only a face's corner says: it waits on the reader, or its copy could not be made. */
+const CORNER_TONE = { asks: "warning", failed: "danger" } as const;
+
 /**
- * The crew at work, one row a crewmate, in the order its work flows: the face as the mark, in the
- * ring everyone at work wears (`WorkRing`), the name, what they are on or, with nothing in hand, their seat, and at the end how long their turn
- * runs or why it waits. A row opens its crewmate (`onFace`), and says so. Who reviews while no
- * crewmate does stands last, as words.
+ * The crew's people, one row each in the order its work flows, the same rows whatever the crew is
+ * at: the face as the mark, in the ring everyone at work wears (`WorkRing`), the name, and under it,
+ * after the mark of the agent it runs on, the piece in hand or else its seat and its model. At the
+ * end, how long its turn runs or why it waits. A row opens its crewmate (`onFace`), and says so.
+ *
+ * Who reviews while no crewmate does stands last. A seat nobody holds is a row too: while the crew
+ * is edited or made each seat ends in one, a press that seats someone, and each crewmate's row ends
+ * in its removal.
  */
-function CrewAtWork({
+function CrewPeople({
   lineUp,
   pieces,
+  runsOn,
+  atWork,
   onFace,
+  ghostMenu,
+  onRemove,
 }: {
   readonly lineUp: CrewLineUpModel;
   readonly pieces: ReadonlyArray<CrewSectionPiece>;
+  readonly runsOn: CrewRunsOnMarks;
+  /** The crew works its task: whoever neither works nor asks stands back, as in the top bar. */
+  readonly atWork: boolean;
   readonly onFace: ((handle: string) => void) | undefined;
+  readonly ghostMenu: SeatMenu | undefined;
+  readonly onRemove: ((handle: string) => void) | undefined;
 }) {
   const onIt = (handle: string) => {
     const theirs = pieces.filter(({ piece }) => piece.handle === handle);
     return theirs.find(({ piece }) => piece.moves) ?? theirs[0];
   };
+  const removes = lineUp.editing ? onRemove : undefined;
   return (
-    <div className="flex min-w-0 flex-col" data-crew-pieces="">
-      {lineUp.groups.flatMap(({ kind, caption, faces, you }) => [
+    <div className="flex min-w-0 flex-col" data-crew-people="">
+      {lineUp.groups.flatMap(({ kind, caption, faces, you, ghost }) => [
         ...faces.map((face) => {
           const on = onIt(face.handle);
           const piece = on?.piece;
-          const row = {
-            "data-crew-piece": piece?.taskId,
-            lead: (
-              <span className="relative flex shrink-0">
-                <MateFace
-                  ring={piece?.moves === true}
-                  shape={face.shape}
-                  size={32}
-                  state={piece?.moves === true ? "working" : face.mood}
-                  tint={face.tint}
-                />
-              </span>
-            ),
-            line: piece?.title ?? caption,
-            meta:
-              piece === undefined ? null : piece.moves ? (
-                on?.since == null ? null : (
+          const works = piece?.moves === true || face.corner === "working";
+          const agent = runsOn[face.handle];
+          const model = agent?.model ?? null;
+          const rests = atWork && !works && face.corner === null;
+          return (
+            <Row
+              control={
+                removes !== undefined ? (
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <Button
+                          aria-label={crewSeatRemoveTip(face.name)}
+                          onClick={() => removes(face.handle)}
+                          className="-me-1"
+                          size="icon-xs"
+                          variant="ghost"
+                        />
+                      }
+                    >
+                      <XIcon aria-hidden="true" />
+                    </TooltipTrigger>
+                    <TooltipPopup>{crewSeatRemoveTip(face.name)}</TooltipPopup>
+                  </Tooltip>
+                ) : onFace === undefined ? undefined : (
+                  <PanelRowEnd does="opens" />
+                )
+              }
+              controlStays
+              data-crew-face={face.handle}
+              data-crew-piece={piece?.taskId}
+              key={face.handle}
+              lead={
+                <span className={cn("relative flex shrink-0", face.leaving && "opacity-40")}>
+                  <span className={cn("flex", rests && FACE_GREY)}>
+                    <MateFace
+                      ring={works}
+                      shape={face.shape}
+                      size={32}
+                      state={works ? "working" : face.mood}
+                      tint={face.tint}
+                    />
+                  </span>
+                  {face.corner === null || face.corner === "working" ? null : (
+                    <Dot aria-label={face.tip} corner="top-end" tone={CORNER_TONE[face.corner]} />
+                  )}
+                </span>
+              }
+              line={
+                <span className="flex min-w-0 items-center gap-1.5">
+                  {agent === undefined ? null : <RunsOnMark quiet={rests} runsOn={agent} />}
+                  <span className="min-w-0 truncate">
+                    {piece?.title ?? (model === null ? caption : `${caption} \u00b7 ${model}`)}
+                  </span>
+                </span>
+              }
+              meta={
+                piece === undefined ? null : piece.moves ? (
+                  on?.since == null ? null : (
+                    <Text render={<span />} variant="meta">
+                      <TurnClock since={on.since} />
+                    </Text>
+                  )
+                ) : piece.why === null ? null : (
                   <Text render={<span />} variant="meta">
-                    <TurnClock since={on.since} />
+                    {piece.why}
                   </Text>
                 )
-              ) : piece.why === null ? null : (
-                <Text render={<span />} variant="meta">
-                  {piece.why}
-                </Text>
-              ),
-            size: "md",
-            title: face.name,
-          } as const;
-          return onFace === undefined ? (
-            <Row {...row} key={face.handle} />
-          ) : (
-            <Row
-              {...row}
-              control={<PanelRowEnd does="opens" />}
-              controlStays
-              key={face.handle}
-              pressable
-              render={<button onClick={() => onFace(face.handle)} type="button" />}
+              }
+              {...(onFace === undefined ? {} : { onPress: () => onFace(face.handle) })}
+              pressable={onFace !== undefined}
+              size="md"
+              title={rests ? <span className="text-muted-foreground">{face.name}</span> : face.name}
             />
           );
         }),
@@ -235,22 +269,79 @@ function CrewAtWork({
                 control={onFace === undefined ? undefined : <PanelRowEnd does="none" />}
                 controlStays
                 key={`you:${kind}`}
-                lead={<PersonAvatar name={you.name} picture={you.picture ?? null} size={32} />}
+                lead={
+                  <span className="relative flex shrink-0">
+                    <PersonAvatar name={you.name} picture={you.picture ?? null} size={32} />
+                    {you.waits === true ? <Dot corner="top-end" tone="warning" /> : null}
+                  </span>
+                }
                 line={caption}
                 size="md"
                 title={you.label}
               />,
             ]),
+        ...(ghost === null
+          ? []
+          : [<EmptySeat key={`ghost:${kind}`} kind={kind} label={ghost} menu={ghostMenu} />]),
       ])}
     </div>
   );
 }
+
+/** Who may take a seat of this kind, behind its row. */
+type SeatMenu = (kind: CrewMemberKind) => ReactNode;
+
+/** A seat nobody holds, as a row: nobody's ring and what seating someone does, a press where it may. */
+function EmptySeat({
+  kind,
+  label,
+  menu,
+}: {
+  readonly kind: CrewMemberKind;
+  readonly label: string;
+  readonly menu: SeatMenu | undefined;
+}) {
+  const row = {
+    "data-crew-line-up-ghost": kind,
+    lead: (
+      <span className="relative grid size-8 place-items-center text-muted-foreground">
+        <span aria-hidden="true" className="flex size-8 text-muted-foreground/30">
+          <NobodyRing stroke={0.75} />
+        </span>
+        {menu === undefined ? null : <PlusIcon aria-hidden="true" className="absolute size-3.5" />}
+      </span>
+    ),
+    size: "md",
+    title: <span className="font-normal text-muted-foreground">{label}</span>,
+  } as const;
+  // Where nobody may seat someone, the row says what whoever sits there does.
+  if (menu === undefined)
+    return (
+      <Row
+        {...row}
+        title={
+          <span className="font-normal text-muted-foreground">{CREW_WORDS.seatDoes[kind]}</span>
+        }
+        titleWraps
+      />
+    );
+  return (
+    <Menu>
+      <Row {...row} pressable render={<MenuTrigger />} />
+      {menu(kind)}
+    </Menu>
+  );
+}
+
+const NO_MARKS: CrewRunsOnMarks = {};
+const NO_PIECES: ReadonlyArray<CrewSectionPiece> = [];
 
 export function CrewSection({
   name,
   line,
   lineUp,
   pieces = [],
+  runsOn = NO_MARKS,
   presses,
   lock,
   removable,
@@ -266,6 +357,8 @@ export function CrewSection({
   readonly lineUp: CrewLineUpModel;
   /** Its run's pieces under way: with any, its people stand as rows of what each is on. */
   readonly pieces?: ReadonlyArray<CrewSectionPiece>;
+  /** What each of its crewmates runs on, by handle. */
+  readonly runsOn?: CrewRunsOnMarks;
   readonly presses: CrewCardPresses;
   /**
    * For a viewer who may not change the crew: why, on the line in place of its presses, or under
@@ -284,7 +377,7 @@ export function CrewSection({
   readonly onName: (name: string) => void;
   readonly onFace: ((handle: string) => void) | undefined;
   /** A ghost seat's menu; absent, ghost seats are drawn only. */
-  readonly ghostMenu: ((kind: CrewMemberKind) => ReactNode) | undefined;
+  readonly ghostMenu: SeatMenu | undefined;
   readonly onRemoveFace: ((handle: string) => void) | undefined;
 }) {
   const named = line.kind === "edit" || line.kind === "create";
@@ -328,13 +421,13 @@ export function CrewSection({
       <Card size="rows" variant="flat">
         <section aria-label={called} className="flex min-w-0 flex-col">
           {named ? (
-            <div className="flex min-w-0 px-2.5 pt-2">
+            <div className="flex min-w-0 pt-2">
               <CrewNameField name={name} onName={onName} />
             </div>
           ) : null}
           {/* What a start waits for, and why a copy failed, stand whole: their line wraps for them. */}
           <div
-            className="flex min-h-10 min-w-0 items-center gap-2 px-2.5 py-1.5 has-data-crew-whole:flex-wrap has-data-crew-whole:gap-y-1"
+            className="flex min-h-12 min-w-0 items-center gap-x-3 px-2.5 py-1.5 has-data-[slot=row]:p-0 *:data-[slot=row]:flex-1 has-data-crew-whole:flex-wrap has-data-crew-whole:gap-y-1"
             data-crew-line={line.kind}
           >
             {lock === null || reads ? (
@@ -353,20 +446,17 @@ export function CrewSection({
               </Text>
             ) : null}
           </div>
-          {line.kind === "work" && pieces.length > 0 ? (
-            <CrewAtWork lineUp={lineUp} onFace={onFace} pieces={pieces} />
-          ) : (
-            <div className="px-2.5 pt-3 pb-2.5">
-              <CrewLineUp
-                ghostMenu={ghostMenu}
-                lineUp={lineUp}
-                onFace={onFace}
-                onRemove={onRemoveFace}
-              />
-            </div>
-          )}
+          <CrewPeople
+            atWork={line.kind === "work"}
+            ghostMenu={ghostMenu}
+            lineUp={lineUp}
+            onFace={onFace}
+            onRemove={onRemoveFace}
+            pieces={line.kind === "work" ? pieces : NO_PIECES}
+            runsOn={runsOn}
+          />
           {reads ? (
-            <div className="flex min-w-0 items-center gap-2 px-2.5 pb-2.5" data-crew-lock="">
+            <div data-crew-lock="">
               <LockLine lock={lock} />
             </div>
           ) : null}
@@ -392,7 +482,7 @@ function CrewNameField({
     if (value.trim() !== "" && value.trim() !== name) onName(value.trim());
   };
   return (
-    <span className="-my-px -ms-3 flex min-w-0 flex-1">
+    <span className="-m-px flex min-w-0 flex-1">
       <Input
         aria-label={CREW_WORDS.nameField}
         // A crew just added has no name yet: its field takes the caret.
@@ -423,139 +513,123 @@ function Line({
     case "give":
       return (
         <>
-          <GivePress off={line.off !== null} presses={presses} />
-          <NeedPress need={line.need} onNeed={presses.onNeed} />
+          <TaskSlot busy={busy} give={presses.give} off={line.off !== null} />
+          {line.need === null ? null : (
+            <span className="flex min-w-0 shrink-0 pe-5">
+              <NeedPress need={line.need} onNeed={presses.onNeed} />
+            </span>
+          )}
         </>
       );
     case "work": {
       const work = presses.work;
-      const lead = (
-        <>
-          <StopGlyph label={WORK_PHASE_WORDS[1]} stop={1} />
-          <span className={cn("min-w-0", work?.waits == null && "truncate")}>
-            {work?.title ?? ""}
-          </span>
-        </>
-      );
+      const waits = work?.waits ?? null;
+      const onOpen = work?.onOpen ?? null;
       return (
-        <>
-          {work?.onOpen == null ? (
-            <Text className="flex min-w-0 items-center gap-1.5" render={<span />} variant="heading">
-              {lead}
-            </Text>
-          ) : (
-            // The task is a press wherever its card can be shown, and says so.
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    className={cn(
-                      "-ms-2.5 min-w-0 shrink",
-                      // A task that waits says so under its name: both stand whole.
-                      work.waits != null && "h-auto min-h-7 text-start whitespace-normal",
-                    )}
-                    data-crew-task=""
-                    onClick={work.onOpen}
-                    size="sm"
-                    variant="ghost"
-                  />
-                }
-              >
-                {lead}
-              </TooltipTrigger>
-              <TooltipPopup>{CREW_TASK_WORDS.showCard}</TooltipPopup>
-            </Tooltip>
-          )}
-          {work?.need != null ? (
-            // What waits on the reader, where the count stood: the task's card answers it.
-            <WorkNeedPress need={work.need} onOpen={work.onAnswer} />
-          ) : work?.waits != null ? (
-            // What its start waits on the Mate for, whole under the task's name: nothing of it is
-            // the reader's to press.
-            <Text
-              className="basis-full ps-5.5"
-              data-crew-whole=""
-              render={<span />}
-              variant="remark"
-            >
-              {work.waits}
-            </Text>
-          ) : work?.meter != null ? (
-            // Its pieces done of planned, in the one meter the menu and its card draw.
-            <span className="ms-auto">
+        <Row
+          // What waits on the reader stands where the count stood: the task's card answers it.
+          control={
+            work?.need != null ? (
+              <WorkNeedPress need={work.need} onOpen={work.onAnswer} />
+            ) : onOpen === null ? undefined : (
+              <PanelRowEnd does="opens" />
+            )
+          }
+          controlStays
+          data-crew-task=""
+          lead={<StopGlyph label={WORK_PHASE_WORDS[1]} stop={1} />}
+          // What its start waits on the Mate for, whole: nothing of it is the reader's to press.
+          line={waits}
+          lineWraps
+          meta={
+            work?.need != null || waits !== null ? null : work?.meter != null ? (
+              // Its pieces done of planned, in the one meter the menu and its card draw.
               <PiecesMeter
                 meter={work.meter}
                 words={`${String(work.meter.done)} of ${String(work.meter.total)}`}
               />
-            </span>
-          ) : work?.count == null ? null : (
-            <Text className="ms-auto shrink-0 tabular-nums" render={<span />} variant="meta">
-              {`${String(work.count.done)} of ${String(work.count.total)}`}
-            </Text>
-          )}
-        </>
+            ) : work?.count == null ? null : (
+              `${String(work.count.done)} of ${String(work.count.total)}`
+            )
+          }
+          {...(onOpen === null ? {} : { onPress: onOpen })}
+          pressable={onOpen !== null}
+          size="md"
+          title={work?.title ?? ""}
+          titleWraps={waits !== null}
+        />
       );
     }
     case "up-next": {
       // Drawn as every Up next is (`upNextWork`): the chat's folded row and the Board's.
       const upNext = upNextWork(line.task ?? "", null);
       return (
-        <>
-          <span className="flex min-w-0 items-center gap-1.5">
-            <StopGlyph label={upNext.stopName} stop={upNext.stop} tone="own" />
-            <Text render={<span />} truncate variant="heading">
-              {upNext.title}
-            </Text>
-          </span>
-          <Text className="ms-auto shrink-0" render={<span />} variant="description">
-            {upNext.word}
-          </Text>
-          {presses.onPutBack === null ? null : (
-            <Button
-              aria-label={TAKEN_TASK_PRESSES.releaseName}
-              className={line.need === null ? "-me-2.5" : undefined}
-              disabled={busy}
-              onClick={presses.onPutBack}
-              size="sm"
-              variant="ghost"
-            >
-              {TAKEN_TASK_PRESSES.release}
-            </Button>
-          )}
-          {/* "Up next" already stands at the line's end: the press follows it. */}
-          <NeedPress need={line.need} onNeed={presses.onNeed} pushed={false} />
-        </>
+        <Row
+          control={
+            presses.onPutBack === null && line.need === null ? undefined : (
+              <>
+                {presses.onPutBack === null ? null : (
+                  <Button
+                    aria-label={TAKEN_TASK_PRESSES.releaseName}
+                    className={line.need === null ? "-me-2.5" : undefined}
+                    disabled={busy}
+                    onClick={presses.onPutBack}
+                    size="sm"
+                    variant="ghost"
+                  >
+                    {TAKEN_TASK_PRESSES.release}
+                  </Button>
+                )}
+                <NeedPress need={line.need} onNeed={presses.onNeed} pushed={false} />
+              </>
+            )
+          }
+          controlStays
+          lead={<StopGlyph label={upNext.stopName} stop={upNext.stop} tone="own" />}
+          meta={upNext.word}
+          size="md"
+          title={upNext.title}
+        />
       );
     }
     case "setup":
       return (
-        <>
-          <Spinner aria-hidden="true" role="presentation" size="sm" tone="busy" />
-          <Text render={<span />} variant="description">
-            {CREW_WORDS.settingUp}
-          </Text>
-          <NeedPress need={line.need} onNeed={presses.onNeed} />
-        </>
+        <Row
+          control={
+            line.need === null ? undefined : (
+              <NeedPress need={line.need} onNeed={presses.onNeed} pushed={false} />
+            )
+          }
+          controlStays
+          lead={<Spinner aria-hidden="true" role="presentation" size="sm" tone="busy" />}
+          size="md"
+          title={<Text variant="description">{CREW_WORDS.settingUp}</Text>}
+        />
       );
     case "setup-failed": {
       const fix = PROCESS_PRESS_WORDS.askToFix(presses.mateName);
       return (
-        <>
-          <Text className="min-w-0" data-crew-whole="" render={<span />} variant="description">
-            {line.said}
-          </Text>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button disabled={busy} onClick={presses.onFix} size="sm" variant="secondary" />
-              }
-            >
-              {fix.label}
-            </TooltipTrigger>
-            <TooltipPopup>{fix.tip}</TooltipPopup>
-          </Tooltip>
-          <NeedPress need={line.need} onNeed={presses.onNeed} />
-        </>
+        <Row
+          control={
+            <>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button disabled={busy} onClick={presses.onFix} size="sm" variant="secondary" />
+                  }
+                >
+                  {fix.label}
+                </TooltipTrigger>
+                <TooltipPopup>{fix.tip}</TooltipPopup>
+              </Tooltip>
+              <NeedPress need={line.need} onNeed={presses.onNeed} pushed={false} />
+            </>
+          }
+          lead={<Dot size="md" tone="danger" />}
+          size="md"
+          title={line.said}
+          titleWraps
+        />
       );
     }
     // Its presses stand at the heading's end: its line holds what the crew does.
@@ -758,113 +832,17 @@ function Off({ tip, children }: { readonly tip: string; readonly children: React
   );
 }
 
-/**
- * *Give it a task* and its popover under it: what each task may use, then the Board's untaken
- * tasks as plain titles; picking one gives it. Under them *New task…* writes one in the Board's
- * own dialog, given to the crew once it is on the Board.
- */
-function GivePress({ off, presses }: { readonly off: boolean; readonly presses: CrewCardPresses }) {
-  const [open, setOpen] = useState(false);
-  const { give, busy } = presses;
-  const press = (
-    <Button aria-busy={give.giving} disabled={off || busy} size="sm" variant="secondary">
-      {CREW_WORDS.give}
-      {give.giving ? (
-        <Spinner aria-hidden="true" role="presentation" />
-      ) : (
-        <ChevronDownIcon aria-hidden="true" />
-      )}
-    </Button>
-  );
-  if (off) return <Off tip={CREW_WORDS.giveOff}>{press}</Off>;
-  return (
-    <Popover onOpenChange={setOpen} open={open}>
-      <PopoverTrigger render={press} />
-      <PopoverPopup align="start" padding="none" width="lg">
-        <div className="flex flex-col gap-4 px-1.5 pt-3 pb-2" data-crew-give="">
-          {/* A start the Mate would refuse says why first, in full, with the ask that clears it. */}
-          {give.held === null ? null : (
-            <div className="flex flex-col items-start gap-2 px-2">
-              <Text render={<p />} variant="description">
-                {give.held.words}
-              </Text>
-              <Button
-                onClick={() => {
-                  setOpen(false);
-                  give.held?.onAsk();
-                }}
-                size="sm"
-                variant="secondary"
-              >
-                {give.held.ask}
-              </Button>
-            </div>
-          )}
-          <div className="flex flex-col gap-2">
-            {/* Backlog heads only the tasks it holds: with none, the line stands alone. */}
-            {give.tasks.length === 0 ? null : (
-              <Text className="px-2" variant="label">
-                {WORK_PHASE_WORDS[0]}
-              </Text>
-            )}
-            {give.tasks.length === 0 ? (
-              <Text className="px-2" variant="description">
-                {CREW_WORDS.giveNone}
-              </Text>
-            ) : (
-              <div className="flex flex-col">
-                {give.tasks.map((task) => (
-                  <Button
-                    className="group/task flex w-full"
-                    disabled={give.held !== null}
-                    key={task.id}
-                    onClick={() => {
-                      setOpen(false);
-                      give.onGive(task.id);
-                    }}
-                    variant="bare"
-                  >
-                    <span className="flex min-h-7 w-full min-w-0 items-center rounded-control px-2 text-body text-foreground transition-colors duration-150 ease-out group-hover/task:bg-item-hover">
-                      <span className="min-w-0 truncate">{task.title}</span>
-                    </span>
-                  </Button>
-                ))}
-              </div>
-            )}
-            {/* A task not on the Board yet is written here, in the Board's own dialog. */}
-            {give.onNewTask === null ? null : (
-              <div className="flex">
-                <Button
-                  disabled={give.held !== null}
-                  onClick={() => {
-                    setOpen(false);
-                    give.onNewTask?.();
-                  }}
-                  size="sm"
-                  variant="ghost"
-                >
-                  <PlusIcon aria-hidden="true" />
-                  {CREW_WORDS.newTask}
-                </Button>
-              </div>
-            )}
-          </div>
-        </div>
-      </PopoverPopup>
-    </Popover>
-  );
-}
-
 /** Why the viewer may not change the crew, on the card's line, with the one way out at its end. */
 function LockLine({ lock }: { readonly lock: CrewLockRow }) {
   return (
-    <>
-      <span className="flex min-w-0 items-center gap-1.5 text-line text-foreground/85 [&_svg]:size-3.5 [&_svg]:shrink-0 [&_svg]:text-muted-foreground">
-        {lock.icon}
-        {/* Why nothing here is a press is said whole: narrow, it wraps. */}
-        <span className="min-w-0">{lock.words}</span>
-      </span>
-      {lock.press === null ? null : <span className="ms-auto shrink-0">{lock.press}</span>}
-    </>
+    <Row
+      control={lock.press ?? undefined}
+      controlStays
+      lead={lock.icon}
+      size="md"
+      // Why nothing here is a press is said whole: narrow, it wraps.
+      title={<span className="font-normal text-muted-foreground">{lock.words}</span>}
+      titleWraps
+    />
   );
 }

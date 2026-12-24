@@ -81,7 +81,7 @@ function crewmateOf(crewId: string, seat: Seat): Crewmate {
     jobFirstLine: "",
     jobVersion: 1,
     promptVersions: { running: { brief: 1, job: 1 }, current: { brief: 1, job: 1 } },
-    model: null,
+    model: writer ? "claude-sonnet-5-5" : "claude-opus-5-5",
     effort: null,
     readOnly: !writer,
     host: writer ? "appdev" : null,
@@ -402,7 +402,7 @@ export const CREW_TAB_STATES: Readonly<Record<string, CrewTabState>> = {
   "seat-menu": {
     crews: THREE,
     opened: { editing: "docs" },
-    press: '[data-crew-id="docs"] [data-crew-line-up-ghost="reader"] button',
+    press: '[data-crew-id="docs"] button[data-crew-line-up-ghost="reader"]',
   },
   remove: { crews: THREE, opened: { removing: "guestbook" } },
   "new-empty": { crews: THREE, opened: { draft: { id: "crew2", definition: null } } },
@@ -459,7 +459,7 @@ export const GIVE_TASKS = [
 /** `states`: the sheet of a card's harder cases, each under its caption. */
 export const STATE_SHEET: ReadonlyArray<{ readonly caption: string; readonly crew: TabCrew }> = [
   {
-    caption: "No lead: a ghost seat under Leads, the press off",
+    caption: "No lead: an empty seat, nothing to give it",
     crew: crewOf("docs", "Docs crew", [builds(THEO), reviews(MIRA)]),
   },
   {
@@ -471,7 +471,7 @@ export const STATE_SHEET: ReadonlyArray<{ readonly caption: string; readonly cre
     ]),
   },
   {
-    caption: "Nine crewmates: faces at 36",
+    caption: "Nine crewmates",
     crew: crewOf("shop", "Shop crew", [
       lead(NELL),
       ...[RUI, KIT, EDDA, MOSS, ODO, TAM, WREN].map((who) => builds(who)),

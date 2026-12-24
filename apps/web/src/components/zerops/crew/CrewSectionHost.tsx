@@ -46,7 +46,6 @@ import {
   crewPiecesCounted,
   crewRunActive,
   crewRunStanding,
-  crewStartOptions,
   crewWaitLine,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import {
@@ -61,9 +60,6 @@ import {
   CREW_WORDS,
   crewFixCopyAsk,
   crewLockWords,
-  crewLandingAsk,
-  crewLandingAskPress,
-  crewLandingRefusal,
   crewNamingTheMate,
   crewRemoveQuestion,
   crewRemoveUnlandedConfirm,
@@ -90,14 +86,7 @@ import {
 import { crewFromTemplate } from "@t3tools/shared/crewTemplates";
 import { useNavigate } from "@tanstack/react-router";
 import { LockIcon, PlusIcon, UsersIcon } from "lucide-react";
-import {
-  useEffect,
-  useEffectEvent,
-  useRef,
-  useState,
-  type ComponentProps,
-  type ReactNode,
-} from "react";
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { buildThreadRouteParams } from "../../../threadRoutes";
@@ -105,12 +94,12 @@ import { crewTaskCardOf } from "../../chat/conversationCards.logic";
 import { useShowCrewTask } from "./useShowCrewTask";
 import { useOpenCrewWork } from "~/zerops/crew/useOpenCrewWork";
 import { crewRunOpen } from "@t3tools/client-runtime/zerops/mateBar";
+import { crewRunsOnMarks } from "@t3tools/client-runtime/zerops/crew/crewRunsOn";
 
 import { askConfirm } from "../../../confirmDialog";
 import type { CrewTabView } from "../../../zerops/crew/crewTab";
 import { crewmateSeated, withMember } from "../../../zerops/crew/crewHome";
 import { useCrewCommand } from "../../../zerops/crew/useCrewCommand";
-import { useCrewGive } from "../../../zerops/crew/useCrewGive";
 import { useCrewLandingRead } from "../../../zerops/crew/useCrewLandingRead";
 import { useCrewHome, useMateCrewmates } from "../../../zerops/crew/useCrewHome";
 import type { CrewMeterRead } from "../../../zerops/crew/useCrewMeter";
@@ -123,10 +112,10 @@ import { Button } from "../../ui/button";
 import { MenuItem, MenuPopup, MenuSeparator } from "../../ui/menu";
 import { MateFace } from "../primitives";
 import { CREW_DEFAULT_LOGIN, crewAsksFirst, crewmateSaveCommand } from "./CrewEditors.logic";
-import { crewGiveRefusalWords } from "./CrewGive.logic";
 import { CREW_ORIGIN, crewNeedFixable } from "./CrewRows.logic";
-import { useCrewOpenLogins } from "./useCrewLimit";
+import { useCrewGiving } from "../../../zerops/crew/useCrewGiving";
 import { NewBoardTaskDialog } from "../projectAutomation/NewBoardTask";
+import { useCrewOpenLogins } from "./useCrewLimit";
 import { CrewSection, NeedPress } from "./CrewSection";
 import { CrewmateJob } from "./CrewmateJob";
 
@@ -245,13 +234,10 @@ export function CrewSectionHost({
   const editorCommands = useCrewCommand(environmentId, mate?.tint, crewId, held === null);
   const home = useCrewHome(editorCommands);
   const pools = useCrewPools(environmentId);
-  const give = useCrewGive(environmentId, crewId, commands);
   const appId = useMateAppId(environmentId);
   const putBack = useTaskPutBack(appId);
   // Put back on the task up next is on its way: the line's presses wait.
   const [puttingBack, setPuttingBack] = useState(false);
-  // Give it a task is on its way, through the crew's files, its start and HQ's take: its press says so.
-  const [giving, setGiving] = useState(false);
   const run = snapshot?.run ?? null;
   const runTask = useCrewRunTask(environmentId, run);
   // Its run's one meter, as the menu and its card in the chat draw it.
@@ -340,12 +326,7 @@ export function CrewSectionHost({
   const changeLock = access.crew;
   const locked = changeLock !== null;
   const busy =
-    !current ||
-    commands.pending ||
-    editorCommands.pending ||
-    puttingBack ||
-    giving ||
-    access.reading;
+    !current || commands.pending || editorCommands.pending || puttingBack || access.reading;
 
   const standing = new Set(snapshot?.crewmates.map((row) => row.handle));
   const tints = crewTints(definition.members, mate?.tint);
@@ -571,25 +552,18 @@ export function CrewSectionHost({
     }
   };
 
-  const giveTask = async (taskId: string) => {
-    setFailure(null);
-    setGiving(true);
-    const given = await give.give(taskId, { _tag: "start", ...crewStartOptions(meter, hasLead) });
-    setGiving(false);
-    if (!given.given) setFailure(crewGiveRefusalWords(given.why, mateName));
-  };
-  // New task…: the Board's own dialog, written for this crew, whose put takes it for the crew. For a
-  // Mate that does not start a Take's crew itself the task is given once this host draws the Board
-  // read that holds it, so the Give reads it among the crew's tasks.
-  const { takeOnPut } = give;
-  const [newTaskOpen, setNewTaskOpen] = useState(false);
-  const [putToGive, setPutToGive] = useState<string | null>(null);
-  const givePut = useEffectEvent((taskId: string) => void giveTask(taskId));
-  useEffect(() => {
-    if (putToGive === null) return;
-    setPutToGive(null);
-    givePut(putToGive);
-  }, [putToGive]);
+  const { giving: give, newTask } = useCrewGiving({
+    environmentId,
+    crewId,
+    crewName: definition.name,
+    commands,
+    meter,
+    hasLead,
+    mateName,
+    landing: snapshot?.landing,
+    onAskMate,
+    onFailure: setFailure,
+  });
 
   // Put back on the task up next: the Board task goes back at HQ, whose word has the Mate's crew
   // let go of it; HQ's refusal is said on the line. It waits while the Board cannot be written yet.
@@ -737,7 +711,6 @@ export function CrewSectionHost({
     // A write's presses (Create, rename, a setting) answer on the editor's own requests.
     editorCommands.errorAt(CREW_ORIGIN.run) ??
     (snapshot?.lastError == null ? null : crewNamingTheMate(snapshot.lastError, mateName));
-  const landingRefusal = snapshot?.landing?.refusal;
 
   /** A ghost seat's menu: the Mate's crewmates not in this crew, then someone new. */
   const seatMenu = (kind: CrewMemberKind) => (
@@ -792,6 +765,7 @@ export function CrewSectionHost({
           ];
         })}
         lock={lockRow}
+        runsOn={crewRunsOnMarks(snapshot?.crewmates ?? [], providers ?? [])}
         removable={
           created && mode === "editing"
             ? crewRemovable({
@@ -808,24 +782,9 @@ export function CrewSectionHost({
         onName={(name) => void rename(name)}
         onRemoveFace={locked ? undefined : (handle) => void remove(handle, "card")}
         presses={{
-          busy: busy || (upNextTask !== undefined && putBack === null),
+          busy: busy || give.giving !== null || (upNextTask !== undefined && putBack === null),
           mateName,
-          give: {
-            tasks: give.tasks,
-            giving,
-            onGive: (taskId) => void giveTask(taskId),
-            onNewTask:
-              appId === null || give.newTaskMate === null ? null : () => setNewTaskOpen(true),
-            // Where a start would land in an open Draft, the Mate's own refusal, before the press.
-            held:
-              landingRefusal == null
-                ? null
-                : {
-                    words: crewNamingTheMate(crewLandingRefusal(landingRefusal), mateName),
-                    ask: crewLandingAskPress(mateName),
-                    onAsk: () => void onAskMate(crewLandingAsk(landingRefusal)).then(setFailure),
-                  },
-          },
+          give,
           work:
             line.kind === "work"
               ? {
@@ -871,24 +830,7 @@ export function CrewSectionHost({
           },
         }}
       />
-      {appId === null || give.newTaskMate === null ? null : (
-        <NewBoardTaskDialog
-          appId={appId}
-          for={{
-            mateProjectId: give.newTaskMate,
-            crewName: definition.name,
-            take:
-              takeOnPut === null
-                ? undefined
-                : () => takeOnPut({ _tag: "start", ...crewStartOptions(meter, hasLead) }),
-          }}
-          onOpenChange={setNewTaskOpen}
-          onPut={(taskId) => {
-            if (taskId !== null && takeOnPut === null) setPutToGive(taskId);
-          }}
-          open={newTaskOpen}
-        />
-      )}
+      {newTask === null ? null : <NewBoardTaskDialog {...newTask} />}
     </div>
   );
   return alone ? (

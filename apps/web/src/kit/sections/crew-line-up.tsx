@@ -1,8 +1,6 @@
 import { crewLineUp, type CrewLineUpInput } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
-import { CREW_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
 
 import { Card } from "~/components/ui/card";
-import { MenuItem, MenuPopup } from "~/components/ui/menu";
 import { CrewLineUp } from "~/components/zerops/primitives";
 
 import { defineKitSection } from "../kitSection";
@@ -12,11 +10,10 @@ import { specimenLabel } from "../specimenLabel";
 
 const ignore = () => undefined;
 
-/** A crew's line-up as a card holds it, pressable as the Crew tab's is. */
+/** A crew's line-up as a card holds it, pressable as the Mate's proposal is. */
 function LineUp({
   crew,
   size = 44,
-  editing = false,
   you = true,
   width = "card",
   marked,
@@ -24,9 +21,8 @@ function LineUp({
 }: {
   readonly crew: KitCrew;
   readonly size?: CrewLineUpInput["size"];
-  readonly editing?: boolean;
   readonly you?: boolean;
-  /** `card` the Crew tab's card; `narrow` a card too narrow for its line. */
+  /** `card` a card of the chat; `narrow` a card too narrow for its line. */
   readonly width?: "card" | "narrow";
   readonly marked?: string;
   readonly open?: string;
@@ -34,21 +30,15 @@ function LineUp({
   return (
     <Card className={width === "narrow" ? "w-72" : "w-full"} size="md" variant="flat">
       <CrewLineUp
-        ghostMenu={() => (
-          <MenuPopup align="start" width="sm">
-            <MenuItem onClick={ignore}>{CREW_WORDS.newCrewmate}</MenuItem>
-          </MenuPopup>
-        )}
         lineUp={crewLineUp({
           seats: KIT_CREWS[crew],
           you: you ? KIT_READER : null,
-          editing,
+          editing: false,
           size,
           marked,
           open,
         })}
         onFace={ignore}
-        onRemove={ignore}
       />
     </Card>
   );
@@ -108,12 +98,6 @@ function CrewLineUpSpecimens() {
           </Specimen>
           <Specimen note="No crew yet">
             <LineUp crew="empty" you={false} />
-          </Specimen>
-          <Specimen label={specimenLabel({ editing: true })} note="Being edited">
-            <LineUp crew="you" editing />
-          </Specimen>
-          <Specimen label={specimenLabel({ editing: true })} note="A new crew">
-            <LineUp crew="empty" editing />
           </Specimen>
         </SpecimenGrid>
       </SpecimenBlock>

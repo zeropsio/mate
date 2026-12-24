@@ -342,7 +342,7 @@ const NO_PRESSES: Omit<CrewCardPresses, "work" | "mateName"> = {
   creating: false,
   give: {
     tasks: [],
-    giving: false,
+    giving: null,
     onGive: () => {},
     onNewTask: null,
     held: null,

@@ -1634,6 +1634,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "a crew piece's sheet reads its piece, faces, story and reader through `useCrewTaskSheet`, and sends its presses through `useCrewTaskPress`",
   },
   {
+    // The Crew tab's card and the crews' card under the top bar give a crew a task by one press, and
+    // say the same of a crew that has none.
+    concept: "a crew with no task, and giving it one",
+    owner: [`${WEB}/zerops/crew/useCrewGiving.ts`, `${WEB}/zerops/crew/useCrewResting.ts`],
+    answer: ["CrewGiving", "CrewNewTask", "CrewResting", "useCrewGiving", "useCrewResting"],
+    derive: [],
+  },
+  {
     // Every press on a crew's task (its row in the Mate's and the crews' cards, its task in the
     // Crew tab) opens the work where `crewRunOpen` says, and a run no Draft or Board task holds
     // opens its task's sheet read off the crew's own feed.

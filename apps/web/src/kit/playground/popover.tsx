@@ -25,6 +25,7 @@ const WIDTHS = variantsOf<PopoverWidth>({
   lg: true,
   xl: true,
   "2xl": true,
+  anchor: true,
 });
 const PADDINGS = variantsOf<PopoverPadding>({ default: true, compact: true, none: true });
 const SIDES = ["bottom", "top", "right", "left"] as const;

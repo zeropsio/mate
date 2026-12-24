@@ -107,6 +107,7 @@ import {
   WorkRowWords,
   type MatePopoverRow,
 } from "./AppBarPopovers";
+import { CrewRestingTask } from "~/components/zerops/crew/CrewRestingTask";
 import { CrewsCard } from "./CrewsCard";
 import { useMergedGate, useProjectName } from "~/zerops/projectDoor";
 import { ZeropsChangeReview } from "~/components/zerops/review/ZeropsChangeReview";
@@ -283,14 +284,29 @@ function MateCrewsCard({
   threadRef,
   watching,
   ...card
-}: Omit<ComponentProps<typeof CrewsCard>, "runs" | "waits"> &
+}: Omit<ComponentProps<typeof CrewsCard>, "runs" | "waits" | "resting"> &
   Omit<Parameters<typeof useCrewWaits>[0], "mateName"> & {
     readonly projectId: string | undefined;
   }) {
   const owner = useCrewsWaitFor(projectId, watching);
   const runs = useCrewCardRuns(environmentId, card.mateName, owner);
   const waits = useCrewWaits({ environmentId, threadRef, mateName: card.mateName, run, watching });
-  return <CrewsCard {...card} runs={runs} waits={waits} />;
+  return (
+    <CrewsCard
+      {...card}
+      resting={(crew) => (
+        <CrewRestingTask
+          crew={crew}
+          environmentId={environmentId}
+          mateName={card.mateName}
+          onCrew={card.onCrew}
+          threadRef={threadRef}
+        />
+      )}
+      runs={runs}
+      waits={waits}
+    />
+  );
 }
 
 /**

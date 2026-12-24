@@ -188,7 +188,8 @@ export function useCrewsWaitFor(projectId: string | undefined, watching: boolean
  * under way (`crewPulsePieces`); what everyone at work does now in its conversation's words and
  * since when, its lead between pieces among them (`now`); the pieces up next; and, in its line's
  * words, what the crew does by itself or stands for while no crewmate works, or whose turn it waits
- * out; and what each crewmate runs on, as the Mate's logins name it. `owner` is whose Mate it is, where that is not the reader. None for a crew with nothing on.
+ * out; and what each crewmate runs on, as the Mate's logins name it, which is all a crew with no task has.
+ * `owner` is whose Mate it is, where that is not the reader.
  */
 export function useCrewCardRuns(
   environmentId: EnvironmentId,
@@ -217,7 +218,6 @@ function cardRuns(
       if (snapshot === null) return [];
       const read = crewPulsePieces({ snapshot, mateName });
       const line = snapshotCrewPulse({ snapshot, asks: null, mateName, owner });
-      if (read === null && line === null) return [];
       const atWork = crewAtWorkNow(snapshot);
       const now = Object.fromEntries(
         snapshot.crewmates.flatMap(({ handle, currentThreadId }) => {

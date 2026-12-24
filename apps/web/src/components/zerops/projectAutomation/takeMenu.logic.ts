@@ -21,7 +21,7 @@ import type { CrewCommand } from "@t3tools/contracts";
 import type { BoardCrewGiving, TakeCrew } from "~/zerops/crew/useBoardCrewGive";
 import type { BoardFace } from "~/zerops/useBoardTasks";
 
-import { crewGiveRefusalWords } from "../crew/CrewGive.logic";
+import { crewGiveRefusalWords } from "../../../zerops/crew/crewGiveRefusal";
 
 /** A crew the menu lists, and the start it is given its task with. */
 interface TakeMenuCrew {

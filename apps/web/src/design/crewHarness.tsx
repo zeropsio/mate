@@ -1905,7 +1905,7 @@ function TabCard({ crew, give }: { readonly crew: TabCrew; readonly give: boolea
           mateName: OPAL.name,
           give: {
             tasks: give && STATE === "give" ? GIVE_TASKS : [],
-            giving: false,
+            giving: null,
             onGive: noop,
             onNewTask: noop,
             held: null,

@@ -11,7 +11,7 @@ import {
   type ServerProvider,
 } from "@t3tools/contracts";
 
-import { crewRunsOnLine } from "./phrases.ts";
+import { crewRunsOnLine, crewRunsOnNote } from "./phrases.ts";
 
 export function crewModelOptions(
   providers: ReadonlyArray<ServerProvider>,
@@ -97,6 +97,8 @@ export interface CrewRunsOnMark {
   readonly driver: ProviderDriverKind;
   /** "Codex · GPT-6.3-Astra · High". */
   readonly words: string;
+  /** The same beside the mark, which names the agent: "GPT-6.3-Astra High"; `null` for its default. */
+  readonly model: string | null;
 }
 
 /** By handle; none for a crewmate whose agent neither the Mate's logins nor its own login name. */
@@ -113,7 +115,16 @@ export const crewRunsOnMarks = (
         providers.find((provider) => provider.instanceId === id)?.driver ??
         (agent === undefined ? undefined : driverKindForAgent(agent));
       if (driver === undefined) return [];
-      const words = crewRunsOnLine(crewRunsOn(crewmate, providers));
-      return [[crewmate.handle, { driver, words }] as const];
+      const runsOn = crewRunsOn(crewmate, providers);
+      return [
+        [
+          crewmate.handle,
+          {
+            driver,
+            words: crewRunsOnLine(runsOn),
+            model: runsOn.model === null ? null : crewRunsOnNote(runsOn),
+          },
+        ] as const,
+      ];
     }),
   );

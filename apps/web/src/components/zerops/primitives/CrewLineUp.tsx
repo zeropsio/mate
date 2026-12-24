@@ -1,14 +1,14 @@
 /**
  * A crew's people on one line (FINAL rule 1): its seat groups left to right in the order the work
  * flows, a caption over each group on its left edge, the faces on one baseline with a name centred
- * under each. It is the one drawing of a crew wherever its people are shown: the Crew tab's card
- * and the Mate's proposal at 44, the crews' popover at 32. Its view model is `crewLineUp`'s.
+ * under each. A crew shown before it stands, the Mate's proposal: who would sit where, at a glance.
+ * A crew that stands is a list of its people instead (`CrewSection`). Its view model is `crewLineUp`'s.
  *
  * - A face's corner is state only: the kit's spinner while it works, the needs-you dot while it
  *   asks (its face wears `needs`), the failed dot where its set-up failed.
  * - A crewmate with a press is one press over face and name, lit on the item's hover ground; the
- *   reader ("You") is never a press. A ghost seat is the dashed ring of nobody's seat; where it
- *   is a press it holds a plus, where it is not it says what whoever sits there does.
+ *   reader ("You") is never a press. A ghost seat is the dashed ring of nobody's seat, and says
+ *   what whoever sits there does.
  * - A name wider than its face widens its room up to 72 px (56 at 32), then takes a second line
  *   before it ends in "…": two crewmates' names never cut to the same few letters. The quiet note
  *   under a name (what a proposed crewmate runs on) wraps in that same room.
@@ -17,7 +17,7 @@
  * - A face, the reader or a ghost seat coming or going glides in width as it fades, so its
  *   neighbours slide; a corner's change cross-fades. With reduced motion, only opacity changes.
  */
-import { CREW_WORDS, crewSeatRemoveTip } from "@t3tools/client-runtime/zerops/crew/phrases";
+import { CREW_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type {
   CrewFaceCorner,
   CrewLineUpModel,
@@ -27,15 +27,14 @@ import type {
   CrewLineUpSize,
 } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import type { CrewMemberKind } from "@t3tools/contracts";
-import { ChevronDownIcon, MinusIcon, PlusIcon } from "lucide-react";
-import { useState, type ReactNode, type TransitionEvent } from "react";
+import { ChevronDownIcon } from "lucide-react";
+import { useState, type TransitionEvent } from "react";
 
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
 
 import { Button } from "../../ui/button";
 import { Dot } from "../../ui/dot";
-import { Menu, MenuTrigger } from "../../ui/menu";
 import { Spinner } from "../../ui/spinner";
 import { Text } from "../../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
@@ -49,12 +48,6 @@ export interface CrewLineUpProps {
   readonly onFace?: ((handle: string) => void) | undefined;
   /** Which faces `onFace` opens; absent, every face is a press where `onFace` is given. */
   readonly pressable?: ((handle: string) => boolean) | undefined;
-  /** A ghost seat's press; absent with no `ghostMenu`, the ghost seat is drawn only. */
-  readonly onGhost?: ((kind: CrewMemberKind) => void) | undefined;
-  /** A ghost seat that opens a menu: its popup (a `MenuPopup` with its items). Wins over `onGhost`. */
-  readonly ghostMenu?: ((kind: CrewMemberKind) => ReactNode) | undefined;
-  /** While editing, a face's remove mark; absent, no face carries one. */
-  readonly onRemove?: ((handle: string) => void) | undefined;
   /** Places it (margin, width). */
   readonly className?: string | undefined;
 }
@@ -75,9 +68,8 @@ interface Look {
   readonly room: string;
   readonly caption: "label" | "small";
   readonly name: string;
-  /** The corner's disc and the remove mark's. */
+  /** The corner's disc. */
   readonly badge: string;
-  readonly plus: string;
 }
 
 const LOOK: Record<CrewLineUpSize, Look> = {
@@ -93,7 +85,6 @@ const LOOK: Record<CrewLineUpSize, Look> = {
     caption: "label",
     name: "text-line font-medium text-foreground",
     badge: "size-4",
-    plus: "size-4",
   },
   36: {
     face: 36,
@@ -107,7 +98,6 @@ const LOOK: Record<CrewLineUpSize, Look> = {
     caption: "label",
     name: "text-line font-medium text-foreground",
     badge: "size-4",
-    plus: "size-3.5",
   },
   32: {
     face: 32,
@@ -121,11 +111,10 @@ const LOOK: Record<CrewLineUpSize, Look> = {
     caption: "small",
     name: "text-caption font-medium text-foreground",
     badge: "size-3.75",
-    plus: "size-3.5",
   },
 };
 
-/** The face's own box, to stand the remove mark on its corner whatever its room's width. */
+/** The face's own box, whatever its room's width. */
 const FACE_BOX: Record<CrewLineUpSize, string> = { 44: "size-11", 36: "size-9", 32: "size-8" };
 
 /**
@@ -138,15 +127,7 @@ const GHOST_STROKE: Record<CrewLineUpSize, number> = { 44: 0.55, 36: 0.67, 32: 0
 const GLIDE =
   "grid transition-[grid-template-columns,opacity,margin] duration-200 ease-out motion-reduce:transition-opacity";
 
-export function CrewLineUp({
-  lineUp,
-  onFace,
-  pressable,
-  onGhost,
-  ghostMenu,
-  onRemove,
-  className,
-}: CrewLineUpProps) {
+export function CrewLineUp({ lineUp, onFace, pressable, className }: CrewLineUpProps) {
   const look = LOOK[lineUp.size];
   return (
     <div
@@ -155,13 +136,10 @@ export function CrewLineUp({
     >
       {lineUp.groups.map((group) => (
         <Group
-          ghostMenu={ghostMenu}
           group={group}
           key={group.kind}
           look={look}
           onFace={onFace}
-          onGhost={onGhost}
-          onRemove={lineUp.editing ? onRemove : undefined}
           pressable={pressable}
           size={lineUp.size}
         />
@@ -196,18 +174,12 @@ function Group({
   look,
   onFace,
   pressable,
-  onGhost,
-  ghostMenu,
-  onRemove,
 }: {
   readonly group: CrewLineUpGroup;
   readonly size: CrewLineUpSize;
   readonly look: Look;
   readonly onFace: CrewLineUpProps["onFace"];
   readonly pressable: CrewLineUpProps["pressable"];
-  readonly onGhost: CrewLineUpProps["onGhost"];
-  readonly ghostMenu: CrewLineUpProps["ghostMenu"];
-  readonly onRemove: CrewLineUpProps["onRemove"];
 }) {
   const { drawn, arrived, faded } = useComings(itemsOf(group));
   // Builds alone gives up width: its faces wrap under its caption rather than the line overflow.
@@ -261,19 +233,12 @@ function Group({
                   onFace={
                     pressable === undefined || pressable(item.face.handle) ? onFace : undefined
                   }
-                  onRemove={onRemove}
                   size={size}
                 />
               ) : item.kind === "you" ? (
                 <YouSeat look={look} you={item.you} />
               ) : (
-                <GhostSeat
-                  kind={group.kind}
-                  label={item.label}
-                  look={look}
-                  menu={ghostMenu}
-                  onGhost={onGhost}
-                />
+                <GhostSeat kind={group.kind} look={look} />
               )}
             </span>
           </span>
@@ -333,14 +298,12 @@ function FaceSeat({
   size,
   look,
   onFace,
-  onRemove,
 }: {
   readonly face: CrewLineUpFace;
   readonly kind: CrewMemberKind;
   readonly size: CrewLineUpSize;
   readonly look: Look;
   readonly onFace: CrewLineUpProps["onFace"];
-  readonly onRemove: CrewLineUpProps["onRemove"];
 }) {
   const body = (
     <span
@@ -402,39 +365,6 @@ function FaceSeat({
         </TooltipTrigger>
         <TooltipPopup>{face.tip}</TooltipPopup>
       </Tooltip>
-      {onRemove === undefined ? null : (
-        // Over the face's own box, so the mark stands on its corner however wide its name is.
-        <span
-          className={cn(
-            "pointer-events-none absolute start-1/2 top-0 -translate-x-1/2 rtl:translate-x-1/2",
-            FACE_BOX[size],
-          )}
-        >
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  aria-label={crewSeatRemoveTip(face.name)}
-                  className="pointer-events-auto absolute -end-1 -top-1"
-                  onClick={() => onRemove(face.handle)}
-                  shape="round"
-                  variant="bare"
-                />
-              }
-            >
-              <span
-                className={cn(
-                  "grid place-items-center rounded-full bg-(--mark-ground,var(--color-card)) text-muted-foreground ring-1 ring-border hover:text-foreground",
-                  look.badge,
-                )}
-              >
-                <MinusIcon aria-hidden="true" className="size-2.5" />
-              </span>
-            </TooltipTrigger>
-            <TooltipPopup>{crewSeatRemoveTip(face.name)}</TooltipPopup>
-          </Tooltip>
-        </span>
-      )}
     </span>
   );
 }
@@ -520,76 +450,22 @@ function YouSeat({ you, look }: { readonly you: CrewLineUpYou; readonly look: Lo
   );
 }
 
-/**
- * A seat nobody holds yet: nobody's dashed ring. A press holds a plus, its label ("Add a lead") its
- * name and tooltip; drawn only, it holds nothing and says what whoever sits there does.
- */
-function GhostSeat({
-  kind,
-  label,
-  look,
-  onGhost,
-  menu,
-}: {
-  readonly kind: CrewMemberKind;
-  readonly label: string;
-  readonly look: Look;
-  readonly onGhost: CrewLineUpProps["onGhost"];
-  readonly menu: CrewLineUpProps["ghostMenu"];
-}) {
-  const pressed = menu !== undefined || onGhost !== undefined;
-  const ring = (
-    <>
-      <span
-        aria-hidden="true"
-        className={cn(
-          "absolute -inset-1.5 rounded-card transition-colors duration-150 ease-out",
-          pressed && "group-hover/face:bg-item-hover group-data-popup-open/face:bg-item-hover",
-        )}
-      />
-      <span className="relative grid place-items-center text-muted-foreground">
-        <span
-          aria-hidden="true"
-          className={cn("flex text-muted-foreground/30", FACE_BOX[look.face])}
-        >
-          <NobodyRing stroke={GHOST_STROKE[look.face]} />
-        </span>
-        {pressed ? <PlusIcon aria-hidden="true" className={cn("absolute", look.plus)} /> : null}
-      </span>
-    </>
-  );
+/** A seat nobody holds yet: nobody's dashed ring, which says what whoever sits there does. */
+function GhostSeat({ kind, look }: { readonly kind: CrewMemberKind; readonly look: Look }) {
   const does = CREW_WORDS.seatDoes[kind];
-  const press = (
-    <Button
-      aria-label={label}
-      className="group/face relative flex"
-      onClick={menu === undefined && onGhost !== undefined ? () => onGhost(kind) : undefined}
-      shape="round"
-      variant="bare"
-    />
-  );
   return (
     <span className="relative flex" data-crew-line-up-ghost={kind}>
-      {menu === undefined ? (
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              pressed ? press : <span aria-label={does} className="relative flex" role="img" />
-            }
+      <Tooltip>
+        <TooltipTrigger render={<span aria-label={does} className="relative flex" role="img" />}>
+          <span
+            aria-hidden="true"
+            className={cn("flex text-muted-foreground/30", FACE_BOX[look.face])}
           >
-            {ring}
-          </TooltipTrigger>
-          <TooltipPopup>{pressed ? label : does}</TooltipPopup>
-        </Tooltip>
-      ) : (
-        <Menu>
-          <Tooltip>
-            <TooltipTrigger render={<MenuTrigger render={press} />}>{ring}</TooltipTrigger>
-            <TooltipPopup>{label}</TooltipPopup>
-          </Tooltip>
-          {menu(kind)}
-        </Menu>
-      )}
+            <NobodyRing stroke={GHOST_STROKE[look.face]} />
+          </span>
+        </TooltipTrigger>
+        <TooltipPopup>{does}</TooltipPopup>
+      </Tooltip>
     </span>
   );
 }

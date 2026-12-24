@@ -185,6 +185,10 @@ export default {
     { id: "service-failed", label: "Lark's worker didn't build: the mark after its name" },
     { id: "service-failed-360", label: "At 360, Lark's worker didn't build" },
     { id: "p115-opal", label: "Opal: three crews, none at work: a mark each, none open" },
+    {
+      id: "p155-crew-at-rest",
+      label: "The crews' card: one crew with no task, its people where they will work",
+    },
     { id: "p116-lark", label: "Lark: one crew of six at rest, six lights" },
     {
       id: "p117-crews",

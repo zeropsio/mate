@@ -123,10 +123,26 @@ const RUN: CrewCardRun = {
   still: null,
   upNext: null,
   runsOn: {
-    nell: { driver: ProviderDriverKind.make("codex"), words: "Codex · GPT-6.3-Astra · High" },
-    kit: { driver: ProviderDriverKind.make("codex"), words: "Codex · GPT-6.3-Astra · High" },
-    edda: { driver: ProviderDriverKind.make("claudeAgent"), words: "Claude Code · Opus 5.6" },
-    vale: { driver: ProviderDriverKind.make("codex"), words: "Codex · GPT-6.3-Astra · High" },
+    nell: {
+      driver: ProviderDriverKind.make("codex"),
+      words: "Codex · GPT-6.3-Astra · High",
+      model: "GPT-6.3-Astra High",
+    },
+    kit: {
+      driver: ProviderDriverKind.make("codex"),
+      words: "Codex · GPT-6.3-Astra · High",
+      model: "GPT-6.3-Astra High",
+    },
+    edda: {
+      driver: ProviderDriverKind.make("claudeAgent"),
+      words: "Claude Code · Opus 5.6",
+      model: "Opus 5.6",
+    },
+    vale: {
+      driver: ProviderDriverKind.make("codex"),
+      words: "Codex · GPT-6.3-Astra · High",
+      model: "GPT-6.3-Astra High",
+    },
   },
 };
 

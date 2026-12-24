@@ -28,7 +28,7 @@ function PopoverTrigger({ className, children, ...props }: PopoverPrimitive.Trig
 // and every width is capped to the viewport. `xl` holds a list of rows that each end in an
 // action, whose words need the room beside it. `2xl` holds a list of work rows across the
 // page: a title, then its five-stop line and its word in a column of their own (the menu's
-// Needs you).
+// Needs you). `anchor` is as wide as its trigger, for a list that hangs from a row.
 const popoverPopupWidthClassName = {
   auto: "",
   sm: "w-64",
@@ -36,6 +36,7 @@ const popoverPopupWidthClassName = {
   lg: "w-96",
   xl: "w-112",
   "2xl": "w-160",
+  anchor: "w-(--anchor-width)",
 } as const;
 
 // The inset around the content. "compact" suits dense content (a list, a code excerpt, a
