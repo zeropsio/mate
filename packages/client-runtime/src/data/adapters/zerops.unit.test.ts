@@ -679,6 +679,50 @@ it.effect(
     }),
 );
 
+// witness: packages/client-runtime/src/data/adapters/zerops.ts | yield* acceptRows(scope, generation, rowsOf(family, items), { → store.dispatch({ kind: "rows", scope, generation, rows: rowsOf(family, items),
+it.effect(
+  "AD-INVITEDSEEN: A member the organization's list names by id alone reads the member list again, also when the row's own frame comes after it; breaks: a colleague's open Who has access goes on without the person just invited",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      const invited = {
+        id: "v8",
+        clientId: ORG,
+        userId: "v9",
+        roleCode: "NO_ACCESS",
+        status: "WAITING_AUTHORIZATION",
+        _version: 1,
+      };
+      const now = { memberships: [] as ReadonlyArray<typeof invited> };
+      const LIST = `/client/${ORG}/user/list`;
+      const fixture = fixtureWire(
+        platform(
+          (path) => ({ items: path === CLIENT_USER_SEARCH ? now.memberships : [] }),
+          (path) =>
+            path.startsWith(LIST)
+              ? { status: 200, body: { clientUserList: [{ id: "v7" }] } }
+              : { status: 403, body: null },
+        ),
+      );
+      const { fiber, link } = yield* running(store, fixture);
+      link.demandDetail({ family: "organizationMembers", ownerId: ORG });
+      yield* settle;
+      const before = fixture.requests.length;
+
+      now.memberships = [invited];
+      yield* fixture.push(fixture.subscription(CLIENT_USER_SEARCH, "listStream"), { add: ["v8"] });
+      yield* settle;
+      yield* fixture.push(fixture.subscription(CLIENT_USER_SEARCH, "updateStream"), {
+        update: [invited],
+      });
+      yield* settle;
+      expect(
+        fixture.requests.slice(before).filter(({ path }) => path.startsWith(LIST)),
+      ).toHaveLength(1);
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
 // witness: packages/client-runtime/src/data/adapters/zerops.ts | followChanges(ownLeft, held, new Set(["organizationUser"])) → followChanges(ownLeft, held)
 it.effect(
   "AD74: The person's own membership leaving the organization reads their membership alone, never the projects or the member list, so their access moves to none",

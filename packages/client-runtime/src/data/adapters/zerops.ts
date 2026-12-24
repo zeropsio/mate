@@ -67,7 +67,14 @@ import {
   type Membership,
   type ScopeKey,
 } from "../model.ts";
-import { factOf, isFinalDeletion, streamOf, type Row, type RuntimeDirective } from "../reducer.ts";
+import {
+  factOf,
+  isFinalDeletion,
+  streamOf,
+  type AccountInput,
+  type Row,
+  type RuntimeDirective,
+} from "../reducer.ts";
 import { readsOfState, type AccountStore, type ProjectionReads } from "../store.ts";
 import { scopeOf, type FirstReadViewer, type ScopeOwner } from "../families/spec.ts";
 import { retryDelayMs, type StreamEvent, type StreamFault } from "../streamMachine.ts";
@@ -876,16 +883,12 @@ export function zeropsNavigationLink(options: {
               }),
             );
             const items = Option.getOrUndefined(decodeList(answer))?.items ?? [];
-            yield* carryOut(
-              store.dispatch({
-                kind: "rows",
-                scope,
-                generation,
-                method: "read",
-                via: "zerops-read",
-                rows: rowsOf(family, items),
-              }),
-            );
+            // A list frame names a new row by its id alone, and the update frame of the same row
+            // may find it held already: what else the row changes is read again from here.
+            yield* acceptRows(scope, generation, rowsOf(family, items), {
+              method: "read",
+              via: "zerops-read",
+            });
           }).pipe(
             Effect.ensuring(
               Effect.sync(() => {
@@ -923,16 +926,17 @@ export function zeropsNavigationLink(options: {
       /** Each plainly read listing whose registrations were asked for, and those that stand. */
       const following = new Map<ScopeKey, object>();
       const followed = new Set<ScopeKey>();
-      const acceptRows = (scope: ScopeKey, generation: number, rows: ReadonlyArray<Row>) => {
-        const before = store.state();
-        const directives = store.dispatch({
-          kind: "rows",
-          scope,
-          generation,
+      const acceptRows = (
+        scope: ScopeKey,
+        generation: number,
+        rows: ReadonlyArray<Row>,
+        from: Pick<Extract<AccountInput, { kind: "rows" }>, "method" | "via"> = {
           method: "push",
           via: "zerops-realtime",
-          rows,
-        });
+        },
+      ) => {
+        const before = store.state();
+        const directives = store.dispatch({ kind: "rows", scope, generation, ...from, rows });
         const changed = rows.filter(
           (row) => factOf(before, row.family, row.id) !== factOf(store.state(), row.family, row.id),
         );
