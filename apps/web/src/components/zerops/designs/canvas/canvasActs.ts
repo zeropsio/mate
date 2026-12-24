@@ -17,7 +17,7 @@ import {
 } from "@t3tools/shared/design/format";
 import type { Box, NodeId, Point, ScreenEdit, ScreenTree } from "@t3tools/shared/design/model";
 import { applyEdit } from "@t3tools/shared/design/edit";
-import { THEME_FILE } from "@t3tools/shared/design/format";
+import { SCREEN_GAP, THEME_FILE } from "@t3tools/shared/design/format";
 import { partFileOf, partNameOf, partWords, readPart } from "@t3tools/shared/design/parts";
 import { countWords, oneOrMany } from "@t3tools/shared/listWords";
 import { readTokens } from "@t3tools/shared/design/tokens";
@@ -94,7 +94,7 @@ import { BRING_PAGE_ACT } from "../io/BringPage";
 import { PLAY_ACTS } from "../io/playing";
 import { actIn, TOOL_ACTS, ZOOM_ACTS } from "./viewActs";
 import { layoutGuidesShown, rulersShown } from "./aids/aidsShown";
-import { lieOf, unionOf } from "./geometry";
+import { intersects, lieOf, unionOf } from "./geometry";
 import { unwrapEdits, wrapEdits } from "./wrapPlaced";
 import {
   innerElement,
@@ -1334,7 +1334,27 @@ function tidyScreens(store: DesignSessionStore) {
     })),
     { left: origin.x, x: origin.x, y: origin.y, height: 0 },
   );
-  const moves = new Map([...laid.places].map(([file, at]) => [file, roundPoint(at)]));
+  // Laid where they stood, the row may reach over pages not chosen (2.11): then the whole row
+  // stands past those that share its height, never on them.
+  const tidied = [...laid.places].map(([file, at]) => ({
+    file,
+    box: { ...boxes.get(file)!, ...at },
+  }));
+  const others = session.screens.flatMap((file) => {
+    const box = boxes.has(file) ? null : screenBox(session, file);
+    return box ? [box] : [];
+  });
+  const lies = tidied.some(({ box }) => others.some((other) => intersects(box, other)));
+  const area = unionOf(tidied.map(({ box }) => box))!;
+  const past = Math.max(
+    ...others
+      .filter((other) => other.y < area.y + area.height && area.y < other.y + other.height)
+      .map((other) => other.x + other.width + SCREEN_GAP),
+  );
+  const by = lies ? past - area.x : 0;
+  const moves = new Map(
+    tidied.map(({ file, box }) => [file, roundPoint({ x: box.x + by, y: box.y })]),
+  );
   session.placeScreens(moves, { glide: true, unplace: versionPlaces });
   // The screens tidied come into sight where they now stand; the rest of the view stays.
   store.getState().see(
