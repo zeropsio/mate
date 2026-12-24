@@ -7,7 +7,7 @@
  */
 import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
 
-import { amongOf, applyEdit, looseRuns, runsOf } from "./edit.ts";
+import { amongWordsOf, applyEdit, looseRuns, runsOf } from "./edit.ts";
 import type { NodeId, ScreenEdit, ScreenNode, ScreenTree, WordRun } from "./model.ts";
 import { applyOps, type Id, type IdText, type Op, type Place } from "./ops.ts";
 import { elementOrder, readScreen, type ScreenSource } from "./tree.ts";
@@ -159,7 +159,7 @@ export function editOps(
     const parent = tree.nodes.get(node)?.parent ?? tree.body;
     const siblings = children(parent);
     const at = siblings.indexOf(node);
-    const among = amongOf(page.text, tree, node);
+    const among = amongWordsOf(page.text, tree, node);
     return {
       parent: idOf(parent),
       after: at <= 0 ? null : idOf(siblings[at - 1]!),
@@ -482,7 +482,7 @@ function withAmong(page: IdText, edit: ScreenEdit, ops: ReadonlyArray<Op>): Read
   return ops.map((op) => {
     if (op.op !== "insert" && op.op !== "move") return op;
     const node = nodeOf.get(op.id);
-    const among = node === undefined ? undefined : amongOf(written.text, tree, node);
+    const among = node === undefined ? undefined : amongWordsOf(written.text, tree, node);
     return among === undefined ? op : { ...op, among };
   });
 }

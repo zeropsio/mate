@@ -1454,7 +1454,11 @@ export function runsOf(text: string, tree: ScreenTree, node: NodeId): ReadonlyAr
  * before it, blanks left out, from its sibling before it (the parent's start where none), and
  * whether a blank stands right before and right after it. None where the parent holds no words.
  */
-export function amongOf(text: string, tree: ScreenTree, node: NodeId): DesignAmong | undefined {
+export function amongWordsOf(
+  text: string,
+  tree: ScreenTree,
+  node: NodeId,
+): DesignAmong | undefined {
   const one = tree.nodes.get(node);
   const parent =
     one?.parent === undefined || one.parent === null ? undefined : tree.nodes.get(one.parent);

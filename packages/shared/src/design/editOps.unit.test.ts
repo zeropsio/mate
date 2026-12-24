@@ -230,7 +230,7 @@ it("DSG-EDIT-OPS-UNGROUPBACK: An ungroup taken back gives the container its own 
   );
 });
 
-// witness: packages/shared/src/design/editOps.ts | const among = amongOf(page.text, tree, node); → const among = undefined;
+// witness: packages/shared/src/design/editOps.ts | const among = amongWordsOf(page.text, tree, node); → const among = undefined;
 it("DSG-EDIT-OPS-UNGROUPBLANKS: An ungroup of a row of words and things taken back reads as it did, the spaces between its words and things included, from the base and from a project that saved the ungroup, and a thing in it another changed meanwhile keeps their change; breaks: after Ana's ⌘Z of an ungroup the row reads “Price:9Buy” where “Price: 9 Buy” stood", () => {
   const row = `<!doctype html><html><head><title>Home</title></head><body><div data-name="Buy row">Price: <b>9</b> <button>Buy</button></div></body></html>`;
   const ids = idsOf(row, "c0");

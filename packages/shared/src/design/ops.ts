@@ -9,7 +9,7 @@
 import type { DesignAmong, DesignOp } from "@t3tools/contracts";
 
 import {
-  amongOf,
+  amongWordsOf,
   applyEdit,
   blockOf,
   editDeclarations,
@@ -2569,9 +2569,9 @@ export function diffOps(
       ids: inside.map(idOf),
       parent: parent === null ? "body" : idOf(parent),
       after: before === undefined ? null : idOf(before),
-      ...(amongOf(page.text, was, node) === undefined
+      ...(amongWordsOf(page.text, was, node) === undefined
         ? {}
-        : { among: amongOf(page.text, was, node)! }),
+        : { among: amongWordsOf(page.text, was, node)! }),
     });
   }
   // Put in and moved, in document order, so each one's neighbour stands first.
@@ -2579,7 +2579,7 @@ export function diffOps(
     const parent = now.nodes.get(node)!.parent ?? now.body;
     const siblings = now.nodes.get(parent)!.children;
     const prior = siblings[siblings.indexOf(node) - 1];
-    const among = amongOf(after, now, node);
+    const among = amongWordsOf(after, now, node);
     const place = {
       parent: nowIds.get(parent) ?? "body",
       after: prior === undefined ? null : (nowIds.get(prior) ?? null),
@@ -2613,9 +2613,9 @@ export function diffOps(
         from: {
           parent: idOf(oldParent),
           after: oldPrior === undefined ? null : idOf(oldPrior),
-          ...(amongOf(page.text, was, old) === undefined
+          ...(amongWordsOf(page.text, was, old) === undefined
             ? {}
-            : { among: amongOf(page.text, was, old)! }),
+            : { among: amongWordsOf(page.text, was, old)! }),
         },
       });
     }
