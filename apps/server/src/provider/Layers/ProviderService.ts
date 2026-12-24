@@ -39,6 +39,7 @@ import * as Schema from "effect/Schema";
 import * as SchemaIssue from "effect/SchemaIssue";
 import * as Stream from "effect/Stream";
 
+import { makeCursorSaves } from "../claude/cursorSaves.ts";
 import { appendUserInputAttachmentPaths } from "../userInputAttachments.ts";
 import { resolveAttachmentPath } from "../../attachmentStore.ts";
 import { attachmentPathLine } from "../../providerPictures.ts";
@@ -213,6 +214,7 @@ const makeProviderService = Effect.fn("makeProviderService")(function* () {
   let publishedEvents = 0;
   let processingEvents = 0;
   const nowIso = Effect.map(DateTime.now, DateTime.formatIso);
+  const savesCursor = makeCursorSaves();
 
   const publishRuntimeEvent = (event: ProviderRuntimeEvent): Effect.Effect<void> =>
     Effect.succeed(event).pipe(
@@ -291,12 +293,9 @@ const makeProviderService = Effect.fn("makeProviderService")(function* () {
         provider: canonicalEvent.provider,
         eventType: canonicalEvent.type,
       });
-      if (
-        (canonicalEvent.type === "turn.completed" || canonicalEvent.type === "turn.aborted") &&
-        source.provider === "claudeAgent"
-      ) {
-        // Background Claude turns have no sendTurn response to persist their
-        // new native boundary. Save it before clients can checkpoint the turn.
+      if (source.provider === "claudeAgent" && savesCursor(canonicalEvent)) {
+        // No sendTurn response carries it: a session's first is answered before Claude names the
+        // session, and a background turn has none. Saved before clients can checkpoint the turn.
         yield* Effect.gen(function* () {
           const adapter = yield* registry.getByInstance(source.instanceId);
           const session = (yield* adapter.listSessions()).find(
