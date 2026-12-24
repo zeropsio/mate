@@ -586,73 +586,79 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
 
       /**
        * Where a screen stands is a fact of design.json, the same for everyone and after every
-       * reload: a place a person gave it, else its row. The first time a screen stands with
-       * neither, this server gives it a row (`rowArrivals`): the row of its turn's screens; the
-       * canvas lays the rows out from the heights it measures. The row is written before the
-       * screen is told to anyone, and answered here to go out in the screen's own change: a
-       * screen never shows without the place it keeps. A version's place is derived from its
-       * screen's, never written. A design.json that does not read as JSON is being written: it
-       * is left to its writer, and read again at its next change.
+       * reload: a place a person gave it, else its row. A screen this Mate's own agent writes
+       * with neither gets a row (`rowArrivals`): the row of its turn's screens, written as part
+       * of that write, before the screen is told to anyone. Reading a design never writes it: a
+       * screen that came from the project or another Mate without a row is laid out by the
+       * canvas from the file as it is, alike at every Mate. A version's place is derived from
+       * its screen's, never written. A design.json that does not read as JSON is being written:
+       * it is left to its writer, and read again at its next change. `here`: the screens this
+       * Mate's own write made.
        */
-      const placeArrivals = Effect.gen(function* () {
-        if (state === null) return NO_FILES;
-        const manifestFile = state.files.get(MANIFEST_FILE);
-        if (manifestFile !== undefined && !readsAsJson(manifestFile.text)) return NO_FILES;
-        const read = readManifest(manifestFile?.text ?? null);
-        // In the order they came, never by name: new pages are laid so (`rowArrivals`); those a
-        // Mate wrote at once stand in the order they lead to each other.
-        const written = state.files;
-        const screens = [...state.files.values()]
-          .filter((file) => designFileKind(file.file) === "screen")
-          .map((file) => file.file);
-        const kept = Object.fromEntries(
-          screens.flatMap((file) => {
-            const spot = rowedHere.get(file);
-            return spot && read.places[file] === undefined && read.rows[file] === undefined
-              ? [[file, spot]]
-              : [];
-          }),
+      const placeArrivals = (here: ReadonlySet<string>) =>
+        Effect.gen(function* () {
+          if (state === null || here.size === 0) return NO_FILES;
+          const manifestFile = state.files.get(MANIFEST_FILE);
+          if (manifestFile !== undefined && !readsAsJson(manifestFile.text)) return NO_FILES;
+          const read = readManifest(manifestFile?.text ?? null);
+          // In the order they came, never by name: new pages are laid so (`rowArrivals`); those a
+          // Mate wrote at once stand in the order they lead to each other.
+          const written = state.files;
+          const screens = [...state.files.values()]
+            .filter((file) => designFileKind(file.file) === "screen")
+            .map((file) => file.file);
+          // Only what this write made is placed; the rest keeps whatever the file says of it.
+          const placed = (rows: Readonly<Record<string, RowSpot>>) =>
+            Object.fromEntries(Object.entries(rows).filter(([file]) => here.has(file)));
+          const kept = Object.fromEntries(
+            screens.flatMap((file) => {
+              const spot = rowedHere.get(file);
+              return spot && read.places[file] === undefined && read.rows[file] === undefined
+                ? [[file, spot]]
+                : [];
+            }),
+          );
+          const manifest = { ...read, rows: { ...read.rows, ...kept } };
+          const arrived = rowArrivals({
+            files: screens,
+            manifest,
+            open: openRow,
+            now: yield* Clock.currentTimeMillis,
+            order: (files) => inWayOrder(files, (file) => written.get(file)?.text ?? null),
+          });
+          const made = placed(arrived.rows);
+          const again = placed(kept);
+          if (Object.keys(made).length === 0 && Object.keys(again).length === 0) return NO_FILES;
+          openRow = arrived.open;
+          const rows = { ...read.rows, ...again, ...made };
+          for (const [file, spot] of Object.entries(made)) rowedHere.set(file, spot);
+          const text = writeManifest(manifestFile?.text ?? null, { ...read, rows });
+          const result = yield* applyEdits(
+            folder,
+            [{ file: MANIFEST_FILE, base: manifestFile?.revision ?? null, text }],
+            "server",
+          );
+          // Someone wrote design.json first: its change is read, and the places follow it then.
+          if (result._tag !== "written") return NO_FILES;
+          const before = state;
+          const files = new Map(before.files);
+          for (const file of result.files) files.set(file.file, file);
+          state = { ...before, files };
+          yield* tellOthers(folder, before, {
+            files: result.files,
+            removed: [],
+            pictures: false,
+            by: null,
+          });
+          return result.files.map((file) => ({ ...file, by: "server" as const }));
+        }).pipe(
+          Effect.catchCause((cause) =>
+            Effect.logWarning("A design's new screens could not be placed", {
+              design: designPath,
+              cause,
+            }).pipe(Effect.as(NO_FILES)),
+          ),
         );
-        const manifest = { ...read, rows: { ...read.rows, ...kept } };
-        const arrived = rowArrivals({
-          files: screens,
-          manifest,
-          open: openRow,
-          now: yield* Clock.currentTimeMillis,
-          order: (files) => inWayOrder(files, (file) => written.get(file)?.text ?? null),
-        });
-        if (Object.keys(arrived.rows).length === 0 && Object.keys(kept).length === 0)
-          return NO_FILES;
-        openRow = arrived.open;
-        const rows = { ...manifest.rows, ...arrived.rows };
-        for (const [file, spot] of Object.entries(arrived.rows)) rowedHere.set(file, spot);
-        const text = writeManifest(manifestFile?.text ?? null, { ...read, rows });
-        const result = yield* applyEdits(
-          folder,
-          [{ file: MANIFEST_FILE, base: manifestFile?.revision ?? null, text }],
-          "server",
-        );
-        // Someone wrote design.json first: its change is read, and the places follow it then.
-        if (result._tag !== "written") return NO_FILES;
-        const before = state;
-        const files = new Map(before.files);
-        for (const file of result.files) files.set(file.file, file);
-        state = { ...before, files };
-        yield* tellOthers(folder, before, {
-          files: result.files,
-          removed: [],
-          pictures: false,
-          by: null,
-        });
-        return result.files.map((file) => ({ ...file, by: "server" as const }));
-      }).pipe(
-        Effect.catchCause((cause) =>
-          Effect.logWarning("A design's new screens could not be placed", {
-            design: designPath,
-            cause,
-          }).pipe(Effect.as(NO_FILES)),
-        ),
-      );
       /** A change's files as they are told, the rows written for it in place of an older design.json. */
       const withRows = <File extends { readonly file: string }>(
         files: ReadonlyArray<File>,
@@ -685,7 +691,14 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         watches.set([...next.folders, ...above]);
         if (state === null) {
           state = next;
-          yield* placeArrivals;
+          // A design this Mate's own agent began here is placed as it comes.
+          yield* placeArrivals(
+            new Set(
+              [...next.files.values()].flatMap(({ file, revision }) =>
+                disk.originOf(folder, file, revision) === "project" ? [] : [file],
+              ),
+            ),
+          );
           yield* PubSub.publish(events, snapshotOf(designPath, state ?? next, address.prefix));
           return;
         }
@@ -694,7 +707,16 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         state = next;
         if (diff.files.length === 0 && diff.assets.length === 0 && diff.removed.length === 0)
           return;
-        const rowed = yield* placeArrivals;
+        // Screens this Mate's own agent wrote anew are placed with that write.
+        const rowed = yield* placeArrivals(
+          new Set(
+            diff.files.flatMap(({ file, revision }) =>
+              !before.files.has(file) && disk.originOf(folder, file, revision) !== "project"
+                ? [file]
+                : [],
+            ),
+          ),
+        );
         yield* PubSub.publish(events, {
           _tag: "changed",
           files: withRows(
@@ -724,9 +746,6 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
           by: null,
         });
       });
-
-      // The design as first read places what stands without a place, before any viewer joins.
-      yield* lock.withPermits(1)(placeArrivals);
 
       yield* Queue.take(changes).pipe(
         Effect.andThen(lock.withPermits(1)(refresh)),
@@ -781,7 +800,11 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
                 for (const file of files) next.set(file.file, file);
                 for (const file of removed) next.delete(file);
                 state = { ...before, files: next };
-                const rowed = yield* placeArrivals;
+                const rowed = yield* placeArrivals(
+                  by === "project"
+                    ? new Set()
+                    : new Set(files.flatMap(({ file }) => (before.files.has(file) ? [] : [file]))),
+                );
                 yield* PubSub.publish(events, {
                   _tag: "changed",
                   files: withRows(

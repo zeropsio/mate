@@ -812,8 +812,26 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             ? [...hand.by.values()].findLast((one) => one.kind === "person")
             : undefined);
         const read = person === undefined ? agentRead.get(name)?.get(file) : undefined;
+        // A file the folder should not hold, written: a page made anew only where nothing of
+        // that name is known; else a change of what is known of it (the project's, or as somebody
+        // took it away), so a deletion stands against it rather than a copy being made.
+        const known: Array<Held> = [];
+        if (found.on.every(({ id }) => id === null)) {
+          const held = record.project[file];
+          if (held !== undefined) known.push(held);
+          // Taken away by somebody else: a page this Mate took away and makes again is new.
+          const [dropped] = [...record.theirs, ...record.log]
+            .flatMap(({ step }) =>
+              step.file === file && step.seat !== me && !step.seat.startsWith(`${me}.`)
+                ? step.ops.flatMap((op) => (op.op === "drop" ? [{ op, clock: step.clock }] : []))
+                : [],
+            )
+            .toSorted((a, b) => b.clock - a.clock);
+          if (dropped !== undefined && dropped.op.op === "drop")
+            known.push({ id: yield* idOf(file, dropped.op.was), ids: dropped.op.ids ?? [] });
+        }
         let best: { on: IdText | null; ops: ReadonlyArray<Op> } | null = null;
-        for (const held of read === undefined ? found.on : [read]) {
+        for (const held of read !== undefined ? [read] : known.length > 0 ? known : found.on) {
           const on = yield* idTextOf(file, held);
           const ops = fileOps(file, on, now.text, stamp);
           if (best === null || ops.length < best.ops.length) best = { on, ops };

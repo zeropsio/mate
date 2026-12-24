@@ -468,9 +468,9 @@ it.effect(
     ),
 );
 
-// witness: apps/server/src/zerops/design/Designs.ts | yield* lock.withPermits(1)(placeArrivals); → yield* Effect.void;
+// witness: apps/server/src/zerops/design/Designs.ts | state === null ? yield* goneEvent : snapshotOf(designPath, state, address.prefix); → state === null ? yield* goneEvent : snapshotOf(designPath, (yield* placeArrivals(new Set(state.files.keys())), state), address.prefix);
 it.effect(
-  "DG-PLACED: A screen that stands with neither a place nor a row gets a row written into design.json once, by the server, the screens arriving together in one row, and no place; a server opening the design again keeps it; breaks: each viewer places screens in its own order of arrival, so two people and two reloads see two different canvases",
+  "DG-READNOWRITE: Opening a design whose screens have neither a place nor a row writes nothing into it; the canvas lays them out from the file as it is; breaks: two Mates that open one design each write rows with their own clock, and their design.json never agree",
   () =>
     run(
       Effect.gen(function* () {
@@ -479,35 +479,16 @@ it.effect(
           "home.html": SCREEN,
           "checkout.html": SCREEN.replace("Home", "Checkout"),
         });
-        const open = (service: typeof designs) =>
-          Effect.gen(function* () {
-            const first = yield* Deferred.make<DesignEvent>();
-            yield* service.subscribe("design/demo").pipe(
-              Stream.runForEach((event) => Deferred.succeed(first, event)),
-              Effect.forkScoped,
-            );
-            yield* Deferred.await(first);
-            return yield* fs.readFileString(`${root}/design/demo/design.json`);
-          });
-        const written = yield* open(designs);
-        const manifest = JSON.parse(written) as {
-          places?: unknown;
-          rows?: Record<string, { at: number; n: number }>;
-        };
-        assert.strictEqual(manifest.places, undefined);
-        assert.deepStrictEqual(Object.keys(manifest.rows ?? {}).toSorted(), [
-          "checkout.html",
-          "home.html",
-        ]);
-        assert.strictEqual(manifest.rows?.["home.html"]?.at, manifest.rows?.["checkout.html"]?.at);
-        const again = yield* Designs.make({
-          root,
-          disk: yield* makeDesignDisk,
-          copies: Effect.succeed([""]),
-          settled: Stream.never,
-          guide: Effect.succeed("http://127.0.0.1:3773/api/mate/design/guide"),
-        });
-        assert.strictEqual(yield* open(again), written);
+        const first = yield* Deferred.make<DesignEvent>();
+        yield* designs.subscribe("design/demo").pipe(
+          Stream.runForEach((event) => Deferred.succeed(first, event)),
+          Effect.forkScoped,
+        );
+        yield* Deferred.await(first);
+        assert.strictEqual(
+          yield* fs.readFileString(`${root}/design/demo/design.json`),
+          `{"name":"Demo"}`,
+        );
       }),
     ),
 );
@@ -550,7 +531,7 @@ it.effect(
         const manifest = JSON.parse(
           told.files.find((file) => file.file === "design.json")!.text,
         ) as { rows?: Record<string, unknown> };
-        assert.containsAllKeys(manifest.rows ?? {}, ["home.html", "news.html"]);
+        assert.containsAllKeys(manifest.rows ?? {}, ["news.html"]);
       }),
     ),
 );
@@ -588,18 +569,25 @@ it.effect(
   () =>
     run(
       Effect.gen(function* () {
-        const { fs, root, designs } = yield* workspace({
-          "home.html": SCREEN,
-          "home.v2.html": SCREEN,
-          "home.v3.html": SCREEN,
-          "cart.html": SCREEN.replace("Home", "Cart"),
-        });
+        const { fs, root, designs } = yield* workspace({ "design.json": "{}" });
         const first = yield* Deferred.make<DesignEvent>();
         yield* designs.subscribe("design/demo").pipe(
           Stream.runForEach((event) => Deferred.succeed(first, event)),
           Effect.forkScoped,
         );
         yield* Deferred.await(first);
+        yield* designs.write(
+          {
+            path: "design/demo",
+            edits: [
+              { file: "home.html", base: null, text: SCREEN },
+              { file: "home.v2.html", base: null, text: SCREEN },
+              { file: "home.v3.html", base: null, text: SCREEN },
+              { file: "cart.html", base: null, text: SCREEN.replace("Home", "Cart") },
+            ],
+          },
+          null,
+        );
         const rows = JSON.parse(yield* fs.readFileString(`${root}/design/demo/design.json`))
           .rows as Record<string, { at: number; n: number }>;
         assert.deepStrictEqual(Object.keys(rows).toSorted(), ["cart.html", "home.html"]);
