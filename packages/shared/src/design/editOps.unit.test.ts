@@ -220,6 +220,10 @@ it("DSG-EDIT-OPS-UNGROUPBACK: An ungroup taken back gives the container its own 
     file: "home.html",
     ops: [{ op: "undo" as const, of: { seat: "ana", clock: 7 } }],
   };
+  // Its deletion carries the words it held: any Mate brings them back from it, whatever else does.
+  expect(ops.find((op) => op.op === "delete")).toMatchObject({
+    was: `<div class="flex">Price</div>`,
+  });
   const saved = pageNow("home.html", { text: card, ids }, [ungroup]);
   expect(pageNow("home.html", { text: saved.text, ids: saved.ids }, [ungroup, back]).text).toMatch(
     /<div class="flex">Price<p>9<\/p><\/div>/u,
