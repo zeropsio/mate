@@ -47,13 +47,16 @@ function stretches(
 export function PiecesMeter({
   meter,
   words,
+  crowded = false,
 }: {
   readonly meter: CrewRunMeter;
   readonly words: string;
+  /** Beside more than a phone's row has room for: there its words stand alone, and say the same. */
+  readonly crowded?: boolean;
 }) {
   return (
     <span className="flex shrink-0 items-center gap-2">
-      <span aria-hidden="true" className="flex h-1 w-18 gap-0.5">
+      <span aria-hidden="true" className={cn("flex h-1 w-18 gap-0.5", crowded && "@max-sm:hidden")}>
         {stretches(meter.segments).map(({ ink, pieces }, index) => (
           <span
             className={cn(

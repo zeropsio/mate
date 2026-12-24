@@ -30,7 +30,7 @@ import { Kbd } from "../ui/kbd";
 import { Spinner } from "../ui/spinner";
 import { StopGlyph, WaitsOnYou } from "../ui/stops";
 import { Text } from "../ui/text";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
+import { Tooltip, TooltipPopup, TooltipTrigger, TooltipWhole } from "../ui/tooltip";
 import { CrewFace } from "../zerops/crew/CrewFace";
 import { PieceClock } from "../zerops/crew/PieceClock";
 import { RunsOnGlyph, RunsOnHover } from "../zerops/crew/RunsOnMark";
@@ -106,18 +106,29 @@ function ReaderSeat({ you }: { readonly you: CrewLineUpReader }) {
 }
 
 /** How far a crew is on its task, wherever its line or its head ends: its meter, or a word before a plan. */
-export function CrewEnd({ end }: { readonly end: CrewOnCard["end"] }) {
+export function CrewEnd({
+  end,
+  crowded = false,
+}: {
+  readonly end: CrewOnCard["end"];
+  /** Its row holds more faces than a phone has room for beside the meter (`PiecesMeter`). */
+  readonly crowded?: boolean;
+}) {
   return end === null ? null : end.kind === "word" ? (
     <Text className="shrink-0" variant="note">
       {end.word}
     </Text>
   ) : (
     <PiecesMeter
+      crowded={crowded}
       meter={end.meter}
       words={`${String(end.meter.done)} of ${String(end.meter.total)}`}
     />
   );
 }
+
+/** How many faces a phone's row holds beside the whole meter. */
+const PHONE_FACES = 5;
 
 /**
  * The crew's one line: who does the task, who of them works, and how far its pieces are. A face
@@ -141,6 +152,8 @@ export function CrewLine({
 }) {
   const { end } = crew;
   const reviews = crew.seats.some((seat) => seat.kind === "reader");
+  const faces = crew.seats.flatMap((seat) => seat.faces).length + (crew.you === null ? 0 : 1);
+  const crowded = faces > PHONE_FACES;
   return (
     <div className="@container flex min-h-6 w-full min-w-0 items-center gap-2" data-crew-line="">
       {/* One line at any width: the crew's name gives way whole, never cut to a letter (it wraps
@@ -189,10 +202,10 @@ export function CrewLine({
       </span>
       <span className="min-w-0 flex-1" />
       {end?.kind !== "meter" || onFold === null ? (
-        <CrewEnd end={end} />
+        <CrewEnd crowded={crowded} end={end} />
       ) : (
         <CrewPiecesFold onFold={onFold} open={open}>
-          <CrewEnd end={end} />
+          <CrewEnd crowded={crowded} end={end} />
         </CrewPiecesFold>
       )}
     </div>
@@ -484,9 +497,16 @@ const pieceSays = (piece: CrewRunPiece): string | null =>
  * says it, then the time.
  */
 const PIECE_GRID: Readonly<Record<PiecesBy, string>> = {
-  crew: "grid w-full min-w-0 grid-cols-[1.25rem_4.5rem_minmax(0,1fr)_auto_3rem_1rem] items-start gap-x-3 text-start @max-lg:grid-cols-[1.25rem_minmax(0,1fr)_auto_3rem_1rem] @max-sm:grid-cols-[1.25rem_minmax(0,1fr)_auto_1rem]",
-  work: "grid w-full min-w-0 grid-cols-[1.25rem_minmax(0,1fr)_auto_6.5rem_3rem_1rem] items-start gap-x-3 text-start @max-lg:grid-cols-[1.25rem_minmax(0,1fr)_auto_1rem_3rem_1rem] @max-sm:grid-cols-[1.25rem_minmax(0,1fr)_auto_1rem_1rem]",
+  crew: "grid w-full min-w-0 grid-cols-[1.25rem_4.5rem_var(--title-and-word)_3rem_1rem] items-start gap-x-3 text-start @max-lg:grid-cols-[1.25rem_var(--title-and-word)_3rem_1rem] @max-sm:grid-cols-[1.25rem_var(--title-and-word)_1rem]",
+  work: "grid w-full min-w-0 grid-cols-[1.25rem_var(--title-and-word)_6.5rem_3rem_1rem] items-start gap-x-3 text-start @max-lg:grid-cols-[1.25rem_var(--title-and-word)_1rem_3rem_1rem] @max-sm:grid-cols-[1.25rem_var(--title-and-word)_1rem_1rem]",
 };
+/**
+ * How the title and the word after it share the row: a word stands whole. What a planned piece
+ * starts after is another piece's title, as long as it likes: the row's own title comes first, and
+ * the reason has the room it leaves, cut there.
+ */
+const WORD_WHOLE = "[--title-and-word:minmax(0,1fr)_auto]";
+const TITLE_FIRST = "[--title-and-word:minmax(0,max-content)_minmax(7.5rem,1fr)]";
 /** All but the title stand on its first line. */
 const PIECE_CELL = "flex h-8 min-w-0 items-center";
 /** A row's lit ground, 8 px past its words on both sides. */
@@ -523,6 +543,8 @@ function PieceLine({
 }) {
   const over = piece.done || piece.dropped;
   const says = pieceSays(piece);
+  const titleFirst = says !== null && isPlanned(piece);
+  const grid = cn(PIECE_GRID[by], titleFirst ? TITLE_FIRST : WORD_WHOLE);
   // Being checked, its word says by whom already.
   const judged = piece.built && piece.tone === null;
   const why =
@@ -574,11 +596,15 @@ function PieceLine({
       <span
         className={cn(
           PIECE_CELL,
-          "text-caption whitespace-nowrap text-muted-foreground",
+          "justify-end text-caption whitespace-nowrap text-muted-foreground",
           piece.tone === null ? undefined : PLACE_INK[piece.tone],
         )}
       >
-        {says}
+        {titleFirst ? (
+          <TooltipWhole render={<span className="truncate" />}>{says}</TooltipWhole>
+        ) : (
+          says
+        )}
       </span>
       {by === "crew" ? null : (
         <Text className={PIECE_CELL} render={<span />} variant="note">
@@ -609,7 +635,7 @@ function PieceLine({
       <TooltipTrigger
         render={
           press === null ? (
-            <div className={PIECE_GRID[by]} />
+            <div className={grid} />
           ) : (
             <Button
               aria-label={named}
@@ -620,7 +646,7 @@ function PieceLine({
           )
         }
       >
-        {press === null ? body : <span className={cn(PIECE_GRID[by], PIECE_GROUND)}>{body}</span>}
+        {press === null ? body : <span className={cn(grid, PIECE_GROUND)}>{body}</span>}
       </TooltipTrigger>
       <TooltipPopup className="max-w-sm" side="top">
         {piece.words}

@@ -85,7 +85,7 @@ export const AT_WORK = runWith(
         made(9, "Filters: size, colour and price in one row", "kit", "working"),
         made(10, "Phone: the grid under a thumb", "mira", "working"),
         made(11, "Stock: nobody buys what is already gone", "edda", "working"),
-        made(12, "Empty pages say what to do next", "pax", "working"),
+        made(12, "Empty pages say what to do next, then the cart as well", "pax", "working"),
         made(13, "Product page: every picture opens and closes again", "theo", "review", {
           reviewing: ["vale"],
         }),
@@ -96,6 +96,8 @@ export const AT_WORK = runWith(
           "queued",
         ),
         made(15, "Product page: three more products under each", "theo", "queued"),
+        // It starts after a piece whose title has no name of its own to cut it at.
+        made(16, "Sold out: what else to buy", "edda", "queued", { dependsOn: ["made-12"] }),
       ],
     },
   }),
