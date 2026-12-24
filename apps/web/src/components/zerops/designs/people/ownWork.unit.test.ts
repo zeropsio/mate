@@ -38,7 +38,7 @@ it("PPL-WORKTAKEN: Whatever another person changes, deletes or takes back of wha
     back: wrote,
   });
   expect(told(page("Ben weekends", zine, hours))).toEqual({
-    line: "Ana took back what you changed in Home: “High tide”.",
+    line: "Ana changed Home after you did.",
     back: wrote,
   });
   expect(told(page("Ben weekends", card("Featured zine", "High tide"), later))).toBeNull();

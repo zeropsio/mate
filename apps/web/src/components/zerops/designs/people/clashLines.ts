@@ -109,7 +109,7 @@ const thingsWords = (met: ReadonlyArray<Met>, nameOf: (screen: string) => string
 
 /** What a person is told of their work in one file that somebody changed after them (`ownWork`). */
 export function takenWords(
-  { file, met, was }: Pick<WorkTaken, "file" | "met" | "was">,
+  { file, met, deleted, broughtBack }: Pick<WorkTaken, "file" | "met" | "deleted" | "broughtBack">,
   nameOf: (screen: string) => string,
   who: string,
 ): Omit<BringBackOffer, "id" | "change"> {
@@ -120,25 +120,50 @@ export function takenWords(
       line: `${who} deleted ${nameOf(file)}, with what you changed in it.`,
       press: "Bring it back",
     };
-  if (met.length > 0 && met.every(({ kind }) => kind === "gone")) {
-    const one = met.length === 1;
-    const what = one ? named(met[0]!.label, nameOf(file)) : `${String(met.length)} things`;
+  const gone = met.length > 0 && met.every(({ kind }) => kind === "gone");
+  const lost = gone ? thingsOf(met).map(({ label }) => label) : deleted;
+  if (lost.length > 0) {
+    const what = oneOrMany(
+      lost.length,
+      named(lost[0]!, nameOf(file)),
+      countWords(lost.length, "thing"),
+    );
     return {
       who,
       what: `${what}, which ${who} deleted`,
-      line: `${who} deleted ${what}${one ? ", which" : ""} you changed.`,
-      press: one ? "Bring it back" : "Bring them back",
+      line: `${who} deleted ${what}${oneOrMany(lost.length, ", which", "")} you changed.`,
+      press: oneOrMany(lost.length, "Bring it back", "Bring them back"),
     };
   }
   if (met.length > 0) {
     const what = thingsWords(met, nameOf);
     return { who, what, line: `${who} changed ${what} after you did.` };
   }
+  // What the person had deleted, brought back: bringing theirs back deletes it again.
+  if (broughtBack.length > 0) {
+    const what = oneOrMany(
+      broughtBack.length,
+      named(broughtBack[0]!, nameOf(file)),
+      countWords(broughtBack.length, "thing"),
+    );
+    return {
+      who,
+      what: `${what}, which ${who} brought back`,
+      line: `${who} brought back ${what}${oneOrMany(broughtBack.length, ", which", "")} you deleted.`,
+      press: oneOrMany(broughtBack.length, "Delete it", "Delete them"),
+    };
+  }
+  // Nothing more is known of it than the page: said so, and theirs to bring back.
   const place = designFileKind(file) === "theme" ? "the variables" : nameOf(file);
-  // Words read on after a colon; any other change is said by its page alone.
-  const what = `what you changed in ${place}${was?.startsWith("“") ? `: ${was}` : ""}`;
-  return { who, what, line: `${who} took back ${what}.`, press: "Bring it back" };
+  return { who, what: place, line: `${who} changed ${place} after you did.` };
 }
+
+/** Clashes by the thing each is of: one thing with two lost changes is one (file, name, tag). */
+const thingsOf = <T extends Pick<Met, "file" | "label" | "tag">>(clashes: ReadonlyArray<T>) => [
+  ...new Map(
+    clashes.map((one) => [`${one.file}\u0000${one.tag ?? ""}\u0000${one.label}`, one]),
+  ).values(),
+];
 
 /**
  * Said once where an undo does not go, of what it would take back: `gone`, it is no longer there;
@@ -269,22 +294,23 @@ export function clashWords(
     const here = away.filter((clash) => clash.file === file);
     const kinds = new Set(here.map((clash) => clash.kind));
     const did = kinds.size > 1 ? "removed" : kinds.has("gone") ? "deleted" : "took back";
+    const things = thingsOf(here).length;
     const thing = oneOrMany(
-      here.length,
+      things,
       named(here[0]!.label, nameOf(file)),
-      countWords(here.length, "thing"),
+      countWords(things, "thing"),
     );
     const by = here.flatMap((clash) => clash.who);
     const me = by.find(self);
     if (me === undefined) {
       news.push(
-        `${names(by)} ${did} ${thing}${oneOrMany(here.length, ", which you changed.", " you changed.")}`,
+        `${names(by)} ${did} ${thing}${oneOrMany(things, ", which you changed.", " you changed.")}`,
       );
       continue;
     }
     const at = me.mate !== undefined && me.mate !== mates.own ? mates.nameOf(me.mate) : null;
     news.push(
-      `You ${did} ${thing}${at === null ? "" : ` with ${at}`}${oneOrMany(here.length, ", which you had changed here.", " that you had changed here.")}`,
+      `You ${did} ${thing}${at === null ? "" : ` with ${at}`}, which you had changed here.`,
     );
   }
   const placed = clashes.filter((clash) => clash.kind === "both" || clash.kind === "kept");

@@ -988,14 +988,17 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
         );
       };
       const offered = state.taken === before.taken ? [] : state.taken;
-      for (const { who, met, was: lost, ...change } of offered) {
+      for (const { who, met, deleted, broughtBack, ...change } of offered) {
         const { file } = change;
         const by = who.length > 0 ? names(who) : (lastAt.current.get(file) ?? "Someone");
         later(file, () => {
           const now = store.getState();
           const text = now.files.get(file)?.text;
           if (text === undefined ? change.theirs === "" : asideStands(change, text))
-            now.offerBack({ ...takenWords({ file, met, was: lost }, now.screenName, by), change });
+            now.offerBack({
+              ...takenWords({ file, met, deleted, broughtBack }, now.screenName, by),
+              change,
+            });
         });
       }
       if (state.files === before.files && state.ownTexts === before.ownTexts) return;

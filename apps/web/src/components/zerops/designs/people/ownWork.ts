@@ -7,6 +7,7 @@
 import { changeWords } from "@t3tools/shared/design/changed";
 import { designFileKind } from "@t3tools/shared/design/format";
 import { joinFile } from "@t3tools/shared/design/join";
+import { readScreen } from "@t3tools/shared/design/tree";
 
 import type { DesignSource } from "../source";
 
@@ -32,9 +33,40 @@ export interface WorkTaken {
   readonly mine: string;
   /** What both changed; empty where theirs only put back what stood before the person's. */
   readonly met: ReadonlyArray<WorkMet>;
-  /** There, what the person's was: "“Mira's plants”", "Look of Card"; else null. */
-  readonly was: string | null;
+  /**
+   * Where nothing both changed (`met` empty): the things of the person's the other's change
+   * deleted, and those it brought back that the person had deleted, by Layers' names.
+   */
+  readonly deleted: ReadonlyArray<string>;
+  readonly broughtBack: ReadonlyArray<string>;
 }
+
+/** A page's things by tag, with Layers' names: what one text holds more of than another. */
+const thingsIn = (file: string, text: string): Map<string, ReadonlyArray<string>> => {
+  const byTag = new Map<string, Array<string>>();
+  if (designFileKind(file) !== "screen" && designFileKind(file) !== "part") return byTag;
+  const tree = readScreen(text);
+  for (const node of tree.nodes.values()) {
+    if (node.id === tree.body) continue;
+    byTag.set(node.tag, [...(byTag.get(node.tag) ?? []), node.label]);
+  }
+  return byTag;
+};
+/**
+ * The names of things `from` holds more of than `to`, by tag: words written otherwise are no
+ * thing gone. Of a tag's names, those `to` lacks, else its last.
+ */
+const fewerIn = (
+  from: Map<string, ReadonlyArray<string>>,
+  to: Map<string, ReadonlyArray<string>>,
+): ReadonlyArray<string> =>
+  [...from].flatMap(([tag, names]) => {
+    const left = to.get(tag) ?? [];
+    const more = names.length - left.length;
+    if (more <= 0) return [];
+    const missing = names.filter((name) => !left.includes(name));
+    return (missing.length >= more ? missing : names).slice(-more);
+  });
 
 export function ownWork() {
   const files = new Map<string, { readonly without: string; readonly at: number }>();
@@ -64,7 +96,14 @@ export function ownWork() {
       // The page itself taken away under the person's recent work: theirs is nothing at all.
       if (after === null && before !== null && now - held.at <= LATELY_MS) {
         files.delete(file);
-        return { file, theirs: "", mine: before, met: [GONE(file)], was: null };
+        return {
+          file,
+          theirs: "",
+          mine: before,
+          met: [GONE(file)],
+          deleted: [],
+          broughtBack: [],
+        };
       }
       const without =
         before === null || after === null || now - held.at > LATELY_MS
@@ -87,13 +126,24 @@ export function ownWork() {
         kind: removal === true ? "gone" : "both",
       }));
       // Put together again a file can differ in its spaces alone: only what a person would name counts.
-      const was =
+      const said =
         met.length > 0 || designFileKind(file) === "manifest"
           ? null
           : changeWords(new Map([[file, after!]]), new Map([[file, again.text]]), [file]);
-      return met.length > 0 || was !== null
-        ? { file, theirs: after!, mine: kept.text, met, was }
-        : null;
+      if (met.length === 0 && said === null) return null;
+      // Nothing both changed: what the other's change did to the person's own, where a thing tells it.
+      const [mineHas, nowHas] =
+        met.length > 0
+          ? [new Map(), new Map()]
+          : [thingsIn(file, kept.text), thingsIn(file, after!)];
+      return {
+        file,
+        theirs: after!,
+        mine: kept.text,
+        met,
+        deleted: fewerIn(mineHas, nowHas),
+        broughtBack: fewerIn(nowHas, mineHas),
+      };
     },
   };
 }

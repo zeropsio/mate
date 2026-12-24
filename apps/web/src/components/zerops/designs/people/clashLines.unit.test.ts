@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import type { DesignSource } from "../source";
-import { clashWords, notTakenBackLine } from "./clashLines";
+import { clashWords, notTakenBackLine, takenWords } from "./clashLines";
 
 type Clash = NonNullable<DesignSource["clashes"]>["list"][number];
 
@@ -56,6 +56,9 @@ it("PPL-CLASHWORDS: What happened to my change is said in one sentence by its ki
     ...told(clash("gone", "Card"), clash("undone", "Hero"), clash("gone", "Logo")),
     ...told(clash("gone", "Card", [ANA_AT_HEARTH])),
     ...told(clash("undone", "Card", [ANA_AT_HEARTH])),
+    ...told(clash("gone", "Card", [ANA_AT_HEARTH]), clash("gone", "Hero", [ANA_AT_HEARTH])),
+    ...told(clash("undone", "Card", [ANA_AT_HEARTH]), clash("undone", "Hero", [ANA_AT_HEARTH])),
+    ...told(clash("gone", "Card", [ANA_AT_HEARTH]), clash("undone", "Hero", [ANA_AT_HEARTH])),
     ...told(clash("gone", "Card", [])),
     ...told(clash("since", "Card", [])),
   ]).toEqual([
@@ -64,6 +67,9 @@ it("PPL-CLASHWORDS: What happened to my change is said in one sentence by its ki
     "Ben removed 3 things you changed.",
     "You deleted “Card” with Hearth, which you had changed here.",
     "You took back “Card” with Hearth, which you had changed here.",
+    "You deleted 2 things with Hearth, which you had changed here.",
+    "You took back 2 things with Hearth, which you had changed here.",
+    "You removed 2 things with Hearth, which you had changed here.",
     "Someone deleted “Card”, which you changed.",
     "Not taken back: “Card” was changed after that.",
   ]);
@@ -97,5 +103,31 @@ it("PPL-NOTTAKENBACK: An undo the canvas cannot make says only what the canvas k
     "Not taken back: “Card” was changed after that.",
     "Not taken back: Something on Home was changed after that.",
     "Not taken back: you changed “Card” again after that.",
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/designs/people/clashLines.ts | const things = thingsOf(here).length; → const things = here.length;
+it("PPL-CLASHCOUNT: A thing whose two changes of mine both went is one thing in the note, and a number comes only from two different things on; breaks: one box I drew and recoloured is said as two things", () => {
+  const fill = { ...clash("gone", "Card"), of: "look" as const };
+  const made = { ...clash("gone", "Card"), of: "all" as const };
+  expect(told(made, fill)).toEqual(["Ben deleted “Card”, which you changed."]);
+  expect(told(made, fill, clash("gone", "Hero"))).toEqual(["Ben deleted 2 things you changed."]);
+});
+
+// witness: apps/web/src/components/zerops/designs/people/clashLines.ts | if (broughtBack.length > 0) { → if (false) {
+it("PPL-TAKENWORDS: What another's change did to my own work is said as what is known of it: a thing deleted, a thing I deleted brought back, else only that they changed the page after me; never took back unless somebody did; breaks: a deletion or a bring back is told as taken back", () => {
+  const said = (deleted: ReadonlyArray<string>, broughtBack: ReadonlyArray<string>) => {
+    const { line, press } = takenWords(
+      { file: "home.html", met: [], deleted, broughtBack },
+      () => "Home",
+      "Ben",
+    );
+    return [line, press ?? null];
+  };
+  expect([said(["k0"], []), said(["k0", "k1"], []), said([], ["Card"]), said([], [])]).toEqual([
+    ["Ben deleted “k0”, which you changed.", "Bring it back"],
+    ["Ben deleted 2 things you changed.", "Bring them back"],
+    ["Ben brought back “Card”, which you deleted.", "Delete it"],
+    ["Ben changed Home after you did.", null],
   ]);
 });
