@@ -5,6 +5,7 @@
  */
 import type { DesignListView } from "@t3tools/client-runtime/zerops/designList";
 import { designStanding } from "@t3tools/client-runtime/zerops/designStanding";
+import { failureWords } from "@t3tools/shared/failureWords";
 import { countWords } from "@t3tools/shared/listWords";
 import { agoWords } from "@t3tools/shared/timeWords";
 import {
@@ -375,16 +376,19 @@ function WayIn(
       | Omit<Extract<DesignStart, { readonly kind: "system" }>, "name">,
   ) => {
     const begins = props.onStart;
-    if (list.home === null || begins === undefined) return;
+    // Where it cannot start (no home for designs on this Mate) the start says why: never silence.
+    if (begins === undefined) return;
     setStarting(true);
     setFailure(null);
-    void begins({ ...begin, name: name.trim() }).then((why) => {
-      setStarting(false);
-      setFailure(why);
-      // It could not start: the grown picture goes, and why is said over the wall.
-      if (why !== null) props.onGrow(null);
-      else setTimeout(() => props.onGrow(null), STANDS_WITHIN_MS);
-    });
+    void begins({ ...begin, name: name.trim() })
+      .catch((error: unknown) => failureWords(error, "The design could not be started."))
+      .then((why) => {
+        setStarting(false);
+        setFailure(why);
+        // It could not start: the grown picture goes, and why is said over the wall.
+        if (why !== null) props.onGrow(null);
+        else setTimeout(() => props.onGrow(null), STANDS_WITHIN_MS);
+      });
   };
   const why = failure ?? (starting ? null : (props.told ?? null));
   const said = why === null ? null : <Failure cause={why} />;

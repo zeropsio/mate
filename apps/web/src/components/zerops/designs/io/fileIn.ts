@@ -34,13 +34,19 @@ export async function chooseAndBring(store: DesignSessionStore): Promise<void> {
 interface StartsFromFile {
   /** New designs whose file their canvas has not brought in yet. */
   readonly pending: ReadonlyMap<string, File>;
-  /** A new design whose file did not come, and the words that said why: the panel takes it away. */
-  readonly failed: { readonly path: string; readonly why: string } | null;
+  /**
+   * A new design whose file did not come, and the words that said why: the panel takes it away
+   * (`gone`), and the list says why until the next start.
+   */
+  readonly failed: { readonly path: string; readonly why: string; readonly gone: boolean } | null;
   readonly mark: (path: string, file: File) => void;
   /** Once, for the canvas that runs it: the file the design was started from. */
   readonly take: (path: string) => File | undefined;
   readonly fail: (path: string, why: string) => void;
-  readonly settle: (path: string) => void;
+  /** The panel took the design away. */
+  readonly gone: (path: string) => void;
+  /** A new start: what the last one said goes. */
+  readonly clear: () => void;
 }
 
 export const useStartsFromFile = create<StartsFromFile>()((set, get) => ({
@@ -55,9 +61,13 @@ export const useStartsFromFile = create<StartsFromFile>()((set, get) => ({
     set({ pending });
     return file;
   },
-  fail: (path, why) => set({ failed: { path, why } }),
-  settle: (path) => {
-    if (get().failed?.path === path) set({ failed: null });
+  fail: (path, why) => set({ failed: { path, why, gone: false } }),
+  gone: (path) => {
+    const failed = get().failed;
+    if (failed?.path === path) set({ failed: { ...failed, gone: true } });
+  },
+  clear: () => {
+    if (get().failed !== null) set({ failed: null });
   },
 }));
 

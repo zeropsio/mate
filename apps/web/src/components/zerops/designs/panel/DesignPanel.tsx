@@ -509,7 +509,7 @@ export function DesignPanel(props: DesignPanelProps) {
   // A new design stands on the project's design system where one stands, unless the person said no.
   const library = systemAt !== null && onSystem ? SYSTEM_FOLDER : undefined;
   const start = async (begin: DesignStart): Promise<string | null> => {
-    setFileFailed(null);
+    useStartsFromFile.getState().clear();
     if (list.state !== "known") return "The designs are still being read.";
     if (list.home === null) return `Update ${mate} to draw here.`;
     // A name a design has already becomes the next free one ("Coffee subscription 2"), as a copy
@@ -624,11 +624,9 @@ export function DesignPanel(props: DesignPanelProps) {
 
   // A design started from a file that did not come is taken away again, and why is said on the
   // list it was started from: nothing empty stays behind.
-  const [fileFailed, setFileFailed] = useState<string | null>(null);
   const failedFile = useStartsFromFile((state) => state.failed);
-  const takeAway = useEffectEvent((gone: DesignSource, why: string) => {
-    useStartsFromFile.getState().settle(gone.path);
-    setFileFailed(why);
+  const takeAway = useEffectEvent((gone: DesignSource) => {
+    useStartsFromFile.getState().gone(gone.path);
     showWayIn("list");
     void write(gone.path, [
       ...[...gone.files.values()].map((each) => ({
@@ -640,8 +638,13 @@ export function DesignPanel(props: DesignPanelProps) {
     ]);
   });
   useEffect(() => {
-    if (failedFile !== null && source !== null && failedFile.path === source.path)
-      takeAway(source, failedFile.why);
+    if (
+      failedFile !== null &&
+      !failedFile.gone &&
+      source !== null &&
+      failedFile.path === source.path
+    )
+      takeAway(source);
   }, [failedFile, source]);
 
   // The canvas's session, for what the head adds to the design (a page of the app).
@@ -954,7 +957,7 @@ export function DesignPanel(props: DesignPanelProps) {
             wayIn={wayIn}
             newName={starting?.name ?? ""}
             onNewName={nameNew}
-            told={fileFailed}
+            told={failedFile?.gone === true ? failedFile.why : null}
           />
         </div>
       </DesignLibrariesContext>
