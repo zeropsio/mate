@@ -77,6 +77,45 @@ export type RouteTarget =
   | { readonly kind: "overdue"; readonly end: OpeningEnd; readonly refusal?: string };
 
 /**
+ * What a route keeps of its Mate while it stays on one environment: its name, and that its project
+ * is gone. The end of a person's access also takes what named the environment, so without these the
+ * route would forget what it just said and look for the Mate again.
+ */
+export interface RouteMemory {
+  /** The organization and environment it is of: it says nothing of another one. */
+  readonly key: string;
+  readonly mateName: string | null;
+  readonly gone: Extract<Reachability, { readonly kind: "gone" }> | null;
+}
+
+/** The memory after a read: a Mate found again takes the loss back, a read naming nothing does not. */
+export function rememberRoute(
+  held: RouteMemory | null,
+  key: string,
+  target: RouteTarget | null,
+  mateName: string | null,
+): RouteMemory {
+  const before = held?.key === key ? held : { key, mateName: null, gone: null };
+  const read = target?.kind === "resolved" ? target.reachability : undefined;
+  const gone = read === undefined ? before.gone : read.kind === "gone" ? read : null;
+  const name = mateName ?? before.mateName;
+  return held === before && gone?.because === before.gone?.because && name === before.mateName
+    ? before
+    : { key, mateName: name, gone };
+}
+
+/** The target, holding the loss the route already said while nothing names its environment. */
+export function routeTargetRemembered(
+  target: RouteTarget | null,
+  memory: RouteMemory | null,
+  key: string,
+): RouteTarget | null {
+  return target?.kind === "unresolved" && memory?.key === key && memory.gone !== null
+    ? { kind: "resolved", reachability: memory.gone, conversationHeld: false }
+    : target;
+}
+
+/**
  * Whether a wait over this verdict may end a route's opening, wherever its deadline runs (the
  * route gate, the thread route): only a verdict with no words of its own (`opensQuietly`), or a
  * ready Mate whose conversation is not found, and never a Mate the owner's reads say is stopped.

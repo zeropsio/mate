@@ -317,7 +317,7 @@ export function mateNoticeVoice(
         reachability.because === "direct-not-found"
           ? `${name}'s project was deleted.`
           : reachability.because === "direct-forbidden"
-            ? `You no longer have access to ${name}'s project.`
+            ? `You no longer have access to ${name === "This Mate" ? "this Mate" : name}'s project.`
             : `${name}'s project isn't listed for this account.`,
         reachability.because === "direct-not-found"
           ? "This conversation is no longer available."

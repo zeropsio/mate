@@ -85,6 +85,12 @@ import {
 /** How a run reads when its own agent interrupted the turn, no Stop asked. */
 export const AGENT_STOPPED_ITSELF = "The agent stopped the turn itself.";
 
+/** How a run cut off reads when nothing more was said about why: a person reads it in the chat. */
+const CUT_WORDS: Record<Extract<TurnOutcome, { kind: "cut" }>["cause"], string> = {
+  "process-exit": "The agent's process exited.",
+  "session-closed": "The agent's session closed before the turn ended.",
+};
+
 /**
  * What a driver's terminal reason says of a run's end: the context outgrew what the model takes,
  * or the provider broke the turn off. Any other reason is the agent's own end.
@@ -722,7 +728,7 @@ const turnEnd = (run: RunRecord, outcome: TurnOutcome, driver: string | undefine
     case "cut":
       return stoppedBy !== undefined
         ? { kind: "stopped", by: stoppedBy }
-        : { kind: "crashed", reason: outcome.words ?? outcome.cause };
+        : { kind: "crashed", reason: outcome.words ?? CUT_WORDS[outcome.cause] };
   }
 };
 

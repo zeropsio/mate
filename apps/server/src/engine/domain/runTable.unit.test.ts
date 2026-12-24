@@ -339,3 +339,12 @@ it("ED191: Every state of a run meets every command and signal that names the ru
   );
   expect(undeclared).toEqual([]);
 });
+
+// witness: apps/server/src/engine/domain/decide.signals.ts | outcome.words ?? CUT_WORDS[outcome.cause] → outcome.words ?? outcome.cause
+it("ED-CUTWORDS: A turn cut off with nothing said about why ends in a sentence a person reads; breaks: the chat of a Mate handed over in the middle of a turn shows the code word session-closed", () => {
+  for (const cause of ["session-closed", "process-exit"] as const) {
+    const scene = play([...STATES.running, turnEnd({ kind: "cut", cause })]);
+    const end = scene.state.runs[r(2)]?.end;
+    expect(end?.kind === "crashed" ? end.reason : end).toMatch(/^The agent's .* .*\.$/);
+  }
+});

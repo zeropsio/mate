@@ -12,9 +12,11 @@ import type { Instant } from "@t3tools/client-runtime/zerops/environments";
 import {
   environmentLinkable,
   mateLink,
+  rememberRoute,
   resolveEnvironment,
   routeDeadlineRuns,
   routeTargetPastDeadline,
+  routeTargetRemembered,
   selectConversation,
   type ConversationAccess,
   type ConversationView,
@@ -24,6 +26,7 @@ import {
   type MateLink,
   type Reachability,
   type RouteHqWait,
+  type RouteMemory,
   type RouteTarget,
   type TargetKey,
 } from "@t3tools/client-runtime/zerops/environments";
@@ -377,7 +380,8 @@ export function useRouteGateInputs(
     useClientSettings((settings) => settings.timestampFormat),
     onHq,
   );
-  const targetOf = (overdue: boolean) =>
+  const [memory, setMemory] = useState<RouteMemory | null>(null);
+  const readTarget = (overdue: boolean) =>
     environmentId === null
       ? null
       : routeTarget({
@@ -400,6 +404,8 @@ export function useRouteGateInputs(
           organization: ORGANIZATION[organizationStatus],
           conversationHeld,
         });
+  const targetOf = (overdue: boolean) =>
+    routeTargetRemembered(readTarget(overdue), memory, routeKey);
   const projectId = environmentId === null ? null : openMate.projectId;
   const serviceId = environmentId === null ? undefined : openMate.serviceId;
   const { recovery, stopped } = useRouteMate(projectId, serviceId);
@@ -410,6 +416,13 @@ export function useRouteGateInputs(
   // stopped Mate, saying the conversation is absent, or leaving the route ends the wait and clears
   // its window.
   const waiting = targetOf(false);
+  const remembered = rememberRoute(
+    memory,
+    routeKey,
+    waiting,
+    mate.kind === "mate" ? mate.mate.name : null,
+  );
+  if (remembered !== memory) setMemory(remembered);
   const overdue = usePatienceSpent(
     routeDeadlineRuns(waiting, stopped) ? routeKey : null,
     STILL_READING_PATIENCE_MS,
@@ -439,7 +452,7 @@ export function useRouteGateInputs(
     target,
     serviceId,
     projectId,
-    mateName: mate.kind === "mate" ? mate.mate.name : "This Mate",
+    mateName: remembered.mateName ?? "This Mate",
     recovery,
     conversationHeld,
   };

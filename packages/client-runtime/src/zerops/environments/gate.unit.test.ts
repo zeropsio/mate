@@ -2,11 +2,14 @@ import { expect, it } from "vite-plus/test";
 
 import {
   openingMayEnd,
+  rememberRoute,
   routeDeadlineRuns,
   routeTargetPastDeadline,
+  routeTargetRemembered,
   selectRouteGate,
   type RouteGate,
   type RouteHqWait,
+  type RouteMemory,
   type RouteTarget,
 } from "./gate.ts";
 import type { Reachability } from "./reachability.ts";
@@ -95,4 +98,37 @@ it("EN-HELD-SHOWS: A route whose conversation the page already holds shows it wh
       runs: false,
     });
   }
+});
+
+// witness: packages/client-runtime/src/zerops/environments/gate.ts | read === undefined ? before.gone → read === undefined ? null
+it("EN-LOSS-HELD: A route that said its Mate's project is gone keeps saying it, by the Mate's name, once nothing names the environment any more, until the Mate is found again or the route moves; breaks: a colleague whose access was taken with the conversation open reads that it is lost, then a wait of 20 s, then that nobody knows where the conversation is", () => {
+  const unnamed: RouteTarget = {
+    kind: "unresolved",
+    discovery: "hq",
+    hq: { kind: "unconfirmed" },
+  };
+  const resolved = (reachability: Reachability): RouteTarget => ({
+    kind: "resolved",
+    reachability,
+    conversationHeld: true,
+  });
+  const ready = resolved({ kind: "ready", notice: null });
+  const gone = resolved({ kind: "gone", because: "direct-forbidden" });
+  let memory: RouteMemory | null = null;
+  const read = (key: string, target: RouteTarget, name: string | null) => {
+    const shown = routeTargetRemembered(target, memory, key)!;
+    memory = rememberRoute(memory, key, shown, name);
+    return [selectRouteGate(shown).kind, memory.mateName];
+  };
+  expect(read("org/a", unnamed, null)).toEqual(["wait", null]);
+  expect(read("org/a", ready, "Ada")).toEqual(["outlet", "Ada"]);
+  expect(read("org/a", unnamed, null)).toEqual(["wait", "Ada"]);
+  expect(read("org/a", gone, null)).toEqual(["unavailable", "Ada"]);
+  expect(read("org/a", unnamed, null)).toEqual(["unavailable", "Ada"]);
+  const held: RouteMemory | null = memory;
+  expect(rememberRoute(held, "org/a", null, null)).toBe(held);
+  expect(read("org/a", ready, null)).toEqual(["outlet", "Ada"]);
+  expect(read("org/a", unnamed, null)).toEqual(["wait", "Ada"]);
+  expect(read("org/a", gone, null)).toEqual(["unavailable", "Ada"]);
+  expect(read("org/b", unnamed, null)).toEqual(["wait", null]);
 });
