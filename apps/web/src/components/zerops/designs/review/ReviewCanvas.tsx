@@ -91,7 +91,12 @@ import { useChangeLines, usePageReader, usePageReads, type ChangeLines } from ".
 /** Between a page as it is now and as the change makes it; between its sizes; between pages. */
 const PAIR_GAP = 96;
 const SIZE_GAP = 200;
-const ROW_GAP = 260;
+const ROW_GAP = 320;
+/**
+ * A head (a page's, a frame's) keeps its own size down to this zoom and shrinks with the view
+ * below it: never taller than the room between two rows.
+ */
+const HEAD_LEAST = 0.25;
 /** The room a fit leaves around the pages, and over them for the corner's bars. */
 const FIT_EDGE = 72;
 const FIT_HEAD = 96;
@@ -394,6 +399,7 @@ export function ReviewCanvasView(props: ReviewCanvasViewProps) {
       ),
     [pages, pictureOf],
   );
+  const rowWidth = Math.max(0, ...frames.map((frame) => frame.x + frame.width));
   const [stage, setStage] = useState<HTMLDivElement | null>(null);
   const [room, setRoom] = useState<{ width: number; height: number } | null>(null);
   // The person's own view once they moved it; until then the canvas keeps every page in view.
@@ -728,6 +734,18 @@ export function ReviewCanvasView(props: ReviewCanvasViewProps) {
               ["--vz" as string]: view.zoom,
             }}
           >
+            {frames
+              .filter((frame) => frame.side === "now" && frame.size === REVIEW_SIZES[0])
+              .map((frame) => (
+                <RowHead
+                  key={frame.page.key}
+                  page={frame.page}
+                  same={sameAsNow.has(frame.page.key)}
+                  width={rowWidth}
+                  x={frame.x}
+                  y={frame.y}
+                />
+              ))}
             {frames.map((frame) => {
               const pair = pairId(frame.page.key, frame.size);
               const standing = standingOf(frame.page, frame.side, frame.size);
@@ -751,7 +769,6 @@ export function ReviewCanvasView(props: ReviewCanvasViewProps) {
                       : (shown) => showWhole(pair, shown)
                   }
                   picture={pictureOf(frame.page, frame.side, frame.size)?.url ?? null}
-                  same={frame.side === "change" && sameAsNow.has(frame.page.key)}
                   signIn={desktop.kind === "elsewhere" && desktop.signIn}
                   used={used === frame.id}
                   whole={
@@ -972,6 +989,40 @@ export function ReviewCanvasView(props: ReviewCanvasViewProps) {
 const SIDE_HEAD: Readonly<Record<ReviewSideName, string>> = { now: "Now", change: "This change" };
 
 /**
+ * A page's name and its address, once over its row at the left, above its frames' heads, at its
+ * own size whatever the zoom; "Same as now" where it was read the same at every size.
+ */
+function RowHead(props: {
+  readonly page: ReviewPage;
+  readonly same: boolean;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+}) {
+  const { page } = props;
+  return (
+    <div
+      className="absolute top-0 left-0 h-0"
+      style={{ transform: `translate(${String(props.x)}px, ${String(props.y)}px)` }}
+    >
+      <div
+        className="absolute bottom-0 left-0 flex h-8.5 origin-bottom-left items-end gap-1.5 pb-1.5 text-caption text-muted-foreground"
+        style={{
+          transform: `scale(calc(1 / max(var(--vz, 1), ${HEAD_LEAST}))) translateY(-100%)`,
+          width: `calc(${String(props.width)}px * max(var(--vz, 1), ${HEAD_LEAST}))`,
+        }}
+      >
+        <span className="min-w-0 truncate">
+          <span className="font-medium text-foreground">{page.name}</span>
+          <span className="opacity-70">{` ${page.path}`}</span>
+          {props.same ? <span className="opacity-70"> · Same as now</span> : null}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/**
  * One running copy of a page: its head (which side, and which copy of the app that is) at its own
  * size whatever the zoom, and the page in its frame, a look until it is used. Its head says where
  * the Mate's browser met a sign-in, with the page's own tab, and shows the page whole: a picture
@@ -988,8 +1039,6 @@ const PageFrame = memo(function PageFrame(props: {
   readonly onWhole: ((shown: boolean) => void) | undefined;
   /** The whole page's picture, once it came. */
   readonly picture: string | null;
-  /** Read at every size the same as now. */
-  readonly same: boolean;
 }) {
   const { frame, onWhole } = props;
   const side: ReviewSide = frame.page[frame.side];
@@ -1009,14 +1058,15 @@ const PageFrame = memo(function PageFrame(props: {
         // Its own size down to a small zoom (a phone-wide window's), smaller below it: never taller
         // than the room between two rows.
         style={{
-          transform: "scale(calc(1 / max(var(--vz, 1), 0.15)))",
-          width: `calc(${String(frame.width)}px * max(var(--vz, 1), 0.15))`,
+          transform: `scale(calc(1 / max(var(--vz, 1), ${HEAD_LEAST})))`,
+          width: `calc(${String(frame.width)}px * max(var(--vz, 1), ${HEAD_LEAST}))`,
         }}
       >
-        <span className="min-w-0 flex-1 truncate">
-          <span className="font-medium text-foreground">{SIDE_HEAD[frame.side]}</span>
-          <span className="opacity-70">{` · ${name} · ${side.copy}`}</span>
-          {props.same ? <span className="opacity-70"> · Same as now</span> : null}
+        <span className="flex min-w-0 flex-1">
+          {/* Which copy it is (Merged app, Draft #12) is its tooltip: the head says only the side. */}
+          <Tip label={side.copy} side="bottom">
+            <span className="truncate font-medium text-foreground">{SIDE_HEAD[frame.side]}</span>
+          </Tip>
         </span>
         <span className="flex shrink-0 items-center gap-0.5" data-canvas-chrome="">
           {props.signIn && url !== null ? (
