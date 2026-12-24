@@ -9,14 +9,21 @@
  * what the folder should hold, and the folder held before, tells a write the folder never got from
  * a write somebody made on it since.
  */
-import { DesignBy } from "@t3tools/contracts";
+import { DesignBy, DesignOp } from "@t3tools/contracts";
 import type { Id } from "@t3tools/shared/design/ops";
-import { OpStepSchema } from "@t3tools/shared/design/opSchema";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+
+/** One step of one file: its seat and counter, and its ops (the wire's, `DesignOp`). */
+const OpStepSchema = Schema.Struct({
+  seat: Schema.String,
+  clock: Schema.Number,
+  file: Schema.String,
+  ops: Schema.Array(DesignOp),
+});
 
 /** A file as a text known here held it: its contents by git's name (null: none), its ids. */
 const Held = Schema.Struct({

@@ -544,10 +544,6 @@
       "types": "./src/design/editOps.ts",
       "import": "./src/design/editOps.ts"
     },
-    "./design/opSchema": {
-      "types": "./src/design/opSchema.ts",
-      "import": "./src/design/opSchema.ts"
-    },
     "./design/steps": {
       "types": "./src/design/steps.ts",
       "import": "./src/design/steps.ts"

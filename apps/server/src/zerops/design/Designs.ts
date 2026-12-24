@@ -813,7 +813,14 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
             const subscription = yield* PubSub.subscribe(events);
             const first: DesignEvent =
               state === null ? yield* goneEvent : snapshotOf(designPath, state, address.prefix);
-            return Stream.concat(Stream.make(first), Stream.fromSubscription(subscription));
+            const name = projectName(designPath);
+            // A design of the project's is told with this Mate's place in the order of steps and
+            // each page's ids, as they are when it goes out.
+            const ordered = (event: DesignEvent) =>
+              project === undefined || name === null ? event : project.designs.inOrder(name, event);
+            return Stream.concat(Stream.make(first), Stream.fromSubscription(subscription)).pipe(
+              Stream.map(ordered),
+            );
           }),
         ),
       };
@@ -1092,33 +1099,84 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       files.add(edit.file);
     }
     const { folder } = yield* locate(input.path);
-    const result = yield* lockOf(folder).withPermits(1)(
-      Effect.tap(
-        Effect.flatMap(onDisk(folder, input.edits), (edits) => applyEdits(folder, edits, "person")),
-        (result) =>
-          result._tag === "written"
-            ? Effect.andThen(
-                drew(
-                  input.path,
-                  by,
-                  new Map(
-                    input.edits.map((edit) => [
-                      edit.file,
-                      edit.text === null ? null : encoder.encode(edit.text),
-                    ]),
-                  ),
+    /** The texts as written, a person's or the canvas's of a Mate before steps. */
+    const textsWritten = Effect.tap(
+      Effect.flatMap(onDisk(folder, input.edits), (edits) => applyEdits(folder, edits, "person")),
+      (result) =>
+        result._tag === "written"
+          ? Effect.andThen(
+              drew(
+                input.path,
+                by,
+                new Map(
+                  input.edits.map((edit) => [
+                    edit.file,
+                    edit.text === null ? null : encoder.encode(edit.text),
+                  ]),
                 ),
-                watched.get(folder)?.wrote(
-                  result.files,
-                  input.edits.flatMap((edit) => (edit.text === null ? [edit.file] : [])),
-                  by,
-                ) ?? Effect.void,
-              )
-            : Effect.void,
+              ),
+              watched.get(folder)?.wrote(
+                result.files,
+                input.edits.flatMap((edit) => (edit.text === null ? [edit.file] : [])),
+                by,
+              ) ?? Effect.void,
+            )
+          : Effect.void,
+    );
+    const name = projectName(input.path);
+    /**
+     * A canvas that sends its steps: the Mate takes them, by their seat and counter, and writes
+     * what they leave; their texts are not written as such. Null: not settled here yet, the
+     * texts go as written.
+     */
+    const stepsTaken = Effect.gen(function* () {
+      if (project === undefined || name === null || by?.kind !== "person") return null;
+      if (!input.edits.some(({ steps }) => steps !== undefined)) return null;
+      const taken = yield* project.designs.takeSteps(name, by, input.edits);
+      if (taken === null) return null;
+      const read = yield* Effect.forEach(
+        [...new Set([...input.edits.map(({ file }) => file), ...taken.changed])],
+        (file) =>
+          Effect.map(Effect.option(fs.readFile(path.join(folder, file))), (bytes) =>
+            Option.isNone(bytes)
+              ? { file, removed: true as const }
+              : {
+                  file,
+                  revision: revisionOf(bytes.value),
+                  text: decoder.decode(bytes.value),
+                },
+          ),
+      );
+      const files = read.flatMap((one) =>
+        "removed" in one ? [] : [{ file: one.file, revision: one.revision, text: one.text }],
+      );
+      const removed = read.flatMap((one) => ("removed" in one ? [one.file] : []));
+      const changed = new Set(taken.changed);
+      yield* (
+        watched.get(folder)?.wrote(
+          files.filter(({ file }) => changed.has(file)),
+          removed.filter((file) => changed.has(file)),
+          by,
+        ) ?? Effect.void
+      );
+      const answer: DesignWriteResult = {
+        _tag: "written",
+        files: project.designs.inOrder(name, {
+          _tag: "changed",
+          files,
+          assets: [],
+          removed,
+        }).files,
+        took: taken.took,
+      };
+      return answer;
+    }).pipe(Effect.mapError(() => failure("unwritable", "The design's steps could not be taken")));
+    const result = yield* lockOf(folder).withPermits(1)(
+      Effect.flatMap(stepsTaken, (taken): Effect.Effect<DesignWriteResult, DesignError> =>
+        taken !== null ? Effect.succeed(taken) : textsWritten,
       ),
     );
     if (result._tag === "written") {
-      const name = projectName(input.path);
       if (project !== undefined && name !== null && input.thread !== undefined)
         yield* project.designs.drawingIn(name, input.thread, true);
       yield* poke(folder);

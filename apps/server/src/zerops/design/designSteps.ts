@@ -381,3 +381,45 @@ export function putTogether(input: {
   }
   return { save: put.save, see: put.see, ready, mine, theirs, dropped, lost };
 }
+
+/** The `c:` names ops give that a page as it stands here does not hold: by the commit they name. */
+export const unknownNames = (
+  page: IdText,
+  steps: ReadonlyArray<OpStep>,
+): ReadonlyMap<string, ReadonlySet<Id>> => {
+  const held = new Set(page.ids.values());
+  const found = new Map<string, Set<Id>>();
+  for (const { ops } of steps)
+    for (const op of ops)
+      renamedOp(op, (id) => {
+        const named = /^c:(.+):\d+$/u.exec(id);
+        if (named !== null && !held.has(id)) {
+          const ids = found.get(named[1]!) ?? new Set<Id>();
+          ids.add(id);
+          found.set(named[1]!, ids);
+        }
+        return id;
+      });
+  return found;
+};
+
+/**
+ * What another Mate calls `c:<commit>:<n>` is the element n of that commit's text, whoever read
+ * the design first where: carried by likeness to the page as it stands here, it is the element
+ * this Mate knows under its own name (SAVES-OPS.md §1). `texts`: by commit, the file it held.
+ */
+export const resolvedNames = (
+  file: string,
+  page: IdText,
+  texts: ReadonlyMap<string, string>,
+): ReadonlyMap<Id, Id> => {
+  const names = new Map<Id, Id>();
+  for (const [commit, text] of texts) {
+    const carried = carriedIds(file, { text, ids: idsOf(text, commit) }, page.text, `~${commit}`);
+    for (const [at, id] of carried) {
+      const own = page.ids.get(at);
+      if (own !== undefined && id.startsWith(`c:${commit}:`) && own !== id) names.set(id, own);
+    }
+  }
+  return names;
+};

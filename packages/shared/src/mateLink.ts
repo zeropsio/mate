@@ -53,6 +53,7 @@ import {
   MateInterruption,
   CrewHandle,
   CrewTask,
+  DesignOp,
   ExecErrorReason,
   ExecRunInput,
   ExecRunResult,
@@ -82,7 +83,6 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { UsageLinkUp, UsageLinkDown } from "./agentUsage.ts";
-import { OpSchema } from "./design/opSchema.ts";
 import { HqRun, MateChanges, RepoName, Sha } from "./hqChanges.ts";
 import { HqAutoUpdatePolicy } from "./mateAutoUpdatePolicy.ts";
 
@@ -708,7 +708,7 @@ export const DesignChangeFile = Schema.Struct({
   /** The person whose hand wrote it; absent for the Mate's agent. HQ passes it on unchecked. */
   by: Schema.optionalKey(Schema.Struct({ userId: Schema.String, name: Schema.String })),
   /** What the write did, as ops on element ids (`design/ops`); absent from a Mate that sends none. */
-  ops: Schema.optionalKey(Schema.Array(OpSchema)),
+  ops: Schema.optionalKey(Schema.Array(DesignOp)),
 });
 export type DesignChangeFile = typeof DesignChangeFile.Type;
 

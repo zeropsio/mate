@@ -18,10 +18,13 @@ import {
   DesignBy,
   type DesignCarried,
   type DesignClash,
+  type DesignEvent,
+  type DesignFileEdit,
   type DesignHistory,
   DesignError,
   type DesignPlace,
   type DesignSaved,
+  type DesignStamp,
 } from "@t3tools/contracts";
 import { changeWords } from "@t3tools/shared/design/changed";
 import {
@@ -110,7 +113,15 @@ import {
   prunedLog,
   type Theirs,
 } from "./designRecord.ts";
-import { fileOps, idsAfter, putTogether, renamedOp, takeSave } from "./designSteps.ts";
+import {
+  fileOps,
+  idsAfter,
+  putTogether,
+  renamedOp,
+  resolvedNames,
+  takeSave,
+  unknownNames,
+} from "./designSteps.ts";
 import { makeWatches } from "./designWatch.ts";
 
 /**
@@ -298,6 +309,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   };
 
   const records = yield* makeDesignRecords(options.state);
+  /** This Mate's seat, the prefix of its canvases' seats: its project's id, once read. */
+  let seat: string | null = null;
   /** Each design's record as it stands, read from disk the first time; changed under its folder's lock. */
   const recorded = new Map<string, DesignRecord>();
   /** Designs whose record this start could not read: whose their folder's work is, nobody knows. */
@@ -874,6 +887,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     Effect.gen(function* () {
       const folder = folderOf(name);
       const me = (yield* options.mate).id;
+      seat = me;
       const stamp = { seat: me, clock: record.clock + 1 };
       const mine: Array<Mine> = [...record.mine];
       const kept = { ...record.folder };
@@ -1019,6 +1033,45 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     });
 
   /**
+   * Steps that name elements by a `c:` name this Mate calls otherwise (another Mate first read the
+   * design at another commit), with this Mate's names: each found by that commit's text.
+   */
+  const namedHere = (name: string, project: ReadonlyMap<string, IdText>, record: DesignRecord) =>
+    Effect.gen(function* () {
+      const names = new Map<string, ReadonlyMap<string, string>>();
+      for (const [file, page] of project) {
+        const unknown = unknownNames(
+          page,
+          [...record.mine, ...record.theirs].flatMap(({ step }) =>
+            step.file === file ? [step] : [],
+          ),
+        );
+        if (unknown.size === 0 || !["screen", "part"].includes(designFileKind(file))) continue;
+        const texts = new Map<string, string>();
+        for (const commit of unknown.keys()) {
+          if (!/^[0-9a-f]{40}$/u.test(commit) || !(yield* git.holds(commit))) continue;
+          const id = (yield* git.filesAt(commit, name)).get(file);
+          if (id !== undefined) texts.set(commit, yield* textOf(id));
+        }
+        names.set(file, resolvedNames(file, page, texts));
+      }
+      if (names.size === 0) return record;
+      const named = <A extends { readonly step: OpStep }>(one: A): A => {
+        const here = names.get(one.step.file);
+        return here === undefined
+          ? one
+          : {
+              ...one,
+              step: {
+                ...one.step,
+                ops: one.step.ops.map((op) => renamedOp(op, (id) => here.get(id) ?? id)),
+              },
+            };
+      };
+      return { ...record, mine: record.mine.map(named), theirs: record.theirs.map(named) };
+    });
+
+  /**
    * The design put together (`putTogether`) and put down: the record first, then the folder. A
    * write somebody beat sets the record back to what the folder holds. Null then.
    */
@@ -1033,11 +1086,13 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   ) =>
     Effect.gen(function* () {
       const folder = folderOf(name);
+      const project = yield* projectOf(record);
+      const { mine, theirs } = yield* namedHere(name, project, record);
       const put = putTogether({
         seat: (yield* options.mate).id,
-        project: yield* projectOf(record),
-        mine: record.mine,
-        theirs: record.theirs,
+        project,
+        mine,
+        theirs,
         log: record.log.map(({ step }) => step),
         now: yield* Clock.currentTimeMillis,
         within: OTHERS_SAVE_WITHIN_MS,
@@ -2503,6 +2558,82 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           Effect.logWarning("A person's write was not taken as a step yet", { cause }),
         ),
       ),
+    /**
+     * A person's steps on a design's files, from a canvas of this Mate's (`DesignFileEdit.steps`):
+     * each taken once by its seat and counter, a seat not of this Mate's refused, then the design
+     * put down, record first. Asked under the folder's lock. Answers what the steps were taken as
+     * (`took`) and the files as they stand then; null where the design is not settled here yet.
+     */
+    takeSteps: (name: string, by: DesignBy, edits: ReadonlyArray<DesignFileEdit>) =>
+      Effect.gen(function* () {
+        const known = recorded.get(name);
+        if (known === undefined) return null;
+        const folder = folderOf(name);
+        const me = (yield* options.mate).id;
+        const ours = (yield* readFolder(folder))?.files ?? NO_FILES;
+        let record = yield* takeOwn(name, known, namedIn(known, ours));
+        const has = (one: {
+          readonly seat: string;
+          readonly clock: number;
+          readonly file: string;
+        }) =>
+          [...record.mine, ...record.log].some(
+            ({ step }) =>
+              step.seat === one.seat && step.clock === one.clock && step.file === one.file,
+          );
+        const took: Array<DesignStamp> = [];
+        const made: Array<OpStep> = [];
+        for (const { file, steps } of edits)
+          for (const { seat: from, clock, ops } of steps ?? []) {
+            // Only a canvas of this Mate's draws as it.
+            if (!from.startsWith(`${me}.`)) continue;
+            if (!took.some((one) => one.seat === from && one.clock === clock))
+              took.push({ seat: from, clock });
+            const step = { seat: from, clock, file, ops };
+            if (
+              has(step) ||
+              made.some((one) => one.seat === from && one.clock === clock && one.file === file)
+            )
+              continue;
+            made.push(step);
+          }
+        record = {
+          ...record,
+          mine: [...record.mine, ...made.map((step) => ({ step, by: { ...by, mate: me } }))],
+          clock: Math.max(record.clock, ...made.map(({ clock }) => clock)),
+        };
+        if (made.length > 0) untold.set(name, [...(untold.get(name) ?? []), ...made]);
+        const put = yield* putDown(name, ours, record, (edits) =>
+          Effect.map(disk.write(folder, edits, "person"), (wrote) => wrote._tag !== "conflict"),
+        );
+        // Not written: they are in the record, and the next settle puts them down.
+        if (put === null)
+          yield* keepRecord(name, { ...(yield* recordOf(name)), mine: record.mine });
+        else yield* tellLost(name, record.brought, put.put.lost);
+        const now = (yield* readFolder(folder))?.files ?? NO_FILES;
+        const changed = [...new Set([...ours.keys(), ...now.keys()])].filter(
+          (file) => ours.get(file) !== now.get(file),
+        );
+        return { took, changed };
+      }),
+    /** A design's event with this Mate's place in the order, and each page's ids as the folder holds it. */
+    inOrder: <E extends DesignEvent>(name: string, event: E): E => {
+      const record = recorded.get(name);
+      if (record === undefined || seat === null || event._tag === "gone") return event;
+      return {
+        ...event,
+        seat,
+        clock: record.clock,
+        files: event.files.map((file) => {
+          const held = record.folder[file.file];
+          return held === undefined ||
+            !["screen", "part"].includes(designFileKind(file.file)) ||
+            contentId(encoder.encode(file.text)) !== held.id
+            ? file
+            : { ...file, ids: held.ids };
+        }),
+      };
+    },
     /** Whose hand wrote a file last, while it holds what they wrote; null for an agent's. */
     handOn: (name: string, file: string, id: string | null): DesignBy | null => {
       const hand = drawn.get(name)?.get(file);
