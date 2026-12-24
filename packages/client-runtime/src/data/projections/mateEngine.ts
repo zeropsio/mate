@@ -196,10 +196,8 @@ interface EngineMessage extends OrchestrationMessage {
   readonly mateAnswerTo?: MateMessageFrom;
   /** With `mateAnswerTo`: the note went as a later follow-up to that answer, named so. */
   readonly mateFollowUp?: true;
-  /** The sizes of the pictures its words show, by the target they name. */
-  readonly pictures?: ReadonlyArray<NotePicture>;
-  /** The films its words show that were kept with it, by the target they name. */
-  readonly films?: ReadonlyArray<NoteFilm>;
+  /** The pictures and films its words show, by the target they name. */
+  readonly pictures?: ReadonlyArray<NotePicture | NoteFilm>;
   /** Sent by a press on a page (an ask a side panel wrote), never typed by the person. */
   readonly fromPanel?: true;
   /** With `fromPanel`: who pressed its send, as the engine recorded them (a person's subject). */
@@ -455,8 +453,9 @@ function messageOf(
         streaming: item.streaming,
         ...(to === undefined ? {} : { mateAnswerTo: namedAsMenu(to.to, mateNamesOf) }),
         ...(to?.followUp === true ? { mateFollowUp: true as const } : {}),
-        ...(item.pictures === undefined ? {} : { pictures: item.pictures }),
-        ...(item.films === undefined ? {} : { films: item.films }),
+        ...(item.pictures === undefined && item.films === undefined
+          ? {}
+          : { pictures: [...(item.pictures ?? []), ...(item.films ?? [])] }),
       };
     }
     case "thought":

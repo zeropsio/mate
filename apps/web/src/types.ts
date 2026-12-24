@@ -7,7 +7,6 @@ import type {
   MateTaskMessage,
   MateTaskSource,
   MessageAbout,
-  NoteFilm,
   OrchestrationMessage,
   OrchestrationProposedPlan,
   OrchestrationSession,
@@ -57,8 +56,9 @@ export interface ShownPictureSize {
   readonly target: string;
   /** The bytes the answer showed, kept with it: drawn instead of what lies at its path by now. */
   readonly asset?: string | undefined;
-  readonly width: number;
-  readonly height: number;
+  /** Absent for a film. */
+  readonly width?: number | undefined;
+  readonly height?: number | undefined;
 }
 
 export interface ChatMessage extends Omit<OrchestrationMessage, "attachments"> {
@@ -91,10 +91,8 @@ export interface ChatMessage extends Omit<OrchestrationMessage, "attachments"> {
   readonly mateAnswerTo?: MateMessageFrom | undefined;
   /** With `mateAnswerTo`: the note went as a later follow-up to that answer ("followed up Fen"). */
   readonly mateFollowUp?: true | undefined;
-  /** The sizes of the pictures its words show, by the target they name. */
+  /** The pictures and films its words show, by the target they name. */
   readonly pictures?: ReadonlyArray<ShownPictureSize> | undefined;
-  /** The films its words show that were kept with it, by the target they name. */
-  readonly films?: ReadonlyArray<NoteFilm> | undefined;
   /**
    * Sent by a press on a page for the person (a request a panel wrote, another Mate's proposal they
    * approved): drawn as that request, never as the person's own words.

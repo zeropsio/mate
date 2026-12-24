@@ -11,11 +11,7 @@ import {
   selectMessageImageResources,
 } from "../../session-logic";
 import { type ChatImageAttachment, type ChatMessage, isImageAttachment } from "../../types";
-import ChatMarkdown, {
-  MarkdownFilmsContext,
-  MarkdownPictureSizesContext,
-  MESSAGE_HEADING_LEVEL,
-} from "../ChatMarkdown";
+import ChatMarkdown, { MarkdownPictureSizesContext, MESSAGE_HEADING_LEVEL } from "../ChatMarkdown";
 import { queuedBubbleState } from "../../queuedMessageStore";
 import { ArrowUpIcon, ClockIcon, RotateCcwIcon, XIcon, SquareKanbanIcon } from "lucide-react";
 import { Button } from "../ui/button";
@@ -680,16 +676,14 @@ function MateProse({
   // its turn left running; a line that opens nothing stays in the words.
   const tried = message.streaming ? null : answerTryOf(messageText, report, ctx.threadRef);
   const words = (
-    <MarkdownFilmsContext value={message.films}>
-      <MarkdownPictureSizesContext value={message.pictures}>
-        <MateProseWords
-          at={message.createdAt}
-          streaming={Boolean(message.streaming)}
-          text={tried === null ? messageText : tried.rest}
-          turnId={message.turnId}
-        />
-      </MarkdownPictureSizesContext>
-    </MarkdownFilmsContext>
+    <MarkdownPictureSizesContext value={message.pictures}>
+      <MateProseWords
+        at={message.createdAt}
+        streaming={Boolean(message.streaming)}
+        text={tried === null ? messageText : tried.rest}
+        turnId={message.turnId}
+      />
+    </MarkdownPictureSizesContext>
   );
   return (
     <div className="min-w-0">

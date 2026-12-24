@@ -29,7 +29,6 @@ import {
 } from "lucide-react";
 import type {
   EnvironmentId,
-  NoteFilm,
   ScopedThreadRef,
   ServerProviderSkill,
   ThreadLinkedPullRequest,
@@ -1531,11 +1530,6 @@ export const MarkdownPictureSizesContext = React.createContext<
   ReadonlyArray<ShownPictureSize> | undefined
 >(undefined);
 
-/** The films a text shows that its record kept, by the target the text names. */
-export const MarkdownFilmsContext = React.createContext<ReadonlyArray<NoteFilm> | undefined>(
-  undefined,
-);
-
 /** A file a text names, drawn as a link by a host that can open it ({@link MarkdownFileContext}). */
 export interface MarkdownFileElsewhere {
   /** Its path in the workspace the text's `cwd` names. */
@@ -1632,9 +1626,7 @@ const ChatMarkdownWorkspaceMedia = memo(function ChatMarkdownWorkspaceMedia(prop
 }) {
   const { alt, path, source } = props;
   const film = isWorkspaceFilmPreviewPath(path);
-  const pictures = use(MarkdownPictureSizesContext);
-  const films = use(MarkdownFilmsContext);
-  const told = film ? toldOfPicture(films, props) : toldOfPicture(pictures, props);
+  const told = toldOfPicture(use(MarkdownPictureSizesContext), props);
   const assetUrl = useAssetUrlState(
     props.threadRef.environmentId,
     {
