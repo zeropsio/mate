@@ -1063,6 +1063,21 @@ function foldPage(
   const inDeleted = new Set(
     shapes.flatMap(({ op }) => (op.op === "delete" ? [op.id, ...op.ids] : [])),
   );
+  const standsAt = (id: Id): Place | null => {
+    const el = elOf(doc, id);
+    if (el === undefined || el.parent === null) return null;
+    const kids = elementsIn(el.parent);
+    const before = kids[kids.indexOf(el) - 1];
+    return {
+      parent: el.parent.id,
+      after: before === undefined ? null : idOfKid(doc, before),
+    };
+  };
+  const made = new Set(
+    shapes.flatMap(({ op }) => (op.op === "insert" || op.op === "restore" ? [op.id] : [])),
+  );
+  const knownHere = (id: Id) =>
+    id === "body" || doc.atOf.has(id) || parentOf.has(id) || made.has(id) || inDeleted.has(id);
   const said = new Set<Id>();
   for (const { op } of shapes) {
     const place =
@@ -1082,9 +1097,20 @@ function foldPage(
             buried(op.id) !== null ||
             inDeleted.has(op.id))),
     );
-    if (op.op === "move") placeOf.set(op.id, { ...op.from, stamp: NEVER });
+    // Where it stood before: where its mover saw it, unless that holder is nothing this fold
+    // knows (another's step it does not hold made it): then where the page it starts from has it.
+    if (op.op === "move")
+      placeOf.set(op.id, {
+        ...(knownHere(op.from.parent) ? op.from : (standsAt(op.id) ?? op.from)),
+        stamp: NEVER,
+      });
     if (op.op === "delete")
-      placeOf.set(op.id, { parent: op.parent, after: op.after, stamp: NEVER });
+      placeOf.set(op.id, {
+        ...(knownHere(op.parent)
+          ? { parent: op.parent, after: op.after }
+          : (standsAt(op.id) ?? { parent: op.parent, after: op.after })),
+        stamp: NEVER,
+      });
   }
   const holderOf = (id: Id) =>
     moving.has(id) ? placeOf.get(id)?.parent : (parentOf.get(id) ?? baseParent(id));

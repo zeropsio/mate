@@ -1218,6 +1218,48 @@ describe("structure decided by the order", () => {
     });
   });
 
+  const shelf = page(
+    '<section><div class="grid"><p>A</p><p>B</p></div></section>',
+    "<footer></footer>",
+  );
+  // witness: packages/shared/src/design/ops.ts | ...(knownHere(op.from.parent) ? op.from : (standsAt(op.id) ?? op.from)), → ...op.from,
+  it("DSG-OPS-PLACEUNKNOWN-MOVE: Ana drags the grid out of the box Ben put it in, before Ben's Mate saved his box; her save holds the grid in the footer; breaks: her save loses the grid, gone from the project though nobody deleted it", () => {
+    const out = step("juno", 2, {
+      op: "move",
+      id: "c:p0:1",
+      from: { parent: "s:mira:1:0", after: null },
+      parent: "c:p0:4",
+      after: null,
+    });
+    const saved = pageNow(FILE, project(shelf), [out]);
+    expect(saved.text).toContain('<footer><div class="grid"><p>A</p><p>B</p></div></footer>');
+    expect(saved.lost).toEqual([]);
+  });
+
+  // witness: packages/shared/src/design/ops.ts | ...(knownHere(op.parent) → ...(true
+  it("DSG-OPS-PLACEUNKNOWN-DELETE: Ana drags the grid out of a section Ben put in a box of his, then deletes the section, before Ben's Mate saved his box; her save holds the grid in the footer and no section; breaks: her save loses the grid with the section", () => {
+    const steps = [
+      step("juno", 2, {
+        op: "move",
+        id: "c:p0:1",
+        from: { parent: "c:p0:0", after: null },
+        parent: "c:p0:4",
+        after: null,
+      }),
+      step("juno", 3, {
+        op: "delete",
+        id: "c:p0:0",
+        was: "<section></section>",
+        ids: ["c:p0:0"],
+        parent: "s:mira:1:0",
+        after: null,
+      }),
+    ];
+    const saved = pageNow(FILE, project(shelf), steps);
+    expect(saved.text).toContain('<footer><div class="grid"><p>A</p><p>B</p></div></footer>');
+    expect(saved.text).not.toContain("<section>");
+  });
+
   // witness: packages/shared/src/design/ops.ts | madeUnsaved.has(step.file) || → false ||
   it("DSG-OPS-WAITPAGE: Ben deleting Ana's new page before her Mate saved it, and taking that back, waits for her save; breaks: Ben's Mate saves Ana's page as his, and her save makes it twice", () => {
     const made = {
