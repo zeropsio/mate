@@ -18,7 +18,8 @@ export const hqChangeMetadataFamily: FamilySpec<"hqChangeMetadata"> = {
     suffix: "hq-change-metadata",
     leaving: "removed",
     demand: "detail",
-    released: "forgotten",
+    // A change's page stands whole on a return; its next hold reads it again (`hqNavigationLink`).
+    released: "kept",
   },
   sampled: {
     path: ({ ownerId }) => {

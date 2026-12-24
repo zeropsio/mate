@@ -446,7 +446,10 @@ export function hqNavigationLink(options: {
       Effect.runSync(
         Effect.map(Clock.currentTimeMillis, (now) => {
           if (!demanded) {
-            refresh.delete(scope);
+            // A change's record is kept for a return, and read again on its next hold: its review
+            // may have moved meanwhile, and nothing pushes it.
+            if (scopeSpec(scope).family === "hqChangeMetadata") refresh.add(scope);
+            else refresh.delete(scope);
             const fed = fedBy(scope);
             store.dispatch({ kind: "release", scopes: fed, now });
             // What the release forgot is no longer held: the next hold asks HQ for it whole,
