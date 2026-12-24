@@ -140,6 +140,8 @@ import { makeWatches } from "./designWatch.ts";
 const OTHERS_SAVE_WITHIN_MS = 45_000;
 /** A design that says saving this long with no save is said in the log, with what waits for what. */
 const SAVING_TOO_LONG_MS = 45_000;
+/** Another Mate's frames a design keeps before its first settle here. */
+const EARLY_KEPT = 64;
 /** How long a save HQ did not take waits to be tried again, doubling while it does not. */
 const RETRY_FIRST_MS = 30_000;
 const RETRY_LONGEST_MS = 5 * 60_000;
@@ -2037,6 +2039,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           }
         }
       }
+      // What others drew before a design's first settle here, now that it settled.
+      for (const name of early.keys()) yield* takeEarly(name);
       const passed = yield* Clock.currentTimeMillis;
       // Another Mate's live steps in a file go back together, past the last of them.
       for (const { theirs } of recorded.values()) {
@@ -2487,10 +2491,52 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
    * before ops), its text diffed once against the text it was made on, where that is known here.
    * `landed` is told what stands then, before anybody else writes or reads the folder.
    */
+  /**
+   * Another Mate's frames heard before a design's first settle here (just started, or just
+   * opened): kept, at most the last `EARLY_KEPT` and none past the time their steps would go back
+   * anyway, and taken in the order they came right after that settle, then whatever came during
+   * it. Dropped, its steps would show here only at their maker's save.
+   */
+  const early = new Map<
+    string,
+    ReadonlyArray<{
+      readonly change: DesignChangeDown;
+      readonly landed: Landed;
+      readonly at: number;
+    }>
+  >();
   const take = (change: DesignChangeDown, landed: Landed) =>
     Effect.gen(function* () {
       const { design: name } = change;
-      if (!opened || !isDesignName(name)) return;
+      if (!isDesignName(name)) return;
+      if (!opened || settledHere(name) === undefined || early.has(name)) {
+        const at = yield* Clock.currentTimeMillis;
+        const kept = (early.get(name) ?? []).filter((one) => one.at + OTHERS_SAVE_WITHIN_MS > at);
+        early.set(name, [...kept, { change, landed, at }].slice(-EARLY_KEPT));
+        // The first settle comes at once; what HQ holds comes with it.
+        return lookNow(name);
+      }
+      yield* takeNow(change, landed);
+    });
+  /** What came before a design's first settle, taken once it settled, in the order it came. */
+  const takeEarly = (name: string) =>
+    Effect.gen(function* () {
+      if (!opened || settledHere(name) === undefined) return;
+      for (;;) {
+        const [first, ...rest] = early.get(name) ?? [];
+        if (first === undefined) return early.delete(name);
+        early.set(name, rest);
+        if (first.at + OTHERS_SAVE_WITHIN_MS > (yield* Clock.currentTimeMillis))
+          yield* takeNow(first.change, first.landed).pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning("Another Mate's change of a design was not taken live", { cause }),
+            ),
+          );
+      }
+    });
+  const takeNow = (change: DesignChangeDown, landed: Landed) =>
+    Effect.gen(function* () {
+      const { design: name } = change;
       const sender = [change.mate, change.run, name].join("\n");
       if (change.seq <= (heardFrom.get(sender) ?? 0)) return;
       // Deleted whole: its save says so, and by whom.
@@ -2498,8 +2544,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         change.files.some(({ path: file, content }) => file === MANIFEST_FILE && content === null)
       )
         return lookNow(name);
-      // Not settled here yet: the first look brings it with the rest.
-      if (settledHere(name) === undefined) return lookNow(name);
       const folder = folderOf(name);
       const hand = (by: DesignChangeDown["files"][number]["by"]): DesignBy =>
         by === undefined
