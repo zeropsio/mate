@@ -27,6 +27,7 @@ import {
   type LiveCall,
   type TurnHeaderActivity,
 } from "./liveCalls.logic";
+import { forgetKeptOpens } from "./keptOpens";
 import type { RecordItem, RunStatus } from "./timelineRows/row";
 import type { BackgroundWork } from "@t3tools/contracts";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
@@ -1396,10 +1397,11 @@ export function transitionRunFold(conversation: string, run: string, input: RunF
 }
 
 /**
- * The person left a conversation: every run in it folds, so when they come
- * back it is folded from the first frame and nothing moves.
+ * The person left a conversation: every run in it folds, and whatever else they opened in it shuts
+ * (`forgetKeptOpens`), so when they come back it is folded from the first frame and nothing moves.
  */
 export function forgetRunFolds(conversation: string): void {
+  forgetKeptOpens(conversation);
   const hid = hiddenLive.delete(conversation);
   if (!runFolds.delete(conversation) && !hid) return;
   runFoldsChanged();

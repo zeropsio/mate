@@ -129,6 +129,7 @@ import {
   type TimelineRowSharedState,
 } from "./timelineContext";
 import { makeTimelineRowReads, TimelineRowReadsCtx, useRowReadsAt } from "./timelineRowReads";
+import { TimelineRowKeyCtx } from "./keptOpens";
 import type { DockModel } from "./conversationDock.logic";
 import type { HelperGroup } from "./helperGroups.logic";
 import {
@@ -181,7 +182,9 @@ function TimelineRowRoot({
       className={cn("mx-auto w-full min-w-0 overflow-x-clip", wide ? "max-w-6xl" : "max-w-3xl")}
       data-timeline-root={id}
     >
-      <TimelineRowReadsCtx value={useRowReadsAt(place)}>{children}</TimelineRowReadsCtx>
+      <TimelineRowKeyCtx value={id}>
+        <TimelineRowReadsCtx value={useRowReadsAt(place)}>{children}</TimelineRowReadsCtx>
+      </TimelineRowKeyCtx>
     </div>
   );
 }

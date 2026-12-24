@@ -106,6 +106,7 @@ import {
 } from "./runCard.logic";
 import { TimelineRowCtx } from "./timelineContext";
 import { useTimelineRowReading } from "./timelineRowReads";
+import { useKeptPlace } from "./keptOpens";
 import { InlineButton } from "../ui/button";
 import { Text } from "../ui/text";
 import { WaitLine } from "../zerops/WaitLine";
@@ -187,8 +188,9 @@ interface Landing {
  * closed to that line, and "Show work" opens the scroll under it.
  */
 export function RunChat({ row }: { readonly row: RecordRow }) {
-  // What the person opened, kept as a row lands from the slot in the history.
-  const [carriedOpen] = useState(() => new Map<string, Carried>());
+  // What the person opened, kept as a row lands from the slot in the history, and while the
+  // conversation is kept (`useKeptPlace`).
+  const carriedOpen = useKeptPlace("carried", () => new Map<string, Carried>());
   // Its log's lines as last built: one that draws the same is the same line (`chatLines`).
   const [lineCache] = useState<LineCache>(() => new Map());
   const ctx = use(TimelineRowCtx);

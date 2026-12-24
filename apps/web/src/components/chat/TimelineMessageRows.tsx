@@ -362,6 +362,7 @@ export function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "me
               fileUrls={fileUrls}
               renderText={(segment) => (
                 <CollapsibleUserMessageBody
+                  part={String(segment.after)}
                   text={segment.text}
                   terminalContexts={[...(pictureContexts?.get(segment.after) ?? [])]}
                   skills={ctx.skills}

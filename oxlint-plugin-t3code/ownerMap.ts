@@ -2304,6 +2304,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`useCrewCardsComing` from `zerops/crew/useCrew.ts`: HQ's digest says a crew's run is on and its feed has not answered, so the conversation waits for the card before it shows",
   },
   {
+    concept: "what the person opened in a conversation's rows",
+    owner: [`${WEB}/components/chat/keptOpens.ts`],
+    answer: ["useKeptOpen", "useKeptPlace", "TimelineRowKeyCtx", "forgetKeptOpens"],
+    derive: [],
+    read: "`useKeptOpen` from `components/chat/keptOpens.ts`: a fold the person set in a row stands as they left it while the conversation is kept",
+  },
+  {
     concept: "the crew at work a crew's start would wait behind",
     owner: [`${WEB}/zerops/crew/useCrew.ts`],
     answer: ["useCrewAheadOf"],

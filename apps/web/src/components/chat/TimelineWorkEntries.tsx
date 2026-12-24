@@ -1,7 +1,8 @@
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { AssetImage, ImageUnavailable } from "~/assets/AssetImage";
 import { CodeBlock } from "~/components/ui/code-block";
-import { memo, use, useMemo, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { memo, use, useMemo, type KeyboardEvent, type MouseEvent } from "react";
+import { useKeptOpen } from "./keptOpens";
 import {
   workEntryDisplayIndicatesToolFailure,
   workEntrySignalsSevereFailure,
@@ -323,7 +324,7 @@ const PlainWorkEntryRow = memo(function PlainWorkEntryRow(props: {
 }) {
   const { workEntry, workspaceRoot, isExpandedToolGroupEntry } = props;
   const { timestampFormat } = use(TimelineRowCtx);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useKeptOpen(`work:${workEntry.id}`, false);
   const iconConfig = workToneIcon(workEntry.tone);
   const showWarningIndicator = workEntry.sourceActivityKind === "runtime.warning";
   const showFailedIndicator = workEntryDisplayIndicatesToolFailure(workEntry);
@@ -377,12 +378,12 @@ const PlainWorkEntryRow = memo(function PlainWorkEntryRow(props: {
         tabIndex: 0 as const,
         "aria-label": accessibleDisplayText,
         "aria-expanded": expanded,
-        onClick: () => setExpanded((v) => !v),
+        onClick: () => setExpanded(!expanded),
         // Only the row itself: Enter or Space on an action inside the expanded row is that action's.
         onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => {
           if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
             e.preventDefault();
-            setExpanded((v) => !v);
+            setExpanded(!expanded);
           }
         },
       }

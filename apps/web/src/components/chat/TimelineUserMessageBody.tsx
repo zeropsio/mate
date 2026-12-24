@@ -1,6 +1,6 @@
 import { FoldButton } from "~/components/ui/opens";
 import type { ServerProviderSkill } from "@t3tools/contracts";
-import { Fragment, memo, use, useState, type ReactNode } from "react";
+import { Fragment, memo, use, type ReactNode } from "react";
 import { ReviewCommentDiff } from "./ReviewCommentDiff";
 import ChatMarkdown, { MESSAGE_HEADING_LEVEL } from "../ChatMarkdown";
 import { Card } from "../ui/card";
@@ -20,6 +20,7 @@ import { SkillInlineText } from "./SkillInlineText";
 import { MateMentionsContext } from "./MateMentionChip";
 import { FOLD_FADE_MASK, foldsLikeAMessage } from "./messageFold";
 import { TimelineRowCtx } from "./timelineContext";
+import { useKeptOpen } from "./keptOpens";
 import { formatWorkspaceRelativePath } from "../../filePathDisplay";
 import {
   formatReviewCommentFence,
@@ -54,8 +55,10 @@ export const CollapsibleUserMessageBody = memo(function CollapsibleUserMessageBo
   skills: ReadonlyArray<Pick<ServerProviderSkill, "name" | "displayName">>;
   markdownCwd: string | undefined;
   footer?: ReactNode;
+  /** Which of its row's bodies it is: shown whole, it stays so while the conversation is kept. */
+  part?: string;
 }) {
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useKeptOpen(`full:${props.part ?? ""}`, false);
   const hasVisibleBody = props.text.trim().length > 0 || props.terminalContexts.length > 0;
   // The person's words fold as the Mate's do in its run's chat: one rule for both.
   const canCollapse = hasVisibleBody && foldsLikeAMessage(props.text);
@@ -100,7 +103,7 @@ export const CollapsibleUserMessageBody = memo(function CollapsibleUserMessageBo
               type="button"
               size="sm"
               aria-expanded={expanded}
-              onClick={() => setExpanded((value) => !value)}
+              onClick={() => setExpanded(!expanded)}
             >
               {expanded ? "Show less" : "Show full message"}
             </FoldButton>

@@ -20,6 +20,7 @@ import { type ReactNode, useState } from "react";
 import { cn } from "~/lib/utils";
 import { AnimatedHeight } from "../AnimatedHeight";
 import { PROVIDER_ICON_BY_PROVIDER } from "../chat/providerIconUtils";
+import { useKeptOpen } from "../chat/keptOpens";
 import { Button, InlineButton } from "../ui/button";
 import { InlineFold, OpensSign } from "../ui/opens";
 import { Card } from "../ui/card";
@@ -672,15 +673,18 @@ function PieceGroup({
   words,
   folds = false,
   opens = false,
+  name,
   children,
 }: {
   readonly words: string;
   readonly folds?: boolean;
   /** It stands open until the reader folds it. */
   readonly opens?: boolean;
+  /** Which group it is: a fold the reader set stays so while the conversation is kept. */
+  readonly name?: string;
   readonly children: ReactNode;
 }) {
-  const [pressed, setPressed] = useState<boolean | null>(null);
+  const [pressed, setPressed] = useKeptOpen<boolean | null>(`pieces:${name ?? ""}`, null);
   const open = !folds || (pressed ?? opens);
   const rows = (
     <div className="grid min-w-0 pt-1" role="list">
@@ -766,18 +770,19 @@ export function CrewPieceList({
         <PieceGroup words={CREW_TASK_WORDS.piecesNext}>{rows(next.slice(0, shown))}</PieceGroup>
       )}
       {later.length === 0 ? null : (
-        <PieceGroup folds words={CREW_TASK_WORDS.piecesLater(later.length)}>
+        <PieceGroup folds name="later" words={CREW_TASK_WORDS.piecesLater(later.length)}>
           {rows(later)}
         </PieceGroup>
       )}
       {done.length === 0 ? null : (
-        <PieceGroup folds opens={!long} words={CREW_TASK_WORDS.piecesDone(done.length)}>
+        <PieceGroup folds name="done" opens={!long} words={CREW_TASK_WORDS.piecesDone(done.length)}>
           {rows(done)}
         </PieceGroup>
       )}
       {notAdded.length === 0 ? null : (
         <PieceGroup
           folds
+          name="not-added"
           // Nobody waits for these: they stand open only where nothing else is left to read.
           opens={now.length + next.length + done.length === 0}
           words={CREW_TASK_WORDS.piecesNotAdded(notAdded.length)}
