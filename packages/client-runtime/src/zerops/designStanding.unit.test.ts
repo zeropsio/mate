@@ -39,3 +39,25 @@ it("ZV-DESIGNSTEP: A design offers the one press that takes it further: Merge wh
     expect(designStanding(design, "Opal", false)?.step ?? null).toBeNull();
   }
 });
+
+// witness: packages/client-runtime/src/zerops/designStanding.ts | if (moment?.writing === true && mayDraw) return { ...at("Saving"), moving: true }; → void moment;
+it("ZV-DESIGNWRITING: While what the person drew is on its way to the Mate, the design says Saving, whatever the Mate said last, and offers no press that rests on a save; one who only looks reads what the Mate says; breaks: Ana draws on a slow link and the sign says saved, Merge pressable, for twenty seconds", () => {
+  const stood = {
+    saved: {
+      _tag: "saved" as const,
+      at: "2026-12-24T20:00:00.000Z",
+      by: [],
+      place: { main: "new" as const },
+    },
+  };
+  const moment = { now: Date.parse("2026-12-24T20:01:00.000Z"), drawing: null };
+  expect(
+    [
+      designStanding(stood, "Juno", true, { ...moment, writing: true }),
+      designStanding(stood, "Juno", false, { ...moment, writing: true }),
+    ].map((one) => [one?.word, one?.step?.label ?? null]),
+  ).toEqual([
+    ["Saving", null],
+    ["Not merged yet", null],
+  ]);
+});

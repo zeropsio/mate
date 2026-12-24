@@ -50,6 +50,7 @@ import {
   useDesignMateRestarting,
   useOpenMadeHere,
 } from "./designData";
+import { OWN_SAVING_MS, ownSaving, type OwnSaving } from "./ownSaving";
 import { DesignDrawers } from "./DesignDrawers";
 import { heldSession, holdSession } from "../canvas/heldSessions";
 import { DesignInTime } from "./DesignInTime";
@@ -158,6 +159,46 @@ export interface DesignPanelProps {
    */
   readonly onAsks: () => void;
 }
+
+/**
+ * Whether what the person drew is being said as saving (`ownSaving`): read on every change of the
+ * canvas's writing or the Mate's word, and once more when a held answer's bound runs out.
+ */
+function useOwnSaving(
+  canvas: DesignSessionStore | null,
+  path: string | null,
+  saved: Parameters<typeof designStanding>[0]["saved"] | undefined,
+  mayDraw: boolean,
+): boolean {
+  const writing = useSyncExternalStore(
+    useCallback((told: () => void) => canvas?.subscribe(told) ?? (() => {}), [canvas]),
+    () => canvas?.getState().writing ?? false,
+  );
+  const [held, setHeld] = useState<OwnSaving | null>(null);
+  // Asked again once a held answer's bound runs out.
+  const ask = useState(0)[1];
+  const next =
+    path === null || !mayDraw ? null : ownSaving(held, { path, writing, saved, now: Date.now() });
+  if (JSON.stringify(next) !== JSON.stringify(held)) setHeld(next);
+  const answered = next?.answered ?? null;
+  useEffect(() => {
+    if (answered === null) return;
+    const bound = setTimeout(() => ask((one) => one + 1), OWN_SAVING_MS + 1);
+    return () => clearTimeout(bound);
+  }, [answered, ask]);
+  return next !== null;
+}
+
+/** The designs, the one at `path` said as saving. */
+const savingIn = <T extends { readonly state: string }>(list: T, path: string): T =>
+  "designs" in list && Array.isArray(list.designs)
+    ? {
+        ...list,
+        designs: list.designs.map((design: { readonly path: string }) =>
+          design.path === path ? { ...design, saved: { _tag: "saving" as const } } : design,
+        ),
+      }
+    : list;
 
 /** A design drawn as the project saved it, said in its head: "Last saved 12 minutes ago". */
 const savedWords = (save: DesignLastSave | null | undefined): string => {
@@ -697,6 +738,14 @@ export function DesignPanel(props: DesignPanelProps) {
       },
     );
   };
+  // What was drawn waits for the Mate though it is reachable (it updates, it starts): said as away.
+  const drawingWaits = useSyncExternalStore(
+    useCallback((told: () => void) => canvas?.subscribe(told) ?? (() => {}), [canvas]),
+    () => canvas?.getState().heldForMate ?? false,
+  );
+  // What the person drew on its way to the Mate is being saved: said so until the Mate says it
+  // saves or saved anew, never "saved" between the answer and its own word.
+  const savingOwn = useOwnSaving(canvas, path, shown?.saved, source?.mayEdit === true);
   // Where the open design stands, and the press that takes it further. Moved, it opens where it is now.
   const standingNow =
     shown === undefined || source === null
@@ -704,7 +753,8 @@ export function DesignPanel(props: DesignPanelProps) {
       : designStanding(shown, mate, source.mayEdit, {
           now,
           drawing: source.hands[0]?.name ?? null,
-          away: source.state === "away",
+          away: source.state === "away" || drawingWaits,
+          writing: savingOwn,
         });
   // One who only looks saves nothing: somebody else's save says no "Saving" to them, and the
   // corner bar keeps its words (and the press after them its place) through it.
@@ -714,7 +764,8 @@ export function DesignPanel(props: DesignPanelProps) {
     one === null ? null : `${one.word}\n${one.line ?? ""}`;
   if (!othersSave && said(standingNow) !== said(standingKept)) keepStanding(standingNow);
   const standing = othersSave ? standingKept : standingNow;
-  const saved = shown?.saved?._tag === "saved" ? shown.saved : null;
+  // A save the Mate has not made yet of what is on its way is no newest save to tell of.
+  const saved = !savingOwn && shown?.saved?._tag === "saved" ? shown.saved : null;
   // What the conversation's turn does now, as its working card says it: its Mate's hand says so.
   const doingWords = useLiveDoing((state) => state.doing.get(liveDoingKey(threadRef)) ?? null);
   const drawnSource = useMemo(
@@ -957,7 +1008,7 @@ export function DesignPanel(props: DesignPanelProps) {
                 </div>
               )
             }
-            list={inOrder}
+            list={savingOwn && path !== null ? savingIn(inOrder, path) : inOrder}
             away={away}
             listSaved={read.saved}
             mate={mate}

@@ -65,6 +65,8 @@ export function designStanding(
     readonly now: number;
     readonly drawing: string | null;
     readonly away?: boolean;
+    /** What the person drew is on its way to the Mate: it is being saved, whatever it said last. */
+    readonly writing?: boolean;
   } | null = null,
 ): DesignStanding | null {
   if (moment?.away === true && mayDraw)
@@ -100,6 +102,7 @@ export function designStanding(
       }),
       held: true,
     };
+  if (moment?.writing === true && mayDraw) return { ...at("Saving"), moving: true };
   if (saved === undefined) return null;
   if (saved._tag === "saving") return { ...at("Saving"), moving: true };
   if (saved._tag === "waiting")
