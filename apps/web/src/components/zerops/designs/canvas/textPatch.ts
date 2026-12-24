@@ -50,7 +50,12 @@ export function takeBackStep(
   if (before === null || after === null) return { met: [{ file, of: "all", label: "" }] };
   const joined = joinFile(file, after, before, current);
   if (joined === null) return revertChange(current, before, after);
-  return joined.met.length > 0 ? { met: joined.met } : { text: joined.text };
+  if (joined.met.length > 0) return { met: joined.met };
+  // What somebody took away since stays away: a step on it finds no place, never brings it back.
+  const kept = joinFile(file, after, before, current, "stand");
+  if (kept !== null && kept.text !== joined.text)
+    return { met: [{ file, of: "words", label: "", removal: true }] };
+  return { text: joined.text };
 }
 
 /**

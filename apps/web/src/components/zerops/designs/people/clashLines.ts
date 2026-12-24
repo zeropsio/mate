@@ -140,7 +140,7 @@ export function takenWords(
  * ("You", a name; null: not known). `met` names those things; empty: the file could not be read.
  */
 export function builtOnLine(
-  met: ReadonlyArray<Pick<Met, "of" | "label">>,
+  met: ReadonlyArray<Pick<Met, "of" | "label" | "removal">>,
   file: string,
   nameOf: (screen: string) => string,
   whose: string | null,
@@ -155,6 +155,11 @@ export function builtOnLine(
       : `${labels.length > NAMED ? `${String(labels.length)} things` : listWords(labels.map((one) => `“${short(one)}”`))}${page === null ? "" : ` on ${page}`}`;
   if (met.length === 0 && whose === null)
     return "That change was built on since, so it was not taken back.";
+  // What it changed is gone: somebody took it away since.
+  if (met.length > 0 && met.every(({ removal }) => removal === true))
+    return whose === "You"
+      ? `Not taken back: you deleted ${thing} after that.`
+      : `Not taken back: ${whose ?? "somebody"} deleted ${thing}.`;
   if (whose === "You") return `Not taken back: you changed ${thing} again after that.`;
   return `Not taken back: ${whose ?? "somebody"} changed ${thing} after you.`;
 }
