@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import { admit } from "./attach.ts";
+import { confine } from "./host/confine.ts";
 import { newestMade, wanted } from "./host/files.ts";
 import { labelOf } from "./host/runs.ts";
 import { makeScreen } from "./host/screen.ts";
@@ -131,6 +132,28 @@ it("YC-WORKING: The Mate's own last click never makes the Mac look used by its p
   expect(personWorking(5, 1_000, 900)).toBe(true);
   expect(personWorking(90, 1_000, 0)).toBe(false);
   expect(personWorking(undefined, 1_000, 0)).toBe(false);
+});
+
+// witness: apps/server/src/zerops/computer/host/confine.ts | return { file: place.own, → return { file: "/usr/bin/env",
+it("YC-OWN: What the Mate runs on a Mac starts without the permissions its person gave the connector; breaks: with apps off, a command still photographs the whole screen", () => {
+  const place = {
+    system: "mac" as const,
+    home: "/Users/eva",
+    workspace: "/Users/eva/ZeropsMate/shop",
+    temp: "/private/tmp/zerops-mate-1",
+    reads: [],
+    own: "/Users/eva/tools/own",
+    hidden: [],
+  };
+  const command = { file: "/bin/bash", args: ["-c", "make"] };
+  const held = confine(place, command, true);
+  expect(held.file).toBe(place.own);
+  expect(held.args.slice(0, 2)).toEqual(["/usr/bin/sandbox-exec", "-p"]);
+  expect(held.args.slice(-3)).toEqual(["/bin/bash", "-c", "make"]);
+  expect(confine(place, command, false)).toEqual({
+    file: place.own,
+    args: ["/bin/bash", "-c", "make"],
+  });
 });
 
 // witness: apps/server/src/zerops/computer/host/runs.ts | if (bundle !== undefined) return bundle; → if (bundle === "") return bundle;

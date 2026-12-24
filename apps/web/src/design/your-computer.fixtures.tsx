@@ -256,6 +256,10 @@ export const yourComputerFixtures: Record<
     view(mac({ runs: [render], made }, "on"), one("pc", studioPc, { presence: "away" })),
     { opened: { computer: "pc" } },
   ),
+  "two-setting-up": page(
+    view(one("pc", studioPc), one("mac", { ...macBook, apps: "asking", settingUp: true })),
+    { opened: { computer: "pc" } },
+  ),
   adding: page(view(mac({}, "on")), { firstSystem: "windows", opened: { connecting: true } }),
   three: page(
     view(

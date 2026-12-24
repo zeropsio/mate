@@ -4,7 +4,9 @@
  * installed programs, never the person's files, and writes only in its folder.
  *
  * macOS: a sandbox profile. It denies the person's folders and other disks, the keychain, and the
- * ways to have something else run outside it: opening apps, Apple events, new background jobs.
+ * ways to have something else run outside it: opening apps, Apple events, new background jobs. It
+ * starts without the connector's permissions too (`connector/own.c`): the screen and other apps' windows
+ * are for `computer device` alone, which the person allows and one Mate has at a time.
  * Linux: bubblewrap, with home folders and mounted disks replaced by empty ones. Windows has no such
  * tool a person need not install as an administrator, so there it is not held, and says so.
  *
@@ -26,6 +28,8 @@ export interface Confinement {
   readonly temp: string;
   /** What it may read besides: files and folders of the program's own. */
   readonly reads: ReadonlyArray<string>;
+  /** On a Mac, the tool that starts a command without the connector's permissions. */
+  readonly own: string;
   /** Sockets to cover, those that are there: bubblewrap covers only what exists. */
   readonly hidden: ReadonlyArray<string>;
 }
@@ -79,6 +83,8 @@ export const macProfile = ({ home, workspace, temp, reads }: Confinement): strin
     "(deny appleevent-send)",
     "(deny job-creation)",
     '(deny mach-lookup (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd.xpc") (global-name "com.apple.pasteboard.1"))',
+    // Nor does it ask for permissions of its own: the question would name some program, not a Mate.
+    '(deny mach-lookup (global-name-regex #"^com[.]apple[.](tccd|replayd|universalaccessAuthWarn)"))',
     '(deny file-read* (subpath "/Users") (subpath "/Volumes") (subpath "/Network"))',
     `(allow file-read-metadata ${[...new Set([...[workspace, ...reads].flatMap(above), home, "/Users"])].map((path) => `(literal ${sb(path)})`).join(" ")})`,
     `(allow file-read* ${HOME_TOOLS.map((tool) => `(subpath ${sb(`${home}/${tool}`)})`).join(" ")} ${[workspace, ...reads].map((path) => `(subpath ${sb(path)})`).join(" ")})`,
@@ -122,13 +128,12 @@ export const linuxArguments = ({
 
 /** `command` held to the folder, or as it is where the system cannot hold it. */
 export const confine = (place: Confinement, command: Command, held: boolean): Command => {
+  if (place.system === "mac") {
+    const sandbox = held ? ["/usr/bin/sandbox-exec", "-p", macProfile(place)] : [];
+    return { file: place.own, args: [...sandbox, command.file, ...command.args] };
+  }
   if (!held) return command;
-  return place.system === "mac"
-    ? {
-        file: "/usr/bin/sandbox-exec",
-        args: ["-p", macProfile(place), command.file, ...command.args],
-      }
-    : { file: "bwrap", args: [...linuxArguments(place), "--", command.file, ...command.args] };
+  return { file: "bwrap", args: [...linuxArguments(place), "--", command.file, ...command.args] };
 };
 
 /**

@@ -119,11 +119,11 @@ const endAgent = (name: string) => {
 /** The keeper's folder, beside those of the projects: the app takes its name for one of theirs. */
 export const KEEPER = "keeper";
 /**
- * Raised with every change of `keeper.ts` or `screen.ts`. Each project updates on its own, so the
- * keeper is the newest one that any of them brought. It takes over at the next sign-in: a restart
- * now would end what every Mate runs.
+ * Raised with every change of what the keeper does: `keeper.ts`, `screen.ts`, and what they use of
+ * this file and of `macApp.ts`. Each project updates on its own, so the keeper is the newest one that
+ * any of them brought. It takes over at the next sign-in: a restart now would end what every Mate runs.
  */
-const KEEPER_VERSION = 1;
+const KEEPER_VERSION = 2;
 
 /** What the app starts in a folder (`connector/launcher.c`), whichever Node.js that is now. */
 const nodeLink = (root: string) => NodePath.join(root, "node");
@@ -160,10 +160,21 @@ const bringNewest = (service: Service): string => {
   return root;
 };
 
-/** Has the keeper start this project; false when it did not. */
-const startKept = (service: Service): boolean => {
+/** Puts the keeper on this Mac, now and at every sign-in; false when it is there. */
+const placeAgent = (service: Service): boolean => {
+  const root = bringNewest(service);
   const domain = agentDomain();
-  const agent = `${domain}/${APP_ID}`;
+  if (run("launchctl", ["print", `${domain}/${APP_ID}`])) return false;
+  NodeFS.mkdirSync(NodePath.dirname(agentPath(APP_ID)), { recursive: true });
+  NodeFS.writeFileSync(agentPath(APP_ID), plist(root));
+  run("launchctl", ["bootstrap", domain, agentPath(APP_ID)]);
+  return true;
+};
+
+/** Has the keeper start this project; false when the keeper itself does not run. */
+const startKept = (service: Service): boolean => {
+  const keeperPid = () =>
+    runningPid(NodePath.join(NodePath.dirname(service.root), KEEPER, "run.pid"));
   let told = false;
   let failed: unknown = "macOS did not start the Zerops Mate Connector app.";
   // Turn by turn: another project may be at the same, or a keeper be ending with its last one and
@@ -171,19 +182,16 @@ const startKept = (service: Service): boolean => {
   for (const since = Date.now(); Date.now() - since < AGENT_WAIT_MS;) {
     if (runningPid(NodePath.join(service.root, "run.pid")) !== undefined) return true;
     try {
-      const root = bringNewest(service);
-      if (!run("launchctl", ["print", agent])) {
-        NodeFS.mkdirSync(NodePath.dirname(agentPath(APP_ID)), { recursive: true });
-        NodeFS.writeFileSync(agentPath(APP_ID), plist(root));
-        run("launchctl", ["bootstrap", domain, agentPath(APP_ID)]);
-      } else if (!told && runningPid(NodePath.join(root, "run.pid")) !== undefined) {
-        told = run("launchctl", ["kill", "SIGHUP", agent]);
+      if (!placeAgent(service) && !told && keeperPid() !== undefined) {
+        told = run("launchctl", ["kill", "SIGHUP", `${agentDomain()}/${APP_ID}`]);
       }
     } catch (error) {
       failed = error;
     }
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250);
   }
+  // A slow Mac: the keeper starts it at its next look, and a second copy would only cut it off.
+  if (keeperPid() !== undefined) return true;
   console.error(failed);
   return false;
 };
@@ -213,8 +221,8 @@ export const endKeeper = (folder: string): void => {
 
 /**
  * What a project's program does for the keeper when it starts. One that macOS still starts by itself
- * goes under it, which is true: the keeper's program starts first and the one that asks ends last, so
- * the connection stays as it was if the keeper does not start.
+ * goes under it, which is true. The keeper comes first and what was there goes last, so a Mac that
+ * turns off in the middle, or a keeper that does not start, leaves the connection as it was.
  */
 export const joinKeeper = (service: Service): boolean => {
   if (service.system !== "mac") return false;
@@ -230,6 +238,12 @@ export const joinKeeper = (service: Service): boolean => {
   }
   const own = ownLabels(service.project).filter((name) => NodeFS.existsSync(agentPath(name)));
   if (own.length === 0) return false;
+  try {
+    placeAgent(service);
+  } catch (error) {
+    console.error(error);
+    return false;
+  }
   const before = own.map((name) => NodeFS.readFileSync(agentPath(name)));
   // The keeper leaves alone what has a service of its own.
   for (const name of own) NodeFS.rmSync(agentPath(name), { force: true });

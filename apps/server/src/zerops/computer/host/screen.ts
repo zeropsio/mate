@@ -114,7 +114,12 @@ export const lendScreen = (kept: ReadonlyMap<string, NodeChildProcess.ChildProce
         const lent = screen.take(project);
         say(kept.get(project), { take: asks.take, lent });
         if (!lent) return;
-      } else screen.done(project, asks.done.pressed);
+      } else if ("done" in asks) {
+        screen.done(project, asks.done.pressed);
+      } else {
+        // What a newer program asks and this keeper does not know.
+        return;
+      }
       tellAll();
     },
     gone: (project: string): void => {

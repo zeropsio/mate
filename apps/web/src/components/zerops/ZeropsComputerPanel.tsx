@@ -145,7 +145,14 @@ function Presence({ one }: { readonly one: ComputerView }) {
 /** What a computer the page does not stand on has going, said in its row. */
 function Glance({ one }: { readonly one: ComputerView }) {
   if (one.presence !== "here") return systemWords(one);
-  const { apps } = one.computer;
+  const { apps, settingUp } = one.computer;
+  if (apps === "asking" && settingUp === true) {
+    return (
+      <StateWord pulse tone="info">
+        Getting ready
+      </StateWord>
+    );
+  }
   if (apps === "asking") return <StateWord tone="warning">Asks you something</StateWord>;
   if (apps === "blocked") return <StateWord tone="warning">Needs a permission</StateWord>;
   const [run] = one.runs;

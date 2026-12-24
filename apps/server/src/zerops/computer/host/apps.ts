@@ -18,9 +18,9 @@ import type * as NodeStream from "node:stream";
 import type { ZeropsComputerApps } from "@t3tools/contracts";
 import { ADDED_BY_HAND, askToAllow } from "@t3tools/shared/macAccess";
 
-import packedTools from "../connector/tools.tgz";
 import { END, ERR, OUT, piece } from "../wire.ts";
 import { APP_NAME } from "./macApp.ts";
+import { toolsIn } from "./macTools.ts";
 import type { Screen } from "./screen.ts";
 
 export const AGENT_DEVICE_VERSION = "0.21.24";
@@ -138,7 +138,7 @@ export const openedApp = (args: ReadonlyArray<string>): string | undefined => {
 };
 
 const LENT_WORDS =
-  "Another Zerops Mate is using apps on this Mac right now, and one can at a time. Wait a minute, then try again.";
+  "Another Zerops Mate is using apps on this Mac right now, and only one can at a time. Wait a minute, then try again.";
 
 /** What macOS withholds, from what `permissions` prints. */
 export const withheldIn = (said: string): ReadonlyArray<Permission> =>
@@ -166,7 +166,7 @@ export const makeApps = (options: AppsOptions) => {
   const state = NodePath.join(dir, "state");
   const modules = NodePath.join(dir, "node_modules", "agent-device");
   const cli = NodePath.join(modules, "bin", "agent-device.mjs");
-  const tools = NodePath.join(dir, "tools");
+  const tools = toolsIn(options.root);
   const streamer = NodePath.join(tools, "window-stream");
   const env: NodeJS.ProcessEnv = {
     ...process.env,
@@ -237,10 +237,25 @@ export const makeApps = (options: AppsOptions) => {
    */
   const closeQuestion = () => output("/usr/bin/killall", ["universalAccessAuthWarn"]);
 
+  /** Whether this version is here whole: npm writes its list last, so an install cut short has none. */
+  const installed = (): boolean => {
+    try {
+      const list = NodeFS.readFileSync(
+        NodePath.join(dir, "node_modules", ".package-lock.json"),
+        "utf8",
+      );
+      const { packages } = JSON.parse(list) as {
+        packages: Record<string, { readonly version: string } | undefined>;
+      };
+      return packages["node_modules/agent-device"]?.version === AGENT_DEVICE_VERSION;
+    } catch {
+      return false;
+    }
+  };
   let installing: Promise<unknown> | undefined;
   /** What drives the apps comes from the network the first time, one install at a time. */
   const install = async () => {
-    if (NodeFS.existsSync(cli)) return;
+    if (installed()) return;
     const npm = NodePath.join(
       NodePath.dirname(options.node),
       "..",
@@ -270,23 +285,14 @@ export const makeApps = (options: AppsOptions) => {
     await installing;
   };
 
-  /** Our own tools, which ask macOS: they come with the program. */
-  const unpackTools = () => {
-    NodeFS.mkdirSync(state, { recursive: true });
-    NodeFS.mkdirSync(tools, { recursive: true });
-    NodeChildProcess.spawnSync("/usr/bin/tar", ["-xzf", "-", "-C", tools], {
-      input: Buffer.from(packedTools, "base64"),
-    });
-  };
-
   /**
    * Brings it up for an allowed Mac. With `waits` the person is at it: macOS asks them for one
    * permission after the other, each beside its list. Without, what is missing is only said. The
    * install runs meanwhile: a slow network holds back no question.
    */
   const bringUp = async (mine: number, waits: boolean) => {
-    unpackTools();
-    const installed = install();
+    NodeFS.mkdirSync(state, { recursive: true });
+    const first = install();
     let lacking = await withheld();
     let asked: Permission | undefined;
     const until = waits ? Date.now() + PERMISSION_WAIT_MS : 0;
@@ -311,7 +317,7 @@ export const makeApps = (options: AppsOptions) => {
     if (mine !== turn) return;
     if (lacking.length > 0) return say("blocked", lacking);
     say("setting-up");
-    await installed;
+    await first;
     // An install that failed while the person answered is tried once more.
     await install();
     if (mine !== turn) return;

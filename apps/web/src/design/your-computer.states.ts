@@ -35,6 +35,11 @@ export default {
     { id: "made-many", label: "Eight files made, some with no picture", group: "At work" },
     { id: "two-busy-away", label: "Two computers, one busy, one away", group: "Several" },
     { id: "two-on-away", label: "Two computers, standing on the away one", group: "Several" },
+    {
+      id: "two-setting-up",
+      label: "Two computers, the other one still getting ready",
+      group: "Several",
+    },
     { id: "adding", label: "Connecting another while one is connected", group: "Several" },
     {
       id: "three",

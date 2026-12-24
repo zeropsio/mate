@@ -12,6 +12,8 @@ mkdir -p "$work/source" "$work/tools"
 
 xcrun --sdk macosx clang -Os -Wall -Wextra -Werror -arch arm64 -arch x86_64 -mmacosx-version-min=13.5 \
   -framework ApplicationServices -o "$work/tools/permissions" "$here/permissions.c"
+xcrun --sdk macosx clang -Os -Wall -Wextra -Werror -arch arm64 -arch x86_64 -mmacosx-version-min=13.5 \
+  -o "$work/tools/own" "$here/own.c"
 for arch in arm64 x86_64; do
   xcrun --sdk macosx swiftc -O -target "$arch-apple-macos13.5" -o "$work/window-stream-$arch" "$here/window-stream.swift"
 done
@@ -24,7 +26,7 @@ helper="$(dirname "$(find "$work/source" -path "*macos-helper/Package.swift" -pr
   cp "$(xcrun --sdk macosx swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/agent-device-macos-helper" "$work/tools/")
 cp "$work/source/package/LICENSE" "$work/tools/agent-device-LICENSE"
 
-for tool in permissions window-stream agent-device-macos-helper; do
+for tool in permissions own window-stream agent-device-macos-helper; do
   strip -x "$work/tools/$tool"
   codesign --force --sign - --options runtime "$work/tools/$tool"
 done

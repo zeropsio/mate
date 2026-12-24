@@ -44,6 +44,7 @@ import { keep } from "./keeper.ts";
 import { keepLink } from "./link.ts";
 import { makeRuns } from "./runs.ts";
 import { APP_NAME } from "./macApp.ts";
+import { placeTools, toolsIn } from "./macTools.ts";
 import { screenOf } from "./screen.ts";
 import {
   install,
@@ -131,7 +132,7 @@ const describe = (): { readonly name: string; readonly version: string } => {
   };
 };
 
-const placeOf = (settings: Settings): Confinement => {
+const placeOf = (root: string, settings: Settings): Confinement => {
   // A socket's path has about a hundred characters, so the temporary folder's name is short.
   const temp = NodePath.join(
     SYSTEM === "windows" ? NodeOS.tmpdir() : "/tmp",
@@ -146,6 +147,7 @@ const placeOf = (settings: Settings): Confinement => {
     temp: NodeFS.realpathSync(temp),
     // The program and the Node.js it runs on, which stand beside the person's own files.
     reads: [PROGRAM, NodePath.dirname(NodePath.dirname(NodeFS.realpathSync(NodeProcess.execPath)))],
+    own: NodePath.join(toolsIn(root), "own"),
     hidden: SYSTEM === "linux" ? CONTAINER_SOCKETS.filter((path) => NodeFS.existsSync(path)) : [],
   };
 };
@@ -190,7 +192,8 @@ const run = async (root: string): Promise<void> => {
   if (joinKeeper(serviceOf(root, settings.project))) NodeProcess.exit(LEFT_FOR_GOOD);
   const listedAs = startedByApp(root) ? APP_NAME : undefined;
   writePid(root, "run");
-  const place = placeOf(settings);
+  const place = placeOf(root, settings);
+  if (SYSTEM === "mac") placeTools(root);
   const held = canConfine(place, NodeProcess.execPath, settingsFile(root));
   const digest = NodeCrypto.createHash("sha256").update(NodeFS.readFileSync(PROGRAM)).digest("hex");
   const hold = (command: Command): Command => confine(place, command, held);

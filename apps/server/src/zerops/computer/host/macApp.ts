@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off
 /**
  * The app a Mac shows for this program, in its questions, its permission lists and its Login Items.
- * One stands in the person's Applications folder for every project the computer is connected to, and
+ * One lies in the person's Applications folder for every project the computer is connected to, and
  * starts them all (`connector/launcher.c`, `keeper.ts`).
  *
  * @module computer/host/macApp
@@ -44,7 +44,7 @@ const buildOf = (app: string): number => {
 };
 
 /**
- * Puts the app in place, unless as new a one stands there: every project brings its own. True when
+ * Puts the app in place, unless as new a one is there: every project brings its own. True when
  * it took the place of another.
  */
 export const placeApp = (): boolean => {
@@ -57,7 +57,7 @@ export const placeApp = (): boolean => {
     if (NodeFS.existsSync(launcher()) && buildOf(bundle()) >= buildOf(next)) return false;
     const replaces = NodeFS.existsSync(bundle());
     if (replaces) {
-      // While it stands in its place: macOS refuses to reset an app it no longer finds.
+      // While it is in its place: macOS refuses to reset an app it no longer finds.
       forgetPermissions();
       NodeFS.renameSync(bundle(), NodePath.join(work, "before.app"));
     }
