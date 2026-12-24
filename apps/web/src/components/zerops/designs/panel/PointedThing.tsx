@@ -101,11 +101,12 @@ export function PointedThingView(props: {
           </PictureFrame>
         </span>
       )}
-      <Text className="max-w-full min-w-12 shrink-0" truncate variant="heading">
+      {/* Both give way to the line's edge, the design's name first: the × never stands on them. */}
+      <Text className="min-w-12" truncate variant="heading">
         {label}
       </Text>
       {props.label === designName && !props.fresh ? null : (
-        <Text className="min-w-0" truncate variant="meta">
+        <Text className="min-w-0 shrink-1000" truncate variant="meta">
           {designName}
         </Text>
       )}

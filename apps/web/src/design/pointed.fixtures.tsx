@@ -64,6 +64,12 @@ export function PointedSceneView(scene: PointedScene) {
 export const pointedScenes = {
   "box-one": { where: "box", label: "Headline in Home", file: "home.html" },
   "box-narrow": { where: "box", width: 320, label: "3 things in Home", file: "home.html" },
+  "box-long": {
+    where: "box",
+    width: 420,
+    label: "In the box: two loaves, four rolls, six cookies and a small jar of jam in Home",
+    file: "home.html",
+  },
   "box-new": { where: "box", label: "Harbour swim", file: null, fresh: true },
   "sent-one": { where: "sent", label: "Headline in Home", file: "home.html", picture: true },
   "sent-seven": { where: "sent", width: 320, label: "7 things in Bag", file: "cart.html" },
