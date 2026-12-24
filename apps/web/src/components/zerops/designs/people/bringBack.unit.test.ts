@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
+import { namedFiles } from "@t3tools/client-runtime/data/fixtures";
 import { joinFile } from "@t3tools/shared/design/join";
 import type { DesignText } from "@t3tools/shared/design/model";
 import { readScreen } from "@t3tools/shared/design/tree";
@@ -10,10 +11,11 @@ import type { DesignSource } from "../source";
 const HOME = "home.html";
 const page = (...lines: ReadonlyArray<string>) =>
   `<title>Invite</title>\n<body>\n${lines.map((line) => `  <p>${line}</p>\n`).join("")}</body>\n`;
+const told = namedFiles();
 const source = (text: string): DesignSource => ({
   path: "app/design/invite",
   state: "live",
-  files: new Map([[HOME, { file: HOME, text, revision: text }]]),
+  files: new Map([[HOME, told(HOME, text)]]),
   assets: new Map(),
   mayEdit: true,
   order: { seat: "juno", clock: 0 },
@@ -126,11 +128,12 @@ it("PPL-NEWNAME: When another person's new screen took the name mine was made un
   const design = (files: Readonly<Record<string, Partial<DesignText> & { text: string }>>) => ({
     ...source(page("Home")),
     files: new Map(
-      Object.entries(files).map(([file, one]) => [file, { file, revision: one.text, ...one }]),
+      Object.entries(files).map(([file, one]) => [file, { ...told(file, one.text), ...one }]),
     ),
   });
-  const store = createDesignSession(design({ [NEW]: { text: mine } }));
-  store.getState().sync(design({ [NEW]: { text: mine } }));
+  const first = told(NEW, mine);
+  const store = createDesignSession(design({ [NEW]: first }));
+  store.getState().sync(design({ [NEW]: first }));
   const node = line(mine, "Mine")!;
   store.getState().select({ kind: "nodes", screen: NEW, nodes: [node] });
   store.getState().setEditingText({ screen: NEW, node });
@@ -138,7 +141,13 @@ it("PPL-NEWNAME: When another person's new screen took the name mine was made un
 
   store
     .getState()
-    .sync(design({ [NEW]: { text: theirs }, "screen-4.html": { text: mine, was: NEW } }));
+    // The Mate renames the page; its elements keep their ids.
+    .sync(
+      design({
+        [NEW]: { text: theirs },
+        "screen-4.html": { text: mine, was: NEW, ...(first.ids ? { ids: first.ids } : {}) },
+      }),
+    );
   const state = store.getState();
   expect([...state.files].map(([file, { text }]) => [file, text])).toEqual([
     ["screen-4.html", page("Mine still")],

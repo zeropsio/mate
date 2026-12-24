@@ -11,7 +11,12 @@ import type { DesignWriteSend } from "./executors/mateDesignWrite.ts";
 import { designWriteShown } from "./mateDesignWrite.ts";
 
 const key = { environmentId: "mate", path: "app/design/checkout" };
-const file = (name: string, revision: string, text: string) => ({ file: name, revision, text });
+const file = (name: string, revision: string, text: string) => ({
+  file: name,
+  revision,
+  text,
+  ids: [] as ReadonlyArray<string>,
+});
 const design = (...files: ReadonlyArray<ReturnType<typeof file>>) => ({
   kind: "files" as const,
   files: new Map(files.map((entry) => [entry.file, entry])),

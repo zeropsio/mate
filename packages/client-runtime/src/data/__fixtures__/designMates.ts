@@ -7,7 +7,14 @@
 import type { DesignFileEdit } from "@t3tools/contracts";
 import { designFileKind } from "@t3tools/shared/design/format";
 import type { DesignText } from "@t3tools/shared/design/model";
-import { fileNow, idsOf, type IdText, type OpStep } from "@t3tools/shared/design/ops";
+import {
+  applyOps,
+  diffOps,
+  fileNow,
+  idsOf,
+  type IdText,
+  type OpStep,
+} from "@t3tools/shared/design/ops";
 
 import type { MateDesignWriteAnswer } from "../operations/mateDesignWrite.ts";
 
@@ -240,5 +247,34 @@ export function memoryMate(
     }
     apply(next);
     return { kind: "written", files: written, took };
+  };
+}
+
+/**
+ * A test's Mate telling its files as their texts change from outside (SAVES-OPS.md §5): what it
+ * finds again keeps its id, by likeness, and what is new is named anew, as a Mate diffs a page an
+ * agent or another person wrote whole.
+ */
+export function namedFiles(): (file: string, text: string, revision?: string) => DesignText {
+  const last = new Map<string, IdText>();
+  let n = 0;
+  return (file, text, revision = text) => {
+    n += 1;
+    if (designFileKind(file) !== "screen" && designFileKind(file) !== "part")
+      return { file, revision, text };
+    const before = last.get(file);
+    const ids =
+      before === undefined
+        ? idsOf(text, `t${String(n)}`)
+        : before.text === text
+          ? before.ids
+          : applyOps(
+              file,
+              before.text,
+              before.ids,
+              diffOps(before, text, { seat: "outside", clock: n }),
+            ).ids;
+    last.set(file, { text, ids });
+    return { file, revision, text, ids: [...ids.values()] };
   };
 }

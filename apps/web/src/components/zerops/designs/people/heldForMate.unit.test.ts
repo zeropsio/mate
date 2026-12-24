@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
+import { namedFiles } from "@t3tools/client-runtime/data/fixtures";
 import { createDesignSession } from "../designSession";
 import type { DesignEdit, DesignSource } from "../source";
 
@@ -13,7 +14,8 @@ it("PPL-HELD: What a person draws while the Mate is away stands, waits unsent, a
   const firstSent = new Promise<void>((done) => {
     onSent = done;
   });
-  const files = new Map([[HOME, { file: HOME, text: page("Saturday"), revision: "r0" }]]);
+  const told = namedFiles();
+  const files = new Map([[HOME, told(HOME, page("Saturday"), "r0")]]);
   const source = (state: DesignSource["state"]): DesignSource => ({
     path: "app/design/invite",
     state,
@@ -27,11 +29,7 @@ it("PPL-HELD: What a person draws while the Mate is away stands, waits unsent, a
       onSent();
       return {
         kind: "written",
-        files: edits.map((edit) => ({
-          file: edit.file,
-          text: edit.text ?? "",
-          revision: `r${String(sent.length)}`,
-        })),
+        files: edits.map((edit) => told(edit.file, edit.text ?? "", `r${String(sent.length)}`)),
         took: edits.flatMap((edit) =>
           (edit.steps ?? []).map(({ seat, clock }) => ({ seat, clock })),
         ),

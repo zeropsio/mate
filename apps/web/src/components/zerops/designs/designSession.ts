@@ -106,7 +106,6 @@ import type { RoomView } from "~/zerops/designs/designRoom";
 import {
   foldFile,
   followByIds,
-  hasIds,
   runOn,
   setsValuesOnly,
   stampKey,
@@ -3319,14 +3318,6 @@ export function createDesignSession(
       changeDesign: ({ screen, files = [], typing, run, history }) => {
         const state = get();
         if (!state.mayEdit) return null;
-        // A page its Mate told without ids (its folder text not taken yet) is drawn on once they
-        // come, a moment later: a step names elements only as the Mate names them.
-        const unnamed = (file: string) => hasIds(file) && confirmed.get(file)?.ids === undefined;
-        if (
-          (screen !== undefined && confirmed.has(screen.file) && unnamed(screen.file)) ||
-          files.some(({ file }) => confirmed.has(file) && unnamed(file))
-        )
-          return null;
         const entries: Array<DesignChange["files"][number]> = [];
         const made: Array<OpStep> = [];
         let applied: AppliedEdit | null = null;

@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
+import { namedFiles } from "@t3tools/client-runtime/data/fixtures";
 import { readScreen } from "@t3tools/shared/design/tree";
 
 import { createDesignSession } from "../designSession";
@@ -11,10 +12,11 @@ const page = (...lines: ReadonlyArray<string>) =>
 
 // witness: apps/web/src/components/zerops/designs/designSession.ts | show(files, { ...extra, ownTexts }, true); → show(files, { ...extra, ownTexts });
 it("CNV-UNDOTYPING: My own undo taking away the line I am writing in ends the writing in silence; somebody else taking it away is said; breaks: my own undo is told to me as somebody else's deletion", () => {
+  const told = namedFiles();
   const source = (text: string): DesignSource => ({
     path: "app/design/invite",
     state: "live",
-    files: new Map([[HOME, { file: HOME, text, revision: text }]]),
+    files: new Map([[HOME, told(HOME, text)]]),
     assets: new Map(),
     mayEdit: true,
     order: { seat: "juno", clock: 0 },

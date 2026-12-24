@@ -19,12 +19,6 @@ export type StepStamp = Pick<OpStep, "seat" | "clock">;
 
 export const stampKey = (stamp: StepStamp): string => `${stamp.seat}:${String(stamp.clock)}`;
 
-/** Whether a file's elements are named by ids: a page's and a component's. */
-export const hasIds = (file: string): boolean => {
-  const kind = designFileKind(file);
-  return kind === "screen" || kind === "part";
-};
-
 /** The ops a step names as taken back. */
 const undoneBy = (step: OpStep): ReadonlyArray<StepStamp> =>
   step.ops.flatMap((op) => (op.op === "undo" ? [op.of] : []));

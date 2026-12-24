@@ -10,6 +10,7 @@ const file = (name: string, revision: string, text = `<title>${name}</title>`) =
   file: name,
   revision,
   text,
+  ids: [] as ReadonlyArray<string>,
 });
 const asset = (name: string, revision: string, url: string) => ({ file: name, revision, url });
 
