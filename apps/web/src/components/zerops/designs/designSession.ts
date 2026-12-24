@@ -1497,11 +1497,13 @@ export function createDesignSession(
       screens: ReadonlyArray<string>,
       manifest: DesignManifest,
       heights: ReadonlyMap<string, number>,
+      /** Places that stand where they are shown besides those given (`staying`). */
+      staying: ReadonlyMap<string, Point> = new Map(),
     ) => {
       const laid = layDesign({
         screens: screens.map((file) => ({ file, head: headOf(file, files.get(file)!.text) })),
         manifest,
-        held,
+        held: staying.size === 0 ? held : new Map([...held, ...staying]),
         heights,
       });
       // Versions without a place follow their screen: the canvas never holds them.
@@ -1514,7 +1516,15 @@ export function createDesignSession(
      */
     const relayout = (heights: ReadonlyMap<string, number>) => {
       const state = get();
-      const { places, livePlaces } = placeAll(state.files, state.screens, state.manifest, heights);
+      const staying = stayingInView(state, heights);
+      const { places, livePlaces } = placeAll(
+        state.files,
+        state.screens,
+        state.manifest,
+        heights,
+        staying,
+      );
+      if (staying.size > 0) unsettled = true;
       const moved =
         [...places].some(([file, box]) => {
           const was = state.places.get(file);
@@ -1545,6 +1555,55 @@ export function createDesignSession(
       if (state.shown) glide();
       set({ heights, places, livePlaces });
       keepFit(changed);
+    };
+
+    /**
+     * Pages measured for the first time once the canvas stands (after a reload, past the opening's
+     * wait for those in view) move no page in view: those stay where they are shown, and the pages
+     * below give way only where nobody looks, until the person moves the view (`settle`). The one
+     * rule of what a measure may move; a page measured again (a width typed, a Mate's write) moves
+     * the rows as it always does.
+     */
+    let unsettled = false;
+    const stayingInView = (
+      state: DesignSessionState,
+      heights: ReadonlyMap<string, number>,
+    ): ReadonlyMap<string, Point> => {
+      if (!state.shown) return new Map();
+      const first = state.screens.filter(
+        (screen) => !state.heights.has(screen) && heights.has(screen),
+      );
+      const again = state.screens.some(
+        (screen) => state.heights.has(screen) && state.heights.get(screen) !== heights.get(screen),
+      );
+      if (first.length === 0 || again) return new Map();
+      return new Map(
+        state.screens.flatMap((screen) => {
+          const box = state.places.get(screen);
+          return box !== undefined && screenInView(state, screen)
+            ? [[screen, { x: box.x, y: box.y }] as const]
+            : [];
+        }),
+      );
+    };
+    /** The person moved the view: what stayed for them takes its place, gliding there. */
+    const settle = () => {
+      if (!unsettled) return;
+      unsettled = false;
+      const state = get();
+      const { places, livePlaces } = placeAll(
+        state.files,
+        state.screens,
+        state.manifest,
+        state.heights,
+      );
+      const stays = [...places].every(([file, box]) => {
+        const was = state.places.get(file);
+        return was !== undefined && was.x === box.x && was.y === box.y;
+      });
+      if (stays) return;
+      glide();
+      set({ places, livePlaces });
     };
 
     /** The pages whose height nobody has measured yet. */
@@ -2414,6 +2473,7 @@ export function createDesignSession(
       },
       setView: (view) => {
         stopGlide();
+        settle();
         set({
           view: { ...view, zoom: clamp(view.zoom, MIN_ZOOM, MAX_ZOOM) },
           following: null,
@@ -2422,6 +2482,7 @@ export function createDesignSession(
       },
       panBy: (dx, dy) => {
         stopGlide();
+        settle();
         const { view } = get();
         set({
           view: { ...view, x: view.x + dx, y: view.y + dy },
@@ -2431,6 +2492,7 @@ export function createDesignSession(
       },
       zoomAt: (at, factor) => {
         stopGlide();
+        settle();
         const { view } = get();
         const zoom = clamp(view.zoom * factor, MIN_ZOOM, MAX_ZOOM);
         const k = zoom / view.zoom;

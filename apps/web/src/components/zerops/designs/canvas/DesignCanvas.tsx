@@ -383,8 +383,12 @@ function WithStills({
 
 /** How long a canvas that takes another's place is waited for: then it shows as far as it has drawn. */
 const STANDS_WITHIN_MS = 4000;
-/** How long a canvas opening in view waits for what stands in its view to draw: then it shows. */
-const OPENS_WITHIN_MS = 500;
+/**
+ * How long a canvas opening waits for the pages in its view to draw and measure their height, so
+ * they stand at their true heights from the first moment: then it shows as far as it has, and what
+ * measures later moves no page in view (`stayingInView`).
+ */
+const OPENS_WITHIN_MS = 600;
 
 /**
  * What stands on the canvas's world (its screens, their marks, the notes) until it is shown:
@@ -710,8 +714,9 @@ function CanvasStage({
       s.screens.every((f) =>
         !whole && !screenInView(s, f)
           ? true
-          : stills?.now(f) !== undefined ||
-            (s.live.includes(f) ? s.painted.has(f) : stills === null),
+          : s.heights.has(f) &&
+            (stills?.now(f) !== undefined ||
+              (s.live.includes(f) ? s.painted.has(f) : stills === null)),
       );
     const read = (s: DesignSession) => s.files.size > 0 || s.sourceState !== "reading";
     let timer: ReturnType<typeof setTimeout> | undefined;
