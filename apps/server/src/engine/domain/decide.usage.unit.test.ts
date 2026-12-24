@@ -37,6 +37,9 @@ const resumeOf = (n: number) => wakeId(conversation, "usage-resume", r(n));
 const probeOf = (n: number) => wakeId(conversation, "usage-probe", r(n));
 const sentTurn = (run: number) =>
   settled(r(run), "provider.send", { kind: "ok", value: { providerTurnId: `t${run}` } });
+const closed = settled("s1", "session.close", { kind: "ok" });
+/** A signal of the session opened after the first. */
+const onSecond = (told: Command) => ({ ...told, sessionId: "s2" }) as Command;
 const proofRunning = [send("go"), prepared(1), opened(1), sentTurn(1), atWork(1)];
 const limited = [
   ...running,
@@ -188,13 +191,17 @@ it("ED56: A fresh report for a changed credential releases held work; for the sa
   const refusedAgain = play([
     ...held,
     usage([], T0 + MINUTE, "B"),
+    closed,
     prepared(2),
+    opened(2, { session: "s2" }),
     sentTurn(2),
-    ended(2, {
-      kind: "usage-limited",
-      resetsAt: DateTime.formatIso(DateTime.makeUnsafe(nextReset)),
-      credentialFingerprint: "B",
-    }),
+    onSecond(
+      ended(2, {
+        kind: "usage-limited",
+        resetsAt: DateTime.formatIso(DateTime.makeUnsafe(nextReset)),
+        credentialFingerprint: "B",
+      }),
+    ),
     send("after the second refusal"),
     usage([], T0 + 2 * MINUTE, "B"),
   ]).state;
@@ -328,13 +335,17 @@ it("ED-LIMIT-UNNAMED: A usage limit whose login nobody had read lets the held me
   const refused = [
     ...unnamed,
     usage([], T0 + MINUTE, "A"),
+    closed,
     prepared(2),
+    opened(2, { session: "s2" }),
     sentTurn(2),
-    ended(2, {
-      kind: "usage-limited",
-      resetsAt: DateTime.formatIso(DateTime.makeUnsafe(reset)),
-      credentialFingerprint: "A",
-    }),
+    onSecond(
+      ended(2, {
+        kind: "usage-limited",
+        resetsAt: DateTime.formatIso(DateTime.makeUnsafe(reset)),
+        credentialFingerprint: "A",
+      }),
+    ),
     send("and this"),
     usage([], T0 + 2 * MINUTE, "A"),
   ];
@@ -419,4 +430,28 @@ it("ED59: A usage limit that parks its turn closes the session; the resume opens
   expect(resumed.effects).toMatchObject([
     { kind: "session.open", payload: { resume: "native-1" } },
   ]);
+});
+
+// witness: apps/server/src/engine/domain/decide.ts | closeSession(b, "usage-limit"); → void 0;
+it("ED-LIMIT-OLD-SESSION: When another account lifts a usage limit, a session still open from the account that met it closes first, and the held message goes once, on the next session; breaks: Codex, whose process keeps the account it started with, answers the message with the old account's limit again", () => {
+  const met = [
+    ...proofRunning,
+    ended(1, {
+      kind: "usage-limited",
+      resetsAt: DateTime.formatIso(DateTime.makeUnsafe(reset)),
+      credentialFingerprint: "A",
+    }),
+    send("still there?"),
+  ];
+  expect(play(met).state).toMatchObject({ pausedUntil: reset, closing: null });
+  expect(play([...met, usage([], T0 + MINUTE, "A")]).effects).toEqual([]);
+  const lifted = [...met, usage([], T0 + MINUTE, "B"), prepared(2)];
+  expect(play(lifted.slice(0, -1)).effects.map((effect) => effect.kind)).toContain("session.close");
+  const next = [...lifted, settled("s1", "session.close", { kind: "ok" })];
+  expect(play(next).effects).toMatchObject([
+    { kind: "session.open", payload: { resume: "native-1" } },
+  ]);
+  const gone = play([...next, opened(2, { session: "s2" })]);
+  expect(gone.effects).toMatchObject([{ kind: "provider.send" }]);
+  expect(gone.state).toMatchObject({ activeRunId: r(2), queue: [], pausedUntil: null });
 });

@@ -368,6 +368,8 @@ export interface DriverCapabilities {
     /** The driver says when the window reopens. */
     readonly resetTime: boolean;
   };
+  /** Its session answers under the account it started with for its life, whoever signs in since. */
+  readonly keepsLogin: boolean;
   readonly usage: { readonly context: boolean; readonly spend: boolean };
   readonly backgroundWork: "full" | "partial" | "none";
   readonly questions: "structured" | "options-only";

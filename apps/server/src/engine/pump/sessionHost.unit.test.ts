@@ -431,3 +431,47 @@ it.effect(
       }),
     ),
 );
+
+// witness: apps/server/src/engine/pump/SessionHost.ts | && !loginKept) { → ) {
+it.effect(
+  "PU-LOGIN-KEPT: A usage limit a Codex session meets after another account signed in is told under the account the session started with, and a Claude one's under the account its message was sent with; breaks: the limit of the old account is held against the new one, and messages wait though it works",
+  () =>
+    Effect.gen(function* () {
+      for (const [driver, met] of [
+        ["codex", "first"],
+        ["claudeAgent", "second"],
+      ] as const) {
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            let signedIn = "first";
+            const { host, told } = yield* makeHostHarness({ driver });
+            yield* host.begin(
+              S1,
+              Effect.sync(() => signedIn),
+            );
+            yield* host.record({ kind: "start", session: S1, from: "fresh" });
+            yield* host.record({ kind: "started" });
+            yield* host.openGate(S1);
+            signedIn = "second";
+            const evidence = yield* host.beginSend(H1, "new");
+            yield* host.record({ kind: "sent", turn: H1, nativeTurn: "T1" });
+            yield* Effect.forkScoped(evidence);
+            yield* host.offer(hostEvent("turn.started", { provider: driver, turnId: "T1" }));
+            yield* host.offer(
+              hostEvent("turn.completed", {
+                provider: driver,
+                turnId: "T1",
+                payload: { state: "failed", terminalReason: "usage_limit" },
+              }),
+            );
+            yield* host.settled;
+            const end = told.flat().find((signal) => signal.kind === "turn-ended");
+            assert.deepInclude(end?.kind === "turn-ended" ? end.outcome : undefined, {
+              kind: "usage-limited",
+              credentialFingerprint: met,
+            });
+          }),
+        );
+      }
+    }),
+);

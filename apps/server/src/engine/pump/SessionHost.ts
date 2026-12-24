@@ -42,6 +42,7 @@ import type {
   WorkKey,
 } from "../bridge/spi3.ts";
 import { callRecord } from "../../spi/callRecord.ts";
+import { DRIVER_CAPABILITIES } from "../bridge/capabilities.ts";
 import { type BridgeInput, makeTranslator, type NativeRequest } from "../bridge/translate.ts";
 import type { ConversationsShape } from "../Conversations.ts";
 import type { ProviderSignal } from "../domain/command.ts";
@@ -165,6 +166,7 @@ export const makeSessionHost = Effect.fnUntraced(function* (
   const toCore = makeToCore({ nativeTurn: translator.nativeTurn });
   const inbox = yield* Queue.unbounded<Inbox>();
   const lock = yield* Semaphore.make(1);
+  const loginKept = DRIVER_CAPABILITIES[input.driver].keepsLogin;
   const gates = new Map<SessionId, Gate>();
   /** Sends waiting on their evidence, with the session they went into. */
   const waiting = new Map<
@@ -480,7 +482,7 @@ export const makeSessionHost = Effect.fnUntraced(function* (
         // Armed now, before the call: its evidence can never come first.
         const done = yield* Deferred.make<SendEvidence>();
         const gate = recording === null ? undefined : gates.get(recording);
-        if (mode !== "steer" && gate?.readCredential) {
+        if (mode !== "steer" && gate?.readCredential && !loginKept) {
           gate.credentialFingerprint = yield* gate.readCredential;
         }
         waiting.set(turn, { session: recording, done });

@@ -14,7 +14,8 @@ import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import { ProviderInstanceId, type ProviderRuntimeEvent } from "@t3tools/contracts";
+import { CodexSettings, ProviderInstanceId, type ProviderRuntimeEvent } from "@t3tools/contracts";
+import * as CodexSchema from "effect-codex-app-server/schema";
 
 import * as ClaudeResetCredits from "../Layers/claudeResetCredits.ts";
 import {
@@ -35,6 +36,8 @@ import { makeCliproxyApi } from "../../usage/cliproxyApi.ts";
 import * as UsageLimitSourcesModule from "../../usage/UsageLimitSources.ts";
 import { UsageLimitSources } from "../../usage/UsageLimitSources.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
+import { codexAccountFingerprint } from "../Layers/codexUsageCredential.ts";
+import { checkCodexProviderStatus } from "../Layers/CodexProvider.ts";
 import { asksOf, coalesced, ProviderStatusTriggersLive } from "../Layers/ProviderStatusTriggers.ts";
 import { binaryFiles, watchProviderFiles } from "../providerFileWatch.ts";
 import { ProviderRegistry } from "../Services/ProviderRegistry.ts";
@@ -230,6 +233,56 @@ it("US-SIGNEDOUT: Codex limits are read only for a signed-in account: with none 
       ?.unavailable?.reason,
   ).toBe("probeFailed");
 });
+
+// witness: apps/server/src/provider/Layers/codexUsageCredential.ts | auth.email?.trim().toLowerCase() → auth.label
+it.effect(
+  "US-CODEX-ACCOUNT: Codex's own answer about its account names a ChatGPT login by a hash that stays when its plan or its workspace's name changes and differs for another login, and an API key, a cloud sign-in and nobody signed in name none; breaks: messages held at Codex's usage limit stay after another account signs in, or go again on the used-up one",
+  () =>
+    Effect.gen(function* () {
+      // `account/read` as codex 0.179.0 answered it for two made-up logins.
+      const chatgpt = (
+        email: string | null,
+        planType = "plus",
+        workspaceName: string | null = null,
+      ) => ({
+        account: { type: "chatgpt", email, planType, workspaceName },
+        userId: "u-acc-1",
+        requiresOpenaiAuth: true,
+        workspaceRouting: {
+          chatgptAccountId: "acc-1",
+          backendOrigin: "https://chatgpt.com",
+          accountRoutingOverride: "NO_CONSTRAINT",
+        },
+      });
+      const settings = yield* Schema.decodeEffect(CodexSettings)({});
+      const names = Effect.fnUntraced(function* (answer: unknown) {
+        const account = yield* Schema.decodeUnknownEffect(CodexSchema.V2GetAccountResponse)(answer);
+        const read = yield* checkCodexProviderStatus(
+          settings,
+          () =>
+            Effect.succeed({
+              account,
+              version: "0.179.0",
+              models: [],
+              skills: [],
+            }),
+          {},
+        );
+        return codexAccountFingerprint(read.auth);
+      });
+      const one = yield* names(chatgpt("one@example.com"));
+      expect(one).toMatch(/^[0-9a-f]{64}$/u);
+      expect(yield* names(chatgpt("One@example.com", "pro", "Team"))).toBe(one);
+      expect(yield* names(chatgpt("two@example.com"))).not.toBe(one);
+      for (const nameless of [
+        chatgpt(null),
+        { account: { type: "apiKey" }, requiresOpenaiAuth: true },
+        { account: { type: "amazonBedrock" }, requiresOpenaiAuth: false },
+        { account: null, requiresOpenaiAuth: true },
+      ])
+        expect(yield* names(nameless)).toBeNull();
+    }).pipe(Effect.provide(NodeServices.layer)),
+);
 
 // witness: apps/server/src/provider/Layers/AntigravityProvider.ts | return draft.auth.status === "authenticated" → return draft.auth.status !== "unauthenticated"
 it("US-AGYUNREAD: A signed-in Antigravity, whose agent tells no subscription limits, has a limits row saying they cannot be read, and one not known to be signed in has none; breaks: Antigravity is missing from Limits, or a signed-out one reads as unreadable", () => {

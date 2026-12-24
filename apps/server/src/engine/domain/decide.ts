@@ -134,6 +134,8 @@ const handle = (b: StepBuilder, command: Command): void => {
       return agentDrew(b, command);
     case "ProviderUsage":
       if (limitGone(b.state, command.usage)) {
+        // An agent keeps the account it started with: the next one starts with the new account.
+        closeSession(b, "usage-limit");
         tryPastLimit(b, "the provider no longer reports the limit");
       }
       return;

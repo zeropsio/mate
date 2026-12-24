@@ -14,6 +14,7 @@ const ACP_HOLDS_THE_TURN = {
   steerTaken: false,
   selfTurns: false,
   closedSendUndelivered: false,
+  keepsLogin: false,
   usage: { context: false, spend: false },
   // ACP cancels a session's prompt, never one task in it.
   stopsWork: false,
@@ -38,6 +39,7 @@ export const DRIVER_CAPABILITIES: Readonly<Record<BridgeDriver, DriverCapabiliti
     selfTurns: true,
     closedSendUndelivered: true,
     usageLimit: { typed: true, parksTurn: true, resetTime: true },
+    keepsLogin: false,
     usage: { context: true, spend: true },
     backgroundWork: "full",
     questions: "structured",
@@ -63,6 +65,8 @@ export const DRIVER_CAPABILITIES: Readonly<Record<BridgeDriver, DriverCapabiliti
     selfTurns: false,
     closedSendUndelivered: false,
     usageLimit: { typed: true, parksTurn: false, resetTime: false },
+    // The app-server reads auth.json as it starts and never again (codex 0.179, two logins).
+    keepsLogin: true,
     usage: { context: true, spend: false },
     // Child agents are reported, but never their end.
     backgroundWork: "partial",
@@ -119,6 +123,7 @@ export const DRIVER_CAPABILITIES: Readonly<Record<BridgeDriver, DriverCapabiliti
     selfTurns: true,
     closedSendUndelivered: false,
     usageLimit: { typed: true, parksTurn: false, resetTime: false },
+    keepsLogin: false,
     usage: { context: true, spend: true },
     // Every job (shell, subagent, image, video, code mode) is told as it starts and as it ends;
     // a Stop ends the run, never the jobs.

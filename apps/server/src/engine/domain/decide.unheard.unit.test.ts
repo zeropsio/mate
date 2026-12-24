@@ -165,6 +165,8 @@ const limitedUnread = (resetsAt: number | null) => [
   ),
 ];
 const bo = { kind: "person", subject: "bo" } as const;
+/** A signal of the session opened after the first. */
+const onSecond = (told: Command) => ({ ...told, sessionId: "s2" }) as Command;
 
 // witness: apps/server/src/engine/domain/decide.queue.ts | (!newerPersonMessage(state, wake) || resumesUnheard(state, wake)) → !newerPersonMessage(state, wake)
 it("ED-UNHEARD-LIMIT: A message whose turn met the usage limit before its agent showed anything goes again once the limit lifts, before one sent since, in its own words and files and as its own sender; breaks: the newer message replaces it, and it reads as sent and is never answered", () => {
@@ -174,19 +176,31 @@ it("ED-UNHEARD-LIMIT: A message whose turn met the usage limit before its agent 
     ...limitedUnread(T0 + 60 * MINUTE),
     { command: send("is the stage live?"), by: bo },
     usageOf("B"),
+    closed,
   ];
   const { state } = play(lifted);
   expect(state).toMatchObject({ activeRunId: r(3), queue: [r(2)] });
   expect(state.runs[r(3)]).toMatchObject({ joins: r(1), principal: { subject: "ana" } });
-  const both = [...lifted, prepared(3), sent(3), atWork(3), ended(3), prepared(2)];
+  const both = [
+    ...lifted,
+    prepared(3),
+    opened(3, { session: "s2" }),
+    sent(3),
+    atWork(3, "s2"),
+    onSecond(ended(3)),
+    prepared(2),
+  ];
   expect(heard(both)).toEqual(["fix the belts", again, "is the stage live?"]);
-  const files = play([...lifted, prepared(3)]).effects.map((effect) => effect.payload);
+  const files = play([...lifted, prepared(3), opened(3, { session: "s2" })]).effects.map(
+    (effect) => effect.payload,
+  );
   expect(files).toContainEqual(expect.objectContaining({ attachments: [picture] }));
   // Refused again, it still goes first, in the same words.
-  const refused = signal({ kind: "usage-limit", turn: T(3), resetsAt: T0 + 90 * MINUTE });
+  const refused = onSecond(signal({ kind: "usage-limit", turn: T(3), resetsAt: T0 + 90 * MINUTE }));
   const third = [
     ...lifted,
     prepared(3),
+    opened(3, { session: "s2" }),
     sent(3),
     refused,
     { command: { _tag: "Continue" } as Command, by: bo },
@@ -441,13 +455,15 @@ it("ED-UNHEARD-RESUME-CUT: A limit's resume of an unread message that a restart 
   const cut = [
     ...limitedUnread(T0 + 60 * MINUTE),
     usageOf("B"),
+    closed,
     prepared(2),
+    opened(2, { session: "s2" }),
     sent(2),
     send("is the stage live?"),
     recovered,
   ];
   expect(play(cut).state).toMatchObject({ activeRunId: r(2), queue: [r(3)] });
-  const again = [...cut, admittedAgain(2), opened(2, { session: "s2" })];
+  const again = [...cut, admittedAgain(2), opened(2, { session: "s3", n: 2 })];
   expect(heard(again).at(-1)).toBe(
     "(Sent again after a server restart; it may have reached you already.)\n\nfix the belts",
   );

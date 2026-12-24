@@ -42,6 +42,7 @@ import {
   withCodexAppServerClient,
 } from "../Layers/CodexProvider.ts";
 import { resolveCodexLaunchArgs } from "../Layers/codexLaunchArgs.ts";
+import { codexAccountFingerprint } from "../Layers/codexUsageCredential.ts";
 import { ProviderEventLoggers } from "../Layers/ProviderEventLoggers.ts";
 import { makeManagedServerProvider } from "../makeManagedServerProvider.ts";
 import { watchProviderFiles } from "../providerFileWatch.ts";
@@ -373,6 +374,7 @@ export const CodexDriver: ProviderDriver<CodexSettings, CodexDriverEnv> = {
         accentColor,
         enabled,
         snapshot,
+        usageCredentialOf: (read) => codexAccountFingerprint(read.auth),
         snapshotForCwd,
         consumeResetCredit,
         adapter,
