@@ -70,16 +70,13 @@ export function GitRepoFacts({
         {about === null ? (
           reading ? (
             <Loading label="Reading the repository" shape="rows">
-              <div className="grid gap-4">
-                <Skeleton className="my-0.5 h-3 w-28" still surface="card" />
-                <Facts>
-                  {["Updated", "Branches", "Tags"].map((label) => (
-                    <Fact key={label} label={label}>
-                      <Skeleton className="h-4 w-10" still surface="card" />
-                    </Fact>
-                  ))}
-                </Facts>
-              </div>
+              <Facts>
+                {["Updated", "Branches", "Tags"].map((label) => (
+                  <Fact key={label} label={label}>
+                    <Skeleton className="h-4 w-10" still surface="card" />
+                  </Fact>
+                ))}
+              </Facts>
             </Loading>
           ) : null
         ) : (
