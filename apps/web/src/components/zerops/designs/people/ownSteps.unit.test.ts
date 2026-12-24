@@ -494,7 +494,7 @@ it("PPL-TOLDWHILESENT: Ana's recolour of a heading is on its way, its answer lat
   await alike(ana, juno);
 });
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts | for (const file of answer.files) confirmed.set(file.file, file); → for (const file of answer.files) void file;
+// witness: apps/web/src/components/zerops/designs/designSession.ts | const all = pending.map(({ step }) => step); → const all = pending.filter((one) => !sending.has(one)).map(({ step }) => step);
 it("PPL-ONEWAY: Ana recolours a heading and types into a paragraph's open field while Ben's change to another line is told; every page her canvas shows is her Mate's with her steps on it by the one fold, a page that reads the same is never drawn anew, and her field stays open on its words; breaks: her colour or her words go from the page and come back as the answers land, or her field loses its place", async () => {
   const mates = designMates({ [HOME]: PAGE }, ["juno", "mira"], {
     later: (then) => void Promise.resolve().then(then),
@@ -527,12 +527,13 @@ it("PPL-ONEWAY: Ana recolours a heading and types into a paragraph's open field 
   ben.getState().changeDesign({
     screen: { file: HOME, edits: [{ kind: "words", node: nodeOf(ben, "Fig"), runs: ["Figs"] }] },
   });
-  await until(juno, (text) => text.includes("Spring sale") && text.includes("Figs"));
+  await until(juno, (text) => text.includes("Figs"));
   await new Promise<void>((done) => {
     const look = () => !ana.getState().writing && done();
     ana.subscribe(look);
     look();
   });
+  expect(juno.files().get(HOME)?.text).toContain("Spring sale");
   expect(textOf(ana)).toBe(juno.files().get(HOME)?.text);
   // Each page shown holds what she did up to it; none takes her colour or her words away again.
   expect(shown.every((text) => text.includes("e11d48"))).toBe(true);
