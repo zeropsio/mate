@@ -191,18 +191,27 @@ interface El {
   readonly tag: string;
   open: string;
   close: string;
-  /** Raw text and elements in turn: a string at every even place, an element at every odd one. */
-  kids: Array<El | string>;
+  /**
+   * Raw text and elements in turn: a string at every even place, an element at every odd one; an
+   * element no op has touched stays the base's reading of it (a `Shape`).
+   */
+  kids: Array<Kid>;
   parent: El | null;
   attributes: ReadonlyMap<string, string>;
 }
+type Kid = El | Shape | string;
 
+/** An element as a text reads it: untouched, it is written as its own bytes. */
 interface Shape {
   readonly tag: string;
   readonly open: string;
   readonly close: string;
   readonly kids: ReadonlyArray<Shape | string>;
   readonly attributes: ReadonlyMap<string, string>;
+  readonly source: string;
+  /** Its place in the base's document order (1 for the first element), and how many it is. */
+  readonly at: number;
+  readonly size: number;
 }
 
 /** A page's text read once: what stands around its body, the body, how wide it shows. */
@@ -213,36 +222,61 @@ interface Read {
   readonly width: number;
   /** The file's own indentation step. */
   readonly unit: string;
+  /** Every element by its place in document order (0: the body), and its parent's place. */
+  readonly shapes: ReadonlyArray<Shape>;
+  readonly parents: ReadonlyArray<number>;
+  /** Whether some element writes a Tailwind class, by theme. */
+  readonly tailwind: Map<string | null, boolean>;
 }
 
 interface Doc {
+  readonly read: Read;
   before: string;
   readonly root: El;
   readonly after: string;
   width: number;
   readonly unit: string;
-  /** Every element that stands in the page, by id. */
+  /** Every element that stands in the page and has been made an object, by id. */
   readonly byId: Map<Id, El>;
+  /** The base's elements made objects, by their place in its document order. */
+  readonly made: Map<number, El>;
+  readonly idAt: (at: number) => Id;
+  readonly atOf: ReadonlyMap<Id, number>;
 }
 
-const shapeOf = (text: string, tree: ScreenTree, node: NodeId): Shape => {
-  const at = tree.nodes.get(node)!;
-  const end = at.endTag === null ? at.range[1] : at.endTag[0];
-  const kids: Array<Shape | string> = [];
-  let cursor = at.startTag[1];
-  for (const child of at.children) {
-    const range = tree.nodes.get(child)!.range;
-    kids.push(text.slice(cursor, range[0]), shapeOf(text, tree, child));
-    cursor = range[1];
-  }
-  kids.push(text.slice(cursor, end));
-  return {
-    tag: at.tag,
-    open: text.slice(at.startTag[0], at.startTag[1]),
-    close: at.endTag === null ? "" : text.slice(at.endTag[0], at.endTag[1]),
-    kids,
-    attributes: at.attributes,
+/** A text's elements as shapes, each knowing its place in document order and its parent's. */
+const shapesOf = (text: string, tree: ScreenTree, node: NodeId) => {
+  const shapes: Array<Shape> = [];
+  const parents: Array<number> = [];
+  const visit = (id: NodeId, parent: number): Shape => {
+    const at = tree.nodes.get(id)!;
+    const place = shapes.length;
+    shapes.push(null as never);
+    parents.push(parent);
+    const end = at.endTag === null ? at.range[1] : at.endTag[0];
+    const kids: Array<Shape | string> = [];
+    let cursor = at.startTag[1];
+    for (const child of at.children) {
+      const range = tree.nodes.get(child)!.range;
+      kids.push(text.slice(cursor, range[0]), visit(child, place));
+      cursor = range[1];
+    }
+    kids.push(text.slice(cursor, end));
+    const shape: Shape = {
+      tag: at.tag,
+      open: text.slice(at.startTag[0], at.startTag[1]),
+      close: at.endTag === null ? "" : text.slice(at.endTag[0], at.endTag[1]),
+      kids,
+      attributes: at.attributes,
+      source: text.slice(at.range[0], at.range[1]),
+      at: place,
+      size: shapes.length - place,
+    };
+    shapes[place] = shape;
+    return shape;
   };
+  const root = visit(node, -1);
+  return { root, shapes, parents };
 };
 
 /** A few texts read last, by text: the fold runs at every live change on the same base. */
@@ -290,67 +324,121 @@ const readPage = (text: string): Read =>
     }
     return {
       before: text.slice(0, body.startTag[0]),
-      root: shapeOf(text, tree, tree.body),
+      ...shapesOf(text, tree, tree.body),
       after: text.slice(body.endTag === null ? body.range[1] : body.endTag[1]),
       width: tree.head.width,
       unit,
+      tailwind: new Map(),
     };
   });
 
+const PLACES = new WeakMap<IdMap, ReadonlyMap<Id, number>>();
 /** A page as a model, its elements but the body taking `ids` in document order. */
 function docOf(text: string, ids: IdMap): Doc {
   const read = readPage(text);
-  const byId = new Map<Id, El>();
-  let n = 0;
-  const make = (shape: Shape, parent: El | null): El => {
-    const id = parent === null ? "body" : (ids.get(n) ?? `?:${String(n)}`);
-    if (parent !== null) n++;
-    const el: El = { ...shape, id, kids: [], parent };
-    byId.set(id, el);
-    el.kids = shape.kids.map((kid) => (typeof kid === "string" ? kid : make(kid, el)));
-    return el;
+  let atOf = PLACES.get(ids);
+  if (atOf === undefined) {
+    atOf = new Map([...ids].map(([at, id]) => [id, at + 1] as const));
+    PLACES.set(ids, atOf);
+  }
+  const root: El = { ...read.root, id: "body", kids: [...read.root.kids], parent: null };
+  return {
+    read,
+    before: read.before,
+    root,
+    after: read.after,
+    width: read.width,
+    unit: read.unit,
+    byId: new Map([["body", root]]),
+    made: new Map([[0, root]]),
+    idAt: (at) => ids.get(at - 1) ?? `?:${String(at - 1)}`,
+    atOf,
   };
-  const root = make(read.root, null);
-  return { before: read.before, root, after: read.after, width: read.width, unit: read.unit, byId };
 }
 
-const writeEl = (el: El, out: Array<string>) => {
-  out.push(el.open);
-  for (const kid of el.kids) {
-    if (typeof kid === "string") out.push(kid);
-    else writeEl(kid, out);
+/**
+ * The element of an id that stands in the page, made an object where it was not yet (with the
+ * base's elements between it and the nearest one that is). Undefined: none stands.
+ */
+function elOf(doc: Doc, id: Id): El | undefined {
+  const known = doc.byId.get(id);
+  if (known !== undefined) return known;
+  const at = doc.atOf.get(id);
+  if (at === undefined) return undefined;
+  const chain: Array<number> = [];
+  let place = at;
+  while (!doc.made.has(place)) {
+    chain.push(place);
+    place = doc.read.parents[place]!;
   }
-  out.push(el.close);
+  let holder = doc.made.get(place)!;
+  if (doc.byId.get(holder.id) !== holder) return undefined;
+  for (const one of chain.toReversed()) {
+    const shape = doc.read.shapes[one]!;
+    const index = holder.kids.indexOf(shape);
+    if (index < 0) return undefined;
+    const el: El = { ...shape, id: doc.idAt(one), kids: [...shape.kids], parent: holder };
+    holder.kids[index] = el;
+    doc.made.set(one, el);
+    doc.byId.set(el.id, el);
+    holder = el;
+  }
+  return holder;
+}
+
+const isEl = (kid: Kid): kid is El => typeof kid !== "string" && "parent" in kid;
+const writeKid = (kid: Kid, out: Array<string>) => {
+  if (typeof kid === "string") out.push(kid);
+  else if (!isEl(kid)) out.push(kid.source);
+  else {
+    out.push(kid.open);
+    for (const one of kid.kids) writeKid(one, out);
+    out.push(kid.close);
+  }
 };
-const sourceOf = (el: El) => {
+const sourceOf = (kid: Kid) => {
   const out: Array<string> = [];
-  writeEl(el, out);
+  writeKid(kid, out);
   return out.join("");
 };
 const textOfDoc = (doc: Doc) => `${doc.before}${sourceOf(doc.root)}${doc.after}`;
+/** The ids of an element and everything inside it, in document order. */
+const idsIn = (doc: Doc, kid: El | Shape, out: Array<Id> = []): Array<Id> => {
+  if (!isEl(kid)) {
+    for (let at = kid.at; at < kid.at + kid.size; at++) out.push(doc.idAt(at));
+    return out;
+  }
+  out.push(kid.id);
+  for (const one of kid.kids) if (typeof one !== "string") idsIn(doc, one, out);
+  return out;
+};
 /** The page's ids by their place in document order. */
 const idsOfDoc = (doc: Doc): IdMap => {
-  const ids = new Map<number, Id>();
-  const walk = (el: El) => {
-    for (const kid of el.kids)
-      if (typeof kid !== "string") {
-        ids.set(ids.size, kid.id);
-        walk(kid);
-      }
-  };
-  walk(doc.root);
-  return ids;
+  const ids = idsIn(doc, doc.root).slice(1);
+  return new Map(ids.map((id, at) => [at, id] as const));
 };
-const elementsIn = (el: El): ReadonlyArray<El> =>
-  el.kids.filter((kid): kid is El => typeof kid !== "string");
-/** An element and everything inside it, in document order. */
-const pieceOf = (el: El): ReadonlyArray<El> => [el, ...elementsIn(el).flatMap(pieceOf)];
+const elementsIn = (el: El): ReadonlyArray<El | Shape> =>
+  el.kids.filter((kid): kid is El | Shape => typeof kid !== "string");
+const idOfKid = (doc: Doc, kid: El | Shape) => (isEl(kid) ? kid.id : doc.idAt(kid.at));
+/** Where an id stands among its parent's kids as an entry: its element, or the base's reading. */
+const entryOf = (doc: Doc, id: Id): El | Shape | undefined => {
+  const el = doc.byId.get(id);
+  if (el !== undefined) return el;
+  const at = doc.atOf.get(id);
+  return at === undefined ? undefined : (doc.made.get(at) ?? doc.read.shapes[at]);
+};
+/** An element and every element inside it made an object, in document order. */
+const pieceOf = (el: El): ReadonlyArray<El> => [el, ...el.kids.filter(isEl).flatMap(pieceOf)];
+/** An element with everything inside it made objects. */
+const wholeOf = (doc: Doc, el: El): El => {
+  for (const id of idsIn(doc, el)) elOf(doc, id);
+  return el;
+};
 
 // ---- Lines, as the canvas's writer lays them (edit.ts's `placement` and `removals`) ------------
 
 /** What stands before an element on its line when that is only blanks, else null. */
-function leadOf(doc: Doc, el: El): string | null {
-  const parent = el.parent!;
+function leadOf(doc: Doc, parent: El, el: El | Shape): string | null {
   const at = parent.kids.indexOf(el);
   let raw = parent.kids[at - 1] as string;
   if (!raw.includes("\n") && at === 1 && parent.open === "" && parent === doc.root)
@@ -360,8 +448,7 @@ function leadOf(doc: Doc, el: El): string | null {
   return raw.includes("\n") || (parent === doc.root && parent.open === "") ? line : null;
 }
 /** Whether only blanks stand after an element to the end of its line. */
-function tailBlank(doc: Doc, el: El): boolean {
-  const parent = el.parent!;
+function tailBlank(doc: Doc, parent: El, el: El | Shape): boolean {
   const at = parent.kids.indexOf(el);
   const raw = parent.kids[at + 1] as string;
   if (/^[ \t]*\n/u.test(raw)) return true;
@@ -373,7 +460,8 @@ function tailBlank(doc: Doc, el: El): boolean {
     /^[ \t]*(?:\n|$)/u.test(doc.after)
   );
 }
-const ownLines = (doc: Doc, el: El) => leadOf(doc, el) !== null && tailBlank(doc, el);
+const ownLines = (doc: Doc, parent: El, el: El | Shape) =>
+  leadOf(doc, parent, el) !== null && tailBlank(doc, parent, el);
 /** The blanks the line an element starts on begins with. */
 function lineIndentOf(doc: Doc, el: El): string {
   if (el.parent === null)
@@ -394,7 +482,7 @@ function cut(doc: Doc, el: El): void {
   const at = parent.kids.indexOf(el);
   let before = parent.kids[at - 1] as string;
   let after = parent.kids[at + 1] as string;
-  if (ownLines(doc, el)) {
+  if (ownLines(doc, parent, el)) {
     before = before.replace(/[ \t]*$/u, "");
     after = after.replace(/^[ \t]*\n/u, "");
   } else if (/[ \t]$/u.test(before) && /^\s/u.test(after)) {
@@ -423,7 +511,7 @@ const asBlock = (was: string) => {
 
 /** An element's text as a block of its own: its line's blanks counted, then taken away. */
 const blockOfEl = (doc: Doc, el: El) =>
-  dedent((leadOf(doc, el) ?? lineIndentOf(doc, el)) + sourceOf(el));
+  dedent((leadOf(doc, el.parent!, el) ?? lineIndentOf(doc, el)) + sourceOf(el));
 
 const PIECES = new Map<string, ReadonlyArray<Shape> | null>();
 /**
@@ -460,7 +548,7 @@ function shapesIn(doc: Doc, parent: El, piece: string): ReadonlyArray<Shape> | n
     ).length;
     const counted = tops.reduce((sum, top) => sum + countIn(tree, top.id), 0);
     if (inside !== counted || countTags(piece) !== counted) return null;
-    return tops.map((top) => shapeOf(text, tree, top.id));
+    return tops.map((top) => shapesOf(text, tree, top.id).root);
   });
 }
 const countIn = (tree: ScreenTree, node: NodeId): number =>
@@ -494,20 +582,20 @@ function place(
   idAt: (n: number) => Id,
 ): boolean {
   if (VOID_ELEMENTS.has(parent.tag)) return false;
-  const siblings = elementsIn(parent);
-  const anchor = siblings[index];
-  const last = siblings.at(-1);
+  // The n-th element of a parent stands at place 2n + 1 of its kids.
+  const anchor = parent.kids[2 * index + 1] as El | Shape | undefined;
+  const last = parent.kids.length > 1 ? (parent.kids.at(-2) as El | Shape) : undefined;
   let piece = block;
   let splice: (made: ReadonlyArray<El>) => void;
   if (anchor !== undefined) {
     const at = parent.kids.indexOf(anchor);
-    const lead = ownLines(doc, anchor) ? leadOf(doc, anchor)! : null;
+    const lead = ownLines(doc, parent, anchor) ? leadOf(doc, parent, anchor)! : null;
     if (lead !== null) piece = indentLines(block, lead);
     splice = (made) =>
       parent.kids.splice(at, 0, ...joined(made, ""), lead === null ? "" : `\n${lead}`);
   } else if (last !== undefined) {
     const at = parent.kids.indexOf(last);
-    const lead = ownLines(doc, last) ? leadOf(doc, last)! : null;
+    const lead = ownLines(doc, parent, last) ? leadOf(doc, parent, last)! : null;
     if (lead !== null) piece = indentLines(block, lead);
     splice = (made) =>
       parent.kids.splice(at + 1, 0, lead === null ? "" : `\n${lead}`, ...joined(made, ""));
@@ -679,7 +767,7 @@ function writeWords(doc: Doc, el: El, runs: ReadonlyArray<WordRun>, theme: strin
     for (const child of tree.nodes.get(at)!.children) gather(child);
   };
   gather(node.id);
-  const ids = pieceOf(el).map(({ id }) => id);
+  const ids = idsIn(doc, el);
   if (ids.length !== nodes.length) return false;
   const nodeOf = new Map(ids.map((id, at) => [id, nodes[at]!] as const));
   const named = (list: ReadonlyArray<WordRun>): Array<WordRun> | null => {
@@ -711,7 +799,7 @@ function writeWords(doc: Doc, el: El, runs: ReadonlyArray<WordRun>, theme: strin
   el.close = made!.close;
   el.attributes = made!.attributes;
   el.kids = made!.kids;
-  for (const kid of el.kids) if (typeof kid !== "string") kid.parent = el;
+  for (const kid of el.kids) if (isEl(kid)) kid.parent = el;
   for (const one of pieceOf(el)) doc.byId.set(one.id, one);
   return true;
 }
@@ -870,9 +958,14 @@ function foldPage(
     STRUCTURE.has(one.op.op),
   );
   const moving = new Set(shapes.map(({ op }) => op.id));
-  // Where elements stand that no op here places: the base's, and inside pieces ops put.
+  // Where elements stand that no op here places: inside pieces ops put, else the base's.
   const parentOf = new Map<Id, Id>();
-  for (const el of doc.byId.values()) if (el.parent !== null) parentOf.set(el.id, el.parent.id);
+  const baseParent = (id: Id) => {
+    const at = doc.atOf.get(id);
+    if (at === undefined) return undefined;
+    const parent = doc.read.parents[at]!;
+    return parent === 0 ? "body" : doc.idAt(parent);
+  };
   const pieceIds = (op: Structural): ReadonlyArray<Id> =>
     op.op === "insert"
       ? parentsIn(op.html).map((_, n) => (n === 0 ? op.id : nextOf(op.id, n)))
@@ -900,6 +993,7 @@ function foldPage(
         n > 0 &&
         id !== undefined &&
         !parentOf.has(id) &&
+        !doc.atOf.has(id) &&
         holder >= 0 &&
         ids[holder] !== undefined
       )
@@ -923,8 +1017,10 @@ function foldPage(
     if (op.op === "delete")
       placeOf.set(op.id, { parent: op.parent, after: op.after, stamp: NEVER });
   }
-  const holderOf = (id: Id) => (moving.has(id) ? placeOf.get(id)?.parent : parentOf.get(id));
-  const exists = (id: Id) => (moving.has(id) ? present.get(id) === true : parentOf.has(id));
+  const holderOf = (id: Id) =>
+    moving.has(id) ? placeOf.get(id)?.parent : (parentOf.get(id) ?? baseParent(id));
+  const exists = (id: Id) =>
+    moving.has(id) ? present.get(id) === true : parentOf.has(id) || doc.atOf.has(id);
   /** The outermost element that does not stand, from `id` up; null: it stands. */
   const fallen = (id: Id): Id | null => {
     const seen = new Set<Id>();
@@ -989,20 +1085,20 @@ function foldPage(
     return n;
   };
   const standing = [...moving]
-    .map((id) => doc.byId.get(id))
+    .map((id) => elOf(doc, id))
     .filter((el): el is El => el !== undefined && el.parent !== null)
     .toSorted((a, b) => depth(b) - depth(a));
   for (const el of standing) {
-    sources.set(el.id, { block: blockOfEl(doc, el), ids: pieceOf(el).map(({ id }) => id) });
+    sources.set(el.id, { block: blockOfEl(doc, el), ids: idsIn(doc, el) });
     // Taken away for good: each element of it keeps its text and place for a later fold.
     if (fallen(el.id) !== null)
-      for (const one of pieceOf(el)) {
+      for (const one of pieceOf(wholeOf(doc, el))) {
         const holder = one.parent!;
         const kids = elementsIn(holder);
         const before = kids[kids.indexOf(one) - 1];
         away.set(one.id, {
           parent: holder.id,
-          after: before === undefined ? null : before.id,
+          after: before === undefined ? null : idOfKid(doc, before),
           ...away.get(one.id),
           was: blockOfEl(doc, one),
           ids: pieceOf(one).map(({ id }) => id),
@@ -1030,18 +1126,29 @@ function foldPage(
   for (const one of shapes)
     if (one.live && one.op.op !== "delete" && placeOf.get(one.op.id)?.stamp === one.stamp)
       placer.set(one.op.id, one);
-  const stampOfEl = (el: El) => (moving.has(el.id) ? (placeOf.get(el.id)?.stamp ?? NEVER) : NEVER);
+  const stampOf = (id: Id) => (moving.has(id) ? (placeOf.get(id)?.stamp ?? NEVER) : NEVER);
   /** Its place among its parent's elements: after its neighbour, past the ones placed later. */
   const indexIn = (parent: El, at: Place & { stamp: Stamp }) => {
-    const kids = elementsIn(parent);
+    // The n-th element of a parent stands at place 2n + 1 of its kids.
+    const { kids } = parent;
     let after = at.after;
+    let index = 0;
     const seen = new Set<Id>();
-    while (after !== null && !kids.some(({ id }) => id === after) && !seen.has(after)) {
+    while (after !== null && !seen.has(after)) {
       seen.add(after);
+      const entry = entryOf(doc, after);
+      const there = entry === undefined ? -1 : kids.indexOf(entry);
+      if (there > 0) {
+        index = (there + 1) / 2;
+        break;
+      }
       after = away.get(after)?.after ?? null;
     }
-    let index = after === null ? 0 : kids.findIndex(({ id }) => id === after) + 1;
-    while (index < kids.length && later(stampOfEl(kids[index]!), at.stamp)) index++;
+    while (
+      2 * index + 1 < kids.length &&
+      later(stampOf(idOfKid(doc, kids[2 * index + 1] as El | Shape)), at.stamp)
+    )
+      index++;
     return index;
   };
   let pending = [...moving]
@@ -1055,7 +1162,7 @@ function foldPage(
     const rest: Array<Id> = [];
     for (const id of pending) {
       const at = placeOf.get(id)!;
-      const parent = doc.byId.get(at.parent);
+      const parent = elOf(doc, at.parent);
       const source = sourceFor(id);
       if (parent === undefined || source === null) {
         rest.push(id);
@@ -1106,10 +1213,12 @@ function foldPage(
   const tailwind = tailwindClasses(theme);
   let fileTailwind: boolean | null = null;
   const writesTailwind = () =>
-    (fileTailwind ??= [...doc.byId.values()].some((el) =>
-      (el.attributes.get("class") ?? "")
-        .split(/\s+/u)
-        .some((token) => token !== "" && tailwind.isTailwindClass(token)),
+    (fileTailwind ??= [doc.read.shapes, doc.byId.values()].some((list) =>
+      [...list].some((one) =>
+        (one.attributes.get("class") ?? "")
+          .split(/\s+/u)
+          .some((token) => token !== "" && tailwind.isTailwindClass(token)),
+      ),
     ));
   const deciding = [...values]
     .map(([key, { first, last, all }]) => ({
@@ -1152,7 +1261,7 @@ function foldPage(
       const field = key.slice(5) as keyof typeof op.to;
       done = writeHead(doc, { [field]: (back ? op.from : op.to)[field] });
     } else if ("id" in op) {
-      const el = doc.byId.get(op.id);
+      const el = elOf(doc, op.id);
       if (el === undefined) continue;
       // Every op on it taken back: back to what stood before only where the page still holds one
       // of them; else it holds what somebody else set, which stays.
@@ -1201,7 +1310,7 @@ function foldPage(
       lose(one, null);
       continue;
     }
-    if (!("id" in one.op) || doc.byId.has(one.op.id)) continue;
+    if (!("id" in one.op) || elOf(doc, one.op.id) !== undefined) continue;
     const missing = fallen(one.op.id) ?? one.op.id;
     const by = deleter.get(missing);
     if (by !== undefined && by.stamp.seat === one.stamp.seat) continue;

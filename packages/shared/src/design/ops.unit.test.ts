@@ -64,7 +64,7 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(tops(pageNow(FILE, start, [ben, ana]).text)).toEqual([300]);
   });
 
-  // witness: packages/shared/src/design/ops.ts | while (index < kids.length && later(stampOfEl(kids[index]!), at.stamp)) index++; → while (index < kids.length && later(at.stamp, stampOfEl(kids[index]!))) index++;
+  // witness: packages/shared/src/design/ops.ts | later(stampOf(idOfKid(doc, kids[2 * index + 1] as El | Shape)), at.stamp) → later(at.stamp, stampOf(idOfKid(doc, kids[2 * index + 1] as El | Shape)))
 
   it("OPS-UNDOADDED: Undoing an addition takes away exactly what that step added, never another's put beside it at the same moment; two put after one neighbour stand in the same order on every base; breaks: my undo takes away a colleague's shape", () => {
     const k13: Op = {
