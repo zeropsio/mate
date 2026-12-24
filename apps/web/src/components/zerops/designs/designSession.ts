@@ -74,6 +74,7 @@ import { prefersReducedMotion } from "~/lib/reducedMotion";
 
 import { firstPageView, nothingDrawn } from "./canvas/firstSheet";
 import { lighterPicture } from "./io/lighterPicture";
+import { freeScreenFile } from "./screenFiles";
 import {
   keptViewOpens,
   READ_ZOOM,
@@ -913,11 +914,11 @@ export interface DesignSessionActions {
   /** Writes a whole new file (a pasted screen, a new part); base null. */
   readonly createFile: (file: string, text: string) => void;
   /**
-   * This tab's tail for a new file's name (`rectangle-7f3k.html`, `freeScreenFile`), from its seat:
-   * two people's new pages of one title in the same second never take one name. Empty while the
-   * canvas cannot draw.
+   * A new page's file (`freeScreenFile`): its title's words and this tab's tail, numbered past every
+   * name this canvas has known of the design, standing or gone, and past `taken`. Two people's new
+   * pages of one title never share a file, nor does a page made where one of that name stood.
    */
-  readonly fileTail: () => string;
+  readonly newScreenFile: (title: string, taken?: ReadonlySet<string>) => string;
   /** ⌘Z: takes back the person's own newest change; somebody else's never. */
   readonly undoChange: () => void;
   /**
@@ -1628,6 +1629,10 @@ export function createDesignSession(
      * The person's next step's stamp: their seat at this Mate, one past every counter seen. Edits
      * are taken only once the Mate's order is read (`mayEdit`), so it is always there.
      */
+    /** Every file name this canvas has known of the design, standing or gone (`newScreenFile`). */
+    const everNamed = new Set<string>();
+    /** This page load, apart from any other that takes the same mark (`newScreenFile`). */
+    const loaded = Math.random().toString(36).slice(2, 8);
     /** This tab's mark, claimed at its first need. A test page hands no store: a mark of its own. */
     const markNow = () =>
       (mark ??= latest.unsent?.claimMark() ?? {
@@ -1918,6 +1923,7 @@ export function createDesignSession(
       /** What changed is the person's own step: a line it takes away is theirs to know of. */
       own = false,
     ) => {
+      for (const file of files.keys()) everNamed.add(file);
       const before = get();
       const typing = followTyping(files, own);
       const offers = stillOffered(files);
@@ -3621,14 +3627,25 @@ export function createDesignSession(
           ...(options?.run === undefined ? {} : { run: options.run }),
         });
       },
-      fileTail: () => {
+      newScreenFile: (title, taken) => {
         const order = latest.order;
-        if (order === undefined || order === null) return "";
-        // Four letters of the seat's hash (FNV-1a): short, and apart for every seat in practice.
+        // Four letters of a hash (FNV-1a) of this canvas's seat and of this page's own load: apart
+        // for every seat, and for a reload that takes the same mark again.
         let hash = 0x811c9dc5;
-        for (const char of `${order.seat}.${markNow()}`)
+        for (const char of `${order?.seat ?? ""}.${markNow()}.${loaded}`)
           hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193) >>> 0;
-        return hash.toString(36).padStart(4, "0").slice(-4);
+        const tail =
+          order === undefined || order === null ? "" : hash.toString(36).padStart(4, "0").slice(-4);
+        const file = freeScreenFile(
+          title,
+          tail,
+          (candidate) =>
+            everNamed.has(candidate) ||
+            get().files.has(candidate) ||
+            taken?.has(candidate) === true,
+        );
+        everNamed.add(file);
+        return file;
       },
       createFile: (file, text) => {
         if (!get().mayEdit) return;
