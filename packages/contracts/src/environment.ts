@@ -96,6 +96,9 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
    * with restarts started at HQ with `tell` is answered by the Mate, not by the tab.
    */
   vaultRestartedTold: Schema.optionalKey(Schema.Boolean),
+  /** Server understands `designs.readPage`: its own browser reads a page for a change's review on
+      the canvas. Absent on older servers, so a client asks for the Mate's update there instead. */
+  pageRead: Schema.optionalKey(Schema.Boolean),
 });
 export type ExecutionEnvironmentCapabilities = typeof ExecutionEnvironmentCapabilities.Type;
 

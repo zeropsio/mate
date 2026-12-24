@@ -19,6 +19,8 @@ import {
   type DesignBrought,
   type DesignPictured,
   type DesignTakePictureInput,
+  type DesignPageRead,
+  type DesignReadPageInput,
   type DesignAside,
   type DesignBy,
   type DesignBringBackInput,
@@ -275,6 +277,8 @@ export interface DesignsShape {
     input: DesignTakePictureInput,
     by: DesignBy | null,
   ) => Effect.Effect<DesignPictured, DesignError>;
+  /** Reads a page of the web with the container's own browser for a change's review; writes nothing. */
+  readonly readPage: (input: DesignReadPageInput) => Effect.Effect<DesignPageRead>;
   readonly read: (path: string) => Effect.Effect<DesignRead, DesignError>;
 }
 
@@ -1661,6 +1665,34 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     return { _tag: "taken", file, width: size.width, height: size.height } as const;
   });
 
+  const readPage = Effect.fn("Designs.readPage")(function* (input: DesignReadPageInput) {
+    const said = (
+      reason: Extract<DesignPageRead, { _tag: "refused" }>["reason"],
+      message: string,
+    ): DesignPageRead => ({ _tag: "refused", reason, message });
+    const browser = options.browser;
+    if (browser === undefined || !(yield* browser.available))
+      return said("no_browser", "This Mate has no browser to read a page with.");
+    const address = pageAddress(input.url);
+    if (address === null)
+      return said("address", "Only a page at an http or https address can be read.");
+    const answer = yield* browser.readPage(address, input.width, input.whole === true);
+    if (answer.kind === "busy")
+      return said("busy", "The Mate's browser is reading other pages: try again in a moment.");
+    if (answer.kind === "timed_out")
+      return said("timed_out", "The page took longer than 30 seconds. Try again.");
+    if (answer.kind === "unreadable") return said("unreadable", answer.message);
+    return {
+      _tag: "read",
+      at: answer.at,
+      height: answer.height,
+      elements: answer.boxes,
+      ...(answer.picture === null
+        ? {}
+        : { picture: Buffer.from(answer.picture).toString("base64") }),
+    } as const;
+  });
+
   const bringPage = Effect.fn("Designs.bringPage")(function* (
     input: DesignBringPageInput,
     by: DesignBy | null,
@@ -1867,6 +1899,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     read,
     bringPage,
     takePicture,
+    readPage,
   });
 });
 

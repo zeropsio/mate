@@ -50,6 +50,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.designsVectorise]: "workspace",
   [WS_METHODS.designsBringPage]: "workspace",
   [WS_METHODS.designsTakePicture]: "workspace",
+  [WS_METHODS.designsReadPage]: "workspace",
   [WS_METHODS.designsMove]: "workspace",
   [WS_METHODS.designsMerge]: "workspace",
   [WS_METHODS.designsAddToDraft]: "workspace",

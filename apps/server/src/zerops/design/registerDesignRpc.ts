@@ -22,6 +22,7 @@ type DesignRpcTag =
   | typeof WS_METHODS.designsVectorise
   | typeof WS_METHODS.designsBringPage
   | typeof WS_METHODS.designsTakePicture
+  | typeof WS_METHODS.designsReadPage
   | typeof WS_METHODS.designsMove
   | typeof WS_METHODS.designsMerge
   | typeof WS_METHODS.designsAddToDraft
@@ -66,6 +67,7 @@ export const registerDesignRpc = (deps: {
       deps.admit(WS_METHODS.designsBringPage, deps.designs.bringPage(input, by(input.writer))),
     [WS_METHODS.designsTakePicture]: (input) =>
       deps.admit(WS_METHODS.designsTakePicture, deps.designs.takePicture(input, by(input.writer))),
+    [WS_METHODS.designsReadPage]: (input) => deps.designs.readPage(input),
     [WS_METHODS.designsVectorise]: (input) =>
       deps.admit(WS_METHODS.designsVectorise, deps.designs.vectorise(input)),
     [WS_METHODS.designsMove]: (input) =>

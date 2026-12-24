@@ -401,6 +401,48 @@ export const DesignTakePictureInput = Schema.Struct({
 });
 export type DesignTakePictureInput = typeof DesignTakePictureInput.Type;
 
+/**
+ * A page of the web as the Mate's own browser opens it at `width`, read and written nowhere: where
+ * it ended (an app sends a browser that is not signed in to its sign-in), its visible elements'
+ * boxes (`elementBoxes.ts`) and its whole height; with `whole`, a picture of the whole page too.
+ * Its browser is signed in to nothing. A Mate that offers it says so (`capabilities.pageRead`).
+ */
+export const DesignReadPageInput = Schema.Struct({
+  url: TrimmedNonEmptyString.check(Schema.isMaxLength(2048)),
+  width: PositiveInt.check(Schema.isLessThanOrEqualTo(3840)),
+  whole: Schema.optionalKey(Schema.Literal(true)),
+});
+export type DesignReadPageInput = typeof DesignReadPageInput.Type;
+
+/** One visible element of a page where it stands on the whole page, in CSS pixels. */
+export const DesignPageElement = Schema.Struct({
+  selector: Schema.String,
+  tag: Schema.String,
+  words: Schema.String,
+  x: Schema.Number,
+  y: Schema.Number,
+  w: Schema.Number,
+  h: Schema.Number,
+});
+export type DesignPageElement = typeof DesignPageElement.Type;
+
+/** How a page's reading ended: what the Mate's browser found there, or why not, said for the person. */
+export const DesignPageRead = Schema.Union([
+  Schema.TaggedStruct("read", {
+    /** The address the browser ended at, after every redirect the page made. */
+    at: Schema.String,
+    height: PositiveInt,
+    elements: Schema.Array(DesignPageElement),
+    /** The whole page, a JPEG in base64, at the asked width; only where `whole` was asked. */
+    picture: Schema.optionalKey(Schema.String),
+  }),
+  Schema.TaggedStruct("refused", {
+    reason: Schema.Literals(["no_browser", "address", "busy", "unreadable", "timed_out"]),
+    message: Schema.String,
+  }),
+]);
+export type DesignPageRead = typeof DesignPageRead.Type;
+
 /** How a picture's taking ended: its file in the design's assets, or why not, said for the person. */
 export const DesignPictured = Schema.Union([
   Schema.TaggedStruct("taken", {

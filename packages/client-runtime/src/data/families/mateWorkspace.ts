@@ -18,6 +18,11 @@ export const WORKSPACE_READS = {
     tag: WS_METHODS.designsPageFraming,
     suffix: "workspace-pageFraming",
   },
+  pageRead: {
+    family: "matePageRead",
+    tag: WS_METHODS.designsReadPage,
+    suffix: "workspace-pageRead",
+  },
   matePeers: {
     family: "mateMatePeers",
     tag: WS_METHODS.zeropsMatePeers,

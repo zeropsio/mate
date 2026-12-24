@@ -11,6 +11,7 @@ import { mateShellFamily } from "./mateConversation.ts";
 import { mateGitRemoteFamily } from "./mateGitRemote.ts";
 import { mateFrameCheckFamily } from "./mateFrameCheck.ts";
 import { matePageFramingFamily } from "./matePageFraming.ts";
+import { matePageReadFamily } from "./matePageRead.ts";
 import { mateMatePeersFamily } from "./mateMatePeers.ts";
 import { mateWorkflowScriptFamily } from "./mateWorkflowScript.ts";
 import { mateTraceDiagnosticsFamily } from "./mateTraceDiagnostics.ts";
@@ -166,6 +167,7 @@ export const FAMILIES = defineFamilies([
   mateGitRemoteFamily,
   mateFrameCheckFamily,
   matePageFramingFamily,
+  matePageReadFamily,
   mateMatePeersFamily,
   mateWorkflowScriptFamily,
   mateTraceDiagnosticsFamily,

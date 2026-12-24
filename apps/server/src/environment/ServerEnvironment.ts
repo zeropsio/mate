@@ -104,6 +104,7 @@ const makeServerEnvironmentCapabilities = (
     originTold: true,
     boardPutTold: true,
     vaultRestartedTold: true,
+    pageRead: true,
     mateEngine: { protocol: MATE_ENGINE_PROTOCOL },
   };
 };

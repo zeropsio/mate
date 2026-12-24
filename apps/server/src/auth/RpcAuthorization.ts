@@ -90,6 +90,7 @@ const RPC_ACCESS = {
   [WS_METHODS.designsVectorise]: { scope: AuthOrchestrationReadScope, door: "work" },
   [WS_METHODS.designsBringPage]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   [WS_METHODS.designsTakePicture]: { scope: AuthOrchestrationOperateScope, door: "operate" },
+  [WS_METHODS.designsReadPage]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   [WS_METHODS.designsMove]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   [WS_METHODS.designsMerge]: { scope: AuthOrchestrationOperateScope, door: "operate" },
   [WS_METHODS.designsAddToDraft]: { scope: AuthOrchestrationOperateScope, door: "operate" },

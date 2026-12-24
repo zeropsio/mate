@@ -245,6 +245,8 @@ import {
   DesignBrought,
   DesignTakePictureInput,
   DesignPictured,
+  DesignReadPageInput,
+  DesignPageRead,
   DesignSubscribeInput,
   DesignWriteInput,
   DesignWriteResult,
@@ -284,6 +286,7 @@ export const WS_METHODS = {
   designsBringBack: "designs.bringBack",
   designsBringPage: "designs.bringPage",
   designsTakePicture: "designs.takePicture",
+  designsReadPage: "designs.readPage",
 
   // Shell methods
   shellOpenInEditor: "shell.openInEditor",
@@ -1202,6 +1205,13 @@ const WsDesignsTakePictureRpc = Rpc.make(WS_METHODS.designsTakePicture, {
   error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
 });
 
+/** Reads a page of the web with the Mate's own browser: where it ended and its elements; writes nothing. */
+const WsDesignsReadPageRpc = Rpc.make(WS_METHODS.designsReadPage, {
+  payload: DesignReadPageInput,
+  success: DesignPageRead,
+  error: EnvironmentAuthorizationError,
+});
+
 /** Puts a design's newest save in its Draft though that was handed over: it is reviewed again. */
 const WsDesignsAddToDraftRpc = Rpc.make(WS_METHODS.designsAddToDraft, {
   payload: DesignCarryInput,
@@ -1489,6 +1499,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsDesignsVectoriseRpc,
   WsDesignsBringPageRpc,
   WsDesignsTakePictureRpc,
+  WsDesignsReadPageRpc,
   WsDesignsMoveRpc,
   WsDesignsMergeRpc,
   WsDesignsAddToDraftRpc,

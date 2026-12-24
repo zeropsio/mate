@@ -45,6 +45,8 @@ const SETTLE_MS = 1000;
 export const SNAPSHOT_LIMIT = 4000;
 const SNAPSHOT_DEPTH = 96;
 const PICTURE_BOUND = Duration.seconds(6);
+/** How long a review's page read waits behind other reads and its own, before it says `busy`. */
+const PAGE_READ_QUEUE = Duration.seconds(75);
 const PICTURE_MAX_BYTES = 10 * 1024 * 1024;
 
 /** Windows the read scrolls down, so what a page shows on scrolling (and loads late) is there. */
@@ -92,6 +94,90 @@ export const pictureBatch = (url: string, width: number, file: string): string =
     ["eval", boxesScript(BOXES_LIMIT)],
     ["close"],
   ]);
+
+/**
+ * One page read for a change's review (`designs.readPage`): as `pictureBatch`, open at the width,
+ * settle, down the page and back; with `file`, the whole page's picture there; then one eval that
+ * answers where the browser ended, the page's whole height and its visible elements' boxes.
+ */
+export const pageReadBatch = (url: string, width: number, file: string | null): string =>
+  JSON.stringify([
+    ["open", url],
+    ["set", "viewport", String(width), "900"],
+    ["wait", String(SETTLE_MS)],
+    ...Array.from({ length: SCROLL_STEPS }, () => [
+      ["scroll", "down", "900"],
+      ["wait", String(SCROLL_PAUSE_MS)],
+    ]).flat(),
+    ["eval", "window.scrollTo(0, 0)"],
+    ["wait", "600"],
+    ...(file === null ? [] : [["screenshot", "--full", file]]),
+    [
+      "eval",
+      `JSON.stringify({ at: location.href, height: document.documentElement.scrollHeight, boxes: JSON.parse(${boxesScript(BOXES_LIMIT)}) })`,
+    ],
+    ["close"],
+  ]);
+
+export type PageReadAnswer =
+  | {
+      readonly kind: "read";
+      readonly at: string;
+      readonly height: number;
+      readonly boxes: ReadonlyArray<ElementBox>;
+      /** The whole page as a JPEG, where it was asked for. */
+      readonly picture: Uint8Array | null;
+    }
+  | { readonly kind: "unreadable"; readonly message: string };
+
+/** What a page read's batch printed, as where it ended, its height and boxes, or why not. */
+export function readPageRead(
+  stdout: string,
+):
+  | Omit<Extract<PageReadAnswer, { kind: "read" }>, "picture">
+  | Extract<PageReadAnswer, { kind: "unreadable" }> {
+  let steps: unknown;
+  try {
+    steps = JSON.parse(stdout);
+  } catch {
+    return { kind: "unreadable", message: "The browser's answer could not be read." };
+  }
+  if (!Array.isArray(steps))
+    return { kind: "unreadable", message: "The browser's answer could not be read." };
+  const failed = steps.find((step) => isRecord(step) && step.success === false);
+  if (isRecord(failed)) {
+    const words = typeof failed.error === "string" ? failed.error : "";
+    return {
+      kind: "unreadable",
+      message: words ? `The page could not be read: ${words}` : "The page could not be read.",
+    };
+  }
+  // Where it ended, its height and boxes are the batch's last eval.
+  const evaluated = steps.findLast(
+    (step) => isRecord(step) && Array.isArray(step.command) && step.command.at(0) === "eval",
+  );
+  const value =
+    isRecord(evaluated) && isRecord(evaluated.result) ? evaluated.result.result : undefined;
+  let answer: unknown;
+  try {
+    answer = typeof value === "string" ? JSON.parse(value) : value;
+  } catch {
+    answer = null;
+  }
+  if (!isRecord(answer) || typeof answer.at !== "string" || pageAddressOf(answer.at) === null)
+    return { kind: "unreadable", message: "The page answered something that is no page." };
+  const height =
+    typeof answer.height === "number" && Number.isFinite(answer.height)
+      ? Math.min(100_000, Math.max(1, Math.round(answer.height)))
+      : 900;
+  return { kind: "read", at: answer.at, height, boxes: decodeBoxes(answer.boxes) };
+}
+
+/** An address the browser answered, checked: http or https only. */
+const pageAddressOf = (text: string): string | null => {
+  const url = URL.parse(text);
+  return url === null || (url.protocol !== "http:" && url.protocol !== "https:") ? null : url.href;
+};
 
 export type PictureAnswer =
   | {
@@ -333,6 +419,15 @@ export interface DesignBrowserShape {
     url: string,
     width: number,
   ) => Effect.Effect<PictureAnswer | { readonly kind: "busy" } | { readonly kind: "timed_out" }>;
+  /**
+   * Where a page ends, its height and its elements' boxes (with `whole`, its picture too), waiting
+   * its turn behind another read for up to `PAGE_READ_QUEUE`; `busy` past that.
+   */
+  readonly readPage: (
+    url: string,
+    width: number,
+    whole: boolean,
+  ) => Effect.Effect<PageReadAnswer | { readonly kind: "busy" } | { readonly kind: "timed_out" }>;
   /** A picture's (or a font's) bytes from its address, or why it stays at its address. */
   readonly picture: (
     url: string,
@@ -450,6 +545,60 @@ export const make = Effect.fn("DesignBrowser.make")(function* () {
         ),
       );
 
+  // A review's reads wait their turn (a person puts notes on several pages); a design's do not.
+  const readPage: DesignBrowserShape["readPage"] = (url, width, whole) =>
+    lock
+      .withPermits(1)(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const made = yield* Effect.result(
+              fs.makeTempDirectoryScoped({ prefix: "design-page-read-" }),
+            );
+            if (made._tag === "Failure")
+              return { kind: "unreadable", message: "The picture had nowhere to go." } as const;
+            const file = whole ? paths.join(made.success, "page.jpg") : null;
+            const ran = yield* Effect.result(
+              runner.run({
+                command: "agent-browser",
+                args: [
+                  "--session",
+                  SESSION,
+                  "--screenshot-format",
+                  "jpeg",
+                  "--screenshot-quality",
+                  "72",
+                  "batch",
+                  "--json",
+                ],
+                stdin: pageReadBatch(url, width, file),
+                timeout: READ_BOUND,
+                timeoutBehavior: "timedOutResult",
+                maxOutputBytes: OUTPUT_CAP,
+                outputMode: "truncate",
+              }),
+            );
+            if (ran._tag === "Failure")
+              return { kind: "unreadable", message: "The browser did not answer." } as const;
+            if (ran.success.timedOut) return { kind: "timed_out" } as const;
+            const read = readPageRead(ran.success.stdout);
+            if (read.kind !== "read") return read;
+            if (file === null) return { ...read, picture: null };
+            const bytes = yield* Effect.result(fs.readFile(file));
+            return bytes._tag === "Success" && bytes.success.length <= PICTURE_MAX_BYTES
+              ? { ...read, picture: bytes.success }
+              : ({ kind: "unreadable", message: "The browser took no picture." } as const);
+          }),
+          // Whatever happened, cut short too, no Chrome of this session outlives the read; a read
+          // given up while it waited its turn closes nothing of another's.
+        ).pipe(Effect.ensuring(close)),
+      )
+      .pipe(
+        Effect.timeoutOption(PAGE_READ_QUEUE),
+        Effect.map((answer) =>
+          Option.isSome(answer) ? answer.value : ({ kind: "busy" } as const),
+        ),
+      );
+
   const left = { kind: "left" } as const;
   const picture: DesignBrowserShape["picture"] = (url) =>
     url.startsWith("data:") ? Effect.succeed(pictureOfData(url)) : fetched(url);
@@ -473,7 +622,7 @@ export const make = Effect.fn("DesignBrowser.make")(function* () {
       }),
     );
 
-  return DesignBrowser.of({ available, read, look, picture });
+  return DesignBrowser.of({ available, read, look, readPage, picture });
 });
 
 export const layer = Layer.effect(DesignBrowser, make());
