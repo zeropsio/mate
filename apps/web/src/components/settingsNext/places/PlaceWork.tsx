@@ -982,6 +982,8 @@ function usePlaceWork({
     );
 
   const routeOffers = listed.flatMap((row) => row.offers);
+  // An address that came on since is no longer refused.
+  const refused = verbs.trouble ?? (routeOffers.length === 0 ? null : route.trouble);
   const onEnableRoute = (serviceId: string) => {
     void route.enable(projectId, serviceId);
   };
@@ -992,9 +994,9 @@ function usePlaceWork({
       <>
         {run === undefined ? <RunningNow lines={runningNow ?? NOTHING_RUNNING} /> : null}
         {making ? null : next}
-        {verbs.trouble === null ? null : (
+        {refused === null ? null : (
           // A verb that refused says so at the top, where the place's next step stands.
-          <Failure cause={verbs.trouble} role="alert" size="line" />
+          <Failure cause={refused} role="alert" size="line" />
         )}
       </>
     ),
