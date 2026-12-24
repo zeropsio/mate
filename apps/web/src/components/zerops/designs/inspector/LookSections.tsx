@@ -84,6 +84,7 @@ import { GradientEditor } from "./GradientEditor";
 import { useSides } from "./GeometrySections";
 import { shapePoints } from "../canvas/geometry";
 import { WordsFollowPress, WordsFollowRow } from "./WordsFollow";
+import { TextStyleRow } from "./TextStyleRow";
 
 const TEXT_ALIGNS = [
   { value: "left", label: TEXT_ALIGN_NAMES.left, icon: <AlignLeftIcon /> },
@@ -112,6 +113,8 @@ const CASES = [
  */
 function followingLeading(elements: ReadonlyArray<InspectedElement>): Record<string, string> {
   const unset = elements.every((element) => {
+    // A text in a style takes its line height from the style: a size set beside it departs alone.
+    if (element.declared["line-height"]?.includes("var(--text-") === true) return false;
     const own = (element.node.attributes.get("class") ?? "")
       .split(/\s+/u)
       .some((token) => token.slice(token.lastIndexOf(":") + 1).startsWith("leading-"));
@@ -165,6 +168,7 @@ export function TypeSection({
   const looksOnly = use(InspectorLooksOnly);
   return (
     <InspectorSection actions={<WordsFollowPress hands={hands} />} title="Type">
+      <TextStyleRow hands={hands} />
       <WordsFollowRow hands={hands} />
       <InspectorRow row="type.font">
         {/* One who only looks reads the face by its name, as every other value. */}

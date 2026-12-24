@@ -5,6 +5,7 @@
  */
 import { isJoinedOutline, joinKindOf } from "@t3tools/shared/design/joined";
 import { partNameOf } from "@t3tools/shared/design/parts";
+import { isTextStyleName } from "@t3tools/shared/design/textStyles";
 import type {
   Box,
   DesignPart,
@@ -308,10 +309,16 @@ export function sharedOf<T>(
 
 const VARIABLE = /^var\(\s*(--[\w-]+)\s*(?:,[^)]*)?\)$/u;
 
-/** The variable a property is set to, `--color-brand`, or null when it is a plain value. */
+/**
+ * The variable a property is set to, `--color-brand`, or null when it is a plain value. A text
+ * style's own (`--text-title--line-height`) is no variable the text is bound to: the style row says
+ * the style, and the field the value it gives.
+ */
 export function variableOf(element: InspectedElement, property: string): string | null {
   const declared = element.declared[property];
-  return declared === undefined ? null : (VARIABLE.exec(declared.trim())?.[1] ?? null);
+  const variable = declared === undefined ? null : (VARIABLE.exec(declared.trim())?.[1] ?? null);
+  const style = /^--text-([\w-]+?)(?:--[\w-]+)?$/u.exec(variable ?? "")?.[1];
+  return style !== undefined && isTextStyleName(style) ? null : variable;
 }
 
 /**
@@ -324,6 +331,12 @@ export function lengthOf(element: InspectedElement, property: InspectedProperty)
   const measured = Number.parseFloat(computed);
   const declared = element.declared[property]?.trim() ?? "";
   if (/^-?(?:\d+\.?\d*|\.\d+)$/u.test(declared)) return declared;
+  // A text style's line height is its share of the size, as the style writes it.
+  if (property === "line-height" && declared.includes("var(--text-")) {
+    const size = Number.parseFloat(element.computed["font-size"] ?? "");
+    if (Number.isFinite(measured) && size > 0)
+      return String(Math.round((measured / size) * 100) / 100);
+  }
   if (computed === "normal" || computed === "auto" || computed === "none") return computed;
   return Number.isFinite(measured) ? `${Math.round(measured * 100) / 100}px` : computed;
 }
