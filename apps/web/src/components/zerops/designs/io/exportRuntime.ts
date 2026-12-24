@@ -971,6 +971,86 @@ function exportRuntime(
   };
   /** The boxes a `::first-letter` can stand in. */
   const FIRST_LETTER_BLOCKS = "p, h1, h2, h3, h4, h5, h6, li, blockquote, div, figcaption, dd, dt";
+  /**
+   * Path data with each point at `x * a + e`, `y * d + f`: a stretch and a move, never a turn. An
+   * arc's ellipse is stretched with it (its radii and turn anew, its sweep turned over by a
+   * mirror). Null for data it cannot read.
+   */
+  const pathInPixels = (d: string, a: number, dd: number, e: number, f: number) => {
+    const arity: Readonly<Record<string, string>> = {
+      m: "xy",
+      l: "xy",
+      t: "xy",
+      h: "x",
+      v: "y",
+      c: "xyxyxy",
+      s: "xyxy",
+      q: "xyxy",
+      a: "rrtffxy",
+      z: "",
+    };
+    const number = /^[\s,]*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)/u;
+    const flag = /^[\s,]*([01])/u;
+    const out: string[] = [];
+    let rest = d.trim();
+    let first = true;
+    while (rest !== "") {
+      const command = /^[\s,]*([a-zA-Z])/u.exec(rest);
+      if (!command) return null;
+      rest = rest.slice(command[0].length);
+      const name = command[1]!;
+      const kind = arity[name.toLowerCase()];
+      if (kind === undefined) return null;
+      out.push(name);
+      const absolute = name === name.toUpperCase();
+      // Its numbers, as many groups as follow.
+      for (;;) {
+        if (kind === "" || !number.test(rest)) break;
+        const values: number[] = [];
+        for (const axis of kind) {
+          const found = (axis === "f" ? flag : number).exec(rest);
+          if (!found) return null;
+          rest = rest.slice(found[0].length);
+          values.push(Number(found[1]));
+        }
+        // The first move of the data is from nothing: moved as a place, relative or not.
+        const placed = absolute || (first && name === "m");
+        first = false;
+        const x = (value: number) => round(value * a + (placed ? e : 0));
+        const y = (value: number) => round(value * dd + (placed ? f : 0));
+        if (kind === "rrtffxy") {
+          const [rx, ry, turn, large, sweep, endX, endY] = values as [
+            number,
+            number,
+            number,
+            number,
+            number,
+            number,
+            number,
+          ];
+          const angle = (turn * Math.PI) / 180;
+          const p = a * Math.cos(angle) * rx;
+          const q = -a * Math.sin(angle) * ry;
+          const r = dd * Math.sin(angle) * rx;
+          const t = dd * Math.cos(angle) * ry;
+          const E = (p + t) / 2;
+          const F = (p - t) / 2;
+          const G = (r + q) / 2;
+          const H = (r - q) / 2;
+          const Q = Math.hypot(E, H);
+          const R = Math.hypot(F, G);
+          const along = (Math.atan2(H, E) + Math.atan2(G, F)) / 2;
+          const sweepNow = a * dd < 0 ? 1 - sweep : sweep;
+          out.push(
+            `${round(Q + R)} ${round(Math.abs(Q - R))} ${round((along * 180) / Math.PI)} ${large} ${sweepNow} ${x(endX)} ${y(endY)}`,
+          );
+          continue;
+        }
+        out.push(values.map((value, at) => (kind[at] === "x" ? x(value) : y(value))).join(" "));
+      }
+    }
+    return out.join(" ");
+  };
   const vectorSvg = (
     targets: ReadonlyArray<Element>,
     origin: DOMRect,
@@ -1036,13 +1116,89 @@ function exportRuntime(
         }
       });
       for (const part of parts) part.remove();
+      [copy, ...copy.querySelectorAll("*")].forEach((each, index) => {
+        const original = shapes[index];
+        if (original instanceof SVGGraphicsElement) inPixels(drawing, original, each);
+      });
       // Its currentColor as the page computed it: the classes that set it stay behind.
       copy.setAttribute("color", getComputedStyle(drawing).color);
       copy.setAttribute("x", String(round(x)));
       copy.setAttribute("y", String(round(y)));
       copy.setAttribute("width", String(round(width)));
       copy.setAttribute("height", String(round(height)));
+      // What it draws past its own box (an outline's outer half) shows as the page shows it: a
+      // drawing inside a drawing is cut at its box unless it says otherwise.
+      const look = getComputedStyle(drawing);
+      if (look.overflowX === "visible" && look.overflowY === "visible")
+        copy.setAttribute("overflow", "visible");
       return new XMLSerializer().serializeToString(copy);
+    };
+    /**
+     * A shape whose outline keeps its width however the drawing is stretched (a joined shape's,
+     * drawn in a 1 x 1 box stretched to its size): a file says that only to a browser, at the
+     * size it was drawn, and a drawing tool reads the width in the box's own units. Its geometry
+     * is written in the drawing's pixels, undone by a transform the box's stretch cancels, so its
+     * outline is that many pixels at any size, everywhere. A shape inside a turn or a skew stays.
+     */
+    const inPixels = (drawing: Element, shape: SVGGraphicsElement, copy: Element) => {
+      if (getComputedStyle(shape).vectorEffect !== "non-scaling-stroke") return;
+      if (shape.parentElement !== drawing || shape.hasAttribute("transform")) return;
+      // From the shape's own units to the pixels of the drawing's box, which the box's viewBox
+      // stretches them by.
+      const own = shape.getScreenCTM();
+      if (!own) return;
+      const box = drawing.getBoundingClientRect();
+      const m = new DOMMatrix([own.a, own.b, own.c, own.d, own.e - box.left, own.f - box.top]);
+      if (Math.abs(m.b) > 1e-9 || Math.abs(m.c) > 1e-9 || m.a === 0 || m.d === 0) return;
+      const x = (value: number) => round(value * m.a + m.e);
+      const y = (value: number) => round(value * m.d + m.f);
+      const across = (value: number) => round(value * Math.abs(m.a));
+      const down = (value: number) => round(value * Math.abs(m.d));
+      const number = (name: string) => Number.parseFloat(copy.getAttribute(name) ?? "0") || 0;
+      const tag = copy.localName;
+      if (tag === "path") {
+        const d = pathInPixels(copy.getAttribute("d") ?? "", m.a, m.d, m.e, m.f);
+        if (d === null) return;
+        copy.setAttribute("d", d);
+      } else if (tag === "rect") {
+        copy.setAttribute("x", String(x(number("x"))));
+        copy.setAttribute("y", String(y(number("y"))));
+        copy.setAttribute("width", String(across(number("width"))));
+        copy.setAttribute("height", String(down(number("height"))));
+        if (copy.hasAttribute("rx")) copy.setAttribute("rx", String(across(number("rx"))));
+        if (copy.hasAttribute("ry")) copy.setAttribute("ry", String(down(number("ry"))));
+      } else if (tag === "ellipse" || tag === "circle") {
+        const rx = tag === "circle" ? number("r") : number("rx");
+        const ry = tag === "circle" ? number("r") : number("ry");
+        copy.setAttribute("cx", String(x(number("cx"))));
+        copy.setAttribute("cy", String(y(number("cy"))));
+        if (tag === "circle" && Math.abs(Math.abs(m.a) - Math.abs(m.d)) > 1e-6) return;
+        if (tag === "circle") copy.setAttribute("r", String(across(rx)));
+        else {
+          copy.setAttribute("rx", String(across(rx)));
+          copy.setAttribute("ry", String(down(ry)));
+        }
+      } else if (tag === "line") {
+        copy.setAttribute("x1", String(x(number("x1"))));
+        copy.setAttribute("y1", String(y(number("y1"))));
+        copy.setAttribute("x2", String(x(number("x2"))));
+        copy.setAttribute("y2", String(y(number("y2"))));
+      } else if (tag === "polygon" || tag === "polyline") {
+        const values = (copy.getAttribute("points") ?? "")
+          .trim()
+          .split(/[\s,]+/u)
+          .map(Number);
+        if (values.length % 2 !== 0 || values.some((value) => !Number.isFinite(value))) return;
+        copy.setAttribute(
+          "points",
+          values.map((value, at) => (at % 2 === 0 ? x(value) : y(value))).join(" "),
+        );
+      } else return;
+      copy.removeAttribute("vector-effect");
+      copy.setAttribute(
+        "transform",
+        `matrix(${1 / m.a} 0 0 ${1 / m.d} ${-m.e / m.a} ${-m.f / m.d})`,
+      );
     };
     /** What this SVG could not carry, as a person names it. */
     const lacks = new Set<string>();
@@ -1978,6 +2134,44 @@ function exportRuntime(
     };
   };
 
+  /**
+   * Where an element paints: its box, and the outlines of the drawings in it that show past their
+   * own box (half an outline lies outside the shape, a mitred corner a little more), so a shape
+   * drawn alone keeps its whole outline.
+   */
+  const paintedRects = (element: Element): DOMRect[] => {
+    const rects = [element.getBoundingClientRect()];
+    const drawings = [
+      ...(element instanceof SVGSVGElement ? [element] : []),
+      ...element.querySelectorAll("svg"),
+    ].filter((drawing) => drawing.parentElement?.closest("svg") == null);
+    for (const drawing of drawings) {
+      const look = getComputedStyle(drawing);
+      if (look.overflowX !== "visible" || look.overflowY !== "visible") continue;
+      for (const shape of drawing.querySelectorAll<SVGGraphicsElement>(
+        "path, rect, circle, ellipse, line, polyline, polygon",
+      )) {
+        const paint = getComputedStyle(shape);
+        if (paint.visibility === "hidden" || paint.stroke === "none") continue;
+        const width = Number.parseFloat(paint.strokeWidth) || 0;
+        if (width <= 0) continue;
+        const matrix = shape.getScreenCTM();
+        const scale =
+          paint.vectorEffect === "non-scaling-stroke" || matrix === null
+            ? 1
+            : Math.sqrt(Math.abs(matrix.a * matrix.d - matrix.b * matrix.c));
+        const corner =
+          paint.strokeLinejoin === "miter" || paint.strokeLinecap === "square" ? Math.SQRT2 : 1;
+        const out = (width * scale * corner) / 2;
+        const own = shape.getBoundingClientRect();
+        rects.push(
+          new DOMRect(own.left - out, own.top - out, own.width + out * 2, own.height + out * 2),
+        );
+      }
+    }
+    return rects;
+  };
+
   /** `nodes`: the elements drawn together, their union's box; null: the whole screen. */
   /** What of `shown` moves on the page: a shader, an effect whose filter moves (SMIL in it). */
   const movingOf = (shown: ReadonlyArray<Element>) => {
@@ -2031,7 +2225,7 @@ function exportRuntime(
       );
     };
     const box = node
-      ? unionOf(shown.map((each) => each.getBoundingClientRect()))
+      ? unionOf(shown.flatMap(paintedRects))
       : new DOMRect(0, 0, pageWidth, pageHeight);
     const origin = new DOMRect(box.left + scrollX, box.top + scrollY, box.width, box.height);
 
