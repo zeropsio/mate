@@ -619,7 +619,10 @@ function CanvasStage({
   // file brought in, its Mate starting), their room is held, and they come with its pages, never
   // as a card that grows, nor a tool bar that moves sideways for them.
   const propertiesRoom = rightStands === "card";
-  const propertiesShown = propertiesRoom && sourceState !== "reading" && !coming;
+  // The design system it stands on is part of what they say (its colours, its faces): they come
+  // once it is read too, whole, never growing a section as it arrives.
+  const libraryReading = useDesignSession((s) => s.library?.state === "reading");
+  const propertiesShown = propertiesRoom && sourceState !== "reading" && !coming && !libraryReading;
   const sheet =
     roomForOne || !open || historyShown
       ? null
