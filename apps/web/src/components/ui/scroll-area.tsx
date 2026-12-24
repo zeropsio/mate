@@ -49,7 +49,9 @@ function ScrollArea({
   return (
     <ScrollAreaPrimitive.Root
       className={cn(
-        "relative size-full min-h-0 overflow-hidden",
+        // A column whose viewport shrinks to it: inside a parent of no set height (a card
+        // that only has a max-height), a percentage height never resolves and nothing scrolled.
+        "relative flex size-full min-h-0 flex-col overflow-hidden",
         radius === "none" ? "rounded-none" : "rounded-[inherit]",
         className,
       )}
@@ -58,7 +60,7 @@ function ScrollArea({
       <ScrollAreaPrimitive.Viewport
         {...(viewportTabIndex === undefined ? {} : { tabIndex: viewportTabIndex })}
         className={cn(
-          "h-full max-h-[inherit] overflow-auto overscroll-contain rounded-[inherit] outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background data-has-overflow-x:overscroll-x-contain",
+          "h-full max-h-[inherit] min-h-0 flex-1 overflow-auto overscroll-contain rounded-[inherit] outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background data-has-overflow-x:overscroll-x-contain",
           chainVerticalScroll && "overscroll-y-auto",
           scrollFade === "under" && "scroll-fade-under",
           scrollFade === true &&

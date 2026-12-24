@@ -220,7 +220,7 @@ export function DesignInspector(props: DesignInspectorProps) {
   return (
     <aside
       aria-label="Properties"
-      className="flex max-h-full min-h-0 w-full shrink-0 flex-col text-foreground"
+      className="flex max-h-full min-h-0 w-full flex-col text-foreground"
       data-zerops-surface="design-inspector"
     >
       {sections.length === 0 ? (
