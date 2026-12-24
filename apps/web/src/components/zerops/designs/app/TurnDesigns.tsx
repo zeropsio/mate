@@ -204,9 +204,12 @@ function DesignRow({
     [design],
   );
   // The pages its sheets will show, before its files are read: those the turn did not take away.
+  // A design its Mate sends in a form not read here (`behind`) does not come before the Mate is
+  // updated: like a list that never comes, it holds no room, its name alone.
+  const behind = source?.state === "behind";
   const standingPages = useMemo(
-    () => design.screens.filter((file) => !design.removed.includes(file)),
-    [design],
+    () => (behind ? NO_PAGES : design.screens.filter((file) => !design.removed.includes(file))),
+    [behind, design],
   );
   const { pages, names } = usePagesThen({
     environmentId: threadRef.environmentId,
@@ -309,6 +312,7 @@ function DesignRow({
 }
 
 const NO_FILES: ReadonlyMap<string, DesignText> = new Map();
+const NO_PAGES: ReadonlyArray<string> = [];
 const NO_SHEETS: DesignSheets = { sheets: [], parts: [], gone: [] };
 /** What comes next as the line shows it: its sign, its words, and its press. */
 type ShownFollowUp = Pick<FollowUp, "kind" | "label"> & { readonly onPress: () => void };
