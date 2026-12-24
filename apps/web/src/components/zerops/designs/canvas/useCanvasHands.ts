@@ -227,6 +227,13 @@ const distanceTo = (box: Box, point: Point) =>
 const axisOf = (layout: NodeLook["parentLayout"]): "row" | "column" =>
   layout === "column" || layout === "flow" ? "column" : "row";
 
+/** What Safari's gesture events say of a pinch (its `GestureEvent`, in no standard's types). */
+interface GesturePinch {
+  readonly scale: number;
+  readonly clientX: number;
+  readonly clientY: number;
+}
+
 /** The keys held with a pointer, as a drag reads them. */
 interface Keys {
   readonly metaKey: boolean;
@@ -2552,13 +2559,16 @@ export function useCanvasHands(
     };
 
     // ── Wheel and pinch ──────────────────────────────────────────────────────────────────────
-    const onWheel = (event: WheelEvent) => {
-      // A live page not in use is a look: the wheel over it moves the canvas, as over a screen.
-      const chrome = (event.target as Element).closest("[data-canvas-chrome]");
+    /** Over the canvas's own controls the wheel and a pinch are theirs; a live page not in use is a look, the canvas's. */
+    const controlsOwn = (target: EventTarget | null) => {
+      const chrome = (target as Element).closest("[data-canvas-chrome]");
       const look =
         chrome?.hasAttribute("data-live-page") === true &&
         chrome.getAttribute("data-live-page-used") !== "true";
-      if (chrome && !look) return;
+      return chrome !== null && !look;
+    };
+    const onWheel = (event: WheelEvent) => {
+      if (controlsOwn(event.target)) return;
       event.preventDefault();
       const local = localOf(event);
       if (event.ctrlKey || event.metaKey) {
@@ -2579,7 +2589,20 @@ export function useCanvasHands(
       hoverPoint = { local, target: event.target, meta: event.metaKey };
       queueHover();
     };
-    const stopGesture = (event: Event) => event.preventDefault();
+    // Safari on a Mac says a pinch of the trackpad as gesture events, never as a wheel with ctrl:
+    // each says its scale since the pinch began. Fingers on a screen pinch through their pointers.
+    let pinched = 1;
+    const onGestureStart = (event: Event) => {
+      event.preventDefault();
+      pinched = 1;
+    };
+    const onGestureChange = (event: Event) => {
+      event.preventDefault();
+      const { scale, clientX, clientY } = event as Event & GesturePinch;
+      if (fingers.size > 0 || !(scale > 0) || controlsOwn(event.target)) return;
+      s().zoomAt(localOf({ clientX, clientY }), scale / pinched);
+      pinched = scale;
+    };
 
     // ── Keys ─────────────────────────────────────────────────────────────────────────────────
     const onKeyDown = (event: KeyboardEvent) => {
@@ -3482,7 +3505,8 @@ export function useCanvasHands(
     stage.addEventListener("pointerup", onPointerUp);
     stage.addEventListener("pointercancel", onPointerUp);
     stage.addEventListener("wheel", onWheel, { passive: false });
-    stage.addEventListener("gesturestart", stopGesture);
+    stage.addEventListener("gesturestart", onGestureStart);
+    stage.addEventListener("gesturechange", onGestureChange);
     stage.addEventListener("keydown", onKeyDown);
     stage.addEventListener(PICTURES_PICKED, onPicked);
     document.addEventListener("keydown", onRoomKeyDown);
@@ -3526,7 +3550,8 @@ export function useCanvasHands(
       stage.removeEventListener("pointerup", onPointerUp);
       stage.removeEventListener("pointercancel", onPointerUp);
       stage.removeEventListener("wheel", onWheel);
-      stage.removeEventListener("gesturestart", stopGesture);
+      stage.removeEventListener("gesturestart", onGestureStart);
+      stage.removeEventListener("gesturechange", onGestureChange);
       stage.removeEventListener("keydown", onKeyDown);
       stage.removeEventListener(PICTURES_PICKED, onPicked);
       document.removeEventListener("keydown", onRoomKeyDown);
