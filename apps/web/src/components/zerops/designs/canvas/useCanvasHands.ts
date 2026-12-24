@@ -2876,10 +2876,10 @@ export function useCanvasHands(
         stop();
         const spot = enterSpot();
         if (making === "text") placeText(spot, null);
-        else if (making === "frame" && !screenAt(spot)) void placeShape(making, spot, spot);
+        else if (making === "frame" && !screenAt(spot)) void placeShape(making, spot, spot, false);
         else {
           const half = { x: spot.x - 50, y: spot.y - 50 };
-          void placeShape(making, half, { x: half.x + 100, y: half.y + 100 });
+          void placeShape(making, half, { x: half.x + 100, y: half.y + 100 }, false);
         }
         return;
       }

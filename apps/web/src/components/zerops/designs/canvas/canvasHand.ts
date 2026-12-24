@@ -59,6 +59,8 @@ export interface CanvasHand {
   readonly Menus: Part<Of<typeof import("./CanvasMenus"), "CanvasMenus">>;
   readonly LayersFloat: Part<Of<Layers, "LayersFloat">>;
   readonly BringBackOffers: Part<Of<typeof import("../people/BringBackOffers"), "BringBackOffers">>;
+  /** The fields a page may take, beside the text and picture tools. */
+  readonly FieldPress: ComponentType;
   readonly AskPress: Part<Of<typeof import("./AskPress"), "AskPress">>;
   readonly MakePicture: Part<Of<Pictures, "MakePicture">>;
   readonly HeadActs: Part<Of<Heads, "HeadActs">>;
@@ -95,6 +97,7 @@ export const NO_HAND: CanvasHand = {
   Menus: nothing,
   LayersFloat: nothing,
   BringBackOffers: nothing,
+  FieldPress: nothing,
   AskPress: nothing,
   MakePicture: nothing,
   HeadActs: nothing,

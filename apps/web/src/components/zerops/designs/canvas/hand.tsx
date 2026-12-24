@@ -37,6 +37,7 @@ import type { CanvasHand } from "./canvasHand";
 import { CanvasMenus } from "./CanvasMenus";
 import { CanvasNotes } from "./CanvasNotes";
 import { CanvasSheet, SheetValues } from "./CanvasSheet";
+import { FieldPress } from "./FieldPress";
 import { HeadActs, HeadMore, PhoneSign } from "./HeadActs";
 import { NewScreens } from "./NewScreens";
 import { TextEditor } from "./TextEditor";
@@ -89,6 +90,7 @@ export const canvasHand: CanvasHand = {
   Menus: CanvasMenus,
   LayersFloat,
   BringBackOffers,
+  FieldPress,
   AskPress,
   MakePicture,
   HeadActs,

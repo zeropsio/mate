@@ -40,7 +40,7 @@ import { Button } from "~/components/ui/button";
 import { Menu, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { Text } from "~/components/ui/text";
 
-import { FieldMenuItems } from "../canvas/CanvasToolbar";
+import { FieldMenuItems } from "../canvas/FieldPress";
 import { ChoiceSelect, InspectorRow, InspectorSection } from "../inspector/InspectorParts";
 import { designFields, fieldOf } from "./conditionFields";
 import { screensInOrder } from "./playing";
