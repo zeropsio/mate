@@ -1430,9 +1430,24 @@ const TYPE_ACTS: ReadonlyArray<CanvasAct> = [
  * A digit sets the opacity of what is selected, as in Figma: 1 is 10 %, 5 is 50 %, 0 is 100 %.
  * The keys table answers digits itself (`opacityOfKey`), so the sheet lists them once.
  */
+/** How soon a second digit makes two digits one value: 2 then 5 is 25 %, as in Figma. */
+const DIGITS_MS = 600;
+let lastDigit: { readonly digit: number; readonly at: number; readonly chosen: string } | null =
+  null;
+
 export function setOpacity(store: DesignSessionStore, digit: number) {
+  const now = performance.now();
+  const chosen = JSON.stringify(store.getState().selection);
+  const first =
+    lastDigit !== null && lastDigit.chosen === chosen && now - lastDigit.at < DIGITS_MS
+      ? lastDigit.digit
+      : null;
+  // A second digit ends the run: 2 5 then 3 is 30 %, never 253.
+  lastDigit = first === null ? { digit, at: now, chosen } : null;
+  // One digit: tenths, 0 the whole (100 %); two: hundredths, 0 0 nothing at all.
+  const value = first === null ? (digit === 0 ? 1 : digit / 10) : (first * 10 + digit) / 100;
   void retype(store, (look) => ({
-    opacity: digit === 0 ? (look.declared.opacity === undefined ? null : "1") : String(digit / 10),
+    opacity: value === 1 ? (look.declared.opacity === undefined ? null : "1") : String(value),
   }));
 }
 
