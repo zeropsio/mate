@@ -176,6 +176,13 @@ function PlayerView({
   /** Where the screen stands: the whole player, or the presenter's left side. */
   const stage = useRef<HTMLDivElement | null>(null);
   const [room, setRoom] = useState({ width: 0, height: 0 });
+  /**
+   * The head's list of pages stands open. The played pages take no press meanwhile: a press on
+   * them is beside the list and only closes it. A finger's tap over a page in a frame of its own
+   * is otherwise given to that frame by Chrome once two fingers have pinched anywhere, and the
+   * list never hears it.
+   */
+  const [listOpen, setListOpen] = useState(false);
   /** The page at its own size, scrolled, rather than fitted: a desktop page read on a phone. */
   const [actual, setActual] = useState(false);
   const present = playing.kind === "present";
@@ -494,7 +501,11 @@ function PlayerView({
     >
       <TabRound edge="start" root={root} />
       <div
-        className={cn("relative min-w-0 flex-1", actual ? "overflow-auto" : "overflow-hidden")}
+        className={cn(
+          "relative min-w-0 flex-1",
+          actual ? "overflow-auto" : "overflow-hidden",
+          listOpen && "[&_iframe]:pointer-events-none",
+        )}
         ref={stage}
       >
         <div
@@ -559,6 +570,8 @@ function PlayerView({
           close={close}
           fitted={fitted}
           forward={forward}
+          listOpen={listOpen}
+          onListOpen={setListOpen}
           onActual={setActual}
           onFullScreen={() => void root.current?.requestFullscreen?.()}
           playing={playing}
@@ -643,6 +656,9 @@ function PlayerHead(props: {
   readonly back: () => void;
   readonly forward: () => void;
   readonly close: () => void;
+  /** The list of every page to go to stands open. */
+  readonly listOpen: boolean;
+  readonly onListOpen: (open: boolean) => void;
   /** Why the last press stayed, where the page itself cannot say it. */
   readonly stayed: string | null;
 }) {
@@ -676,15 +692,6 @@ function PlayerHead(props: {
   };
   const before = playing.kind === "play" ? playing.state.path.at(-2)?.screen : undefined;
   const atStart = playing.kind === "play" ? before === undefined : playing.index === 0;
-  // The page list closes on a press on the played page too: a press inside its frame never
-  // reaches this document, but the window loses the focus to it.
-  const [listOpen, setListOpen] = useState(false);
-  useEffect(() => {
-    if (!listOpen) return;
-    const close = () => setListOpen(false);
-    window.addEventListener("blur", close);
-    return () => window.removeEventListener("blur", close);
-  }, [listOpen]);
   return (
     <div
       aria-label="Player"
@@ -710,7 +717,7 @@ function PlayerHead(props: {
           </Button>
         </Tip>
       ) : null}
-      <Menu onOpenChange={setListOpen} open={listOpen}>
+      <Menu onOpenChange={props.onListOpen} open={props.listOpen}>
         <MenuTrigger
           render={
             <Button
