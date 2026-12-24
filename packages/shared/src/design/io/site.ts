@@ -376,6 +376,42 @@ const markOf = (text: string) => {
   return hash.toString(36);
 };
 
+/**
+ * What makes a page of the design play where it lies beside its others as files (the folder's
+ * pages, HTML of several pages): how it moves to the next, in its head, and the press runtime
+ * with its conditions, at its body's end. `pages`: every page that comes along, by the file it is
+ * and its own size; `here`: this page's file; `name`: the design's, which marks what its pages
+ * remember as its own.
+ */
+export function pressScripts(input: {
+  readonly name: string;
+  readonly here: string;
+  readonly pages: ReadonlyArray<{
+    readonly file: string;
+    readonly width: number;
+    readonly height: number | null;
+    /** The page itself, which says what of it moves to the next by name. */
+    readonly page: string;
+  }>;
+}): { readonly head: string; readonly body: string } {
+  const safe = (value: unknown) => JSON.stringify(value).replaceAll("<", "\\u003c");
+  const sizes = Object.fromEntries(
+    input.pages.map((each) => [each.file, [each.width, each.height]]),
+  );
+  const moves = Object.fromEntries(input.pages.map((each) => [each.file, movesOf(each.page)]));
+  const mark = markOf(`${input.name}\n${input.pages.map((each) => each.file).join("\n")}`);
+  // A phone's page leads to phone pages on any window; a desktop page on a phone's window.
+  const device = deviceOf(input.here, new Set(input.pages.map((each) => each.file)));
+  const onDevice = {
+    always: device !== "desktop",
+    pages: devicePagesOf(input.pages)[device === "desktop" ? "phone" : device],
+  };
+  return {
+    head: `<style>@view-transition{navigation:auto}\n${MOTION_CSS}</style><script>const HERE = ${safe(input.here)};\nconst MOVES = ${safe(moves)};\n${MOVES_IN}\n${WHOLE_PAGE_RUNTIME}</script>`,
+    body: `<script>const SIZES = ${safe(sizes)};\nconst ON_DEVICE = ${safe(onDevice)};\nconst MARK = ${JSON.stringify(mark)};\n${CONDITIONS_RUNTIME.replaceAll("</", "<\\/")}\n${PRESSES}</script>`,
+  };
+}
+
 /** A page's moving elements by their names, as the page holds them. */
 const movesOf = (page: string): ReadonlyArray<string> =>
   [...page.matchAll(new RegExp(` ${MOVE_ATTRIBUTE}="([^"]+)"`, "gu"))].map((found) => found[1]!);
@@ -431,7 +467,7 @@ function pagesOn(
 
 /** Each desktop page's own page for a device, where it has one: `home.html` → `home-phone.html`. */
 function devicePagesOf(
-  screens: ReadonlyArray<SiteScreen>,
+  screens: ReadonlyArray<Pick<SiteScreen, "file">>,
 ): Record<SiteDevice, Record<string, string>> {
   const all = new Set(screens.map((screen) => screen.file));
   const pages: Record<SiteDevice, Record<string, string>> = { desktop: {}, phone: {}, tablet: {} };
@@ -632,44 +668,28 @@ export function siteFiles(input: {
       }
       return file;
     });
-  const sizes = JSON.stringify(
-    Object.fromEntries(
-      input.screens.map((screen) => [
-        screen.file,
-        [screen.size?.width ?? 480, screen.size?.height ?? null],
-      ]),
-    ),
-  );
   const pictureOf = (screen: SiteScreen) =>
     screen.picture === null
       ? null
       : `previews/${screen.file.replace(/\.html$/u, "")}.${screen.picture.extension}`;
-  // This design's mark on what its pages remember: another design's memory is never read as its.
-  const mark = markOf(`${input.name}\n${input.screens.map((screen) => screen.file).join("\n")}`);
-  const moves = JSON.stringify(
-    Object.fromEntries(input.screens.map((screen) => [screen.file, movesOf(screen.page)])),
-  ).replaceAll("<", "\\u003c");
-  const all = new Set(input.screens.map((screen) => screen.file));
-  const devicePages = devicePagesOf(input.screens);
+  // This design's pages by their files and sizes: what each page's presses lead to.
+  const pages = input.screens.map((screen) => ({
+    file: screen.file,
+    width: screen.size?.width ?? 480,
+    height: screen.size?.height ?? null,
+    page: screen.page,
+  }));
   input.screens.forEach((screen) => {
     const picture = pictureOf(screen);
-    const device = deviceOf(screen.file, all);
-    // A phone's page leads to phone pages on any window; a desktop page on a phone's window.
-    const onDevice = JSON.stringify({
-      always: device !== "desktop",
-      pages: devicePages[device === "desktop" ? "phone" : device],
-    }).replaceAll("<", "\\u003c");
     if (picture !== null && screen.picture !== null) files.set(picture, screen.picture.bytes);
     // The page as Play runs it; how it moves to the next in its head, the folder's press runtime
     // and its way after its own scripts.
+    const scripts = pressScripts({ name: input.name, here: screen.file, pages });
     const page = local(screen.page)
-      .replace(
-        /<\/head>/u,
-        `<style>@view-transition{navigation:auto}\n${MOTION_CSS}</style><script>const HERE = ${JSON.stringify(screen.file).replaceAll("<", "\\u003c")};\nconst MOVES = ${moves};\n${MOVES_IN}\n${WHOLE_PAGE_RUNTIME}</script></head>`,
-      )
+      .replace(/<\/head>/u, () => `${scripts.head}</head>`)
       .replace(
         /<\/body>(?![\s\S]*<\/body>)/u,
-        `<script>const SIZES = ${sizes.replaceAll("<", "\\u003c")};\nconst ON_DEVICE = ${onDevice};\nconst MARK = ${JSON.stringify(mark)};\n${CONDITIONS_RUNTIME.replaceAll("</", "<\\/")}\n${PRESSES}</script>${wayOf(input.screens, screen.file)}</body>`,
+        () => `${scripts.body}${wayOf(input.screens, screen.file)}</body>`,
       );
     files.set(screen.file, encoder.encode(page));
   });

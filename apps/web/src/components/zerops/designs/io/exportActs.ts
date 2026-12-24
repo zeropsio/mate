@@ -15,6 +15,7 @@ import {
   TAILWIND_FILE,
   zipSite,
   type SiteScreen,
+  pressScripts,
 } from "@t3tools/shared/design/io/site";
 import { waysNamed } from "@t3tools/shared/design/io/ways";
 import type { NodeId } from "@t3tools/shared/design/model";
@@ -285,6 +286,21 @@ export async function exportSelection(
             .map((item) => [item.screen.toLowerCase(), `${stemOf(item)}.html`] as const)
         : [],
     );
+    // Those pages as their files and sizes, for their presses.
+    const pagesPlayed = exported.flatMap((item, index) => {
+      const head = item.node === null ? session.tree(item.screen)?.head : undefined;
+      const drawn = drawings[index];
+      return head && drawn && pagesOut.size > 0
+        ? [
+            {
+              file: `${stemOf(item)}.html`,
+              width: head.width,
+              height: head.height,
+              page: drawn.html,
+            },
+          ]
+        : [];
+    });
     for (const setting of settings) {
       const suffix =
         isPictureFormat(setting.format) && setting.scale !== 1 ? `@${setting.scale}x` : "";
@@ -352,6 +368,16 @@ export async function exportSelection(
               body: drawn.html,
               theme: drawn.theme,
               way: (to) => pagesOut.get(to.toLowerCase()) ?? null,
+              // A whole page plays among those handed on with it, as the folder's pages do.
+              ...(item.node === null
+                ? {
+                    scripts: pressScripts({
+                      name: designNameOf(session),
+                      here: `${stemOf(item)}.html`,
+                      pages: pagesPlayed,
+                    }),
+                  }
+                : {}),
             }),
           );
         } else {
