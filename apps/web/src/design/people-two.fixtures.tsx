@@ -1,6 +1,6 @@
 /**
  * Two people on one design, each through their own Mate: Ada (her Mate Juno) on the left, Mira
- * (her Mate Juno) on the right, met in the test page's room loop. Each Mate keeps its own copy of
+ * (her Mate Hearth) on the right, met in the test page's room loop. Each Mate keeps its own copy of
  * the files; what one saves reaches the project late, which keeps what it held where both changed
  * a screen since their shared save (and says so), and sends what it holds to both Mates, late,
  * sometimes twice and out of order. In `typing` Mira is typing in Home's headline when
@@ -41,7 +41,7 @@ interface Side {
 const SEATS = {
   two: [
     { name: "Ada", mate: "Juno", tint: "sky", shape: "squircle" },
-    { name: "Mira", mate: "Juno", tint: "rose", shape: "gem" },
+    { name: "Mira", mate: "Hearth", tint: "rose", shape: "gem" },
   ],
   seats: [
     { name: "Ana", mate: "Juno", tint: "sky", shape: "squircle" },
