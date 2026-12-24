@@ -46,19 +46,25 @@ export const BLOCKED_ON_IPHONE =
 
 const READING = Atom.make<BellRead>({ state: "reading" });
 
+/** Reads the person's devices that ring while the caller is drawn and `wanted`. */
+export function useBellDemand(wanted: boolean) {
+  const orgId = useAccountOrgId();
+  const host = useSettingsReadHost("bell");
+  const at = useMemo(() => (orgId === null ? null : { orgId }), [orgId]);
+  useEffect(() => {
+    if (wanted && host !== null && at !== null) return host.demand(at);
+  }, [host, at, wanted]);
+  return { host, at };
+}
+
 /** This device's row, as `ThisDeviceView` draws it, and the person's other devices that ring. */
 export function useBellDevices() {
   const api = useOfficialHq()?.api ?? null;
   const store = useAccountStoreForAdapters();
-  const orgId = useAccountOrgId();
-  const host = useSettingsReadHost("bell");
-  const at = useMemo(() => (orgId === null ? null : { orgId }), [orgId]);
+  const { host, at } = useBellDemand(true);
   const bell = useAtomValue(
     store === null || at === null ? READING : store.data.project(bellRead, at),
   );
-  useEffect(() => {
-    if (host !== null && at !== null) return host.demand(at);
-  }, [host, at]);
   const read = useCallback(async () => {
     if (host !== null && at !== null) await host.readNow(at).catch(() => host.again(at));
   }, [host, at]);

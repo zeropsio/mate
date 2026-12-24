@@ -2,7 +2,8 @@
  * What the settings' pages need before they are pressed. Their code, once one of them is open, so
  * going to the next is one frame and never an empty page; and what takes seconds to say, Zerops'
  * billing, with HQ's activity and Code's repositories, so it is mostly read by the time its page is
- * open.
+ * open. The pages whose first rows HQ says are read as they are pointed at:
+ * asked with every page, they cost each opening their questions.
  */
 import { useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
@@ -10,7 +11,9 @@ import { useEffect } from "react";
 import type { FileRouteTypes } from "~/routeTree.gen";
 
 import { useDetailDemand } from "./accountData";
+import { useBellDemand } from "./bellSettings";
 import { useActivityPages } from "./useActivity";
+import { useOrgTaskSource } from "./useTaskSourceSettings";
 import { useAccountOrgId } from "./ZeropsAccountData";
 
 /**
@@ -35,11 +38,13 @@ const NONE: ReadonlyArray<null> = [];
 
 /**
  * `pages`: every settings page, for its code. `offered`: the open room's, as this viewer is offered
- * them; what they are not offered is not read.
+ * them; what they are not offered is not read. `pointed`: the page pointed at, whose rows then
+ * mostly come with it, not after it.
  */
 export function useSettingsAhead(
   pages: ReadonlyArray<FileRouteTypes["fullPaths"]>,
   offered: ReadonlyArray<string>,
+  pointed: string | null,
 ): void {
   const router = useRouter();
   useEffect(() => {
@@ -54,4 +59,10 @@ export function useSettingsAhead(
   useBillingRead(offered.includes("/settings/billing") ? orgId : null);
   useDetailDemand("hqRepositories", undefined, offered.includes("/git") ? orgId : null);
   useActivityPages(offered.includes("/settings/activity") ? FIRST_PAGE : NONE);
+  useBellDemand(pointed === "/settings/notifications");
+  const automation = pointed === "/settings/automation";
+  useOrgTaskSource("hqGithub", automation);
+  useOrgTaskSource("hqSlack", automation);
+  useOrgTaskSource("hqDiscord", automation);
+  useOrgTaskSource("hqTaskLimits", automation);
 }

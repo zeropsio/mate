@@ -77,6 +77,8 @@ export interface SettingsBarViewProps {
   readonly viewOnly: boolean;
   /** The page's own presses. */
   readonly end?: ReactNode;
+  /** A page's name is pointed at, or the keyboard stands on it. */
+  readonly onPoint?: ((to: SettingsPagePath) => void) | undefined;
 }
 
 const ROOMS = ["organization", "you"] as const;
@@ -95,6 +97,7 @@ export function SettingsBarView({
   current,
   viewOnly,
   end,
+  onPoint,
 }: SettingsBarViewProps) {
   const pagesRef = useRef<HTMLDivElement>(null);
   // The open page stands in the middle of the room there is, which the page's own presses take
@@ -185,6 +188,8 @@ export function SettingsBarView({
                   aria-current={current === page.to ? "page" : undefined}
                   className="group/place"
                   key={page.to}
+                  onFocus={() => onPoint?.(page.to)}
+                  onPointerEnter={() => onPoint?.(page.to)}
                   render={<Link to={page.to} />}
                   variant="bare"
                 >
@@ -218,9 +223,12 @@ export function SettingsFrame({ children }: { readonly children: ReactNode }) {
     administers: person?.administers === true,
   };
   const pages = settingsRoomPages(room, viewer);
+  // The page pointed at, read before it is pressed.
+  const [pointed, setPointed] = useState<string | null>(null);
   useSettingsAhead(
     EVERY_PAGE,
     pages.map(({ to }) => to),
+    pointed,
   );
   return (
     <BarEndContext value={end}>
@@ -234,6 +242,7 @@ export function SettingsFrame({ children }: { readonly children: ReactNode }) {
           you: settingsRoomPages("you", viewer)[0]?.to,
         }}
         organization={person?.organization ?? "Organization"}
+        onPoint={setPointed}
         organizationPicture={person?.organizationPicture ?? null}
         pages={pages}
         person={person}
