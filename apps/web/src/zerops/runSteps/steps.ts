@@ -237,7 +237,7 @@ export function commandWords(shown: string, running: boolean): string {
       .findLast((word) => !word.startsWith("-") && /[\w-]\.\w+$/u.test(word));
     return file === undefined
       ? say("Reading a file", "Read a file")
-      : say(`Reading ${basename(file)}`, `Read ${basename(file)}`);
+      : say(`Reading ${readName(file)}`, `Read ${readName(file)}`);
   }
   return say("Running a command", "Ran a command");
 }
@@ -566,6 +566,18 @@ function basename(path: string): string {
   return path.split(/[\\/]/).findLast((part) => part.length > 0) ?? path;
 }
 
+/**
+ * A file a call reads, as a person says it: its name, but a skill's instructions by the skill
+ * ("the imagegen skill"), never "SKILL.md", the same name for every skill there is.
+ */
+function readName(path: string): string {
+  const parts = path.split(/[\\/]/u).filter((part) => part.length > 0);
+  const skill = parts.at(-2);
+  return parts.at(-1)?.toLowerCase() === "skill.md" && skill !== undefined
+    ? `the ${skill.replace(/[-_]+/gu, " ")} skill`
+    : basename(path);
+}
+
 /** A picture's name, by its path; none for a picture the person gave, kept by its asset id. */
 function pictureName(path: string | null): string | null {
   return path === null || path.startsWith("mate-asset:") ? null : basename(path);
@@ -707,7 +719,7 @@ function plainPhrase(entry: WorkLogEntry, kind: StepKind, running: boolean): Ste
       const file = input?.filePath ?? detailFile(entry.detail) ?? entry.changedFiles?.[0];
       return file === undefined || file === null
         ? alone(say("Reading a file", "Read a file"))
-        : phraseOf(say("Reading", "Read"), [basename(file)]);
+        : phraseOf(say("Reading", "Read"), [readName(file)]);
     }
     case "edit":
       return editPhrase([entry], running);
@@ -767,7 +779,7 @@ function plainWords(entry: WorkLogEntry, kind: StepKind, running: boolean): stri
       const file = input?.filePath ?? detailFile(entry.detail) ?? entry.changedFiles?.[0];
       return file === undefined || file === null
         ? say("Reading a file", "Read a file")
-        : say(`Reading ${basename(file)}`, `Read ${basename(file)}`);
+        : say(`Reading ${readName(file)}`, `Read ${readName(file)}`);
     }
     case "edit":
       return editWords([entry], running);
