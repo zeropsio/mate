@@ -382,7 +382,7 @@ describe("structure decided by the order", () => {
   const [card, h2, ul, li] = ["c:p0:0", "c:p0:1", "c:p0:2", "c:p0:3"];
   const names = (text: string) => [...text.matchAll(/<(\w+)/gu)].map((m) => m[1]).slice(1);
 
-  // witness: packages/shared/src/design/ops.ts | if (missing !== null || within(op.parent, op.id)) { → if (missing !== null) {
+  // witness: packages/shared/src/design/ops.ts | if (missing !== null || within(there.parent, op.id)) { → if (missing !== null) {
   it("DSG-OPS-MOVECYCLE: Two people moving a parent into its own child at once lose nothing and make no loop: the later move is lost and both stand; breaks: the card and the list vanish, or the fold never ends", () => {
     const ana = step("juno", 4, {
       op: "move",
@@ -403,7 +403,7 @@ describe("structure decided by the order", () => {
     expect(both.lost).toEqual([ben.ops[0]]);
   });
 
-  // witness: packages/shared/src/design/ops.ts | const missing = fallen(op.id) ?? fallen(op.parent); → const missing = fallen(op.id);
+  // witness: packages/shared/src/design/ops.ts | const missing = fallen(op.id) ?? fallen(there.parent); → const missing = fallen(op.id);
   it("DSG-OPS-MOVEINTODELETED: A move into something deleted is lost and the element stays where it stood, whichever was heard first; breaks: the moved element vanishes with the deleted one", () => {
     const del = step("juno", 5, {
       op: "delete",
@@ -431,33 +431,35 @@ describe("structure decided by the order", () => {
   });
 
   // witness: packages/shared/src/design/ops.ts | return gone === null ? fromHolder(id) : { block: gone.was, ids: gone.ids }; → return fromHolder(id);
-  it("DSG-OPS-BASE: A page put together from a base that already holds some of the steps is the page put together from none, also for an element moved out of a piece before the piece was deleted; breaks: a Mate that read a save shows the moved list gone", () => {
+  it("DSG-OPS-BASE: A page put together from a base that already holds some of the steps is the page put together from none, also for an element moved out of a piece before the piece was deleted; breaks: a Mate that read a save shows the moved item gone", () => {
+    const two = project(page("<ul>", "  <li>One</li>", "  <li>Two</li>", "</ul>"));
+    const [list, one, other] = ["c:p0:0", "c:p0:1", "c:p0:2"];
     const out = step("mira", 3, {
       op: "move",
-      id: li,
+      id: one,
       parent: "body",
       after: null,
-      from: { parent: ul, after: null },
+      from: { parent: list, after: null },
     });
-    // Ana saw the item moved out: her deletion is of the list without it.
+    // Ana saw the first item moved out: her deletion is of the list with the second alone.
     const del = step("juno", 5, {
       op: "delete",
-      id: ul,
-      was: "<ul>\n  </ul>",
-      ids: [ul],
+      id: list,
+      was: "<ul>\n  <li>Two</li>\n  </ul>",
+      ids: [list, other],
       parent: "body",
-      after: card,
+      after: null,
     });
-    const whole = pageNow(FILE, start, [out, del]);
-    expect(names(whole.text)).toEqual(["body", "li", "div", "h2"]);
+    const whole = pageNow(FILE, two, [out, del]);
+    expect(names(whole.text)).toEqual(["body", "li"]);
     // A save that holds the deletion alone, then the move heard late.
-    const saved = pageNow(FILE, start, [del]);
+    const saved = pageNow(FILE, two, [del]);
     const late = pageNow(FILE, { text: saved.text, ids: saved.ids }, [out, del], {
       gone: saved.gone,
     });
     expect(late.text).toBe(whole.text);
     // Heard in any order.
-    expect(pageNow(FILE, start, [del, out]).text).toBe(whole.text);
+    expect(pageNow(FILE, two, [del, out]).text).toBe(whole.text);
   });
 
   // witness: packages/shared/src/design/ops.ts | (doc.atOf.has(op.id) || → (true ||
@@ -580,8 +582,8 @@ describe("structure decided by the order", () => {
     const group = step("juno", 4, {
       op: "delete",
       id: card,
-      was: '<div class="card">\n  </div>',
-      ids: [card],
+      was: '<div class="card">\n    <h2>Plans</h2>\n  </div>',
+      ids: [card, h2],
       parent: "body",
       after: null,
     });
@@ -1320,6 +1322,55 @@ describe("structure decided by the order", () => {
       theirs: [drag],
     });
     expect(now.ready).toEqual([]);
+  });
+
+  const grouped = project(page('<div class="g">', "  <p>A</p>", "  <p>B</p>", "</div>"));
+  const [g, a, b] = ["c:p0:0", "c:p0:1", "c:p0:2"];
+  const away = step("juno", 5, {
+    op: "delete",
+    id: a,
+    was: "<p>A</p>",
+    ids: [a],
+    parent: g,
+    after: null,
+  });
+  const ungroup = (clock: number) =>
+    step(
+      "mira",
+      clock,
+      { op: "move", id: b, from: { parent: g, after: a }, parent: "body", after: null },
+      { op: "delete", id: g, was: '<div class="g"></div>', ids: [g], parent: "body", after: null },
+    );
+  // witness: packages/shared/src/design/ops.ts | if (one.live) dissolved.set(op.id, { parent: at.parent, after: at.after }); → if (false) dissolved.set(op.id, { parent: at.parent, after: at.after });
+  it("DSG-OPS-DISSOLVE-LATER: Ana puts a box into a group that Ben, unseen by her, ungrouped a moment before: her box stands where the group stood, nothing lost; breaks: Ana's box is lost and she is told Ben deleted the group", () => {
+    const now = pageNow(FILE, grouped, [
+      ungroup(6),
+      step("juno", 7, { op: "insert", id: "s:juno:7:0", html: "<p>C</p>", parent: g, after: b }),
+    ]);
+    expect(now.text).toContain("<p>C</p>");
+    expect(now.text).not.toContain('class="g"');
+    expect(now.lost).toEqual([]);
+  });
+
+  // witness: packages/shared/src/design/ops.ts | placeOf.set(id, { parent: at.parent, after: at.after, stamp: one.stamp }); → placeOf.set(id, placeOf.get(id)!);
+  it("DSG-OPS-DISSOLVE-UNSEEN: Ana takes back her deletion of a box in a group, and Ben, who has not seen that, ungroups it (before or after her undo in the order): her box stands where the group stood, nothing lost; breaks: Ben's ungroup deletes a box nobody deleted", () => {
+    const now = pageNow(FILE, grouped, [
+      away,
+      step("juno", 6, { op: "undo", of: { seat: "juno", clock: 5 } }),
+      ungroup(7),
+    ]);
+    expect(now.text).toContain("<p>A</p>");
+    expect(now.text).toContain("<p>B</p>");
+    expect(now.text).not.toContain('class="g"');
+    expect(now.lost).toEqual([]);
+    // Her taking back comes after his ungroup in the order: the same.
+    const after = pageNow(FILE, grouped, [
+      away,
+      ungroup(6),
+      step("juno", 7, { op: "undo", of: { seat: "juno", clock: 5 } }),
+    ]);
+    expect(after.text).toBe(now.text);
+    expect(after.lost).toEqual([]);
   });
 
   // witness: packages/shared/src/design/ops.ts | madeUnsaved.has(step.file) || → false ||

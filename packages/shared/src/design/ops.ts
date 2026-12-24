@@ -1013,6 +1013,21 @@ function foldPage(
     STRUCTURE.has(one.op.op),
   );
   const moving = new Set(shapes.map(({ op }) => op.id));
+  // A deletion that names only the thing itself (an ungroup, an empty frame) dissolves it: what
+  // stands in it unseen goes where it stood (SAVES-OPS.md §3). Its elements in the page the fold
+  // starts from are placed by the fold.
+  const dissolving = (op: Op) => op.op === "delete" && op.ids.every((id) => id === op.id);
+  const unseenKids = new Set<Id>();
+  for (const { op } of shapes) {
+    if (!dissolving(op)) continue;
+    const holder = elOf(doc, op.id);
+    if (holder !== undefined)
+      for (const kid of elementsIn(holder)) {
+        const id = idOfKid(doc, kid);
+        if (!moving.has(id)) unseenKids.add(id);
+      }
+  }
+  for (const id of unseenKids) moving.add(id);
   // Where elements stand that no op here places: inside pieces ops put, else the base's.
   const parentOf = new Map<Id, Id>();
   const baseParent = (id: Id) => {
@@ -1112,6 +1127,11 @@ function foldPage(
         stamp: NEVER,
       });
   }
+  for (const id of unseenKids) {
+    if (present.has(id)) continue;
+    present.set(id, true);
+    placeOf.set(id, { ...standsAt(id)!, stamp: NEVER });
+  }
   const holderOf = (id: Id) =>
     moving.has(id) ? placeOf.get(id)?.parent : (parentOf.get(id) ?? baseParent(id));
   const exists = (id: Id) =>
@@ -1151,9 +1171,39 @@ function foldPage(
   };
   // What puts an element in, by its id: the latest that stands.
   const putBy = new Map<Id, Structural>();
+  // A dissolved thing's place: what goes into it later stands there, one further up if that is
+  // dissolved too.
+  const dissolved = new Map<Id, Place>();
+  const into = (place: Place): Place => {
+    let at = place;
+    const seen = new Set<Id>();
+    for (let up = dissolved.get(at.parent); up !== undefined; up = dissolved.get(at.parent)) {
+      if (seen.has(at.parent)) break;
+      seen.add(at.parent);
+      at = up;
+    }
+    return at === place ? place : { parent: at.parent, after: place.after ?? at.after };
+  };
   for (const one of shapes) {
-    if (!one.live) continue;
     const { op } = one;
+    if (op.op === "delete" && dissolving(op) && present.get(op.id) !== false) {
+      // What stands in it that its own step does not move out goes where it stands, also when
+      // the deletion is taken back: it was never seen in it.
+      const own = new Set(one.step.ops.flatMap((each) => (each.op === "move" ? [each.id] : [])));
+      const at = placeOf.get(op.id);
+      if (at !== undefined && fallen(op.id) === null) {
+        for (const id of moving)
+          if (
+            id !== op.id &&
+            !own.has(id) &&
+            present.get(id) !== false &&
+            placeOf.get(id)?.parent === op.id
+          )
+            placeOf.set(id, { parent: at.parent, after: at.after, stamp: one.stamp });
+        if (one.live) dissolved.set(op.id, { parent: at.parent, after: at.after });
+      }
+    }
+    if (!one.live) continue;
     if (op.op === "insert" || op.op === "restore") {
       if (fallen(op.id) === null) continue;
       // An insert is one element with what it holds; several roots are refused whole, never cut.
@@ -1161,13 +1211,14 @@ function foldPage(
         lose(one, null);
         continue;
       }
-      const missing = fallen(op.parent);
+      const there = into(op);
+      const missing = fallen(there.parent);
       if (missing !== null) {
         lose(one, missing);
         continue;
       }
       present.set(op.id, true);
-      placeOf.set(op.id, { parent: op.parent, after: op.after, stamp: one.stamp });
+      placeOf.set(op.id, { ...there, stamp: one.stamp });
       putBy.set(op.id, op);
     } else if (op.op === "delete") {
       // It goes with all it held as its deleter saw it, also what another moved out unseen: a
@@ -1178,12 +1229,13 @@ function foldPage(
         deleter.set(id, one);
       }
     } else {
-      const missing = fallen(op.id) ?? fallen(op.parent);
-      if (missing !== null || within(op.parent, op.id)) {
+      const there = into(op);
+      const missing = fallen(op.id) ?? fallen(there.parent);
+      if (missing !== null || within(there.parent, op.id)) {
         lose(one, missing);
         continue;
       }
-      placeOf.set(op.id, { parent: op.parent, after: op.after, stamp: one.stamp });
+      placeOf.set(op.id, { ...there, stamp: one.stamp });
     }
   }
   // Every element an op places leaves the page (the deepest first, so each piece keeps only what
