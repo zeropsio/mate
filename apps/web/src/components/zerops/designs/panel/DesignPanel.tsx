@@ -681,6 +681,7 @@ export function DesignPanel(props: DesignPanelProps) {
       : designStanding(shown, mate, source.mayEdit, {
           now,
           drawing: source.hands[0]?.name ?? null,
+          away: source.state === "away",
         });
   // One who only looks saves nothing: somebody else's save says no "Saving" to them, and the
   // corner bar keeps its words (and the press after them its place) through it.

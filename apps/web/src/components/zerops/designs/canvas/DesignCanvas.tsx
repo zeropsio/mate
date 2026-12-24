@@ -46,7 +46,6 @@ import { EmptyState } from "~/components/ui/empty";
 import { Separator } from "~/components/ui/separator";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
-import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { Toolbar } from "~/components/ui/toolbar";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { MOTION } from "@t3tools/shared/brand";
@@ -1025,7 +1024,7 @@ function CanvasStage({
           ) : null}
         </div>
         {open && !handed ? <hand.LayersFloat folded={!listShown} /> : null}
-        {!past && open ? <StandingLine mate={mate} /> : null}
+        {!past && open ? <StandingLine /> : null}
         {inspector ? (
           <PropertiesColumn
             acts={<hand.HeadActs />}
@@ -1504,10 +1503,11 @@ function FirstSheet({
   );
 }
 
-/** What stands true of the whole design right now: away, following someone. */
-function StandingLine({ mate }: { readonly mate: string | undefined }) {
-  const state = useDesignSession((s) => s.sourceState);
-  const mayEdit = useDesignSession((s) => s.mayEdit);
+/**
+ * What stands true of the whole design right now: following someone, a library gone. That its Mate
+ * is away is said by the design's sign in the bar, where its saving is said.
+ */
+function StandingLine() {
   const following = useDesignSession((s) => s.hands.find((h) => h.id === s.following) ?? null);
   const follow = useDesignSession((s) => s.follow);
   const libraryGone = useDesignSession((s) => libraryStanding(s).kind === "gone");
@@ -1519,36 +1519,12 @@ function StandingLine({ mate }: { readonly mate: string | undefined }) {
     window.addEventListener("beforeunload", ask);
     return () => window.removeEventListener("beforeunload", ask);
   }, [held]);
-  const standing =
-    mayEdit && state === "away"
-      ? {
-          words: `Saves when ${mate ?? "the Mate"} is back`,
-          more: `${mate ?? "The Mate"} restarts or cannot be reached: go on drawing, nothing is lost. Asking it, pictures and tracing wait for it.`,
-        }
-      : null;
-  if (!standing && !following && !libraryGone) return null;
+  if (!following && !libraryGone) return null;
   return (
     <div
       className="absolute top-3 left-1/2 flex -translate-x-1/2 items-center gap-2"
       data-canvas-chrome
     >
-      {standing ? (
-        // A state sign's why opens under a tap as under the pointer: one popover for both.
-        <Popover>
-          <PopoverTrigger
-            delay={150}
-            openOnHover
-            render={<Toolbar aria-label="How this design stands" size="stage" />}
-          >
-            <span className="flex h-7 items-center px-2 whitespace-nowrap">
-              <Text variant="note">{standing.words}</Text>
-            </span>
-          </PopoverTrigger>
-          <PopoverPopup initialFocus={false} side="bottom" variant="tooltip">
-            {standing.more}
-          </PopoverPopup>
-        </Popover>
-      ) : null}
       <LibraryGone />
       {following ? (
         <Toolbar aria-label="Following" size="stage">

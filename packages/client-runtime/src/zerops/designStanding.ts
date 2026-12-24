@@ -57,9 +57,25 @@ export function designStanding(
   design: Pick<DesignSummary, "saved" | "movable">,
   mate: string,
   mayDraw: boolean,
-  /** The moment it is read at: the clock, and who draws in it now, if anybody. */
-  moment: { readonly now: number; readonly drawing: string | null } | null = null,
+  /**
+   * The moment it is read at: the clock, who draws in it now, if anybody, and whether its Mate is
+   * away (restarting, or out of reach), which its drawing then waits for.
+   */
+  moment: {
+    readonly now: number;
+    readonly drawing: string | null;
+    readonly away?: boolean;
+  } | null = null,
 ): DesignStanding | null {
+  if (moment?.away === true && mayDraw)
+    return {
+      ...at(
+        `Saves when ${mate} is back`,
+        `${mate} restarts or cannot be reached: go on drawing, nothing is lost. Asking it, pictures and tracing wait for it.`,
+      ),
+      held: true,
+      listed: false,
+    };
   const offered = (
     word: string,
     line: string,
