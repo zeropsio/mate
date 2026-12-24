@@ -449,7 +449,7 @@ function PieceFace({
       <span className={cn("flex", rests && FACE_GREY)}>
         <MateFace
           ring={piece.busy || judges}
-          size={leads ? 20 : 16}
+          size={16}
           state={piece.busy || judges ? "working" : asks ? "needs" : "idle"}
           tint={builder.tint}
         />
@@ -460,14 +460,21 @@ function PieceFace({
   );
 }
 
-/** Where a piece stands, in the word its marks do not already say; `null` where they say it all. */
+/** Nobody has begun it: it stands under Next or Later. */
+const isPlanned = (piece: CrewRunPiece): boolean =>
+  !piece.done &&
+  !piece.dropped &&
+  !piece.busy &&
+  piece.tone === null &&
+  !piece.built &&
+  piece.time === null;
+
+/**
+ * What a piece's row says after its title: where it stands, in the word its marks do not already
+ * say, and for a planned one the piece it starts after; `null` where there is nothing to add.
+ */
 const pieceSays = (piece: CrewRunPiece): string | null =>
-  piece.done ||
-  piece.dropped ||
-  piece.busy ||
-  (piece.tone === null && !piece.built && piece.time === null)
-    ? null
-    : piece.place;
+  isPlanned(piece) ? piece.words : piece.done || piece.dropped || piece.busy ? null : piece.place;
 
 /**
  * The list's columns. From the crew's side: whose it is, the title with all the room, a word where
@@ -520,7 +527,7 @@ function PieceLine({
   const why =
     stop !== undefined
       ? (piece.words ?? stop.about ?? null)
-      : press === null && !said && !over && !judged
+      : press === null && !said && !over && !judged && !isPlanned(piece)
         ? piece.words
         : null;
   const named = [piece.title, builder?.name, piece.words].filter(Boolean).join(" · ");
@@ -597,7 +604,7 @@ function PieceLine({
     </>
   );
   const line = (
-    <Tooltip disabled={piece.words === null || why !== null || judged}>
+    <Tooltip disabled={piece.words === null || why !== null || judged || isPlanned(piece)}>
       <TooltipTrigger
         render={
           press === null ? (

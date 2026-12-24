@@ -1478,7 +1478,7 @@ export function crewRunPieceWords(
       case "next":
         // A piece it waits for that stopped holds it: that piece's own row is the problem.
         if (after === null) return null;
-        return piece.after?.state === "parked" ? `Waits for ${after}` : `After ${after}`;
+        return piece.after?.state === "parked" ? `Waits for ${after}` : `Starts after ${after}`;
       case "checking": {
         // Its reviewers judge it: who, as its sheet says it (`crewAcceptWaits`); else its lead.
         const waits = judgedBy();
