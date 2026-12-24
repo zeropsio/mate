@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type RefObjec
 import type { LegendListProps, LegendListRef } from "@legendapp/list/react";
 import { historicalInsertions, endArrivals, carriedRowGrowth } from "./timelineRows/reading.logic";
 import type { MessagesTimelineRow } from "./timelineRows/row";
+import { STEPS_ATTRIBUTE } from "./useRowHeightSteps";
 import type { useTimelineMotion } from "./useTimelineMotion";
 
 /** What moves the end as the rows grow: rows arriving, history joining above, the viewport resizing, a row measured. */
@@ -159,9 +160,16 @@ export function useTimelineGrowth({
     (info) => {
       const previous = measuredRowsRef.current.get(info.itemKey);
       if (info.itemData !== undefined) measuredRowsRef.current.set(info.itemKey, info.itemData);
+      // A row stepping its own height by hand grows in place, whatever glides meanwhile.
+      const steps =
+        previous !== undefined &&
+        timelineViewportElement?.querySelector(
+          `[data-timeline-root="${CSS.escape(info.itemKey)}"] [${STEPS_ATTRIBUTE}]`,
+        ) != null;
       const arriving =
-        (previous === undefined && arrivedRows.has(info.itemKey)) ||
-        (arrivingRowsRef.current.has(info.itemKey) && endFollowRef.current?.gliding() === true);
+        !steps &&
+        ((previous === undefined && arrivedRows.has(info.itemKey)) ||
+          (arrivingRowsRef.current.has(info.itemKey) && endFollowRef.current?.gliding() === true));
       if (arriving) arrivingRowsRef.current.add(info.itemKey);
       else arrivingRowsRef.current.delete(info.itemKey);
       const grew = carriedRowGrowth({
@@ -194,7 +202,7 @@ export function useTimelineGrowth({
         followEnd();
       });
     },
-    [arrivedRows, followEnd, holdAnswer, insertedHistory],
+    [arrivedRows, followEnd, holdAnswer, insertedHistory, timelineViewportElement],
   );
   return { rowOrder, onItemSizeChanged };
 }

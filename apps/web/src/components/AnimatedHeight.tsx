@@ -1,10 +1,26 @@
 "use client";
 
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, use, useEffect, useLayoutEffect, useRef, useState } from "react";
+
+import { TimelineRowKeyCtx } from "./chat/keptOpens";
 
 const HEIGHT_TRANSITION_FALLBACK_MS = 250;
 
+/**
+ * A box whose height eases to its content's. In a conversation's row it eases nothing of its own:
+ * the list counts a height a CSS transition moves a frame late, so the card's foot sank under the
+ * composer and came back as it eased (an unfolded Done, 103 px, 2026-12-24); there the card around
+ * it steps its height with the list (`useRowHeightSteps`), and this stands at its content's height.
+ */
 export function AnimatedHeight({ children }: { readonly children: ReactNode }) {
+  return use(TimelineRowKeyCtx) === null ? (
+    <EasedHeight>{children}</EasedHeight>
+  ) : (
+    <div data-slot="animated-height">{children}</div>
+  );
+}
+
+function EasedHeight({ children }: { readonly children: ReactNode }) {
   const contentRef = useRef<HTMLDivElement>(null);
   const [heightState, setHeightState] = useState<{
     readonly height: number | null;

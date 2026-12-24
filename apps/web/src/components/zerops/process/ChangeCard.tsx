@@ -27,6 +27,8 @@
  * crew and no Draft, it is the ended row.
  */
 import { AnimatedHeight } from "~/components/AnimatedHeight";
+import { TimelineRowKeyCtx } from "~/components/chat/keptOpens";
+import { RowHeightStepsCtx, useRowHeightSteps } from "~/components/chat/useRowHeightSteps";
 import { PROCESS_PRESS_WORDS, STOP_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import {
   CHANGE_CARD_WORDS,
@@ -336,7 +338,12 @@ function ChangeCardBox({
   readonly picked: boolean;
   readonly children: ReactNode;
 }) {
-  return (
+  // In a conversation's row its height steps with the list (`useRowHeightSteps`), unless a box
+  // around it steps it already; elsewhere it eases (`AnimatedHeight`).
+  const steps = use(TimelineRowKeyCtx) !== null && !use(RowHeightStepsCtx);
+  const boxRef = useRef<HTMLDivElement>(null);
+  useRowHeightSteps(boxRef, steps, CHANGE_CARD_STEP_MS);
+  const card = (
     <Card
       className="@container"
       data-change-card={minimised ? "minimised" : at}
@@ -346,7 +353,11 @@ function ChangeCardBox({
       <AnimatedHeight>{children}</AnimatedHeight>
     </Card>
   );
+  return steps ? <div ref={boxRef}>{card}</div> : card;
 }
+
+/** How long the card's height takes to move: `AnimatedHeight`'s span, in a row and out of one. */
+export const CHANGE_CARD_STEP_MS = 200;
 
 export function ChangeCard({ process, reader, facts, ...props }: ChangeCardProps) {
   const model = useChangeCard(process, reader, facts);

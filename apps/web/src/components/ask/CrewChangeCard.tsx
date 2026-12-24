@@ -20,8 +20,8 @@ import type {
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { useMemo, useRef, useState } from "react";
 
-import { useRowHeightSteps } from "../chat/useRowHeightSteps";
-import { ChangeCard, type PressSaid } from "../zerops/process/ChangeCard";
+import { RowHeightStepsCtx, useRowHeightSteps } from "../chat/useRowHeightSteps";
+import { CHANGE_CARD_STEP_MS, ChangeCard, type PressSaid } from "../zerops/process/ChangeCard";
 import type { CrewCardAct, CrewCardActions, CrewCardReply, CrewOnCard } from "./crewOnCard.logic";
 import type { CrewRunPiece } from "./crewRunCard.logic";
 
@@ -122,7 +122,7 @@ export function CrewChangeCard({
   nowMs,
 }: CrewChangeCardProps) {
   const boxRef = useRef<HTMLDivElement>(null);
-  useRowHeightSteps(boxRef, true);
+  useRowHeightSteps(boxRef, true, CHANGE_CARD_STEP_MS);
   // A hand's choice stands; until one, an ended task and an older chapter's are one row.
   const [own, setOwn] = useState<boolean | null>(null);
   // A Draft carries the task on past its crew's run: it is no ended row then.
@@ -165,24 +165,26 @@ export function CrewChangeCard({
     refused === null ? undefined : { line: refused, failed: true };
   return (
     <div data-crew-task-card="" ref={boxRef}>
-      <ChangeCard
-        crew={shown}
-        crewActions={actions}
-        facts={facts}
-        minimised={minimised}
-        nowMs={nowMs}
-        number={change?.number ?? crew.draft ?? undefined}
-        onMinimised={setOwn}
-        onOpen={onOpen}
-        onPress={(pressed) => change?.onPress(pressed)}
-        picked={picked}
-        piecesOpen={piecesOpen}
-        process={process}
-        reader={reader}
-        said={said}
-        title={title}
-        waits={change?.waits ?? false}
-      />
+      <RowHeightStepsCtx value={true}>
+        <ChangeCard
+          crew={shown}
+          crewActions={actions}
+          facts={facts}
+          minimised={minimised}
+          nowMs={nowMs}
+          number={change?.number ?? crew.draft ?? undefined}
+          onMinimised={setOwn}
+          onOpen={onOpen}
+          onPress={(pressed) => change?.onPress(pressed)}
+          picked={picked}
+          piecesOpen={piecesOpen}
+          process={process}
+          reader={reader}
+          said={said}
+          title={title}
+          waits={change?.waits ?? false}
+        />
+      </RowHeightStepsCtx>
     </div>
   );
 }
