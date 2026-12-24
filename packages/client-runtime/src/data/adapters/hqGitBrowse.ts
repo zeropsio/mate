@@ -58,6 +58,16 @@ const gitBrowseFailure =
     return { outcome: "transient", message };
   };
 
+/**
+ * How many answers nobody holds stay for a return: each is bounded (a file at 256 KiB, a folder's
+ * list cut by HQ), so together they are too.
+ */
+export const KEPT_READS = 24;
+
+/** Whether a read's answer stays once let go: never bytes, a search, a blame or every path. */
+const keptOnRelease = (read: GitBrowseRead) =>
+  !("bytes" in GIT_BROWSE_READS[read]) && read !== "grep" && read !== "blame" && read !== "paths";
+
 interface Held {
   count: number;
   again: boolean;
@@ -90,6 +100,9 @@ export function makeGitBrowseReads(
 ) {
   let closed = false;
   const active = new Map<string, Held>();
+  /** The answers let go and kept for a return, oldest first, by id: their scopes. */
+  const resting = new Map<string, ScopeKey>();
+  const forget = (scope: ScopeKey) => store.dispatch({ kind: "forget", scopes: [scope] });
   const signal = (target: LinkKey | ScopeKey, event: StreamEvent) =>
     Effect.map(Clock.currentTimeMillis, (now) =>
       store.dispatch({ kind: "stream", key: target, now, event }),
@@ -123,6 +136,7 @@ export function makeGitBrowseReads(
   const demand = (identity: GitBrowseKey) => {
     if (closed) return () => {};
     const id = gitBrowseId(identity);
+    resting.delete(id);
     const held = active.get(id);
     if (held !== undefined) held.count++;
     else {
@@ -211,6 +225,14 @@ export function makeGitBrowseReads(
       if (entry === undefined || --entry.count > 0) return;
       active.delete(id);
       stop(entry);
+      const scope = gitBrowseScope(identity);
+      if (!keptOnRelease(identity.read)) return forget(scope);
+      resting.set(id, scope);
+      for (const [oldest, at] of resting) {
+        if (resting.size <= KEPT_READS) break;
+        resting.delete(oldest);
+        forget(at);
+      }
     };
   };
   const stop = (entry: Held) => {
@@ -244,6 +266,7 @@ export function makeGitBrowseReads(
       closed = true;
       for (const entry of active.values()) stop(entry);
       active.clear();
+      resting.clear();
     },
   };
 }

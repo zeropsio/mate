@@ -42,5 +42,8 @@ export const hqGitBrowseFamily: FamilySpec<"hqGitBrowse"> = {
     leaving: "removed",
     demand: "detail",
     mode: "once",
+    // A repository's pages stand whole on a return: its adapter keeps the newest few of the small
+    // reads and lets the rest go at once (`makeGitBrowseReads`).
+    released: "kept",
   },
 };
