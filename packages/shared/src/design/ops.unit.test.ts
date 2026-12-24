@@ -30,6 +30,15 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(tops(pageNow(FILE, start, [ana, alone]).text)).toEqual([200]);
   });
 
+  it("OPS-REDO: Redo is an undo of the undo: the step stands again, and undoing the redo takes it back again; breaks: a redone move stays taken back because the first undo still counts", () => {
+    const ana = move("juno", 2, "top: 469px", "top: 200px");
+    const undo = step("juno", 3, { op: "undo", of: { seat: "juno", clock: 2 } });
+    const redo = step("juno", 4, { op: "undo", of: { seat: "juno", clock: 3 } });
+    const again = step("juno", 5, { op: "undo", of: { seat: "juno", clock: 4 } });
+    expect(tops(pageNow(FILE, start, [redo, ana, undo]).text)).toEqual([469]);
+    expect(tops(pageNow(FILE, start, [again, ana, undo, redo]).text)).toEqual([200]);
+  });
+
   it("OPS-PERVALUE: The order decides each value by its own op, equal counters by the seat, whatever the file already holds; breaks: a later colour gives way because the other's save also holds a later size", () => {
     const ana = move("juno", 2, "top: 469px", "top: 200px");
     const ben = move("mira", 2, "top: 300px", "top: 200px");
@@ -90,7 +99,7 @@ describe("a page put together of ops on its elements' ids", () => {
     expect([...back.ids.values()]).toContain(h3);
   });
 
-  it("OPS-WAITS: My op on an element another seat made in a step the project does not hold waits, the rest of my step goes; once their save holds it, mine goes too; if theirs is taken out unsaved, mine is lost and told; breaks: a deletion of a colleague's unsaved shape is counted as saved, and the shape comes back with their save", () => {
+  it("OPS-WAITS: My step with an op on an element another seat made in a step the project does not hold waits whole, with every later step of mine in that file, and still shows; once their save holds it, mine goes; if theirs is taken out unsaved, my op is lost and told; breaks: a save counts a later step of mine as held while an earlier one still waits, and it is never saved", () => {
     const k11: Op = {
       op: "insert",
       id: "s:juno:4:0",
@@ -120,10 +129,22 @@ describe("a page put together of ops on its elements' ids", () => {
       mine: [ben],
       theirs: [ana],
     });
-    expect(first.waiting.map(({ ops }) => ops.map(({ op }) => op))).toEqual([["delete"]]);
-    expect(first.save.get(FILE)!.text).toContain("<p>Go</p>");
-    expect(first.save.get(FILE)!.text).not.toContain("k11");
+    expect(first.waiting.map(({ clock }) => clock)).toEqual([5]);
+    expect(first.ready).toEqual([]);
+    expect(first.save.get(FILE)!.text).toContain("<p>Come</p>");
+    expect(first.see.get(FILE)!.text).toContain("<p>Go</p>");
     expect(first.see.get(FILE)!.text).not.toContain("k11");
+    // A later step of mine in that file waits behind it, never saved ahead of it.
+    const later = step("mira", 6, { op: "attr", id: "c:p0:1", name: "title", to: "x", from: null });
+    const behind = designOps({
+      project: new Map([[FILE, start]]),
+      holds: new Map(),
+      known: [],
+      seat: "mira",
+      mine: [later, ben],
+      theirs: [ana],
+    });
+    expect(behind.waiting.map(({ clock }) => clock)).toEqual([5, 6]);
     // Juno saved k11: Ben's deletion goes now, and k11 is gone everywhere.
     const saved = pageNow(FILE, start, [ana]);
     const after = designOps({
@@ -131,10 +152,11 @@ describe("a page put together of ops on its elements' ids", () => {
       holds: new Map([["juno", new Map([[FILE, 4]])]]),
       known: [ana],
       seat: "mira",
-      mine: [step("mira", 5, ...first.waiting[0]!.ops)],
+      mine: [ben],
       theirs: [ana],
     });
     expect(after.save.get(FILE)!.text).not.toContain("k11");
+    expect(after.save.get(FILE)!.text).toContain("<p>Go</p>");
     // Taken out unsaved instead: Ben's deletion is lost.
     const dropped = designOps({
       project: new Map([[FILE, start]]),

@@ -363,6 +363,24 @@ const classesWith = (list: string, name: string, there: boolean): string | null 
   return next.length === 0 ? null : next.join(" ");
 };
 
+const stepKey = (step: { readonly seat: string; readonly clock: number }) =>
+  `${step.seat}:${String(step.clock)}`;
+
+/**
+ * The steps taken back: a step is cancelled exactly when an undo that is itself not cancelled
+ * names it. Worked out from the newest back, since an undo is always later than what it names;
+ * redo is an undo of the undo.
+ */
+function cancelledOf(steps: ReadonlyArray<OpStep>): ReadonlySet<string> {
+  const cancelled = new Set<string>();
+  const newestFirst = steps.toSorted((a, b) => b.clock - a.clock || (a.seat < b.seat ? 1 : -1));
+  for (const step of newestFirst) {
+    if (cancelled.has(stepKey(step))) continue;
+    for (const op of step.ops) if (op.op === "undo") cancelled.add(stepKey(op.of));
+  }
+  return cancelled;
+}
+
 /** One op where it stands in the order: its step's counter and seat, and its place in the step. */
 interface Placed {
   readonly op: Op;
@@ -420,11 +438,7 @@ export function pageNow(
   readonly lost: ReadonlyArray<Op>;
   readonly gone: GonePlaces;
 } {
-  const undone = new Set(
-    steps.flatMap(({ ops }) =>
-      ops.flatMap((op) => (op.op === "undo" ? [`${op.of.seat}:${String(op.of.clock)}`] : [])),
-    ),
-  );
+  const undone = cancelledOf(steps);
   const placed = steps
     .filter(({ file: of }) => of === file)
     .flatMap(({ ops, clock, seat }) => ops.map((op, at) => ({ op, clock, seat, at })))
@@ -540,17 +554,21 @@ export function designOps(input: {
   };
   const ready: Array<OpStep> = [];
   const waiting: Array<OpStep> = [];
-  for (const step of mine) {
-    const go: Array<Op> = [];
-    const wait: Array<Op> = [];
+  // A save holds whole steps: per file, mine in order up to the first with a waiting op; that one
+  // and every later one in its file wait whole behind it, so a save's range stays true and an
+  // undo never goes without what it takes back.
+  const behind = new Set<string>();
+  for (const step of mine.toSorted((a, b) => a.clock - b.clock)) {
+    let waits = behind.has(step.file);
     for (const op of step.ops) {
       const names = namesOf(op);
       if (names.some(droppedMade)) lost.push({ step, op });
-      else if (names.some(unsavedMade)) wait.push(op);
-      else go.push(op);
+      else if (names.some(unsavedMade)) waits = true;
     }
-    if (go.length > 0) ready.push({ ...step, ops: go });
-    if (wait.length > 0) waiting.push({ ...step, ops: wait });
+    if (waits) {
+      behind.add(step.file);
+      waiting.push(step);
+    } else ready.push(step);
   }
   const files = new Set([...mine, ...theirs, ...input.known].map(({ file }) => file));
   const save = new Map(input.project);
@@ -616,11 +634,7 @@ export function fileNow(
   steps: ReadonlyArray<OpStep>,
   options: { readonly theme?: string | null; readonly gone?: GonePlaces } = {},
 ): { readonly file: IdText | null; readonly lost: ReadonlyArray<Op> } {
-  const undone = new Set(
-    steps.flatMap(({ ops }) =>
-      ops.flatMap((op) => (op.op === "undo" ? [`${op.of.seat}:${String(op.of.clock)}`] : [])),
-    ),
-  );
+  const undone = cancelledOf(steps);
   const placed = steps
     .filter((step) => step.file === file)
     .flatMap(({ ops, clock, seat }) => ops.map((op, at) => ({ op, clock, seat, at })))
