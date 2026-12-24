@@ -1677,8 +1677,14 @@ function ChatMarkdownWorkspaceImage(props: MarkdownWorkspaceFile & { readonly pa
   // off their row, and the list, sizing its rows anew for it, stood the rows under a page
   // 2,786 px lower and glided back for 1.9 s. A read already failed when first drawn holds none.
   const [roomDrawn, setRoomDrawn] = useState(false);
-  // The address whose picture could not be shown: its room says so (`AssetImage`).
+  // The address whose picture could not be shown: its room says so (`AssetImage`). A Mate that
+  // tells the picture's size after that has it again, so it is drawn anew.
   const [unshown, setUnshown] = useState<string>();
+  const [sizeKind, setSizeKind] = useState(size.kind);
+  if (sizeKind !== size.kind) {
+    setSizeKind(size.kind);
+    if (size.kind === "known") setUnshown(undefined);
+  }
   if (reading && !roomDrawn) setRoomDrawn(true);
   if (url === undefined && !reading && !roomDrawn)
     return <ChatMarkdownImageFallback alt={props.alt} />;

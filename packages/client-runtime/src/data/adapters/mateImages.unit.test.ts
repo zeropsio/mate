@@ -69,6 +69,58 @@ it.effect(
     }),
 );
 
+// witness: packages/client-runtime/src/data/adapters/mateImages.ts | .phase === "refused" → .phase === "closed"
+it.effect(
+  "AD-PICTUREBACK: A picture its Mate could not show is asked again once that Mate is back on the line, one it showed is not; breaks: a picture a Mate's update brings back stays marked as missing in every page left open",
+  () =>
+    Effect.gen(function* () {
+      const registry = AtomRegistry.make();
+      const store = makeAccountStore(registry);
+      const blob = new Blob(["picture"]);
+      let receive: (fault: StreamFault | null) => void = () => {};
+      let kept = false;
+      let reads = 0;
+      const images = makeMateImages({
+        store,
+        wire: {
+          read: () =>
+            Effect.suspend(() => {
+              reads++;
+              return kept
+                ? Effect.succeed({ blob, digest: "picture" })
+                : Effect.fail(classifyImageHttp(404));
+            }),
+          repair: () => Effect.never,
+          watch: (_, callback) =>
+            Effect.sync(() => {
+              receive = callback;
+            }).pipe(Effect.andThen(Effect.never)),
+        },
+      });
+      const shown = () => mateImage.derive(readsOfState(store.state()), key);
+      yield* Effect.gen(function* () {
+        images.demand(key);
+        yield* settle;
+        expect(shown().kind).toBe("failed");
+        kept = true;
+        receive(null);
+        yield* settle;
+        expect(shown()).toMatchObject({ kind: "ready", blob });
+        receive(null);
+        yield* settle;
+        expect(reads).toBe(2);
+      }).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            images.stop();
+            store.close();
+            registry.dispose();
+          }),
+        ),
+      );
+    }),
+);
+
 // witness: packages/client-runtime/src/data/projections/mateImage.ts | return fact.kind !== "unknown" || (fault → return fact.kind === "unknown" || (fault
 it.effect(
   "AD-PICTURESIZE: A Mate's picture reads as its size still coming from before its size is asked until its Mate answers, then as the size its Mate read, none of its bytes read; breaks: a conversation is shown before its pictures know their shape, and each shrinks from its room under the reader",

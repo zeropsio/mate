@@ -352,8 +352,12 @@ export function makeMateImages(options: {
         Effect.runFork(
           options.wire.watch(key.environmentId, (fault) => {
             if (fault !== null) withhold(key.environmentId, fault);
-            else if (withheld.delete(key.environmentId)) {
-              for (const id of seen.get(key.environmentId) ?? []) active.get(id)?.recover();
+            else {
+              // A Mate that came back may be a newer one: a picture it could not show is asked again.
+              const withdrawn = withheld.delete(key.environmentId);
+              for (const id of seen.get(key.environmentId) ?? [])
+                if (withdrawn || streamOf(options.store.state(), `mate:${id}`).phase === "refused")
+                  active.get(id)?.recover();
             }
           }),
         ),
