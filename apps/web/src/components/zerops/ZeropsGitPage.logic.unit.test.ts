@@ -30,7 +30,7 @@ it("MN79: A repository's row says where its code also lives from its remote on a
     repositoryWhere({ updatedAt, remote: remote("https://git.example.com/team/app.git") }),
   ).toBe("git.example.com team/app");
   expect(repositoryWhere({ updatedAt, follows: "https://github.com/acme/app.git" })).toBe(
-    "Brought in from GitHub acme/app",
+    "From GitHub acme/app",
   );
   expect(repositoryWhere({ updatedAt })).toBe("Only in Mate");
   expect(repositoryWhere(undefined)).toBeUndefined();

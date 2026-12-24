@@ -29,7 +29,7 @@ export function repositoryWhere(facts: GitRepositoryFacts | undefined): string |
   const path =
     githubName(address) ??
     new URL(address).pathname.replace(/^\/+|\/+$/gu, "").replace(/\.git$/u, "");
-  return `${facts.remote == null ? "Brought in from " : ""}${hostWords(address)} ${path}`;
+  return `${facts.remote == null ? "From " : ""}${hostWords(address)} ${path}`;
 }
 
 /** One application, as the page asks about it. */

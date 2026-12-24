@@ -171,17 +171,22 @@ export function GitRepoHeading({
       line={`${project}’s ${repo === "group" ? "setup repository" : "repository"}`}
       tag={
         repo === "group" || where !== undefined || whereReading ? (
-          <span className="flex flex-wrap items-center gap-2">
+          <span className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
             {repo === "group" ? <Badge>Setup</Badge> : null}
             {where === undefined ? (
               whereReading ? (
                 <Skeleton aria-hidden="true" className="h-5 w-48" shape="pill" />
               ) : null
             ) : whereHref === undefined ? (
-              <Badge>{where}</Badge>
+              <Badge className="max-w-full">
+                <span className="min-w-0 truncate">{where}</span>
+              </Badge>
             ) : (
-              <Badge render={<a href={whereHref} rel="noreferrer" target="_blank" />}>
-                {where}
+              <Badge
+                className="max-w-full"
+                render={<a href={whereHref} rel="noreferrer" target="_blank" />}
+              >
+                <span className="min-w-0 truncate">{where}</span>
                 <ArrowUpRightIcon aria-hidden="true" />
               </Badge>
             )}
