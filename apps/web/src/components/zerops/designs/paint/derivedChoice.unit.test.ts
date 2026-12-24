@@ -1,5 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
+import { fixtureIds } from "@t3tools/client-runtime/data/fixtures";
+
 import { createDesignSession } from "../designSession";
 import type { DesignSource } from "../source";
 
@@ -11,9 +13,12 @@ it("PNT-DERIVED: What the canvas derives by itself (a joined shape's outline dra
   const source: DesignSource = {
     path: "app/design/shapes",
     state: "live",
-    files: new Map([[SHAPES, { file: SHAPES, text: PAGE, revision: "r0" }]]),
+    files: new Map([
+      [SHAPES, { file: SHAPES, text: PAGE, revision: "r0", ids: fixtureIds(SHAPES, PAGE, "r0") }],
+    ]),
     assets: new Map(),
     mayEdit: true,
+    order: { seat: "juno", clock: 0 },
     hands: [],
     write: () => new Promise(() => {}),
     putAsset: () => Promise.reject(new Error("no pictures here")),
