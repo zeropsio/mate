@@ -17,7 +17,7 @@ const standsOf = (store: object): Stands => {
 };
 
 /** What stands on the stage of a design's session now. */
-export const stageStanding = (store: object): ReadonlySet<string> => standsOf(store).now;
+export const pagesStanding = (store: object): ReadonlySet<string> => standsOf(store).now;
 
 /** The stage's own word, after it drew: told to every listener when it changed. */
 export function standOnStage(store: object, now: ReadonlySet<string>) {

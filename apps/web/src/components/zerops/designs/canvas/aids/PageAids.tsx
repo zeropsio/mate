@@ -26,7 +26,7 @@ import {
   type DesignSession,
   type DesignSessionStore,
 } from "../../designSession";
-import { hearStage, stageStanding } from "../../stage/stageStands";
+import { hearStage, pagesStanding } from "../../stage/stageStands";
 import { worldPoint } from "../geometry";
 import { pageInHand, RULER } from "./aids";
 import { useLayoutGuidesShown } from "./aidsShown";
@@ -198,7 +198,7 @@ function PageAidsDrawn() {
         }
       };
       // Nothing that lies on a page shows before the page does: the stage says which stand.
-      const stands = stageStanding(store);
+      const stands = pagesStanding(store);
       for (const screen of state.screens) {
         if (!stands.has(screen)) continue;
         const tree = state.tree(screen);
