@@ -68,7 +68,7 @@ interface GatedOffer {
  * Why HQ's release offer is closed, in words; `undefined` while it is open. HQ's gate `code` is the
  * Board's gate (`HqGateReason`) or the reader's own refusal (a release permission's reason): a release
  * under way says its tag, merged changes only in repositories Production does not run say what it
- * runs and where they are, merged recipe changes only to other tiers say the next release takes them, the application's merge limit says who releases by name where `mergers`
+ * runs and where they are, merged recipe changes only to other tiers say they change nothing it runs, the application's merge limit says who releases by name where `mergers`
  * is given, every other code in the web's words, and a code the web does not word in HQ's sentence.
  */
 export function releaseOfferWords(offer: GatedOffer, mergers?: ReleaseMergers): string | undefined {
