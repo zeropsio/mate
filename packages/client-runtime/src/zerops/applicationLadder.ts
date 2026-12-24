@@ -139,7 +139,7 @@ export function changePressWords(
         sentence: `Merges it now, without checking it first${github ? " or waiting for GitHub checks" : ""}${mergeEnd}`,
       };
     case "merge":
-      return { label: "Merge", sentence: `Adds this change to the merged code${mergeEnd}` };
+      return { label: "Merge", sentence: `Adds it to main${mergeEnd}` };
     case "merge-after-preview":
       return { label: "Then it merges", sentence: `Then it merges${mergeEnd}` };
     case "rebuild":

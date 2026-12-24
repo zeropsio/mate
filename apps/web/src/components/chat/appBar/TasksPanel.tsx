@@ -100,6 +100,18 @@ export interface ReleaseCardShown {
     | undefined;
 }
 
+/** What the press on a lane's rows does and does not do yet, once for the lane that offers it. */
+function LaneFollows({ group }: { readonly group: MateTaskGroup }) {
+  const press = group.rows.find(({ act }) => act?.press === "accept" || act?.press === "merge")?.act
+    ?.press;
+  if (press !== "accept" && press !== "merge") return null;
+  return (
+    <Text className="px-2" render={<span />} variant="meta">
+      {MATE_BAR_WORDS.laneFollows[press]}
+    </Text>
+  );
+}
+
 /** A row's press as it stands: what it does, whether it is on its way, what HQ said of it. */
 export function TaskPress({
   label,
@@ -615,7 +627,10 @@ export function TasksList({
                 key={group.id}
               >
                 {/* The panel is named by its first lane's title. */}
-                <span className="flex min-w-0" id={index === 0 ? titleId : undefined}>
+                <span
+                  className="flex min-w-0 flex-wrap items-baseline justify-between"
+                  id={index === 0 ? titleId : undefined}
+                >
                   <Text
                     className={SECTION_TITLE}
                     id={laneId(group.id)}
@@ -625,6 +640,7 @@ export function TasksList({
                   >
                     {MATE_BAR_WORDS.lane(mateName, mateTaskGroupName(group.id))}
                   </Text>
+                  <LaneFollows group={group} />
                 </span>
                 {rowsOf(group)}
               </section>

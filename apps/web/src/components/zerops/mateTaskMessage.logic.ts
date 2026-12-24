@@ -20,8 +20,18 @@ export interface TaskMessageOrigin {
     | { readonly kind: "you" }
     | { readonly kind: "named"; readonly name: string }
     | { readonly kind: "someone" };
-  readonly act: "answered" | "replied" | "commented" | "edited";
-  readonly where: "board" | "issue" | "slack-thread" | "discord-thread" | "change" | "task";
+  readonly act: "answered" | "replied" | "commented" | "edited" | "asked";
+  readonly where:
+    | "board"
+    | "issue"
+    | "slack-thread"
+    | "discord-thread"
+    | "change"
+    | "task"
+    /** HQ's own word to the change's Mate: the Mate it asks stands as the place (`mate`). */
+    | "mate";
+  /** The Mate HQ asked, by name. */
+  readonly mate?: string | undefined;
   readonly to: TaskMessagePlace;
 }
 
@@ -73,6 +83,7 @@ const PLACE_WORDS: Readonly<Record<TaskMessageOrigin["where"], string>> = {
   "discord-thread": "in the Discord thread",
   change: "on the change",
   task: "the task",
+  mate: "the Mate",
 };
 
 /** The heading in words: "You answered" and its place, "on the Board". */
@@ -85,6 +96,9 @@ export function taskMessageWords(origin: TaskMessageOrigin): {
   return {
     lead: `${who} ${origin.act}`,
     place:
-      origin.act === "edited" && origin.where === "issue" ? "the issue" : PLACE_WORDS[origin.where],
+      origin.mate ??
+      (origin.act === "edited" && origin.where === "issue"
+        ? "the issue"
+        : PLACE_WORDS[origin.where]),
   };
 }

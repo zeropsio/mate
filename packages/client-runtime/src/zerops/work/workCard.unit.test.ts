@@ -416,7 +416,7 @@ it("WSA211: A checked change's merger step offers Merge only to a reader HQ offe
 });
 
 // witness: packages/client-runtime/src/zerops/work/workCard.ts |     frame.crew?.run !== undefined && →     frame.crew?.run === undefined &&
-it("WSA-CREWMERGE: A change a crew's run works in after its Accept, its check running or passed, keeps HQ's stop while the crew works on it: its card says so and waits on nobody, nothing offers Merge, and its owner's step tells the crew; a merge its person already asked for, which follows the check, stands with its Stop; once the run ended, its check and its Merge are the reader's again; breaks: the owner reads Ready to merge and merges the version accepted before, closing the change under the crew still landing into it", () => {
+it("WSA-CREWMERGE: A change a crew's run works in after its Accept, its check running or passed, keeps HQ's stop while the crew works on it: its card says so and waits on nobody, nothing offers Merge, and its owner's step tells the crew; a merge its person already asked for, which follows the check, stands with its Stop; once the run ended, its check and its Merge are the reader's again; breaks: the owner reads Ready for you to merge and merges the version accepted before, closing the change under the crew still landing into it", () => {
   const crew = {
     name: "Feature crew",
     lead: { id: "nell", name: "Nell", tint: "sky" as const },
@@ -1440,7 +1440,7 @@ it("WSA142: A checked change names as its merger only the reader HQ offers Merge
 });
 
 // witness: packages/client-runtime/src/zerops/work/workStep.ts |     if (merge !== undefined || ask === "merge" || canMerge) { →     if (merge !== undefined || ask === "merge" || canMerge || askedOf !== undefined) {
-it("WSA155: A checked change reads Ready to merge only for the one who merges it, and Waits for that person for its author under a merge limit, as HQ's Work step names them; breaks: Rhea's card says Ready to merge over a Merge step that waits on Dana", () => {
+it("WSA155: A checked change reads Ready for you to merge only for the one who merges it, and Waits for that person for its author under a merge limit, as HQ's Work step names them; breaks: Rhea's card says Ready for you to merge over a Merge step that waits on Dana", () => {
   const stands = (change: Parameters<typeof changeWorkStep>[0], person: ProcessPerson) => {
     const step = changeWorkStep(change, {
       mateName: "Lark",
@@ -1465,7 +1465,7 @@ it("WSA155: A checked change reads Ready to merge only for the one who merges it
     stands(navigationStandingLiteral(9, "Footer", standingLiterals.mergeableAuthor), dana),
     stands(navigationStandingLiteral(9, "Footer", standingLiterals.mergeableAuthorHasAsked), rhea),
   ]).toEqual([
-    [2, "Ready to merge", true],
+    [2, "Ready for you to merge", true],
     [2, "Waits for Ada", false],
   ]);
 });
@@ -2168,7 +2168,7 @@ it("WSA-ACCEPTEDAT: An accepted change's Accepted step reads when its Accept was
       { mate: lark, owner: dana },
       {
         number: 9,
-        step: hq("checked", "accepted by Dana", { summary: "ready to merge", waits: true }),
+        step: hq("checked", "accepted by Dana", { summary: "ready for you to merge", waits: true }),
         record: {
           acceptedVersion: { number: 1, acceptedAt: "2026-12-11T10:18:40Z" },
           previewBuild: { ...acceptingPreviewBuild, version, at: "2026-12-11T10:17:07Z" },
@@ -2322,10 +2322,10 @@ it("WSA-NEXTRELEASE: A merged change's card says the release it goes live in wit
     said(undefined),
     cardSeen(live, reader(dana)).says,
   ]).toEqual([
-    "Goes live in v0.1.5 with 2 others",
-    "Goes live in v0.1.5 with 1 other",
-    "Goes live in v0.1.5",
-    "Goes live in v0.1.5",
+    "Goes live when v0.1.5 is released with 2 others",
+    "Goes live when v0.1.5 is released with 1 other",
+    "Goes live when v0.1.5 is released",
+    "Goes live when v0.1.5 is released",
     "Not live yet",
     "Live in v1.3.0",
   ]);
@@ -2353,7 +2353,7 @@ it("WSA-NAMEDBYSLIDE: A merged change's way out names the release that carries i
     return link?.kind === "link" ? [link.title, link.press.label] : undefined;
   };
   expect([goesOut(null), goesOut("v0.1.5")]).toEqual([
-    ["Goes live in v0.1.5 with 1 other", "Open the release v0.1.5"],
+    ["Goes live when v0.1.5 is released with 1 other", "Open the release v0.1.5"],
     ["Goes out in v0.1.5", "Open the release v0.1.5"],
   ]);
 });
@@ -2382,7 +2382,7 @@ it("WSA-RELEASING: A merged change whose release is on its way says Releasing wi
     return [shown.says ?? shown.run?.steps[0], shown.presses.map(({ act }) => act)];
   };
   expect([card(null), card("v0.1.5")]).toEqual([
-    ["Goes live in v0.1.5 with 1 other", ["open-release"]],
+    ["Goes live when v0.1.5 is released with 1 other", ["open-release"]],
     ["Releasing v0.1.5", ["open-release"]],
   ]);
 });

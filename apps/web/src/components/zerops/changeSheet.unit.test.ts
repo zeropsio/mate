@@ -71,7 +71,7 @@ it("MN520: Every HQ standing that once had its own phrase stands in one work cel
     notMergedTurnedOff: ["C9", "Didn’t merge"],
     notMergedNotNow: ["C9", "Didn’t merge"],
     notMergedUnknown: ["C9", "Didn’t merge"],
-    mergeableAuthor: ["C3", "Ready to merge"],
+    mergeableAuthor: ["C3", "Ready for you to merge"],
     unknownDraft: ["unknown", "Draft"],
   };
   const { acceptedVersion, versions: _versions, ...record } = changeNoticeLiterals.accepted;

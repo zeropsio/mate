@@ -166,14 +166,14 @@ it("ZV184: A repository's open changes are said as their count, each status with
   expect(gitChangesStatus([], {})).toBeUndefined();
   expect(gitChangesStatus([row(pull("app", 3))], {})).toEqual({
     open: 1,
-    words: "ready to merge",
+    words: "ready for you to merge",
     tone: "off",
   });
   expect(
     gitChangesStatus([row(pull("app", 3)), row(pull("app", 2)), row(pull("app", 1, true))], {}),
   ).toEqual({
     open: 3,
-    words: "2 ready to merge, 1 doesn’t build on today’s merged code",
+    words: "2 ready for you to merge, 1 doesn’t build on today’s merged code",
     tone: "attention",
   });
 });

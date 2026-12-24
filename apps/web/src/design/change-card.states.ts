@@ -76,6 +76,8 @@ export default {
     },
     { id: "checked", label: "Checked: Merge, and Ask to change beside it" },
     { id: "try-draft", label: "Ready, its Draft: the entry part unchanged, the api it changed" },
+    { id: "reply-draft", label: "The Mate's reply in three short parts over its ready Draft" },
+    { id: "told-clash", label: "main moved under it: HQ's word to its Mate over the card" },
     { id: "asked", label: "Ask pressed: the composer under the card aimed at #2" },
     { id: "try-draft-reading", label: "Ready, its tiles still read: their row keeps its room" },
     {

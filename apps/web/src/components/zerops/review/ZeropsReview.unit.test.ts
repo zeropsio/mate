@@ -425,7 +425,7 @@ it("RV17: A change ready to merge says HQ's checks state note on its own line; b
     {
       label: "no notes",
       change: { ...base, ...standingLiterals.mergeableOtherMerger },
-      title: "Ready to merge",
+      title: "Ready for you to merge",
       notes: [],
     },
     {
@@ -435,7 +435,7 @@ it("RV17: A change ready to merge says HQ's checks state note on its own line; b
         ...standingLiterals.mergeableWithRule,
         repos: base.repos.map((repo) => ({ ...repo, pullRequest: pullRequest("pending") })),
       },
-      title: "Ready to merge",
+      title: "Ready for you to merge",
       notes: ["An optional GitHub check is still running."],
     },
     {
@@ -445,7 +445,7 @@ it("RV17: A change ready to merge says HQ's checks state note on its own line; b
         ...standingLiterals.mergeableWithRule,
         repos: base.repos.map((repo) => ({ ...repo, pullRequest: pullRequest("failing") })),
       },
-      title: "Ready to merge",
+      title: "Ready for you to merge",
       notes: ["An optional GitHub check failed."],
     },
     {
@@ -455,7 +455,7 @@ it("RV17: A change ready to merge says HQ's checks state note on its own line; b
         ...standingLiterals.mergeableWithRule,
         repos: base.repos.map((repo) => ({ ...repo, pullRequest: pullRequest("passing") })),
       },
-      title: "Ready to merge",
+      title: "Ready for you to merge",
       notes: [],
     },
   ];
@@ -645,9 +645,9 @@ it("RV36: Merge describes HQ T9 and T10 including the rollout only when a Stage 
       ...reviewContext,
       delivery: { ladder: { mainStages } },
     }).writes.find(({ press }) => press === "merge")?.sentence;
-  const sentence = "Adds this change to the merged code; Stage then builds it by itself.";
+  const sentence = "Adds it to main; Stage then builds it by itself.";
   expect(merge([{ id: "stage" }])).toBe(sentence);
-  expect(merge([])).toBe("Adds this change to the merged code.");
+  expect(merge([])).toBe("Adds it to main.");
   const markup = renderChangeState("B-mergeable");
   const descriptionId = markup.match(
     /<button\b[^>]*aria-describedby="([^"]+)"[^>]*>Merge<\/button>/u,

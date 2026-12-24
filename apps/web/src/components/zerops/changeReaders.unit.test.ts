@@ -777,23 +777,23 @@ it("MN-SETUPWHERE: A merged setup change says where it goes in one set of words,
   }).toEqual({
     stands: {
       card: "Production takes it with its next release",
-      tip: "Adds it to the merged code: Production takes it with its next release",
+      tip: "Adds it to main: Production takes it with its next release",
     },
     adds: {
       card: "Production gets cache with its next release",
-      tip: "Adds it to the merged code: Production takes it with its next release",
+      tip: "Adds it to main: Production takes it with its next release",
     },
     ha: {
       card: "Production takes it with its next release; a release can't make its running db highly available",
-      tip: "Adds it to the merged code: Production takes it with its next release",
+      tip: "Adds it to main: Production takes it with its next release",
     },
     both: "Production gets cache and queue with its next release; a release can't make its running db highly available",
     none: {
       card: "Production starts with it when the app is first put live",
-      tip: "Adds it to the merged code: Production starts with it when the app is first put live",
+      tip: "Adds it to main: Production starts with it when the app is first put live",
     },
-    untold: { card: "Merged", tip: "Adds it to the merged code" },
-    outside: { card: "Merged", tip: "Adds it to the merged code" },
+    untold: { card: "Merged", tip: "Adds it to main" },
+    outside: { card: "Merged", tip: "Adds it to main" },
     steps: false,
     stage: false,
     live: false,
@@ -820,10 +820,7 @@ it("MN-SETUP-TIPREACH: A setup change's merge tip says where it goes by HQ's rea
   expect([
     setupCardSays("stands", { reach: { production: false } }).tip,
     setupCardSays("stands", { reach: { production: true } }).tip,
-  ]).toEqual([
-    "Adds it to the merged code",
-    "Adds it to the merged code: Production takes it with its next release",
-  ]);
+  ]).toEqual(["Adds it to main", "Adds it to main: Production takes it with its next release"]);
 });
 
 // witness: packages/client-runtime/src/zerops/phaseWords.ts |   if (production !== "stands" || merged?.reach?.production === false) return undefined; →   if (production !== "stands") return undefined;

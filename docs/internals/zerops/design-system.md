@@ -129,10 +129,13 @@ One word for each thing:
 - **Preview** — a change's own: it runs the change's latest accepted version and stands at Pull request; newer work stops
   it until the next Accept. A change's **Open** is its Draft before Accept and its preview after, never both.
 - **the merged code** — what people call `main`: every merged change together, which the next change and the next
-  release start from. Never "main", "on main" or "today's main", which people without Git do not read: a change
-  **clashes with the merged code**, builds again **on today's merged code**, starts **from the merged code**, and its
-  merge **Adds this change to the merged code**. "main" stays only where a person sets up GitHub's own branch there
-  (its rules, its sync with Mate), which names it as GitHub does.
+  release start from. A change **clashes with the merged code**, builds again **on today's merged code**, starts
+  **from the merged code**. **main** is its name where a change moves: the stop on its track, and beside a press the
+  sentence that says where it takes the change (**Merge adds it to main**), so the press and the stop above it share
+  one word. It stays too where a person sets up GitHub's own branch there (its rules, its sync with Mate).
+- **What a press does** — Accept and Merge each say beside them where the change goes and that it is not live, in one
+  sentence (`CHANGE_CARD_WORDS.follows` on the card, `laneFollows` over the panel's rows). Accept's word alone reads as "finished
+  and published". An address says who sees it: **Temporary preview. Your users don't see it.**
 - **Merged app** — a Mate's own running copy of the merged code (code: main preview): its parts' stage halves
   (`appstage`), standing at Merged; HQ calls it the Mate's stage. Never "main preview" or "app on main", which people
   did not understand, and never the next release, which only Stage runs. Where it appears (its card's door, **Open app**, the
@@ -141,7 +144,7 @@ One word for each thing:
   badge's alone, **Up to date**, or **Out of date** (**N changes behind**) with **Update**. Then its tiles, and one
   press to its Mate's tasks. A part whose newest deploy failed **didn't build** on its tile there. A change's card
   carries only that change's own facts. From its merge until main runs it, its own copy keeps opening beside **Main is
-  building** (or **Main didn't build**); then main's tiles take its place at the address that stays, whatever main does
+  building** (or **Main didn't build**); then main's tiles take its place: **Runs on main. Your users don't have it yet.**, whatever main does
   next. Live, it has none.
   Every surface reads one verdict, `mainPreviewStanding` and `mainPreviewFailure`, and one set of words,
   `MAIN_PREVIEW_WORDS`, in client-runtime's `zerops/mainPreview.ts`.
@@ -167,15 +170,16 @@ One word for each thing:
   tasks. A release is said by its count of changes, its makers' faces (all of them or
   none) and when it went live ("Today 10:19", "Dec 17", "Dec 17, 2025"); its changes' titles stand only where it
   is released, its sheet and the app bar's **Release**.
-  It is named by the version its slide makes (**Release v0.1.27**; a merged change's card **Goes live in v0.1.27
-  with N others**), as HQ suggests it until the person names another as they release it; plain words (**Release**,
+  It is named by the version its slide makes (**Release v0.1.27**; a merged change's card **Goes live when v0.1.27
+  is released with N others**), as HQ suggests it until the person names another as they release it; plain words (**Release**,
   **Not live yet**) only while that version is unread, never **Next release**. Production's page says its
   live release once, on its Releases row; a roll back says **Rolled back to** the version, and who. Once live, a
   change's rule **Merged #N · Live in** the version opens that release. One owner of the words:
   `LINK_WORDS` in client-runtime's `zerops/phaseWords.ts`, the tiles' `CHANGE_SITES_WORDS` in `zerops/changeSites.ts`.
 - **sign in**, **signed in**, **sign out** — never log in, logged in or log out.
 - **change** — a Draft becomes a change for review when its first version passes Accept. Name a change by its title.
-  A change that reached the merged code is **merged**. Its merge says **Adds this change to the merged code**. Squash
+  A change that reached the merged code is **merged**. Its merge says **Adds it to main**. Ready, it is
+  **Ready for you to merge** to who may merge it and **Waits for a colleague to merge it** to everyone else. Squash
   and commit counts belong in the Commits fold. A Board task whose change merged says **Merged** until a production
   runs it, then **Live**; never "On main".
 - A merged **setup change**, or a merged change that adds parts, says where it goes in one set of words: **Production takes it with its next
@@ -279,7 +283,7 @@ Source words and the product words that replace them:
 - Waits for you, Waiting for you, Up next (as a list's name) → **Needs you**
 - Approve, Add it, Try, Ready to try → **Accept**, **Ready to accept**
 - Send it back, Change it (a press) → **Ask {maker} to change it**
-- Review (as a need) → the act it waits for: **Accept**, **Merge**
+- Accept, Merge (as a need that only opens the change) → **Review**; the act stands only on what does it
 - Pages (the panel's press) → **Side panel**
 - rebase, merge main into it → **bring the merged code into it**
 - main, on main, today's main → **the merged code**, **today's merged code**
@@ -310,7 +314,7 @@ Source words and the product words that replace them:
 - conversation tab, thread → **chat**
 - land a crewmate's work → **add to {Mate}'s code; in {Mate}'s code**
 - landed (a change) → **merged**
-- squash-merge → **Adds this change to the merged code**
+- squash-merge → **Adds it to main**
 - your tree → **{Mate}'s code**
 - deliver → **ship**
 - crew run → **working on its own**

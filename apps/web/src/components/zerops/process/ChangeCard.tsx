@@ -962,9 +962,14 @@ function StatusLine({
   /** A press stands before it: the line keeps a step apart from it, and takes its own on a narrow card. */
   readonly seated: boolean;
 }) {
-  const { status } = model;
-  if (status === undefined) return null;
+  const { status, follows } = model;
   const apart = seated && "ms-2 @max-md:ms-0 @max-md:basis-full";
+  if (status === undefined)
+    return follows === undefined ? null : (
+      <Text className={cn("min-w-0", apart)} render={<div />} variant="remark">
+        {follows}
+      </Text>
+    );
   const run = status.meter === undefined ? undefined : cardRun(model);
   if (run !== undefined)
     return (
@@ -1031,12 +1036,19 @@ const drawnLinks = ({ links }: ChangeCardModel): DrawnLinks | undefined =>
  * the parts it changed, what it runs beside folded behind +N; at the row's end the one press that
  * stands the change's pages on the canvas (`OnCanvasPress`), where its host offers it.
  */
-function ChangeTiles({ links }: { readonly links: DrawnLinks }) {
+function ChangeTiles({
+  links,
+  outside,
+}: {
+  readonly links: DrawnLinks;
+  /** Production runs outside Mate (`ChangeCardModel.outside`). */
+  readonly outside: boolean;
+}) {
   return (
     <ChangeSiteTiles
       after={
         <>
-          <HowLong links={links} />
+          <HowLong links={links} outside={outside} />
           <OnCanvasPress />
         </>
       }
@@ -1051,11 +1063,17 @@ function ChangeTiles({ links }: { readonly links: DrawnLinks }) {
  * How long the addresses last, quiet in the room the tiles leave in their row: the longest of its
  * words that fits, so it never takes a row of its own. Nothing where no tile opens anything.
  */
-function HowLong({ links }: { readonly links: DrawnLinks }) {
+function HowLong({ links, outside }: { readonly links: DrawnLinks; readonly outside: boolean }) {
   if (!links.parts.some(({ address }) => address !== undefined)) return null;
-  const { open, merged, main } = CHANGE_CARD_WORDS.lasts;
+  const { open, merged, main, mainOutside } = CHANGE_CARD_WORDS.lasts;
   const [word, short, whole] =
-    links.place === "main" ? main : links.main === undefined ? open : merged;
+    links.place === "main"
+      ? outside
+        ? mainOutside
+        : main
+      : links.main === undefined
+        ? open
+        : merged;
   return (
     <Text className="@container -ms-2 min-w-0 flex-1 basis-0" render={<span />} variant="meta">
       <span className="hidden ps-3 whitespace-nowrap @min-[4.75rem]:block @min-[10.5rem]:hidden">
@@ -1250,7 +1268,11 @@ function OpenCard({
                   className={cn("min-w-0 pt-1.5", hasNext && "pb-5")}
                   data-change-place={place?.kind}
                 >
-                  {place === undefined ? <div className="h-7" /> : <ChangeTiles links={place} />}
+                  {place === undefined ? (
+                    <div className="h-7" />
+                  ) : (
+                    <ChangeTiles links={place} outside={model.outside === true} />
+                  )}
                 </div>
               </CollapsiblePanel>
             )}
@@ -2022,7 +2044,7 @@ export function ChangeCardExpanded({
         waits={false}
       />
       {links !== undefined ? (
-        <ChangeTiles links={links} />
+        <ChangeTiles links={links} outside={model.outside === true} />
       ) : model.links === "reading" ? (
         // While its tiles are read, their row's room: they fill it, nothing moves.
         <div className="h-7" />

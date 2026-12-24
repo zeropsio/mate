@@ -54,13 +54,11 @@ export const CHANGE_CARD_WORDS = {
    * open, once merged until main runs it, and on main.
    */
   lasts: {
-    open: [
-      "Temporary",
-      "Temporary until merged",
-      "Temporary preview. Merge it for an address that stays.",
-    ],
+    open: ["Temporary", "Temporary preview", "Temporary preview. Your users don’t see it."],
     merged: ["Temporary", "Temporary until main runs it", "Temporary preview until main runs it."],
-    main: ["Stays", "This address stays", "On main, at an address that stays."],
+    main: ["Not live", "On main, not live", "Runs on main. Your users don’t have it yet."],
+    /** On main, where production runs outside Mate: Mate cannot say who has it. */
+    mainOutside: ["On main", "Runs on main", "Runs on main."],
   },
   more: "More",
   /** In the ···, while its check runs and HQ lets the reader stop it. */
@@ -68,6 +66,12 @@ export const CHANGE_CARD_WORDS = {
   minimise: "Minimise",
   expand: "Expand",
   copyLink: "Copy change link",
+  /** Beside the lit press, where no status stands: what it does, and what it does not do yet. */
+  follows: {
+    accept: "Accept opens a pull request and checks it. Nothing goes live.",
+    merge: "Merge adds it to main. It goes live with a later release.",
+    mergeOutside: "Merge adds it to main.",
+  },
   /** The ··· item that opens Drop's confirmation, in Drop's own word. */
   drop: "Drop it…",
   /** What the number's seat says to a screen reader while no Draft numbers the work. */
@@ -141,6 +145,10 @@ export interface ChangeCardModel {
     | { readonly offers: ReadonlyArray<CardPress> }
     | { readonly held: string }
     | undefined;
+  /** What the seat's lit press does and does not do yet, where no status stands beside it. */
+  readonly follows?: string | undefined;
+  /** Production runs outside Mate: the card never says whether the users have it. */
+  readonly outside?: true | undefined;
   /** Its Mate can be asked to change it: the reader's next message says what. */
   readonly reply: boolean;
   /** HQ offers the reader Stop on its open build: a row of its ···. */
@@ -373,16 +381,20 @@ export function changeCard(
   const open = work.at === "draft" || work.at === "checking" || work.at === "checked";
   const stop = stopOf(work);
   const press = row.press ?? heldPress(work, stop);
+  const status =
+    row.status === undefined || Object.values(row.status).every((part) => part === undefined)
+      ? undefined
+      : row.status;
   return {
     now,
     stop,
     last: work.design === true ? 2 : 3,
     moves: row.moves === true,
     ...(row.toward === undefined ? {} : { toward: row.toward }),
-    ...(row.status === undefined || Object.values(row.status).every((part) => part === undefined)
-      ? {}
-      : { status: row.status }),
+    ...(status === undefined ? {} : { status }),
     ...(press === undefined ? {} : { press }),
+    ...(status === undefined ? followsOf(work, press, facts) : {}),
+    ...(facts.appProduction === "outside" ? { outside: true as const } : {}),
     reply: asksToChange(now, work, reader, row.press),
     mayStop: work.at === "checking" && work.mayStop === true,
     ...(work.at === "live" || facts.links?.kind === "none"
@@ -392,6 +404,23 @@ export function changeCard(
           ? { links: "reading" as const }
           : {}
         : { links: facts.links }),
+  };
+}
+
+/** What the lit Accept or Merge does and does not do yet: the reader decides it where they press. */
+function followsOf(
+  work: WorkProcess,
+  press: ChangeCardModel["press"],
+  { appProduction }: CardFacts,
+): Pick<ChangeCardModel, "follows"> {
+  const lead = press !== undefined && "offers" in press ? press.offers[0]?.act : undefined;
+  if (lead === "accept-draft") return { follows: CHANGE_CARD_WORDS.follows.accept };
+  if (lead !== "merge" || work.at !== "checked") return {};
+  return {
+    follows:
+      appProduction === "outside"
+        ? CHANGE_CARD_WORDS.follows.mergeOutside
+        : CHANGE_CARD_WORDS.follows.merge,
   };
 }
 
@@ -801,15 +830,21 @@ function offersOf({ work, reader, facts }: Reading): ReadonlyArray<CardPress> {
       ...accepts
         .map(({ act, label }): CardPress =>
           act === "accept-draft"
-            ? { act, label, toward: 1, does: "Builds and checks it. Nothing merges yet." }
+            ? {
+                act,
+                label,
+                toward: 1,
+                does: "Opens a pull request and checks it. Nothing goes live.",
+              }
             : {
                 act,
                 label,
                 toward: 2,
                 does:
-                  act === "force-merge"
-                    ? "Merges now, without the check."
-                    : "Merges by itself if the checks pass.",
+                  (act === "force-merge"
+                    ? "Adds it to main now, without the check."
+                    : "Adds it to main by itself if the check passes.") +
+                  (facts.appProduction === "outside" ? "" : " Not live yet."),
               },
         )
         .sort((a, b) => (a.toward ?? 0) - (b.toward ?? 0)),
@@ -846,7 +881,7 @@ function offersOf({ work, reader, facts }: Reading): ReadonlyArray<CardPress> {
 
 /** What Merge does: a setup change's says where it goes from there, by HQ's reach of it. */
 function mergeAdds(work: WorkProcess, { appProduction }: CardFacts): string {
-  const adds = "Adds it to the merged code";
+  const adds = "Adds it to main";
   const reach = work.setupVerdict?.reach;
   const where =
     work.at === "setup" && work.design !== true

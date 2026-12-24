@@ -202,7 +202,7 @@ export const LINK_WORDS = {
    */
   inRelease: (tag: string | undefined, others: number | undefined) =>
     [
-      tag === undefined ? "Not live yet" : `Goes live in ${tag}`,
+      tag === undefined ? "Not live yet" : `Goes live when ${tag} is released`,
       ...(tag === undefined || others === undefined || others === 0
         ? []
         : [`with ${String(others)} ${oneOrMany(others, "other", "others")}`]),
@@ -241,7 +241,8 @@ export const WORK_CONVERSATION_WORDS = {
 export const WORK_CARD_WORDS = {
   readyToAccept: "Ready to accept",
   mateUpdate: "Needs a Mate update",
-  readyToMerge: "Ready to merge",
+  /** Said only to the reader who may merge it. */
+  readyToMerge: "Ready for you to merge",
   waitsOn: (name: string) => `Waits on ${name}`,
   /** A taken task waiting its turn behind the work under way. */
   upNext: "Up next",
@@ -543,7 +544,7 @@ const running = (word: string, explain: string): CellText => ({
 const working = "building";
 const turn = "waits its turn";
 const untaken = "not taken";
-const checked = "checked";
+const checked = "waits for a colleague to merge it";
 const inMain = "not live yet";
 
 /**
@@ -1086,7 +1087,11 @@ export const WORK_CELLS = {
       : running(`${checking} · then it merges`, "When the check passes it merges."),
   C3: ({ actor, acceptance, at, canMerge }) => {
     const text = quiet(
-      actor === undefined ? checked : `accepted by ${actor}${at === undefined ? "" : ` ${at}`}`,
+      actor !== undefined
+        ? `accepted by ${actor}${at === undefined ? "" : ` ${at}`}`
+        : canMerge === false
+          ? checked
+          : "ready for you to merge",
       canMerge === false
         ? "Checked."
         : "Checked. Merge adds it to the merged code; the next release can take it live.",
@@ -1096,8 +1101,8 @@ export const WORK_CELLS = {
       ...text,
       summary:
         acceptance === undefined
-          ? "ready to merge"
-          : `ready to merge · ${ACCEPTANCE_MODE_WORDS[acceptance]}`,
+          ? "ready for you to merge"
+          : `ready for you to merge · ${ACCEPTANCE_MODE_WORDS[acceptance]}`,
     };
   },
   C4: ({ actor }) =>
@@ -1108,7 +1113,7 @@ export const WORK_CELLS = {
   C4b: () => quiet(checked, "Checked. Only named people merge here; you can ask one to merge it."),
   C5: ({ actor }) =>
     quiet(
-      actor === undefined ? checked : `${actor} asks you to merge`,
+      actor === undefined ? "ready for you to merge" : `${actor} asks you to merge`,
       `${actor ?? "The person who accepted it"} asks you to merge.`,
     ),
   C6: ({ taken, checksFailed, required }) => {

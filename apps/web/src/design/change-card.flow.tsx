@@ -7,7 +7,9 @@ import {
   releasingGate,
 } from "@t3tools/client-runtime/zerops/work/__fixtures__/mergedGate";
 
+import ChatMarkdown from "~/components/ChatMarkdown";
 import { ComposerAim } from "~/components/chat/ComposerAim";
+import { MateTaskMessageRowView } from "~/components/zerops/MateTaskCard";
 import { DraftOpeningStill } from "~/components/zerops/process/__fixtures__/draftOpening";
 import {
   ChangeCanvasHost,
@@ -62,6 +64,10 @@ interface CardState {
   readonly title?: string;
   /** Ask pressed, the composer under it aimed at the change. */
   readonly aimed?: boolean;
+  /** Its Mate's reply over it: what it made, what to try, what it chose. */
+  readonly reply?: string;
+  /** What HQ told its Mate over it, signed as HQ signs it. */
+  readonly told?: { readonly author: string; readonly text: string };
 }
 
 /** Where a part runs for it, at a made-up address of its Mate's. */
@@ -284,6 +290,19 @@ const watched: WorkProcess = {
   accepts: [],
 };
 
+/** Lark's reply on its ready Draft: what it made, what to try, what it chose. */
+const REPLY = [
+  "The weather page is ready. It shows today's temperature, the chance of rain and the next five days for the city you type in.",
+  "**Try it:** type your city, then a name that doesn't exist. The page says it can't find it and keeps the last forecast.",
+  "**I chose for you:** it opens on Prague, and temperatures are in Celsius.",
+].join("\n\n");
+
+/** HQ's word to the Mate of a change that no longer merges (HQ `mainMovedWords`). */
+const MAIN_MOVED_TOLD = {
+  author: "The merge check",
+  text: "“Show opening hours” was merged first, and this change now clashes with it in src/page.tsx and src/styles.css. Lark, bring main into this change (merge origin/main, never rebase), keep what both changes meant to do, run the checks and deliver it again.",
+} as const;
+
 /** A state's card as the conversation hands it to `ChangeCard`. */
 function cardProps({
   process,
@@ -317,7 +336,33 @@ function cardProps({
   };
 }
 
-function ChangeCardView({ opens = false, aimed = false, ...state }: CardState) {
+function ChangeCardView({ opens = false, aimed = false, reply, told, ...state }: CardState) {
+  if (reply !== undefined || told !== undefined) {
+    const message = {
+      id: "told",
+      from: "review",
+      author: told?.author ?? null,
+      text: told?.text ?? "",
+    } as const;
+    return (
+      <div className="grid gap-5">
+        {told === undefined ? null : (
+          <MateTaskMessageRowView
+            message={message}
+            origin={{
+              by: { kind: "named", name: told.author },
+              act: "asked",
+              where: "mate",
+              mate: "Lark",
+              to: { kind: "none" },
+            }}
+          />
+        )}
+        {reply === undefined ? null : <ChatMarkdown cwd={undefined} text={reply} />}
+        <ChangeCard {...cardProps(state)} />
+      </div>
+    );
+  }
   if (aimed)
     return (
       <div className="grid gap-3">
@@ -643,6 +688,20 @@ export default defineFlow(states, {
       facts: facts({
         links: placedSites("draft", [part("api", API_DEV)], [part("app", APP_DEV)]),
       }),
+    }),
+    // A ready Draft's whole reply, its three short parts over its card.
+    "reply-draft": signedIn({
+      process: ready,
+      reply: REPLY,
+      facts: facts({
+        links: placedSites("draft", [part("api", API_DEV)], [part("app", APP_DEV)]),
+      }),
+    }),
+    // main moved under the change: HQ told Lark, which brings main in by itself.
+    "told-clash": signedIn({
+      process: clashInReview,
+      told: MAIN_MOVED_TOLD,
+      facts: facts({ links: inPreview(part("app", "appc23-a001-3000.prg1.zerops.app")) }),
     }),
     asked: signedIn({
       process: ready,

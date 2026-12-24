@@ -946,6 +946,11 @@ export const MATE_BAR_WORDS = {
   releaseFold: "Fold the release",
   /** A lane of the Mate's own in its work panel: whose Drafts, whose Pull requests. */
   lane: (mateName: string, lane: string) => `${mateName}\u2019s ${lane}`,
+  /** Beside a lane's title while a row of it offers the press: what it does, and not yet. */
+  laneFollows: {
+    accept: "Accept opens a pull request. Nothing goes live.",
+    merge: "Merge adds it to main. Not live yet.",
+  },
   /** A Backlog task's quick press in the work panel: the Mate takes it, as the Board's Take does. */
   assign: (mate: string) => `Assign to ${mate}`,
   assigning: "Assigning",

@@ -21,6 +21,7 @@ import {
   ArrowUpRightIcon,
   ChevronDownIcon,
   EllipsisIcon,
+  GitMergeIcon,
   HashIcon,
   MessagesSquareIcon,
   SquareKanbanIcon,
@@ -805,6 +806,8 @@ function PlaceMark({ where }: { readonly where: TaskMessageOrigin["where"] }) {
     case "issue":
     case "change":
       return <GitHubIcon aria-hidden="true" className={className} />;
+    case "mate":
+      return <GitMergeIcon aria-hidden="true" className={className} />;
     case "slack-thread":
       return <HashIcon aria-hidden="true" className={className} />;
     case "discord-thread":
