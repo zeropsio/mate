@@ -132,7 +132,26 @@ export function KeptTimelines({
     keepTimelines([], { open, alive }),
   );
   const next = keepTimelines(kept, { open, alive });
-  if (next !== kept) setKept(next);
+  // A list pushed out of the kept ones lets its holds go once the press's page is painted, not in
+  // that press: its Mate's detail forgotten there took 17 ms of publishing in the press's task.
+  const [leaving, setLeaving] = useState<ReadonlyArray<string>>([]);
+  if (next !== kept) {
+    setKept(next);
+    const out = kept.filter(
+      (slot) => slot.key !== open && !next.some((stays) => stays.key === slot.key),
+    );
+    if (out.length > 0) setLeaving((was) => [...was, ...out.map((slot) => slot.key)]);
+  }
+  useEffect(() => {
+    if (leaving.length === 0) return;
+    let gone = false;
+    afterPaint(() => {
+      if (!gone) setLeaving([]);
+    });
+    return () => {
+      gone = true;
+    };
+  }, [leaving]);
   // Whether the open list stands where it stays: nothing warms while it is placed.
   const [standing, setStanding] = useState<{ readonly key: string; readonly standing: boolean }>({
     key: open,
@@ -248,6 +267,7 @@ export function KeptTimelines({
       />,
     );
   }
+  for (const key of leaving) slots.push(<Hold key={`leaving:${key}`} threadKey={key} />);
   return slots;
 }
 
