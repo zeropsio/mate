@@ -1,12 +1,16 @@
 import { afterEach, beforeEach, expect, it } from "vite-plus/test";
 
 import { designMates, type DesignMate } from "@t3tools/client-runtime/data/fixtures";
+import { applyEdit } from "@t3tools/shared/design/edit";
+import { editOps } from "@t3tools/shared/design/editOps";
+import { fileNow, idsOf, undoOf, type Op } from "@t3tools/shared/design/ops";
 import { readScreen } from "@t3tools/shared/design/tree";
 
 import { closeAccountLifetime, openAccountLifetime } from "~/zerops/accountLifetime";
 import { accountUnsentSteps } from "~/zerops/designs/unsentSteps";
 
 import { createDesignSession, type DesignSessionStore } from "../designSession";
+import { runOn } from "../ownSteps";
 import type { DesignSource } from "../source";
 
 const HOME = "home.html";
@@ -229,4 +233,29 @@ it("PPL-UPDATING: A page Ben puts on the canvas while his Mate updates and refus
     juno.listen(look);
     look();
   });
+});
+
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts | const drop = [...was.drop, ...op.drop.filter((token) => !was.add.includes(token))]; → const drop = [...op.drop];
+it("PPL-RUNTOKENS: A held arrow's presses joined into one step take away the place that stood before the run and write the place it ends on, so the saved page holds one place, and an undo gives the page back as it was; breaks: a box jumps back once the Mate answers, its first place kept beside the new one", () => {
+  const PAGE = `<!doctype html><html><head><title>Home</title></head><body class="relative"><div class="absolute top-0 left-[643px] size-10"></div></body></html>`;
+  const ids = idsOf(PAGE, "c0");
+  const box = [...readScreen(PAGE).nodes.values()].find((node) => node.tag === "div")!.id;
+  let text = PAGE;
+  let joined: ReadonlyArray<Op> = [];
+  for (const left of ["653px", "663px", "673px"]) {
+    const edit = { kind: "style" as const, nodes: [box], set: { left } };
+    const ops = editOps({ text, ids }, edit, { seat: "juno.a", clock: 1 }, () => null);
+    joined = joined.length === 0 ? ops : (runOn(joined, ops) ?? ops);
+    text = applyEdit(text, edit)!.text;
+  }
+  const step = { seat: "juno.a", clock: 1, file: HOME, ops: joined };
+  const saved = fileNow(HOME, { text: PAGE, ids }, [step]).file!.text;
+  const lefts = (page: string) =>
+    (/class="([^"]*)"/u.exec(page.slice(page.indexOf("<div")))?.[1] ?? "")
+      .split(" ")
+      .filter((token) => token.startsWith("left-"));
+  expect(lefts(saved)).toEqual(["left-[673px]"]);
+  const back = undoOf(step, { steps: [step], ids }, 2);
+  if ("refused" in back) throw new Error("the run's undo was refused");
+  expect(fileNow(HOME, { text: PAGE, ids }, [step, back.step]).file!.text).toBe(PAGE);
 });

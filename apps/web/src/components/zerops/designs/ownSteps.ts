@@ -117,6 +117,24 @@ export function runOn(
   const merged = later.map((op, at) => {
     const was = firstOf.get(keys[at]!);
     if (was === undefined) return op;
+    // What both say one after the other: what stood before the run is taken away, what it ends
+    // on is written; a token of a press in between, which no Mate ever held, is neither.
+    if (op.op === "style" && was.op === "style") {
+      const drop = [...was.drop, ...op.drop.filter((token) => !was.add.includes(token))];
+      const add = [...op.add, ...was.add.filter((token) => !op.drop.includes(token))];
+      // A class in both: the run ends where it began, and leaves the file as it was. An inline
+      // declaration in both is a value changed in place (its value is `to`), unless it is back.
+      const back = (token: string) =>
+        add.includes(token) &&
+        drop.includes(token) &&
+        (!token.startsWith("style:") || op.to === was.from);
+      return {
+        ...op,
+        from: was.from,
+        add: [...new Set(add.filter((token) => !back(token)))],
+        drop: [...new Set(drop.filter((token) => !back(token)))],
+      };
+    }
     return { ...op, from: (was as { readonly from: unknown }).from } as Op;
   });
   const replaced = new Set(keys);
