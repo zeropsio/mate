@@ -1,7 +1,7 @@
 import { hqOperationOf } from "@t3tools/client-runtime/data";
 import { projectSetup } from "@t3tools/client-runtime/data/projections/project";
 import { Atom } from "effect/reactivity";
-import { useState, type ComponentProps, type ReactNode } from "react";
+import { memo, useState, type ComponentProps, type ReactNode } from "react";
 
 import { useAccountOrgId, useProjection } from "~/zerops/accountData";
 import { useOpenAddStage } from "~/zerops/placeSheet";
@@ -56,20 +56,25 @@ export function EnvironmentSetupCards({
 }) {
   return groups.map((group) => (
     <EnvironmentSetupCard
-      group={group}
+      groupId={group.groupId}
       key={group.groupId}
+      name={group.name}
       onStageLine={onStageLine?.(group.groupId) === true}
     />
   ));
 }
 
-function EnvironmentSetupCard({
-  group,
+/** One application's cards; drawn again only when its own words move, not on every page render. */
+const EnvironmentSetupCard = memo(function EnvironmentSetupCard({
+  groupId,
+  name,
   onStageLine,
 }: {
-  readonly group: SetupGroup;
+  readonly groupId: string;
+  readonly name: string;
   readonly onStageLine: boolean;
 }) {
+  const group: SetupGroup = { groupId, name };
   const orgId = useAccountOrgId();
   // Each place's own setup, side by side (`application.places`), and the deploy key's.
   const setups = useProjection(
@@ -95,7 +100,7 @@ function EnvironmentSetupCard({
       />
     );
   });
-}
+});
 
 /**
  * One setup's card (`ZeropsEnvironmentCreation`) with its Continue, End, Start again and Dismiss,
