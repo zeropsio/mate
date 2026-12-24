@@ -747,15 +747,16 @@ export function DesignPanel(props: DesignPanelProps) {
       setAwayTold(path);
       return;
     }
-    const known = history.last;
+    const known = history.sittings;
     const tell = () => {
       setAwayTold(path);
       const state = canvas.getState();
       const line = awayLine({
-        last: known,
+        sittings: known,
         since: awayFrom,
-        viewer: personId,
+        viewer: room?.reader() ?? { personId, mateId: null },
         nameOf: (file) => (state.files.has(file) ? state.screenName(file) : null),
+        mateName: (mate) => room?.mateOf(mate)?.name ?? null,
       });
       if (line !== null) state.say(line);
     };
@@ -767,7 +768,7 @@ export function DesignPanel(props: DesignPanelProps) {
       tell();
     });
     return stop;
-  }, [awayFrom, awayTold, canvas, history, path, personId]);
+  }, [awayFrom, awayTold, canvas, history, path, personId, room]);
   const restarting = useDesignMateRestarting(environmentId);
   const readPast = useReadPast(environmentId, path);
   const bringBack = useBringBack(environmentId, threadRef.threadId);
