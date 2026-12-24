@@ -1785,39 +1785,142 @@ const madeIds = (text: string, step: { readonly seat: string; readonly clock: nu
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
-/** A list item's own key: its id (a note, a live screen), else when it was written (a reply). */
-const itemKey = (item: unknown) =>
-  isObject(item)
-    ? typeof item.id === "string"
-      ? item.id
-      : typeof item.at === "string"
-        ? item.at
-        : null
-    : null;
-
 /**
- * A value in JSON at a path; undefined takes it away. In a list, a step of the path names an item
- * by its own key (`/notes/<id>`): found, it is changed in place; not found, it is added at the end.
+ * A list item's own key: its id (a note, a live screen), else when it was written (a reply), else
+ * its name (a group of pages), else itself (a screen's file in a group, a slide).
  */
-const withPath = (value: unknown, path: ReadonlyArray<string>, to: unknown): unknown => {
-  if (path.length === 0) return to;
-  const [key, ...rest] = path as [string, ...Array<string>];
-  if (Array.isArray(value)) {
-    const at = value.findIndex((item) => itemKey(item) === key);
-    const next = withPath(at < 0 ? undefined : value[at], rest, to);
-    if (at < 0) return next === undefined ? value : [...value, next];
-    return next === undefined ? value.toSpliced(at, 1) : value.with(at, next);
+const itemKey = (item: unknown): string | null =>
+  typeof item === "string"
+    ? item
+    : isObject(item)
+      ? typeof item.id === "string"
+        ? item.id
+        : typeof item.at === "string"
+          ? item.at
+          : typeof item.name === "string"
+            ? item.name
+            : null
+      : null;
+/** A list whose items each have a key of their own, none twice: each item is an entry, and its order one more. */
+const isList = (value: unknown): value is ReadonlyArray<unknown> =>
+  Array.isArray(value) &&
+  value.length > 0 &&
+  value.every((item) => itemKey(item) !== null) &&
+  new Set(value.map(itemKey)).size === value.length;
+const ORDER = "#order";
+const listEntries = (at: string, list: ReadonlyArray<unknown>): Array<readonly [Id, unknown]> => {
+  const out: Array<readonly [Id, unknown]> = [[`${at}${ORDER}`, list.map(itemKey)]];
+  for (const item of list) {
+    const key = `${at}/${pathPart(itemKey(item)!)}`;
+    if (!isObject(item)) {
+      out.push([key, true]);
+      continue;
+    }
+    const own: Record<string, unknown> = {};
+    for (const [field, value] of Object.entries(item))
+      if (isList(value)) out.push(...listEntries(`${key}/${pathPart(field)}`, value));
+      else own[field] = value;
+    out.push([key, own]);
   }
-  const object = isObject(value) ? value : {};
-  const next = withPath(object[key], rest, to);
-  if (!(key in object)) return next === undefined ? object : { ...object, [key]: next };
-  // In place: a changed key keeps its place among the others.
-  return Object.fromEntries(
-    Object.entries(object).flatMap(([one, held]) =>
-      one !== key ? [[one, held]] : next === undefined ? [] : [[one, next]],
-    ),
-  );
+  return out;
 };
+
+/** The JSON a set of entries says (`entriesOf`), each list in its order, what is new at its end. */
+interface EntryNode {
+  value?: unknown;
+  order?: ReadonlyArray<string>;
+  readonly kids: Map<string, EntryNode>;
+}
+const unPath = (part: string) =>
+  part.replaceAll("~2", "#").replaceAll("~1", "/").replaceAll("~0", "~");
+function jsonOfEntries(
+  entries: ReadonlyMap<Id, unknown>,
+  /** Entries taken away, with what they held: where a group's pages went. */
+  away: ReadonlyMap<Id, unknown>,
+): Record<string, unknown> {
+  const root: EntryNode = { kids: new Map() };
+  const nodeAt = (parts: ReadonlyArray<string>) => {
+    let node = root;
+    for (const part of parts) {
+      let next = node.kids.get(part);
+      if (next === undefined) node.kids.set(part, (next = { kids: new Map() }));
+      node = next;
+    }
+    return node;
+  };
+  for (const [id, value] of entries) {
+    const parts = id.split("/").slice(1);
+    const last = parts.at(-1)!;
+    if (last.endsWith(ORDER))
+      nodeAt([...parts.slice(0, -1), last.slice(0, -ORDER.length)]).order =
+        value as ReadonlyArray<string>;
+    else nodeAt(parts).value = value;
+  }
+  const isListNode = (node: EntryNode) => node.order !== undefined && node.value === undefined;
+  const itemOf = (key: string, node: EntryNode): unknown => {
+    if (node.value === true && node.kids.size === 0) return unPath(key);
+    const item: Record<string, unknown> = { ...(isObject(node.value) ? node.value : {}) };
+    for (const [field, kid] of node.kids)
+      if (isListNode(kid)) item[unPath(field)] = listOf(kid, `${field}`);
+    return item;
+  };
+  const listOf = (node: EntryNode, _field: string): ReadonlyArray<unknown> => {
+    const here = [...node.kids].filter(([, kid]) => kid.value !== undefined);
+    const named = new Set(node.order ?? []);
+    const keys = [
+      ...(node.order ?? []).map(pathPart).filter((key) => node.kids.get(key)?.value !== undefined),
+      ...here
+        .map(([key]) => key)
+        .filter((key) => !named.has(unPath(key)))
+        .toSorted(),
+    ];
+    // An item taken away whose own list still holds something somebody put there: that goes to
+    // the item that holds what the taken one held (a group renamed), else to the first one.
+    for (const [key, kid] of node.kids) {
+      if (kid.value !== undefined) continue;
+      for (const [field, list] of kid.kids) {
+        const left = [...list.kids].filter(([, one]) => one.value !== undefined);
+        if (left.length === 0) continue;
+        const held = new Set(
+          [...away.keys()].flatMap((id) => {
+            const prefix = `/${[...pathOf(node), key, field].join("/")}/`;
+            return id.startsWith(prefix) ? [id.slice(prefix.length)] : [];
+          }),
+        );
+        const into =
+          keys.find((other) =>
+            [...(node.kids.get(other)?.kids.get(field)?.kids.keys() ?? [])].some((one) =>
+              held.has(one),
+            ),
+          ) ?? keys[0];
+        if (into === undefined) continue;
+        const target = nodeAt([...pathOf(node), into, field]);
+        for (const [one, entry] of left) if (!target.kids.has(one)) target.kids.set(one, entry);
+        target.order ??= [];
+      }
+    }
+    return keys.map((key) => itemOf(key, node.kids.get(key)!));
+  };
+  const paths = new Map<EntryNode, ReadonlyArray<string>>();
+  const walk = (node: EntryNode, parts: ReadonlyArray<string>) => {
+    paths.set(node, parts);
+    for (const [key, kid] of node.kids) walk(kid, [...parts, key]);
+  };
+  walk(root, []);
+  const pathOf = (node: EntryNode) => paths.get(node) ?? [];
+  const out: Record<string, unknown> = {};
+  for (const [key, node] of root.kids) {
+    if (isListNode(node)) out[unPath(key)] = listOf(node, key);
+    else if (node.value !== undefined) out[unPath(key)] = node.value;
+    else if (node.kids.size > 0)
+      out[unPath(key)] = Object.fromEntries(
+        [...node.kids].flatMap(([inner, kid]) =>
+          kid.value === undefined ? [] : [[unPath(inner), kid.value]],
+        ),
+      );
+  }
+  return out;
+}
 
 /**
  * One file of a design with the steps on it put together: whether it stands (made, dropped: the
@@ -1930,28 +2033,24 @@ export function fileNow(
     keys.set(one.op.id, one.live ? { ...at, last: one } : at);
   }
   let text = base.text;
-  let json: unknown = null;
+  // design.json: its entries as the base holds them, each changed by the latest op that stands.
+  let entries: Map<Id, unknown> | null = null;
+  const away = new Map<Id, unknown>();
   for (const [id, { first: earliest, last }] of keys) {
     const op = (last ?? earliest).op;
     if (op.op === "token") {
       const [name, theme = null] = id.slice(2).split("@") as [string, string?];
       text = setToken(text, { name, theme, value: last === undefined ? op.from : op.to });
     } else if (op.op === "entry") {
-      if (json === null) {
-        try {
-          json = JSON.parse(text.trim() === "" ? "{}" : text);
-        } catch {
-          json = {};
-        }
-      }
-      const path = id
-        .split("/")
-        .slice(1)
-        .map((part) => part.replaceAll("~1", "/").replaceAll("~0", "~"));
-      json = withPath(json, path, (last === undefined ? op.from : op.to) ?? undefined);
+      entries ??= new Map(entriesOf(readJson(text.trim() === "" ? "{}" : text) ?? {}));
+      const value = last === undefined ? op.from : op.to;
+      if (value === null || value === undefined) {
+        if (entries.has(id) || op.from !== null) away.set(id, entries.get(id) ?? op.from);
+        entries.delete(id);
+      } else entries.set(id, value);
     }
   }
-  if (json !== null) text = `${JSON.stringify(json, null, 2)}\n`;
+  if (entries !== null) text = `${JSON.stringify(jsonOfEntries(entries, away), null, 2)}\n`;
   return { file: { text, ids: base.ids }, lost };
 }
 
@@ -2146,7 +2245,8 @@ const readJson = (text: string): Record<string, unknown> | null => {
     return null;
   }
 };
-const pathPart = (key: string) => key.replaceAll("~", "~0").replaceAll("/", "~1");
+const pathPart = (key: string) =>
+  key.replaceAll("~", "~0").replaceAll("/", "~1").replaceAll("#", "~2");
 /**
  * `design.json`'s entries by their path: a key; an object's keys one deeper (`/places/home.html`);
  * a list whose items all have their own key, each item by it (`/notes/<id>`).
@@ -2159,8 +2259,7 @@ const entriesOf = (json: Record<string, unknown>): ReadonlyMap<Id, unknown> =>
           `/${pathPart(key)}/${pathPart(inner)}`,
           one,
         ]);
-      if (Array.isArray(value) && value.length > 0 && value.every((item) => itemKey(item) !== null))
-        return value.map((item) => [`/${pathPart(key)}/${pathPart(itemKey(item)!)}`, item]);
+      if (isList(value)) return listEntries(`/${pathPart(key)}`, value);
       return [[`/${pathPart(key)}`, value]];
     }),
   );
@@ -2198,7 +2297,24 @@ export function fileOps(
     const [was, now] = [entriesOf(a), entriesOf(b)];
     ops = [...new Set([...was.keys(), ...now.keys()])].flatMap((id): ReadonlyArray<Op> => {
       const [from, to] = [was.get(id) ?? null, now.get(id) ?? null];
-      return JSON.stringify(from) === JSON.stringify(to) ? [] : [{ op: "entry", id, to, from }];
+      if (JSON.stringify(from) === JSON.stringify(to)) return [];
+      // An order says only what was moved: items put at the end or taken away move nothing,
+      // so a colleague's order at the same time stands beside them.
+      if (id.endsWith(ORDER) && Array.isArray(from) && Array.isArray(to)) {
+        const kept = to.filter((key) => from.includes(key));
+        const added = to.slice(kept.length);
+        const same =
+          JSON.stringify(kept) === JSON.stringify(from.filter((key) => to.includes(key)));
+        const sorted = JSON.stringify(added) === JSON.stringify(added.toSorted());
+        if (
+          same &&
+          sorted &&
+          added.every((key) => !from.includes(key)) &&
+          to.slice(0, kept.length).every((key) => from.includes(key))
+        )
+          return [];
+      }
+      return [{ op: "entry", id, to, from }];
     });
   }
   if (ops === whole) return whole;

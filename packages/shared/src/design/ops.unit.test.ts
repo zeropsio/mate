@@ -1265,4 +1265,149 @@ describe("structure decided by the order", () => {
     expect(now.text).not.toMatch(/<div>A<\/div>/u);
     expect(now.lost).toEqual([paste.ops[0]]);
   });
+
+  describe("design.json's lists, as people change them at once", () => {
+    const JSON_FILE = "design.json";
+    const manifest = (pages: ReadonlyArray<{ name: string; screens: ReadonlyArray<string> }>) =>
+      `${JSON.stringify({ name: "Shop", pages }, null, 2)}\n`;
+    const base = manifest([{ name: "Main", screens: ["home.html", "plans.html"] }]);
+    /** A person's write of design.json made on `on`, as the canvas's write says it in entries. */
+    const wrote = (
+      seat: string,
+      clock: number,
+      on: string,
+      pages: Parameters<typeof manifest>[0],
+    ): OpStep => ({
+      seat,
+      clock,
+      file: JSON_FILE,
+      ops: fileOps(JSON_FILE, { text: on, ids: new Map() }, manifest(pages), { seat, clock }),
+    });
+    const pagesOf = (steps: ReadonlyArray<OpStep>, on = base) =>
+      JSON.parse(fileNow(JSON_FILE, { text: on, ids: new Map() }, steps).file!.text).pages;
+
+    // witness: packages/shared/src/design/ops.ts | .filter((key) => !named.has(unPath(key))) → .filter(() => false)
+    it("DSG-OPS-LIST-ADD: Ana, Ben and Cy each add a page in the same second: all three stand in the list; breaks: one of the new pages is gone from the list for everybody, without a word", () => {
+      const ana = wrote("juno.a", 5, base, [
+        { name: "Main", screens: ["home.html", "plans.html", "s8.html"] },
+      ]);
+      const ben = wrote("mira.b", 5, base, [
+        { name: "Main", screens: ["home.html", "plans.html", "s9.html"] },
+      ]);
+      const cy = wrote("hull.c", 6, base, [
+        { name: "Main", screens: ["home.html", "plans.html", "s10.html"] },
+      ]);
+      for (const steps of [
+        [ana, ben, cy],
+        [cy, ben, ana],
+      ])
+        expect(pagesOf(steps)[0].screens.toSorted()).toEqual([
+          "home.html",
+          "plans.html",
+          "s10.html",
+          "s8.html",
+          "s9.html",
+        ]);
+    });
+
+    // witness: packages/shared/src/design/ops.ts | value as ReadonlyArray<string>; → [] as ReadonlyArray<string>;
+    it("DSG-OPS-LIST-ORDER: Ana reorders the pages while Ben adds one: her order, his page at the end; both reorder: the latest stands, none missing, none twice; breaks: Ana's order is undone by Ben's add", () => {
+      const ana = wrote("juno.a", 5, base, [
+        { name: "Main", screens: ["plans.html", "home.html"] },
+      ]);
+      const ben = wrote("mira.b", 6, base, [
+        { name: "Main", screens: ["home.html", "plans.html", "s9.html"] },
+      ]);
+      expect(pagesOf([ana, ben])[0].screens).toEqual(["plans.html", "home.html", "s9.html"]);
+      const three = manifest([{ name: "Main", screens: ["home.html", "plans.html", "s5.html"] }]);
+      const anaToo = wrote("juno.a", 5, three, [
+        { name: "Main", screens: ["plans.html", "home.html", "s5.html"] },
+      ]);
+      const benToo = wrote("mira.b", 7, three, [
+        { name: "Main", screens: ["s5.html", "home.html", "plans.html"] },
+      ]);
+      for (const steps of [
+        [anaToo, benToo],
+        [benToo, anaToo],
+      ])
+        expect(pagesOf(steps, three)[0].screens).toEqual(["s5.html", "home.html", "plans.html"]);
+    });
+
+    // witness: packages/shared/src/design/ops.ts | for (const [one, entry] of left) if (!target.kids.has(one)) target.kids.set(one, entry); → void left;
+    it("DSG-OPS-LIST-RENAME: Ana renames the group while Ben adds a page to it: Ben's page stands in the renamed group; breaks: Ben's page is lost because its group's name went away", () => {
+      const ana = wrote("juno.a", 5, base, [
+        { name: "Shop pages", screens: ["home.html", "plans.html"] },
+      ]);
+      const ben = wrote("mira.b", 6, base, [
+        { name: "Main", screens: ["home.html", "plans.html", "s9.html"] },
+      ]);
+      for (const steps of [
+        [ana, ben],
+        [ben, ana],
+      ])
+        expect(pagesOf(steps)).toEqual([
+          { name: "Shop pages", screens: ["home.html", "plans.html", "s9.html"] },
+        ]);
+    });
+
+    // witness: packages/shared/src/design/ops.ts | entries.delete(id); → void id;
+    it("DSG-OPS-LIST-GONE: Ana deletes a page while Ben moves it in the list: it is gone, once; breaks: the deleted page comes back in the list, or stands twice", () => {
+      // As the canvas's write says a page taken out of the list (its own entry), and a move (the order).
+      const ana: OpStep = {
+        seat: "juno.a",
+        clock: 5,
+        file: JSON_FILE,
+        ops: [{ op: "entry", id: "/pages/Main/screens/plans.html", to: null, from: true }],
+      };
+      const ben = wrote("mira.b", 6, base, [
+        { name: "Main", screens: ["plans.html", "home.html"] },
+      ]);
+      for (const steps of [
+        [ana, ben],
+        [ben, ana],
+      ])
+        expect(pagesOf(steps)[0].screens).toEqual(["home.html"]);
+    });
+
+    // witness: packages/shared/src/design/ops.ts | const value = last === undefined ? op.from : op.to; → const value = op.to;
+    it("DSG-OPS-LIST-UNDO: Undoing an add, an order or a deletion takes back that alone, whatever the other did; breaks: Ana's undo of her page takes Ben's page with it", () => {
+      const ana = wrote("juno.a", 5, base, [
+        { name: "Main", screens: ["home.html", "plans.html", "s8.html"] },
+      ]);
+      const ben = wrote("mira.b", 6, base, [
+        { name: "Main", screens: ["plans.html", "home.html", "s9.html"] },
+      ]);
+      const anaBack = {
+        seat: "juno.a",
+        clock: 7,
+        file: JSON_FILE,
+        ops: [{ op: "undo", of: { seat: "juno.a", clock: 5 } }],
+      } as OpStep;
+      const benBack = {
+        seat: "mira.b",
+        clock: 8,
+        file: JSON_FILE,
+        ops: [{ op: "undo", of: { seat: "mira.b", clock: 6 } }],
+      } as OpStep;
+      expect(pagesOf([ana, anaBack])[0].screens).toEqual(["home.html", "plans.html"]);
+      expect(pagesOf([ana, ben, anaBack])[0].screens).toEqual([
+        "plans.html",
+        "home.html",
+        "s9.html",
+      ]);
+      expect(pagesOf([ana, ben, benBack])[0].screens).toEqual([
+        "home.html",
+        "plans.html",
+        "s8.html",
+      ]);
+      const gone = wrote("mira.b", 9, base, [{ name: "Main", screens: ["home.html"] }]);
+      const goneBack = {
+        seat: "mira.b",
+        clock: 10,
+        file: JSON_FILE,
+        ops: [{ op: "undo", of: { seat: "mira.b", clock: 9 } }],
+      } as OpStep;
+      expect(pagesOf([gone, goneBack])[0].screens).toEqual(["home.html", "plans.html"]);
+    });
+  });
 });
