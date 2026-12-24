@@ -23,6 +23,7 @@ import {
 } from "./stageDrawing";
 import { HandedFrames } from "../frame/ScreenFrame";
 import { createStageDrawing2d } from "./stageDrawing2d";
+import { standOnStage } from "./stageStands";
 import { PageStillsContext } from "./stillsContext";
 
 /** Picture widths asked for out of sight, in device pixels: the least as wide as the page stands. */
@@ -235,12 +236,16 @@ export function StageCanvas() {
       const now = performance.now();
       if (glide && now - glide.at >= SCREENS_GLIDE_MS) glide = null;
       const moving = now - viewMoved < WANTS_AFTER_MS;
-      const { behind, resting } = drawing.draw(
-        state.view,
-        pagesOf(state, stills, glide, now, groundOf, scale, pieces),
-        look,
-        state.shown,
-        moving,
+      const pages = pagesOf(state, stills, glide, now, groundOf, scale, pieces);
+      const { behind, resting } = drawing.draw(state.view, pages, look, state.shown, moving);
+      // What stands now, said once the stage drew it: what lies on a page comes with the page.
+      standOnStage(
+        store,
+        new Set(
+          pages.flatMap((page) =>
+            page.covered || drawing.holds(page.screen) ? [page.screen] : [],
+          ),
+        ),
       );
       // While the view moves its own steps draw; a frame of its own only for what no step draws.
       if ((behind || glide) && frame === 0 && !moving) {

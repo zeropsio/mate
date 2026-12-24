@@ -93,6 +93,7 @@ export function createStageDrawing2d(canvas: HTMLCanvasElement): StageDrawing | 
 
   return {
     draw,
+    holds: (screen) => since.has(screen),
     resize: (width, height, next) => {
       scale = next;
       if (canvas.width !== width) canvas.width = width;

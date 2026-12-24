@@ -1,5 +1,6 @@
 /**
- * The pages' guides (and their layout grids), over the pages and under the canvas's marks: one
+ * The pages' guides (and their layout grids), over the pages that stand (the stage's own word,
+ * `stageStands`: never before the page itself) and under the canvas's marks: one
  * flat canvas drawn in the same task the view changes in, so a pan or a zoom renders nothing of
  * React's. A guide pointed at takes the press from the canvas: it moves with the pointer, goes
  * when it is let go over its ruler or over no page, and once chosen ⌫ takes it away, the arrows
@@ -25,6 +26,7 @@ import {
   type DesignSession,
   type DesignSessionStore,
 } from "../../designSession";
+import { hearStage, stageStanding } from "../../stage/stageStands";
 import { worldPoint } from "../geometry";
 import { pageInHand, RULER } from "./aids";
 import { useLayoutGuidesShown } from "./aidsShown";
@@ -195,7 +197,10 @@ function PageAidsDrawn() {
           }
         }
       };
+      // Nothing that lies on a page shows before the page does: the stage says which stand.
+      const stands = stageStanding(store);
       for (const screen of state.screens) {
+        if (!stands.has(screen)) continue;
         const tree = state.tree(screen);
         const found = tree ? griddedOf(tree) : [];
         if (found.length === 0) continue;
@@ -213,7 +218,7 @@ function PageAidsDrawn() {
       }
       for (const screen of state.screens) {
         const guides = state.manifest.guides[screen] ?? NONE;
-        if (guides.x.length + guides.y.length === 0) continue;
+        if (guides.x.length + guides.y.length === 0 || !stands.has(screen)) continue;
         const box = screenBox(state, screen);
         if (!box) continue;
         const left = view.x + box.x * view.zoom;
@@ -301,6 +306,8 @@ function PageAidsDrawn() {
       before = now;
       drawn.draw();
     });
+    // A page that comes brings what lies on it in the same frame.
+    const unstood = hearStage(store, () => drawn.draw());
     const unheard = hand.subscribe((now, then) => {
       if (now.held !== then.held || now.chosen !== then.chosen) drawn.draw();
       if (now.hovered !== then.hovered || now.held !== then.held) {
@@ -382,6 +389,7 @@ function PageAidsDrawn() {
     return () => {
       unsubscribe();
       unheard();
+      unstood();
       drawn.dispose();
       stage.style.cursor = "";
       stage.removeEventListener("pointermove", onMove, true);

@@ -53,6 +53,8 @@ export interface StageDrawing {
     /** Pictures wait for the view to rest: draw again once it does. */
     readonly resting: boolean;
   };
+  /** Whether it draws a picture of the page now (after the last `draw`). */
+  readonly holds: (screen: string) => boolean;
   /** The canvas's size in device pixels changed. */
   readonly resize: (width: number, height: number, scale: number) => void;
   readonly dispose: () => void;
@@ -537,6 +539,7 @@ export function createStageDrawing(
 
   return {
     draw,
+    holds: (screen) => held.has(screen),
     resize: (width, height, next) => {
       scale = next;
       if (canvas.width !== width) canvas.width = width;
