@@ -499,7 +499,7 @@ it("MN-RETAKEN: A task's history says every take, by who into which Mate, and ev
 });
 
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |         event.by === undefined →         event.by === null
-it("MN-MATEREMOVED: A task HQ put back as its Mate was removed says so and that it is open again, naming nobody; breaks: its history ends at the take, or says someone put it back", () => {
+it("MN-MATELEFT: A task HQ put back as its Mate left the application, removed, moved or detached, says so and that it is open again, naming nobody; breaks: its history ends at the take, or says someone put it back", () => {
   const { lanes } = boardOf(
     [
       task({
@@ -519,7 +519,7 @@ it("MN-MATEREMOVED: A task HQ put back as its Mate was removed says so and that 
   expect(lanes.queued[0]?.history.map((event) => event.words)).toEqual([
     "Put on board by you",
     "Taken by you",
-    "Its Mate was removed, the task is open again",
+    "Its Mate left this project, the task is open again",
   ]);
 });
 

@@ -609,7 +609,7 @@ const REPOT = task({
   ...putFrom(RHEA, "p-moss", "Add a repotting guide to every plant page"),
   taker: { kind: "person", userId: ME, mateProjectId: "p-lark" },
   takenAt: ago(2 * HOUR),
-  // Rhea took it into her Mate first and put it back, then into one that was removed; Mara took it into Lark.
+  // Rhea took it into her Mate first and put it back, then into one that left the project; Mara took it into Lark.
   history: [
     { kind: "taken", at: ago(DAY), by: RHEA, mateProjectId: "p-moss" },
     { kind: "released", at: ago(5 * HOUR), by: RHEA },

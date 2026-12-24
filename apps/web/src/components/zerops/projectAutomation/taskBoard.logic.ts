@@ -1712,7 +1712,7 @@ function waitersOf(
 
 /**
  * What happened to a task so far, from what the Board's read carries, oldest first: where it came
- * from, its needs met, each person's take (who, into which Mate) and put back (who, or its Mate removed), HQ handing it
+ * from, its needs met, each person's take (who, into which Mate) and put back (who, or its Mate left), HQ handing it
  * to a pool Mate, each question its Mate asked and each answer its putter gave (who, never what),
  * each edit of its words (who), and how it ended.
  */
@@ -1760,7 +1760,7 @@ function historyOf(
       add(
         "released",
         event.by === undefined
-          ? "Its Mate was removed, the task is open again"
+          ? "Its Mate left this project, the task is open again"
           : `Put back by ${personWords(event.by, context)}`,
         event.at,
       );
