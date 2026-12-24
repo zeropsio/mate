@@ -107,11 +107,14 @@ export async function bringFigma(
   store: DesignSessionStore,
   place: Place,
   source: FigmaSource,
+  /** False where a sheet on the canvas says it comes (a new design): its words are the one place. */
+  sayHowFar = true,
 ): Promise<boolean> {
   const s = () => store.getState();
   // How far it is, said at most four times a second: "Bringing in 12 of 40 screens".
   let saidAt = 0;
   const told = (stage: "components" | "screens", done: number, total: number) => {
+    if (!sayHowFar) return;
     const now = performance.now();
     if (now - saidAt < 250 && done < total) return;
     saidAt = now;

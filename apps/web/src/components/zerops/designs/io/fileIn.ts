@@ -13,16 +13,23 @@ import { bringFigma } from "./bringFigma";
 import { bringPen } from "./bringPen";
 import { chooseDesignFile, designFileOf, NOT_A_DESIGN_FILE } from "./fileChoice";
 
-/** Brings the file into the design; whether anything came (its words said either way). */
-export async function bringDesignFile(store: DesignSessionStore, file: File): Promise<boolean> {
+/**
+ * Brings the file into the design; whether anything came (its words said either way). How far it
+ * is goes unsaid where the canvas's sheet says the file comes (`sayHowFar` false).
+ */
+export async function bringDesignFile(
+  store: DesignSessionStore,
+  file: File,
+  sayHowFar = true,
+): Promise<boolean> {
   const kind = designFileOf(file);
   if (kind === null) {
     store.getState().say(NOT_A_DESIGN_FILE);
     return false;
   }
   return kind === "pen"
-    ? bringPen(store, file)
-    : bringFigma(store, null, { kind: "file", bytes: await file.arrayBuffer() });
+    ? bringPen(store, file, sayHowFar)
+    : bringFigma(store, null, { kind: "file", bytes: await file.arrayBuffer() }, sayHowFar);
 }
 
 /** The design's More and ⌘P: a file chosen comes into the design open. */
@@ -94,7 +101,7 @@ export function StartFromFile() {
     if (!ready || !marked) return;
     const file = useStartsFromFile.getState().take(path);
     if (file === undefined) return;
-    void bringDesignFile(store, file)
+    void bringDesignFile(store, file, false)
       .catch(() => false)
       .then((came) => {
         useStartsFromFile.getState().done(path);
