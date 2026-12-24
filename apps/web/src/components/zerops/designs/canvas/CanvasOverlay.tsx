@@ -187,11 +187,15 @@ const ScreenTitle = memo(function ScreenTitle({
   const visitor = use(HandedFrames) !== null;
   const place = useDesignSession((s) => s.places.get(screen));
   // A version is called by what is its own: "Home · Centred story" under Home is Centred story.
-  const title = useDesignSession((s) =>
-    versionOf === null
-      ? s.screenName(screen)
-      : ownVersionName(s.screenName(screen), s.screenName(versionOf)),
-  );
+  // A phone or tablet page by its pair's name: its sign says the rest.
+  const title = useDesignSession((s) => {
+    const desktop = desktopOf(screen, s.files);
+    return desktop !== null
+      ? s.screenName(desktop)
+      : versionOf === null
+        ? s.screenName(screen)
+        : ownVersionName(s.screenName(screen), s.screenName(versionOf));
+  });
   const selected = useDesignSession(
     (s) => s.selection.kind === "screens" && s.selection.screens.includes(screen),
   );
@@ -202,8 +206,8 @@ const ScreenTitle = memo(function ScreenTitle({
   const by = useDesignSession((s) =>
     s.drag?.kind === "screens" && s.drag.screens.includes(screen) ? s.drag.by : null,
   );
-  // A screen's phone or tablet page stands beside it and wears that sign: one name per pair. Its
-  // own name shows while it is in hand.
+  // A screen's phone or tablet page wears that sign before its pair's name, cut to its width, so
+  // far out it still says which page it is and never stands over the next page's name.
   const pair = useDesignSession((s) =>
     desktopOf(screen, s.files) === null
       ? null
@@ -242,7 +246,7 @@ const ScreenTitle = memo(function ScreenTitle({
           ) : null}
           <span
             // A screen too narrow for more than a letter of its name wears none.
-            className={`min-w-0 truncate @max-[2.5rem]:hidden ${pair === null || selected || marked ? "" : "hidden group-hover/name:inline"}`}
+            className="min-w-0 truncate @max-[2.5rem]:hidden"
           >
             {title}
           </span>
