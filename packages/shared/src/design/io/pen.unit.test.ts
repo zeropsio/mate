@@ -106,3 +106,49 @@ it("DIO-PENPARTS: A pen.dev component is a part, standing where it is drawn as i
   );
   expect(DESIGN.left.size).toBe(0);
 });
+
+// witness: packages/shared/src/design/io/pen.ts | hasInsetShadow: shadows.some((shadow) => shadow.startsWith("inset")), → hasInsetShadow: true,
+it("DIO-PENGLASS: A pen.dev glass is the design's own glass, as blurred and tinted as the file says, and a mesh gradient its colours glowing from their points; breaks: a glass card that comes with no edge or line", () => {
+  const design = penToDesign(
+    {
+      version: "2.28",
+      children: [
+        {
+          id: "home",
+          type: "frame",
+          name: "Home",
+          width: 390,
+          height: 844,
+          children: [
+            {
+              id: "pane",
+              type: "frame",
+              name: "Pane",
+              width: 200,
+              height: 120,
+              effect: { type: "glass", blur: 20, tint: "#ffffff40" },
+            },
+            {
+              id: "mesh",
+              type: "frame",
+              name: "Mesh",
+              width: 200,
+              height: 120,
+              fill: { type: "mesh_gradient", columns: 2, rows: 1, colors: ["#ff0000", "#0000ff"] },
+            },
+          ],
+        },
+      ],
+    },
+    { taken: () => false, icon: () => null },
+  );
+  const home = design.files.find((file) => file.file === "home.html")!.text;
+  const [pane = "", mesh = ""] = [...home.matchAll(/<div[^>]*>/gu)].map((found) => found[0]);
+  expect(pane).toContain("[backdrop-filter:blur(20px)_saturate(1.8)]");
+  expect(pane).toContain("bg-[#ffffff40]");
+  expect(pane).toContain("shadow-[inset_0_1px_0_0_rgb(255_255_255_/_0.35)]");
+  expect(mesh).toContain(
+    "radial-gradient(circle_at_0%_0%,_#ff0000,_transparent_150%),_radial-gradient(circle_at_100%_0%,_#0000ff",
+  );
+  expect(design.left.size).toBe(0);
+});

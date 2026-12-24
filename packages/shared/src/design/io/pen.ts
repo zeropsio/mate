@@ -11,6 +11,7 @@
  * What it cannot carry is counted by what it was. Icons come from the one who asks (`icon`): the
  * web has their drawings, this module does not.
  */
+import { glassStyle } from "../glass.ts";
 import { BROUGHT_ATTRIBUTE } from "../compose.ts";
 import { broughtClassesFor } from "./brought.ts";
 
@@ -352,7 +353,34 @@ export function penToDesign(
           "pictures the file names by their own path",
         );
       else if (fill.type === "shader") leave("shader fill", "shader fills");
-      else if (fill.type === "mesh_gradient") leave("mesh gradient", "mesh gradients");
+      else if (fill.type === "mesh_gradient") {
+        // A mesh is its colours each glowing from its point, over the first: the nearest CSS has.
+        const columns = Math.max(1, Number(fill.columns) || 2);
+        const rows = Math.max(1, Number(fill.rows) || 2);
+        const colours = (Array.isArray(fill.colors) ? fill.colors : []).map((each) =>
+          valueCss(each, "color"),
+        );
+        const points = Array.isArray(fill.points) ? fill.points : [];
+        const reach = Math.round(150 / Math.max(columns - 1, rows - 1, 1));
+        const glows = colours.flatMap((colour, index) => {
+          if (colour === null) return [];
+          const point = points[index];
+          const at = Array.isArray(point)
+            ? point
+            : isObject(point) && Array.isArray(point.position)
+              ? point.position
+              : [
+                  (index % columns) / Math.max(columns - 1, 1),
+                  Math.floor(index / columns) / Math.max(rows - 1, 1),
+                ];
+          const [x, y] = at.map((value) => Math.round(Number(value) * 100));
+          return [
+            `radial-gradient(circle at ${String(x)}% ${String(y)}%, ${colour}, transparent ${String(reach)}%)`,
+          ];
+        });
+        if (glows.length > 0) layers.push(...glows);
+        if (color === null && colours[0]) color = colours[0];
+      }
     }
     if (color) css.push(["background-color", color]);
     if (layers.length > 0) css.push(["background-image", layers.join(", ")]);
@@ -387,6 +415,7 @@ export function penToDesign(
   };
   const effectsOf = (node: Json, css: Array<readonly [string, string]>) => {
     const shadows: string[] = [];
+    let glass: { readonly blur: number; readonly tint: unknown } | null = null;
     const effects = Array.isArray(node.effect) ? node.effect : node.effect ? [node.effect] : [];
     for (const effect of effects.filter(isObject).filter((each) => each.enabled !== false)) {
       if (effect.type === "shadow") {
@@ -405,12 +434,23 @@ export function penToDesign(
           `blur(${px((typeof effect.radius === "number" ? effect.radius : 0) / 2)})`,
         ]);
       else if (effect.type === "glass") {
-        css.push([
-          "backdrop-filter",
-          `blur(${px(typeof effect.blur === "number" ? effect.blur : 8)})`,
-        ]);
-        if (typeof effect.tint === "string") css.push(["background-color", effect.tint]);
+        // pen.dev's glass is clear unless it says how much it blurs.
+        glass = { blur: typeof effect.blur === "number" ? effect.blur : 0, tint: effect.tint };
       } else if (effect.type === "shader") leave("shader effect", "shader effects");
+    }
+    // The design's own glass (`glassStyle`), tinted as pen.dev says, its edge over its shadows.
+    if (glass !== null) {
+      if (typeof glass.tint === "string") css.push(["background-color", glass.tint]);
+      const look = glassStyle(glass.blur, {
+        filled: css.some(([property]) => property === "background-color"),
+        shadows: shadows.length > 0 ? shadows.join(", ") : null,
+        hasInsetShadow: shadows.some((shadow) => shadow.startsWith("inset")),
+        stroked: css.some(([property]) => /^(?:outline|border)/u.test(property)),
+      });
+      for (const [property, value] of Object.entries(look)) {
+        if (property === "box-shadow") shadows.splice(0, shadows.length, value);
+        else css.push([property, value]);
+      }
     }
     if (shadows.length > 0) css.push(["box-shadow", shadows.join(", ")]);
   };
