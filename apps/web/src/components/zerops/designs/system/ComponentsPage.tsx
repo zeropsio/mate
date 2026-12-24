@@ -237,6 +237,10 @@ export function ComponentsPage() {
   const made = useDesignSession((s) => {
     const last = s.undo.at(-1);
     if (last?.by !== "You") return null;
+    // A rename writes the component anew under its new name and takes the old one away: it made
+    // nothing, and asks nothing (the field stayed open after Enter, 2/34).
+    if (last.files.some((each) => each.after === null && designFileKind(each.file) === "part"))
+      return null;
     const file = last.files.find(
       (each) => each.before === null && designFileKind(each.file) === "part",
     )?.file;
