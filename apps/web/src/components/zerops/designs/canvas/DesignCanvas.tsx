@@ -53,6 +53,7 @@ import { MOTION } from "@t3tools/shared/brand";
 
 import {
   type CanvasSelection,
+  type CanvasView,
   type DesignSession,
   createDesignSession,
   DesignSessionContext,
@@ -146,6 +147,8 @@ export interface DesignCanvasProps {
   readonly sign?: ReactNode;
   /** Over the canvas in place of what it says of itself: a design shown as it was. */
   readonly past?: ReactNode;
+  /** The view it opens at, the person's own: an earlier state where they look at now. */
+  readonly opensAt?: CanvasView;
   /** Build this: asks the Mate for what is selected as a page of the app. Absent: nothing builds. */
   readonly onBuild?: (() => void) | undefined;
   /** Everyone else who has the design open, each through their own Mate; absent: nobody is met. */
@@ -235,6 +238,7 @@ export function DesignCanvas({
   starting,
   look,
   onOpen,
+  opensAt,
   hand = NO_HAND,
 }: DesignCanvasProps) {
   // Asking the Mate, stopping it and what acts on the selection are its user's alone: to one who
@@ -249,6 +253,7 @@ export function DesignCanvas({
       createDesignSession(source, {
         whole: past !== undefined,
         ...(heights === undefined ? {} : { heights }),
+        ...(opensAt === undefined ? {} : { view: opensAt }),
       }),
   );
   const [opening] = useState(playing);
@@ -296,6 +301,7 @@ export function DesignCanvas({
               <RoomPeopleContext value={people}>
                 <div className="relative flex size-full min-h-0 min-w-0 bg-background" ref={root}>
                   <CanvasStage
+                    wholePast={past !== undefined && opensAt === undefined}
                     onBuild={uses ? onBuild : undefined}
                     beside={beside}
                     pageTool={pageTool}
@@ -412,6 +418,7 @@ function CanvasStage({
   share,
   sign,
   past,
+  wholePast,
   onBuild,
   onStopHand,
   room,
@@ -444,6 +451,8 @@ function CanvasStage({
   readonly share: ReactNode;
   readonly sign: ReactNode;
   readonly past: ReactNode;
+  /** An earlier state shown whole, every page drawn first; one opened at the person's view waits only for those in it. */
+  readonly wholePast: boolean;
   readonly onBuild: DesignCanvasProps["onBuild"];
 }) {
   const store = useDesignSessionStore();
@@ -670,14 +679,17 @@ function CanvasStage({
   // whole, every screen drawn, since it takes the place of what stands. Read as the canvas mounts:
   // its host hands the session it made back to it at once.
   const [hadView] = useState(viewed);
-  const whole = past !== undefined && !hadView;
+  const whole = wholePast && !hadView;
   const stills = use(PageStillsContext);
   const [shown, setShown] = useState(false);
   const tellStands = useEffectEvent(() => onStands?.());
   const waitsLong = whole || onStands !== undefined;
+  // Aimed once: the effect runs again when an earlier state is looked at over this canvas, and
+  // aiming again then threw the person's view to the whole design (2.18).
+  const aimed = useRef(false);
   useEffect(() => {
     if (!stage) return;
-    const aims = !hadView;
+    const aims = !hadView && !aimed.current;
     // What stands in the view has drawn: each live page in its frame, each other as its picture.
     const drawn = (s: DesignSession) =>
       s.screens.every((f) =>
@@ -692,6 +704,7 @@ function CanvasStage({
     const stand = () => {
       if (stood) return;
       stood = true;
+      aimed.current = true;
       unsubscribe();
       clearTimeout(timer);
       if (aims) store.getState().openView();

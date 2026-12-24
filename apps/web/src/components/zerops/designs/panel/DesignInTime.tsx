@@ -214,9 +214,12 @@ function DesignThen(props: {
     (): DesignSource => ({ ...withTalk(then.source, present), library }),
     [library, present, then],
   );
+  // It stands where the person looks at now, at their zoom, to be compared with now (2.18).
+  const [opensAt] = useState(() => props.drawn.session?.getState().view);
   return (
     <DrawnDesign
       {...props.drawn}
+      {...(opensAt === undefined ? {} : { opensAt })}
       onBuild={undefined}
       asked={null}
       heights={then.heights}
