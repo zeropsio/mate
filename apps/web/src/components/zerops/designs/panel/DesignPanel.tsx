@@ -101,6 +101,7 @@ import { designsLastOpenedFirst } from "./designOrder";
 import { DesignActDialog, type DesignAct } from "./DesignActs";
 import { useUiStateStore } from "~/uiStateStore";
 import { awayLine } from "../people/awayLine";
+import { MateSettingsLink } from "~/components/settingsNext/mates/MateSettingsLink";
 
 /** What the panel asks of the conversation's composer (`ChatComposerHandle`). */
 interface DesignComposer {
@@ -849,6 +850,7 @@ export function DesignPanel(props: DesignPanelProps) {
           ref={roomRoot}
         >
           <DesignPanelView
+            mateSettings={<MateSettingsLink environmentId={environmentId} />}
             looks={looks}
             onBringBack={bringOpenBack}
             personId={personId}

@@ -2692,6 +2692,7 @@ function Beside() {
   return (
     <div className="flex min-w-0 flex-1 flex-col border-border border-s">
       <DesignPanelView
+        mateSettings={null}
         looks={[]}
         canvas={
           <DrawnDesign

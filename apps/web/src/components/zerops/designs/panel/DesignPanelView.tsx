@@ -83,6 +83,8 @@ type ListedDesign = Extract<DesignListView, { readonly state: "known" }>["design
 
 export interface DesignPanelViewProps {
   readonly mate: string;
+  /** The way to the Mate's settings, where it is updated; null where none leads there. */
+  readonly mateSettings: ReactNode;
   readonly list: DesignListView;
   /** The design this tab holds; null: the way in. */
   readonly open: DesignSource | null;
@@ -868,7 +870,8 @@ function NoDesign(props: {
   /** It comes by itself. */
   readonly waiting?: boolean;
   readonly title: string;
-  readonly line: string;
+  /** Under the title; absent where the title and its press say it all. */
+  readonly line?: string;
   /** Before the way to the list. */
   readonly press?: ReactNode;
   /** The way to the list; absent on the list itself. */
@@ -882,9 +885,11 @@ function NoDesign(props: {
           <Text render={<h2 />} variant="headline">
             {props.title}
           </Text>
-          <Text render={<p />} variant="description">
-            {props.line}
-          </Text>
+          {props.line === undefined ? null : (
+            <Text render={<p />} variant="description">
+              {props.line}
+            </Text>
+          )}
           <div className="flex items-center gap-2">
             {props.press}
             {props.onList === undefined ? null : (
@@ -977,8 +982,8 @@ function OpenDesign(props: DesignPanelViewProps & { readonly source: DesignSourc
     ) : source.state === "behind" ? (
       // Its Mate speaks an older form of designs: it opens by itself once the Mate is updated.
       <NoDesign
-        line={`It opens by itself once ${props.mate} is on the new version.`}
         onList={() => props.onWayIn("list")}
+        press={props.mateSettings}
         title={`Update ${props.mate} to open this design`}
       />
     ) : source.state === "gone" ? (

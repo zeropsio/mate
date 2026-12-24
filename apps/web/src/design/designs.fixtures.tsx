@@ -525,6 +525,7 @@ export function DesignsSceneView(scene: DesignsScene) {
         >
           <RightPanelPage kind="design">
             <DesignPanelView
+              mateSettings={null}
               looks={LOOKS}
               onAct={() => undefined}
               canvas={

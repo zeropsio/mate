@@ -461,6 +461,7 @@ export function TurnSceneView(scene: TurnScene) {
         {scene.beside ? (
           <div className="flex min-w-0 flex-1 flex-col border-s border-border">
             <DesignPanelView
+              mateSettings={null}
               looks={[]}
               canvas={
                 <DrawnDesign
