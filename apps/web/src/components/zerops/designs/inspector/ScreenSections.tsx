@@ -30,7 +30,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, use, useState } from "react";
 
-import type { FileChange } from "../designSession";
+import { DesignSessionContext, type FileChange } from "../designSession";
 import {
   instanceChangeWords,
   instanceChanges,
@@ -62,6 +62,7 @@ import {
   sharedOf,
   slotFillers,
   themeOf,
+  themeReaches,
   tokenLabel,
   type InspectedElement,
 } from "./inspector.logic";
@@ -183,8 +184,17 @@ export function ScreenSection({
   ];
   const setTheme = (next: string) =>
     hands.edit(attributeEdit([body], "data-theme", next === BASE_THEME ? null : next));
+  // A page whose look no theme reaches (one brought in as it stood, light or dark) has no choice
+  // of theme: choosing one would change nothing.
+  const store = use(DesignSessionContext);
+  const state = store?.getState();
+  const text =
+    state?.selection.kind === "screens"
+      ? state.files.get(state.selection.screens[0]!)?.text
+      : undefined;
   const themeRow =
-    themes.length === 0 ? null : themes.length < 3 ? (
+    themes.length === 0 ||
+    (text !== undefined && !themeReaches(text, hands.tokens)) ? null : themes.length < 3 ? (
       // Two or three themes are a choice seen whole; more are a list behind one field.
       <InspectorRow label="Theme" row="screen.theme">
         <Choices

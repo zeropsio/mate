@@ -3,6 +3,7 @@
  * it reads the selected nodes, their measured boxes and styles and the design's variables, and
  * answers sections, values and `ScreenEdit`s. It holds nothing of the design.
  */
+import { BROUGHT_ATTRIBUTE } from "@t3tools/shared/design/compose";
 import { isJoinedOutline, joinKindOf } from "@t3tools/shared/design/joined";
 import { partNameOf } from "@t3tools/shared/design/parts";
 import { isTextStyleName } from "@t3tools/shared/design/textStyles";
@@ -984,6 +985,22 @@ export const screenPresetOf = (head: ScreenHead) =>
 /** Its theme: the body's `data-theme`, null for the base one. */
 export const themeOf = (body: InspectedElement): string | null =>
   body.node.attributes.get("data-theme") ?? null;
+
+/**
+ * Whether choosing a theme changes a page: always for the design's own pages; for one brought in
+ * as it stood (its look written out, `data-brought`), only where it uses a variable a theme sets
+ * anew or says a look of its own for dark.
+ */
+export function themeReaches(text: string, tokens: ReadonlyArray<DesignToken>): boolean {
+  if (!text.includes(BROUGHT_ATTRIBUTE)) return true;
+  if (/(?:^|[\s"'])(?:[\w-]+:)*dark:/u.test(text)) return true;
+  return tokens.some((token) => {
+    if (Object.keys(token.themes).length === 0) return false;
+    const bare = token.name.replace(/^--(?:[a-z]+-)?/u, "").replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+    const name = token.name.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+    return new RegExp(`var\\(${name}[,)]|-${bare}(?![\\w-])`, "u").test(text);
+  });
+}
 
 // ── Component instance ─────────────────────────────────────────────────────────────────────────
 
