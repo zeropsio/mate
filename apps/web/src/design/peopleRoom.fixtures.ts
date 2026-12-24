@@ -1,10 +1,10 @@
 /**
  * The test page's design room: a loop in memory that answers `DesignRoom` as HQ's structure socket
- * does (spec/live.md, "Design rooms"): what each says is merged member by member and passed to the
- * others at most once a tick, only when someone moved; never to oneself; one person in two tabs is
- * one entry; leaving takes them away.
+ * does for a web that reads seats (spec/live.md, "Design rooms"): what each seat says is merged
+ * member by member and passed to the others at most once a tick, only when someone moved; to each
+ * seat every seat but its own; leaving takes it away.
  */
-import type { DesignRoom, RoomHere, RoomPerson } from "~/zerops/designs/designRoom";
+import type { DesignRoom, RoomHere, RoomMate, RoomSeat } from "~/zerops/designs/designRoom";
 
 /** As HQ merges what a person says: member by member, null taking one away. */
 function mergeHere(was: RoomHere, said: RoomHere): RoomHere {
@@ -20,54 +20,80 @@ function mergeHere(was: RoomHere, said: RoomHere): RoomHere {
 /** HQ passes a room's moves on at most once in this long. */
 const TICK_MS = 50;
 
+/** One person at one Mate: their end of the room, the same for every tab of theirs at it. */
+export interface LoopSeat {
+  readonly personId: string;
+  readonly called: string;
+  readonly picture: string | null;
+  /** The Mate the person draws through, by its face; null to look without one. */
+  readonly mate: (RoomMate & { readonly id: string }) | null;
+}
+
 export interface LoopRoom {
-  /** One tab of a person: their end of the room. */
-  readonly join: (person: Omit<RoomPerson, "here">) => DesignRoom & { readonly leave: () => void };
+  readonly join: (seat: LoopSeat) => DesignRoom & { readonly leave: () => void };
 }
 
 export function loopRoom(): LoopRoom {
-  const people = new Map<string, RoomPerson>();
+  const seats = new Map<string, RoomSeat>();
+  const mates = new Map<string, RoomMate>();
   const ears = new Set<{
+    readonly seat: LoopSeat;
     readonly id: string;
-    readonly listener: (people: ReadonlyArray<RoomPerson>) => void;
+    readonly listener: (seats: ReadonlyArray<RoomSeat>) => void;
   }>();
   let queued: ReturnType<typeof setTimeout> | null = null;
+  const others = (id: string) => [...seats.values()].filter((one) => one.id !== id);
   const tell = () => {
     queued = null;
-    for (const ear of ears) ear.listener([...people.values()].filter((one) => one.id !== ear.id));
+    for (const ear of ears) ear.listener(others(ear.id));
   };
   const moved = () => {
     queued ??= setTimeout(tell, TICK_MS);
   };
+  const mateOf = (mateId: string) => mates.get(mateId) ?? null;
   return {
-    join: (person) => {
-      if (!people.has(person.id)) people.set(person.id, { ...person, here: {} });
+    join: (seat) => {
+      const id = `${seat.personId}\u0000${seat.mate?.id ?? ""}`;
+      if (seat.mate) mates.set(seat.mate.id, seat.mate);
+      if (!seats.has(id))
+        seats.set(id, {
+          id,
+          personId: seat.personId,
+          called: seat.called,
+          picture: seat.picture,
+          mateId: seat.mate?.id ?? null,
+          here: {},
+        });
       moved();
       let left = false;
-      const mine = new Set<(people: ReadonlyArray<RoomPerson>) => void>();
+      const mine = new Set<unknown>();
+      const reader = { personId: seat.personId, mateId: seat.mate?.id ?? null };
       return {
         // Everyone the shared room has seen, by their own picture.
-        pictureOf: (id: string) => people.get(id)?.picture ?? null,
+        pictureOf: (personId: string) =>
+          [...seats.values()].find((one) => one.personId === personId)?.picture ?? null,
         say: (here: RoomHere) => {
-          if (left) return;
-          const was = people.get(person.id) ?? { ...person, here: {} };
-          people.set(person.id, { ...was, here: mergeHere(was.here, here) });
+          const was = seats.get(id);
+          if (left || !was) return;
+          seats.set(id, { ...was, here: mergeHere(was.here, here) });
           moved();
         },
+        reader: () => reader,
+        mateOf,
         hear: (listener) => {
-          const ear = { id: person.id, listener };
+          const ear = { seat, id, listener };
           ears.add(ear);
-          mine.add(listener);
-          listener([...people.values()].filter((one) => one.id !== person.id));
+          mine.add(ear);
+          listener(others(id));
           return () => {
             ears.delete(ear);
-            mine.delete(listener);
+            mine.delete(ear);
           };
         },
         leave: () => {
           left = true;
-          for (const ear of [...ears]) if (mine.has(ear.listener)) ears.delete(ear);
-          people.delete(person.id);
+          for (const ear of [...ears]) if (mine.has(ear)) ears.delete(ear);
+          seats.delete(id);
           moved();
         },
       };

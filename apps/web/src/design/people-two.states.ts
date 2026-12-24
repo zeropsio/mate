@@ -7,5 +7,6 @@ export default {
     { id: "both", group: together, label: "Ada and Mira, each through her own Mate" },
     { id: "typing", group: together, label: "Mira is typing in Home's headline" },
     { id: "late", group: together, label: "Changes reach the other Mate seconds late" },
+    { id: "seats", group: together, label: "Ana at two Mates of hers, and Ben" },
   ],
 } as const;

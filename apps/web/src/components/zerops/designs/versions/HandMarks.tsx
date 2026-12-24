@@ -34,7 +34,6 @@ import { Separator } from "~/components/ui/separator";
 import { Toolbar } from "~/components/ui/toolbar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
-import { PersonAvatar } from "~/components/zerops/primitives/PersonAvatar";
 import { personMark } from "~/components/zerops/primitives/person.logic";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 
@@ -65,6 +64,7 @@ import {
   type HandRests,
 } from "../people/RoomMarks";
 import { walkBounds, walkEnd, walkPath } from "../people/walkPath";
+import { SeatFace } from "../people/SeatFace";
 
 /** How far the ring stands outside its screen, in the stage's pixels. */
 const RING_ROOM = 1;
@@ -830,7 +830,7 @@ function FollowFrame({
       role="status"
       style={
         person
-          ? ({ "--person-hue": personMark(person).hue } as CSSProperties)
+          ? ({ "--person-hue": personMark({ name: person.called }).hue } as CSSProperties)
           : {
               outline: `1px solid var(--zerops-mate-tint-${face?.tint ?? "sky"})`,
               outlineOffset: -1,
@@ -840,9 +840,9 @@ function FollowFrame({
       {/* Between the corner bars where they leave room; under them in a narrow canvas. */}
       <div className="absolute top-3 left-1/2 -translate-x-1/2 @max-4xl:top-16">
         <Toolbar aria-label={`Following ${name}`}>
-          <span className="flex items-center gap-1.5 px-1.5">
+          <span className="flex items-center gap-1.5 px-1.5 whitespace-nowrap">
             {person ? (
-              <PersonAvatar name={person.name} picture={person.picture} size={16} />
+              <SeatFace person={person} size={16} />
             ) : (
               <MateFace shape={face?.shape} size={16} state="working" tint={face?.tint ?? "sky"} />
             )}

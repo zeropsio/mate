@@ -9,5 +9,6 @@ export default defineFlow(states, {
     both: twoPeople("both"),
     typing: twoPeople("typing"),
     late: twoPeople("late"),
+    seats: twoPeople("seats"),
   },
 });

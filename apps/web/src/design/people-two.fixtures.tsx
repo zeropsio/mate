@@ -1,11 +1,12 @@
 /**
  * Two people on one design, each through their own Mate: Ada (her Mate Juno) on the left, Mira
- * (her Mate Opal) on the right, met in the test page's room loop. Each Mate keeps its own copy of
+ * (her Mate Juno) on the right, met in the test page's room loop. Each Mate keeps its own copy of
  * the files; what one saves reaches the project late, which keeps what it held where both changed
  * a screen since their shared save (and says so), and sends what it holds to both Mates, late,
  * sometimes twice and out of order. In `typing` Mira is typing in Home's headline when
  * Ada arrives at it; in `late` the fast path takes seconds, so both can write the same words
- * before either hears of the other.
+ * before either hears of the other. In `seats` Ana draws through two Mates of hers, Juno and Mira,
+ * beside Ben through his: three canvases, three seats.
  */
 import type { DesignText } from "@t3tools/shared/design/model";
 
@@ -27,13 +28,27 @@ import {
 } from "./canvas.fixtures";
 import { loopRoom } from "./peopleRoom.fixtures";
 
-export type TwoPeopleKind = "both" | "typing" | "late";
+export type TwoPeopleKind = "both" | "typing" | "late" | "seats";
 
 interface Side {
+  readonly key: string;
   readonly name: string;
   readonly mate: string;
   readonly props: DesignCanvasProps;
 }
+
+/** Who sits where: in `seats` Ana is at two Mates of hers, and Ben at his. */
+const SEATS = {
+  two: [
+    { name: "Ada", mate: "Juno", tint: "sky", shape: "squircle" },
+    { name: "Mira", mate: "Juno", tint: "rose", shape: "gem" },
+  ],
+  seats: [
+    { name: "Ana", mate: "Juno", tint: "sky", shape: "squircle" },
+    { name: "Ana", mate: "Mira", tint: "amber", shape: "clover" },
+    { name: "Ben", mate: "Hearth", tint: "rose", shape: "gem" },
+  ],
+} as const;
 
 /** The fast path's lateness, in ms (in `late`, a slow one), and how often it brings a change twice. */
 const LATE_MS = { usual: [120, 900], slow: [2500, 4000] } as const;
@@ -54,6 +69,7 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
   /** Every change any Mate wrote, by file: the newest a Mate holds wins over a late older one. */
   let written = 0;
   const sides: Array<{
+    key: string;
     name: string;
     mate: string;
     files: ReadonlyMap<string, DesignText>;
@@ -61,18 +77,22 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
     clashes: NonNullable<DesignSource["clashes"]> | null;
     session: DesignSessionStore | null;
     room: DesignRoom;
-  }> = [
-    { name: "Ada", mate: "Juno" },
-    { name: "Mira", mate: "Opal" },
-  ].map(({ name, mate }) => ({
+  }> = (kind === "seats" ? SEATS.seats : SEATS.two).map(({ name, mate, tint, shape }) => ({
+    key: `${name}-${mate}`,
     name,
     mate,
     files: memoryFiles(DESIGN_FILES),
     seen: new Map(),
     clashes: null,
     session: null,
-    room: room.join({ id: name.toLowerCase(), name, picture: null }),
+    room: room.join({
+      personId: name.toLowerCase(),
+      called: name,
+      picture: null,
+      mate: { id: mate.toLowerCase(), name: mate, tint, shape },
+    }),
   }));
+  const others = (index: number) => sides.flatMap((_, other) => (other === index ? [] : [other]));
   const sourceOf = (index: number): DesignSource => {
     const side = sides[index]!;
     return {
@@ -155,7 +175,7 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
           id: name.toLowerCase(),
           name,
         });
-        who = sides[held.by] ?? sides[1 - from]!;
+        who = sides[held.by] ?? sides[others(from)[0]!]!;
         clashes = {
           list: [{ file, of: "all", label: "", who: [person(who)], lost: [person(sides[from]!)] }],
           asides: [{ file, theirs: held.text, mine: text }],
@@ -164,7 +184,7 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
       project.set(file, { text: taken, by: sides.indexOf(who) });
       written += 1;
       // The Mate that saved has it already, unless the merge made something of it.
-      for (const to of [0, 1]) {
+      for (const to of sides.keys()) {
         if (to === from && taken === text && clashes === null) sides[to]!.seen.set(file, written);
         else deliver(to, file, taken, written, who.name, to === from ? clashes : null);
       }
@@ -189,6 +209,7 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
   );
   return {
     sides: sides.map((side, index) => ({
+      key: side.key,
       name: side.name,
       mate: side.mate,
       props: {
@@ -227,9 +248,12 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
 /** The two canvases side by side, each under its person's name. */
 export function TwoPeople({ sides }: { readonly sides: ReadonlyArray<Side> }) {
   return (
-    <div className="grid size-full grid-cols-2 gap-px bg-border">
+    <div
+      className="grid size-full gap-px bg-border"
+      style={{ gridTemplateColumns: `repeat(${sides.length}, minmax(0, 1fr))` }}
+    >
       {sides.map((side) => (
-        <div className="flex min-h-0 min-w-0 flex-col bg-background" key={side.name}>
+        <div className="flex min-h-0 min-w-0 flex-col bg-background" key={side.key}>
           <div className="px-3 py-2">
             <Text variant="meta">
               {side.name}, through {side.mate}

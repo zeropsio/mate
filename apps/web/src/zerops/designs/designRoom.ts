@@ -6,6 +6,7 @@
  * gap the next word sets it right. Files never travel here: each person's own Mate takes the
  * others' changes and the design's stream brings them.
  */
+import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import type { NodeId } from "@t3tools/shared/design/model";
 
 /** A point on a screen, in the screen's own CSS pixels from its top left. */
@@ -68,21 +69,93 @@ export interface RoomHere {
   readonly hands?: ReadonlyArray<RoomHand> | null;
 }
 
-/** Someone else who has the design open. */
-export interface RoomPerson {
-  /** Who they are, across their tabs: one person in two tabs is one. */
-  readonly id: string;
+/** The Mate a seat is at, as its face shows it. */
+export interface RoomMate {
   readonly name: string;
+  readonly tint: MateTintId;
+  readonly shape?: MateShapeId | undefined;
+}
+
+/**
+ * Someone else at the design: a seat, a person at one Mate. Their tabs at one Mate are one seat;
+ * the same person at two Mates is two, one's own other seat among them.
+ */
+export interface RoomPerson {
+  /** The seat: the same in every tab of the person at that Mate. */
+  readonly id: string;
+  /** The person, across their seats: one face, one colour. */
+  readonly personId: string;
+  /** Their own name ("Ana"), one's own too: what their face and colour stand on. */
+  readonly called: string;
+  /** How every surface says them (`seatNames`). */
+  readonly name: string;
+  /** The same without their Mate's name ("Ana", "You"), where the Mate is named beside it anyway. */
+  readonly short: string;
   readonly picture: string | null;
+  /** Their Mate, only where the person sits at two Mates of the design: its face at their face's corner. */
+  readonly mate: RoomMate | null;
   /** What they said of themselves so far, members merged. */
   readonly here: RoomHere;
+}
+
+/** A seat as the room tells it, before it is named. */
+export interface RoomSeat {
+  readonly id: string;
+  readonly personId: string;
+  /** The person's name. */
+  readonly called: string;
+  readonly picture: string | null;
+  /** The Mate's project; null for a person who looks without one. */
+  readonly mateId: string | null;
+  readonly here: RoomHere;
+}
+
+/**
+ * The seats named as people read them: "Ana" alone; only where the same person sits at two Mates
+ * of this design the Mate's name follows ("Ana · Juno", "Ana · Mira"), and one's own other seat is
+ * "You · Mira". The reader's own seat counts, never shows.
+ */
+export function seatNames(
+  seats: ReadonlyArray<RoomSeat>,
+  reader: { readonly personId: string | null; readonly mateId: string | null },
+  mates: (mateId: string) => RoomMate | null,
+): ReadonlyArray<RoomPerson> {
+  // Each person's Mates here, the reader's own seat among them.
+  const at = new Map<string, Set<string | null>>();
+  const sits = (personId: string, mateId: string | null) =>
+    at.set(personId, (at.get(personId) ?? new Set()).add(mateId));
+  if (reader.personId !== null) sits(reader.personId, reader.mateId);
+  for (const seat of seats) sits(seat.personId, seat.mateId);
+  return seats.flatMap((seat) => {
+    const own = seat.personId === reader.personId;
+    if (own && seat.mateId === reader.mateId) return [];
+    const said = own ? "You" : seat.called;
+    const mate =
+      (at.get(seat.personId)?.size ?? 0) > 1 && seat.mateId !== null ? mates(seat.mateId) : null;
+    return [
+      {
+        id: seat.id,
+        personId: seat.personId,
+        called: seat.called,
+        name: mate === null ? said : `${said} · ${mate.name}`,
+        short: said,
+        picture: seat.picture,
+        mate,
+        here: seat.here,
+      },
+    ];
+  });
 }
 
 export interface DesignRoom {
   /** Says what of mine changed; the room sends at most about 20 a second and only what changed. */
   readonly say: (here: RoomHere) => void;
-  /** Hears the others (never oneself): the whole room at once, then each change. */
-  readonly hear: (listener: (people: ReadonlyArray<RoomPerson>) => void) => () => void;
+  /** Hears the other seats (never one's own): the whole room at once, then each change. */
+  readonly hear: (listener: (seats: ReadonlyArray<RoomSeat>) => void) => () => void;
+  /** Whose canvas it is, by person and Mate: their own seat counts as the others are named. */
+  readonly reader: () => { readonly personId: string | null; readonly mateId: string | null };
+  /** A Mate's name and face by its project, null where it is not known. */
+  readonly mateOf: (mateId: string) => RoomMate | null;
   /**
    * The picture of a person of the organization by their id, here or not (one who changed the
    * design a moment ago): one face for a person wherever the design shows them.

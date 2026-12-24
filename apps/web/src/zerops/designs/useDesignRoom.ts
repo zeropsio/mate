@@ -1,8 +1,10 @@
 /**
  * A design's room over the organization's HQ (`AccountObservation.room`): the person is in it while
  * the design is shown and HQ serves rooms, and hears who else is there, each named and pictured
- * from the client's own read of the organization's members. Never oneself: the same person's other
- * tab is the same person. Off (undefined) without an account, an application or a design.
+ * from the client's own read of the organization's members and their Mates by HQ's record. Each is
+ * a seat, a person at one Mate (`seatNames`): the same person's other tab at this Mate is this seat,
+ * never shown; their seat at another Mate is shown as anybody's. Off (undefined) without an account,
+ * an application or a design.
  */
 import { Atom } from "effect/reactivity";
 import {
@@ -16,7 +18,8 @@ import type { EnvironmentId } from "@t3tools/contracts";
 
 import { useAccountDataOptional, useAccountOrgId, useProjection } from "../accountData";
 import { useEnvironmentProjectRef } from "../useZeropsFeeds";
-import { readHere, type DesignRoom, type RoomPerson } from "./designRoom";
+import { useRecordedMateFaces } from "../mateFaces";
+import { readHere, type DesignRoom, type RoomMate, type RoomSeat } from "./designRoom";
 
 const NO_FACES = Atom.make<DesignRoomFaces>({ viewer: undefined, people: new Map() });
 
@@ -33,9 +36,12 @@ export function useDesignRoom(input: {
   const orgId = useAccountOrgId();
   const faces = useProjection(designRoomFaces, orgId, NO_FACES);
   const facesNow = useRef(faces);
+  const matesRecorded = useRecordedMateFaces();
+  const matesNow = useRef(matesRecorded);
   useEffect(() => {
     facesNow.current = faces;
-  }, [faces]);
+    matesNow.current = matesRecorded;
+  }, [faces, matesRecorded]);
   const design =
     input.path === null ? null : (/(?:^|\/)design\/([^/]+)\/*$/u.exec(input.path)?.[1] ?? null);
   const room = account?.room;
@@ -49,6 +55,13 @@ export function useDesignRoom(input: {
     let said: Record<string, unknown> = {};
     const designRoom: DesignRoom = {
       pictureOf: (id) => facesNow.current?.people.get(id)?.avatarUrl ?? null,
+      reader: () => ({ personId: facesNow.current?.viewer ?? null, mateId: mate ?? null }),
+      mateOf: (mateId): RoomMate | null => {
+        const recorded = matesNow.current[mateId];
+        return recorded === undefined
+          ? null
+          : { name: recorded.name, tint: recorded.tint, shape: recorded.shape };
+      },
       say: (here) => {
         const next: Record<string, unknown> = { ...said };
         for (const [member, value] of Object.entries(here)) {
@@ -67,18 +80,18 @@ export function useDesignRoom(input: {
         }
         const stop = shown.hear((people) => {
           const known = facesNow.current;
-          const others: RoomPerson[] = [];
-          for (const person of people) {
-            if (person.userId === known?.viewer) continue;
+          const seats: RoomSeat[] = people.map((person) => {
             const face = known?.people.get(person.userId);
-            others.push({
-              id: person.userId,
-              name: face?.called ?? "Someone",
+            return {
+              id: `${person.userId}\u0000${person.mate ?? ""}`,
+              personId: person.userId,
+              called: face?.called ?? "Someone",
               picture: face?.avatarUrl ?? null,
+              mateId: person.mate,
               here: readHere(person.here),
-            });
-          }
-          listener(others);
+            };
+          });
+          listener(seats);
         });
         return () => {
           stop();

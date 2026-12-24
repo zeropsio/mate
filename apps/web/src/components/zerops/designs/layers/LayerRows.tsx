@@ -21,7 +21,6 @@ import { PictureFrame } from "~/components/ui/picture-frame";
 import { Text } from "~/components/ui/text";
 import { TooltipWhole } from "~/components/ui/tooltip";
 
-import { PersonAvatar } from "~/components/zerops/primitives/PersonAvatar";
 import type { RoomPerson } from "~/zerops/designs/designRoom";
 
 import { useDesignSession } from "../designSession";
@@ -29,6 +28,7 @@ import { INDENT } from "./drop";
 import { KindMark } from "./KindMark";
 import type { LayerRow } from "./outline";
 import { PageStillsContext } from "../stage/stillsContext";
+import { SeatFace } from "../people/SeatFace";
 
 /** Where a row's content starts at depth 0, and how wide its chevron's seat is. */
 export const ROW_START = 8;
@@ -276,7 +276,7 @@ function HeldBy({ person }: { readonly person: RoomPerson | null }) {
   if (person === null) return null;
   return (
     <span aria-label={`${person.name} has it`} className="mx-1 flex shrink-0" role="img">
-      <PersonAvatar name={person.name} picture={person.picture} size={16} />
+      <SeatFace person={person} size={16} />
     </span>
   );
 }

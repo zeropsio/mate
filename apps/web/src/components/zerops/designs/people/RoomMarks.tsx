@@ -26,7 +26,6 @@ import { Text } from "~/components/ui/text";
 import { Toolbar } from "~/components/ui/toolbar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
-import { PersonAvatar } from "~/components/zerops/primitives/PersonAvatar";
 import { personMark } from "~/components/zerops/primitives/person.logic";
 
 import { toWorld, worldBox, worldPoint } from "../canvas/geometry";
@@ -49,6 +48,7 @@ import { wordsAfterOwn, wordsTakenLine, wordsTakenOver, type OwnWords } from "./
 import {
   hereChanges,
   MAX_TYPED,
+  seatNames,
   type DesignRoom,
   type RoomElements,
   type RoomHand,
@@ -57,6 +57,7 @@ import {
   type RoomPoint,
   type RoomView,
 } from "~/zerops/designs/designRoom";
+import { SeatFace } from "./SeatFace";
 
 /** The least time between two of the person's own words to the room: about 20 a second. */
 const SAY_EVERY_MS = 50;
@@ -137,8 +138,8 @@ export function useRoomPeople(
       seen.keep(state.files, previous.files);
       if (heard.some(namesSomething)) name();
     });
-    const unhear = room.hear((next) => {
-      heard = next;
+    const unhear = room.hear((seats) => {
+      heard = seatNames(seats, room.reader(), room.mateOf);
       name();
     });
     return () => {
@@ -149,7 +150,8 @@ export function useRoomPeople(
   return room ? people : [];
 }
 
-export const personHue = (person: RoomPerson) => personMark(person).hue;
+export const personHue = (person: RoomPerson) =>
+  personMark({ name: person.called, picture: person.picture }).hue;
 
 /**
  * A world point as the room says it: from the screen it is on, else the nearest one, so a pointer
@@ -419,8 +421,8 @@ const PersonPointer = memo(function PersonPointer({ person }: { readonly person:
       roomRight={roomRightOf(store)}
     >
       <Toolbar aria-label={person.name}>
-        <span className="flex items-center gap-1 px-1">
-          <PersonAvatar name={person.name} picture={person.picture} size={16} />
+        <span className="flex items-center gap-1 px-1 whitespace-nowrap">
+          <SeatFace person={person} size={16} />
           <Text variant="meta">{person.name}</Text>
         </span>
       </Toolbar>
@@ -682,8 +684,8 @@ function HeldBy({
     >
       <div className="-translate-y-full pb-1">
         <Toolbar aria-label={words}>
-          <span className="flex items-center gap-1 px-1">
-            <PersonAvatar name={person.name} picture={person.picture} size={16} />
+          <span className="flex items-center gap-1 px-1 whitespace-nowrap">
+            <SeatFace person={person} size={16} />
             <Text variant="meta">{words}</Text>
           </span>
         </Toolbar>
@@ -765,7 +767,7 @@ const TheirHand = memo(function TheirHand({
   }, [hand.at, store, shown]);
   if (!shown) return null;
   const face = readMateFace(hand.face);
-  const who = `${person.name}'s ${hand.name}`;
+  const who = person.short === "You" ? `Your ${hand.name}` : `${person.short}'s ${hand.name}`;
   return (
     <Pointer
       colour={`var(--zerops-mate-tint-${face?.tint ?? "sky"})`}
@@ -774,7 +776,7 @@ const TheirHand = memo(function TheirHand({
       roomRight={roomRightOf(store)}
     >
       <Toolbar aria-label={who}>
-        <span className="flex items-center gap-1 px-1">
+        <span className="flex items-center gap-1 px-1 whitespace-nowrap">
           <MateFace shape={face?.shape} size={16} state="working" tint={face?.tint ?? "sky"} />
           <Text variant="meta">{hand.name}</Text>
         </span>
@@ -830,7 +832,7 @@ export function RoomFaces({ people }: { readonly people: ReadonlyArray<RoomPerso
             />
           }
         >
-          <PersonAvatar name={person.name} picture={person.picture} size={20} />
+          <SeatFace person={person} size={20} />
         </TooltipTrigger>
         <TooltipPopup side="bottom">{on ? `Following ${person.name}` : person.name}</TooltipPopup>
       </Tooltip>
