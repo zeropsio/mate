@@ -1259,7 +1259,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       return answer;
     }).pipe(
       Effect.mapError((error) =>
-        error instanceof DesignError
+        Schema.is(DesignError)(error)
           ? error
           : failure("unwritable", "The design's steps could not be taken"),
       ),
