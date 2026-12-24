@@ -1024,6 +1024,22 @@ export function foldSteps(
       };
       continue;
     }
+    // Waits on its subagents one after another are one wait: Codex waits in rounds, and eight
+    // lines of "Waited for its helpers" said one thing eight times.
+    if (
+      folds &&
+      step.state === "done" &&
+      previous.state === "done" &&
+      step.words === previous.words &&
+      [...previous.entries, entry].every((each) => each.itemType === "collab_agent_tool_call")
+    ) {
+      steps[steps.length - 1] = {
+        ...previous,
+        endedAt: step.endedAt,
+        entries: [...previous.entries, entry],
+      };
+      continue;
+    }
     steps.push(step);
   }
   return steps;
