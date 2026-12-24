@@ -9,6 +9,7 @@
  */
 import { hqOperationOf, operationFailureWords } from "@t3tools/client-runtime/data";
 import type { OnlineLine } from "./productionPlan.logic";
+import type { PlaceAddresses } from "@t3tools/client-runtime/data/projections/place";
 import { problemSaid, type HqOperation } from "@t3tools/client-runtime/zerops/hq";
 import type { GroupFlowProduction, ProductionOffer } from "@t3tools/client-runtime/zerops";
 import type { RolloutStep } from "@t3tools/client-runtime/zerops/work/releaseSteps";
@@ -429,6 +430,29 @@ export interface PutLiveSheetView {
   readonly shapeOpen: boolean;
   /** Its first release reached Live: what it took went out (`releaseReached`). */
   readonly wentOut: boolean;
+}
+
+/** Zerops begins opening an app's address seconds after its first deploy (seen: up to 14 s). */
+const ADDRESS_FOLLOWS_MS = 30_000;
+
+/**
+ * Production went live and its address is still on its way: Zerops opens it now, it is still read,
+ * or it went live a moment ago (`liveAt`, wall ms) with a web port and nothing says yet that its
+ * address is being opened. Bounded: an app whose setup opens none is not waited for.
+ */
+export function putLiveAddressFollows(
+  address: Pick<PlaceAddresses, "state" | "opening" | "addresses" | "webTargets">,
+  liveAt: number | undefined,
+  nowMs: number,
+): boolean {
+  return (
+    address.opening === true ||
+    address.state === "reading" ||
+    (address.addresses.length === 0 &&
+      address.webTargets.length > 0 &&
+      liveAt !== undefined &&
+      nowMs - liveAt < ADDRESS_FOLLOWS_MS)
+  );
 }
 
 /**

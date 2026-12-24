@@ -45,6 +45,7 @@ import {
   firstReleaseOf,
   firstReviewWanted,
   makerOf,
+  putLiveAddressFollows,
   putLiveApproves,
   putLiveCause,
   reviewMoved,
@@ -74,7 +75,7 @@ import { useApplicationEnvironmentFacts, useEnvironmentOffers } from "~/zerops/u
 import { useAppOutsideProduction } from "~/zerops/useAppOutsideProduction";
 import { useAppWork } from "~/zerops/useAppWork";
 import { applicationOperationAtom } from "~/zerops/useEnvironmentOperation";
-import { useNowMs } from "~/zerops/useNowMs";
+import { useNowMs, useSecondsNowMs } from "~/zerops/useNowMs";
 import { usePlaceAddresses } from "~/zerops/usePlaceAddresses";
 import { releaseOfferRows, reviewRowsOf, useReleaseSheetReader } from "~/zerops/useReleaseSheet";
 import { useZeropsGroupRecipe } from "~/zerops/useZeropsGroupRecipe";
@@ -222,6 +223,8 @@ export function usePutLiveSheet(groupId: string) {
     production?.target.kind === "zerops" ? production.target.projectId : undefined;
   const address = usePlaceAddresses(productionProject);
   const site = openFrontDoor(address.addresses);
+  // Counts the moment after it goes live in which its address still follows.
+  const second = useSecondsNowMs(address.addresses.length === 0 && address.webTargets.length > 0);
   const version = useAtomValue(placeLineAtom(groupId)).production?.version;
   // Its release's failed step offers the way out a release's sheet offers, from the same facts.
   const wayOut = useReleaseWayOut(flow, production?.release?.tag);
@@ -449,6 +452,8 @@ export function usePutLiveSheet(groupId: string) {
         { runAgain: wayOut.runAgain, fixer: asker?.name },
       )
     : [];
+  const liveSaid = steps.find(({ name, state }) => name === "live" && state === "done")?.at;
+  const liveAt = liveSaid == null ? undefined : Date.parse(liveSaid);
   const process: PutLiveProcess = {
     process: "put-live",
     ...(started === undefined ? {} : { started }),
@@ -476,7 +481,7 @@ export function usePutLiveSheet(groupId: string) {
     ...(view.at === "live" && site !== undefined
       ? { site: { host: site.host, url: site.url } }
       : {}),
-    ...(view.wentOut && (address.opening === true || address.state === "reading")
+    ...(view.wentOut && putLiveAddressFollows(address, liveAt, second)
       ? { opening: true as const }
       : {}),
   };

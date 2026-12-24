@@ -20,6 +20,7 @@ import {
   firstFindingsOf,
   firstReleaseOf,
   firstReviewWanted,
+  putLiveAddressFollows,
   putLiveApproves,
   startRefusalStands,
   type FirstRelease,
@@ -31,6 +32,25 @@ import type { ProductionOffer } from "@t3tools/client-runtime/zerops";
 import { environmentOffersOf } from "@t3tools/client-runtime/zerops/addEnvironment";
 import { productionOffer } from "@t3tools/client-runtime/zerops/groupEnvironments";
 import { releaseAskOf } from "@t3tools/client-runtime/zerops/work/mergedGate";
+
+// witness: apps/web/src/zerops/putLive.logic.ts |       nowMs - liveAt < ADDRESS_FOLLOWS_MS) →       nowMs - liveAt < 0)
+it("MN-PUT-LIVE-ADDRESS-FOLLOWS: Production that went live a moment ago with a web port and no address yet still gets one, for a bounded time; an app with no web port or one live for long is not waited for; breaks: the window says live and offers to add an address seconds before its own stands there, or waits for good", () => {
+  const live = Date.parse("2026-12-24T12:35:40Z");
+  const web = [{ serviceId: "s1", serviceName: "app", port: 3000 }] as never;
+  const follows = (over: object, seconds: number) =>
+    putLiveAddressFollows(
+      { state: "ready", addresses: [], webTargets: web, ...over },
+      live,
+      live + seconds * 1000,
+    );
+  expect([follows({}, 2), follows({}, 60), follows({ webTargets: [] }, 2)]).toEqual([
+    true,
+    false,
+    false,
+  ]);
+  expect(follows({ opening: true }, 60)).toBe(true);
+  expect(follows({ addresses: [{}] }, 2)).toBe(false);
+});
 
 // witness: apps/web/src/zerops/putLive.logic.ts | : { unplacedProjectId: standing.unplacedProjectId }), → : {}),
 it("MN130: A failed Put live keeps the project HQ says it could not place, and names none when HQ omits it; breaks: its production row cannot identify the project involved.", () => {
