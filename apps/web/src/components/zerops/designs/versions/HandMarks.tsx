@@ -607,7 +607,7 @@ function HandPointer({
       {/* At rest the plate is its face and name; its Stop shows under the pointer, on focus, on a tap. */}
       <div
         className="group/plate pointer-events-auto w-fit"
-        data-canvas-chrome
+        data-canvas-chrome="design"
         data-open={opened || undefined}
         onPointerUp={(event) => {
           if (event.pointerType !== "mouse") setOpened((was) => !was);

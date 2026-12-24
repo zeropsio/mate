@@ -130,7 +130,7 @@ export function SlideSorter() {
     <div
       aria-label="Slides"
       className="absolute inset-0 z-50 flex flex-col bg-muted"
-      data-canvas-chrome
+      data-canvas-chrome="cover"
       role="dialog"
     >
       <div className="flex items-center gap-2 p-3">

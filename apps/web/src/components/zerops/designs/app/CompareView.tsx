@@ -127,7 +127,7 @@ export function CompareView(props: {
     <section
       aria-label="Compare"
       className="@container absolute inset-0 z-10 flex flex-col bg-muted [&_svg.lucide]:[stroke-width:1.5]"
-      data-canvas-chrome
+      data-canvas-chrome="cover"
     >
       {/* The mode's own bar, in the canvas's corner as every mode's is: the way back first, what
           is compared, how, and its one act. */}

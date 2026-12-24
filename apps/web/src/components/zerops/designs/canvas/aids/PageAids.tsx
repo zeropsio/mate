@@ -440,7 +440,7 @@ function GuideField({
   return (
     <div
       className="pointer-events-auto absolute top-0 left-0"
-      data-canvas-chrome
+      data-canvas-chrome="design"
       data-guide-field
       ref={field}
       style={spot}

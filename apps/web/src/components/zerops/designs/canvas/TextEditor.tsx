@@ -368,7 +368,7 @@ function Field({ editing }: { readonly editing: EditingText }) {
   return (
     <div
       className="absolute top-0 left-0 origin-top-left cursor-text ring-1 ring-info"
-      data-canvas-chrome
+      data-canvas-chrome="design"
       onPointerDown={(event) => {
         if (event.button !== 0) return;
         // The frame keeps the keys: a press here moves its caret, never the focus.

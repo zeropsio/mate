@@ -102,6 +102,7 @@ import {
   settleField,
   takesKeysOnArrival,
 } from "./canvasFocus";
+import { isPinch, keepPinch, wheelOwnerAt } from "./wheelOwner";
 import { snapLinesOf, snapPointOf } from "./aids/aids";
 
 const withModifier = (event: KeyboardEvent) => event.metaKey || event.ctrlKey;
@@ -2901,19 +2902,14 @@ export function useCanvasHands(
     };
 
     // ── Wheel and pinch ──────────────────────────────────────────────────────────────────────
-    /** Over the canvas's own controls the wheel and a pinch are theirs; a live page not in use is a look, the canvas's. */
-    const controlsOwn = (target: EventTarget | null) => {
-      const chrome = (target as Element).closest("[data-canvas-chrome]");
-      const look =
-        chrome?.hasAttribute("data-live-page") === true &&
-        chrome.getAttribute("data-live-page-used") !== "true";
-      return chrome !== null && !look;
-    };
     const onWheel = (event: WheelEvent) => {
-      if (controlsOwn(event.target)) return;
+      const pinch = isPinch(event);
+      const whose = wheelOwnerAt(event.target, pinch);
+      if (whose === "control") return;
       event.preventDefault();
+      if (whose === "nobody") return;
       const local = localOf(event);
-      if (event.ctrlKey || event.metaKey) {
+      if (pinch) {
         // A pinch arrives as a wheel with ctrl and small steps; a mouse wheel with ⌘ in large ones.
         const step = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
         s().zoomAt(
@@ -2941,7 +2937,7 @@ export function useCanvasHands(
     const onGestureChange = (event: Event) => {
       event.preventDefault();
       const { scale, clientX, clientY } = event as Event & GesturePinch;
-      if (fingers.size > 0 || !(scale > 0) || controlsOwn(event.target)) return;
+      if (fingers.size > 0 || !(scale > 0) || wheelOwnerAt(event.target, true) !== "canvas") return;
       s().zoomAt(localOf({ clientX, clientY }), scale / pinched);
       pinched = scale;
     };
@@ -3934,6 +3930,7 @@ export function useCanvasHands(
     stage.addEventListener("pointerup", onPointerUp);
     stage.addEventListener("pointercancel", onPointerUp);
     stage.addEventListener("wheel", onWheel, { passive: false });
+    room.addEventListener("wheel", keepPinch, { passive: false });
     stage.addEventListener("gesturestart", onGestureStart);
     stage.addEventListener("gesturechange", onGestureChange);
     stage.addEventListener("keydown", onKeyDown);
@@ -3979,6 +3976,7 @@ export function useCanvasHands(
       stage.removeEventListener("pointerup", onPointerUp);
       stage.removeEventListener("pointercancel", onPointerUp);
       stage.removeEventListener("wheel", onWheel);
+      room.removeEventListener("wheel", keepPinch);
       stage.removeEventListener("gesturestart", onGestureStart);
       stage.removeEventListener("gesturechange", onGestureChange);
       stage.removeEventListener("keydown", onKeyDown);

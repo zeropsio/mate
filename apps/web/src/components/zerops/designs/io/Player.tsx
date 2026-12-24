@@ -487,7 +487,7 @@ function PlayerView({
       aria-modal
       // Two fingers never zoom the app around a played page: they zoom the page (`playRuntime`).
       className="@container absolute inset-0 z-50 flex animate-arrive touch-pan-x touch-pan-y bg-stage outline-none text-stage-foreground motion-reduce:animate-none [&_svg.lucide]:[stroke-width:1.5]"
-      data-canvas-chrome
+      data-canvas-chrome="cover"
       ref={root}
       role="dialog"
       tabIndex={-1}

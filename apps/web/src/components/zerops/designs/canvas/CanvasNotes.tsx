@@ -486,7 +486,7 @@ function NoteCard({ note, mate, onAsk, assets }: { readonly note: DesignNote } &
   const mark = (
     <div
       className="group/note absolute top-0 left-0 w-fit transition-opacity duration-150 ease-out-strong hover:z-10 data-open:z-10 data-settled:opacity-60 data-settled:hover:opacity-100 motion-reduce:transition-none"
-      data-canvas-chrome
+      data-canvas-chrome="design"
       data-open={open ? "" : undefined}
       // Done and folded, it recedes: still there to be opened again, no longer asking to be read.
       data-settled={note.done && !open ? "" : undefined}
@@ -900,7 +900,7 @@ function OpenNote({
       ) : null}
       <div
         className="absolute top-0 left-0 z-20 grid w-72 animate-arrive motion-reduce:animate-none"
-        data-canvas-chrome
+        data-canvas-chrome="design"
         onFocusCapture={onFocusCapture}
         onPointerDownCapture={onPointerDownCapture}
         ref={measured}

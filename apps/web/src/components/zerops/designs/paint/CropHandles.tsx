@@ -106,7 +106,7 @@ export function CropHandles({
       <div
         aria-label="Move the picture inside its box"
         className="pointer-events-auto absolute top-0 left-0 cursor-move touch-none outline-2 outline-info outline-dashed"
-        data-canvas-chrome
+        data-canvas-chrome="design"
         onPointerCancel={end}
         onPointerDown={begin("move")}
         onPointerMove={move}
@@ -117,7 +117,7 @@ export function CropHandles({
         <div
           aria-label="Draw the picture larger or smaller"
           className="pointer-events-auto absolute top-0 left-0 size-3 -translate-x-1/2 -translate-y-1/2 touch-none border-2 border-stage-foreground bg-info shadow-md"
-          data-canvas-chrome
+          data-canvas-chrome="design"
           key={`${cx}${cy}`}
           onPointerCancel={end}
           onPointerDown={begin([cx, cy])}

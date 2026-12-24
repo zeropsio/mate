@@ -166,7 +166,7 @@ export function FillHandles({
       {handles.map((handle) => (
         <div
           className="pointer-events-auto absolute top-0 left-0 size-3.5 -translate-x-1/2 -translate-y-1/2 cursor-grab touch-none rounded-full border-2 border-stage-foreground shadow-md ring-1 ring-info active:cursor-grabbing"
-          data-canvas-chrome
+          data-canvas-chrome="design"
           key={handle.key}
           onPointerCancel={onUp}
           onPointerDown={onDown(handle)}

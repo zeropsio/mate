@@ -51,6 +51,7 @@ import { FramedPage } from "../../mateBrowser/FramedPage";
 import { PreviewWake } from "../../mateBrowser/PreviewWake";
 import { LIVE_SIZES } from "../app/livePage.logic";
 import { Tip } from "../canvas/Tip";
+import { isPinch, wheelOwnerAt } from "../canvas/wheelOwner";
 import { MAX_ZOOM, MIN_ZOOM } from "../designSession";
 import {
   REVIEW_SIZES,
@@ -471,8 +472,8 @@ export function ReviewCanvasView(props: ReviewCanvasViewProps) {
   useEffect(() => {
     if (stage === null) return;
     const onWheel = (event: WheelEvent) => {
-      const target = event.target as Element;
-      if (target.closest("[data-canvas-chrome]") !== null) return;
+      const pinch = isPinch(event);
+      if (wheelOwnerAt(event.target, pinch) !== "canvas") return;
       const from = viewNow.current;
       if (from === null) return;
       event.preventDefault();
@@ -480,7 +481,7 @@ export function ReviewCanvasView(props: ReviewCanvasViewProps) {
       glide.current = null;
       const box = stage.getBoundingClientRect();
       const at = { x: event.clientX - box.left, y: event.clientY - box.top };
-      if (event.ctrlKey || event.metaKey) {
+      if (pinch) {
         const step = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
         const factor = Math.exp(-clamp(step, -60, 60) * (event.ctrlKey ? 0.01 : 0.004));
         const zoom = clamp(from.zoom * factor, MIN_ZOOM, MAX_ZOOM);
