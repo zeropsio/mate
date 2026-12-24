@@ -421,8 +421,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   },
   {
     // What a change's pages on the canvas know beside themselves: how the change's Mate's own
-    // browser read each page (where it ended, the element under a point) and where the change's
-    // own lines hold an element's words.
+    // browser read each page (where it ended, the element under a point), what differs between
+    // its two reads, and where the change's own lines hold an element's words.
     concept: "what a change's pages on the canvas know",
     owner: [
       `${WEB}/components/zerops/designs/review/reviewRead.logic.ts`,
@@ -436,6 +436,8 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       "elementAt",
       "elementChangedSince",
       "whereInChange",
+      "pageDifferences",
+      "PageDifference",
       "diffLines",
       "elementWords",
       "inChangeWords",

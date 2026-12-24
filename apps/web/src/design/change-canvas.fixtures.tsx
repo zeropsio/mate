@@ -56,7 +56,13 @@ export const page = (key: string, name: string, path: string, extra: Partial<Rev
     ...extra,
   }) satisfies ReviewPage;
 
-export const PAGES = [page("app", "app", "/"), page("app:beans", "app · Beans", "/beans")];
+/** The beans page the change leaves as it was (it stands last: "Same as now"), then the home page. */
+export const PAGES = [
+  page("app:beans", "app · Beans", "/beans", {
+    change: { copy: "Draft #12", at: { kind: "open", url: NOW_URL, address: draft } },
+  }),
+  page("app", "app", "/"),
+];
 
 const PICTURES: Readonly<Record<string, string>> = {
   "now:desktop": new URL("./app-page-desktop.jpg", import.meta.url).href,
@@ -87,7 +93,7 @@ const READ: Readonly<
 /** The lines #12 changes in its one repository's home page. */
 const HOME_PATCH = [
   "diff --git a/src/pages/Home.tsx b/src/pages/Home.tsx",
-  "@@ -18,9 +18,9 @@ export function Home() {",
+  "@@ -18,10 +18,9 @@ export function Home() {",
   '       <p className="eyebrow">Roasted on Tuesdays</p>',
   "-      <h1>Small lots from farms we visit every harvest.</h1>",
   "+      <h1>Small lots, roasted the week you order.</h1>",
@@ -98,6 +104,7 @@ const HOME_PATCH = [
   '-        <Button variant="solid">Shop this season</Button>',
   '+        <Button variant="solid">Shop the harvest</Button>',
   '         <Button variant="pill">How we buy</Button>',
+  '-        <Button variant="pill">Gift a bag</Button>',
 ].join("\n");
 
 type Reads = "reads" | "signIn" | "older" | "reading";

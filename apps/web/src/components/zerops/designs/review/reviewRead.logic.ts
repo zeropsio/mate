@@ -227,3 +227,89 @@ export function elementChangedSince(
     Math.abs(now.h - element.h) > 2
   );
 }
+
+/** One difference between a page as it is now and as the change makes it, on the side it shows. */
+export interface PageDifference {
+  /** `gone` stands on "Now"; the others on "This change". */
+  readonly kind: "words" | "new" | "size" | "gone";
+  readonly element: DesignPageElement;
+}
+
+/** A size differs past a tenth of itself and a few pixels: less is the page reflowing around. */
+const resized = (was: number, now: number) =>
+  Math.abs(was - now) > 4 && Math.abs(was - now) > 0.1 * Math.max(was, now);
+const parentOf = (selector: string) => selector.slice(0, Math.max(0, selector.lastIndexOf(" > ")));
+const inside = (inner: DesignPageElement, outer: DesignPageElement) =>
+  inner !== outer &&
+  inner.x >= outer.x &&
+  inner.y >= outer.y &&
+  inner.x + inner.w <= outer.x + outer.w &&
+  inner.y + inner.h <= outer.y + outer.h;
+
+/**
+ * What differs between two reads of a page at one width, element by element: an element of the
+ * change is the same as one of now by its tag and words, else by its place in the page
+ * (`selector`). The same, it differs where its size does by more than a tenth (a move alone, or a
+ * reflow, follows from what changed around it, never a difference of its own; nor does a size a
+ * sibling's coming or going made); by its place only, its words changed; matched by
+ * neither, it is new. An element of now that nothing of the change matches is gone. Only the
+ * innermost of words and sizes is kept (a section's words change with its heading's), and only the
+ * outermost of what is new or gone (a new section's insides are new with it).
+ */
+export function pageDifferences(
+  now: ReadonlyArray<DesignPageElement>,
+  change: ReadonlyArray<DesignPageElement>,
+): ReadonlyArray<PageDifference> {
+  const key = (element: DesignPageElement) => `${element.tag} ${element.words}`;
+  const nowByWords = new Map<string, DesignPageElement[]>();
+  for (const element of now)
+    if (element.words !== "")
+      nowByWords.set(key(element), [...(nowByWords.get(key(element)) ?? []), element]);
+  const nowBySelector = new Map(now.map((element) => [element.selector, element]));
+  const matched = new Set<DesignPageElement>();
+  const found: Array<PageDifference & { readonly was?: DesignPageElement }> = [];
+  for (const element of change) {
+    const same =
+      element.words === ""
+        ? undefined
+        : nowByWords.get(key(element))?.find((each) => !matched.has(each));
+    const placed = nowBySelector.get(element.selector);
+    const was = same ?? (placed?.tag === element.tag && !matched.has(placed) ? placed : undefined);
+    if (was === undefined) {
+      found.push({ kind: "new", element });
+      continue;
+    }
+    matched.add(was);
+    if (was.words !== element.words) found.push({ kind: "words", element, was });
+    else if (resized(was.w, element.w) || resized(was.h, element.h))
+      found.push({ kind: "size", element, was });
+  }
+  for (const element of now) if (!matched.has(element)) found.push({ kind: "gone", element });
+  const gone = found.filter((difference) => difference.kind === "gone");
+  const shown = found.filter(({ kind }) => kind !== "gone");
+  return found
+    .filter((difference) => {
+      if (difference.kind === "new" || difference.kind === "gone")
+        return !found.some(
+          (other) => other.kind === difference.kind && inside(difference.element, other.element),
+        );
+      // Words or a size that change with what changed inside them (or went from inside them),
+      // and a size that follows from a sibling that came or went.
+      const { was } = difference;
+      const siblings = (selector: string) =>
+        found.some(
+          (other) =>
+            (other.kind === "new" || other.kind === "gone") &&
+            parentOf(other.element.selector) === parentOf(selector),
+        );
+      return (
+        !shown.some((other) => inside(other.element, difference.element)) &&
+        (was === undefined || !gone.some((other) => inside(other.element, was))) &&
+        !(
+          difference.kind === "size" &&
+          (siblings(difference.element.selector) || (was !== undefined && siblings(was.selector)))
+        )
+      );
+    })
+    .map(({ kind, element }) => ({ kind, element }));
+}

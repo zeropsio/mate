@@ -17,6 +17,7 @@ import {
   ArrowRightIcon,
   CheckIcon,
   ChevronLeftIcon,
+  ChevronRightIcon,
   ExternalLinkIcon,
   FoldVerticalIcon,
   LockIcon,
@@ -76,7 +77,9 @@ import {
   whereInChange,
   diffLines,
   pageAskKey,
+  pageDifferences,
   type ChangeFileLines,
+  type PageDifference,
   type InChange,
   type PageAsk,
   type PageReader,
@@ -94,6 +97,8 @@ const FIT_EDGE = 72;
 const FIT_HEAD = 96;
 /** Under them, for the tools' bar. */
 const FIT_FOOT = 104;
+/** How long the view takes to go to a difference. */
+const GLIDE_MS = 260;
 
 interface View {
   readonly x: number;
@@ -205,12 +210,11 @@ export interface ReviewCanvasProps {
 type Tool = "move" | "note";
 
 /**
- * The pages read: each at a desktop's width (its sign-in shows on every size's head), at a phone's
- * where a note stands on it, and a pair's whole pages where they are shown whole.
+ * The pages read: each side at each size (what differs between them is the two reads), and a
+ * pair's whole pages where they are shown whole.
  */
 function pageAsksOf(
   pages: ReadonlyArray<ReviewPage>,
-  notes: ReadonlyArray<ReviewNote>,
   whole: ReadonlySet<string>,
 ): ReadonlyArray<PageAsk> {
   const out: PageAsk[] = [];
@@ -220,23 +224,27 @@ function pageAsksOf(
         const url = urlOf(page, side);
         if (url === null) continue;
         const { width } = LIVE_SIZES[size];
-        const noted = notes.some(
-          (note) => note.page === page.key && note.side === side && note.size === size,
-        );
-        if (size === "desktop" || noted) out.push({ url, width });
+        out.push({ url, width });
         if (whole.has(pairId(page.key, size))) out.push({ url, width, whole: true });
       }
   return out;
 }
 
+/** One difference where it stands: its page, size and side, and its frame's id. */
+interface Mark extends PageDifference {
+  readonly id: string;
+  readonly page: ReviewPage;
+  readonly size: ReviewSize;
+  readonly side: ReviewSideName;
+  readonly frame: string;
+}
+
 /** The canvas in a conversation: what it reads beside the pages, and the pairs shown whole. */
 export function ReviewCanvas(props: ReviewCanvasProps) {
-  const change = reviewedChangeKey(props.appId, props.number);
-  const notes = useChangeNotes(change);
   const [whole, setWhole] = useState<ReadonlySet<string>>(() => new Set());
   const reader = usePageReader(props.mateProjectId);
   const lines = useChangeLines(props.appId, props.number);
-  const asks = useMemo(() => pageAsksOf(props.pages, notes, whole), [notes, props.pages, whole]);
+  const asks = useMemo(() => pageAsksOf(props.pages, whole), [props.pages, whole]);
   const reads = usePageReads(reader, asks);
   const readOf = useCallback((ask: PageAsk) => reads.get(pageAskKey(ask)), [reads]);
   const onWhole = useCallback((pair: string, shown: boolean) => {
@@ -271,7 +279,7 @@ export interface ReviewCanvasViewProps extends ReviewCanvasProps {
 }
 
 export function ReviewCanvasView(props: ReviewCanvasViewProps) {
-  const { pages, whole, readOf: readAsk, reader } = props;
+  const { whole, readOf: readAsk, reader } = props;
   const change = reviewedChangeKey(props.appId, props.number);
   const notes = useChangeNotes(change);
   const files = useMemo(
@@ -305,6 +313,69 @@ export function ReviewCanvasView(props: ReviewCanvasViewProps) {
     },
     [readOf],
   );
+  // What differs, page by page and size by size, from the two reads; nothing where either is
+  // not the page itself.
+  const marks = useMemo(() => {
+    const out: Mark[] = [];
+    for (const page of props.pages)
+      for (const size of REVIEW_SIZES) {
+        const now = standingOf(page, "now", size);
+        const made = standingOf(page, "change", size);
+        if (now.kind !== "page" || made.kind !== "page") continue;
+        pageDifferences(now.elements, made.elements).forEach((difference, index) => {
+          const side = difference.kind === "gone" ? "now" : "change";
+          out.push({
+            ...difference,
+            id: `${page.key}:${size}:${String(index)}`,
+            page,
+            size,
+            side,
+            frame: frameId(page.key, side, size),
+          });
+        });
+      }
+    return out;
+  }, [props.pages, standingOf]);
+  /** Each page read at every size the same as now. */
+  const sameAsNow = useMemo(
+    () =>
+      new Set(
+        props.pages
+          .filter((page) =>
+            REVIEW_SIZES.every(
+              (size) =>
+                standingOf(page, "now", size).kind === "page" &&
+                standingOf(page, "change", size).kind === "page",
+            ),
+          )
+          .filter((page) => !marks.some((mark) => mark.page.key === page.key))
+          .map((page) => page.key),
+      ),
+    [marks, props.pages, standingOf],
+  );
+  // The pages with a difference first; one the same as now stands last.
+  const pages = useMemo(
+    () => [
+      ...props.pages.filter((page) => !sameAsNow.has(page.key)),
+      ...props.pages.filter((page) => sameAsNow.has(page.key)),
+    ],
+    [props.pages, sameAsNow],
+  );
+  // The walk: each difference once (the first size it shows at), in the order the pages stand.
+  const walk = useMemo(() => {
+    const seen = new Set<string>();
+    return pages.flatMap((page) =>
+      marks.filter((mark) => {
+        if (mark.page.key !== page.key) return false;
+        const key = `${page.key} ${mark.side} ${mark.kind} ${mark.element.tag} ${mark.element.words}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      }),
+    );
+  }, [marks, pages]);
+  const [walked, setWalked] = useState<number | null>(null);
+
   const pictureOf = useCallback(
     (page: ReviewPage, side: ReviewSideName, size: ReviewSize) => {
       if (!whole.has(pairId(page.key, size))) return null;
@@ -351,6 +422,36 @@ export function ReviewCanvasView(props: ReviewCanvasViewProps) {
     return () => observer.disconnect();
   }, [stage]);
 
+  /** Moves the view to `to` in a short ease-out; any hand on the canvas stops it where it is. */
+  const glide = useRef<number | null>(null);
+  const stopGlide = () => {
+    if (glide.current !== null) cancelAnimationFrame(glide.current);
+    glide.current = null;
+  };
+  const glideTo = (to: View) => {
+    const from = viewNow.current;
+    stopGlide();
+    if (from === null) return setOwn(to);
+    const start = performance.now();
+    const step = (time: number) => {
+      const t = Math.min(1, (time - start) / GLIDE_MS);
+      const eased = 1 - (1 - t) ** 3;
+      setOwn({
+        zoom: from.zoom + (to.zoom - from.zoom) * eased,
+        x: from.x + (to.x - from.x) * eased,
+        y: from.y + (to.y - from.y) * eased,
+      });
+      glide.current = t < 1 ? requestAnimationFrame(step) : null;
+    };
+    glide.current = requestAnimationFrame(step);
+  };
+  useEffect(
+    () => () => {
+      if (glide.current !== null) cancelAnimationFrame(glide.current);
+    },
+    [],
+  );
+
   // The wheel moves the canvas and a pinch zooms it at the pointer, by the design canvas's own
   // numbers (`useCanvasHands`): one canvas to the hand, whatever stands on it.
   useEffect(() => {
@@ -361,6 +462,8 @@ export function ReviewCanvasView(props: ReviewCanvasViewProps) {
       const from = viewNow.current;
       if (from === null) return;
       event.preventDefault();
+      if (glide.current !== null) cancelAnimationFrame(glide.current);
+      glide.current = null;
       const box = stage.getBoundingClientRect();
       const at = { x: event.clientX - box.left, y: event.clientY - box.top };
       if (event.ctrlKey || event.metaKey) {
@@ -406,7 +509,49 @@ export function ReviewCanvasView(props: ReviewCanvasViewProps) {
     [frames, stage],
   );
 
-  // Keys: V and N pick the tool; Escape gives a used page back, then leaves the Note tool. The
+  /** Shows a pair whole or at its first screen; the view stays where it is. */
+  const showWhole = (pair: string, shown: boolean) => {
+    if (own === null && view !== null) setOwn(view);
+    props.onWhole(pair, shown);
+  };
+  /** Goes to the walk's difference `index`: in the middle of the view, near enough to read. */
+  const walkTo = (index: number) => {
+    const mark = walk[index];
+    const frame = mark === undefined ? undefined : frames.find((each) => each.id === mark.frame);
+    if (mark === undefined || frame === undefined || room === null || view === null) return;
+    setWalked(index);
+    const { element } = mark;
+    // Below the first screen it is on the whole page.
+    const pair = pairId(mark.page.key, mark.size);
+    if (element.y + element.h > frame.height && !whole.has(pair)) showWhole(pair, true);
+    const box = { x: frame.x + element.x, y: frame.y + element.y, w: element.w, h: element.h };
+    const zoom = clamp(
+      Math.max(view.zoom, Math.min(1, (0.4 * room.width) / box.w, (0.3 * room.height) / box.h)),
+      MIN_ZOOM,
+      MAX_ZOOM,
+    );
+    glideTo({
+      zoom,
+      x: room.width / 2 - (box.x + box.w / 2) * zoom,
+      y: room.height / 2 - (box.y + box.h / 2) * zoom,
+    });
+  };
+  const walkStep = (by: 1 | -1) => {
+    if (walk.length === 0) return;
+    walkTo(
+      walked === null
+        ? by === 1
+          ? 0
+          : walk.length - 1
+        : (walked + by + walk.length) % walk.length,
+    );
+  };
+  const walkStepNow = useRef(walkStep);
+  useLayoutEffect(() => {
+    walkStepNow.current = walkStep;
+  });
+
+  // Keys: V and N pick the tool; ] and [ walk the differences; Escape gives a used page back, then leaves the Note tool. The
   // dialog around the canvas hears Escape after these and closes only when nothing else took it.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -424,6 +569,8 @@ export function ReviewCanvasView(props: ReviewCanvasViewProps) {
       if (event.key === "v" || event.key === "V") setTool("move");
       if (event.key === "n" || event.key === "N") setTool("note");
       if (event.key === "1" && event.shiftKey) setOwn(null);
+      if (event.key === "]") walkStepNow.current(1);
+      if (event.key === "[") walkStepNow.current(-1);
     };
     window.addEventListener("keydown", onKey, { capture: true });
     return () => window.removeEventListener("keydown", onKey, { capture: true });
@@ -436,9 +583,29 @@ export function ReviewCanvasView(props: ReviewCanvasViewProps) {
     // A press on the canvas ends what was being written; the press itself moves no focus (see
     // `onMouseDown`), so a note put down by it keeps the field it opens with.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    stopGlide();
     // A press outside a used page gives the canvas its presses back, and closes an open note.
     if (used !== null) setUsed(null);
     setOpen(null);
+    // A press on a difference puts a note on it, whichever the tool.
+    const markId = (event.target as Element).closest<HTMLElement>("[data-review-mark]")?.dataset
+      .reviewMark;
+    const mark = markId === undefined ? undefined : marks.find((each) => each.id === markId);
+    if (mark !== undefined && event.button === 0) {
+      const id = `note-${Date.now().toString(36)}`;
+      useReviewNotes.getState().put(change, {
+        id,
+        page: mark.page.key,
+        side: mark.side,
+        size: mark.size,
+        x: Math.round(mark.element.x + mark.element.w / 2),
+        y: Math.round(mark.element.y + mark.element.h / 2),
+        text: "",
+      });
+      setOpen(id);
+      setTool("move");
+      return;
+    }
     if (tool === "note" && event.button === 0) {
       const hit = frameAt(event);
       if (hit === null) return;
@@ -480,11 +647,6 @@ export function ReviewCanvasView(props: ReviewCanvasViewProps) {
     const pair = pairId(hit.frame.page.key, hit.frame.size);
     if (whole.has(pair)) showWhole(pair, false);
     setUsed(hit.frame.id);
-  };
-  /** Shows a pair whole or at its first screen; the view stays where it is. */
-  const showWhole = (pair: string, shown: boolean) => {
-    if (own === null && view !== null) setOwn(view);
-    props.onWhole(pair, shown);
   };
 
   const saidOf = (note: ReviewNote): NoteSaid => {
@@ -589,6 +751,7 @@ export function ReviewCanvasView(props: ReviewCanvasViewProps) {
                       : (shown) => showWhole(pair, shown)
                   }
                   picture={pictureOf(frame.page, frame.side, frame.size)?.url ?? null}
+                  same={frame.side === "change" && sameAsNow.has(frame.page.key)}
                   signIn={desktop.kind === "elsewhere" && desktop.signIn}
                   used={used === frame.id}
                   whole={
@@ -598,6 +761,29 @@ export function ReviewCanvasView(props: ReviewCanvasViewProps) {
                         ? "reading"
                         : "on"
                   }
+                />
+              );
+            })}
+            {marks.map((mark) => {
+              const frame = frames.find((each) => each.id === mark.frame);
+              const { element } = mark;
+              if (frame === undefined || used === frame.id || element.y >= frame.height)
+                return null;
+              const walking = walked !== null && walk[walked]?.id === mark.id;
+              return (
+                <div
+                  aria-hidden="true"
+                  className="absolute top-0 left-0 cursor-pointer rounded-mark"
+                  data-review-mark={mark.id}
+                  key={mark.id}
+                  style={{
+                    transform: `translate(${String(frame.x + element.x)}px, ${String(frame.y + element.y)}px)`,
+                    width: element.w,
+                    height: Math.min(element.h, frame.height - element.y),
+                    // One colour, as thin at every zoom; the one walked to a little stronger.
+                    outline: `calc(${walking ? "3px" : "1.5px"} / var(--vz, 1)) solid color-mix(in oklab, var(--color-primary) ${walking ? "90%" : "60%"}, transparent)`,
+                    outlineOffset: "calc(3px / var(--vz, 1))",
+                  }}
                 />
               );
             })}
@@ -685,6 +871,40 @@ export function ReviewCanvasView(props: ReviewCanvasViewProps) {
               </Toggle>
             </Tip>
           </ToggleGroup>
+          {walk.length === 0 ? null : (
+            <>
+              <Separator className="mx-1 h-4" orientation="vertical" />
+              <Tip keys="[" label="The difference before">
+                <Button
+                  aria-label="The difference before"
+                  onClick={() => walkStep(-1)}
+                  size="icon-xs"
+                  variant="ghost"
+                >
+                  <ChevronLeftIcon aria-hidden />
+                </Button>
+              </Tip>
+              <Tip keys="]" label="The next difference">
+                <Button onClick={() => walkStep(1)} size="xs" variant="ghost">
+                  <span className="tabular-nums">
+                    {walked === null || walked >= walk.length
+                      ? oneOrMany(walk.length, "1 change", `${String(walk.length)} changes`)
+                      : `${String(walked + 1)} of ${String(walk.length)}`}
+                  </span>
+                </Button>
+              </Tip>
+              <Tip keys="]" label="The next difference">
+                <Button
+                  aria-label="The next difference"
+                  onClick={() => walkStep(1)}
+                  size="icon-xs"
+                  variant="ghost"
+                >
+                  <ChevronRightIcon aria-hidden />
+                </Button>
+              </Tip>
+            </>
+          )}
           {props.mate === undefined ? null : (
             <>
               <Separator className="mx-1 h-4" orientation="vertical" />
@@ -729,6 +949,8 @@ const PageFrame = memo(function PageFrame(props: {
   readonly onWhole: ((shown: boolean) => void) | undefined;
   /** The whole page's picture, once it came. */
   readonly picture: string | null;
+  /** Read at every size the same as now. */
+  readonly same: boolean;
 }) {
   const { frame, onWhole } = props;
   const side: ReviewSide = frame.page[frame.side];
@@ -755,6 +977,7 @@ const PageFrame = memo(function PageFrame(props: {
         <span className="min-w-0 flex-1 truncate">
           <span className="font-medium text-foreground">{SIDE_HEAD[frame.side]}</span>
           <span className="opacity-70">{` · ${name} · ${side.copy}`}</span>
+          {props.same ? <span className="opacity-70"> · Same as now</span> : null}
         </span>
         <span className="flex shrink-0 items-center gap-0.5" data-canvas-chrome="">
           {props.signIn && url !== null ? (

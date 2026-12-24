@@ -27,6 +27,6 @@ export default defineFlow(states, {
     "sign-in": changeCanvasScene(PAGES, { reads: "signIn" }),
     older: changeCanvasScene(PAGES, { reads: "older" }),
     reading: changeCanvasScene(PAGES, { reads: "reading" }),
-    whole: changeCanvasScene(PAGES.slice(0, 1), { whole: ["app:desktop"] }),
+    whole: changeCanvasScene(PAGES.slice(1), { whole: ["app:desktop"] }),
   },
 });
