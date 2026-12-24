@@ -627,6 +627,22 @@ export async function separateJoin(store: DesignSessionStore): Promise<void> {
   const free = look.position === "absolute" || look.position === "fixed";
   const left = number(look.style.left);
   const top = number(look.style.top);
+  // A turned shape turns round its middle; each part keeps the turn round its own, so its
+  // middle goes where the turn round the shape's middle had put it.
+  const rotate = look.style.rotate ?? "none";
+  const angle = /^[xy]\s/u.test(rotate) ? 0 : angleOf(rotate);
+  const middle = {
+    x: left + number(look.style.width, look.box.width) / 2,
+    y: top + number(look.style.height, look.box.height) / 2,
+  };
+  const turned = (x: number, y: number, width: number, height: number) => {
+    const dx = x + width / 2 - middle.x;
+    const dy = y + height / 2 - middle.y;
+    return {
+      left: middle.x + dx * Math.cos(angle) - dy * Math.sin(angle) - width / 2,
+      top: middle.y + dx * Math.sin(angle) + dy * Math.cos(angle) - height / 2,
+    };
+  };
   const keep = attributesOf(join, [
     "class",
     "style",
@@ -648,7 +664,17 @@ export async function separateJoin(store: DesignSessionStore): Promise<void> {
         style: {
           width: px(own.width * sx),
           height: px(own.height * sy),
-          ...(free ? { left: px(left + (own.x - vx) * sx), top: px(top + (own.y - vy) * sy) } : {}),
+          ...(free
+            ? (() => {
+                const at = turned(
+                  left + (own.x - vx) * sx,
+                  top + (own.y - vy) * sy,
+                  own.width * sx,
+                  own.height * sy,
+                );
+                return { left: px(at.left), top: px(at.top) };
+              })()
+            : {}),
         },
       },
     ];
