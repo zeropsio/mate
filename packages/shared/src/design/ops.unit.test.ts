@@ -294,7 +294,7 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(both).toContain("left: 70px");
   });
 
-  // witness: packages/shared/src/design/ops.ts |           from.has(one) && →           false &&
+  // witness: packages/shared/src/design/ops.ts | const { text: html, inside: fresh } = pieceWithout(after, now, node, (one) => from.has(one)); → const { text: html, inside: fresh } = pieceWithout(after, now, node, () => false);
   it("DSG-OPS-WRAP: A write from outside that puts found elements into a new one gives an insert of only what is new and moves for the found ones, which keep their ids, each element once; put back on its copy it gives the page as written; breaks: wrapping two headings in a group copies them and loses a colleague's change on them", () => {
     const copy = project(page("<h1>Top</h1>", "<h2>Plans</h2>", "<h3>Sub</h3>"));
     const wrapped = page(
@@ -313,6 +313,18 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(both).toContain('<h2 title="b">Plans</h2>');
     expect(both.match(/<h2/gu)).toHaveLength(1);
     expect(both.match(/<span>x<\/span>/gu)).toHaveLength(1);
+  });
+
+  // witness: packages/shared/src/design/ops.ts |   return [...ops, ...deletes]; →   return [...deletes, ...ops];
+  it("DSG-OPS-UNWRAP: A write from outside that takes a group away and keeps what it held moves those out before the group goes, with their ids, and put back on its copy gives the page as written; breaks: undoing a group deletes the headings it held", () => {
+    const flat = page("<h1>Top</h1>", "<h2>Plans</h2>", "<h3>Sub</h3>");
+    const grouped = project(
+      page("<h1>Top</h1>", '<div class="flex">', "  <h2>Plans</h2>", "  <h3>Sub</h3>", "</div>"),
+    );
+    const ops = diffOps(grouped, flat, { seat: "juno", clock: 8 });
+    const back = pageNow(FILE, grouped, [step("juno", 8, ...ops)]);
+    expect(back.text).toBe(flat);
+    expect([...back.ids.values()]).toEqual(["c:p0:0", "c:p0:2", "c:p0:3"]);
   });
 
   // witness: packages/shared/src/design/ops.ts | if (nowIds.has(node) || !nowIds.has(parent)) continue; → continue;
@@ -671,6 +683,18 @@ describe("structure decided by the order", () => {
     const text = pageNow(FILE, start2, [del, words, back]).text;
     expect(text).toContain("Hello");
     expect(text).toContain("<span>new</span>");
+  });
+
+  // witness: packages/shared/src/design/ops.ts | const words = el.kids.filter((kid) => typeof kid === "string").join(""); → const words = el.kids.map((kid) => (typeof kid === "string" ? kid : sourceOf(kid))).join("");
+  it("DSG-OPS-WORDSBACK: Words taken back on an element that holds elements go back to what they were, also from a save that holds them; breaks: an undone heading keeps its new words on every Mate that read the save", () => {
+    const start2 = project(page("<h3>Hi <b>there</b></h3>"));
+    const words = step("mira", 3, { op: "text", id: "c:p0:0", to: "Hello", from: "Hi" });
+    const back = step("mira", 4, { op: "undo", of: { seat: "mira", clock: 3 } });
+    const saved = pageNow(FILE, start2, [words]);
+    expect(saved.text).toContain("Hello");
+    const now = pageNow(FILE, { text: saved.text, ids: saved.ids }, [words, back]).text;
+    expect(now).toContain("Hi");
+    expect(now).not.toContain("Hello");
   });
 
   // witness: packages/shared/src/design/ops.ts | first.op.ids === undefined → true

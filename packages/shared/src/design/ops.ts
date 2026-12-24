@@ -1227,10 +1227,9 @@ function foldPage(
       case "attr":
         return (el.attributes.get(op.name) ?? null) === op.to;
       case "text": {
-        const inner = el.kids
-          .map((kid) => (typeof kid === "string" ? kid : sourceOf(kid)))
-          .join("");
-        return inner.trim() === textHtml(op.to);
+        // Its words, the elements it holds left out (they stay when words are set).
+        const words = el.kids.filter((kid) => typeof kid === "string").join("");
+        return words.trim() === textHtml(op.to);
       }
       default:
         return true;
@@ -1778,28 +1777,22 @@ export function diffOps(
   const nowIds = new Map<NodeId, Id>([[now.body, "body"]]);
   for (const [a, b] of to) nowIds.set(b, idOf(a));
   let made = 0;
-  const sourceIn = (text: string, tree: ScreenTree, node: NodeId) => {
-    const [start, end] = tree.nodes.get(node)!.range;
-    return text.slice(start, end);
-  };
-  // Deleted: the outermost of what is not found again.
+
+  // Deleted: the outermost of what is not found again, without what it held that was found again
+  // (that moves out by its own op); after the puts and moves, so what leaves it is out first.
+  const deletes: Array<Op> = [];
   for (const node of order) {
     if (to.has(node)) continue;
     const parent = was.nodes.get(node)!.parent;
     if (parent !== null && parent !== was.body && !to.has(parent)) continue;
     const siblings = was.nodes.get(parent ?? was.body)!.children;
     const before = siblings[siblings.indexOf(node) - 1];
-    const at = order.indexOf(node);
-    const ids = order.flatMap((one, index) => {
-      const [x, y] = was.nodes.get(one)!.range;
-      const [u, v] = was.nodes.get(node)!.range;
-      return x >= u && y <= v ? [page.ids.get(index)!] : [];
-    });
-    ops.push({
+    const { text: piece, inside } = pieceWithout(page.text, was, node, (one) => to.has(one));
+    deletes.push({
       op: "delete",
-      id: page.ids.get(at)!,
-      was: sourceIn(page.text, was, node),
-      ids,
+      id: idOf(node),
+      was: piece,
+      ids: inside.map(idOf),
       parent: parent === null ? "body" : idOf(parent),
       after: before === undefined ? null : idOf(before),
     });
@@ -1817,46 +1810,13 @@ export function diffOps(
     if (old === undefined) {
       // Put in already with the new element it stands in.
       if (nowIds.has(node) || !nowIds.has(parent)) continue;
-      const [x, y] = now.nodes.get(node)!.range;
-      const within = (one: NodeId, [u, v]: TextRange) => {
-        const [a, b] = now.nodes.get(one)!.range;
-        return a >= u && b <= v;
-      };
-      const inner = ordered(now).filter((one) => one !== node && within(one, [x, y]));
       // What it holds that was found again stays out of it: moved in by its own op, its id kept.
-      const kept = inner.filter(
-        (one) =>
-          from.has(one) &&
-          !inner.some(
-            (other) => other !== one && from.has(other) && within(one, now.nodes.get(other)!.range),
-          ),
-      );
-      const fresh = [
-        node,
-        ...inner.filter((one) => !kept.some((top) => within(one, now.nodes.get(top)!.range))),
-      ];
+      const { text: html, inside: fresh } = pieceWithout(after, now, node, (one) => from.has(one));
       fresh.forEach((one, n) =>
         nowIds.set(one, `s:${step.seat}:${String(step.clock)}:${String(made + n)}`),
       );
       const id = nowIds.get(node)!;
       made += fresh.length;
-      let html = "";
-      let cursor = x;
-      for (const top of kept) {
-        let [u, v] = now.nodes.get(top)!.range;
-        // On lines of its own, its lines go with it.
-        const start = after.lastIndexOf("\n", u - 1) + 1;
-        const end = after.indexOf("\n", v);
-        if (
-          /^[ \t]*$/u.test(after.slice(start, u)) &&
-          end >= 0 &&
-          /^[ \t]*$/u.test(after.slice(v, end))
-        )
-          [u, v] = [start, end + 1];
-        html += after.slice(cursor, Math.max(cursor, u));
-        cursor = Math.max(cursor, v);
-      }
-      html += after.slice(cursor, y);
       ops.push({ op: "insert", id, html: asBlock(html), ...place });
       continue;
     }
@@ -1901,7 +1861,49 @@ export function diffOps(
     if (b.children.length === 0 && a.children.length === 0 && a.text !== b.text && b.text !== null)
       ops.push({ op: "text", id, to: b.text, from: a.text ?? "" });
   }
-  return ops;
+  return [...ops, ...deletes];
+}
+
+/**
+ * An element's text without what it holds that `found` names (the outermost of them, with their
+ * lines where they stand on their own), and the elements left in it, in document order.
+ */
+function pieceWithout(
+  text: string,
+  tree: ScreenTree,
+  node: NodeId,
+  found: (one: NodeId) => boolean,
+): { readonly text: string; readonly inside: ReadonlyArray<NodeId> } {
+  const [x, y] = tree.nodes.get(node)!.range;
+  const within = (one: NodeId, [u, v]: TextRange) => {
+    const [a, b] = tree.nodes.get(one)!.range;
+    return a >= u && b <= v;
+  };
+  const inner = ordered(tree).filter((one) => one !== node && within(one, [x, y]));
+  const out = inner.filter(
+    (one) =>
+      found(one) &&
+      !inner.some(
+        (other) => other !== one && found(other) && within(one, tree.nodes.get(other)!.range),
+      ),
+  );
+  const inside = [
+    node,
+    ...inner.filter((one) => !out.some((top) => within(one, tree.nodes.get(top)!.range))),
+  ];
+  let piece = "";
+  let cursor = x;
+  for (const top of out) {
+    let [u, v] = tree.nodes.get(top)!.range;
+    // On lines of its own, its lines go with it.
+    const start = text.lastIndexOf("\n", u - 1) + 1;
+    const end = text.indexOf("\n", v);
+    if (/^[ \t]*$/u.test(text.slice(start, u)) && end >= 0 && /^[ \t]*$/u.test(text.slice(v, end)))
+      [u, v] = [start, end + 1];
+    piece += text.slice(cursor, Math.max(cursor, u));
+    cursor = Math.max(cursor, v);
+  }
+  return { text: piece + text.slice(cursor, y), inside };
 }
 
 /** A theme's tokens by their id, `t:--name` for the base value and `t:--name@dark` for a theme's. */
