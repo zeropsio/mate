@@ -65,17 +65,26 @@ export function useRoomPeople(room: DesignRoom | undefined): ReadonlyArray<RoomP
 
 export const personHue = (person: RoomPerson) => personMark(person).hue;
 
-/** The screen under a world point, and the point in its own pixels. */
+/**
+ * A world point as the room says it: from the screen it is on, else the nearest one, so a pointer
+ * between pages stands where it is on every canvas.
+ */
 function onScreen(store: DesignSessionStore, x: number, y: number): RoomPoint | null {
   const state = store.getState();
+  let nearest: { s: string; box: Box; far: number } | null = null;
   for (const screen of state.screens) {
     const box = screenBox(state, screen);
     if (!box) continue;
-    if (x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height) {
-      return { s: screen, x: Math.round(x - box.x), y: Math.round(y - box.y) };
-    }
+    const far = Math.hypot(
+      Math.max(box.x - x, 0, x - box.x - box.width),
+      Math.max(box.y - y, 0, y - box.y - box.height),
+    );
+    if (nearest === null || far < nearest.far) nearest = { s: screen, box, far };
+    if (far === 0) break;
   }
-  return null;
+  return nearest === null
+    ? null
+    : { s: nearest.s, x: Math.round(x - nearest.box.x), y: Math.round(y - nearest.box.y) };
 }
 
 /**
