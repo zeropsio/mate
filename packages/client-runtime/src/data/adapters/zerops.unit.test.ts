@@ -195,7 +195,6 @@ it.effect(
         projectId: "v33",
         organizationId: ORG,
         origin: "https://renamed-shop-8080.prg1.zerops.app",
-        asked: true,
       });
       expect(
         fixture.requests.filter(({ path }) => path === "/project/v33/service-stack?limit=500"),
