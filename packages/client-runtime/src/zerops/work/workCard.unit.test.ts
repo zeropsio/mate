@@ -2805,6 +2805,30 @@ it("WSA-NOTHING: A checked change main already holds whole says there is nothing
   expect(seen("clean", ["review", "drop"])).toEqual({ says: "Waits for a merger", presses: [] });
 });
 
+// witness: packages/client-runtime/src/zerops/work/workCard.ts | (change.hold.failed !== true && → (false &&
+it("WSA-NOTHING-MOVED: A checked change main already holds whole says so with Drop also after main moved on, and one with files of its own keeps HQ's Check again; breaks: a change with nothing left to merge offers its owner a check that leads nowhere, and hides the Drop that ends it", () => {
+  const seen = (mergeability: "empty" | "clean") => {
+    const { says, presses } = cardFrom(
+      {
+        may: ["review", "drop", "rebuild"],
+        asks: false,
+        standing: { draft: null, change: { kind: "main-moved", repo: "web" } },
+        next: null,
+        work: { state: "checked" },
+      } as never,
+      "dana",
+      undefined,
+      [{ repo: "web", mergeability }],
+    );
+    return { says, presses };
+  };
+  expect(seen("empty")).toEqual({
+    says: "Nothing to merge: main already has it",
+    presses: ["drop"],
+  });
+  expect(seen("clean").presses).toEqual(["update-preview"]);
+});
+
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts | return { lead: `${part} didn’t build` }; → return { whole: `${part} didn’t build` };
 it("WSA-FAILEDPART: A Draft whose Accept did not build names the part that did not build on its folded row, and leaves it to that part's tile on the open card, which would say it twice; breaks: a folded card hides which part failed, or the open one says it under the tile that says it", () => {
   const build = {

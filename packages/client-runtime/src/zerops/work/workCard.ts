@@ -865,7 +865,15 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
         ...(change.repoMerges === undefined ? {} : { repoMerges: change.repoMerges }),
         ...(change.mayMerge === true && !crewAtIt ? { mayMerge: true } : {}),
         // A merge under way is what holds it now; a hold returns if the merge does not go through.
-        ...(merging ? { merging: true } : change.hold === undefined ? {} : { hold: change.hold }),
+        // One main already holds whole has nothing left to hold: another check of it leads nowhere.
+        ...(merging
+          ? { merging: true }
+          : change.hold === undefined ||
+              (change.hold.failed !== true &&
+                change.nothingToMerge === true &&
+                change.mayMerge !== true)
+            ? {}
+            : { hold: change.hold }),
         ...(crewAtIt ||
         (!merging && (change.hold?.failed === true || repairing) && change.changing === true)
           ? { changing: true }
