@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { laySheets, type DesignSheet } from "./turnDesigns.logic";
+import { laySheets, sheetsGuessed, turnDesignRows, type DesignSheet } from "./turnDesigns.logic";
 
 const page = (title: string): DesignSheet => ({
   file: `${title}.html`,
@@ -18,4 +18,31 @@ it("DA-SHEET-NAMES: A narrow reply's new pages share its whole width however lon
   const widths = lines.flatMap((line) => line.sheets.map((sheet) => sheet.width));
   expect(widths).toHaveLength(3);
   expect(Math.min(...widths)).toBeGreaterThan(100);
+});
+
+const outcome = {
+  wrote: [
+    "/app/design/checkout/home.html",
+    "/app/design/checkout/home-phone.html",
+    "/app/design/checkout/gift.html",
+  ],
+  looked: [],
+  drew: [{ design: "checkout", file: "gift.html", how: "removed" as const }],
+};
+
+// witness: apps/web/src/components/zerops/designs/app/turnDesigns.logic.ts | ahead: list.state === "reading" ? designsAhead(wrote, looked, drew) : [] → ahead: designsAhead(wrote, looked, drew)
+it("DA-ROWS-AHEAD: A reply holds room for the pages its turn drew only while the Mate's list is read; breaks: a design deleted since, or a list that could not be read, keeps an empty room for ever", () => {
+  const reading = turnDesignRows({ list: { state: "reading" }, ...outcome });
+  expect(reading.designs).toEqual([]);
+  expect(reading.ahead).toEqual([{ folder: "checkout", pages: ["home.html", "home-phone.html"] }]);
+  expect(sheetsGuessed(reading.ahead[0]!.pages).map((sheet) => sheet.width)).toEqual([1440, 390]);
+  const gone = turnDesignRows({
+    list: { state: "known", designs: [{ path: "app/design/other", name: "Other" }] },
+    ...outcome,
+  });
+  expect(gone).toEqual({ designs: [], ahead: [] });
+  expect(turnDesignRows({ list: { state: "failed" }, ...outcome })).toEqual({
+    designs: [],
+    ahead: [],
+  });
 });

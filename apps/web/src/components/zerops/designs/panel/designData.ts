@@ -444,20 +444,20 @@ export function useDesignHistory(
     };
   }, [environmentId, host, path, savedAt]);
   const named = useDrawnBy(environmentId);
-  // What an earlier asking answered, until this one's answer is in its state.
+  // What an earlier asking answered for this same last save, until this one's answer is in its
+  // state: a design saved since is asked again, and nothing of the history before it stands.
   const own = read !== undefined && read.of === path ? read : undefined;
   const before =
     own !== undefined || path === null
       ? undefined
       : HISTORY_ASKED.get(historyKey(environmentId, path));
-  const answered = before?.answered;
-  const answeredAt = before?.savedAt ?? null;
+  const answered = before?.savedAt === savedAt ? before.answered : undefined;
   return useMemo(() => {
     const shown =
       own ??
       (answered === undefined
         ? undefined
-        : { savedAt: answeredAt, history: { state: "known", ...answered } as DesignHistoryRead });
+        : { savedAt, history: { state: "known", ...answered } as DesignHistoryRead });
     if (shown === undefined) return HISTORY_UNREAD;
     const { history } = shown;
     return history.state !== "known"
@@ -468,7 +468,7 @@ export function useDesignHistory(
           sittings: history.sittings.map((sitting) => ({ ...sitting, by: named(sitting.by) })),
           last: history.last.map((save) => ({ ...save, by: named(save.by) })),
         };
-  }, [answered, answeredAt, named, own, savedAt]);
+  }, [answered, named, own, savedAt]);
 }
 
 /** How long a state read is held: the addresses of its pictures are good for an hour at least. */

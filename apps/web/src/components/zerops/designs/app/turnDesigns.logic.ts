@@ -21,7 +21,7 @@ import type { DesignText } from "@t3tools/shared/design/model";
 import { partWords } from "@t3tools/shared/design/naming";
 import { readScreen } from "@t3tools/shared/design/tree";
 import { screenNameIn } from "../screenName";
-import type { DrawnFile } from "./drawnFiles.logic";
+import { designsAhead, type DesignAhead, type DrawnFile } from "./drawnFiles.logic";
 
 /** A screen's name as every surface says it: the design's one rule (`screenName.ts`). */
 export function screenTitleOf(files: ReadonlyMap<string, DesignText>, screen: string): string {
@@ -188,6 +188,36 @@ export function turnDesigns(input: {
     if (touched === undefined) return [];
     return [{ path: design.path, name: design.name, ...touched }];
   });
+}
+
+/**
+ * What a reply's design rows stand as: the designs it drew as the Mate's list holds them; while the
+ * list is read, the room their pages will take (`designsAhead`). Once the list is read a design it
+ * no longer holds has no row and no room, and a list that could not be read holds none.
+ */
+export function turnDesignRows(input: {
+  readonly list:
+    | { readonly state: "reading" | "failed" }
+    | {
+        readonly state: "known";
+        readonly designs: ReadonlyArray<{ readonly path: string; readonly name: string }>;
+      };
+  readonly wrote: ReadonlyArray<string>;
+  readonly looked: ReadonlyArray<string>;
+  readonly drew?: ReadonlyArray<DrawnFile>;
+}): { readonly designs: ReadonlyArray<TurnDesign>; readonly ahead: ReadonlyArray<DesignAhead> } {
+  const { list, wrote, looked, drew } = input;
+  if (list.state === "known")
+    return {
+      designs: turnDesigns({
+        designs: list.designs,
+        wrote,
+        looked,
+        ...(drew === undefined ? {} : { drew }),
+      }),
+      ahead: [],
+    };
+  return { designs: [], ahead: list.state === "reading" ? designsAhead(wrote, looked, drew) : [] };
 }
 
 /**

@@ -39,7 +39,7 @@ import { assetUrlOf, composeLibraryOf, designScreens } from "../panel/designFile
 import type { DesignLibrary } from "../source";
 import { useDesignReveal } from "../panel/designReveal";
 import { ScreenPicture } from "../panel/ScreenPicture";
-import { designsAhead, touchesDesigns, type DrawnFile } from "./drawnFiles.logic";
+import { touchesDesigns, type DrawnFile } from "./drawnFiles.logic";
 import {
   SHEET_LINE_GAP,
   SHEET_GAP,
@@ -50,7 +50,7 @@ import {
   laySheets,
   sheetsGuessed,
   sheetsOf,
-  turnDesigns,
+  turnDesignRows,
   type DesignSheets,
   type TurnDesign,
 } from "./turnDesigns.logic";
@@ -119,24 +119,23 @@ function TurnDesignRows(props: {
 }) {
   const given = use(GivenDesignsContext);
   const list = useDesignList(props.threadRef.environmentId);
-  const known = given?.designs ?? (list.state === "known" ? list.designs : null);
-  const designs = useMemo(
-    () =>
-      known === null
-        ? []
-        : turnDesigns({
-            designs: known,
-            wrote: props.wrote,
-            looked: props.looked,
-            ...(props.drew === undefined ? {} : { drew: props.drew }),
-          }),
-    [known, props.looked, props.wrote, props.drew],
-  );
   // Before the Mate's designs are read, each holds the room its pages will take, by what the
   // outcome says it drew: the reply never grows under its reader when the list comes.
-  const ahead = useMemo(
-    () => (known === null ? designsAhead(props.wrote, props.looked, props.drew) : NO_AHEAD),
-    [known, props.drew, props.looked, props.wrote],
+  const { designs, ahead } = useMemo(
+    () =>
+      turnDesignRows({
+        list:
+          given !== null
+            ? { state: "known", designs: given.designs }
+            : list.state === "known"
+              ? { state: "known", designs: list.designs }
+              : // A Mate away whose designs HQ holds none of will not list them soon.
+                { state: list.state === "reading" && list.saved !== "none" ? "reading" : "failed" },
+        wrote: props.wrote,
+        looked: props.looked,
+        ...(props.drew === undefined ? {} : { drew: props.drew }),
+      }),
+    [given, list, props.looked, props.wrote, props.drew],
   );
   if (designs.length === 0 && ahead.length === 0) return null;
   return (
@@ -310,7 +309,6 @@ function DesignRow({
 }
 
 const NO_FILES: ReadonlyMap<string, DesignText> = new Map();
-const NO_AHEAD: ReturnType<typeof designsAhead> = [];
 const NO_SHEETS: DesignSheets = { sheets: [], parts: [], gone: [] };
 /** What comes next as the line shows it: its sign, its words, and its press. */
 type ShownFollowUp = Pick<FollowUp, "kind" | "label"> & { readonly onPress: () => void };
