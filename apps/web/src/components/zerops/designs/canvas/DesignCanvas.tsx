@@ -752,7 +752,7 @@ function CanvasStage({
   useLiveScreens(store);
   useFrameWatching(store);
   useFollowingFit(store);
-  useGiveWay(store);
+  useGiveWay(store, stage);
   useWritingHoldsView(store, stage);
   useFrameSleep(store);
   usePaintBudget(store);
@@ -1072,7 +1072,7 @@ function CanvasStage({
         <Brought />
         <Notice />
         {open ? (
-          <div className="pointer-events-auto">
+          <div className="pointer-events-auto" data-canvas-tools>
             <CanvasToolbar
               ask={
                 onAsk && mate !== undefined ? (
@@ -1921,19 +1921,25 @@ function useFollowingFit(store: DesignSessionStore) {
 
 /**
  * A card comes over the pages without moving the view. One exception: what was chosen, lying
- * wholly under the card that its choice brought (the properties at the right, the sheet at the
- * foot), and the view gives way by the least that leaves its edge in sight, in the card's own
- * glide, once the press is over. Keys coming up on the glass over a text being written bring that
- * text above them. The left card, opened by its own press, never moves anything.
+ * under the card that its choice brought (the properties at the right, the sheet at the foot), and
+ * the view gives way by the least it takes, in the card's own glide, once the press is over. Under
+ * a mouse that is when it lies wholly under, and its edge comes in sight. Under a finger, which
+ * covers what it taps, the tapped thing stands clear of the card: all of it where it fits beside
+ * it, else the place tapped and a finger's reach around it. Keys coming up on the glass over a
+ * text being written bring that text above them. The left card, opened by its own press, never
+ * moves anything.
  */
-function useGiveWay(store: DesignSessionStore) {
+function useGiveWay(store: DesignSessionStore, stage: HTMLElement | null) {
   useEffect(() => {
+    if (!stage) return;
     let pending = false;
     let pressed = false;
+    /** Where the last finger tapped on the pages, in the world; null for a mouse's press. */
+    let tapped: { readonly x: number; readonly y: number } | null = null;
     const settle = () => {
       const state = store.getState();
       if (!pending || pressed || state.drag !== null) return;
-      const { selection, view, viewport, insetRight, insetBottom } = state;
+      const { selection, view, viewport, insetLeft, insetRight, insetBottom } = state;
       const place = selection.kind === "nodes" ? screenBox(state, selection.screen) : null;
       const measured = selection.kind === "nodes" ? state.boxes.get(selection.screen) : undefined;
       const boxes =
@@ -1950,26 +1956,65 @@ function useGiveWay(store: DesignSessionStore) {
       pending = false;
       if (boxes.length === 0) return;
       const left = Math.min(...boxes.map((box) => view.x + box.x * view.zoom));
+      const right = Math.max(...boxes.map((box) => view.x + (box.x + box.width) * view.zoom));
       const top = Math.min(...boxes.map((box) => view.y + box.y * view.zoom));
       const bottom = Math.max(...boxes.map((box) => view.y + (box.y + box.height) * view.zoom));
       const cardEdge = viewport.width - insetRight;
-      const by =
-        insetRight > 0 && left > cardEdge - EDGE_IN_SIGHT ? cardEdge - EDGE_IN_SIGHT - left : 0;
       const footEdge = viewport.height - insetBottom;
+      const finger = tapped && {
+        x: view.x + tapped.x * view.zoom,
+        y: view.y + tapped.y * view.zoom,
+      };
+      let by = 0;
       let down = 0;
+      if (finger) {
+        // What the finger tapped, all of it where it fits in the room the cards leave, else the
+        // place tapped with a finger's reach around it, inside the box.
+        const clear = (from: number, to: number, at: number, start: number, end: number) => {
+          const [a, b] =
+            to - from <= end - start
+              ? [from, to]
+              : [Math.max(from, at - FINGER_CLEAR), Math.min(to, at + FINGER_CLEAR)];
+          return b > end ? Math.max(end - b, start - a) : a < start ? start - a : 0;
+        };
+        if (insetRight > 0 && right > cardEdge) {
+          by = clear(left, right, finger.x, insetLeft + FLOAT_CLEAR, cardEdge - FLOAT_CLEAR);
+        }
+        // The tools ride on the sheet, over its edge.
+        const tools = stage.querySelector<HTMLElement>("[data-canvas-tools]")?.offsetHeight ?? 0;
+        const foot = footEdge - (tools > 0 ? tools + TOOLS_OFF_FOOT : 0) - FLOAT_CLEAR;
+        if (insetBottom > 0 && bottom > foot) {
+          down = clear(top, bottom, finger.y, CORNER_CLEAR, foot);
+        }
+      } else if (insetRight > 0 && left > cardEdge - EDGE_IN_SIGHT) {
+        by = cardEdge - EDGE_IN_SIGHT - left;
+      }
       if (state.keysHeld || state.editingText !== null) {
         // Written under the keys: the line being written stands above them.
         if (bottom > footEdge - FLOAT_CLEAR)
           down = Math.max(footEdge - FLOAT_CLEAR - bottom, CORNER_CLEAR - top);
-      } else if (insetBottom > 0 && top > footEdge - EDGE_IN_SIGHT) {
+      } else if (!finger && insetBottom > 0 && top > footEdge - EDGE_IN_SIGHT) {
         down = footEdge - EDGE_IN_SIGHT - top;
       }
       if (Math.abs(by) >= 1 || Math.abs(down) >= 1) {
         state.glideView({ ...view, x: view.x + by, y: view.y + down }, CARD_GLIDE_MS, true);
       }
     };
-    const down = () => {
+    const down = (event: PointerEvent) => {
       pressed = true;
+      const onPages =
+        event.pointerType === "touch" &&
+        event.target instanceof Element &&
+        stage.contains(event.target) &&
+        event.target.closest("[data-canvas-chrome]") === null;
+      const { view } = store.getState();
+      const rect = stage.getBoundingClientRect();
+      tapped = onPages
+        ? {
+            x: (event.clientX - rect.left - view.x) / view.zoom,
+            y: (event.clientY - rect.top - view.y) / view.zoom,
+          }
+        : null;
     };
     const up = () => {
       pressed = false;
@@ -1999,7 +2044,7 @@ function useGiveWay(store: DesignSessionStore) {
       window.removeEventListener("pointerup", up, { capture: true });
       window.removeEventListener("pointercancel", up, { capture: true });
     };
-  }, [store]);
+  }, [stage, store]);
 }
 
 /**
@@ -2036,6 +2081,10 @@ const FLOAT_CLEAR = 16;
 const CORNER_CLEAR = 88;
 /** Of what was chosen under a card, this much of its edge comes in sight. */
 const EDGE_IN_SIGHT = 48;
+/** Around the place a finger tapped, this much stands clear of a card it brought, every way. */
+const FINGER_CLEAR = 48;
+/** The tools stand this far over the canvas's foot, or the sheet's edge they ride on. */
+const TOOLS_OFF_FOOT = 12;
 /** A card's own glide in (`useSlide`). */
 const CARD_GLIDE_MS = 180;
 
