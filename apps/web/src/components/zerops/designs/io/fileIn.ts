@@ -32,16 +32,23 @@ export async function chooseAndBring(store: DesignSessionStore): Promise<void> {
 }
 
 interface StartsFromFile {
-  /** New designs whose file their canvas has not brought in yet. */
+  /**
+   * New designs whose file has not come in yet, waiting for their canvas or being brought: the
+   * canvas says it comes meanwhile, never that nothing is drawn.
+   */
   readonly pending: ReadonlyMap<string, File>;
+  /** Of those, the ones their canvas is bringing in now. */
+  readonly taken: ReadonlySet<string>;
   /**
    * A new design whose file did not come, and the words that said why: the panel takes it away
    * (`gone`), and the list says why until the next start.
    */
   readonly failed: { readonly path: string; readonly why: string; readonly gone: boolean } | null;
   readonly mark: (path: string, file: File) => void;
-  /** Once, for the canvas that runs it: the file the design was started from. */
+  /** Once, for the canvas that runs it: the file the design was started from, still pending. */
   readonly take: (path: string) => File | undefined;
+  /** Its file came in, or did not: the design is no longer waiting for it. */
+  readonly done: (path: string) => void;
   readonly fail: (path: string, why: string) => void;
   /** The panel took the design away. */
   readonly gone: (path: string) => void;
@@ -53,13 +60,19 @@ export const useStartsFromFile = create<StartsFromFile>()((set, get) => ({
   pending: new Map(),
   failed: null,
   mark: (path, file) => set((state) => ({ pending: new Map(state.pending).set(path, file) })),
+  taken: new Set<string>(),
   take: (path) => {
     const file = get().pending.get(path);
-    if (file === undefined) return undefined;
-    const pending = new Map(get().pending);
-    pending.delete(path);
-    set({ pending });
+    if (file === undefined || get().taken.has(path)) return undefined;
+    set({ taken: new Set(get().taken).add(path) });
     return file;
+  },
+  done: (path) => {
+    const pending = new Map(get().pending);
+    const taken = new Set(get().taken);
+    pending.delete(path);
+    taken.delete(path);
+    set({ pending, taken });
   },
   fail: (path, why) => set({ failed: { path, why, gone: false } }),
   gone: (path) => {
@@ -76,17 +89,20 @@ export function StartFromFile() {
   const store = useDesignSessionStore();
   const path = useDesignSession((s) => s.path);
   const ready = useDesignSession((s) => s.mayEdit && s.files.size > 0);
-  const marked = useStartsFromFile((state) => state.pending.has(path));
+  const marked = useStartsFromFile((state) => state.pending.has(path) && !state.taken.has(path));
   useEffect(() => {
     if (!ready || !marked) return;
     const file = useStartsFromFile.getState().take(path);
     if (file === undefined) return;
-    void bringDesignFile(store, file).then((came) => {
-      if (!came)
-        useStartsFromFile
-          .getState()
-          .fail(path, store.getState().notice?.text ?? "That file could not be read.");
-    });
+    void bringDesignFile(store, file)
+      .catch(() => false)
+      .then((came) => {
+        useStartsFromFile.getState().done(path);
+        if (!came)
+          useStartsFromFile
+            .getState()
+            .fail(path, store.getState().notice?.text ?? "That file could not be read.");
+      });
   }, [marked, path, ready, store]);
   return null;
 }

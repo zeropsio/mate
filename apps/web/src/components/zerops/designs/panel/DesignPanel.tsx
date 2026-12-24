@@ -422,6 +422,10 @@ export function DesignPanel(props: DesignPanelProps) {
   };
 
   const startedHere = useStartedFromWords((state) => path !== null && state.started.has(path));
+  // A new design made from a file stands empty until the file is in: it says the file comes.
+  const bringing = useStartsFromFile((state) =>
+    path === null ? undefined : state.pending.get(path)?.name,
+  );
 
   // What the canvas points at goes to the composer as one chip, only when it changes: a chip taken
   // off stays off until the person points at something else.
@@ -840,9 +844,11 @@ export function DesignPanel(props: DesignPanelProps) {
                     key={source.path}
                     // Where the Mate's hand is there, saying what it does, the card gives way to it.
                     starting={
-                      props.working && startedHere && doingWords === null
-                        ? `${mate} is starting`
-                        : undefined
+                      bringing !== undefined
+                        ? `Bringing in ${bringing}`
+                        : props.working && startedHere && doingWords === null
+                          ? `${mate} is starting`
+                          : undefined
                     }
                     onBuild={build}
                     mate={mate}
