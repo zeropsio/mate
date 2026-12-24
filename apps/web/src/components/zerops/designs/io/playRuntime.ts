@@ -295,6 +295,16 @@ function playRuntime(
   const began = Date.now();
   const tell = () => {
     if (compiled() || Date.now() - began > 4000) {
+      // A page that paints no ground stands on white, as on the canvas, never on the player's dark.
+      const clear = (element: Element) => {
+        const style = getComputedStyle(element);
+        return (
+          style.backgroundImage === "none" &&
+          /^(?:transparent|rgba\(0, 0, 0, 0\))$/u.test(style.backgroundColor)
+        );
+      };
+      if (clear(document.documentElement) && clear(document.body))
+        document.documentElement.style.backgroundColor = "#ffffff";
       void document.fonts.ready.then(() => post({ kind: "ready" }));
       return;
     }
