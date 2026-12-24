@@ -226,10 +226,12 @@ export const ofRoom = (room: HTMLElement, element: EventTarget | null): boolean 
 
 /**
  * Whether a focus is a list or picker of the room closing onto the control that opened it (a
- * Weight's press, a font's): the canvas takes the keys from there, so a letter is a tool again and
- * never the closed list's typeahead. A field the person pressed to close it keeps them. `from`:
- * where the focus came from, or the popup last entered where a list taken away with the focus in
- * it says nothing (a menu closed by Escape).
+ * Weight's press, a font's) after a press in it: the canvas takes the keys from there, so a letter
+ * is a tool again and never the closed list's typeahead. A field the person pressed to close it
+ * keeps them, and so does a control whose list was closed by its keys (Enter, Escape): the browser
+ * rings it then (`:focus-visible`), and the person walks on from what they just set. `from`: where
+ * the focus came from, or the popup last entered where a list taken away with the focus in it says
+ * nothing (a menu closed by Escape).
  */
 export function closedOntoControl(
   stage: HTMLElement,
@@ -240,6 +242,7 @@ export function closedOntoControl(
     target instanceof HTMLElement &&
     target !== stage &&
     !isTyping(target) &&
+    !target.matches(":focus-visible") &&
     designRoomOf(stage).contains(target) &&
     from instanceof Element &&
     !designRoomOf(stage).contains(from) &&
