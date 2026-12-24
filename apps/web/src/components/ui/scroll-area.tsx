@@ -33,7 +33,7 @@ function ScrollArea({
   viewportTabIndex,
   ...props
 }: ScrollAreaPrimitive.Root.Props & {
-  /** "under": the list runs on under its neighbours and dissolves there (`scroll-fade-under`). */
+  /** "under": the menu's list runs on under its neighbours and dissolves there (`scroll-covers`). */
   scrollFade?: boolean | "under";
   /** Keep focused and highlighted items clear of the fade. Off for lists
    * whose rows take focus on click, where the scroll would nudge the list. */
@@ -53,6 +53,7 @@ function ScrollArea({
         // that only has a max-height), a percentage height never resolves and nothing scrolled.
         "relative flex size-full min-h-0 flex-col overflow-hidden",
         radius === "none" ? "rounded-none" : "rounded-[inherit]",
+        scrollFade === "under" && "scroll-covers",
         className,
       )}
       {...props}
@@ -62,7 +63,6 @@ function ScrollArea({
         className={cn(
           "h-full max-h-[inherit] min-h-0 flex-1 overflow-auto overscroll-contain rounded-[inherit] outline-none transition-shadow focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background data-has-overflow-x:overscroll-x-contain",
           chainVerticalScroll && "overscroll-y-auto",
-          scrollFade === "under" && "scroll-fade-under",
           scrollFade === true &&
             "mask-t-from-[calc(100%-min(var(--fade-size),var(--scroll-area-overflow-y-start)))] mask-b-from-[calc(100%-min(var(--fade-size),var(--scroll-area-overflow-y-end)))] mask-l-from-[calc(100%-min(var(--fade-size),var(--scroll-area-overflow-x-start)))] mask-r-from-[calc(100%-min(var(--fade-size),var(--scroll-area-overflow-x-end)))] [--fade-size:1.5rem]",
           scrollFade && scrollFadePadding && "scroll-p-[var(--fade-size)]",
@@ -74,6 +74,12 @@ function ScrollArea({
       >
         {children}
       </ScrollAreaPrimitive.Viewport>
+      {scrollFade !== "under" ? null : (
+        <>
+          <span aria-hidden="true" className="scroll-cover" data-edge="head" />
+          <span aria-hidden="true" className="scroll-cover" data-edge="foot" />
+        </>
+      )}
       {!hideScrollbars && (
         <>
           <ScrollBar orientation="vertical" />

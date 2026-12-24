@@ -2235,7 +2235,7 @@ function SidebarFrame({
         />
       )}
       {/* The app's foot (`SidebarChromeFooter`): New project, the last row whatever the list holds. */}
-      <footer className="flex shrink-0 items-center gap-1 ps-3.25 pe-3 pb-2">
+      <footer className="relative z-1 flex shrink-0 items-center gap-1 ps-3.25 pe-3 pb-2">
         <SidebarNewProjectRow
           end={<SidebarFootToggle />}
           onNewProject={() => menuActions.push("new project")}
