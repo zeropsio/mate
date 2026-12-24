@@ -58,7 +58,13 @@ export function useAccountWorkspace(store: AccountStore) {
     };
     atoms.set(workspaceHostAtom, host);
     // The design canvas's files and writes: one stream per design a view observes.
-    const designs = makeMateDesigns({ store, registry: connection, makeId: randomUUID });
+    const designs = makeMateDesigns({
+      store,
+      registry: connection,
+      makeId: randomUUID,
+      setTimer: (callback, delayMs) => setTimeout(callback, delayMs),
+      clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+    });
     atoms.set(mateDesignsAtom, designs);
     const close = () => {
       active = false;
