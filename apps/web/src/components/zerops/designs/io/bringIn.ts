@@ -112,6 +112,9 @@ export function readIncoming(transfer: IncomingTransfer): Incoming[] {
   const html = transfer.words["text/html"] ?? "";
   if (isFigmaClipboard(html)) return [{ kind: "figma", html }];
   const text = (transfer.words["text/plain"] ?? transfer.words["text/uri-list"] ?? "").trim();
+  // The canvas's own copy (its source as both HTML and words) goes in whole as it is, a drawing
+  // first among several things too.
+  if (html.trim() !== "" && html.trim() === text) return [{ kind: "html", html: text, own: true }];
   if (isSvgText(text)) return [{ kind: "svg", text, name: null }];
   if (/^https?:\/\/\S+$/u.test(text) && !/<(?!img|a\b|meta)\w/iu.test(html)) {
     return [
