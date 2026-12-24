@@ -402,6 +402,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
 
   /** How far each saved design is on its way into main, as the last pass read it. */
   const places = new Map<string, DesignPlace>();
+  /**
+   * By branch, the save this Mate is pushing there: HQ tells every Mate of a branch moved once it
+   * took it, this one too, before the push here may have returned; that word is no news to look for.
+   */
+  const pushing = new Map<string, string>();
   /** The conversation that last drew each design: its Draft takes the design along. */
   const drawnIn = new Map<string, string>();
   /** The Mate's Drafts and landings as HQ last said them; null before it did. */
@@ -1709,7 +1714,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         message: saveMessage({ design: called ?? name, screens, record }),
         author: yield* authorFor(last),
       });
-      const pushed = yield* git.push(remote.remote, sha, designBranch(name));
+      const branch = designBranch(name);
+      pushing.set(branch, sha);
+      const pushed = yield* git
+        .push(remote.remote, sha, branch)
+        .pipe(Effect.ensuring(Effect.sync(() => pushing.delete(branch))));
       if (pushed._tag === "behind") return { _tag: "again", look: true } as const;
       // The project's main came to be since it was last read: the save starts from it.
       if (pushed._tag === "refused" && main === null && pushed.reason === "unrelated_history")
@@ -2960,8 +2969,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               const tracked = yield* git.tracked.pipe(Effect.option);
               const known =
                 branch !== undefined &&
-                Option.isSome(tracked) &&
-                tracked.value.get(branch) === head;
+                (pushing.get(branch) === head ||
+                  (Option.isSome(tracked) && tracked.value.get(branch) === head));
               if (opened && !known) lookNow(null);
             })
       ).pipe(
