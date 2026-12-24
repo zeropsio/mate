@@ -269,8 +269,9 @@ export function useMateFaceLine<T extends CandidateRow>({
     asks,
     change: watch.updating || status?.kind === "limit" ? undefined : change,
     automated,
-    // Its crews' words only once its own are read: a row never says them first and its own after.
-    crewSaid: answered ? crew?.said : undefined,
+    // Its crews' words once its own are read, as its face takes its crews (`mateWithCrews`): never
+    // first and its own after, nor its own first and theirs once its sign-in is read.
+    crewSaid: known ? crew?.said : undefined,
     ownAt: row.ownMoment,
   });
   // Its time slot: when what its line says was said, the Mate's own (`mateRow.ownMoment`) or a
