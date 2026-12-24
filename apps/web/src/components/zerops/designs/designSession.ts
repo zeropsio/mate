@@ -1223,12 +1223,6 @@ export function createDesignSession(
       readonly file: IdText | null;
     }
   >();
-  /** What the edit being queued shows, from which text: the fold takes it instead of folding again. */
-  let shownBy: {
-    readonly file: string;
-    readonly from: string;
-    readonly to: IdText;
-  } | null = null;
   /** Steps whose loss was said: each is said once. */
   const toldLost = new Set<string>();
   /** The seats whose unsent steps this canvas keeps in the browser. */
@@ -1602,14 +1596,6 @@ export function createDesignSession(
         let shown: IdText | null;
         if (held !== undefined && held.base === base && sameSteps(held.steps, steps)) {
           shown = held.file;
-        } else if (
-          shownBy?.file === file &&
-          (held?.base === base || held === undefined) &&
-          ((held?.file ?? (base === undefined ? null : idText(base)))?.text ?? null) ===
-            shownBy.from
-        ) {
-          // The edit's own text: the same its ops give (DSG-EDIT-OPS), without folding again.
-          shown = shownBy.to;
         } else {
           const done = foldFile(file, base === undefined ? null : idText(base), steps);
           shown = done.file;
@@ -1624,7 +1610,6 @@ export function createDesignSession(
             ids: [...shown.ids.values()],
           });
       }
-      shownBy = null;
       return { files, lost };
     };
 
@@ -3514,7 +3499,6 @@ export function createDesignSession(
                 elements,
                 ids,
               });
-              shownBy = null;
               return null;
             }
             // Where its ops lay the page otherwise than the edit's own text, the page stands as the
@@ -3535,7 +3519,6 @@ export function createDesignSession(
                 after: text,
               };
             }
-            shownBy = { file: screen.file, from: current.text, to: { text, ids: page.ids } };
           }
         }
         for (const change of files) {
@@ -3544,7 +3527,6 @@ export function createDesignSession(
           const after = change.apply(before);
           if (after === undefined) {
             say(change.refused);
-            shownBy = null;
             return null;
           }
           if (after === before) continue;
@@ -3554,7 +3536,6 @@ export function createDesignSession(
           if (ops.length > 0) made.push({ ...stamp, file: change.file, ops });
         }
         if (entries.length === 0 || made.length === 0) {
-          shownBy = null;
           return applied;
         }
         const runs = run ?? lookRun(screen, files);

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it } from "vite-plus/test";
 
 import { designMates, type DesignMate } from "@t3tools/client-runtime/data/fixtures";
 import { applyEdit } from "@t3tools/shared/design/edit";
+import type { DesignText } from "@t3tools/shared/design/model";
 import { editOps } from "@t3tools/shared/design/editOps";
 import { fileNow, idsOf, undoOf, type Op } from "@t3tools/shared/design/ops";
 import { readScreen } from "@t3tools/shared/design/tree";
@@ -394,12 +395,10 @@ it("PPL-TOLDBACK: Ana sets a heading to Hi, then to Hey; Ben at another Mate, he
       twice: () => false,
     });
     const juno = mates.get("juno")!;
-    // The agent writes the page on the Mate's disk: told by no hand, at a new revision.
-    let agent: string | null = null;
-    const shown = () =>
-      agent === null
-        ? juno.files()
-        : new Map(juno.files()).set(HOME, { file: HOME, revision: "agent", text: agent });
+    // The agent writes the page on the Mate's disk: told by no hand, at a new revision, named by
+    // the Mate as it names every page.
+    let agent: DesignText | null = null;
+    const shown = () => (agent === null ? juno.files() : new Map(juno.files()).set(HOME, agent));
     const source = (): DesignSource => ({
       path: "app/design/shop",
       state: "live",
@@ -417,9 +416,15 @@ it("PPL-TOLDBACK: Ana sets a heading to Hi, then to Hey; Ben at another Mate, he
     juno.listen(() => ana.getState().sync(source()));
     type(ana, "Hi");
     await until(juno, (text) => words(text) === "Hi");
-    const hi = textOf(ana);
+    const hi = { ...juno.files().get(HOME)!, revision: "agent" };
     type(ana, "Hey");
     await until(juno, (text) => words(text) === "Hey");
+    // Her Mate's answer has come: nothing of hers is on its way when the other hand writes.
+    await new Promise<void>((done) => {
+      const look = () => !ana.getState().writing && done();
+      ana.subscribe(look);
+      look();
+    });
     if (hand === "the agent") {
       agent = hi;
       ana.getState().sync(source());
@@ -485,4 +490,54 @@ it("PPL-TOLDWHILESENT: Ana's recolour of a heading is on its way, its answer lat
   free();
   await until(juno, (text) => text.includes("e11d48"));
   await alike(ana, juno);
+});
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts | for (const file of answer.files) confirmed.set(file.file, file); → for (const file of answer.files) void file;
+it("PPL-ONEWAY: Ana recolours a heading and types into a paragraph's open field while Ben's change to another line is told; every page her canvas shows is her Mate's with her steps on it by the one fold, a page that reads the same is never drawn anew, and her field stays open on its words; breaks: her colour or her words go from the page and come back as the answers land, or her field loses its place", async () => {
+  const mates = designMates({ [HOME]: PAGE }, ["juno", "mira"], {
+    later: (then) => void Promise.resolve().then(then),
+    lateMs: () => 1,
+    twice: () => false,
+  });
+  const juno = mates.get("juno")!;
+  const ana = canvas(juno).store;
+  const ben = canvas(mates.get("mira")!).store;
+  const shown: string[] = [];
+  ana.subscribe((now, was) => {
+    const text = now.files.get(HOME)?.text;
+    if (text !== undefined && text !== was.files.get(HOME)?.text) shown.push(text);
+  });
+  ana.getState().changeDesign({
+    screen: {
+      file: HOME,
+      edits: [{ kind: "style", nodes: [nodeOf(ana, "Hello")], set: { color: "#e11d48" } }],
+    },
+  });
+  const spring = nodeOf(ana, "Spring");
+  ana.getState().setEditingText({ screen: HOME, node: spring });
+  const field = ana.getState().editingText;
+  const typing = field!.id;
+  for (const words of ["Spring s", "Spring sale"])
+    ana.getState().changeDesign({
+      screen: { file: HOME, edits: [{ kind: "words", node: spring, runs: [words] }] },
+      typing,
+    });
+  ben.getState().changeDesign({
+    screen: { file: HOME, edits: [{ kind: "words", node: nodeOf(ben, "Fig"), runs: ["Figs"] }] },
+  });
+  await until(juno, (text) => text.includes("Spring sale") && text.includes("Figs"));
+  await new Promise<void>((done) => {
+    const look = () => !ana.getState().writing && done();
+    ana.subscribe(look);
+    look();
+  });
+  expect(textOf(ana)).toBe(juno.files().get(HOME)?.text);
+  // Each page shown holds what she did up to it; none takes her colour or her words away again.
+  expect(shown.every((text) => text.includes("e11d48"))).toBe(true);
+  expect(shown.filter((text) => text.includes("Spring sale")).length).toBe(
+    shown.length - shown.findIndex((text) => text.includes("Spring sale")),
+  );
+  expect(new Set(shown).size).toBe(shown.length);
+  expect(ana.getState().editingText?.node).toBe(field?.node);
+  expect(ana.getState().editingText?.gone).toBeUndefined();
 });
