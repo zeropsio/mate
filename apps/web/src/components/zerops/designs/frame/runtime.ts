@@ -2872,6 +2872,15 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     }
   });
 
+  // A picture takes its size only once it has come: dropped on, replaced, pasted or cropped, it
+  // is measured again then, so its box is never the empty one it had while it loaded.
+  window.addEventListener(
+    "load",
+    (event) => {
+      if (event.target instanceof HTMLImageElement) queueMeasure();
+    },
+    true,
+  );
   window.addEventListener(
     "error",
     (event) => {
