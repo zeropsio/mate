@@ -197,6 +197,8 @@ export function createEndFollow({
   let owedFrame = 0;
   // Where the glide stands: the browser rounds what it is given.
   let at = 0;
+  // What the rows measured in this frame shrank by so far, and where the view stood before the first.
+  let shrinking: { readonly from: number; by: number } | undefined;
   // The viewport whose position `at` describes, including after a glide stops.
   let observedViewport: HTMLElement | null = null;
   // The conversation's last row when the view last stood at its end: another one since arrived.
@@ -365,9 +367,22 @@ export function createEndFollow({
       // What was already there shrank: the list has moved what stands under it up, and its end
       // comes after it, clamping the view or not where there is room under it. The view goes up
       // by as much from where it stood when the list measured (`observe`), so what is read stands
-      // where it stood either way; nothing glides toward the old end.
+      // where it stood either way; nothing glides toward the old end. Rows measured in one frame
+      // are counted together from where the first found the view: the list may take them all before
+      // the second is told, and its shrink came off a view already moved (two pictures settling at
+      // once threw a reply 54 px down, and it glided back).
       if (grew < 0) {
-        scrollOwn(element, Math.max(0, at + grew));
+        if (shrinking === undefined) {
+          shrinking = { from: at, by: 0 };
+          setTimeout(() => {
+            shrinking = undefined;
+          }, 0);
+        }
+        shrinking.by += grew;
+        const top = Math.max(0, shrinking.from + shrinking.by);
+        const end = endOf(element);
+        // The end's height is a whole number: a fraction short of it is the end.
+        scrollOwn(element, Math.abs(end - top) <= 1 ? end : top);
         observe(element);
         readTop(element);
         return;
@@ -375,6 +390,7 @@ export function createEndFollow({
       const end = endOf(element);
       observe(element);
       // What was already there grew: carried whole, however much, in the frame the end takes it.
+      if (grew > 0) shrinking = undefined;
       owed += Math.max(0, grew) + grewAbove();
       if (owed > 0) carryOwed(element);
       readTop(element);

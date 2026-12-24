@@ -225,6 +225,35 @@ it("CS-GREWABOVE: Rows not yet drawn above the view taking a new estimate move t
   }
 });
 
+// witness: apps/web/src/components/chat/timelineEndFollow.ts |         const top = Math.max(0, shrinking.from + shrinking.by); →         const top = Math.max(0, at + grew);
+it("CS-SHRINKTOGETHER: Two rows above the view that shrink in one frame take it up by both together, and it stands at the end the list already holds; breaks: two pictures settling at once throw the reply down by the second's shrink and it glides back", () => {
+  let top = 2400;
+  // A browser holds a scroll within the end.
+  const element = {
+    scrollHeight: 3000,
+    clientHeight: 600,
+    get scrollTop() {
+      return Math.min(top, element.scrollHeight - element.clientHeight);
+    },
+    set scrollTop(next: number) {
+      top = Math.min(next, element.scrollHeight - element.clientHeight);
+    },
+  };
+  const follow = createEndFollow({
+    viewport: () => element as HTMLElement,
+    follows: () => true,
+    tail: () => "reply",
+    placeEnd: () => undefined,
+  });
+  follow.observe();
+  // The list takes both rows' heights before the second is told.
+  element.scrollHeight = 2893;
+  follow.follow(-53.5);
+  follow.observe();
+  follow.follow(-53.5);
+  expect(element.scrollTop).toBe(2293);
+});
+
 // witness: apps/web/src/components/chat/timelineRows/personRows.logic.ts |         entry.message.stoppedUnread !== undefined →         entry.message.stoppedUnread === undefined
 it("CS-STOPPED-UNREAD: A message the person steered into a turn and stopped before the Mate read it stands under the stopped card as not read because they stopped the Mate, with why and what they can do; a message read stays plain; breaks: it reads as a message the Mate reads at its next step, though nothing runs after a Stop", () => {
   const turn = TurnId.make("thread-ada/r/1");
