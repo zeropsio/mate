@@ -1,9 +1,9 @@
 import { assert, describe, it } from "@effect/vitest";
-import { applyOps, fileNow, idsOf } from "@t3tools/shared/design/ops";
+import { applyOps, fileNow, idsOf, type OpStep } from "@t3tools/shared/design/ops";
 
 import { heardSteps } from "./designLive.ts";
 import { readSave, saveMessage } from "./designSave.ts";
-import { namedApart, putTogether, resolvedNames, takeSave } from "./designSteps.ts";
+import { namedApart, putTogether, resolvedNames, takeSave, undoneAgain } from "./designSteps.ts";
 
 const HOME = "home.html";
 const page = (...cards: ReadonlyArray<string>) =>
@@ -216,5 +216,103 @@ describe("a design's steps and saves, as ops on element ids", () => {
       ...heard(43, [{ op: "undo", of: { seat: "jade.b", clock: 41 } }]),
     ]);
     assert.notMatch(undone.see.get(HOME)!.text, /two/u);
+  });
+  // witness: apps/server/src/zerops/design/designSteps.ts | for (const op of step.ops) { → for (const op of step.ops.slice(0, 1)) {
+  it("DG-UNDOMANY: One press that takes back a change made of several steps (three aligned, two grouped, three pasted) takes back every one of them, a redo brings them all back and a second undo takes them away again; what a colleague changed on one of them meanwhile stands while the others go back; breaks: after one Cmd+Z of an align or a paste only one thing goes back and the rest stays, saved as the person never meant", () => {
+    const text = page("a", "b", "c");
+    const ids = idsOf(text, K1);
+    const [, a, b, c] = [...ids.values()];
+    const seat = "juno.a";
+    const at = (clock: number, ops: OpStep["ops"], who = seat): OpStep => ({
+      seat: who,
+      clock,
+      file: HOME,
+      ops,
+    });
+    const undo = (clock: number, ...of: ReadonlyArray<number>) =>
+      at(
+        clock,
+        of.map((one) => ({ op: "undo" as const, of: { seat, clock: one } })),
+      );
+    const x = (id: string, to: string | null, from: string | null) => ({
+      op: "attr" as const,
+      id,
+      name: "data-x",
+      to,
+      from,
+    });
+    const shown = (steps: ReadonlyArray<OpStep>) => fileNow(HOME, { text, ids }, steps).file!.text;
+    // As the Mate makes it again: on every step it knows, and the page's ids as it shows them.
+    const again = (step: OpStep, known: ReadonlyArray<OpStep>) =>
+      undoneAgain(step, known, fileNow(HOME, { text, ids }, known).file!.ids).step;
+    const xs = (t: string) => [...t.matchAll(/data-x="(\d+)"/gu)].map((m) => m[1]).join(",");
+    // Ana aligns three: one Cmd+Z, Shift+Cmd+Z, Cmd+Z again.
+    const aligned = [
+      at(41, [x(a!, "10", null)]),
+      at(42, [x(b!, "10", null)]),
+      at(43, [x(c!, "10", null)]),
+    ];
+    const back = again(undo(44, 43, 42, 41), aligned);
+    assert.strictEqual(xs(shown([...aligned, back])), "");
+    const redo = again(undo(45, 44), [...aligned, back]);
+    assert.strictEqual(xs(shown([...aligned, back, redo])), "10,10,10");
+    const backAgain = again(undo(46, 45), [...aligned, back, redo]);
+    assert.strictEqual(xs(shown([...aligned, back, redo, backAgain])), "");
+    // Ben moves b meanwhile: his stands, the other two go back.
+    const ben = at(44, [x(b!, "99", "10")], "mira.b");
+    const backWithBen = again(undo(47, 43, 42, 41), [...aligned, ben]);
+    assert.strictEqual(xs(shown([...aligned, ben, backWithBen])), "99");
+    // Ana groups two: the group goes and both come out of it again.
+    const group = "s:juno.a:50:0";
+    const grouped = [
+      at(50, [
+        {
+          op: "insert",
+          id: group,
+          parent: "body",
+          after: c!,
+          html: '<section class="group"></section>',
+        },
+      ]),
+      at(51, [
+        {
+          op: "move",
+          id: a!,
+          parent: group,
+          after: null,
+          from: { parent: "body", after: ids.get(0)! },
+        },
+      ]),
+      at(52, [
+        { op: "move", id: b!, parent: group, after: a!, from: { parent: "body", after: a! } },
+      ]),
+    ];
+    const ungrouped = shown([...grouped, again(undo(53, 52, 51, 50), grouped)]);
+    assert.notMatch(ungrouped, /group/u);
+    assert.match(ungrouped, /card">a<\/div>\s*<div class="card">b<\/div>\s*<div class="card">c</u);
+    // Ana pastes three; Ben recolours the second meanwhile: it stays with his colour, the others go.
+    const pasted = [60, 61, 62].map((clock, n) =>
+      at(clock, [
+        {
+          op: "insert",
+          id: `s:juno.a:${String(clock)}:0`,
+          parent: "body",
+          after: c!,
+          html: `<div class="card">p${String(n)}</div>`,
+        },
+      ]),
+    );
+    const recolour = at(
+      63,
+      [{ op: "class", id: "s:juno.a:61:0", name: "red", to: true, from: false }],
+      "mira.b",
+    );
+    const unpasted = shown([
+      ...pasted,
+      recolour,
+      again(undo(64, 62, 61, 60), [...pasted, recolour]),
+    ]);
+    assert.notMatch(unpasted, /p0|p2/u);
+    assert.match(unpasted, /card red">p1/u);
   });
 });

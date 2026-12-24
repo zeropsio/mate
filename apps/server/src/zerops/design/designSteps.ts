@@ -18,6 +18,7 @@ import {
   type IdText,
   type Op,
   type OpStep,
+  undoOf,
 } from "@t3tools/shared/design/ops";
 
 import type { Mine, Theirs } from "./designRecord.ts";
@@ -435,3 +436,43 @@ export function namedApart(
     renamed,
   };
 }
+
+/**
+ * A canvas's step that takes steps back, made again on everything this Mate knows of its file
+ * (`undoOf`): only here is it seen that somebody changed inside what an undone step added, which
+ * then stays and is told. One press may take back several steps, one undo op each: each is made
+ * again, none dropped; one that nothing of can be taken back (somebody built on it) stays, and
+ * is told. Its stamp stays the canvas's.
+ */
+export const undoneAgain = (
+  step: OpStep,
+  known: ReadonlyArray<OpStep>,
+  ids: IdMap,
+): { readonly step: OpStep; readonly told: ReadonlyArray<{ readonly op: Op }> } => {
+  if (!step.ops.some((op) => op.op === "undo")) return { step, told: [] };
+  const all = known.filter(
+    (one) => one.file === step.file && stepFileKey(one) !== stepFileKey(step),
+  );
+  const told: Array<{ readonly op: Op }> = [];
+  const ops: Array<Op> = [];
+  for (const op of step.ops) {
+    if (op.op !== "undo") {
+      ops.push(op);
+      continue;
+    }
+    const named = all.find((one) => one.seat === op.of.seat && one.clock === op.of.clock);
+    if (named === undefined) {
+      ops.push(op);
+      continue;
+    }
+    const made = undoOf(named, { steps: all, ids }, step.clock);
+    // Nothing of it can be taken back (somebody built on it): it stays, and is told.
+    if ("refused" in made) {
+      told.push(...made.refused);
+      continue;
+    }
+    told.push(...made.told);
+    ops.push(...made.step.ops);
+  }
+  return { step: { ...step, ops }, told };
+};

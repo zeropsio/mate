@@ -45,7 +45,6 @@ import {
   type IdText,
   type Op,
   type OpStep,
-  undoOf,
 } from "@t3tools/shared/design/ops";
 import { DESIGN_CHANGE_TITLE } from "@t3tools/shared/hqRecipe";
 import type { DesignChangeDown } from "@t3tools/shared/mateLink";
@@ -123,6 +122,7 @@ import {
   resolvedNames,
   stepFileKey,
   takeSave,
+  undoneAgain,
   unknownNames,
 } from "./designSteps.ts";
 import { HISTORY_SAVES, makeDesignHistory } from "./designHistory.ts";
@@ -1047,21 +1047,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     record: DesignRecord,
     step: OpStep,
   ): { readonly step: OpStep; readonly told: ReadonlyArray<{ readonly op: Op }> } => {
-    const undo = step.ops.find((op) => op.op === "undo");
-    if (undo?.op !== "undo") return { step, told: [] };
-    const all = [...record.log, ...record.mine, ...record.theirs]
-      .map((one) => one.step)
-      .filter((one) => one.file === step.file);
-    const named = all.find((one) => one.seat === undo.of.seat && one.clock === undo.of.clock);
-    if (named === undefined) return { step, told: [] };
-    const made = undoOf(
-      named,
-      { steps: all, ids: idMapOf(record.folder[step.file]?.ids ?? []) },
-      step.clock,
-    );
-    return "refused" in made
-      ? { step, told: made.refused }
-      : { step: { ...step, ops: made.step.ops }, told: made.told };
+    const all = [...record.log, ...record.mine, ...record.theirs].map((one) => one.step);
+    return undoneAgain(step, all, idMapOf(record.folder[step.file]?.ids ?? []));
   };
 
   /**
