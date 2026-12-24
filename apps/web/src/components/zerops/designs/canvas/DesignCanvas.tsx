@@ -670,21 +670,28 @@ function CanvasStage({
 
   // The stage's size, for fitting; the first time there are screens, they fit. The conversation
   // beside it going, coming or dragged wider uncovers or covers the canvas: its pages stand still,
-  // and a view nobody has moved fits the new room.
+  // and a view nobody has moved fits the new room. A tablet or a phone turned keeps what was looked
+  // at, though the canvas may stand in another place of the app then: the point at the canvas's
+  // middle stays at its middle, and a view nobody has moved fits. A stage of no size (on its way
+  // out) is no room.
   useEffect(() => {
     if (!stage) return;
     let left = leftOf(stage);
+    const landscape = matchMedia("(orientation: landscape)");
     const observer = new ResizeObserver(([entry]) => {
-      if (!entry) return;
+      if (!entry || entry.contentRect.width === 0 || entry.contentRect.height === 0) return;
       const before = left;
       left = leftOf(stage);
-      store
-        .getState()
-        .setViewport(
-          { width: entry.contentRect.width, height: entry.contentRect.height },
-          left - before,
-        );
-      if (left !== before) store.getState().refit(true);
+      const state = store.getState();
+      const was = state.viewport;
+      const size = { width: entry.contentRect.width, height: entry.contentRect.height };
+      const turned = (measuredTurned.get(store) ?? landscape.matches) !== landscape.matches;
+      measuredTurned.set(store, landscape.matches);
+      state.setViewport(size, left - before);
+      if (turned && state.viewOwner === "person") {
+        state.panBy((size.width - was.width) / 2 + left - before, (size.height - was.height) / 2);
+      }
+      if (left !== before || turned) state.refit(true);
       // The panel maximized or restored by its own press: the keys come back to the canvas, never
       // left on that press (R drew nothing until the canvas was pressed).
       if (document.activeElement?.closest("[data-panel-layout]"))
@@ -1968,6 +1975,9 @@ const REFIT_AFTER_MS = 150;
  * follows once they let go. What floats over the stage's edges (the inspector, the list) never
  * moves it: it opens on a press, and nothing moves under the pointer.
  */
+/** Whether the window was on its side when a session's canvas last measured its room. */
+const measuredTurned = new WeakMap<DesignSessionStore, boolean>();
+
 function useFollowingFit(store: DesignSessionStore) {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
