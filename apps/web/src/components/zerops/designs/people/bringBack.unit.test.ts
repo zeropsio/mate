@@ -118,7 +118,7 @@ it("PPL-TYPINGSTEP: However often one typing is saved while its field is open, U
   expect(store.getState().files.get(HOME)?.text).toBe(invite("Saturday", "RSVP to Ana"));
 });
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts | pending = pending.map((op) => ({ ...op, file: named(op.file) })); → pending = [...pending];
+// witness: apps/web/src/components/zerops/designs/designSession.ts | one.step.file === was → false
 it("PPL-NEWNAME: When another person's new screen took the name mine was made under, what I have open, selected and on its way stays with my screen under its new name, and Undo with it; breaks: the text I add next lands in the other person's screen", () => {
   const NEW = "screen-3.html";
   const [mine, theirs] = [page("Mine"), page("Theirs")];

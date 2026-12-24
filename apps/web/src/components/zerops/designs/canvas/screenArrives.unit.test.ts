@@ -5,7 +5,7 @@ import type { DesignEdit, DesignSource } from "../source";
 
 const page = (name: string) => `<title>${name}</title>\n<body>\n  <p>${name}</p>\n</body>\n`;
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts | if (rowed !== null) pending = [...pending, rowed]; → if (rowed === null) pending = [...pending];
+// witness: apps/web/src/components/zerops/designs/designSession.ts | if (rowed !== null) { → if (false) {
 it("CNV-NEW-ROWED: A screen a person makes with no place of its own (a page pasted from another design, a file brought in) stands from its first moment in a new row under the others, its row written with it in the same write, and the next one made right after stands beside it; breaks: it shows at the end of the last row and jumps under it, out of view, when its row arrives later", async () => {
   const sent: Array<ReadonlyArray<DesignEdit>> = [];
   let onSent = () => {};
