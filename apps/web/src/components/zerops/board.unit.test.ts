@@ -498,6 +498,31 @@ it("MN-RETAKEN: A task's history says every take, by who into which Mate, and ev
   ]);
 });
 
+// witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |         event.by === undefined →         event.by === null
+it("MN-MATEREMOVED: A task HQ put back as its Mate was removed says so and that it is open again, naming nobody; breaks: its history ends at the take, or says someone put it back", () => {
+  const { lanes } = boardOf(
+    [
+      task({
+        id: "1",
+        state: "queued",
+        source: put,
+        createdAt: "2026-11-27T09:00:00Z",
+        history: [
+          { kind: "taken", at: "2026-11-27T09:10:00.000Z", by: "u-rhea", mateProjectId: "p-fern" },
+          { kind: "released", at: "2026-11-27T10:00:00.000Z" },
+        ],
+      }),
+    ],
+    NOW,
+    { appId: "shop", viewerId: "u-rhea" },
+  );
+  expect(lanes.queued[0]?.history.map((event) => event.words)).toEqual([
+    "Put on board by you",
+    "Taken by you",
+    "Its Mate was removed, the task is open again",
+  ]);
+});
+
 // witness: apps/web/src/components/zerops/projectAutomation/taskBoard.logic.ts |   const at = [cursor, selected].find((id): id is string => id !== null && shown.includes(id)); →   const at = [selected, cursor].find((id): id is string => id !== null && shown.includes(id));
 it("MN153: The Board's keyboard stands on the row it was moved to last, else the task open in its sheet, else the first row, and moves one row at a time, held at the list's ends; breaks: Enter reopens a task the reader moved away from, or the keys do nothing until a row is clicked", () => {
   const shown = ["a", "b", "c"];

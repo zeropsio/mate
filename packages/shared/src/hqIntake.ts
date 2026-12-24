@@ -337,7 +337,8 @@ export type HqTaskNeed = typeof HqTaskNeed.Type;
  * never its text (every member reads the Board, the word was said to the Mate); `ready`, when a
  * held task's needs were met and it went in line; `edited`, its title or brief changed, at when HQ
  * kept it, `by` the Zerops user id of who changed it; `taken`, a person (`by`) took it onto one of
- * their Mates (`mateProjectId`); `released`, a person (`by`) put it back in line.
+ * their Mates (`mateProjectId`); `released`, a person (`by`) put it back in line, or HQ did as
+ * its Mate was removed (no `by`).
  */
 export const HqTaskEvent = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("asked"), at: Schema.String, question: Schema.String }),
@@ -350,7 +351,11 @@ export const HqTaskEvent = Schema.Union([
     by: Schema.String,
     mateProjectId: Schema.String,
   }),
-  Schema.Struct({ kind: Schema.Literal("released"), at: Schema.String, by: Schema.String }),
+  Schema.Struct({
+    kind: Schema.Literal("released"),
+    at: Schema.String,
+    by: Schema.optionalKey(Schema.String),
+  }),
 ]);
 export type HqTaskEvent = typeof HqTaskEvent.Type;
 
