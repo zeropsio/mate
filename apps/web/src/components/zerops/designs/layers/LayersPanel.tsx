@@ -255,6 +255,7 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
   const themeShown = useDesignSession(
     (s) => `${s.screenTheme ?? ""} ${JSON.stringify(s.screenAxes)}`,
   );
+  const read = useDesignSession((s) => s.sourceState !== "reading");
   const listed = useMemo(
     () => listScreens(screens, places, versionSets(screens)),
     [screens, places],
@@ -921,7 +922,9 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
       role="tree"
       tabIndex={0}
     >
-      {rows.length === 0 ? (
+      {/* A design still read, or whose pages are not placed yet (a reload), lists nothing: it is
+          no empty one. */}
+      {rows.length === 0 && (flat || (screens.length === 0 && read)) ? (
         <div className="p-3">
           {flat ? (
             <EmptyState
