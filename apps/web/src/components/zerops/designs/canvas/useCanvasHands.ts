@@ -1483,9 +1483,11 @@ export function useCanvasHands(
       // A pointer event's own count is always 0: a second press near and soon is a double one.
       // It means what the first one pressed, even where the view moved between the two (the
       // sheet a tap brought, a page that grew): a double tap writes in the words it hit.
+      // A second press with ⌥ is a copy's drag starting, never a double press (c1/1.20).
       const now = performance.now();
       const double =
         lastPress !== null &&
+        !event.altKey &&
         now - lastPress.at < DOUBLE_PRESS_MS &&
         Math.hypot(local.x - lastPress.x, local.y - lastPress.y) < DRAG_START * 2;
       const aimed = double ? lastPress!.world : world;
