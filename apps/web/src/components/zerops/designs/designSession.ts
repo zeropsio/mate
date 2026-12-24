@@ -1052,22 +1052,20 @@ const easeOut = (t: number) => 1 - (1 - t) ** 3;
 /** How long changes by the same hand to the same file count as one for undo. */
 const ONE_CHANGE_MS = 2500;
 /**
- * The same properties set on the same elements again (an arrow held, a field's arrows, a colour
- * dragged in its picker) are one act run on: one step while it goes on.
+ * The same value set on the same elements again (a field's arrows, a colour dragged in its picker)
+ * is one act run on: one step while it goes on. Only a press of one look edit is: a press that sets
+ * each thing its own value (line up, spread, resize of several) is an act of its own each time, and
+ * one that runs on says so itself (`run`: a held arrow).
  */
 const lookRun = (
   screen: { readonly file: string; readonly edits: ReadonlyArray<ScreenEdit> } | undefined,
   files: ReadonlyArray<FileChange>,
-): string | undefined =>
-  screen === undefined || files.length > 0 || !screen.edits.every((edit) => edit.kind === "style")
+): string | undefined => {
+  const only = screen?.edits.length === 1 ? screen.edits[0] : undefined;
+  return screen === undefined || files.length > 0 || only?.kind !== "style"
     ? undefined
-    : `look:${screen.file}:${screen.edits
-        .map((edit) =>
-          edit.kind === "style"
-            ? `${edit.nodes.join()}=${Object.keys(edit.set).toSorted().join()}@${edit.when?.prop ?? ""}=${edit.when?.value ?? ""}`
-            : "",
-        )
-        .join("|")}`;
+    : `look:${screen.file}:${only.nodes.join()}=${Object.keys(only.set).toSorted().join()}@${only.when?.prop ?? ""}=${only.when?.value ?? ""}`;
+};
 
 /** Edits that change no element's place in the tree: what was selected stays selected. */
 const KEEPS_CHOICE: ReadonlySet<ScreenEdit["kind"]> = new Set(["style", "attribute", "words"]);

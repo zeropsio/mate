@@ -4,7 +4,7 @@ import { designMates, type DesignMate } from "@t3tools/client-runtime/data/fixtu
 import { applyEdit } from "@t3tools/shared/design/edit";
 import type { DesignText } from "@t3tools/shared/design/model";
 import { editOps } from "@t3tools/shared/design/editOps";
-import { fileNow, idsOf, undoOf, type Op } from "@t3tools/shared/design/ops";
+import { fileNow, idsOf, meaningOf, undoOf, type Op } from "@t3tools/shared/design/ops";
 import { readScreen } from "@t3tools/shared/design/tree";
 
 import { closeAccountLifetime, openAccountLifetime } from "~/zerops/accountLifetime";
@@ -611,4 +611,92 @@ it("PPL-FILESAID: A page rewritten whole (a transform, a page brought in) whose 
   expect(textOf(ana)).toBe(was);
   expect(ana.getState().writing).toBe(false);
   expect(juno.files().get(HOME)?.text).toBe(PAGE);
+});
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts | const only = screen?.edits.length === 1 ? screen.edits[0] : undefined; → const only = screen?.edits[0];
+it("PPL-LOOKRUN: Presses that set each thing its own value (line up, spread, resize of several) are each one act, also in quick turns while the Mate is away: each ⌘Z takes back exactly one, and the Mate gets what the canvas shows; a held arrow on several and a value scrubbed stay one act; breaks: one ⌘Z takes back a spread and both line-ups around it, and the second box is saved where the line-up after it put it", async () => {
+  const BOXES = `<title>Home</title>\n<body class="relative">\n  <div data-name="h3" class="absolute left-6 top-[200px] w-[160px] h-[60px]"></div>\n  <div data-name="k69" class="absolute left-[300px] top-[400px] w-[160px] h-[60px]"></div>\n</body>\n`;
+  type Press = {
+    readonly set: readonly [Record<string, string>, Record<string, string>];
+    readonly run?: string;
+    readonly one?: Record<string, string>;
+  };
+  const table: ReadonlyArray<{
+    readonly name: string;
+    readonly presses: ReadonlyArray<Press>;
+    readonly acts: number;
+  }> = [
+    {
+      name: "line up, spread, line up",
+      acts: 3,
+      presses: [
+        { set: [{ left: "24px" }, { left: "24px" }] },
+        { set: [{ left: "417px" }, { left: "609px" }] },
+        { set: [{ left: "417px" }, { left: "417px" }] },
+      ],
+    },
+    {
+      name: "resize of several, twice",
+      acts: 2,
+      presses: [
+        { set: [{ width: "100px" }, { width: "200px" }] },
+        { set: [{ width: "150px" }, { width: "150px" }] },
+      ],
+    },
+    {
+      name: "an arrow held on both",
+      acts: 1,
+      presses: [1, 2, 3].map((by) => ({
+        set: [{ left: `${24 + by}px` }, { left: `${300 + by}px` }] as const,
+        run: "nudge:both",
+      })),
+    },
+    {
+      name: "a colour scrubbed on both",
+      acts: 1,
+      presses: ["#111111", "#222222", "#333333"].map((colour) => ({
+        set: [{}, {}] as const,
+        one: { "background-color": colour },
+      })),
+    },
+  ];
+  for (const { name, presses, acts } of table) {
+    const juno = designMates({ [HOME]: BOXES }, ["juno"], {
+      later: (then) => void Promise.resolve().then(then),
+      lateMs: () => 1,
+      twice: () => false,
+    }).get("juno")!;
+    const ana = canvas(juno, true);
+    const box = (named: string) =>
+      [...readScreen(textOf(ana.store)).nodes.values()].find(
+        (one) => one.attributes.get("data-name") === named,
+      )!.id;
+    const states = [textOf(ana.store)];
+    for (const press of presses) {
+      ana.store.getState().changeDesign({
+        screen: {
+          file: HOME,
+          edits: press.one
+            ? [{ kind: "style", nodes: [box("h3"), box("k69")], set: press.one }]
+            : [
+                { kind: "style", nodes: [box("h3")], set: press.set[0] },
+                { kind: "style", nodes: [box("k69")], set: press.set[1] },
+              ],
+        },
+        ...(press.run === undefined ? {} : { run: press.run }),
+      });
+      states.push(textOf(ana.store));
+    }
+    ana.link(false);
+    await alike(ana.store, juno);
+    expect(juno.files().get(HOME)?.text, name).toBe(states.at(-1));
+    const back = [textOf(ana.store)];
+    for (let one = 0; one < acts; one += 1) {
+      ana.store.getState().undoChange();
+      back.push(textOf(ana.store));
+    }
+    const wanted = acts === presses.length ? states.toReversed() : [states.at(-1)!, states[0]!];
+    // As a reader takes a page: classes in any order.
+    expect(back.map(meaningOf), name).toEqual(wanted.map(meaningOf));
+  }
 });
