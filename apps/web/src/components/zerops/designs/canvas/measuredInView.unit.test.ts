@@ -5,8 +5,8 @@ import type { DesignSource } from "../source";
 
 const page = (name: string) => `<title>${name}</title>\n<body>\n  <p>${name}</p>\n</body>\n`;
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts | if (first.length === 0 || again) return new Map(); → return new Map();
-it("CNV-MEASURED-STAYS: A page that measures its height for the first time once the canvas stands (after a reload) moves no page in view: the page under it stays where it is shown until the person moves the view, then takes its place; breaks: pages slide down under the person's eyes a second after a reload", () => {
+// witness: apps/web/src/components/zerops/designs/designSession.ts | (screen) => state.heights.has(screen) && state.heights.get(screen) !== heights.get(screen), → (screen) => state.heights.get(screen) !== heights.get(screen),
+it("CNV-MEASURED-STAYS: As the pages' heights come in (after a reload) every page takes its true place at once, and the view holds the page in its middle where it stands on the screen; breaks: pages slide under the person's eyes, or keep a guessed order, a second after a reload", () => {
   const files = new Map(
     [
       {
@@ -30,15 +30,16 @@ it("CNV-MEASURED-STAYS: A page that measures its height for the first time once 
   const store = createDesignSession(source);
   store.getState().sync(source);
   const state = () => store.getState();
-  state().setViewport({ width: 4000, height: 8000 });
-  state().setView({ x: 100, y: 100, zoom: 0.5 });
-  state().showCanvas(true);
   const news = state().places.get("news.html")!;
   const home = state().places.get("home.html")!;
+  // The view's middle on News, the second row, with Home's bottom in view above it.
+  state().setViewport({ width: 2000, height: 1000 });
+  state().setView({ x: 1000 - (news.x + 100) * 0.5, y: 500 - (news.y + 100) * 0.5, zoom: 0.5 });
+  state().showCanvas(true);
+  const onScreen = () => state().view.y + state().places.get("news.html")!.y * state().view.zoom;
+  const before = onScreen();
 
   state().setHeights(new Map([["home.html", home.height + 2000]]));
-  expect(state().places.get("news.html")).toEqual(news);
-
-  state().panBy(10, 0);
-  expect(state().places.get("news.html")!.y).toBeGreaterThan(news.y);
+  expect(state().places.get("news.html")!.y).toBeGreaterThan(news.y + 1000);
+  expect(onScreen()).toBeCloseTo(before);
 });

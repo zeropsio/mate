@@ -8,6 +8,7 @@ import { useEffect } from "react";
 import { storedValue } from "~/lib/storedState";
 
 import type { DesignSessionStore, LookedView } from "./designSession";
+import { lookingAt } from "./people/RoomMarks";
 
 /**
  * Whether the properties stand at the canvas's right edge. They do unless the person hid them:
@@ -53,14 +54,14 @@ export const layoutGuidesShownPreference = storedValue(
 
 const Seen = Schema.Struct({
   page: Schema.NullOr(Schema.String),
-  view: Schema.Struct({ x: Schema.Finite, y: Schema.Finite, zoom: Schema.Finite }),
-  viewport: Schema.Struct({ width: Schema.Finite, height: Schema.Finite }),
+  look: Schema.Struct({ s: Schema.String, x: Schema.Finite, y: Schema.Finite, z: Schema.Finite }),
 });
 
 /**
- * Where the person left each design, by its Mate's and its path: its canvas page, the view and the window it was
- * seen in. A reload, or the design opened again later, stands there (unless none of its pages
- * does now). A view nobody moved is not kept: the design opens as it opens.
+ * Where the person left each design, by its Mate's and its path: its canvas page, and the page in
+ * the middle of their room with the point in it and the zoom (`LookedView`). A reload, or the
+ * design opened again later, stands there, unless that page is gone. A view nobody moved is not
+ * kept: the design opens as it opens.
  */
 const leftViews = storedValue(
   "t3code:design-views",
@@ -75,13 +76,14 @@ const VIEWS_KEPT = 40;
 export const leftView = (key: string): LookedView | undefined => leftViews.read()[key];
 
 function keepView(key: string, session: DesignSessionStore): void {
-  const state = session.getState();
   // Nobody moved it, or it was never laid out in a window: it opens as it opens.
-  if (state.viewOwner === "canvas" || state.viewport.width === 0) return;
+  const { viewOwner, viewport, page } = session.getState();
+  const look = viewOwner === "canvas" || viewport.width === 0 ? null : lookingAt(session);
+  if (look === null) return;
   const others = Object.entries(leftViews.read()).filter(([each]) => each !== key);
   leftViews.write({
     ...Object.fromEntries(others.slice(-(VIEWS_KEPT - 1))),
-    [key]: { page: state.page, view: state.view, viewport: state.viewport },
+    [key]: { page, look },
   });
 }
 

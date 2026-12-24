@@ -89,21 +89,14 @@ export interface CanvasView {
 }
 
 /**
- * Where a person looked: the canvas page, the view, and the size of the window it was seen in. It
- * opens again around the same middle, whatever the window's size now.
+ * Where a person looked, to be opened at again: the canvas page, and the page of the design in the
+ * middle of their room with the point in it and the zoom (`RoomView`), never a point of the whole
+ * canvas, which moves as the pages' heights come in.
  */
 export interface LookedView {
   readonly page: string | null;
-  readonly view: CanvasView;
-  readonly viewport: { readonly width: number; readonly height: number };
+  readonly look: RoomView;
 }
-
-/** Where the person looks now, to be opened at again (`LookedView`). */
-export const lookedView = (state: DesignSessionState): LookedView => ({
-  page: state.page,
-  view: state.view,
-  viewport: state.viewport,
-});
 
 export const MIN_ZOOM = 0.02;
 export const MAX_ZOOM = 64;
@@ -1072,24 +1065,6 @@ export function screenInView(state: DesignSessionState, screen: string): boolean
 }
 
 /**
- * `seen` in this window, around the same middle; null where none is, or where the pages are known
- * and none of them stands in it.
- */
-function seenAgain(state: DesignSessionState, seen: LookedView | undefined): CanvasView | null {
-  if (seen === undefined) return null;
-  const { view, viewport } = seen;
-  const at = {
-    ...view,
-    x: view.x + (state.viewport.width - viewport.width) / 2,
-    y: view.y + (state.viewport.height - viewport.height) / 2,
-  };
-  const looked = { ...state, view: at };
-  return state.screens.length === 0 || state.screens.some((screen) => screenInView(looked, screen))
-    ? at
-    : null;
-}
-
-/**
  * How tall a screen stands from what its frame measured of what it holds: at the height it names,
  * what it holds cut there; naming none, as tall as it holds and at least its device's height, so
  * an empty one stands as a frame of that size, never as a line.
@@ -1503,13 +1478,11 @@ export function createDesignSession(
       screens: ReadonlyArray<string>,
       manifest: DesignManifest,
       heights: ReadonlyMap<string, number>,
-      /** Places that stand where they are shown besides those given (`staying`). */
-      staying: ReadonlyMap<string, Point> = new Map(),
     ) => {
       const laid = layDesign({
         screens: screens.map((file) => ({ file, head: headOf(file, files.get(file)!.text) })),
         manifest,
-        held: staying.size === 0 ? held : new Map([...held, ...staying]),
+        held,
         heights,
       });
       // Versions without a place follow their screen: the canvas never holds them.
@@ -1522,15 +1495,7 @@ export function createDesignSession(
      */
     const relayout = (heights: ReadonlyMap<string, number>) => {
       const state = get();
-      const staying = stayingInView(state, heights);
-      const { places, livePlaces } = placeAll(
-        state.files,
-        state.screens,
-        state.manifest,
-        heights,
-        staying,
-      );
-      if (staying.size > 0) unsettled = true;
+      const { places, livePlaces } = placeAll(state.files, state.screens, state.manifest, heights);
       const moved =
         [...places].some(([file, box]) => {
           const was = state.places.get(file);
@@ -1561,55 +1526,6 @@ export function createDesignSession(
       if (state.shown) glide();
       set({ heights, places, livePlaces });
       keepFit(changed);
-    };
-
-    /**
-     * Pages measured for the first time once the canvas stands (after a reload, past the opening's
-     * wait for those in view) move no page in view: those stay where they are shown, and the pages
-     * below give way only where nobody looks, until the person moves the view (`settle`). The one
-     * rule of what a measure may move; a page measured again (a width typed, a Mate's write) moves
-     * the rows as it always does.
-     */
-    let unsettled = false;
-    const stayingInView = (
-      state: DesignSessionState,
-      heights: ReadonlyMap<string, number>,
-    ): ReadonlyMap<string, Point> => {
-      if (!state.shown) return new Map();
-      const first = state.screens.filter(
-        (screen) => !state.heights.has(screen) && heights.has(screen),
-      );
-      const again = state.screens.some(
-        (screen) => state.heights.has(screen) && state.heights.get(screen) !== heights.get(screen),
-      );
-      if (first.length === 0 || again) return new Map();
-      return new Map(
-        state.screens.flatMap((screen) => {
-          const box = state.places.get(screen);
-          return box !== undefined && screenInView(state, screen)
-            ? [[screen, { x: box.x, y: box.y }] as const]
-            : [];
-        }),
-      );
-    };
-    /** The person moved the view: what stayed for them takes its place, gliding there. */
-    const settle = () => {
-      if (!unsettled) return;
-      unsettled = false;
-      const state = get();
-      const { places, livePlaces } = placeAll(
-        state.files,
-        state.screens,
-        state.manifest,
-        state.heights,
-      );
-      const stays = [...places].every(([file, box]) => {
-        const was = state.places.get(file);
-        return was !== undefined && was.x === box.x && was.y === box.y;
-      });
-      if (stays) return;
-      glide();
-      set({ places, livePlaces });
     };
 
     /** The pages whose height nobody has measured yet. */
@@ -1650,9 +1566,12 @@ export function createDesignSession(
     };
 
     /**
-     * A screen out of view that grew or shrank moves nothing in view: when every screen in view
-     * keeps its height, the view that keeps the one nearest its middle where it stands, as the rows
-     * above it move; null when nothing in view would move, or a screen in view changed itself.
+     * The pages always take their true places as their heights come in; what stays still is the
+     * view, tied to the page in its middle, as a browser holds its scroll when something above
+     * grows: the view moves by as much as that page moved, in the same frame, so nothing in view
+     * moves on the screen and the order is the true one. Null when that page did not move, or when
+     * a page in view that had measured changed itself (a width typed, a Mate's write): then the
+     * rows glide.
      */
     const viewHolding = (
       state: DesignSessionState,
@@ -1660,17 +1579,23 @@ export function createDesignSession(
       places: ReadonlyMap<string, Box>,
     ): CanvasView | null => {
       const seen = state.screens.filter((screen) => screenInView(state, screen));
-      if (seen.some((screen) => state.heights.get(screen) !== heights.get(screen))) return null;
-      const { view, viewport } = state;
+      const again = seen.some(
+        (screen) => state.heights.has(screen) && state.heights.get(screen) !== heights.get(screen),
+      );
+      if (again) return null;
+      const { view, viewport, insetLeft, insetRight } = state;
       const middle = {
-        x: (viewport.width / 2 - view.x) / view.zoom,
+        x: ((insetLeft + viewport.width - insetRight) / 2 - view.x) / view.zoom,
         y: (viewport.height / 2 - view.y) / view.zoom,
       };
       const away = (box: Box) =>
-        Math.hypot(box.x + box.width / 2 - middle.x, box.y + box.height / 2 - middle.y);
+        Math.hypot(
+          Math.max(box.x - middle.x, 0, middle.x - box.x - box.width),
+          Math.max(box.y - middle.y, 0, middle.y - box.y - box.height),
+        );
       const anchor = seen
         .flatMap((screen) => {
-          const was = state.places.get(screen);
+          const was = screenBox(state, screen);
           const now = places.get(screen);
           return was && now ? [{ was, now }] : [];
         })
@@ -2286,7 +2211,7 @@ export function createDesignSession(
       woken: [],
       shown: false,
       openAt: null,
-      openLook: null,
+      openLook: options.seen?.look ?? null,
       viewport: { width: 800, height: 600 },
       view: { x: 0, y: 0, zoom: 0.25 },
       tool: "move",
@@ -2480,7 +2405,6 @@ export function createDesignSession(
       },
       setView: (view) => {
         stopGlide();
-        settle();
         set({
           view: { ...view, zoom: clamp(view.zoom, MIN_ZOOM, MAX_ZOOM) },
           following: null,
@@ -2489,7 +2413,6 @@ export function createDesignSession(
       },
       panBy: (dx, dy) => {
         stopGlide();
-        settle();
         const { view } = get();
         set({
           view: { ...view, x: view.x + dx, y: view.y + dy },
@@ -2499,7 +2422,6 @@ export function createDesignSession(
       },
       zoomAt: (at, factor) => {
         stopGlide();
-        settle();
         const { view } = get();
         const zoom = clamp(view.zoom * factor, MIN_ZOOM, MAX_ZOOM);
         const k = zoom / view.zoom;
@@ -2866,12 +2788,6 @@ export function createDesignSession(
         const state = get();
         const looked = state.openLook === null ? null : lookView(state, state.openLook);
         const asked = state.openAt === null ? null : screenBox(state, state.openAt);
-        const seen = looked === null && asked === null ? seenAgain(state, options.seen) : null;
-        if (seen !== null) {
-          stopGlide();
-          set({ view: seen, viewOwner: "person" });
-          return;
-        }
         const view = looked
           ? looked
           : asked

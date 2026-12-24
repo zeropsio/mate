@@ -386,7 +386,7 @@ const STANDS_WITHIN_MS = 4000;
 /**
  * How long a canvas opening waits for the pages in its view to draw and measure their height, so
  * they stand at their true heights from the first moment: then it shows as far as it has, and what
- * measures later moves no page in view (`stayingInView`).
+ * measures later moves nothing in view: the view holds the page in its middle (`viewHolding`).
  */
 const OPENS_WITHIN_MS = 600;
 

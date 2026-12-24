@@ -16,7 +16,8 @@ import {
   type ReactNode,
 } from "react";
 
-import { lookedView, type DesignSessionStore } from "../designSession";
+import type { DesignSessionStore, LookedView } from "../designSession";
+import { lookingAt } from "../people/RoomMarks";
 import { HistoryCard, HistoryStands, historyStanding } from "../history/HistoryCard";
 import { stepOfLook } from "../history/historyRows";
 import type { DesignLibrary, DesignSource } from "../source";
@@ -216,9 +217,10 @@ function DesignThen(props: {
     [library, present, then],
   );
   // It stands where the person looks at now, at their zoom, to be compared with now (2.18).
-  const [opensAt] = useState(() => {
-    const now = props.drawn.session?.getState();
-    return now === undefined ? undefined : lookedView(now);
+  const [opensAt] = useState((): LookedView | undefined => {
+    const now = props.drawn.session;
+    const look = now === undefined ? null : lookingAt(now);
+    return now === undefined || look === null ? undefined : { page: now.getState().page, look };
   });
   return (
     <DrawnDesign
