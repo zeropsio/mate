@@ -27,12 +27,12 @@ import {
 import { PartMark } from "~/components/zerops/addresses/PartMark";
 import { PlatformLink } from "~/components/zerops/primitives/PlatformLink";
 import {
-  mateMainPreviewHosts,
+  matePreviewHosts,
   matePage,
   type MatePageFacts,
 } from "@t3tools/client-runtime/data/projections/mate";
 import { mateServices, type MateService } from "@t3tools/client-runtime/data/projections/place";
-import type { MainPreviewHost } from "@t3tools/client-runtime/zerops/changeSites";
+import type { PreviewHost } from "@t3tools/client-runtime/zerops/changeSites";
 import { serviceDashboardUrl, zeropsProjectUrl } from "@t3tools/client-runtime/zerops/gui";
 import { Atom } from "effect/reactivity";
 import { cn } from "~/lib/utils";
@@ -46,7 +46,7 @@ import { bandServiceRows, type BandServiceRow } from "../places/places.logic";
 import { RESOURCE_METRICS } from "../resources.logic";
 import { mateServiceLines } from "./mateServices.logic";
 
-const NO_MAIN_PREVIEW = Atom.make<ReadonlyArray<MainPreviewHost> | undefined>(undefined);
+const NO_PREVIEWS = Atom.make<ReadonlyArray<PreviewHost> | undefined>(undefined);
 const NO_PAGE = Atom.make<MatePageFacts>({ version: undefined });
 const NO_ROLES = Atom.make<ReadonlyArray<MateService> | undefined>(undefined);
 
@@ -63,7 +63,7 @@ export interface MateServicesView {
 
 /**
  * The list's rows of a Mate's own Zerops project, read while a surface draws them, each named by
- * what it is for the Mate (`mateServiceLines`): its name and version, its main's previews.
+ * what it is for the Mate (`mateServiceLines`): its name and version, its previews.
  */
 export function useMateServices(projectId: string | undefined): MateServicesView | undefined {
   const facts = usePlaceFacts(projectId);
@@ -73,14 +73,14 @@ export function useMateServices(projectId: string | undefined): MateServicesView
   const { version } = useProjection(matePage, key, NO_PAGE);
   const viewer = useAccountDataOptional()?.viewer;
   const roles = useProjection(mateServices, key === null ? null : { ...key, viewer }, NO_ROLES);
-  const mainPreview = useProjection(mateMainPreviewHosts, projectId ?? null, NO_MAIN_PREVIEW);
+  const previews = useProjection(matePreviewHosts, projectId ?? null, NO_PREVIEWS);
   return facts.resources === undefined || projectId === undefined
     ? undefined
     : {
         rows: mateServiceLines(bandServiceRows(facts.resources, facts.spend), {
           mate: name,
           version,
-          mainPreview,
+          previews,
           roles,
         }),
         cents: facts.spend.kind === "read" ? facts.spend.totalCents : undefined,

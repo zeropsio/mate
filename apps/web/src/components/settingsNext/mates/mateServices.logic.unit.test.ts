@@ -1,3 +1,5 @@
+import { previewHosts } from "@t3tools/client-runtime/zerops/changeSites";
+import type { HqRun } from "@t3tools/shared/hqChanges";
 import { expect, it } from "vite-plus/test";
 
 import type { BandServiceRow } from "../places/places.logic";
@@ -37,7 +39,7 @@ it("SNM-ROLES: A Mate's services say first what each is for the Mate, its comput
     {
       mate: "Theo",
       version: "v0.9.1",
-      mainPreview: [{ host: "weatherstage", mark: "running", words: "Running" }],
+      previews: [{ host: "weatherstage", change: undefined, mark: "running", words: "Running" }],
       roles: [
         { serviceId: "id-weatherpool", mark: "pool" },
         { serviceId: "id-zcp", mark: "computer" },
@@ -59,11 +61,48 @@ it("SNM-UNREAD: Before its runs report is read a Mate's other services keep thei
   const lines = mateServiceLines([row("db", "data", true), row("zcp", "runtime")], {
     mate: "Theo",
     version: undefined,
-    mainPreview: undefined,
+    previews: undefined,
     roles: [{ serviceId: "id-zcp", mark: "computer" }],
   });
   expect(lines.map(({ name, detail, standing }) => [name, detail, standing?.words])).toEqual([
     ["Theo's computer", "zcp", "Running"],
     ["db", undefined, "Stopped"],
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/changeSites.ts | const change = run.slot === "preview" ? run.change : undefined; → const change = undefined;
+it("SNM-PREVIEWS: A Mate's services name the one a change's Preview runs in by that change, after the merged app and before the rest, its technical name second; breaks: a pull request's Preview stands in the list as appc5", () => {
+  const run = (slot: HqRun["slot"], host: string, change?: number): HqRun => ({
+    slot,
+    repo: "app",
+    part: "appstage",
+    host,
+    ...(change === undefined ? {} : { change }),
+    commit: "a1",
+    state: "running",
+  });
+  const lines = mateServiceLines(
+    [
+      row("db", "data"),
+      row("appc5", "runtime"),
+      row("appstage", "runtime"),
+      row("apppool", "runtime"),
+    ],
+    {
+      mate: "Theo",
+      version: undefined,
+      previews: previewHosts([
+        run("preview", "appc5", 5),
+        run("main", "appstage"),
+        run("dev", "apppool", 6),
+      ]),
+      roles: [{ serviceId: "id-apppool", mark: "pool" }],
+    },
+  );
+  expect(lines.map(({ name, detail }) => [name, detail])).toEqual([
+    ["Draft pool", "apppool"],
+    ["Merged app", "appstage"],
+    ["Preview of #5", "appc5"],
+    ["db", undefined],
   ]);
 });

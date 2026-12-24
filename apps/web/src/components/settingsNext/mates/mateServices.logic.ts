@@ -3,9 +3,10 @@
  * technical name second, and how it stands in the words the address tiles use.
  */
 import type { MateService } from "@t3tools/client-runtime/data/projections/place";
-import type { MainPreviewHost } from "@t3tools/client-runtime/zerops/changeSites";
+import type { PreviewHost } from "@t3tools/client-runtime/zerops/changeSites";
 import { CHANGE_SITES_WORDS } from "@t3tools/client-runtime/zerops/changeSites";
 import { MAIN_PREVIEW_WORDS } from "@t3tools/client-runtime/zerops/mainPreview";
+import { PLACE_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 
 import type { BandServiceRow } from "../places/places.logic";
 
@@ -15,8 +16,8 @@ export interface MateServiceFacts {
   readonly mate: string;
   /** The version its computer runs, where it is known. */
   readonly version: string | undefined;
-  /** Its main's previews from its runs report (`mateMainPreviewHosts`); none while unread. */
-  readonly mainPreview: ReadonlyArray<MainPreviewHost> | undefined;
+  /** Its main's and its changes' previews from its runs report (`matePreviewHosts`); none while unread. */
+  readonly previews: ReadonlyArray<PreviewHost> | undefined;
   /**
    * Its services by what they are (`mateServices`): which one is its computer, which its pools,
    * and each one's last day of use.
@@ -28,14 +29,15 @@ export const MATE_SERVICE_WORDS = {
   computer: (mate: string) => `${mate}'s computer`,
   pool: "Draft pool",
   mainPreview: MAIN_PREVIEW_WORDS.section,
+  preview: (change: number) => `${PLACE_WORDS.preview} of #${change}`,
   /** The version its computer runs is the Mate's own, not its service's (zcp). */
   version: (version: string) => `Mate ${version}`,
 } as const;
 
 /**
  * A Mate's services list (`bandServiceRows`) named by role: its computer (with "Mate <version>"
- * after its hostname), its Draft pools, its main's previews, then the rest as they were, each
- * with its hostname under the role. How each stands: a main preview as its run says; a stopped
+ * after its hostname), its Draft pools, its main's previews, its changes' own, then the rest as they were,
+ * each with its hostname under the role. How each stands: a preview as its run says; a stopped
  * pool is asleep, since a Draft wakes it; any other stopped service is stopped; one that runs is
  * running. A row with nothing to run (the core, what no service holds) says nothing.
  */
@@ -44,8 +46,8 @@ export function mateServiceLines(
   facts: MateServiceFacts,
 ): ReadonlyArray<BandServiceRow> {
   const named = rows.map((row, index) => {
-    if (row.kind === undefined) return { rank: 3, index, row };
-    const main = facts.mainPreview?.find(({ host }) => host === row.name);
+    if (row.kind === undefined) return { rank: 4, index, row };
+    const preview = facts.previews?.find(({ host }) => host === row.name);
     const role = facts.roles?.find(({ serviceId }) => serviceId === row.serviceId);
     const mark = role?.mark ?? row.mark;
     const [rank, name, detail] =
@@ -59,12 +61,14 @@ export function mateServiceLines(
           ]
         : mark === "pool"
           ? [1, MATE_SERVICE_WORDS.pool, row.name]
-          : main !== undefined
-            ? [2, MATE_SERVICE_WORDS.mainPreview, row.name]
-            : [3, row.name, undefined];
+          : preview === undefined
+            ? [4, row.name, undefined]
+            : preview.change === undefined
+              ? [2, MATE_SERVICE_WORDS.mainPreview, row.name]
+              : [3, MATE_SERVICE_WORDS.preview(preview.change), row.name];
     const standing =
-      main !== undefined && main.words !== undefined
-        ? { mark: main.mark, words: main.words }
+      preview !== undefined && preview.words !== undefined
+        ? { mark: preview.mark, words: preview.words }
         : !row.stopped
           ? { mark: "running" as const, words: CHANGE_SITES_WORDS.running }
           : mark === "pool"

@@ -15,9 +15,9 @@ export function idleRestartWords(name: string): string {
   return `${name}'s container stops and starts again, which takes a minute or two. Its conversations stay.`;
 }
 
-/** What a stop does to a Mate with nothing running: everything in its project, until Start. */
+/** What a stop does to a Mate with nothing running: all its workspace runs, until Start, and no more. */
 function idleStopWords(name: string): string {
-  return `Everything in ${name}'s project stops, its preview included, until you start it again. Its code, files and conversations stay.`;
+  return `Everything in ${name}'s workspace stops, Previews and the merged app included, until you start it again. Production is not affected. Code, files and conversations stay.`;
 }
 
 /** The warning names the running conversations this press would interrupt. */

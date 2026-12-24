@@ -23,9 +23,9 @@ import { recordedMateFace } from "../../../zerops/mateTints.ts";
 import { MATE_WORD } from "../../../zerops/mateWord.ts";
 import {
   mainPreviewBuilds,
-  mainPreviewHosts,
+  previewHosts,
   mainPreviewRuns,
-  type MainPreviewHost,
+  type PreviewHost,
   type StageHold,
 } from "../../../zerops/changeSites.ts";
 import { hqMatesScope } from "../../families/hqMate.ts";
@@ -1027,26 +1027,25 @@ export const matesRecordedAgents: Projection<
 };
 
 /**
- * `mate.mainPreviewHosts`, keyed by its project: the services its main's previews run in, each with
- * how its run stands (`mainPreviewHosts`), which its services list names "Main preview". None
+ * `mate.previewHosts`, keyed by its project: the services its previews run in, its main's and
+ * each change's own, with how each run stands (`previewHosts`), which its services list names. None
  * while its runs report is unread. Demand: its `mate-detail`, while the list is drawn.
  */
-export const mateMainPreviewHosts: Projection<string, ReadonlyArray<MainPreviewHost> | undefined> =
-  {
-    name: "mateMainPreviewHosts",
-    keyOf: (projectId) => projectId,
-    derive: (read, projectId) => {
-      const parts = mateRunsRead(read, projectId);
-      return parts.known ? mainPreviewHosts(parts.runs?.runs) : undefined;
-    },
-    equals: sameValue,
-    demand: (read, projectId) => {
-      // HQ answers a Mate's detail under the application it is placed in.
-      const placement = read.fact("placement", projectId);
-      const appId = placement.kind === "known" ? (placement.value.appId ?? undefined) : undefined;
-      return [mateDetailDemand(mateDetailOwner(projectId, appId))];
-    },
-  };
+export const matePreviewHosts: Projection<string, ReadonlyArray<PreviewHost> | undefined> = {
+  name: "matePreviewHosts",
+  keyOf: (projectId) => projectId,
+  derive: (read, projectId) => {
+    const parts = mateRunsRead(read, projectId);
+    return parts.known ? previewHosts(parts.runs?.runs) : undefined;
+  },
+  equals: sameValue,
+  demand: (read, projectId) => {
+    // HQ answers a Mate's detail under the application it is placed in.
+    const placement = read.fact("placement", projectId);
+    const appId = placement.kind === "known" ? (placement.value.appId ?? undefined) : undefined;
+    return [mateDetailDemand(mateDetailOwner(projectId, appId))];
+  },
+};
 
 /**
  * A Mate's stage (`HqMateStage`) as its `mate-detail` carries it; none while that is unread or

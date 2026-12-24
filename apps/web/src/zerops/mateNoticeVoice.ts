@@ -197,6 +197,8 @@ export function mateNoticeVoice(
   const name = input.mateName.trim() || "The Mate";
   const decision = mateNoticeDecision(input);
   const { surface } = decision;
+  // A banner stands under the conversation, which already shows what the Mate last did and said.
+  const lastKnown = surface === "banner" ? undefined : input.lastKnown;
   const say = (
     headline: string,
     secondary: string,
@@ -225,17 +227,17 @@ export function mateNoticeVoice(
   if (recovery !== null)
     return {
       surface,
-      text: input.lastKnown === undefined ? recovery.text : `${recovery.text} ${input.lastKnown}`,
+      text: lastKnown === undefined ? recovery.text : `${recovery.text} ${lastKnown}`,
       headline: recovery.headline,
       ...(recovery.details === undefined ? {} : { details: recovery.details }),
-      secondary: [recoveringRestart ? restartLine(name, 0) : recovery.secondary, input.lastKnown]
+      secondary: [recoveringRestart ? restartLine(name, 0) : recovery.secondary, lastKnown]
         .filter(Boolean)
         .join(" "),
       ...(recoveringRestart
         ? {
             restarting: true as const,
             restartLines: RESTART_LINES.map((line) =>
-              [line(name), input.lastKnown].filter(Boolean).join(" "),
+              [line(name), lastKnown].filter(Boolean).join(" "),
             ),
           }
         : {}),
@@ -365,7 +367,7 @@ export function mateNoticeVoice(
     case "not-answering":
       return say(
         mateUnreachableWords(name, input.offlineSince, input.timestampFormat),
-        input.lastKnown ?? "",
+        lastKnown ?? "",
         "sleep",
         actions,
       );
@@ -394,14 +396,14 @@ export function mateNoticeVoice(
       if (reachability.kind === "reconnecting" && reachability.retryAtMs === undefined) {
         return say(
           mateUnreachableWords(name, input.offlineSince, input.timestampFormat, true),
-          input.lastKnown ?? "The conversation will open when the connection returns.",
+          lastKnown ?? "The conversation will open when the connection returns.",
           "sleep",
           actions,
         );
       }
       const secondary = [
         phrase.text ?? "The conversation will open when the connection returns.",
-        input.lastKnown,
+        lastKnown,
       ]
         .filter(Boolean)
         .join(" ");

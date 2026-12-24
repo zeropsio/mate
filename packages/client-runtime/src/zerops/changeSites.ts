@@ -298,23 +298,26 @@ export function mainPreviewRuns(
   );
 }
 
-/** One of a Mate's main's previews as its runs report says it stands: its service and its mark. */
-export interface MainPreviewHost {
+/** One of a Mate's previews as its runs report says it stands: its service and its mark. */
+export interface PreviewHost {
   readonly host: string;
+  /** The change it previews; none for its main's. */
+  readonly change: number | undefined;
   readonly mark: ChangePartMark;
   readonly words: string | undefined;
 }
 
 /**
- * The services a Mate's main's previews run in, each with how its run stands (`runStanding`): what
- * a list of the Mate's services names its main preview by. None where the report names no main.
+ * The services a Mate's previews run in, its main's and each change's own, with how each run stands
+ * (`runStanding`): what a list of the Mate's services names them by. A Draft's copy runs in a pool,
+ * which the list names by itself.
  */
-export function mainPreviewHosts(
-  runs: ReadonlyArray<HqRun> | undefined,
-): ReadonlyArray<MainPreviewHost> {
-  return mainPreviewRuns(runs, undefined).map((run) => {
+export function previewHosts(runs: ReadonlyArray<HqRun> | undefined): ReadonlyArray<PreviewHost> {
+  return (runs ?? []).flatMap((run) => {
+    const change = run.slot === "preview" ? run.change : undefined;
+    if (run.slot !== "main" && change === undefined) return [];
     const { mark, words } = runStanding(run);
-    return { host: run.host, mark, words };
+    return [{ host: run.host, change, mark, words }];
   });
 }
 

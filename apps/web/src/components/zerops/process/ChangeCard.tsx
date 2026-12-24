@@ -1608,8 +1608,8 @@ function PathPress({
       <Button
         aria-disabled={standsHeld || undefined}
         // On a narrow card the stop's press fills the row its quiet ask shares; an ask that wraps
-        // under a wide press stands centred under it.
-        className={press.look === "quiet" ? "@max-md:mx-auto" : "@max-md:flex-1"}
+        // under a wide press stands centred under it. One with no press before it starts the row.
+        className={press.look === "quiet" ? "@max-md:not-first:mx-auto" : "@max-md:flex-1"}
         disabled={disabled}
         onBlur={() => onHover(undefined)}
         onClick={() => {
