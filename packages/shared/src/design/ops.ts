@@ -1997,11 +1997,39 @@ export function designOps(input: {
           );
         }),
     );
+  // An undo of my move or deletion of a thing another seat moved in a step the project does not
+  // hold yet, earlier than mine: it goes back to the `from` that names their place, so saved
+  // before them it would put the thing where only their unsaved step put it (or nowhere).
+  const placedByTheirs = (step: OpStep, op: Op, seen: ReadonlySet<string> = new Set()): boolean => {
+    if (op.op === "undo") {
+      const key = stepKey(op.of);
+      return (
+        !seen.has(key) &&
+        (all.get(key)?.ops ?? []).some((one) => placedByTheirs(step, one, new Set([...seen, key])))
+      );
+    }
+    return (
+      seen.size > 0 &&
+      (op.op === "move" || op.op === "delete") &&
+      theirs.some(
+        (their) =>
+          their.file === step.file &&
+          unsaved.has(stepKey(their)) &&
+          later(step, their) &&
+          their.ops.some((one) => one.op === "move" && one.id === op.id),
+      )
+    );
+  };
   for (const step of mine) {
     const waits =
       behind.has(step.file) ||
       madeUnsaved.has(step.file) ||
-      step.ops.some((op) => takenOut(step, op) || needs(op).some((id) => needsTheirs(step, id)));
+      step.ops.some(
+        (op) =>
+          takenOut(step, op) ||
+          placedByTheirs(step, op) ||
+          needs(op).some((id) => needsTheirs(step, id)),
+      );
     if (waits) {
       behind.add(step.file);
       waiting.push(step);

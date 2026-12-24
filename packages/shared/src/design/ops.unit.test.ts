@@ -1861,3 +1861,46 @@ it("DSG-OPS-WORDSINLINKS: Words a step writes stand on every base, whatever the 
   expect(bought.lost).toEqual([]);
   expect(bought.text).toContain("Buy</button>");
 });
+
+// witness: packages/shared/src/design/ops.ts |           placedByTheirs(step, op) || →           false ||
+it("DSG-OPS-WAITPLACED: Ana's undo of her move of a heading Ben put into her box, before Ben's Mate saved that, waits for his save; breaks: Ana takes her box and her move back, and her save lacks the heading, which nobody deleted, until Ben's save comes, and for good if it never does", () => {
+  const base = project(page("<h1>Hi</h1>", "<p>Words</p>"));
+  const [heading, words] = [...base.ids.values()];
+  const box = step("juno", 1, {
+    op: "insert",
+    id: "s:juno:1:0",
+    html: "<div></div>",
+    parent: "body",
+    after: words!,
+  });
+  const into = step("mira", 2, {
+    op: "move",
+    id: heading!,
+    from: { parent: "body", after: null },
+    parent: "s:juno:1:0",
+    after: null,
+  });
+  const nudge = step("juno", 3, {
+    op: "move",
+    id: heading!,
+    from: { parent: "s:juno:1:0", after: null },
+    parent: "s:juno:1:0",
+    after: null,
+  });
+  const back = step(
+    "juno",
+    4,
+    { op: "undo", of: { seat: "juno", clock: 3 } },
+    { op: "undo", of: { seat: "juno", clock: 1 } },
+  );
+  const now = designOps({
+    project: new Map([[FILE, base]]),
+    holds: new Map(),
+    known: [],
+    seat: "juno",
+    mine: [box, nudge, back],
+    theirs: [into],
+  });
+  expect(now.ready.map(({ clock }) => clock)).toEqual([1, 3]);
+  expect([...now.save.get(FILE)!.ids.values()]).toContain(heading);
+});
