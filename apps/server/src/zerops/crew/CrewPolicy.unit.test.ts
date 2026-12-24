@@ -277,6 +277,36 @@ it("CM46: A writer's command runs in its own copy on its own service through zcp
   expect(decision(lead, "Bash", { command: 'ssh appdev "ls"' }).kind).toBe("deny");
 });
 
+// witness: apps/server/src/zerops/crew/CrewPolicy.ts | const ahead = BEFORE_A_COMMAND.exec(text.slice(index)); → const ahead = null as RegExpExecArray | null;
+it("CM-INNERRUN: A zcp run to a writer's own service is taken off wherever it starts a command, in a loop, in a condition, behind a timeout or below a file written in the same call, and one to another host there is refused; breaks: the call runs on the builder's container, where zcp holds no lease, and the builder is told that its own container is not its own", () => {
+  const quoted = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
+  const inCopy = (payload: string) =>
+    `zcp run appdev sh -c ${quoted(`cd /var/www/.crew/main-backend && CREW_PORT=3001 DATABASE_URL=postgres://db/backend timeout 600 sh -c ${quoted(payload)}`)}`;
+  const runs = (command: string) => {
+    const decided = decision(writer, "Bash", { command });
+    return decided.kind === "allow" ? (decided.updatedInput?.command ?? command) : decided.kind;
+  };
+  const file =
+    "cat > notes.txt <<'E'\n# Tilly's hat (and Nell's\nzcp run appdev is only text here\nE\n";
+  expect([
+    runs("for k in 1 2; do zcp run appdev npm test; done"),
+    runs("if zcp run appdev true; then echo here; else zcp run appdev ls; fi"),
+    runs("timeout -k 5 175 zcp run appdev sh -c 'npm test'"),
+    runs(`${file}sleep 1; zcp run appdev npm test`),
+    runs("sh <<'E'\nzcp run appdev npm test\nE"),
+  ]).toEqual([
+    inCopy("for k in 1 2; do npm test; done"),
+    inCopy("if true; then echo here; else ls; fi"),
+    inCopy("timeout -k 5 175 sh -c 'npm test'"),
+    inCopy(`${file}sleep 1; npm test`),
+    inCopy("sh <<'E'\nnpm test\nE"),
+  ]);
+  expect([
+    runs("for k in 1 2; do zcp run apidev npm test; done"),
+    runs(`${file}zcp run apidev npm test`),
+  ]).toEqual(["deny", "deny"]);
+});
+
 // witness: apps/server/src/zerops/crew/CrewPolicy.ts | if (writes || word.redirect === ">") { → if (word.redirect === ">") {
 it("CM70: A writer's command reads anywhere but changes only its copy or /tmp: a path in the service's tree outside the copy, absolute or climbing with .., is refused unless a reading program only reads it, a cd goes only within the copy or /tmp, a here-document's content is not taken for paths unless a shell reads it, and Git's internals stay refused", () => {
   const run = (payload: string) =>

@@ -763,15 +763,51 @@ const onTheHost = (command: string, lane: CrewLane): string =>
   );
 
 /**
- * A command with each `zcp run <host> [--]` that starts one of its commands taken off: zcp's
- * guidance teaches that form, and a payload already runs on the host in the copy, where zcp is
- * not installed. Refused when one names another host, an option before the host or no command.
- * Quoted text is left as it is.
+ * What may stand ahead of a command and leaves the next word its start: a shell keyword, a word that
+ * runs the command after it (`WRAPPERS`, `timeout` with its options and time) or an assignment.
+ */
+const BEFORE_A_COMMAND =
+  /^(?:(?:if|then|elif|else|do|while|until|!|\{|sudo|nohup|time|env|nice|command|exec|setsid)(?=\s)|timeout(?:[ \t]+-(?:[ks][ \t]+\S+|\S+))*[ \t]+[\d.]+[smhd]?(?=\s)|[A-Za-z_]\w*=[^\s;&|()<>'"`$\\]*(?=[ \t]))/u;
+
+/** Where the here-documents opened on a line ending at `newline` end: their last tag's line end. */
+const afterHereDocuments = (
+  text: string,
+  newline: number,
+  opened: ReadonlyArray<{ readonly tag: string; readonly tabs: boolean }>,
+): number => {
+  let at = newline;
+  for (const { tag, tabs } of opened) {
+    for (;;) {
+      const end = text.indexOf("\n", at + 1);
+      const line = text.slice(at + 1, end < 0 ? text.length : end);
+      if (end < 0) return text.length;
+      at = end;
+      if ((tabs ? line.replace(/^\t+/u, "") : line) === tag) break;
+    }
+  }
+  return at;
+};
+
+/**
+ * A command with each `zcp run <host> [--]` that starts one of its commands taken off, in a loop, a
+ * condition or behind a `timeout` too: zcp's guidance teaches that form, and a payload already runs
+ * on the host in the copy, where zcp holds no lease and refuses it. Refused when one names another
+ * host, an option before the host or no command. Quoted text is left as it is, and so is a
+ * here-document that no shell reads: it is a file's content.
  */
 const withoutZcpRun = (command: string, lane: CrewLane): string | "refused" => {
   let text = command;
   let atStart = true;
+  let segment = 0;
+  let opened: Array<{ readonly tag: string; readonly tabs: boolean }> = [];
   for (let index = 0; index < text.length; index += 1) {
+    if (atStart) {
+      const ahead = BEFORE_A_COMMAND.exec(text.slice(index));
+      if (ahead !== null) {
+        index += ahead[0].length - 1;
+        continue;
+      }
+    }
     if (atStart && /^zcp[ \t]+run(?=\s|$|[;&|)])/u.test(text.slice(index))) {
       const run = /^zcp[ \t]+run[ \t]+([^\s;&|()<>'"`$\\]+)(?:[ \t]+--)?[ \t]+(?=[^\s;&|)])/u.exec(
         text.slice(index),
@@ -780,6 +816,17 @@ const withoutZcpRun = (command: string, lane: CrewLane): string | "refused" => {
       text = text.slice(0, index) + text.slice(index + run[0].length);
     }
     const char = text[index]!;
+    if (char === "<") {
+      const here = /^<<(-?)[ \t]*(['"]?)([A-Za-z_][\w-]*)\2/u.exec(text.slice(index));
+      const program = programOf(text.slice(segment, index).trim().split(/\s+/u));
+      if (here !== null && !SHELLS.has(program)) {
+        opened.push({ tag: here[3]!, tabs: here[1] === "-" });
+      }
+      // Past the operator whole: `<<<` opens nothing, and a quoted tag is no quoted text.
+      index += here === null ? /^<+/u.exec(text.slice(index))![0].length - 1 : here[0].length - 1;
+      atStart = false;
+      continue;
+    }
     if (char === "'") {
       const end = text.indexOf("'", index + 1);
       index = end < 0 ? text.length : end;
@@ -794,8 +841,14 @@ const withoutZcpRun = (command: string, lane: CrewLane): string | "refused" => {
     } else if (char === "$" && text[index + 1] === "(") {
       index += 1;
       atStart = true;
+      segment = index + 1;
     } else if (";&|(`\n".includes(char)) {
+      if (char === "\n" && opened.length > 0) {
+        index = afterHereDocuments(text, index, opened);
+        opened = [];
+      }
       atStart = true;
+      segment = index + 1;
     } else if (!/\s/u.test(char)) {
       atStart = false;
     }
