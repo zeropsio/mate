@@ -22,6 +22,9 @@ import { GRID_ATTRIBUTE, writeGrids, type LayoutGrid } from "../grids.ts";
 import { broughtClassesFor } from "./brought.ts";
 import { readKiwiMessage, readKiwiSchema, type KiwiValue } from "./kiwi.ts";
 import { writtenStart, type PlayStart } from "./starts.ts";
+import { DESIGN_ASSET_MAX_BYTES } from "@t3tools/contracts";
+import { glassStyle } from "../glass.ts";
+import { GRAIN_ATTRIBUTE } from "../shaders/code.ts";
 import {
   isTextStyleName,
   TEXT_STYLE_PROPERTIES,
@@ -93,7 +96,8 @@ export function readFigFile(bytes: Uint8Array): FigmaDocument {
     if (!canvas) throw new Error("That Figma file holds no canvas.");
     const pictures = new Map<string, Uint8Array>();
     for (const [name, content] of Object.entries(files)) {
-      const hash = /^images\/([0-9a-f]{40})$/u.exec(name)?.[1];
+      // Pictures, and films where Figma keeps them apart, by their hash.
+      const hash = /^(?:images|videos)\/([0-9a-f]{40})$/u.exec(name)?.[1];
       if (hash) pictures.set(hash, content);
     }
     return { ...readCanvas(canvas), pictures };
@@ -140,6 +144,8 @@ export interface FigmaImport {
   readonly left: ReadonlyMap<string, { readonly many: string; readonly count: number }>;
   /** What the file says beyond its layers that did not come (`press of a prototype on hover`). */
   readonly skipped: ReadonlyMap<string, { readonly many: string; readonly count: number }>;
+  /** What came as near as the design has it (`drag played as a press`), said as such. */
+  readonly near: ReadonlyMap<string, { readonly many: string; readonly count: number }>;
   /** Pictures named but not in the file or the clipboard. */
   readonly picturesMissing: number;
   /** Copied layers that stand outside any frame (a button, a group): HTML to put where the paste goes. */
@@ -620,6 +626,58 @@ function startOfEvent(kind: string, event: Record_): PlayStart | null {
     default:
       return null;
   }
+}
+
+/** A film as a page plays it: by itself, looped and muted (as Figma plays a fill), its first picture first. */
+const filmTag = (
+  film: { readonly src: string; readonly poster: string | null },
+  classes: string,
+  named = "",
+) =>
+  `<video src="${film.src}"${film.poster ? ` poster="${film.poster}"` : ""} autoplay muted loop playsinline class="${classes}"${named}></video>`;
+
+/** Solid lines laid on each other as the one colour they make, the top one over the rest. */
+function laidColor(strokes: ReadonlyArray<Record_>): string {
+  let [r, g, b, a] = [0, 0, 0, 0];
+  for (const paint of strokes) {
+    const color = (paint.color ?? {}) as Record_;
+    const alpha = num(color.a, 1) * num(paint.opacity, 1);
+    const out = alpha + a * (1 - alpha);
+    if (out <= 0) continue;
+    const mix = (top: number, under: number) => (top * alpha + under * a * (1 - alpha)) / out;
+    [r, g, b, a] = [mix(num(color.r), r), mix(num(color.g), g), mix(num(color.b), b), out];
+  }
+  return cssColor({ r, g, b, a }, 1);
+}
+
+/** How much grain Figma's noise or grain lays on, as the design's grain takes it (0–1). */
+function grainOf(source: Record_): number {
+  const color = (source.color ?? {}) as Record_;
+  const amount = num(source.opacity, num(color.a, 0.2));
+  return Math.round(Math.min(0.6, Math.max(0.05, amount)) * 100) / 100;
+}
+
+/**
+ * A picture's colour adjustments as CSS filters where CSS has one (exposure and brightness as
+ * brightness, contrast, vibrance as saturation), and how many it has that CSS has none for
+ * (warmth, tint, highlights, shadows, detail, a vignette). Figma's run from -1 to 1.
+ */
+function pictureFilter(paint: Record_): { readonly css: string | null; readonly rest: number } {
+  const adjust = {
+    ...((paint.filterColorAdjust ?? {}) as Record_),
+    ...((paint.paintFilter ?? {}) as Record_),
+  };
+  const value = (name: string) => num(adjust[name]);
+  const out: string[] = [];
+  const light = (1 + value("exposure")) * (1 + value("brightness"));
+  if (Math.abs(light - 1) > 0.005) out.push(`brightness(${round2(light)})`);
+  if (Math.abs(value("contrast")) > 0.005) out.push(`contrast(${round2(1 + value("contrast"))})`);
+  const vivid = value("vibrance") || value("saturation");
+  if (Math.abs(vivid) > 0.005) out.push(`saturate(${round2(1 + vivid)})`);
+  const rest = ["temperature", "tint", "highlights", "shadows", "detail", "vignette"].filter(
+    (name) => Math.abs(value(name)) > 0.005,
+  ).length;
+  return { css: out.length > 0 ? out.join(" ") : null, rest };
 }
 
 /** Where a frame opened over another stands, by Figma's overlay position. */
@@ -1248,13 +1306,25 @@ export function figmaToDesign(
     if (!stroke) return [];
     const style =
       ((node.dashPattern ?? []) as ReadonlyArray<number>).length > 0 ? "dashed" : "solid";
+    // Lines laid on each other, all of a colour, are the one colour they make; a gradient line is
+    // drawn in its first colour, and of several lines not all of a colour only the top one.
+    const solid = strokes.every((each) => each.type === "SOLID");
+    if (stroke.type !== "SOLID")
+      near("gradient line drawn in its first colour", "gradient lines drawn in their first colour");
+    else if (!solid)
+      near(
+        "line laid over a gradient line, drawn alone",
+        "lines laid over gradient lines, drawn alone",
+      );
     const color =
-      stroke.type === "SOLID"
-        ? colorOf(stroke)
-        : cssColor(
-            ((stroke.stops ?? []) as ReadonlyArray<Record_>)[0]?.color,
-            num(stroke.opacity, 1),
-          );
+      solid && strokes.length > 1
+        ? laidColor(strokes)
+        : stroke.type === "SOLID"
+          ? colorOf(stroke)
+          : cssColor(
+              ((stroke.stops ?? []) as ReadonlyArray<Record_>)[0]?.color,
+              num(stroke.opacity, 1),
+            );
     if (node.borderStrokeWeightsIndependent === true) {
       const sides = (["top", "right", "bottom", "left"] as const).map(
         (side) =>
@@ -1290,6 +1360,12 @@ export function figmaToDesign(
   const skipped = new Map<string, { many: string; count: number }>();
   const skip = (one: string, many: string) =>
     skipped.set(one, { many, count: (skipped.get(one)?.count ?? 0) + 1 });
+  /** What came as near as the design has it, by what it was, for the words that say so. */
+  const nearly = new Map<string, { many: string; count: number }>();
+  const near = (one: string, many: string) =>
+    nearly.set(one, { many, count: (nearly.get(one)?.count ?? 0) + 1 });
+  /** Named styles already said, each once however many layers wear it. */
+  const stylesSaid = new Set<string>();
   const leave = (one: string, many: string) => {
     missing++;
     left.set(one, { many, count: (left.get(one)?.count ?? 0) + 1 });
@@ -1704,9 +1780,9 @@ export function figmaToDesign(
         continue;
       }
       if (kind === "DRAG")
-        skip("drag of a prototype, played as a press", "drags of a prototype, played as presses");
+        near("drag of a prototype, played as a press", "drags of a prototype, played as presses");
       if (kind === "MOUSE_LEAVE" || kind === "MOUSE_OUT")
-        skip(
+        near(
           "press as the pointer leaves, played on hover",
           "presses as the pointer leaves, played on hover",
         );
@@ -1774,6 +1850,16 @@ export function figmaToDesign(
         if (html) out.push(html);
         continue;
       }
+      // A soft mask (by its light, or by a fill that is not one solid colour) cuts as its shape.
+      const mask = paintsOf(child.fillPaints).at(-1);
+      if (
+        child.maskType === "LUMINANCE" ||
+        (child.maskType !== "OUTLINE" &&
+          mask !== undefined &&
+          (mask.type !== "SOLID" ||
+            num(mask.opacity, 1) * num(((mask.color ?? {}) as Record_).a, 1) < 1))
+      )
+        near("soft mask cut by its shape", "soft masks cut by their shapes");
       const until = children.findIndex((each, index) => index > at && each.mask === true);
       const cut = children.slice(at + 1, until === -1 ? children.length : until);
       at = until === -1 ? children.length : until - 1;
@@ -1954,11 +2040,38 @@ export function figmaToDesign(
       if (parentLayout !== null && !fillsWidth && !fillsHeight) css.push(["flex-shrink", "0"]);
     }
 
-    // Its look.
+    // Its look. Figma's own corner smoothing and its named styles are drawn as their values.
+    if (num(node.cornerSmoothing) > 0)
+      near("smoothed corner drawn round", "smoothed corners drawn round");
+    for (const [field, one, many] of [
+      ["styleIdForFill", "colour style kept as its colours", "colour styles kept as their colours"],
+      [
+        "styleIdForStrokeFill",
+        "colour style kept as its colours",
+        "colour styles kept as their colours",
+      ],
+      [
+        "styleIdForEffect",
+        "effect style kept as its effects",
+        "effect styles kept as their effects",
+      ],
+    ] as const) {
+      const id = idOf(((node[field] ?? {}) as Record_).guid);
+      if (id && !stylesSaid.has(id)) {
+        stylesSaid.add(id);
+        near(one, many);
+      }
+    }
     const fills = paintsOf(node.fillPaints);
     const strokes = paintsOf(node.strokePaints);
     const top = fills.at(-1);
     let picture: string | null = null;
+    /** A film the layer is filled with, as it plays: its file, and its first picture. */
+    let film: { readonly src: string; readonly poster: string | null } | null = null;
+    /** Grain over it (Figma's noise and grain), as much as the design's grain takes. */
+    let grain: number | null = null;
+    /** The picture's colour adjustments as CSS filters, where they map. */
+    let adjusted: string | null = null;
     if (type !== "TEXT" && !VECTORS.has(type)) {
       // Fills stack bottom to top as backgrounds do top to bottom: the lowest colour the ground,
       // every other fill a layer of the background.
@@ -1982,6 +2095,80 @@ export function figmaToDesign(
           layers.unshift({ image: gradient, size: "auto", position: "0 0", repeat: "repeat" });
           return;
         }
+        if (paint.type === "VIDEO") {
+          // A film plays looped and muted, as Figma plays a fill; one the file does not hold, or
+          // larger than a design takes, stands as its first picture.
+          const source = hashOf((paint.video ?? {}) as Record_);
+          const bytes = document.pictures.get(source);
+          const posterHash = hashOf((paint.image ?? paint.imageThumbnail ?? {}) as Record_);
+          const poster = document.pictures.get(posterHash);
+          if (poster) pictures.set(posterHash, poster);
+          const still = poster ? `${FIGMA_PICTURE}${posterHash}` : null;
+          if (bytes && bytes.length <= DESIGN_ASSET_MAX_BYTES && paint === top) {
+            pictures.set(source, bytes);
+            film = { src: `${FIGMA_PICTURE}${source}`, poster: still };
+            return;
+          }
+          near(
+            bytes
+              ? "film over 10 MB, standing as its first picture"
+              : "film the file does not hold, standing as its first picture",
+            bytes
+              ? "films over 10 MB, standing as their first pictures"
+              : "films the file does not hold, standing as their first pictures",
+          );
+          if (still)
+            layers.unshift({
+              image: `url(${still})`,
+              ...pictureFit(paint, width, height),
+              repeat: "no-repeat",
+            });
+          return;
+        }
+        if (paint.type === "EMOJI") {
+          // An emoji fill is the emoji repeated, a tile of its own size.
+          const emoji = String.fromCodePoint(
+            ...((paint.emojiCodePoints ?? []) as ReadonlyArray<number>),
+          );
+          const size = Math.max(8, Math.round(32 * num(paint.scale, 1)));
+          const tile = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><text x="50%" y="54%" font-size="${Math.round(size * 0.72)}" text-anchor="middle" dominant-baseline="middle">${escapeText(emoji)}</text></svg>`;
+          const hash = contentHash(tile);
+          pictures.set(hash, new TextEncoder().encode(tile));
+          layers.unshift({
+            image: `url(${FIGMA_PICTURE}${hash})`,
+            size: `${size}px`,
+            position: "0 0",
+            repeat: "repeat",
+          });
+          return;
+        }
+        if (paint.type === "PATTERN") {
+          // A pattern of a picture is that picture tiled at its layer's size, spaced as it says.
+          const source = tree.byId.get(idOf(paint.sourceNodeId));
+          const fill = paintsOf(source?.fillPaints).at(-1);
+          const hash = fill?.type === "IMAGE" ? hashOf((fill.image ?? {}) as Record_) : "";
+          const bytes = document.pictures.get(hash);
+          const size = (source?.size ?? {}) as Record_;
+          if (!bytes) {
+            skip("pattern of a drawing", "patterns of drawings");
+            return;
+          }
+          pictures.set(hash, bytes);
+          const scale = num(paint.scale, 1);
+          const gap = (paint.patternSpacing ?? {}) as Record_;
+          layers.unshift({
+            image: `url(${FIGMA_PICTURE}${hash})`,
+            size: `${px((num(size.x, 64) + num(gap.x)) * scale)} ${px((num(size.y, 64) + num(gap.y)) * scale)}`,
+            position: "0 0",
+            repeat: num(gap.x) > 0 || num(gap.y) > 0 ? "space" : "repeat",
+          });
+          return;
+        }
+        if (paint.type === "NOISE") {
+          grain = Math.max(grain ?? 0, grainOf(paint));
+          near("noise drawn as grain", "noises drawn as grain");
+          return;
+        }
         if (paint.type !== "IMAGE") {
           const kind = String(paint.type ?? "")
             .toLowerCase()
@@ -1989,8 +2176,21 @@ export function figmaToDesign(
           skip(`${kind} fill`, `${kind} fills`);
           return;
         }
-        if (paint.paintFilter !== undefined || paint.filterColorAdjust !== undefined)
-          skip("picture's colour adjustment", "pictures' colour adjustments");
+        if (paint.paintFilter !== undefined || paint.filterColorAdjust !== undefined) {
+          const { css: filter, rest } = pictureFilter(paint);
+          // CSS filters a layer with all it holds: only a picture drawn alone takes them.
+          if (filter !== null && paint === top && RECTANGLES.has(type)) adjusted = filter;
+          else if (filter !== null)
+            skip(
+              "picture's colour adjustment on a frame",
+              "pictures' colour adjustments on frames",
+            );
+          if (rest > 0)
+            skip(
+              "picture's warmth, tint, highlights or shadows",
+              "pictures' warmth, tint, highlights or shadows",
+            );
+        }
         const hash = hashOf((paint.image ?? {}) as Record_);
         const bytes = document.pictures.get(hash);
         if (bytes) {
@@ -2014,7 +2214,10 @@ export function figmaToDesign(
               }),
         });
       });
-      if (layers.length === 1 && layers[0]!.repeat !== "no-repeat") {
+      // One layer laid as a gradient is (from its corner, repeated, its own size) is the image alone.
+      const plain = (layer: (typeof layers)[number]) =>
+        layer.size === "auto" && layer.position === "0 0" && layer.repeat === "repeat";
+      if (layers.length === 1 && plain(layers[0]!)) {
         css.push(["background-image", layers[0]!.image]);
       } else if (layers.length > 0) {
         css.push(["background-image", layers.map((layer) => layer.image).join(", ")]);
@@ -2084,6 +2287,23 @@ export function figmaToDesign(
         filters.push(`blur(${px(num(effect.radius) / 2)})`);
       } else if (effect.type === "BACKGROUND_BLUR") {
         css.push(["backdrop-filter", `blur(${px(num(effect.radius) / 2)})`]);
+      } else if (effect.type === "GLASS") {
+        // The design's own glass, as frosted as Figma's: its bend and its light are not drawn.
+        const look = glassStyle(Math.max(4, num(effect.radius, 16) / 2), {
+          filled: fills.length > 0,
+          shadows: null,
+          hasInsetShadow: true,
+          stroked: strokes.length > 0,
+        });
+        for (const [property, value] of Object.entries(look)) css.push([property, value]);
+        shadows.unshift("inset 0 1px 0 0 rgb(255 255 255 / 0.35)");
+        near(
+          "glass drawn frosted, without its bend and light",
+          "glasses drawn frosted, without their bend and light",
+        );
+      } else if (effect.type === "NOISE" || effect.type === "GRAIN") {
+        grain = Math.max(grain ?? 0, grainOf(effect));
+        near("noise drawn as grain", "noises drawn as grain");
       } else {
         const kind = String(effect.type ?? "")
           .toLowerCase()
@@ -2092,6 +2312,7 @@ export function figmaToDesign(
       }
     }
     if (shadows.length > 0) css.push(["box-shadow", shadows.join(", ")]);
+    if (adjusted !== null) filters.unshift(adjusted);
     if (filters.length > 0) css.push(["filter", filters.join(" ")]);
     const blend = BLENDS[String(node.blendMode ?? "")];
     if (blend) css.push(["mix-blend-mode", blend]);
@@ -2105,7 +2326,9 @@ export function figmaToDesign(
         ? ` data-name="${escapeAttribute(target)}"`
         : name && !/^(frame|group|rectangle|vector|text|ellipse) \d+$/iu.test(name)
           ? ` data-name="${escapeAttribute(name)}"`
-          : "") + (root ? "" : pressOf(node).attributes);
+          : "") +
+      (root ? "" : pressOf(node).attributes) +
+      (grain === null ? "" : ` ${GRAIN_ATTRIBUTE}="${String(grain)}"`);
     // A layer a prop shows or hides: hidden when the instance turns it off.
     const shownBy = insidePart ? propOf(node, "VISIBLE") : undefined;
     if (shownBy) css.push(["class", `in-[[data-${shownBy}=false]]:hidden`]);
@@ -2403,6 +2626,10 @@ export function figmaToDesign(
           : standing;
       }
     }
+    if (RECTANGLES.has(type) && film !== null) {
+      css.push(["object-fit", "cover"]);
+      return `${indent}${filmTag(film, classesOf(css), named)}`;
+    }
     if (
       RECTANGLES.has(type) &&
       picture &&
@@ -2470,6 +2697,9 @@ export function figmaToDesign(
     ) {
       css.push(["position", "relative"]);
     }
+    // A film fills it under what it holds.
+    if (film !== null && !css.some(([property]) => property === "position"))
+      css.push(["position", "relative"]);
     const slot = insidePart ? slotOf(node) : undefined;
     // A group's or a section's children are placed on what holds it: they keep no sides of it.
     const holder: Holder | null =
@@ -2477,7 +2707,14 @@ export function figmaToDesign(
         ? null
         : { width, height, tall: !root || rootTag === "div" };
     const inner = `${indent}${slot ? "    " : "  "}`;
-    const drawnKids = masked(tree.children.get(idOf(node.guid)) ?? [], layout, inner, holder);
+    const drawnKids = [
+      ...(film === null
+        ? []
+        : [
+            `${inner}${filmTag(film, "absolute inset-0 size-full object-cover pointer-events-none")}`,
+          ]),
+      ...masked(tree.children.get(idOf(node.guid)) ?? [], layout, inner, holder),
+    ];
     const kids = slot
       ? [
           `${indent}  <slot name="${escapeAttribute(slot)}">${drawnKids.length > 0 ? `\n${drawnKids.join("\n")}\n${indent}  ` : ""}</slot>`,
@@ -2488,7 +2725,9 @@ export function figmaToDesign(
     // A screen's body and a part's root keep their own look in any design.
     const grids = gridsOf(node, width, height);
     // A screen's own way on (after a delay, by a key) is its body's.
-    const own = root && rootTag === "body" ? pressOf(node).attributes : "";
+    const own =
+      (root && rootTag === "body" ? pressOf(node).attributes : "") +
+      (root && grain !== null ? ` ${GRAIN_ATTRIBUTE}="${String(grain)}"` : "");
     const open = `${indent}<${tag}${classes ? ` class="${classes}"` : ""}${root ? ` ${BROUGHT_ATTRIBUTE}${own}` : named}${modesWorn(node, root)}${grids ? ` ${GRID_ATTRIBUTE}="${grids}"` : ""}>`;
     return kids.length === 0
       ? `${open}</${tag}>`
@@ -2943,6 +3182,7 @@ export function figmaToDesign(
     loose,
     left,
     skipped,
+    near: nearly,
     pages: pages.length > 1 ? pages : [],
     places,
   };

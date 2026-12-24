@@ -221,14 +221,20 @@ export async function bringFigma(
           `${listWords([...design.skipped].map(([one, { many, count }]) => countWords(count, one, many)))} did not come`,
         ]
       : []),
+
     ...(design.picturesMissing > 0
       ? [
           `${countWords(design.picturesMissing, "picture")} Figma did not put in its copy (drop the .fig file to keep them)`,
         ]
       : []),
   ];
+  // What came simplified is said too: nothing is drawn otherwise than the file has it unsaid.
+  const near =
+    design.near.size > 0
+      ? ` As near as a page draws it: ${listWords([...design.near].map(([one, { many, count }]) => countWords(count, one, many)))}.`
+      : "";
   s().say(
-    `From Figma: ${came.length > 0 ? listWords(came) : "layers"}.${lost.length > 0 ? ` ${listWords(lost)}.` : ""}`,
+    `From Figma: ${came.length > 0 ? listWords(came) : "layers"}.${lost.length > 0 ? ` ${listWords(lost)}.` : ""}${near}`,
   );
   return true;
 }

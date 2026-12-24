@@ -11,13 +11,14 @@ const solid = (color: { r: number; g: number; b: number; a: number }, extra = {}
   { type: "SOLID", color, opacity: 1, visible: true, ...extra },
 ];
 
-/** A page holding a frame with auto layout, a component and its instance, and two colour modes. */
 /** A press of a prototype: what starts it and what it does. */
 type Fields = { readonly [field: string]: KiwiValue };
 const act = (interactionType: string, action: Fields, event: Fields = {}): Fields => ({
   event: { interactionType, ...event },
   actions: [action],
 });
+
+/** A page holding a frame with auto layout, a component and its instance, and two colour modes. */
 
 const DOCUMENT: FigmaDocument = {
   blobs: [],
@@ -883,7 +884,7 @@ const STARTS: FigmaDocument = {
 };
 
 // witness: packages/shared/src/design/io/figma.ts | return { kind: "delay", ms: Math.round(num(event.transitionTimeout, 0.8) * 1000) }; → return { kind: "delay", ms: Math.round(num(event.transitionTimeout, 0.8)) };
-it("DIO-FIGSTART: What starts a Figma prototype's press comes with it: a frame's delay and key are its page's, entering a layer opens what stays open while hovering it opens what closes as the pointer leaves, a drag plays as a press, counted, and a key held with ⌘ is counted as not come; breaks: a splash that never goes on", () => {
+it("DIO-FIGSTART: What starts a Figma prototype's press comes with it: a frame's delay and key are its page's, entering a layer opens what stays open while hovering it opens what closes as the pointer leaves, a drag plays as a press, said as drawn near, and a key held with ⌘ is said as not come; breaks: a splash that never goes on", () => {
   const design = figmaToDesign(STARTS, () => false);
   const text = (file: string) => design.files.find((each) => each.file === file)!.text;
   expect(/<body[^>]*>/u.exec(text("splash.html"))?.[0]).toContain(
@@ -899,7 +900,8 @@ it("DIO-FIGSTART: What starts a Figma prototype's press comes with it: a frame's
   expect(tag("Swipe")).toContain('data-go="splash.html"');
   expect(tag("Swipe")).not.toContain("data-on");
   expect(tag("Save")).not.toContain("data-go");
-  expect([...design.skipped.values()].map((each) => each.count)).toEqual([1, 1]);
+  expect([...design.skipped.values()].map((each) => each.count)).toEqual([1]);
+  expect([...design.near.keys()]).toEqual(["drag of a prototype, played as a press"]);
 });
 
 /** A geometry blob: a square path from (0, 0) of `size`, as Figma's commands write it. */
@@ -1044,4 +1046,185 @@ it("DIO-FIGGRID: A Figma frame's shown layout grids are its grids: stripes along
   expect(/data-grid="([^"]*)"/u.exec(page)?.[1]).toBe(
     "columns 12 gutter 24 margin 80; rows 2 gutter 20 margin 140; grid 8",
   );
+});
+
+const FILM = "f1".repeat(20);
+const STILL = "e2".repeat(20);
+const hashBytes = (hex: string) => Uint8Array.from(hex.match(/../gu)!.map((h) => parseInt(h, 16)));
+/** One page of layers, each filled or lined as given, standing apart. */
+const pageOf = (layers: ReadonlyArray<Fields>, pictures: ReadonlyMap<string, Uint8Array>) => ({
+  blobs: [],
+  pictures,
+  nodes: [
+    { guid: guid(0), type: "DOCUMENT" },
+    { guid: guid(1), parentIndex: under(0, "!"), type: "CANVAS", name: "Page" },
+    {
+      guid: guid(10),
+      parentIndex: under(1, "!"),
+      type: "FRAME",
+      name: "Effects",
+      size: { x: 800, y: 600 },
+    },
+    ...layers.map((layer, index) => ({
+      guid: guid(20 + index),
+      parentIndex: under(10, String.fromCharCode(33 + index)),
+      size: { x: 100, y: 80 },
+      transform: { m00: 1, m01: 0, m02: index * 120, m10: 0, m11: 1, m12: 0 },
+      ...layer,
+    })),
+  ],
+});
+const effectsPage = (layers: ReadonlyArray<Fields>, pictures = new Map<string, Uint8Array>()) => {
+  const design = figmaToDesign(pageOf(layers, pictures), () => false);
+  const page = design.files.find((file) => file.file === "effects.html")!.text;
+  const tag = (name: string) =>
+    new RegExp(`<\\w+[^>]*data-name="${name}"[^>]*>`, "u").exec(page)?.[0] ?? "";
+  return { design, tag };
+};
+
+// witness: packages/shared/src/design/io/figma.ts | if (bytes && bytes.length <= DESIGN_ASSET_MAX_BYTES && paint === top) { → if (bytes && bytes.length > DESIGN_ASSET_MAX_BYTES && paint === top) {
+it("DIO-FIGFILM: A Figma film fill the file holds plays by itself, looped and muted, from its first picture; one the file does not hold stands as its first picture and is said; breaks: a hero film that comes as a grey box", () => {
+  const filmed = (hash: string) => ({
+    type: "RECTANGLE",
+    name: hash === FILM ? "Film" : "Gone",
+    fillPaints: [
+      {
+        type: "VIDEO",
+        video: { hash: hashBytes(hash) },
+        image: { hash: hashBytes(STILL) },
+        visible: true,
+      },
+    ],
+  });
+  const { design, tag } = effectsPage(
+    [filmed(FILM), filmed("a3".repeat(20))],
+    new Map([
+      [FILM, new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112])],
+      [STILL, new Uint8Array([137, 80])],
+    ]),
+  );
+  expect(tag("Film")).toMatch(
+    new RegExp(
+      `^<video src="figma-picture:${FILM}" poster="figma-picture:${STILL}" autoplay muted loop playsinline`,
+      "u",
+    ),
+  );
+  expect(tag("Gone")).toContain(`bg-[url(figma-picture:${STILL})]`);
+  expect([...design.near.keys()]).toEqual([
+    "film the file does not hold, standing as its first picture",
+  ]);
+  expect(design.pictures.has(FILM)).toBe(true);
+});
+
+// witness: packages/shared/src/design/io/figma.ts | grain = Math.max(grain ?? 0, grainOf(effect)); → grain = null;
+it("DIO-FIGGLASS: Figma's glass is the design's own glass, frosted, and its noise and grain the design's grain, each said as drawn near; breaks: a glass card that comes clear", () => {
+  const { design, tag } = effectsPage([
+    { type: "FRAME", name: "Pane", effects: [{ type: "GLASS", radius: 24, visible: true }] },
+    {
+      type: "FRAME",
+      name: "Grainy",
+      fillPaints: solid(white),
+      effects: [{ type: "NOISE", opacity: 0.3, visible: true }],
+    },
+  ]);
+  expect(tag("Pane")).toContain("[backdrop-filter:blur(12px)_saturate(1.8)]");
+  expect(tag("Grainy")).toContain('data-grain="0.3"');
+  expect([...design.near.keys()].toSorted()).toEqual([
+    "glass drawn frosted, without its bend and light",
+    "noise drawn as grain",
+  ]);
+});
+
+// witness: packages/shared/src/design/io/figma.ts | if (layers.length === 1 && plain(layers[0]!)) { → if (layers.length === 1) {
+it("DIO-FIGGROUND: A Figma emoji fill is the emoji repeated at its size and a pattern of a picture that picture tiled at its size, a picture's exposure, contrast and vibrance its filters and its warmth said as not come; breaks: a pattern stretched into one picture", () => {
+  const { design, tag } = effectsPage(
+    [
+      {
+        type: "RECTANGLE",
+        name: "Leaf",
+        fillPaints: [
+          {
+            type: "IMAGE",
+            image: { hash: hashBytes(STILL) },
+            imageScaleMode: "FILL",
+            visible: true,
+          },
+        ],
+      },
+      {
+        type: "FRAME",
+        name: "Leaves",
+        fillPaints: [{ type: "EMOJI", emojiCodePoints: [0x1f33f], visible: true }],
+      },
+      {
+        type: "FRAME",
+        name: "Tiles",
+        fillPaints: [{ type: "PATTERN", sourceNodeId: guid(20), visible: true }],
+      },
+      {
+        type: "RECTANGLE",
+        name: "Bright",
+        fillPaints: [
+          {
+            type: "IMAGE",
+            image: { hash: hashBytes(STILL) },
+            paintFilter: { exposure: 0.5, contrast: -0.2, vibrance: 0.4, temperature: 0.3 },
+            visible: true,
+          },
+        ],
+      },
+    ],
+    new Map([[STILL, new Uint8Array([137, 80])]]),
+  );
+  expect(tag("Leaves")).toContain(
+    "[background-size:32px] [background-position:0_0] [background-repeat:repeat]",
+  );
+  const emoji = [...design.pictures.values()].map((bytes) => new TextDecoder().decode(bytes));
+  expect(emoji.some((text) => text.includes("🌿"))).toBe(true);
+  expect(tag("Tiles")).toContain(`bg-[url(figma-picture:${STILL})] [background-size:100px_80px]`);
+  expect(tag("Bright")).toContain("[filter:brightness(1.5)_contrast(0.8)_saturate(1.4)]");
+  expect([...design.skipped.keys()]).toEqual(["picture's warmth, tint, highlights or shadows"]);
+});
+
+// witness: packages/shared/src/design/io/figma.ts | const mix = (top: number, under: number) => (top * alpha + under * a * (1 - alpha)) / out; → const mix = (top: number, _under: number) => top;
+it("DIO-FIGLINES: Solid Figma lines laid on each other are the one colour they make, a gradient line is its first colour and said, and a smoothed corner, a soft mask and each named style once are said as drawn near; breaks: a half-clear red line over blue drawn plain red", () => {
+  const style = { guid: guid(99) };
+  const { design, tag } = effectsPage([
+    {
+      type: "FRAME",
+      name: "Laid",
+      strokeWeight: 2,
+      strokeAlign: "INSIDE",
+      strokePaints: [
+        ...solid({ r: 0, g: 0, b: 1, a: 1 }),
+        ...solid({ r: 1, g: 0, b: 0, a: 1 }, { opacity: 0.5 }),
+      ],
+      styleIdForFill: style,
+    },
+    {
+      type: "FRAME",
+      name: "Fading",
+      strokeWeight: 2,
+      cornerRadius: 12,
+      cornerSmoothing: 0.6,
+      styleIdForFill: style,
+      strokePaints: [
+        {
+          type: "GRADIENT_LINEAR",
+          stops: [
+            { color: { r: 1, g: 1, b: 0, a: 1 }, position: 0 },
+            { color: { r: 0, g: 0, b: 0, a: 1 }, position: 1 },
+          ],
+          visible: true,
+        },
+      ],
+    },
+  ]);
+  expect(tag("Laid")).toContain("outline-[#800080]");
+  expect(tag("Fading")).toContain("outline-[#ffff00]");
+  expect(Object.fromEntries([...design.near].map(([one, { count }]) => [one, count]))).toEqual({
+    "colour style kept as its colours": 1,
+    "gradient line drawn in its first colour": 1,
+    "smoothed corner drawn round": 1,
+  });
 });
