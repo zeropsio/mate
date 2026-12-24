@@ -40,6 +40,7 @@ const DOES: { readonly [Act in ProcessAct]: unknown } = {
   "open-log": { to: "nowhere" },
   "rebuild-copy": { to: "nowhere" },
   end: { to: "nowhere" },
+  "undo-merge": { to: "nowhere" },
 };
 
 // witness: packages/client-runtime/src/zerops/work/actPresses.ts |   "force-merge": "force-merge", →   "force-merge": "merge",

@@ -227,13 +227,16 @@ const askPress = (mate: string, stop: PathStop, number: number | undefined): Dra
   ...(stop === 1 && number !== undefined ? { does: CHANGE_CARD_WORDS.tipAskBack(number) } : {}),
 });
 
-/** Its presses as the card and its sheet draw them: the stop's, then the quiet way back beside them. */
+/** Its presses as the card and its sheet draw them: the stop's, Undo beside one that runs, then the quiet way back. */
 const seatPresses = (
   model: ChangeCardModel,
   mate: string,
   number: number | undefined,
-): ReadonlyArray<DrawnPress> =>
-  model.reply ? [...drawnPresses(model), askPress(mate, model.stop, number)] : drawnPresses(model);
+): ReadonlyArray<DrawnPress> => [
+  ...drawnPresses(model),
+  ...(model.undo === undefined ? [] : [{ ...model.undo, look: "secondary" as const }]),
+  ...(model.reply ? [askPress(mate, model.stop, number)] : []),
+];
 
 /** The word of the press that runs in its seat (Accepting…, Merging…). */
 const runningOf = ({ press }: ChangeCardModel): string | undefined =>
@@ -661,6 +664,7 @@ function MinimisedCard({
   const leads = crew?.leads === true;
   const press = picked || leads ? undefined : rowPressOf(model);
   const running = runningOf(model);
+  const undo = picked || leads ? undefined : model.undo;
   const status = foldedStatus(model);
   const crewPress =
     picked || !leads ? undefined : crew.presses.find((candidate) => candidate.look === "primary");
@@ -732,6 +736,12 @@ function MinimisedCard({
             variant="primary"
           >
             {crewPress.label}
+          </Button>
+        )}
+        {/* Before the running press, which keeps the pressed place: a second click takes nothing back. */}
+        {undo === undefined ? null : (
+          <Button disabled={pressing} onClick={() => onPress(undo)} size="xs" variant="secondary">
+            {undo.label}
           </Button>
         )}
         {/* Merge running keeps its seat on the row too. */}

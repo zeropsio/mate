@@ -64,6 +64,7 @@ export default {
     { id: "checking", label: "Accepted: its check runs in the card, part by part" },
     { id: "checking-one", label: "Accepted, one part: its bar paced by the usual time" },
     { id: "checking-merges", label: "Accept and merge: its build runs, then it merges; no Ask" },
+    { id: "checking-merges-undo", label: "Proposal: Accept and merge, Undo while its check runs" },
     { id: "rechecking", label: "Checked again: other work reached main, timed from the recheck" },
     { id: "checking-first", label: "Accepted, a first check: no usual time, no bar" },
     {
@@ -122,6 +123,10 @@ export default {
         "Checked, it clashes with the merged code and its Mate takes no notice: Merge dimmed, Ask to change",
     },
     { id: "merging", label: "Merge pressed: it turns in its seat, the path drawn on to Merged" },
+    { id: "merging-undo", label: "Proposal: Merge pressed, HQ holds its start, Undo beside it" },
+    { id: "merge-too-late", label: "Proposal: Undo pressed as it merged" },
+    { id: "merge-plays", label: "Proposal to press: Merge, then Undo or wait" },
+    { id: "merge-asks", label: "The way not taken: every Merge asks first" },
     { id: "try-preview-building", label: "Checked: one part of its preview building again" },
     { id: "try-preview-many", label: "Checked: three changed parts of ten, seven unchanged" },
     { id: "try-waking", label: "Ready, its Draft's copy waking: a breathing dot" },
@@ -249,6 +254,7 @@ export default {
       label: "Minimised, in review and clashing with the merged code",
     },
     { id: "minimised-merging", label: "Minimised, merging: Merge runs on the row" },
+    { id: "minimised-merging-undo", label: "Proposal: minimised, merging, Undo before it" },
     { id: "minimised-making", label: "Minimised, no Draft yet: the request, who makes it" },
     {
       id: "minimised-making-picture",

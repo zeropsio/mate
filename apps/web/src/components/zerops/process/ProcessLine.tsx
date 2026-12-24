@@ -566,6 +566,9 @@ function LineStep({
                 {item.cause}
               </Text>
             )}
+            {/* A press on work under way stands beside its words, clear of where the press that
+                started it stood: a second click there must not take it back. */}
+            {item.mark === "running" ? acts : null}
             <StepRemark remark={item.remark} />
             {beside}
             {/* The parts a step makes wrap with its words, never beside them: the end column
@@ -603,10 +606,10 @@ function LineStep({
               <WordsOf words={item.note} />
             </Text>
           )}
-          {acts === undefined ? null : (
+          {acts === undefined || item.mark === "running" ? null : (
             <span className={cn(LINE_UNDER, "flex flex-wrap items-center gap-2")}>{acts}</span>
           )}
-          {under === undefined || acts !== undefined ? null : (
+          {under === undefined || (acts !== undefined && item.mark !== "running") ? null : (
             <span className={LINE_UNDER}>{under}</span>
           )}
         </>

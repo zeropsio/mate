@@ -31,6 +31,8 @@ export type KitChangeSheetProps = ChangeSheetKit &
   Pick<ChangeReviewViewProps, "builtMs" | "queue"> & {
     /** Each file's diff as unfolding it reads it, where the sheet draws its own work. */
     readonly diffs?: ReadonlyMap<string, ReviewDiffState> | undefined;
+    /** Its Merge runs and can still be taken back, as proposed. */
+    readonly undoes?: boolean | undefined;
     /** The Close of what holds it; none, no Close. */
     readonly onClose?: (() => void) | undefined;
   };
@@ -49,6 +51,7 @@ export function KitChangeSheet({
   openFold,
   asksMate,
   diffs,
+  undoes,
   onClose,
   builtMs,
   queue,
@@ -69,7 +72,7 @@ export function KitChangeSheet({
       onSelect={noop}
       onViewBase={noop}
       openFold={openFold}
-      operation={{ stateOf: () => READY, moved, outcome: undefined }}
+      operation={{ stateOf: () => READY, moved, mayUndo: undoes, outcome: undefined }}
       previewVersions={previewVersions}
       queue={queue}
       sources={sources}
@@ -80,7 +83,7 @@ export function KitChangeSheet({
 }
 
 /** One state as the work's sheet stands: 640 wide over the page, nothing behind it dimmed. */
-export function KitChangeSheetStage(props: ChangeSheetKit) {
+export function KitChangeSheetStage(props: ChangeSheetKit & Pick<KitChangeSheetProps, "undoes">) {
   return (
     <div className="flex justify-end bg-background p-3">
       <div className={`w-160 ${WORK_SHEET_CARD}`}>
@@ -94,12 +97,15 @@ export function KitChangeSheetStage(props: ChangeSheetKit) {
 const SIGNED_IN = { viewer: organizationEvidence.viewer };
 
 export const reviewFixtures = Object.fromEntries(
-  CHANGE_SHEET_KIT.map((state) => {
+  CHANGE_SHEET_KIT.flatMap((state) => {
     const props = changeSheetKit(state);
-    return [
+    const drawn = [
       state.id,
       state.links === undefined ? props : { kind: "evidence" as const, evidence: SIGNED_IN, props },
     ];
+    return state.id === "B-merging"
+      ? [drawn, ["B-merging-undo", { ...props, undoes: true }]]
+      : [drawn];
   }),
 ) as Readonly<
   Record<(typeof states.states)[number]["id"], ChangeSheetKit | EvidenceFixture<ChangeSheetKit>>

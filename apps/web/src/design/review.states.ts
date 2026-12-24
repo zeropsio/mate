@@ -78,6 +78,7 @@ export default {
     { id: "B-newer-work-unhanded", label: "Newer version its Mate has not handed over" },
     { id: "B-working", label: "Undescribed Draft" },
     { id: "B-merging", label: "Merging" },
+    { id: "B-merging-undo", label: "Proposal: merging, Undo at its step" },
     { id: "B-merged", label: "Merged, building on Stage" },
     { id: "B-stage-queued", label: "Merged, waiting for Stage" },
     { id: "B-merged-on-stage", label: "Merged and on Stage" },

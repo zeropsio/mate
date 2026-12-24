@@ -656,6 +656,23 @@ const tasksOf = (
   newTask: NEW_TASK,
 });
 
+/** The panel with #9's Merge pressed: on its way, and with the proposed Undo before it. */
+const mergingTasks = (undo: boolean): TasksPanelContent => ({
+  ...tasksOf(),
+  press: (row) =>
+    row.key !== TIPS_ROW.key ? null : (
+      <TaskPress
+        busyLabel="Merging"
+        held={undefined}
+        label="Merge"
+        onPress={nothing}
+        onUndo={undo ? nothing : undefined}
+        pending
+        said={undefined}
+      />
+    ),
+});
+
 /** The Board's New task where the panel draws it: its dialog is the Board's. */
 const NEW_TASK = (at: NewTaskAt) => <NewTaskPress at={at} />;
 
@@ -1337,6 +1354,8 @@ const WIDE_FIXTURES = {
   "p72-mate": stage(WIDE, CALM_BAR, { open: "tasks" }),
   "p114-both-stops": stage(WIDE, BOTH_STOPS_BAR),
   "p78-mate": stage(WIDE, BAR, { open: "tasks" }),
+  "p150-merging": stage(WIDE, BAR, { tasks: mergingTasks(false), open: "tasks" }),
+  "p151-merging-undo": stage(WIDE, BAR, { tasks: mergingTasks(true), open: "tasks" }),
   "p143-crew-draft": stage(WIDE, CREW_DRAFT_BAR, { open: "tasks" }),
   "p81-panel-menu": stage(WIDE, BAR, { open: "mate" }),
   "p83-panel-open": stage(812, AT_REST_BAR, {
@@ -1381,6 +1400,8 @@ const WIDE_FIXTURES = {
   "p1-asked-task": stage(WIDE, ASKED_TASK_BAR, { open: "tasks" }),
   "p1-replied-task": stage(WIDE, REPLIED_TASK_BAR, { open: "tasks" }),
   "p105-390-mate": stage(onPhone(390), BAR, { open: "tasks" }),
+  "p150-390-merging": stage(onPhone(390), BAR, { tasks: mergingTasks(false), open: "tasks" }),
+  "p151-390-merging-undo": stage(onPhone(390), BAR, { tasks: mergingTasks(true), open: "tasks" }),
   "p149-390-held": stage(onPhone(390), HELD_BAR, { tasks: HELD_TASKS, open: "tasks" }),
   "p106-360-mate": stage(PHONE, BAR, { open: "tasks" }),
   "p107-320-mate": stage(onPhone(320), BAR, { open: "tasks" }),

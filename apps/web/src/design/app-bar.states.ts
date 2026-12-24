@@ -176,6 +176,8 @@ export default {
     { id: "p149-working-no-draft", label: "The tasks panel of a Mate at work with no Draft yet" },
     { id: "p72-mate", label: "The tasks panel" },
     { id: "p78-mate", label: "The tasks panel, a busy day" },
+    { id: "p150-merging", label: "The tasks panel, #9 merging" },
+    { id: "p151-merging-undo", label: "Proposal: the tasks panel, #9 merging with Undo" },
     {
       id: "p143-crew-draft",
       label: "A crew's task once its Draft is open: the Draft's row says how far the run is",
@@ -244,6 +246,8 @@ export default {
     { id: "p103-360-releasing", label: "At 360, releasing" },
     { id: "p104-360-failed", label: "At 360, a release failed" },
     { id: "p105-390-mate", label: "At 390, the tasks panel" },
+    { id: "p150-390-merging", label: "At 390, #9 merging" },
+    { id: "p151-390-merging-undo", label: "Proposal: at 390, #9 merging with Undo" },
     { id: "p149-390-held", label: "At 390, HQ is away, its presses held" },
     { id: "p106-360-mate", label: "At 360, the tasks panel" },
     { id: "p107-320-mate", label: "At 320, the tasks panel" },

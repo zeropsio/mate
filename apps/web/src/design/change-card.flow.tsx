@@ -8,12 +8,14 @@ import {
 } from "@t3tools/client-runtime/zerops/work/__fixtures__/mergedGate";
 
 import { ComposerAim } from "~/components/chat/ComposerAim";
+import { ConfirmDialog } from "~/components/ConfirmDialog";
 import { DraftOpeningStill } from "~/components/zerops/process/__fixtures__/draftOpening";
 import {
   ChangeCanvasHost,
   ChangeOnCanvas,
 } from "~/components/zerops/designs/review/ChangeOnCanvas";
 import { ReviewCanvas } from "~/components/zerops/designs/review/ReviewCanvas";
+import { MergeTakenBack } from "~/components/zerops/process/__fixtures__/mergeTakenBack";
 import { ChangeCard, type ChangeCardProps } from "~/components/zerops/process/ChangeCard";
 import type { QuotedRequestPictures } from "~/components/zerops/process/QuotedRequest";
 
@@ -62,6 +64,12 @@ interface CardState {
   readonly title?: string;
   /** Ask pressed, the composer under it aimed at the change. */
   readonly aimed?: boolean;
+  /** What came of the reader's last press, under the card's presses. */
+  readonly said?: ChangeCardProps["said"];
+  /** Merge asks before it goes: the way not taken. */
+  readonly asks?: boolean;
+  /** Its Merge and Undo work as proposed: press them. */
+  readonly plays?: boolean;
 }
 
 /** Where a part runs for it, at a made-up address of its Mate's. */
@@ -293,6 +301,7 @@ function cardProps({
   picked = false,
   held = false,
   title = TITLE,
+  said,
 }: Omit<CardState, "opens">): ChangeCardProps {
   return {
     standingOf: held ? () => ({ held: "Reconnecting. Try again in a moment." }) : undefined,
@@ -313,11 +322,44 @@ function cardProps({
     // HQ asks Dana for the step where its Work step is hers.
     waits: "step" in process && process.step.waits,
     picked,
+    said,
     title: making?.words ?? title,
   };
 }
 
-function ChangeCardView({ opens = false, aimed = false, ...state }: CardState) {
+function ChangeCardView({
+  opens = false,
+  aimed = false,
+  asks = false,
+  plays = false,
+  ...state
+}: CardState) {
+  if (plays)
+    return (
+      <MergeTakenBack
+        cards={{
+          ready: cardProps(state),
+          held: cardProps({ ...state, process: mergingUndo }),
+          goes: cardProps({ ...state, process: mergeRuns }),
+          merged: cardProps({ ...state, process: mergedWith }),
+        }}
+      />
+    );
+  if (asks)
+    return (
+      <>
+        <ChangeCard {...cardProps(state)} />
+        <ConfirmDialog
+          confirm="Merge"
+          description={state.title ?? TITLE}
+          onConfirm={nothing}
+          onOpenChange={nothing}
+          open
+          title={`Merge #${String(NUMBER)}?`}
+          tone="primary"
+        />
+      </>
+    );
   if (aimed)
     return (
       <div className="grid gap-3">
@@ -364,6 +406,10 @@ const checked: WorkProcess = {
   merger: you,
   mayMerge: true,
 };
+/** Merge pressed: a change on its way into main offers no Send back (`mergePressed`). */
+const mergeRuns: WorkProcess = { ...checked, merging: true, maySendBack: undefined };
+/** The same while HQ holds its start: the reader can take it back. */
+const mergingUndo: WorkProcess = { ...mergeRuns, mayUndo: true };
 
 /** Accepted, then a clash with the merged code that HQ told Lark: no Merge until it is repaired. */
 const clashInReview: WorkProcess = {
@@ -590,6 +636,20 @@ export default defineFlow(states, {
       },
       facts: facts({ checkUsualMs: 540_000, links: buildingParts("app") }),
     },
+    // The same with Undo, which stops the check and brings the Draft's Accept back.
+    "checking-merges-undo": {
+      process: {
+        ...work,
+        maySendBack: undefined,
+        step: hqStep("checked", "checking", { tone: "busy", cell: "C2" }),
+        at: "checking",
+        accepted: { by: dana, at: at("16:36") },
+        check: [{ name: "app", state: "running" }],
+        mayStop: true,
+        mayUndo: true,
+      },
+      facts: facts({ checkUsualMs: 540_000, links: buildingParts("app") }),
+    },
     // Accepted long before; HQ checks it again because main moved: its clock runs from the recheck.
     rechecking: {
       process: {
@@ -796,7 +856,33 @@ export default defineFlow(states, {
     }),
     // Merge pressed: it runs in its seat, Ask steps away.
     merging: signedIn({
-      process: { ...checked, merging: true },
+      process: mergeRuns,
+      facts: facts({
+        links: placedSites("preview", [part("api", API_PREVIEW)], [part("app", APP_PREVIEW)]),
+      }),
+    }),
+    // Merge pressed, HQ holds its start: Undo beside it, where the ask stood.
+    "merging-undo": signedIn({
+      process: mergingUndo,
+      facts: facts({
+        links: placedSites("preview", [part("api", API_PREVIEW)], [part("app", APP_PREVIEW)]),
+      }),
+    }),
+    // Undo pressed as HQ began: it merged, and the card says what is left to do.
+    "merge-too-late": {
+      process: mergedWith,
+      said: { line: `It was already merged. Ask ${lark.name} to take it out.`, failed: false },
+    },
+    "merge-plays": signedIn({
+      process: checked,
+      plays: true,
+      facts: facts({
+        links: placedSites("preview", [part("api", API_PREVIEW)], [part("app", APP_PREVIEW)]),
+      }),
+    }),
+    "merge-asks": signedIn({
+      process: checked,
+      asks: true,
       facts: facts({
         links: placedSites("preview", [part("api", API_PREVIEW)], [part("app", APP_PREVIEW)]),
       }),
@@ -1152,7 +1238,8 @@ export default defineFlow(states, {
       process: clashInReview,
       minimised: true,
     },
-    "minimised-merging": { process: { ...checked, merging: true }, minimised: true },
+    "minimised-merging": { process: mergeRuns, minimised: true },
+    "minimised-merging-undo": { process: mergingUndo, minimised: true },
     "minimised-making": { process: makingIt, minimised: true, making: REQUEST },
     "minimised-making-picture": { process: makingIt, minimised: true, making: PICTURE_ONLY },
     "minimised-making-pictures": {

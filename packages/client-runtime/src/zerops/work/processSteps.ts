@@ -271,6 +271,8 @@ type WorkMoment =
       readonly retry?: { readonly at?: string | undefined } | undefined;
       /** HQ offers the reader Stop on its open build: the running check offers it, quiet. */
       readonly mayStop?: true | undefined;
+      /** The reader's own press merges it once its check passes, and they can still take it back. */
+      readonly mayUndo?: true | undefined;
       readonly hold?: ProcessHold | undefined;
       /** Its check failed and its Mate pushes to it again. */
       readonly changing?: true | undefined;
@@ -309,6 +311,8 @@ type WorkMoment =
       readonly mateWait?: ProcessMateWait | undefined;
       /** Its merge is under way (pressed, or HQ merging it) before main holds it: Merge runs in place. */
       readonly merging?: true | undefined;
+      /** HQ has not begun to put it on main: the reader can still take their Merge back. */
+      readonly mayUndo?: true | undefined;
       /** The unmerged Draft it is built on, which must merge first (HQ's C6c). */
       readonly waitsOn?: ProcessNamedDraft | undefined;
       /** Main already holds all of it: HQ offers nobody its Merge, and it ends dropped. */
@@ -699,6 +703,7 @@ export type ProcessAct =
   | "try-again"
   | "accept-piece"
   | "merge"
+  | "undo-merge"
   | "stop-check"
   | "what-changed"
   | "release"
@@ -884,6 +889,9 @@ const whatChanged: ProcessPress = {
   ...PROCESS_PRESS.whatChanged,
   look: "more",
 };
+
+/** Takes back the reader's own Merge while HQ holds its start. */
+export const UNDO_MERGE: ProcessPress = { act: "undo-merge", label: "Undo", look: "secondary" };
 
 /**
  * A work's steps as its sheet stands them: the sheet holds its Description as a section of its own
@@ -1379,6 +1387,7 @@ function workSteps(work: WorkProcess, reader: ProcessReader): ReadonlyArray<Proc
           step("merge", "running", PROCESS_STEP.merging, {
             actor: mergerActor(work.merger, work.mate, reader),
             ...order,
+            ...(work.mayUndo === true ? { presses: [UNDO_MERGE] } : {}),
           }),
         ];
       return [...head, checked(work.checkParts, work.checkTookMs), mergerStep(work, reader, order)];

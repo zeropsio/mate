@@ -29,6 +29,8 @@ const ACT_PRESSES = {
   "update-preview": "rebuild",
   "update-merge": "rebuild-merge",
   "ask-to-change": null,
+  // HQ has no such press.
+  "undo-merge": null,
   drop: null,
   "ask-to-fix": null,
   "accept-piece": null,
@@ -164,6 +166,8 @@ export function pressRoute(
     case "open-log":
     case "rebuild-copy":
     case "end":
+    // Drawn in the design pages alone.
+    case "undo-merge":
       return { to: "nowhere" };
   }
 }

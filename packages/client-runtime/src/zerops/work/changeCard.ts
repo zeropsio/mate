@@ -40,6 +40,7 @@ import {
   processSteps,
   type ProcessReader,
   type WorkProcess,
+  UNDO_MERGE,
 } from "./processSteps.ts";
 
 const MERGE = "Merge";
@@ -141,6 +142,8 @@ export interface ChangeCardModel {
     | { readonly offers: ReadonlyArray<CardPress> }
     | { readonly held: string }
     | undefined;
+  /** Takes the reader's own Merge back, beside the press that runs or waits for its check. */
+  readonly undo?: CardPress | undefined;
   /** Its Mate can be asked to change it: the reader's next message says what. */
   readonly reply: boolean;
   /** HQ offers the reader Stop on its open build: a row of its ···. */
@@ -383,8 +386,10 @@ export function changeCard(
       ? {}
       : { status: row.status }),
     ...(press === undefined ? {} : { press }),
+    ...(undoes(work) ? { undo: { act: UNDO_MERGE.act, label: UNDO_MERGE.label } } : {}),
     reply: asksToChange(now, work, reader, row.press),
-    mayStop: work.at === "checking" && work.mayStop === true,
+    // Undo stops the check it waits for: the two never stand side by side.
+    mayStop: work.at === "checking" && work.mayStop === true && work.mayUndo !== true,
     ...(work.at === "live" || facts.links?.kind === "none"
       ? {}
       : facts.links === undefined
@@ -394,6 +399,11 @@ export function changeCard(
         : { links: facts.links }),
   };
 }
+
+/** Whether the reader can still take their Merge back: while it runs, or waits for its check. */
+const undoes = (work: WorkProcess): boolean =>
+  (work.at === "checking" || (work.at === "checked" && work.merging === true)) &&
+  work.mayUndo === true;
 
 /**
  * Whether the card asks its Mate to change it, beside the press in the seat: only where HQ offers its

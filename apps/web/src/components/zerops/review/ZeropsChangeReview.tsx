@@ -449,6 +449,8 @@ export interface ChangeReviewViewProps {
         readonly changing?: boolean;
         /** The press on its way to HQ: this sheet's, or a Merge another surface of it made. */
         readonly pressing?: WriteAction["press"] | undefined;
+        /** The reader can still take their Merge back; only the design pages say so. */
+        readonly mayUndo?: boolean | undefined;
         readonly moved: boolean;
         readonly movedPress?: WriteAction["press"] | undefined;
       }
@@ -746,16 +748,11 @@ export function ChangeReviewView({
     merging: props.operation?.pressing === "merge",
     builtMs: props.builtMs,
   });
-  const {
-    look,
-    words: copy,
-    githubCheck,
-    githubRecovery,
-    mateName,
-    nameOf,
-    hold,
-    process,
-  } = verdict;
+  const { look, words: copy, githubCheck, githubRecovery, mateName, nameOf, hold } = verdict;
+  const process =
+    props.operation?.mayUndo === true && verdict.process?.at === "checked"
+      ? { ...verdict.process, mayUndo: true as const }
+      : verdict.process;
   const relations = verdict.relations;
   const { basePresses, firstAccept, writes } = copy;
   // While the check shows its progress under Now, the fold holds none of it.

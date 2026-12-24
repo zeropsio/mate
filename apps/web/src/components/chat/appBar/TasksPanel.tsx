@@ -109,6 +109,7 @@ export function TaskPress({
   said,
   turn,
   onPress,
+  onUndo,
 }: {
   readonly label: string;
   /**
@@ -123,20 +124,30 @@ export function TaskPress({
   /** What came of the last press, where it did not simply go through: said under the row. */
   readonly said: PressSaid | undefined;
   readonly onPress: () => void;
+  /** Takes the press on its way back, where it still can be. */
+  readonly onUndo?: (() => void) | undefined;
 }) {
   const way = use(RowWayContext);
   useEffect(() => way?.onPending(pending), [pending, way]);
   if (pending)
     return (
-      <Text
-        className="inline-flex h-6 shrink-0 items-center gap-1.5 px-2"
-        render={<span />}
-        role="status"
-        variant="meta"
-      >
-        <Spinner aria-hidden="true" size="xs" tone="busy" />
-        {busyLabel}
-      </Text>
+      <>
+        {/* Before the words, which keep the pressed place: a second click takes nothing back. */}
+        {onUndo === undefined ? null : (
+          <Button onClick={onUndo} size="xs" variant="secondary">
+            Undo
+          </Button>
+        )}
+        <Text
+          className="inline-flex h-6 shrink-0 items-center gap-1.5 px-2"
+          render={<span />}
+          role="status"
+          variant="meta"
+        >
+          <Spinner aria-hidden="true" size="xs" tone="busy" />
+          {busyLabel}
+        </Text>
+      </>
     );
   const button = (
     <Button
