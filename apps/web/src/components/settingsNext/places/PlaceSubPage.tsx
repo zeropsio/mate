@@ -11,7 +11,7 @@ import { useAccountDataOptional } from "~/zerops/accountData";
 import { SettingsSubPage } from "../SettingsSubPage";
 import type { PlaceSubPageId, SettingsSearch } from "../settingsNext.logic";
 import { useValues } from "../values/useValues";
-import { valuesPageLine, ValuesVault } from "../values/ValuesVault";
+import { valuesPageLine, ValuesVault, ValuesVaultBody } from "../values/ValuesVault";
 import type { placeSubPage } from "./places.logic";
 
 // Addresses is named as a tile's *N more* names where it leads.
@@ -79,14 +79,16 @@ export function PlaceSubPage({
           projectId={known.projectId}
         />
       ) : (
-        <ProjectVaultPanel
-          actor="environment"
-          body={ValuesVault}
-          offerOf={values.offerOf}
-          onReveal={values.onReveal}
-          project={{ orgId, projectId: known.projectId }}
-          who={{ kind: "environment", name: known.row.name }}
-        />
+        <ValuesVaultBody kind={values.kind}>
+          <ProjectVaultPanel
+            actor="environment"
+            body={ValuesVault}
+            offerOf={values.offerOf}
+            onReveal={values.onReveal}
+            project={{ orgId, projectId: known.projectId }}
+            who={{ kind: "environment", name: known.row.name }}
+          />
+        </ValuesVaultBody>
       )}
     </SettingsSubPage>
   );

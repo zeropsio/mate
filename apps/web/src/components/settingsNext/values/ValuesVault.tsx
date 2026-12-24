@@ -1,4 +1,5 @@
 import type { VaultScope, VaultValue } from "@t3tools/client-runtime/data";
+import type { ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
@@ -15,11 +16,29 @@ import { showOf, usedByWords } from "~/components/zerops/vault/vaultGroups.logic
 
 import { valuesPanel, valuesPresses, type ValuesPanel, type ValuesPanelKind } from "./values.logic";
 
-/** What a Vault page says under its trail. */
-export function valuesPageLine(verb: ValuesPanelKind): string {
-  return verb === "edit"
-    ? "Changes can restart the services that use these values."
-    : "Values used in this place.";
+const EDIT_LINE = "Changes can restart the services that use these values.";
+
+/**
+ * What a Vault page says under its trail; while HQ is asked whether it edits, the line's room alone,
+ * so neither line is drawn and taken back.
+ */
+export function valuesPageLine(verb: ValuesPanelKind): ReactNode {
+  if (verb === "pending") return <span className="invisible">{EDIT_LINE}</span>;
+  return verb === "edit" ? EDIT_LINE : "Values used in this place.";
+}
+
+/**
+ * A Vault page's body: its values once HQ said whether this person edits them, a stand-in before.
+ * Drawn read-only meanwhile, the page was replaced by its editor's shape a moment later.
+ */
+export function ValuesVaultBody({
+  kind,
+  children,
+}: {
+  readonly kind: ValuesPanelKind;
+  readonly children: ReactNode;
+}) {
+  return kind === "pending" ? <Loading label="Reading values" shape="rows" /> : children;
 }
 
 export function ValuesVault(props: VaultPanelBodyProps) {

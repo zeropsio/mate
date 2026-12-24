@@ -53,7 +53,7 @@ import { MateAsksSetting } from "./MateAsksSetting";
 import type { MateSubPage, SettingsSearch } from "../settingsNext.logic";
 import { useValues } from "../values/useValues";
 import { vaultCount } from "../values/values.logic";
-import { valuesPageLine, ValuesVault } from "../values/ValuesVault";
+import { valuesPageLine, ValuesVault, ValuesVaultBody } from "../values/ValuesVault";
 import {
   MATE_SUB_PAGE_TITLES,
   MateExperimental,
@@ -401,15 +401,17 @@ function ExistingMatePage({
           />
         ) : null
       ) : platformAccess && orgId !== null ? (
-        <ProjectVaultPanel
-          actor="mate"
-          body={ValuesVault}
-          offerOf={values.offerOf}
-          onReveal={values.onReveal}
-          onWritten={(change) => recordVaultWrite(projectId, change)}
-          project={{ orgId, projectId }}
-          who={{ kind: "mate", name, tint: face.tint, shape: face.shape }}
-        />
+        <ValuesVaultBody kind={values.kind}>
+          <ProjectVaultPanel
+            actor="mate"
+            body={ValuesVault}
+            offerOf={values.offerOf}
+            onReveal={values.onReveal}
+            onWritten={(change) => recordVaultWrite(projectId, change)}
+            project={{ orgId, projectId }}
+            who={{ kind: "mate", name, tint: face.tint, shape: face.shape }}
+          />
+        </ValuesVaultBody>
       ) : null;
     return (
       <SettingsSubPage
