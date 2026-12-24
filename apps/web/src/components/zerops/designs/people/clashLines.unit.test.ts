@@ -61,6 +61,9 @@ it("PPL-CLASHWORDS: What happened to my change is said in one sentence by its ki
     ...told(clash("gone", "Card", [ANA_AT_HEARTH]), clash("undone", "Hero", [ANA_AT_HEARTH])),
     ...told(clash("gone", "Card", [])),
     ...told(clash("since", "Card", [])),
+    // Herself through a Mate not named, or named nowhere: never as if here.
+    ...told(clash("undone", "Card", [ANA])),
+    ...told(clash("undone", "Card", [{ ...ANA, mate: "nowhere" }])),
   ]).toEqual([
     "Ben deleted 2 things you changed.",
     "Ben took back 2 things you changed.",
@@ -72,6 +75,8 @@ it("PPL-CLASHWORDS: What happened to my change is said in one sentence by its ki
     "You removed 2 things with Hearth, which you had changed here.",
     "Someone deleted “Card”, which you changed.",
     "Not taken back: “Card” was changed after that.",
+    "You took back “Card” elsewhere, which you had changed here.",
+    "You took back “Card” elsewhere, which you had changed here.",
   ]);
 });
 
@@ -146,5 +151,10 @@ it("PPL-TAKENWORDS: What another's change did to my own work is said as what is 
     ["You deleted 2 things with Mira, which you had changed here.", "Bring them back"],
     ["You brought back “Card” with Mira, which you had deleted here.", "Delete it"],
     ["You changed Home with Mira after that.", null],
+  ]);
+  // Herself through a Mate whose name is not known: never as if it were here.
+  expect(said(["k0"], [], { mate: null })).toEqual([
+    "You deleted “k0” elsewhere, which you had changed here.",
+    "Bring it back",
   ]);
 });
