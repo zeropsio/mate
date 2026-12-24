@@ -368,3 +368,43 @@ it("DSG-EDIT-OPS-SAMEVALUE: A look set to the value it has makes no op, so it ta
       ),
   ).toEqual(["left-43", "left-43"]);
 });
+
+// witness: packages/shared/src/design/editOps.ts | return withAmong(page, edit, ops.filter(changes)); → return withAmong(page, edit, ops.filter((op) => changes(op) && !(op.op === "move" && op.parent === op.from.parent && op.after === op.from.after)));
+it("DSG-EDIT-OPS-MOVETOGETHER: Neighbours moved together keep the order the move gives them, whatever stood where before, plain or among words; breaks: A and B moved after D read BCDA, not CDAB", () => {
+  const pages = [
+    `<!doctype html><html><head><title>Home</title></head><body><p>A</p><p>B</p><p>C</p><p>D</p></body></html>`,
+    `<!doctype html><html><head><title>Home</title></head><body><div>one <b>A</b> two <b>B</b> three <b>C</b> four <b>D</b> five</div></body></html>`,
+  ];
+  const wrong = pages.flatMap((page) => {
+    const tree = readScreen(page);
+    const ids = idsOf(page, "c0");
+    const kids = [...tree.nodes.values()].filter((one) => one.tag === "p" || one.tag === "b");
+    const parent = kids[0]!.parent ?? tree.body;
+    const order = (text: string) =>
+      [...readScreen(text).nodes.values()]
+        .filter((one) => one.tag === "p" || one.tag === "b")
+        .map((one) => text.slice(one.range[0], one.range[1]).replace(/<[^>]+>/gu, ""))
+        .join("");
+    return Array.from({ length: 15 }, (_, at) => at + 1).flatMap((mask) =>
+      Array.from({ length: 5 }, (_, index) => index).flatMap((index) => {
+        const edit: ScreenEdit = {
+          kind: "move",
+          nodes: kids.filter((_, i) => mask & (1 << i)).map((one) => one.id),
+          parent,
+          index,
+        };
+        const want = order(applyEdit(page, edit, null)?.text ?? page);
+        const got = order(
+          applyOps(
+            "home.html",
+            page,
+            ids,
+            opsOf({ text: page, ids }, edit, step, () => null),
+          ).text,
+        );
+        return want === got ? [] : [`${want} → ${got}`];
+      }),
+    );
+  });
+  expect(wrong).toEqual([]);
+});
