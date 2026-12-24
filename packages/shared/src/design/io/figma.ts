@@ -1779,13 +1779,9 @@ export function figmaToDesign(
         );
         continue;
       }
-      if (kind === "DRAG")
-        near("drag of a prototype, played as a press", "drags of a prototype, played as presses");
+      if (kind === "DRAG") near("drag played as a press", "drags played as presses");
       if (kind === "MOUSE_LEAVE" || kind === "MOUSE_OUT")
-        near(
-          "press as the pointer leaves, played on hover",
-          "presses as the pointer leaves, played on hover",
-        );
+        near("press on leaving played on hover", "presses on leaving played on hover");
       const written = writtenStart(start);
       const starting = written === null ? "" : ` data-on="${escapeAttribute(written)}"`;
       const motion =
@@ -2111,11 +2107,11 @@ export function figmaToDesign(
           }
           near(
             bytes
-              ? "film over 10 MB, standing as its first picture"
-              : "film the file does not hold, standing as its first picture",
+              ? "film over 10 MB shown as its first picture"
+              : "film the file lacks shown as its first picture",
             bytes
-              ? "films over 10 MB, standing as their first pictures"
-              : "films the file does not hold, standing as their first pictures",
+              ? "films over 10 MB shown as their first pictures"
+              : "films the file lacks shown as their first pictures",
           );
           if (still)
             layers.unshift({
@@ -2297,10 +2293,7 @@ export function figmaToDesign(
         });
         for (const [property, value] of Object.entries(look)) css.push([property, value]);
         shadows.unshift("inset 0 1px 0 0 rgb(255 255 255 / 0.35)");
-        near(
-          "glass drawn frosted, without its bend and light",
-          "glasses drawn frosted, without their bend and light",
-        );
+        near("glass drawn as frost", "glasses drawn as frost");
       } else if (effect.type === "NOISE" || effect.type === "GRAIN") {
         grain = Math.max(grain ?? 0, grainOf(effect));
         near("noise drawn as grain", "noises drawn as grain");

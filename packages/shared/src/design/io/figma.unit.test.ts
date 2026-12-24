@@ -901,7 +901,7 @@ it("DIO-FIGSTART: What starts a Figma prototype's press comes with it: a frame's
   expect(tag("Swipe")).not.toContain("data-on");
   expect(tag("Save")).not.toContain("data-go");
   expect([...design.skipped.values()].map((each) => each.count)).toEqual([1]);
-  expect([...design.near.keys()]).toEqual(["drag of a prototype, played as a press"]);
+  expect([...design.near.keys()]).toEqual(["drag played as a press"]);
 });
 
 /** A geometry blob: a square path from (0, 0) of `size`, as Figma's commands write it. */
@@ -1110,9 +1110,7 @@ it("DIO-FIGFILM: A Figma film fill the file holds plays by itself, looped and mu
     ),
   );
   expect(tag("Gone")).toContain(`bg-[url(figma-picture:${STILL})]`);
-  expect([...design.near.keys()]).toEqual([
-    "film the file does not hold, standing as its first picture",
-  ]);
+  expect([...design.near.keys()]).toEqual(["film the file lacks shown as its first picture"]);
   expect(design.pictures.has(FILM)).toBe(true);
 });
 
@@ -1130,7 +1128,7 @@ it("DIO-FIGGLASS: Figma's glass is the design's own glass, frosted, and its nois
   expect(tag("Pane")).toContain("[backdrop-filter:blur(12px)_saturate(1.8)]");
   expect(tag("Grainy")).toContain('data-grain="0.3"');
   expect([...design.near.keys()].toSorted()).toEqual([
-    "glass drawn frosted, without its bend and light",
+    "glass drawn as frost",
     "noise drawn as grain",
   ]);
 });
