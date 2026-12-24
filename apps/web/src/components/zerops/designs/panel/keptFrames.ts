@@ -1,13 +1,17 @@
 /**
- * A page's frame kept alive for a moment after the picture that held it went: the same page drawn
- * again right away (a turn ending, whose pages pass from the working card to the reply; a row of
- * the conversation scrolled back in) takes that frame over, already drawn, so nothing is loaded
- * twice and nothing blinks. It rests on the browser moving a frame without loading it again
+ * A page's frame kept alive for a while after the picture that held it went: the same page drawn
+ * again (a turn ending, whose pages pass from the working card to the reply; a row of the
+ * conversation scrolled back in, a minute later) takes that frame over, already drawn, so nothing
+ * is loaded twice and nothing stands grey again. It rests on the browser moving a frame without loading it again
  * (`moveBefore`); where it cannot, nothing is kept and the page is drawn anew, as before.
  */
 
-/** How long a frame nobody shows is kept, in ms. */
-const KEPT_MS = 4000;
+/**
+ * How long a frame nobody shows is kept, in ms, and how many are kept at once: about the pictures
+ * of a conversation's replies read back through, each a page laid out once; the oldest go first.
+ */
+const KEPT_MS = 60_000;
+const KEPT_MOST = 16;
 
 interface Kept {
   readonly frame: HTMLIFrameElement;
@@ -52,6 +56,8 @@ export function takeKept(page: string, into: HTMLElement): HTMLIFrameElement | n
   if (found === undefined) return null;
   if (frames?.length === 0) kept.delete(page);
   clearTimeout(found.drop);
+  const at = order.findIndex(([, each]) => each === found);
+  if (at >= 0) order.splice(at, 1);
   if (move(into, found.frame)) return found.frame;
   found.frame.remove();
   return null;
@@ -63,15 +69,25 @@ export function keepFrame(page: string, frame: HTMLIFrameElement): void {
     frame.remove();
     return;
   }
-  const entry: Kept = {
-    frame,
-    drop: setTimeout(() => {
-      const frames = kept.get(page);
-      const left = frames?.filter((each) => each !== entry) ?? [];
-      if (left.length === 0) kept.delete(page);
-      else kept.set(page, left);
-      frame.remove();
-    }, KEPT_MS),
-  };
+  const entry: Kept = { frame, drop: setTimeout(() => drop(page, entry), KEPT_MS) };
   kept.set(page, [...(kept.get(page) ?? []), entry]);
+  order.push([page, entry]);
+  while (order.length > KEPT_MOST) {
+    const [oldest, its] = order[0]!;
+    clearTimeout(its.drop);
+    drop(oldest, its);
+  }
+}
+
+/** Every frame kept, the first kept first: the oldest is dropped past `KEPT_MOST`. */
+const order: Array<readonly [string, Kept]> = [];
+
+function drop(page: string, entry: Kept): void {
+  const frames = kept.get(page);
+  const left = frames?.filter((each) => each !== entry) ?? [];
+  if (left.length === 0) kept.delete(page);
+  else kept.set(page, left);
+  const at = order.findIndex(([, each]) => each === entry);
+  if (at >= 0) order.splice(at, 1);
+  entry.frame.remove();
 }
