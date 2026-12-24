@@ -699,7 +699,8 @@ function PlayerHead(props: {
           render={
             <Button
               aria-label={`${present ? "Slide" : "Screen"}: ${name}. Go to another`}
-              className="min-w-0"
+              // A long name gives way, cut short, to the presses after it.
+              className="min-w-0 shrink"
               size="xs"
               variant="scrim"
             />
