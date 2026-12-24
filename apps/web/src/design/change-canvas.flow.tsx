@@ -1,11 +1,11 @@
-import { ReviewCanvas } from "~/components/zerops/designs/review/ReviewCanvas";
+import { ReviewCanvasView } from "~/components/zerops/designs/review/ReviewCanvas";
 
 import { changeCanvasScene, draft, page, PAGES } from "./change-canvas.fixtures";
 import states from "./change-canvas.states";
 import { defineFlow } from "./mount";
 
 export default defineFlow(states, {
-  view: ReviewCanvas,
+  view: ReviewCanvasView,
   frame: "page",
   states: {
     pages: changeCanvasScene(PAGES),
@@ -24,5 +24,9 @@ export default defineFlow(states, {
       }),
     ]),
     "no-mate": changeCanvasScene(PAGES, { alone: true }),
+    "sign-in": changeCanvasScene(PAGES, { reads: "signIn" }),
+    older: changeCanvasScene(PAGES, { reads: "older" }),
+    reading: changeCanvasScene(PAGES, { reads: "reading" }),
+    whole: changeCanvasScene(PAGES.slice(0, 1), { whole: ["app:desktop"] }),
   },
 });

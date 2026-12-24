@@ -5,16 +5,25 @@
  * nothing here is a file, and nothing is written anywhere. A page is a look until it is used (a
  * double press; Escape gives the canvas back its presses), as a design's live pages are.
  *
- * The Note tool puts a note where it is pressed on a page; "Ask ‹Mate›" sends every note as one
- * message about the change (`notesMessage`), and the canvas closes on the conversation it went to.
+ * The Note tool puts a note where it is pressed on a page. The change's Mate's own browser reads
+ * the page (`designs.readPage`), so the note names the element under it, and where the change's own
+ * lines hold its words; a page that sends that browser to its sign-in says so on its head, and a
+ * note there is the page's. "Ask ‹Mate›" sends the unsent notes as one message about the change
+ * (`notesMessage`), and the canvas closes on the conversation it went to. A page's whole length is
+ * a picture by the same browser, one press on its head away.
  */
 import { oneOrMany } from "@t3tools/shared/listWords";
 import {
   ArrowRightIcon,
+  CheckIcon,
   ChevronLeftIcon,
+  ExternalLinkIcon,
+  FoldVerticalIcon,
+  LockIcon,
   MousePointer2Icon,
   StickyNoteIcon,
   Trash2Icon,
+  UnfoldVerticalIcon,
 } from "lucide-react";
 import {
   memo,
@@ -31,6 +40,7 @@ import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { EmptyState } from "~/components/ui/empty";
 import { Separator } from "~/components/ui/separator";
+import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
 import { Textarea } from "~/components/ui/textarea";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
@@ -51,11 +61,29 @@ import {
 import {
   changeKey,
   notesMessage,
-  notesOf,
+  useChangeNotes,
   useReviewNotes,
   writtenNotes,
+  type NotePlace,
   type ReviewNote,
 } from "./reviewNotes";
+import {
+  changedSince,
+  elementAt,
+  elementWords,
+  pageStanding,
+  placeWords,
+  whereInChange,
+  diffLines,
+  pageAskKey,
+  type ChangeFileLines,
+  type InChange,
+  type PageAsk,
+  type PageReader,
+  type PageReadState,
+  type PageStanding,
+} from "./reviewRead.logic";
+import { useChangeLines, usePageReader, usePageReads, type ChangeLines } from "./useReviewReads";
 
 /** Between a page as it is now and as the change makes it; between its sizes; between pages. */
 const PAIR_GAP = 96;
@@ -86,29 +114,59 @@ interface Frame {
 }
 
 const frameId = (page: string, side: ReviewSideName, size: ReviewSize) => `${page}:${side}:${size}`;
+/** A page at one size, now and with the change: what shows whole together. */
+const pairId = (page: string, size: ReviewSize) => `${page}:${size}`;
+/** A whole page stands at most this tall on the canvas. */
+const WHOLE_MOST = 16_000;
 
-/** A page a row: now and the change at each size, the sizes apart. */
-function framesOf(pages: ReadonlyArray<ReviewPage>): ReadonlyArray<Frame> {
-  const rowHeight = Math.max(...REVIEW_SIZES.map((size) => LIVE_SIZES[size].height));
-  return pages.flatMap((page, row) => {
+/**
+ * A page a row: now and the change at each size, the sizes apart; each as tall as a screen of its
+ * size, or as its whole page where that shows (`heightOf`), a row as tall as its tallest.
+ */
+function framesOf(
+  pages: ReadonlyArray<ReviewPage>,
+  heightOf: (page: ReviewPage, side: ReviewSideName, size: ReviewSize) => number,
+): ReadonlyArray<Frame> {
+  let y = 0;
+  return pages.flatMap((page) => {
     let x = 0;
-    return REVIEW_SIZES.flatMap((size) => {
-      const { width, height } = LIVE_SIZES[size];
-      const pair = (["now", "change"] as const).map((side, index): Frame => ({
-        id: frameId(page.key, side, size),
-        page,
-        side,
-        size,
-        x: x + index * (width + PAIR_GAP),
-        y: row * (rowHeight + ROW_GAP),
-        width,
-        height,
-      }));
+    const row = REVIEW_SIZES.flatMap((size) => {
+      const { width } = LIVE_SIZES[size];
+      const pair = (["now", "change"] as const).map((side, index): Frame => {
+        const id = frameId(page.key, side, size);
+        return {
+          id,
+          page,
+          side,
+          size,
+          x: x + index * (width + PAIR_GAP),
+          y,
+          width,
+          height: heightOf(page, side, size),
+        };
+      });
       x += width * 2 + PAIR_GAP + SIZE_GAP;
       return pair;
     });
+    y += Math.max(...row.map((frame) => frame.height)) + ROW_GAP;
+    return row;
   });
 }
+
+/** The address a frame's page opens at; none where it does not run. */
+const urlOf = (page: ReviewPage, side: ReviewSideName): string | null => {
+  const at = page[side].at;
+  return at.kind === "open" ? at.url : null;
+};
+
+/** What the canvas says of a note's place, beside the facts it sends. */
+type NoteSaid =
+  | (NotePlace & { readonly kind: "known" })
+  | { readonly kind: "reading" }
+  /** The Mate's browser was sent elsewhere, or could not read it: the note is the page's. */
+  | { readonly kind: "page" }
+  | { readonly kind: "older" }
+  | { readonly kind: "unsaid" };
 
 const clamp = (value: number, least: number, most: number) =>
   Math.min(most, Math.max(least, value));
@@ -135,6 +193,8 @@ export interface ReviewCanvasProps {
   readonly title: string;
   /** The change's Mate by name; none where nobody can be asked. */
   readonly mate: string | undefined;
+  /** The change's Mate: its own browser reads the pages. */
+  readonly mateProjectId: string | undefined;
   readonly pages: ReadonlyArray<ReviewPage>;
   /** Leaves the canvas for where it was opened from. */
   readonly onBack: () => void;
@@ -144,11 +204,125 @@ export interface ReviewCanvasProps {
 
 type Tool = "move" | "note";
 
+/**
+ * The pages read: each at a desktop's width (its sign-in shows on every size's head), at a phone's
+ * where a note stands on it, and a pair's whole pages where they are shown whole.
+ */
+function pageAsksOf(
+  pages: ReadonlyArray<ReviewPage>,
+  notes: ReadonlyArray<ReviewNote>,
+  whole: ReadonlySet<string>,
+): ReadonlyArray<PageAsk> {
+  const out: PageAsk[] = [];
+  for (const page of pages)
+    for (const size of REVIEW_SIZES)
+      for (const side of ["now", "change"] as const) {
+        const url = urlOf(page, side);
+        if (url === null) continue;
+        const { width } = LIVE_SIZES[size];
+        const noted = notes.some(
+          (note) => note.page === page.key && note.side === side && note.size === size,
+        );
+        if (size === "desktop" || noted) out.push({ url, width });
+        if (whole.has(pairId(page.key, size))) out.push({ url, width, whole: true });
+      }
+  return out;
+}
+
+/** The canvas in a conversation: what it reads beside the pages, and the pairs shown whole. */
 export function ReviewCanvas(props: ReviewCanvasProps) {
-  const { pages } = props;
   const change = changeKey(props.appId, props.number);
-  const notes = useReviewNotes((state) => notesOf(state, change));
-  const frames = useMemo(() => framesOf(pages), [pages]);
+  const notes = useChangeNotes(change);
+  const [whole, setWhole] = useState<ReadonlySet<string>>(() => new Set());
+  const reader = usePageReader(props.mateProjectId);
+  const lines = useChangeLines(props.appId, props.number);
+  const asks = useMemo(() => pageAsksOf(props.pages, notes, whole), [notes, props.pages, whole]);
+  const reads = usePageReads(reader, asks);
+  const readOf = useCallback((ask: PageAsk) => reads.get(pageAskKey(ask)), [reads]);
+  const onWhole = useCallback((pair: string, shown: boolean) => {
+    setWhole((now) => {
+      const next = new Set(now);
+      if (shown) next.add(pair);
+      else next.delete(pair);
+      return next;
+    });
+  }, []);
+  return (
+    <ReviewCanvasView
+      {...props}
+      lines={lines}
+      onWhole={onWhole}
+      readOf={readOf}
+      reader={reader}
+      whole={whole}
+    />
+  );
+}
+
+export interface ReviewCanvasViewProps extends ReviewCanvasProps {
+  /** Who reads the pages, and each page's read as it stands. */
+  readonly reader: PageReader;
+  readonly readOf: (ask: PageAsk) => PageReadState | undefined;
+  /** The change's own lines, once read. */
+  readonly lines: ChangeLines | undefined;
+  /** The pairs shown whole (`pairId`), and the way to show one whole or not. */
+  readonly whole: ReadonlySet<string>;
+  readonly onWhole: (pair: string, shown: boolean) => void;
+}
+
+export function ReviewCanvasView(props: ReviewCanvasViewProps) {
+  const { pages, whole, readOf: readAsk, reader } = props;
+  const change = changeKey(props.appId, props.number);
+  const notes = useChangeNotes(change);
+  const files = useMemo(
+    () =>
+      props.lines?.files.map((file): ChangeFileLines => ({
+        path: file.path,
+        lines: file.patch === null ? null : diffLines(file.patch),
+      })) ?? [],
+    [props.lines],
+  );
+  /** A frame's read: its whole page's where that came, else its parts'. */
+  const readOf = useCallback(
+    (page: ReviewPage, side: ReviewSideName, size: ReviewSize) => {
+      const url = urlOf(page, side);
+      if (url === null) return undefined;
+      const { width } = LIVE_SIZES[size];
+      const wholeRead = readAsk({ url, width, whole: true });
+      return wholeRead?.kind === "read" && wholeRead.read._tag === "read"
+        ? wholeRead
+        : readAsk({ url, width });
+    },
+    [readAsk],
+  );
+  const standingOf = useCallback(
+    (page: ReviewPage, side: ReviewSideName, size: ReviewSize): PageStanding => {
+      const url = urlOf(page, side);
+      const read = readOf(page, side, size);
+      return url === null || read?.kind !== "read"
+        ? { kind: "unread" }
+        : pageStanding(url, read.read);
+    },
+    [readOf],
+  );
+  const pictureOf = useCallback(
+    (page: ReviewPage, side: ReviewSideName, size: ReviewSize) => {
+      if (!whole.has(pairId(page.key, size))) return null;
+      const read = readOf(page, side, size);
+      return read?.kind === "read" && read.read._tag === "read" && read.picture !== null
+        ? { url: read.picture, height: Math.min(WHOLE_MOST, read.read.height) }
+        : null;
+    },
+    [readOf, whole],
+  );
+  const frames = useMemo(
+    () =>
+      framesOf(
+        pages,
+        (page, side, size) => pictureOf(page, side, size)?.height ?? LIVE_SIZES[size].height,
+      ),
+    [pages, pictureOf],
+  );
   const [stage, setStage] = useState<HTMLDivElement | null>(null);
   const [room, setRoom] = useState<{ width: number; height: number } | null>(null);
   // The person's own view once they moved it; until then the canvas keeps every page in view.
@@ -262,8 +436,9 @@ export function ReviewCanvas(props: ReviewCanvasProps) {
     // A press on the canvas ends what was being written; the press itself moves no focus (see
     // `onMouseDown`), so a note put down by it keeps the field it opens with.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    // A press outside a used page gives the canvas its presses back.
+    // A press outside a used page gives the canvas its presses back, and closes an open note.
     if (used !== null) setUsed(null);
+    setOpen(null);
     if (tool === "note" && event.button === 0) {
       const hit = frameAt(event);
       if (hit === null) return;
@@ -300,7 +475,52 @@ export function ReviewCanvas(props: ReviewCanvasProps) {
   const onDoubleClick = (event: React.MouseEvent<HTMLDivElement>) => {
     if ((event.target as Element).closest("[data-canvas-chrome]") !== null) return;
     const hit = frameAt(event);
-    if (hit !== null && hit.frame.page[hit.frame.side].at.kind === "open") setUsed(hit.frame.id);
+    if (hit === null || hit.frame.page[hit.frame.side].at.kind !== "open") return;
+    // A whole page is a picture: used, it is the running page again, at its first screen.
+    const pair = pairId(hit.frame.page.key, hit.frame.size);
+    if (whole.has(pair)) showWhole(pair, false);
+    setUsed(hit.frame.id);
+  };
+  /** Shows a pair whole or at its first screen; the view stays where it is. */
+  const showWhole = (pair: string, shown: boolean) => {
+    if (own === null && view !== null) setOwn(view);
+    props.onWhole(pair, shown);
+  };
+
+  const saidOf = (note: ReviewNote): NoteSaid => {
+    const page = pages.find((each) => each.key === note.page);
+    if (page === undefined || urlOf(page, note.side) === null) return { kind: "unsaid" };
+    if (reader.kind === "older") return { kind: "older" };
+    if (reader.kind === "none") return { kind: "unsaid" };
+    const read = readOf(page, note.side, note.size);
+    if (read === undefined || read.kind === "reading") return { kind: "reading" };
+    const standing = standingOf(page, note.side, note.size);
+    if (standing.kind !== "page") return { kind: "page" };
+    const element = elementAt(standing, note);
+    const inChange: InChange =
+      element === null || props.lines === undefined
+        ? { kind: "unknown" }
+        : whereInChange({
+            words: element.words,
+            side: note.side,
+            files,
+            whole: props.lines.whole,
+          });
+    return { kind: "known", element, inChange };
+  };
+  const placeOf = (note: ReviewNote): NotePlace => {
+    const said = saidOf(note);
+    return said.kind === "known" ? said : { element: null, inChange: { kind: "unknown" } };
+  };
+  /** A sent note is done once its page, read again, shows its element changed. */
+  const doneOf = (note: ReviewNote): boolean => {
+    const element = note.sent?.element ?? null;
+    const page = pages.find((each) => each.key === note.page);
+    return (
+      element !== null &&
+      page !== undefined &&
+      changedSince(element, standingOf(page, note.side, note.size)) === true
+    );
   };
 
   const written = writtenNotes(notes);
@@ -309,8 +529,13 @@ export function ReviewCanvas(props: ReviewCanvasProps) {
     onAsk === undefined || written.length === 0
       ? undefined
       : () => {
-          onAsk(notesMessage({ number: props.number, pages, notes }));
-          useReviewNotes.getState().clear(change);
+          onAsk(notesMessage({ number: props.number, pages, notes, placeOf }));
+          useReviewNotes
+            .getState()
+            .sent(
+              change,
+              Object.fromEntries(written.map((note) => [note.id, placeOf(note).element])),
+            );
         };
 
   return (
@@ -341,14 +566,41 @@ export function ReviewCanvas(props: ReviewCanvasProps) {
               ["--vz" as string]: view.zoom,
             }}
           >
-            {frames.map((frame) => (
-              <PageFrame
-                appId={props.appId}
-                frame={frame}
-                key={frame.id}
-                used={used === frame.id}
-              />
-            ))}
+            {frames.map((frame) => {
+              const pair = pairId(frame.page.key, frame.size);
+              const standing = standingOf(frame.page, frame.side, frame.size);
+              // A phone's head says a sign-in its desktop read found.
+              const desktop =
+                standing.kind === "unread"
+                  ? standingOf(frame.page, frame.side, "desktop")
+                  : standing;
+              const url = urlOf(frame.page, frame.side);
+              const wholeRead =
+                url === null ? undefined : readAsk({ url, width: frame.width, whole: true });
+              return (
+                <PageFrame
+                  appId={props.appId}
+                  frame={frame}
+                  key={frame.id}
+                  mate={props.mate}
+                  onWhole={
+                    reader.kind !== "reads" || url === null || desktop.kind === "elsewhere"
+                      ? undefined
+                      : (shown) => showWhole(pair, shown)
+                  }
+                  picture={pictureOf(frame.page, frame.side, frame.size)?.url ?? null}
+                  signIn={desktop.kind === "elsewhere" && desktop.signIn}
+                  used={used === frame.id}
+                  whole={
+                    !whole.has(pair)
+                      ? "off"
+                      : wholeRead === undefined || wholeRead.kind === "reading"
+                        ? "reading"
+                        : "on"
+                  }
+                />
+              );
+            })}
             {frames
               .filter((frame) => frame.side === "now")
               .map((frame) => (
@@ -371,12 +623,15 @@ export function ReviewCanvas(props: ReviewCanvasProps) {
               return frame === undefined ? null : (
                 <NotePin
                   change={change}
+                  done={doneOf(note)}
                   frame={frame}
                   key={note.id}
+                  mate={props.mate}
                   note={note}
                   number={index + 1}
                   onOpen={setOpen}
                   open={open === note.id}
+                  said={saidOf(note)}
                 />
               );
             })}
@@ -459,16 +714,26 @@ const SIDE_HEAD: Readonly<Record<ReviewSideName, string>> = { now: "Now", change
 
 /**
  * One running copy of a page: its head (which side, and which copy of the app that is) at its own
- * size whatever the zoom, and the page in its frame, a look until it is used.
+ * size whatever the zoom, and the page in its frame, a look until it is used. Its head says where
+ * the Mate's browser met a sign-in, with the page's own tab, and shows the page whole: a picture
+ * by that browser, as tall as the page.
  */
 const PageFrame = memo(function PageFrame(props: {
   readonly frame: Frame;
   readonly appId: string;
   readonly used: boolean;
+  readonly mate: string | undefined;
+  readonly signIn: boolean;
+  readonly whole: "off" | "reading" | "on";
+  /** Shows the pair whole or not; none where its Mate's browser cannot read it. */
+  readonly onWhole: ((shown: boolean) => void) | undefined;
+  /** The whole page's picture, once it came. */
+  readonly picture: string | null;
 }) {
-  const { frame } = props;
+  const { frame, onWhole } = props;
   const side: ReviewSide = frame.page[frame.side];
   const name = `${frame.page.name}${frame.page.path === "/" ? "" : ` ${frame.page.path}`}`;
+  const url = side.at.kind === "open" ? side.at.url : null;
   return (
     <div
       className="absolute top-0 left-0"
@@ -480,21 +745,82 @@ const PageFrame = memo(function PageFrame(props: {
     >
       <div
         className="absolute bottom-full left-0 flex h-8.5 origin-bottom-left items-center gap-1.5 pb-1.5 text-caption text-muted-foreground"
+        // Its own size down to a small zoom (a phone-wide window's), smaller below it: never taller
+        // than the room between two rows.
         style={{
-          transform: "scale(calc(1 / var(--vz, 1)))",
-          width: `calc(${String(frame.width)}px * var(--vz, 1))`,
+          transform: "scale(calc(1 / max(var(--vz, 1), 0.15)))",
+          width: `calc(${String(frame.width)}px * max(var(--vz, 1), 0.15))`,
         }}
       >
-        <span className="min-w-0 truncate">
+        <span className="min-w-0 flex-1 truncate">
           <span className="font-medium text-foreground">{SIDE_HEAD[frame.side]}</span>
           <span className="opacity-70">{` · ${name} · ${side.copy}`}</span>
+        </span>
+        <span className="flex shrink-0 items-center gap-0.5" data-canvas-chrome="">
+          {props.signIn && url !== null ? (
+            <Tip
+              label={`${props.mate ?? "Its Mate"}'s browser meets a sign-in here, so its notes are the page's. Open it in a tab to sign in.`}
+              side="bottom"
+            >
+              {frame.size === "phone" ? (
+                // A phone's head is narrow: the lock alone says it, the name keeps its room.
+                <Button
+                  aria-label="Behind a sign-in: open it in a tab"
+                  onClick={() => window.open(url, "_blank", "noopener,noreferrer")}
+                  size="icon-2xs"
+                  variant="ghost"
+                >
+                  <LockIcon aria-hidden />
+                </Button>
+              ) : (
+                <Button
+                  aria-label="Behind a sign-in: open it in a tab"
+                  onClick={() => window.open(url, "_blank", "noopener,noreferrer")}
+                  size="2xs"
+                  variant="ghost"
+                >
+                  <LockIcon aria-hidden />
+                  Behind a sign-in
+                  <ExternalLinkIcon aria-hidden />
+                </Button>
+              )}
+            </Tip>
+          ) : null}
+          {onWhole === undefined ? null : (
+            <Tip
+              label={props.whole === "off" ? "The whole page" : "Its first screen, running"}
+              side="bottom"
+            >
+              <Button
+                aria-label={props.whole === "off" ? "The whole page" : "Its first screen"}
+                aria-pressed={props.whole !== "off"}
+                onClick={() => onWhole(props.whole === "off")}
+                size="icon-2xs"
+                variant="ghost"
+              >
+                {props.whole === "reading" ? (
+                  <Spinner />
+                ) : props.whole === "on" ? (
+                  <FoldVerticalIcon aria-hidden />
+                ) : (
+                  <UnfoldVerticalIcon aria-hidden />
+                )}
+              </Button>
+            </Tip>
+          )}
         </span>
       </div>
       <div
         className={`flex flex-col overflow-hidden bg-background ${props.used ? "pointer-events-auto ring-2 ring-primary" : "pointer-events-none ring-1 ring-foreground/10"}`}
         style={{ height: frame.height }}
       >
-        {side.at.kind === "open" ? (
+        {props.picture !== null ? (
+          <img
+            alt={`${name}, ${side.copy}, the whole page`}
+            className="block w-full"
+            src={props.picture}
+          />
+        ) : side.at.kind === "open" ? (
           <FramedPage
             address={side.at.address}
             revision={0}
@@ -528,7 +854,9 @@ const PageFrame = memo(function PageFrame(props: {
 
 /**
  * A note where it was put on a page: its number, as the message will number it, at its own size
- * whatever the zoom; open, its words beside it. Left with nothing written, it is gone.
+ * whatever the zoom; open, its words beside it under what it stands on, the element and where the
+ * change's lines hold it. Left with nothing written, it is gone. Sent, it keeps its place in the
+ * slate of what is asked, and turns done when its element changed.
  */
 function NotePin(props: {
   readonly change: string;
@@ -537,16 +865,33 @@ function NotePin(props: {
   readonly number: number;
   readonly open: boolean;
   readonly onOpen: (id: string | null) => void;
+  readonly said: NoteSaid;
+  readonly done: boolean;
+  readonly mate: string | undefined;
 }) {
-  const { note, frame, change } = props;
+  const { note, frame, change, said } = props;
+  const sent = note.sent !== undefined;
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
-    if (props.open) field.current?.focus();
-  }, [props.open]);
+    if (props.open && !sent) field.current?.focus();
+  }, [props.open, sent]);
   const close = () => {
     if (note.text.trim() === "") useReviewNotes.getState().remove(change, note.id);
     props.onOpen(null);
   };
+  // What it stands on: as sent where it was, else as the page is read now.
+  const element =
+    note.sent !== undefined ? note.sent.element : said.kind === "known" ? said.element : null;
+  const on =
+    element !== null
+      ? elementWords(element)
+      : said.kind === "older"
+        ? `Update ${props.mate ?? "its Mate"} to see the element`
+        : said.kind === "page" || (said.kind === "known" && element === null) || sent
+          ? "On the page"
+          : null;
+  const inChange = said.kind === "known" && !sent ? said.inChange : null;
+  const state = props.done ? "Done" : sent ? "Sent" : null;
   return (
     <div
       className="absolute top-0 left-0 z-10 flex origin-top-left items-start gap-2"
@@ -558,23 +903,33 @@ function NotePin(props: {
     >
       <Card
         aria-expanded={props.open}
-        aria-label={`Note ${String(props.number)}${note.text ? `: ${note.text}` : ""}`}
+        aria-label={`Note ${String(props.number)}${state === null ? "" : `, ${state.toLowerCase()}`}${note.text ? `: ${note.text}` : ""}`}
         onClick={() => (props.open ? close() : props.onOpen(note.id))}
-        paint="amber"
+        paint={sent ? "slate" : "amber"}
         pressable
         variant="sticky"
       >
         <span className="grid size-7 place-items-center">
-          <Text variant="label">{String(props.number)}</Text>
+          {props.done ? (
+            <CheckIcon aria-hidden className="size-3.5" />
+          ) : (
+            <Text variant="label">{String(props.number)}</Text>
+          )}
         </span>
       </Card>
       {!props.open ? null : (
-        <Card paint="amber" variant="sticky">
+        <Card paint={sent ? "slate" : "amber"} variant="sticky">
           <div className="flex w-72 flex-col gap-1 p-3">
             <div className="flex h-6 items-center gap-2">
-              <Text className="min-w-0 flex-1" truncate variant="meta">
-                {`${SIDE_HEAD[note.side]} · ${frame.page.name} · ${note.size === "phone" ? "Phone" : "Desktop"}`}
-              </Text>
+              <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                {said.kind === "reading" && !sent ? <Spinner size="xs" /> : null}
+                {on === null ? null : (
+                  <Text className="min-w-0" truncate variant="meta">
+                    {on}
+                  </Text>
+                )}
+              </span>
+              {state === null ? null : <Text variant="label">{state}</Text>}
               <Tip label="Remove the note">
                 <Button
                   aria-label="Remove the note"
@@ -589,24 +944,37 @@ function NotePin(props: {
                 </Button>
               </Tip>
             </div>
-            <Textarea
-              aria-label={`Note ${String(props.number)}`}
-              onBlur={close}
-              onChange={(event) =>
-                useReviewNotes.getState().write(change, note.id, event.target.value)
-              }
-              onKeyDown={(event) => {
-                event.stopPropagation();
-                if (event.key === "Escape" || (event.key === "Enter" && !event.shiftKey)) {
-                  event.preventDefault();
-                  event.currentTarget.blur();
+            {inChange === null || inChange.kind === "unknown" ? null : inChange.kind === "in" ? (
+              <Text truncate variant="meta">
+                <Text variant="code">{placeWords(inChange)}</Text>
+              </Text>
+            ) : (
+              <Text truncate variant="meta">
+                Not in this change's lines
+              </Text>
+            )}
+            {sent ? (
+              <Text variant="remark">{note.text}</Text>
+            ) : (
+              <Textarea
+                aria-label={`Note ${String(props.number)}`}
+                onBlur={close}
+                onChange={(event) =>
+                  useReviewNotes.getState().write(change, note.id, event.target.value)
                 }
-              }}
-              placeholder="Write a note"
-              ref={field}
-              size="title"
-              value={note.text}
-            />
+                onKeyDown={(event) => {
+                  event.stopPropagation();
+                  if (event.key === "Escape" || (event.key === "Enter" && !event.shiftKey)) {
+                    event.preventDefault();
+                    event.currentTarget.blur();
+                  }
+                }}
+                placeholder="Write a note"
+                ref={field}
+                size="title"
+                value={note.text}
+              />
+            )}
           </div>
         </Card>
       )}

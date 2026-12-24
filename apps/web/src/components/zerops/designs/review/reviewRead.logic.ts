@@ -1,0 +1,229 @@
+/**
+ * What the canvas knows of a note's place, from two sources it does not own: the change's Mate's
+ * own browser, which reads a page (where it ended, its elements' boxes), and the change's own diff,
+ * where an element's words stand among the lines it adds or removes. Each answer is a fact or is
+ * not said: an element only where the browser read the very page the note is on, "not in this
+ * change" only where every line of the change was read.
+ */
+import type { DesignPageElement, DesignPageRead, EnvironmentId } from "@t3tools/contracts";
+import { boxAt } from "@t3tools/shared/design/io/elementBoxes";
+
+import type { ReviewSideName } from "./reviewPages.logic";
+
+/** Who reads the change's pages: its Mate, one too old to, or nobody reachable. */
+export type PageReader =
+  | { readonly kind: "reads"; readonly environmentId: EnvironmentId }
+  | { readonly kind: "older" }
+  | { readonly kind: "none" };
+
+/** One page to read, at a width; `whole` with its picture. */
+export interface PageAsk {
+  readonly url: string;
+  readonly width: number;
+  readonly whole?: true;
+}
+
+export const pageAskKey = (ask: PageAsk): string =>
+  `${ask.whole === true ? "whole" : "parts"} ${String(ask.width)} ${ask.url}`;
+
+/** A page's read as it stands: under way, read (or refused, said), or failed to arrive. */
+export type PageReadState =
+  | { readonly kind: "reading" }
+  | {
+      readonly kind: "read";
+      readonly read: DesignPageRead;
+      /** The whole page's picture as an address an image shows; none where none was asked. */
+      readonly picture: string | null;
+    }
+  | { readonly kind: "failed"; readonly words: string };
+
+/** How a page stands for the Mate's browser, which is signed in to nothing. */
+export type PageStanding =
+  /** It read the very page asked for: its elements are known. */
+  | { readonly kind: "page"; readonly elements: ReadonlyArray<DesignPageElement> }
+  /** The app sent it elsewhere: to its sign-in, or to another page. */
+  | { readonly kind: "elsewhere"; readonly signIn: boolean; readonly path: string }
+  | { readonly kind: "unread" };
+
+const SIGN_IN = /(^|[/_.-])(log-?in|sign-?in|sign_in|auth|sso|oauth|session)s?([/_.-]|$)/iu;
+
+const placeOf = (url: string) => {
+  const parsed = URL.parse(url);
+  return parsed === null
+    ? null
+    : { origin: parsed.origin, path: parsed.pathname.replace(/\/+$/u, "") || "/" };
+};
+
+export function pageStanding(asked: string, read: DesignPageRead | undefined): PageStanding {
+  if (read === undefined || read._tag !== "read") return { kind: "unread" };
+  const want = placeOf(asked);
+  const ended = placeOf(read.at);
+  if (want === null || ended === null) return { kind: "unread" };
+  if (want.origin === ended.origin && want.path === ended.path)
+    return { kind: "page", elements: read.elements };
+  const parsed = URL.parse(read.at);
+  return {
+    kind: "elsewhere",
+    // Another host (an identity provider) or a path that names a sign-in.
+    signIn: want.origin !== ended.origin || SIGN_IN.test(ended.path),
+    path: `${ended.path}${parsed?.search ?? ""}`,
+  };
+}
+
+/** The element under a point of a page the browser read; none where it read another page. */
+export function elementAt(
+  standing: PageStanding,
+  point: { readonly x: number; readonly y: number },
+): DesignPageElement | null {
+  return standing.kind === "page" ? boxAt(standing.elements, point) : null;
+}
+
+/** One line of a change's diff: on which side it stands, its number there and its words. */
+interface DiffLine {
+  readonly sign: "+" | "-" | " ";
+  readonly line: number;
+  readonly text: string;
+}
+
+/** One file of a change as its compare answered it; `lines` null where its patch was not read. */
+export interface ChangeFileLines {
+  readonly path: string;
+  readonly lines: ReadonlyArray<DiffLine> | null;
+}
+
+/** A file's patch as git wrote it, line by line: added lines by their new number, removed by their old. */
+export function diffLines(patch: string): ReadonlyArray<DiffLine> {
+  const out: DiffLine[] = [];
+  let before = 0;
+  let after = 0;
+  let inHunk = false;
+  for (const line of patch.split("\n")) {
+    const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/u.exec(line);
+    if (hunk !== null) {
+      before = Number(hunk[1]);
+      after = Number(hunk[2]);
+      inHunk = true;
+      continue;
+    }
+    if (!inHunk || line.startsWith("\\")) continue;
+    if (line.startsWith("diff --git")) {
+      inHunk = false;
+      continue;
+    }
+    const sign = line[0];
+    const text = line.slice(1);
+    if (sign === "+") out.push({ sign, line: after++, text });
+    else if (sign === "-") out.push({ sign, line: before++, text });
+    else if (sign === " ") {
+      out.push({ sign, line: after, text });
+      before += 1;
+      after += 1;
+    }
+  }
+  return out;
+}
+
+/** Where an element's words stand in the change. */
+export type InChange =
+  | { readonly kind: "in"; readonly path: string; readonly from: number; readonly to: number }
+  /** Every line of the change was read and none of its own holds the words. */
+  | { readonly kind: "not" }
+  /** Unsaid: nothing to find it by, or the change not read whole. */
+  | { readonly kind: "unknown" };
+
+const ENTITIES: Readonly<Record<string, string>> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " ",
+  "#39": "'",
+};
+
+/** Words as a page shows them and a source writes them, made comparable. */
+const plain = (text: string) =>
+  text
+    .replace(/&(amp|lt|gt|quot|apos|nbsp|#39);/gu, (_, name: string) => ENTITIES[name] ?? "")
+    .replace(/\{"\s*"\}/gu, " ")
+    .replace(/\s+/gu, " ")
+    .trim()
+    .toLowerCase();
+
+/**
+ * What an element is found by in a source: its words whole where short, else its first few, never
+ * fewer than eight letters (a word like "Home" stands in too many lines to say anything).
+ */
+function needlesOf(words: string): ReadonlyArray<string> {
+  const said = plain(words.replace(/…$/u, ""));
+  if (said.length < 8) return [];
+  const parts = said.split(" ");
+  const needles = new Set<string>();
+  if (said.length <= 60 && !words.endsWith("…")) needles.add(said);
+  for (let count = Math.min(parts.length, 6); count >= 2; count -= 1) {
+    const needle = parts.slice(0, count).join(" ");
+    if (needle.length >= 8) needles.add(needle);
+  }
+  return [...needles];
+}
+
+/**
+ * Where an element's words stand among the lines the change adds (its page as the change makes
+ * it) or removes (as it is now): the first file and run of lines that hold them.
+ */
+export function whereInChange(input: {
+  readonly words: string;
+  readonly side: ReviewSideName;
+  readonly files: ReadonlyArray<ChangeFileLines>;
+  /** The compare listed every file the change touches. */
+  readonly whole: boolean;
+}): InChange {
+  const needles = needlesOf(input.words);
+  if (needles.length === 0) return { kind: "unknown" };
+  const own = input.side === "change" ? "+" : "-";
+  for (const needle of needles) {
+    for (const file of input.files) {
+      const lines = (file.lines ?? []).filter((line) => line.sign === own);
+      const hits = lines.filter((line) => plain(line.text).includes(needle));
+      const first = hits[0];
+      if (first === undefined) continue;
+      let to = first.line;
+      for (const hit of hits.slice(1)) {
+        if (hit.line !== to + 1) break;
+        to = hit.line;
+      }
+      return { kind: "in", path: file.path, from: first.line, to };
+    }
+  }
+  return input.whole && input.files.every((file) => file.lines !== null)
+    ? { kind: "not" }
+    : { kind: "unknown" };
+}
+
+/** A place in the change as a person and the Mate read it: `src/Hero.tsx:12–14`. */
+export const placeWords = (place: Extract<InChange, { kind: "in" }>): string =>
+  `${place.path}:${String(place.from)}${place.to === place.from ? "" : `–${String(place.to)}`}`;
+
+/** An element as its note names it: its tag and first words. */
+export const elementWords = (element: Pick<DesignPageElement, "tag" | "words">): string =>
+  element.words === "" ? `‹${element.tag}›` : `‹${element.tag}› ${element.words}`;
+
+/**
+ * Whether the Mate's answer changed a sent note's element: on a page read since, the element is
+ * gone, says other words or stands elsewhere. Unsaid where the page is not read as itself now.
+ */
+export function changedSince(
+  element: Pick<DesignPageElement, "selector" | "words" | "x" | "y" | "w" | "h">,
+  standing: PageStanding,
+): boolean | null {
+  if (standing.kind !== "page") return null;
+  const now = standing.elements.find((each) => each.selector === element.selector);
+  return (
+    now === undefined ||
+    now.words !== element.words ||
+    Math.abs(now.x - element.x) > 2 ||
+    Math.abs(now.y - element.y) > 2 ||
+    Math.abs(now.w - element.w) > 2 ||
+    Math.abs(now.h - element.h) > 2
+  );
+}

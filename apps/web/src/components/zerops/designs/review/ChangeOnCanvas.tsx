@@ -122,6 +122,7 @@ export function ChangeCanvasHost(props: {
           <Canvas
             appId={shown.appId}
             mate={onAsk === undefined ? undefined : shown.mate}
+            mateProjectId={shown.mateProjectId}
             number={shown.number}
             onAsk={
               onAsk === undefined

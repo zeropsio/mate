@@ -60,6 +60,8 @@ const ALLOWED_MODULES: ReadonlySet<string> = new Set([
   "apps/web/src/zerops/bellDevice.ts",
   "apps/web/src/composerDraftStore.ts",
   "apps/web/src/promptStashStore.ts",
+  // Unsent notes on a change's pages on the canvas (its sent ones and their elements stay in memory).
+  "apps/web/src/components/zerops/designs/review/reviewNotes.ts",
   // Preferences: layout, theme, order, filters, dismissed hints, settings.
   "apps/web/src/appearanceFonts.ts",
   "apps/web/src/clientPersistenceStorage.ts",
