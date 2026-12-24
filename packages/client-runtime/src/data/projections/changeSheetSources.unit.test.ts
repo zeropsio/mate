@@ -5,7 +5,8 @@ import { expect, it } from "vite-plus/test";
 import { mountRoster } from "../../zerops/testing/accountRoster.ts";
 import { seedHqNavigation } from "../__fixtures__/hqNavigation.ts";
 import { readsOfState } from "../store.ts";
-import { changeSheetSourcesOf } from "./work/changeSheet.ts";
+import { CHANGE_SHEET_KIT, changeSheetKit } from "./work/__fixtures__/changeSheet.ts";
+import { changeSheetOf, changeSheetSourcesOf } from "./work/changeSheet.ts";
 
 const viewer = { id: "org", name: "Org", membershipId: "owner", roleCode: "OWNER" };
 
@@ -54,4 +55,33 @@ it("PJ-SHEETPRODUCTION: A change's sheet reads its application's Production from
   expect([production("shop"), production("other")]).toEqual(["stands", "none"]);
   store.close();
   registry.dispose();
+});
+
+// witness: packages/client-runtime/src/data/projections/work/changeSheet.ts | (press === "drop" && !nothingLeft ? → (press === "drop" ?
+it("PJ-SHEETNOTHING: A checked change main already holds whole ends its sheet's steps with Drop and offers no other check, as its card does, and one main moved past keeps its Check again; breaks: the sheet says there is nothing to merge over a Check again that leads nowhere", () => {
+  const offers = (id: string) => {
+    const { detail, sources } = changeSheetKit(CHANGE_SHEET_KIT.find((state) => state.id === id)!);
+    const sheet = changeSheetOf(detail, sources, {
+      selectedVersion: undefined,
+      viewerId: "u-dana",
+      now: Date.parse("2026-12-25T00:00:00Z"),
+      clock: () => "12:00",
+      watching: undefined,
+      asksMate: true,
+      asksChange: true,
+      canViewBase: false,
+      writeRefused: false,
+      moved: false,
+      merging: false,
+      builtMs: undefined,
+    });
+    return {
+      steps: sheet.steps.flatMap((step) =>
+        "presses" in step ? step.presses.map(({ act }) => act) : [],
+      ),
+      foot: sheet.footPresses.map(({ press }) => press),
+    };
+  };
+  expect(offers("B-nothing-left")).toEqual({ steps: ["what-changed", "drop"], foot: [] });
+  expect(offers("B-main-moved").steps).toContain("update-preview");
 });

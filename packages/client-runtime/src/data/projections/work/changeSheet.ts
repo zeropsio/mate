@@ -210,7 +210,12 @@ export function changeSheetOf(
     ...(ask.signsIn === true ? { signIn: true } : {}),
   };
   // The same moment, and the same hold, the work's card in the conversation draws: its steps offer
-  // no Drop, which is the sheet's ··· (`menu`), and no site, which the sheet never opens.
+  // no Drop, which is the sheet's ··· (`menu`), and no site, which the sheet never opens. Where
+  // main already holds all of it, Drop is the one press left, so its step offers it as the card does.
+  const nothingLeft =
+    !mergeOffered &&
+    change.repos.length > 0 &&
+    change.repos.every(({ mergeability }) => mergeability === "empty");
   const moment = changeWorkProcess(
     {
       ...change,
@@ -220,7 +225,7 @@ export function changeSheetOf(
     {
       step,
       people,
-      presses: writes.flatMap(({ press }) => (press === "drop" ? [] : [press])),
+      presses: writes.flatMap(({ press }) => (press === "drop" && !nothingLeft ? [] : [press])),
     },
     {
       mateName,

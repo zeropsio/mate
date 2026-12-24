@@ -34,6 +34,7 @@ export default {
       label: "A rule accepted this change and its preview is not running",
     },
     { id: "B-main-moved", label: "Out of date: Check again" },
+    { id: "B-nothing-left", label: "Checked, main already has all of it: Drop" },
     { id: "B-try-preview", label: "Checked: its preview to try, a part as merged asleep" },
     { id: "B-try-ten", label: "Checked: ten parts to try, one building, one asleep" },
     { id: "B-try-draft", label: "Ready to accept: its Draft's two parts as the card's tiles" },

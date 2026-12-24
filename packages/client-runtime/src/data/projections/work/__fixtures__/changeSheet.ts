@@ -147,6 +147,8 @@ export type ChangeSheetKitState = {
    * merged without a description (HQ's empty body).
    */
   readonly setup?: true;
+  /** Checked, and main already holds all of it: HQ offers nobody its Merge. */
+  readonly nothingLeft?: true;
 };
 
 /** Where a kit change's open copy runs: the kit's runs stand where its open's slot says. */
@@ -249,6 +251,15 @@ export const CHANGE_SHEET_KIT: ReadonlyArray<ChangeSheetKitState> = [
   {
     id: "B-main-moved",
     answer: B.mainMoved,
+  },
+  {
+    id: "B-nothing-left",
+    answer: {
+      standing: { draft: null, change: null },
+      may: ["review", "rebuild", "drop"],
+      asks: false,
+    },
+    nothingLeft: true,
   },
   {
     id: "B-try-preview",
@@ -691,7 +702,8 @@ export function changeSheetKit(state: ChangeSheetKitState, host: ChangeSheetKitH
       : "u-dana";
   const merged = answer.standing.change?.kind === "merged";
   const hasDraft = answer.standing.draft != null;
-  const hasVersion = answer.standing.change != null;
+  const nothingLeft = state.nothingLeft === true;
+  const hasVersion = answer.standing.change != null || nothingLeft;
   const title = work?.title ?? state.title ?? answer.title ?? "Colours";
   const setup = state.setup === true;
   const body =
@@ -767,7 +779,7 @@ export function changeSheetKit(state: ChangeSheetKitState, host: ChangeSheetKitH
         state:
           id === "B-merged-live"
             ? "live"
-            : id === "B-failed-kept"
+            : id === "B-failed-kept" || nothingLeft
               ? "checked"
               : kitWorkState(answer.standing),
         stands: null,
@@ -797,6 +809,7 @@ export function changeSheetKit(state: ChangeSheetKitState, host: ChangeSheetKitH
           ...record.repos[0]!,
           repo: setup ? RECIPE_REPO : KIT_LINK.repo,
           ...(merged ? { mergedSha: KIT_MERGED_SHA } : {}),
+          ...(nothingLeft ? { mergeability: "empty" as const } : {}),
           ...(pullRequest === undefined ? {} : { pullRequest }),
           // The kit's pull requests merge on GitHub; a sheet's mirrors a change merged in Mate.
           ...((pullRequest !== undefined && host.pullRequest === undefined) ||

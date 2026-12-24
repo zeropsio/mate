@@ -195,7 +195,8 @@ function stepPresses(step: ProcessStepView): ReadonlyArray<ProcessPress> {
  * the menu), every one where the block draws no steps for the standing (`unmapped`). Asking the
  * Draft's Mate (Ask ‹Mate› to change it, to fix it) is its reader's one way to send it back,
  * whether a step draws it or the sheet's card: Send back stands only where its work leaves it to
- * the foot (`sendsBack`).
+ * the foot (`sendsBack`). Where a step draws Drop, main already holds all of it, and Check again
+ * leads nowhere.
  */
 export function sheetFootPresses<Write extends { readonly press: string }>(
   writes: ReadonlyArray<Write>,
@@ -213,6 +214,7 @@ export function sheetFootPresses<Write extends { readonly press: string }>(
     ({ press }) =>
       press !== "drop" &&
       !(asks && press === "send-back") &&
+      !(acts.includes("drop") && press === "rebuild") &&
       (facts.unmapped || (!PERSON_STEP_PRESSES.has(press) && !drawn.has(press))),
   );
 }
