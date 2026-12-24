@@ -17,6 +17,7 @@ import { parseFragment, serialize, type DefaultTreeAdapterTypes } from "parse5";
 import { decompress } from "fzstd";
 
 import { BROUGHT_ATTRIBUTE } from "../compose.ts";
+import { deviceHeight } from "../format.ts";
 import { broughtClassesFor } from "./brought.ts";
 import { readKiwiMessage, readKiwiSchema, type KiwiValue } from "./kiwi.ts";
 import {
@@ -446,6 +447,20 @@ const CONTAINERS = new Set(["FRAME", "GROUP", "SYMBOL", "INSTANCE", "SECTION", "
 /** Figma writes a rectangle with corners as its own type. */
 const RECTANGLES = new Set(["RECTANGLE", "ROUNDED_RECTANGLE"]);
 
+/**
+ * A text's line height as CSS. Figma writes its auto line height (the font's own, CSS's `normal`)
+ * as 100 percent, and a percent a person set as a `RAW` multiplier; pixels stay pixels.
+ */
+function lineHeightOf(value: KiwiValue | undefined): string {
+  const lineHeight = (value ?? {}) as Record_;
+  const amount = num(lineHeight.value);
+  if (lineHeight.units === "PIXELS" && amount > 0) return px(amount);
+  if (lineHeight.units === "RAW" && amount > 0) return String(Math.round(amount * 100) / 100);
+  if (lineHeight.units === "PERCENT" && amount > 0 && amount !== 100)
+    return String(Math.round(amount) / 100);
+  return "normal";
+}
+
 const WEIGHTS: ReadonlyArray<readonly [RegExp, number]> = [
   [/thin|hairline/iu, 100],
   [/extra\s*light|ultra\s*light/iu, 200],
@@ -607,21 +622,23 @@ function styledRuns(
   text: string,
   family: string,
   colorOf: (paint: Record_) => string,
+  from = 0,
+  to = [...text].length,
 ): string {
   const data = (node.textData ?? {}) as Record_;
   const ids = Array.isArray(data.characterStyleIDs)
     ? (data.characterStyleIDs as ReadonlyArray<number>)
     : [];
   const words = (part: string) => escapeText(part).replace(/\n/gu, "<br />");
-  if (ids.length === 0) return words(text);
+  // Each character's style id by its place in the text (code points, as Figma counts them).
+  const characters = [...text];
+  if (ids.length === 0) return words(characters.slice(from, to).join(""));
   const table = new Map<number, Record_>();
   for (const entry of (data.styleOverrideTable ?? []) as ReadonlyArray<Record_>) {
     table.set(num(entry.styleID), entry);
   }
-  // Each character's style id by its place in the text (code points, as Figma counts them).
-  const characters = [...text];
   let out = "";
-  let start = 0;
+  let start = from;
   const run = (from: number, to: number) => {
     const part = characters.slice(from, to).join("");
     const override = table.get(ids[from] ?? 0);
@@ -652,12 +669,73 @@ function styledRuns(
     const classes = classesOf(css);
     return classes ? `<span class="${classes}">${words(part)}</span>` : words(part);
   };
-  for (let at = 1; at <= characters.length; at++) {
-    if (at === characters.length || (ids[at] ?? 0) !== (ids[start] ?? 0)) {
+  for (let at = from + 1; at <= to; at++) {
+    if (at === to || (ids[at] ?? 0) !== (ids[start] ?? 0)) {
       out += run(start, at);
       start = at;
     }
   }
+  return out;
+}
+
+/** How far each level of a list stands in from the one around it, as Figma lays it. */
+const LIST_INDENT = "1.5em";
+
+/**
+ * A text whose paragraphs are list items (Figma's `textData.lines`, one per paragraph) as real
+ * lists: each run of items a `ul` or `ol`, a deeper item a list inside the item before it, a plain
+ * paragraph a `p`. Null when no paragraph is a list item.
+ */
+function textWithLists(
+  node: Record_,
+  text: string,
+  family: string,
+  colorOf: (paint: Record_) => string,
+): string | null {
+  const lines = (((node.textData ?? {}) as Record_).lines ?? []) as ReadonlyArray<Record_>;
+  const kindOf = (line: Record_ | undefined) =>
+    line?.lineType === "ORDERED_LIST" ? "ol" : line?.lineType === "UNORDERED_LIST" ? "ul" : null;
+  if (!lines.some((line) => kindOf(line) !== null)) return null;
+  const characters = [...text];
+  const paragraphs: Array<readonly [number, number]> = [];
+  for (let at = 0, start = 0; at <= characters.length; at++) {
+    if (at === characters.length || characters[at] === "\n") {
+      paragraphs.push([start, at]);
+      start = at + 1;
+    }
+  }
+  const open: Array<"ul" | "ol"> = [];
+  let out = "";
+  const close = () => {
+    out += `</li></${open.pop()}>`;
+  };
+  paragraphs.forEach(([from, to], index) => {
+    const line = lines[index];
+    const kind = kindOf(line);
+    const level = kind === null ? 0 : Math.max(1, Math.min(5, num(line?.indentationLevel, 1)));
+    const words = from === to ? "<br />" : styledRuns(node, text, family, colorOf, from, to);
+    while (open.length > level) close();
+    if (
+      kind !== null &&
+      open.length === level &&
+      (open.at(-1) !== kind || line?.isFirstLineOfList === true)
+    )
+      close();
+    if (kind === null) {
+      out += `<p>${words}</p>`;
+      return;
+    }
+    if (open.length === level) {
+      out += `</li><li>${words}`;
+      return;
+    }
+    while (open.length < level) {
+      out += `<${kind} class="${kind === "ol" ? "list-decimal" : "list-disc"} ps-[${LIST_INDENT}]"><li>`;
+      open.push(kind);
+    }
+    out += words;
+  });
+  while (open.length > 0) close();
   return out;
 }
 
@@ -701,7 +779,7 @@ export function figmaToDesign(
     ...(typeof node.key === "string" ? [`key:${node.key}`] : []),
   ];
   /** Each collection: the axis it is, and each mode's value of it (the first: none, the base). */
-  const collections = new Map<string, { axis: string; modes: Map<string, string> }>();
+  const collections = new Map<string, { axis: string; base: string; modes: Map<string, string> }>();
   const axes = new Set<string>();
   for (const node of tree.byId.values()) {
     if (node.type !== "VARIABLE_SET") continue;
@@ -715,7 +793,7 @@ export function figmaToDesign(
     if (list.length > 1) axes.add(axis);
     const modes = new Map<string, string>();
     list.forEach((mode, index) => modes.set(idOf(mode.id), index === 0 ? "" : names[index]!));
-    for (const key of keysOf(node)) collections.set(key, { axis, modes });
+    for (const key of keysOf(node)) collections.set(key, { axis, base: names[0] ?? "", modes });
   }
   const PREFIX: ReadonlyArray<readonly [RegExp, string]> = [
     [/CORNER_RADIUS/u, "--radius-"],
@@ -861,6 +939,25 @@ export function figmaToDesign(
     }
     return color;
   };
+  /** Axes whose first mode a layer wears by name: their base values get a block of that name too. */
+  const basesWorn = new Map<string, string>();
+  /**
+   * The modes a layer wears of its own (Figma's mode per frame) as the attributes that choose them:
+   * `data-theme="light"`, a theme of that name. A screen wearing a collection's first mode wears
+   * what it has anyway, so the design's own light or dark still turns it.
+   */
+  const modesWorn = (node: Record_, root: boolean) =>
+    (((node.variableModeBySetMap as Record_ | undefined)?.entries ?? []) as ReadonlyArray<Record_>)
+      .map((entry) => {
+        const collection = collections.get(refOf(entry.variableSetID));
+        const mode = collection?.modes.get(idOf(entry.variableModeID));
+        if (!collection || mode === undefined || collection.modes.size < 2) return "";
+        if (mode !== "") return ` data-${collection.axis}="${escapeAttribute(mode)}"`;
+        if (root || !collection.base) return "";
+        basesWorn.set(collection.axis, collection.base);
+        return ` data-${collection.axis}="${escapeAttribute(collection.base)}"`;
+      })
+      .join("");
   /** The variable a layer's field takes its number from (`STACK_SPACING`), as CSS. */
   const boundOf = (node: Record_, field: string): string | undefined => {
     const entry = (
@@ -889,12 +986,7 @@ export function figmaToDesign(
     css.push(["font-size", boundOf(node, "FONT_SIZE") ?? px(num(node.fontSize, 16))]);
     css.push(["font-weight", String(weight)]);
     if (/italic/iu.test(style)) css.push(["font-style", "italic"]);
-    const lineHeight = (node.lineHeight ?? {}) as Record_;
-    // Figma's auto line height is the font's own: CSS's normal, not the screen's 1.5.
-    if (lineHeight.units === "PIXELS") css.push(["line-height", px(num(lineHeight.value))]);
-    else if (lineHeight.units === "PERCENT" && num(lineHeight.value) > 0) {
-      css.push(["line-height", String(Math.round(num(lineHeight.value)) / 100)]);
-    } else css.push(["line-height", "normal"]);
+    css.push(["line-height", lineHeightOf(node.lineHeight)]);
     const spacing = (node.letterSpacing ?? {}) as Record_;
     if (num(spacing.value) !== 0) {
       css.push([
@@ -960,7 +1052,8 @@ export function figmaToDesign(
       if (
         definition.type === "TEXT" ||
         definition.type === "BOOL" ||
-        definition.type === "INSTANCE_SWAP"
+        definition.type === "INSTANCE_SWAP" ||
+        definition.type === "SLOT"
       ) {
         propNames.set(
           idOf(definition.id),
@@ -980,6 +1073,19 @@ export function figmaToDesign(
       }
     }
   }
+  /**
+   * The slot a frame of a component is (Figma's slot prop, bound to the frame's content): its
+   * prop's name. What it holds in the component is what it shows when an instance gives nothing.
+   */
+  const slotOf = (node: Record_) => {
+    const entry = (
+      ((node.parameterConsumptionMap as Record_ | undefined)?.entries ??
+        []) as ReadonlyArray<Record_>
+    ).find((each) => each.variableField === "SLOT_CONTENT_ID");
+    const value = (entry?.variableData as Record_ | undefined)?.value as Record_ | undefined;
+    const reference = (value?.propRefValue as Record_ | undefined)?.defId;
+    return reference ? propNames.get(idOf(reference)) : undefined;
+  };
   /** A prop a layer follows (`VISIBLE`, `TEXT_DATA`, `OVERRIDDEN_SYMBOL_ID`): its name. */
   const propOf = (node: Record_, field: string) => {
     const reference = ((node.componentPropRefs ?? []) as ReadonlyArray<Record_>).find(
@@ -1092,9 +1198,14 @@ export function figmaToDesign(
             const bytes = document.pictures.get(hash);
             if (bytes) {
               pictures.set(hash, bytes);
-              if (RECTANGLES.has(String(node.type)))
-                attributes.push(` src="${FIGMA_PICTURE}${hash}"`);
-              else classes.push(["background-image", `url(${FIGMA_PICTURE}${hash})`]);
+              // The part draws its layer as a picture only where its own top fill is one it has.
+              if (drawnAsPicture(node)) attributes.push(` src="${FIGMA_PICTURE}${hash}"`);
+              else
+                classes.push(
+                  ["background-image", `url(${FIGMA_PICTURE}${hash})`],
+                  ["background-size", paint.imageScaleMode === "FIT" ? "contain" : "cover"],
+                  ["background-position", "center"],
+                );
             } else picturesMissing++;
           }
           const stroke = paintsOf(field.strokePaints).at(-1);
@@ -1137,6 +1248,15 @@ export function figmaToDesign(
         ];
       });
     return write(root, indent);
+  };
+  /** Whether a layer is drawn as an `<img>`: a rectangle whose top fill is a picture the file holds. */
+  const drawnAsPicture = (node: Record_) => {
+    const top = paintsOf(node.fillPaints).at(-1);
+    return (
+      RECTANGLES.has(String(node.type)) &&
+      top?.type === "IMAGE" &&
+      document.pictures.has(hashOf((top.image ?? {}) as Record_))
+    );
   };
   /** Whether a change is one a person sees (not a size the layout gives anyway). */
   const changesLook = (field: Record_) =>
@@ -1340,9 +1460,12 @@ export function figmaToDesign(
         (ref) => ref.componentPropNodeField === "TEXT_DATA",
       );
       const propName = prop ? propNames.get(idOf(prop.defID)) : undefined;
-      const words =
-        propName && insidePart ? `{${propName}}` : styledRuns(node, text, family, colorOf);
-      return `${indent}<p class="${classesOf(css)}"${named}>${words}</p>`;
+      if (propName && insidePart)
+        return `${indent}<p class="${classesOf(css)}"${named}>{${propName}}</p>`;
+      // Lists stand in a block of their own: a paragraph cannot hold one.
+      const listed = textWithLists(node, text, family, colorOf);
+      if (listed !== null) return `${indent}<div class="${classesOf(css)}"${named}>${listed}</div>`;
+      return `${indent}<p class="${classesOf(css)}"${named}>${styledRuns(node, text, family, colorOf)}</p>`;
     }
     if (VECTORS.has(type)) {
       const fill = fills.at(-1);
@@ -1510,8 +1633,29 @@ export function figmaToDesign(
             return swapped ? `${indent}  <x-${swapped} slot="${each.name}"></x-${swapped}>` : "";
           })
           .filter(Boolean);
+        // What an instance puts in a slot (a frame the file keeps aside for it): its layers,
+        // each with the slot's name, laid as that frame lays them.
+        const slotted = ((node.componentPropAssignments ?? []) as ReadonlyArray<Record_>).flatMap(
+          (assignment) => {
+            const prop = propNames.get(idOf(assignment.defID));
+            const value = (assignment.value ?? {}) as Record_;
+            const content = (value.slotContentIdValue ??
+              ((assignment.varValue as Record_ | undefined)?.value as Record_ | undefined)
+                ?.slotContentIdValue) as Record_ | undefined;
+            const holder = content ? tree.byId.get(idOf(content.guid)) : undefined;
+            if (!prop || propKinds.get(idOf(assignment.defID)) !== "SLOT" || !holder) return [];
+            const laid =
+              holder.stackMode === "HORIZONTAL" || holder.stackMode === "VERTICAL"
+                ? (holder.stackMode as "HORIZONTAL" | "VERTICAL")
+                : null;
+            return (tree.children.get(idOf(holder.guid)) ?? [])
+              .map((child) => layer(child, laid, `${indent}  `, false))
+              .filter(Boolean)
+              .map((html) => html.replace(/^(\s*<[\w-]+)/u, `$1 slot="${escapeAttribute(prop)}"`));
+          },
+        );
         const sets = setsOf(node, `${indent}  `);
-        const inner = [...swaps, ...sets];
+        const inner = [...swaps, ...slotted, ...sets];
         const element = `${indent}<x-${part}${place ? ` class="${place}"` : ""}${named && target ? named : ""}${chosen}${props}>${inner.length > 0 ? `\n${inner.join("\n")}\n${indent}` : ""}</x-${part}>`;
         // Swapped by a prop, its slot is the prop's; swapped by an instance's change, its own name.
         const swappedBy = insidePart
@@ -1519,9 +1663,14 @@ export function figmaToDesign(
             (keysOfNode.some((key) => swapped.has(key)) ? target : undefined))
           : undefined;
         if (swappedBy) for (const key of keysOfNode) placeOf.set(key, place);
-        return swappedBy
-          ? `${indent}<slot name="${escapeAttribute(swappedBy)}">\n${element.replace(/^/gmu, "  ")}\n${indent}</slot>`
+        // A mode of its own: an element around it that lays nothing out chooses it.
+        const worn = modesWorn(node, false);
+        const standing = worn
+          ? `${indent}<div class="contents"${worn}>\n${element.replace(/^/gmu, "  ")}\n${indent}</div>`
           : element;
+        return swappedBy
+          ? `${indent}<slot name="${escapeAttribute(swappedBy)}">\n${standing.replace(/^/gmu, "  ")}\n${indent}</slot>`
+          : standing;
       }
     }
     if (RECTANGLES.has(type) && picture && fills.at(-1)?.type === "IMAGE") {
@@ -1569,13 +1718,19 @@ export function figmaToDesign(
     ) {
       css.push(["position", "relative"]);
     }
-    const kids = (tree.children.get(idOf(node.guid)) ?? [])
-      .map((child) => layer(child, layout, `${indent}  `, false))
+    const slot = insidePart ? slotOf(node) : undefined;
+    const drawnKids = (tree.children.get(idOf(node.guid)) ?? [])
+      .map((child) => layer(child, layout, `${indent}${slot ? "    " : "  "}`, false))
       .filter((html) => html !== "");
+    const kids = slot
+      ? [
+          `${indent}  <slot name="${escapeAttribute(slot)}">${drawnKids.length > 0 ? `\n${drawnKids.join("\n")}\n${indent}  ` : ""}</slot>`,
+        ]
+      : drawnKids;
     const classes = classesOf(css);
     const tag = root ? rootTag : "div";
     // A screen's body and a part's root keep their own look in any design.
-    const open = `${indent}<${tag}${classes ? ` class="${classes}"` : ""}${root ? ` ${BROUGHT_ATTRIBUTE}` : named}>`;
+    const open = `${indent}<${tag}${classes ? ` class="${classes}"` : ""}${root ? ` ${BROUGHT_ATTRIBUTE}` : named}${modesWorn(node, root)}>`;
     return kids.length === 0
       ? `${open}</${tag}>`
       : `${open}\n${kids.join("\n")}\n${indent}</${tag}>`;
@@ -1796,10 +1951,13 @@ export function figmaToDesign(
     );
     for (const [index, { node: screen, x, y }] of entry.screens.entries()) {
       const size = (screen.size ?? {}) as Record_;
+      // A frame that hugs what it holds grows with it, unless it is shorter than a page of its
+      // width stands anyway: then it names its height, so no page stands below it.
       const fixedHeight =
         screen.type === "SECTION" ||
         screen.stackMode !== "VERTICAL" ||
-        screen.stackPrimarySizing === "FIXED";
+        screen.stackPrimarySizing === "FIXED" ||
+        num(size.y, 900) < deviceHeight(num(size.x, 1440));
       const ground = grounds.get(screen);
       const body = layer(ground ? { ...screen, fillPaints: [ground] } : screen, null, "", true);
       const file = writeScreen(
@@ -1914,6 +2072,16 @@ export function figmaToDesign(
     );
   if (themeLines.size > 0 || imports.length > 0 || textStyles.size > 0) {
     const base = themeLines.get("") ?? [];
+    // A collection's first mode worn by name inside another: its values under that name.
+    for (const [axis, mode] of basesWorn) {
+      const names = new Set(
+        [...valuesOf]
+          .filter(([, values]) => values.some((value) => value.axis === axis))
+          .map(([name]) => name),
+      );
+      const lines = base.filter((line) => names.has(/^\s*(--[\w-]+):/u.exec(line)?.[1] ?? ""));
+      if (lines.length > 0) themeLines.set(`[data-${axis}="${mode}"]`, lines);
+    }
     const blocks = [...themeLines].filter(([block]) => block !== "");
     let text =
       [

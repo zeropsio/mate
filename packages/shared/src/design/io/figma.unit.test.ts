@@ -2,6 +2,7 @@ import { expect, it } from "vite-plus/test";
 
 import { figmaToDesign, screenTitles, sectionIsBoard, type FigmaDocument } from "./figma.ts";
 import { readKiwiMessage, readKiwiSchema } from "./kiwi.ts";
+import { readTextStyles } from "../textStyles.ts";
 
 const guid = (localID: number) => ({ sessionID: 1, localID });
 const under = (parent: number, position: string) => ({ guid: guid(parent), position });
@@ -295,7 +296,7 @@ it("DIO-FIGVARIANTS: A Figma component's variants that differ only in their look
   );
 });
 
-// witness: packages/shared/src/design/io/figma.ts | if (at === characters.length || (ids[at] ?? 0) !== (ids[start] ?? 0)) { → if (at === characters.length) {
+// witness: packages/shared/src/design/io/figma.ts | if (at === to || (ids[at] ?? 0) !== (ids[start] ?? 0)) { → if (at === to) {
 it("DIO-FIGRUNS: A Figma text whose words carry styles of their own keeps them, each run a span with what it changes, the rest in the text's own style", () => {
   const home = figmaToDesign(VARIANTS, () => false).files.find(
     (file) => file.file === "home.html",
@@ -341,4 +342,335 @@ it("DIO-FIGTITLES: Screens of one name on a page are told apart by the section t
       { name: "Cart", section: null },
     ]),
   ).toEqual(["Hello › Heading", "Hero", "Slots › Heading", "Home", "Cart", "Cart"]);
+});
+
+const COVER = "c0".repeat(20);
+const OTHER = "d1".repeat(20);
+const picture = (hash: string) => [
+  { type: "IMAGE", visible: true, image: { hash }, imageScaleMode: "FILL" },
+];
+const slotted = (holder: number) => ({
+  value: { slotContentIdValue: { guid: guid(holder) } },
+});
+
+/**
+ * A player whose artwork is a slot holding a cover picture, and whose ground a use may change;
+ * three uses: one bringing its own words into the slot, one changing the cover's picture, one
+ * changing the ground to a picture.
+ */
+const USES: FigmaDocument = {
+  blobs: [],
+  pictures: new Map([
+    [COVER, new Uint8Array([1])],
+    [OTHER, new Uint8Array([2])],
+  ]),
+  nodes: [
+    { guid: guid(0), type: "DOCUMENT" },
+    { guid: guid(1), parentIndex: under(0, "!"), type: "CANVAS", name: "Page" },
+    {
+      guid: guid(2),
+      parentIndex: under(0, '"'),
+      type: "CANVAS",
+      name: "Internal",
+      internalOnly: true,
+    },
+    {
+      guid: guid(10),
+      parentIndex: under(1, "!"),
+      type: "SYMBOL",
+      name: "Player",
+      size: { x: 200, y: 260 },
+      stackMode: "VERTICAL",
+      componentPropDefs: [{ id: guid(90), name: "Artwork", type: "SLOT" }],
+    },
+    {
+      guid: guid(11),
+      parentIndex: under(10, "!"),
+      type: "FRAME",
+      name: "Artwork",
+      size: { x: 200, y: 200 },
+      stackMode: "VERTICAL",
+      parameterConsumptionMap: {
+        entries: [
+          {
+            variableField: "SLOT_CONTENT_ID",
+            variableData: { value: { propRefValue: { defId: guid(90) } } },
+          },
+        ],
+      },
+    },
+    {
+      guid: guid(12),
+      parentIndex: under(11, "!"),
+      type: "RECTANGLE",
+      name: "Cover",
+      size: { x: 200, y: 200 },
+      fillPaints: picture(COVER),
+    },
+    {
+      guid: guid(13),
+      parentIndex: under(10, '"'),
+      type: "FRAME",
+      name: "Ground",
+      size: { x: 200, y: 60 },
+      fillPaints: solid(white),
+    },
+    {
+      guid: guid(20),
+      parentIndex: under(1, '"'),
+      type: "FRAME",
+      name: "Shelf",
+      size: { x: 800, y: 600 },
+      stackMode: "HORIZONTAL",
+    },
+    {
+      guid: guid(21),
+      parentIndex: under(20, "!"),
+      type: "INSTANCE",
+      name: "Player",
+      size: { x: 200, y: 260 },
+      symbolData: { symbolID: guid(10) },
+      componentPropAssignments: [{ defID: guid(90), varValue: slotted(30) }],
+    },
+    {
+      guid: guid(22),
+      parentIndex: under(20, '"'),
+      type: "INSTANCE",
+      name: "Player",
+      size: { x: 200, y: 260 },
+      symbolData: {
+        symbolID: guid(10),
+        symbolOverrides: [{ guidPath: { guids: [guid(12)] }, fillPaints: picture(OTHER) }],
+      },
+    },
+    {
+      guid: guid(23),
+      parentIndex: under(20, "#"),
+      type: "INSTANCE",
+      name: "Player",
+      size: { x: 200, y: 260 },
+      symbolData: {
+        symbolID: guid(10),
+        symbolOverrides: [{ guidPath: { guids: [guid(13)] }, fillPaints: picture(OTHER) }],
+      },
+    },
+    {
+      guid: guid(30),
+      parentIndex: under(2, "!"),
+      type: "FRAME",
+      name: "Artwork",
+      isSlotContent: true,
+      size: { x: 200, y: 200 },
+      stackMode: "VERTICAL",
+    },
+    {
+      guid: guid(31),
+      parentIndex: under(30, "!"),
+      type: "TEXT",
+      name: "Label",
+      size: { x: 100, y: 20 },
+      textAutoResize: "WIDTH_AND_HEIGHT",
+      textData: { characters: "LO FI" },
+    },
+  ],
+};
+
+// witness: packages/shared/src/design/io/figma.ts | definition.type === "SLOT" → definition.type === "SLOTS"
+it("DIO-FIGSLOT: A Figma component's slot is a slot of its part holding what the component draws there, and a use that brings its own layers into it carries them into that slot; breaks: three players all showing the first one's cover", () => {
+  const files = Object.fromEntries(
+    figmaToDesign(USES, () => false).files.map((file) => [file.file, file.text]),
+  );
+  const part = files["parts/player.html"]!;
+  expect(part).toMatch(/<slot name="artwork">\s*<img src="figma-picture:c0/u);
+  const [first] = files["shelf.html"]!.split("</x-player>");
+  expect(first).toMatch(/<p slot="artwork"[^>]*>LO FI<\/p>/u);
+  expect(first).not.toContain(COVER);
+});
+
+// witness: packages/shared/src/design/io/figma.ts | if (drawnAsPicture(node)) attributes.push → if (!drawnAsPicture(node)) attributes.push
+it("DIO-FIGPICTURE: A use that gives a layer of its component another picture changes that layer only for itself: the picture's address on a layer the part draws as a picture, the layer's ground where the part draws a box", () => {
+  const shelf = figmaToDesign(USES, () => false).files.find((file) => file.file === "shelf.html")!;
+  const [, second, third] = shelf.text.split("</x-player>");
+  expect(second).toMatch(new RegExp(`<x-set name="Cover" src="figma-picture:${OTHER}"`, "u"));
+  const ground = /<x-set name="Ground"[^>]*>/u.exec(third ?? "")?.[0] ?? "";
+  expect(ground).toContain(`figma-picture:${OTHER}`);
+  expect(ground).not.toContain("src=");
+});
+
+/** Light and dark colours; a screen wearing light, a card in it wearing dark, a note in that wearing light. */
+const MODES: FigmaDocument = {
+  blobs: [],
+  pictures: new Map(),
+  nodes: [
+    { guid: guid(0), type: "DOCUMENT" },
+    { guid: guid(1), parentIndex: under(0, "!"), type: "CANVAS", name: "Page" },
+    {
+      guid: guid(2),
+      parentIndex: under(1, "!"),
+      type: "VARIABLE_SET",
+      name: "Colours",
+      variableSetModes: [
+        { id: guid(3), name: "Light" },
+        { id: guid(4), name: "Dark" },
+      ],
+    },
+    {
+      guid: guid(5),
+      parentIndex: under(1, '"'),
+      type: "VARIABLE",
+      name: "Ink",
+      variableSetID: { guid: guid(2) },
+      variableResolvedType: "COLOR",
+      variableDataValues: {
+        entries: [
+          { modeID: guid(3), variableData: { value: { colorValue: { r: 0, g: 0, b: 0, a: 1 } } } },
+          { modeID: guid(4), variableData: { value: { colorValue: white } } },
+        ],
+      },
+    },
+    ...(
+      [
+        [10, 1, "Home", 3],
+        [11, 10, "Card", 4],
+        [12, 11, "Note", 3],
+      ] as const
+    ).map(([id, parent, name, mode]) => ({
+      guid: guid(id),
+      parentIndex: under(parent, "#"),
+      type: "FRAME",
+      name,
+      size: { x: 800, y: 600 },
+      variableModeBySetMap: {
+        entries: [{ variableSetID: { guid: guid(2) }, variableModeID: guid(mode) }],
+      },
+    })),
+  ],
+};
+
+// witness: packages/shared/src/design/io/figma.ts | if (mode !== "") return ` data-${collection.axis}="${escapeAttribute(mode)}"`; → if (mode === "") return ` data-${collection.axis}="${escapeAttribute(mode)}"`;
+it("DIO-FIGMODE: A Figma frame that wears a mode of its own wears the theme of that name, and a frame wearing the first mode inside another has that mode as a theme too, while a screen wearing the first mode stays free to turn light or dark; breaks: a light card drawn dark beside its dark twin", () => {
+  const design = figmaToDesign(MODES, () => false);
+  const home = design.files.find((file) => file.file === "home.html")!.text;
+  expect(/<body[^>]*>/u.exec(home)?.[0]).not.toContain("data-theme");
+  expect(/<div[^>]*data-name="Card"[^>]*>/u.exec(home)?.[0]).toContain('data-theme="dark"');
+  expect(/<div[^>]*data-name="Note"[^>]*>/u.exec(home)?.[0]).toContain('data-theme="light"');
+  const theme = design.files.find((file) => file.file === "theme.css")!.text;
+  expect(theme).toMatch(/\[data-theme="light"\] \{\n {2}--color-ink: /u);
+});
+
+/** A text whose paragraphs are a heading, a list with a nested item, a line, then numbered steps. */
+const LIST: FigmaDocument = {
+  blobs: [],
+  pictures: new Map(),
+  nodes: [
+    { guid: guid(0), type: "DOCUMENT" },
+    { guid: guid(1), parentIndex: under(0, "!"), type: "CANVAS", name: "Page" },
+    {
+      guid: guid(10),
+      parentIndex: under(1, "!"),
+      type: "FRAME",
+      name: "Recipe",
+      size: { x: 800, y: 600 },
+    },
+    {
+      guid: guid(11),
+      parentIndex: under(10, "!"),
+      type: "TEXT",
+      name: "Steps",
+      size: { x: 400, y: 200 },
+      textData: {
+        characters: "Buy\nApples\nGreen\nPears\nThen\nWash\nCut",
+        lines: [
+          { lineType: "PLAIN" },
+          { lineType: "UNORDERED_LIST", indentationLevel: 1, isFirstLineOfList: true },
+          { lineType: "UNORDERED_LIST", indentationLevel: 2, isFirstLineOfList: true },
+          { lineType: "UNORDERED_LIST", indentationLevel: 1 },
+          { lineType: "PLAIN" },
+          { lineType: "ORDERED_LIST", indentationLevel: 1, isFirstLineOfList: true },
+          { lineType: "ORDERED_LIST", indentationLevel: 1 },
+        ],
+      },
+    },
+  ],
+};
+
+// witness: packages/shared/src/design/io/figma.ts | while (open.length > level) close(); → while (open.length > level + 1) close();
+it("DIO-FIGLIST: A Figma text's list paragraphs are real lists, bulleted or numbered as the file says, a deeper item a list inside the item before it, and a plain paragraph between them stands outside any list; breaks: a list that loses its bullets", () => {
+  const recipe = figmaToDesign(LIST, () => false).files.find(
+    (file) => file.file === "recipe.html",
+  )!;
+  const words = /data-name="Steps">(.*)<\/div>/u
+    .exec(recipe.text)?.[1]
+    ?.replace(/ class="[^"]*"/gu, "");
+  expect(words).toBe(
+    "<p>Buy</p><ul><li>Apples<ul><li>Green</li></ul></li><li>Pears</li></ul><p>Then</p><ol><li>Wash</li><li>Cut</li></ol>",
+  );
+});
+
+// witness: packages/shared/src/design/io/figma.ts | num(size.y, 900) < deviceHeight(num(size.x, 1440)); → num(size.y, 900) > deviceHeight(num(size.x, 1440));
+it("DIO-FIGHUG: A Figma frame that hugs what it holds and is shorter than a page of its width names its height, so its page ends where the frame ends; a taller one grows with what it holds; breaks: a card whose page stands white below it", () => {
+  const hugging = (id: number, name: string, width: number, height: number) => ({
+    guid: guid(id),
+    parentIndex: under(1, String.fromCharCode(33 + id)),
+    type: "FRAME",
+    name,
+    size: { x: width, y: height },
+    stackMode: "VERTICAL",
+    stackPrimarySizing: "RESIZE_TO_FIT_WITH_IMPLICIT_SIZE",
+  });
+  const files = figmaToDesign(
+    {
+      blobs: [],
+      pictures: new Map(),
+      nodes: [
+        { guid: guid(0), type: "DOCUMENT" },
+        { guid: guid(1), parentIndex: under(0, "!"), type: "CANVAS", name: "Page" },
+        hugging(10, "Card", 720, 707),
+        hugging(11, "Long", 390, 2400),
+      ],
+    },
+    () => false,
+  ).files;
+  const viewport = (file: string) =>
+    /content="([^"]*)"/u.exec(files.find((each) => each.file === file)!.text)?.[1];
+  expect(viewport("card.html")).toBe("width=720, height=707");
+  expect(viewport("long.html")).toBe("width=390");
+});
+
+// witness: packages/shared/src/design/io/figma.ts | if (lineHeight.units === "RAW" && amount > 0) return String(Math.round(amount * 100) / 100); → if (lineHeight.units === "RAW" && amount > 0) return "normal";
+it("DIO-FIGLEADING: A Figma line height is the font's own where the file says auto (100 percent), a multiple where it says a percent a person set (a raw number), and pixels as pixels; breaks: every auto line squeezed to the font size", () => {
+  const style = (id: number, name: string, lineHeight: { value: number; units: string }) => ({
+    guid: guid(id),
+    parentIndex: under(2, String.fromCharCode(33 + id)),
+    type: "TEXT",
+    styleType: "TEXT",
+    name,
+    fontSize: 16,
+    lineHeight,
+  });
+  const theme = figmaToDesign(
+    {
+      blobs: [],
+      pictures: new Map(),
+      nodes: [
+        { guid: guid(0), type: "DOCUMENT" },
+        {
+          guid: guid(2),
+          parentIndex: under(0, "!"),
+          type: "CANVAS",
+          name: "Styles",
+          internalOnly: true,
+        },
+        style(10, "Auto", { value: 100, units: "PERCENT" }),
+        style(11, "Loose", { value: 1.5, units: "RAW" }),
+        style(12, "Fixed", { value: 24, units: "PIXELS" }),
+      ],
+    },
+    () => false,
+  ).files.find((file) => file.file === "theme.css")!.text;
+  expect(
+    Object.fromEntries(
+      readTextStyles(theme).map((each) => [each.name, each.values["line-height"]]),
+    ),
+  ).toEqual({ auto: "normal", loose: "1.5", fixed: "24px" });
 });
