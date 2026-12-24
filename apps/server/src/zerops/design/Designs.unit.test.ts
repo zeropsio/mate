@@ -605,3 +605,35 @@ it("DG-DRAFTMOVES: The Designs are looked at again when a turn starts or ends an
   assert.isFalse(Designs.mayMoveDrafts(event("item.completed", "Read")));
   assert.isFalse(Designs.mayMoveDrafts(event("item.started", "zerops_workflow")));
 });
+
+// witness: apps/server/src/zerops/design/Designs.ts | const nextVersion = () => ++shown; → const nextVersion = () => shown;
+it.effect(
+  "DG-VERSIONGROWS: Every state a Mate shows of a design and every answer to a write takes the next number of the server's run, so a write answered with nobody watching after a viewer left still outnumbers what that viewer was told, and a new viewer's first word outnumbers the answer; breaks: a person's own change is thrown away as older by their canvas until the next reload",
+  () =>
+    run(
+      Effect.gen(function* () {
+        const { designs } = yield* workspace({ "home.html": SCREEN });
+        const first = (path: string) =>
+          designs
+            .subscribe(path)
+            .pipe(Stream.take(1), Stream.runHead, Effect.map(Option.getOrThrow));
+        const seen = yield* first("design/demo");
+        const answer = yield* designs.write(
+          {
+            path: "design/demo",
+            edits: [
+              {
+                file: "home.html",
+                base: revisionOf(encode(SCREEN)),
+                text: SCREEN.replace("Hello", "Hi"),
+              },
+            ],
+          },
+          null,
+        );
+        assert.isAbove(answer.version, "version" in seen ? seen.version : -1);
+        const again = yield* first("design/demo");
+        assert.isAbove("version" in again ? again.version : -1, answer.version);
+      }),
+    ),
+);

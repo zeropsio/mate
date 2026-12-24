@@ -397,6 +397,12 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
   const { lockOf } = disk;
+  /**
+   * The states this server shows of its designs, numbered by one counter for its whole run, so a
+   * write's answer outnumbers whatever was told before it, watched or not (SAVES-OPS.md §6b).
+   */
+  let shown = 0;
+  const nextVersion = () => ++shown;
   /** The folder a new design goes in: the project's, else the first working copy. */
   const home = Effect.map(options.copies, (copies) => project?.home ?? copies[0]);
   /** Every place a design is looked for, the project's first. */
@@ -518,8 +524,6 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     string,
     {
       readonly changes: Queue.Queue<void>;
-      /** The number of the state told last: what a write's answer says it was read from. */
-      readonly version: () => number;
       readonly wrote: (
         files: ReadonlyArray<DesignFile>,
         removed: ReadonlyArray<string>,
@@ -600,13 +604,10 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       const designPath = path.relative(root, folder);
       const lock = lockOf(folder);
       const events = yield* PubSub.unbounded<FolderEvent>();
-      /** The state shown last, by number: raised with every state told, under the design's lock. */
-      let version = 0;
       const publish = (event: Unversioned) =>
-        Effect.suspend(() => {
-          version += 1;
-          return PubSub.publish(events, { ...event, version } as FolderEvent);
-        });
+        Effect.suspend(() =>
+          PubSub.publish(events, { ...event, version: nextVersion() } as FolderEvent),
+        );
       const changes = yield* Queue.sliding<void>(1);
       const watches = makeWatches(() => {
         Queue.offerUnsafe(changes, undefined);
@@ -829,7 +830,6 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
 
       watched.set(folder, {
         changes,
-        version: () => version,
         clashed: (clashes, asides) =>
           Effect.asVoid(
             publish({
@@ -922,12 +922,13 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
               // Its first settle may have just put it down: the folder is read as it stands now.
               if (state === null) yield* refresh;
               const subscription = yield* PubSub.subscribe(events);
-              // The state as it stands now, by the number of the last one told.
+              // The state as it stands now, read under the lock with its own next number: newer
+              // than anything told or answered of the design before it.
               const first: FolderEvent = {
                 ...(state === null
                   ? yield* goneEvent
                   : snapshotOf(designPath, state, address.prefix)),
-                version,
+                version: nextVersion(),
               } as FolderEvent;
               return Stream.concat(Stream.make(first), Stream.fromSubscription(subscription)).pipe(
                 Stream.map(ordered),
@@ -1247,7 +1248,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
             ? result.files.map((file) => ({ ...file, ids: [] }))
             : project.designs.shownFiles(name, result.files);
         // Read under the design's lock, with the files: the state they were read from.
-        const version = watched.get(folder)?.version() ?? 0;
+        const version = nextVersion();
         return result._tag === "conflict"
           ? { ...result, files, version }
           : // Texts alone: the design list's acts, which make no step of a person's.
@@ -1298,7 +1299,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         files: project.designs.shownFiles(name, files),
         took: taken.took,
         // Read under the design's lock, with the files: the state they were read from.
-        version: watched.get(folder)?.version() ?? 0,
+        version: nextVersion(),
       };
       return answer;
     }).pipe(
