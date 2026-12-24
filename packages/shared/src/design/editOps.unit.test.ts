@@ -679,3 +679,18 @@ it("DSG-EDIT-OPS-WORDSPACE: Things side by side with a word space between them k
   const page = `<!doctype html><html><head><title>Home</title></head><body><div>Words <nav><a href="#">One</a> <a href="#">Two</a></nav> here</div></body></html>`;
   expect(course(page, [(text) => ({ kind: "unwrap", node: tagged(text, "nav") })])).toEqual([]);
 });
+
+// witness: packages/shared/src/design/ops.ts |       after = then.spaceAfter; →       void then;
+it("DSG-OPS-SPACEBELONGSTOWORDS: A space belongs to the words beside it, never to a thing: Ana drags a menu in right after the bold word, deletes the bold word, and takes both back; no reading on the way, from any save, glues the bold to “here”; breaks: “boldhere”, two words glued", () => {
+  const page = `<!doctype html><html><head><title>Home</title></head><body><div>Words <b>bold</b> here</div><nav><a href="#">One</a> <a href="#">Two</a></nav></body></html>`;
+  const readings = course(page, [
+    (text) => ({
+      kind: "move",
+      nodes: [tagged(text, "nav")],
+      parent: tagged(text, "div"),
+      index: 1,
+    }),
+    (text) => ({ kind: "remove", nodes: [tagged(text, "b")] }),
+  ]);
+  expect(readings.filter((line) => line.includes("bold</b>here"))).toEqual([]);
+});

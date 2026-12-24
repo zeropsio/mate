@@ -1497,6 +1497,38 @@ function foldPage(
       ...(among === undefined ? {} : { among }),
     };
   };
+  /**
+   * A space belongs to the words beside it, never to a thing: where the thing that stood right
+   * after it when its op was made is not right after it now (it left), it has that one's space
+   * after, read then, as it takes a gone left neighbour's count.
+   */
+  const spacedAfter = (
+    id: Id,
+    at: Place & { said: Said; seen?: Said },
+    among: DesignAmong | undefined,
+  ): DesignAmong | undefined => {
+    if (among === undefined) return among;
+    const when = at.seen ?? at.said;
+    let after = among.spaceAfter;
+    let left = id;
+    const seen = new Set<Id>([id]);
+    for (;;) {
+      const next = [...moving].find((other) => {
+        if (seen.has(other)) return false;
+        const then = asOf(other, when);
+        return then?.parent === at.parent && then.after === left;
+      });
+      if (next === undefined) break;
+      seen.add(next);
+      const now = placeOf.get(next);
+      if (fallen(next) === null && now?.parent === at.parent && now.after === left) break;
+      const then = asOf(next, when)!.among;
+      if (then === undefined) break;
+      after = then.spaceAfter;
+      left = next;
+    }
+    return after === among.spaceAfter ? among : { ...among, spaceAfter: after };
+  };
   /** Its index among its parent's elements: after its neighbour, past the ones placed later. */
   // (`Anchor` below: the neighbour, whether its op named it, and whose place it takes.)
   const indexIn = (parent: El, at: Place & { stamp: Stamp }, anchor: Anchor) => {
@@ -1567,7 +1599,8 @@ function foldPage(
       const at = placeOf.get(id)!;
       const parent = elOf(doc, at.parent)!;
       const source = sourceFor(id)!;
-      const { index, among } = indexIn(parent, at, anchor!);
+      const { index, among: counted } = indexIn(parent, at, anchor!);
+      const among = spacedAfter(id, at, counted);
       const ids = source.ids;
       // What an op places inside the piece goes on its own, keeping its bytes.
       const apart = (inner: El) => {
@@ -1801,7 +1834,8 @@ function foldPage(
         cut(doc, thing);
         const at = placeOf.get(id)!;
         const anchor = anchorOf(el, at, false) as Anchor;
-        const { index, among } = indexIn(el, at, anchor);
+        const { index, among: counted } = indexIn(el, at, anchor);
+        const among = spacedAfter(id, at, counted);
         place(doc, el, index, block, (n) => ids[n] ?? nextOf(id, n), undefined, among);
       }
     }
