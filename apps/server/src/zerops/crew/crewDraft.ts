@@ -14,6 +14,7 @@
  */
 import { CREW_TASK_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewRunDraftKey } from "@t3tools/contracts";
+import { codeReposOf } from "@t3tools/shared/recipeRepo";
 
 /**
  * What of an open change the crew reads, from HQ's answer for this Mate: its head in each
@@ -234,10 +235,10 @@ const start = ({ draft, changes }: DraftReads["start"]): StartDraftAnswer => {
   );
   const [found] = open;
   if (open.length !== 1 || found === undefined) return { kind: "not-open" };
-  const heads = found.repos.flatMap(({ head }) => (head === null ? [] : [head]));
-  if (heads.length > 1) return { kind: "several-repos" };
-  const [head] = heads;
-  if (head === undefined || found.branch === undefined) return { kind: "not-open" };
+  const held = codeReposOf(found.repos.filter(({ head }) => head !== null));
+  if (held.length > 1) return { kind: "several-repos" };
+  const head = held[0]?.head ?? null;
+  if (head === null || found.branch === undefined) return { kind: "not-open" };
   return {
     kind: "start",
     draft: {

@@ -103,20 +103,25 @@ it("AK13: A card names the Draft its run works in by HQ's title now, and once HQ
 });
 
 // witness: apps/web/src/components/ask/crewAsk.logic.ts | if (heads > 1) return → if (heads > 9) return
-it("AK-ACROSSREPOS: A card whose Draft has code in several repositories says a crew works in a Draft of one and draws no start, and a Draft with code in one of the repositories it names builds; breaks: a person presses Create crew and only then reads that no crew can work there", () => {
-  const draft = (api: boolean) => ({
+it("AK-ACROSSREPOS: A card whose Draft has code in several repositories says a crew works in a Draft of one and draws no start, and a Draft with code in one of the repositories it names builds, the recipe's own changes beside it aside; breaks: a person presses Create crew and only then reads that no crew can work there, or a Draft handed over takes no crew", () => {
+  const draft = (repo: string, hasHead: boolean) => ({
     repos: [
       { repo: "app", hasHead: true },
-      { repo: "api", hasHead: api },
+      { repo, hasHead },
     ],
     number: 3,
     title: "First page",
   });
-  expect([true, false].map((api) => crewDraftLine({ number: 3 }, [draft(api)]))).toEqual([
+  expect(
+    [draft("api", true), draft("api", false), draft("group", true)].map((open) =>
+      crewDraftLine({ number: 3 }, [open]),
+    ),
+  ).toEqual([
     {
       words: "That Draft has code in several repositories. A crew works in a Draft of one.",
       held: true,
     },
+    { words: "Builds in Draft · First page", held: false },
     { words: "Builds in Draft · First page", held: false },
   ]);
 });

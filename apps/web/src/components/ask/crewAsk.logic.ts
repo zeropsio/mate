@@ -35,6 +35,7 @@ import {
 } from "@t3tools/contracts";
 import { onlyCrewPlace, type CrewPlaces } from "@t3tools/shared/crewHome";
 import type { CrewAskSeat } from "@t3tools/shared/crewTemplates";
+import { codeReposOf } from "@t3tools/shared/recipeRepo";
 
 import { crewLoginOptions } from "../zerops/crew/CrewEditors.logic";
 import { type AskState, askKeyOf } from "./ask.logic";
@@ -129,7 +130,7 @@ export function crewDraftLine(
     };
   }
   const found = open?.find((change) => change.number === draft.number);
-  const heads = found?.repos.filter((entry) => entry.hasHead).length ?? 0;
+  const heads = codeReposOf((found?.repos ?? []).filter((entry) => entry.hasHead)).length;
   if (open !== null && heads === 0) {
     return { words: "That Draft is no longer open", held: true };
   }

@@ -8,3 +8,15 @@
 
 /** An application's recipe repository, beside its services': the name is reserved for it. */
 export const RECIPE_REPO = "group";
+
+/**
+ * The repositories a change holds code in. A Draft whose code reads a new variable, or that adds a
+ * service, takes the recipe's own entries along at its handover: those are no second code of it. A
+ * change of the recipe alone is the recipe's.
+ */
+export const codeReposOf = <R extends { readonly repo: string }>(
+  repos: ReadonlyArray<R>,
+): ReadonlyArray<R> => {
+  const code = repos.filter(({ repo }) => repo !== RECIPE_REPO);
+  return code.length > 0 ? code : repos;
+};

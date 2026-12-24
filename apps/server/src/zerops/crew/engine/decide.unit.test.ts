@@ -2737,8 +2737,8 @@ const poolTree = (read: Partial<PoolTreeRead> = {}): PoolTreeRead => ({
   ...read,
 });
 
-// witness: apps/server/src/zerops/crew/crewDraft.ts | if (heads.length > 1) return { kind: "several-repos" }; → if (false) return { kind: "several-repos" };
-it("CD185: A run starts in an open Draft of its Mate only where the Draft holds code in one repository; one with code in several is refused in words that say so; breaks: a crew brings a builder's tree of one repository to another repository's head, or a person is told an open Draft is no longer open", () => {
+// witness: apps/server/src/zerops/crew/crewDraft.ts | if (held.length > 1) return { kind: "several-repos" }; → if (false) return { kind: "several-repos" };
+it("CD185: A run starts in an open Draft of its Mate only where the Draft holds code in one repository, the recipe's own changes beside it aside; one with code in several is refused in words that say so; breaks: a crew brings a builder's tree of one repository to another repository's head, a person is told an open Draft is no longer open, or no crew continues a Draft once it was handed over", () => {
   const both = { ...DRAFT, repos: [{ repo: "api", head: OWN }, ...DRAFT.repos] };
   const answer = decideDraft("start", { draft: { number: 3 }, changes: [both] });
   expect(answer).toEqual({ kind: "several-repos" });
@@ -2746,10 +2746,13 @@ it("CD185: A run starts in an open Draft of its Mate only where the Draft holds 
     "That Draft has code in several repositories. A crew works in a Draft of one.",
   );
   const across = { ...DRAFT, repos: [{ repo: "api", head: null }, ...DRAFT.repos] };
-  expect(decideDraft("start", { draft: { number: 3 }, changes: [across] })).toEqual({
-    kind: "start",
-    draft: OPEN,
-  });
+  const handedOver = { ...DRAFT, repos: [{ repo: "group", head: OWN }, ...DRAFT.repos] };
+  for (const change of [across, handedOver]) {
+    expect(decideDraft("start", { draft: { number: 3 }, changes: [change] })).toEqual({
+      kind: "start",
+      draft: OPEN,
+    });
+  }
 });
 
 // witness: apps/server/src/zerops/crew/crewDraft.ts | if (read.unsaved.length > 0 || read.dirty) { → if (read.dirty) {
