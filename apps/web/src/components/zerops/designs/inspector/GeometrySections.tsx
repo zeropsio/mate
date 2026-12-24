@@ -43,6 +43,7 @@ import {
   padOf,
   paddingEdit,
   paddingOf,
+  ownBox,
   placeOf,
   ALIGN_NAMES_BY_SIDE,
   sharedOf,
@@ -184,7 +185,7 @@ export function PositionSection({
       min={0}
       name={axis === "width" ? "Width" : "Height"}
       property={axis}
-      read={(element) => `${Math.round(element.box[axis] * 100) / 100}px`}
+      read={(element) => `${Math.round(ownBox(element)[axis] * 100) / 100}px`}
       variables="length"
     />
   );

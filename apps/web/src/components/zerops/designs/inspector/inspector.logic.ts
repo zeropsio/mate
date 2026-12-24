@@ -452,11 +452,34 @@ export function sizingEdit(
 export const isPlacedFreely = (element: InspectedElement): boolean =>
   /absolute|fixed/u.test(element.computed.position ?? "");
 
-/** Its place inside its parent, in whole pixels. */
-export const placeOf = (element: InspectedElement): { readonly x: number; readonly y: number } => ({
-  x: Math.round(element.box.x - (element.parent?.box.x ?? 0)),
-  y: Math.round(element.box.y - (element.parent?.box.y ?? 0)),
-});
+/**
+ * Its own box: where it stands as it is drawn before it is turned. A turned thing's box in the
+ * page is the larger one round its corners; its own width and height are what was written, and
+ * it turns round its middle, which both share.
+ */
+export const ownBox = (element: InspectedElement): Box => {
+  const rotate = element.computed.rotate ?? "none";
+  const width = Number.parseFloat(element.computed.width ?? "");
+  const height = Number.parseFloat(element.computed.height ?? "");
+  const { box } = element;
+  if (rotate === "none" || Number.parseFloat(rotate) === 0) return box;
+  if (!Number.isFinite(width) || !Number.isFinite(height)) return box;
+  return {
+    x: box.x + box.width / 2 - width / 2,
+    y: box.y + box.height / 2 - height / 2,
+    width,
+    height,
+  };
+};
+
+/** Its place inside its parent, in whole pixels: its own box's, turned or not. */
+export const placeOf = (element: InspectedElement): { readonly x: number; readonly y: number } => {
+  const own = ownBox(element);
+  return {
+    x: Math.round(own.x - (element.parent?.box.x ?? 0)),
+    y: Math.round(own.y - (element.parent?.box.y ?? 0)),
+  };
+};
 
 /** A gap among a parent's children as they stand, where something goes into its layout. */
 export interface LayoutGap {
