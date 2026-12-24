@@ -822,9 +822,10 @@ export function operationClosing(
     return "Reset.";
   }
   if (phase === "uncertain") {
-    // Only a deploy reaches it: a triggered build it cannot read, or a call the
-    // agent's client stopped waiting on (`builders/deploy.ts`).
-    return "No result from the build. Check it in Platform.";
+    // A build or a process it cannot read, or a deploy the agent's client stopped waiting on.
+    return kind === "deploy"
+      ? "No result from the build. Check it in Platform."
+      : "No result yet. Check it in Platform.";
   }
   if (phase === "failed") {
     switch (kind) {
@@ -845,7 +846,7 @@ export function operationClosing(
       return oneOrMany(n, "Check passed.", `All ${n} checks passed.`);
     }
     case "import":
-      return context.summary ?? `${context.createdCount ?? 0} services created.`;
+      return context.summary ?? `${countWords(context.createdCount ?? 0, "service")} created.`;
     case "mount":
       return `${context.mountedCount ?? 0} of ${context.mountsTotal ?? 0} services mounted.`;
     case "subdomain":

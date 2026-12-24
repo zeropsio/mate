@@ -24,6 +24,8 @@ import {
   handoverForRefusal,
   refusedChangeOfCall,
 } from "./handedChange.ts";
+import { operationClosing, operationStatusWord } from "../operations/phrases.ts";
+import { type HandedBack, readHandedBack, withWaitAnswers } from "./handedBack.ts";
 import { ORG_TOOL_PREFIX, readZeropsProposal } from "./proposal.ts";
 import type {
   ZeropsCall,
@@ -56,6 +58,8 @@ import {
 } from "./builders/readTools.ts";
 import {
   type BuiltCardFields,
+  UNREPORTED_STEP_STATUS,
+  buildStep,
   decodeCall,
   type OperationBuildContext,
   phaseFor,
@@ -295,14 +299,40 @@ function buildFieldsFor(
   return BUILDER_BY_KIND[kind](call, context);
 }
 
+/** A handed-back call's card, drawn from what it started: nothing it says can outrun that. */
+function handedBackFields(
+  kind: StandaloneCall["kind"],
+  handed: HandedBack,
+  context: OperationBuildContext,
+): BuiltCardFields {
+  const drawn = buildFieldsFor({ kind, call: handed.call }, context);
+  const fields =
+    handed.processIds === undefined ? drawn : { ...drawn, processIds: handed.processIds };
+  return handed.uncertain === undefined
+    ? fields
+    : {
+        ...fields,
+        phaseOverride: "uncertain",
+        statusWord: operationStatusWord(kind, "uncertain"),
+        closing: operationClosing(kind, "uncertain", {}),
+        steps: fields.steps.map(({ id, label }) =>
+          buildStep(id, label, UNREPORTED_STEP_STATUS.uncertain),
+        ),
+      };
+}
+
 function buildStandaloneOperation(
   standalone: StandaloneCall,
   context: OperationBuildContext,
   handovers: ReturnType<typeof draftHandoversByTurn>,
 ): ZeropsOperation {
   const { kind, call } = standalone;
-  const fields = buildFieldsFor(standalone, context);
-  const phase = fields.phaseOverride ?? phaseFor(call.status);
+  const handed = readHandedBack(call, context);
+  const fields =
+    handed === undefined
+      ? buildFieldsFor(standalone, context)
+      : handedBackFields(kind, handed, context);
+  const phase = fields.phaseOverride ?? phaseFor(handed?.call.status ?? call.status);
   return {
     key: `op:${call.id}`,
     kind,
@@ -536,9 +566,10 @@ interface ZeropsOperationsReduction {
 /** `reduceZeropsOperations` in anchor order — one object per thing done to the project. */
 export function reduceZeropsOperations(
   calls: ReadonlyArray<ZeropsCall>,
-  context: OperationBuildContext,
+  read: OperationBuildContext,
 ): ZeropsOperationsReduction {
   const ordered = [...calls].sort((a, b) => compareAnchors(anchorOf(a), anchorOf(b)));
+  const context = withWaitAnswers(ordered, read);
 
   const bootstrapState: BootstrapFoldState = {
     groups: [],
@@ -583,7 +614,8 @@ export function reduceZeropsOperations(
       bootstrapState.open !== undefined &&
       importJoinsOpenGroup(call, bootstrapState.open)
     ) {
-      bootstrapState.open.joinedImports.push({ call, decoded: decodeCall(call) });
+      const standing = readHandedBack(call, context)?.call ?? call;
+      bootstrapState.open.joinedImports.push({ call: standing, decoded: decodeCall(standing) });
       continue;
     }
 

@@ -92,8 +92,8 @@ function hostnamesFor(operation: ZeropsOperation): ReadonlyArray<string> {
  * the Observation layer has no attribution rules for (bootstrap, mount,
  * verify, env, error). A running one is read by its services and its start —
  * a batch deploy by all of its services, its card following the one the
- * platform says is building; a settled one only when it is a deploy whose
- * result named its app versions or processes, and then only by those — never
+ * platform says is building; a settled one only when it is a deploy, or one whose
+ * end is unread, whose result named its app versions or processes, and then only by those — never
  * guessed by time and service, which is how a failed deploy that named
  * nothing took on a later deploy's pipeline and log. Without them its card
  * shows what its call returned.
@@ -113,7 +113,10 @@ function observationTargetFor(operation: ZeropsOperation): ObservationTarget | n
   const running = operation.phase === "running";
   if (
     !running &&
-    ((operation.kind !== "deploy" && operation.restartReading === undefined) || !named)
+    ((operation.kind !== "deploy" &&
+      operation.restartReading === undefined &&
+      operation.phase !== "uncertain") ||
+      !named)
   ) {
     return null;
   }

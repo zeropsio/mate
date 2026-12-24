@@ -1,0 +1,189 @@
+/**
+ * A call zcp answered before its end (`handedBack`: a person wrote while it ran, or the agent asked
+ * for it). What it started runs on, so its card reads by the processes it named, never by the
+ * call's own return.
+ */
+import { callCardSource, readRecordArray, readString } from "../cards/decode.ts";
+import type { DeployBuildRead } from "../activity/deployBuild.ts";
+import { processEnded, processStatusOf } from "../platformStatus.ts";
+import { NO_RESTARTS, readRestart, type RestartProcess, type RestartReading } from "../restart.ts";
+import type { OperationBuildContext } from "./builders/shared.ts";
+import type { ZeropsCall } from "./types.ts";
+
+export interface HandedBack {
+  /** The call as what it started stands: still running, or answered with its end. */
+  readonly call: ZeropsCall;
+  readonly processIds?: ReadonlyArray<string>;
+  /** Nothing here can read what it started. */
+  readonly uncertain?: true;
+}
+
+interface StartedProcess {
+  readonly processId: string;
+  readonly actionName: string;
+  readonly status: string;
+  readonly service: string;
+  readonly appVersionId?: string;
+}
+
+function startedProcesses(document: Record<string, unknown>): ReadonlyArray<StartedProcess> {
+  return readRecordArray(document.processes).flatMap((entry) => {
+    const processId = readString(entry.processId);
+    const appVersionId = readString(entry.appVersionId);
+    return processId === undefined
+      ? []
+      : [
+          {
+            processId,
+            actionName: readString(entry.actionName) ?? "",
+            status: readString(entry.status) ?? "",
+            service: readString(entry.service) ?? "",
+            ...(appVersionId === undefined ? {} : { appVersionId }),
+          },
+        ];
+  });
+}
+
+const phaseOf = (readings: ReadonlyArray<Pick<RestartReading, "phase">>): RestartReading["phase"] =>
+  (["failed", "running", "uncertain"] as const).find((phase) =>
+    readings.some((reading) => reading.phase === phase),
+  ) ?? "done";
+
+/** The document of a call zcp answered before its end; undefined for any other call. */
+function handedDocument(call: ZeropsCall): Record<string, unknown> | undefined {
+  // Read of every call at every derivation, so a result without the word is not parsed for it.
+  if (call.status !== "completed" || call.resultText?.includes("handedBack") !== true) {
+    return undefined;
+  }
+  const document = callCardSource(call)?.document;
+  return document?.handedBack === true ? document : undefined;
+}
+
+/**
+ * The context with the ends the thread's own waits answered (`zerops_process`): they stay known
+ * where the project's history no longer holds the process.
+ */
+export function withWaitAnswers(
+  calls: ReadonlyArray<ZeropsCall>,
+  context: OperationBuildContext,
+): OperationBuildContext {
+  const ends = new Map<string, Pick<RestartProcess, "status" | "failReason">>();
+  for (const call of calls) {
+    if (call.toolName !== "zerops_process" || call.status !== "completed") continue;
+    for (const entry of readRecordArray(callCardSource(call)?.document?.processes)) {
+      const processId = readString(entry.processId);
+      const status = processStatusOf(readString(entry.status) ?? "");
+      const failReason = readString(entry.failReason);
+      if (processId !== undefined && processEnded(status)) {
+        ends.set(processId, { status, ...(failReason === undefined ? {} : { failReason }) });
+      }
+    }
+  }
+  if (ends.size === 0) return context;
+  const builds = new Map<string, DeployBuildRead>();
+  for (const call of calls) {
+    for (const { processId, appVersionId } of startedProcesses(handedDocument(call) ?? {})) {
+      const end = ends.get(processId);
+      if (appVersionId !== undefined && end !== undefined) {
+        builds.set(appVersionId, end.status === "FINISHED" ? "finished" : "failed");
+      }
+    }
+  }
+  return {
+    ...context,
+    builds: (appVersionId) => builds.get(appVersionId) ?? context.builds(appVersionId),
+    restarts: (process) => {
+      const source = { ...process, ...ends.get(process.id) };
+      return context.restarts?.(source) ?? readRestart(NO_RESTARTS, source);
+    },
+  };
+}
+
+/** Undefined for a call that answered its own end. */
+export function readHandedBack(
+  call: ZeropsCall,
+  context: OperationBuildContext,
+): HandedBack | undefined {
+  const document = handedDocument(call);
+  if (document === undefined) return undefined;
+  const processes = startedProcesses(document);
+  const answered = (result: Record<string, unknown>): ZeropsCall => ({
+    ...call,
+    resultText: JSON.stringify(result),
+  });
+
+  const builds = processes.map(({ service, appVersionId }) => ({
+    targetService: service,
+    status: "BUILD_TRIGGERED",
+    appVersionId,
+  }));
+  if (call.toolName === "zerops_deploy_batch") {
+    return {
+      call: answered({
+        entries: builds.map((result) => ({
+          target: { targetService: result.targetService },
+          result,
+        })),
+      }),
+    };
+  }
+  if (call.toolName === "zerops_deploy" && builds[0]?.appVersionId !== undefined) {
+    // What it pushed is built now: from here it reads as any deploy whose build runs.
+    const { strategy: _, ...input } = call.input;
+    return { call: { ...answered(builds[0]), input } };
+  }
+
+  const [first] = processes;
+  if (call.toolName === "zerops_manage" && first?.actionName === "stack.restart") {
+    return {
+      call: answered({ id: first.processId, actionName: first.actionName, status: first.status }),
+    };
+  }
+
+  const readings = processes.map(({ processId, actionName, status }) => {
+    const source = { id: processId, actionName, status: processStatusOf(status) };
+    return context.restarts?.(source) ?? readRestart(NO_RESTARTS, source);
+  });
+  const processIds = processes.map(({ processId }) => processId);
+  const phase = processes.length === 0 ? "uncertain" : phaseOf(readings);
+  const { resultText: _, ...unanswered } = call;
+  if (phase === "running" || phase === "uncertain") {
+    return {
+      call: { ...unanswered, status: "inProgress" },
+      processIds,
+      ...(phase === "uncertain" ? { uncertain: true } : {}),
+    };
+  }
+  if (call.toolName === "zerops_import") {
+    return {
+      call: answered({
+        processes: processes.map(({ processId, actionName, service }, index) => ({
+          processId,
+          actionName,
+          service,
+          status: readings[index]?.phase === "failed" ? "FAILED" : "FINISHED",
+          failReason: readings[index]?.process.failReason,
+        })),
+      }),
+      processIds,
+    };
+  }
+  if (phase === "failed") {
+    const reason = readings.find((reading) => reading.phase === "failed")?.process.failReason;
+    return {
+      call: {
+        ...unanswered,
+        status: "failed",
+        ...(reason === undefined ? {} : { resultText: reason }),
+      },
+      processIds,
+    };
+  }
+  return {
+    call:
+      call.toolName === "zerops_deploy" && first !== undefined
+        ? answered({ targetService: first.service, status: "DEPLOYED" })
+        : unanswered,
+    processIds,
+  };
+}

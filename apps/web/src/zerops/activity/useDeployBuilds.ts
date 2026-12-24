@@ -161,8 +161,8 @@ export function useDeployBuilds(lifecycle: Known<ZeropsLifecycle> | undefined): 
 }
 
 /**
- * Keeps the store reading the project while a running operation follows the build or restart
- * process its result named — whether or not its card is drawn.
+ * Keeps the store reading the project while a running operation follows the build or the
+ * processes its result named — whether or not its card is drawn.
  */
 export function useRunningBuildDemand(
   projectId: string | null,
@@ -171,6 +171,6 @@ export function useRunningBuildDemand(
   const follows =
     (running?.kind === "deploy" &&
       (running.version?.id !== undefined || (running.appVersionIds?.length ?? 0) > 0)) ||
-    (running?.kind === "manage" && running.restartReading !== undefined);
+    (running?.processIds?.length ?? 0) > 0;
   useProjectActivityDemand(follows ? projectId : null);
 }

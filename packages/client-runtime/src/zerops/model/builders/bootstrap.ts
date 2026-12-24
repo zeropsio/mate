@@ -205,10 +205,10 @@ function joinedImportProvisionNote(joinedImports: ReadonlyArray<BootstrapMember>
   failed: boolean;
   errorFirstLine?: string;
 } {
-  if (joinedImports.length === 0) {
+  const latest = joinedImports[joinedImports.length - 1];
+  if (latest === undefined || latest.call.status === "inProgress") {
     return { failed: false };
   }
-  const latest = joinedImports[joinedImports.length - 1]!;
   if (latest.call.status === "failed") {
     const errorInfo = errorInfoFor(latest.call, latest.decoded);
     return {
