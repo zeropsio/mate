@@ -401,8 +401,11 @@ export function DesignSheetsView(props: {
   // A turn's pages are there as its reply is drawn; one that reaches it later (a subagent still
   // drawing after its turn's words) stands once it has a first piece and its picture has drawn,
   // drawn out of sight until then.
+  // Its first pages are the first it lays from files: files that show none of them yet (the
+  // pages of then still on their way) say nothing of which came later.
   const [first, setFirst] = useState<ReadonlySet<string> | null>(null);
-  if (first === null && files.size > 0) setFirst(new Set(sheets.sheets.map((sheet) => sheet.file)));
+  if (first === null && sheets.sheets.length > 0)
+    setFirst(new Set(sheets.sheets.map((sheet) => sheet.file)));
   const waiting = useMemo(
     () =>
       new Set(
@@ -440,8 +443,10 @@ export function DesignSheetsView(props: {
     if (known) setStood(true);
   }, [known]);
   const height = laid?.height ?? 0;
+  // The height it was drawn at, taken once that frame stood: the render that grows it still knows
+  // the height before.
   const [heightBefore, setHeightBefore] = useState(height);
-  if (heightBefore !== height) setHeightBefore(height);
+  useEffect(() => setHeightBefore(height), [height]);
   const follows = props.followUps ?? NO_FOLLOW_UPS;
   const last = laid?.lines.at(-1)?.sheets.at(-1)?.file;
   // Never "1 more": one past the named ones is named itself.
