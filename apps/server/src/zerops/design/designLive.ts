@@ -115,11 +115,7 @@ export const takeLive = (input: {
  */
 export interface OtherUnsaved {
   readonly id: string | null;
-  readonly changes: ReadonlyArray<{
-    readonly before: string | null;
-    readonly after: string | null;
-    readonly at?: number;
-  }>;
+  readonly changes: ReadonlyArray<unknown>;
   readonly at: number;
 }
 

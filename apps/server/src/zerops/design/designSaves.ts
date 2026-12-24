@@ -8,6 +8,21 @@
  * whatever else stands stays. So a save holds the project's files and this Mate's own work on
  * them, never another's, and a step the project holds already changes nothing.
  *
+ * Which of two steps is the later is one order every Mate computes alike from the steps
+ * themselves: each carries a counter its Mate raised past the highest it had seen when it was
+ * made, and its seat (the Mate it was made through); the higher counter is the later, the higher
+ * seat between equal ones. Never when a step came, never a machine's clock. A step made after
+ * seeing another is always the later; two made without seeing each other have the same winner
+ * everywhere.
+ *
+ * What the project holds is known by the same order: each save names, per file, the highest
+ * counter of its Mate's steps in it (`holds`). A step at or under that is in the project. Where a
+ * step and the project's file changed one value each their own way, the later stands; the
+ * project's file is as late as the latest step any save put in it. That is per file, not per
+ * value: a step older than the newest step in the project's file loses each value both changed,
+ * also one the project took from an older step, in silence (law 2 allows exactly the newer
+ * change of the very same value standing).
+ *
  * Texts are a file's contents; for a picture or a font, which nothing puts together, the name git
  * gives its contents.
  */
@@ -20,12 +35,26 @@ import { calledAnew } from "./designMerge.ts";
 export interface Step {
   readonly before: string | null;
   readonly after: string | null;
-  /** When it was made here, or came here from another Mate: what a person sees is in that order. */
-  readonly at?: number;
+  /** Raised past the highest counter its Mate had seen when it was made. */
+  readonly clock: number;
+  /** The Mate it was made through. */
+  readonly seat: string;
 }
 
+/** A step's place in the order every Mate computes alike. */
+export interface Stamp {
+  readonly clock: number;
+  readonly seat: string;
+}
+
+/** Whether `a` comes after `b`. */
+export const later = (a: Stamp, b: Stamp): boolean =>
+  a.clock > b.clock || (a.clock === b.clock && a.seat > b.seat);
+
 export type DesignTexts = ReadonlyMap<string, string>;
-export type FileSteps = ReadonlyMap<string, ReadonlyArray<Step>>;
+export type FileSteps<S extends Step = Step> = ReadonlyMap<string, ReadonlyArray<S>>;
+/** By seat, by file: the highest counter of that seat's steps the project's saves hold. */
+export type DesignHolds = ReadonlyMap<string, ReadonlyMap<string, number>>;
 
 /** What of a step found no place: the things it changed that somebody took away. */
 export type StepLost = DesignMet & { readonly step: Step };
@@ -93,58 +122,62 @@ const freeName = (file: string, taken: ReadonlySet<string>): string => {
 };
 
 /**
- * The design at this Mate: `see`, the project's files with every step not saved yet on them, this
- * Mate's own and the others' live ones, in the order they came, as a person here sees it; `save`,
- * the project's files with this Mate's own steps alone. A step of its own made on something of
- * another's that the project does not hold yet waits, with the steps after it in that file, until
- * it does: `waiting` says from which step a file's wait. `theirs` keeps only the live steps the
- * project does not hold yet. `renamed`: pages made here under a name somebody else's took
- * meanwhile, and what they are called now. `lost`: what of this Mate's steps found no place,
- * because somebody took it away.
+ * The design at this Mate: `see`, the project's files with every step the project does not hold
+ * yet on them, this Mate's own and the others' live ones, in their order, as a person here sees
+ * it; `save`, the project's files with this Mate's own steps alone. A step of its own made on
+ * something of another's that the project does not hold yet waits, with the steps after it in
+ * that file, until it does: `waiting` says from which step a file's wait. `mine` and `theirs`
+ * keep only the steps the project does not hold. `renamed`: pages made here under a name
+ * somebody else's took meanwhile, and what they are called now. `lost`: what of this Mate's
+ * steps found no place, because somebody took it away.
  */
-export function designNow(input: {
+export function designNow<S extends Step>(input: {
   readonly project: DesignTexts;
-  readonly mine: FileSteps;
-  readonly theirs: FileSteps;
-  /**
-   * When the project last took a save: where a step and the project changed one value each their
-   * own way, a step made before that is the older, and the project's stands.
-   */
-  readonly savedAt?: number;
+  readonly holds: DesignHolds;
+  readonly mine: FileSteps<S>;
+  readonly theirs: FileSteps<S>;
 }): {
   readonly save: DesignTexts;
   readonly see: DesignTexts;
-  readonly theirs: FileSteps;
+  readonly mine: FileSteps<S>;
+  readonly theirs: FileSteps<S>;
   readonly renamed: ReadonlyMap<string, string>;
   readonly waiting: ReadonlyMap<string, number>;
   readonly lost: ReadonlyArray<StepLost>;
 } {
-  // Their steps go together: a later one may take back an earlier, so the project holds them once
-  // it holds what all of them leave.
-  const theirs = new Map<string, ReadonlyArray<Step>>();
-  for (const [file, steps] of input.theirs) {
-    const there = input.project.get(file) ?? null;
-    let now = there;
-    for (const step of steps) {
-      const put = carry(file, step, now);
-      if (!put.made) now = put.text;
+  const held = (file: string, step: Step) =>
+    (input.holds.get(step.seat)?.get(file) ?? -Infinity) >= step.clock;
+  const left = (steps: FileSteps<S>) =>
+    new Map(
+      [...steps].flatMap(([file, all]) => {
+        const kept = all.filter((step) => !held(file, step));
+        return kept.length === 0 ? [] : [[file, kept] as const];
+      }),
+    );
+  const [mine, theirs] = [left(input.mine), left(input.theirs)];
+  /** The latest step the project's file holds. */
+  const stampOf = (file: string): Stamp => {
+    let stamp: Stamp = { clock: -Infinity, seat: "" };
+    for (const [seat, files] of input.holds) {
+      const clock = files.get(file);
+      if (clock !== undefined && later({ clock, seat }, stamp)) stamp = { clock, seat };
     }
-    if (now !== there) theirs.set(file, steps);
-  }
-  const newer = (step: Step) =>
-    (step.at ?? Infinity) < (input.savedAt ?? -Infinity) ? ("file" as const) : ("step" as const);
+    return stamp;
+  };
   const save = new Map(input.project);
   const see = new Map(input.project);
-  const taken = new Set([...save.keys(), ...input.mine.keys(), ...theirs.keys()]);
+  const taken = new Set([...save.keys(), ...mine.keys(), ...theirs.keys()]);
   const renamed = new Map<string, string>();
   const waiting = new Map<string, number>();
   const lost: Array<StepLost> = [];
-  for (const file of new Set([...input.mine.keys(), ...theirs.keys()])) {
-    const mine = input.mine.get(file) ?? [];
+  for (const file of new Set([...mine.keys(), ...theirs.keys()])) {
+    const stamp = stampOf(file);
+    const newer = (step: Step) => (later(step, stamp) ? "step" : "file");
+    const ours = mine.get(file) ?? [];
     const all = [
-      ...mine.map((step, at) => ({ step, at, mine: true })),
+      ...ours.map((step, at) => ({ step, at, mine: true })),
       ...(theirs.get(file) ?? []).map((step, at) => ({ step, at, mine: false })),
-    ].toSorted((a, b) => (a.step.at ?? 0) - (b.step.at ?? 0));
+    ].toSorted((a, b) => (later(a.step, b.step) ? 1 : later(b.step, a.step) ? -1 : 0));
     let name = file;
     let saved = save.get(name) ?? null;
     let seen = see.get(name) ?? null;
@@ -187,5 +220,5 @@ export function designNow(input: {
       for (const [file, text] of files)
         if (["screen", "part"].includes(designFileKind(file)) || file === MANIFEST_FILE)
           files.set(file, calledAnew(file, text, renamed));
-  return { save, see, theirs, renamed, waiting, lost };
+  return { save, see, mine, theirs, renamed, waiting, lost };
 }
