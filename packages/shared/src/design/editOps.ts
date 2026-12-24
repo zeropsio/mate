@@ -10,13 +10,74 @@ import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
 import { applyEdit, looseRuns } from "./edit.ts";
 import type { NodeId, ScreenEdit, ScreenTree, WordRun } from "./model.ts";
 import type { Id, IdText, Op, Place } from "./ops.ts";
-import { INLINE_ELEMENTS, elementOrder, readScreen } from "./tree.ts";
+import { INLINE_ELEMENTS, elementOrder, readScreen, type ScreenSource } from "./tree.ts";
 
 /** The step an edit is made in: its seat and counter name what it puts in (`s:<seat>:<clock>:<n>`). */
 export interface EditStep {
   readonly seat: string;
   readonly clock: number;
 }
+
+/** An element's start tag in a text, from where it begins, its quoted values read past. */
+const startTagFrom = (text: string, from: number): string => {
+  let quote: string | null = null;
+  for (let at = from + 1; at < text.length; at++) {
+    const char = text[at];
+    if (quote !== null) {
+      if (char === quote) quote = null;
+    } else if (char === '"' || char === "'") quote = char;
+    else if (char === ">") return text.slice(from, at + 1);
+  }
+  return text.slice(from);
+};
+
+/** An attribute's value in a start tag; null where it has none. */
+const attributeIn = (tag: string, name: string): string | null => {
+  const found = new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, "iu").exec(
+    tag,
+  );
+  return found === null ? null : (found[1] ?? found[2] ?? found[3] ?? "");
+};
+
+/** How a start tag writes a look: its class tokens, and its inline declarations by name. */
+const lookIn = (tag: string) => ({
+  classes: (attributeIn(tag, "class") ?? "").split(/\s+/u).filter(Boolean),
+  style: new Map(
+    (attributeIn(tag, "style") ?? "").split(";").flatMap((declaration) => {
+      const colon = declaration.indexOf(":");
+      const name = colon < 0 ? "" : declaration.slice(0, colon).trim().toLowerCase();
+      return name === "" ? [] : [[name, declaration.slice(colon + 1).trim()] as const];
+    }),
+  ),
+});
+
+/**
+ * What an edit wrote on an element and took away from it, its start tag before and after: class
+ * tokens, and `style:<name>` for an inline declaration; one changed in place is in both.
+ */
+const writtenLook = (
+  before: string,
+  after: string,
+): { readonly add: ReadonlyArray<string>; readonly drop: ReadonlyArray<string> } => {
+  const was = lookIn(before);
+  const now = lookIn(after);
+  return {
+    add: [
+      ...now.classes.filter((token) => !was.classes.includes(token)),
+      ...[...now.style]
+        .filter(([name, value]) => was.style.get(name) !== value)
+        .map(([name]) => `style:${name}`),
+    ],
+    // A declaration that stood and was changed is in both: what stood before is taken away (its
+    // value is the op's `from`), so an undo puts it back, never takes it away.
+    drop: [
+      ...was.classes.filter((token) => !now.classes.includes(token)),
+      ...[...was.style]
+        .filter(([name, value]) => now.style.get(name) !== value)
+        .map(([name]) => `style:${name}`),
+    ],
+  };
+};
 
 /**
  * The things a piece of html puts in, each one element, with how many elements it holds below
@@ -65,6 +126,10 @@ export function editOps(
   valueOf: (node: NodeId, prop: string) => string | null,
   /** The page's tree where the caller has read it already: a page is read once. */
   read: ScreenTree = readScreen(page.text),
+  /** The design's theme: a look's tokens are written by it, as the edit wrote them. */
+  theme: string | null = null,
+  /** The page as read for edits (`readScreenSource`), where the caller holds it. */
+  reading?: ScreenSource,
 ): ReadonlyArray<Op> {
   const tree = read;
   const order = elementOrder(tree);
@@ -123,16 +188,38 @@ export function editOps(
   };
   switch (edit.kind) {
     case "style":
-      return edit.nodes.flatMap((node) =>
-        Object.entries(edit.set).map(([prop, to]) => ({
-          op: "style" as const,
-          id: idOf(node),
-          prop,
-          to,
-          from: valueOf(node, prop),
-          ...(edit.when === undefined ? {} : { when: edit.when }),
-        })),
-      );
+      // Each property's tokens as the edit writes them on that element alone, off its own page:
+      // what every fold writes, never a value worked out again (SAVES-OPS.md §2).
+      return edit.nodes.flatMap((node) => {
+        const at = tree.nodes.get(node)?.range[0];
+        return Object.entries(edit.set).map(([prop, to]) => {
+          const one =
+            at === undefined
+              ? null
+              : applyEdit(
+                  page.text,
+                  {
+                    kind: "style",
+                    nodes: [node],
+                    set: { [prop]: to },
+                    ...(edit.when === undefined ? {} : { when: edit.when }),
+                  },
+                  theme,
+                  ...(reading === undefined ? [] : [reading]),
+                );
+          return {
+            op: "style" as const,
+            id: idOf(node),
+            prop,
+            to,
+            from: valueOf(node, prop),
+            ...(edit.when === undefined ? {} : { when: edit.when }),
+            ...(at === undefined || one === null
+              ? { add: [], drop: [] }
+              : writtenLook(startTagFrom(page.text, at), startTagFrom(one.text, at))),
+          };
+        });
+      });
     case "attribute":
       return edit.nodes.flatMap((node): ReadonlyArray<Op> => {
         const from = tree.nodes.get(node)?.attributes.get(edit.name) ?? null;

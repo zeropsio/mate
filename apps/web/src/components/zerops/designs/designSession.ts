@@ -3368,7 +3368,15 @@ export function createDesignSession(
             let page = idText(current);
             done.forEach(({ edit }, at) => {
               const stamp = stampNow();
-              const ops = editOps(page, edit, stamp, valueOf, treeOf(page.text));
+              const ops = editOps(
+                page,
+                edit,
+                stamp,
+                valueOf,
+                treeOf(page.text),
+                theme,
+                sourceOf(page.text),
+              );
               if (ops.length === 0) return;
               made.push({ ...stamp, file: screen.file, ops });
               const after = done[at + 1]?.on ?? text;

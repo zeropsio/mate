@@ -79,6 +79,27 @@ it("DSG-EDIT-OPS-UNGROUP: An ungroup of a container holding loose words beside i
   );
 });
 
+// witness: packages/shared/src/design/editOps.ts | ...now.classes.filter((token) => !was.classes.includes(token)), → ...now.classes,
+it("DSG-EDIT-OPS-TOKENS: A property set says the tokens its edit wrote on the element and took away, classes and inline declarations alike; breaks: a fold works the class out again from a theme of another moment, or an undo of a move takes the declaration away instead of putting it back", () => {
+  const box = `<!doctype html><html><head><title>Box</title></head><body><div class="p-2 font-normal" style="left: 40px; top: 10px">Box</div></body></html>`;
+  const div = [...readScreen(box).nodes.values()].find((one) => one.tag === "div")!.id;
+  const [weight] = editOps(
+    { text: box, ids: idsOf(box, "c0") },
+    { kind: "style", nodes: [div], set: { "font-weight": "700" } },
+    step,
+    () => null,
+  );
+  expect(weight).toMatchObject({ op: "style", add: ["font-bold"], drop: ["font-normal"] });
+  const [left] = editOps(
+    { text: box, ids: idsOf(box, "c0") },
+    { kind: "style", nodes: [div], set: { left: "90px" } },
+    step,
+    () => null,
+  );
+  // Its place is written as Tailwind writes it, the inline declaration taken away.
+  expect(left).toMatchObject({ op: "style", add: ["left-22.5"], drop: ["style:left"] });
+});
+
 // witness: packages/shared/src/design/editOps.ts | after = { parent: place.parent, after: id }; → after = null;
 it("DSG-EDIT-OPS-PASTEMANY: Several things put in at once are an insert each, one after the other, words among them a span each, and put on the page they give what the edit put in; breaks: an undo of a paste of three takes only the first away, or the second and third never stand on another Mate", () => {
   const edit: ScreenEdit = {
