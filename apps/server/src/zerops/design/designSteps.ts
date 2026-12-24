@@ -117,6 +117,7 @@ export const renamedOp = (op: Op, rename: (id: Id) => Id): Op => {
         parent: rename(op.parent),
         after: op.after === null ? null : rename(op.after),
         from: {
+          ...op.from,
           parent: rename(op.from.parent),
           after: op.from.after === null ? null : rename(op.from.after),
         },
