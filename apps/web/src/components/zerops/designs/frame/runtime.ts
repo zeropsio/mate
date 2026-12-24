@@ -2098,11 +2098,22 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
       readable.set(address, Promise.resolve(url));
     }
   };
+  /**
+   * An unquoted address as CSS reads it: Tailwind writes an arbitrary class's address with its
+   * escapes (`Jzq\_jmf`, a signature's underscore), which an address read as written turns into
+   * another (`\` is `/` to a URL), a picture of none.
+   */
+  const unescaped = (address: string) =>
+    address.replace(/\\(?:([0-9a-f]{1,6})\s?|(.))/giu, (_, hex?: string, char?: string) =>
+      hex === undefined
+        ? (char ?? "")
+        : String.fromCodePoint(Math.min(Number.parseInt(hex, 16) || 0xfffd, 0x10ffff)),
+    );
   /** A sheet's or a style's addresses, a font's face and an import left as they are. */
   const cssAddresses = (css: string, into: Set<string>) => {
     const outside = css.replace(/@font-face\s*\{[^}]*\}|@import[^;]*;/gu, "");
     for (const found of outside.matchAll(CSS_URL)) {
-      const address = absolute(found[2]!);
+      const address = absolute(unescaped(found[2]!));
       if (address && !/^(?:data|blob):/u.test(address)) into.add(address);
     }
   };
@@ -2111,7 +2122,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
       /@font-face\s*\{[^}]*\}|@import[^;]*;|url\(\s*(['"]?)([^'")]+)\1\s*\)/gu,
       (whole, _q, address?: string) => {
         if (address === undefined) return whole;
-        const full = absolute(address);
+        const full = absolute(unescaped(address));
         if (full === null || !as.has(full)) return whole;
         const blob = as.get(full);
         return blob ? `url("${blob}")` : "none";
