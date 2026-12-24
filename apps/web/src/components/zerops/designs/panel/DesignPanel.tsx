@@ -57,6 +57,7 @@ import { useOpenMate } from "~/zerops/useOpenMate";
 import { liveDoingKey, useLiveDoing } from "~/zerops/designs/liveDoing";
 
 import { askedHere, designOnItsWay, useDesignReveal } from "./designReveal";
+import { lookingAt } from "../people/RoomMarks";
 import { lookLine } from "../people/designDoor";
 import { useDesignDoor } from "../people/useDesignDoor";
 import type { VisitorHead } from "../canvas/DesignCanvas";
@@ -233,13 +234,18 @@ export function DesignPanel(props: DesignPanelProps) {
                     ? [...read.designs, ...read.elsewhere].find((design) => design.path === path)
                         ?.name
                     : undefined;
+                // Where the person looks now: their own Mate's canvas opens there, at their zoom.
+                const looked = session.current === null ? null : lookingAt(session.current);
                 openMate({ projectId: edit.projectId }, (conversation) =>
-                  useDesignReveal
-                    .getState()
-                    .show(
-                      { design: path, file: null, lines: null },
-                      { conversation, name: name ?? "The design", from: door.owner },
-                    ),
+                  useDesignReveal.getState().show(
+                    { design: path, file: null, lines: null },
+                    {
+                      conversation,
+                      name: name ?? "The design",
+                      from: door.owner,
+                      look: looked,
+                    },
+                  ),
                 );
               },
             },

@@ -100,7 +100,7 @@ function onScreen(store: DesignSessionStore, x: number, y: number): RoomPoint | 
 }
 
 /** Where the person looks: the middle of the room the bars and cards leave, and the zoom. */
-function lookingAt(store: DesignSessionStore): RoomView | null {
+export function lookingAt(store: DesignSessionStore): RoomView | null {
   const { view, viewport, insetLeft, insetRight } = store.getState();
   const middle = toWorld(view, {
     x: (insetLeft + viewport.width - insetRight) / 2,

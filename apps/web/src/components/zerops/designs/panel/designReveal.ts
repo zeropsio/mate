@@ -10,6 +10,7 @@ import { create } from "zustand";
 import type { DesignListView } from "@t3tools/client-runtime/zerops/designList";
 import type { TurnThread } from "../app/turnThread";
 import type { PointedPlace } from "./designPointing";
+import type { RoomView } from "~/zerops/designs/designRoom";
 
 /** Where an ask goes, and what the design is called there before that Mate has it. */
 export interface RevealTo {
@@ -17,6 +18,8 @@ export interface RevealTo {
   /** The design's name and whose Mate it comes from, said while it is on its way. */
   readonly name: string;
   readonly from: string | null;
+  /** Where the person looked at it on the colleague's Mate: it opens there, at that zoom. */
+  readonly look?: RoomView | null;
 }
 
 export type PlaceAsked = PointedPlace & { readonly at: number; readonly to?: RevealTo };

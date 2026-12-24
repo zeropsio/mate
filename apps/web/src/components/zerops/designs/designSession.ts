@@ -77,6 +77,7 @@ import { ownWork, type WorkTaken } from "./people/ownWork";
 import { ownWrites } from "./people/ownWrites";
 import { whoWrote } from "./people/whoWrote";
 import type { DesignEdit, DesignHand, DesignLibrary, DesignSource } from "./source";
+import type { RoomView } from "~/zerops/designs/designRoom";
 
 // ── Shape ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -407,6 +408,8 @@ export interface DesignSessionState {
   readonly shown: boolean;
   /** The screen the canvas opens at, asked for before it stood; null for the opening view. */
   readonly openAt: string | null;
+  /** Where the canvas opens when it is shown, as somebody looked at it elsewhere (`showLook`). */
+  readonly openLook: RoomView | null;
   /** The canvas element's own size, for fitting. */
   readonly viewport: { readonly width: number; readonly height: number };
   readonly view: CanvasView;
@@ -659,6 +662,11 @@ export interface DesignSessionActions {
    * view glides to it, or, while the canvas is not shown yet, opens at it.
    */
   readonly showScreen: (screen: string) => void;
+  /**
+   * Looks where the person looked at the same design in another canvas (Edit in their own Mate):
+   * that middle, at that zoom; while the canvas is not shown yet, it opens there.
+   */
+  readonly showLook: (look: RoomView) => void;
   /**
    * Where a screen stands on the stage, in its pixels, once `showScreen` has shown it: the box the
    * view opens or glides to, as the screen measures now (final once the canvas is `shown`). Null
@@ -944,6 +952,19 @@ export function screenBox(state: DesignSessionState, screen: string): Box | null
   const place = state.places.get(screen);
   if (!place) return null;
   return { ...place, height: state.heights.get(screen) ?? place.height };
+}
+
+/** The view that looks where a look elsewhere did: its middle in this canvas's free room, its zoom. */
+function lookView(state: DesignSessionState, look: RoomView): CanvasView | null {
+  const box = screenBox(state, look.s);
+  if (!box) return null;
+  const { viewport, insetLeft, insetRight } = state;
+  const zoom = clamp(look.z, MIN_ZOOM, MAX_ZOOM);
+  return {
+    zoom,
+    x: (insetLeft + viewport.width - insetRight) / 2 - (box.x + look.x) * zoom,
+    y: viewport.height / 2 - (box.y + look.y) * zoom,
+  };
 }
 
 /** Whether any of the screen stands in the canvas's view. */
@@ -2023,6 +2044,7 @@ export function createDesignSession(
       woken: [],
       shown: false,
       openAt: null,
+      openLook: null,
       viewport: { width: 800, height: 600 },
       view: { x: 0, y: 0, zoom: 0.25 },
       tool: "move",
@@ -2563,21 +2585,35 @@ export function createDesignSession(
       setMenu: (menu) => set({ menu }),
       openView: () => {
         const state = get();
+        const looked = state.openLook === null ? null : lookView(state, state.openLook);
         const asked = state.openAt === null ? null : screenBox(state, state.openAt);
-        const view = asked
-          ? viewToFit(asked, 1)
-          : nothingDrawn(state)
-            ? firstView(state)
-            : openingView(state, true);
+        const view = looked
+          ? looked
+          : asked
+            ? viewToFit(asked, 1)
+            : nothingDrawn(state)
+              ? firstView(state)
+              : openingView(state, true);
         stopGlide();
         // At the screen asked for the view is the person's own; the whole design's follows it.
         // With nothing to open on yet, the view follows: the first pages open it.
         opened = view !== null;
-        if (view) set({ view, fitting: asked === null });
+        if (view) set({ view, fitting: asked === null && looked === null });
         else set({ fitting: true });
       },
       showCanvas: (shown) => {
-        if (get().shown !== shown) set(shown ? { shown, openAt: null } : { shown });
+        if (get().shown !== shown) set(shown ? { shown, openAt: null, openLook: null } : { shown });
+      },
+      showLook: (look) => {
+        const state = get();
+        if (!state.shown) {
+          set({ openLook: look });
+          return;
+        }
+        const view = lookView(state, look);
+        if (!view) return;
+        set({ fitting: false, following: null });
+        glideView(view);
       },
       showScreen: (screen) => {
         const state = get();

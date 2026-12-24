@@ -19,6 +19,7 @@ import type { DesignRoom } from "~/zerops/designs/designRoom";
 
 import type { DesignHandStop, DesignSource } from "../source";
 import { pointedBy, type PointedPlace } from "./designPointing";
+import type { PlaceAsked } from "./designReveal";
 import { designTailwindUrl } from "./designTailwind";
 
 export interface DrawnDesignProps {
@@ -54,7 +55,7 @@ export interface DrawnDesignProps {
    */
   readonly onPoint: (pointed: PointedDesign | null, picked: boolean) => void;
   /** The place a sent chip asks for, until `onShown`. */
-  readonly asked: PointedPlace | null;
+  readonly asked: PlaceAsked | null;
   readonly onShown: () => void;
   /** What the app does for the canvas's menus (`DesignCanvasProps.hostActs`). */
   readonly hostActs?: DesignCanvasProps["hostActs"];
@@ -109,6 +110,13 @@ export function DrawnDesign(props: DrawnDesignProps) {
     ) {
       state.openPart(asked.file);
       point(pointedIn(session.getState()), false);
+      shown();
+      return;
+    }
+    // Taken on from a colleague's Mate: it opens where the person looked there.
+    const look = asked.to?.look ?? null;
+    if (look !== null) {
+      state.showLook(look);
       shown();
       return;
     }
