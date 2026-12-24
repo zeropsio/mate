@@ -11,7 +11,8 @@
  */
 import { useMemo } from "react";
 
-import { desktopOf } from "@t3tools/shared/design/format";
+import { applyEdit } from "@t3tools/shared/design/edit";
+import { desktopOf, THEME_FILE } from "@t3tools/shared/design/format";
 import {
   conditionEdits,
   conditionOf,
@@ -251,10 +252,28 @@ export function PressSection() {
       chosen = { ...chosen, name };
       named = { ...picked.field, name };
     }
-    edit([
-      ...naming,
-      ...conditionEdits(node, chosen, press === null ? null : goesSomewhere(chosen, named)),
-    ]);
+    const own = conditionEdits(node, chosen, press === null ? null : goesSomewhere(chosen, named));
+    const there = picked.field?.screen ?? screen;
+    if (there === screen) {
+      edit([...naming, ...own]);
+      return;
+    }
+    // A field of a screen before this one is named on its own screen, in the same step.
+    const theme = store.getState().files.get(THEME_FILE)?.text ?? null;
+    store.getState().changeDesign({
+      screen: { file: screen, edits: own },
+      files: [
+        {
+          file: there,
+          apply: (text) => {
+            let now = text ?? undefined;
+            for (const each of naming) now = now && applyEdit(now, each, theme)?.text;
+            return now;
+          },
+          refused: `${titleOf(there)} changed meanwhile: choose it again.`,
+        },
+      ],
+    });
   };
   const otherwiseChoices = [
     ...(condition !== null && (staysExplained(condition, field) || otherwise.kind === "stay")

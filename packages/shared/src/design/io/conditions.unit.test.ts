@@ -99,7 +99,7 @@ it("DIO-PLAYNAME: A field named from its words never takes a name another elemen
 });
 
 // witness: packages/shared/src/design/io/conditions.ts | if (isSecretField(node.attributes) || type === "hidden") kind = null; → if (type === "hidden") kind = null;
-it("DIO-PLAYFIELDS: A condition can name each named field of the design once, a group of radios as one with its options, named or standing together unnamed, by the question it answers, and this screen's unnamed fields, this screen's first; never a password or a card's number, nor an unnamed button that leads somewhere", () => {
+it("DIO-PLAYFIELDS: A condition can name each named field of the design once, a group of radios as one with its options, named or standing together unnamed, by the question it answers, and the unnamed fields of this screen and of every screen that leads to it, this screen's first; never a password or a card's number, nor an unnamed button that leads somewhere", () => {
   const checkout = readScreen(
     '<body><form><label>Email <input name="email" type="email"></label><input name="pass" type="password"><input name="card" autocomplete="cc-number"><label><input type="checkbox"> Gift wrap</label><label><input type="radio" name="plan" value="pro"> Pro</label><label><input type="radio" name="plan" value="team"> Team</label><button>Pay</button></form><button data-go="home.html">Home</button><button type="button">Add note</button></body>',
   );
@@ -146,6 +146,15 @@ it("DIO-PLAYFIELDS: A condition can name each named field of the design once, a 
     ["late", true],
   ]);
   expect([meal!.name, meal!.words]).toEqual(["meal", "Meal"]);
+  const ticket = readScreen('<body><label><input type="checkbox"> Remind me</label></body>');
+  const trees = [
+    { screen: "book.html", tree: book },
+    { screen: "ticket.html", tree: ticket },
+  ];
+  const words = (before: ReadonlySet<string>) =>
+    conditionFields(trees, "ticket.html", () => false, before).map((field) => field.words);
+  expect(words(new Set())).toEqual(["Remind me", "Meal"]);
+  expect(words(new Set(["book.html"]))).toEqual(["Remind me", "Which boat?", "Meal"]);
 });
 
 // witness: packages/shared/src/design/io/conditions.ts | (condition.value === null && (field?.kind === "text" || field?.kind === "check"))); → (condition.value === null && field !== null));

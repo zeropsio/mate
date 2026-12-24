@@ -308,13 +308,14 @@ const nameWords = (name: string) => {
 /**
  * The fields and buttons of the design a condition can name, `here`'s first in its order: every
  * named one, by name, once (where `here` has it, as `here` reads it), and the unnamed ones of
- * `here`. A button that leads somewhere is a way, never a thing pressed to remember, unless it
- * was named.
+ * `here` and of every screen that leads to it (`before`), named as one is chosen. A button that
+ * leads somewhere is a way, never a thing pressed to remember, unless it was named.
  */
 export function conditionFields(
   trees: ReadonlyArray<{ readonly screen: string; readonly tree: ScreenTree }>,
   here: string,
   isPress: (node: ScreenNode) => boolean,
+  before: ReadonlySet<string> = new Set(),
 ): ReadonlyArray<ConditionField> {
   const ordered = [
     ...trees.filter((each) => each.screen === here),
@@ -339,7 +340,7 @@ export function conditionFields(
       } else if (node.tag === "button") kind = "button";
       if (kind === null) continue;
       if (kind === "button" && name === null && (isPress(node) || inForm(tree, node))) continue;
-      if (name === null && screen !== here) continue;
+      if (name === null && screen !== here && !before.has(screen)) continue;
       // Radios with no name that stand together are one choice: offered once, by its first.
       if (type === "radio" && name === null) {
         const holder = choiceHolder(tree, node);
