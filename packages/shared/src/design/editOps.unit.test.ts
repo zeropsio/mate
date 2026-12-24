@@ -115,7 +115,7 @@ it("DSG-EDIT-OPS-TYPEDAWAY: Ana types over a sentence and takes its bold word ou
   expect(both.lost).toEqual(colour.ops);
 });
 
-// witness: packages/shared/src/design/editOps.ts | from: named(runsOf(page.text, tree, edit.node)), → from: [],
+// witness: packages/shared/src/design/editOps.ts | from: named(from) }, → from: [] },
 it("DSG-EDIT-OPS-WORDS: Words typed over an element's words, with an inline element among them, said as ops whose `from` put back on the typed page gives the page it was typed on; breaks: taking back a typed sentence wipes the element's words", () => {
   const before = `<!doctype html><html><head><title>Home</title></head><body><p class="m-2">Hello <em>there</em> &amp; welcome</p></body></html>`;
   const tree = readScreen(before);

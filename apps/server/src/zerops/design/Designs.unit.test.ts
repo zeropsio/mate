@@ -468,7 +468,7 @@ it.effect(
     ),
 );
 
-// witness: apps/server/src/zerops/design/Designs.ts | state === null ? yield* goneEvent : snapshotOf(designPath, state, address.prefix); → state === null ? yield* goneEvent : snapshotOf(designPath, (yield* placeArrivals(new Set(state.files.keys())), state), address.prefix);
+// witness: apps/server/src/zerops/design/Designs.ts | : snapshotOf(designPath, state, address.prefix)), → : snapshotOf(designPath, (yield* placeArrivals(new Set(state.files.keys())), state), address.prefix)),
 it.effect(
   "DG-READNOWRITE: Opening a design whose screens have neither a place nor a row writes nothing into it; the canvas lays them out from the file as it is; breaks: two Mates that open one design each write rows with their own clock, and their design.json never agree",
   () =>

@@ -198,7 +198,7 @@ it("AD-DESIGNASSET: A picture's renewed address replaces the one that lapses, th
   }
 });
 
-// witness: packages/client-runtime/src/data/adapters/mateDesign.ts | if ((versions.get(file) ?? -1) > event.version) return false; → if (versions.get(file) === -2) return false;
+// witness: packages/client-runtime/src/data/adapters/mateDesign.ts | if ((versions.get(file) ?? floor) > event.version) return false; → if (versions.get(file) === -2) return false;
 it("AD-DESIGNORDER: What the Mate shows of a design is taken per file by the number of the state it was read at: an older answer never replaces a newer change, of that file only, a file removed later is not brought back by an older answer, the Mate's counter never goes back, and a snapshot of a Mate started again begins anew", () => {
   const r = rig();
   try {

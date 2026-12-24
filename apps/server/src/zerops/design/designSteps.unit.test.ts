@@ -317,7 +317,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.deepStrictEqual(told(lost), ["unplaced", [], [ana], true]);
     assert.deepStrictEqual(told(lost, true), ["since", [], [ana], true]);
   });
-  // witness: apps/server/src/zerops/design/designSteps.ts | if ([...project.get(step.file)!.ids.values()].some((id) => id.startsWith(made))) return; → if (made === "") return;
+  // witness: apps/server/src/zerops/design/designSteps.ts | if ([...held.ids.values()].some((id) => id.startsWith(made))) return; → if (made === "") return;
   it("DG-OWNPAGEBACK: A page this Mate made, which another's save brought into the project with what it made, keeps its name and stands once; breaks: Ana's new page stands twice, under its name and under page-2, with the same things in both", () => {
     const seat = "juno.a";
     const text = page("one");
