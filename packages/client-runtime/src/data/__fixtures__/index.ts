@@ -37,4 +37,11 @@ export { membershipInputs } from "./membership.ts";
 export { crewFeedDelivery, crewInDraft } from "./mateCrew.ts";
 export { taskAnswerInputs } from "./operations.ts";
 export { hqFixtureWire } from "./hqWire.ts";
-export { designMates, fixtureIds, memoryMate, namedFiles, type DesignMate } from "./designMates.ts";
+export {
+  designMates,
+  fixtureIds,
+  memoryMate,
+  namedFiles,
+  toldAfter,
+  type DesignMate,
+} from "./designMates.ts";

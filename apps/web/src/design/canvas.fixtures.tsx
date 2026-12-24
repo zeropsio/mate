@@ -6,7 +6,7 @@
  * The flow's view is `DesignCanvas` itself: each state hands it a source over files held here,
  * and the scripted agent writes through the session the canvas hands back (`onSession`).
  */
-import { fixtureIds, memoryMate } from "@t3tools/client-runtime/data/fixtures";
+import { fixtureIds, memoryMate, toldAfter } from "@t3tools/client-runtime/data/fixtures";
 import type { DesignText } from "@t3tools/shared/design/model";
 
 import type { DesignCanvasProps } from "~/components/zerops/designs/canvas/DesignCanvas";
@@ -947,6 +947,9 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
     appFile: async (file) => appCode[file] ?? null,
     hands,
   });
+  /** A page the scripted agent wrote, named as its Mate names it: what it finds again keeps its id. */
+  const agentWrote = (file: string, text: string) =>
+    toldAfter(files.get(file), file, text, `r${String(++revisions)}`);
   const write = memoryWrite(
     () => files,
     (next) => {
@@ -960,7 +963,7 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
     let step = 0;
     const timer = setInterval(() => {
       step += 1;
-      files = new Map(files).set(screen, textOf(screen, accountScreen(step)));
+      files = new Map(files).set(screen, agentWrote(screen, accountScreen(step)));
       session?.getState().sync(sourceNow());
       // Done: the agent leaves the screen after its last write, as a turn ends after its tools.
       if (step >= ACCOUNT_STEPS) {
@@ -989,7 +992,7 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
         hands = [{ ...AGENT, screen }];
         files = new Map(files).set(
           screen,
-          textOf(screen, accountScreen((step % ACCOUNT_STEPS) + 1)),
+          agentWrote(screen, accountScreen((step % ACCOUNT_STEPS) + 1)),
         );
         step += 1;
         session?.getState().sync(sourceNow());
@@ -1057,7 +1060,7 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
         "",
       );
       const next = without.replace(/(<main[^>]*>\n)/u, `$1${count % 2 === 0 ? "" : line}`);
-      files = new Map(files).set("home.html", textOf("home.html", next));
+      files = new Map(files).set("home.html", agentWrote("home.html", next));
       session?.getState().sync(sourceNow());
     }, AGENT_WRITES_MS);
   };

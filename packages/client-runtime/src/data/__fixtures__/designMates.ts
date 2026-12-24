@@ -251,30 +251,39 @@ export function memoryMate(
 }
 
 /**
- * A test's Mate telling its files as their texts change from outside (SAVES-OPS.md §5): what it
- * finds again keeps its id, by likeness, and what is new is named anew, as a Mate diffs a page an
- * agent or another person wrote whole.
+ * A file a test's Mate tells after its text changed from outside (SAVES-OPS.md §5): what it finds
+ * again of `before` keeps its id, by likeness, and what is new is named anew, as a Mate diffs a
+ * page an agent or another person wrote whole.
  */
+export function toldAfter(
+  before: DesignText | undefined,
+  file: string,
+  text: string,
+  revision: string,
+): DesignText {
+  if (designFileKind(file) !== "screen" && designFileKind(file) !== "part")
+    return { file, revision, text, ids: [] };
+  if (before === undefined || before.ids === undefined)
+    return { file, revision, text, ids: [...idsOf(text, revision).values()] };
+  if (before.text === text) return { file, revision, text, ids: before.ids };
+  const held: IdText = {
+    text: before.text,
+    ids: new Map(before.ids.map((id, at) => [at, id] as const)),
+  };
+  const outside = { seat: `outside~${revision}`, clock: 0 };
+  const ids = applyOps(file, held.text, held.ids, diffOps(held, text, outside)).ids;
+  return { file, revision, text, ids: [...ids.values()] };
+}
+
+/** `toldAfter` with each file's last told text kept: a case's Mate over a page it changes. */
 export function namedFiles(): (file: string, text: string, revision?: string) => DesignText {
-  const last = new Map<string, IdText>();
+  const last = new Map<string, DesignText>();
   let n = 0;
   return (file, text, revision = text) => {
     n += 1;
-    if (designFileKind(file) !== "screen" && designFileKind(file) !== "part")
-      return { file, revision, text };
-    const before = last.get(file);
-    const ids =
-      before === undefined
-        ? idsOf(text, `t${String(n)}`)
-        : before.text === text
-          ? before.ids
-          : applyOps(
-              file,
-              before.text,
-              before.ids,
-              diffOps(before, text, { seat: "outside", clock: n }),
-            ).ids;
-    last.set(file, { text, ids });
-    return { file, revision, text, ids: [...ids.values()] };
+    const one = toldAfter(last.get(file), file, text, `${revision}~${String(n)}`);
+    const told = { ...one, revision };
+    last.set(file, told);
+    return told;
   };
 }
