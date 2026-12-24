@@ -1383,9 +1383,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const folder = folderOf(name);
       const tip = tracked.get(designBranch(name)) ?? null;
       const main = tracked.get("main") ?? null;
-      const onMain = main === null ? NO_FILES : yield* git.filesAt(main, name);
       // The design's own branch is the newest; one that has none yet starts from main.
-      const source = tip ?? (onMain.size > 0 ? main : null);
+      const source =
+        tip ?? (main !== null && (yield* git.filesAt(main, name)).size > 0 ? main : null);
       const theirs = source === null ? NO_FILES : yield* git.filesAt(source, name);
       const mate = yield* options.mate;
 
