@@ -80,6 +80,7 @@ import { appLazy } from "~/lib/appChunks";
 import {
   mateBirthMenuOffers,
   mateMenuOffers,
+  stopAsked,
   type MateMenuIntent,
   type MateMenuOffer,
 } from "./mateMenu.logic";
@@ -1169,6 +1170,14 @@ export function useMateActions(input?: MateActionsInput): MateActions {
     choiceRead.current.attempt += 1;
     setDialog(null);
   }, [setDialog]);
+  const stopSettled =
+    dialog?.kind === "stop" &&
+    stopAsked(press.pending, mateRows[dialog.candidate.project.id]?.stop);
+  useEffect(() => {
+    if (!stopSettled) return;
+    setTrouble(null);
+    close();
+  }, [close, stopSettled]);
   const deletion =
     dialog?.kind === "delete" ? mateDeletionOfProject(dialog.candidate.project) : undefined;
   // What the Mate's own dialog says stays of its project, and whether it is the project's last.

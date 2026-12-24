@@ -80,7 +80,7 @@ import { drawerEase, stepHeight } from "./stepHeight";
 import { CallRunsNow } from "./StepRunsNow";
 import { setupSaysRuns } from "./stepRunsNow.logic";
 import { useEasedRoom } from "./runRoom";
-import { backgroundBand, TASK_TONE, type BandLine } from "./workingBands.logic";
+import { backgroundBand, taskTone, type BandLine } from "./workingBands.logic";
 
 // ---------------------------------------------------------------------------
 // Arriving live
@@ -916,7 +916,7 @@ function JobsBand({
                 key={task.id}
                 time={spanOf(task.startedAt, task.endedAt)}
                 title={task.title}
-                tone={TASK_TONE[task.state]}
+                tone={taskTone(task)}
               />
             ))}
           </ul>

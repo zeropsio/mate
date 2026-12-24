@@ -7,6 +7,7 @@ import { expect, it } from "vite-plus/test";
 import { helpersSessionLive } from "../ChatView.logic";
 import { deriveDock } from "./conversationDock.logic";
 import { deriveMessagesTimelineRows } from "./MessagesTimeline.logic";
+import { backgroundBand } from "./workingBands.logic";
 
 const at = (time: string) => `2026-12-07T${time}:00.000Z`;
 const turnId = TurnId.make("checkout");
@@ -238,4 +239,33 @@ it('CS-HELPER-JOB-TRAY: After its turn, a finished helper\'s running job raises 
     afterWorkHasRows: dock(false)?.trayAfterTurn === true,
   });
   expect(rows.at(-1)).toMatchObject({ kind: "after-work" });
+});
+
+// witness: apps/web/src/components/chat/conversationDock.logic.ts |       task.state === "running" ? { ...task, endedAt: awaySince, still: true as const } : task, →       task,
+it("CS-JOB-AWAY: A job of the turn a Mate was stopped in stands on the working card at the moment the Mate was last heard, neither turning nor counting; breaks: a colleague stops the Mate and its card still turns and counts a command no computer runs", () => {
+  const band = (awaySince: string | null) => {
+    const background = deriveDock({
+      timelineEntries: [],
+      isWorking: true,
+      runningTurnId: turnId,
+      turnStartedAt,
+      awaySince,
+      plan: null,
+      pause: null,
+      agentPanelModel: deriveAgentPanelModel({ agents: foldSubagentActivities([], {}) }),
+      backgroundTasks: [
+        {
+          id: "count",
+          title: "Count to 40",
+          state: "running",
+          turnId,
+          startedAt: at("09:11"),
+          endedAt: null,
+        },
+      ],
+    })?.background;
+    return background == null ? null : backgroundBand(background);
+  };
+  expect(band(null)).toMatchObject({ tone: "busy", endedAt: null });
+  expect(band(at("09:12"))).toMatchObject({ tone: "off", endedAt: at("09:12") });
 });

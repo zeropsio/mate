@@ -11,6 +11,7 @@ import {
 import type {
   MateRowFacts,
   MateState,
+  MateStopStanding,
   MateVerbs,
 } from "@t3tools/client-runtime/data/projections/mate";
 import type { ZeropsMembership } from "@t3tools/client-runtime/zerops";
@@ -22,6 +23,15 @@ import { CHANGE_FACE_VERB } from "../ZeropsChangeFaceDialog.logic";
 import { deleteMateVerb } from "../ZeropsDeleteMateDialog.logic";
 import { endProjectOperationIntent } from "../ZeropsOperationEnd.logic";
 import type { ZeropsMenuAction, ZeropsMenuSeparator } from "../ZeropsProjectMenu";
+
+/**
+ * Whether an open Stop dialog has nothing left to ask: its Mate stops or stands stopped, by a
+ * colleague's press or by the person's own whose answer was lost. A press still on its way is
+ * answered first.
+ */
+export function stopAsked(pending: boolean, stop: MateStopStanding | undefined): boolean {
+  return !pending && (stop === "stopping" || stop === "stopped");
+}
 
 export type MateMenuIntent =
   | { readonly kind: "open-in-platform"; readonly projectId: string }

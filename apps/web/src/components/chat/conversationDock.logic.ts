@@ -71,6 +71,8 @@ export interface DockBackgroundTask {
   readonly turnId: string | null;
   readonly startedAt: string;
   readonly endedAt: string | null;
+  /** Running when its Mate went out of reach, `endedAt` that moment: it neither turns nor counts. */
+  readonly still?: true;
 }
 
 export interface DockModel {
@@ -348,6 +350,23 @@ function backgroundGroup(tasks: ReadonlyArray<DockBackgroundTask>): DockModel["b
       };
 }
 
+/**
+ * The band while its Mate is out of reach (`awaySince`): nobody knows that a job runs on, so it
+ * stands as it was when the Mate was last heard, as a turn's own job list does (`jobListOf`).
+ */
+function stoodAt(
+  background: DockModel["background"],
+  awaySince: string | null,
+): DockModel["background"] {
+  if (background === null || awaySince === null) return background;
+  return {
+    ...background,
+    tasks: background.tasks.map((task) =>
+      task.state === "running" ? { ...task, endedAt: awaySince, still: true as const } : task,
+    ),
+  };
+}
+
 /** A helper's name in every helpers line and record. */
 export function helperTitle(agent: RuntimeSubagent): string {
   return subagentName(agent.title, agent.role);
@@ -546,7 +565,9 @@ export function deriveDock(input: {
   const afterTurn = input.isWorking ? null : (input.backgroundLiveness ?? null);
   if (!input.isWorking && (afterTurn !== null || helpers !== null)) {
     const background =
-      helpers === null && afterTurn === "working" ? helperJobsBand(input.work ?? []) : null;
+      helpers === null && afterTurn === "working"
+        ? stoodAt(helperJobsBand(input.work ?? []), input.awaySince ?? null)
+        : null;
     return {
       operations: [],
       helpers,
@@ -603,7 +624,10 @@ export function deriveDock(input: {
   // What runs in the background now, from this turn or before, with what
   // this turn sent along that finished (`backgroundRunning`).
   const background = input.isWorking
-    ? backgroundRunning(backgroundTasks, { id: input.runningTurnId, startedMs: turnStart })
+    ? stoodAt(
+        backgroundRunning(backgroundTasks, { id: input.runningTurnId, startedMs: turnStart }),
+        input.awaySince ?? null,
+      )
     : null;
 
   const pause = input.isWorking ? null : input.pause;

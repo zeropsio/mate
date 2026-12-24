@@ -40,8 +40,12 @@ function newest<T extends { readonly startedAt: string }>(rows: ReadonlyArray<T>
   );
 }
 
-/** A task's state as its mark. */
-export const TASK_TONE: Record<DockBackgroundTask["state"], ServiceStatusToneId> = {
+/** A task's state as its mark; one whose Mate is out of reach (`still`) does not turn. */
+export function taskTone(task: DockBackgroundTask): ServiceStatusToneId {
+  return task.still === true ? "off" : TASK_TONE[task.state];
+}
+
+const TASK_TONE: Record<DockBackgroundTask["state"], ServiceStatusToneId> = {
   running: "busy",
   done: "ok",
   failed: "failed",
@@ -79,7 +83,7 @@ export function backgroundBand(background: NonNullable<DockModel["background"]>)
         best === undefined || (task.endedAt ?? "") >= (best.endedAt ?? "") ? task : best,
       undefined,
     );
-  const tone = focus === undefined ? "off" : TASK_TONE[focus.state];
+  const tone = focus === undefined ? "off" : taskTone(focus);
   const title = focus?.title ?? "";
   const others = othersWords(tasks.filter((task) => task !== focus));
   return {

@@ -2,7 +2,7 @@ import type { MateDeletion, SharedBirth } from "@t3tools/client-runtime/data";
 import type { ZeropsCandidatePresentation } from "~/zerops/useZeropsCandidates";
 import { expect, it } from "vite-plus/test";
 
-import { mateMenuOffers, mateOperationPresses, stageMenuOffers } from "./mateMenu.logic";
+import { mateMenuOffers, mateOperationPresses, stageMenuOffers, stopAsked } from "./mateMenu.logic";
 
 const mate: ZeropsCandidatePresentation = {
   key: "mate",
@@ -300,4 +300,15 @@ it("MMO-STAGEWRITER: The merged app's presses are in a Mate's menu only for whoe
   const drawn = (verb: Parameters<typeof stageMenuOffers>[1]) =>
     stageMenuOffers(stage, verb, "mate", "org-1", "p-1", false).map((entry) => entry.disabled);
   expect([drawn("no"), drawn("held"), drawn("offered")]).toEqual([[], [true], [false]]);
+});
+
+// witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts |   return !pending && (stop === "stopping" || stop === "stopped"); →   return false;
+it("MMO-STOPASKED: An open Stop dialog has nothing left to ask once its Mate stops or stands stopped, whoever pressed it, but a press on its way is answered first; breaks: a colleague already stopped the Mate, or the answer to the person's own press was lost, and the dialog still offers Stop over a stopped Mate", () => {
+  expect([
+    stopAsked(false, undefined),
+    stopAsked(false, "starting"),
+    stopAsked(false, "stopping"),
+    stopAsked(false, "stopped"),
+    stopAsked(true, "stopping"),
+  ]).toEqual([false, false, true, true, false]);
 });
