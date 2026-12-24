@@ -9,7 +9,7 @@ import { screenBox, type DesignSession, type DesignSessionStore } from "../desig
 import { pieceOf, type Piece } from "./closePiece";
 
 /** The view stands this long before the pages in sight draw their pieces. */
-const RESTS_MS = 100;
+const RESTS_MS = 60;
 
 /** A piece as its page drew it. */
 export interface DrawnPiece {
