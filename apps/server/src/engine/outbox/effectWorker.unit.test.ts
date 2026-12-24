@@ -233,17 +233,19 @@ it.effect(
       for (let i = 0; i < 3; i++) yield* worker.runOnce;
       const whole = [...acts];
       yield* hold.hold("reports");
+      yield* enqueue(c, [{ id: "later", kind: "test.report", lane: "later" }]);
       for (let i = 0; i < 3; i++) yield* worker.runOnce;
       const narrowed = [...acts];
       yield* hold.release;
-      yield* worker.runOnce;
-      expect({ whole, narrowed, after: acts }).toEqual({
+      for (let i = 0; i < 2; i++) yield* worker.runOnce;
+      expect({ whole, narrowed, after: acts.toSorted() }).toEqual({
         whole: [],
         narrowed: ["turn"],
-        after: ["turn", "report"],
+        after: ["later", "report", "turn"],
       });
-      expect(["turn", "report"].map((id) => hold.outlasted(EffectId.make(id)))).toEqual([
+      expect(["turn", "report", "later"].map((id) => hold.outlasted(EffectId.make(id)))).toEqual([
         false,
+        true,
         true,
       ]);
     }).pipe(
