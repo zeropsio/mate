@@ -15,6 +15,7 @@ import {
 import { useEffect, useMemo, useRef } from "react";
 
 import type { EnvironmentId } from "@t3tools/contracts";
+import type { HqRoomPerson } from "@t3tools/shared/hqStream";
 
 import { useAccountDataOptional, useAccountOrgId, useProjection } from "../accountData";
 import { useEnvironmentProjectRef } from "../useZeropsFeeds";
@@ -46,16 +47,50 @@ export function useDesignRoom(input: {
     input.path === null ? null : (/(?:^|\/)design\/([^/]+)\/*$/u.exec(input.path)?.[1] ?? null);
   const room = account?.room;
   const { appId } = input;
-  // The room is entered when the canvas first listens (an effect, so a render alone never joins)
-  // and left when it stops; what was said before is said on entering.
-  return useMemo(() => {
+  // One room for the design, whatever the Mate turns out to be: the Mate the design is shown through
+  // is often read after the canvas stands, and a room that changed with it left every part of the
+  // canvas holding the one before (nobody heard it, what was said to it went nowhere). The seat
+  // moves instead: the room is entered again naming the Mate.
+  const mateNow = useRef(mate);
+  const entered = useMemo(() => {
     if (room === undefined || appId === null || design === null) return undefined;
     let shown: DesignRoomShown | null = null;
-    let ears = 0;
+    let stopHearing: (() => void) | null = null;
     let said: Record<string, unknown> = {};
+    let heard: ReadonlyArray<RoomSeat> = [];
+    const ears = new Set<(seats: ReadonlyArray<RoomSeat>) => void>();
+    const tell = (people: ReadonlyArray<HqRoomPerson>) => {
+      const known = facesNow.current;
+      heard = people.map((person) => {
+        const face = known?.people.get(person.userId);
+        return {
+          id: `${person.userId}\u0000${person.mate ?? ""}`,
+          personId: person.userId,
+          called: face?.called ?? "Someone",
+          picture: face?.avatarUrl ?? null,
+          mateId: person.mate,
+          here: readHere(person.here),
+        };
+      });
+      for (const ear of ears) ear(heard);
+    };
+    const enter = () => {
+      shown = room({ appId, design, mate: mateNow.current });
+      if (Object.keys(said).length > 0) shown.say(said);
+      stopHearing = shown.hear(tell);
+    };
+    const leave = () => {
+      stopHearing?.();
+      shown?.leave();
+      stopHearing = null;
+      shown = null;
+    };
     const designRoom: DesignRoom = {
       pictureOf: (id) => facesNow.current?.people.get(id)?.avatarUrl ?? null,
-      reader: () => ({ personId: facesNow.current?.viewer ?? null, mateId: mate ?? null }),
+      reader: () => ({
+        personId: facesNow.current?.viewer ?? null,
+        mateId: mateNow.current ?? null,
+      }),
       mateOf: (mateId): RoomMate | null => {
         const recorded = matesNow.current[mateId];
         return recorded === undefined
@@ -73,36 +108,28 @@ export function useDesignRoom(input: {
         shown?.say(here as Readonly<Record<string, unknown>>);
       },
       hear: (listener) => {
-        ears += 1;
-        if (shown === null) {
-          shown = room({ appId, design, mate });
-          if (Object.keys(said).length > 0) shown.say(said);
-        }
-        const stop = shown.hear((people) => {
-          const known = facesNow.current;
-          const seats: RoomSeat[] = people.map((person) => {
-            const face = known?.people.get(person.userId);
-            return {
-              id: `${person.userId}\u0000${person.mate ?? ""}`,
-              personId: person.userId,
-              called: face?.called ?? "Someone",
-              picture: face?.avatarUrl ?? null,
-              mateId: person.mate,
-              here: readHere(person.here),
-            };
-          });
-          listener(seats);
-        });
+        ears.add(listener);
+        if (shown === null) enter();
+        else listener(heard);
         return () => {
-          stop();
-          ears -= 1;
-          if (ears === 0 && shown !== null) {
-            shown.leave();
-            shown = null;
-          }
+          ears.delete(listener);
+          if (ears.size === 0) leave();
         };
       },
     };
-    return designRoom;
-  }, [appId, design, mate, room]);
+    // The Mate read anew: the person is seated at it, if they are in the room.
+    const seatAt = (next: typeof mate) => {
+      if (mateNow.current === next) return;
+      mateNow.current = next;
+      if (shown === null) return;
+      leave();
+      enter();
+    };
+    return { designRoom, seatAt };
+  }, [appId, design, room]);
+  useEffect(() => {
+    if (entered) entered.seatAt(mate);
+    else mateNow.current = mate;
+  }, [entered, mate]);
+  return entered?.designRoom;
 }
