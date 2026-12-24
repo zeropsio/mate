@@ -593,8 +593,9 @@ function AppearanceSample() {
       <p className="m-0 text-prose text-foreground">
         Done. It greets people by their first name and falls back to “Hello” when there is none.
       </p>
-      {/* The diff renders a beat after the page: its room is held so nothing under it moves. */}
-      <div className="min-h-32">
+      {/* The diff renders a beat after the page: its room, at the code's own size, is held so
+          nothing under it moves. */}
+      <div className="min-h-36">
         <CodeFontPreview />
       </div>
     </div>
