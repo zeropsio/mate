@@ -34,7 +34,7 @@ export interface RightPanelAvailabilityInput {
   readonly chief?: boolean;
   /** The person's Adobe Express Labs switch is on in a build with Adobe's key (`useExpressOn`). */
   readonly express?: boolean;
-  /** A crewmate's conversation: its persona is its crew's (`CrewmatePage`), not its Mate's. */
+  /** A crewmate's conversation: it offers none of its Mate's own pages (`MATE_ALONE_KINDS`). */
   readonly crewmate?: boolean;
 }
 
@@ -44,6 +44,21 @@ const CHIEF_PANEL_KINDS: ReadonlySet<RightPanelKind> = new Set([
   "terminal",
   "agents",
   "mcp",
+]);
+
+/**
+ * What one Mate has once, whoever of its crew is talked to: opened from the Mate's menu, never from
+ * a crewmate's, which would read as the crewmate's own. A crewmate's persona is on its own page
+ * (`CrewmatePage`). What a crewmate's work needs opens from there: a page it drew from its reply, a
+ * value or a tool it asks for from the ask.
+ */
+const MATE_ALONE_KINDS: ReadonlySet<RightPanelKind> = new Set([
+  "design",
+  "vault",
+  "services",
+  "mcp",
+  "computer",
+  "persona",
 ]);
 
 interface RightPanelKindMeta {
@@ -187,7 +202,7 @@ const RIGHT_PANEL_KIND_META = {
       shortcut: "P",
       unavailableHint: "Available from a Mate's conversation.",
     },
-    availability: (input) => (input.crewmate === true ? "hidden" : "available"),
+    availability: () => "available",
   },
   agents: {
     launcher: {
@@ -247,7 +262,8 @@ export function resolveRightPanelAvailability(
   return Object.fromEntries(
     RIGHT_PANEL_KINDS.map((kind) => [
       kind,
-      input.chief === true && !CHIEF_PANEL_KINDS.has(kind)
+      (input.chief === true && !CHIEF_PANEL_KINDS.has(kind)) ||
+      (input.crewmate === true && MATE_ALONE_KINDS.has(kind))
         ? "hidden"
         : RIGHT_PANEL_KIND_META[kind].availability(input),
     ]),
