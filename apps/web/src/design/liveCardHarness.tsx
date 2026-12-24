@@ -2711,6 +2711,8 @@ function Beside() {
         onOpen={ignore}
         onStart={async () => null}
         onWayIn={ignore}
+        newName=""
+        onNewName={ignore}
         open={source}
         picture={() => null}
         wayIn="list"

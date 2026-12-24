@@ -92,6 +92,8 @@ const DesignSurface = Schema.Struct({
 const DesignWayInSurface = Schema.Struct({
   id: Schema.Literal("design"),
   kind: Schema.Literal("design"),
+  /** A new design being started here, and the name typed for it so far: it outlives the tab's page. */
+  starting: Schema.optionalKey(Schema.Struct({ name: Schema.String })),
 });
 
 const SingletonSurface = Schema.Union([
@@ -197,6 +199,8 @@ interface RightPanelStoreState {
   designBack: (ref: ScopedThreadRef, path: string) => void;
   /** A design's tab takes the name its design.json says, once read. */
   nameDesign: (ref: ScopedThreadRef, path: string, name: string) => void;
+  /** The way in shows a new design's start with the name typed so far, or (null) the list. */
+  startDesign: (ref: ScopedThreadRef, starting: { readonly name: string } | null) => void;
   /**
    * A design moved: its tab, in every conversation of the Mate (`ref`'s environment), becomes the
    * tab of its new place, where the old one stood.
@@ -451,6 +455,23 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
                 : [...surfaces, wayIn],
             };
           }),
+        })),
+      startDesign: (ref, starting) =>
+        set((state) => ({
+          byThreadKey: updateThread(state.byThreadKey, scopedThreadKey(ref), (current) =>
+            current.surfaces.some((entry) => entry.id === "design")
+              ? {
+                  ...current,
+                  surfaces: current.surfaces.map((entry) =>
+                    entry.id !== "design"
+                      ? entry
+                      : starting === null
+                        ? { id: "design", kind: "design" }
+                        : { id: "design", kind: "design", starting: { name: starting.name } },
+                  ),
+                }
+              : current,
+          ),
         })),
       nameDesign: (ref, path, name) =>
         set((state) => ({

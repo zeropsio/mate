@@ -26,7 +26,7 @@ import { copyName } from "@t3tools/shared/design/naming";
 import { create } from "zustand";
 
 import type { TerminalContextSelection } from "~/lib/terminalContext";
-import { useRightPanelStore } from "~/rightPanelStore";
+import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 
 import { useStartsFromApp } from "../code/StartFromApp";
 import { libraryChoices } from "../libraries/library.logic";
@@ -357,7 +357,20 @@ export function DesignPanel(props: DesignPanelProps) {
     () => (list.state !== "known" || path === null ? [] : libraryChoices(list.designs, path)),
     [list, path],
   );
-  const [wayIn, setWayIn] = useState<DesignWayIn>("list");
+  // A new design's start and the name typed for it are the way in's tab's: they outlive this page
+  // while another tab is looked at.
+  const starting = useRightPanelStore((state) => {
+    const wayInTab = selectThreadRightPanelState(state.byThreadKey, threadRef).surfaces.find(
+      (entry) => entry.id === "design",
+    );
+    return wayInTab !== undefined && "starting" in wayInTab ? (wayInTab.starting ?? null) : null;
+  });
+  const wayIn: DesignWayIn = starting === null ? "list" : "start";
+  const setWayIn = (page: DesignWayIn) =>
+    useRightPanelStore
+      .getState()
+      .startDesign(threadRef, page === "start" ? { name: starting?.name ?? "" } : null);
+  const nameNew = (name: string) => useRightPanelStore.getState().startDesign(threadRef, { name });
   // A design's card in the list renaming, duplicating or deleting it (`DesignActDialog`).
   const [acting, setActing] = useState<{ readonly path: string; readonly act: DesignAct } | null>(
     null,
@@ -887,6 +900,8 @@ export function DesignPanel(props: DesignPanelProps) {
             onItsWay={onItsWay}
             picture={(at) => <LiveDesignPicture environmentId={environmentId} path={at} />}
             wayIn={wayIn}
+            newName={starting?.name ?? ""}
+            onNewName={nameNew}
           />
         </div>
       </DesignLibrariesContext>

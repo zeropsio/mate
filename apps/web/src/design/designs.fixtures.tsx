@@ -578,6 +578,8 @@ export function DesignsSceneView(scene: DesignsScene) {
                 ? { systemAt: SYSTEM_PATH, onSystem: { on: true, set: ignore } }
                 : {})}
               onWayIn={ignore}
+              newName=""
+              onNewName={ignore}
               open={open}
               onItsWay={scene.onItsWay}
               picture={(path) => (

@@ -73,6 +73,9 @@ export interface DesignPanelViewProps {
   readonly open: DesignSource | null;
   readonly wayIn: DesignWayIn;
   readonly onWayIn: (page: DesignWayIn) => void;
+  /** The name typed for a new design on its start, kept while the page is away: it starts with it. */
+  readonly newName: string;
+  readonly onNewName: (name: string) => void;
   readonly onOpen: (path: string) => void;
   /** Renames, duplicates or deletes a design from its card; absent where the person may not. */
   readonly onAct?: ((path: string, act: DesignAct) => void) | undefined;
@@ -270,7 +273,12 @@ function WayIn(
   const { list } = props;
   // While the list is in view its rows keep their places (`useStandingOrder`).
   const designs = useStandingOrder(list.state === "known" ? list.designs : NO_DESIGNS);
-  const [name, setName] = useState("");
+  // Typed here, and kept by the way in's tab (`newName`) for when this page stands again.
+  const [name, typed] = useState(props.newName);
+  const setName = (next: string) => {
+    typed(next);
+    props.onNewName(next);
+  };
   const [failure, setFailure] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const away = props.away ?? null;

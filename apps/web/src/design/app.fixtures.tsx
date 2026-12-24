@@ -164,6 +164,8 @@ export function AppSceneView(scene: AppScene) {
         onOpen={ignore}
         onStart={async () => null}
         onWayIn={ignore}
+        newName=""
+        onNewName={ignore}
         open={scene.source}
         picture={() => null}
         wayIn="list"

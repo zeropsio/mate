@@ -480,6 +480,8 @@ export function TurnSceneView(scene: TurnScene) {
               onOpen={ignore}
               onStart={async () => null}
               onWayIn={ignore}
+              newName=""
+              onNewName={ignore}
               open={{ ...canvasSource, files: set.files }}
               picture={() => null}
               wayIn="list"
