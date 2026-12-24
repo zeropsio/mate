@@ -445,7 +445,10 @@ export function penToDesign(
         filled: css.some(([property]) => property === "background-color"),
         shadows: shadows.length > 0 ? shadows.join(", ") : null,
         hasInsetShadow: shadows.some((shadow) => shadow.startsWith("inset")),
-        stroked: css.some(([property]) => /^(?:outline|border)/u.test(property)),
+        // Its own line, never its corners' rounding.
+        stroked: css.some(
+          ([property]) => /^(?:outline|border)/u.test(property) && !property.endsWith("radius"),
+        ),
       });
       for (const [property, value] of Object.entries(look)) {
         if (property === "box-shadow") shadows.splice(0, shadows.length, value);

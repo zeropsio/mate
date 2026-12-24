@@ -126,6 +126,7 @@ it("DIO-PENGLASS: A pen.dev glass is the design's own glass, as blurred and tint
               name: "Pane",
               width: 200,
               height: 120,
+              cornerRadius: 24,
               effect: { type: "glass", blur: 20, tint: "#ffffff40" },
             },
             {
@@ -147,6 +148,7 @@ it("DIO-PENGLASS: A pen.dev glass is the design's own glass, as blurred and tint
   expect(pane).toContain("[backdrop-filter:blur(20px)_saturate(1.8)]");
   expect(pane).toContain("bg-[#ffffff40]");
   expect(pane).toContain("shadow-[inset_0_1px_0_0_rgb(255_255_255_/_0.35)]");
+  expect(pane).toContain("border-[rgb(255_255_255_/_0.22)]");
   expect(mesh).toContain(
     "radial-gradient(circle_at_0%_0%,_#ff0000,_transparent_150%),_radial-gradient(circle_at_100%_0%,_#0000ff",
   );

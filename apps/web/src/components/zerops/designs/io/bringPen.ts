@@ -162,8 +162,13 @@ export async function bringPen(store: DesignSessionStore, file: File): Promise<b
   // Shown whole, nothing chosen: no card or sheet comes over what just came.
   s().see(screens.flatMap((screen) => screenBox(s(), screen.file) ?? []));
   const lost = [...design.left].map(([one, { many, count }]) => countWords(count, one, many));
+  // What came, each only when some did: never "0 components".
+  const came = [
+    ...(screens.length > 0 ? [countWords(screens.length, "page")] : []),
+    ...(parts.size > 0 ? [countWords(parts.size, "component")] : []),
+  ];
   s().say(
-    `From pen.dev: ${listWords([countWords(screens.length, "page"), countWords(parts.size, "component")])}.${lost.length > 0 ? `\nCould not come: ${listWords(lost)}.` : ""}`,
+    `From pen.dev: ${came.length > 0 ? listWords(came) : "layers"}.${lost.length > 0 ? `\nCould not come: ${listWords(lost)}.` : ""}`,
   );
   return true;
 }
