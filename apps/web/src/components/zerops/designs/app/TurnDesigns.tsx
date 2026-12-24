@@ -183,6 +183,7 @@ function DesignRow({
     path: design.path,
     endedAt,
     files: drawn,
+    stand: files,
     savedAt:
       given === null && source?.lastSave === undefined ? undefined : (source?.lastSave?.at ?? null),
     given: given?.history?.[design.path],

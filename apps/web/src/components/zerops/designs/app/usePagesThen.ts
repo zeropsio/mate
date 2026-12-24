@@ -45,6 +45,8 @@ export function usePagesThen(input: {
   readonly endedAt: string | undefined;
   /** The files the turn drew. */
   readonly files: ReadonlyArray<string>;
+  /** The design's files as they stand; empty while they are read. */
+  readonly stand: ReadonlyMap<string, DesignText>;
   /**
    * The design's last save, as its source says it: nothing saved since the turn changed nothing.
    * Null for one never saved; undefined until it is known.
@@ -106,7 +108,7 @@ export function usePagesThen(input: {
         if (!said.has(file)) said.set(file, name);
     return said;
   }, [sittings]);
-  const pages = useMemo((): PagesAsThen => {
+  const answer = useMemo((): PagesAsThen => {
     if (endedAt === undefined) return NOW;
     if (given === undefined && !since) return savedAt === undefined ? READING : NOW;
     if (verdict === null) return read.state === "failed" ? LOST : READING;
@@ -116,5 +118,22 @@ export function usePagesThen(input: {
     if (past === null || past.id !== verdict.id) return READING;
     return past.files === null ? LOST : { kind: "then", files: past.files, assets: past.assets };
   }, [endedAt, given, past, read.state, savedAt, since, verdict]);
+  // The turn's pages as this reply first showed them once it had ended. Held while the answer is
+  // "as they stand" or still being read: what a person did since stands at once, its save and the
+  // read of its history seconds later (a Keep takes the other versions away before its save says
+  // it did), so a reply never shows less than it did and then comes back.
+  const [held, setHeld] = useState<ReadonlyMap<string, DesignText> | null>(null);
+  if (held === null && endedAt !== undefined && answer.kind === "now" && input.stand.size > 0)
+    setHeld(input.stand);
+  const { files: drawn, stand } = input;
+  const pages = useMemo((): PagesAsThen => {
+    if (held === null || (answer.kind !== "now" && answer.kind !== "reading")) return answer;
+    const files = new Map(stand);
+    for (const file of drawn) {
+      const then = held.get(file);
+      if (then !== undefined) files.set(file, then);
+    }
+    return { kind: "then", files, assets: null };
+  }, [answer, drawn, held, stand]);
   return { pages, names };
 }
