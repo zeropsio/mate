@@ -2313,6 +2313,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`useKeptOpen` from `components/chat/keptOpens.ts`: a fold the person set in a row stands as they left it while the conversation is kept",
   },
   {
+    concept: "a conversation kept out of sight has changed since it was left",
+    owner: [`${WEB}/zerops/keptConversationWatch.ts`],
+    answer: ["useKeptConversationChanged"],
+    derive: [],
+    read: "`useKeptConversationChanged` from `zerops/keptConversationWatch.ts`: a list out of sight reads its conversation only once something of it changed",
+  },
+  {
     concept: "the crew at work a crew's start would wait behind",
     owner: [`${WEB}/zerops/crew/useCrew.ts`],
     answer: ["useCrewAheadOf"],

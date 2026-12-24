@@ -270,15 +270,23 @@ function useConversationDiscussions(requested: ReadonlyArray<ChangeLink>) {
   return useAtomValue(comments);
 }
 
+/**
+ * The changes HQ holds for the application an environment's Mate is placed in, held while they are
+ * read: what a conversation's change notices are said from.
+ */
+export function useConversationAppChanges(environmentId: string | null | undefined) {
+  const mate = useMateOfEnvironment(environmentId);
+  const groupId = mate === undefined ? undefined : readZeropsMembership(mate.project).groupId;
+  const appIds = useMemo(() => (groupId === undefined ? NO_APPS : [groupId]), [groupId]);
+  return { mate, changes: useHqAppDetails(appIds)[groupId ?? ""]?.changes };
+}
+
 export function useZeropsConversationChangeNotices(
   environmentId: string | null | undefined,
   messages: ReadonlyArray<SaidMessage>,
   entries: ReadonlyArray<ZeropsTimelineEntry>,
 ): ReadonlyArray<ChangeNoticeRow> {
-  const mate = useMateOfEnvironment(environmentId);
-  const groupId = mate === undefined ? undefined : readZeropsMembership(mate.project).groupId;
-  const appIds = useMemo(() => (groupId === undefined ? NO_APPS : [groupId]), [groupId]);
-  const changes = useHqAppDetails(appIds)[groupId ?? ""]?.changes;
+  const { mate, changes } = useConversationAppChanges(environmentId);
   const projectId = mate?.project.id;
   const readerId = useZeropsSession().user?.id;
   const hqAddress = useHqAddress();

@@ -4,9 +4,11 @@
  * they stood when the person left them, so a return shows its rows in place
  * in the frame the header changes — nothing placed again, nothing faded in.
  * A kept list reads its conversation's rows while it is out of sight, so
- * rows that come meanwhile are placed at its end before it shows again.
+ * rows that come meanwhile are placed at its end before it shows again; it
+ * starts reading only once something of its conversation has changed since it
+ * was left, at an idle moment.
  *
- * Out of sight and nobody about to open it, a kept list reads its
+ * Reading, and nobody about to open it, a kept list reads its
  * conversation at once as a turn starts or ends, and what streams there about
  * once a second (`useWarmTimeline`'s hold), not on every word: whichever way
  * the person comes back — the menu, ⌘K, a shortcut, back — its rows were
@@ -24,6 +26,7 @@
 import {
   createRef,
   memo,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -51,7 +54,9 @@ import {
   warmingTimeline,
   type KeptTimeline,
 } from "./keptTimelines.logic";
+import { useKeptConversationChanged } from "~/zerops/keptConversationWatch";
 import { useWarmTimeline, type WarmTimelineProps } from "./useWarmTimeline";
+import { HELD_READ_EVERY_MS } from "./heldRead";
 import { rememberedTimelineInset } from "./timelineInsets";
 import { ConversationOpeningLayer } from "./ConversationOpeningStage";
 import { MessagesTimeline } from "./MessagesTimeline";
@@ -341,10 +346,8 @@ const TimelineSlot = memo(function TimelineSlot({
   if (mode === "open" && changedAway) setChangedAway(false);
   const opened = mode === "open" || mode === "remembered" || mode === "settling";
   if (opened && warmed !== null) setWarmed(null);
-  // Out of sight since a frame was painted. A list just left starts reading, and turns inert,
-  // only then: read in the press, it derived its whole conversation again and drew it, out of
-  // sight, in the task that draws the page opened; made inert there, each of its elements was
-  // restyled in it too. Its clip keeps the pointer out meanwhile.
+  // Out of sight since a frame was painted. A list just left turns inert only then: made inert in
+  // the press, each of its elements was restyled in it. Its clip keeps the pointer out meanwhile.
   const [away, setAway] = useState(!opened);
   if (opened && away) setAway(false);
   useEffect(() => {
@@ -357,19 +360,28 @@ const TimelineSlot = memo(function TimelineSlot({
       gone = true;
     };
   }, [opened, away]);
+  // A list left reads nothing while nothing of its conversation changes: it stands as it was
+  // shown, which is its conversation as it is. Read at once, it derived the whole conversation
+  // again out of sight after every switch, and the press after it collected what that left.
+  // Something changed since it was left, it reads from the next idle moment on, never in a press.
+  const [stirred, setStirred] = useState(false);
+  if (opened && stirred) setStirred(false);
+  const stir = useCallback(() => setStirred(true), []);
+  const reads = away && (mode === "warm" || stirred);
   const shown = mode === "open" || (mode === "remembered" && !changedAway);
   // Kept out of sight, gone quiet: not laid out until it shows.
-  const [quietSince, setQuietSince] = useState<WarmTimelineProps | null>(null);
+  const read = warmed ?? timeline;
+  const [quietSince, setQuietSince] = useState<TimelineProps | WarmTimelineProps | null>(null);
   useEffect(() => {
-    if (mode !== "hidden" || warmed === null) return;
-    const quiet = setTimeout(() => setQuietSince(warmed), KEPT_RESTS_AFTER_MS);
+    if (mode !== "hidden") return;
+    const quiet = setTimeout(() => setQuietSince(read), KEPT_RESTS_AFTER_MS);
     return () => clearTimeout(quiet);
-  }, [mode, warmed]);
+  }, [mode, read]);
   const skipped = keptRests({
     hidden: mode === "hidden",
     readsLive,
-    working: warmed?.isWorking === true || warmed?.runningTurnId != null,
-    quiet: warmed !== null && quietSince === warmed,
+    working: read.isWorking === true || read.runningTurnId != null,
+    quiet: quietSince === read,
   });
   const props: TimelineProps | null = opened
     ? timeline
@@ -407,7 +419,8 @@ const TimelineSlot = memo(function TimelineSlot({
             </CrewTimelineContext>
           </KeptTimelineContext>
         )}
-        {away ? (
+        {!opened && !reads ? <Stir key="stir" onStir={stir} threadKey={threadKey} /> : null}
+        {reads ? (
           <Reader
             key="reader"
             hold={mode === "hidden" && !readsLive}
@@ -445,5 +458,20 @@ function WarmTimelineReader({
   useLayoutEffect(() => {
     onRead(props);
   }, [onRead, props]);
+  return null;
+}
+
+/** Tells, at the next idle moment, that something of a conversation kept out of sight changed. */
+function Stir({ threadKey, onStir }: { readonly threadKey: string; readonly onStir: () => void }) {
+  const changed = useKeptConversationChanged(threadKey);
+  useEffect(() => {
+    if (!changed) return;
+    if (typeof requestIdleCallback !== "function") {
+      const later = setTimeout(onStir, 0);
+      return () => clearTimeout(later);
+    }
+    const idle = requestIdleCallback(onStir, { timeout: HELD_READ_EVERY_MS });
+    return () => cancelIdleCallback(idle);
+  }, [changed, onStir]);
   return null;
 }
