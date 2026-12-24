@@ -28,7 +28,9 @@ import {
 import { readMateFace, type ZeropsGroupPendingMember } from "@t3tools/client-runtime/zerops";
 import { placedMenuRows, placedNames } from "@t3tools/client-runtime/zerops/hq";
 import type { CandidateRow } from "@t3tools/client-runtime/zerops/projections";
+import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
+import { shareEqual } from "@t3tools/shared/structuralSharing";
 
 import { hqPlacementsAtom } from "../state/zerops";
 import { menuRows } from "./zeropsMenu.logic";
@@ -86,7 +88,12 @@ export function menuRowsAtom<Row extends CandidateRow>(
   organizationId: string | undefined,
   candidates: ReadonlyArray<Row>,
 ): Atom.Atom<MenuRows<Row>> {
-  return Atom.make((get): MenuRows<Row> => {
+  return Atom.make((get): MenuRows<Row> =>
+    // Drawn anew on every HQ answer: rows it left as they were stay the rows they were.
+    shareEqual(Option.getOrUndefined(get.self<MenuRows<Row>>()), drawnMenuRows(get)),
+  );
+
+  function drawnMenuRows(get: Atom.AtomContext): MenuRows<Row> {
     if (organizationId === undefined) return LOADING;
     const navigation = get(shownHqListNavigationAtom);
     const listing = get(shownProjectsAtom);
@@ -131,5 +138,5 @@ export function menuRowsAtom<Row extends CandidateRow>(
       gone,
     });
     return draw(placed);
-  });
+  }
 }

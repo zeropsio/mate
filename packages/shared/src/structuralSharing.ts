@@ -6,8 +6,9 @@
  *
  * Only plain objects (`Object.prototype` or no prototype) and arrays are
  * walked; anything else is equal only when it is the same value (`Object.is`).
+ * With no previous value (an atom's first build, `get.self()` empty) it is `next`.
  */
-export function shareEqual<T>(previous: T, next: T): T {
+export function shareEqual<T>(previous: T | undefined, next: T): T {
   return share(previous, next) as T;
 }
 

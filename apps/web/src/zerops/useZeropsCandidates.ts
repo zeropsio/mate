@@ -29,6 +29,7 @@ import {
   isListedMateProject,
   projectGoneAtom,
 } from "@t3tools/client-runtime/data";
+import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
 
 import {
@@ -41,6 +42,7 @@ import {
   type ZeropsEnvironmentEntry,
 } from "../state/zerops";
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
+import { shareEqual } from "@t3tools/shared/structuralSharing";
 import { invalidateZerops } from "./accountInvalidations";
 import { useAccountDataOptional } from "./ZeropsAccountData";
 import { useInventoryRead } from "./inventoryContext";
@@ -235,16 +237,22 @@ function withConnectionsOf(
  * account's registry, which starts over when the account closes.
  */
 export const allCandidateListingAtom = Atom.make(
-  (get): Shown<ReadonlyArray<ZeropsCandidatePresentation>> => {
-    return presentCandidates(get(mateRowsAtom), withConnectionsOf(get(zeropsEnvironmentsAtom)));
-  },
+  (get): Shown<ReadonlyArray<ZeropsCandidatePresentation>> =>
+    // Joined anew on every Mate's connection step: the rows of the others stay the rows they were.
+    shareEqual(
+      Option.getOrUndefined(get.self<Shown<ReadonlyArray<ZeropsCandidatePresentation>>>()),
+      presentCandidates(get(mateRowsAtom), withConnectionsOf(get(zeropsEnvironmentsAtom))),
+    ),
 ).pipe(Atom.withLabel("zerops:candidate-listing"));
 
 /** Ordinary Mates and the personal header read the same presentation, partitioned by the data layer. */
 const candidateListingAtom = Atom.make((get) => {
   const directory = get(shownHqMateDirectoryAtom);
-  return keepCandidates(get(allCandidateListingAtom), (candidate) =>
-    isListedMateProject(directory, candidate.project),
+  return shareEqual(
+    Option.getOrUndefined(get.self<Shown<ReadonlyArray<ZeropsCandidatePresentation>>>()),
+    keepCandidates(get(allCandidateListingAtom), (candidate) =>
+      isListedMateProject(directory, candidate.project),
+    ),
   );
 });
 

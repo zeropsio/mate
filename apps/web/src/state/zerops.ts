@@ -23,6 +23,7 @@ import {
 } from "@t3tools/client-runtime/zerops/projections";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { shareEqual } from "@t3tools/shared/structuralSharing";
+import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
 import {
   inventoryTopology,
@@ -265,7 +266,12 @@ const NONE = (): boolean => false;
  */
 export const mateRowsAtom = Atom.make((get): Shown<ReadonlyArray<CandidateRow>> => {
   const { listing, admits } = get(shownListingAtom);
-  return listing.state === "known" ? admittedOnly(listing, admits) : listing;
+  // Placed anew on every HQ answer: each row the answer left as it was stays the row it was, and
+  // an answer that moved none moves no reader.
+  return shareEqual(
+    Option.getOrUndefined(get.self<Shown<ReadonlyArray<CandidateRow>>>()),
+    listing.state === "known" ? admittedOnly(listing, admits) : listing,
+  );
 }).pipe(Atom.withLabel("zerops:mate-rows"));
 
 /**
