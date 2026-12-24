@@ -5,7 +5,7 @@
  * Pictures and fonts are no texts: their "text" here is the name git gives their contents.
  */
 import type { DesignBy, DesignClash } from "@t3tools/contracts";
-import { designFileKind, MANIFEST_FILE, THEME_FILE } from "@t3tools/shared/design/format";
+import { designFileKind, MANIFEST_FILE } from "@t3tools/shared/design/format";
 import {
   applyOps,
   designOps,
@@ -176,7 +176,6 @@ const carriedSave = (
   const logKeys = new Set(input.log.map(stepFileKey));
   const logged = carried.filter((step) => !logKeys.has(stepFileKey(step)));
   const project = new Map(input.project);
-  const theme = input.project.get(THEME_FILE)?.text ?? null;
   const unlike: Array<string> = [];
   for (const [file, after] of save.changed) {
     const before = project.get(file) ?? null;
@@ -193,15 +192,10 @@ const carriedSave = (
     project.set(file, { text: after, ids });
     const own = carried.filter((step) => step.file === file);
     if (own.length === 0) continue;
-    const folded = fileNow(
-      file,
-      before,
-      [
-        ...input.log.filter((step) => step.file === file && !carriedKeys.has(stepFileKey(step))),
-        ...own,
-      ],
-      { theme },
-    ).file;
+    const folded = fileNow(file, before, [
+      ...input.log.filter((step) => step.file === file && !carriedKeys.has(stepFileKey(step))),
+      ...own,
+    ]).file;
     if (folded?.text !== after) unlike.push(file);
   }
   return { project, held, logged, renamed: new Map(), unlike };
@@ -242,8 +236,6 @@ export function takeSave(input: {
     return carriedSave({ ...input, steps: input.steps }, save.steps, holds);
   const held = input.steps.filter(holds).toSorted((a, b) => a.clock - b.clock);
   const project = new Map(input.project);
-  // The saving Mate folded its steps with the theme the project held before the save.
-  const themeBefore = input.project.get(THEME_FILE)?.text ?? null;
   const logged: Array<OpStep> = [...held];
   const renamed = new Map<string, ReadonlyMap<Id, Id>>();
   for (const [file, after] of save.changed) {
@@ -275,9 +267,7 @@ export function takeSave(input: {
     const put =
       own.length === 0
         ? before
-        : fileNow(file, before, [...input.log.filter((step) => step.file === file), ...own], {
-            theme: themeBefore,
-          }).file;
+        : fileNow(file, before, [...input.log.filter((step) => step.file === file), ...own]).file;
     const rest = fileOps(file, put, after, stamp);
     if (said !== undefined && before !== null && isPage(file)) {
       // What this Mate called each element, where it stands in the save: by the held steps where
@@ -379,8 +369,6 @@ export function putTogether(input: {
   readonly log: ReadonlyArray<OpStep>;
   readonly now: number;
   readonly within: number;
-  /** The design's `theme.css`: which classes set what. */
-  readonly theme: string | null;
   /** What earlier folds took away, by file: kept beside the project's ids. */
   readonly gone: ReadonlyMap<string, GonePlaces>;
 }): {
@@ -412,7 +400,6 @@ export function putTogether(input: {
     mine: input.mine.map(({ step }) => step),
     theirs: theirs.map(({ step }) => step),
     dropped: dropped.map(({ step }) => step),
-    theme: input.theme,
     gone: input.gone,
   });
   const same = (a: OpStep) => (b: OpStep) => stepFileKey(a) === stepFileKey(b);

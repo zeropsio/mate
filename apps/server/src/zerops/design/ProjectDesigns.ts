@@ -28,7 +28,6 @@ import {
 import {
   designFileKind,
   MANIFEST_FILE,
-  THEME_FILE,
   readManifest,
   withNotesOf,
 } from "@t3tools/shared/design/format";
@@ -1158,7 +1157,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         log: record.log.map(({ step }) => step),
         now: yield* Clock.currentTimeMillis,
         within: OTHERS_SAVE_WITHIN_MS,
-        theme: project.get(THEME_FILE)?.text ?? null,
         gone: goneIn(record),
       });
       const shown: Record<string, Held> = {};

@@ -48,7 +48,6 @@ describe("a design's steps and saves, as ops on element ids", () => {
         log: [],
         now,
         within: 45_000,
-        theme: null,
         gone: new Map(),
       });
     assert.strictEqual(at(50_000).dropped.length, 0);
@@ -74,39 +73,6 @@ describe("a design's steps and saves, as ops on element ids", () => {
       record: { by: [], files: [HOME], mate: "juno", ids: { [HOME]: ids } },
     });
     assert.deepStrictEqual(readSave(message).ids, { [HOME]: ids });
-  });
-
-  // witness: apps/server/src/zerops/design/designSteps.ts | theme: themeBefore, → theme: null,
-  it("DG-SAVETHEME: Another Mate's save is read here with the theme its fold wrote it with, so the steps it holds explain it and nothing is logged beside them; breaks: an undo of a colleague's padding leaves it set, beaten by a step nobody made", () => {
-    const theme = "@theme {\n  --spacing: 0.5rem;\n  --text-huge: 4rem;\n}\n";
-    const text = `<!doctype html>\n<html>\n<body>\n  <div class="text-huge p-2">Hi</div>\n</body>\n</html>\n`;
-    const ids = idsOf(text, K1);
-    const step = {
-      seat: "jade.b",
-      clock: 5,
-      file: HOME,
-      ops: [
-        { op: "style" as const, id: ids.get(0)!, prop: "padding", to: "32px", from: "8px" },
-        { op: "style" as const, id: ids.get(0)!, prop: "font-size", to: "20px", from: "64px" },
-      ],
-    };
-    const saved = fileNow(HOME, { text, ids }, [step], { theme }).file!;
-    const read = takeSave({
-      project: new Map([
-        [HOME, { text, ids }],
-        ["theme.css", { text: theme, ids: new Map() }],
-      ]),
-      save: {
-        sha: K2,
-        mate: "jade",
-        holds: { "jade.b": { [HOME]: 5 } },
-        changed: new Map([[HOME, saved.text]]),
-      },
-      steps: [step],
-      log: [],
-      clock: 6,
-    });
-    assert.deepStrictEqual(read.logged, [step]);
   });
 
   // witness: apps/server/src/zerops/design/designSteps.ts | return named(put.ids, (id) => id.startsWith(`s:${seat}:0:`)); → return named(put.ids, () => true);
@@ -211,7 +177,6 @@ describe("a design's steps and saves, as ops on element ids", () => {
         log: [],
         now: 2_000,
         within: 45_000,
-        theme: null,
         gone: new Map(),
       });
     const waits = at(insert);
