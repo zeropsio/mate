@@ -91,10 +91,12 @@ export function undoStep(
   if (back === null) return { refused: [gone(file)] };
   // Kept apart from what somebody took away, the undo differs from one that would bring it back.
   const whole = joinFile(file, after, before, now);
-  return {
-    text: back.text,
-    gone: whole !== null && whole.text !== back.text ? [{ ...gone(file), of: "words" }] : [],
-  };
+  const away: ReadonlyArray<DesignMet> =
+    whole !== null && whole.text !== back.text ? [{ ...gone(file), of: "words" }] : [];
+  // Everything it set was set again since, or taken away: nothing changes, and that is said.
+  if (back.text === now && away.length === 0)
+    return { refused: [{ file, of: "words", label: "" }] };
+  return { text: back.text, gone: away };
 }
 
 const plain = (text: string) => text.replace(/\s+/gu, " ").trim();
@@ -103,51 +105,61 @@ const sourceOf = (text: string, tree: ScreenTree, node: NodeId) => {
   return found === undefined ? "" : plain(text.slice(found.range[0], found.range[1]));
 };
 
-/** The elements a step added, each by its text as the step left it. */
-function addedBy({ before, after }: FileStep): ReadonlySet<string> {
-  if (after === null) return new Set();
+/** Each element of `before` followed into `after`, by their texts; `added`: those new in `after`. */
+function followed(before: string | null, after: string | null) {
+  const changed = new Map<string, string>();
+  if (after === null) return { changed, added: new Set<string>() };
   const made = readScreen(after);
   if (before === null)
-    return new Set([...made.nodes.keys()].map((id) => sourceOf(after, made, id)));
+    return {
+      changed,
+      added: new Set([...made.nodes.keys()].map((id) => sourceOf(after, made, id))),
+    };
   const was = readScreen(before);
-  const followed = new Set(followNodes(was, made, [...was.nodes.keys()]).values());
-  return new Set(
-    [...made.nodes.keys()].flatMap((id) =>
-      followed.has(id) || id === made.body ? [] : [sourceOf(after, made, id)],
+  const to = followNodes(was, made, [...was.nodes.keys()]);
+  for (const [from, into] of to)
+    changed.set(sourceOf(before, was, from), sourceOf(after, made, into));
+  const kept = new Set(to.values());
+  return {
+    changed,
+    added: new Set(
+      [...made.nodes.keys()].flatMap((id) =>
+        kept.has(id) || id === made.body ? [] : [sourceOf(after, made, id)],
+      ),
     ),
-  );
+  };
 }
 
 /**
- * Whether `mine` stands on something `theirs` made: it changes, deletes or writes in an element
- * their step added (or inside one), puts one of those back, or works in a file their step made.
- * Such a step goes with the project only once the project holds theirs.
+ * Whether `mine` stands on something another made with `theirs`, steps of theirs not saved yet,
+ * each by itself in their order: it changes, deletes or writes in an element one of them added
+ * (as the later ones left it, or inside one), puts one of those back, or works in a file one of
+ * them made. Such a step goes with the project only once the project holds theirs.
  */
-export function standsOn(file: string, mine: FileStep, theirs: FileStep): boolean {
-  if (theirs.before === null && theirs.after !== null) return true;
+export function standsOn(file: string, mine: FileStep, theirs: ReadonlyArray<FileStep>): boolean {
+  if (theirs.some(({ before, after }) => before === null && after !== null)) return true;
   const kind = designFileKind(file);
   if ((kind !== "screen" && kind !== "part") || mine.before === null) return false;
-  const made = addedBy(theirs);
+  // Their additions, followed through their later steps as each left them.
+  const made = new Set<string>();
+  for (const step of theirs) {
+    const { changed, added } = followed(step.before, step.after);
+    for (const [was, now] of changed) if (made.has(was)) made.add(now);
+    for (const one of added) made.add(one);
+  }
   if (made.size === 0) return false;
   const was = readScreen(mine.before);
-  const left = mine.after === null ? null : readScreen(mine.after);
-  const followed =
-    left === null ? new Map<NodeId, NodeId>() : followNodes(was, left, [...was.nodes.keys()]);
+  const { changed, added } = followed(mine.before, mine.after);
   const theirsHere = (id: NodeId) => {
     for (let at: NodeId | null = id; at !== null; at = was.nodes.get(at)?.parent ?? null)
       if (made.has(sourceOf(mine.before!, was, at))) return true;
     return false;
   };
   for (const id of was.nodes.keys()) {
-    const to = followed.get(id);
-    const changed =
-      to === undefined || sourceOf(mine.before, was, id) !== sourceOf(mine.after!, left!, to);
-    if (changed && theirsHere(id)) return true;
+    if (id === was.body) continue;
+    const text = sourceOf(mine.before, was, id);
+    if (changed.get(text) !== text && theirsHere(id)) return true;
   }
   // Put back by this step: an undo of their element's deletion.
-  if (left === null) return false;
-  const kept = new Set(followed.values());
-  return [...left.nodes.keys()].some(
-    (id) => !kept.has(id) && made.has(sourceOf(mine.after!, left, id)),
-  );
+  return [...added].some((one) => made.has(one));
 }

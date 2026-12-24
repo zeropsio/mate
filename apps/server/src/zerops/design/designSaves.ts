@@ -112,7 +112,7 @@ export function designNow<S extends Step>(input: {
   const mine = new Map(
     [...kept].flatMap(([file, steps]) => {
       const gone = input.dropped?.get(file) ?? [];
-      const at = steps.findIndex((step) => gone.some((one) => standsOn(file, step, one)));
+      const at = gone.length === 0 ? -1 : steps.findIndex((step) => standsOn(file, step, gone));
       if (at === -1) return [[file, steps] as const];
       for (const step of steps.slice(at))
         lost.push({ file, of: "all", label: "", removal: true, step });
@@ -145,16 +145,15 @@ export function designNow<S extends Step>(input: {
     let saved = save.get(name) ?? null;
     let seen = see.get(name) ?? null;
     let from = -1;
-    /** Their steps not saved yet so far in the order, each seat's as one. */
-    const before = new Map<string, Step>();
+    /** Their steps not saved yet so far in the order, each by itself. */
+    const under: Array<Step> = [];
     for (const one of all) {
       const { step } = one;
       const shown = carry(name, step, seen, newer(step));
       if (!one.mine) {
         // Their page made under a name taken meanwhile waits for their save to be named.
         if (!shown.made) seen = shown.text;
-        const was = before.get(step.seat);
-        before.set(step.seat, was === undefined ? step : { ...step, before: was.before });
+        under.push(step);
         continue;
       }
       if (shown.made) {
@@ -170,7 +169,7 @@ export function designNow<S extends Step>(input: {
       if (from !== -1) continue;
       const put = carry(name, step, saved, newer(step));
       // Made on another's that the project does not hold yet: it goes with the save after theirs.
-      if (put.made || [...before.values()].some((one) => standsOn(name, step, one))) from = one.at;
+      if (put.made || standsOn(name, step, under)) from = one.at;
       else saved = put.text;
     }
     if (from !== -1) waiting.set(file, from);

@@ -161,11 +161,11 @@ describe("a design's save, put together of the project and the steps not saved y
     );
   });
 
-  // witness: apps/server/src/zerops/design/designSaves.ts | if (put.made || [...before.values()].some((one) => standsOn(name, step, one))) from = one.at; → if (put.made) from = one.at;
+  // witness: apps/server/src/zerops/design/designSaves.ts | if (put.made || standsOn(name, step, under)) from = one.at; → if (put.made) from = one.at;
   it("DG-SAVEWAITS: A step on something another made and has not saved waits for their save, and goes with nothing of theirs; where their thing goes unsaved, mine on it has no place and is told; breaks: a page deleted under a colleague's unsaved page comes back, or their unsaved drawing is saved as mine", () => {
     const S6 = "s6.html";
-    const made = { before: null, after: page(10), clock: 1, seat: "juno" };
-    const deleted = { before: page(10), after: null, clock: 2, seat: "mira" };
+    const made: Step = { before: null, after: page(10), clock: 1, seat: "juno" };
+    const deleted: Step = { before: page(10), after: null, clock: 2, seat: "mira" };
     const waits = designNow({
       project: new Map([[HOME, page(40)]]),
       holds: new Map(),

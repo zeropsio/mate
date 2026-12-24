@@ -60,11 +60,7 @@ export function takeBackStep(
     return back === null ? null : { ...back, gone: [] };
   }
   const back = undoStep(file, { before, after }, current);
-  if ("refused" in back) return { met: back.refused };
-  // Everything it set was set again since: nothing to take back, and that is said.
-  if (back.text === current && back.gone.length === 0 && current !== before)
-    return { met: [{ file, of: "words", label: "" }] };
-  return back;
+  return "refused" in back ? { met: back.refused } : back;
 }
 
 /**
