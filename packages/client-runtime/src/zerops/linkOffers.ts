@@ -180,7 +180,7 @@ function distinguished(
 
 /**
  * What a change's copy offers: the opened revision's Try first, then every service a person opens,
- * in the order given, less a page the Try already offers. A
+ * in the order given, less a page the Try already offers and the bare state of a service it opens. A
  * page opens where its service has an origin and its path stays on it.
  */
 export function linkOffers(
@@ -190,9 +190,13 @@ export function linkOffers(
   const byKey = new Map(services.map((service) => [service.key, service]));
   const tried = tryOffers(tries, services);
   const offered = new Set(tried.map(({ service, path }) => `${service} ${path ?? ""}`));
+  // A service the Try opens is no service where nothing opens: its bare state says nothing more.
+  const opened = new Set(tried.map(({ service }) => service));
   const own = services
     .flatMap(serviceOffers)
-    .filter(({ service, path }) => path === undefined || !offered.has(`${service} ${path}`));
+    .filter(({ service, path }) =>
+      path === undefined ? !opened.has(service) : !offered.has(`${service} ${path}`),
+    );
   return distinguished([...tried, ...own], byKey).map(({ origin, ...offer }): LinkOffer => {
     const url =
       origin === undefined || offer.path === undefined ? undefined : composed(origin, offer.path);

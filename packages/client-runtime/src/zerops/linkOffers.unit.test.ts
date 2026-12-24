@@ -141,3 +141,20 @@ it("ZV-OFFERTRY: The opened revision's Try leads its offers in its order, each o
     ["docs", "undescribed", false, "https://medusapool-a001-4001.prg1.zerops.app/"],
   ]);
 });
+
+// witness: packages/client-runtime/src/zerops/linkOffers.ts |       path === undefined ? !opened.has(service) : →       path === undefined ||
+it("ZV-OFFERSTATE: A service with no page of its own to open, opened by the revision's Try, is that one press under its name, never its bare state beside it; one no Try opens keeps its state; breaks: an API's card shows it twice, the second under its container's host", () => {
+  const api = service({
+    key: "apipool-5",
+    part: "apistage",
+    setup: "api",
+    repo: "api",
+    pages: { ...shop, name: "Link shortener", usual: null },
+  });
+  const offered = (tries: Parameters<typeof linkOffers>[1]) =>
+    linkOffers([api], tries).map(({ name, kind, path }) => [name, kind, path]);
+  expect(offered([{ repo: "api", setup: "api", path: "/docs" }])).toEqual([
+    ["Link shortener", "try", "/docs"],
+  ]);
+  expect(offered([])).toEqual([["Link shortener", "state", undefined]]);
+});
