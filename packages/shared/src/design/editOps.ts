@@ -212,7 +212,14 @@ export function editOps(
             id: idOf(node),
             prop,
             to,
-            from: valueOf(node, prop),
+            // What stood: as the inspector read it, else as the element declares it inline (its
+            // value is what an undo writes back for a `style:` token), never nothing for a value
+            // that stood before a look was measured.
+            from:
+              valueOf(node, prop) ??
+              (at === undefined
+                ? null
+                : (lookIn(startTagFrom(page.text, at)).style.get(prop) ?? null)),
             ...(edit.when === undefined ? {} : { when: edit.when }),
             ...(at === undefined || one === null
               ? { add: [], drop: [] }

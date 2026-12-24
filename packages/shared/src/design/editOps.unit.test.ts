@@ -96,8 +96,14 @@ it("DSG-EDIT-OPS-TOKENS: A property set says the tokens its edit wrote on the el
     step,
     () => null,
   );
-  // Its place is written as Tailwind writes it, the inline declaration taken away.
-  expect(left).toMatchObject({ op: "style", add: ["left-22.5"], drop: ["style:left"] });
+  // Its place is written as Tailwind writes it, the inline declaration taken away; what stood is
+  // its `from`, though no look was measured.
+  expect(left).toMatchObject({
+    op: "style",
+    add: ["left-22.5"],
+    drop: ["style:left"],
+    from: "40px",
+  });
 });
 
 // witness: packages/shared/src/design/editOps.ts | after = { parent: place.parent, after: id }; → after = null;
