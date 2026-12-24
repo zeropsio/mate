@@ -835,8 +835,11 @@ export function strokeWidthEdit(
   });
 }
 
-/** The colour a new stroke is written in: the design's own content, any theme of ours aside. */
-const NEW_STROKE = "#d4d4d8";
+/**
+ * The colour a new stroke is written in: the design's own content, any theme of ours aside. Black,
+ * as in Figma: a light grey line on a drawn shape's grey could not be seen (4.26).
+ */
+const NEW_STROKE = "#000000";
 
 export const addStrokeEdit = (elements: ReadonlyArray<InspectedElement>): ScreenEdit =>
   styleEdit(elements, {
