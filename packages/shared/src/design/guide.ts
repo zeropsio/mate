@@ -169,7 +169,7 @@ Say what changed and how it looks now, in the person's words, never file names, 
 
 ## Its public link
 
-A design has at most one public link, made, updated and turned off by the person in Share on the canvas; you never make or need its address. After a change they want at the link, say: press Update in Share.
+A design has at most one public link, made, updated and turned off by the person in Share on the canvas; you never make one with a tool of your own, nor need its address. Asked for a link, say: press Share, then Create a public link. After a change they want at the link, say: press Update in Share.
 
 ## From design to code
 
