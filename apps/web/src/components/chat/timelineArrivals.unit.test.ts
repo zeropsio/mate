@@ -15,6 +15,7 @@ import { rowGap } from "./timelineRows/gaps.logic";
 import type { MessagesTimelineRow } from "./timelineRows/row";
 import { turnRunCards } from "./__fixtures__/runCards";
 import { deliveryWords } from "./deliveryWords.logic";
+import { growsAsArrival } from "./useTimelineGrowth";
 import { createEndFollow, endReach } from "./timelineEndFollow";
 
 const at = (time: string) => `2026-03-02T${time}:00.000Z`;
@@ -223,6 +224,16 @@ it("CS-GREWABOVE: Rows not yet drawn above the view taking a new estimate move t
   } finally {
     for (const name of Object.keys(browser)) Reflect.deleteProperty(globalThis, name);
   }
+});
+
+// witness: apps/web/src/components/chat/useTimelineGrowth.ts |   if (row.steps) return false; →   if (row.steps && row.measured) return false;
+it("CS-STEPCARRIED: A row stepping its own height by hand at the end grows in place, carried in the frame it grows, even on its first measurement since it came and while the end glides; one that came at the end and was never measured glides as its arrival; breaks: a fold opened in the crew's card at the end glides after its first step, the card's foot under the composer for six frames", () => {
+  const row = { measured: false, arrived: true, arriving: true, gliding: true };
+  expect([
+    growsAsArrival({ ...row, steps: true }),
+    growsAsArrival({ ...row, steps: false }),
+    growsAsArrival({ ...row, steps: false, measured: true, arriving: false }),
+  ]).toEqual([false, true, false]);
 });
 
 // witness: apps/web/src/components/chat/timelineEndFollow.ts |         const top = Math.max(0, shrinking.from + shrinking.by); →         const top = Math.max(0, at + grew);

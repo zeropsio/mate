@@ -5,6 +5,30 @@ import type { MessagesTimelineRow } from "./timelineRows/row";
 import { STEPS_ATTRIBUTE } from "./useRowHeightSteps";
 import type { useTimelineMotion } from "./useTimelineMotion";
 
+/**
+ * Whether what a row grew by now is its arrival's, glided to, rather than growth of what stood
+ * there, carried in the frame it grows (`carriedRowGrowth`): a row that came at the end, from its
+ * first measurement while the glide to it runs. A row stepping its own height by hand
+ * (`useRowHeightSteps`) grows in place, measured since it came or not: its first step was taken as
+ * an arrival's and glided, the card's foot under the composer as a fold opened (1 open in 2,
+ * 2026-12-24).
+ */
+export function growsAsArrival(row: {
+  /** It steps its own height now. */
+  readonly steps: boolean;
+  /** The list measured it before. */
+  readonly measured: boolean;
+  /** It came at the end since the view last stood there. */
+  readonly arrived: boolean;
+  /** Its last growth was its arrival's. */
+  readonly arriving: boolean;
+  /** The end is glided to now. */
+  readonly gliding: boolean;
+}): boolean {
+  if (row.steps) return false;
+  return (!row.measured && row.arrived) || (row.arriving && row.gliding);
+}
+
 /** What moves the end as the rows grow: rows arriving, history joining above, the viewport resizing, a row measured. */
 export function useTimelineGrowth({
   listRef,
@@ -160,16 +184,16 @@ export function useTimelineGrowth({
     (info) => {
       const previous = measuredRowsRef.current.get(info.itemKey);
       if (info.itemData !== undefined) measuredRowsRef.current.set(info.itemKey, info.itemData);
-      // A row stepping its own height by hand grows in place, whatever glides meanwhile.
-      const steps =
-        previous !== undefined &&
-        timelineViewportElement?.querySelector(
-          `[data-timeline-root="${CSS.escape(info.itemKey)}"] [${STEPS_ATTRIBUTE}]`,
-        ) != null;
-      const arriving =
-        !steps &&
-        ((previous === undefined && arrivedRows.has(info.itemKey)) ||
-          (arrivingRowsRef.current.has(info.itemKey) && endFollowRef.current?.gliding() === true));
+      const arriving = growsAsArrival({
+        steps:
+          timelineViewportElement?.querySelector(
+            `[data-timeline-root="${CSS.escape(info.itemKey)}"] [${STEPS_ATTRIBUTE}]`,
+          ) != null,
+        measured: previous !== undefined,
+        arrived: arrivedRows.has(info.itemKey),
+        arriving: arrivingRowsRef.current.has(info.itemKey),
+        gliding: endFollowRef.current?.gliding() === true,
+      });
       if (arriving) arrivingRowsRef.current.add(info.itemKey);
       else arrivingRowsRef.current.delete(info.itemKey);
       const grew = carriedRowGrowth({
