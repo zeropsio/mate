@@ -39,6 +39,11 @@ const chiefs = storedValue(
   {},
 );
 const overviewCards = storedValue("mate:overview-cards:v1", Schema.NullOr(NonNegativeInt), null);
+const overviewCardHeights = storedValue(
+  "mate:overview-card-heights:v1",
+  Schema.Array(Schema.Struct({ id: Schema.String, height: NonNegativeInt })),
+  [],
+);
 const menuRows = storedValue("mate:menu-rows:v2", ForwardCompatibleRecord(NonNegativeInt), {});
 const homeShows = storedValue(
   "mate:home-show:v1",
@@ -150,6 +155,25 @@ export function writeOverviewCardsMemory(count: number): void {
   overviewCards.write(count);
 }
 
+/** A project card as tall as the last visit's overview drew it, by the card's project. */
+export interface OverviewCardHeight {
+  readonly id: string;
+  readonly height: number;
+}
+
+/**
+ * How tall the last visit's overview drew its first cards, in their order: what its stand-ins take
+ * on the next load, so the page's lower edge does not move as the cards replace them.
+ */
+export function readOverviewCardHeights(): ReadonlyArray<OverviewCardHeight> {
+  return overviewCardHeights.read();
+}
+
+export function writeOverviewCardHeights(heights: ReadonlyArray<OverviewCardHeight>): void {
+  if (sameValue(heights, overviewCardHeights.read())) return;
+  overviewCardHeights.write(heights);
+}
+
 /**
  * How many rows the last visit's menu drew in the organization `orgId`: what its loading rows
  * stand in for on the next load's first frame (the boot frame reads the same key, `index.html`).
@@ -185,7 +209,7 @@ export function writeHomeShowMemory(orgId: string, show: "mine" | "all"): void {
  * person (`personMemory.ts`), the models (`modelMemory.ts`), and `footers`, which an earlier build kept and none reads.
  */
 const LOAD_MEMORY =
-  /^mate:account:[^:]+:mate:(?:identities|overview-cards|menu-rows|home-show|called|chief|footers|boot-page|person|agent-models|thread-models):v\d+$/u;
+  /^mate:account:[^:]+:mate:(?:identities|overview-cards|overview-card-heights|menu-rows|home-show|called|chief|footers|boot-page|person|agent-models|thread-models):v\d+$/u;
 
 /**
  * Forgets what every account's loads remembered on this device: at sign-out, when whoever opens

@@ -8,6 +8,7 @@
 import { useState } from "react";
 
 import { cn } from "~/lib/utils";
+import { readOverviewCardHeights } from "~/zerops/mateIdentityMemory";
 import { overviewDrewCards, rememberedOverviewCards } from "~/zerops/overviewCardCount";
 
 import { Loading } from "../../ui/loading";
@@ -45,12 +46,22 @@ export function ProjectCardStandIn({
   id,
   ref,
   unread = false,
+  height,
 }: {
   readonly label?: string | undefined;
   readonly id?: string | undefined;
   readonly ref?: ((element: HTMLElement | null) => void) | undefined;
   readonly unread?: boolean;
+  /** How tall the card stood last (`readOverviewCardHeights`): the stand-in's own height. */
+  readonly height?: number | undefined;
 }) {
+  // Its own card's last height where it has an id and none is given.
+  const [remembered] = useState(() =>
+    height !== undefined || id === undefined
+      ? undefined
+      : readOverviewCardHeights().find((card) => card.id === id)?.height,
+  );
+  const tall = height ?? remembered;
   return (
     <div
       aria-busy={label === undefined || unread ? undefined : "true"}
@@ -59,6 +70,7 @@ export function ProjectCardStandIn({
       id={id}
       ref={ref}
       role={label === undefined ? undefined : "listitem"}
+      style={tall === undefined ? undefined : { height: tall }}
     >
       <Card className="min-h-0 w-full" variant="sheet">
         {unread ? null : <StandInWords />}
@@ -89,18 +101,20 @@ function StandInWords() {
 
 /**
  * The cards' rail, as `ProjectCards` lays it out: the same row and card boxes, their words grey —
- * as many as this browser's overview drew last.
+ * as many as this browser's overview drew last, each as tall as it stood then.
  */
 export function OverviewCardsStandIn({ count }: { readonly count?: number }) {
   // As many as this browser's overview drew last (`rememberedOverviewCards`), read once.
   const [remembered] = useState(rememberedOverviewCards);
+  // As tall as each drew last, in their order (`readOverviewCardHeights`).
+  const [heights] = useState(readOverviewCardHeights);
   const cards = count ?? remembered;
   return (
     <Loading label="Your projects">
       <div className={RAIL}>
         <div className={CARD_ROW} data-overview-stand-in-cards="">
           {Array.from({ length: cards }, (_, index) => (
-            <ProjectCardStandIn key={index} />
+            <ProjectCardStandIn height={heights[index]?.height} key={index} />
           ))}
         </div>
       </div>

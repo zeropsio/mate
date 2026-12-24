@@ -40,6 +40,7 @@ import {
 } from "@t3tools/client-runtime/data/projections/project";
 import { Atom } from "effect/reactivity";
 import { rememberOverviewCards } from "~/zerops/overviewCardCount";
+import { writeOverviewCardHeights } from "~/zerops/mateIdentityMemory";
 import { usePlaceLines } from "../system/usePlaceLines";
 import { comingKeyOf } from "~/zerops/projectsInventory";
 import { watchIntersections } from "~/lib/restingIntersections";
@@ -168,6 +169,9 @@ function useCardRowFill() {
   return useMemo(() => ({ filled, report }), [filled, report]);
 }
 
+/** How many of the row's first cards the next load's stand-ins remember the height of. */
+const REMEMBERED_CARDS = 6;
+
 /** How long the row's first cards, some answered, wait for the rest before they fill without them. */
 const CARD_ROW_WAITS_MS = 300;
 
@@ -261,6 +265,19 @@ export function CardRow({
       element.removeEventListener("scroll", measure);
     };
   }, [measure, fit, contentsKey]);
+  // How tall the first cards stand once the row has filled, for the next load's stand-ins
+  // (`OverviewCardsStandIn`): read after the frame that drew them, where layout is already done.
+  useEffect(() => {
+    const element = row.current;
+    if (!rowFill.filled || element === null) return;
+    const frame = requestAnimationFrame(() => {
+      const heights = [...element.querySelectorAll<HTMLElement>(":scope > [id]")]
+        .slice(0, REMEMBERED_CARDS)
+        .map((card) => ({ id: card.id, height: Math.round(card.getBoundingClientRect().height) }));
+      writeOverviewCardHeights(heights);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [rowFill.filled, contentsKey]);
   const step = (direction: -1 | 1) => {
     const reduced = prefersReducedMotion();
     row.current?.scrollBy({ left: direction * CARD_STEP, behavior: reduced ? "auto" : "smooth" });
