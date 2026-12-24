@@ -314,6 +314,8 @@ it("PJ-NOTICE-SETTLED: A notice settled before its Mate read it draws no card, a
       engineRun("thread-ada", 1),
       engineRun("thread-ada", 2, {
         end: { kind: "stopped", by },
+        queuedAt: ms(1_760_000_009_000),
+        endedAt: ms(1_760_000_019_000),
         admittedAt: null,
         startedAt: null,
       }),
