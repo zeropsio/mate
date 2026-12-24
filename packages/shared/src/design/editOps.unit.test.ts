@@ -322,3 +322,49 @@ it("DSG-EDIT-OPS-AMONGWAITS: A thing taken back to its place after a neighbour t
     read(dragged.text),
   );
 });
+
+// witness: packages/shared/src/design/editOps.ts | return withAmong(page, edit, ops.filter(changes)); → return withAmong(page, edit, ops);
+it("DSG-EDIT-OPS-SAMEVALUE: A look set to the value it has makes no op, so it takes nothing away where an earlier op on the same property stands; breaks: Ana spreads two boxes, takes it back, lines them up where they stand, and both lose their place for everybody", () => {
+  const row = `<!doctype html><html><head><title>Home</title></head><body class="relative"><div class="absolute top-0 left-43 size-10"></div><div class="absolute top-20 left-[355px] size-10"></div></body></html>`;
+  const ids = idsOf(row, "c0");
+  const [first, second] = [...readScreen(row).nodes.values()]
+    .filter((one) => one.tag === "div")
+    .map((one) => one.id);
+  const left = (node: string, value: string): ScreenEdit => ({
+    kind: "style",
+    nodes: [node],
+    set: { left: value },
+  });
+  const spread = {
+    seat: "ana",
+    clock: 1,
+    file: "home.html",
+    ops: opsOf({ text: row, ids }, left(first!, "604px"), { seat: "ana", clock: 1 }, () => null),
+  };
+  const back = {
+    seat: "ana",
+    clock: 2,
+    file: "home.html",
+    ops: [{ op: "undo" as const, of: { seat: "ana", clock: 1 } }],
+  };
+  const lined = [left(first!, "172px"), left(second!, "172px")].flatMap((edit) =>
+    opsOf({ text: row, ids }, edit, { seat: "ana", clock: 3 }, () => null),
+  );
+  // The first box stands at 172px already: its line-up says nothing.
+  expect(lined.map((op) => ("id" in op ? op.id : null))).toEqual([ids.get(1)]);
+  const page = pageNow("home.html", { text: row, ids }, [
+    spread,
+    back,
+    { seat: "ana", clock: 3, file: "home.html", ops: lined },
+  ]).text;
+  expect(
+    [...readScreen(page).nodes.values()]
+      .filter((one) => one.tag === "div")
+      .map((one) =>
+        one.attributes
+          .get("class")
+          ?.split(" ")
+          .find((token) => token.startsWith("left")),
+      ),
+  ).toEqual(["left-43", "left-43"]);
+});

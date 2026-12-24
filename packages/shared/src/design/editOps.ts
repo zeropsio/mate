@@ -411,8 +411,42 @@ export function editOps(
       }
     }
   })();
-  return withAmong(page, edit, ops);
+  return withAmong(page, edit, ops.filter(changes));
 }
+
+/** A place as an op says it: two that say the same are one. */
+const samePlace = (
+  one: { readonly parent: Id; readonly after: Id | null; readonly among?: unknown },
+  other: { readonly parent: Id; readonly after: Id | null; readonly among?: unknown },
+) =>
+  one.parent === other.parent &&
+  one.after === other.after &&
+  JSON.stringify(one.among ?? null) === JSON.stringify(other.among ?? null);
+
+/**
+ * Whether an op changes anything. One that sets what stands already is none, and is not made: the
+ * fold takes the latest op on a value as its owner, so a look that writes no token would take a
+ * standing one away (Ana's boxes lined up where they stood lost their place).
+ */
+const changes = (op: Op): boolean => {
+  switch (op.op) {
+    case "style":
+      return op.add.length + op.drop.length > 0;
+    case "class":
+    case "attr":
+    case "text":
+    case "token":
+      return op.to !== op.from;
+    case "runs":
+    case "head":
+    case "entry":
+      return JSON.stringify(op.to) !== JSON.stringify(op.from);
+    case "move":
+      return !samePlace(op, op.from);
+    default:
+      return true;
+  }
+};
 
 /**
  * Where among a line of words a thing stands in a page (SAVES-OPS §2): its parent's loose words
