@@ -7,11 +7,11 @@ import { useInsertionEffect, useRef, useState } from "react";
  * too — the header, the composer, each row of the conversation — for nothing they show.
  *
  * Only for handlers called from events and effects, never while rendering: a call during a render
- * would read the render before it.
+ * would read the render before it. A handler given as nothing is one that does nothing.
  */
-export function useStableHandlers<Handlers extends Record<string, (...args: never[]) => unknown>>(
-  handlers: Handlers,
-): Handlers {
+export function useStableHandlers<
+  Handlers extends Record<string, ((...args: never[]) => unknown) | null | undefined>,
+>(handlers: Handlers): { readonly [Name in keyof Handlers]: NonNullable<Handlers[Name]> } {
   const latest = useRef(handlers);
   useInsertionEffect(() => {
     latest.current = handlers;
@@ -23,7 +23,7 @@ export function useStableHandlers<Handlers extends Record<string, (...args: neve
           name,
           (...args: never[]) => latest.current[name]?.(...args),
         ]),
-      ) as Handlers,
+      ) as { readonly [Name in keyof Handlers]: NonNullable<Handlers[Name]> },
   );
   return stable;
 }

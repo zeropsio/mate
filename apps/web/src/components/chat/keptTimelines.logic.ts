@@ -19,6 +19,7 @@ import type { WarmTimelineProps } from "./useWarmTimeline";
 type TimelineProps = ComponentProps<typeof MessagesTimeline>;
 
 const nothing = () => undefined;
+const NO_NOTICES: NonNullable<TimelineProps["notices"]> = [];
 
 /**
  * A list out of sight answers nothing the pane asks of the open one: where
@@ -30,7 +31,7 @@ function outOfSight(timeline: TimelineProps): TimelineProps {
   return {
     ...rest,
     endNotice: null,
-    notices: [],
+    notices: NO_NOTICES,
     onIsAtEndChange: nothing,
     onPersonInput: nothing,
     onManualNavigation: nothing,

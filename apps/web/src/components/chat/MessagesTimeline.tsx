@@ -106,6 +106,7 @@ import { usePublishConversationCards } from "./conversationCards";
 import { useRememberPosition } from "./useRememberPosition";
 import { useAskRoom } from "./useAskRoom";
 import { useStableRows } from "./useStableRows";
+import { useStableHandlers } from "../../hooks/useStableHandlers";
 import { forgetRunFolds } from "./runCard.logic";
 import type { LiveJobs } from "~/zerops/runSteps/liveJobs";
 import { KeptTimelineContext } from "./keptTimelineContext";
@@ -364,6 +365,22 @@ const ENTRY_NOT_ARRIVED: ArrivalOffer = { write: undefined, ownerName: undefined
 const NO_CHANGES_LEFT: ReadonlySet<number> = new Set();
 const NO_CHANGES_BY_TURN: ReadonlyMap<string, ReadonlySet<number>> = new Map();
 
+/** Each handler given, as its steady one; one given as nothing, as it was given. */
+function handedAsGiven<
+  Handlers extends Record<string, ((...args: never[]) => unknown) | null | undefined>,
+>(
+  given: Handlers,
+  steady: { readonly [Name in keyof Handlers]: NonNullable<Handlers[Name]> },
+): Handlers {
+  const handed: Record<string, unknown> = {};
+  for (const name of Object.keys(given))
+    handed[name] = given[name] == null ? given[name] : steady[name];
+  return handed as Handlers;
+}
+
+// None, as one value: a list handed none anew draws none of its rows again.
+const NO_NOTICES_BY_ID: ReadonlyMap<string, ConversationNotice> = new Map();
+
 export const MessagesTimeline = memo(function MessagesTimeline({
   isWorking,
   workingStepLabel = null,
@@ -495,7 +512,10 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   const noticeKey = notices.map((notice) => notice.id).join("\n");
   const noticeIds = useMemo(() => (noticeKey === "" ? [] : noticeKey.split("\n")), [noticeKey]);
   const noticesById = useMemo(
-    () => new Map(notices.map((notice) => [notice.id, notice] as const)),
+    () =>
+      notices.length === 0
+        ? NO_NOTICES_BY_ID
+        : new Map(notices.map((notice) => [notice.id, notice] as const)),
     [notices],
   );
   // A crewmate's conversation (`CrewTimelineContext`, given for a crew thread
@@ -1033,6 +1053,34 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     // Drawn again as the list recycles it, it stands.
     opened: (rowId) => joinedAtRef.current.set(rowId, Number.NEGATIVE_INFINITY),
   }));
+  // The rows' handlers, each one function for the list's life: the pane hands new ones as it
+  // renders, and a list going out of sight or coming back is handed others; each made every row
+  // of it draw again for nothing it shows. One handed as nothing stays nothing, since a row offers
+  // what it may press by it: only one coming or going draws the rows again.
+  const given = {
+    onRunShellCommand,
+    onImageExpand,
+    onDismissEndNotice,
+    onRestartContinue,
+    onUsageContinue,
+    onWithdrawHeldMessage,
+    onTakeBackStopped,
+    onTryAgain,
+    onAimMessage,
+    onSummarise,
+    onOpenAgents,
+    onSteerQueuedMessage,
+    onRemoveQueuedMessage,
+    onFoldWork,
+    onAnswerLands,
+    onTurnLands,
+  };
+  const steady = useStableHandlers(given);
+  const { onManualNavigation: holdReading } = useStableHandlers({ onManualNavigation });
+  const handedKey = Object.values(given)
+    .map((handler) => (handler === null ? "n" : handler === undefined ? "u" : "f"))
+    .join("");
+  const rowHandlers = useMemo(() => handedAsGiven(given, steady), [handedKey, steady]);
   const sharedState = useMemo<TimelineRowSharedState>(
     () => ({
       timestampFormat,
@@ -1045,12 +1093,9 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       skills,
       mateMentions,
       activeThreadEnvironmentId,
-      onRunShellCommand,
-      onImageExpand,
       speaker,
       releasesEnded,
       startAsk,
-      onDismissEndNotice,
       driver: provider,
       standUpAsk,
       personaAsk,
@@ -1059,31 +1104,19 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       pauseStage: { id: pauseStageId, mate: mate ?? null, height: pauseStageHeight },
       limit,
       interruption,
-      onRestartContinue,
-      onUsageContinue,
       continueOn,
       usageContinueTries,
-      onWithdrawHeldMessage,
-      onTakeBackStopped,
-      onTryAgain,
-      onAimMessage,
-      onSummarise,
       asker,
       agentPanelModel: agentPanelModel ?? EMPTY_AGENT_PANEL_MODEL,
-      onOpenAgents,
-      onSteerQueuedMessage,
       steerQueuedMessageShortcutLabel,
       queueBlockedByAnswer,
       questionAskedBelow,
       automatedTask,
-      onRemoveQueuedMessage,
       arrivedAfter,
       rooms,
       syncing,
-      onHoldReading: onManualNavigation,
-      onFoldWork,
-      onAnswerLands,
-      onTurnLands,
+      onHoldReading: holdReading,
+      ...rowHandlers,
     }),
     [
       timestampFormat,
@@ -1096,12 +1129,9 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       skills,
       mateMentions,
       activeThreadEnvironmentId,
-      onRunShellCommand,
-      onImageExpand,
       speaker,
       releasesEnded,
       startAsk,
-      onDismissEndNotice,
       provider,
       standUpAsk,
       personaAsk,
@@ -1112,31 +1142,18 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       pauseStageHeight,
       limit,
       interruption,
-      onRestartContinue,
-      onUsageContinue,
       continueOn,
       usageContinueTries,
-      onWithdrawHeldMessage,
-      onTakeBackStopped,
-      onTryAgain,
-      onAimMessage,
-      onSummarise,
       asker,
       agentPanelModel,
-      onOpenAgents,
-      onSteerQueuedMessage,
       steerQueuedMessageShortcutLabel,
       queueBlockedByAnswer,
       questionAskedBelow,
       automatedTask,
-      onRemoveQueuedMessage,
       arrivedAfter,
       rooms,
       syncing,
-      onManualNavigation,
-      onFoldWork,
-      onAnswerLands,
-      onTurnLands,
+      rowHandlers,
     ],
   );
   const activityState = useMemo<TimelineRowActivityState>(
