@@ -38,7 +38,7 @@ import {
   type Joined,
 } from "@t3tools/shared/design/join";
 import { screenNames } from "@t3tools/shared/design/naming";
-import { undoStep } from "@t3tools/shared/design/steps";
+import type { IdText, Op, OpStep } from "@t3tools/shared/design/ops";
 import { screenTitle } from "@t3tools/shared/design/tree";
 import { DESIGN_CHANGE_TITLE } from "@t3tools/shared/hqRecipe";
 import type { DesignChangeDown } from "@t3tools/shared/mateLink";
@@ -52,7 +52,6 @@ import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
-import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
@@ -74,13 +73,7 @@ import {
   makeDesignGit,
 } from "./designGit.ts";
 import type { DesignFrame, DesignLink } from "./designLink.ts";
-import {
-  isLiveName,
-  liveFiles,
-  othersHeld,
-  type LiveWrite,
-  type OtherUnsaved,
-} from "./designLive.ts";
+import { isLiveName, liveFiles, type LiveWrite } from "./designLive.ts";
 import type { DesignChanges, DesignDraft, DesignHq } from "./designHq.ts";
 import {
   againstMain,
@@ -105,7 +98,19 @@ import {
   type SavedChanges,
 } from "./designSave.ts";
 import { nextPass } from "./designPace.ts";
-import { designNow, type DesignHolds, type StepLost } from "./designSaves.ts";
+import {
+  type DesignRecord,
+  EMPTY_RECORD,
+  folderFile,
+  type Held,
+  idListOf,
+  idMapOf,
+  makeDesignRecords,
+  type Mine,
+  prunedLog,
+  type Theirs,
+} from "./designRecord.ts";
+import { fileOps, idsAfter, putTogether, renamedOp, takeSave } from "./designSteps.ts";
 import { makeWatches } from "./designWatch.ts";
 
 /**
@@ -245,55 +250,6 @@ const withChanges = (
   return next;
 };
 
-/** A write of this Mate's own, a person's here or its agent's: what the file held, what it left. */
-const Step = Schema.Struct({
-  before: Schema.NullOr(Schema.String),
-  after: Schema.NullOr(Schema.String),
-  /** Its place in the order every Mate computes alike (`designSaves.ts`). */
-  clock: Schema.Number,
-  seat: Schema.String,
-  /** Whose hand it was, a person's here; absent: the Mate's own agent's. */
-  by: Schema.optionalKey(DesignBy),
-});
-type Step = typeof Step.Type;
-type Steps = ReadonlyMap<string, ReadonlyArray<Step>>;
-
-/**
- * What a design's folder holds that the project does not, by file and by whom: this Mate's own
- * steps not saved yet; the file as the last write this Mate knows of left it; other Mates' live
- * changes no save of theirs holds yet (`OtherUnsaved`), with the run the last came from (`take`'s
- * sender). Kept beside the repository, so a restart here keeps its own steps and never takes the
- * others' for its own. Contents by git's names.
- */
-const StepsHere = Schema.fromJsonString(
-  Schema.Record(
-    Schema.String,
-    Schema.Struct({
-      mine: Schema.Record(Schema.String, Schema.Array(Step)),
-      known: Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
-      /** The highest step counter this Mate has seen in the design. */
-      clock: Schema.Number,
-      theirs: Schema.Record(
-        Schema.String,
-        Schema.Struct({
-          changes: Schema.Array(Step),
-          at: Schema.Number,
-          from: Schema.String,
-          by: DesignBy,
-        }),
-      ),
-    }),
-  ),
-);
-type OtherHere = Omit<OtherUnsaved, "changes"> & {
-  readonly changes: ReadonlyArray<Step>;
-  readonly from: string;
-  /** Whose hand the last of them was. */
-  readonly by: DesignBy;
-};
-const readSteps = Schema.decodeUnknownEffect(StepsHere);
-const writeSteps = Schema.encodeEffect(StepsHere);
-
 /** What came of one look at one design. */
 type Outcome =
   | { readonly _tag: "settled"; readonly saved: DesignSaved | null }
@@ -341,63 +297,41 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     drawn.set(name, next);
   };
 
-  /** What other Mates' live changes left in a folder that no save holds yet: by file, and since when. */
-  const theirsHere = new Map<string, Map<string, OtherHere>>();
-  /** This Mate's own steps no save holds yet, by design and file, oldest first. */
-  const mine = new Map<string, Map<string, ReadonlyArray<Step>>>();
-  /** Each file as the last write this Mate knows of left it: what differs is a step not told yet. */
-  const known = new Map<string, Map<string, string | null>>();
-  /** By design, the highest step counter this Mate has seen: its next step's is past it. */
-  const clocks = new Map<string, number>();
-  /** By design and file, the counter this Mate's last write of it went to the others with. */
-  const toldClock = new Map<string, Map<string, number>>();
-  /** Each file as this Mate's agent last read it, or wrote it: what its next writing is made on. */
-  const agentRead = new Map<string, Map<string, string | null>>();
-  const stepsFile = path.join(options.state, "steps.json");
-  let stepsSaid = "";
-  {
-    const read = yield* fs.readFileString(stepsFile).pipe(Effect.flatMap(readSteps), Effect.option);
-    for (const [name, held] of Object.entries(Option.getOrElse(read, () => ({})))) {
-      mine.set(name, new Map(Object.entries(held.mine)));
-      known.set(name, new Map(Object.entries(held.known)));
-      clocks.set(name, held.clock);
-      if (Object.keys(held.theirs).length > 0)
-        theirsHere.set(name, new Map(Object.entries(held.theirs)));
-    }
-  }
-  /** All of it as it stands, on disk: written whole, and only when it changed. */
-  const keepOthers = Effect.gen(function* () {
-    const names = new Set([
-      ...mine.keys(),
-      ...known.keys(),
-      ...theirsHere.keys(),
-      ...clocks.keys(),
-    ]);
-    const said = yield* Effect.orDie(
-      writeSteps(
-        Object.fromEntries(
-          [...names].map((name) => [
-            name,
-            {
-              mine: Object.fromEntries(mine.get(name) ?? []),
-              known: Object.fromEntries(known.get(name) ?? []),
-              clock: clocks.get(name) ?? 0,
-              theirs: Object.fromEntries(theirsHere.get(name) ?? []),
-            },
-          ]),
-        ),
-      ),
+  const records = yield* makeDesignRecords(options.state);
+  /** Each design's record as it stands, read from disk the first time; changed under its folder's lock. */
+  const recorded = new Map<string, DesignRecord>();
+  /** Designs whose record this start could not read: whose their folder's work is, nobody knows. */
+  const unknown = new Set<string>();
+  const recordOf = (name: string) =>
+    Effect.gen(function* () {
+      const held = recorded.get(name);
+      if (held !== undefined) return held;
+      const read = yield* records.read(name);
+      if (read._tag === "unknown") unknown.add(name);
+      const record = read._tag === "record" ? read.record : EMPTY_RECORD;
+      recorded.set(name, record);
+      return record;
+    });
+  /** The record as it stands now, on disk before anything is written of what it says. */
+  const keepRecord = (name: string, record: DesignRecord) =>
+    Effect.gen(function* () {
+      const kept = prunedLog(record, yield* Clock.currentTimeMillis);
+      recorded.set(name, kept);
+      yield* records.write(name, kept);
+    });
+  const filesOf = (held: Readonly<Record<string, Held>>): DesignFiles =>
+    new Map(
+      Object.entries(held).flatMap(([file, { id }]) => (id === null ? [] : [[file, id] as const])),
     );
-    if (said === stepsSaid) return;
-    yield* fs.makeDirectory(options.state, { recursive: true });
-    yield* fs.writeFileString(`${stepsFile}.new`, said);
-    yield* fs.rename(`${stepsFile}.new`, stepsFile);
-    stepsSaid = said;
-  });
-  /** The last change taken from each run of another Mate, and what of it still stands as taken. */
+  /** What a design's folder holds as its record says: what it was last settled as. */
+  const recordedFiles = (name: string): DesignFiles => filesOf(recorded.get(name)?.folder ?? {});
+  /** This Mate's own steps not told to the others yet, by design: the next change they hear carries them. */
+  const untold = new Map<string, ReadonlyArray<OpStep>>();
+  /** Each file as this Mate's agent last read it, or wrote it, with its ids: what its next writing is made on. */
+  const agentRead = new Map<string, Map<string, Held>>();
+  /** The last change taken from each run of another Mate. */
   const heardFrom = new Map<string, number>();
-  /** This run's own changes told, by design. */
-  /** When a change another Mate has not saved is due to go back here; null for none. */
+  /** When another Mate's live step no save of theirs holds is due to go back here; null for none. */
   let theirsDue: number | null = null;
 
   /** Designs made again what they were, and of when, until the save that says so stands at HQ. */
@@ -427,27 +361,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         return { ...save, ...record };
       }),
     );
-
-  /** What the project's saves of a design hold of each Mate's steps, by file (`DesignHolds`). */
-  const holdsOf = (commit: string, name: string) =>
-    Effect.map(git.history(commit, name, 500), (saves) => {
-      const holds = new Map<string, Map<string, number>>();
-      for (const save of saves) {
-        const { mate, clocks } = readSave(save.message);
-        if (mate === undefined || clocks === undefined) continue;
-        const files = holds.get(mate) ?? new Map<string, number>();
-        for (const [file, clock] of Object.entries(clocks))
-          files.set(file, Math.max(files.get(file) ?? -Infinity, clock));
-        holds.set(mate, files);
-      }
-      return holds as DesignHolds;
-    });
-
-  /** What the project held of each design, and of whose steps, when it was last settled. */
-  const projects = new Map<string, { readonly files: DesignFiles; readonly holds: DesignHolds }>();
-
-  /** What each design's folder held when it was last settled. */
-  const settledAs = new Map<string, DesignFiles>();
 
   /** How far each saved design is on its way into main, as the last pass read it. */
   const places = new Map<string, DesignPlace>();
@@ -489,12 +402,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     { readonly size: number; readonly mtime: number; readonly id: string }
   >();
 
-  interface Held {
+  interface FolderRead {
     readonly files: DesignFiles;
     readonly folders: ReadonlyArray<string>;
   }
   /** A design's files as they stand on disk, by their contents; null for no such folder. */
-  const readFolder = (folder: string): Effect.Effect<Held | null, PlatformError.PlatformError> =>
+  const readFolder = (
+    folder: string,
+  ): Effect.Effect<FolderRead | null, PlatformError.PlatformError> =>
     Effect.gen(function* () {
       const files = new Map<string, string>();
       const folders: Array<string> = [];
@@ -710,10 +625,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const folder = folderOf(name);
       const draws: Array<AgentDraw> = [];
       // What a write known here left, also past a restart, when what wrote each file is not.
-      const written = known.get(name);
+      const written = recordedFiles(name);
       for (const [file, id] of ours) {
         if (file === MANIFEST_FILE || before.get(file) === id || theirs.get(file) === id) continue;
-        if (written?.get(file) === id) continue;
+        if (written.get(file) === id) continue;
         if (disk.originOf(folder, file, revisionOf(yield* bytesOf(id))) !== undefined) continue;
         const at = contentsById.get(path.join(folder, file))?.mtime;
         const how = before.has(file) ? "changed" : "added";
@@ -762,22 +677,18 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     });
 
   /**
-   * Two sides of a design put together into its folder, asked under its lock: what stands then, and
-   * what only one side could have. Null where somebody wrote in the folder meanwhile.
+   * Two sides of a design put together: what stands then, and what only one side could have.
    */
   const fold = (input: {
     readonly name: string;
     readonly ours: DesignFiles;
     readonly base: DesignFiles;
     readonly theirs: DesignFiles;
-    /** The commit whose saves say who drew `theirs`; null where they are nobody's by name. */
-    readonly from: string | null;
     /** Contents known to be older than `theirs`. */
     readonly older: ReadonlySet<string>;
   }) =>
     Effect.gen(function* () {
       const { name, theirs } = input;
-      const folder = folderOf(name);
       const names = newNames(input);
       const ours = names.size === 0 ? input.ours : yield* namedAnew(input, names);
       const next = new Map<string, string>();
@@ -803,22 +714,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           next.set(file, id);
           taken.add(file);
         }
-      }
-      const edits = yield* editsTo(folder, input.ours, next);
-      if (edits === null) return null;
-      if (edits.length > 0) {
-        yield* fs.makeDirectory(folder, { recursive: true });
-        const saves = input.from === null ? [] : yield* savesOf(input.from, name, 20);
-        const told = new Map<string, Told>(
-          edits.flatMap(({ file }) => {
-            const save = saves.find(({ by, files }) => by.length > 0 && files.includes(file));
-            if (save === undefined) return [];
-            const { by: who, back } = save;
-            return [[file, { who, ...(back === undefined ? {} : { back }) }] as const];
-          }),
-        );
-        for (const [was, file] of names) told.set(file, { was });
-        if ((yield* disk.write(folder, edits, "project", told))._tag === "conflict") return null;
       }
       return { files: next as DesignFiles, met, asides };
     });
@@ -898,7 +793,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
    */
   const deleteToo = (input: {
     readonly name: string;
-    readonly held: Held;
+    readonly held: FolderRead;
     readonly last: string;
     readonly lastFiles: DesignFiles;
     readonly tip: string;
@@ -929,179 +824,288 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         if (written._tag === "conflict") return false;
       }
       yield* removeEmpty(held.folders);
-      yield* git.share(name, tip);
+      // Nothing of it is this Mate's to carry now: brought where the project is.
+      yield* keepRecord(name, { ...EMPTY_RECORD, brought: tip });
       return true;
     });
 
-  /** Other Mates' live changes in a design their own save has not followed in time. */
-  const lateOf = (name: string, now: number) =>
-    othersHeld({ others: theirsHere.get(name) ?? new Map(), now, within: OTHERS_SAVE_WITHIN_MS })
-      .late;
-  /** A file's contents as the page merge reads them: a text, or for a picture its name in git. */
+  /** A file's contents as the ops read them: a text, or for a picture its name in git. */
   const contentOf = (file: string, id: string | null) =>
     id === null || !isDesignTextFile(file) ? Effect.succeed(id) : textOf(id);
   /** And back: a text kept in git, by the name git gives it. */
   const idOf = (file: string, content: string | null) =>
     content === null || !isDesignTextFile(file) ? Effect.succeed(content) : git.keepText(content);
-  const stepTexts = (file: string, step: Step) =>
+  /** A file as a record holds it, as the ops read it; null: none. */
+  const idTextOf = (file: string, held: Held | undefined) =>
+    Effect.map(contentOf(file, held?.id ?? null), (text): IdText | null =>
+      text === null ? null : { text, ids: idMapOf(held!.ids) },
+    );
+  const heldOf = (file: string, it: IdText) =>
+    Effect.map(idOf(file, it.text), (id): Held => ({ id, ids: idListOf(it.ids) }));
+  /** The project's files a record holds, as the ops read them. */
+  const projectOf = (record: DesignRecord) =>
     Effect.map(
-      Effect.all([contentOf(file, step.before), contentOf(file, step.after)]),
-      ([before, after]): Step => ({ ...step, before, after }),
+      Effect.forEach(Object.entries(record.project), ([file, held]) =>
+        Effect.map(idTextOf(file, held), (it) => [file, it!] as const),
+      ),
+      (pairs): ReadonlyMap<string, IdText> => new Map(pairs),
     );
-
-  /** The file as a write this Mate knows of left it. */
-  const knownNow = (name: string, file: string, id: string | null) => {
-    const files = known.get(name) ?? new Map<string, string | null>();
-    files.set(file, id);
-    known.set(name, files);
-  };
-  /**
-   * What the folder holds that no write known here explains is a step of this Mate's own: a
-   * person's here, or its agent's. An agent's is read against the file as the agent last read it,
-   * else without the other Mates' live changes, which it never knew of: what a person drew since
-   * stands on whatever it wrote.
-   */
-  const stepOf = (name: string, file: string, now: string | null) =>
+  /** A folder's file as it stands now: its text (a picture: its name in git) and its name in git. */
+  const readNow = (folder: string, file: string) =>
     Effect.gen(function* () {
-      const was = known.get(name)?.get(file) ?? null;
-      if (was === now) return;
-      const hand = drawn.get(name)?.get(file);
-      const person =
-        hand?.id === now ? [...hand.by.values()].findLast((by) => by.kind === "person") : undefined;
-      let before = was;
-      if (person === undefined) {
-        const read = agentRead.get(name);
-        const held = theirsHere.get(name)?.get(file);
-        if (read?.has(file)) before = read.get(file) ?? null;
-        else if (held !== undefined) {
-          let text = yield* contentOf(file, was);
-          for (const change of held.changes.toReversed()) {
-            const back = undoStep(file, yield* stepTexts(file, change), text);
-            if ("text" in back) text = back.text;
-          }
-          before = yield* idOf(file, text);
-        }
-      }
-      const steps = new Map(mine.get(name));
-      const earlier = steps.get(file) ?? [];
-      // The counter its last write went to the others with; one nobody was told of takes the next.
-      const told = toldClock.get(name)?.get(file);
-      const clock =
-        told !== undefined && told > (earlier.at(-1)?.clock ?? -Infinity)
-          ? told
-          : (clocks.get(name) ?? 0) + 1;
-      clocks.set(name, Math.max(clocks.get(name) ?? 0, clock));
-      steps.set(file, [
-        ...earlier,
-        {
-          before,
-          after: now,
-          clock,
-          seat: (yield* options.mate).id,
-          ...(person === undefined ? {} : { by: { ...person, mate: (yield* options.mate).id } }),
-        },
-      ]);
-      mine.set(name, steps);
-      knownNow(name, file, now);
-      // What the agent wrote it knows.
-      if (person === undefined) agentRead.get(name)?.set(file, now);
+      const bytes = yield* fs.readFile(path.join(folder, file)).pipe(Effect.option);
+      if (Option.isNone(bytes)) return { id: null, text: null };
+      const id = contentId(bytes.value);
+      return { id, text: isDesignTextFile(file) ? decoder.decode(bytes.value) : id };
     });
-  /** Every step of the folder's not told yet, taken as this Mate's own. */
-  const stepsIn = (name: string, files: DesignFiles) =>
-    Effect.forEach(
-      [...new Set([...files.keys(), ...(known.get(name)?.keys() ?? [])])],
-      (file) => stepOf(name, file, files.get(file) ?? null),
-      { discard: true },
-    );
 
   /**
-   * The design here put together (`designNow`): what this Mate saves, the project's files with its
-   * own steps on them; what a person here sees, that with the other Mates' live steps on it. Their
-   * steps the project holds now, or their own save has not followed in time, are dropped.
+   * What the folder holds that its record does not say is a step of this Mate's own (SAVES-OPS.md
+   * §5b), taken once: a person's here (`by`, or the hand known on the file), else its agent's,
+   * made on what the agent last read, so what a person drew since stands on whatever it wrote.
+   * `files`: the files to look at.
    */
-  const putTogether = (
+  const takeOwn = (
     name: string,
-    project: DesignFiles,
-    steps: Steps,
-    now: number,
-    /** What the project's saves hold of each Mate's steps. */
-    holds: DesignHolds,
+    record: DesignRecord,
+    files: Iterable<string>,
+    by?: DesignBy,
+  ): Effect.Effect<DesignRecord, DesignGitError | PlatformError.PlatformError> =>
+    Effect.gen(function* () {
+      const folder = folderOf(name);
+      const me = (yield* options.mate).id;
+      const stamp = { seat: me, clock: record.clock + 1 };
+      const mine: Array<Mine> = [...record.mine];
+      const kept = { ...record.folder };
+      const before = { ...record.before };
+      const made: Array<OpStep> = [];
+      for (const file of new Set(files)) {
+        const now = yield* readNow(folder, file);
+        const found = folderFile(record, file, now.id);
+        if (found._tag !== "written") continue;
+        const hand = drawn.get(name)?.get(file);
+        const person =
+          by ??
+          (hand?.id === now.id
+            ? [...hand.by.values()].findLast((one) => one.kind === "person")
+            : undefined);
+        const read = person === undefined ? agentRead.get(name)?.get(file) : undefined;
+        let best: { on: IdText | null; ops: ReadonlyArray<Op> } | null = null;
+        for (const held of read === undefined ? found.on : [read]) {
+          const on = yield* idTextOf(file, held);
+          const ops = fileOps(file, on, now.text, stamp);
+          if (best === null || ops.length < best.ops.length) best = { on, ops };
+        }
+        const { on, ops } = best!;
+        if (ops.length > 0) {
+          const step = { ...stamp, file, ops };
+          made.push(step);
+          mine.push({ step, ...(person === undefined ? {} : { by: { ...person, mate: me } }) });
+        }
+        delete before[file];
+        if (now.id === null || now.text === null) {
+          delete kept[file];
+          continue;
+        }
+        kept[file] = { id: now.id, ids: idListOf(idsAfter(file, on, ops, now.text, stamp)) };
+        if (now.text !== null && isDesignTextFile(file)) remember(now.text);
+        // What the agent wrote it knows.
+        if (person === undefined) agentRead.get(name)?.set(file, kept[file]!);
+      }
+      if (made.length > 0) untold.set(name, [...(untold.get(name) ?? []), ...made]);
+      return {
+        ...record,
+        mine,
+        folder: kept,
+        before,
+        clock: made.length > 0 ? stamp.clock : record.clock,
+      };
+    });
+  /** Every file the folder or its record names. */
+  const namedIn = (record: DesignRecord, files: DesignFiles) =>
+    new Set([...files.keys(), ...Object.keys(record.folder)]);
+
+  /** How many saves back a design is read whose record knows no commit of it. */
+  const FIRST_SIGHT_SAVES = 200;
+  /**
+   * The record brought to the project's commit `tip`: each save since read (`takeSave`), oldest
+   * first; the steps they hold leave this Mate's own and the others', into the day's log. A design
+   * whose record knows no commit of it is read from its last saves, which name their ids.
+   */
+  const bringUp = (name: string, record: DesignRecord, tip: string | null) =>
+    Effect.gen(function* () {
+      if (record.brought === tip) return record;
+      if (tip === null) return { ...record, brought: null, project: {} };
+      const known =
+        record.brought !== null &&
+        (yield* git.holds(record.brought)) &&
+        (yield* git.mergeBase(record.brought, tip)) === record.brought;
+      let project = new Map(known ? yield* projectOf(record) : []);
+      const saves = yield* git.lineSince(
+        tip,
+        known ? record.brought : null,
+        name,
+        known ? HISTORY_SAVES : FIRST_SIGHT_SAVES,
+      );
+      if (!known && saves.length === FIRST_SIGHT_SAVES) {
+        // Older than what is read: what stood before the first read is named by that commit.
+        const [first] = saves;
+        const from = yield* git
+          .filesAt(`${first!.sha}^`, name)
+          .pipe(Effect.catchTags({ DesignGitError: () => Effect.succeed(NO_FILES) }));
+        yield* pastContents(
+          [...from].flatMap(([file, id]) => (isDesignTextFile(file) ? [id] : [])),
+        );
+        for (const [file, id] of from) project.set(file, (yield* idTextOf(file, { id, ids: [] }))!);
+        const took = takeSave({
+          project: new Map(),
+          save: {
+            sha: first!.sha,
+            changed: new Map([...project].map(([file, it]) => [file, it.text])),
+          },
+          steps: [],
+          log: [],
+          clock: 0,
+        });
+        project = new Map(took.project);
+      }
+      yield* pastContents(
+        saves.flatMap(({ changes }) =>
+          changes.flatMap(({ file, after }) =>
+            after !== null && isDesignTextFile(file) ? [after] : [],
+          ),
+        ),
+      );
+      const now = yield* Clock.currentTimeMillis;
+      let { mine, theirs, log, clock } = record;
+      for (const save of saves) {
+        const said = readSave(save.message);
+        const changed = new Map<string, string | null>();
+        for (const { file, after } of save.changes)
+          changed.set(file, yield* contentOf(file, after));
+        const took = takeSave({
+          project,
+          save: { sha: save.sha, mate: said.mate, holds: said.holds, ids: said.ids, changed },
+          steps: [...mine, ...theirs].map(({ step }) => step),
+          log: known ? log.map(({ step }) => step) : [],
+          clock: clock + 1,
+        });
+        project = new Map(took.project);
+        const held = new Set(took.held);
+        const named = (step: OpStep): OpStep => {
+          const names = took.renamed.get(step.file);
+          return names === undefined
+            ? step
+            : { ...step, ops: step.ops.map((op) => renamedOp(op, (id) => names.get(id) ?? id)) };
+        };
+        mine = mine.flatMap((one) =>
+          held.has(one.step) ? [] : [{ ...one, step: named(one.step) }],
+        );
+        theirs = theirs.flatMap((one) =>
+          held.has(one.step) ? [] : [{ ...one, step: named(one.step) }],
+        );
+        log = [
+          ...log.map((one) => ({ ...one, step: named(one.step) })),
+          ...(known ? took.logged.map((step) => ({ step, at: now })) : []),
+        ];
+        clock = Math.max(
+          clock,
+          ...Object.values(said.holds ?? {}).flatMap((files) => Object.values(files)),
+        );
+      }
+      const files: Record<string, Held> = {};
+      for (const [file, it] of project) files[file] = yield* heldOf(file, it);
+      return { ...record, brought: tip, project: files, mine, theirs, log, clock };
+    });
+
+  /**
+   * The design put together (`putTogether`) and put down: the record first, then the folder. A
+   * write somebody beat sets the record back to what the folder holds. Null then.
+   */
+  const putDown = (
+    name: string,
+    ours: DesignFiles,
+    record: DesignRecord,
+    write: (
+      edits: ReadonlyArray<DiskEdit>,
+      see: DesignFiles,
+    ) => Effect.Effect<boolean, DesignGitError | DesignError | PlatformError.PlatformError>,
   ) =>
     Effect.gen(function* () {
-      const others = theirsHere.get(name);
-      // Not followed by their own save in time: taken back out here, to come with that save.
-      const dropped = new Map<string, ReadonlyArray<Step>>();
-      for (const file of lateOf(name, now)) {
-        dropped.set(file, others!.get(file)!.changes);
-        others!.delete(file);
-      }
-      const texts = new Map<string, string>();
-      for (const [file, id] of project) texts.set(file, (yield* contentOf(file, id))!);
-      const textSteps = (all: Iterable<readonly [string, ReadonlyArray<Step>]>) =>
-        Effect.forEach([...all], ([file, held]) =>
-          Effect.map(
-            Effect.forEach(held, (step) => stepTexts(file, step)),
-            (one) => [file, one] as const,
-          ),
-        );
-      const mineTexts = yield* textSteps(steps);
-      const theirsTexts = yield* textSteps(
-        [...(others ?? [])].map(([file, { changes }]) => [file, changes] as const),
-      );
-      const put = designNow({
-        project: texts,
-        holds,
-        mine: new Map(mineTexts),
-        theirs: new Map(theirsTexts),
-        dropped: new Map(yield* textSteps(dropped)),
+      const folder = folderOf(name);
+      const put = putTogether({
+        seat: (yield* options.mate).id,
+        project: yield* projectOf(record),
+        mine: record.mine,
+        theirs: record.theirs,
+        log: record.log.map(({ step }) => step),
+        now: yield* Clock.currentTimeMillis,
+        within: OTHERS_SAVE_WITHIN_MS,
       });
-      /** Of each file's steps, those the project does not hold yet. */
-      const leftOf = (
-        file: string,
-        held: ReadonlyArray<Step>,
-        all: ReadonlyArray<readonly [string, ReadonlyArray<Step>]>,
-        left: ReadonlyMap<string, ReadonlyArray<Step>>,
-      ) => {
-        const kept = new Set(left.get(file) ?? []);
-        const texts = all.find(([one]) => one === file)?.[1] ?? [];
-        return held.filter((_, at) => kept.has(texts[at]!));
+      const shown: Record<string, Held> = {};
+      for (const [file, it] of put.see) shown[file] = yield* heldOf(file, it);
+      const see = filesOf(shown);
+      /** What the folder holds of a file now, with its ids where the record knows them. */
+      const heldNow = (file: string): Held => {
+        const id = ours.get(file) ?? null;
+        for (const one of [record.folder[file], record.before[file]])
+          if (one !== undefined && one.id === id) return one;
+        return { id, ids: [] };
       };
-      // Their steps the project holds now are theirs no longer to wait for.
-      for (const [file, held] of others ?? []) {
-        const changes = leftOf(file, held.changes, theirsTexts, put.theirs);
-        if (changes.length === 0) others!.delete(file);
-        else others!.set(file, { ...held, changes });
+      const before: Record<string, Held> = {};
+      for (const file of new Set([...ours.keys(), ...see.keys()]))
+        if (ours.get(file) !== see.get(file)) before[file] = heldNow(file);
+      const next = { ...record, mine: put.mine, theirs: put.theirs, folder: shown, before };
+      yield* keepRecord(name, next);
+      const edits = yield* editsTo(folder, ours, see);
+      if (edits === null || (edits.length > 0 && !(yield* write(edits, see)))) {
+        // Not written: the folder holds what it held.
+        const folderNow = { ...shown };
+        for (const [file, held] of Object.entries(before))
+          if (held.id === null) delete folderNow[file];
+          else folderNow[file] = held;
+        yield* keepRecord(name, { ...next, folder: folderNow, before: {} });
+        return null;
       }
-      if (others?.size === 0) theirsHere.delete(name);
-      // Its own steps a save holds already, tried again after it went through, are done.
-      const ours = new Map(
-        [...steps].flatMap(([file, held]) => {
-          const left = leftOf(file, held, mineTexts, put.mine);
-          return left.length === 0 ? [] : [[file, left] as const];
-        }),
-      );
-      mine.set(name, ours);
-      const ids = (all: ReadonlyMap<string, string>) =>
-        Effect.map(
-          Effect.forEach([...all], ([file, text]) =>
-            Effect.map(idOf(file, text), (id) => [file, id!] as const),
-          ),
-          (pairs) => new Map(pairs) as DesignFiles,
-        );
-      return {
-        save: yield* ids(put.save),
-        see: yield* ids(put.see),
-        saveTexts: put.save,
-        renamed: put.renamed,
-        waiting: put.waiting,
-        lost: put.lost,
-        mine: ours as Steps,
-      };
+      return { put, record: next, see };
+    });
+
+  /** What of this Mate's steps found no place is told to whoever made it, once. */
+  const tellLost = (
+    name: string,
+    source: string | null,
+    lost: ReadonlyArray<{ readonly mine: Mine; readonly op: Op }>,
+  ) =>
+    Effect.gen(function* () {
+      if (lost.length === 0) return;
+      const mate = yield* options.mate;
+      const saves = source === null ? [] : yield* savesOf(source, name, 20);
+      const of = (op: Op): DesignClash["of"] =>
+        op.op === "text" || op.op === "runs"
+          ? "words"
+          : op.op === "move" || op.op === "insert"
+            ? "place"
+            : op.op === "style" || op.op === "class" || op.op === "attr"
+              ? "look"
+              : "all";
+      yield* PubSub.publish(clashed, {
+        name,
+        clashes: lost.map(({ mine, op }) => ({
+          file: mine.step.file,
+          of: of(op),
+          label: "",
+          removal: true as const,
+          who: saves.find((save) => save.files.includes(mine.step.file))?.by ?? [],
+          lost: [mine.by ?? mate],
+        })),
+        asides: [],
+      });
     });
 
   /**
-   * One design brought together: what HQ holds into the folder, then the folder's own work as a
-   * save on top. The folder's lock is held only while its files are read and written.
+   * One design brought together: its folder's own work taken as steps, the project's saves since
+   * read, and the two put down, then this Mate's steps that may go saved on top. The folder's lock
+   * is held only while its files and its record are read and written.
    */
   const settle = (
     name: string,
@@ -1120,8 +1124,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const theirs = source === null ? NO_FILES : yield* git.filesAt(source, name);
       const mate = yield* options.mate;
 
-      const last = yield* git.shared(name);
-      const lastFiles = last === null ? NO_FILES : yield* git.filesAt(last, name);
+      const lastFiles = filesOf((yield* recordOf(name)).project);
       // What this folder holds that no save does is kept before anything is decided on it.
       const keep = (files: DesignFiles) =>
         git.keepFiles(
@@ -1135,91 +1138,81 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       // Whoever writes in the folder waits for this: git was asked what it can be before.
       const settled = yield* disk.lockOf(folder).withPermits(1)(
         Effect.gen(function* () {
+          let record = yield* recordOf(name);
           const held = yield* readFolder(folder);
           const ours = held?.files ?? NO_FILES;
           yield* keep(new Map([...ours].filter(([file, id]) => before.get(file) !== id)));
           // A folder that went with everything around it was not deleted: it is filled again.
-          const base = held === null && folderLost ? NO_FILES : lastFiles;
-          if (held !== null || !folderLost)
-            yield* tellDraws(name, ours, settledAs.get(name) ?? base, theirs);
-
-          // With no save in common, a file the design's history holds is an older one, not a clash.
-          const older =
-            last === null && source !== null ? yield* git.everHeld(source, name) : NO_CONTENTS;
-          if (tip !== null && last !== null && theirs.size === 0 && lastFiles.size > 0 && held)
-            return (yield* deleteToo({ name, held, last, lastFiles, tip })) ? "deleted" : null;
-          // A save is the project's files and this Mate's own steps on them, each carried by the
-          // page merge; what a person here sees is that and the others' live steps on it.
-          if (!known.has(name)) {
-            // First seen here: what the design's history held is the project's, not this Mate's.
-            const first = new Map<string, string | null>(base);
-            for (const [file, id] of ours) if (older.has(id)) first.set(file, id);
-            known.set(name, first);
-          }
-          yield* stepsIn(name, ours);
-          const steps: Steps = new Map(mine.get(name));
-          const holds: DesignHolds = source === null ? new Map() : yield* holdsOf(source, name);
-          const now = yield* Clock.currentTimeMillis;
-          // Deleted whole here, it is deleted for everyone, with what others saved in it since.
-          const put =
-            ours.size === 0 && base.size > 0
-              ? {
-                  save: NO_FILES,
-                  see: NO_FILES,
-                  saveTexts: new Map<string, string>(),
-                  renamed: new Map<string, string>(),
-                  waiting: new Map<string, number>(),
-                  lost: [] as ReadonlyArray<StepLost>,
-                  mine: steps,
-                }
-              : yield* putTogether(name, theirs, steps, now, holds);
-          const edits = yield* editsTo(folder, ours, put.see);
-          if (edits === null) return null;
-          if (edits.length > 0) {
-            yield* fs.makeDirectory(folder, { recursive: true });
-            const saves = source === null ? [] : yield* savesOf(source, name, 20);
-            const told = new Map<string, Told>(
-              edits.flatMap(({ file }) => {
-                const save = saves.find(({ by, files }) => by.length > 0 && files.includes(file));
-                // What came with a save is told as its; anything else here is this Mate's, or live.
-                if (save === undefined || put.see.get(file) !== theirs.get(file)) return [];
-                const { by: who, back } = save;
-                return [[file, { who, ...(back === undefined ? {} : { back }) }] as const];
-              }),
-            );
-            for (const [was, file] of put.renamed) told.set(file, { was });
-            if ((yield* disk.write(folder, edits, "project", told))._tag === "conflict")
-              return null;
-          }
-          // Pages made here under a name another took meanwhile: their steps follow the new name.
-          if (put.renamed.size > 0) {
-            const held = new Map(mine.get(name));
-            for (const [was, file] of put.renamed) {
-              const moved = held.get(was);
-              held.delete(was);
-              if (moved !== undefined) held.set(file, moved);
+          const refill = held === null && folderLost;
+          if (!refill) yield* tellDraws(name, ours, recordedFiles(name), theirs);
+          if (
+            tip !== null &&
+            record.brought !== null &&
+            theirs.size === 0 &&
+            Object.keys(record.project).length > 0 &&
+            held
+          )
+            return (yield* deleteToo({
+              name,
+              held,
+              last: record.brought,
+              lastFiles: filesOf(record.project),
+              tip,
+            }))
+              ? "deleted"
+              : null;
+          if (unknown.delete(name) && source !== null) {
+            // Whose the folder's work is, nobody knows: what the project holds stands, and the
+            // folder's own is kept aside and said once.
+            const asides: Array<DesignAside> = [];
+            for (const [file, id] of ours) {
+              const project = theirs.get(file) ?? null;
+              if (project === id || !isDesignTextFile(file)) continue;
+              asides.push({
+                file,
+                theirs: (yield* contentOf(file, project)) ?? "",
+                mine: (yield* readNow(folder, file)).text ?? "",
+              });
             }
-            mine.set(name, held);
-          }
-          known.set(name, new Map(put.see));
-          projects.set(name, { files: theirs, holds });
-          yield* keepOthers;
+            if (asides.length > 0)
+              yield* PubSub.publish(clashed, {
+                name,
+                clashes: asides.map(({ file }) => ({
+                  file,
+                  of: "all" as const,
+                  label: "",
+                  who: [],
+                  lost: [mate],
+                })),
+                asides,
+              });
+            record = {
+              ...EMPTY_RECORD,
+              folder: Object.fromEntries([...ours].map(([file, id]) => [file, { id, ids: [] }])),
+            };
+          } else if (!refill) record = yield* takeOwn(name, record, namedIn(record, ours));
+          record = yield* bringUp(name, record, source);
+          const saves = source === null ? [] : yield* savesOf(source, name, 20);
+          const put = yield* putDown(name, ours, record, (edits, see) =>
+            Effect.gen(function* () {
+              yield* fs.makeDirectory(folder, { recursive: true });
+              const told = new Map<string, Told>(
+                edits.flatMap(({ file }) => {
+                  const save = saves.find(({ by, files }) => by.length > 0 && files.includes(file));
+                  // What came with a save is told as its; anything else here is this Mate's, or live.
+                  if (save === undefined || see.get(file) !== theirs.get(file)) return [];
+                  const { by: who, back } = save;
+                  return [[file, { who, ...(back === undefined ? {} : { back }) }] as const];
+                }),
+              );
+              return (yield* disk.write(folder, edits, "project", told))._tag !== "conflict";
+            }),
+          );
+          if (put === null) return null;
           if (put.see.size === 0 && held !== null) yield* removeEmpty(held.folders);
-          if (source !== null) yield* git.share(name, source);
           return {
-            files: put.save,
-            shown: put.see,
-            // The steps this save holds: in each file all, or those before one that waits.
-            steps: new Map(
-              [...put.mine].map(
-                ([file, held]) =>
-                  [put.renamed.get(file) ?? file, held.slice(0, put.waiting.get(file))] as const,
-              ),
-            ),
-            lost: put.lost,
-            saveTexts: put.saveTexts,
+            ...put,
             ours,
-            from: last ?? source,
             // As the folder was found: a hand that writes on from here belongs to the next save.
             drawnHere: drawn.get(name),
           };
@@ -1227,63 +1220,42 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       );
       if (settled === null) return { _tag: "again", look: false } as const;
       if (settled === "deleted") {
-        settledAs.set(name, NO_FILES);
         drawn.delete(name);
-        theirsHere.delete(name);
-        mine.delete(name);
-        known.delete(name);
-        yield* keepOthers;
         return { _tag: "settled", saved: null } as const;
       }
-      const { files: merged, shown, steps, lost, drawnHere } = settled;
-      settledAs.set(name, shown);
-      if (merged.size > 0) deletions.delete(name);
-      // What of this Mate's steps somebody took the thing of away is told to whoever made it, with
-      // what brings it back.
-      if (lost.length > 0) {
-        const saves = source === null ? [] : yield* savesOf(source, name, 20);
-        yield* PubSub.publish(clashed, {
-          name,
-          clashes: lost.map(({ file, of, label, tag, removal }) => ({
-            file,
-            of,
-            label,
-            ...(tag === undefined ? {} : { tag }),
-            ...(removal === undefined ? {} : { removal }),
-            who: saves.find((save) => save.files.includes(file))?.by ?? [],
-            lost: [steps.get(file)?.at(-1)?.by ?? mate],
-          })),
-          asides: lost.flatMap(({ file, step }) =>
-            step.after === null
-              ? []
-              : [{ file, theirs: settled.saveTexts.get(file) ?? "", mine: step.after }],
-          ),
-        });
-      }
-      if (merged.size === 0 && theirs.size === 0) return { _tag: "settled", saved: null } as const;
-      const kept: ReadonlyArray<string> = [];
-
-      // Only this Mate's own steps go with its save: what another drew comes with theirs.
-      const committed = merged;
-      /** The steps a save held are in the project: they are no longer this Mate's to carry. */
-      const saved = Effect.gen(function* () {
-        const now = mine.get(name);
-        for (const [file, held] of steps) {
-          const left = (now?.get(file) ?? []).slice(held.length);
-          if (left.length > 0) now!.set(file, left);
-          else now?.delete(file);
-        }
-        if (now?.size === 0) mine.delete(name);
-        yield* keepOthers;
-      });
+      const { put, ours, drawnHere } = settled;
+      if (put.save.size > 0) deletions.delete(name);
+      yield* tellLost(name, source, put.lost);
+      const committed = new Map<string, string>();
+      for (const [file, it] of put.save) committed.set(file, (yield* idOf(file, it.text))!);
+      if (committed.size === 0 && theirs.size === 0)
+        return { _tag: "settled", saved: null } as const;
+      const { ready } = put;
       /** Hands known by name go with the save that held what they drew. */
-      const leaveHands = (hands: Drawn | undefined) => {
+      const leaveHands = (hands: typeof drawnHere) => {
         if (drawn.get(name) === hands) drawn.delete(name);
       };
-      if (sameFiles(committed, theirs) && kept.length === 0) {
-        yield* saved;
+      /** The steps a save holds, or that changed nothing, are this Mate's no longer. */
+      const done = (sha: string | null) =>
+        disk.lockOf(folder).withPermits(1)(
+          Effect.gen(function* () {
+            const record = yield* recordOf(name);
+            if (sha !== null) return yield* keepRecord(name, yield* bringUp(name, record, sha));
+            const gone = new Set(ready.map(({ step }) => `${String(step.clock)}\n${step.file}`));
+            const now = yield* Clock.currentTimeMillis;
+            yield* keepRecord(name, {
+              ...record,
+              mine: record.mine.filter(
+                ({ step }) => !gone.has(`${String(step.clock)}\n${step.file}`),
+              ),
+              log: [...record.log, ...ready.map(({ step }) => ({ step, at: now }))],
+            });
+          }),
+        );
+      if (sameFiles(committed, theirs)) {
+        if (ready.length > 0) yield* done(null);
         leaveHands(drawn.get(name));
-        if (merged.size === 0) return { _tag: "settled", saved: null } as const;
+        if (committed.size === 0) return { _tag: "settled", saved: null } as const;
         const lastSave = tip === null ? NEVER_SAVED : lastDrawn(yield* savesOf(tip, name, 20));
         return { _tag: "settled", saved: lastSave } as const;
       }
@@ -1299,28 +1271,20 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       yield* setStanding(name, { _tag: "saving" });
       // Whose steps it holds, and no one else: a person's here by name, the agent's as the Mate.
       // `design.json` alone is where screens stand: the server places new ones, which is no drawing.
-      const stepsSaved = touched.flatMap((file) =>
-        [...(steps.get(file) ?? [])].map((step) => ({ file, step })),
-      );
       const people = [
         ...new Map(
-          stepsSaved.flatMap(({ step }) =>
-            step.by === undefined ? [] : [[step.by.id, step.by] as const],
-          ),
+          ready.flatMap(({ by }) => (by === undefined ? [] : [[by.id, by] as const])),
         ).values(),
       ];
       const byMate =
         people.length === 0 ||
-        stepsSaved.some(({ file, step }) => step.by === undefined && file !== MANIFEST_FILE);
+        ready.some(({ step, by }) => by === undefined && step.file !== MANIFEST_FILE);
       const by = [...people, ...(byMate ? [mate] : [])];
-      const drew: ReadonlyArray<string> = [];
       const manifest = committed.get(MANIFEST_FILE);
       const called = manifest === undefined ? null : readManifest(yield* textOf(manifest)).name;
       // The save says its screens as every surface calls them (`screenNames`): each by what tells
       // it from the design's others, which takes every screen's title, not only the touched ones'.
-      const screensTouched: ReadonlyArray<string> = touched.filter(
-        (file) => designFileKind(file) === "screen",
-      );
+      const screensTouched = touched.filter((file) => designFileKind(file) === "screen");
       const listed: DesignFiles =
         screensTouched.length === 0
           ? NO_FILES
@@ -1330,21 +1294,31 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             ]);
       yield* learnTitles(screensOf(listed));
       const names = namedThen(listed);
-      const screens: ReadonlyArray<string> = screensTouched.map((file) => names.get(file) ?? file);
+      const screens = screensTouched.map((file) => names.get(file) ?? file);
       const back = broughtBack.get(name);
-      // Per file, the latest of this Mate's steps the save holds: the others know them in it by that.
-      const clocks = Object.fromEntries(
-        [...steps].flatMap(([file, held]) =>
-          held.length === 0 ? [] : [[file, Math.max(...held.map(({ clock }) => clock))] as const],
-        ),
+      // By seat and file, the latest of the steps the save holds: the others know them in it by that.
+      const holds: Record<string, Record<string, number>> = {};
+      for (const { step } of ready)
+        holds[step.seat] = {
+          ...holds[step.seat],
+          [step.file]: Math.max(holds[step.seat]?.[step.file] ?? -Infinity, step.clock),
+        };
+      // The ids of every page and part it changes, whole: whoever reads it knows each element so.
+      const ids = Object.fromEntries(
+        touched.flatMap((file) => {
+          const it = put.save.get(file);
+          return it === undefined || !["screen", "part"].includes(designFileKind(file))
+            ? []
+            : [[file, idListOf(it.ids)] as const];
+        }),
       );
       const record: DesignSaveRecord = {
         by,
         files: touched,
         mate: mate.id,
-        ...(Object.keys(clocks).length === 0 ? {} : { clocks }),
+        ...(Object.keys(holds).length === 0 ? {} : { holds }),
+        ...(Object.keys(ids).length === 0 ? {} : { ids }),
         ...(back === undefined ? {} : { back }),
-        ...(drew.length === 0 || drew.length === by.length ? {} : { drew }),
       };
       const first = by[0] ?? mate;
       // HQ keeps one history: a branch that shares no commit with main is refused. A design's starts
@@ -1353,11 +1327,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const sha = yield* git.commit({
         name,
         files: committed,
-        parents: [
-          ...(tip === null ? [] : [tip]),
-          ...(tip === null || alone ? [main] : []),
-          ...kept,
-        ].filter((one) => one !== null),
+        parents: [...(tip === null ? [] : [tip]), ...(tip === null || alone ? [main] : [])].filter(
+          (one) => one !== null,
+        ),
         ...(alone ? { over: main } : {}),
         message: saveMessage({ design: called ?? name, screens, record }),
         author: { name: first.name, email: `${first.id}@mate.invalid` },
@@ -1377,17 +1349,16 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           saved: { _tag: "waiting", why: "refused", answer: pushed.reason },
         } as const;
       }
-      yield* git.share(name, sha);
       besides.delete(name);
       broughtBack.delete(name);
-      yield* saved;
+      yield* done(sha);
       yield* Effect.logInfo("design saved", {
         design: name,
         files: touched,
-        steps: [...steps].map(([file, held]) => `${file}:${String(held.length)}`),
+        steps: ready.length,
         by: by.map(({ id }) => id),
         onto: source,
-        asDrawn: sameFiles(committed, settled.ours),
+        asDrawn: sameFiles(committed, ours),
       });
       // Edits made while it was sent belong to the next save.
       leaveHands(drawnHere);
@@ -1679,7 +1650,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         (name) =>
           touchedAll ||
           touchedNames.has(name) ||
-          theirsHere.has(name) ||
+          (recorded.get(name)?.theirs.length ?? 0) > 0 ||
           standings.get(name)?._tag === "waiting",
       );
       touchedAll = false;
@@ -1726,12 +1697,19 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           }
         }
       }
-      yield* keepOthers;
       const passed = yield* Clock.currentTimeMillis;
-      for (const others of theirsHere.values())
-        for (const { at } of others.values())
+      // Another Mate's live steps in a file go back together, past the last of them.
+      for (const { theirs } of recorded.values()) {
+        const last = new Map<string, number>();
+        for (const { step, at } of theirs)
+          last.set(
+            `${step.seat}\n${step.file}`,
+            Math.max(last.get(`${step.seat}\n${step.file}`) ?? 0, at),
+          );
+        for (const at of last.values())
           if (at + OTHERS_SAVE_WITHIN_MS > passed)
             theirsDue = Math.min(theirsDue ?? Infinity, at + OTHERS_SAVE_WITHIN_MS);
+      }
       if (remote._tag === "remote") yield* placeAll(remote.remote, due, looking);
       for (const name of standings.keys())
         if (!found.names.has(name)) yield* setStanding(name, null);
@@ -1753,9 +1731,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       if (held !== null) folders.push(...held.folders);
     }
     watches.set(folders);
-    for (const name of new Set([...names, ...settledAs.keys()])) {
+    for (const name of new Set([...names, ...recorded.keys()])) {
       const held = yield* readFolder(folderOf(name));
-      if (sameFiles(held?.files ?? NO_FILES, settledAs.get(name) ?? NO_FILES)) continue;
+      if (sameFiles(held?.files ?? NO_FILES, recordedFiles(name))) continue;
       touchedNames.add(name);
       if (writing === null) wrote(yield* Clock.currentTimeMillis);
       Queue.offerUnsafe(woken, undefined);
@@ -1814,9 +1792,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         return yield* notNow(NO_ANSWER);
       // What the canvas shows of another's that the project does not hold yet is not taken along
       // unsaid: it reaches the project with that Mate's save, or goes back within a minute.
-      const waiting = [...(theirsHere.get(name)?.keys() ?? [])];
+      const waiting = recorded.get(name)?.theirs ?? [];
       if (waiting.length > 0) {
-        const who = [...new Set(waiting.map((file) => theirsHere.get(name)!.get(file)!.by.name))];
+        const who = [...new Set(waiting.map(({ by }) => by.name))];
         return yield* notNow(
           `${who.length === 0 ? "Another Mate" : listed.format(who)}'s newest change has not reached the project yet: try again in a moment`,
         );
@@ -2110,7 +2088,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           Effect.gen(function* () {
             const ours = (yield* readFolder(folder))?.files ?? NO_FILES;
             // Drawn on in this very moment: what was drawn is not saved yet.
-            if (!sameFiles(ours, settledAs.get(name) ?? NO_FILES)) return false;
+            if (!sameFiles(ours, recordedFiles(name))) return false;
             const next = yield* withNotes(then, ours);
             const edits = yield* editsTo(folder, ours, next);
             if (edits === null) return false;
@@ -2167,26 +2145,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         const { remote, tip, main, place: at } = yield* ready(name);
         if (at?.main !== "behind" && at?.main !== "apart") return { _tag: "brought-in" } as const;
         const { common, theirs } = yield* commonWithMain(tip, main, name);
-        const folder = folderOf(name);
-        const folded = yield* disk.lockOf(folder).withPermits(1)(
-          Effect.gen(function* () {
-            const ours = (yield* readFolder(folder))?.files ?? NO_FILES;
-            if (!sameFiles(ours, settledAs.get(name) ?? NO_FILES)) return null;
-            const done = yield* fold({
-              name,
-              ours,
-              base: common,
-              theirs,
-              from: null,
-              older: NO_CONTENTS,
-            });
-            return done === null ? null : { ...done, ours };
-          }),
-        );
-        if (folded === null)
-          return yield* notNow("It is being drawn on: bring it in once it rests");
-        settledAs.set(name, folded.files);
-        yield* keepBeside({ name, ...folded, from: tip, stands: main });
+        // The saved design and main's, put together; what is drawn here and not saved yet stays
+        // this Mate's steps, which go on top of it with the next save.
+        const ours = yield* git.filesAt(tip, name);
+        const folded = yield* fold({ name, ours, base: common, theirs, older: NO_CONTENTS });
+        yield* keepBeside({ name, ...folded, ours, from: tip, stands: main });
         const mate = yield* options.mate;
         const kept = besides.get(name) ?? [];
         // Main is in this design's history from here on, so what it holds now is no news again.
@@ -2200,10 +2163,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         });
         const pushed = yield* git.push(remote, sha, designBranch(name));
         if (pushed._tag === "refused") return yield* notNow(refusedWords(pushed.reason));
-        if (pushed._tag === "pushed") {
-          yield* git.share(name, sha);
-          besides.delete(name);
-        }
+        if (pushed._tag === "pushed") besides.delete(name);
         // Another Mate saved in the same moment: what came in stands in the folder and is saved on top.
         touchedNames.add(name);
         hurried.add(name);
@@ -2249,8 +2209,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     Queue.offerUnsafe(woken, undefined);
   };
 
-  /** Tells the other Mates that have it open what one write left in a design. */
-  const tell = (name: string, writes: ReadonlyArray<LiveWrite>, pictures: boolean) =>
+  /**
+   * Tells the other Mates that have it open what one write left in a design: its steps, taken
+   * now where the person's hand did not already, with the texts where they fit. Asked under the
+   * folder's lock, by whoever wrote.
+   */
+  const tell = (name: string, writes: ReadonlyArray<Omit<LiveWrite, "ops">>, pictures: boolean) =>
     Effect.gen(function* () {
       if (!isLiveName(name)) return;
       for (const { was, text } of writes)
@@ -2258,23 +2222,48 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       // The design's list goes with the design alone: a deletion is saved at once for the others.
       if (writes.some(({ path: file, text }) => file === MANIFEST_FILE && text === null))
         lookNow(name);
-      const { files, whole } = liveFiles(writes);
-      if (files.length > 0) {
-        // Past every step seen here: the others order it after all of them.
-        const seq = (clocks.get(name) ?? 0) + 1;
-        clocks.set(name, seq);
-        const told = new Map(toldClock.get(name));
-        for (const { path: file } of files) told.set(file, seq);
-        toldClock.set(name, told);
+      const record = recorded.get(name);
+      // Not settled here yet: what it wrote goes to the others with the first save.
+      if (record === undefined) return lookNow(name);
+      const taken = yield* takeOwn(
+        name,
+        record,
+        writes.map(({ path: file }) => file),
+      );
+      if (taken !== record) yield* keepRecord(name, taken);
+      const steps = untold.get(name) ?? [];
+      untold.delete(name);
+      if (steps.length === 0) return;
+      const seq = Math.max(...steps.map(({ clock }) => clock));
+      const { files, whole } = liveFiles(
+        writes.map((write) => ({
+          ...write,
+          ops: steps.flatMap((step) => (step.file === write.path ? step.ops : [])),
+        })),
+      );
+      if (files.length > 0)
         yield* options.link.tell({ type: "design-change", design: name, seq, files });
-      }
       // What a change does not carry, a picture or a large screen, the others read from git.
       if (!whole || pictures) lookNow(name);
-    });
+    }).pipe(
+      Effect.catchCause((cause) =>
+        Effect.logWarning("A write was not told to the other Mates", { cause }).pipe(
+          Effect.andThen(Effect.sync(() => lookNow(name))),
+        ),
+      ),
+    );
+
+  /** A text a record knows the ids of, by its contents: the folder's, before, or the project's. */
+  const heldAs = (record: DesignRecord, file: string, id: string): Held | null => {
+    for (const one of [record.folder[file], record.before[file], record.project[file]])
+      if (one !== undefined && one.id === id) return one;
+    return null;
+  };
 
   /**
-   * Another Mate's write, into this folder at once where it follows from what stands. `landed` is
-   * told what stands then, before anybody else writes or reads the folder.
+   * Another Mate's write, into this folder at once: its steps, or where it sent none (a Mate
+   * before ops), its text diffed once against the text it was made on, where that is known here.
+   * `landed` is told what stands then, before anybody else writes or reads the folder.
    */
   const take = (change: DesignChangeDown, landed: Landed) =>
     Effect.gen(function* () {
@@ -2287,9 +2276,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         change.files.some(({ path: file, content }) => file === MANIFEST_FILE && content === null)
       )
         return lookNow(name);
-      const project = projects.get(name);
       // Not settled here yet: the first look brings it with the rest.
-      if (project === undefined) return lookNow(name);
+      if (!recorded.has(name)) return lookNow(name);
       const folder = folderOf(name);
       const hand = (by: DesignChangeDown["files"][number]["by"]): DesignBy =>
         by === undefined
@@ -2299,68 +2287,56 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       let behind = false;
       const written = yield* disk.lockOf(folder).withPermits(1)(
         Effect.gen(function* () {
-          const held = yield* readFolder(folder);
-          const ours = held?.files ?? NO_FILES;
-          yield* stepsIn(name, ours);
+          const ours = (yield* readFolder(folder))?.files ?? NO_FILES;
+          let record = yield* recordOf(name);
+          record = yield* takeOwn(name, record, namedIn(record, ours));
           const whose = new Map<string, ReadonlyArray<DesignBy>>();
-          const others = new Map(theirsHere.get(name));
-          for (const { path: file, content, blob, base, by } of change.files) {
+          const steps: Array<Theirs> = [];
+          const stamp = { seat: change.mate, clock: change.seq };
+          for (const { path: file, content, base, by, ops } of change.files) {
             if (!isDesignFileName(file) || !isDesignTextFile(file)) continue;
-            const after = content === undefined || content === null ? null : remember(content);
-            // Too large for a frame, or made on a text never here: the next save brings it.
-            const readable =
-              base === undefined || Option.isSome(yield* Effect.option(textOf(base)));
-            if (content === undefined || (after !== null && after !== blob) || !readable) {
-              behind = true;
-              continue;
+            if (content !== undefined && content !== null) remember(content);
+            let made = ops;
+            if (made === undefined) {
+              // Too large for a frame, or made on a text whose ids are not known here: the next
+              // save brings it.
+              const on = base === undefined ? null : heldAs(record, file, base);
+              if (content === undefined || (base !== undefined && on === null)) {
+                behind = true;
+                continue;
+              }
+              made = fileOps(file, yield* idTextOf(file, on ?? undefined), content, stamp);
             }
-            if (content !== null) yield* git.keepText(content);
+            if (made.length === 0) continue;
             whose.set(file, [hand(by)]);
-            const was = others.get(file);
-            others.set(file, {
-              // Their write alone, from what they wrote it on: never what else their text carries.
-              changes: [
-                ...(was?.changes ?? []),
-                { before: base ?? null, after, clock: change.seq, seat: change.mate },
-              ],
+            steps.push({
+              step: { ...stamp, file, ops: made },
               at: now,
               from: sender,
               by: hand(by),
             });
           }
-          if (whose.size === 0) return true;
-          theirsHere.set(name, others);
-          // What a person here sees: the project's, and every step not saved yet in their order.
-          const put = yield* putTogether(
-            name,
-            project.files,
-            mine.get(name) ?? new Map(),
-            now,
-            project.holds,
+          if (steps.length === 0) return true;
+          record = {
+            ...record,
+            theirs: [...record.theirs, ...steps],
+            clock: Math.max(record.clock, change.seq),
+          };
+          const put = yield* putDown(name, ours, record, (edits) =>
+            Effect.gen(function* () {
+              yield* fs.makeDirectory(folder, { recursive: true });
+              if ((yield* disk.write(folder, edits, "project"))._tag !== "written") return false;
+              yield* landed(name, edits, whose);
+              return true;
+            }),
           );
-          const next = new Map(ours);
-          for (const file of whose.keys()) {
-            const id = put.see.get(file);
-            if (id === undefined) next.delete(file);
-            else next.set(file, id);
-          }
-          const edits = yield* editsTo(folder, ours, next);
-          if (edits === null) return false;
-          if (edits.length > 0) {
-            yield* fs.makeDirectory(folder, { recursive: true });
-            if ((yield* disk.write(folder, edits, "project"))._tag !== "written") return false;
-            yield* landed(name, edits, whose);
-          }
-          for (const file of whose.keys()) knownNow(name, file, next.get(file) ?? null);
-          return true;
+          if (put !== null) yield* tellLost(name, record.brought, put.put.lost);
+          return put !== null;
         }),
       );
       // Written over meanwhile: the next save brings it.
       if (!written) return;
       heardFrom.set(sender, change.seq);
-      // Its counter seen here: this Mate's next step comes after it.
-      clocks.set(name, Math.max(clocks.get(name) ?? 0, change.seq));
-      yield* keepOthers;
       if (behind) lookNow(name);
     });
 
@@ -2470,8 +2446,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       Effect.gen(function* () {
         const known = deletions.get(name);
         if (known !== undefined) return known;
-        const last = opened ? yield* git.shared(name) : null;
-        if (last === null || (yield* git.filesAt(last, name)).size === 0) return null;
+        const last = opened ? (yield* recordOf(name)).brought : null;
+        if (last === null || !(yield* git.holds(last))) return null;
+        if ((yield* git.filesAt(last, name)).size === 0) return null;
         const found = { by: handsOn(name, [...(drawn.get(name)?.keys() ?? [])]), back: last };
         deletions.set(name, found);
         return found;
@@ -2489,18 +2466,41 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         if (wrote || !isDesignName(name)) return;
         const read = yield* Effect.option(readFolder(folderOf(name)));
         // Not read: its next writing is read against what this Mate knew last.
-        if (Option.isSome(read) && read.value !== null)
-          agentRead.set(name, new Map(read.value.files));
+        if (Option.isNone(read) || read.value === null) return;
+        const record = recorded.get(name);
+        // Each file as the record knows it, with its ids; one it does not is taken as a step first.
+        agentRead.set(
+          name,
+          new Map(
+            [...read.value.files].flatMap(([file, id]) => {
+              const held = record === undefined ? null : heldAs(record, file, id);
+              return held === null ? [] : [[file, held] as const];
+            }),
+          ),
+        );
       }),
-    /** A person wrote `files` of a design by hand, null for one removed; the rest is the Mate's. */
+    /**
+     * A person wrote `files` of a design by hand, null for one removed; the rest is the Mate's.
+     * Asked under the folder's lock as the write is taken: the step and its person are in the
+     * record before the write answers.
+     */
     drew: (name: string, by: DesignBy, files: ReadonlyMap<string, Uint8Array | null>) =>
-      Effect.sync(() =>
+      Effect.gen(function* () {
         drew(
           name,
           by,
           new Map(
             [...files].map(([file, bytes]) => [file, bytes === null ? null : contentId(bytes)]),
           ),
+        );
+        const record = recorded.get(name);
+        // Not settled here yet: the first settle takes it, the hand known on it.
+        if (record === undefined) return;
+        const taken = yield* takeOwn(name, record, files.keys(), by);
+        if (taken !== record) yield* keepRecord(name, taken);
+      }).pipe(
+        Effect.catchCause((cause) =>
+          Effect.logWarning("A person's write was not taken as a step yet", { cause }),
         ),
       ),
     /** Whose hand wrote a file last, while it holds what they wrote; null for an agent's. */

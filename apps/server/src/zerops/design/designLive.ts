@@ -6,6 +6,7 @@
  * only where it plainly follows what stands here; anything else waits for the next save, which knows
  * the whole history.
  */
+import type { Op } from "@t3tools/shared/design/ops";
 import type { DesignChangeFile } from "@t3tools/shared/mateLink";
 
 /** HQ's bounds on one change (mate-hq `spec/mate-link.md`, "Design changes"): past them it ends the link. */
@@ -19,7 +20,7 @@ export const OPEN_AT_MOST = 16;
 
 const encoder = new TextEncoder();
 /** What a text costs in a frame. */
-const costOf = (text: string) => encoder.encode(JSON.stringify(text)).length;
+const costOf = (value: unknown) => encoder.encode(JSON.stringify(value)).length;
 
 /**
  * What a Mate names as open while it shows the project's list: HQ says what moved only to a Mate
@@ -40,11 +41,14 @@ export interface LiveWrite {
   readonly text: string | null;
   readonly blob: string | null;
   readonly by: { readonly userId: string; readonly name: string } | null;
+  /** What the write did, as ops on element ids; none where it did nothing to tell. */
+  readonly ops: ReadonlyArray<Op>;
 }
 
 /**
- * One write's files as a frame carries them. `whole` false: a text did not fit, or the write holds
- * more than a frame may, so the design is pushed at once for the others to read there.
+ * One write's files as a frame carries them: each with its ops, and its text where that fits too.
+ * `whole` false: a file goes with neither, or the write holds more than a frame may, so the design
+ * is pushed at once for the others to read there.
  */
 export const liveFiles = (
   writes: ReadonlyArray<LiveWrite>,
@@ -52,7 +56,15 @@ export const liveFiles = (
   if (writes.length > FILES_AT_MOST || writes.some(({ path }) => path.length > PATH_AT_MOST))
     return { files: [], whole: false };
   let room = TEXT_BYTES_AT_MOST;
-  // The smallest texts first: one large screen goes by git, the small files beside it do not wait.
+  const opsCost = (write: LiveWrite) => (write.ops.length === 0 ? 0 : costOf(write.ops));
+  // The ops first, the smallest first; then the texts: one large screen goes by its ops or by git,
+  // the small files beside it do not wait.
+  const opsFit = new Set<LiveWrite>();
+  for (const write of writes.toSorted((a, b) => opsCost(a) - opsCost(b))) {
+    if (opsCost(write) > room) break;
+    room -= opsCost(write);
+    opsFit.add(write);
+  }
   const fits = new Set<LiveWrite>();
   for (const write of writes.toSorted((a, b) => costOf(a.text ?? "") - costOf(b.text ?? ""))) {
     room -= costOf(write.text ?? "");
@@ -60,7 +72,7 @@ export const liveFiles = (
     fits.add(write);
   }
   return {
-    whole: fits.size === writes.length,
+    whole: writes.every((write) => fits.has(write) || (opsFit.has(write) && write.ops.length > 0)),
     files: writes.map((write): DesignChangeFile => {
       const { path, before, text, blob, by } = write;
       return {
@@ -70,6 +82,7 @@ export const liveFiles = (
           : fits.has(write)
             ? { content: text, blob }
             : { blob }),
+        ...(opsFit.has(write) && write.ops.length > 0 ? { ops: write.ops } : {}),
         ...(before === null ? {} : { base: before }),
         ...(by === null || by.name.trim() === ""
           ? {}
@@ -78,27 +91,3 @@ export const liveFiles = (
     }),
   };
 };
-
-/**
- * Other Mates' live changes that no save holds yet, in one file: each as its Mate made it, from the
- * text it wrote on to the text it left (null: none), oldest first; and when the last came. A change is the sender's own write alone: what else its
- * text carries, this Mate's own work it took earlier among it, is no part of it.
- */
-export interface OtherUnsaved {
-  readonly changes: ReadonlyArray<unknown>;
-  readonly at: number;
-}
-
-/**
- * Other Mates' live changes past `within` without their own save: they are taken back out here, to
- * come again with that save if that Mate still has them.
- */
-export const othersHeld = (input: {
-  readonly others: ReadonlyMap<string, OtherUnsaved>;
-  readonly now: number;
-  readonly within: number;
-}): { readonly late: ReadonlyArray<string> } => ({
-  late: [...input.others].flatMap(([file, { changes, at }]) =>
-    changes.length > 0 && at + input.within <= input.now ? [file] : [],
-  ),
-});

@@ -9,7 +9,6 @@
  */
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
@@ -61,10 +60,6 @@ export interface DesignCommit {
 const nulSplit = (text: string): ReadonlyArray<string> =>
   text.split("\0").filter((entry) => entry !== "");
 
-const Shared = Schema.fromJsonString(Schema.Record(Schema.String, Schema.String));
-const decodeShared = Schema.decodeUnknownEffect(Shared);
-const encodeShared = Schema.encodeEffect(Shared);
-
 export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
   /** The server's own folder for the repository and what each design was last saved as. */
   readonly state: string;
@@ -75,7 +70,6 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
   const gitDir = path.join(options.state, "repository.git");
   // Beside the repository, not in it: a broken one is made again from HQ, and with this it still
   // tells the folder's newer work from another Mate's.
-  const sharedFile = path.join(options.state, "shared.json");
   const scratch = path.join(gitDir, "mate");
 
   const git = (
@@ -405,26 +399,6 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
       ) satisfies DesignPush;
     });
 
-  /** None: nothing was shared yet, or a crash cut the file short; the history then tells old from new. */
-  const readShared = fs
-    .readFileString(sharedFile)
-    .pipe(Effect.flatMap(decodeShared), Effect.option);
-  /** The save a design's folder on disk was last made from; null for none HQ still has. */
-  const shared = (name: string) =>
-    Effect.gen(function* () {
-      const sha = Option.getOrUndefined(yield* readShared)?.[name];
-      if (sha === undefined) return null;
-      return (yield* holds(sha)) ? sha : null;
-    });
-  const share = (name: string, sha: string) =>
-    Effect.gen(function* () {
-      const before = Option.getOrUndefined(yield* readShared);
-      if (before?.[name] === sha) return;
-      const text = yield* Effect.orDie(encodeShared({ ...before, [name]: sha }));
-      yield* fs.writeFileString(`${sharedFile}.new`, text);
-      yield* fs.rename(`${sharedFile}.new`, sharedFile);
-    });
-
   /** A branch's commits that touched the design, newest first. */
   const history = (commit: string, name: string, limit: number, more: ReadonlyArray<string> = []) =>
     Effect.map(
@@ -488,6 +462,16 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
   /** The saves on the line the branch itself went, a merge by what it brought there. */
   const line = (commit: string, name: string, limit: number) =>
     saves(commit, name, limit, ["--first-parent", "--diff-merges=first-parent"]);
+  /** The saves on the line the branch went since `since` (null: all of them), oldest first. */
+  const lineSince = (commit: string, since: string | null, name: string, limit: number) =>
+    Effect.map(
+      saves(commit, name, limit, [
+        "--first-parent",
+        "--diff-merges=first-parent",
+        ...(since === null ? [] : [`^${since}`]),
+      ]),
+      (read) => read.toReversed(),
+    );
   /** The saves a branch holds off its line too: work that did not stand. */
   const everySave = (commit: string, name: string, limit: number) =>
     saves(commit, name, limit, ["--full-history", "--date-order"]);
@@ -563,10 +547,9 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
     mergeBase,
     commit,
     push,
-    shared,
-    share,
     history,
     line,
+    lineSince,
     everySave,
     madeAt,
     allContents,

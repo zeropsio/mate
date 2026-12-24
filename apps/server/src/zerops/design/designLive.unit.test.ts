@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 
-import { liveFiles, type LiveWrite, othersHeld } from "./designLive.ts";
+import { liveFiles, type LiveWrite } from "./designLive.ts";
 
 const write = (path: string, text: string | null, over: Partial<LiveWrite> = {}): LiveWrite => ({
   path,
@@ -9,6 +9,7 @@ const write = (path: string, text: string | null, over: Partial<LiveWrite> = {})
   text,
   blob: text === null ? null : `blob of ${path}`,
   by: null,
+  ops: [],
   ...over,
 });
 
@@ -45,21 +46,5 @@ describe("a design's change on its fast way to the other Mates", () => {
       liveFiles(Array.from({ length: 65 }, (_, at) => write(`${String(at)}.html`, "z"))),
       { files: [], whole: false },
     );
-  });
-
-  // witness: apps/server/src/zerops/design/designLive.ts | changes.length > 0 && at + input.within <= input.now ? [file] : [], → changes.length > 0 ? [file] : [],
-  it("DG-LIVEHELD: Another Mate's live change its own save has not followed in time is taken back out here, and only then; breaks: an undo lost on its way stays for everyone through the Mate that only received it, or a colleague's drawing vanishes while they still draw", () => {
-    const within = 45_000;
-    const others = new Map([
-      [
-        "home.html",
-        { id: "rectangle", changes: [{ before: "plain", after: "rectangle" }], at: 1_000 },
-      ],
-      ["new.html", { id: "made", changes: [{ before: null, after: "made" }], at: 30_000 }],
-      // Their own save held all they changed: nothing of theirs is left to wait for.
-      ["same.html", { id: "saved", changes: [], at: 1_000 }],
-    ]);
-    assert.deepStrictEqual(othersHeld({ others, now: 20_000, within }), { late: [] });
-    assert.deepStrictEqual(othersHeld({ others, now: 50_000, within }), { late: ["home.html"] });
   });
 });

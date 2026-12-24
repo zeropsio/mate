@@ -45,8 +45,6 @@ export type Logged = typeof Logged.Type;
 export const DesignRecord = Schema.Struct({
   /** The project commit the folder was last brought to; null: the project holds no such design. */
   brought: Schema.NullOr(Schema.String),
-  /** The commit whose texts give the `c:` ids (`Design-Ids`); null: none yet. */
-  origin: Schema.NullOr(Schema.String),
   /** The files of `brought`, with their ids. */
   project: Schema.Record(Schema.String, Held),
   /** What the folder should hold, by file. */
@@ -70,7 +68,6 @@ const LOG_KEPT_MS = 24 * 60 * 60_000;
 
 export const EMPTY_RECORD: DesignRecord = {
   brought: null,
-  origin: null,
   project: {},
   folder: {},
   before: {},

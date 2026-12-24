@@ -526,7 +526,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         const was = before?.files.get(file)?.text ?? null;
         return { was, before: was === null ? null : contentId(encoder.encode(was)) };
       };
-      const left = (file: string, text: string | null): LiveWrite => {
+      const left = (file: string, text: string | null): Omit<LiveWrite, "ops"> => {
         const blob = text === null ? null : contentId(encoder.encode(text));
         const by = change.by ?? project.designs.handOn(name, file, blob);
         return {

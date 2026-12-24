@@ -57,8 +57,10 @@ export interface DesignSaveRecord {
   readonly drew?: ReadonlyArray<string>;
   /** The Mate that made it, by its id. */
   readonly mate?: string;
-  /** Per file, the latest of that Mate's steps it holds, by their counter (`designSaves.ts`). */
-  readonly clocks?: Readonly<Record<string, number>>;
+  /** By seat and file, the highest counter of that seat's steps it holds: those up to it are in it. */
+  readonly holds?: Readonly<Record<string, Readonly<Record<string, number>>>>;
+  /** Per page or part it changed, the ids of its elements in document order (SAVES-OPS.md §1). */
+  readonly ids?: Readonly<Record<string, ReadonlyArray<string>>>;
 }
 
 /** Whose drawing a save holds: a note, or a screen put elsewhere, is none. */
@@ -74,7 +76,84 @@ const BY = "Design-By: ";
 const BACK = "Design-Back: ";
 const DREW = "Design-Drew: ";
 const MATE = "Design-Mate: ";
-const CLOCK = "Design-Clock: ";
+const OPS = "Design-Ops: ";
+const IDS = "Design-Ids: ";
+const KEY = "Design-Key: ";
+
+/** A key of the id tables: a, b, … z, aa, ab, …; letters only, so a counter can follow it. */
+const keyAt = (at: number): string =>
+  (at >= 26 ? keyAt(Math.floor(at / 26) - 1) : "") + String.fromCharCode(97 + (at % 26));
+
+/**
+ * Files' ids as lines: each id is a name and a number, `s:<seat>:<clock>:<n>` or `c:<commit>:<n>`;
+ * names by a key (`Design-Key: a s:<seat>`), a run of numbers under one name as one word
+ * (`a41.0-2`: seat a, clock 41, 0 to 2; `b.5-31`: commit b, 5 to 31).
+ */
+const idLines = (files: Readonly<Record<string, ReadonlyArray<string>>>): ReadonlyArray<string> => {
+  const keys = new Map<string, string>();
+  const keyOf = (name: string) => {
+    const known = keys.get(name);
+    if (known !== undefined) return known;
+    const key = keyAt(keys.size);
+    keys.set(name, key);
+    return key;
+  };
+  const lines = Object.entries(files).map(([file, ids]) => {
+    const words: Array<{ head: string; from: number; to: number }> = [];
+    for (const id of ids) {
+      const step = /^(s:.+):(\d+):(\d+)$/u.exec(id);
+      const other = step === null ? /^(.+):(\d+)$/u.exec(id) : null;
+      const head =
+        step !== null
+          ? `${keyOf(step[1]!)}${step[2]!}`
+          : other !== null
+            ? keyOf(other[1]!)
+            : `${keyOf(id)}`;
+      const n = Number(step?.[3] ?? other?.[2] ?? -1);
+      const last = words.at(-1);
+      if (last !== undefined && last.head === head && n >= 0 && last.to === n - 1) last.to = n;
+      else words.push({ head, from: n, to: n });
+    }
+    const said = words.map(({ head, from, to }) =>
+      from < 0
+        ? `${head}!`
+        : from === to
+          ? `${head}.${String(from)}`
+          : `${head}.${String(from)}-${String(to)}`,
+    );
+    return `${IDS}${said.join(",")} ${file}`;
+  });
+  return [...[...keys].map(([name, key]) => `${KEY}${key} ${name}`), ...lines];
+};
+
+/** What {@link idLines} wrote. */
+const readIdLines = (lines: ReadonlyArray<string>): Record<string, ReadonlyArray<string>> => {
+  const names = new Map<string, string>();
+  for (const line of lines) {
+    const key = /^Design-Key: ([a-z]+) (.+)$/u.exec(line);
+    if (key !== null) names.set(key[1]!, key[2]!);
+  }
+  const files: Record<string, ReadonlyArray<string>> = {};
+  for (const line of lines) {
+    const found = /^Design-Ids: (\S*) (.+)$/u.exec(line);
+    if (found === null) continue;
+    const ids: Array<string> = [];
+    for (const word of found[1]!.split(",").filter(Boolean)) {
+      const read = /^([a-z]+)(\d*)(?:!|\.(\d+)(?:-(\d+))?)$/u.exec(word);
+      const name = read === null ? undefined : names.get(read[1]!);
+      if (read === null || name === undefined) return {};
+      const head = read[2] === "" ? name : `${name}:${read[2]!}`;
+      if (read[3] === undefined) {
+        ids.push(name);
+        continue;
+      }
+      for (let n = Number(read[3]); n <= Number(read[4] ?? read[3]); n++)
+        ids.push(`${head}:${String(n)}`);
+    }
+    files[found[2]!] = ids;
+  }
+  return files;
+};
 
 const list = (words: ReadonlyArray<string>): string =>
   words.length <= 1
@@ -114,9 +193,10 @@ export const saveMessage = (input: {
     ...(input.record.back === undefined ? [] : [`${BACK}${input.record.back}`]),
     ...(input.record.drew ?? []).map((id) => `${DREW}${id}`),
     ...(input.record.mate === undefined ? [] : [`${MATE}${input.record.mate}`]),
-    ...Object.entries(input.record.clocks ?? {}).map(
-      ([file, clock]) => `${CLOCK}${String(clock)} ${file}`,
+    ...Object.entries(input.record.holds ?? {}).flatMap(([seat, files]) =>
+      Object.entries(files).map(([file, clock]) => `${OPS}${seat} ${String(clock)} ${file}`),
     ),
+    ...(input.record.ids === undefined ? [] : idLines(input.record.ids)),
     "",
   ].join("\n");
 };
@@ -128,11 +208,11 @@ export const readSave = (message: string): DesignSaveRecord => {
   const drew: Array<string> = [];
   let back: string | undefined;
   let mate: string | undefined;
-  const clocks: Record<string, number> = {};
+  const holds: Record<string, Record<string, number>> = {};
   for (const line of message.split("\n")) {
     if (line.startsWith(MATE)) mate = line.slice(MATE.length);
-    const clock = /^Design-Clock: (\d+) (.+)$/u.exec(line);
-    if (clock !== null) clocks[clock[2]!] = Number(clock[1]);
+    const held = /^Design-Ops: (\S+) (\d+) (.+)$/u.exec(line);
+    if (held !== null) holds[held[1]!] = { ...holds[held[1]!], [held[3]!]: Number(held[2]) };
     if (line.startsWith(FILE)) files.push(line.slice(FILE.length));
     if (line.startsWith(BACK)) back = line.slice(BACK.length);
     if (line.startsWith(DREW)) drew.push(line.slice(DREW.length));
@@ -140,6 +220,7 @@ export const readSave = (message: string): DesignSaveRecord => {
     if (match !== null)
       by.push({ kind: match[1] === "person" ? "person" : "mate", id: match[2]!, name: match[3]! });
   }
+  const ids = readIdLines(message.split("\n"));
   return {
     // A person's hand came through the Mate that made the save.
     by: mate === undefined ? by : by.map((one) => (one.kind === "person" ? { ...one, mate } : one)),
@@ -147,7 +228,8 @@ export const readSave = (message: string): DesignSaveRecord => {
     ...(back === undefined ? {} : { back }),
     ...(drew.length === 0 ? {} : { drew }),
     ...(mate === undefined ? {} : { mate }),
-    ...(Object.keys(clocks).length === 0 ? {} : { clocks }),
+    ...(Object.keys(holds).length === 0 ? {} : { holds }),
+    ...(Object.keys(ids).length === 0 ? {} : { ids }),
   };
 };
 
