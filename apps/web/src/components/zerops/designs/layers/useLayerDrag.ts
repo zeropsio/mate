@@ -188,13 +188,17 @@ export function useLayerDrag(input: {
     null,
   );
   const ghost = useRef<HTMLDivElement>(null);
-  const pointer = useRef({ x: 0, y: 0 });
-  /** The ghost stands a little down and right of the pointer, in the layers' own float. */
+  const pointer = useRef({ x: 0, y: 0, finger: false });
+  /**
+   * The ghost stands a little down and right of the pointer, in the layers' own float; above a
+   * finger, which would hide it.
+   */
   const placeGhost = () => {
     const element = ghost.current;
     const root = element?.offsetParent?.getBoundingClientRect();
     if (!element || !root) return;
-    element.style.translate = `${String(pointer.current.x - root.left + 14)}px ${String(pointer.current.y - root.top + 12)}px`;
+    const { x, y, finger } = pointer.current;
+    element.style.translate = `${String(x - root.left + 14)}px ${String(y - root.top + (finger ? -48 : 12))}px`;
   };
   // Drawn where the pointer is from its first frame, then moved with it without a render.
   useLayoutEffect(placeGhost, [inHand]);
@@ -280,6 +284,8 @@ export function useLayerDrag(input: {
     dragged,
     inHand,
     ghost,
+    /** The drag goes, nothing moved: a held finger's menu opened, or the system took the touch. */
+    cancel: settle,
     /** A press on an element's row: it may become a drag. */
     begin: (event: PointerEvent<HTMLElement>, row: LayerRow) => {
       pressed.current = { x: event.clientX, y: event.clientY, row, pointer: event.pointerId };
@@ -328,7 +334,11 @@ export function useLayerDrag(input: {
         state.setHover(null);
       }
       const { rows } = input;
-      pointer.current = { x: event.clientX, y: event.clientY };
+      pointer.current = {
+        x: event.clientX,
+        y: event.clientY,
+        finger: event.pointerType === "touch",
+      };
       placeGhost();
       markCopy(event.altKey);
       const bounds = element.getBoundingClientRect();

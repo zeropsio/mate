@@ -79,6 +79,8 @@ const OVERSCAN = 280;
 const WINDOW_STEP = 140;
 /** A finger that moved less than this between landing and lifting pressed; more, it scrolled. */
 const FINGER_SLOP = 10;
+/** How long a finger rests on a row before it carries that row, as a list on a phone does. */
+const ROW_HOLD_MS = 400;
 /** How long new and gone rows take to settle, and the most of them that do. */
 const SETTLES_MS = 260;
 const MOST_MOVING = 24;
@@ -626,8 +628,32 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
 
   /** A plain press on one of several selected rows waits for the release: a drag takes them all. */
   const held = useRef<LayerRow | null>(null);
-  // The row a finger landed on, until it lifts or the list scrolls under it.
-  const fingerOn = useRef<{ row: LayerRow; x: number; y: number } | null>(null);
+  // The row a finger landed on, until it lifts or the list scrolls under it; held still long
+  // enough (`ROW_HOLD_MS`) it carries the row, and the list no longer scrolls under it.
+  const fingerOn = useRef<{
+    row: LayerRow;
+    x: number;
+    y: number;
+    timer: ReturnType<typeof setTimeout>;
+    carries: boolean;
+  } | null>(null);
+  const letFingerGo = () => {
+    const finger = fingerOn.current;
+    if (finger) clearTimeout(finger.timer);
+    fingerOn.current = null;
+    return finger;
+  };
+  // While a finger carries a row the list stands still: a move it makes is the row's, never a
+  // scroll. Only a listener that is not passive can say so.
+  useEffect(() => {
+    const element = scroller.current;
+    if (!element) return;
+    const still = (event: TouchEvent) => {
+      if (fingerOn.current?.carries && event.cancelable) event.preventDefault();
+    };
+    element.addEventListener("touchmove", still, { passive: false });
+    return () => element.removeEventListener("touchmove", still);
+  }, []);
 
   // ── Keys ───────────────────────────────────────────────────────────────────────────────────
   const moveTo = (to: number, shift: boolean, step = 1) => {
@@ -760,6 +786,8 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
       className="group/tree relative min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none data-[none-chosen]:focus-visible:inset-ring-2 data-[none-chosen]:focus-visible:inset-ring-ring/50"
       data-none-chosen={selectedKeys.size === 0 ? "" : undefined}
       onContextMenu={(event) => {
+        // A held finger's menu: the row it rested on is not carried.
+        if (letFingerGo()?.carries) drag.cancel();
         const row = rowOf(event.target);
         const stage = event.currentTarget.closest<HTMLElement>("[role=application]");
         if (!row || !stage) return;
@@ -794,9 +822,23 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
         if (!row) return;
         event.currentTarget.focus({ preventScroll: true });
         // A finger that lands may be about to scroll the list: it takes the row where it lifts
-        // without having moved, and never carries a layer away.
+        // without having moved; held still a moment, it carries the row as a drag does.
         if (event.pointerType === "touch") {
-          fingerOn.current = { row, x: event.clientX, y: event.clientY };
+          letFingerGo();
+          const press = event;
+          const finger = {
+            row,
+            x: event.clientX,
+            y: event.clientY,
+            carries: false,
+            timer: setTimeout(() => {
+              if (fingerOn.current !== finger || !mayEdit || flat) return;
+              finger.carries = true;
+              if (!selectedKeys.has(row.key)) select(row, { shift: false, meta: false });
+              drag.begin(press, row);
+            }, ROW_HOLD_MS),
+          };
+          fingerOn.current = finger;
           return;
         }
         const keys = { shift: event.shiftKey, meta: event.metaKey || event.ctrlKey };
@@ -807,10 +849,21 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
       }}
       onPointerLeave={() => session.getState().setHover(null)}
       onPointerCancel={() => {
-        fingerOn.current = null;
+        if (letFingerGo()?.carries) drag.cancel();
       }}
       onPointerMove={(event) => {
-        if (event.pointerType === "touch") return;
+        if (event.pointerType === "touch") {
+          const finger = fingerOn.current;
+          if (finger?.carries) drag.move(event);
+          // Moved before the hold was long enough: the finger scrolls the list.
+          else if (
+            finger &&
+            Math.hypot(event.clientX - finger.x, event.clientY - finger.y) >= FINGER_SLOP
+          ) {
+            clearTimeout(finger.timer);
+          }
+          return;
+        }
         if (drag.move(event)) return;
         const row = rowOf(event.target);
         const now = session.getState().hover;
@@ -821,8 +874,11 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
         }
       }}
       onPointerUp={(event) => {
-        const finger = fingerOn.current;
-        fingerOn.current = null;
+        const finger = letFingerGo();
+        if (finger?.carries) {
+          drag.end(event);
+          return;
+        }
         if (finger) {
           const moved = Math.hypot(event.clientX - finger.x, event.clientY - finger.y);
           if (moved < FINGER_SLOP) select(finger.row, { shift: false, meta: false });
