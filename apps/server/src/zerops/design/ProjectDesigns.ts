@@ -1296,6 +1296,23 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         return { _tag: "settled", saved: null } as const;
       }
       const { put, ours, drawnHere } = settled;
+      // A step of this Mate's that adds a thing the save does not hold: said, so it is found.
+      for (const { step } of put.ready)
+        for (const op of step.ops)
+          if (
+            op.op === "insert" &&
+            ![...(put.save.get(step.file)?.ids.values() ?? [])].includes(op.id)
+          )
+            yield* Effect.logWarning("A step's addition is not in its save", {
+              design: name,
+              file: step.file,
+              step: `${step.seat} ${String(step.clock)}`,
+              id: op.id,
+              parent: op.parent,
+              inProject: Object.values(settled.record.project[step.file]?.ids ?? []).includes(
+                op.id,
+              ),
+            });
       if (put.save.size > 0) deletions.delete(name);
       yield* tellLost(name, source, put.lost);
       const committed = new Map<string, string>();
