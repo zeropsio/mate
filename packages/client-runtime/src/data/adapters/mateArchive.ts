@@ -56,7 +56,17 @@ export const makeArchiveWire = (registry: EnvironmentRegistry["Service"]): Archi
       .pipe(Effect.catchCause((cause) => Effect.fail(workspaceFailure(Cause.squash(cause))))),
 });
 
-export function makeArchiveReads(store: AccountStore, wire: ArchiveWire) {
+/** What one read of a Mate's archive came to: in the store, or why not. */
+export interface ArchiveReadAnswer {
+  readonly environmentId: EnvironmentId;
+  readonly failure: StreamFault | null;
+}
+
+export function makeArchiveReads(
+  store: AccountStore,
+  wire: ArchiveWire,
+  answered: (answer: ArchiveReadAnswer) => void = () => undefined,
+) {
   let closed = false;
   const invalidated = new Set<EnvironmentId>();
   const active = new Map<
@@ -142,6 +152,7 @@ export function makeArchiveReads(store: AccountStore, wire: ArchiveWire) {
                             access: "denied",
                           });
                         }
+                        answered({ environmentId: identity, failure: answer.failure });
                         return yield* Effect.fail(answer.failure);
                       }
                       const value = answer.success;
@@ -162,6 +173,7 @@ export function makeArchiveReads(store: AccountStore, wire: ArchiveWire) {
                           },
                         ],
                       });
+                      answered({ environmentId: identity, failure: null });
                     }
                     yield* signal(scope, { kind: "baseline-committed" });
                     yield* signal(key, { kind: "baseline-committed" });
@@ -198,6 +210,11 @@ export function makeArchiveReads(store: AccountStore, wire: ArchiveWire) {
   };
   return {
     demand,
+    /** Whether its archive is not in the store, or moved since it was read. */
+    due: (id: EnvironmentId): boolean => {
+      const held = store.state().facts.get(`mateArchive:${id}`);
+      return invalidated.has(id) || held?.content.kind !== "value" || held.access !== "allowed";
+    },
     again: (key: EnvironmentId) => {
       if (closed) return;
       invalidated.add(key);

@@ -161,6 +161,28 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // Archived chats live on their Mate's computer alone: these files choose which Mates are asked,
+    // read them a few at a time and word why another Mate's chats are missing.
+    concept: "the archives of a person's Mates",
+    owner: [
+      `${WEB}/zerops/mateArchives.ts`,
+      `${WEB}/lib/archivedThreadsState.ts`,
+      `${WEB}/lib/archiveVisit.ts`,
+    ],
+    answer: [
+      "useMateArchives",
+      "MateArchives",
+      "ArchiveMate",
+      "ArchivedChat",
+      "AwayArchive",
+      "UnreadArchive",
+      "archivedChatKey",
+      "refreshArchivedThreadsForEnvironment",
+      "useArchivedThreadSnapshots",
+    ],
+    derive: [],
+  },
+  {
     // A Mate's voice key (Karel 12-21): whether there is one, whose, its language, and the call
     // on it. The composer and the Voice page render these answers and never read the stream themselves.
     concept: "a Mate's voice",

@@ -1,9 +1,6 @@
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
-import type {
-  ArchiveMate,
-  ArchivedChat,
-  ArchiveViewProps,
-} from "~/components/settings/ArchiveSettings";
+import type { ArchiveViewProps } from "~/components/settings/ArchiveSettings";
+import type { ArchiveMate, ArchivedChat } from "~/zerops/mateArchives";
 
 type ArchiveProps = ArchiveViewProps;
 
@@ -47,12 +44,30 @@ const base: ArchiveProps = {
   reading: false,
   chats: CHATS,
   unread: [],
-  notConnected: 0,
+  away: [],
+  pending: 0,
   onBringBack: async () => null,
   onReadAgain: () => {},
 };
 
-export const archiveMany: ArchiveProps = { ...base, notConnected: 2 };
+const asleep = (projectId: string, mate: ArchiveMate, why: string) => ({ projectId, mate, why });
+
+export const archiveMany: ArchiveProps = {
+  ...base,
+  away: [
+    asleep(
+      "p-moss",
+      { ...fen, name: "Moss" },
+      "Stopped. Its archived chats show here once it runs.",
+    ),
+    asleep(
+      "p-pip",
+      { ...lark, name: "Pip" },
+      "Not answering right now. Its archived chats show here once it runs.",
+    ),
+  ],
+};
+export const archiveMore: ArchiveProps = { ...base, reading: true, pending: 12 };
 export const archiveOne: ArchiveProps = { ...base, chats: CHATS.slice(0, 1) };
 export const archiveNothing: ArchiveProps = { ...base, chats: [] };
 export const archiveReading: ArchiveProps = { ...base, chats: [], reading: true };
@@ -88,4 +103,12 @@ export const archiveLongNames: ArchiveProps = {
     ...CHATS.slice(1, 3),
   ],
 };
-export const archiveNoneConnected: ArchiveProps = { ...base, chats: [], notConnected: 3 };
+export const archiveAllAway: ArchiveProps = {
+  ...base,
+  chats: [],
+  away: [
+    asleep("p-lark", lark, "Stopped. Its archived chats show here once it runs."),
+    asleep("p-wren", wren, "Not answering right now. Its archived chats show here once it runs."),
+    asleep("p-fen", fen, "Starting… Its archived chats show here once it runs."),
+  ],
+};

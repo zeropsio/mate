@@ -1,9 +1,10 @@
 import { ArchiveView, type ArchiveViewProps } from "~/components/settings/ArchiveSettings";
 
 import {
+  archiveAllAway,
   archiveLongNames,
   archiveMany,
-  archiveNoneConnected,
+  archiveMore,
   archiveNothing,
   archiveOne,
   archiveReading,
@@ -21,9 +22,10 @@ export default defineFlow<(typeof states.states)[number], ArchiveViewProps>(stat
     one: archiveOne,
     nothing: archiveNothing,
     reading: archiveReading,
+    more: archiveMore,
     unread: archiveUnread,
     refused: archiveRefused,
     "long-names": archiveLongNames,
-    "none-connected": archiveNoneConnected,
+    "all-away": archiveAllAway,
   },
 });
