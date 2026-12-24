@@ -78,7 +78,9 @@ if (handed && views && root) {
   /** A desktop page's phone page, for a phone's window: `home.html`'s `home-phone.html`. */
   const phoneOf = (screen: string) =>
     Object.keys(handed.pages).find(
-      (file) => desktopOf(file, { has: (each) => each === screen }) === screen,
+      (file) =>
+        /-(?:phone|mobile)\.html?$/iu.test(file) &&
+        desktopOf(file, { has: (each) => each === screen }) === screen,
     ) ?? null;
   const open = (asked: string) => {
     // Play with nothing chosen, on a phone's window, plays the page drawn for a phone.

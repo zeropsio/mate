@@ -38,6 +38,9 @@ import {
 /** Carries the canvas's view from a page's address to the page it goes to (`?at=`). */
 const VIEW_QUERY = "at";
 
+/** A window narrower than this is a phone's: its ways go to the pages drawn for a phone. */
+const PHONE_WINDOW = 600;
+
 /** Where the folder holds the viewer's two files. */
 const VIEWER_FOLDER = "viewer/";
 
@@ -155,9 +158,10 @@ export const TAILWIND_FILE = "assets/tailwind.js";
  */
 const PRESSES = `const screenOf = (way) => {
   const name = way.trim().replace(/^[.][/]/, "");
-  if (SIZES[name]) return name;
-  if (SIZES[name + ".html"]) return name + ".html";
-  return null;
+  const screen = SIZES[name] ? name : SIZES[name + ".html"] ? name + ".html" : null;
+  // On the device being played: from a phone's page, or on a phone's window, a page that has one
+  // for the phone goes to that one.
+  return screen && (ON_DEVICE.always || innerWidth < ${String(PHONE_WINDOW)}) ? ON_DEVICE.pages[screen] || screen : screen;
 };
 const designMemory = (() => {
   const keeps = ${keepsMemory.toString()};
@@ -392,23 +396,83 @@ const bytesOf = (base64: string) => {
   return bytes;
 };
 
+/** A page's device by its name: a desktop screen's `-phone` or `-mobile` page, its `-tablet` one. */
+type SiteDevice = "desktop" | "phone" | "tablet";
+const deviceOf = (file: string, all: ReadonlySet<string>): SiteDevice =>
+  desktopOf(file, all) === null ? "desktop" : /-tablet\.html?$/iu.test(file) ? "tablet" : "phone";
+
+/**
+ * The pages a visitor goes through on a device, in the design's order: each page's own page for
+ * that device where it has one, else the page itself. A phone goes phone page to phone page and
+ * through a page drawn for no phone, never through the desktop page of one that has its own.
+ */
+function pagesOn(
+  screens: ReadonlyArray<SiteScreen>,
+  device: SiteDevice,
+): ReadonlyArray<SiteScreen> {
+  const all = new Set(screens.map((screen) => screen.file));
+  return screens.flatMap((screen) => {
+    if (desktopOf(screen.file, all) !== null) return [];
+    const own =
+      device === "desktop"
+        ? undefined
+        : screens.find(
+            (each) =>
+              desktopOf(each.file, all) === screen.file && deviceOf(each.file, all) === device,
+          );
+    // Said by the page's own name: on the phone it is the page, not its phone's copy.
+    return [own === undefined ? screen : { ...own, title: screen.title }];
+  });
+}
+
+/** Each desktop page's own page for a device, where it has one: `home.html` → `home-phone.html`. */
+function devicePagesOf(
+  screens: ReadonlyArray<SiteScreen>,
+): Record<SiteDevice, Record<string, string>> {
+  const all = new Set(screens.map((screen) => screen.file));
+  const pages: Record<SiteDevice, Record<string, string>> = { desktop: {}, phone: {}, tablet: {} };
+  for (const screen of screens) {
+    const desktop = desktopOf(screen.file, all);
+    if (desktop === null) continue;
+    pages[deviceOf(screen.file, all)][desktop] ??= screen.file;
+  }
+  return pages;
+}
+
 /**
  * The way every page carries, at its foot: to the pages together, the page before it and the one
- * after, with its own name between. It has room of its own, and stands still while a page moves
- * to the next. It stands in a closed shadow root, so
- * a design's own script that walks every link or button never meets it and the page's styles do
- * not reach it; the page's foot is padded by its height; and where the page pins something to the
- * window's foot (a Reserve bar on a phone), it stands over that, never on it. Not in a page opened
- * over another (`data-open`), which has its own way back.
+ * after, with its own name between, among the pages of its device (`pagesOn`): a phone's page among
+ * the phone's, a desktop page on a phone's window among the phone's too. It has room of its own,
+ * and stands still while a page moves to the next. It stands in a closed shadow root, so a design's
+ * own script that walks every link or button never meets it and the page's styles do not reach it;
+ * the page's foot is padded by its height; and where the page pins something to the window's foot
+ * (a Reserve bar on a phone), it stands over that, never on it. Not in a page opened over another
+ * (`data-open`), which has its own way back.
  */
-const wayOf = (screens: ReadonlyArray<SiteScreen>, index: number): string => {
+const wayOf = (screens: ReadonlyArray<SiteScreen>, file: string): string => {
+  const all = new Set(screens.map((screen) => screen.file));
+  const desktop = desktopOf(file, all) ?? file;
+  const device = deviceOf(file, all);
   const link = (to: SiteScreen | undefined, words: string, mark: string) =>
     to === undefined
       ? `<span aria-hidden="true">${mark}</span>`
       : `<a href="${escapeAttribute(to.file)}" aria-label="${escapeAttribute(`${words}: ${to.title}`)}">${mark}</a>`;
-  // One page has no page before or after it: its arrows would lead nowhere.
-  const turns = screens.length > 1;
-  return `<div id="design-way"><template shadowrootmode="closed"><style>:host{position:fixed;left:50%;bottom:var(--over,14px);z-index:2147483646;view-transition-name:design-way;width:max-content;max-width:calc(100vw - 24px);transform:translateX(-50%) translateY(var(--away,0px));transition:bottom 150ms cubic-bezier(0.23,1,0.32,1),transform 220ms cubic-bezier(0.23,1,0.32,1)}nav{display:flex;box-sizing:border-box;align-items:center;gap:2px;padding:4px;border-radius:999px;background:rgb(24 24 27 / 0.88);color:#fafafa;font:500 13px/1 ui-sans-serif,system-ui,sans-serif;box-shadow:0 6px 24px rgb(0 0 0 / 0.25);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}a,span{display:grid;flex:none;place-items:center;min-width:32px;height:32px;padding:0 10px;border-radius:999px;color:inherit;text-decoration:none;white-space:nowrap}a:hover{background:rgb(255 255 255 / 0.14)}span[aria-hidden]{opacity:0.35}span:has(b){flex:0 1 auto;min-width:0}b{max-width:min(40vw,320px);overflow:hidden;text-overflow:ellipsis;font-weight:500}@media (prefers-reduced-motion:reduce){:host{transition:none}}</style><nav aria-label="This design" onclick="${WAY_CARRIES}"><a href="index.html">All pages</a>${turns ? link(screens[index - 1], "The page before", "‹") : ""}<span><b>${escapeText(screens[index]!.title)}</b></span>${turns ? link(screens[index + 1], "The next page", "›") : ""}</nav></template></div><style id="design-way-room">html{padding-bottom:64px}</style><script>${WAY_STANDS}</script>`;
+  const nav = (on: SiteDevice, shown: string) => {
+    const pages = pagesOn(screens, on);
+    const index = pages.findIndex(
+      (page) => page.file === file || (desktopOf(page.file, all) ?? page.file) === desktop,
+    );
+    const here = pages[index] ?? screens.find((screen) => screen.file === file)!;
+    // One page has no page before or after it: its arrows would lead nowhere.
+    const turns = pages.length > 1;
+    return `<nav${shown === "" ? "" : ` class="${shown}"`} aria-label="This design"><a href="index.html">All pages</a>${turns ? link(pages[index - 1], "The page before", "‹") : ""}<span><b>${escapeText(here.title)}</b></span>${turns ? link(pages[index + 1], "The next page", "›") : ""}</nav>`;
+  };
+  // A desktop page has two: its own among the desktop's, and on a phone's window the phone's.
+  const wide = nav(device, "wide");
+  const narrow = nav(device === "desktop" ? "phone" : device, "narrow");
+  const navs =
+    narrow === wide.replace(' class="wide"', ' class="narrow"') ? nav(device, "") : wide + narrow;
+  return `<div id="design-way"><template shadowrootmode="closed"><style>:host{position:fixed;left:50%;bottom:var(--over,14px);z-index:2147483646;view-transition-name:design-way;width:max-content;max-width:calc(100vw - 24px);transform:translateX(-50%) translateY(var(--away,0px));transition:bottom 150ms cubic-bezier(0.23,1,0.32,1),transform 220ms cubic-bezier(0.23,1,0.32,1)}nav{display:flex;box-sizing:border-box;align-items:center;gap:2px;padding:4px;border-radius:999px;background:rgb(24 24 27 / 0.88);color:#fafafa;font:500 13px/1 ui-sans-serif,system-ui,sans-serif;box-shadow:0 6px 24px rgb(0 0 0 / 0.25);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}a,span{display:grid;flex:none;place-items:center;min-width:32px;height:32px;padding:0 10px;border-radius:999px;color:inherit;text-decoration:none;white-space:nowrap}a:hover{background:rgb(255 255 255 / 0.14)}span[aria-hidden]{opacity:0.35}span:has(b){flex:0 1 auto;min-width:0}b{max-width:min(40vw,320px);overflow:hidden;text-overflow:ellipsis;font-weight:500;line-height:1.3}.narrow{display:none}@media (max-width:${String(PHONE_WINDOW - 1)}px){.wide{display:none}.narrow{display:flex}}@media (prefers-reduced-motion:reduce){:host{transition:none}}</style><div onclick="${WAY_CARRIES}">${navs}</div></template></div><style id="design-way-room">html{padding-bottom:64px}</style><script>${WAY_STANDS}</script>`;
 };
 
 /**
@@ -563,8 +627,16 @@ export function siteFiles(input: {
   const moves = JSON.stringify(
     Object.fromEntries(input.screens.map((screen) => [screen.file, movesOf(screen.page)])),
   ).replaceAll("<", "\\u003c");
-  input.screens.forEach((screen, index) => {
+  const all = new Set(input.screens.map((screen) => screen.file));
+  const devicePages = devicePagesOf(input.screens);
+  input.screens.forEach((screen) => {
     const picture = pictureOf(screen);
+    const device = deviceOf(screen.file, all);
+    // A phone's page leads to phone pages on any window; a desktop page on a phone's window.
+    const onDevice = JSON.stringify({
+      always: device !== "desktop",
+      pages: devicePages[device === "desktop" ? "phone" : device],
+    }).replaceAll("<", "\\u003c");
     if (picture !== null && screen.picture !== null) files.set(picture, screen.picture.bytes);
     // The page as Play runs it; how it moves to the next in its head, the folder's press runtime
     // and its way after its own scripts.
@@ -575,7 +647,7 @@ export function siteFiles(input: {
       )
       .replace(
         /<\/body>(?![\s\S]*<\/body>)/u,
-        `<script>const SIZES = ${sizes.replaceAll("<", "\\u003c")};\nconst MARK = ${JSON.stringify(mark)};\n${CONDITIONS_RUNTIME.replaceAll("</", "<\\/")}\n${PRESSES}</script>${wayOf(input.screens, index)}</body>`,
+        `<script>const SIZES = ${sizes.replaceAll("<", "\\u003c")};\nconst ON_DEVICE = ${onDevice};\nconst MARK = ${JSON.stringify(mark)};\n${CONDITIONS_RUNTIME.replaceAll("</", "<\\/")}\n${PRESSES}</script>${wayOf(input.screens, screen.file)}</body>`,
       );
     files.set(screen.file, encoder.encode(page));
   });

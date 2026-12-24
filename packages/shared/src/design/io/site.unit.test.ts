@@ -90,7 +90,7 @@ it("DIO-SITE: A design handed on is a folder that works from disk: each screen a
   expect(home).toContain('.hero{background:url("assets/picture-1.png")}');
   expect(home).toContain('<html data-theme="dark">');
   expect(home).toMatch(
-    /<a data-go="checkout.html">Buy<\/a><script>const SIZES = \{"home.html":\[480,null\],"checkout.html":\[480,null\]\};\nconst MARK = "\w+";\nconst designConditions = /u,
+    /<a data-go="checkout.html">Buy<\/a><script>const SIZES = \{"home.html":\[480,null\],"checkout.html":\[480,null\]\};\nconst ON_DEVICE = \{"always":false,"pages":\{\}\};\nconst MARK = "\w+";\nconst designConditions = /u,
   );
   expect(Object.keys(unzipSync(zipSite(SITE))).toSorted()).toEqual([...SITE.keys()].toSorted());
 });
@@ -218,13 +218,50 @@ it("DIO-HANDEDFONTS: What a screen's styles import is read out of its page with 
   );
 });
 
-// witness: packages/shared/src/design/io/site.ts | ${turns ? link(screens[index + 1], "The next page", "›") : ""} → ${turns ? link(screens[index - 1], "The next page", "›") : ""}
+// witness: packages/shared/src/design/io/site.ts | ${turns ? link(pages[index + 1], "The next page", "›") : ""} → ${turns ? link(pages[index - 1], "The next page", "›") : ""}
 it("DIO-SITEWAY: Every page of a design handed on leads to the page before it, the one after it and back to all of them; breaks: a visitor on a page has no way on but the browser's back", () => {
   const home = decode(SITE.get("home.html"));
   expect(home).toContain('<a href="index.html">All pages</a>');
   expect(home).toContain('<a href="checkout.html" aria-label="The next page: Checkout">');
   expect(decode(SITE.get("checkout.html"))).toContain(
     '<a href="home.html" aria-label="The page before: Home">',
+  );
+});
+
+// witness: packages/shared/src/design/io/site.ts |     return [own === undefined ? screen : { ...own, title: screen.title }]; →     return [screen];
+it("DIO-SITEPHONEWAY: On a phone a design handed on goes phone page to phone page, and through a page that has none, never through the desktop page of one that has its own, each called by its page's name; breaks: a customer on a phone sees every page twice, once squeezed", () => {
+  const screen = (file: string, title: string, width: number) => ({
+    file,
+    title,
+    page: "<!doctype html>\n<html>\n<body>Page</body>\n</html>",
+    place: { x: 0, y: 0, width, height: 900 },
+    rules: null,
+    picture: null,
+  });
+  const site = siteFiles({
+    name: "Hearth & Hull",
+    screens: [
+      screen("home.html", "Home", 1440),
+      screen("home-phone.html", "Home, phone", 390),
+      screen("thanks.html", "Thanks", 1440),
+    ],
+    tailwind: new Uint8Array(),
+    viewer: { script: new Uint8Array(), style: new Uint8Array() },
+    design: { files: new Map(), assets: new Map(), library: null },
+  });
+  const narrow = (file: string) =>
+    /<nav(?: class="narrow")? aria-label="This design">(.*?)<\/nav>(?![\s\S]*<nav class="narrow")/u.exec(
+      decode(site.get(file)),
+    )?.[1];
+  expect(narrow("home-phone.html")).toContain("<b>Home</b>");
+  expect(narrow("home-phone.html")).toContain(
+    '<a href="thanks.html" aria-label="The next page: Thanks">',
+  );
+  expect(narrow("thanks.html")).toContain(
+    '<a href="home-phone.html" aria-label="The page before: Home">',
+  );
+  expect(narrow("home.html")).toContain(
+    '<a href="thanks.html" aria-label="The next page: Thanks">',
   );
 });
 
@@ -288,6 +325,7 @@ const wayStays = (name: string) => {
     "setTimeout",
     "innerWidth",
     "innerHeight",
+    "ResizeObserver",
     script,
   )(
     { name },
@@ -298,6 +336,9 @@ const wayStays = (name: string) => {
     () => {},
     1440,
     900,
+    class {
+      observe() {}
+    },
   );
   return !removed;
 };
