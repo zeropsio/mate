@@ -70,7 +70,7 @@ export interface NewProjectFormInput {
   readonly locations: ReadonlyArray<LocationChoice>;
   readonly locationId: string | null;
   readonly onLocation: (id: string) => void;
-  /** The locations, or whether the organization has its HQ, are still being read: the button waits, with a spinner. */
+  /** The locations, or whether the organization has its HQ, are still being read: a press waits on them, with a spinner. */
   readonly loading: boolean;
   /** Why the locations could not be read; `null` when they were. */
   readonly locationError: string | null;
@@ -150,9 +150,11 @@ export interface NewProjectForm {
   readonly failed: string | undefined;
   /** The one quiet line beside the button: what is wrong, or what it waits on; none when neither. */
   readonly line: string | undefined;
-  /** Create cannot be pressed now: it is on its way, or what it needs is still being read. */
+  /** Create cannot be pressed now: it is on its way, pressed already, or refused. */
   readonly held: boolean;
-  /** Create was pressed while the Mates' names are unread: it waits on them, saying so. */
+  /** Create was pressed while something it needs is unread: it goes by itself, once. */
+  readonly kept: boolean;
+  /** What a kept press waits on is the Mates' names: the button says so. */
   readonly checking: boolean;
   readonly press: () => void;
   /** Whose access the person changed in *Project access*, kept here so the Mate's edit, which takes the
@@ -202,10 +204,10 @@ export function useNewProjectForm(
   }>({});
   // Create was pressed: from then on a blank Mate's name is said too.
   const [pressed, setPressed] = useState(false);
-  // Create was pressed while the names were unread: it goes once they are read.
+  // Create was pressed while something it needs was unread: it goes once that is read. A name
+  // changed since lets it go.
   const [waiting, setWaiting] = useState(false);
   const mate = newProjectMateName({ submit, typed: typed !== null, pressed, waiting });
-  if (waiting && submit.kind === "refuse") setWaiting(false);
 
   const calledName = faceName(botName, heldName);
   const face = newMateFace({
@@ -261,12 +263,14 @@ export function useNewProjectForm(
       ? nameRefused !== undefined ||
         peopleRefused !== undefined ||
         mateRefused !== undefined ||
-        (retry === undefined &&
-          (input.loading ||
-            input.locationError !== null ||
-            (input.locations.length > 0 && !input.locationId)))
+        (retry === undefined && input.locationError !== null)
       : ended.startAgain === undefined);
-  const held = blocked || mate.checking;
+  // Still being read, and nothing is wrong yet: a press made now is kept.
+  const reading = input.loading || (input.locations.length > 0 && !input.locationId);
+  const kept = waiting && !blocked && (reading || mate.checking);
+  const held = blocked || kept;
+  // What was read refuses it, and says why: were that to change, Create goes only when pressed again.
+  if (waiting && (blocked || closed !== undefined || submit.kind === "refuse")) setWaiting(false);
 
   const nameMate = (value: string) => {
     setTyped(value);
@@ -308,11 +312,12 @@ export function useNewProjectForm(
       return;
     }
     if (held) return;
-    if (submit.kind === "wait") setWaiting(true);
-    else if (submit.kind === "create") create();
+    if (submit.kind === "refuse") return;
+    if (reading || submit.kind === "wait") setWaiting(true);
+    else create();
   };
-  // The names a press waited on are read and the name is free: the press goes, as it was made.
-  const goes = mate.go && !blocked && name.trim().length > 0;
+  // What a press waited on is read and the name is free: the press goes, as it was made.
+  const goes = mate.go && !blocked && !reading && closed === undefined && name.trim().length > 0;
   const go = useEffectEvent(() => {
     setWaiting(false);
     create();
@@ -323,7 +328,10 @@ export function useNewProjectForm(
   return {
     input,
     name,
-    setName,
+    setName: (value) => {
+      setName(value);
+      setWaiting(false);
+    },
     botName,
     nameMate,
     another,
@@ -347,7 +355,8 @@ export function useNewProjectForm(
     failed,
     line,
     held,
-    checking: mate.checking,
+    kept,
+    checking: kept && mate.checking,
     press,
     accessHeld,
   };
@@ -502,7 +511,7 @@ export function CreateProjectButton({
       : form.checking
         ? CHECKING_NAMES_PRESS
         : (label ?? newProjectButton({ projectName: form.name, botName: form.botName }));
-  const busy = creating || form.checking;
+  const busy = creating || form.kept;
   return (
     <Button
       aria-busy={busy || undefined}

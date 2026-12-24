@@ -46,8 +46,10 @@ function stage(more: Partial<NewProjectFormInput> = {}) {
     },
     ...more,
   };
+  const drawn = (next: NewProjectFormInput) =>
+    createElement(NewProjectStage, { input: next, opensAt: "project" });
   act(() => {
-    view = create(createElement(NewProjectStage, { input, opensAt: "project" }));
+    view = create(drawn(input));
   });
   const root = view!.root;
   const press = (label: string) => {
@@ -61,7 +63,16 @@ function stage(more: Partial<NewProjectFormInput> = {}) {
     act(() => root.findByType("form").props.onSubmit({ preventDefault: () => undefined }));
   const startDisabled = () =>
     root.find((node) => node.type === "button" && text(node) === "Start a project").props.disabled;
-  return { given, press, submit, startDisabled, root };
+  /** The page once its host has read more. */
+  const read = (now: Partial<NewProjectFormInput>) =>
+    act(() => view!.update(drawn({ ...input, ...now })));
+  const name = (value: string) =>
+    act(() =>
+      root
+        .find((node) => node.type === "input" && node.props["aria-label"] === "Project name")
+        .props.onChange({ currentTarget: { value }, target: { value } }),
+    );
+  return { given, press, submit, startDisabled, read, name, root };
 }
 
 const developerHidden: ReadonlyArray<AccessChange> = [];
@@ -112,4 +123,41 @@ it("MN-LIMIT-RETRY: A Create Zerops refused for credit offers no Try again while
   expect(sent).toBe(0);
   const again = page.root.find((node) => node.type === "button" && text(node) === "Try again");
   expect(again.props.disabled).toBe(true);
+});
+
+// witness: apps/web/src/components/zerops/ZeropsNewProjectForm.tsx | if (reading || submit.kind === "wait") setWaiting(true); → if (submit.kind === "wait") setWaiting(true);
+it("MN-PRESS-KEPT: Start pressed while the organization is still read is kept and goes once when it is, pressed twice or not; one whose name is changed meanwhile, or that the reading refuses, does not go; breaks: a press right after the page opens makes nothing, or two projects", () => {
+  const made: Array<string> = [];
+  const onCreate: NewProjectFormInput["onCreate"] = ({ name }) => made.push(name);
+  const opened = () => {
+    act(() => view?.unmount());
+    const page = stage({ loading: true, onCreate });
+    page.name("Shop");
+    expect(page.startDisabled()).toBe(false);
+    page.submit();
+    page.submit();
+    expect(page.startDisabled()).toBe(true);
+    expect(made).toEqual([]);
+    return page;
+  };
+
+  const kept = opened();
+  kept.read({ loading: false, onCreate });
+  kept.read({ loading: false, onCreate });
+  expect(made).toEqual(["Shop"]);
+  made.length = 0;
+
+  const renamed = opened();
+  renamed.name("Shop two");
+  renamed.read({ loading: false, onCreate });
+  expect(made).toEqual([]);
+
+  const refused = opened();
+  refused.read({
+    loading: false,
+    onCreate,
+    forecast: "It holds 2, so Zerops will refuse this one.",
+  });
+  refused.read({ loading: false, onCreate });
+  expect(made).toEqual([]);
 });

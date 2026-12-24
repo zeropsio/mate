@@ -36,11 +36,12 @@ function SheetBackdrop({
 }: SheetPrimitive.Backdrop.Props & { scrim?: boolean }) {
   return (
     // Drawn even when the sheet opens from inside another popup, where Base UI leaves it out: the
-    // command palette's root holds the whole app, so every sheet opens nested.
+    // command palette's root holds the whole app, so every sheet opens nested. While it closes
+    // it takes no press, so the page the phone's menu opens can be pressed at once.
     <SheetPrimitive.Backdrop
       forceRender
       className={cn(
-        "fixed inset-0 z-50 transition-all duration-260 ease-in-out-strong data-ending-style:opacity-0 data-starting-style:opacity-0",
+        "fixed inset-0 z-50 transition-all duration-260 ease-in-out-strong data-closed:pointer-events-none data-ending-style:opacity-0 data-starting-style:opacity-0",
         scrim ? "sheet-scrim" : "bg-background/60 backdrop-blur-xs",
         className,
       )}

@@ -1,3 +1,4 @@
+import type { TakenBotNames } from "@t3tools/client-runtime/zerops/projections";
 import { act, createElement } from "react";
 import { create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, expect, it } from "vite-plus/test";
@@ -19,17 +20,18 @@ afterEach(() => {
 });
 
 /** A create form of the project Shop, at Zerops' limit where `limited`; what it sent. */
-function form(limited: boolean) {
+function form(limited: boolean, names: TakenBotNames = { names: [], complete: true }) {
   const sent: Array<{ readonly accessChanges?: unknown }> = [];
   const given: { held: AccessHeld | undefined } = { held: undefined };
-  const drawn = () =>
+  const drawn = (takenBotNames: TakenBotNames) =>
     createElement(
       Dialog,
       { open: true, onOpenChange: () => undefined },
       createElement(ZeropsEnvironmentCreationForm, {
         groupName: "Shop",
         defaultName: "Quinn",
-        takenBotNames: { names: [], complete: true },
+        takenBotNames,
+        proposeAnotherName: () => "Rhea",
         tier: { kind: "tier", tier: "stage", revision: "r1" } as never,
         recipe: "present",
         defaultTintFor: () => "coral" as const,
@@ -45,14 +47,15 @@ function form(limited: boolean) {
       }),
     );
   act(() => {
-    view = create(drawn());
+    view = create(drawn(names));
   });
   const root = view!.root;
   const submit = () =>
     act(() => root.findByType("form").props.onSubmit({ preventDefault: () => undefined }));
   const submitButton = () =>
     root.find((node) => node.type === "button" && node.props.type === "submit");
-  return { sent, submit, submitButton, given };
+  const read = (now: TakenBotNames) => act(() => view!.update(drawn(now)));
+  return { sent, submit, submitButton, given, read };
 }
 
 // witness: apps/web/src/components/zerops/ZeropsNewMateForm.tsx | if (closed !== undefined || limited) return; → if (closed !== undefined) return;
@@ -79,4 +82,15 @@ it("MN-ADDPEOPLE-FORM: Add goes at once, whatever is read of the app's people, a
   act(() => mate.given.held?.choose(changes));
   mate.submit();
   expect(mate.sent.map(({ accessChanges }) => accessChanges)).toEqual([changes]);
+});
+
+// witness: apps/web/src/components/zerops/ZeropsNewMateForm.tsx | if (pressedFor?.bot !== "") setPressedFor(null); → setPressedFor(null);
+it("MN-ADD-KEPT: Add pressed before the Mates' names are read goes once when they are, with the name then offered; breaks: Add pressed as its dialog opens says it checks the names and then adds nobody", () => {
+  const mate = form(false, { names: [], complete: false });
+  mate.submit();
+  mate.submit();
+  expect(mate.sent).toHaveLength(0);
+  mate.read({ names: ["Quinn"], complete: true });
+  mate.read({ names: ["Quinn"], complete: true });
+  expect(mate.sent).toMatchObject([{ name: "Rhea" }]);
 });

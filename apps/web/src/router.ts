@@ -7,7 +7,7 @@ import {
 
 import { appBasePathHref } from "./basePath.ts";
 import { RoutePending } from "./components/RoutePending";
-import { pagesViewTransition } from "./pageTransitions";
+import { markPageArrival, pagesViewTransition } from "./pageTransitions";
 import { routeTree } from "./routeTree.gen";
 
 /**
@@ -20,7 +20,7 @@ export const stringifySearch = stringifySearchWith(JSON.stringify, (value: strin
 export const parseSearch = defaultParseSearch;
 
 export function getRouter(history: RouterHistory) {
-  return createRouter({
+  const router = createRouter({
     routeTree,
     history,
     // The bundle may be hosted under a path prefix; without it every route
@@ -35,6 +35,8 @@ export function getRouter(history: RouterHistory) {
     // The overview, a project's page and a place's page cross-fade into each other.
     ...pagesViewTransition(),
   });
+  markPageArrival(router);
+  return router;
 }
 
 export type AppRouter = ReturnType<typeof getRouter>;

@@ -145,7 +145,11 @@ export function ZeropsNewMateForm({
   }>({});
   // Add was pressed before everything it needs was read, knowing the recipe as it then stood;
   // it goes the moment the rest is read. A name changed since lets it go.
-  const [pressedFor, setPressedFor] = useState<NewMateRecipe | null>(null);
+  const [pressedFor, setPressedFor] = useState<{
+    readonly recipe: NewMateRecipe;
+    /** The name on show then; blank while the names are unread. */
+    readonly bot: string;
+  } | null>(null);
   // Add was pressed: from then on what is wrong with the name is said, as it is typed.
   const [pressed, setPressed] = useState(false);
   // A press waiting on the recipe is dropped once the project is read as taking no Mate: were the
@@ -165,9 +169,10 @@ export function ZeropsNewMateForm({
     another: proposeAnotherName,
   });
   // A proposal swapped under a waiting press is not the name that was pressed: the press lets go.
+  // Pressed with no name on show yet, it goes with the first one offered.
   if (offered.proposal !== proposal) {
     setProposal(offered.proposal);
-    setPressedFor(null);
+    if (pressedFor?.bot !== "") setPressedFor(null);
   }
   const { botName, submit } = offered;
 
@@ -185,14 +190,13 @@ export function ZeropsNewMateForm({
   const due =
     pressedFor !== null &&
     submit.kind === "create" &&
-    (submit.recipe.kind === "tier" || pressedFor === "none");
+    (submit.recipe.kind === "tier" || pressedFor.recipe === "none");
   const waiting = pressedFor !== null && submit.kind === "wait";
   const words = newMateWords({
     groupName,
     botName,
     recipe,
-    // Pressed with no name yet: it says what it waits on, and the person presses the name it offers.
-    waitingOn: submit.kind === "wait" && (waiting || (pressed && bot === "")) ? submit.on : null,
+    waitingOn: waiting ? submit.on : null,
   });
   const refused = pressed && submit.kind === "refuse" ? submit.error : undefined;
   const limited = (forecast ?? null) !== null;
@@ -224,7 +228,7 @@ export function ZeropsNewMateForm({
     if (closed !== undefined || limited) return;
     setPressed(true);
     if (submit.kind === "create") return create(submit.recipe);
-    setPressedFor(submit.kind !== "refuse" && bot !== "" ? recipe : null);
+    setPressedFor(submit.kind === "wait" ? { recipe, bot } : null);
   };
 
   // The reads a press waited on have arrived: it goes. A name refused meanwhile is said instead.

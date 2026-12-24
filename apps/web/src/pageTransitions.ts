@@ -22,6 +22,9 @@ const PAGES_TRAIL = "pages-trail";
 /** New project's Create landing on its first Mate's view: the face goes with it. */
 const MATE_BIRTH = "mate-birth";
 
+/** Set on the root once the next page is drawn: `foundation.css` captures only the page being left. */
+const PAGE_ARRIVED = "data-page-arrived";
+
 /** Where a New project's Create lands (`newProjectView`). */
 const BIRTH_PATH = /^\/mate\/new\/[^/]+\/?$/;
 
@@ -124,4 +127,23 @@ export function pagesViewTransition():
     typeof CSS !== "undefined" &&
     CSS.supports("selector(:active-view-transition-type(a))");
   return typed ? { defaultViewTransition: { types: pageTransitionTypes } } : {};
+}
+
+/**
+ * Marks the root from a navigation's next page being drawn until another navigation begins. The
+ * browser gives no press to a page it has captured, so only the page being left is captured.
+ */
+export function markPageArrival(router: {
+  startViewTransition: (update: () => Promise<void>) => void;
+}): void {
+  if (typeof document === "undefined") return;
+  const root = document.documentElement;
+  const start = router.startViewTransition;
+  router.startViewTransition = (update) => {
+    root.removeAttribute(PAGE_ARRIVED);
+    start(async () => {
+      await update();
+      root.setAttribute(PAGE_ARRIVED, "");
+    });
+  };
 }
