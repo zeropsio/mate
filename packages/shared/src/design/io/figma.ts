@@ -19,6 +19,13 @@ import { decompress } from "fzstd";
 import { BROUGHT_ATTRIBUTE } from "../compose.ts";
 import { broughtClassesFor } from "./brought.ts";
 import { readKiwiMessage, readKiwiSchema, type KiwiValue } from "./kiwi.ts";
+import {
+  isTextStyleName,
+  TEXT_STYLE_PROPERTIES,
+  textStyleName,
+  writeTextStyle,
+  type TextStyleProperty,
+} from "../textStyles.ts";
 
 type Record_ = { readonly [field: string]: KiwiValue };
 
@@ -812,6 +819,59 @@ export function figmaToDesign(
     const name = alias ? variables.get(refOf(alias)) : undefined;
     return name ? `var(${name})` : undefined;
   };
+  /** A text's type as CSS: its face, size, weight, line height, letter spacing and case. */
+  const typeOf = (node: Record_): Array<readonly [string, string]> => {
+    const css: Array<readonly [string, string]> = [];
+    const font = (node.fontName ?? {}) as Record_;
+    const family = String(font.family ?? "");
+    const meta = (
+      (((node.derivedTextData ?? {}) as Record_).fontMetaData ?? []) as ReadonlyArray<Record_>
+    )[0];
+    const style = String(font.style ?? "");
+    const weight = num(
+      meta?.fontWeight,
+      WEIGHTS.find(([pattern]) => pattern.test(style))?.[1] ?? 400,
+    );
+    if (family) css.push(["font-family", /\s/u.test(family) ? `"${family}"` : family]);
+    css.push(["font-size", boundOf(node, "FONT_SIZE") ?? px(num(node.fontSize, 16))]);
+    css.push(["font-weight", String(weight)]);
+    if (/italic/iu.test(style)) css.push(["font-style", "italic"]);
+    const lineHeight = (node.lineHeight ?? {}) as Record_;
+    // Figma's auto line height is the font's own: CSS's normal, not the screen's 1.5.
+    if (lineHeight.units === "PIXELS") css.push(["line-height", px(num(lineHeight.value))]);
+    else if (lineHeight.units === "PERCENT" && num(lineHeight.value) > 0) {
+      css.push(["line-height", String(Math.round(num(lineHeight.value)) / 100)]);
+    } else css.push(["line-height", "normal"]);
+    const spacing = (node.letterSpacing ?? {}) as Record_;
+    if (num(spacing.value) !== 0) {
+      css.push([
+        "letter-spacing",
+        spacing.units === "PERCENT" ? `${num(spacing.value) / 100}em` : px(num(spacing.value)),
+      ]);
+    }
+    if (node.textCase === "UPPER") css.push(["text-transform", "uppercase"]);
+    else if (node.textCase === "LOWER") css.push(["text-transform", "lowercase"]);
+    else if (node.textCase === "TITLE") css.push(["text-transform", "capitalize"]);
+    return css;
+  };
+  /**
+   * The file's text styles (a TEXT node whose `styleType` is TEXT, on a page of none), by each
+   * key a text names one by: each a style of the design's theme, `Heading/Large` → heading-large.
+   */
+  const textStyles = new Map<
+    string,
+    { readonly name: string; readonly look: ReadonlyArray<readonly [string, string]> }
+  >();
+  const styleNames = new Set<string>();
+  for (const node of tree.byId.values()) {
+    if (node.styleType !== "TEXT") continue;
+    let name = textStyleName(String(node.name ?? "")) ?? "style";
+    for (let index = 2; styleNames.has(name) || !isTextStyleName(name); index++)
+      name = `${textStyleName(String(node.name ?? "")) ?? "style"}-${index}`;
+    styleNames.add(name);
+    const entry = { name, look: typeOf(node) };
+    for (const key of keysOf(node)) textStyles.set(key, entry);
+  }
 
   // Components: one part each, named after the component.
   const partNames = new Map<string, string>();
@@ -1200,36 +1260,25 @@ export function figmaToDesign(
       const meta = (
         (((node.derivedTextData ?? {}) as Record_).fontMetaData ?? []) as ReadonlyArray<Record_>
       )[0];
-      const style = String(font.style ?? "");
-      const weight = num(
-        meta?.fontWeight,
-        WEIGHTS.find(([pattern]) => pattern.test(style))?.[1] ?? 400,
-      );
       if (family) {
-        css.push(["font-family", /\s/u.test(family) ? `"${family}"` : family]);
+        const weight = num(
+          meta?.fontWeight,
+          WEIGHTS.find(([pattern]) => pattern.test(String(font.style ?? "")))?.[1] ?? 400,
+        );
         families.set(family, (families.get(family) ?? new Set()).add(weight));
       }
-      css.push(["font-size", boundOf(node, "FONT_SIZE") ?? px(num(node.fontSize, 16))]);
-      css.push(["font-weight", String(weight)]);
-      if (/italic/iu.test(style)) css.push(["font-style", "italic"]);
-      const lineHeight = (node.lineHeight ?? {}) as Record_;
-      // Figma's auto line height is the font's own: CSS's normal, not the screen's 1.5.
-      if (lineHeight.units === "PIXELS") css.push(["line-height", px(num(lineHeight.value))]);
-      else if (lineHeight.units === "PERCENT" && num(lineHeight.value) > 0) {
-        css.push(["line-height", String(Math.round(num(lineHeight.value)) / 100)]);
-      } else css.push(["line-height", "normal"]);
-      const spacing = (node.letterSpacing ?? {}) as Record_;
-      if (num(spacing.value) !== 0) {
-        css.push([
-          "letter-spacing",
-          spacing.units === "PERCENT" ? `${num(spacing.value) / 100}em` : px(num(spacing.value)),
-        ]);
+      // A text in one of the file's text styles carries its class, and of its type only what
+      // differs from the style.
+      const look = typeOf(node);
+      const styled = textStyles.get(refOf(node.styleIdForText));
+      if (styled !== undefined) css.push(["class", `text-${styled.name}`]);
+      for (const [property, value] of look) {
+        if (styled?.look.some(([each, own]) => each === property && own === value) !== true)
+          css.push([property, value]);
       }
       const align = String(node.textAlignHorizontal ?? "LEFT");
       if (align !== "LEFT")
         css.push(["text-align", align === "JUSTIFIED" ? "justify" : align.toLowerCase()]);
-      if (node.textCase === "UPPER") css.push(["text-transform", "uppercase"]);
-      else if (node.textCase === "LOWER") css.push(["text-transform", "lowercase"]);
       if (node.textDecoration === "UNDERLINE") css.push(["text-decoration-line", "underline"]);
       else if (node.textDecoration === "STRIKETHROUGH")
         css.push(["text-decoration-line", "line-through"]);
@@ -1766,18 +1815,26 @@ export function figmaToDesign(
       ([family, weights]) =>
         `@import url("https://fonts.googleapis.com/css2?family=${encodeURIComponent(family).replaceAll("%20", "+")}:wght@${[...weights].sort((a, b) => a - b).join(";")}&display=swap");`,
     );
-  if (themeLines.size > 0 || imports.length > 0) {
+  if (themeLines.size > 0 || imports.length > 0 || textStyles.size > 0) {
     const base = themeLines.get("") ?? [];
     const blocks = [...themeLines].filter(([block]) => block !== "");
-    files.push({
-      file: "theme.css",
-      text:
-        [
-          ...imports,
-          ...(base.length > 0 ? [`@theme {\n${base.join("\n")}\n}`] : []),
-          ...blocks.map(([block, lines]) => `${block} {\n${lines.join("\n")}\n}`),
-        ].join("\n\n") + "\n",
-    });
+    let text =
+      [
+        ...imports,
+        ...(base.length > 0 || textStyles.size > 0 ? [`@theme {\n${base.join("\n")}\n}`] : []),
+        ...blocks.map(([block, lines]) => `${block} {\n${lines.join("\n")}\n}`),
+      ].join("\n\n") + "\n";
+    for (const style of new Set(textStyles.values())) {
+      const value = (property: TextStyleProperty) =>
+        style.look.find(([each]) => each === property)?.[1] ?? null;
+      text = writeTextStyle(text, {
+        name: style.name,
+        values: Object.fromEntries(
+          TEXT_STYLE_PROPERTIES.map((property) => [property, value(property)]),
+        ) as Record<TextStyleProperty, string | null>,
+      });
+    }
+    files.push({ file: "theme.css", text });
   }
   return {
     files,
