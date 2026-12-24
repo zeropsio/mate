@@ -226,9 +226,8 @@ export const uninstall = (
   stopRunning();
   if (service.system === "mac") {
     if (options.forgets === true && !appServesAnother(service)) removeApp();
-    // The last thing: it ends the program that asks for it.
-    for (const name of [label(service), agentLabel(service)]) {
-      if (NodeFS.existsSync(agentPath(name))) endAgent(name);
-    }
+    // The last thing: it ends the program that asks for it. Also one whose file somebody removed:
+    // macOS keeps it until the next restart, and takes no other of its name.
+    for (const name of [label(service), agentLabel(service)]) endAgent(name);
   }
 };
