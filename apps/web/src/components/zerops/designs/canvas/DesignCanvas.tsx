@@ -598,6 +598,7 @@ function CanvasStage({
   const [leftBar, setLeftBar] = useState<HTMLElement | null>(null);
   const [rightBar, setRightBar] = useState<HTMLElement | null>(null);
   const zoomBehind = useZoomBehind(stage, leftBar, rightBar);
+  const leftRoom = useLeftRoom(stage, rightBar);
 
   useCanvasHands(stage, store, {
     onAsk,
@@ -884,7 +885,11 @@ function CanvasStage({
       ) : sourceState === "refused" ? (
         <Standing title="This design cannot be opened">You may not see this Mate's files.</Standing>
       ) : null}
-      <div className="absolute top-3 empty:hidden" ref={setLeftBar} style={{ left: 12 }}>
+      <div
+        className="absolute top-3 empty:hidden"
+        ref={setLeftBar}
+        style={{ left: BAR_EDGE, maxWidth: leftRoom }}
+      >
         {past ? (
           // An earlier state looked at: the corner is its own bar, back to now first.
           past
@@ -1167,6 +1172,8 @@ function BarMore({
 
 /** Between the corner bars, as between a bar and its card. */
 const BARS_APART = 8;
+/** From the stage's edge to its corner bar. */
+const BAR_EDGE = 12;
 /** What the zoom's number takes in its bar: its press and the gap before it, under a finger. */
 const ZOOM_ROOM = 72;
 
@@ -1185,13 +1192,41 @@ function useZoomBehind(
     if (!stage || !left || !right) return;
     const read = () => {
       const free = right.getBoundingClientRect().left - left.getBoundingClientRect().right;
-      setBehind((was) => free < BARS_APART + (was ? ZOOM_ROOM : 0));
+      // A corner bar held back to its room (`useLeftRoom`) stands exactly apart: that is short too.
+      setBehind((was) => free < BARS_APART + 1 + (was ? ZOOM_ROOM : 0));
     };
     const observer = new ResizeObserver(read);
     for (const each of [stage, left, right]) observer.observe(each);
     return () => observer.disconnect();
   }, [stage, left, right]);
   return behind;
+}
+
+/**
+ * How wide the corner bar may be: up to the view's bar and apart from it, so that it never lies on
+ * it at any width (its words give way first).
+ */
+function useLeftRoom(stage: HTMLElement | null, right: HTMLElement | null): number | undefined {
+  const [room, setRoom] = useState<number | undefined>(undefined);
+  useEffect(() => {
+    if (!stage || !right) return;
+    const read = () =>
+      setRoom(
+        Math.max(
+          0,
+          Math.floor(
+            right.getBoundingClientRect().left -
+              stage.getBoundingClientRect().left -
+              BAR_EDGE -
+              BARS_APART,
+          ),
+        ),
+      );
+    const observer = new ResizeObserver(read);
+    for (const each of [stage, right]) observer.observe(each);
+    return () => observer.disconnect();
+  }, [stage, right]);
+  return room;
 }
 
 /** Where an element stands from the window's left, no glide it is in counted. */
@@ -1319,8 +1354,10 @@ function LookingLine({ look }: { readonly look: DesignCanvasProps["look"] }) {
   return (
     <>
       <Separator className="mx-1 h-4" orientation="vertical" />
-      <span className="flex h-7 items-center px-2 whitespace-nowrap">
-        <Text variant="remark">{looking.words}</Text>
+      <span className="flex h-7 min-w-0 items-center px-2">
+        <Text truncate variant="remark">
+          {looking.words}
+        </Text>
       </span>
       {looking.press ? (
         <Tip label={looking.press.does ?? looking.press.label} side="bottom">
