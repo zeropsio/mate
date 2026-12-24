@@ -1,0 +1,234 @@
+/**
+ * A person's edit of a page as the ops that say it (SAVES-OPS.md §2), made at the moment of the
+ * edit from the page as it stands and its elements' ids: what the canvas names by node becomes
+ * what every Mate names by id. Duplicate is inserts, wrap an insert and moves, unwrap moves and a
+ * delete. Pure: the values an element had are read by the caller's `valueOf` (the inspector's
+ * reading), the rest from the page's own text.
+ */
+import { applyEdit } from "./edit.ts";
+import type { NodeId, ScreenEdit, ScreenTree } from "./model.ts";
+import type { Id, IdText, Op, Place } from "./ops.ts";
+import { readScreen } from "./tree.ts";
+
+/** The step an edit is made in: its seat and counter name what it puts in (`s:<seat>:<clock>:<n>`). */
+export interface EditStep {
+  readonly seat: string;
+  readonly clock: number;
+}
+
+/** A page's elements but its body, in document order: the places its ids are kept by. */
+const ordered = (tree: ScreenTree): ReadonlyArray<NodeId> =>
+  [...tree.nodes.values()]
+    .filter((node) => node.id !== tree.body)
+    .toSorted((a, b) => a.range[0] - b.range[0])
+    .map(({ id }) => id);
+
+/** How many elements a piece holds, itself among them. */
+const sizeOf = (tree: ScreenTree, node: NodeId): number =>
+  1 + (tree.nodes.get(node)?.children ?? []).reduce((sum, child) => sum + sizeOf(tree, child), 0);
+
+export function editOps(
+  page: IdText,
+  edit: ScreenEdit,
+  step: EditStep,
+  valueOf: (node: NodeId, prop: string) => string | null,
+): ReadonlyArray<Op> {
+  const tree = readScreen(page.text);
+  const order = ordered(tree);
+  const idOf = (node: NodeId): Id => {
+    if (node === tree.body) return "body";
+    const id = page.ids.get(order.indexOf(node));
+    if (id === undefined) throw new Error(`no id for ${node}`);
+    return id;
+  };
+  let made = 0;
+  const fresh = (): Id => `s:${step.seat}:${String(step.clock)}:${String(made++)}`;
+  const children = (parent: NodeId) => tree.nodes.get(parent)?.children ?? [];
+  /** Where a child stands: after its sibling before it. */
+  const placeOf = (node: NodeId): Place => {
+    const parent = tree.nodes.get(node)?.parent ?? tree.body;
+    const siblings = children(parent);
+    const at = siblings.indexOf(node);
+    return { parent: idOf(parent), after: at <= 0 ? null : idOf(siblings[at - 1]!) };
+  };
+  /** The place at a gap among a parent's children, the moved ones not counted. */
+  const gapOf = (parent: NodeId, index: number, leaving: ReadonlySet<NodeId>): Place => {
+    const before = children(parent)
+      .slice(0, index)
+      .filter((child) => !leaving.has(child));
+    const last = before.at(-1);
+    return { parent: idOf(parent), after: last === undefined ? null : idOf(last) };
+  };
+  const source = (node: NodeId) => {
+    const [from, to] = tree.nodes.get(node)!.range;
+    return page.text.slice(from, to);
+  };
+  const deleteOf = (node: NodeId): Op => {
+    const at = order.indexOf(node);
+    return {
+      op: "delete",
+      id: idOf(node),
+      was: source(node),
+      ids: order.slice(at, at + sizeOf(tree, node)).map(idOf),
+      ...placeOf(node),
+    };
+  };
+  /** Moves of nodes into one gap, in their order, each after the one before it. */
+  const movesInto = (nodes: ReadonlyArray<NodeId>, start: Place): ReadonlyArray<Op> => {
+    let after = start.after;
+    return nodes.map((node) => {
+      const op: Op = {
+        op: "move",
+        id: idOf(node),
+        from: placeOf(node),
+        parent: start.parent,
+        after,
+      };
+      after = idOf(node);
+      return op;
+    });
+  };
+  switch (edit.kind) {
+    case "style":
+      return edit.nodes.flatMap((node) =>
+        Object.entries(edit.set).map(([prop, to]) => ({
+          op: "style" as const,
+          id: idOf(node),
+          prop,
+          to,
+          from: valueOf(node, prop),
+          ...(edit.when === undefined ? {} : { when: edit.when }),
+        })),
+      );
+    case "attribute":
+      return edit.nodes.flatMap((node): ReadonlyArray<Op> => {
+        const from = tree.nodes.get(node)?.attributes.get(edit.name) ?? null;
+        if (edit.name !== "class")
+          return [{ op: "attr", id: idOf(node), name: edit.name, to: edit.value, from }];
+        // One op per class, never the whole attribute.
+        const was = new Set((from ?? "").split(/\s+/u).filter(Boolean));
+        const now = new Set((edit.value ?? "").split(/\s+/u).filter(Boolean));
+        return [
+          ...[...was]
+            .filter((name) => !now.has(name))
+            .map((name) => ({
+              op: "class" as const,
+              id: idOf(node),
+              name,
+              to: false,
+              from: true,
+            })),
+          ...[...now]
+            .filter((name) => !was.has(name))
+            .map((name) => ({
+              op: "class" as const,
+              id: idOf(node),
+              name,
+              to: true,
+              from: false,
+            })),
+        ];
+      });
+    case "text": {
+      const node = tree.nodes.get(edit.node);
+      const from = node ? textOf(page.text, tree, edit.node) : "";
+      return [{ op: "text", id: idOf(edit.node), to: edit.text, from }];
+    }
+    case "words":
+      // What the words were is the page's own: the Mate reads it again where it applies them.
+      return [{ op: "runs", id: idOf(edit.node), to: edit.runs, from: [] }];
+    case "insert":
+      return [
+        {
+          op: "insert",
+          id: fresh(),
+          html: edit.html,
+          ...gapOf(edit.parent, edit.index, new Set()),
+        },
+      ];
+    case "remove":
+      return edit.nodes.map(deleteOf);
+    case "move":
+      return movesInto(edit.nodes, gapOf(edit.parent, edit.index, new Set(edit.nodes)));
+    case "duplicate": {
+      // Each copy right after what it copies; its elements take the step's next ids in order.
+      return edit.nodes.map((node) => {
+        const id = fresh();
+        made += sizeOf(tree, node) - 1;
+        return {
+          op: "insert" as const,
+          id,
+          html: source(node),
+          parent: placeOf(node).parent,
+          after: idOf(node),
+        };
+      });
+    }
+    case "wrap": {
+      // The new container takes the first one's place; the wrapped ones move into it.
+      const written = applyEdit(page.text, edit, null);
+      const first = edit.nodes[0];
+      if (!written || first === undefined) return [];
+      const shell = shellOf(written.text, tree, first);
+      const id = fresh();
+      return [
+        { op: "insert", id, html: shell, ...placeOf(first) },
+        ...movesInto(edit.nodes, { parent: id, after: null }),
+      ];
+    }
+    case "unwrap": {
+      // Its children go where it stood, in their order; then it goes, empty.
+      const into = placeOf(edit.node);
+      const inner = children(edit.node);
+      return [
+        ...movesInto(inner, into),
+        {
+          op: "delete",
+          id: idOf(edit.node),
+          was: emptied(page.text, tree, edit.node),
+          ids: [idOf(edit.node)],
+          ...into,
+        },
+      ];
+    }
+    case "head": {
+      const { kind: _, ...to } = edit;
+      const from = Object.fromEntries(
+        Object.keys(to).map((key) => [key, tree.head[key as keyof typeof to]]),
+      );
+      return [{ op: "head", to, from }];
+    }
+  }
+}
+
+/** An element's whole plain words, as its text holds them between its tags. */
+function textOf(text: string, tree: ScreenTree, node: NodeId): string {
+  const found = tree.nodes.get(node);
+  if (!found) return "";
+  const [from, to] = found.range;
+  const piece = text.slice(from, to);
+  const open = piece.indexOf(">");
+  const close = piece.lastIndexOf("</");
+  return open < 0 || close < open ? "" : piece.slice(open + 1, close);
+}
+
+/** The element as it stands without what it holds: `<div class="…"></div>`. */
+function emptied(text: string, tree: ScreenTree, node: NodeId): string {
+  const found = tree.nodes.get(node);
+  if (!found) return "";
+  const [from, to] = found.range;
+  const piece = text.slice(from, to);
+  const open = piece.indexOf(">");
+  const close = piece.lastIndexOf("</");
+  return open < 0 || close < open ? piece : piece.slice(0, open + 1) + piece.slice(close);
+}
+
+/** The container a wrap wrote around `first`, empty: found in the written text where `first` stood. */
+function shellOf(written: string, tree: ScreenTree, first: NodeId): string {
+  const start = tree.nodes.get(first)!.range[0];
+  const now = readScreen(written);
+  const shell = [...now.nodes.values()].find(
+    (node) => node.range[0] === start && node.id !== now.body,
+  );
+  return shell ? emptied(written, now, shell.id) : "<div></div>";
+}
