@@ -69,6 +69,7 @@ if (handed && views && root) {
       assets: assetsOf(handed.library.assets),
     },
     mayEdit: false,
+    order: null,
     hands: [],
     // Nothing is written from here: it is looked at.
     write: () =>

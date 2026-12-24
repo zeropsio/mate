@@ -20,6 +20,8 @@ function rig() {
   sink.session();
   sink.event({
     _tag: "snapshot",
+    seat: "juno",
+    clock: 0,
     path: key.path,
     files: [file("home.html", "h1"), file("cart.html", "c1"), file("theme.css", "t1")],
     assets: [asset("assets/hero.png", "a1", "/api/assets/one")],
@@ -38,7 +40,14 @@ it("AD-DESIGNKEEPS: A change to one screen of a design keeps every other screen'
   const r = rig();
   try {
     const before = r.read();
-    r.sink.event({ _tag: "changed", files: [file("cart.html", "c2")], assets: [], removed: [] });
+    r.sink.event({
+      _tag: "changed",
+      seat: "juno",
+      clock: 0,
+      files: [file("cart.html", "c2")],
+      assets: [],
+      removed: [],
+    });
     const after = r.read();
     expect(after.files.get("cart.html")?.revision).toBe("c2");
     expect(after.files.get("home.html")).toBe(before.files.get("home.html"));
@@ -46,6 +55,8 @@ it("AD-DESIGNKEEPS: A change to one screen of a design keeps every other screen'
     // A later snapshot naming the same revisions keeps them too, and drops what it no longer names.
     r.sink.event({
       _tag: "snapshot",
+      seat: "juno",
+      clock: 0,
       path: key.path,
       files: [file("home.html", "h1"), file("cart.html", "c2")],
       assets: [],
@@ -71,11 +82,20 @@ it("AD-DESIGNOWN: The person's own edit shows as soon as the Mate answers it, a 
     });
     const written = r.read().files.get("home.html");
     expect(written?.revision).toBe("h2");
-    r.sink.event({ _tag: "changed", files: [file("cart.html", "c2")], assets: [], removed: [] });
+    r.sink.event({
+      _tag: "changed",
+      seat: "juno",
+      clock: 0,
+      files: [file("cart.html", "c2")],
+      assets: [],
+      removed: [],
+    });
     expect(r.read().files.get("home.html")).toBe(written);
     const shown = r.read();
     r.sink.event({
       _tag: "changed",
+      seat: "juno",
+      clock: 0,
       files: [file("home.html", "h2", "<title>Home</title><p>new</p>")],
       assets: [],
       removed: [],
@@ -95,6 +115,8 @@ it("AD-DESIGNGONE: A design whose folder is gone reads as gone with no screens, 
     expect(r.read().files.size).toBe(0);
     r.sink.event({
       _tag: "snapshot",
+      seat: "juno",
+      clock: 0,
       path: key.path,
       files: [file("home.html", "h3")],
       assets: [],
@@ -112,7 +134,14 @@ it("AD-DESIGNWHOGONE: A design deleted while I have it open keeps the name it wa
   const r = rig();
   try {
     const manifest = file("design.json", "m1", JSON.stringify({ name: "Saturday invite" }));
-    r.sink.event({ _tag: "changed", files: [manifest], assets: [], removed: [] });
+    r.sink.event({
+      _tag: "changed",
+      seat: "juno",
+      clock: 0,
+      files: [manifest],
+      assets: [],
+      removed: [],
+    });
     const by = [{ kind: "person", id: "ana", name: "Ana" }] as const;
     const back = "a".repeat(40);
     r.sink.event({ _tag: "gone", by, back });
@@ -147,6 +176,8 @@ it("AD-DESIGNASSET: A picture's renewed address replaces the one that lapses, th
   try {
     r.sink.event({
       _tag: "changed",
+      seat: "juno",
+      clock: 0,
       files: [],
       assets: [asset("assets/hero.png", "a1", "/api/assets/two")],
       removed: [],

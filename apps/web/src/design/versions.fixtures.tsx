@@ -18,6 +18,7 @@ import {
   memoryWrite,
   noAssets,
   textOf,
+  FIXTURE_ORDER,
 } from "./canvas.fixtures";
 
 const head = (title: string) => `<!doctype html>
@@ -323,6 +324,7 @@ export function versionsScene(kind: VersionsSceneKind): DesignCanvasProps {
       return copied.map((file) => ({ from: file, file }));
     },
     mayEdit: true,
+    order: FIXTURE_ORDER,
     write,
     putAsset: async (file) => `assets/${file.name}`,
     hands,

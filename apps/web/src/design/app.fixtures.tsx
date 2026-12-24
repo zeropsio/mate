@@ -15,7 +15,7 @@ import { DesignPanelView } from "~/components/zerops/designs/panel/DesignPanelVi
 import { DrawnDesign } from "~/components/zerops/designs/panel/DrawnDesign";
 import type { DesignSource } from "~/components/zerops/designs/source";
 
-import { memoryWrite, noAssets, textOf } from "./canvas.fixtures";
+import { memoryWrite, noAssets, textOf, FIXTURE_ORDER } from "./canvas.fixtures";
 
 import { CHECKOUT_PATH, PANEL_DESIGN_FILES } from "./designs.screens.fixtures";
 import { NOW } from "./time.fixtures";
@@ -247,6 +247,7 @@ function appScene(
     files,
     assets: new Map([[SHOP_PICTURE, { revision: "1", url: "/design-fixtures/status-wide.svg" }]]),
     mayEdit: true,
+    order: FIXTURE_ORDER,
     write,
     putAsset: async (file) => `assets/${file.name}`,
     hands: [],

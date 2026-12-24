@@ -6,6 +6,7 @@
  * The flow's view is `DesignCanvas` itself: each state hands it a source over files held here,
  * and the scripted agent writes through the session the canvas hands back (`onSession`).
  */
+import { fixtureIds, memoryMate } from "@t3tools/client-runtime/data/fixtures";
 import type { DesignText } from "@t3tools/shared/design/model";
 
 import type { DesignCanvasProps } from "~/components/zerops/designs/canvas/DesignCanvas";
@@ -560,48 +561,27 @@ export interface MemoryDesign {
 }
 
 let revisions = 0;
-export const textOf = (file: string, text: string): DesignText => ({
-  file,
-  revision: `r${++revisions}`,
-  text,
-});
+export const textOf = (file: string, text: string): DesignText => {
+  const revision = `r${++revisions}`;
+  const ids = fixtureIds(file, text, revision);
+  return { file, revision, text, ...(ids === undefined ? {} : { ids }) };
+};
+
+/** The test page's Mate's place in the order: Juno, nothing heard yet. */
+export const FIXTURE_ORDER = { seat: "juno", clock: 0 } as const;
 
 export const memoryFiles = (files: Readonly<Record<string, string>>) =>
   new Map(Object.entries(files).map(([file, text]) => [file, textOf(file, text)]));
 
 /**
- * Writes all or none: a stale base answers `conflict` with the files as they stand. `apply` hands
- * the new files to the host, which makes the next source.
+ * The test page's Mate (`memoryMate`): a canvas's steps folded as every Mate folds them, answered
+ * with what it took. `apply` hands the new files to the host, which makes the next source.
  */
 export function memoryWrite(
   current: () => ReadonlyMap<string, DesignText>,
   apply: (next: ReadonlyMap<string, DesignText>) => void,
 ) {
-  return async (edits: ReadonlyArray<DesignEdit>): Promise<DesignWriteAnswer> => {
-    // A Mate answers over the network: never in the same task.
-    await new Promise((resolve) => setTimeout(resolve, 40));
-    const files = current();
-    const stale = edits.filter((edit) => (files.get(edit.file)?.revision ?? null) !== edit.base);
-    if (stale.length > 0) {
-      return {
-        kind: "conflict",
-        files: stale.flatMap((edit) => files.get(edit.file) ?? []),
-        removed: stale.filter((edit) => !files.has(edit.file)).map((edit) => edit.file),
-      };
-    }
-    const next = new Map(files);
-    const written: DesignText[] = [];
-    for (const edit of edits) {
-      if (edit.text === null) next.delete(edit.file);
-      else {
-        const text = textOf(edit.file, edit.text);
-        next.set(edit.file, text);
-        written.push(text);
-      }
-    }
-    apply(next);
-    return { kind: "written", files: written };
-  };
+  return memoryMate(current, apply, { later: (then, ms) => setTimeout(then, ms) });
 }
 
 export const noAssets: DesignSource["assets"] = new Map();
@@ -940,6 +920,7 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
     files,
     assets: assets.now(),
     mayEdit: kind !== "look-only",
+    order: FIXTURE_ORDER,
     write,
     putAsset: assets.put,
     // Open fonts as a Mate finds them: three families, and a take that answers after a moment.

@@ -126,7 +126,7 @@ import { DesignBesideContext } from "~/components/zerops/designs/app/designBesid
 import { DesignPanelView } from "~/components/zerops/designs/panel/DesignPanelView";
 import { DrawnDesign } from "~/components/zerops/designs/panel/DrawnDesign";
 import type { DesignSource } from "~/components/zerops/designs/source";
-import { noAssets } from "./canvas.fixtures";
+import { noAssets, FIXTURE_ORDER } from "./canvas.fixtures";
 import { NOW } from "./time.fixtures";
 
 const params = new URLSearchParams(location.search);
@@ -2679,6 +2679,7 @@ function Beside() {
       files,
       assets: noAssets,
       mayEdit: true,
+      order: FIXTURE_ORDER,
       write: async () => ({ kind: "failed", message: "A fixture writes nothing." }),
       putAsset: async () => {
         throw new Error("A fixture keeps no pictures.");

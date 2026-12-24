@@ -21,6 +21,7 @@ const twoRows = (path: string): DesignSource => ({
   ),
   assets: new Map(),
   mayEdit: true,
+  order: { seat: "juno", clock: 0 },
   hands: [],
   write: () => Promise.reject(new Error("nothing is written here")),
   putAsset: () => Promise.reject(new Error("no pictures here")),

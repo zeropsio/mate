@@ -7,12 +7,7 @@ import { designFileKind } from "@t3tools/shared/design/format";
 import type { NodeId, ScreenTree } from "@t3tools/shared/design/model";
 import { elementOrder } from "@t3tools/shared/design/tree";
 import {
-  applyOps,
-  diffOps,
   fileNow,
-  idsOf,
-  type Id,
-  type IdMap,
   type IdText,
   type LostOp,
   type Op,
@@ -29,33 +24,6 @@ export const hasIds = (file: string): boolean => {
   const kind = designFileKind(file);
   return kind === "screen" || kind === "part";
 };
-
-const NO_IDS: IdMap = new Map();
-
-/**
- * The ids of a file as the Mate shows it: those it names (`DesignFile.ids`); from a Mate that
- * names none, those of the text it held before carried by likeness, else the revision's own.
- */
-export function idsOfFile(
-  file: string,
-  told: {
-    readonly text: string;
-    readonly revision: string;
-    readonly ids?: ReadonlyArray<Id> | undefined;
-  },
-  held: IdText | undefined,
-): IdMap {
-  if (!hasIds(file)) return NO_IDS;
-  if (told.ids !== undefined) return new Map(told.ids.map((id, at) => [at, id] as const));
-  if (held === undefined) return idsOf(told.text, told.revision);
-  if (held.text === told.text) return held.ids;
-  return applyOps(
-    file,
-    held.text,
-    held.ids,
-    diffOps(held, told.text, { seat: `here~${told.revision}`, clock: 0 }),
-  ).ids;
-}
 
 /** The ops a step names as taken back. */
 const undoneBy = (step: OpStep): ReadonlyArray<StepStamp> =>

@@ -122,10 +122,10 @@ export interface DesignRead {
   readonly gone?: MateDesignRead["gone"];
   readonly write: (edits: ReadonlyArray<DesignFileEdit>) => Promise<MateDesignWriteAnswer>;
   /**
-   * The Mate's seat and the highest counter of a step it has seen of the design: a canvas writes
-   * its edits as steps beside the text. Absent or null: an older Mate, which takes texts alone.
+   * The Mate's seat and the highest counter of a step it has seen of the design: a canvas stamps
+   * its steps by it, and takes no edit before it is read (null).
    */
-  readonly order?: MateDesignRead["order"];
+  readonly order: MateDesignRead["order"];
   /**
    * Where the person's steps wait in this browser until the Mate holds them, and the mark a canvas
    * stamps them with. Absent: nothing is kept, and a canvas takes a mark of its own.

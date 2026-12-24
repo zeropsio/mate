@@ -147,3 +147,98 @@ export function designMates(
   }
   return mates;
 }
+
+/** A fixture file's ids, as from before ops (`c:<revision>:n`), for a page or a component. */
+export const fixtureIds = (
+  file: string,
+  text: string,
+  revision: string,
+): ReadonlyArray<string> | undefined =>
+  designFileKind(file) === "screen" || designFileKind(file) === "part"
+    ? [...idsOf(text, revision).values()]
+    : undefined;
+
+/**
+ * The one Mate of a test page that has no other, in memory: it takes a canvas's steps once each
+ * and shows each file as every Mate folds them (`fileNow`), answering `took`. A file changed
+ * under it (a scripted turn) is its new start, and the design list's whole texts are taken as
+ * they come; a stale base of those answers `conflict`. `apply` hands the files to the host.
+ */
+export function memoryMate(
+  current: () => ReadonlyMap<string, DesignText>,
+  apply: (next: ReadonlyMap<string, DesignText>) => void,
+  options: { readonly later: (then: () => void, ms: number) => void },
+): (edits: ReadonlyArray<DesignFileEdit>) => Promise<MateDesignWriteAnswer> {
+  /** Per file: the text it started from, its steps since, and what that made. */
+  const held = new Map<string, { from: IdText | null; steps: OpStep[]; made: string | null }>();
+  const keys = new Set<string>();
+  let revision = 0;
+  const idText = (file: DesignText): IdText => ({
+    text: file.text,
+    ids: new Map(
+      (file.ids ?? fixtureIds(file.file, file.text, file.revision) ?? []).map(
+        (id, at) => [at, id] as const,
+      ),
+    ),
+  });
+  return async (edits) => {
+    // A Mate answers over the network: never in the same task.
+    await new Promise<void>((resolve) => options.later(resolve, 40));
+    const files = current();
+    const texts = edits.filter((edit) => edit.steps === undefined);
+    const stale = texts.filter((edit) => (files.get(edit.file)?.revision ?? null) !== edit.base);
+    if (stale.length > 0)
+      return {
+        kind: "conflict",
+        files: stale.flatMap((edit) => files.get(edit.file) ?? []),
+        removed: stale.filter((edit) => !files.has(edit.file)).map((edit) => edit.file),
+      };
+    const next = new Map(files);
+    const written: DesignText[] = [];
+    const took: Array<{ seat: string; clock: number }> = [];
+    const theme = files.get("theme.css")?.text ?? null;
+    for (const edit of edits) {
+      const now = files.get(edit.file);
+      if (edit.steps === undefined) {
+        held.delete(edit.file);
+        if (edit.text === null) next.delete(edit.file);
+        else {
+          const name = `m${String(++revision)}`;
+          const ids = fixtureIds(edit.file, edit.text, name);
+          const one = { file: edit.file, revision: name, text: edit.text, ...(ids ? { ids } : {}) };
+          next.set(edit.file, one);
+          written.push(one);
+        }
+        continue;
+      }
+      let one = held.get(edit.file);
+      // Changed under it since it last showed it: what stands now is where its steps go on.
+      if (one === undefined || one.made !== (now?.text ?? null))
+        one = { from: now === undefined ? null : idText(now), steps: [], made: null };
+      for (const step of edit.steps) {
+        took.push({ seat: step.seat, clock: step.clock });
+        const key = `${step.seat}:${String(step.clock)}:${edit.file}`;
+        if (keys.has(key)) continue;
+        keys.add(key);
+        one.steps.push({ ...step, file: edit.file });
+      }
+      const done = fileNow(edit.file, one.from, one.steps, { theme }).file;
+      one.made = done?.text ?? null;
+      held.set(edit.file, one);
+      if (done === null) next.delete(edit.file);
+      else if (now?.text === done.text) written.push(now);
+      else {
+        const shown = {
+          file: edit.file,
+          revision: `m${String(++revision)}`,
+          text: done.text,
+          ids: [...done.ids.values()],
+        };
+        next.set(edit.file, shown);
+        written.push(shown);
+      }
+    }
+    apply(next);
+    return { kind: "written", files: written, took };
+  };
+}

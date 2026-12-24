@@ -20,6 +20,7 @@ it("PPL-HELD: What a person draws while the Mate is away stands, waits unsent, a
     files,
     assets: new Map(),
     mayEdit: true,
+    order: { seat: "juno", clock: 0 },
     hands: [],
     write: async (edits) => {
       sent.push(edits);
@@ -31,6 +32,9 @@ it("PPL-HELD: What a person draws while the Mate is away stands, waits unsent, a
           text: edit.text ?? "",
           revision: `r${String(sent.length)}`,
         })),
+        took: edits.flatMap((edit) =>
+          (edit.steps ?? []).map(({ seat, clock }) => ({ seat, clock })),
+        ),
       };
     },
     putAsset: () => Promise.reject(new Error("no pictures here")),

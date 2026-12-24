@@ -17,6 +17,7 @@ it("CNV-UNDOTYPING: My own undo taking away the line I am writing in ends the wr
     files: new Map([[HOME, { file: HOME, text, revision: text }]]),
     assets: new Map(),
     mayEdit: true,
+    order: { seat: "juno", clock: 0 },
     hands: [],
     write: () => new Promise(() => {}),
     putAsset: () => Promise.reject(new Error("no pictures here")),

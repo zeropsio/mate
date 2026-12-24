@@ -24,6 +24,7 @@ it("CNV-NEW-ROWED: A screen a person makes with no place of its own (a page past
     files,
     assets: new Map(),
     mayEdit: true,
+    order: { seat: "juno", clock: 0 },
     hands: [],
     write: async (edits) => {
       sent.push(edits);
@@ -31,6 +32,9 @@ it("CNV-NEW-ROWED: A screen a person makes with no place of its own (a page past
       return {
         kind: "written",
         files: edits.map((edit) => ({ file: edit.file, text: edit.text ?? "", revision: "r1" })),
+        took: edits.flatMap((edit) =>
+          (edit.steps ?? []).map(({ seat, clock }) => ({ seat, clock })),
+        ),
       };
     },
     putAsset: () => Promise.reject(new Error("no pictures here")),

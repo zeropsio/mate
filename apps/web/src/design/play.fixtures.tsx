@@ -14,7 +14,7 @@ import type { DesignCanvasProps } from "~/components/zerops/designs/canvas/Desig
 import { SessionInspector } from "~/components/zerops/designs/inspector/SessionInspector";
 import type { Playing } from "~/components/zerops/designs/io/playing";
 
-import { memoryFiles, memoryWrite, noAssets } from "./canvas.fixtures";
+import { memoryFiles, memoryWrite, noAssets, FIXTURE_ORDER } from "./canvas.fixtures";
 
 const screen = (title: string, width: number, body: string, height?: number) => `<!doctype html>
 <title>${title}</title>
@@ -217,6 +217,7 @@ export function playScene(kind: PlaySceneKind): DesignCanvasProps {
       files,
       assets: noAssets,
       mayEdit: true,
+      order: FIXTURE_ORDER,
       write,
       putAsset: async (file) => `assets/${file.name}`,
       appFiles: async () => [],

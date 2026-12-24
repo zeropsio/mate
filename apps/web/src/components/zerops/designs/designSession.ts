@@ -107,7 +107,6 @@ import {
   foldFile,
   followByIds,
   hasIds,
-  idsOfFile,
   runOn,
   setsValuesOnly,
   stampKey,
@@ -1060,6 +1059,17 @@ const KEEPS_CHOICE: ReadonlySet<ScreenEdit["kind"]> = new Set([
   "text",
   "words",
 ]);
+/**
+ * Whether a person may draw on a source: one who may edit, once the Mate's place in the order is
+ * read with the design (every step is stamped by it), and never a design found in a copy, which is
+ * only looked at. Before the read, the design is being read.
+ */
+const drawable = (source: DesignSource): boolean =>
+  source.mayEdit &&
+  source.order !== undefined &&
+  source.order !== null &&
+  source.order.look !== true;
+
 /** A held arrow repeats every 33 ms, a scrub moves each frame: a pause this long ends the run. */
 const RUN_MS = 1000;
 const HISTORY_HELD = 200;
@@ -1603,14 +1613,21 @@ export function createDesignSession(
       }
     };
 
-    /** The person's next step's stamp: their seat at this Mate, one past every counter seen. */
+    /**
+     * The person's next step's stamp: their seat at this Mate, one past every counter seen. Edits
+     * are taken only once the Mate's order is read (`mayEdit`), so it is always there.
+     */
     const stampNow = (): StepStamp => {
-      clockSeen = Math.max(clockSeen, latest.order?.clock ?? 0) + 1;
+      const order = latest.order;
+      if (order === undefined || order === null)
+        throw new Error("A step is stamped only once its Mate's order is read.");
+      clockSeen = Math.max(clockSeen, order.clock) + 1;
+      // A test page hands no store of unsent steps: its canvas takes a mark of its own.
       mark ??= latest.unsent?.claimMark() ?? {
         mark: Math.random().toString(36).slice(2, 10),
         release: () => {},
       };
-      return { seat: `${latest.order?.seat ?? "here"}.${mark.mark}`, clock: clockSeen };
+      return { seat: `${order.seat}.${mark.mark}`, clock: clockSeen };
     };
 
     /**
@@ -1639,57 +1656,6 @@ export function createDesignSession(
       }
       keptSeats = new Set(bySeat.keys());
       if (get().unkept !== unkept) set({ unkept });
-    };
-
-    /**
-     * What was drawn while the Mate spoke no steps and it never took, made again as steps of the
-     * seat it speaks now: per file, from the text it was drawn on (its elements named by the Mate's
-     * ids: by place where the Mate holds that text still, by likeness where it changed meanwhile)
-     * to the text it made. What somebody else changed meanwhile stands; what was taken before
-     * never goes again. The undo of a step from before goes: nothing names it any more.
-     */
-    const remake = (before: {
-      readonly shown: ReadonlyMap<string, DesignText>;
-      readonly on: ReadonlyMap<string, DesignText>;
-    }) => {
-      const files = new Set(pending.map(({ step }) => step.file));
-      const fresh: PendingStep[] = [];
-      for (const file of files) {
-        const was = before.on.get(file);
-        const now = confirmed.get(file);
-        let base: IdText | null = null;
-        if (was !== undefined) {
-          const named = idText(was);
-          const mate = now === undefined ? undefined : idText(now);
-          let map = new Map<string, string>();
-          if (mate !== undefined && now !== undefined && hasIds(file)) {
-            // The Mate's text in this canvas's names, place by place against the Mate's own.
-            const ours =
-              now.text === was.text
-                ? named.ids
-                : idsOfFile(file, { ...now, ids: undefined }, named);
-            map = new Map(
-              [...ours].flatMap(([at, id]) => {
-                const theirs = mate.ids.get(at);
-                return theirs === undefined ? [] : [[id, theirs] as const];
-              }),
-            );
-          }
-          base = {
-            text: was.text,
-            ids: new Map([...named.ids].map(([at, id]) => [at, map.get(id) ?? id] as const)),
-          };
-        }
-        const stamp = stampNow();
-        const ops = fileOps(file, base, before.shown.get(file)?.text ?? null, stamp);
-        if (ops.length > 0) fresh.push({ step: { ...stamp, file, ops } });
-      }
-      pending = fresh;
-      kept.clear();
-      const loose = (stack: ReadonlyArray<DesignChange>) =>
-        stack.map(({ steps: _gone, ...change }) => change);
-      set({ undo: loose(get().undo), redo: loose(get().redo) });
-      keepUnsent();
     };
 
     /**
@@ -2232,19 +2198,9 @@ export function createDesignSession(
       clearTimeout(againTimer);
       againTimer = setTimeout(() => void flush(), SEND_AGAIN_MS);
     };
-    /** A file as its Mate told it, with ids: its own, else carried by likeness from the last. */
-    const withIds = (told: DesignText, held: DesignText | undefined): DesignText =>
-      told.ids !== undefined || !hasIds(told.file)
-        ? told
-        : {
-            ...told,
-            ids: [
-              ...idsOfFile(told.file, told, held === undefined ? undefined : idText(held)).values(),
-            ],
-          };
     /**
      * Sends the unsent steps, each file's with the text they make, until the Mate holds them
-     * (`took`); kept in the browser meanwhile. A Mate that speaks no steps takes the texts.
+     * (`took`); kept in the browser meanwhile.
      */
     const flush = async (): Promise<void> => {
       if (writing || pending.length === 0) return;
@@ -2260,20 +2216,13 @@ export function createDesignSession(
           const { files: shown } = fold();
           const batch = pending;
           const touched = new Set(batch.map(({ step }) => step.file));
-          const speaks = latest.order !== undefined && latest.order !== null;
           const edits: DesignEdit[] = [...touched].map((file) => ({
             file,
             base: confirmed.get(file)?.revision ?? null,
             text: shown.get(file)?.text ?? null,
-            ...(speaks
-              ? {
-                  steps: batch.flatMap(({ step }) =>
-                    step.file === file
-                      ? [{ seat: step.seat, clock: step.clock, ops: step.ops }]
-                      : [],
-                  ),
-                }
-              : {}),
+            steps: batch.flatMap(({ step }) =>
+              step.file === file ? [{ seat: step.seat, clock: step.clock, ops: step.ops }] : [],
+            ),
           }));
           sending = new Set(batch);
           own.send(new Map(edits.map(({ file, text }) => [file, text])));
@@ -2288,31 +2237,19 @@ export function createDesignSession(
             break;
           }
           followNames(answer.files);
-          for (const file of answer.files)
-            confirmed.set(file.file, withIds(file, confirmed.get(file.file)));
-          let waits = false;
+          for (const file of answer.files) confirmed.set(file.file, file);
           if (answer.kind === "written") {
             for (const file of touched) {
               if (!answer.files.some((f) => f.file === file)) confirmed.delete(file);
             }
-            if (!speaks) {
-              // A Mate that speaks no steps took the texts: the steps stay for an undo of them.
-              for (const { step } of batch) kept.set(stampKey(step), step);
-              pending = pending.filter((one) => !batch.includes(one));
-              keepNamed();
-            } else if (answer.took === undefined) {
-              // Written as texts: the Mate could not take steps yet. They stand, and go again.
-              waits = true;
-            } else {
-              const took = new Set(answer.took.map(stampKey));
-              for (const { step } of batch)
-                if (took.has(stampKey(step))) kept.set(stampKey(step), step);
-              // A step the Mate would not take (not this Mate's seat) is not kept.
-              const refused = batch.filter(({ step }) => !took.has(stampKey(step)));
-              pending = pending.filter((one) => !batch.includes(one));
-              if (refused.length > 0) say("Some of what you changed was not kept by your Mate.");
-              keepNamed();
-            }
+            const took = new Set(answer.took.map(stampKey));
+            for (const { step } of batch)
+              if (took.has(stampKey(step))) kept.set(stampKey(step), step);
+            // A step the Mate would not take (not this Mate's seat) is not kept.
+            const refused = batch.filter(({ step }) => !took.has(stampKey(step)));
+            pending = pending.filter((one) => !batch.includes(one));
+            if (refused.length > 0) say("Some of what you changed was not kept by your Mate.");
+            keepNamed();
           } else {
             for (const file of answer.removed) confirmed.delete(file);
           }
@@ -2320,10 +2257,6 @@ export function createDesignSession(
           show(files);
           tellLost(lost);
           keepUnsent();
-          if (waits) {
-            sendAgain();
-            break;
-          }
         }
         if (pending.length === 0 && get().heldForMate) set({ heldForMate: false });
       } finally {
@@ -2603,7 +2536,7 @@ export function createDesignSession(
       library: source.library ?? null,
       appWrites: source.appWrites ?? null,
       // Drawing goes on while the Mate is away: what is drawn waits and is saved when it is back.
-      mayEdit: source.mayEdit,
+      mayEdit: drawable(source),
       heldForMate: false,
       unkept: false,
       pagesOffered: source.bringPage !== undefined,
@@ -2687,14 +2620,6 @@ export function createDesignSession(
         const first = confirmed.size === 0 || settles;
         const back = get().sourceState !== "live" && next.state === "live";
         const told = confirmed.size === 0 ? NOTHING_TOLD : latest.files;
-        // The Mate speaks steps for the first time (it updated under this tab): what is drawn and
-        // not taken yet is made again as steps of its seat, on the texts it was drawn on.
-        const speaks = (source: DesignSource) =>
-          source.order !== undefined && source.order !== null;
-        const unsentBefore =
-          !speaks(latest) && speaks(next) && pending.length > 0
-            ? { shown: get().files, on: new Map(confirmed) }
-            : null;
         latest = next;
         followNames(next.files.values());
         if (assetsKey(next.assets) !== assetsKey(get().assets)) {
@@ -2723,7 +2648,7 @@ export function createDesignSession(
           if (whose === "behind") continue;
           const was = confirmed.get(file);
           if (text === undefined) confirmed.delete(file);
-          else confirmed.set(file, withIds(text, was));
+          else confirmed.set(file, text);
           if ((was?.text ?? null) === now) continue;
           // What stands here already, or the person's own write told back: nobody else's change.
           if ((shown.get(file)?.text ?? null) === now || whose === "own") continue;
@@ -2763,7 +2688,6 @@ export function createDesignSession(
             agents.add(file);
           if (text !== undefined && !(text.back !== undefined && themself)) broughtByMe = false;
         }
-        if (unsentBefore !== null) remake(unsentBefore);
         // Steps the Mate told back stay until it says it holds them: put on again they change
         // nothing (an id stands once), and a step it never took goes again.
         if (next.order !== undefined && next.order !== null)
@@ -2772,7 +2696,7 @@ export function createDesignSession(
         show(files, {
           path: next.path,
           sourceState: next.state,
-          mayEdit: next.mayEdit,
+          mayEdit: drawable(next),
           pagesOffered: next.bringPage !== undefined,
           fontsFound: next.findFonts !== undefined,
           hands: placeHands(next.hands, get().screens),
@@ -3395,6 +3319,14 @@ export function createDesignSession(
       changeDesign: ({ screen, files = [], typing, run, history }) => {
         const state = get();
         if (!state.mayEdit) return null;
+        // A page its Mate told without ids (its folder text not taken yet) is drawn on once they
+        // come, a moment later: a step names elements only as the Mate names them.
+        const unnamed = (file: string) => hasIds(file) && confirmed.get(file)?.ids === undefined;
+        if (
+          (screen !== undefined && confirmed.has(screen.file) && unnamed(screen.file)) ||
+          files.some(({ file }) => confirmed.has(file) && unnamed(file))
+        )
+          return null;
         const entries: Array<DesignChange["files"][number]> = [];
         const made: Array<OpStep> = [];
         let applied: AppliedEdit | null = null;

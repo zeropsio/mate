@@ -29,8 +29,8 @@ export type MateDesignWriteAnswer =
   | {
       readonly kind: "written";
       readonly files: ReadonlyArray<DesignText>;
-      /** The steps of the write the Mate holds now (`DesignWriteResult.took`); absent: an older Mate. */
-      readonly took?: ReadonlyArray<DesignStamp>;
+      /** The steps of the write the Mate holds now (`DesignWriteResult.took`). */
+      readonly took: ReadonlyArray<DesignStamp>;
     }
   /** Somebody wrote first; `files` stand now. The canvas makes its edit again on them. */
   | {
@@ -67,7 +67,7 @@ export function designWriteShown(
     const now = design.files.get(edit.file);
     return now === undefined ? [] : [now];
   });
-  if (written) return { kind: "written", files: standing };
+  if (written) return { kind: "written", files: standing, took: [] };
   if (!moved) return null;
   return {
     kind: "conflict",

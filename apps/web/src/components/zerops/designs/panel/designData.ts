@@ -523,6 +523,7 @@ export function useReadPast(
         files: new Map(past.files.map((file) => [file.file, file])),
         assets: loadable(past.assets),
         mayEdit: false,
+        order: null,
         hands: [],
         write: () => Promise.resolve(NOT_NOW_THEN),
         putAsset: () => Promise.reject(new Error(NOT_NOW_THEN.message)),

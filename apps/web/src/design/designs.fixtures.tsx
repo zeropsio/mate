@@ -46,7 +46,7 @@ import {
   HERO_LINES,
   HERO_SOURCE,
 } from "./designs.screens.fixtures";
-import { memoryFiles, memoryWrite, textOf } from "./canvas.fixtures";
+import { memoryFiles, memoryWrite, textOf, FIXTURE_ORDER } from "./canvas.fixtures";
 import type { EvidenceFixture } from "./mount";
 import { withRunCards } from "./mount";
 import { NOW } from "./time.fixtures";
@@ -141,6 +141,7 @@ const source = (path: string): DesignSource => ({
   files: PANEL_DESIGN_FILES[path] ?? new Map<string, DesignText>(),
   assets: NO_ASSETS,
   mayEdit: true,
+  order: FIXTURE_ORDER,
   write: async () => ({ kind: "failed", message: "A fixture writes nothing." }),
   putAsset: async () => {
     throw new Error("A fixture keeps no pictures.");
@@ -264,6 +265,7 @@ const SYSTEM_OPEN: DesignSource = {
   },
   assets: NO_ASSETS,
   mayEdit: true,
+  order: FIXTURE_ORDER,
   write: memoryWrite(
     () => systemFiles,
     (files) => {

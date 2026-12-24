@@ -100,15 +100,13 @@ export function foldDesign(held: MateDesignValue | undefined, event: DesignEvent
     event._tag === "changed" && clashed.length > 0
       ? { seq: (before?.clashes?.seq ?? 0) + 1, list: clashed, asides: event.asides ?? [] }
       : before?.clashes;
-  // The Mate's place in the order: as it says it, else as it said it last.
-  const told =
-    event.seat !== undefined && event.clock !== undefined
-      ? { seat: event.seat, clock: event.clock }
-      : undefined;
+  // The Mate's place in the order, as every snapshot and change says it.
   const order =
-    told === undefined || (before?.order?.seat === told.seat && before.order.clock === told.clock)
-      ? before?.order
-      : told;
+    before?.order.seat === event.seat &&
+    before.order.clock === event.clock &&
+    before.order.look === event.look
+      ? before.order
+      : { seat: event.seat, clock: event.clock, ...(event.look === true ? { look: true } : {}) };
   if (
     before !== null &&
     nextFiles === heldFiles &&
@@ -124,7 +122,7 @@ export function foldDesign(held: MateDesignValue | undefined, event: DesignEvent
     assets: nextAssets,
     skipped: sameSkipped && before !== null ? before.skipped : skipped,
     ...(clashes === undefined ? {} : { clashes }),
-    ...(order === undefined ? {} : { order }),
+    order,
   };
 }
 
@@ -151,18 +149,22 @@ export function designRow(store: AccountStore, key: MateDesignKey, event: Design
 export function commitDesignAnswer(
   store: AccountStore,
   key: MateDesignKey,
-  change: Extract<DesignEvent, { readonly _tag: "changed" }>,
+  change: Omit<Extract<DesignEvent, { readonly _tag: "changed" }>, "seat" | "clock">,
 ): void {
   const scope = mateDesignScope(key);
   // Held only while a view holds the design: nothing to show it in otherwise.
-  if (store.state().facts.get(`mateDesign:${mateDesignId(key)}`)?.content.kind !== "value") return;
+  const fact = store.state().facts.get(`mateDesign:${mateDesignId(key)}`);
+  if (fact?.content.kind !== "value") return;
+  const held = fact.content.value as MateDesignValue;
+  // A write answers only a design that was read: its place in the order stands as read.
+  if (held.kind !== "files") return;
   store.dispatch({
     kind: "rows",
     scope,
     generation: streamOf(store.state(), scope).generation,
     method: "push",
     via: "mate-direct",
-    rows: [designRow(store, key, change)],
+    rows: [designRow(store, key, { ...change, ...held.order })],
   });
 }
 

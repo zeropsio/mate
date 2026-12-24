@@ -267,11 +267,7 @@ export function makeDesignWrites(options: {
           : edits.flatMap((edit) => (edit.text === null ? [edit.file] : []));
       commitDesignAnswer(store, key, { _tag: "changed", files: result.files, assets: [], removed });
       return result._tag === "written"
-        ? {
-            kind: "written",
-            files: result.files,
-            ...(result.took === undefined ? {} : { took: result.took }),
-          }
+        ? { kind: "written", files: result.files, took: result.took }
         : { kind: "conflict", files: result.files, removed: result.removed };
     }
     if (record?.submission === "uncertain" || record?.submission === "uncertain-unasked") {

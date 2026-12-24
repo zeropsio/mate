@@ -11,7 +11,7 @@ import type { DesignSessionStore } from "~/components/zerops/designs/designSessi
 import { SessionInspector } from "~/components/zerops/designs/inspector/SessionInspector";
 import type { DesignSource } from "~/components/zerops/designs/source";
 
-import { memoryFiles, memoryWrite } from "./canvas.fixtures";
+import { memoryFiles, memoryWrite, FIXTURE_ORDER } from "./canvas.fixtures";
 import { FIXTURE_SCRIPTS, FIXTURE_SHADERS } from "./paint.code.fixtures";
 
 export type PaintSceneKind =
@@ -238,6 +238,7 @@ export function mount(kind: PaintSceneKind): DesignCanvasProps {
     files,
     assets: ASSETS,
     mayEdit: true,
+    order: FIXTURE_ORDER,
     write,
     putAsset: async (file) => `assets/${file.name.replace(/[^\w.-]+/gu, "-")}`,
     vectorise: async (_file, look) => TRACED[look],

@@ -13,6 +13,7 @@ it("CNV-NOTE-ONCE: A note put down is the very same note each time its change is
     files: new Map(),
     assets: new Map(),
     mayEdit: true,
+    order: { seat: "juno", clock: 0 },
     hands: [],
     write: () => Promise.reject(new Error("nothing is saved here")),
     putAsset: () => Promise.reject(new Error("no pictures here")),

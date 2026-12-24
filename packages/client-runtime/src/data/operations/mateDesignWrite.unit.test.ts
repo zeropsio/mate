@@ -17,6 +17,7 @@ const design = (...files: ReadonlyArray<ReturnType<typeof file>>) => ({
   files: new Map(files.map((entry) => [entry.file, entry])),
   assets: new Map(),
   skipped: [],
+  order: { seat: "juno", clock: 0 },
 });
 
 // witness: packages/client-runtime/src/data/operations/mateDesignWrite.ts | if ((now?.revision ?? null) !== edit.base) moved = true; → if ((now?.revision ?? null) === edit.base) moved = true;
@@ -34,6 +35,7 @@ it("OP-DESIGNLOST: An edit whose answer was lost reads as written once its files
   expect(designWriteShown(design(file("home.html", "h2", "<p>new</p>")), edits)).toEqual({
     kind: "written",
     files: [file("home.html", "h2", "<p>new</p>")],
+    took: [],
   });
   expect(
     designWriteShown(
@@ -54,6 +56,8 @@ function rig(send: (sink: ReturnType<typeof makeMateDesignSink>) => ReturnType<D
   sink.session();
   sink.event({
     _tag: "snapshot",
+    seat: "juno",
+    clock: 0,
     path: key.path,
     files: [file("home.html", "h1", "<p>old</p>")],
     assets: [],
@@ -112,6 +116,8 @@ it("OP-DESIGNNOTAGAIN: An edit whose answer was lost is never sent again, and th
     Effect.suspend(() => {
       sink.event({
         _tag: "changed",
+        seat: "juno",
+        clock: 0,
         files: [file("home.html", "h2", "<p>mine</p>")],
         assets: [],
         removed: [],
@@ -125,7 +131,11 @@ it("OP-DESIGNNOTAGAIN: An edit whose answer was lost is never sent again, and th
       [{ file: "home.html", base: "h1", text: "<p>mine</p>" }],
       undefined,
     );
-    expect(answer).toEqual({ kind: "written", files: [file("home.html", "h2", "<p>mine</p>")] });
+    expect(answer).toEqual({
+      kind: "written",
+      files: [file("home.html", "h2", "<p>mine</p>")],
+      took: [],
+    });
     expect(r.sent).toHaveLength(1);
   } finally {
     r.dispose();

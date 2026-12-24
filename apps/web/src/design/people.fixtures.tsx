@@ -21,6 +21,7 @@ import {
   memoryWrite,
   noAssets,
   textOf,
+  FIXTURE_ORDER,
 } from "./canvas.fixtures";
 
 export type PeopleSceneKind =
@@ -280,6 +281,7 @@ export function peopleScene(kind: PeopleSceneKind): DesignCanvasProps {
     assets: noAssets,
     // A colleague's design: looked at while its owner's Mate draws it, never changed.
     mayEdit: kind !== "visit" && kind !== "view-only",
+    order: FIXTURE_ORDER,
     write,
     putAsset: async (file) => `assets/${file.name}`,
     hands,

@@ -26,7 +26,7 @@ export interface MateDesignRead {
   readonly clashes: DesignClashes | null;
   /** While `gone`: who deleted it and what brings it back. */
   readonly gone: DesignGone | null;
-  /** The Mate's seat and the highest counter it has seen; null from an older Mate. */
+  /** The Mate's seat and the highest counter it has seen; null before the design is read. */
   readonly order: DesignOrder | null;
 }
 
@@ -67,7 +67,7 @@ export const mateDesign: Projection<MateDesignKey, MateDesignRead> = {
       assets: fact.value.assets,
       clashes: fact.value.clashes ?? null,
       gone: null,
-      order: fact.value.order ?? null,
+      order: fact.value.order,
     };
   },
 };
