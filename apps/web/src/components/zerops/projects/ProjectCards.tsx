@@ -455,7 +455,9 @@ function useBoardWhileSeen(groupId: string, ahead: boolean) {
     return () => report(groupId, null);
   }, [report, groupId]);
   // Shown once, a card stays shown; until the row's first fill it stands in with its neighbours.
-  const [stood, setStood] = useState(false);
+  // One answered from memory as it mounts (a return to the overview) has nothing to wait for: it
+  // stands in its first frame, never a stand-in for the beat its row takes to see itself.
+  const [stood, setStood] = useState(answered);
   // Outside an account there is no Board to wait for, and out of sight no fill to stand with —
   // except for a first-row card, which fills with the row once it comes into sight.
   const shown =
