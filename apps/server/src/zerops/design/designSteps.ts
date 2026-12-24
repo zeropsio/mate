@@ -166,7 +166,6 @@ const carriedSave = (
   readonly project: ReadonlyMap<string, IdText>;
   readonly held: ReadonlyArray<OpStep>;
   readonly logged: ReadonlyArray<OpStep>;
-  readonly renamed: ReadonlyMap<string, ReadonlyMap<Id, Id>>;
   readonly unlike: ReadonlyArray<string>;
 } => {
   const { save } = input;
@@ -199,7 +198,7 @@ const carriedSave = (
     ]).file;
     if (folded?.text !== after) unlike.push(file);
   }
-  return { project, held, logged, renamed: new Map(), unlike };
+  return { project, held, logged, unlike };
 };
 
 /**
@@ -223,11 +222,6 @@ export function takeSave(input: {
   readonly held: ReadonlyArray<OpStep>;
   /** What the save is known to hold, as steps: `held` and what was diffed. */
   readonly logged: ReadonlyArray<OpStep>;
-  /**
-   * Names this Mate gave elements the save calls otherwise, by file: ops not saved yet that name
-   * them are renamed so (another Mate first read the design at another commit).
-   */
-  readonly renamed: ReadonlyMap<string, ReadonlyMap<Id, Id>>;
   /** Files whose carried steps, put on what stood before, do not give the save's text: it stands. */
   readonly unlike?: ReadonlyArray<string>;
 } {
@@ -238,7 +232,6 @@ export function takeSave(input: {
   const held = input.steps.filter(holds).toSorted((a, b) => a.clock - b.clock);
   const project = new Map(input.project);
   const logged: Array<OpStep> = [...held];
-  const renamed = new Map<string, ReadonlyMap<Id, Id>>();
   for (const [file, after] of save.changed) {
     const own = held.filter((step) => step.file === file);
     const clocks = Object.values(save.holds ?? {}).flatMap((files) =>
@@ -270,18 +263,6 @@ export function takeSave(input: {
         ? before
         : fileNow(file, before, [...input.log.filter((step) => step.file === file), ...own]).file;
     const rest = fileOps(file, put, after, stamp);
-    if (said !== undefined && before !== null && isPage(file)) {
-      // What this Mate called each element, where it stands in the save: by the held steps where
-      // they explain it, else by likeness.
-      const mine =
-        rest.length === 0 && put !== null ? put.ids : carriedIds(file, before, after, save.sha);
-      const names = new Map<Id, Id>();
-      for (const [at, id] of mine) {
-        const name = ids.get(at);
-        if (name !== undefined && name !== id) names.set(id, name);
-      }
-      if (names.size > 0) renamed.set(file, names);
-    }
     if (rest.length === 0) continue;
     // What the diff made is called as the save calls it, place by place.
     const made = idsAfter(file, put, rest, after, stamp);
@@ -296,7 +277,7 @@ export function takeSave(input: {
       ops: rest.map((op) => renamedOp(op, (id) => names.get(id) ?? id)),
     });
   }
-  return { project, held, logged, renamed };
+  return { project, held, logged };
 }
 
 /** An op of this Mate's own that found no place; `by`: the step that took its thing away, if any. */
@@ -443,48 +424,6 @@ export function putTogether(input: {
     gone.set(file, new Map([...(input.gone.get(file) ?? []), ...places]));
   return { save: put.save, see: put.see, ready, mine, theirs, dropped, lost, gone };
 }
-
-/** The `c:` names ops give that a page as it stands here does not hold: by the commit they name. */
-export const unknownNames = (
-  page: IdText,
-  steps: ReadonlyArray<OpStep>,
-): ReadonlyMap<string, ReadonlySet<Id>> => {
-  const held = new Set(page.ids.values());
-  const found = new Map<string, Set<Id>>();
-  for (const { ops } of steps)
-    for (const op of ops)
-      renamedOp(op, (id) => {
-        const named = /^c:(.+):\d+$/u.exec(id);
-        if (named !== null && !held.has(id)) {
-          const ids = found.get(named[1]!) ?? new Set<Id>();
-          ids.add(id);
-          found.set(named[1]!, ids);
-        }
-        return id;
-      });
-  return found;
-};
-
-/**
- * What another Mate calls `c:<commit>:<n>` is the element n of that commit's text, whoever read
- * the design first where: carried by likeness to the page as it stands here, it is the element
- * this Mate knows under its own name (SAVES-OPS.md §1). `texts`: by commit, the file it held.
- */
-export const resolvedNames = (
-  file: string,
-  page: IdText,
-  texts: ReadonlyMap<string, string>,
-): ReadonlyMap<Id, Id> => {
-  const names = new Map<Id, Id>();
-  for (const [commit, text] of texts) {
-    const carried = carriedIds(file, { text, ids: idsOf(text, commit) }, page.text, `~${commit}`);
-    for (const [at, id] of carried) {
-      const own = page.ids.get(at);
-      if (own !== undefined && id.startsWith(`c:${commit}:`) && own !== id) names.set(id, own);
-    }
-  }
-  return names;
-};
 
 /** A free name for a page made here where another took its name: `home-2.html`. */
 const freeName = (file: string, taken: ReadonlySet<string>): string => {

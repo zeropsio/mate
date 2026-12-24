@@ -120,8 +120,6 @@ import {
   idsAfter,
   namedApart,
   putTogether,
-  renamedOp,
-  resolvedNames,
   type LostHere,
   lostNotes,
   nameIn,
@@ -129,7 +127,6 @@ import {
   stepFileKey,
   takeSave,
   undoneAgain,
-  unknownNames,
 } from "./designSteps.ts";
 import { HISTORY_SAVES, makeDesignHistory } from "./designHistory.ts";
 import { makeDesignTexts, screensOf } from "./designTexts.ts";
@@ -1046,27 +1043,15 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         const handOf = (step: OpStep) =>
           [...mine, ...theirs].find((one) => stepFileKey(one.step) === stepFileKey(step))?.by ??
           carried?.find((one) => stepFileKey(one.step) === stepFileKey(step))?.by;
-        const named = (step: OpStep): OpStep => {
-          const names = took.renamed.get(step.file);
-          return names === undefined
-            ? step
-            : { ...step, ops: step.ops.map((op) => renamedOp(op, (id) => names.get(id) ?? id)) };
-        };
-        mine = mine.flatMap((one) =>
-          held.has(one.step) ? [] : [{ ...one, step: named(one.step) }],
-        );
-        theirs = theirs.flatMap((one) =>
-          held.has(one.step) ? [] : [{ ...one, step: named(one.step) }],
-        );
-        log = [
-          ...log.map((one) => ({ ...one, step: named(one.step) })),
-          ...(known
-            ? took.logged.map((step) => {
-                const by = handOf(step);
-                return { step, at: now, ...(by === undefined ? {} : { by }) };
-              })
-            : []),
-        ];
+        mine = mine.filter((one) => !held.has(one.step));
+        theirs = theirs.filter((one) => !held.has(one.step));
+        if (known)
+          log = log.concat(
+            took.logged.map((step) => {
+              const by = handOf(step);
+              return { step, at: now, ...(by === undefined ? {} : { by }) };
+            }),
+          );
         clock = Math.max(
           clock,
           ...Object.values(said.holds ?? {}).flatMap((files) => Object.values(files)),
@@ -1103,45 +1088,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     });
 
   /**
-   * Steps that name elements by a `c:` name this Mate calls otherwise (another Mate first read the
-   * design at another commit), with this Mate's names: each found by that commit's text.
-   */
-  const namedHere = (name: string, project: ReadonlyMap<string, IdText>, record: DesignRecord) =>
-    Effect.gen(function* () {
-      const names = new Map<string, ReadonlyMap<string, string>>();
-      for (const [file, page] of project) {
-        const unknown = unknownNames(
-          page,
-          [...record.mine, ...record.theirs].flatMap(({ step }) =>
-            step.file === file ? [step] : [],
-          ),
-        );
-        if (unknown.size === 0 || !["screen", "part"].includes(designFileKind(file))) continue;
-        const texts = new Map<string, string>();
-        for (const commit of unknown.keys()) {
-          if (!/^[0-9a-f]{40}$/u.test(commit) || !(yield* git.holds(commit))) continue;
-          const id = (yield* git.filesAt(commit, name)).get(file);
-          if (id !== undefined) texts.set(commit, yield* textOf(id));
-        }
-        names.set(file, resolvedNames(file, page, texts));
-      }
-      if (names.size === 0) return record;
-      const named = <A extends { readonly step: OpStep }>(one: A): A => {
-        const here = names.get(one.step.file);
-        return here === undefined
-          ? one
-          : {
-              ...one,
-              step: {
-                ...one.step,
-                ops: one.step.ops.map((op) => renamedOp(op, (id) => here.get(id) ?? id)),
-              },
-            };
-      };
-      return { ...record, mine: record.mine.map(named), theirs: record.theirs.map(named) };
-    });
-
-  /**
    * The design put together (`putTogether`) and put down: the record first, then the folder. A
    * write somebody beat sets the record back to what the folder holds. Null then. A page made
    * here under a name another's took first (a save, or an earlier make heard) goes to a free one
@@ -1170,7 +1116,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const moved = new Map<string, Told>(
         [...apart.renamed].map(([was, file]) => [file, { was }] as const),
       );
-      const { mine, theirs } = yield* namedHere(name, project, record);
+      const { mine, theirs } = record;
       const put = putTogether({
         seat: (yield* options.mate).id,
         project,

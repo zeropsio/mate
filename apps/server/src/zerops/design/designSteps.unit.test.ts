@@ -8,7 +8,6 @@ import {
   nameIn,
   namedApart,
   putTogether,
-  resolvedNames,
   seatTail,
   takeSave,
   undoneAgain,
@@ -19,7 +18,6 @@ const page = (...cards: ReadonlyArray<string>) =>
   `<!doctype html>\n<html>\n<body>\n  <h1>Guestbook</h1>\n${cards.map((card) => `  <div class="card">${card}</div>\n`).join("")}</body>\n</html>\n`;
 const K1 = "1".repeat(40);
 const K2 = "2".repeat(40);
-const K3 = "3".repeat(40);
 
 describe("a design's steps and saves, as ops on element ids", () => {
   // witness: apps/server/src/zerops/design/designSteps.ts | const late = (one: Theirs) => lastAt.get(key(one.step))! + input.within <= input.now; → const late = (one: Theirs) => one.at + input.within <= input.now;
@@ -78,7 +76,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
   });
 
   // witness: apps/server/src/zerops/design/designSteps.ts | return named(put.ids, (id) => id.startsWith(`s:${seat}:0:`)); → return named(put.ids, () => true);
-  it("DG-SAVECARRY: A commit that names no ids keeps the names of what it holds again and names only what it made, by its own commit, so an op on the way still finds its element; one Mate that read it first there names it so too, and finds what another calls it by the commit that name gives; breaks: somebody's git commit between two saves loses every change on its way", () => {
+  it("DG-SAVECARRY: A commit that names no ids keeps the names of what it holds again and names only what it made, by its own commit, so an op on the way still finds its element; breaks: somebody's git commit between two saves loses every change on its way", () => {
     const first = page("one");
     const named = takeSave({
       project: new Map(),
@@ -100,12 +98,6 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.deepStrictEqual([...carried.ids.values()], [`c:${K1}:0`, card, `c:${K2}:2`]);
     const recolour = [{ op: "class" as const, id: card, name: "red", to: true, from: false }];
     assert.match(applyOps(HOME, second, carried.ids, recolour).text, /class="card red">one/u);
-    // Mira reads the design first at the third commit: she names its elements by it, and finds
-    // what is `c:<first>:1` elsewhere as her own.
-    const third = page("one", "two", "three");
-    const mira = { text: third, ids: idsOf(third, K3) };
-    const names = resolvedNames(HOME, mira, new Map([[K1, first]]));
-    assert.strictEqual(names.get(card), `c:${K3}:1`);
   });
 
   // witness: apps/server/src/zerops/design/designSteps.ts | .some((one) => one.step.file === step.file && one.step.ops.some((op) => op.op === "drop")); → .some((one) => one.step.file === step.file && one.step.ops.some((op) => op.op === "make"));
