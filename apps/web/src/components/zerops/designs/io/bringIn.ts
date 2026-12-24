@@ -135,7 +135,14 @@ export function readIncoming(transfer: IncomingTransfer): Incoming[] {
  */
 export function incomingTaker(host: BringInHost): IncomingTaker {
   return (store, incoming) => {
-    const place = incoming.place;
+    // What was just brought in stands chosen so it can be seen; a paste goes beside it, never
+    // into it, until the person chooses something themselves.
+    const place =
+      incoming.kind === "paste" &&
+      incoming.place !== null &&
+      justMade.get(store) === store.getState().selection
+        ? null
+        : incoming.place;
     const mine = readIncoming(incoming.transfer).filter(
       (entry) =>
         entry.kind === "svg" ||
@@ -185,6 +192,9 @@ function ownGroups(html: string, screen: string): string {
       renamed.has(name) ? `${start}${renamed.get(name)!}"` : whole,
   );
 }
+
+/** The selection that bringing something in left on the screen it made, while it stands. */
+const justMade = new WeakMap<DesignSessionStore, unknown>();
 
 /** Copied markup without a document's wrapping or the copying browser's own marks. */
 function cleanCopiedHtml(html: string): string {
@@ -321,6 +331,7 @@ async function bringOne(
         ],
       });
     s().select({ kind: "screens", screens: [file] });
+    justMade.set(store, s().selection);
     // A new screen goes after the others, often out of view: it comes into sight, never flown to.
     const made = screenBox(s(), file);
     s().see(made === null ? [] : [made]);
