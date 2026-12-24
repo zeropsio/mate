@@ -57,7 +57,8 @@ export function vaultCount(view: VaultView): {
     (total, { entries }) => total + entries.length,
     0,
   );
-  if (count === 0 && !view.complete)
+  // A count while the vault is still read says a part of it: "3 values" became "10 values".
+  if (!view.complete && (count === 0 || view.status !== "failed"))
     return {
       words: view.status === "failed" ? "Couldn't read values" : "Reading values",
       values: undefined,
