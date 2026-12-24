@@ -522,6 +522,37 @@ it("MN-HANDEDDEPLOY: A deploy zcp answered before its end stands in the turn's r
   expect(shown("2026-12-24T03:20:00Z")).toEqual([]);
 });
 
+// witness: apps/web/src/components/chat/conversation.logic.ts | operation.phase === "failed" ? "uncertain" : operation.phase → operation.phase
+it("MN-HANDEDBATCH: A service of a batch deploy whose own end is not known stands unconfirmed in the turn's report beside one whose build failed; breaks: the report says Deploy failed for a service nobody saw fail", () => {
+  const step = (id: string, state: "failed" | "queued") => ({ id, label: id, state });
+  const batch = {
+    kind: "operation",
+    operation: {
+      key: "batch",
+      kind: "deploy",
+      batch: true,
+      phase: "failed",
+      anchorAt: "2026-12-24T03:00:00Z",
+      subject: "api, web",
+      statusWord: "Failed",
+      steps: [step("api", "failed"), step("web", "queued")],
+      links: [],
+    },
+  } as const;
+  const turn = {
+    key: "t1",
+    live: false,
+    limitOnly: false,
+    span: { opener: null },
+    stretches: [{ entries: [batch] }],
+  } as unknown as Parameters<typeof deriveOutcome>[0]["turn"];
+  const outcome = deriveOutcome({ turn, landed: [], stoodBy: [] });
+  expect(outcome?.live.map(({ hostname, tone }) => [hostname, tone])).toEqual([
+    ["api", "failed"],
+    ["web", "attention"],
+  ]);
+});
+
 // witness: apps/web/src/components/chat/conversation.logic.ts |   return status !== null && status >= 400 && status < 500; →   return status !== null && status >= 400 && status < 600;
 it("MN-ANSWERED4XX: A health check whose addresses the running server answered with a 4xx, as an API with no home page answers `/` 404, reports the service healthy; one answered with a server error, or refused, reports it not healthy; breaks: an API stage whose every request works reads Not healthy with Ask its Mate to fix it, or a stage answering 502 reads Healthy", () => {
   const check = (id: string, note?: string) => ({

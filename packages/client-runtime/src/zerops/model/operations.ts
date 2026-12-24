@@ -45,7 +45,7 @@ import {
   buildBootstrapFields,
 } from "./builders/bootstrap.ts";
 import { buildBrowserFields } from "./builders/browser.ts";
-import { buildDeployFields } from "./builders/deploy.ts";
+import { buildDeployFields, deployLinks } from "./builders/deploy.ts";
 import { buildDevServerFields } from "./builders/devServer.ts";
 import { buildErrorFields } from "./builders/errorKind.ts";
 import { buildImportFields, readImport } from "./builders/importCard.ts";
@@ -315,6 +315,7 @@ function handedBackFields(
         phaseOverride: "uncertain",
         statusWord: operationStatusWord(kind, "uncertain"),
         closing: operationClosing(kind, "uncertain", {}),
+        links: deployLinks("uncertain", undefined, context.projectId),
         steps: fields.steps.map(({ id, label }) =>
           buildStep(id, label, UNREPORTED_STEP_STATUS.uncertain),
         ),

@@ -78,13 +78,14 @@ function deployPhase(
       appVersionId === undefined ? "uncertain" : BUILD_PHASE[builds(appVersionId)],
     ),
   );
-  for (const phase of ["failed", "running", "uncertain"] as const) {
+  for (const phase of ["running", "failed", "uncertain"] as const) {
     if (phases.has(phase)) return phase;
   }
   return "done";
 }
 
-function deployLinks(
+/** Its address once it is live; the project in Platform where nothing here can say how it ended. */
+export function deployLinks(
   phase: ZeropsOperationPhase,
   subdomainUrl: string | undefined,
   projectId: string | undefined,
@@ -427,6 +428,7 @@ function batchEntryStep(
   hostname: string,
   entry: BatchEntry | undefined,
   phase: ZeropsOperationPhase,
+  builds: OperationBuildContext["builds"],
 ) {
   if (entry === undefined) {
     // No entry of its own: still running with the batch, or never reported.
@@ -443,11 +445,12 @@ function batchEntryStep(
   if (reportsFailure(result)) {
     return buildStep(hostname, hostname, "FAILED", resultExplanation(result).explanation?.reason);
   }
-  return buildStep(
-    hostname,
-    hostname,
-    result.status === "BUILD_TRIGGERED" ? "in_progress" : result.status,
-  );
+  if (result.status !== "BUILD_TRIGGERED") {
+    return buildStep(hostname, hostname, result.status);
+  }
+  const standing =
+    result.appVersionId === undefined ? "uncertain" : BUILD_PHASE[builds(result.appVersionId)];
+  return buildStep(hostname, hostname, UNREPORTED_STEP_STATUS[standing]);
 }
 
 /**
@@ -471,12 +474,12 @@ function buildDeployBatchFields(call: ZeropsCall, context: OperationBuildContext
   const stillBuilding = entries.flatMap((entry) =>
     entry.result?.status === "BUILD_TRIGGERED" ? [entry.result.appVersionId] : [],
   );
-  const phase =
-    batch === undefined
-      ? deployCallPhase(call)
-      : failedEntry !== undefined
-        ? "failed"
-        : deployPhase(call, stillBuilding.length > 0 ? stillBuilding : undefined, context.builds);
+  const standing = deployPhase(
+    call,
+    stillBuilding.length > 0 ? stillBuilding : undefined,
+    context.builds,
+  );
+  const phase = failedEntry !== undefined && standing !== "running" ? "failed" : standing;
   const subject = hostnames.length > 0 ? hostnames.join(", ") : "the services";
   const { voice, voiceSource } = mateVoiceFor("deploy", subject);
   const steps = hostnames.map((hostname) =>
@@ -484,6 +487,7 @@ function buildDeployBatchFields(call: ZeropsCall, context: OperationBuildContext
       hostname,
       entries.find((entry) => entry.target === hostname),
       phase,
+      context.builds,
     ),
   );
   const failedReason =
@@ -532,7 +536,7 @@ function buildDeployBatchFields(call: ZeropsCall, context: OperationBuildContext
     ),
     ...(closing !== undefined ? { closing } : {}),
     steps,
-    links: [],
+    links: deployLinks(phase, undefined, context.projectId),
     ...(firstHost !== undefined ? { target: { hostname: firstHost } } : {}),
     batch: true,
     ...(appVersionIds.length > 0 ? { appVersionIds } : {}),

@@ -1,8 +1,10 @@
+import type { OrchestrationThreadActivity } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import type { DeployBuildRead } from "../activity/deployBuild.ts";
 import type { ProcessStatusWord } from "../platformStatus.ts";
 import { NO_RESTARTS, readRestart, type RestartEvidence } from "../restart.ts";
+import { deriveZeropsThreadModel } from "./deriveThreadModel.ts";
 import { reduceZeropsOperations } from "./operations.ts";
 import type { ZeropsCall } from "./types.ts";
 
@@ -39,7 +41,10 @@ const handed = (
   agentInternal: false,
 });
 
-const waited = (status: ProcessStatusWord): ZeropsCall => ({
+const waited = (
+  status: ProcessStatusWord,
+  results?: ReadonlyArray<Record<string, unknown>>,
+): ZeropsCall => ({
   ...handed("zerops_process", { action: "wait", processIds: ["p-api"] }),
   id: "wait",
   anchorActivityId: "wait",
@@ -48,6 +53,7 @@ const waited = (status: ProcessStatusWord): ZeropsCall => ({
     processes: [{ processId: "p-api", actionName: "stack.build", status }],
     settled: status !== "RUNNING",
     message: "All processes settled.",
+    results,
   }),
 });
 
@@ -55,7 +61,7 @@ const card = (
   call: ZeropsCall,
   read: {
     readonly wait?: ZeropsCall;
-    readonly build?: DeployBuildRead;
+    readonly build?: DeployBuildRead | ((appVersionId: string) => DeployBuildRead);
     readonly evidence?: Partial<RestartEvidence>;
   },
 ) => {
@@ -63,7 +69,10 @@ const card = (
     [call, ...(read.wait === undefined ? [] : [read.wait])],
     {
       projectId: "project",
-      builds: () => read.build ?? "unobservable",
+      builds: (appVersionId) =>
+        typeof read.build === "function"
+          ? read.build(appVersionId)
+          : (read.build ?? "unobservable"),
       restarts: (source) => readRestart({ ...NO_RESTARTS, ...read.evidence }, source),
     },
   ).operations;
@@ -73,6 +82,7 @@ const card = (
     closing: operation?.closing,
     settledAt: operation?.settledAt,
     steps: operation?.steps.map((step) => step.state),
+    links: operation?.links.map((link) => link.label),
   };
 };
 
@@ -184,7 +194,78 @@ it("ZM-HANDEDWORK: Any other call zcp answered before its end reads as the proce
     phase: "uncertain",
     word: "Unconfirmed",
     closing: "No result yet. Check it in Platform.",
+    settledAt: undefined,
     steps: ["queued"],
+    links: ["Open in Platform"],
+  });
+});
+
+// witness: packages/client-runtime/src/zerops/model/handedBack.ts | UNREPORTED_STEP_STATUS[readings[index]?.phase ?? "uncertain"] → UNREPORTED_STEP_STATUS.done
+it("ZM-HANDEDIMPORT: An import zcp answered before its end runs until each of its services has ended, and a service whose end nothing says is not called made; breaks: one service fails and the card calls the one Zerops still makes done", () => {
+  const made = handed(
+    "zerops_import",
+    { content: "services:\n  - hostname: db\n  - hostname: cache" },
+    process("db", "stack.create"),
+    process("cache", "stack.create"),
+  );
+  const cache = (status?: ProcessStatusWord) => {
+    const read = { actionName: "stack.create" };
+    return card(made, {
+      evidence: {
+        processes: {
+          "p-db": { ...read, id: "p-db", status: "FAILED" },
+          ...(status === undefined ? {} : { "p-cache": { ...read, id: "p-cache", status } }),
+        },
+        running: status === "RUNNING" ? ["p-cache"] : [],
+      },
+    });
+  };
+  expect(cache("RUNNING").phase).toBe("running");
+  expect(cache("FINISHED")).toMatchObject({ phase: "failed", steps: ["failed", "done"] });
+  expect(cache()).toMatchObject({ phase: "failed", steps: ["failed", "queued"] });
+});
+
+// witness: packages/client-runtime/src/zerops/model/builders/deploy.ts | : BUILD_PHASE[builds(result.appVersionId)] → : "running"
+it("ZM-HANDEDBATCH: Each service of a batch zcp answered before its end reads as its own build stands, and the batch runs until all of them ended; one whose build zcp named none for stays unconfirmed until the Mate's wait brings the batch's own result; breaks: a service that is live reads failed because another one's build failed", () => {
+  const targets = (...services: ReadonlyArray<string>) => ({
+    targets: services.map((targetService) => ({ targetService })),
+  });
+  const both = handed(
+    "zerops_deploy_batch",
+    targets("api", "web"),
+    process("api", "stack.build", "av-api"),
+    process("web", "stack.build", "av-web"),
+  );
+  const reads = (web: DeployBuildRead) =>
+    card(both, { build: (appVersionId) => (appVersionId === "av-api" ? "finished" : web) });
+  expect(reads("running")).toMatchObject({ phase: "running", steps: ["done", "running"] });
+  expect(reads("failed")).toMatchObject({ phase: "failed", steps: ["done", "failed"] });
+  expect(reads("finished")).toMatchObject({ phase: "done", steps: ["done", "done"] });
+  expect(
+    card(both, { build: (appVersionId) => (appVersionId === "av-api" ? "failed" : "running") }),
+  ).toMatchObject({ phase: "running", steps: ["failed", "running"] });
+
+  const one = handed(
+    "zerops_deploy_batch",
+    targets("api", "web"),
+    process("api", "stack.build", "av-api"),
+  );
+  expect(card(one, { build: "finished" })).toMatchObject({
+    phase: "uncertain",
+    steps: ["done", "queued"],
+    links: ["Open in Platform"],
+  });
+  const result = {
+    entries: [
+      { target: { targetService: "api" }, result: { targetService: "api", status: "DEPLOYED" } },
+      { target: { targetService: "web" }, error: "git: no such commit" },
+    ],
+    summary: "1 succeeded, 1 failed",
+  };
+  expect(card(one, { build: "finished", wait: waited("FINISHED", [result]) })).toMatchObject({
+    phase: "failed",
+    closing: "git: no such commit",
+    steps: ["done", "failed"],
   });
 });
 
@@ -205,6 +286,33 @@ it("ZM-HANDEDWAIT: A handed-back call ends as the Mate's later wait answered, al
     expect(card(deploy, { wait: waited("FINISHED") }).word).toBe("Deployed");
     expect(card(deploy, { wait: waited("FAILED") }).phase).toBe("failed");
   }
+});
+
+// witness: packages/client-runtime/src/zerops/model/deriveThreadModel.ts | phase === "running" || (phase === "uncertain" && processIds !== undefined) → phase === "running"
+it("ZM-HANDEDFOLLOW: The conversation goes on asking for the processes of a handed-back call whose end it has not read; breaks: after the page is loaded again an import that ended well stays Unconfirmed", () => {
+  const { toolName, input, resultText } = handed(
+    "zerops_import",
+    { content: "services:\n  - hostname: db" },
+    process("db", "stack.create"),
+  );
+  const { followed } = deriveZeropsThreadModel({
+    activities: [
+      {
+        id: "import",
+        tone: "tool",
+        kind: "tool.completed",
+        summary: "Tool call",
+        turnId: "turn",
+        createdAt: "2026-12-24T03:00:20.000Z",
+        payload: {
+          toolCallId: "call",
+          status: "completed",
+          data: { toolName, input, zerops: { toolName, resultText } },
+        },
+      },
+    ] as unknown as ReadonlyArray<OrchestrationThreadActivity>,
+  });
+  expect(followed).toMatchObject({ phase: "uncertain", processIds: ["p-db"] });
 });
 
 // witness: packages/client-runtime/src/zerops/model/builders/bootstrap.ts | if (latest === undefined || latest.call.status === "inProgress") { → if (latest === undefined) {

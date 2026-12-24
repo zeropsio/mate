@@ -50,8 +50,8 @@ interface ZeropsThreadModel {
   /** Every activity id that belongs to a Zerops call — the transcript never sees these rows. */
   readonly zeropsActivityIds: ReadonlySet<string>;
   readonly session: ZeropsSessionView;
-  /** The running operation, if any (strip / map "running"). */
-  readonly running: ZeropsOperation | undefined;
+  /** The last operation whose end the platform's processes still have to say: running, or unread. */
+  readonly followed: ZeropsOperation | undefined;
 }
 
 export function deriveZeropsThreadModel(input: ZeropsThreadModelInput): ZeropsThreadModel {
@@ -70,12 +70,10 @@ export function deriveZeropsThreadModel(input: ZeropsThreadModelInput): ZeropsTh
 
   const session = composeSession(envelope, operations);
 
-  let running: ZeropsOperation | undefined;
-  for (const operation of operations) {
-    if (operation.phase === "running") {
-      running = operation;
-    }
-  }
+  const followed = operations.findLast(
+    ({ phase, processIds }) =>
+      phase === "running" || (phase === "uncertain" && processIds !== undefined),
+  );
 
-  return { calls, entries, zeropsActivityIds, session, running };
+  return { calls, entries, zeropsActivityIds, session, followed };
 }

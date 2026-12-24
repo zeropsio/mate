@@ -161,16 +161,16 @@ export function useDeployBuilds(lifecycle: Known<ZeropsLifecycle> | undefined): 
 }
 
 /**
- * Keeps the store reading the project while a running operation follows the build or the
- * processes its result named — whether or not its card is drawn.
+ * Keeps the store reading the project while the operation it follows waits for the end of the
+ * build or the processes its result named — whether or not its card is drawn.
  */
 export function useRunningBuildDemand(
   projectId: string | null,
-  running: ZeropsOperation | undefined,
+  followed: ZeropsOperation | undefined,
 ): void {
   const follows =
-    (running?.kind === "deploy" &&
-      (running.version?.id !== undefined || (running.appVersionIds?.length ?? 0) > 0)) ||
-    (running?.processIds?.length ?? 0) > 0;
+    (followed?.kind === "deploy" &&
+      (followed.version?.id !== undefined || (followed.appVersionIds?.length ?? 0) > 0)) ||
+    (followed?.processIds?.length ?? 0) > 0;
   useProjectActivityDemand(follows ? projectId : null);
 }

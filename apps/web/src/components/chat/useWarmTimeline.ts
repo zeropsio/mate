@@ -180,7 +180,7 @@ export function useWarmTimeline(
     () => keptZeropsThreadModel(activities, threadKey, lifecycle, runningTurnId, builds, restarts),
     [activities, threadKey, lifecycle, runningTurnId, builds, restarts],
   );
-  useRunningBuildDemand(projectId, zerops.running);
+  useRunningBuildDemand(projectId, zerops.followed);
   const zeropsActivityIds = zerops.zeropsActivityIds;
   const zeropsEntries = zerops.entries;
   const changesLeft = useChangesLeft(zeropsEntries);

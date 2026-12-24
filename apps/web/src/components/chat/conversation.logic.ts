@@ -582,7 +582,7 @@ export interface ConversationStructure {
   readonly unsettledTurnId: TurnId | null;
 }
 
-/** When a turn's entry ended: a message at its last update, work at its latest activity, an operation once settled. */
+/** When a turn's entry ended: a message at its last update, work at its latest activity, an operation as `lastToldAt` says. */
 export function timelineEntryEnd(entry: TimelineEntry): string {
   switch (entry.kind) {
     case "message":
@@ -590,7 +590,7 @@ export function timelineEntryEnd(entry: TimelineEntry): string {
     case "work":
       return entry.entry.updatedAt ?? entry.createdAt;
     case "operation":
-      return entry.operation.settledAt ?? entry.createdAt;
+      return lastToldAt(entry.operation);
     default:
       return entry.createdAt;
   }
@@ -1286,13 +1286,13 @@ export function splitBatchDeploy(operation: ZeropsOperation): ZeropsOperation[] 
   // version, its reason (a service's own failure keeps its own).
   const { batch: _batch, version: _version, closing: _closing, explanation, ...shared } = operation;
   return operation.steps.map((step) => {
+    // A batch reads failed by a service that failed; the end of one that did not is not known.
+    const batchPhase = operation.phase === "failed" ? "uncertain" : operation.phase;
     const phase: ZeropsOperation["phase"] =
       step.state === "done" || step.state === "failed"
         ? step.state
-        : operation.phase === "running" ||
-            operation.phase === "failed" ||
-            operation.phase === "uncertain"
-          ? operation.phase
+        : batchPhase === "running" || batchPhase === "uncertain"
+          ? batchPhase
           : "done";
     const reason = step.note ?? explanation?.reason;
     return {
@@ -1307,9 +1307,11 @@ export function splitBatchDeploy(operation: ZeropsOperation): ZeropsOperation[] 
           ? "Deployed"
           : phase === "failed"
             ? "Failed"
-            : step.state === "queued" && phase !== "uncertain"
-              ? "Waiting"
-              : operation.statusWord,
+            : phase === "uncertain"
+              ? "Unconfirmed"
+              : step.state === "queued"
+                ? "Waiting"
+                : operation.statusWord,
       // Its own step alone: the bar reads its state, waiting or running.
       steps: [step],
       links: [],

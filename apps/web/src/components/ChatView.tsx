@@ -1664,7 +1664,7 @@ function ConversationView(props: ChatViewProps) {
       zeropsBuilds.restarts,
     ],
   );
-  useRunningBuildDemand(zeropsBuilds.projectId, zeropsThreadModel.running);
+  useRunningBuildDemand(zeropsBuilds.projectId, zeropsThreadModel.followed);
   const changesLeft = useChangesLeft(zeropsThreadModel.entries);
   const turnsLeft = useDraftsLeftByTurn(zeropsThreadModel.entries);
   // The conversation's MCP proposals: its Tools sheet lists the ones still waiting on the person.
