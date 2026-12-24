@@ -871,6 +871,31 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       now,
       within: OTHERS_SAVE_WITHIN_MS,
     });
+  /**
+   * Somebody here wrote on a file another Mate's unsaved change stands in: what they wrote, put on
+   * what stood before that change, is what stands without it from now on, so a save holds their
+   * work and not the other's, which may have been taken back where it was made. The file as it
+   * stands is the other's change still, and waits for its save (`othersHeld`). Two edits too far
+   * apart to put together are saved as they stand.
+   */
+  const drawnOnOthers = (name: string, files: DesignFiles, now: number) =>
+    Effect.gen(function* () {
+      const others = theirsHere.get(name);
+      if (others === undefined) return;
+      for (const file of heldOut(name, files, now).drawnOn) {
+        const held = others.get(file);
+        const here = files.get(file);
+        if (held?.id == null || held.before === null || here === undefined) continue;
+        const joined = joinFile(
+          file,
+          yield* textOf(held.id),
+          yield* textOf(here),
+          yield* textOf(held.before),
+        );
+        if (joined === null) continue;
+        others.set(file, { ...held, id: here, before: yield* git.keepText(joined.text) });
+      }
+    });
   /** `files` with these as they stood before other Mates' unsaved changes came. */
   const withoutOthers = (name: string, files: DesignFiles, which: Iterable<string>) => {
     const next = new Map(files);
@@ -1042,9 +1067,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const kept = besides.get(name) ?? [];
 
       // What only another Mate drew here is that Mate's to save: the save holds what the project
-      // holds of it. A file somebody here wrote on is theirs too, and goes as it stands.
+      // holds of it. In a file somebody here wrote on, only what they wrote goes with it.
       const others = theirsHere.get(name);
       const now = yield* Clock.currentTimeMillis;
+      yield* drawnOnOthers(name, merged, now);
       const waits = new Set(heldOut(name, merged, now).waits);
       const committed = withoutOthers(name, merged, waits);
       /** What a save leaves of the hands known and the changes of others: those it did not hold. */

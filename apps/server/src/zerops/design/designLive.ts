@@ -121,19 +121,31 @@ export interface OtherUnsaved {
  * What of other Mates' unsaved live changes this Mate holds out, files by git's names. A Mate never
  * saves what only another drew: a file that stands exactly as their change left it `waits`, and a
  * save holds what stood before it; past `within` it is `late` and goes back to that, to come again
- * with their own save. A file somebody here wrote on since is theirs too and is saved as it stands.
+ * with their own save. A file somebody here wrote on since is `drawnOn`: what they wrote is put on
+ * what stood before the other's change, and that is what waits from then on.
  */
 export const othersHeld = (input: {
   readonly folder: ReadonlyMap<string, string>;
   readonly others: ReadonlyMap<string, OtherUnsaved>;
   readonly now: number;
   readonly within: number;
-}): { readonly waits: ReadonlyArray<string>; readonly late: ReadonlyArray<string> } => {
+}): {
+  readonly waits: ReadonlyArray<string>;
+  readonly late: ReadonlyArray<string>;
+  readonly drawnOn: ReadonlyArray<string>;
+} => {
   const waits = [...input.others].filter(
     ([file, { id, before }]) => (input.folder.get(file) ?? null) === id && before !== id,
   );
   return {
     waits: waits.map(([file]) => file),
     late: waits.flatMap(([file, { at }]) => (at + input.within <= input.now ? [file] : [])),
+    // Both sides of the change stand as texts, and one stands here: an edit, never a removal.
+    drawnOn: [...input.others].flatMap(([file, { id, before }]) => {
+      const here = input.folder.get(file);
+      return here !== undefined && here !== id && id !== null && before !== null && before !== id
+        ? [file]
+        : [];
+    }),
   };
 };
