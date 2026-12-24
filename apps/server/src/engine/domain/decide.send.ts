@@ -31,7 +31,9 @@ export const send = (b: StepBuilder, command: Extract<Command, { _tag: "Send" }>
   if (b.state.archived) throw new Rejected("archived");
   const attachments = command.attachments ?? [];
   if (command.text.trim() === "" && attachments.length === 0) throw new Rejected("empty-message");
+  const before = b.state.agent?.instanceId;
   applyTurnSettings(b, command.settings);
+  const pickedAnother = before !== undefined && b.state.agent?.instanceId !== before;
   refuseOverWork(b);
   // A press that goes on with the run that broke off joins it: it works on what that run did.
   const continues =
@@ -115,8 +117,9 @@ export const send = (b: StepBuilder, command: Extract<Command, { _tag: "Send" }>
     });
   }
   b.result = { ...b.result, itemId: item };
-  if (b.state.pausedUntil === "unknown" && from.kind !== "mate") {
+  if ((b.state.pausedUntil === "unknown" || pickedAnother) && from.kind !== "mate") {
     // A limit whose reset nobody knows holds the queue until its probe or the person: they wrote.
+    // One met on the agent they left holds nothing of the agent they wrote to.
     // The press answers with their message, also where one the limit left unread goes first.
     const { result } = b;
     tryPastLimit(b, "the person wrote again");

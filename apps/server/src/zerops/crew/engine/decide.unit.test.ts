@@ -6501,6 +6501,21 @@ it("CD-CONTINUEON: Continue on another login makes it the crewmate's own login a
   ]).toEqual(["codex", [], 2, true, 1]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.observed.ts | if (row?.limit === undefined) return; → if (row?.limit !== undefined) return;
+it("CD-USEDUPLIFTED: A crewmate's turn held at the plan's usage limit goes again once, its row gone, when its conversation lets go of the limit because another account signed in; breaks: the crew waits days for the old account's reset while the new account works", () => {
+  const w = leadAtLimit();
+  w.limitLifts("lead");
+  const once = leadTurnWords(w);
+  expect([once.length, once[1] === once[0]]).toEqual([2, true]);
+  w.quiet();
+  w.run("lead");
+  w.limitLifts("lead");
+  expect([leadTurnWords(w).length, crewNeedsYou(w.state, 0).map((row) => row.kind)]).toEqual([
+    2,
+    [],
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (loginHold(b.state, lead.login) !== null) return; → if (loginHold(b.state, lead.handle) !== null) return;
 it("CD-USEDUPWAKE: A lead whose plan refused its turn is woken for nothing, a builder's piece to review included, until the person continues its work; breaks: the review wake meets the same limit and takes the place of the turn the lead's row holds", () => {
   const w = new CrewWorld();

@@ -3,7 +3,10 @@ import { HostProcessPlatform } from "@t3tools/shared/hostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
-import { claudeCredentialFingerprint } from "../../provider/Layers/claudeUsageCredential.ts";
+import {
+  claudeCredentialFingerprint,
+  keptClaudeFingerprint,
+} from "../../provider/Layers/claudeUsageCredential.ts";
 import * as DateTime from "effect/DateTime";
 import { assert, it } from "@effect/vitest";
 import { expect } from "vite-plus/test";
@@ -255,6 +258,46 @@ it.effect(
     ),
 );
 
+// witness: apps/server/src/provider/Layers/claudeUsageCredential.ts | : ["CLAUDE_CODE_OAUTH_TOKEN", "claude.ai"] → : ["claude.ai"]
+it.effect(
+  "ED-KEPT-LOGIN: An answer kept over a restart names the login it was read under, a subscription, a token or a key, as a probe names it; breaks: the first limit after a restart names no login, and the refused message is tried on the same used-up plan again",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const homePath = yield* fs.makeTempDirectoryScoped();
+      const names = (
+        auth: { readonly email?: string; readonly type?: string },
+        tokenSource: string,
+        environment: NodeJS.ProcessEnv,
+      ) =>
+        Effect.all([
+          keptClaudeFingerprint(
+            { status: "authenticated", ...auth },
+            { homePath },
+            environment,
+            undefined,
+          ),
+          claudeCredentialFingerprint(
+            { tokenSource, ...(auth.email === undefined ? {} : { email: auth.email }) },
+            { homePath },
+            environment,
+            undefined,
+          ),
+        ]);
+      for (const [auth, source, environment] of [
+        [{ email: "a@example.test", type: "max" }, "claude.ai", {}],
+        [{}, "CLAUDE_CODE_OAUTH_TOKEN", { CLAUDE_CODE_OAUTH_TOKEN: "one" }],
+        [{ type: "apiKey" }, "ANTHROPIC_API_KEY", { ANTHROPIC_API_KEY: "two" }],
+      ] as const) {
+        const [kept, probed] = yield* names(auth, source, environment);
+        assert.isDefined(probed);
+        assert.equal(kept, probed);
+      }
+      const [unnamed] = yield* names({ type: "max" }, "claude.ai", {});
+      assert.isUndefined(unnamed);
+    }).pipe(Effect.provide(NodeServices.layer)),
+);
+
 // witness: apps/server/src/engine/domain/decide.usage.ts | if (b.state.pausedUntil === null) return; → if (b.state.pausedUntil !== null) return;
 it("ED57: Continue during a usage limit tries the provider now, sending a held message first", () => {
   expect(shape(play([...pausedOn, continued]).state)).toEqual({
@@ -271,6 +314,42 @@ it("ED57: Continue during a usage limit tries the provider now, sending a held m
       [2, "admitted", "person"],
     ],
   });
+});
+
+// witness: apps/server/src/engine/domain/decide.usage.ts | usage.credentialFingerprint !== null && → usage.credentialFingerprint !== null && limit.credentialFingerprint !== null &&
+it("ED-LIMIT-UNNAMED: A usage limit whose login nobody had read lets the held messages try once, on the first later report that names a login; refused again it holds for that login, and another account sends each message once; breaks: two messages sent at a limit just after a restart stay Queued after the person signs in with an account that works", () => {
+  const unnamed = [
+    ...proofRunning,
+    signal({ kind: "usage-limit", resetsAt: reset }),
+    send("still there?"),
+  ];
+  expect(shape(play([...unnamed, usage([], T0 + MINUTE, null)]).state).paused).toBe(reset);
+  expect(shape(play([...unnamed, usage([], T0 - MINUTE, "A")]).state).paused).toBe(reset);
+  const refused = [
+    ...unnamed,
+    usage([], T0 + MINUTE, "A"),
+    prepared(2),
+    sentTurn(2),
+    ended(2, {
+      kind: "usage-limited",
+      resetsAt: DateTime.formatIso(DateTime.makeUnsafe(reset)),
+      credentialFingerprint: "A",
+    }),
+    send("and this"),
+    usage([], T0 + 2 * MINUTE, "A"),
+  ];
+  expect(shape(play(refused).state)).toEqual({
+    paused: reset,
+    runs: [
+      [1, "ended", "person"],
+      [2, "ended", "person"],
+      [3, "queued", "person"],
+    ],
+  });
+  const switched = play([...refused, usage([], T0 + 3 * MINUTE, "B")]).state;
+  // The refused message first, what was sent since behind it.
+  expect([switched.pausedUntil, switched.queue]).toEqual([null, [r(3)]]);
+  expect(switched.runs[r(4)]).toMatchObject({ state: "admitted", joins: r(2) });
 });
 
 const claude = {
@@ -299,6 +378,19 @@ it("ED-CONTINUEON: Continue on another agent during a usage limit picks that age
       [2, "admitted", "usage-resume"],
     ],
   });
+});
+
+// witness: apps/server/src/engine/domain/decide.send.ts | (b.state.pausedUntil === "unknown" || pickedAnother) → (b.state.pausedUntil === "unknown")
+it("ED-LIMIT-PICKED: A message sent with another agent picked during a usage limit goes to that agent now, after what waits; the same agent keeps waiting; breaks: a message to Codex waits until tomorrow for Claude's plan to renew", () => {
+  const assigned: Command = { _tag: "AssignAgent", agent: claude };
+  const to = (instanceId: string): Command => ({
+    _tag: "Send",
+    text: "go on here",
+    settings: { on: { instanceId, driver: instanceId, model: "gpt", resumes: false } },
+  });
+  const picked = play([assigned, ...pausedOn, to("codex")]).state;
+  expect([picked.agent?.instanceId, picked.pausedUntil]).toEqual(["codex", null]);
+  expect(play([assigned, ...pausedOn, to("claude")]).state.pausedUntil).toBe(reset);
 });
 
 // witness: apps/server/src/engine/domain/decide.send.ts | if (!isLive(run) || run.sessionId === null) { → if (!isLive(run) && run.sessionId !== null) {

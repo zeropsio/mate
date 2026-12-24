@@ -1,5 +1,5 @@
 import type { AccountInfo } from "@anthropic-ai/claude-agent-sdk";
-import type { ClaudeSettings } from "@t3tools/contracts";
+import type { ClaudeSettings, ServerProvider } from "@t3tools/contracts";
 import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 
@@ -46,4 +46,27 @@ export const claudeCredentialFingerprint = Effect.fnUntraced(function* (
   return yield* Digest.Digest.use((digest) => digest.digestHex(Digest.sha256, bytes)).pipe(
     Effect.provide(Digest.layerWebCrypto),
   );
+});
+
+/**
+ * The login an answer kept from the last run was read under, named as a probe would name it: a token
+ * in the environment goes before a subscription's sign-in, as in the CLI, and a key is one of two.
+ */
+export const keptClaudeFingerprint = Effect.fnUntraced(function* (
+  auth: ServerProvider["auth"],
+  settings: Pick<ClaudeSettings, "homePath">,
+  environment: NodeJS.ProcessEnv,
+  cwd: string | undefined,
+) {
+  if (auth.type === "bedrock" || auth.type === "customEndpoint") return undefined;
+  const sources =
+    auth.type === "apiKey"
+      ? ["ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"]
+      : ["CLAUDE_CODE_OAUTH_TOKEN", "claude.ai"];
+  for (const tokenSource of sources) {
+    const account = { tokenSource, ...(auth.email === undefined ? {} : { email: auth.email }) };
+    const named = yield* claudeCredentialFingerprint(account, settings, environment, cwd);
+    if (named !== undefined) return named;
+  }
+  return undefined;
 });

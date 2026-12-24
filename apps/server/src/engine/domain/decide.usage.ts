@@ -92,7 +92,9 @@ export const limited = (b: StepBuilder, run: RunRecord, resetsAt: number | null)
 
 /**
  * Whether the provider's report shows the limit that pauses the conversation is gone: read after
- * the limit, under another credential than the one that hit it. Windows with room do not say so:
+ * the limit, under another credential than the one that hit it. A limit whose credential nobody
+ * read lifts on the first report that names one: refused again, it carries the name and holds for
+ * it, so that is tried once. Windows with room do not say so:
  * a source can show room on a limit the provider still refuses on (a spend cap, a model's own
  * limit), and every refused attempt ends a run that reads the sources again, so trusting them
  * re-ran the refused run every few seconds. The pause waits for its resume or probe, or the person.
@@ -101,7 +103,6 @@ export const limitGone = (state: ConversationState, usage: ProviderUsageReport):
   const limit = state.usageLimit;
   if (state.pausedUntil === null || limit === null || usage.checkedAt <= limit.at) return false;
   return (
-    limit.credentialFingerprint !== null &&
     usage.credentialFingerprint !== null &&
     limit.credentialFingerprint !== usage.credentialFingerprint
   );

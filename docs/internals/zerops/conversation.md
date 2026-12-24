@@ -19,6 +19,16 @@ where a test sentence names that row, and updates the row in the same commit.
 
 ## Rules, newest first
 
+- Messages waiting at a usage limit go by themselves, each once and in order, when another account
+  is signed in and has answered; a crewmate's held turn does too. The same account goes on at its
+  reset, or when the person presses Continue. A limit met before anyone had read which account it
+  was is tried once more on the first answer that names one. A message sent with another agent
+  picked goes to that agent now, after what waits. Whoever sent a message stays its sender: their
+  right to the agent is judged as it goes. A login that names no account (OpenCode, Antigravity,
+  Codex, Grok, Claude on Bedrock) waits for the reset or the press.
+  _Why:_ After a restart the kept answer named no account, so a limit met then held its messages
+  until the reset, though the person had signed in with an account that works (12-24).
+  _Held by:_ ED56, ED113, ED-LIMIT-UNNAMED, ED-LIMIT-PICKED, ED-KEPT-LOGIN, CD-USEDUPLIFTED
 - A message a person sent is answered, or the conversation says that it may not have arrived and
   offers Try again. It counts as read once the Mate shows anything of it: words, a thought, a step,
   an ask. Cut by a restart before that (a sign-in to another account and an update restart the Mate

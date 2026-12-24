@@ -13,6 +13,7 @@ import { deliveryOfCommand } from "./command.ts";
 import {
   isOpenTask,
   isTurnPurpose,
+  limitHeld,
   limitRowId,
   loginHold,
   membersInOrder,
@@ -38,7 +39,7 @@ import {
   rotateSession,
 } from "./decide.turns.ts";
 import { answersMessage, mergeIn, unattended } from "./decide.land.ts";
-import { interruptCrew, settleLead, pauseRun } from "./decide.run.ts";
+import { continueLimited, interruptCrew, settleLead, pauseRun } from "./decide.run.ts";
 import { deploy } from "./decide.host.ts";
 import { readClaim } from "./decide.claims.ts";
 
@@ -179,6 +180,8 @@ const crewmateReading = (event: KnownEngineEvent): CrewmateReading | undefined =
         if (member.active?.runId === runId) passedAdmission(b, member.handle);
       };
     }
+    case "UsagePauseLifted":
+      return limitLifted;
     case "RunStarted": {
       const runId = event.runId;
       return (b, member) => {
@@ -484,6 +487,17 @@ const heldByLimit = (
       limit: { login: member.login, resetsAt, turn },
     },
   });
+};
+
+/**
+ * A crewmate's conversation let go of its usage limit before the plan's reset (another account
+ * signed in): the turn its row holds goes again, once, and its login holds nobody for it.
+ */
+const limitLifted = (b: Builder, member: MemberRecord): void => {
+  const row = limitHeld(b.state, member.handle);
+  if (row?.limit === undefined) return;
+  b.emit({ _tag: "AttentionCleared", id: row.id });
+  continueLimited(b, member.handle, row.taskId, row.limit);
 };
 
 const runEnded = (

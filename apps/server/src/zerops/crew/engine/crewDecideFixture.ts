@@ -447,6 +447,14 @@ export class CrewWorld {
     return runId;
   }
 
+  /** The crewmate's conversation lets go of its usage limit: another account signed in. */
+  limitLifts(handle: string): void {
+    const conversation = this.state.members[handle]!.conversationId;
+    this.observe(conversation, [
+      { _tag: "UsagePauseLifted", ...this.header(conversation), reason: "another login" },
+    ] as unknown as ReadonlyArray<KnownEngineEvent>);
+  }
+
   /** How many events of a tag the crew recorded over the whole journey. */
   recorded(tag: string): number {
     return this.log.filter((event) => event === tag).length;
