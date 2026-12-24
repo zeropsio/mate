@@ -1278,7 +1278,7 @@ describe("structure decided by the order", () => {
       after: null,
     },
   );
-  // witness: packages/shared/src/design/ops.ts | step.ops.some((op) => takenOut(step, op) || needs(op).some((id) => needsTheirs(step, id))); → step.ops.some((op) => takenOut(step, op) || needsOf(op).some((id) => needsTheirs(step, id)));
+  // witness: packages/shared/src/design/ops.ts | const unsaved = new Set(theirs.filter(({ seat }) => seat !== input.seat).map(stepKey)); → const unsaved = new Set<string>();
   it("DSG-OPS-UNDONEEDS: Ben deletes the grid Ana put in a box of hers and takes it back at once, before Ana's Mate saved her box; his taking back waits for her save; breaks: Ben's save carries the undo and has no grid, gone from the project though nobody deleted it", () => {
     const gone = step("mira", 2, {
       op: "delete",
@@ -1300,7 +1300,7 @@ describe("structure decided by the order", () => {
     expect(now.waiting).toEqual([back]);
   });
 
-  // witness: packages/shared/src/design/ops.ts | step.ops.some((op) => takenOut(step, op) || needs(op).some((id) => needsTheirs(step, id))); → step.ops.some((op) => needs(op).some((id) => needsTheirs(step, id)));
+  // witness: packages/shared/src/design/ops.ts | takenOut(step, op) || → false ||
   it("DSG-OPS-TAKENOUT: Ana deletes the grid after she saw Ben drag B out of it into the footer, before Ben's Mate saved that; her deletion waits for his save; breaks: her save deletes B with the grid, though she never deleted B", () => {
     const drag = step("mira", 1, {
       op: "move",
