@@ -398,6 +398,16 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   const hurried = new Set<string>();
   /** The designs written in since the last pass; `all` for the folder that holds them. */
   const touchedNames = new Set<string>();
+  /**
+   * A design was drawn in here and its steps taken: it is due at the next pass by this, never only
+   * by the folder's watch, which may not watch its folder yet (a start, a folder new to it) or may
+   * miss the write.
+   */
+  const drawnNow = (name: string, at: number) => {
+    wrote(at);
+    drawnAt.set(name, at);
+    touchedNames.add(name);
+  };
   let touchedAll = true;
   let lookers = 0;
   let unsaved = false;
@@ -1457,6 +1467,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       if (ready.length === 0 || sameFiles(committed, theirs)) {
         if (ready.length > 0) yield* done(null);
         leaveHands(drawn.get(name));
+        // Steps of this Mate's own still wait (on another's save): never said as saved.
+        if (put.mine.length > ready.length)
+          return { _tag: "settled", saved: { _tag: "saving" } } as const;
         if (committed.size === 0) return { _tag: "settled", saved: null } as const;
         const lastSave = tip === null ? NEVER_SAVED : lastDrawn(yield* savesOf(tip, name, 20));
         return { _tag: "settled", saved: lastSave } as const;
@@ -2316,8 +2329,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       if (taken !== record) {
         yield* keepRecord(name, taken);
         const at = yield* Clock.currentTimeMillis;
-        wrote(at);
-        drawnAt.set(name, at);
+        drawnNow(name, at);
       }
       // Taken as this Mate's own either way; told live only where HQ carries it.
       if (!live || !isLiveName(name)) return;
@@ -2596,8 +2608,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         yield* keepRecord(name, taken);
         // Somebody draws: a look that comes before the folder's watch says so saves nothing yet.
         const at = yield* Clock.currentTimeMillis;
-        wrote(at);
-        drawnAt.set(name, at);
+        drawnNow(name, at);
       }).pipe(
         Effect.catchCause((cause) =>
           Effect.logWarning("A person's write was not taken as a step yet", { cause }),
@@ -2655,8 +2666,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         if (made.length > 0) {
           untold.set(name, [...(untold.get(name) ?? []), ...made]);
           const at = yield* Clock.currentTimeMillis;
-          wrote(at);
-          drawnAt.set(name, at);
+          drawnNow(name, at);
         }
         const put = yield* putDown(name, ours, record, (edits) =>
           Effect.map(disk.write(folder, edits, "person"), (wrote) => wrote._tag !== "conflict"),
