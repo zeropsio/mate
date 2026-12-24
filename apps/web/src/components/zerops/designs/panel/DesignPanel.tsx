@@ -86,6 +86,8 @@ import { useViewerCalled } from "~/zerops/useZeropsMateOwners";
 import { useZeropsSession } from "~/zerops/sessionContext";
 import { useStopDesignHand } from "~/zerops/designs/useDesign";
 import { useDesignRoom } from "~/zerops/designs/useDesignRoom";
+import type { MateAway } from "~/zerops/designs/useMateAway";
+import { useMateAwayPress } from "./useMateAwayPress";
 
 import { useDesignVisitedAt } from "../canvas/designVisits";
 import { historyStanding } from "../history/HistoryCard";
@@ -184,7 +186,31 @@ export function DesignPanel(props: DesignPanelProps) {
   const door = useDesignDoor(environmentId);
   const uses = door.kind === "use" && props.writable;
   const openMate = useOpenMate();
+  // Its Mate away: the words its link says and the press that brings it back, on the list and on
+  // a design drawn as the project saved it. Its link up and its read not here yet, it is opening.
+  const awayNow = useMateAwayPress(environmentId);
+  const away = useMemo(
+    (): MateAway | null =>
+      awayNow ??
+      (source?.state === "saved" || read.saved === "read"
+        ? { words: `Opening ${mate}…`, press: null }
+        : null),
+    [awayNow, mate, read.saved, source?.state],
+  );
   const look = useMemo((): VisitorHead | undefined => {
+    if (source?.state === "saved" && away !== null)
+      return {
+        words: away.words,
+        press:
+          away.press === null
+            ? null
+            : {
+                label: away.press.label,
+                onPress: away.press.onPress,
+                wakes: true,
+                ...(away.press.busy === undefined ? {} : { busy: away.press.busy }),
+              },
+      };
     if (door.kind !== "look") return undefined;
     const line = lookLine(door);
     const edit = door.edit;
@@ -217,7 +243,7 @@ export function DesignPanel(props: DesignPanelProps) {
               },
             },
     };
-  }, [door, openMate, path, read]);
+  }, [away, door, openMate, path, read, source?.state]);
   const screenFile = useScreenFileActs(threadRef, source?.path ?? null);
   const write = useWriteDesign(environmentId, threadRef.threadId);
   const moveDesign = useMoveDesign(environmentId);
@@ -806,6 +832,8 @@ export function DesignPanel(props: DesignPanelProps) {
               )
             }
             list={inOrder}
+            away={away}
+            listSaved={read.saved}
             mate={mate}
             now={now}
             drawers={(design) => <DesignDrawers by={drawersOf(design)} />}
@@ -823,7 +851,7 @@ export function DesignPanel(props: DesignPanelProps) {
             }
             onOpen={openDesign}
             onAct={mayAct ? (at, act) => setActing({ path: at, act }) : undefined}
-            onStart={uses ? start : undefined}
+            onStart={uses && read.saved === undefined ? start : undefined}
             fromApp={props.codeFolder !== null}
             system={system}
             systemAt={systemAt}

@@ -1,5 +1,6 @@
 const wayIn = "The way in";
 const open = "A design open";
+const away = "Its Mate away";
 
 export default {
   title: "Designs",
@@ -45,5 +46,23 @@ export default {
     { id: "chip", group: open, label: "The Hero pointed at: a chip in the composer" },
     { id: "sent", group: open, label: "The message sent with its chip" },
     { id: "at", group: open, label: "@b in the composer: the Bag, the Button, then files" },
+    {
+      id: "away-stopped",
+      group: away,
+      label: "Juno stopped: Checkout as the project saved it, Start",
+    },
+    { id: "away-starting", group: away, label: "Juno starting: as saved, no press" },
+    { id: "away-updating", group: away, label: "Juno updating: as saved, no press" },
+    { id: "away-unreachable", group: away, label: "Juno unreachable: as saved, Try now" },
+    {
+      id: "away-back",
+      group: away,
+      label: "Juno comes back four seconds in: its unsaved Bag title comes in, the view kept",
+    },
+    { id: "away-reading", group: away, label: "Juno stopped, the save still read through HQ" },
+    { id: "away-unsaved", group: away, label: "Juno stopped, a design the project never saved" },
+    { id: "away-list", group: away, label: "The list while Juno is stopped: the project's, Start" },
+    { id: "away-list-back", group: away, label: "The same, Juno back four seconds in" },
+    { id: "away-list-none", group: away, label: "The list unread while Juno is stopped" },
   ],
 } as const;

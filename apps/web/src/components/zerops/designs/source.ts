@@ -41,6 +41,11 @@ export interface DesignSource extends DesignRead {
    * (`handDoingWords`): its hand comes with the first word and says it. Absent or null: no turn.
    */
   readonly doing?: { readonly conversation: string; readonly words: string } | null;
+  /**
+   * Its Mate is away and has not read it once: the project's last save of it is being read through
+   * HQ, is what stands (`state` is `saved`), or the project holds none to show. Absent otherwise.
+   */
+  readonly saved?: "reading" | "read" | "none";
 }
 
 export interface DesignLastSave {

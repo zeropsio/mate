@@ -105,7 +105,11 @@ export interface DesignAssetEntry {
 
 /** One design as the panel hands it to the canvas (`DesignSource`, less what the panel adds). */
 export interface DesignRead {
-  readonly state: MateDesignRead["state"];
+  /**
+   * The Mate's read (`MateDesignRead`), or `saved`: its Mate away before it read the design once,
+   * the files are the project's last save of it, read through HQ, to look at.
+   */
+  readonly state: MateDesignRead["state"] | "saved";
   readonly files: ReadonlyMap<string, DesignText>;
   readonly assets: ReadonlyMap<string, DesignAssetEntry>;
   /** What two people changed at once, as the server last told it; null before any. */

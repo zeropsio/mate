@@ -46,6 +46,7 @@ import {
   HERO_LINES,
   HERO_SOURCE,
 } from "./designs.screens.fixtures";
+import { AfterAWhile } from "./afterAWhile";
 import { memoryFiles, memoryWrite, textOf } from "./canvas.fixtures";
 import type { EvidenceFixture } from "./mount";
 import { withRunCards } from "./mount";
@@ -379,6 +380,17 @@ export interface DesignsScene {
   readonly systemOpen?: true;
   /** The project's design system stands: its card opens it, and a new design stands on it. */
   readonly systemStands?: true;
+  /**
+   * Juno is away before it read the designs: what its link says, its press, and how far the
+   * project's save is read through HQ. `back`: Juno answers four seconds in, with a change it held
+   * unsaved (the Bag's title).
+   */
+  readonly away?: {
+    readonly words: string;
+    readonly press: string | null;
+    readonly saved: "reading" | "read" | "none";
+    readonly back?: true;
+  };
 }
 
 /** The open design's canvas, as the panel fills it. */
@@ -432,11 +444,20 @@ function CheckoutCanvas({
 
 /** The menu's room, the conversation, and the Design tab beside it, at the owner's size. */
 export function DesignsSceneView(scene: DesignsScene) {
+  return (
+    <AfterAWhile ms={scene.away?.back === true ? 4000 : null} props={scene} view={DesignsSceneAt} />
+  );
+}
+
+/** The scene, Juno back or not yet (`DesignsScene.away`). */
+function DesignsSceneAt({ back, ...scene }: DesignsScene & { readonly back: boolean }) {
+  const away = scene.away === undefined || back ? null : scene.away;
+  const awayOpen = scene.away === undefined ? null : awaySource(scene.away.saved, back);
   const standsOn = scene.visitor
     ? VISITED_CHECKOUT
     : scene.junoDraws
       ? JUNO_CHECKOUT
-      : OPEN_CHECKOUT;
+      : (awayOpen ?? OPEN_CHECKOUT);
   const open: DesignSource | null = scene.systemOpen
     ? SYSTEM_OPEN
     : scene.open === null
@@ -444,6 +465,13 @@ export function DesignsSceneView(scene: DesignsScene) {
       : scene.gone === undefined
         ? standsOn
         : { ...OPEN_CHECKOUT, state: "gone", gone: scene.gone };
+  const mateAway =
+    away === null
+      ? null
+      : {
+          words: away.words,
+          press: away.press === null ? null : { label: away.press, onPress: ignore },
+        };
   const past = scene.pastReads ? readPast : readNoPast;
   const surfaces: RightPanelSurface[] = scene.systemOpen
     ? [{ id: `design:${SYSTEM_PATH}`, kind: "design", path: SYSTEM_PATH, name: "Design system" }]
@@ -512,10 +540,26 @@ export function DesignsSceneView(scene: DesignsScene) {
                     )}
                   />
                 ) : (
-                  <CheckoutCanvas {...canvasOf(open, scene, past)} looking={scene.looking} />
+                  <CheckoutCanvas
+                    {...canvasOf(open, scene, past)}
+                    looking={scene.looking}
+                    {...(mateAway !== null && open.state === "saved"
+                      ? {
+                          look: {
+                            words: mateAway.words,
+                            press:
+                              mateAway.press === null
+                                ? null
+                                : { ...mateAway.press, wakes: true as const },
+                          },
+                        }
+                      : {})}
+                  />
                 )
               }
-              list={scene.list}
+              list={back && scene.list === SAVED_LIST ? KNOWN : scene.list}
+              away={mateAway}
+              listSaved={scene.away === undefined || back ? undefined : scene.away.saved}
               mate={MATE}
               now={NOW}
               drawers={({ saved }) => (
@@ -739,6 +783,41 @@ const NONE: DesignListView = {
   pages: true,
 };
 
+/**
+ * Checkout while Juno is away: as the project saved it (its Bag says "Your bag"), still read
+ * through HQ, or never saved; back, Juno's own files with the title it held unsaved.
+ */
+const awaySources = new Map<string, DesignSource>();
+const awaySource = (saved: "reading" | "read" | "none", back: boolean): DesignSource => {
+  const key = `${saved}:${String(back)}`;
+  const made = awaySources.get(key) ?? awayMade(saved, back);
+  awaySources.set(key, made);
+  return made;
+};
+const awayMade = (saved: "reading" | "read" | "none", back: boolean): DesignSource => {
+  const own = source(CHECKOUT_PATH);
+  if (back) {
+    const cart = own.files.get("cart.html");
+    return {
+      ...own,
+      files:
+        cart === undefined
+          ? own.files
+          : new Map(own.files).set(
+              "cart.html",
+              textOf("cart.html", cart.text.replace("Your bag", "Your basket")),
+            ),
+    };
+  }
+  if (saved === "read") return { ...own, state: "saved", mayEdit: false, saved };
+  return { ...own, state: "reading", files: new Map(), mayEdit: false, saved };
+};
+
+/** The list as HQ holds it while Juno is away: nothing starts there. */
+const SAVED_LIST: DesignListView = { ...KNOWN, home: null, guide: "", pages: false };
+
+const STOPPED = { words: "Juno is stopped", press: "Start" } as const;
+
 /** A scene on the conversation's route. */
 const scene = (props: DesignsScene): EvidenceFixture<DesignsScene> => ({
   kind: "evidence",
@@ -831,4 +910,38 @@ export const designsScenes = {
   chip: scene({ ...base, open: CHECKOUT_PATH, pointed: HERO, chip: true }),
   sent: scene({ ...base, open: CHECKOUT_PATH, messages: [sentMessage] }),
   at: scene({ ...base, open: CHECKOUT_PATH, at: "b" }),
+  "away-stopped": scene({ ...base, open: CHECKOUT_PATH, away: { ...STOPPED, saved: "read" } }),
+  "away-starting": scene({
+    ...base,
+    open: CHECKOUT_PATH,
+    away: { words: "Juno is starting", press: null, saved: "read" },
+  }),
+  "away-updating": scene({
+    ...base,
+    open: CHECKOUT_PATH,
+    away: { words: "Juno is updating", press: null, saved: "read" },
+  }),
+  "away-unreachable": scene({
+    ...base,
+    open: CHECKOUT_PATH,
+    away: { words: "Reconnecting to Juno…", press: "Try now", saved: "read" },
+  }),
+  "away-back": scene({
+    ...base,
+    open: CHECKOUT_PATH,
+    away: { ...STOPPED, saved: "read", back: true },
+  }),
+  "away-reading": scene({ ...base, open: CHECKOUT_PATH, away: { ...STOPPED, saved: "reading" } }),
+  "away-unsaved": scene({ ...base, open: CHECKOUT_PATH, away: { ...STOPPED, saved: "none" } }),
+  "away-list": scene({ ...base, list: SAVED_LIST, away: { ...STOPPED, saved: "read" } }),
+  "away-list-back": scene({
+    ...base,
+    list: SAVED_LIST,
+    away: { ...STOPPED, saved: "read", back: true },
+  }),
+  "away-list-none": scene({
+    ...base,
+    list: { state: "reading" },
+    away: { ...STOPPED, saved: "none" },
+  }),
 };

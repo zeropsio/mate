@@ -2067,9 +2067,12 @@ export function createDesignSession(
       fitting: false,
 
       sync: (next) => {
-        const first = confirmed.size === 0;
+        // The project's save drawn while its Mate was away gives way to the Mate's own files: what
+        // the Mate holds that was never saved comes in as they stand, nobody's change.
+        const settles = get().sourceState === "saved" && next.state !== "saved";
+        const first = confirmed.size === 0 || settles;
         const back = get().sourceState !== "live" && next.state === "live";
-        const told = first ? NOTHING_TOLD : latest.files;
+        const told = confirmed.size === 0 ? NOTHING_TOLD : latest.files;
         latest = next;
         followNames(next.files.values());
         if (assetsKey(next.assets) !== assetsKey(get().assets)) set({ assets: next.assets });

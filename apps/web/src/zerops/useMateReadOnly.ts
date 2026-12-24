@@ -46,6 +46,15 @@ export function useMateWatching(environmentId: EnvironmentId | null): boolean {
   return said && conversation.read && !conversation.write;
 }
 
+/**
+ * The viewer may open this Mate's designs, as HQ said it: its `work` door, the door the Mate's own
+ * gate asks for them. Unsaid is no: what HQ holds of them is read for nobody on a guess.
+ */
+export function useMateDesignsReadable(environmentId: EnvironmentId | null): boolean {
+  const { said, doors } = useConnectionReach(environmentId);
+  return said && doors.work;
+}
+
 /** The viewer only reads this Mate once HQ has said they do not operate it. */
 export function useMateReadOnly(environmentId: EnvironmentId | null): boolean {
   const { said, doors } = useConnectionReach(environmentId);

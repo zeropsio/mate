@@ -34,6 +34,7 @@ import { Toolbar } from "~/components/ui/toolbar";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 
 import type { DesignSource } from "../source";
+import type { MateAway } from "~/zerops/designs/useMateAway";
 import { ScreenPicture } from "./ScreenPicture";
 import { stylePageFiles } from "./designFiles";
 import { useStandingOrder } from "./designOrder";
@@ -105,6 +106,13 @@ export interface DesignPanelViewProps {
   readonly picture: (path: string) => ReactNode;
   /** The project's saved looks, first on the wall a new design starts from. */
   readonly looks: ReadonlyArray<ProjectLook>;
+  /** Its Mate is away: what its link says, and the press that brings it back (`useMateAway`). */
+  readonly away?: MateAway | null | undefined;
+  /**
+   * The Mate away before it listed its designs: the project's are read through HQ, are the list
+   * (`read`), or could not be (`none`).
+   */
+  readonly listSaved?: "reading" | "read" | "none" | undefined;
   readonly now: number;
 }
 
@@ -265,6 +273,10 @@ function WayIn(
   const [name, setName] = useState("");
   const [failure, setFailure] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
+  const away = props.away ?? null;
+  // Away, and nothing of the project's to show: said at once, with what brings the Mate back.
+  if (list.state !== "known" && away !== null && props.listSaved === "none")
+    return <MateAwayWell away={away} line={`Its designs open here once ${props.mate} answers.`} />;
   if (list.state === "reading") return <Loading count={2} label="The designs" shape="cards" />;
   if (list.state === "failed") {
     return <Failure cause="The project's designs could not be read." details={list.message} />;
@@ -331,7 +343,9 @@ function WayIn(
         <Text className="flex-1" render={<h2 />} variant="heading">
           Designs
         </Text>
-        {starts ? (
+        {props.listSaved === "read" && away !== null ? (
+          <AwayLine away={away} />
+        ) : starts ? (
           <Button onClick={() => props.onWayIn("start")} size="sm" variant="primary">
             <PlusIcon aria-hidden="true" />
             New design
@@ -639,6 +653,49 @@ function DesignRow(props: {
 }
 
 /** In place of a design that does not stand: why, and the way on. */
+/** The Mate's words while it is away, and its press: in the list's head, beside its name. */
+function AwayLine({ away }: { readonly away: MateAway }) {
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <span className="truncate">
+        <Text variant="remark">{away.words}</Text>
+      </span>
+      {away.press === null ? null : <AwayPress press={away.press} />}
+    </span>
+  );
+}
+
+function AwayPress({ press }: { readonly press: NonNullable<MateAway["press"]> }) {
+  return (
+    <Button
+      aria-busy={press.busy || undefined}
+      disabled={press.busy}
+      onClick={press.onPress}
+      size="sm"
+      variant="secondary"
+    >
+      {press.busy ? <Spinner aria-hidden /> : null}
+      {press.label}
+    </Button>
+  );
+}
+
+/** Away with nothing of the project's to draw: the Mate's words and its press, on the well. */
+function MateAwayWell(props: {
+  readonly away: MateAway;
+  readonly line: string;
+  readonly onList?: () => void;
+}) {
+  return (
+    <NoDesign
+      line={props.line}
+      onList={props.onList}
+      press={props.away.press === null ? null : <AwayPress press={props.away.press} />}
+      title={props.away.words}
+    />
+  );
+}
+
 function NoDesign(props: {
   /** It comes by itself. */
   readonly waiting?: boolean;
@@ -646,7 +703,8 @@ function NoDesign(props: {
   readonly line: string;
   /** Before the way to the list. */
   readonly press?: ReactNode;
-  readonly onList: () => void;
+  /** The way to the list; absent on the list itself. */
+  readonly onList?: (() => void) | undefined;
 }) {
   return (
     <div className="flex flex-1 p-4">
@@ -661,9 +719,11 @@ function NoDesign(props: {
           </Text>
           <div className="flex items-center gap-2">
             {props.press}
-            <Button onClick={props.onList} size="sm" variant="secondary">
-              All designs
-            </Button>
+            {props.onList === undefined ? null : (
+              <Button onClick={props.onList} size="sm" variant="secondary">
+                All designs
+              </Button>
+            )}
           </div>
         </div>
       </Card>
@@ -733,8 +793,15 @@ function GoneDesign(props: DesignPanelViewProps & { readonly source: DesignSourc
 
 function OpenDesign(props: DesignPanelViewProps & { readonly source: DesignSource }) {
   const { source } = props;
+  const away = props.away ?? null;
   const body =
-    source.state === "reading" ? (
+    source.state === "reading" && away !== null && source.saved === "none" ? (
+      <MateAwayWell
+        away={away}
+        line={`This design opens once ${props.mate} answers.`}
+        onList={() => props.onWayIn("list")}
+      />
+    ) : source.state === "reading" ? (
       <Loading label="The design" shape="room" />
     ) : source.state === "gone" ? (
       <GoneDesign {...props} />

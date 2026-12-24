@@ -21,6 +21,7 @@ import { failureWords } from "@t3tools/shared/failureWords";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 
 import {
+  type DesignRead,
   useDesign,
   useDesignAppWrites,
   useDesignAssetUrls,
@@ -33,6 +34,8 @@ import {
   useTurnDesignFolders,
 } from "~/zerops/designs/useDesign";
 import { useMateReach } from "~/zerops/useMateReadOnly";
+import { useMateAwayRead, type MateAwayRead } from "~/zerops/designs/useMateAway";
+import { useSavedDesign, useSavedList } from "~/zerops/designs/useSavedDesigns";
 
 import { useDesignDoor } from "../people/useDesignDoor";
 import { writeTextToClipboard } from "~/hooks/useCopyToClipboard";
@@ -53,10 +56,54 @@ import type {
 import { designMadeHere } from "./designMadeHere";
 import { designMentions, type DesignMention, type MentionedDesign } from "./designMentions";
 
-export function useDesignList(environmentId: EnvironmentId): DesignListView {
+/**
+ * The Mate's designs; while it is away before it listed them once, the project's as HQ holds them,
+ * to open and look at (`home` null: nothing starts there). Its own list takes over once it answers.
+ */
+export function useDesignList(environmentId: EnvironmentId): StandingDesignList {
   const read = useDesigns(environmentId);
   const named = useDrawnBy(environmentId);
-  return useMemo(() => designListView(read, named), [named, read]);
+  const own = useMemo(() => designListView(read, named), [named, read]);
+  const mate = useMateAwayRead(environmentId);
+  const held = useHeldWhile(environmentId, own.state !== "known");
+  const wanted = own.state !== "known" && mate.readable && (mate.away || held.holds);
+  const saved = useSavedList(mate.appId, wanted);
+  if (wanted && saved.state === "known") held.hold();
+  return useMemo((): StandingDesignList => {
+    if (!wanted) return own;
+    if (saved.state !== "known")
+      return { ...own, saved: saved.state === "reading" ? "reading" : "none" };
+    return {
+      state: "known",
+      designs: saved.designs,
+      elsewhere: [],
+      home: null,
+      guide: "",
+      pages: false,
+      saved: "read",
+    };
+  }, [own, saved, wanted]);
+}
+
+/**
+ * The list as the panel shows it. `saved` while its Mate is away before it listed them: the
+ * project's are being read through HQ, are the list (`read`), or could not be (`none`).
+ */
+export type StandingDesignList = DesignListView & {
+  readonly saved?: "reading" | "read" | "none";
+};
+
+/**
+ * What HQ's save showed stands until the Mate's own read takes over: once shown for `key`, held
+ * while `waiting`, so the link coming up before the Mate's read answers never drops it to a spinner.
+ */
+function useHeldWhile(
+  key: string,
+  waiting: boolean,
+): { readonly holds: boolean; readonly hold: () => void } {
+  const [held, setHeld] = useState<string | null>(null);
+  if (!waiting && held === key) setHeld(null);
+  return { holds: waiting && held === key, hold: () => (held === key ? undefined : setHeld(key)) };
 }
 
 /** A design's files as they stand, read where a person sees its names; empty while they are read. */
@@ -157,19 +204,24 @@ export function useDesignSource(
   /** The folder the conversation's code is in: the app the design reads beside it. */
   codeFolder: string | null = null,
 ): DesignSource | null {
-  const read = useDesign(environmentId, path, thread, codeFolder);
+  const mate = useMateAwayRead(environmentId);
+  const { read, saved } = useStandingDesign(environmentId, path, mate, thread, codeFolder);
   const hands = useDesignHands(environmentId, path);
   const appWrites = useDesignAppWrites(environmentId, thread);
   // Only the person using the Mate changes its designs; anyone who reads it looks (`designDoor`).
   const reach = useMateReach(environmentId);
   const door = useDesignDoor(environmentId);
-  const mayEdit = reach.work && door.kind === "use";
+  const mayEdit = reach.work && door.kind === "use" && read.state !== "saved";
   // The library its design.json names is read beside it, as it stands.
   const manifestText = read.files.get(MANIFEST_FILE)?.text ?? null;
   const libraryName = useMemo(() => readManifest(manifestText).library, [manifestText]);
   const libraryPath =
     path === null || libraryName === null ? null : neighbourPath(path, libraryName);
-  const libraryRead = useDesign(environmentId, libraryPath === path ? null : libraryPath);
+  const libraryRead = useStandingDesign(
+    environmentId,
+    libraryPath === path ? null : libraryPath,
+    mate,
+  ).read;
   const library = useMemo(
     (): DesignLibrary | null =>
       libraryName === null || libraryPath === null || libraryPath === path
@@ -196,9 +248,39 @@ export function useDesignSource(
             library,
             appWrites,
             ...(lastSave === undefined ? {} : { lastSave }),
+            ...(saved === null ? {} : { saved }),
           },
-    [appWrites, hands, lastSave, library, mayEdit, path, read],
+    [appWrites, hands, lastSave, library, mayEdit, path, read, saved],
   );
+}
+
+/**
+ * A design as the panel draws it: the Mate's own read; while the Mate is away before that read
+ * came, the project's last save of it (`saved`), which stands until the Mate's read takes over.
+ * `saved`: how far that is, null while the Mate's own read is the one drawn.
+ */
+function useStandingDesign(
+  environmentId: EnvironmentId,
+  path: string | null,
+  mate: MateAwayRead,
+  thread?: ThreadId,
+  codeFolder: string | null = null,
+): { readonly read: DesignRead; readonly saved: NonNullable<DesignSource["saved"]> | null } {
+  const read = useDesign(environmentId, path, thread, codeFolder);
+  const held = useHeldWhile(`${environmentId}\n${path ?? ""}`, read.state === "reading");
+  const wanted =
+    path !== null && read.state === "reading" && mate.readable && (mate.away || held.holds);
+  const fromHq = useSavedDesign(mate.appId, path, wanted);
+  if (wanted && fromHq.state === "known") held.hold();
+  return useMemo(() => {
+    if (!wanted) return { read, saved: null };
+    if (fromHq.state !== "known")
+      return { read, saved: fromHq.state === "reading" ? "reading" : "none" };
+    return {
+      read: { ...read, state: "saved", files: fromHq.files, assets: fromHq.assets },
+      saved: "read",
+    };
+  }, [fromHq, read, wanted]);
 }
 
 /**
