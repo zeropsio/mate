@@ -9,7 +9,7 @@ const write = (path: string, text: string | null, over: Partial<LiveWrite> = {})
   text,
   blob: text === null ? null : `blob of ${path}`,
   by: null,
-  ops: [],
+  steps: [],
   ...over,
 });
 

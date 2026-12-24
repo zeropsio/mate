@@ -82,7 +82,7 @@ import {
   makeDesignGit,
 } from "./designGit.ts";
 import type { DesignFrame, DesignLink } from "./designLink.ts";
-import { isLiveName, liveFiles, type LiveWrite } from "./designLive.ts";
+import { heardSteps, isLiveName, liveFiles, type LiveWrite } from "./designLive.ts";
 import type { DesignChanges, DesignDraft, DesignHq } from "./designHq.ts";
 import {
   againstMain,
@@ -2288,7 +2288,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
    * now where the person's hand did not already, with the texts where they fit. Asked under the
    * folder's lock, by whoever wrote.
    */
-  const tell = (name: string, writes: ReadonlyArray<Omit<LiveWrite, "ops">>, pictures: boolean) =>
+  const tell = (name: string, writes: ReadonlyArray<Omit<LiveWrite, "steps">>, pictures: boolean) =>
     Effect.gen(function* () {
       if (!isLiveName(name)) return;
       for (const { was, text } of writes)
@@ -2317,7 +2317,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const { files, whole } = liveFiles(
         writes.map((write) => ({
           ...write,
-          ops: steps.flatMap((step) => (step.file === write.path ? step.ops : [])),
+          steps: steps.filter((step) => step.file === write.path),
         })),
       );
       if (files.length > 0)
@@ -2375,8 +2375,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           for (const { path: file, content, base, by, ops } of change.files) {
             if (!isDesignFileName(file) || !isDesignTextFile(file)) continue;
             if (content !== undefined && content !== null) remember(content);
-            let made = ops;
-            if (made === undefined) {
+            let made: ReadonlyArray<OpStep>;
+            if (ops !== undefined) made = heardSteps(change, file, ops);
+            else {
               // Too large for a frame, or made on a text whose ids are not known here: the next
               // save brings it.
               const on = base === undefined ? null : heldAs(record, file, base);
@@ -2384,21 +2385,22 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                 behind = true;
                 continue;
               }
-              made = fileOps(file, yield* idTextOf(file, on ?? undefined), content, stamp);
+              const diffed = fileOps(file, yield* idTextOf(file, on ?? undefined), content, stamp);
+              made = diffed.length === 0 ? [] : [{ ...stamp, file, ops: diffed }];
             }
             if (made.length === 0) continue;
             whose.set(file, [hand(by)]);
-            steps.push({
-              step: { ...stamp, file, ops: made },
-              at: now,
-              from: sender,
-              by: hand(by),
-            });
+            for (const step of made) steps.push({ step, at: now, from: sender, by: hand(by) });
           }
-          if (steps.length === 0) return true;
+          // A step heard before (a frame doubled, or told again) is known once.
+          const known = new Set(
+            [...record.theirs, ...record.log].map(({ step }) => stepFileKey(step)),
+          );
+          const fresh = steps.filter(({ step }) => !known.has(stepFileKey(step)));
+          if (fresh.length === 0) return true;
           record = {
             ...record,
-            theirs: [...record.theirs, ...steps],
+            theirs: [...record.theirs, ...fresh],
             clock: Math.max(record.clock, change.seq),
           };
           const put = yield* putDown(name, ours, record, (edits) =>

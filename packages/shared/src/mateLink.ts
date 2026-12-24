@@ -53,7 +53,7 @@ import {
   MateInterruption,
   CrewHandle,
   CrewTask,
-  DesignOp,
+  DesignOpStep,
   ExecErrorReason,
   ExecRunInput,
   ExecRunResult,
@@ -707,8 +707,11 @@ export const DesignChangeFile = Schema.Struct({
   base: Schema.optionalKey(Schema.String),
   /** The person whose hand wrote it; absent for the Mate's agent. HQ passes it on unchecked. */
   by: Schema.optionalKey(Schema.Struct({ userId: Schema.String, name: Schema.String })),
-  /** What the write did, as ops on element ids (`design/ops`); absent from a Mate that sends none. */
-  ops: Schema.optionalKey(Schema.Array(DesignOp)),
+  /**
+   * The steps that made the write, each with the seat and counter it was made with (SAVES-OPS.md
+   * §6): whoever hears it knows each step by that stamp, as the save that holds it names it.
+   */
+  ops: Schema.optionalKey(Schema.Array(DesignOpStep)),
 });
 export type DesignChangeFile = typeof DesignChangeFile.Type;
 

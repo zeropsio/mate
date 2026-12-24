@@ -6,8 +6,8 @@
  * only where it plainly follows what stands here; anything else waits for the next save, which knows
  * the whole history.
  */
-import type { Op } from "@t3tools/shared/design/ops";
-import type { DesignChangeFile } from "@t3tools/shared/mateLink";
+import type { OpStep } from "@t3tools/shared/design/ops";
+import type { DesignChangeDown, DesignChangeFile } from "@t3tools/shared/mateLink";
 
 /** HQ's bounds on one change (mate-hq `spec/mate-link.md`, "Design changes"): past them it ends the link. */
 const FILES_AT_MOST = 64;
@@ -41,8 +41,8 @@ export interface LiveWrite {
   readonly text: string | null;
   readonly blob: string | null;
   readonly by: { readonly userId: string; readonly name: string } | null;
-  /** What the write did, as ops on element ids; none where it did nothing to tell. */
-  readonly ops: ReadonlyArray<Op>;
+  /** The steps the write told of this file, each with its own stamp; none where it did nothing to tell. */
+  readonly steps: ReadonlyArray<OpStep>;
 }
 
 /**
@@ -56,7 +56,9 @@ export const liveFiles = (
   if (writes.length > FILES_AT_MOST || writes.some(({ path }) => path.length > PATH_AT_MOST))
     return { files: [], whole: false };
   let room = TEXT_BYTES_AT_MOST;
-  const opsCost = (write: LiveWrite) => (write.ops.length === 0 ? 0 : costOf(write.ops));
+  const opsOf = (write: LiveWrite) =>
+    write.steps.map(({ seat, clock, ops }) => ({ seat, clock, ops }));
+  const opsCost = (write: LiveWrite) => (write.steps.length === 0 ? 0 : costOf(opsOf(write)));
   // The ops first, the smallest first; then the texts: one large screen goes by its ops or by git,
   // the small files beside it do not wait.
   const opsFit = new Set<LiveWrite>();
@@ -72,7 +74,9 @@ export const liveFiles = (
     fits.add(write);
   }
   return {
-    whole: writes.every((write) => fits.has(write) || (opsFit.has(write) && write.ops.length > 0)),
+    whole: writes.every(
+      (write) => fits.has(write) || (opsFit.has(write) && write.steps.length > 0),
+    ),
     files: writes.map((write): DesignChangeFile => {
       const { path, before, text, blob, by } = write;
       return {
@@ -82,7 +86,7 @@ export const liveFiles = (
           : fits.has(write)
             ? { content: text, blob }
             : { blob }),
-        ...(opsFit.has(write) && write.ops.length > 0 ? { ops: write.ops } : {}),
+        ...(opsFit.has(write) && write.steps.length > 0 ? { ops: opsOf(write) } : {}),
         ...(before === null ? {} : { base: before }),
         ...(by === null || by.name.trim() === ""
           ? {}
@@ -91,3 +95,20 @@ export const liveFiles = (
     }),
   };
 };
+
+/**
+ * The steps of one file of another Mate's change, as they were made (SAVES-OPS.md §6): each keeps
+ * its own seat and counter, so the save that holds it, a step that waits on what it made and an undo
+ * that names it all find it here. A step of a seat that is not the sending Mate's own, or one of its
+ * canvases', is no step of that Mate's and is left out.
+ */
+export const heardSteps = (
+  change: Pick<DesignChangeDown, "mate">,
+  file: string,
+  steps: ReadonlyArray<Omit<OpStep, "file">>,
+): ReadonlyArray<OpStep> =>
+  steps.flatMap(({ seat, clock, ops }) =>
+    (seat === change.mate || seat.startsWith(`${change.mate}.`)) && ops.length > 0
+      ? [{ seat, clock, file, ops }]
+      : [],
+  );

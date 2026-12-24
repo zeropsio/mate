@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { applyOps, fileNow, idsOf } from "@t3tools/shared/design/ops";
 
+import { heardSteps } from "./designLive.ts";
 import { readSave, saveMessage } from "./designSave.ts";
 import { namedApart, putTogether, resolvedNames, takeSave } from "./designSteps.ts";
 
@@ -169,5 +170,54 @@ describe("a design's steps and saves, as ops on element ids", () => {
       new Set(["page-2.html"]),
     );
     assert.strictEqual(again.renamed.size, 0);
+  });
+  // witness: apps/server/src/zerops/design/designLive.ts | ? [{ seat, clock, file, ops }] → ? [{ seat: change.mate, clock, file, ops }]
+  it("DG-HEARDSTEPS: A step heard live keeps the seat and counter its canvas made it with: a change here on a card another canvas made and its Mate has not saved waits for that save, and an undo heard live takes the card back here; breaks: a save drops a change on a colleague's new card while it says it holds it, and their undo stands undone here", () => {
+    const text = page("one");
+    const ids = idsOf(text, K1);
+    const card = [...ids.values()][1]!;
+    const ben = { kind: "person" as const, id: "u-ben", name: "Ben" };
+    const heard = (clock: number, ops: Parameters<typeof applyOps>[3]) =>
+      heardSteps({ mate: "jade" }, HOME, [{ seat: "jade.b", clock, ops }]).map((step) => ({
+        step,
+        at: 1_000,
+        from: "jade\nrun\nshop",
+        by: ben,
+      }));
+    const made = `s:jade.b:41:0`;
+    const insert = heard(41, [
+      { op: "insert", id: made, parent: "body", after: card, html: '<div class="card">two</div>' },
+    ]);
+    const mine = [
+      {
+        step: {
+          seat: "juno.a",
+          clock: 42,
+          file: HOME,
+          ops: [{ op: "class" as const, id: made, name: "red", to: true, from: false }],
+        },
+      },
+    ];
+    const at = (theirs: typeof insert) =>
+      putTogether({
+        seat: "juno",
+        project: new Map([[HOME, { text, ids }]]),
+        mine,
+        theirs,
+        log: [],
+        now: 2_000,
+        within: 45_000,
+        theme: null,
+        gone: new Map(),
+      });
+    const waits = at(insert);
+    assert.strictEqual(waits.ready.length, 0);
+    assert.strictEqual(waits.save.get(HOME)!.text, text);
+    assert.match(waits.see.get(HOME)!.text, /class="card red">two/u);
+    const undone = at([
+      ...insert,
+      ...heard(43, [{ op: "undo", of: { seat: "jade.b", clock: 41 } }]),
+    ]);
+    assert.notMatch(undone.see.get(HOME)!.text, /two/u);
   });
 });
