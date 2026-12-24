@@ -21,7 +21,13 @@ import { nodeSource, readScreen } from "@t3tools/shared/design/tree";
 import { useMemo, useRef, useState } from "react";
 
 import { LinkLine } from "../code/LinkLine";
-import { useDesignSession, useDesignSessionStore, type DesignSessionStore } from "../designSession";
+import {
+  screenBox,
+  useDesignSession,
+  useDesignSessionStore,
+  type DesignSessionStore,
+} from "../designSession";
+import { stageOf } from "../canvas/canvasFocus";
 import type { NodeLook } from "../frame/protocol";
 import { ExportSection } from "../io/ExportSection";
 import { PressSection } from "../io/PressSection";
@@ -179,6 +185,7 @@ export function SessionInspector() {
         if (node !== undefined) wordsEverywhere(store, screen, `${instance}/${node}`);
       }}
       versionOf={versionOf}
+      seenAt={() => seenAtOf(store)}
       gapWhereTheyStand={async () => {
         if (screen === null || selected === null || tree === null) return null;
         return gapWhereTheyStand(store, screen, tree, selected, looks);
@@ -248,6 +255,28 @@ export function SessionInspector() {
  * what the layout places, by where the first of them stands along its way. Null for elements of
  * several parents.
  */
+/** Where what is chosen stands in the window: the union of its frames, as the canvas shows them. */
+function seenAtOf(store: DesignSessionStore): DOMRect | null {
+  const state = store.getState();
+  const { selection, view } = state;
+  const stage = stageOf(store);
+  if (selection.kind !== "nodes" || !stage) return null;
+  const page = screenBox(state, selection.screen);
+  const boxes = selection.nodes.flatMap((node) => state.boxes.get(selection.screen)?.[node] ?? []);
+  if (!page || boxes.length === 0) return null;
+  const left = Math.min(...boxes.map((box) => box.x));
+  const top = Math.min(...boxes.map((box) => box.y));
+  const right = Math.max(...boxes.map((box) => box.x + box.width));
+  const bottom = Math.max(...boxes.map((box) => box.y + box.height));
+  const at = stage.getBoundingClientRect();
+  return new DOMRect(
+    at.left + view.x + (page.x + left) * view.zoom,
+    at.top + view.y + (page.y + top) * view.zoom,
+    (right - left) * view.zoom,
+    (bottom - top) * view.zoom,
+  );
+}
+
 async function gapWhereTheyStand(
   store: DesignSessionStore,
   screen: string,

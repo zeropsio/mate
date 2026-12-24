@@ -75,6 +75,8 @@ export interface DesignInspectorProps {
   readonly versionOf?: string | null;
   /** The gap of their parent's layout where the chosen elements stand now. */
   readonly gapWhereTheyStand?: () => Promise<LayoutGap | null>;
+  /** Where the chosen stand in the window, for what opens beside the panel to stand clear. */
+  readonly seenAt?: () => DOMRect | null;
   /** What a use says of a line becomes what its component says, for every use. */
   readonly onWordsEverywhere?: (
     instance: NodeId,
@@ -119,6 +121,7 @@ export function DesignInspector(props: DesignInspectorProps) {
     preview: props.onPreview,
     usesOf: props.usesOf,
     ...(props.gapWhereTheyStand ? { gapWhereTheyStand: props.gapWhereTheyStand } : {}),
+    ...(props.seenAt ? { seenAt: props.seenAt } : {}),
   };
   // A new selection starts every section afresh: a per-side toggle is the selection's own.
   const key = hands.elements.map((element) => element.node.id).join(" ");

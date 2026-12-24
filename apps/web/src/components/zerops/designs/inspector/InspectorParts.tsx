@@ -70,6 +70,8 @@ export interface InspectorHands {
   readonly usesOf: (variable: string) => number;
   /** The gap of their parent's layout where the elements stand now; null where none can say. */
   readonly gapWhereTheyStand?: () => Promise<LayoutGap | null>;
+  /** Where the elements stand in the window; null where they are not in view. */
+  readonly seenAt?: () => DOMRect | null;
 }
 
 /**
@@ -673,6 +675,20 @@ export interface NumberPropProps {
   readonly mixed?: boolean;
 }
 
+/** How far left of the panel a colour's picker reaches: its width, its offset and a margin. */
+const PICKER_BESIDE = 240 + 2 * 12 + 12;
+
+/**
+ * The panel a colour's picker opens over when, opened beside it, it would lie on the thing it
+ * paints (`seen`, in the window); null where it stands clear beside it.
+ */
+function coveredBeside(seat: Element | null, seen: DOMRect | null): Element | null {
+  const panel = seat?.closest('[aria-label="Properties"]') ?? null;
+  if (!panel || !seen) return null;
+  const box = panel.getBoundingClientRect();
+  return seen.right > box.left - PICKER_BESIDE && seen.left < box.left ? panel : null;
+}
+
 /** A number of the selection, Mixed where it differs, scrubbed with a preview, or a variable. */
 export function NumberProp({
   hands,
@@ -794,6 +810,8 @@ export function ColorProp({
   const inSheet = use(InspectorInSheet);
   const seat = useRef<HTMLSpanElement>(null);
   const [sheet, setSheet] = useState<Element | null>(null);
+  // Beside the panel it would lie on what it paints: it opens over the panel instead (1.13).
+  const [over, setOver] = useState<Element | null>(null);
   // The variable it followed when the picker opened: changed off it, the colour may go to
   // every use of that variable instead of this one alone.
   const [followed, setFollowed] = useState<string | null>(null);
@@ -817,6 +835,7 @@ export function ColorProp({
       <Popover
         onOpenChange={(next) => {
           if (next && inSheet) setSheet(seat.current?.closest("[role=region]") ?? null);
+          if (next && !inSheet) setOver(coveredBeside(seat.current, hands.seenAt?.() ?? null));
           setOpen(next);
           if (next) setFollowed(variable);
           if (!next) hands.preview(null);
@@ -848,7 +867,23 @@ export function ColorProp({
                   bottom: 8 + (Number.parseFloat(getComputedStyle(sheet).scrollPaddingBottom) || 0),
                 },
               }
-            : { align: "end", side: "left", sideOffset: 12 })}
+            : over !== null
+              ? {
+                  // Under the colour's row, across the panel: the thing stays in sight.
+                  anchor: {
+                    getBoundingClientRect: () => {
+                      const panel = over.getBoundingClientRect();
+                      const row = seat.current?.getBoundingClientRect();
+                      return new DOMRect(panel.left, row?.bottom ?? panel.top, panel.width, 0);
+                    },
+                  },
+                  align: "center",
+                  side: "bottom",
+                  sideOffset: 8,
+                  // Pushed up over the row where below has no room; never back out beside.
+                  collisionAvoidance: { side: "shift", align: "shift", fallbackAxisSide: "none" },
+                }
+              : { align: "end", side: "left", sideOffset: 12 })}
         >
           <ColorPicker
             onValueChange={(next) => hands.preview(set(next))}
