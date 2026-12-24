@@ -230,3 +230,69 @@ it("PPL-UPDATING: A page Ben puts on the canvas while his Mate updates and refus
     look();
   });
 });
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts | if (unsentBefore !== null) remake(unsentBefore); → if (false) remake(unsentBefore);
+it("PPL-OLDMATE: At a Mate that speaks no steps, what Ana draws is written as texts and taken by their answer; when that Mate updates under her open tab while her link is lost, what she drew meanwhile goes to it once as steps of its seat, beside what Ben changed meanwhile, and nothing she drew before goes twice; breaks: her last words are dropped as not kept, or come twice, or take Ben's change away", async () => {
+  let files = new Map([[HOME, { file: HOME, text: PAGE, revision: "old0" }]]);
+  let written = 0;
+  let away = false;
+  const old = (): DesignSource => ({
+    path: "app/design/shop",
+    state: away ? "away" : "live",
+    files,
+    assets: new Map(),
+    mayEdit: true,
+    hands: [],
+    unsent: accountUnsentSteps,
+    write: async (edits) => {
+      if (away) return { kind: "failed", message: "Not reachable.", again: true };
+      for (const edit of edits)
+        if (edit.text !== null)
+          files = new Map([
+            [edit.file, { file: edit.file, text: edit.text, revision: `old${String(++written)}` }],
+          ]);
+      return { kind: "written", files: [...files.values()] };
+    },
+    putAsset: () => Promise.reject(new Error("no pictures here")),
+  });
+  const store = createDesignSession(old());
+  store.getState().sync(old());
+  store.getState().changeDesign({
+    screen: { file: HOME, edits: [{ kind: "text", node: nodeOf(store, "Hello"), text: "Hi" }] },
+  });
+  await new Promise<void>((done) => {
+    const look = () =>
+      files.get(HOME)!.text.includes(">Hi<") && !store.getState().writing && done();
+    store.subscribe(look);
+    look();
+  });
+  expect([...kept.keys()].some((key) => key.includes("design-steps"))).toBe(false);
+
+  away = true;
+  store.getState().sync(old());
+  store.getState().changeDesign({
+    screen: { file: HOME, edits: [{ kind: "text", node: nodeOf(store, "Fig"), text: "Figs" }] },
+  });
+
+  // Updated: the Mate speaks steps now, and holds a change of Ben's made meanwhile.
+  const juno = designMates(
+    { [HOME]: files.get(HOME)!.text.replace("Bestsellers", "Best of spring") },
+    ["juno"],
+    { later: (then) => void Promise.resolve().then(then), lateMs: () => 1, twice: () => false },
+  ).get("juno")!;
+  const updated = (): DesignSource => ({
+    ...old(),
+    state: "live",
+    files: juno.files(),
+    order: { seat: juno.seat, clock: juno.clock() },
+    write: juno.write,
+  });
+  juno.listen(() => store.getState().sync(updated()));
+  store.getState().sync(updated());
+  // Settled once the canvas shows what its Mate shows: the Mate took what was sent, or refused it.
+  await alike(store, juno);
+  const now = textOf(store);
+  expect(now).toContain("Best of spring");
+  expect(now.match(/>Hi</gu)).toHaveLength(1);
+  expect(now.match(/Figs/gu)).toHaveLength(1);
+});

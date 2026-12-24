@@ -1642,6 +1642,57 @@ export function createDesignSession(
     };
 
     /**
+     * What was drawn while the Mate spoke no steps and it never took, made again as steps of the
+     * seat it speaks now: per file, from the text it was drawn on (its elements named by the Mate's
+     * ids: by place where the Mate holds that text still, by likeness where it changed meanwhile)
+     * to the text it made. What somebody else changed meanwhile stands; what was taken before
+     * never goes again. The undo of a step from before goes: nothing names it any more.
+     */
+    const remake = (before: {
+      readonly shown: ReadonlyMap<string, DesignText>;
+      readonly on: ReadonlyMap<string, DesignText>;
+    }) => {
+      const files = new Set(pending.map(({ step }) => step.file));
+      const fresh: PendingStep[] = [];
+      for (const file of files) {
+        const was = before.on.get(file);
+        const now = confirmed.get(file);
+        let base: IdText | null = null;
+        if (was !== undefined) {
+          const named = idText(was);
+          const mate = now === undefined ? undefined : idText(now);
+          let map = new Map<string, string>();
+          if (mate !== undefined && now !== undefined && hasIds(file)) {
+            // The Mate's text in this canvas's names, place by place against the Mate's own.
+            const ours =
+              now.text === was.text
+                ? named.ids
+                : idsOfFile(file, { ...now, ids: undefined }, named);
+            map = new Map(
+              [...ours].flatMap(([at, id]) => {
+                const theirs = mate.ids.get(at);
+                return theirs === undefined ? [] : [[id, theirs] as const];
+              }),
+            );
+          }
+          base = {
+            text: was.text,
+            ids: new Map([...named.ids].map(([at, id]) => [at, map.get(id) ?? id] as const)),
+          };
+        }
+        const stamp = stampNow();
+        const ops = fileOps(file, base, before.shown.get(file)?.text ?? null, stamp);
+        if (ops.length > 0) fresh.push({ step: { ...stamp, file, ops } });
+      }
+      pending = fresh;
+      kept.clear();
+      const loose = (stack: ReadonlyArray<DesignChange>) =>
+        stack.map(({ steps: _gone, ...change }) => change);
+      set({ undo: loose(get().undo), redo: loose(get().redo) });
+      keepUnsent();
+    };
+
+    /**
      * Once the Mate speaks steps: what this person drew of the design in a tab closed before its
      * Mate took it (this one before a reload too) is put on what the Mate shows, and sent again.
      */
@@ -2636,6 +2687,14 @@ export function createDesignSession(
         const first = confirmed.size === 0 || settles;
         const back = get().sourceState !== "live" && next.state === "live";
         const told = confirmed.size === 0 ? NOTHING_TOLD : latest.files;
+        // The Mate speaks steps for the first time (it updated under this tab): what is drawn and
+        // not taken yet is made again as steps of its seat, on the texts it was drawn on.
+        const speaks = (source: DesignSource) =>
+          source.order !== undefined && source.order !== null;
+        const unsentBefore =
+          !speaks(latest) && speaks(next) && pending.length > 0
+            ? { shown: get().files, on: new Map(confirmed) }
+            : null;
         latest = next;
         followNames(next.files.values());
         if (assetsKey(next.assets) !== assetsKey(get().assets)) {
@@ -2704,6 +2763,7 @@ export function createDesignSession(
             agents.add(file);
           if (text !== undefined && !(text.back !== undefined && themself)) broughtByMe = false;
         }
+        if (unsentBefore !== null) remake(unsentBefore);
         // Steps the Mate told back stay until it says it holds them: put on again they change
         // nothing (an id stands once), and a step it never took goes again.
         if (next.order !== undefined && next.order !== null)
