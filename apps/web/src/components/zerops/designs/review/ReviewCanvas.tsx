@@ -806,24 +806,63 @@ export function ReviewCanvasView(props: ReviewCanvasViewProps) {
               const frame = frames.find(
                 (each) => each.id === frameId(note.page, note.side, note.size),
               );
-              return frame === undefined ? null : (
+              if (frame === undefined) return null;
+              const element = noteElement(note, saidOf(note));
+              return (
                 <NotePin
-                  change={change}
+                  at={
+                    element === null
+                      ? { x: frame.x + note.x, y: frame.y + note.y }
+                      : { x: frame.x + element.x + element.w, y: frame.y + element.y }
+                  }
+                  beside={element !== null}
                   done={doneOf(note)}
-                  frame={frame}
                   key={note.id}
-                  mate={props.mate}
                   note={note}
                   number={index + 1}
-                  onOpen={setOpen}
+                  onPress={() => setOpen(open === note.id ? null : note.id)}
                   open={open === note.id}
-                  said={saidOf(note)}
                 />
               );
             })}
           </div>
         )}
       </div>
+
+      {(() => {
+        const note = notes.find((each) => each.id === open);
+        const frame =
+          note === undefined
+            ? undefined
+            : frames.find((each) => each.id === frameId(note.page, note.side, note.size));
+        if (note === undefined || frame === undefined || view === null || room === null)
+          return null;
+        const said = saidOf(note);
+        const element = noteElement(note, said);
+        const world =
+          element === null
+            ? { x: frame.x + note.x, y: frame.y + note.y, w: 28 / view.zoom, h: 28 / view.zoom }
+            : { x: frame.x + element.x, y: frame.y + element.y, w: element.w, h: element.h };
+        return (
+          <NoteCard
+            anchor={{
+              x: view.x + world.x * view.zoom,
+              y: view.y + world.y * view.zoom,
+              w: world.w * view.zoom,
+              h: world.h * view.zoom,
+            }}
+            change={change}
+            done={doneOf(note)}
+            key={note.id}
+            mate={props.mate}
+            note={note}
+            number={notes.indexOf(note) + 1}
+            onOpen={setOpen}
+            room={room}
+            said={said}
+          />
+        );
+      })()}
 
       {/* The corner's bar, as every canvas's: the way back first, then what stands here. */}
       <div className="absolute top-3 left-3 z-10 max-w-[calc(100%-9rem)]" data-canvas-chrome="">
@@ -1075,59 +1114,43 @@ const PageFrame = memo(function PageFrame(props: {
   );
 });
 
+/** What a note stands on: as sent where it was, else as the page is read now. */
+const noteElement = (note: ReviewNote, said: NoteSaid) =>
+  note.sent !== undefined ? note.sent.element : said.kind === "known" ? said.element : null;
+
 /**
  * A note where it was put on a page: its number, as the message will number it, at its own size
- * whatever the zoom; open, its words beside it under what it stands on, the element and where the
- * change's lines hold it. Left with nothing written, it is gone. Sent, it keeps its place in the
- * slate of what is asked, and turns done when its element changed.
+ * whatever the zoom, at the top right corner of the element it names (never on its words), else
+ * where it was put. Sent, it keeps its place in the slate of what is asked, and turns done when its
+ * element changed. Its words open beside it (`NoteCard`).
  */
 function NotePin(props: {
-  readonly change: string;
-  readonly frame: Frame;
   readonly note: ReviewNote;
   readonly number: number;
+  /** Where it stands in the canvas's world. */
+  readonly at: { readonly x: number; readonly y: number };
+  /** Beside an element's corner: a little off it, at the window's own size. */
+  readonly beside: boolean;
   readonly open: boolean;
-  readonly onOpen: (id: string | null) => void;
-  readonly said: NoteSaid;
+  readonly onPress: () => void;
   readonly done: boolean;
-  readonly mate: string | undefined;
 }) {
-  const { note, frame, change, said } = props;
+  const { note } = props;
   const sent = note.sent !== undefined;
-  const field = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    if (props.open && !sent) field.current?.focus();
-  }, [props.open, sent]);
-  const close = () => {
-    if (note.text.trim() === "") useReviewNotes.getState().remove(change, note.id);
-    props.onOpen(null);
-  };
-  // What it stands on: as sent where it was, else as the page is read now.
-  const element =
-    note.sent !== undefined ? note.sent.element : said.kind === "known" ? said.element : null;
-  const on =
-    element !== null
-      ? elementWords(element)
-      : said.kind === "older"
-        ? `Update ${props.mate ?? "its Mate"} to see the element`
-        : said.kind === "page" || (said.kind === "known" && element === null) || sent
-          ? "On the page"
-          : null;
-  const inChange = said.kind === "known" && !sent ? said.inChange : null;
   const state = props.done ? "Done" : sent ? "Sent" : null;
   return (
     <div
-      className="absolute top-0 left-0 z-10 flex origin-top-left items-start gap-2"
+      className="absolute top-0 left-0 z-10 origin-top-left"
       data-canvas-chrome=""
       data-review-note={note.id}
       style={{
-        transform: `translate(${String(frame.x + note.x)}px, ${String(frame.y + note.y)}px) scale(calc(1 / var(--vz, 1)))`,
+        transform: `translate(${String(props.at.x)}px, ${String(props.at.y)}px) scale(calc(1 / var(--vz, 1)))${props.beside ? " translate(6px, -6px)" : ""}`,
       }}
     >
       <Card
         aria-expanded={props.open}
         aria-label={`Note ${String(props.number)}${state === null ? "" : `, ${state.toLowerCase()}`}${note.text ? `: ${note.text}` : ""}`}
-        onClick={() => (props.open ? close() : props.onOpen(note.id))}
+        onClick={props.onPress}
         paint={sent ? "slate" : "amber"}
         pressable
         variant="sticky"
@@ -1140,67 +1163,161 @@ function NotePin(props: {
           )}
         </span>
       </Card>
-      {!props.open ? null : (
-        <Card paint={sent ? "slate" : "amber"} variant="sticky">
-          <div className="flex w-72 flex-col gap-1 p-3">
-            <div className="flex h-6 items-center gap-2">
-              <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                {said.kind === "reading" && !sent ? <Spinner size="xs" /> : null}
-                {on === null ? null : (
-                  <Text className="min-w-0" truncate variant="meta">
-                    {on}
-                  </Text>
-                )}
-              </span>
-              {state === null ? null : <Text variant="label">{state}</Text>}
-              <Tip label="Remove the note">
-                <Button
-                  aria-label="Remove the note"
-                  onClick={() => {
-                    useReviewNotes.getState().remove(change, note.id);
-                    props.onOpen(null);
-                  }}
-                  size="icon-xs"
-                  variant="ghost"
-                >
-                  <Trash2Icon aria-hidden />
-                </Button>
-              </Tip>
-            </div>
-            {inChange === null || inChange.kind === "unknown" ? null : inChange.kind === "in" ? (
-              <Text truncate variant="meta">
-                <Text variant="code">{inChangeWords(inChange)}</Text>
-              </Text>
-            ) : (
-              <Text truncate variant="meta">
-                Not in this change's lines
-              </Text>
-            )}
-            {sent ? (
-              <Text variant="remark">{note.text}</Text>
-            ) : (
-              <Textarea
-                aria-label={`Note ${String(props.number)}`}
-                onBlur={close}
-                onChange={(event) =>
-                  useReviewNotes.getState().write(change, note.id, event.target.value)
-                }
-                onKeyDown={(event) => {
-                  event.stopPropagation();
-                  if (event.key === "Escape" || (event.key === "Enter" && !event.shiftKey)) {
-                    event.preventDefault();
-                    event.currentTarget.blur();
-                  }
-                }}
-                placeholder="Write a note"
-                ref={field}
-                size="title"
-                value={note.text}
-              />
-            )}
-          </div>
-        </Card>
-      )}
     </div>
   );
+}
+
+/**
+ * An open note's words, in the window's own pixels: beside what it stands on (right, else left,
+ * else under it, else over it) and always inside the view, under what it stands on, the element
+ * and where the change's lines hold it. Left with nothing written, the note is gone.
+ */
+function NoteCard(props: {
+  readonly change: string;
+  readonly note: ReviewNote;
+  readonly number: number;
+  readonly said: NoteSaid;
+  readonly done: boolean;
+  readonly mate: string | undefined;
+  readonly onOpen: (id: string | null) => void;
+  /** What it stands on, in the stage's pixels, and the stage's size. */
+  readonly anchor: {
+    readonly x: number;
+    readonly y: number;
+    readonly w: number;
+    readonly h: number;
+  };
+  readonly room: { readonly width: number; readonly height: number };
+}) {
+  const { note, change, said, anchor, room } = props;
+  const sent = note.sent !== undefined;
+  const field = useRef<HTMLTextAreaElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState(CARD_HEIGHT);
+  // Measured after each draw (its words grow it), so it stays inside the view.
+  useLayoutEffect(() => {
+    const measured = box.current?.offsetHeight;
+    if (measured !== undefined && measured !== height) setHeight(measured);
+  });
+  useEffect(() => {
+    if (!sent) field.current?.focus({ preventScroll: true });
+  }, [sent]);
+  const close = () => {
+    if (note.text.trim() === "") useReviewNotes.getState().remove(change, note.id);
+    props.onOpen(null);
+  };
+  const element = noteElement(note, said);
+  const on =
+    element !== null
+      ? elementWords(element)
+      : said.kind === "older"
+        ? `Update ${props.mate ?? "its Mate"} to see the element`
+        : said.kind === "page" || (said.kind === "known" && element === null) || sent
+          ? "On the page"
+          : null;
+  const inChange = said.kind === "known" && !sent ? said.inChange : null;
+  const state = props.done ? "Done" : sent ? "Sent" : null;
+  const place = cardPlace(anchor, { width: CARD_WIDTH, height }, room);
+  return (
+    <div
+      className="absolute z-20"
+      data-canvas-chrome=""
+      data-review-note-card={note.id}
+      ref={box}
+      style={{ left: place.left, top: place.top, width: CARD_WIDTH }}
+    >
+      <Card paint={sent ? "slate" : "amber"} variant="sticky">
+        <div className="flex w-72 flex-col gap-1 p-3">
+          <div className="flex h-6 items-center gap-2">
+            <span className="flex min-w-0 flex-1 items-center gap-1.5">
+              {said.kind === "reading" && !sent ? <Spinner size="xs" /> : null}
+              {on === null ? null : (
+                <Text className="min-w-0" truncate variant="meta">
+                  {on}
+                </Text>
+              )}
+            </span>
+            {state === null ? null : <Text variant="label">{state}</Text>}
+            <Tip label="Remove the note">
+              <Button
+                aria-label="Remove the note"
+                onClick={() => {
+                  useReviewNotes.getState().remove(change, note.id);
+                  props.onOpen(null);
+                }}
+                size="icon-xs"
+                variant="ghost"
+              >
+                <Trash2Icon aria-hidden />
+              </Button>
+            </Tip>
+          </div>
+          {inChange === null || inChange.kind === "unknown" ? null : inChange.kind === "in" ? (
+            <Text truncate variant="meta">
+              <Text variant="code">{inChangeWords(inChange)}</Text>
+            </Text>
+          ) : (
+            <Text truncate variant="meta">
+              Not in this change's lines
+            </Text>
+          )}
+          {sent ? (
+            <Text variant="remark">{note.text}</Text>
+          ) : (
+            <Textarea
+              aria-label={`Note ${String(props.number)}`}
+              onBlur={close}
+              onChange={(event) =>
+                useReviewNotes.getState().write(change, note.id, event.target.value)
+              }
+              onKeyDown={(event) => {
+                event.stopPropagation();
+                if (event.key === "Escape" || (event.key === "Enter" && !event.shiftKey)) {
+                  event.preventDefault();
+                  event.currentTarget.blur();
+                }
+              }}
+              placeholder="Write a note"
+              ref={field}
+              size="title"
+              value={note.text}
+            />
+          )}
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+/** A note's words stand this wide; this tall until measured. */
+const CARD_WIDTH = 288;
+const CARD_HEIGHT = 140;
+/** Between the card and what it stands on, and the room it keeps from the window's edges and bars. */
+const CARD_GAP = 12;
+const CARD_PIN = 36;
+const EDGE = { side: 12, top: 64, foot: 80 };
+
+/** Where an open note's words stand: beside what they are about, never on it, inside the view. */
+function cardPlace(
+  anchor: { readonly x: number; readonly y: number; readonly w: number; readonly h: number },
+  card: { readonly width: number; readonly height: number },
+  room: { readonly width: number; readonly height: number },
+): { readonly left: number; readonly top: number } {
+  const fitsX = (left: number) => left >= EDGE.side && left + card.width <= room.width - EDGE.side;
+  const fitsY = (top: number) => top >= EDGE.top && top + card.height <= room.height - EDGE.foot;
+  const right = anchor.x + anchor.w + CARD_PIN + CARD_GAP;
+  const left = anchor.x - CARD_GAP - card.width;
+  const under = anchor.y + anchor.h + CARD_GAP;
+  const over = anchor.y - CARD_GAP - card.height;
+  const pick = fitsX(right)
+    ? { left: right, top: anchor.y }
+    : fitsX(left)
+      ? { left, top: anchor.y }
+      : fitsY(under)
+        ? { left: anchor.x, top: under }
+        : { left: anchor.x, top: over };
+  return {
+    left: clamp(pick.left, EDGE.side, Math.max(EDGE.side, room.width - EDGE.side - card.width)),
+    top: clamp(pick.top, EDGE.top, Math.max(EDGE.top, room.height - EDGE.foot - card.height)),
+  };
 }
