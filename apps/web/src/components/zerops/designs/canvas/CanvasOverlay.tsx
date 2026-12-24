@@ -33,6 +33,7 @@ import {
 import type { SeenBox } from "../frame/protocol";
 import { HandedFrames } from "../frame/ScreenFrame";
 import { drawScreen } from "../io/exportFrame";
+import { usePageStands } from "../stage/stageStands";
 import { DrawnLines } from "./DrawnLines";
 import { useOverlaySlot } from "./OnCanvas";
 import { PressLines } from "./PressLines";
@@ -282,6 +283,9 @@ function HoverMark() {
   const visitor = use(HandedFrames) !== null;
   const hover = useDesignSession((s) => s.hover);
   const place = useScreenBox(hover?.screen ?? null);
+  // Nothing lies on a page before the page stands (the stage's word): no outline over its ground.
+  const store = useDesignSessionStore();
+  const stands = usePageStands(store, hover?.screen ?? null);
   const selectedHere = useDesignSession((s) =>
     s.hover?.node && s.selection.kind === "nodes" && s.selection.screen === s.hover.screen
       ? s.selection.nodes.includes(s.hover.node)
@@ -307,7 +311,8 @@ function HoverMark() {
       window.removeEventListener("keyup", on);
     };
   }, []);
-  if (visitor || !hover || !place || dragging || selectedHere) return null;
+  if (visitor || !hover || !place || dragging || selectedHere || (hover.node && !stands))
+    return null;
   const seen: SeenBox | null = measured ?? hover.box;
   const box = seen ? offset(seen, place) : place;
   return (

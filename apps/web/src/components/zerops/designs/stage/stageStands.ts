@@ -1,9 +1,11 @@
 /**
  * The pages that stand on the stage now, as the stage itself says after each drawing: a live
  * page that stands seen over its picture, or a page whose picture the stage draws. What lies on a
- * page (its layout grid, its guides) shows only where the page does, and in the same frame it
- * comes in: its drawer listens here and draws at once.
+ * page (its layout grid, its guides, the outline under the pointer) shows only where the page
+ * does, and in the same frame it comes in: its drawer listens here and draws at once.
  */
+import { useSyncExternalStore } from "react";
+
 interface Stands {
   now: ReadonlySet<string>;
   readonly heard: Set<() => void>;
@@ -32,4 +34,12 @@ export function hearStage(store: object, hear: () => void): () => void {
   const stands = standsOf(store);
   stands.heard.add(hear);
   return () => stands.heard.delete(hear);
+}
+
+/** Whether `screen` stands on the stage now, for a mark that lies on it (React's hold of it). */
+export function usePageStands(store: object, screen: string | null): boolean {
+  return useSyncExternalStore(
+    (hear) => hearStage(store, hear),
+    () => screen !== null && pagesStanding(store).has(screen),
+  );
 }
