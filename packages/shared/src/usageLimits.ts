@@ -18,7 +18,6 @@ import {
 } from "@t3tools/contracts";
 
 import * as DateTime from "effect/DateTime";
-import { keepPlaced } from "./keepPlaced.ts";
 import { listWords } from "./listWords.ts";
 import { elapsedWords } from "./timeWords.ts";
 
@@ -209,6 +208,24 @@ export interface LimitsPage<P> {
   readonly tellApart: boolean;
   /** The entries' keys as painted, for the next read to keep (`placed`). */
   readonly placed: readonly string[];
+}
+
+/**
+ * Keys in the order they stood (`placed`), those not placed yet after them in their own order:
+ * nothing painted ever moves, a newcomer joins at the end.
+ */
+export function keepPlaced<T>(
+  placed: readonly string[],
+  items: readonly T[],
+  keyOf: (item: T) => string,
+): readonly T[] {
+  const byKey = new Map(items.map((item) => [keyOf(item), item] as const));
+  const kept = placed.flatMap((key) => {
+    const item = byKey.get(key);
+    return item === undefined ? [] : [item];
+  });
+  const standing = new Set(placed);
+  return [...kept, ...items.filter((item) => !standing.has(keyOf(item)))];
 }
 
 /** Progressive limits: only complete readable evidence can establish absence. */

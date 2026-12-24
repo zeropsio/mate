@@ -1,8 +1,8 @@
 /**
  * What the settings' pages need before they are pressed. Their code, once one of them is open, so
  * going to the next is one frame and never an empty page; and what takes seconds to say, Zerops'
- * billing, with HQ's activity, the follow rules, Code's repositories and Automation's rows, so it
- * is mostly read by the time its page is open.
+ * billing, with HQ's activity and Code's repositories, so it is mostly read by the time its page is
+ * open.
  */
 import { useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
@@ -10,9 +10,7 @@ import { useEffect } from "react";
 import type { FileRouteTypes } from "~/routeTree.gen";
 
 import { useDetailDemand } from "./accountData";
-import { useFollowSettings } from "./useFollowSettings";
 import { useActivityPages } from "./useActivity";
-import { useOrgTaskSource } from "./useTaskSourceSettings";
 import { useAccountOrgId } from "./ZeropsAccountData";
 
 /**
@@ -30,8 +28,6 @@ const BILLING_READS = [
 export function useBillingRead(orgId: string | null): void {
   useDetailDemand(BILLING_READS, undefined, orgId);
 }
-
-const ORGANISATION = { level: "organisation" } as const;
 
 /** One list for every render: a new one would ask again. */
 const FIRST_PAGE = [null] as const;
@@ -58,10 +54,4 @@ export function useSettingsAhead(
   useBillingRead(offered.includes("/settings/billing") ? orgId : null);
   useDetailDemand("hqRepositories", undefined, offered.includes("/git") ? orgId : null);
   useActivityPages(offered.includes("/settings/activity") ? FIRST_PAGE : NONE);
-  useFollowSettings(offered.includes("/settings/mates") ? ORGANISATION : null);
-  const automation = offered.includes("/settings/automation");
-  useOrgTaskSource("hqGithub", automation);
-  useOrgTaskSource("hqSlack", automation);
-  useOrgTaskSource("hqDiscord", automation);
-  useOrgTaskSource("hqTaskLimits", automation);
 }

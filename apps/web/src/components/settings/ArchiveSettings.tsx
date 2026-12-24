@@ -10,8 +10,8 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { failureWords } from "@t3tools/shared/failureWords";
-import { keepPlaced } from "@t3tools/shared/keepPlaced";
 import { oneOrMany } from "@t3tools/shared/listWords";
+import { keepPlaced } from "@t3tools/shared/usageLimits";
 
 import { useThreadActions } from "../../hooks/useThreadActions";
 import { buildThreadRouteParams } from "../../threadRoutes";
