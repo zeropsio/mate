@@ -328,6 +328,26 @@ export function useSavedDesign(
         })),
     true,
   ).views;
+  // A text past what the blob read holds (a page brought from the web) is read whole, up to 1 MiB.
+  const long = useMemo(
+    () =>
+      texts.filter((_, index) => {
+        const view = textViews[index];
+        return view?.state === "known" && view.answer.truncated;
+      }),
+    [textViews, texts],
+  );
+  const longViews = useGitBrowseReads(
+    appId === null || sha === null
+      ? []
+      : long.map(({ file }) => ({
+          appId,
+          repo: RECIPE_REPO,
+          read: "raw" as const,
+          params: { sha, path: `${root}/${file}` },
+        })),
+    true,
+  ).views;
   const pictureViews = useGitBrowseReads(
     appId === null || sha === null
       ? []
@@ -347,7 +367,9 @@ export function useSavedDesign(
     textViews.length === texts.length &&
     textViews.every((view) => view.state !== "unread") &&
     pictureViews.length === pictures.length &&
-    pictureViews.every((view) => view.state !== "unread");
+    pictureViews.every((view) => view.state !== "unread") &&
+    longViews.length === long.length &&
+    longViews.every((view) => view.state !== "unread");
   const [made, setMade] = useState<{ readonly at: string; readonly design: SavedDesign } | null>(
     null,
   );
@@ -356,12 +378,21 @@ export function useSavedDesign(
     let current = true;
     const read = async () => {
       const files = new Map<string, DesignText>();
+      const whole = new Map(
+        long.flatMap(({ file }, index) => {
+          const view = longViews[index];
+          return view?.state === "known" && view.answer instanceof Blob
+            ? [[file, view.answer] as const]
+            : [];
+        }),
+      );
       await Promise.all(
         texts.map(async ({ file }, index) => {
           const view = textViews[index];
-          if (view?.state !== "known" || view.answer.content === null || view.answer.truncated)
-            return;
-          const text = view.answer.content;
+          if (view?.state !== "known" || view.answer.content === null) return;
+          const blob = whole.get(file);
+          if (view.answer.truncated && blob === undefined) return;
+          const text = blob === undefined ? view.answer.content : await blob.text();
           files.set(file, { file, revision: await revisionOf(text), text });
         }),
       );
@@ -382,7 +413,7 @@ export function useSavedDesign(
     return () => {
       current = false;
     };
-  }, [settled, at, texts, pictures, textViews, pictureViews]);
+  }, [settled, at, texts, pictures, textViews, pictureViews, long, longViews]);
   if (name === null) return NONE;
   if (places.state === "failed") return { state: "failed", words: places.words };
   if (places.state === "reading") return READING;
