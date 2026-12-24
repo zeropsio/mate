@@ -28,7 +28,7 @@ import {
   UnlinkIcon,
   XIcon,
 } from "lucide-react";
-import { type ReactNode, use, useState } from "react";
+import { type ReactNode, use, useRef, useState } from "react";
 
 import { DesignSessionContext, type FileChange } from "../designSession";
 import {
@@ -80,7 +80,10 @@ import {
 /** The longest side a screen takes, in px. */
 const SCREEN_SIDE_MAX = 20_000;
 
-/** A text typed into a field: Enter or leaving sets it, Escape puts it back. */
+/**
+ * A text typed into a field: Enter or leaving sets it, Escape puts it back. Pressed into, it holds
+ * its words selected, as a name to rename does; a second press puts the caret.
+ */
 function WordsField({
   name,
   value,
@@ -96,6 +99,9 @@ function WordsField({
   readonly asked?: { readonly onDone: () => void };
 }) {
   const [draft, setDraft] = useState<string | null>(null);
+  // Just come into: the press that brought the caret selects the words when it lifts, after the
+  // browser put the caret where it landed.
+  const entered = useRef(false);
   const looksOnly = use(InspectorLooksOnly);
   if (looksOnly) return <PlainValue>{value ?? ""}</PlainValue>;
   const commit = () => {
@@ -113,7 +119,15 @@ function WordsField({
         asked?.onDone();
       }}
       onChange={(event) => setDraft(event.target.value)}
-      onFocus={asked === undefined ? undefined : (event) => event.currentTarget.select()}
+      onClick={(event) => {
+        if (!entered.current) return;
+        entered.current = false;
+        event.currentTarget.select();
+      }}
+      onFocus={(event) => event.currentTarget.select()}
+      onPointerDown={(event) => {
+        entered.current = document.activeElement !== event.currentTarget;
+      }}
       onKeyDown={(event) => {
         if (event.key === "Enter") event.currentTarget.blur();
         if (event.key === "Escape") {
