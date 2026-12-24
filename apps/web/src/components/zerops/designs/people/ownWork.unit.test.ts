@@ -271,6 +271,50 @@ it("PPL-WORKTYPED: Words I typed into a line, its bold word among them, are mine
   expect(opened).toEqual([]);
 });
 
+// witness: apps/web/src/components/zerops/designs/people/ownWork.ts | ...[...declarations(one.attributes.get("style"))].flatMap(([prop, value]) => [ → ...[...declarations(undefined)].flatMap(([prop, value]) => [
+it("PPL-WORKINLINE: A look I set lately is mine to be told of whatever way the page writes it, a class or an inline declaration: Ben's recolour written as `style=\"color: …\"` and his title, both lost to Ana's page told whole, are offered, and neither is where her page keeps them; breaks: his recolour goes in silence while his title is offered", () => {
+  const PAGE = `<title>Invite</title>\n<body>\n  <h1>The calendar</h1>\n  <p>Low tide</p>\n</body>\n`;
+  const ids = [...idsOf(PAGE, "c0").values()];
+  const idText = (text: string, ids: ReadonlyArray<string>) => ({
+    text,
+    ids: new Map(ids.map((id, at) => [at, id] as const)),
+  });
+  const of = (text: string, tag: string) =>
+    [...readScreen(text).nodes.values()].find((one) => one.tag === tag)!.id;
+  /** Ben's look on the heading, then a page told whole by Ana: what is offered back to him. */
+  const lostTo = (edit: Parameters<typeof editOps>[1], hers: (text: string) => string) => {
+    const work = ownWork();
+    const ops = editOps(idText(PAGE, ids), edit, { seat: "mira.b", clock: 1 }, () => null);
+    if ("apart" in ops) throw new Error("the page's ids are apart");
+    const his = fileNow(HOME, idText(PAGE, ids), [
+      { seat: "mira.b", clock: 1, file: HOME, ops },
+    ]).file!;
+    const shown: DesignText = {
+      file: HOME,
+      revision: "r1",
+      text: his.text,
+      ids: [...his.ids.values()],
+    };
+    work.stepped(HOME, { key: "mira.b:1", ops }, shown, MINUTE);
+    const told: DesignText = { file: HOME, revision: "r2", text: hers(his.text), ids: shown.ids };
+    return work.changedBy(HOME, his.text, told, 2 * MINUTE)?.met.map(({ of }) => of) ?? [];
+  };
+  const colour = { kind: "style", nodes: [of(PAGE, "h1")], set: { color: "#e11d48" } } as const;
+  const title = {
+    kind: "attribute",
+    nodes: [of(PAGE, "h1")],
+    name: "title",
+    value: "Weekends",
+  } as const;
+  const withoutHis = (text: string) =>
+    text.replace(/<h1[^>]*>/u, "<h1>").replace("Low tide", "High tide");
+  const keepingHis = (text: string) => text.replace("Low tide", "High tide");
+  expect(lostTo(colour, withoutHis)).toEqual(["look"]);
+  expect(lostTo(title, withoutHis)).toEqual(["look"]);
+  expect(lostTo(colour, keepingHis)).toEqual([]);
+  expect(lostTo(title, keepingHis)).toEqual([]);
+});
+
 const named = mateNamedFiles();
 
 // witness: apps/web/src/components/zerops/designs/designSession.ts | : text.by === undefined || text.back !== undefined; → : text.by === undefined;

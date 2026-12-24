@@ -69,7 +69,11 @@ const byId = (file: DesignText) => {
     {
       readonly label: string;
       readonly tag: string;
-      readonly classes: ReadonlySet<string>;
+      /**
+       * How it writes its look, as a step's ops name it: its class tokens, and `style:<name>` and
+       * `style:<name>=<value>` for each inline declaration.
+       */
+      readonly looks: ReadonlySet<string>;
       readonly attrs: ReadonlyMap<string, string>;
       readonly words: string | null;
       /** All its words, its inline elements' too, as they read: what the person typed in it. */
@@ -86,7 +90,13 @@ const byId = (file: DesignText) => {
     elements.set(ids[at]!, {
       label: one.label,
       tag: one.tag,
-      classes: new Set((one.attributes.get("class") ?? "").split(/\s+/u).filter(Boolean)),
+      looks: new Set([
+        ...(one.attributes.get("class") ?? "").split(/\s+/u).filter(Boolean),
+        ...[...declarations(one.attributes.get("style"))].flatMap(([prop, value]) => [
+          `style:${prop}`,
+          `style:${prop}=${value}`,
+        ]),
+      ]),
       attrs: one.attributes,
       words: one.text,
       plain: file.text
@@ -100,6 +110,16 @@ const byId = (file: DesignText) => {
 };
 
 /** A class token the person put on (`on`) or took off a thing. */
+/** An inline style's declarations by name, as the core reads them. */
+const declarations = (style: string | undefined): ReadonlyMap<string, string> =>
+  new Map(
+    (style ?? "").split(";").flatMap((declaration) => {
+      const colon = declaration.indexOf(":");
+      const name = colon < 0 ? "" : declaration.slice(0, colon).trim().toLowerCase();
+      return name === "" ? [] : [[name, declaration.slice(colon + 1).trim()] as const];
+    }),
+  );
+
 const mark = (one: Thing, token: string, on: boolean) => {
   (on ? one.took : one.put).delete(token);
   (on ? one.put : one.took).add(token);
@@ -170,8 +190,13 @@ export function ownWork() {
           for (const id of [op.id, ...op.ids]) thingOf(id).deleted = true;
         else if (op.op === "style") {
           const one = thingOf(op.id);
-          for (const token of op.drop) mark(one, token, false);
-          for (const token of op.add) mark(one, token, true);
+          // An inline declaration is the person's at the value they wrote; one they took away is
+          // theirs as none standing.
+          for (const token of op.drop)
+            if (!token.startsWith("style:")) mark(one, token, false);
+            else if (!op.add.includes(token)) mark(one, token, false);
+          for (const token of op.add)
+            mark(one, token.startsWith("style:") ? `${token}=${op.to ?? ""}` : token, true);
         } else if (op.op === "class") {
           const one = thingOf(op.id);
           mark(one, op.name, op.to);
@@ -193,8 +218,8 @@ export function ownWork() {
         if (stands === undefined) continue;
         one.label = stands.label;
         one.tag = stands.tag;
-        for (const token of one.put) if (!stands.classes.has(token)) one.put.delete(token);
-        for (const token of one.took) if (stands.classes.has(token)) one.took.delete(token);
+        for (const token of one.put) if (!stands.looks.has(token)) one.put.delete(token);
+        for (const token of one.took) if (stands.looks.has(token)) one.took.delete(token);
         for (const [name, value] of one.attrs)
           if ((stands.attrs.get(name) ?? null) !== value) one.attrs.delete(name);
         if (one.words !== null && stands.words !== one.words) one.words = null;
@@ -289,8 +314,8 @@ export function ownWork() {
           continue;
         }
         const otherwise =
-          [...one.put].some((token) => !standing.classes.has(token)) ||
-          [...one.took].some((token) => standing.classes.has(token)) ||
+          [...one.put].some((token) => !standing.looks.has(token)) ||
+          [...one.took].some((token) => standing.looks.has(token)) ||
           [...one.attrs].some(([name, value]) => (standing.attrs.get(name) ?? null) !== value);
         const written = one.words !== null && standing.words !== one.words;
         if (otherwise || written) {
