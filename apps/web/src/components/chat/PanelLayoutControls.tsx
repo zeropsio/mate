@@ -120,6 +120,8 @@ export const RightPanelMaximizeControl = memo(function RightPanelMaximizeControl
             pressed={maximized}
             onPressedChange={onToggle}
             aria-label={label}
+            // What the panel holds takes the keys back once its size changed (the design canvas).
+            data-panel-layout
             variant="toolbar"
             size="sm"
           >

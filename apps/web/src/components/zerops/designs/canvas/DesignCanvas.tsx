@@ -668,6 +668,10 @@ function CanvasStage({
           left - before,
         );
       if (left !== before) store.getState().refit(true);
+      // The panel maximized or restored by its own press: the keys come back to the canvas, never
+      // left on that press (R drew nothing until the canvas was pressed).
+      if (document.activeElement?.closest("[data-panel-layout]"))
+        stage.focus({ preventScroll: true });
     });
     observer.observe(stage);
     return () => observer.disconnect();
