@@ -312,12 +312,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         firstSettles.delete(name);
         yield* Deferred.succeed(first, undefined);
       }
-      yield* PubSub.publish(recordsMoved, name);
     });
   /** Who waits for a design's first settle here: its first read, which needs its order. */
   const firstSettles = new Map<string, Deferred.Deferred<void>>();
-  /** A design's record was kept anew: what its viewers were told without ids may have them now. */
-  const recordsMoved = yield* PubSub.unbounded<string>();
   /**
    * A design's record once its first settle here put it down; undefined before. A record only
    * read, its settle still waiting for the folder, says nothing of the folder yet: a write then
@@ -2292,13 +2289,18 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   };
 
   /**
-   * Tells the other Mates that have it open what one write left in a design: its steps, taken
-   * now where the person's hand did not already, with the texts where they fit. Asked under the
-   * folder's lock, by whoever wrote.
+   * What one write left in a design taken as this Mate's own steps, where the person's hand did
+   * not already, and told to the other Mates that have it open while HQ carries it (`live`): its
+   * steps, with the texts where they fit. Asked under the folder's lock, by whoever wrote, before
+   * any canvas is told the write: a text goes out only with the ids its steps gave it.
    */
-  const tell = (name: string, writes: ReadonlyArray<Omit<LiveWrite, "steps">>, pictures: boolean) =>
+  const tell = (
+    name: string,
+    writes: ReadonlyArray<Omit<LiveWrite, "steps">>,
+    pictures: boolean,
+    live: boolean,
+  ) =>
     Effect.gen(function* () {
-      if (!isLiveName(name)) return;
       for (const { was, text } of writes)
         for (const one of [was, text]) if (one !== null) remember(one);
       // The design's list goes with the design alone: a deletion is saved at once for the others.
@@ -2318,6 +2320,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         wrote(at);
         drawnAt.set(name, at);
       }
+      // Taken as this Mate's own either way; told live only where HQ carries it.
+      if (!live || !isLiveName(name)) return;
       const steps = untold.get(name) ?? [];
       untold.delete(name);
       if (steps.length === 0) return;
@@ -2666,20 +2670,26 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         );
         return { took, changed };
       }),
-    /** Each page's and part's ids as this Mate holds its text; none for a text not taken yet. */
-    namedFiles: <F extends { readonly file: string; readonly text: string }>(
+    /**
+     * The files as a canvas is shown them: each page and part with its ids as this Mate holds its
+     * text, every other file with none. A page whose text the record does not hold (taken by no
+     * step yet) is left out: it is shown once a step takes it.
+     */
+    shownFiles: <F extends { readonly file: string; readonly text: string }>(
       name: string,
       files: ReadonlyArray<F>,
-    ): ReadonlyArray<F & { readonly ids?: ReadonlyArray<string> }> => {
+    ): ReadonlyArray<F & { readonly ids: ReadonlyArray<string> }> => {
       const record = settledHere(name);
-      return files.map((file) => {
-        if (record === undefined || !["screen", "part"].includes(designFileKind(file.file)))
-          return file;
+      return files.flatMap((file) => {
+        if (!["screen", "part"].includes(designFileKind(file.file))) return [{ ...file, ids: [] }];
+        if (record === undefined) return [];
         const id = contentId(encoder.encode(file.text));
-        const held = [record.folder[file.file], record.project[file.file]].find(
-          (one) => one !== undefined && one.id === id,
-        );
-        return held === undefined ? file : { ...file, ids: held.ids };
+        const held = [
+          record.folder[file.file],
+          record.before[file.file],
+          record.project[file.file],
+        ].find((one) => one !== undefined && one.id === id);
+        return held === undefined ? [] : [{ ...file, ids: held.ids }];
       });
     },
     /** This Mate's place in a design's order: its seat, and the highest counter it has seen. */
@@ -2725,7 +2735,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     standing: (name: string): DesignSaved | undefined => standings.get(name),
     changes: Stream.fromPubSub(told),
     clashes: Stream.fromPubSub(clashed),
-    recordsMoved: Stream.fromPubSub(recordsMoved),
     /**
      * Done once this Mate holds a record of the design, from disk or from its first settle here:
      * from then on every event of it carries this Mate's place in the order and each page's ids.

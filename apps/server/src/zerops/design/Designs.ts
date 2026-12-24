@@ -318,8 +318,27 @@ const assetsOf = (state: DesignState, prefix: string): ReadonlyArray<DesignAsset
 /** A design's event as its folder tells it, before the Mate's place in the order is put on it. */
 type FolderEvent =
   | Extract<DesignEvent, { readonly _tag: "gone" }>
-  | Omit<Extract<DesignEvent, { readonly _tag: "snapshot" }>, "seat" | "clock" | "look">
-  | Omit<Extract<DesignEvent, { readonly _tag: "changed" }>, "seat" | "clock" | "look">;
+  | (Omit<
+      Extract<DesignEvent, { readonly _tag: "snapshot" }>,
+      "seat" | "clock" | "look" | "files"
+    > & {
+      readonly files: ReadonlyArray<DesignFile>;
+    })
+  | (Omit<
+      Extract<DesignEvent, { readonly _tag: "changed" }>,
+      "seat" | "clock" | "look" | "files"
+    > & {
+      readonly files: ReadonlyArray<DesignFile>;
+    });
+
+/** A write as the folder took it: its files as written, before any canvas is shown them. */
+type FolderWrite =
+  | { readonly _tag: "written"; readonly files: ReadonlyArray<DesignFile> }
+  | {
+      readonly _tag: "conflict";
+      readonly files: ReadonlyArray<DesignFile>;
+      readonly removed: ReadonlyArray<string>;
+    };
 
 /** Said where a design found in a copy is asked to change: it is only looked at. */
 const LOOK_ONLY = "A design found here is only looked at: designs are drawn in the project's own";
@@ -532,7 +551,8 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
   ) =>
     Effect.gen(function* () {
       const name = projectName(path.relative(root, folder));
-      if (project === undefined || name === null || !(yield* project.link.live)) return;
+      if (project === undefined || name === null) return;
+      const live = yield* project.link.live;
       const heldAs = (file: string) => {
         const was = before?.files.get(file)?.text ?? null;
         return { was, before: was === null ? null : contentId(encoder.encode(was)) };
@@ -553,7 +573,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         ...change.removed.filter(isDesignTextFile).map((file) => left(file, null)),
       ];
       if (writes.length > 0 || change.pictures)
-        yield* project.designs.tell(name, writes, change.pictures);
+        yield* project.designs.tell(name, writes, change.pictures, live);
     });
   let listChanged: Queue.Queue<void> | undefined;
   const poke = (folder: string) =>
@@ -728,19 +748,9 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
             ),
           ),
         );
-        yield* PubSub.publish(events, {
-          _tag: "changed",
-          files: withRows(
-            diff.files.map((file) => ({
-              ...file,
-              ...disk.handOf(folder, file.file, file.revision),
-            })),
-            rowed,
-          ),
-          assets: assetsOf({ ...next, assets: new Map(diff.assets) }, address.prefix),
-          removed: diff.removed,
-        });
-        // What came in from another Mate is that Mate's to tell.
+        // What came in from another Mate is that Mate's to tell. What else was written here (an
+        // agent's text) is taken as this Mate's own steps first, so the canvas is told it with
+        // the ids those steps gave it: telling a text and taking it are one act.
         const removed = diff.removed.filter(
           (file) => disk.originOf(folder, file, null) !== "project",
         );
@@ -755,6 +765,18 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
               true,
             ),
           by: null,
+        });
+        yield* PubSub.publish(events, {
+          _tag: "changed",
+          files: withRows(
+            diff.files.map((file) => ({
+              ...file,
+              ...disk.handOf(folder, file.file, file.revision),
+            })),
+            rowed,
+          ),
+          assets: assetsOf({ ...next, assets: new Map(diff.assets) }, address.prefix),
+          removed: diff.removed,
         });
       });
 
@@ -816,6 +838,9 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
                     ? new Set()
                     : new Set(files.flatMap(({ file }) => (before.files.has(file) ? [] : [file]))),
                 );
+                // Taken as steps before any canvas is told it.
+                if (by !== "project")
+                  yield* tellOthers(folder, before, { files, removed, pictures: false, by });
                 yield* PubSub.publish(events, {
                   _tag: "changed",
                   files: withRows(
@@ -828,8 +853,6 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
                   assets: [],
                   removed: removed.filter((file) => before.files.has(file)),
                 });
-                if (by !== "project")
-                  yield* tellOthers(folder, before, { files, removed, pictures: false, by });
               }),
       });
       yield* sayOpen;
@@ -841,47 +864,25 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       );
 
       const name = projectName(designPath);
-      /** Pages and parts told without ids: their text is one this Mate has not taken yet. */
-      const unnamed = new Set<string>();
       // A design of the project's is told with this Mate's place in the order of steps and each
       // page's ids, as they are when it goes out.
       const ordered = (event: FolderEvent): DesignEvent => {
         if (event._tag === "gone") return event;
         // A copy is only looked at: no order, no ids.
         if (project === undefined || name === null)
-          return { ...event, seat: NOBODY, clock: 0, look: true };
-        const files = project.designs.namedFiles(name, event.files);
-        for (const file of files)
-          if (["screen", "part"].includes(designFileKind(file.file)))
-            if (file.ids === undefined) unnamed.add(file.file);
-            else unnamed.delete(file.file);
-        return { ...event, files, ...project.designs.orderOf(name) };
+          return {
+            ...event,
+            files: event.files.map((file) => ({ ...file, ids: [] })),
+            seat: NOBODY,
+            clock: 0,
+            look: true,
+          };
+        return {
+          ...event,
+          files: project.designs.shownFiles(name, event.files),
+          ...project.designs.orderOf(name),
+        };
       };
-      // Once this Mate took them, they are told again with their ids.
-      if (project !== undefined && name !== null)
-        yield* project.designs.recordsMoved.pipe(
-          Stream.filter((moved) => moved === name && unnamed.size > 0),
-          Stream.runForEach(() =>
-            lock.withPermits(1)(
-              Effect.gen(function* () {
-                if (state === null) return;
-                const files = [...unnamed].flatMap((file) => {
-                  const now = state!.files.get(file);
-                  return now === undefined ? [] : [now];
-                });
-                unnamed.clear();
-                if (files.length > 0)
-                  yield* PubSub.publish(events, {
-                    _tag: "changed",
-                    files,
-                    assets: [],
-                    removed: [],
-                  });
-              }),
-            ),
-          ),
-          Effect.forkScoped,
-        );
 
       return {
         /**
@@ -1123,7 +1124,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
             ...elsewhere.flat(),
           ],
           removed: standing.flatMap(([file, bytes]) => (bytes === null ? [file] : [])),
-        } satisfies DesignWriteResult;
+        } satisfies FolderWrite;
       }
       return {
         _tag: "written",
@@ -1132,9 +1133,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
             ? []
             : [{ file: edit.file, revision: revisionOf(planned[index]!.bytes!), text: edit.text }],
         ),
-        // Texts alone: the design list's acts, which make no step of a person's.
-        took: [],
-      } satisfies DesignWriteResult;
+      } satisfies FolderWrite;
     });
 
   /**
@@ -1211,6 +1210,17 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
               ) ?? Effect.void,
             )
           : Effect.void,
+    ).pipe(
+      Effect.map((result): DesignWriteResult => {
+        const files =
+          project === undefined || name === null
+            ? result.files.map((file) => ({ ...file, ids: [] }))
+            : project.designs.shownFiles(name, result.files);
+        return result._tag === "conflict"
+          ? { ...result, files }
+          : // Texts alone: the design list's acts, which make no step of a person's.
+            { _tag: "written", files, took: [] };
+      }),
     );
     /**
      * A canvas that sends its steps: the Mate takes them, by their seat and counter, and writes
@@ -1253,7 +1263,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       );
       const answer: DesignWriteResult = {
         _tag: "written",
-        files: project.designs.namedFiles(name, files),
+        files: project.designs.shownFiles(name, files),
         took: taken.took,
       };
       return answer;
