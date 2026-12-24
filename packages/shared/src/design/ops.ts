@@ -1804,7 +1804,6 @@ const itemKey = (item: unknown): string | null =>
 /** A list whose items each have a key of their own, none twice: each item is an entry, and its order one more. */
 const isList = (value: unknown): value is ReadonlyArray<unknown> =>
   Array.isArray(value) &&
-  value.length > 0 &&
   value.every((item) => itemKey(item) !== null) &&
   new Set(value.map(itemKey)).size === value.length;
 const ORDER = "#order";
@@ -1893,7 +1892,14 @@ function jsonOfEntries(
               held.has(one),
             ),
           ) ?? keys[0];
-        if (into === undefined) continue;
+        if (into === undefined) {
+          // Nothing else stands to take it: the item stands again, holding only what was put there.
+          const was = away.get(`/${[...pathOf(node), key].join("/")}`);
+          kid.value = isObject(was) ? was : {};
+          keys.push(key);
+          list.order ??= [];
+          continue;
+        }
         const target = nodeAt([...pathOf(node), into, field]);
         for (const [one, entry] of left) if (!target.kids.has(one)) target.kids.set(one, entry);
         target.order ??= [];

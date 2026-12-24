@@ -1350,6 +1350,48 @@ describe("structure decided by the order", () => {
         ]);
     });
 
+    // witness: packages/shared/src/design/ops.ts | keys.push(key); → void key;
+    it("DSG-OPS-LIST-GROUPGONE: Ana deletes a group while Ben puts a page into it: his page stays in the list, in the first group left, or in the group again where none is left; breaks: Ben's new page is in no list and cannot be found", () => {
+      const two = manifest([
+        { name: "Main", screens: ["home.html", "plans.html"] },
+        { name: "Extra", screens: ["x.html"] },
+      ]);
+      const ana = wrote("juno.a", 5, two, [{ name: "Extra", screens: ["x.html"] }]);
+      const ben = wrote("mira.b", 6, two, [
+        { name: "Main", screens: ["home.html", "plans.html", "s9.html"] },
+        { name: "Extra", screens: ["x.html"] },
+      ]);
+      for (const steps of [
+        [ana, ben],
+        [ben, ana],
+      ])
+        expect(pagesOf(steps, two)).toEqual([{ name: "Extra", screens: ["x.html", "s9.html"] }]);
+      const anaAll = wrote("juno.a", 5, base, []);
+      const benAdd = wrote("mira.b", 6, base, [
+        { name: "Main", screens: ["home.html", "plans.html", "s9.html"] },
+      ]);
+      expect(pagesOf([anaAll, benAdd])).toEqual([{ name: "Main", screens: ["s9.html"] }]);
+    });
+
+    // witness: packages/shared/src/design/ops.ts | const value = last === undefined ? op.from : op.to; → const value = op.to;
+    it("DSG-OPS-LIST-RENAMEBACK: Ana renames a group, Ben puts a page into it, Ana takes the rename back: the group has its name again with Ben's page in it; breaks: the undo brings the old group back without Ben's page", () => {
+      const ana = wrote("juno.a", 5, base, [
+        { name: "Shop pages", screens: ["home.html", "plans.html"] },
+      ]);
+      const ben = wrote("mira.b", 6, base, [
+        { name: "Main", screens: ["home.html", "plans.html", "s9.html"] },
+      ]);
+      const back = {
+        seat: "juno.a",
+        clock: 7,
+        file: JSON_FILE,
+        ops: [{ op: "undo", of: { seat: "juno.a", clock: 5 } }],
+      } as OpStep;
+      expect(pagesOf([ana, ben, back])).toEqual([
+        { name: "Main", screens: ["home.html", "plans.html", "s9.html"] },
+      ]);
+    });
+
     // witness: packages/shared/src/design/ops.ts | entries.delete(id); → void id;
     it("DSG-OPS-LIST-GONE: Ana deletes a page while Ben moves it in the list: it is gone, once; breaks: the deleted page comes back in the list, or stands twice", () => {
       // As the canvas's write says a page taken out of the list (its own entry), and a move (the order).
