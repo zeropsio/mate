@@ -1763,7 +1763,7 @@ export function standingIncidents(stretch: Stretch): IncidentModel[] {
             : devServerFailurePhrase(operation),
         ],
         tone: failed ? "failed" : "attention",
-        appearedAt: operation.settledAt ?? operation.anchorAt,
+        appearedAt: lastToldAt(operation),
         ...(operation.standIn === undefined ? {} : { standIn: operation.standIn }),
       },
     ];
@@ -1907,7 +1907,7 @@ export function stretchIncidents(stretch: Stretch): IncidentModel[] {
         hostname: operationTargetKey(operation),
         phases: [devServerFailurePhrase(operation)],
         tone: "attention",
-        appearedAt: operation.settledAt ?? operation.anchorAt,
+        appearedAt: lastToldAt(operation),
         ...(operation.standIn === undefined ? {} : { standIn: operation.standIn }),
       });
       continue;
@@ -2230,10 +2230,19 @@ function waitedOn(operation: ZeropsOperation): boolean {
   return operation.target !== undefined && operation.phase === "done" && operation.steps.length > 0;
 }
 
+/** Its end; a deploy zcp answered before its end names none, so its call's return stands for it. */
+function lastToldAt(times: {
+  readonly anchorAt: string;
+  readonly returnedAt?: string;
+  readonly settledAt?: string;
+}): string {
+  return times.settledAt ?? times.returnedAt ?? times.anchorAt;
+}
+
 function failureOf(operation: ZeropsOperation): OutcomeFailure {
   return {
     reason: failureWords(operation),
-    at: operation.settledAt ?? operation.anchorAt,
+    at: lastToldAt(operation),
     logLines: operation.explanation?.logTail ?? [],
     ...(operation.explanation?.forPerson === true ? { forPerson: true as const } : {}),
   };
@@ -2723,7 +2732,7 @@ export function deriveOutcome(input: {
     const known = services.get(host);
     if (operation.kind === "process") {
       if (known?.word !== DEPLOY_UNCONFIRMED || !waitedOn(operation)) continue;
-      const at = operation.settledAt ?? operation.anchorAt;
+      const at = lastToldAt(operation);
       const failed = operation.steps.find((step) => step.state === "failed");
       if (failed !== undefined) {
         services.set(host, {
@@ -2760,7 +2769,7 @@ export function deriveOutcome(input: {
         tone: "failed",
         word: brokenWord(operation),
         url: known?.url ?? null,
-        at: operation.settledAt ?? operation.anchorAt,
+        at: lastToldAt(operation),
         failure: failureOf(operation),
       });
       continue;
@@ -2771,7 +2780,7 @@ export function deriveOutcome(input: {
         tone: "attention",
         word: DEPLOY_UNCONFIRMED,
         url: null,
-        at: operation.settledAt ?? operation.anchorAt,
+        at: lastToldAt(operation),
         failure: null,
       });
       continue;
@@ -2800,7 +2809,7 @@ export function deriveOutcome(input: {
         tone: running ? "ok" : "attention",
         word: running ? DEV_SERVER_RUNS : "Dev server not running",
         url,
-        at: operation.settledAt ?? operation.anchorAt,
+        at: lastToldAt(operation),
         failure: null,
       });
       continue;
@@ -2810,7 +2819,7 @@ export function deriveOutcome(input: {
       tone: "ok",
       word: operation.kind === "verify" ? "Healthy" : "Deployed",
       url,
-      at: operation.settledAt ?? operation.anchorAt,
+      at: lastToldAt(operation),
       failure: null,
     });
   }

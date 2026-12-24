@@ -71,6 +71,7 @@ const card = (
     phase: operation?.phase,
     word: operation?.statusWord,
     closing: operation?.closing,
+    settledAt: operation?.settledAt,
     steps: operation?.steps.map((step) => step.state),
   };
 };
@@ -97,6 +98,18 @@ it("ZM-HANDEDDEPLOY: A deploy zcp answered before its end reads as the build it 
     });
     expect(card(deploy, { build: "finished" })).toMatchObject({ phase: "done", word: "Deployed" });
     expect(card(deploy, { build: "failed" })).toMatchObject({ phase: "failed", word: "Failed" });
+  }
+});
+
+// witness: packages/client-runtime/src/zerops/model/operations.ts | (handed === undefined ? (call.settledAt ?? call.startedAt) : undefined) → (call.settledAt ?? call.startedAt)
+it("ZM-HANDEDTIME: A deploy zcp answered before its end takes no time of its own from that answer; breaks: a deploy of five minutes reads Deployed, 20s", () => {
+  const deploy = handed(
+    "zerops_deploy",
+    { targetService: "api" },
+    process("api", "stack.build", "av-api"),
+  );
+  for (const build of ["finished", "failed"] as const) {
+    expect(card(deploy, { build }).settledAt).toBeUndefined();
   }
 });
 

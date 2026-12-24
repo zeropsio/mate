@@ -333,14 +333,16 @@ function buildStandaloneOperation(
       ? buildFieldsFor(standalone, context)
       : handedBackFields(kind, handed, context);
   const phase = fields.phaseOverride ?? phaseFor(handed?.call.status ?? call.status);
+  // A handed-back call returned long before what it started ended: its return is no end.
+  const endedAt =
+    fields.restartReading?.process.finished ??
+    (handed === undefined ? (call.settledAt ?? call.startedAt) : undefined);
   return {
     key: `op:${call.id}`,
     kind,
     phase,
     ...anchorOf(call),
-    ...(phase !== "running"
-      ? { settledAt: fields.restartReading?.process.finished ?? call.settledAt ?? call.startedAt }
-      : {}),
+    ...(phase !== "running" && endedAt !== undefined ? { settledAt: endedAt } : {}),
     ...(call.settledAt !== undefined ? { returnedAt: call.settledAt } : {}),
     ...(call.status === "inProgress" ? { openedAt: call.startedAt } : {}),
     ...(call.responseId !== undefined ? { responseId: call.responseId } : {}),

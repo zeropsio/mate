@@ -488,6 +488,40 @@ it('MN-DEVLOOK: A turn that only looked whether a dev server runs reports nothin
   ]).toEqual([[], ["Dev server not running"]]);
 });
 
+// witness: apps/web/src/components/chat/conversation.logic.ts | times.settledAt ?? times.returnedAt ?? times.anchorAt → times.settledAt ?? times.anchorAt
+it("MN-HANDEDDEPLOY: A deploy zcp answered before its end stands in the turn's report once its build is live, by the version that build made; one a later version replaced does not; breaks: a turn that deployed ends without its service, as if someone else had deployed over it", () => {
+  const deploy = {
+    kind: "operation",
+    operation: {
+      key: "deploy",
+      kind: "deploy",
+      phase: "done",
+      anchorAt: "2026-12-24T03:00:00Z",
+      returnedAt: "2026-12-24T03:00:20Z",
+      target: { hostname: "apipool" },
+      subject: "apipool",
+      statusWord: "Deployed",
+      steps: [],
+      links: [],
+    },
+  } as const;
+  const turn = {
+    key: "t1",
+    live: false,
+    limitOnly: false,
+    span: { opener: null },
+    stretches: [{ entries: [deploy] }],
+  } as unknown as Parameters<typeof deriveOutcome>[0]["turn"];
+  const outcome = deriveOutcome({ turn, landed: [], stoodBy: [] });
+  assert(outcome !== null);
+  const shown = (versionAt: string) =>
+    resultRows(outcome, {
+      services: new Map([["apipool", { status: "ACTIVE", since: null, versionAt, pool: true }]]),
+    }).map((row) => row.service);
+  expect(shown("2026-12-24T03:00:05Z")).toEqual(["apipool"]);
+  expect(shown("2026-12-24T03:20:00Z")).toEqual([]);
+});
+
 // witness: apps/web/src/components/chat/conversation.logic.ts |   return status !== null && status >= 400 && status < 500; →   return status !== null && status >= 400 && status < 600;
 it("MN-ANSWERED4XX: A health check whose addresses the running server answered with a 4xx, as an API with no home page answers `/` 404, reports the service healthy; one answered with a server error, or refused, reports it not healthy; breaks: an API stage whose every request works reads Not healthy with Ask its Mate to fix it, or a stage answering 502 reads Healthy", () => {
   const check = (id: string, note?: string) => ({
