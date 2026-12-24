@@ -426,6 +426,29 @@ describe("structure decided by the order", () => {
     expect(now.lost).toEqual([ahead.ops[0], into.ops[0]]);
   });
 
+  // witness: packages/shared/src/design/ops.ts | (one) => one.op.id === missing && (one.op.op === "insert" || one.op.op === "restore"), → (one) => one.op.id === missing && one.op.op === "delete",
+  it("OPS-LOSTBY: A change lost because its element's making was taken back names the undo that took it back, as a deletion names its deleter; breaks: Ben is told his words were not kept without who took the card away", () => {
+    const made = step("juno", 2, {
+      op: "insert",
+      id: "s:juno:2:0",
+      parent: "body",
+      after: null,
+      html: "<div>Card</div>",
+    });
+    const words = step("mira", 3, { op: "text", id: "s:juno:2:0", to: "Ben's", from: "Card" });
+    const back = step("juno", 4, { op: "undo", of: { seat: "juno", clock: 2 } });
+    expect(pageNow(FILE, start, [made, words, back]).lost).toEqual([words.ops[0]]);
+    const told = designOps({
+      project: new Map([[FILE, start]]),
+      holds: new Map(),
+      known: [made, back],
+      seat: "mira",
+      mine: [words],
+      theirs: [],
+    });
+    expect(told.lost.map(({ by }) => by)).toEqual([{ seat: "juno", clock: 4 }]);
+  });
+
   // witness: packages/shared/src/design/ops.ts | return recent(PIECES, `${String(head.length)}:${text}`, () => { → return recent(PIECES, text, () => {
 
   it("OPS-PIECEINPIECE: An element moved inside the piece that made it is laid once; breaks: the piece stands twice, once inside itself", () => {

@@ -746,8 +746,13 @@ const later = (a: Stamp, b: Stamp) => a.clock > b.clock || (a.clock === b.clock 
  * step and does not keep it. Worked out from the newest back, since an undo is always later than
  * what it names; redo is an undo of the undo.
  */
-function cancelledOf(steps: ReadonlyArray<OpStep>): (step: Stamp, at: number) => boolean {
+function cancelledOf(steps: ReadonlyArray<OpStep>): {
+  readonly cancelled: (step: Stamp, at: number) => boolean;
+  /** The undo that took a step back, newest first. */
+  readonly takenBy: ReadonlyMap<string, Stamp>;
+} {
   const taken = new Map<string, ReadonlySet<number> | null>();
+  const takenBy = new Map<string, Stamp>();
   const cancelled = (step: Stamp, at: number) => {
     const kept = taken.get(stepKey(step));
     return kept !== undefined && (kept === null || !kept.has(at));
@@ -757,6 +762,7 @@ function cancelledOf(steps: ReadonlyArray<OpStep>): (step: Stamp, at: number) =>
       if (op.op !== "undo" || cancelled(step, at)) return;
       const key = stepKey(op.of);
       const before = taken.get(key);
+      if (!takenBy.has(key)) takenBy.set(key, { seat: step.seat, clock: step.clock });
       const keep = op.keep === undefined ? null : new Set(op.keep);
       // Two undos of one step: what either takes back is taken back.
       taken.set(
@@ -768,7 +774,7 @@ function cancelledOf(steps: ReadonlyArray<OpStep>): (step: Stamp, at: number) =>
             : new Set([...before].filter((one) => keep.has(one))),
       );
     });
-  return cancelled;
+  return { cancelled, takenBy };
 }
 
 /** One op where it stands in the order, and whether it stands at all. */
@@ -778,6 +784,8 @@ interface Placed {
   readonly stamp: Stamp;
   readonly at: number;
   readonly live: boolean;
+  /** Taken back: by which undo. */
+  readonly undoneBy?: Stamp;
 }
 const beforeIn = (a: Placed, b: Placed) =>
   later(b.stamp, a.stamp) || (!later(a.stamp, b.stamp) && a.at < b.at);
@@ -796,13 +804,15 @@ const once = (steps: ReadonlyArray<OpStep>) => {
 /** The ops of one file's steps in the order, each with whether it stands. */
 function placedOf(file: string, steps: ReadonlyArray<OpStep>): ReadonlyArray<Placed> {
   const all = once(steps);
-  const cancelled = cancelledOf(all);
+  const { cancelled, takenBy } = cancelledOf(all);
   return all
     .filter((step) => step.file === file)
     .flatMap((step) =>
-      step.ops.map((op, at) => {
+      step.ops.map((op, at): Placed => {
         const stamp = { clock: step.clock, seat: step.seat };
-        return { op, step, stamp, at, live: op.op !== "undo" && !cancelled(stamp, at) };
+        const live = op.op !== "undo" && !cancelled(stamp, at);
+        const undoneBy = live ? undefined : takenBy.get(stepKey(stamp));
+        return { op, step, stamp, at, live, ...(undoneBy === undefined ? {} : { undoneBy }) };
       }),
     )
     .toSorted((a, b) => (beforeIn(a, b) ? -1 : beforeIn(b, a) ? 1 : 0));
@@ -978,12 +988,18 @@ function foldPage(
     return false;
   };
   const deleter = new Map<Id, Placed>();
+  /** Who took away what an op needed: its deleter, or the undo that took back its making. */
+  const takerOf = (missing: Id): Stamp | undefined =>
+    deleter.get(missing)?.stamp ??
+    shapes.findLast(
+      (one) => one.op.id === missing && (one.op.op === "insert" || one.op.op === "restore"),
+    )?.undoneBy;
   const lose = (one: Placed, missing: Id | null) => {
-    const by = missing === null ? undefined : deleter.get(missing);
+    const by = missing === null ? undefined : takerOf(missing);
     lost.push({
       step: one.step,
       op: one.op,
-      ...(by === undefined ? {} : { by: { seat: by.stamp.seat, clock: by.stamp.clock } }),
+      ...(by === undefined ? {} : { by: { seat: by.seat, clock: by.clock } }),
     });
   };
   // What puts an element in, by its id: the latest that stands.
@@ -1259,8 +1275,7 @@ function foldPage(
     }
     if (!("id" in one.op) || elOf(doc, one.op.id) !== undefined) continue;
     const missing = fallen(one.op.id) ?? one.op.id;
-    const by = deleter.get(missing);
-    if (by !== undefined && by.stamp.seat === one.stamp.seat) continue;
+    if (takerOf(missing)?.seat === one.stamp.seat) continue;
     lose(one, missing);
   }
   return { text: textOfDoc(doc), ids: idsOfDoc(doc), lost, gone: away };
@@ -1596,8 +1611,11 @@ export function fileNow(
   }
   const rest = placed.filter((one) => !life(one.op) && (from === undefined || beforeIn(from, one)));
   if (base === null) {
+    // A page made and taken back: what others did on it is told with who took it back.
+    const by = lives.findLast((one) => one.op.op === "make")?.undoneBy;
     for (const one of rest)
-      if (one.live && one.op.op !== "undo") lost.push({ step: one.step, op: one.op });
+      if (one.live && one.op.op !== "undo" && by?.seat !== one.stamp.seat)
+        lost.push({ step: one.step, op: one.op, ...(by === undefined ? {} : { by }) });
     return { file: null, lost };
   }
   const kind = designFileKind(file);
