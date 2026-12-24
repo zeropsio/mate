@@ -1989,7 +1989,7 @@ export function ZeropsProjectsContent({
   for (const candidate of candidates)
     if (!firstOfProject.has(candidate.project.id))
       firstOfProject.set(candidate.project.id, candidate.key);
-  const rowKeyOf = (candidate: ZeropsCandidatePresentation) =>
+  const rowKeyOf = (candidate: (typeof candidates)[number]) =>
     firstOfProject.get(candidate.project.id) === candidate.key
       ? candidate.project.id
       : candidate.key;
@@ -2049,7 +2049,7 @@ export function ZeropsProjectsContent({
       ) : null}
       <ZeropsProjectsFlow
         focusGroup={search.group}
-        getKey={(candidate: ZeropsCandidatePresentation) => rowKeyOf(candidate)}
+        getKey={rowKeyOf}
         groups={drawnGroups}
         heldWords={(groupId) => {
           const line = codeStandingLine(codeStandings(groupId).standing);
