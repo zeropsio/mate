@@ -14,7 +14,6 @@ import {
   editDeclarations,
   readDeclarations,
   startTagSplices,
-  stylePatch,
   textHtml,
 } from "./edit.ts";
 import { designFileKind } from "./format.ts";
@@ -22,7 +21,6 @@ import type { NodeId, ScreenTree, TextRange, WordRun } from "./model.ts";
 import { dedent } from "./parts.ts";
 import { readTokens, setToken } from "./tokens.ts";
 import { followNodes, readScreen, readScreenSource, VOID_ELEMENTS } from "./tree.ts";
-import { tailwindClasses } from "./utilities.ts";
 
 /**
  * `s:<seat>:<clock>:<n>`: the n-th thing a step made, in the order its ops make things.
@@ -681,7 +679,6 @@ function writeWords(
   doc: Doc,
   el: El,
   typed: ReadonlyArray<WordRun>,
-  theme: string | null,
   /** Whether an element it holds came in after these words. */
   cameLater: (id: Id) => boolean,
 ): boolean {
@@ -725,7 +722,7 @@ function writeWords(
     });
   look(el);
   for (const { one } of later.toReversed()) cut(doc, one);
-  const done = wordsOn(doc, el, runs, theme);
+  const done = wordsOn(doc, el, runs);
   for (const { holder, n, block, ids } of later) {
     const into = elOf(doc, holder);
     if (into !== undefined)
@@ -740,12 +737,12 @@ function writeWords(
   // What went elsewhere after the words, once all stands again where it stands.
   for (const { id, runs: own } of gone) {
     const one = elOf(doc, id);
-    if (one !== undefined) writeWords(doc, one, own, theme, cameLater);
+    if (one !== undefined) writeWords(doc, one, own, cameLater);
   }
   return done;
 }
 
-function wordsOn(doc: Doc, el: El, runs: ReadonlyArray<WordRun>, theme: string | null): boolean {
+function wordsOn(doc: Doc, el: El, runs: ReadonlyArray<WordRun>): boolean {
   const parent = el.parent;
   if (parent === null) return false;
   const chain: Array<El> = [];
@@ -793,7 +790,7 @@ function wordsOn(doc: Doc, el: El, runs: ReadonlyArray<WordRun>, theme: string |
   };
   const translated = nameOf(runs);
   if (translated === null) return false;
-  const written = applyEdit(text, { kind: "words", node: node.id, runs: translated }, theme);
+  const written = applyEdit(text, { kind: "words", node: node.id, runs: translated }, null);
   if (written === null || !written.text.startsWith(head) || !written.text.endsWith(tail))
     return false;
   const source = written.text.slice(head.length, written.text.length - tail.length);
@@ -932,8 +929,12 @@ function placedOf(file: string, steps: ReadonlyArray<OpStep>): ReadonlyArray<Pla
 /** What one op sets, by the value it sets: ops on one key decide by the order alone. */
 function keyOf(op: Op): string | null {
   switch (op.op) {
-    case "style":
-      return `${op.id}|style|${op.prop}|${op.when === undefined ? "" : `${op.when.prop}=${op.when.value}`}`;
+    case "style": {
+      // A look at a width of its own (`md:`) is a value of its own: its tokens say which.
+      const token = op.add[0] ?? op.drop[0] ?? "";
+      const at = token.startsWith("style:") ? "" : token.slice(0, token.lastIndexOf(":") + 1);
+      return `${op.id}|style|${op.prop}|${op.when === undefined ? "" : `${op.when.prop}=${op.when.value}`}|${at}`;
+    }
     case "class":
       return `${op.id}|class|${op.name}`;
     case "attr":
@@ -993,14 +994,13 @@ function foldPage(
   file: string,
   base: IdText,
   steps: ReadonlyArray<OpStep>,
-  options: { readonly theme?: string | null; readonly gone?: GonePlaces },
+  options: { readonly gone?: GonePlaces },
 ): {
   readonly text: string;
   readonly ids: IdMap;
   readonly lost: ReadonlyArray<LostOp>;
   readonly gone: GonePlaces;
 } {
-  const theme = options.theme ?? null;
   const placed = placedOf(file, steps);
   const doc = docOf(base.text, base.ids);
   const lost: Array<LostOp> = [];
@@ -1320,16 +1320,46 @@ function foldPage(
       values.set(key, one.live ? { ...known, last: one } : known);
     }
   }
-  const tailwind = tailwindClasses(theme);
-  let fileTailwind: boolean | null = null;
-  const writesTailwind = () =>
-    (fileTailwind ??= [doc.read.shapes, doc.byId.values()].some((list) =>
-      [...list].some((one) =>
-        (one.attributes.get("class") ?? "")
-          .split(/\s+/u)
-          .some((token) => token !== "" && tailwind.isTailwindClass(token)),
-      ),
-    ));
+  // A look is written as the person's canvas wrote it: the tokens its op adds and takes away
+  // (SAVES-OPS §2), never worked out again here, so every Mate writes the same bytes whatever theme
+  // it knows. Values are written in the order, so a later op on another key puts its own back.
+  const hasToken = (el: El, token: string) => {
+    const declaration = declared(token);
+    if (declaration !== null) return attributeValue(el, token) !== null;
+    return (el.attributes.get("class") ?? "").split(/\s+/u).includes(token);
+  };
+  /** Takes `away` off the element and puts `put` on it, a declaration with its value. */
+  const writeTokens = (
+    el: El,
+    away: ReadonlyArray<string>,
+    put: ReadonlyArray<string>,
+    value: string | null,
+  ) => {
+    let classes = el.attributes.get("class") ?? "";
+    const patch = new Map<string, string | null>();
+    let style = el.attributes.get("style") ?? "";
+    let styled = false;
+    for (const token of away) {
+      const declaration = declared(token);
+      if (declaration === null) classes = classesWith(classes, token, false) ?? "";
+      else {
+        style = editDeclarations(style, { [declaration]: null });
+        styled = true;
+      }
+    }
+    for (const token of put) {
+      const declaration = declared(token);
+      if (declaration === null) classes = classesWith(classes, token, true) ?? "";
+      else {
+        style = editDeclarations(style, { [declaration]: value });
+        styled = true;
+      }
+    }
+    if (classes !== (el.attributes.get("class") ?? ""))
+      patch.set("class", classes === "" ? null : classes);
+    if (styled) patch.set("style", style.replace(/[\s;]/gu, "") === "" ? null : style);
+    return writeAttributes(el, patch);
+  };
   const deciding = [...values]
     .map(([key, { first, last, all }]) => ({
       key,
@@ -1342,13 +1372,7 @@ function foldPage(
   const holdsTo = (el: El, op: Op): boolean => {
     switch (op.op) {
       case "style":
-        return (
-          stylePatch(el.attributes, { [op.prop]: op.to }, op.when, {
-            tailwind,
-            width: doc.width,
-            writesTailwind,
-          }).size === 0
-        );
+        return op.add.length > 0 && op.add.every((token) => hasToken(el, token));
       case "class":
         return (el.attributes.get("class") ?? "").split(/\s+/u).includes(op.name) === op.to;
       case "attr":
@@ -1376,16 +1400,27 @@ function foldPage(
       // of them; else it holds what somebody else set, which stays.
       if (back && !all.some((one) => holdsTo(el, one.op))) continue;
       switch (op.op) {
-        case "style":
-          done = writeAttributes(
-            el,
-            stylePatch(el.attributes, { [op.prop]: back ? op.from : op.to }, op.when, {
-              tailwind,
-              width: doc.width,
-              writesTailwind,
-            }),
+        case "style": {
+          // What any op on this key wrote goes, but not what a later op on another key wrote.
+          // Every token of this key: what its ops added, and what they took away as people saw it.
+          const ours = all.flatMap((one) =>
+            one.op.op === "style" ? [...one.op.add, ...one.op.drop] : [],
           );
+          if (back) {
+            const first = all[0]!.op;
+            const away = ours;
+            done = writeTokens(
+              el,
+              away,
+              first.op === "style" ? first.drop : [],
+              first.op === "style" ? first.from : null,
+            );
+          } else {
+            const away = ours.filter((token) => !op.add.includes(token));
+            done = writeTokens(el, away, op.add, op.to);
+          }
           break;
+        }
         case "class":
           done = writeAttributes(
             el,
@@ -1404,9 +1439,7 @@ function foldPage(
           done = writeText(el, back ? op.from : op.to);
           break;
         case "runs":
-          done = writeWords(doc, el, back ? op.from : op.to, theme, (id) =>
-            later(stampOf(id), one.stamp),
-          );
+          done = writeWords(doc, el, back ? op.from : op.to, (id) => later(stampOf(id), one.stamp));
           break;
       }
     }
@@ -1459,7 +1492,7 @@ export function applyOps(
   text: string,
   ids: IdMap,
   ops: ReadonlyArray<Op>,
-  options: { readonly theme?: string | null; readonly gone?: GonePlaces } = {},
+  options: { readonly gone?: GonePlaces } = {},
 ): {
   readonly text: string;
   readonly ids: IdMap;
@@ -1478,7 +1511,7 @@ export function pageNow(
   file: string,
   project: IdText,
   steps: ReadonlyArray<OpStep>,
-  options: { readonly theme?: string | null; readonly gone?: GonePlaces } = {},
+  options: { readonly gone?: GonePlaces } = {},
 ): {
   readonly text: string;
   readonly ids: IdMap;
@@ -1521,8 +1554,6 @@ export function designOps(input: {
   /** Another seat's steps taken out unsaved: they stand nowhere. */
   readonly dropped?: ReadonlyArray<OpStep>;
   readonly gone?: ReadonlyMap<string, GonePlaces>;
-  /** The design's `theme.css`, whose names tell which classes set what. */
-  readonly theme?: string | null;
 }): {
   readonly save: ReadonlyMap<string, IdText>;
   readonly see: ReadonlyMap<string, IdText>;
@@ -1540,10 +1571,12 @@ export function designOps(input: {
   const unsaved = new Set(theirs.filter(({ seat }) => seat !== input.seat).map(stepKey));
   const files = new Set([...mine, ...theirs, ...input.known].map(({ file }) => file));
   const fold = (file: string, steps: ReadonlyArray<OpStep>) =>
-    fileNow(file, input.project.get(file) ?? null, steps, {
-      theme: input.theme ?? null,
-      ...(input.gone?.get(file) === undefined ? {} : { gone: input.gone.get(file)! }),
-    });
+    fileNow(
+      file,
+      input.project.get(file) ?? null,
+      steps,
+      input.gone?.get(file) === undefined ? {} : { gone: input.gone.get(file)! },
+    );
   // A step of mine waits on an element another seat made in a step the project does not hold,
   // or one that stands only because such a step EARLIER than mine brought it back (an undo of
   // its deletion): what one waits on is always earlier in the order, so the earliest waiting step
@@ -1785,7 +1818,7 @@ export function fileNow(
   file: string,
   project: IdText | null,
   steps: ReadonlyArray<OpStep>,
-  options: { readonly theme?: string | null; readonly gone?: GonePlaces } = {},
+  options: { readonly gone?: GonePlaces } = {},
 ): {
   readonly file: IdText | null;
   readonly lost: ReadonlyArray<LostOp>;

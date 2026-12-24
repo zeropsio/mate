@@ -837,6 +837,8 @@ describe("structure decided by the order", () => {
       prop: "background-color",
       to: "#b39818",
       from: "#525cbd",
+      add: ["bg-[#b39818]"],
+      drop: ["bg-[#525cbd]"],
     });
     const steps = [made, back, fill];
     expect(undoOf(fill, { steps, ids: pageNow(FILE, start, steps).ids }, 4)).toEqual({
@@ -1074,5 +1076,145 @@ describe("structure decided by the order", () => {
     const now = pageNow(FILE, base, [typed, out, again]).text;
     expect(now).toMatch(/<b>brave<\/b>/u);
     expect(now).toMatch(/Hey/u);
+  });
+
+  describe("a look as the canvas wrote it", () => {
+    const card = () => project(page('<div class="absolute left-[40px] p-4">Card</div>'));
+    const look = (
+      seat: string,
+      clock: number,
+      id: string,
+      prop: string,
+      add: ReadonlyArray<string>,
+      drop: ReadonlyArray<string>,
+    ) => step(seat, clock, { op: "style", id, prop, to: "x", from: null, add, drop });
+    const classes = (text: string) => /class="([^"]*)"/u.exec(text)![1]!.split(" ").sort();
+
+    // witness: packages/shared/src/design/ops.ts | done = writeTokens(el, away, op.add, op.to); → done = writeTokens(el, away, [], op.to);
+    it("DSG-OPS-LOOK-WRITTEN: Ana changes the theme's spacing step, then moves her card: every Mate writes the move as her canvas wrote it, whatever theme it knows; breaks: the card lands 507 px out instead of 676", () => {
+      const base = card();
+      const [id] = [...base.ids.values()];
+      const moved = look("juno", 1, id!, "left", ["left-169"], ["left-[40px]"]);
+      expect(classes(pageNow(FILE, base, [moved]).text)).toEqual(["absolute", "left-169", "p-4"]);
+    });
+
+    // witness: packages/shared/src/design/ops.ts | one.op.op === "style" ? [...one.op.add, ...one.op.drop] : [], → one.op.op === "style" ? [...one.op.drop] : [],
+    it("DSG-OPS-LOOK-SAME: Ana and Ben move the same card at once: the later move stands alone; breaks: the card holds both positions", () => {
+      const base = card();
+      const [id] = [...base.ids.values()];
+      const ana = look("juno", 1, id!, "left", ["left-[100px]"], ["left-[40px]"]);
+      const ben = look("mira", 2, id!, "left", ["left-[200px]"], ["left-[40px]"]);
+      // From the project as it holds Ana's move (her save came first).
+      const saved = pageNow(FILE, base, [ana]);
+      const held = { text: saved.text, ids: saved.ids };
+      expect(classes(pageNow(FILE, held, [ana, ben]).text)).toEqual([
+        "absolute",
+        "left-[200px]",
+        "p-4",
+      ]);
+      expect(classes(pageNow(FILE, held, [ben, ana]).text)).toEqual([
+        "absolute",
+        "left-[200px]",
+        "p-4",
+      ]);
+    });
+
+    // witness: packages/shared/src/design/ops.ts | .toSorted((a, b) => (beforeIn(a.one, b.one) ? -1 : 1)); → .toSorted((a, b) => (beforeIn(a.one, b.one) ? 1 : -1));
+    it("DSG-OPS-LOOK-SHORTHAND: Ana sets the padding while Ben sets the left padding after her: both stand, in either order of hearing; breaks: Ana's padding takes away Ben's later left padding", () => {
+      const base = card();
+      const [id] = [...base.ids.values()];
+      // Ana saw an earlier pl-1 of Ben's and her shorthand took it away; Ben then set pl-1 again.
+      const earlier = look("mira", 1, id!, "padding-left", ["pl-1"], []);
+      const ana = look("juno", 2, id!, "padding", ["p-8"], ["p-4", "pl-1"]);
+      const ben = look("mira", 3, id!, "padding-left", ["pl-1"], []);
+      for (const steps of [
+        [earlier, ana, ben],
+        [ben, ana, earlier],
+      ])
+        expect(classes(pageNow(FILE, base, steps).text)).toEqual([
+          "absolute",
+          "left-[40px]",
+          "p-8",
+          "pl-1",
+        ]);
+      expect(classes(pageNow(FILE, base, [earlier, ana]).text)).toEqual([
+        "absolute",
+        "left-[40px]",
+        "p-8",
+      ]);
+    });
+
+    // witness: packages/shared/src/design/ops.ts | first.op === "style" ? first.drop : [], → [],
+    it("DSG-OPS-LOOK-UNDO: Undoing the first of two moves leaves the second; undoing both brings the card back where it stood; breaks: Ana's undo moves Ben's card back, or the card has no position left", () => {
+      const base = card();
+      const [id] = [...base.ids.values()];
+      const ana = look("juno", 1, id!, "left", ["left-[100px]"], ["left-[40px]"]);
+      const ben = look("mira", 2, id!, "left", ["left-[200px]"], ["left-[100px]"]);
+      const anaBack = step("juno", 3, { op: "undo", of: { seat: "juno", clock: 1 } });
+      const benBack = step("mira", 4, { op: "undo", of: { seat: "mira", clock: 2 } });
+      expect(classes(pageNow(FILE, base, [ana, ben, anaBack]).text)).toEqual([
+        "absolute",
+        "left-[200px]",
+        "p-4",
+      ]);
+      expect(classes(pageNow(FILE, base, [ana, ben, benBack]).text)).toEqual([
+        "absolute",
+        "left-[100px]",
+        "p-4",
+      ]);
+      // From the project as it holds both moves.
+      const both = pageNow(FILE, base, [ana, ben]);
+      const project2 = { text: both.text, ids: both.ids };
+      expect(classes(pageNow(FILE, project2, [ana, ben, anaBack, benBack]).text)).toEqual([
+        "absolute",
+        "left-[40px]",
+        "p-4",
+      ]);
+    });
+
+    // witness: packages/shared/src/design/ops.ts | const at = token.startsWith("style:") ? "" : token.slice(0, token.lastIndexOf(":") + 1); → const at = "";
+    it("DSG-OPS-LOOK-WIDTH: A move at a phone's width and one at the full width both stand, each at its width, and so does a variant's; breaks: Ben's desktop move takes away Ana's phone layout", () => {
+      const base = card();
+      const [id] = [...base.ids.values()];
+      const phone = look("juno", 1, id!, "left", ["max-md:left-[10px]"], []);
+      const desk = look("mira", 2, id!, "left", ["left-[200px]"], ["left-[40px]"]);
+      const ghost = step("juno", 3, {
+        op: "style",
+        id: id!,
+        prop: "padding",
+        to: "x",
+        from: null,
+        when: { prop: "variant", value: "ghost" },
+        add: ["data-[variant=ghost]:p-2"],
+        drop: [],
+      });
+      expect(classes(pageNow(FILE, base, [phone, desk, ghost]).text)).toEqual([
+        "absolute",
+        "data-[variant=ghost]:p-2",
+        "left-[200px]",
+        "max-md:left-[10px]",
+        "p-4",
+      ]);
+    });
+
+    // witness: packages/shared/src/design/ops.ts | if (declaration === null) classes = classesWith(classes, token, true) ?? ""; → if (true) classes = classesWith(classes, token, true) ?? "";
+    it("DSG-OPS-LOOK-INLINE: In a page without Tailwind a move is written into its style, and taken back out of it; breaks: a page of plain CSS gets a class nothing styles", () => {
+      const base = project(page('<div style="position: absolute; left: 40px">Card</div>'));
+      const [id] = [...base.ids.values()];
+      const moved = step("juno", 1, {
+        op: "style",
+        id: id!,
+        prop: "left",
+        to: "90px",
+        from: "40px",
+        add: ["style:left"],
+        drop: ["style:left"],
+      });
+      const now = pageNow(FILE, base, [moved]).text;
+      expect(now).toMatch(/style="position: absolute; left: 90px;?"/u);
+      expect(now).not.toMatch(/class=/u);
+      const back = step("juno", 2, { op: "undo", of: { seat: "juno", clock: 1 } });
+      expect(pageNow(FILE, base, [moved, back]).text).toMatch(/left: 40px/u);
+    });
   });
 });
