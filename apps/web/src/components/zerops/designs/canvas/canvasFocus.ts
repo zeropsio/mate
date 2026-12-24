@@ -132,7 +132,9 @@ export function holdStage(store: DesignSessionStore, stage: HTMLElement): () => 
   };
   const onKeyUp = (event: KeyboardEvent) => {
     if (event.code !== "Tab") return;
-    if (!pressedHere) stage.toggleAttribute("data-tabbed", true);
+    // A Tab that brought the keys to a press on the canvas (Share, a bar) rings that press alone.
+    if (!pressedHere && document.activeElement === stage)
+      stage.toggleAttribute("data-tabbed", true);
     pressedHere = false;
   };
   const onLeft = () => {
