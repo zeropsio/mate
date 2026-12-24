@@ -66,32 +66,45 @@ function TooltipScrollDismissArea({ onScrollCapture, ...props }: ComponentProps<
   );
 }
 
+/**
+ * Whether a tooltip's popup is drawn: from its opening to the end of its closing. A closed one
+ * draws its trigger alone, so a list of rows with a tooltip each builds none of their popups.
+ */
+const TooltipShownContext = createContext<boolean | null>(null);
+
 function Tooltip<Payload>(props: TooltipPrimitive.Root.Props<Payload>) {
   const hovered = use(TooltipScrollContext);
   const localActionsRef = useRef<TooltipPrimitive.Root.Actions | null>(null);
   const actionsRef = props.actionsRef ?? localActionsRef;
+  const [opened, setOpened] = useState(props.defaultOpen === true);
   useEffect(
     () => () => {
       if (hovered?.current?.actionsRef === actionsRef) hovered.current = null;
     },
     [actionsRef, hovered],
   );
-
-  if (!hovered) return <TooltipPrimitive.Root {...props} />;
-  return (
-    <TooltipHoverContext value={actionsRef}>
+  const onOpenChange: TooltipPrimitive.Root.Props<Payload>["onOpenChange"] = (open, details) => {
+    props.onOpenChange?.(open, details);
+    if (open && !details.isCanceled) setOpened(true);
+    if (hovered && !open && !details.isCanceled && hovered.current?.actionsRef === actionsRef) {
+      hovered.current = null;
+    }
+  };
+  const root = (
+    <TooltipShownContext value={opened || props.open === true}>
       <TooltipPrimitive.Root
         {...props}
         actionsRef={actionsRef}
-        onOpenChange={(open, details) => {
-          props.onOpenChange?.(open, details);
-          if (!open && !details.isCanceled && hovered.current?.actionsRef === actionsRef) {
-            hovered.current = null;
-          }
+        onOpenChange={onOpenChange}
+        onOpenChangeComplete={(open) => {
+          props.onOpenChangeComplete?.(open);
+          if (!open) setOpened(false);
         }}
       />
-    </TooltipHoverContext>
+    </TooltipShownContext>
   );
+  if (!hovered) return root;
+  return <TooltipHoverContext value={actionsRef}>{root}</TooltipHoverContext>;
 }
 
 function TooltipTrigger(props: TooltipPrimitive.Trigger.Props) {
@@ -159,6 +172,8 @@ function TooltipPopup({
   shortcut?: ReactNode;
   anchor?: TooltipPrimitive.Positioner.Props["anchor"];
 }) {
+  // Closed, nothing of it is built; a popup of a handle (`TooltipCreateHandle`) has no root here.
+  if (use(TooltipShownContext) === false) return null;
   return (
     <TooltipPortal>
       <TooltipPrimitive.Positioner
