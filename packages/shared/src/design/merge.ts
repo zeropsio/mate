@@ -23,8 +23,8 @@ export interface PageMerge {
   readonly clashes: ReadonlyArray<PageClash>;
 }
 
-/** Below this much of the page still found in both texts they are two pages, not two edits of one. */
-const STILL_ONE_PAGE = 0.6;
+/** Past this share of the page replaced by one side the two are two pages, not two edits of one. */
+const REPLACED_AT_MOST = 0.4;
 
 interface Side {
   readonly text: string;
@@ -272,8 +272,18 @@ export function mergePage(
   const base = readScreenSource(baseText);
   const [O, T] = [sideOf(base, baseText, oursText), sideOf(base, baseText, theirsText)];
   const elements = [...base.tree.nodes.keys()];
-  const still = elements.filter((id) => O.of.has(id) && T.of.has(id)).length;
-  if (elements.length === 0 || still / elements.length < STILL_ONE_PAGE) return null;
+  // A side that took elements away and put others in their place wrote another page; one that
+  // only took some away, however many, changed this one.
+  const replaced = (side: Side) =>
+    Math.min(
+      elements.filter((id) => !side.of.has(id)).length,
+      side.source.tree.nodes.size - side.of.size,
+    );
+  if (
+    elements.length === 0 ||
+    Math.max(replaced(O), replaced(T)) / elements.length > REPLACED_AT_MOST
+  )
+    return null;
 
   const clashes: Array<PageClash> = [];
   const clash = (node: ScreenNode, of: PageClash["of"]) => {
