@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { figmaToDesign, type FigmaDocument } from "./figma.ts";
+import { figmaToDesign, screenTitles, sectionIsBoard, type FigmaDocument } from "./figma.ts";
 import { readKiwiMessage, readKiwiSchema } from "./kiwi.ts";
 
 const guid = (localID: number) => ({ sessionID: 1, localID });
@@ -301,4 +301,44 @@ it("DIO-FIGRUNS: A Figma text whose words carry styles of their own keeps them, 
     (file) => file.file === "home.html",
   )!;
   expect(home.text).toContain('>Grown <span class="font-[700]">slowly</span> here</p>');
+});
+
+// witness: packages/shared/src/design/io/figma.ts | ? child.width < SCREEN_LEAST.width || child.height < SCREEN_LEAST.height → ? false
+it("DIO-FIGSECTION: A section of Figma's canvas is one page where it is a board (something loose stands in it, or a frame in it is too small to be a screen), and a group of pages only where every frame in it is a screen; breaks: a board of a heading, its frame and a tip comes as three pages and a page of tips", () => {
+  const screen = { type: "FRAME", width: 1440, height: 900 };
+  const phone = { type: "FRAME", width: 390, height: 844 };
+  const cases: ReadonlyArray<readonly [string, ReadonlyArray<typeof screen>, boolean]> = [
+    // what, what stands in it, a board
+    ["screens alone", [screen, phone], false],
+    ["a heading frame beside a screen", [{ type: "FRAME", width: 900, height: 120 }, screen], true],
+    ["a narrow frame", [{ type: "FRAME", width: 280, height: 600 }], true],
+    ["an instance beside a screen", [screen, { type: "INSTANCE", width: 300, height: 80 }], true],
+    ["a text", [{ type: "TEXT", width: 400, height: 40 }], true],
+    [
+      "components only",
+      [
+        { type: "SYMBOL", width: 200, height: 40 },
+        { type: "COMPONENT_SET", width: 400, height: 120 },
+      ],
+      false,
+    ],
+    ["a section in it", [{ type: "SECTION", width: 2000, height: 1200 }, screen], false],
+  ];
+  for (const [what, children, board] of cases) {
+    expect([what, sectionIsBoard(children)]).toEqual([what, board]);
+  }
+});
+
+// witness: packages/shared/src/design/io/figma.ts | (count.get(name) ?? 0) > 1 && section !== null → false
+it("DIO-FIGTITLES: Screens of one name on a page are told apart by the section they stand in, Hello › Heading; a name of its own stands alone; breaks: six pages called Heading", () => {
+  expect(
+    screenTitles([
+      { name: "Heading", section: "Hello" },
+      { name: "Hero", section: "Hello" },
+      { name: "Heading", section: "Slots" },
+      { name: "Home", section: null },
+      { name: "Cart", section: null },
+      { name: "Cart", section: null },
+    ]),
+  ).toEqual(["Hello › Heading", "Hero", "Slots › Heading", "Home", "Cart", "Cart"]);
 });

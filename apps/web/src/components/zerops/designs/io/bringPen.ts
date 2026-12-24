@@ -15,7 +15,7 @@ import { failureWords } from "@t3tools/shared/failureWords";
 import { countWords, listWords } from "@t3tools/shared/listWords";
 
 import { screenBox, type DesignSessionStore, type FileChange } from "../designSession";
-import { joinTheme } from "./bringFigma";
+import { broughtPlaces, joinTheme } from "./bringFigma";
 import { pickPenScreens } from "./PenPicker";
 import type { PenAsk, PenTold } from "./penWorker";
 
@@ -93,6 +93,11 @@ export async function bringPen(store: DesignSessionStore, file: File): Promise<b
     texts,
     screens.map((screen) => screen.file),
   );
+  // Each screen where it stood on pen.dev's canvas, under what stands on the design already.
+  const placed = broughtPlaces(
+    store,
+    Object.fromEntries(screens.map((screen) => [screen.file, design.places[screen.file]!])),
+  );
   const changes: FileChange[] = [
     ...[...screens.map((screen) => screen.file), ...parts].map((name) => ({
       file: name,
@@ -127,12 +132,9 @@ export async function bringPen(store: DesignSessionStore, file: File): Promise<b
         const at = new Date().toISOString();
         return writeManifest(current, {
           ...manifest,
-          // Each screen where it stood on pen.dev's canvas.
           places: {
             ...manifest.places,
-            ...Object.fromEntries(
-              screens.map((screen) => [screen.file, design.places[screen.file]!]),
-            ),
+            ...placed,
           },
           pages,
           notes: [
@@ -157,7 +159,7 @@ export async function bringPen(store: DesignSessionStore, file: File): Promise<b
     },
   ];
   s().changeDesign({ files: changes });
-  s().select({ kind: "screens", screens: screens.map((screen) => screen.file) });
+  // Shown whole, nothing chosen: no card or sheet comes over what just came.
   s().see(screens.flatMap((screen) => screenBox(s(), screen.file) ?? []));
   const lost = [...design.left].map(([one, { many, count }]) => countWords(count, one, many));
   s().say(

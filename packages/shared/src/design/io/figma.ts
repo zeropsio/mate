@@ -141,6 +141,45 @@ export interface FigmaImport {
   readonly loose: string | null;
   /** Figma's pages with their screens, in their order, when it has more than one. */
   readonly pages: ReadonlyArray<{ readonly name: string; readonly screens: ReadonlyArray<string> }>;
+  /** Where each screen stood on its page of Figma's canvas, by file: they stand so to each other. */
+  readonly places: Readonly<Record<string, { readonly x: number; readonly y: number }>>;
+}
+
+/** The least a frame is to be a page of its own: narrower or lower, it is a piece of a board. */
+const SCREEN_LEAST = { width: 320, height: 400 } as const;
+
+/**
+ * Whether a section of Figma's canvas is one board, so one page: something stands loose in it (a
+ * text, an instance, a shape), or a frame in it is too small to be a screen. Only a section of
+ * screens alone is a group, each its own page. Components standing in it (their definitions) and
+ * hidden layers decide nothing.
+ */
+export function sectionIsBoard(
+  children: ReadonlyArray<{
+    readonly type: string;
+    readonly width: number;
+    readonly height: number;
+  }>,
+): boolean {
+  return children.some((child) =>
+    child.type === "FRAME"
+      ? child.width < SCREEN_LEAST.width || child.height < SCREEN_LEAST.height
+      : child.type !== "SECTION" && child.type !== "SYMBOL" && child.type !== "COMPONENT_SET",
+  );
+}
+
+/**
+ * The screens' names as they are told apart: a name that more than one screen of the page has is
+ * said with the section it stands in, "Hello › Heading"; a name of its own stands alone.
+ */
+export function screenTitles(
+  screens: ReadonlyArray<{ readonly name: string; readonly section: string | null }>,
+): ReadonlyArray<string> {
+  const count = new Map<string, number>();
+  for (const { name } of screens) count.set(name, (count.get(name) ?? 0) + 1);
+  return screens.map(({ name, section }) =>
+    (count.get(name) ?? 0) > 1 && section !== null ? `${section} › ${name}` : name,
+  );
 }
 
 /** What a picture's address is in the files until the design holds it. */
@@ -1669,22 +1708,56 @@ export function figmaToDesign(
   // Screens: every frame standing on a page, or in a section on one, each page's in its order.
   // What else stands on a page of a file (a title beside the frames, a loose shape) is one more
   // screen of that page, called by its name; copied from Figma, it goes where the paste goes.
-  const pageScreens: Array<{ page: string; screens: Record_[]; loose: Record_[] }> = [];
+  // A section is one board, so one screen (`sectionIsBoard`), or a group of screens.
+  type Placed = { node: Record_; x: number; y: number; section: string | null };
+  const pageScreens: Array<{ page: string; screens: Placed[]; loose: Record_[] }> = [];
   /** A screen's ground when it paints none: the section it stands in shows through, as in Figma. */
   const grounds = new Map<Record_, Record_>();
+  const sizeOfNode = (node: Record_) => {
+    const size = (node.size ?? {}) as Record_;
+    return { width: num(size.x), height: num(size.y) };
+  };
+  const offsetOf = (node: Record_) => {
+    const transform = (node.transform ?? {}) as Record_;
+    return { x: num(transform.m02), y: num(transform.m12) };
+  };
   for (const page of tree.byId.values()) {
     if (page.type !== "CANVAS" || page.internalOnly === true) continue;
     const entry = {
       page: String(page.name ?? "Page"),
-      screens: [] as Record_[],
+      screens: [] as Placed[],
       loose: [] as Record_[],
     };
-    const walk = (parent: Record_, section: Record_ | null) => {
+    const walk = (
+      parent: Record_,
+      section: Record_ | null,
+      at: { x: number; y: number },
+      called: string | null,
+    ) => {
       for (const child of tree.children.get(idOf(parent.guid)) ?? []) {
         if (child.visible === false) continue;
-        if (child.type === "SECTION") walk(child, paintsOf(child.fillPaints).at(-1) ?? section);
-        else if (child.type === "FRAME" && !isComponentSet(child)) {
-          entry.screens.push(child);
+        const own = offsetOf(child);
+        const place = { x: at.x + own.x, y: at.y + own.y };
+        if (child.type === "SECTION") {
+          const inside = (tree.children.get(idOf(child.guid)) ?? []).filter(
+            (each) => each.visible !== false && each.size !== undefined,
+          );
+          const board = sectionIsBoard(
+            inside.map((each) => ({
+              type: isComponentSet(each) ? "COMPONENT_SET" : String(each.type),
+              ...sizeOfNode(each),
+            })),
+          );
+          if (board) entry.screens.push({ node: child, ...place, section: called });
+          else
+            walk(
+              child,
+              paintsOf(child.fillPaints).at(-1) ?? section,
+              place,
+              String(child.name ?? "Section"),
+            );
+        } else if (child.type === "FRAME" && !isComponentSet(child)) {
+          entry.screens.push({ node: child, ...place, section: called });
           if (section && paintsOf(child.fillPaints).length === 0) grounds.set(child, section);
         }
         // A layer has a size; variables, styles and the like stand on a page with none.
@@ -1693,7 +1766,7 @@ export function figmaToDesign(
         }
       }
     };
-    walk(page, null);
+    walk(page, null, { x: 0, y: 0 }, null);
     pageScreens.push(entry);
   }
   const total = pageScreens.reduce(
@@ -1712,21 +1785,31 @@ export function figmaToDesign(
     progress?.("screens", ++done, total);
     return file;
   };
+  const places: Record<string, { x: number; y: number }> = {};
   for (const entry of pageScreens) {
     const written: string[] = [];
-    for (const screen of entry.screens) {
+    const titles = screenTitles(
+      entry.screens.map(({ node, section }) => ({
+        name: String(node.name ?? "Screen"),
+        section,
+      })),
+    );
+    for (const [index, { node: screen, x, y }] of entry.screens.entries()) {
       const size = (screen.size ?? {}) as Record_;
-      const fixedHeight = screen.stackMode !== "VERTICAL" || screen.stackPrimarySizing === "FIXED";
+      const fixedHeight =
+        screen.type === "SECTION" ||
+        screen.stackMode !== "VERTICAL" ||
+        screen.stackPrimarySizing === "FIXED";
       const ground = grounds.get(screen);
       const body = layer(ground ? { ...screen, fillPaints: [ground] } : screen, null, "", true);
-      written.push(
-        writeScreen(
-          String(screen.name ?? "Screen"),
-          num(size.x, 1440),
-          fixedHeight ? num(size.y, 900) : null,
-          body,
-        ),
+      const file = writeScreen(
+        titles[index]!,
+        num(size.x, 1440),
+        fixedHeight ? num(size.y, 900) : null,
+        body,
       );
+      places[file] = { x: Math.round(x), y: Math.round(y) };
+      written.push(file);
     }
     if (entry.loose.length > 0 && document.clipboard === true) {
       loose = [loose, ...entry.loose.map((node) => layer(node, "VERTICAL", "", false))]
@@ -1761,14 +1844,14 @@ export function figmaToDesign(
           );
         })
         .filter(Boolean);
-      written.push(
-        writeScreen(
-          entry.page,
-          width,
-          height,
-          `<body class="relative" ${BROUGHT_ATTRIBUTE}>\n${kids.join("\n")}\n</body>`,
-        ),
+      const file = writeScreen(
+        entry.page,
+        width,
+        height,
+        `<body class="relative" ${BROUGHT_ATTRIBUTE}>\n${kids.join("\n")}\n</body>`,
       );
+      places[file] = { x: Math.round(left), y: Math.round(top) };
+      written.push(file);
     }
     if (written.length > 0) pages.push({ name: entry.page, screens: written });
   }
@@ -1858,5 +1941,6 @@ export function figmaToDesign(
     loose,
     left,
     pages: pages.length > 1 ? pages : [],
+    places,
   };
 }

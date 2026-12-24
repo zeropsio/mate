@@ -8,6 +8,7 @@ import { FIGMA_PICTURE, type FigmaImport } from "@t3tools/shared/design/io/figma
 import {
   MANIFEST_FILE,
   readManifest,
+  rowUnder,
   THEME_FILE,
   writeManifest,
 } from "@t3tools/shared/design/format";
@@ -31,6 +32,26 @@ function pictureType(bytes: Uint8Array): { type: string; extension: string } {
   if (bytes[8] === 0x57 && bytes[9] === 0x45) return { type: "image/webp", extension: "webp" };
   if (bytes[0] === 0x3c && bytes[1] === 0x73) return { type: "image/svg+xml", extension: "svg" };
   return { type: "image/png", extension: "png" };
+}
+
+/**
+ * Where the screens a file brings stand: to each other as on its own canvas, under what stands on
+ * the design already (`rowUnder`), so nothing comes over a page. Both readers' (Figma, pen.dev).
+ */
+export function broughtPlaces(
+  store: DesignSessionStore,
+  places: Readonly<Record<string, { readonly x: number; readonly y: number }>>,
+): Record<string, { x: number; y: number }> {
+  const entries = Object.entries(places);
+  if (entries.length === 0) return {};
+  const state = store.getState();
+  const standing = state.screens.flatMap((screen) => screenBox(state, screen) ?? []);
+  const left = Math.min(...entries.map(([, at]) => at.x));
+  const top = Math.min(...entries.map(([, at]) => at.y));
+  const under = standing.length === 0 ? { x: 0, y: 0 } : rowUnder(standing);
+  return Object.fromEntries(
+    entries.map(([file, at]) => [file, { x: at.x - left + under.x, y: at.y - top + under.y }]),
+  );
 }
 
 /** The design's theme with Figma's added: its imports first, as CSS needs them, then the rest. */
@@ -131,8 +152,10 @@ export async function bringFigma(
           : undefined,
     refused: madeMeanwhileLine(s().files, entry.file, entry.text),
   }));
-  // Figma's pages are the design's pages beside its own: a page of the same name takes them in.
-  if (design.pages.length > 0) {
+  // Its screens stand as on Figma's canvas; Figma's pages are the design's pages beside its own:
+  // a page of the same name takes them in.
+  const placed = broughtPlaces(store, design.places);
+  if (design.pages.length > 0 || Object.keys(placed).length > 0) {
     changes.push({
       file: MANIFEST_FILE,
       apply: (current: string | null) => {
@@ -147,7 +170,11 @@ export async function bringFigma(
             same.screens.push(...page.screens.filter((file) => !same.screens.includes(file)));
           else pages.push({ name: page.name, screens: [...page.screens] });
         }
-        return writeManifest(current, { ...manifest, pages });
+        return writeManifest(current, {
+          ...manifest,
+          pages,
+          places: { ...manifest.places, ...placed },
+        });
       },
       refused: "The design's pages changed meanwhile, so Figma's were not added.",
     });
@@ -167,10 +194,8 @@ export async function bringFigma(
     return false;
   }
   s().changeDesign({ files: changes, ...(screen ? { screen } : {}) });
-  if (screens.length > 0) {
-    s().select({ kind: "screens", screens: screens.map((entry) => entry.file) });
-    s().see(screens.flatMap((entry) => screenBox(s(), entry.file) ?? []));
-  }
+  // Shown whole, nothing chosen: no card or sheet comes over what just came.
+  if (screens.length > 0) s().see(screens.flatMap((entry) => screenBox(s(), entry.file) ?? []));
 
   const came = [
     ...(screens.length > 0 ? [countWords(screens.length, "page")] : []),
