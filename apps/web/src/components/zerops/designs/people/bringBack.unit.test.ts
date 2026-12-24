@@ -28,7 +28,7 @@ const session = (text: string) => {
 const line = (text: string, words: string) =>
   [...readScreen(text).nodes.values()].find((node) => node.text === words)?.id;
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts | if (followed === undefined) return { editingText: { ...editingText, gone: true }, boxes }; → if (followed === undefined) return stays;
+// witness: apps/web/src/components/zerops/designs/designSession.ts | return { editingText: { ...editingText, gone: byMe ? "mine" : "theirs" }, boxes }; → return stays;
 it("PPL-TYPEDLINE: The line I write in stays mine to write in while others put lines before it, and taken away by somebody it is gone, never the line that stands there next; breaks: my sentence wipes a line I never touched", () => {
   const store = session(page("Saturday", "Dress warm", "RSVP"));
   store
@@ -41,7 +41,7 @@ it("PPL-TYPEDLINE: The line I write in stays mine to write in while others put l
   expect(store.getState().editingText?.gone).toBeUndefined();
 
   store.getState().sync(source(page("Hello", "Saturday", "RSVP")));
-  expect(store.getState().editingText?.gone).toBe(true);
+  expect(store.getState().editingText?.gone).toBe("theirs");
 });
 
 // witness: apps/web/src/components/zerops/designs/designSession.ts | again.met.length === 0 && → true &&

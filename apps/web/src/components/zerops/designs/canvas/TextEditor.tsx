@@ -115,6 +115,8 @@ function keepWords(
   element: HTMLElement,
   done: boolean,
 ): boolean {
+  // The person's own step took it away: what they typed goes with it.
+  if (gone === "mine") return false;
   const session = store.getState();
   if (typedOf(element) === laid.words) return false;
   const change = changeOf(laid, element);
@@ -126,7 +128,7 @@ function keepWords(
   if (mine === undefined) return false;
   const who = changedBy(session, screen) ?? "Someone";
   const words = quoted(typedOf(element));
-  const away = now === undefined || gone === true;
+  const away = now === undefined || gone !== undefined;
   const both = away ? null : joinFile(screen, laid.text, mine, now);
   if (both !== null && both.met.length === 0) {
     session.changeDesign({
@@ -332,8 +334,13 @@ function Field({ editing }: { readonly editing: EditingText }) {
   }, [screen, first, store]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (!gone) return;
+    if (gone === undefined) return;
     const session = store.getState();
+    // Taken away by the person's own step (an undo): the words go with it, and nothing is said.
+    if (gone === "mine") {
+      session.setEditingText(null);
+      return;
+    }
     const who = changedBy(session, screen) ?? "Someone";
     session.say(`${who} deleted this line. What you write is kept.`);
   }, [gone, screen, store]);

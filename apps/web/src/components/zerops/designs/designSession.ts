@@ -624,8 +624,11 @@ export interface EditingText {
   readonly id: number;
   readonly screen: string;
   readonly node: NodeId;
-  /** Somebody took it away meanwhile: `node` names it in the last text it stood in. */
-  readonly gone?: true;
+  /**
+   * Taken away meanwhile, by somebody else or by the person's own step (an undo): `node` names it
+   * in the last text it stood in.
+   */
+  readonly gone?: "theirs" | "mine";
   /** Where on the page the person pressed for it: the cursor stands there; absent: every word is selected. */
   readonly at?: Point;
 }
@@ -1662,6 +1665,7 @@ export function createDesignSession(
      */
     const followTyping = (
       files: ReadonlyMap<string, DesignText>,
+      byMe: boolean,
     ): Pick<DesignSessionState, "editingText" | "boxes"> => {
       const { editingText, boxes, files: before } = get();
       const stays = { editingText, boxes };
@@ -1672,7 +1676,8 @@ export function createDesignSession(
       const [own, inner] = editingText.node.split("/");
       const followed =
         now === undefined ? undefined : followNodes(treeOf(was), treeOf(now), [own!]).get(own!);
-      if (followed === undefined) return { editingText: { ...editingText, gone: true }, boxes };
+      if (followed === undefined)
+        return { editingText: { ...editingText, gone: byMe ? "mine" : "theirs" }, boxes };
       const node = inner === undefined ? followed : `${followed}/${inner}`;
       if (node === editingText.node) return stays;
       const { [editingText.node]: box, ...rest } = boxes.get(editingText.screen) ?? {};
@@ -1701,9 +1706,11 @@ export function createDesignSession(
     const show = (
       files: ReadonlyMap<string, DesignText>,
       extra: Partial<DesignSessionState> = {},
+      /** What changed is the person's own step: a line it takes away is theirs to know of. */
+      own = false,
     ) => {
       const before = get();
-      const typing = followTyping(files);
+      const typing = followTyping(files, own);
       const offers = stillOffered(files);
       const manifestNow = readManifest(files.get("design.json")?.text ?? null);
       const pages = manifestNow.pages;
@@ -1942,7 +1949,7 @@ export function createDesignSession(
         if (text === undefined) ownTexts.delete(file);
         else if (designFileKind(file) === "screen") ownTexts.set(file, text);
       }
-      show(files, { ...extra, ownTexts });
+      show(files, { ...extra, ownTexts }, true);
       for (const words of dropped) say(words);
       void flush();
     };
