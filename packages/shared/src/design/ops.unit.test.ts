@@ -537,6 +537,44 @@ describe("structure decided by the order", () => {
     expect(now.text).not.toContain("Old");
   });
 
+  // witness: packages/shared/src/design/ops.ts |       if (by !== undefined && by.seat !== one.stamp.seat) { →       if (by === undefined) {
+  it("DSG-OPS-UNDONOWHERE: Taking back my deletion of a heading that sits in a group another deleted since brings nothing back, and is said with who deleted the group, also where that deletion was not heard when I pressed undo; breaks: my undo silently does nothing", () => {
+    const del = step("mira", 3, {
+      op: "delete",
+      id: h2,
+      was: "<h2>Plans</h2>",
+      ids: [h2],
+      parent: card,
+      after: null,
+    });
+    const group = step("juno", 4, {
+      op: "delete",
+      id: card,
+      was: '<div class="card">\n  </div>',
+      ids: [card],
+      parent: "body",
+      after: null,
+    });
+    const back = step("mira", 5, { op: "undo", of: { seat: "mira", clock: 3 } });
+    const now = pageNow(FILE, start, [del, group, back]);
+    expect(now.text).not.toContain("Plans");
+    expect(
+      designOps({
+        project: new Map([[FILE, start]]),
+        holds: new Map(),
+        known: [del, group],
+        seat: "mira",
+        mine: [back],
+        theirs: [],
+      }).lost.map(({ by }) => by),
+    ).toEqual([{ seat: "juno", clock: 4 }]);
+    expect(
+      undoOf(del, { steps: [del, group], ids: pageNow(FILE, start, [del, group]).ids }, 5),
+    ).toEqual({
+      refused: [{ step: del, op: del.ops[0], by: { seat: "juno", clock: 4 } }],
+    });
+  });
+
   // witness: packages/shared/src/design/ops.ts | return recent(PIECES, `${String(head.length)}:${text}`, () => { → return recent(PIECES, text, () => {
   it("DSG-OPS-PIECEINPIECE: An element moved inside the piece that made it is laid once; breaks: the piece stands twice, once inside itself", () => {
     const made = step("juno", 2, {

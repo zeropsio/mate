@@ -793,6 +793,8 @@ interface Placed {
   readonly live: boolean;
   /** Taken back: by which undo. */
   readonly undoneBy?: Stamp;
+  /** An undo that is itself not taken back. */
+  readonly stands?: true;
 }
 const beforeIn = (a: Placed, b: Placed) =>
   later(b.stamp, a.stamp) || (!later(a.stamp, b.stamp) && a.at < b.at);
@@ -819,7 +821,16 @@ function placedOf(file: string, steps: ReadonlyArray<OpStep>): ReadonlyArray<Pla
         const stamp = { clock: step.clock, seat: step.seat };
         const live = op.op !== "undo" && !cancelled(stamp, at);
         const undoneBy = live ? undefined : takenBy.get(stepKey(stamp));
-        return { op, step, stamp, at, live, ...(undoneBy === undefined ? {} : { undoneBy }) };
+        const stands = op.op === "undo" && !cancelled(stamp, at);
+        return {
+          op,
+          step,
+          stamp,
+          at,
+          live,
+          ...(undoneBy === undefined ? {} : { undoneBy }),
+          ...(stands ? { stands: true as const } : {}),
+        };
       }),
     )
     .toSorted((a, b) => (beforeIn(a, b) ? -1 : beforeIn(b, a) ? 1 : 0));
@@ -1287,6 +1298,22 @@ function foldPage(
     if (takerOf(missing)?.seat === one.stamp.seat) continue;
     lose(one, missing);
   }
+  // An undo of a deletion that brings nothing back (what it would bring back went inside
+  // something another deleted since) is lost too, told with who deleted that.
+  for (const one of placed) {
+    if (one.stands !== true || one.op.op !== "undo") continue;
+    const of = stepKey(one.op.of);
+    for (const each of placed) {
+      if (stepKey(each.stamp) !== of || each.op.op !== "delete" || each.live) continue;
+      if (elOf(doc, each.op.id) !== undefined) continue;
+      const missing = fallen(each.op.id) ?? each.op.id;
+      const by = takerOf(missing);
+      if (by !== undefined && by.seat !== one.stamp.seat) {
+        lose(one, missing);
+        break;
+      }
+    }
+  }
   return { text: textOfDoc(doc), ids: idsOfDoc(doc), lost, gone: away };
 }
 
@@ -1521,6 +1548,11 @@ export function undoOf(
       !standing.has(op.id)
     ) {
       told.push({ step, op, ...by(deletedBy(op.id)) });
+      return;
+    }
+    // A deletion whose place was deleted since has nowhere to come back to.
+    if (op.op === "delete" && !standing.has(op.parent)) {
+      told.push({ step, op, ...by(deletedBy(op.parent)) });
       return;
     }
     some = true;
