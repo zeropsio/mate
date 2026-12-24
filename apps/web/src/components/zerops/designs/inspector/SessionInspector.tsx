@@ -3,6 +3,7 @@
  * and hands edits and previews back to it. The one place that knows the session; the inspector
  * itself stays on plain values, so its flow draws it with no canvas.
  */
+import { FONT_FILE } from "@t3tools/shared/design/fonts";
 import { partPreview, partValueEdits, touchesParts } from "../paint/joins";
 import { designFileKind, THEME_FILE, versionOfFile } from "@t3tools/shared/design/format";
 import type { NodeId, ScreenEdit, ScreenTree } from "@t3tools/shared/design/model";
@@ -88,7 +89,8 @@ export function SessionInspector() {
       tokens: theme.tokens,
       // The light and dark theme's values: another axis's (brand=kiln) is chosen in Variables.
       themes: themeAxes(theme.themes).find((each) => each.axis === "theme")?.values ?? [],
-      assets: [...assets.keys()].toSorted(),
+      // The design's pictures: its font files are no picture to fill with (1.11).
+      assets: [...assets.keys()].filter((file) => !FONT_FILE.test(file)).toSorted(),
       usedColors: used.colors,
       usedFonts: used.fonts,
     };
