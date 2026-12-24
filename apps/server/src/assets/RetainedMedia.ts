@@ -60,20 +60,30 @@ export const isTemporaryMediaPath = Effect.fnUntraced(function* (filePath: strin
   return false;
 });
 
-/**
- * The copy kept of a conversation's file, however it is asked for: as a picture of its words
- * (`workspace-file`) or as a file of the container (`media-file`). A binding is immutable,
- * including after its source disappears.
- */
+/** Once retained, a binding is immutable, including after its source disappears. */
 export const findRetainedMedia = Effect.fnUntraced(function* (
   resource: MediaResource,
   sourcePath: string,
 ) {
   const fs = yield* FileSystem.FileSystem;
-  for (const _tag of new Set([resource._tag, "workspace-file", "media-file"] as const)) {
-    const indexPath = yield* referencePath({ ...resource, _tag }, sourcePath);
-    if (yield* fs.exists(indexPath))
-      return (yield* decodeReference(yield* fs.readFileString(indexPath))).relativePath;
+  const indexPath = yield* referencePath(resource, sourcePath);
+  if (!(yield* fs.exists(indexPath))) return null;
+  return (yield* decodeReference(yield* fs.readFileString(indexPath))).relativePath;
+});
+
+/**
+ * The copy kept of a file that is gone, whichever way it is asked for. A path says nothing of who
+ * asks, an old answer or a panel that opens the file, so a file still there is served as it stands.
+ */
+export const findKeptOfGone = Effect.fnUntraced(function* (
+  resource: MediaResource,
+  sourcePath: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  if (yield* fs.exists(sourcePath)) return null;
+  for (const _tag of ["workspace-file", "media-file"] as const) {
+    const kept = yield* findRetainedMedia({ ...resource, _tag }, sourcePath);
+    if (kept !== null) return kept;
   }
   return null;
 });

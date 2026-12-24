@@ -1656,9 +1656,18 @@ interface MarkdownWorkspaceFile {
 function ChatMarkdownWorkspaceImage(props: MarkdownWorkspaceFile & { readonly path: string }) {
   const { reading, url } = props;
   const told = toldOfPicture(use(MarkdownPictureSizesContext), props);
-  const size = useMateImageSize(told === undefined ? url : undefined);
+  // The address whose picture could not be shown: its room says so (`AssetImage`). Its size is
+  // asked for then too: a Mate that tells it later has the picture again, so it is drawn anew.
+  const [unshown, setUnshown] = useState<string>();
+  const size = useMateImageSize(told === undefined || unshown !== undefined ? url : undefined);
+  const [sizeKind, setSizeKind] = useState(size.kind);
+  if (sizeKind !== size.kind) {
+    setSizeKind(size.kind);
+    if (sizeKind === "reading" && size.kind === "known") setUnshown(undefined);
+  }
   const room = useImageRoom(
-    props.path,
+    // Two answers may draw two pictures of one path, each at its own shape.
+    told?.asset ?? props.path,
     true,
     undefined,
     told ?? (size.kind === "known" ? size : undefined),
@@ -1669,7 +1678,10 @@ function ChatMarkdownWorkspaceImage(props: MarkdownWorkspaceFile & { readonly pa
   const placeRef = useRef<HTMLElement>(null);
   const [place] = useState(() => () => placeRef.current);
   useTimelineRowReading(
-    told === undefined && room.width === undefined && (size.kind === "reading" || reading),
+    told === undefined &&
+      unshown === undefined &&
+      room.width === undefined &&
+      (size.kind === "reading" || reading),
     place,
   );
   // A room drawn while its picture was read stays when the read fails, the words that say so in
@@ -1677,14 +1689,6 @@ function ChatMarkdownWorkspaceImage(props: MarkdownWorkspaceFile & { readonly pa
   // off their row, and the list, sizing its rows anew for it, stood the rows under a page
   // 2,786 px lower and glided back for 1.9 s. A read already failed when first drawn holds none.
   const [roomDrawn, setRoomDrawn] = useState(false);
-  // The address whose picture could not be shown: its room says so (`AssetImage`). A Mate that
-  // tells the picture's size after that has it again, so it is drawn anew.
-  const [unshown, setUnshown] = useState<string>();
-  const [sizeKind, setSizeKind] = useState(size.kind);
-  if (sizeKind !== size.kind) {
-    setSizeKind(size.kind);
-    if (size.kind === "known") setUnshown(undefined);
-  }
   if (reading && !roomDrawn) setRoomDrawn(true);
   if (url === undefined && !reading && !roomDrawn)
     return <ChatMarkdownImageFallback alt={props.alt} />;

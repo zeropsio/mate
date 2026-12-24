@@ -41,12 +41,8 @@ const disk = Effect.gen(function* () {
 let workspaceRoot = "";
 let markdownRoot: string | undefined;
 let record: Array<RecordText> = [];
-const said = (text: string, note?: string, pictures?: ReadonlyArray<object>) =>
-  record.push({
-    text: JSON.stringify({ kind: "note", text, ...(pictures ? { pictures } : {}) }),
-    words: true,
-    ...(note === undefined ? {} : { note }),
-  });
+const said = (text: string) =>
+  record.push({ text: JSON.stringify({ kind: "note", text }), words: true });
 const called = (body: object) =>
   record.push({ text: JSON.stringify({ kind: "call", ...body }), words: false });
 const provided = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -316,7 +312,7 @@ it.effect(
     ),
 );
 
-// witness: apps/server/src/assets/ImageAsset.ts | const retained = yield* findRetainedMedia(resource, sourcePath); → const retained = resource._tag === "media-file" ? yield* findRetainedMedia(resource, sourcePath) : null;
+// witness: apps/server/src/assets/ImageAsset.ts | (yield* findKeptOfGone(resource, sourcePath)); → null;
 it.effect(
   "AS-KEPT-GONE: A picture kept by its path opens after its original is gone, asked as the chat asks for it and as a panel does, for a person who works there and one who only reads, and never for a file nothing kept; breaks: the pictures an answer showed read couldn't load once their checkout is cleared",
   () =>
@@ -355,9 +351,9 @@ const PIXEL = Buffer.from(
 const drawing = (width: number) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="10"/>`;
 
-// witness: apps/server/src/assets/ImageAsset.ts | if (asset !== undefined) add(kept, note, target); → if (asset === undefined) add(kept, note, target);
+// witness: apps/server/src/assets/RetainedMedia.ts | if (yield* fs.exists(sourcePath)) return null; →
 it.effect(
-  "AS-KEPT-FIRST: A picture asked by its path is the kept one when one answer alone shows it by its path, and the file as it stands when a second one does, until the file is gone; breaks: an answer that shows a file drawn anew shows the picture an earlier answer kept",
+  "AS-KEPT-NOW: A file asked for by its path opens as it stands while it is there, as a text shows it and as a panel or an editor opens it, and as its kept copy once it is gone; breaks: a person opens, or edits and saves over, the picture an old answer showed instead of today's",
   () =>
     provided(
       Effect.gen(function* () {
@@ -367,7 +363,6 @@ it.effect(
         workspaceRoot = root;
         record = [];
         const home = path.join(root, "home.svg");
-        const text = `![Home](${home})`;
         yield* fs.writeFileString(home, drawing(20));
         yield* retainMedia({
           resource: { _tag: "workspace-file", threadId: thread, path: home },
@@ -375,25 +370,21 @@ it.effect(
           canonicalFile: yield* fs.realPath(home),
         });
         yield* fs.writeFileString(home, drawing(30));
-        const width = createAssetUrl({
-          projectionSnapshotQuery: {} as ProjectionSnapshotQuery["Service"],
-          reach: Effect.succeed(WORKER),
-        })({
-          resource: { _tag: "workspace-file", threadId: thread, path: home },
-          imageMode: "reference",
-        }).pipe(
-          Effect.map((image) => ("imageDimensions" in image ? image.imageDimensions?.width : null)),
-        );
-        // One long answer comes as its row and as its whole text; one with a copy of its own asks for that.
-        said(text, "first");
-        record.push({ text, words: true, plain: true, note: "first" });
-        said("Preview only", "own", [{ target: home, asset: "mate-asset:x" }]);
-        record.push({ text, words: true, plain: true, note: "own" });
-        expect(yield* width).toBe(20);
-        said(text, "second");
-        expect(yield* width).toBe(30);
+        const width = (_tag: "workspace-file" | "media-file") =>
+          createAssetUrl({
+            projectionSnapshotQuery: {} as ProjectionSnapshotQuery["Service"],
+            reach: Effect.succeed(WORKER),
+          })({
+            resource: { _tag, threadId: thread, path: home },
+            imageMode: "reference",
+          }).pipe(
+            Effect.map((image) =>
+              "imageDimensions" in image ? image.imageDimensions?.width : null,
+            ),
+          );
+        expect([yield* width("workspace-file"), yield* width("media-file")]).toEqual([30, 30]);
         yield* fs.remove(home);
-        expect(yield* width).toBe(20);
+        expect([yield* width("workspace-file"), yield* width("media-file")]).toEqual([20, 20]);
       }),
     ),
 );

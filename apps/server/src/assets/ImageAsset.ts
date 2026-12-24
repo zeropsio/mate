@@ -9,9 +9,7 @@ import {
   mediaMimeTypeFromExtension,
 } from "@t3tools/shared/filePreview";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
 import * as Path from "effect/Path";
-import * as Schema from "effect/Schema";
 
 import { ServerConfig } from "../config.ts";
 import {
@@ -20,56 +18,7 @@ import {
 } from "../attachmentStore.ts";
 import { issueAssetUrl, resolveAsset, resolveConversationImageFile } from "./AssetAccess.ts";
 import { contentAssetsAt, ContentAssetError } from "./ContentAssets.ts";
-import { shownPictures } from "./recordNames.ts";
-import { findRetainedMedia, retainedMediaDirectory } from "./RetainedMedia.ts";
-
-const decodeNote = Schema.decodeUnknownOption(
-  Schema.fromJsonString(
-    Schema.Struct({
-      text: Schema.optionalKey(Schema.String),
-      pictures: Schema.optionalKey(
-        Schema.Array(
-          Schema.Struct({ target: Schema.String, asset: Schema.optionalKey(Schema.String) }),
-        ),
-      ),
-    }),
-  ),
-);
-
-/** One stored text of the conversation's record that a picture's name lies in. */
-interface RecordText {
-  readonly text: string;
-  readonly plain?: true;
-  /** The answer the text is of. */
-  readonly note?: string;
-}
-
-/**
- * How many answers show the file by its path alone. The copy kept by a path is the first such
- * answer's, so with more than one a file changed since is as likely the later one's picture.
- */
-const answersByPath = (
-  records: ReadonlyArray<RecordText>,
-  folder: string,
-  isAsked: (file: string) => boolean,
-): number => {
-  const named = new Map<string, Set<string>>();
-  const kept = new Map<string, Set<string>>();
-  const add = (to: Map<string, Set<string>>, note: string, target: string) =>
-    to.set(note, (to.get(note) ?? new Set()).add(target));
-  for (const { note, plain, text } of records) {
-    if (note === undefined) continue;
-    const body = plain ? undefined : Option.getOrUndefined(decodeNote(text));
-    for (const shown of shownPictures(plain ? text : (body?.text ?? ""), folder))
-      if (isAsked(shown.path)) add(named, note, shown.target);
-    // A long answer names its copies in its row and a picture past the row's words in its whole text.
-    for (const { asset, target } of body?.pictures ?? [])
-      if (asset !== undefined) add(kept, note, target);
-  }
-  return [...named].filter(([note, targets]) =>
-    [...targets].some((target) => !kept.get(note)?.has(target)),
-  ).length;
-};
+import { findKeptOfGone, findRetainedMedia, retainedMediaDirectory } from "./RetainedMedia.ts";
 
 /** One metadata read, followed by one protected representation; no signed-image fallback. */
 export const resolveImageAsset = Effect.fn("resolveImageAsset")(function* (
@@ -79,11 +28,6 @@ export const resolveImageAsset = Effect.fn("resolveImageAsset")(function* (
     /** The conversation wiring recognizes captured provider sessions; V1 uses exact thread ids. */
     readonly ownsThread?: (thread: ThreadId) => boolean;
     readonly projectFaviconPath?: string;
-    /** The folder the chat joins a relative picture to; the workspace when absent. */
-    readonly markdownRoot?: string;
-    readonly recordTexts?: (
-      needles: ReadonlyArray<string>,
-    ) => Effect.Effect<ReadonlyArray<RecordText>>;
   },
 ) {
   const config = yield* ServerConfig;
@@ -187,28 +131,16 @@ export const resolveImageAsset = Effect.fn("resolveImageAsset")(function* (
         return null;
       if (!input.workspaceRoot) return null;
       const sourcePath = path.resolve(input.workspaceRoot, resource.path);
-      const original = resolveConversationImageFile(
-        { ...resource, _tag: "workspace-file" },
-        input.workspaceRoot,
-      );
-      const retained = yield* findRetainedMedia(resource, sourcePath);
-      if (retained === null) source = yield* original;
-      else {
-        const name = path.basename(sourcePath);
-        const records =
-          input.recordTexts === undefined
-            ? []
-            : yield* input.recordTexts([name, encodeURIComponent(name), encodeURI(name)]);
-        const shared =
-          answersByPath(
-            records,
-            input.markdownRoot ?? input.workspaceRoot,
-            (file) => path.resolve(file) === sourcePath,
-          ) > 1;
-        source =
-          (shared ? yield* original.pipe(Effect.orElseSucceed(() => null)) : null) ??
-          path.join(yield* retainedMediaDirectory, retained);
-      }
+      const kept =
+        (resource._tag === "media-file" ? yield* findRetainedMedia(resource, sourcePath) : null) ??
+        (yield* findKeptOfGone(resource, sourcePath));
+      source =
+        kept === null
+          ? yield* resolveConversationImageFile(
+              { ...resource, _tag: "workspace-file" },
+              input.workspaceRoot,
+            )
+          : path.join(yield* retainedMediaDirectory, kept);
     }
     const owner = {
       threadId,

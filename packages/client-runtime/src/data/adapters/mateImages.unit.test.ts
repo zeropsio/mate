@@ -69,7 +69,7 @@ it.effect(
     }),
 );
 
-// witness: packages/client-runtime/src/data/adapters/mateImages.ts | .phase === "refused" → .phase === "closed"
+// witness: packages/client-runtime/src/data/adapters/mateImages.ts | } else if (refused) forgetRefusal(id); → }
 it.effect(
   "AD-PICTUREBACK: A picture its Mate could not show is asked again once that Mate is back on the line, one it showed is not; breaks: a picture a Mate's update brings back stays marked as missing in every page left open",
   () =>
@@ -87,7 +87,7 @@ it.effect(
             Effect.suspend(() => {
               reads++;
               return kept
-                ? Effect.succeed({ blob, digest: "picture" })
+                ? Effect.succeed({ blob, digest: "picture", dimensions: { width: 8, height: 4 } })
                 : Effect.fail(classifyImageHttp(404));
             }),
           repair: () => Effect.never,
@@ -100,15 +100,23 @@ it.effect(
       const shown = () => mateImage.derive(readsOfState(store.state()), key);
       yield* Effect.gen(function* () {
         images.demand(key);
+        // The chat lets go of a picture once it says it could not load, and asks again by its size.
+        const size = { ...key, rendition: "size" } as const;
+        const read = () => mateImageSize.derive(readsOfState(store.state()), key).kind;
+        const release = images.demand(size);
         yield* settle;
-        expect(shown().kind).toBe("failed");
+        release();
+        expect([shown().kind, read()]).toEqual(["failed", "none"]);
         kept = true;
         receive(null);
+        expect(read()).toBe("reading");
+        images.demand(size);
         yield* settle;
         expect(shown()).toMatchObject({ kind: "ready", blob });
+        expect(read()).toBe("known");
         receive(null);
         yield* settle;
-        expect(reads).toBe(2);
+        expect(reads).toBe(4);
       }).pipe(
         Effect.ensuring(
           Effect.sync(() => {

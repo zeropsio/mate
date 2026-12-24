@@ -341,6 +341,13 @@ export function makeMateImages(options: {
       if (notify) active.get(id)?.fault(fault);
     }
   };
+  /** A refused picture nobody holds stands as one never asked for, so its next reader asks. */
+  const forgetRefusal = (id: string) => {
+    const now = Effect.runSync(Clock.currentTimeMillis);
+    for (const target of [`mate:${id}`, `mate:${id}:image`] as const)
+      for (const event of [{ kind: "input-changed" }, { kind: "demand", demanded: false }] as const)
+        options.store.dispatch({ kind: "stream", key: target, now, event });
+  };
   const demand = (key: MateImageKey) => {
     const id = mateImageId(key);
     const ids = seen.get(key.environmentId) ?? new Set<string>();
@@ -355,9 +362,13 @@ export function makeMateImages(options: {
             else {
               // A Mate that came back may be a newer one: a picture it could not show is asked again.
               const withdrawn = withheld.delete(key.environmentId);
-              for (const id of seen.get(key.environmentId) ?? [])
-                if (withdrawn || streamOf(options.store.state(), `mate:${id}`).phase === "refused")
-                  active.get(id)?.recover();
+              for (const id of seen.get(key.environmentId) ?? []) {
+                const refused = streamOf(options.store.state(), `mate:${id}`).phase === "refused";
+                const held = active.get(id);
+                if (held) {
+                  if (withdrawn || refused) held.recover();
+                } else if (refused) forgetRefusal(id);
+              }
             }
           }),
         ),

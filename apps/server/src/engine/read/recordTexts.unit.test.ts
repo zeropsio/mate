@@ -46,12 +46,7 @@ it.effect(
       expect((yield* readRecordTexts(mate, [".env"])).map((row) => row.words)).toEqual([false]);
       expect((yield* readRecordTexts(mate, ["take.png"])).map((row) => row.words)).toEqual([false]);
       expect(yield* readRecordTexts(mate, ['"tail".png'])).toEqual([
-        {
-          text: 'All of it: ![Tail](docs/"tail".png)',
-          words: true,
-          plain: true,
-          note: "item-long",
-        },
+        { text: 'All of it: ![Tail](docs/"tail".png)', words: true, plain: true },
       ]);
       expect(yield* readRecordTexts(mate, ["other.png"])).toEqual([]);
       expect((yield* readRecordTexts(ConversationId.make("other"), ["other.png"])).length).toBe(1);

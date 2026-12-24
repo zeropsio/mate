@@ -59,6 +59,7 @@ import {
 import { openMediaFile, type OpenMediaFile } from "./MediaFile.ts";
 import { AssetSigningKey } from "./AssetSigningKey.ts";
 import {
+  findKeptOfGone,
   findRetainedMedia,
   isTemporaryMediaPath,
   retainedMediaDirectory,
@@ -516,6 +517,9 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
   const retainedPath =
     mediaResource && retainedSource
       ? yield* findRetainedMedia(mediaResource, retainedSource).pipe(
+          Effect.flatMap((own) =>
+            own === null ? findKeptOfGone(mediaResource, retainedSource) : Effect.succeed(own),
+          ),
           Effect.mapError(
             (cause) => new AssetWorkspaceAssetInspectionError({ resource: input.resource, cause }),
           ),
