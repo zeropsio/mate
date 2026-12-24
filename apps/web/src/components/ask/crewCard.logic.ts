@@ -7,6 +7,7 @@ import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import type { CrewLineUpSeat } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import { crewCardSeats } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import {
+  CREW_TASK_WORDS,
   crewAloneWord,
   crewRunsOnLine,
   crewRunsOnNote,
@@ -184,7 +185,9 @@ export type CrewCardStart =
       readonly apply: Extract<CrewCommand, { readonly _tag: "apply" }>;
     }
   /** Create waits for the Crew tab: the person chooses there (Edit). */
-  | { readonly kind: "edit"; readonly reason: string };
+  | { readonly kind: "edit"; readonly reason: string }
+  /** The Mate has no place for a builder at all: nothing on the card makes one. */
+  | { readonly kind: "nowhere"; readonly reason: string };
 
 const CREW_CARD_WORDS = {
   chooseWhere: "Choose where each builder works: Edit",
@@ -235,6 +238,9 @@ export function crewCardStart(input: {
   const { ask } = input;
   const definition = withBuildersPlaced(input.definition, input.places);
   if (unplacedBuilders(definition).length > 0) {
+    if (input.places.devHosts.length + (input.places.pools ?? []).length === 0) {
+      return { kind: "nowhere", reason: CREW_TASK_WORDS.nowhereToBuild };
+    }
     return { kind: "edit", reason: CREW_CARD_WORDS.chooseWhere };
   }
   const { from } = input;

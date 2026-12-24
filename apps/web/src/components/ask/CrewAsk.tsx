@@ -226,7 +226,7 @@ function CrewAskCard({
     crewId,
     ask: ask.key,
     proposal: null,
-    draftClosed: false,
+    draftHeld: draft?.held === true ? draft.words : null,
     start: {
       key: ask.key,
       from: crewRunFrom(threadRef.threadId, task, item),
@@ -437,20 +437,23 @@ function CrewAskCard({
         you: reviewer,
         jobs: step.kind === "propose" ? crewCardJobs(definition.members, providers) : null,
         held:
-          step.kind !== "propose"
-            ? null
-            : plan?.kind === "edit"
-              ? plan.reason
-              : draft?.closed === true
-                ? draft.words
+          draft?.held === true
+            ? { words: draft.words, edit: false }
+            : step.kind !== "propose" || plan === null
+              ? null
+              : plan.kind !== "ready"
+                ? { words: plan.reason, edit: plan.kind === "edit" }
                 : limitedBlocks
-                  ? limited
-                      .filter((agent) => agent.instead === null)
-                      .map((agent) => crewAskLimitedWords(agent, limitClock.until))
-                      .join(" ")
+                  ? {
+                      words: limited
+                        .filter((agent) => agent.instead === null)
+                        .map((agent) => crewAskLimitedWords(agent, limitClock.until))
+                        .join(" "),
+                      edit: true,
+                    }
                   : null,
         where:
-          step.kind === "propose" && draft?.closed !== true
+          step.kind === "propose" && draft?.held !== true
             ? (crewCardLine({ kind: "waiting" }, draft) ?? null)
             : null,
         missing:

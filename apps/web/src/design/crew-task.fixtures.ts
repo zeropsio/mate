@@ -127,7 +127,14 @@ export const PROPOSALS = {
     jobs: null,
   }),
   /** Several dev services: the person places each builder in the Crew tab first. */
-  held: proposal({ held: "Choose where each builder works: Edit crew" }),
+  held: proposal({ held: { words: "Choose where each builder works: Edit crew", edit: true } }),
+  /** Its Draft holds code in several repositories: no crew starts in it. */
+  acrossRepos: proposal({
+    held: {
+      words: "That Draft has code in several repositories. A crew works in a Draft of one.",
+      edit: false,
+    },
+  }),
   /** The Mate isn't signed in to an agent a crewmate runs on: they say what they start on. */
   signIn: proposal({
     seats: SEATS.map((each) =>

@@ -12,6 +12,7 @@
  *
  * @module crew/crewDraft
  */
+import { CREW_TASK_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewRunDraftKey } from "@t3tools/contracts";
 
 /**
@@ -358,7 +359,7 @@ export const startRefusalWords = (answer: StartRefusal): string =>
   answer.kind === "not-open"
     ? "That Draft is no longer open."
     : answer.kind === "several-repos"
-      ? "That Draft has code in several repositories. A crew works in a Draft of one."
+      ? CREW_TASK_WORDS.draftAcrossRepos
       : "This Mate can't read its open Drafts right now. Start again once it is connected.";
 
 /** The start answers that refuse a run. */

@@ -82,12 +82,12 @@ it("AK-WHOLEGOAL: A crew card gives its crew the whole goal its fence holds, how
   ]);
 });
 
-// witness: apps/web/src/components/ask/crewAsk.logic.ts | if (open !== null && found === undefined) { → if (found === undefined) {
+// witness: apps/web/src/components/ask/crewAsk.logic.ts | if (open !== null && heads === 0) { → if (heads === 0) {
 it("AK13: A card names the Draft its run works in by HQ's title now, and once HQ lists the Mate's open Drafts without it the card says so and its Start is off; breaks: a crew is started in a Draft already merged, or a card calls a Draft closed before HQ was read", () => {
   const open = [{ repos: [{ repo: "app", hasHead: true }], number: 3, title: "First page" }];
   const line = (draft: Parameters<typeof crewDraftLine>[0], drafts: typeof open | null) => {
     const said = crewDraftLine(draft, drafts);
-    return said === null ? null : [said.closed, said.words.includes("First page")];
+    return said === null ? null : [said.held, said.words.includes("First page")];
   };
   expect([
     line({ number: 3 }, open),
@@ -99,6 +99,25 @@ it("AK13: A card names the Draft its run works in by HQ's title now, and once HQ
     [true, false],
     [true, false],
     [false, false],
+  ]);
+});
+
+// witness: apps/web/src/components/ask/crewAsk.logic.ts | if (heads > 1) return → if (heads > 9) return
+it("AK-ACROSSREPOS: A card whose Draft has code in several repositories says a crew works in a Draft of one and draws no start, and a Draft with code in one of the repositories it names builds; breaks: a person presses Create crew and only then reads that no crew can work there", () => {
+  const draft = (api: boolean) => ({
+    repos: [
+      { repo: "app", hasHead: true },
+      { repo: "api", hasHead: api },
+    ],
+    number: 3,
+    title: "First page",
+  });
+  expect([true, false].map((api) => crewDraftLine({ number: 3 }, [draft(api)]))).toEqual([
+    {
+      words: "That Draft has code in several repositories. A crew works in a Draft of one.",
+      held: true,
+    },
+    { words: "Builds in Draft · First page", held: false },
   ]);
 });
 

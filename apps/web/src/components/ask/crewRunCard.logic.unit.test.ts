@@ -46,7 +46,7 @@ const input = (
   viewer: OWNER,
   ready: true,
   stops: true,
-  draftClosed: false,
+  draftHeld: null,
   meter: "plan",
   plan: "your Claude plan",
   nowMs: NOW,
@@ -809,7 +809,7 @@ it("AK-ROWMETER: A run's own card in the conversation whose feed no longer count
     proposal: _proposal,
     report: _report,
     answered: _answered,
-    draftClosed: _closed,
+    draftHeld: _held,
     ...now
   } = input(
     crewSnapshotFixture({
@@ -1040,5 +1040,19 @@ it("AK-PIECESHELVES: A crew's pieces read what waits on the reader, what broke a
     ["yours", "broke", "being built", "in review"],
     ["planned", "planned later"],
     ["in the code", "dropped"],
+  ]);
+});
+
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts | input.draftHeld === null → input.draftHeld !== undefined
+it("AK-RUNHELD: A crew run's card draws its Start only while a crew can work in its Draft; breaks: the card of a merged Draft, or of one with code in several repositories, keeps a press that is refused", () => {
+  const card = (draftHeld: string | null) =>
+    crewRunCard({
+      ...input(crewSnapshotFixture({ run: null })),
+      proposal: { why: null, goal: "Count the entries" },
+      draftHeld,
+    });
+  expect([card(null)?.press?.disabled, card("That Draft is no longer open")?.press]).toEqual([
+    false,
+    null,
   ]);
 });

@@ -99,8 +99,8 @@ export interface CrewRunCardInput {
    * every member may, a colleague who reads along may not.
    */
   readonly stops: boolean;
-  /** The Draft the proposal names is no longer open: nothing starts in it. */
-  readonly draftClosed: boolean;
+  /** Why nothing starts in the Draft the card names (`crewDraftLine`), else `null`. */
+  readonly draftHeld: string | null;
   /** What the run costs (`useCrewMeter`). */
   readonly meter: CrewMeter;
   readonly plan: string;
@@ -380,7 +380,7 @@ const NONE_ANSWERED: ReadonlySet<number> = new Set();
 /** What a run is read from where no card stands: the card's input without a card's own. */
 export type CrewRunNowInput = Omit<
   CrewRunCardInput,
-  "key" | "proposal" | "report" | "answered" | "draftClosed"
+  "key" | "proposal" | "report" | "answered" | "draftHeld"
 >;
 
 /**
@@ -402,7 +402,7 @@ export function crewRunNow(
     proposal: null,
     report: null,
     answered: NONE_ANSWERED,
-    draftClosed: false,
+    draftHeld: null,
   });
   if (card === null || ended?.report == null) return card;
   const { report, answered } = ended;
@@ -653,8 +653,11 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
           },
         ];
 
-  const startPress = (label: string, disabled = !input.ready || input.draftClosed) =>
-    press(label, CREW_RUN_PRESS.startLine, { kind: "start" }, "primary", disabled);
+  // Never a press its Draft refuses: the card says why in its place.
+  const startPress = (label: string, disabled = !input.ready) =>
+    input.draftHeld === null
+      ? press(label, CREW_RUN_PRESS.startLine, { kind: "start" }, "primary", disabled)
+      : null;
   const notice = (words: string | null, tone: CrewRunTone): CrewRunSay | null =>
     words === null ? null : { words, tone, face: standing.sayFace };
 
@@ -693,7 +696,7 @@ function crewRunStandingCard(input: CrewRunCardInput): StandingCard | null {
     case "refused":
       return {
         ...base,
-        say: notice(standing.say, "held"),
+        say: notice(input.draftHeld ?? standing.say, "held"),
         press: startPress(CREW_RUN_PRESS.startAgain),
       };
     case "starting":

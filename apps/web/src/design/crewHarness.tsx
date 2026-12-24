@@ -1747,7 +1747,7 @@ function Harness() {
                     viewer: { kind: "runs" },
                     ready: true,
                     stops: true,
-                    draftClosed: false,
+                    draftHeld: null,
                     meter: METER,
                     plan: "your Claude plan",
                     nowMs: 0,

@@ -33,8 +33,8 @@ each option on its way to the agent, and the Claude Code facts that path relies 
   (`PERSON_INSTRUCTIONS` in `apps/server/src/provider/RuntimeInstructions.ts`), after how the
   agent writes, which a crewmate hears too. A rule about one tool stands in that tool's description.
 - **A crew's rules are not in that text.** `crew_card`, in every request, answers with the form of
-  the card that proposes a crew or its next run, by how the Mate's crews stand at that call. How a
-  Mate steers a crew stands in the crew's tools, which the conversation gets with the Mate's first
+  the card that proposes a crew or its next run, by how the Mate's crews stand at that call, and
+  with what a start would be refused for now, as the press would judge it. How a Mate steers a crew stands in the crew's tools, which the conversation gets with the Mate's first
   crew; what it may do in a crewmate's copy stands in the message that brings the crewmate's ask.
   So a crew that begins changes no instructions: the prompt cache holds, and the running Claude
   session is closed once, at rest, to take the tools.

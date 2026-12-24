@@ -119,7 +119,7 @@ import { parsePieceDiff } from "../crewPieceDiff.ts";
 import { CrewIntegration } from "../CrewIntegration.ts";
 import { makeOver, type CrewMemoryRecords } from "../CrewMemory.ts";
 import { CrewReads } from "../CrewReads.ts";
-import { crewCardTool } from "../crewCard.ts";
+import { crewCardTool, type CrewStartReads } from "../crewCard.ts";
 import { crewMatePress, crewOpenRunLines, crewPlanWords } from "../crewMateVerbs.ts";
 import {
   CrewMateHost,
@@ -147,6 +147,7 @@ import {
   isDraftRow,
   pieceLandings,
   pieceTasks,
+  treeOffMain,
   type LandsRead,
 } from "./decide.run.ts";
 import { makeCrewEngineEffectHandlers } from "./CrewEffectBridge.ts";
@@ -2112,6 +2113,30 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
       return crews;
     });
 
+    /**
+     * What a start is judged by before any card is drawn. A dev service that does not answer soon
+     * is left out: the press still judges it.
+     */
+    const startReads: Effect.Effect<CrewStartReads> = Effect.gen(function* () {
+      const changes = yield* mateChanges;
+      const listed = yield* repositories.list;
+      const services =
+        listed._tag === "available"
+          ? listed.repositories.filter((repo) => !isLeaseRepository(repo))
+          : [];
+      const offMain = yield* Effect.forEach(
+        services,
+        ({ host }) =>
+          reads.integration(host).pipe(
+            Effect.map((tree) => treeOffMain(host, tree, changes)),
+            Effect.timeout("6 seconds"),
+            Effect.orElseSucceed(() => null),
+          ),
+        { concurrency: "unbounded" },
+      );
+      return { changes, offMain: offMain.filter((why) => why !== null) };
+    });
+
     /** The Mate's verbs reach the crew they mean (`crewOfVerb`), whichever its view follows. */
     const mateHost: CrewMateHost["Service"] = {
       steer: (threadId, verb) =>
@@ -2124,7 +2149,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
     };
 
     yield* policies.verbs
-      .install({ toolsFor: () => [crewCardTool(verbCrews)] })
+      .install({ toolsFor: () => [crewCardTool(verbCrews, startReads)] })
       .pipe(Scope.provide(scope));
 
     const activation = crewActivation(

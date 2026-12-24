@@ -197,7 +197,7 @@ const state = (
       mateName: "Juno",
       viewer: OWNER,
       ready: true,
-      draftClosed: false,
+      draftHeld: null,
       meter: "plan" satisfies CrewMeter,
       plan: "your Claude plan",
       nowMs: NOW,

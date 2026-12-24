@@ -135,7 +135,7 @@ function CrewRunAskCard({
     picks: pick !== undefined,
     ask: ask.key,
     proposal: { why: ask.why ?? null, goal: ask.goal },
-    draftClosed: draft?.closed === true,
+    draftHeld: draft?.held === true ? draft.words : null,
     start: {
       key: ask.key,
       from,

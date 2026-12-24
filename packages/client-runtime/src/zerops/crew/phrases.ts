@@ -1242,6 +1242,10 @@ export const CREW_TASK_WORDS = {
   noBuilder: "Nobody builds in this crew. Add a builder before it takes a task.",
   /** A crew nobody leads: nobody plans the task or hands out its pieces. */
   noLead: "Nobody leads this crew. Add a lead before it takes a task.",
+  /** A Draft no crew starts in: its trees are one repository's. The crew's refusal says it too. */
+  draftAcrossRepos: "That Draft has code in several repositories. A crew works in a Draft of one.",
+  /** A Mate with neither a dev service nor a dev pool: no builder has a place for its copy. */
+  nowhereToBuild: "This Mate has no dev service yet, so a crew has nowhere to build.",
   /** The run stands with nobody at work and nothing asked: its lead's last words, quoted. */
   stoppedShort: (lead: string, words: string) => `${lead}: “${words}”`,
   stoppedShortBare: (lead: string) => `${lead} stopped without finishing the task.`,

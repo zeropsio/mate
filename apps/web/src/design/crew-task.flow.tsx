@@ -78,6 +78,7 @@ export default defineFlow(states, {
       { said: "Here is a crew of one for it." },
     ),
     "propose-held": scene({ proposal: PROPOSALS.held }),
+    "propose-across-repos": scene({ proposal: PROPOSALS.acrossRepos }),
     "propose-sign-in": scene({ proposal: PROPOSALS.signIn }),
     "propose-standing": scene({ proposal: PROPOSALS.standing }, { said: SAID.standing }),
     "propose-busy": scene(

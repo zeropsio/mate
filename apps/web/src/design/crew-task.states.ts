@@ -21,7 +21,12 @@ export default {
     {
       id: "propose-held",
       group: "Proposed",
-      label: "Builders to place first: the press is off, with why",
+      label: "Builders to place first: why, and Edit crew the one press",
+    },
+    {
+      id: "propose-across-repos",
+      group: "Proposed",
+      label: "Its Draft holds code in several repositories: why, and no press",
     },
     {
       id: "propose-sign-in",

@@ -168,7 +168,9 @@ export const crewFromAsk = ({ ask, ...input }: CrewFromAskInput): CrewDefinition
         ? {}
         : (input.pools ?? []).includes(seat.place)
           ? { pool: seat.place }
-          : { host: seat.place }),
+          : input.devHosts.includes(seat.place)
+            ? { host: seat.place }
+            : {}),
       ...(seat.kind !== "writer" || seat.setup === undefined ? {} : { setup: seat.setup }),
       ...(seat.kind !== "writer" || seat.check === undefined ? {} : { check: seat.check }),
     })),

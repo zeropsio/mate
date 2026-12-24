@@ -12,6 +12,7 @@ import {
   crewEffortOptions,
   crewModelOptions,
 } from "@t3tools/client-runtime/zerops/crew/crewRunsOn";
+import { CREW_TASK_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import { isZeropsInstanceRunnable } from "@t3tools/client-runtime/data";
 import type { MateOpenDraft } from "@t3tools/client-runtime/zerops/projectFlow";
@@ -94,8 +95,8 @@ export interface CrewAsk {
  */
 export interface CrewDraftLine {
   readonly words: string;
-  /** HQ lists the Mate's open Drafts and this is none of them: nothing starts in it. */
-  readonly closed: boolean;
+  /** The words say why no crew starts in the Draft, so the card draws no start. */
+  readonly held: boolean;
 }
 
 export function crewDraftLine(
@@ -118,20 +119,22 @@ export function crewDraftLine(
             `Lands on ${read.map((land) => `${land.branch} in ${land.host}`).join(", ")}`,
           );
     const [only, ...more] = open ?? [];
-    if (only === undefined) return read.length === 0 ? null : { words: on, closed: false };
+    if (only === undefined) return read.length === 0 ? null : { words: on, held: false };
     return {
       words:
         more.length === 0
           ? `${on}, not on Draft · ${only.title}`
           : `${on}, not on your ${more.length + 1} open Drafts`,
-      closed: false,
+      held: false,
     };
   }
   const found = open?.find((change) => change.number === draft.number);
-  if (open !== null && found === undefined) {
-    return { words: "That Draft is no longer open", closed: true };
+  const heads = found?.repos.filter((entry) => entry.hasHead).length ?? 0;
+  if (open !== null && heads === 0) {
+    return { words: "That Draft is no longer open", held: true };
   }
-  return { words: `Builds in Draft · ${found?.title ?? `#${draft.number}`}`, closed: false };
+  if (heads > 1) return { words: CREW_TASK_WORDS.draftAcrossRepos, held: true };
+  return { words: `Builds in Draft · ${found?.title ?? `#${draft.number}`}`, held: false };
 }
 
 function text(value: unknown, longest: number): string | undefined {

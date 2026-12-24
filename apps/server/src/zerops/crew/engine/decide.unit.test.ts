@@ -5584,7 +5584,7 @@ it("CD156: Resuming a run with another landing mode changes how it lands from th
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts |     if (branch === null || branch === MAIN_BRANCH) continue; →     if (branch === null || branch !== MAIN_BRANCH) continue;
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |   if (branch === null || branch === MAIN_BRANCH) return null; →   if (branch === null || branch !== MAIN_BRANCH) return null;
 it("CD157: A run started in no Draft names the branch each builder's dev service has checked out, on the run and in its lead's next turn, and starts while that branch is main: one on an open Draft's branch, or on any other holding work main lacks, is refused as off main; breaks: the run lands into a Draft nobody chose, or into a branch the Mate works on, two writers on one dev service", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("backend")));
@@ -5617,7 +5617,7 @@ it("CD157: A run started in no Draft names the branch each builder's dev service
   ]);
 });
 
-// witness: apps/server/src/zerops/crew/engine/decide.run.ts |     if (!settled) return { lands, refusal: `${host} isn't on main` }; →     return { lands, refusal: `${host} isn't on main` };
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |   return settled ? null : `${host} isn't on main`; →   return `${host} isn't on main`;
 it("CD-SETTLEDLANDS: A run started in no Draft while a builder's dev service stands on another branch holding nothing main lacks (the Mate's working branch once its Draft merged) starts and lands on main, as the crew's snapshot says before any press; one on an open Draft's branch is refused with that Draft's words even so; breaks: after every merged Draft the crew refuses to start because the dev service isn't on main, with nothing of the Mate's in the way", () => {
   const w = new CrewWorld();
   w.apply(home(lead(), writer("backend")));

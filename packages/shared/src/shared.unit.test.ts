@@ -890,6 +890,22 @@ it("SH14: Among several dev services and dev pools a crew's builder is placed on
   });
 });
 
+// witness: packages/shared/src/crewTemplates.ts | input.devHosts.includes(seat.place) → true
+it("SH-NOPLACE: A builder whose card names a place this Mate does not have is placed as one that names none: on the only dev service, else by the person; breaks: a card is drawn whose press is refused because its host is no dev service", () => {
+  const draftedOn = (devHosts: ReadonlyArray<string>) => {
+    const drafted = crewFromAsk({
+      crew: "crew",
+      devHosts,
+      seats: [{ name: "Api", kind: "writer", part: "Builds the API.", place: "api" }],
+    });
+    return withBuildersPlaced(drafted, { devHosts }).members.map((member) => member.host);
+  };
+  expect([draftedOn(["apidev"]), draftedOn(["apidev", "appdev"])]).toEqual([
+    ["apidev"],
+    [undefined],
+  ]);
+});
+
 // witness: packages/shared/src/crewHome.ts |     [...members.map((member) => member.tint), ...elsewhere].flatMap((tint) => named(tint) ?? []), →     [...elsewhere].flatMap((tint) => named(tint) ?? []),
 it("SH15: A crewmate its crew home gives no tint wears the first of the crew's tints no other crewmate wears, named or given before it, never its Mate's, in the crew's order, and one that names a tint keeps it; breaks: a hand-written crew's crewmates share a colour or their Mate's, or wear one in the top bar and another in the editor", () => {
   expect([

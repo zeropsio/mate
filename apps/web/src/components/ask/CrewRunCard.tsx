@@ -528,7 +528,7 @@ export function useCrewRunCard({
   picks = false,
   ask,
   proposal,
-  draftClosed,
+  draftHeld,
   start,
 }: {
   readonly threadRef: ScopedThreadRef;
@@ -538,7 +538,7 @@ export function useCrewRunCard({
   readonly picks?: boolean;
   readonly ask: string;
   readonly proposal: { readonly why: string | null; readonly goal: string } | null;
-  readonly draftClosed: boolean;
+  readonly draftHeld: string | null;
   readonly start: CrewRunCardStart;
 }): CrewRunCardActions & {
   readonly card: CrewRunCard | null;
@@ -569,7 +569,7 @@ export function useCrewRunCard({
         proposal,
         report,
         answered: ended?.answered ?? NONE_ANSWERED,
-        draftClosed,
+        draftHeld,
       }),
   });
   return { ...surface, faces, onOpenChat, faceOpens, endedAt: ended?.at ?? null };

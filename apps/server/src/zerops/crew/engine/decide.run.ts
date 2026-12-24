@@ -776,6 +776,18 @@ export interface LandsRead {
   readonly changes: MateChangesRead;
 }
 
+/** Why a run in no Draft can't start on this dev service's tree; `null` where it can. */
+export const treeOffMain = (
+  host: string,
+  { branch, settled }: LandTree,
+  changes: MateChangesRead,
+): string | null => {
+  if (branch === null || branch === MAIN_BRANCH) return null;
+  const draft = changes?.find((change) => change.state === "open" && change.branch === branch);
+  if (draft !== undefined) return `${host} is on Draft #${draft.number}'s work`;
+  return settled ? null : `${host} isn't on main`;
+};
+
 /**
  * Where a run in no Draft lands: each builder's dev service and the branch it lands on, as `read`
  * holds its tree (else as Apply read its branch). One writer at a time on a dev service: one
@@ -805,16 +817,9 @@ export const landsVerdict = (
     host,
     branch: settled && branch !== null ? MAIN_BRANCH : branch,
   }));
-  for (const { host, branch, settled } of trees) {
-    if (branch === null || branch === MAIN_BRANCH) continue;
-    const draft = read.changes?.find(
-      (change) => change.state === "open" && change.branch === branch,
-    );
-    if (draft !== undefined)
-      return { lands, refusal: `${host} is on Draft #${draft.number}'s work` };
-    if (!settled) return { lands, refusal: `${host} isn't on main` };
-  }
-  return { lands, refusal: null };
+  const refusal =
+    trees.map(({ host, ...tree }) => treeOffMain(host, tree, read.changes)).find(Boolean) ?? null;
+  return { lands, refusal };
 };
 
 /** Where this start in no Draft lands, refused by `landsVerdict`'s words. */

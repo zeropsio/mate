@@ -191,7 +191,7 @@ export function useCrewRunOffer({
     ]);
     if (!started) setPressed({ refused: crewPressFailedWords(commands.lastFailure()) });
   };
-  const closed = where?.closed === true;
+  const held = where?.held === true ? where.words : null;
   const proposal: CrewProposal | null =
     snapshot === null
       ? null
@@ -215,8 +215,13 @@ export function useCrewRunOffer({
           }),
           you: reviewer,
           jobs: null,
-          held: closed ? (where?.words ?? null) : hasLead ? null : CREW_WORDS.giveOff,
-          where: closed ? null : (where?.words ?? null),
+          held:
+            held !== null
+              ? { words: held, edit: false }
+              : hasLead
+                ? null
+                : { words: CREW_WORDS.giveOff, edit: true },
+          where: held === null ? (where?.words ?? null) : null,
           missing: [],
           signIns: [],
           mateName,

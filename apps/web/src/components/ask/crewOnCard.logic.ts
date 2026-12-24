@@ -77,8 +77,11 @@ export interface CrewProposal {
   readonly you: CrewLineUpReader | null;
   /** Each proposed crewmate's job, which its face opens under the line-up; `null`: none opens. */
   readonly jobs: ReadonlyMap<string, CrewCardJob> | null;
-  /** Why the press cannot start it now, said in its place; `null` while it can. */
-  readonly held: string | null;
+  /**
+   * Why it cannot start now, said where its start would stand; `null` while it can. `edit`: a
+   * change to the crew is what clears it.
+   */
+  readonly held: { readonly words: string; readonly edit: boolean } | null;
   /** Where its work goes, where that needs saying (a Draft it builds in, main beside open Drafts). */
   readonly where: string | null;
   /** Each agent the Mate isn't signed in to, in its words. */
@@ -502,7 +505,7 @@ function proposed(proposal: CrewProposal, pressed: boolean): CrewOnCard {
   const noBuilder = !proposal.seats.some((seat) => seat.kind === "writer");
   const noLead = !proposal.seats.some((seat) => seat.kind === "lead");
   const unfit = noBuilder ? CREW_TASK_WORDS.noBuilder : noLead ? CREW_TASK_WORDS.noLead : null;
-  const held = unfit ?? proposal.held;
+  const held = unfit === null ? proposal.held : { words: unfit, edit: true };
   // A crew still to be written waits for its places: both its presses hold where they stand.
   const unread = proposal.kind === "create" && proposal.placesUnread === true;
   const start: CrewCardPress =
@@ -515,7 +518,7 @@ function proposed(proposal: CrewProposal, pressed: boolean): CrewOnCard {
               ? CREW_TASK_WORDS.createAndStartTip
               : CREW_TASK_WORDS.createAndStartNextTip(behind),
           look: "primary",
-          disabled: held !== null || unread,
+          disabled: unread,
         }
       : {
           act: { kind: "use" },
@@ -526,14 +529,14 @@ function proposed(proposal: CrewProposal, pressed: boolean): CrewOnCard {
               ? CREW_TASK_WORDS.startWithTip(name)
               : CREW_TASK_WORDS.startWithBehindTip(name, behind),
           look: "primary",
-          disabled: held !== null,
+          disabled: false,
         };
   const edit: CrewCardPress = {
     act: { kind: "edit" },
     label: CREW_TASK_WORDS.editCrew,
     does: null,
     // A crew that cannot take the task is changed first: Edit is then the card's one way on.
-    look: unfit === null ? "secondary" : "primary",
+    look: held === null ? "secondary" : "primary",
     disabled: unread,
   };
   const card: CrewOnCard = {
@@ -576,12 +579,15 @@ function proposed(proposal: CrewProposal, pressed: boolean): CrewOnCard {
   return {
     ...card,
     waits: true,
-    notice: held === null ? null : { tone: "held", words: held, face: null },
+    notice: held === null ? null : { tone: "held", words: held.words, face: null },
     // One filled press starts it; Edit crew, which starts nothing, beside it; the ways to put it
-    // off behind ···: Not now, or the Mate alone instead of the crew that stands.
+    // off behind ···: Not now, or the Mate alone instead of the crew that stands. A start that
+    // would be refused is not drawn: its reason stands there, with Edit where that clears it.
     presses:
-      unfit !== null
-        ? [edit]
+      held !== null
+        ? held.edit
+          ? [edit]
+          : NO_PRESSES
         : [
             start,
             edit,

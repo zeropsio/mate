@@ -64,7 +64,7 @@ const runOf = (run: Partial<CrewRun>, report: CrewRunEndReceipt | null, waits = 
     viewer: { kind: "runs" },
     ready: true,
     stops: true,
-    draftClosed: false,
+    draftHeld: null,
     meter: "plan",
     plan: "your Claude plan",
     nowMs: Date.parse("2026-09-27T10:00:00.000Z"),
@@ -262,7 +262,7 @@ it("AK-PLANWAITS: The lead's plan waits on the task's one card — its pieces op
     };
     return card === null
       ? crewRunNow(shared)
-      : crewRunCard({ ...shared, ...card, report: null, answered: new Set(), draftClosed: false });
+      : crewRunCard({ ...shared, ...card, report: null, answered: new Set(), draftHeld: null });
   };
   const drawn = (
     held: boolean,
@@ -362,7 +362,7 @@ it("AK-ONEPRESS: A card that offers a crew has one filled press, Create crew and
   ]);
 });
 
-// witness: apps/web/src/components/ask/crewOnCard.logic.ts |           disabled: held !== null || unread, →           disabled: held !== null,
+// witness: apps/web/src/components/ask/crewOnCard.logic.ts |           disabled: unread, →           disabled: false,
 it("AK-PLACESUNREAD: A crew ask's presses wait while the Mate's places are unread: Create crew and start and Edit crew hold where they stand, and take once the places are read; breaks: Edit writes builders without the places the Mate named, or Create does nothing", () => {
   const offer = (placesUnread: boolean): CrewProposal => ({
     name: "Catalogue crew",
@@ -402,6 +402,37 @@ it("AK-PLACESUNREAD: A crew ask's presses wait while the Mate's places are unrea
   ]);
 });
 
+// witness: apps/web/src/components/ask/crewOnCard.logic.ts |         ? held.edit →         ? true
+it("AK-NODEADPRESS: A new or a standing crew that cannot start says why and draws no start press: Edit crew stands alone where changing the crew clears it, and nothing where its Draft takes no crew, with Not now or the Mate alone still behind ···; breaks: a card offers a press that is refused, or a greyed one nobody can use", () => {
+  const card = (kind: CrewProposal["kind"], edit: boolean) =>
+    crewOnCard({
+      proposal: { ...DOCS_CREW, kind, held: { words: "Why it waits", edit } },
+      pressed: false,
+      copies: null,
+      run: null,
+      short: null,
+      removed: false,
+      endedWhen: null,
+      mateName: "Fen",
+    });
+  const drawn = (["create", "use"] as const).flatMap((kind) =>
+    [true, false].map((edit) => {
+      const each = card(kind, edit);
+      return [
+        each?.notice?.words,
+        each?.presses.map((press) => `${press.act.kind}:${press.look}`),
+        each?.menu.map((item) => item.action.kind),
+      ];
+    }),
+  );
+  expect(drawn).toEqual([
+    ["Why it waits", ["edit:primary"], ["notNow"]],
+    ["Why it waits", [], ["notNow"]],
+    ["Why it waits", ["edit:primary"], ["alone"]],
+    ["Why it waits", [], ["alone"]],
+  ]);
+});
+
 // witness: apps/web/src/components/ask/crewOnCard.logic.ts |   const heldBack = run === null || run.phase === "proposed" || run.phase === "refused"; →   const heldBack = run === null || run.phase === "proposed";
 it("AK-UNSHIPPED: A start on main the crew's last work held back says the crew's refusal on the task's card with one press, Ask the Mate to ship it, on a crew ask's offer and on a crew run's refused start alike; another refusal keeps Start again; breaks: the card offers Start again into the same refusal, or says it only as text with no way on", () => {
   const words =
@@ -430,7 +461,7 @@ it("AK-UNSHIPPED: A start on main the crew's last work held back says the crew's
       viewer: { kind: "runs" },
       ready: true,
       stops: true,
-      draftClosed: false,
+      draftHeld: null,
       meter: "plan",
       plan: "your Claude plan",
       nowMs: Date.parse("2026-12-12T11:32:00.000Z"),
