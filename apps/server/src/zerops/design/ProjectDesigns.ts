@@ -115,6 +115,7 @@ import {
   putTogether,
   renamedOp,
   resolvedNames,
+  stepFileKey,
   takeSave,
   unknownNames,
 } from "./designSteps.ts";
@@ -1414,13 +1415,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           Effect.gen(function* () {
             const record = yield* recordOf(name);
             if (sha !== null) return yield* keepRecord(name, yield* bringUp(name, record, sha));
-            const gone = new Set(ready.map(({ step }) => `${String(step.clock)}\n${step.file}`));
+            const held = new Set(ready.map(({ step }) => stepFileKey(step)));
             const now = yield* Clock.currentTimeMillis;
             yield* keepRecord(name, {
               ...record,
-              mine: record.mine.filter(
-                ({ step }) => !gone.has(`${String(step.clock)}\n${step.file}`),
-              ),
+              mine: record.mine.filter(({ step }) => !held.has(stepFileKey(step))),
               log: [...record.log, ...ready.map(({ step }) => ({ step, at: now }))],
             });
           }),

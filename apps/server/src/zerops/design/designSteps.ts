@@ -235,6 +235,13 @@ export function takeSave(input: {
   return { project, held, logged, renamed };
 }
 
+/** A step as every Mate knows it: by its seat, its counter and its file, never by fewer. */
+export const stepFileKey = (step: {
+  readonly seat: string;
+  readonly clock: number;
+  readonly file: string;
+}): string => `${step.seat}\n${String(step.clock)}\n${step.file}`;
+
 /**
  * The design at this Mate (SAVES-OPS.md §3): `save`, the project with this Mate's own steps that
  * may go; `see`, that and every other Mate's live steps, as a person here sees it. Another
@@ -288,7 +295,7 @@ export function putTogether(input: {
     theme: input.theme,
     gone: input.gone,
   });
-  const same = (a: OpStep) => (b: OpStep) => a.clock === b.clock && a.file === b.file;
+  const same = (a: OpStep) => (b: OpStep) => stepFileKey(a) === stepFileKey(b);
   const ready: Array<Mine> = [];
   const mine: Array<Mine> = [];
   const lost: Array<{ mine: Mine; op: Op }> = [];
