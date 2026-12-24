@@ -275,9 +275,13 @@ export function GitRepoColumns({
   readonly about: ReactNode;
 }) {
   return (
-    <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+    // Under the page on a phone, About comes once the page above it is read (`data-git-reading`):
+    // drawn under its stand-in, the files pushed it down the screen.
+    <div className="group/columns grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
       <div className="min-w-0">{children}</div>
-      <div className="min-w-0 self-start">{about}</div>
+      <div className="min-w-0 self-start max-lg:group-has-[[data-git-reading]]/columns:hidden">
+        {about}
+      </div>
     </div>
   );
 }

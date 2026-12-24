@@ -39,7 +39,11 @@ function HomeAt({
   const { readme } = home;
   return (
     <>
-      <section aria-label="Source" className="flex min-w-0 flex-col gap-2">
+      <section
+        aria-label="Source"
+        className="flex min-w-0 flex-col gap-2"
+        data-git-reading={top.state === "unread" ? "" : undefined}
+      >
         <div className="flex min-w-0 flex-col gap-3">
           {top.state === "known" && top.failed ? (
             <Failure

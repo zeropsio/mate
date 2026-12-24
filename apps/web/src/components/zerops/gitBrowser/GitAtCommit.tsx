@@ -148,7 +148,12 @@ export function GitAtCommit({
     ) : (
       children(home.answer, home.answer.sha)
     );
-  if (home.state === "unread") return <Loading count={3} label="The repository" shape="lines" />;
+  if (home.state === "unread")
+    return (
+      <div data-git-reading="">
+        <Loading count={3} label="The repository" shape="lines" />
+      </div>
+    );
   return (
     <GitReadStopped
       view={home}
