@@ -4,6 +4,7 @@
  * the canvas puts in as it is (`useCanvasHands`). What arrived is read at once into plain data:
  * a browser's own transfer object empties as its event ends.
  */
+import { DESIGN_ASSET_MAX_BYTES } from "@t3tools/contracts";
 import type { NodeId, Point, ScreenEdit } from "@t3tools/shared/design/model";
 
 import type { DesignSessionStore } from "../designSession";
@@ -120,6 +121,108 @@ export interface Incoming {
 export const isPictureFile = (file: { readonly name: string; readonly type: string }): boolean =>
   /\.(?:png|jpe?g|gif|webp|avif)$/iu.test(file.name) ||
   (file.type.startsWith("image/") && file.type !== "image/svg+xml");
+
+/** A film the design plays as a page's video: MP4, MOV or WebM. */
+export const isVideoFile = (file: { readonly name: string; readonly type: string }): boolean =>
+  /\.(?:mp4|m4v|mov|webm)$/iu.test(file.name) || /^video\/(?:mp4|quicktime|webm)$/u.test(file.type);
+
+/** What a picture or a video is said as where it cannot go in. */
+const megabytes = (bytes: number) => `${String(Math.round((bytes / (1024 * 1024)) * 10) / 10)} MB`;
+
+/**
+ * Why a file cannot go into the design, said at the drop before anything is sent; null when it can.
+ * Its files live in the project's Git, each up to the design's own limit.
+ */
+export function tooLargeWords(file: File): string | null {
+  if (file.size <= DESIGN_ASSET_MAX_BYTES) return null;
+  const what = isVideoFile(file) ? "Videos" : "Pictures";
+  return `${what} go in up to ${megabytes(DESIGN_ASSET_MAX_BYTES)}: ${file.name} is ${megabytes(file.size)}.`;
+}
+
+/**
+ * A video's first frame and its size, read in this page: the frame is the poster it stands at
+ * wherever it does not play (a page's picture, a PNG, reduced motion). Null when the browser
+ * cannot open it.
+ */
+export async function firstFrameOf(
+  file: Blob,
+): Promise<{ readonly poster: Blob; readonly width: number; readonly height: number } | null> {
+  const address = URL.createObjectURL(file);
+  const video = document.createElement("video");
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = "auto";
+  try {
+    const shown = new Promise<boolean>((resolve) => {
+      video.addEventListener("seeked", () => resolve(true), { once: true });
+      video.addEventListener("error", () => resolve(false), { once: true });
+      video.addEventListener(
+        "loadeddata",
+        () => {
+          // A frame past the very start: some films open on black.
+          video.currentTime = Math.min(0.1, video.duration / 2 || 0);
+        },
+        { once: true },
+      );
+    });
+    video.src = address;
+    if (!(await shown) || video.videoWidth === 0) return null;
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext("2d")?.drawImage(video, 0, 0);
+    const poster = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, "image/jpeg", 0.86),
+    );
+    return poster === null ? null : { poster, width: video.videoWidth, height: video.videoHeight };
+  } finally {
+    video.removeAttribute("src");
+    URL.revokeObjectURL(address);
+  }
+}
+
+/**
+ * A video's element: its file and first frame, playing by itself, muted, looping and inline (each
+ * a switch in its properties), filling its size as a picture does.
+ */
+export function videoHtml(
+  src: string,
+  poster: string | null,
+  size: { readonly width: number; readonly height: number },
+): string {
+  return `<video src="${src}"${poster === null ? "" : ` poster="${poster}"`} autoplay muted loop playsinline class="block h-[${String(size.height)}px] w-[${String(size.width)}px] max-w-full object-cover"></video>`;
+}
+
+/**
+ * A video put into the design with its first frame as its poster: its element at the size it goes
+ * in at (`pictureSize`), or null with the reason said to the person (too large, or a film this
+ * browser cannot open).
+ */
+export async function putVideo(
+  store: DesignSessionStore,
+  file: File,
+  page: number,
+  box?: { readonly width: number; readonly height: number },
+): Promise<{ readonly html: string; readonly width: number; readonly height: number } | null> {
+  const state = store.getState();
+  const tooLarge = tooLargeWords(file);
+  if (tooLarge !== null) {
+    state.say(tooLarge);
+    return null;
+  }
+  const frame = await firstFrameOf(file);
+  if (frame === null) {
+    state.say(`${file.name} cannot be played here: MP4 (H.264) or WebM plays everywhere.`);
+    return null;
+  }
+  const stem = file.name.replace(/\.[^.]+$/u, "");
+  const [src, poster] = await Promise.all([
+    state.putAsset(file),
+    state.putAsset(new File([frame.poster], `${stem}-poster.jpg`, { type: "image/jpeg" })),
+  ]);
+  const size = pictureSize(frame, page, box);
+  return { html: videoHtml(src, poster, size), ...size };
+}
 
 /** Takes what arrived and answers true, or leaves it to the next and answers false. */
 export type IncomingTaker = (store: DesignSessionStore, incoming: Incoming) => boolean;

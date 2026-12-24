@@ -19,7 +19,9 @@ import { openBringPage } from "./BringPage";
 import { cleanPastedHtml } from "./cleanHtml";
 import {
   isPictureFile,
+  isVideoFile,
   landingEdits,
+  putVideo,
   takeIncoming,
   type Incoming as IncomingOffer,
   type IncomingTaker,
@@ -34,6 +36,7 @@ type Incoming =
   | { readonly kind: "svg"; readonly text: string; readonly name: string | null }
   | { readonly kind: "svg-file"; readonly file: File }
   | { readonly kind: "picture"; readonly file: File }
+  | { readonly kind: "video"; readonly file: File }
   /** A font file: it joins the design's own fonts (`fonts/designFonts.ts`), it is no element. */
   | { readonly kind: "font"; readonly file: File }
   /**
@@ -107,6 +110,7 @@ export function readIncoming(transfer: IncomingTransfer): Incoming[] {
     if (file.type === "image/svg+xml" || /\.svg$/iu.test(file.name)) {
       return [{ kind: "svg-file", file }];
     }
+    if (isVideoFile(file)) return [{ kind: "video", file }];
     return isPictureFile(file) ? [{ kind: "picture", file }] : [];
   });
   if (files.length > 0) return files;
@@ -398,6 +402,17 @@ async function bringOne(
     }
     case "picture":
       return bringPicture(store, place, entry.file, insert, newScreen);
+    case "video": {
+      const page = place ? (s().tree(place.screen)?.head.width ?? 1440) : 1440;
+      const video = await putVideo(store, entry.file, page);
+      if (video === null) return false;
+      if (place) return insert(video.html);
+      const name = stemOf(entry.file.name) || "Video";
+      return newScreen(
+        name,
+        screenFile({ title: name, width: video.width, height: video.height, body: video.html }),
+      );
+    }
     case "file":
       if (!(await isFontByBytes(entry.file))) {
         s().say(

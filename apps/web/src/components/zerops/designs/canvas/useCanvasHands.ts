@@ -39,12 +39,15 @@ import { actForKey, actIn, HELD_KEYS } from "./viewActs";
 import {
   aimPictures,
   isPictureFile,
+  isVideoFile,
   landingEdits,
   naturalSizeOf,
   offerIncoming,
   pictureHtml,
   pictureSize,
   readTransfer,
+  putVideo,
+  tooLargeWords,
   type IncomingPlace,
   type IncomingTransfer,
 } from "./incoming";
@@ -3079,15 +3082,36 @@ export function useCanvasHands(
     ) => {
       let aside = 0;
       for (const [index, file] of files.entries()) {
+        // Said at the drop, before anything is sent: the save would refuse it later.
+        const tooLarge = tooLargeWords(file);
+        if (tooLarge !== null) {
+          s().say(tooLarge);
+          continue;
+        }
         try {
-          const [src, natural] = await Promise.all([s().putAsset(file), naturalSizeOf(file)]);
-          const size = pictureSize(natural, pageWidth(target.screen), box);
-          const place: IncomingPlace = target.free
-            ? { ...target, free: { ...target.free, x: target.free.x + aside } }
-            : { ...target, index: target.index + index };
-          aside += size.width + PICTURES_APART;
-          if (!s().edit(target.screen, landingEdits(place, pictureHtml(src, file.name, size)))) {
-            s().say("That picture cannot be put here.");
+          const video = isVideoFile(file);
+          const place = (width: number): IncomingPlace => {
+            const at: IncomingPlace = target.free
+              ? { ...target, free: { ...target.free, x: target.free.x + aside } }
+              : { ...target, index: target.index + index };
+            aside += width + PICTURES_APART;
+            return at;
+          };
+          let html: string;
+          let at: IncomingPlace;
+          if (video) {
+            const made = await putVideo(store, file, pageWidth(target.screen), box);
+            if (made === null) continue;
+            html = made.html;
+            at = place(made.width);
+          } else {
+            const [src, natural] = await Promise.all([s().putAsset(file), naturalSizeOf(file)]);
+            const size = pictureSize(natural, pageWidth(target.screen), box);
+            html = pictureHtml(src, file.name, size);
+            at = place(size.width);
+          }
+          if (!s().edit(target.screen, landingEdits(at, html))) {
+            s().say(video ? "That video cannot be put here." : "That picture cannot be put here.");
           }
         } catch (error: unknown) {
           s().say(failureWords(error, "The picture was not added."));
@@ -3217,7 +3241,7 @@ export function useCanvasHands(
     };
 
     const putIn = (target: IncomingPlace, transfer: IncomingTransfer) => {
-      const pictures = transfer.files.filter(isPictureFile);
+      const pictures = transfer.files.filter((file) => isPictureFile(file) || isVideoFile(file));
       if (pictures.length > 0) {
         void putPictures(target, pictures);
         return;

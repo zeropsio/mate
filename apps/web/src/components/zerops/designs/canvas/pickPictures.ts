@@ -1,6 +1,6 @@
 /**
- * Picture: the computer's own picker for pictures (on a phone it offers the camera itself); what is
- * picked goes to the canvas's hands, which put it in as they put in a dropped file.
+ * Picture: the computer's own picker for pictures and videos (on a phone it offers the camera
+ * itself); what is picked goes to the canvas's hands, which put it in as they put in a dropped file.
  */
 import type { DesignSessionStore } from "../designSession";
 
@@ -14,7 +14,7 @@ export function pickPictures(store: DesignSessionStore) {
   if (!stage) return;
   const input = document.createElement("input");
   input.type = "file";
-  input.accept = "image/*";
+  input.accept = "image/*,video/mp4,video/webm,video/quicktime";
   input.multiple = true;
   input.addEventListener(
     "change",
