@@ -17,7 +17,16 @@ import {
   SmartphoneIcon,
   TabletIcon,
 } from "lucide-react";
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from "react";
+import {
+  memo,
+  use,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useMemo,
+} from "react";
 
 import { composeScreen, type ComposedScreen } from "@t3tools/shared/design/compose";
 import { conditionOf, type PlayMemory } from "@t3tools/shared/design/io/conditions";
@@ -65,7 +74,7 @@ import { onPlayedDevice, playedFrame, playedSiblings } from "./played.logic";
 import { designFields, stayedWords } from "./conditionFields";
 import { PLAY_PROTOCOL, playScript, readPlayed, toPlayed } from "./playRuntime";
 import { screensInOrder, setPlaying, usePlaying, type Playing } from "./playing";
-import { SlideSorter } from "./SlideSorter";
+import { CanvasHandContext } from "../canvas/canvasHand";
 
 /** The longest a step waits for the screen shown to say it has moved, past its motion. */
 const MOVED_WAIT_MS = MOTION_MS + 1500;
@@ -97,6 +106,7 @@ export interface PlayerAsk {
 
 export const Player = memo(function Player({ ask }: { readonly ask?: PlayerAsk | undefined }) {
   const playing = usePlaying();
+  const { SlideSorter } = use(CanvasHandContext);
   if (playing === null) return null;
   return playing.kind === "slides" ? <SlideSorter /> : <PlayerView ask={ask} playing={playing} />;
 });

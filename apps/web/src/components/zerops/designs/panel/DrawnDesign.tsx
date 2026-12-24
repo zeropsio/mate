@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 import { useEffect, useEffectEvent, useState } from "react";
 
 import { DesignCanvas, type DesignCanvasProps } from "../canvas/DesignCanvas";
+import { canvasHand } from "../canvas/hand";
 import type { DesignSession, DesignSessionStore } from "../designSession";
 import { LivePages } from "../app/LivePages";
 import { SessionInspector } from "../inspector/SessionInspector";
@@ -124,6 +125,7 @@ export function DrawnDesign(props: DrawnDesignProps) {
   return (
     <DesignCanvas
       beside={<LivePages />}
+      hand={canvasHand}
       inspector={<SessionInspector />}
       mate={props.mate}
       person={props.person}

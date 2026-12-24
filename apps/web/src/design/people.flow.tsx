@@ -1,11 +1,16 @@
-import { DesignCanvas } from "~/components/zerops/designs/canvas/DesignCanvas";
+import {
+  DesignCanvas,
+  type DesignCanvasProps,
+} from "~/components/zerops/designs/canvas/DesignCanvas";
+import { canvasHand } from "~/components/zerops/designs/canvas/hand";
 
 import { defineFlow } from "./mount";
 import { peopleScene } from "./people.fixtures";
 import states from "./people.states";
 
 export default defineFlow(states, {
-  view: DesignCanvas,
+  // The canvas as the app opens it, its hand in.
+  view: (props: DesignCanvasProps) => <DesignCanvas {...props} hand={canvasHand} />,
   frame: "page",
   states: {
     walk: peopleScene("walk"),

@@ -13,8 +13,8 @@ import {
   type DraftThreadState,
   useComposerDraftStore,
 } from "../composerDraftStore";
-import type { DraftId } from "../composerDraftId";
-import { newDraftId, newThreadId } from "../lib/utils";
+import { newDraftId, type DraftId } from "../composerDraftId";
+import { newThreadId } from "../lib/utils";
 import {
   deriveLogicalProjectKeyFromSettings,
   selectProjectGroupingSettings,

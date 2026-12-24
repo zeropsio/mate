@@ -1017,3 +1017,11 @@ const sizeOf = (head: ScreenHead, file: string) => ({
   width: head.width + (designFileKind(file) === "part" ? COMPONENT_CARD_PAD * 2 : 0),
   height: leastHeight(head, file),
 });
+
+/** A page's name no page of the design has: `Page 2` beside the one there always is. */
+export const nextPageName = (pages: ReadonlyArray<{ readonly name: string }>): string => {
+  for (let n = Math.max(2, pages.length + 1); ; n += 1) {
+    const name = `Page ${String(n)}`;
+    if (!pages.some((page) => page.name === name)) return name;
+  }
+};

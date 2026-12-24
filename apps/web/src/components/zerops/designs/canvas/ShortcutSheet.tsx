@@ -13,7 +13,8 @@ import { Kbd } from "~/components/ui/kbd";
 import { Text } from "~/components/ui/text";
 
 import { useDesignSessionStore } from "../designSession";
-import { CANVAS_ACTS, HELD_KEYS, LAYERS_KEYS, type CanvasActHost } from "./canvasActs";
+import { CANVAS_ACTS, LAYERS_KEYS, type CanvasActHost } from "./canvasActs";
+import { HELD_KEYS } from "./viewActs";
 
 export function ShortcutSheet({
   host,

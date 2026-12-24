@@ -40,7 +40,7 @@ import { Separator } from "~/components/ui/separator";
 import { Toolbar } from "~/components/ui/toolbar";
 
 import { useDesignSession, useDesignSessionStore, type CanvasTool } from "../designSession";
-import { actById } from "./canvasActs";
+import { useActs } from "./canvasHand";
 import { Tip } from "./Tip";
 
 interface ToolEntry {
@@ -79,6 +79,7 @@ export const CanvasToolbar = memo(function CanvasToolbar({
   const tool = useDesignSession((s) => s.heldTool ?? s.tool);
   const setTool = useDesignSession((s) => s.setTool);
   const mayEdit = useDesignSession((s) => s.mayEdit);
+  const actById = useActs();
 
   // A tool's name and key are its act's, as ⌘P and the shortcuts sheet say them.
   const toolButton = (entry: ToolEntry) => {
@@ -146,6 +147,7 @@ export const CanvasToolbar = memo(function CanvasToolbar({
  */
 function PicturePress() {
   const store = useDesignSessionStore();
+  const actById = useActs();
   const act = actById("picture");
   const can = useDesignSession((s) => act?.can(s) ?? false);
   if (!act) return null;
@@ -180,6 +182,7 @@ function FoldedTools({
   readonly onTool: (tool: CanvasTool) => void;
 }) {
   const [last, setLast] = useState<ToolEntry>(tools[0]!);
+  const actById = useActs();
   const now = tools.find((entry) => entry.tool === tool);
   if (now !== undefined && now !== last) setLast(now);
   const act = actById(`tool-${last.tool}`);
@@ -279,6 +282,7 @@ function ZoomItem(props: {
   readonly disabled?: boolean;
   readonly keepOpen?: boolean;
 }) {
+  const actById = useActs();
   const act = actById(props.act);
   return (
     <MenuItem
@@ -298,6 +302,7 @@ function ZoomItem(props: {
  * its More). Everybody's changes are the history's card.
  */
 export function UndoPresses() {
+  const actById = useActs();
   const canUndo = useDesignSession((s) => s.mayEdit && s.undo.some((c) => c.by === "You"));
   const canRedo = useDesignSession((s) => s.mayEdit && s.redo.length > 0);
   const undo = useDesignSession((s) => s.undoChange);
@@ -328,6 +333,7 @@ export function UndoPresses() {
 
 /** Forward as a menu's row, where the corner bar has no room for its press. */
 export function RedoItem() {
+  const actById = useActs();
   const canRedo = useDesignSession((s) => s.mayEdit && s.redo.length > 0);
   const redo = useDesignSession((s) => s.redoChange);
   return (

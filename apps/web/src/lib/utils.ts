@@ -3,7 +3,6 @@ import { RADII, TYPE_SCALE } from "@t3tools/shared/brand";
 import { type CxOptions, cx } from "class-variance-authority";
 import * as Hex from "effect/encoding/Hex";
 import { extendTailwindMerge } from "tailwind-merge";
-import { DraftId } from "../composerDraftId";
 
 // The theme's own font sizes, radii and ground clip (index.css). Unregistered, tailwind-merge reads
 // text-caption as a colour and drops it next to text-muted-foreground, and reads bg-clip-ground as
@@ -53,7 +52,5 @@ export function randomUUID(): string {
 export const newCommandId = (): CommandId => CommandId.make(randomUUID());
 
 export const newThreadId = (): ThreadId => ThreadId.make(randomUUID());
-
-export const newDraftId = (): DraftId => DraftId.make(randomUUID());
 
 export const newMessageId = (): MessageId => MessageId.make(randomUUID());

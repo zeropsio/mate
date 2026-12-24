@@ -1,0 +1,106 @@
+/**
+ * The app's hand on the canvas (`canvasHand.ts`): what a person who changes a design has, put in
+ * where the app opens one. Nothing imports it on the way to a design handed on.
+ */
+import { use } from "react";
+
+import { HandedFrames } from "../frame/ScreenFrame";
+import { useComposeInputs } from "../frame/composeFrame";
+import { InspectorInSheet } from "../inspector/InspectorParts";
+import { layersShownPreference, propertiesShownPreference } from "../designPreferences";
+import { useDesignSessionStore } from "../designSession";
+import { BringPage } from "../io/BringPage";
+import { useBringIn } from "../io/bringIn";
+import { PenPicker } from "../io/PenPicker";
+import { SlideSorter } from "../io/SlideSorter";
+import { findLayer } from "../layers/layersState";
+import { LayersFloat } from "../layers/LayersFloat";
+import { SelectionName } from "../layers/SelectionName";
+import { WhereIAm } from "../layers/WhereIAm";
+import { BringBackOffers } from "../people/BringBackOffers";
+import { MakePicture } from "../pictures/MakePicture";
+import { Vectorise } from "../pictures/Vectorise";
+import { usePageStillsMaker } from "../stage/stills";
+import { PageStillsContext } from "../stage/stillsContext";
+import { CodeLinks } from "../code/CodeLinks";
+import { StartFromApp } from "../code/StartFromApp";
+import { AppThemeReader } from "../system/AppTheme";
+import { SystemColumn } from "../system/SystemColumn";
+import { SystemPages } from "../system/SystemPages";
+import { SystemToCome } from "../system/SystemToCome";
+import { KeepVersion } from "../versions/KeepVersion";
+import { useHoldAsked } from "../versions/holdAsked";
+import { usePhonePage } from "../versions/usePhonePage";
+import { AskPress } from "./AskPress";
+import { CANVAS_ACTS, nudge, setOpacity } from "./canvasActs";
+import type { CanvasHand } from "./canvasHand";
+import { CanvasMenus } from "./CanvasMenus";
+import { CanvasNotes } from "./CanvasNotes";
+import { CanvasSheet, SheetValues } from "./CanvasSheet";
+import { HeadActs, HeadMore, PhoneSign } from "./HeadActs";
+import { NewScreens } from "./NewScreens";
+import { TextEditor } from "./TextEditor";
+
+const Stills: CanvasHand["Stills"] = ({ source, tailwindUrl, children }) => {
+  const store = useDesignSessionStore();
+  const stills = usePageStillsMaker(store, {
+    inputs: useComposeInputs(source),
+    tailwindUrl,
+    built: use(HandedFrames)?.rules,
+  });
+  return <PageStillsContext value={stills}>{children}</PageStillsContext>;
+};
+
+const OnStage: CanvasHand["OnStage"] = ({ onAsk }) => {
+  useBringIn({ ask: onAsk });
+  useHoldAsked(useDesignSessionStore());
+  return (
+    <>
+      <CodeLinks />
+      <StartFromApp />
+      <AppThemeReader />
+      <SystemPages />
+      <SystemToCome />
+      <NewScreens />
+      <TextEditor />
+    </>
+  );
+};
+
+const Pickers = () => (
+  <>
+    <BringPage />
+    <PenPicker />
+    <Vectorise />
+  </>
+);
+
+export const canvasHand: CanvasHand = {
+  acts: CANVAS_ACTS,
+  nudge,
+  setOpacity,
+  findLayer,
+  Stills,
+  usePropertiesShown: propertiesShownPreference.useValue,
+  useLayersShown: layersShownPreference.useValue,
+  OnStage,
+  Pickers,
+  Notes: CanvasNotes,
+  Menus: CanvasMenus,
+  LayersFloat,
+  BringBackOffers,
+  AskPress,
+  MakePicture,
+  HeadActs,
+  HeadMore,
+  PhoneSign,
+  usePhonePage,
+  CanvasSheet,
+  SheetValues,
+  SystemColumn,
+  SelectionName,
+  WhereIAm,
+  KeepVersion,
+  InspectorInSheet,
+  SlideSorter,
+};

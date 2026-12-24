@@ -11,6 +11,7 @@ import type { DesignText } from "@t3tools/shared/design/model";
 
 import type { DesignCanvasProps } from "~/components/zerops/designs/canvas/DesignCanvas";
 import { DesignCanvas } from "~/components/zerops/designs/canvas/DesignCanvas";
+import { canvasHand } from "~/components/zerops/designs/canvas/hand";
 import type { DesignSessionStore } from "~/components/zerops/designs/designSession";
 import type { DesignRoom } from "~/zerops/designs/designRoom";
 import type { DesignSource } from "~/components/zerops/designs/source";
@@ -235,7 +236,7 @@ export function TwoPeople({ sides }: { readonly sides: ReadonlyArray<Side> }) {
             </Text>
           </div>
           <div className="flex min-h-0 flex-1">
-            <DesignCanvas {...side.props} />
+            <DesignCanvas {...side.props} hand={canvasHand} />
           </div>
         </div>
       ))}

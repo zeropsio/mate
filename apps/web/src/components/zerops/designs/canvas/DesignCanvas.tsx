@@ -27,6 +27,7 @@ import { takeKeys } from "~/lib/surfaceKeys";
 import { useShallow } from "zustand/react/shallow";
 
 import type { Box } from "@t3tools/shared/design/model";
+import { nextPageName } from "@t3tools/shared/design/format";
 
 import { Button } from "~/components/ui/button";
 import { Kbd } from "~/components/ui/kbd";
@@ -70,63 +71,37 @@ import {
   type ShownAs,
 } from "../frame/composeFrame";
 import { HandedFrames, ScreenFrame } from "../frame/ScreenFrame";
-import { InspectorInSheet } from "../inspector/InspectorParts";
-import { layersShownPreference, propertiesShownPreference } from "../designPreferences";
-import { LayersFloat } from "../layers/LayersFloat";
-import { findLayer } from "../layers/layersState";
-import { SelectionName } from "../layers/SelectionName";
-import { WhereIAm } from "../layers/WhereIAm";
-import { BringBackOffers } from "../people/BringBackOffers";
-import { SystemColumn } from "../system/SystemColumn";
 import { usePaintBudget } from "../paint/usePaintBudget";
 import type { PointedDesign } from "../pointed";
 import type { DesignHandStop, DesignSource } from "../source";
-import { CanvasNotes } from "./CanvasNotes";
-import { CanvasMenus } from "./CanvasMenus";
 import { CanvasOverlay } from "./CanvasOverlay";
-import { CanvasSheet, SHEET_GLIDE, SHEET_LINE, SHEET_RISE, SheetValues } from "./CanvasSheet";
-import { AskPress } from "./AskPress";
-import { HeadActs, HeadMore, PhoneSign } from "./HeadActs";
+import { SHEET_GLIDE, SHEET_LINE, SHEET_RISE } from "./CanvasSheet";
 import { CARD_EDGE, CARD_STANDS_FROM, CARD_TOP, canvasCardStanding } from "./cards";
 import { firstSheetPlace, nothingDrawn } from "./firstSheet";
 import { slideWith, useSlide } from "./useSlide";
 import { CanvasToolbar, RedoItem, UndoPresses, ZoomGroup, ZoomMenu } from "./CanvasToolbar";
 import { Tip } from "./Tip";
 import { play, playFrom, present } from "../io/playing";
-import { nextPageName } from "./canvasActs";
-import { NewScreens } from "./NewScreens";
 import { selectedWays } from "./presses";
-import { TextEditor } from "./TextEditor";
 import { useCanvasHands } from "./useCanvasHands";
 import { zoomStill } from "./zoomStill";
 import type { DesignRoom } from "~/zerops/designs/designRoom";
-import { useBringIn } from "../io/bringIn";
-import { BringPage } from "../io/BringPage";
-import { PenPicker } from "../io/PenPicker";
-import { Vectorise } from "../pictures/Vectorise";
 import { Player } from "../io/Player";
 import { setPlaying, type Playing } from "../io/playing";
 import { HandMarks } from "../versions/HandMarks";
 import { NamedMark } from "../versions/NamedMark";
-import { KeepVersion, useVersionSteps, useVersionsSelected } from "../versions/KeepVersion";
-import { useHoldAsked } from "../versions/holdAsked";
-import { CodeLinks } from "../code/CodeLinks";
-import { StartFromApp } from "../code/StartFromApp";
-import { SystemPages } from "../system/SystemPages";
+import { useVersionSteps, useVersionsSelected } from "../versions/KeepVersion";
 import { JoinedShapes } from "../paint/JoinedShapes";
-import { SystemToCome } from "../system/SystemToCome";
-import { AppThemeReader } from "../system/AppTheme";
 import { LibraryGone } from "../libraries/LibraryPress";
 import { libraryStanding } from "../libraries/library.logic";
 import { designNameOf } from "../panel/designPointing";
-import { MakePicture } from "../pictures/MakePicture";
 import { CanvasAskContext, CanvasMateContext } from "./canvasAsk";
-import { actById, type CanvasActHost } from "./canvasActs";
+import type { CanvasActHost } from "./canvasActs";
+import { CanvasHandContext, NO_HAND, type CanvasHand } from "./canvasHand";
+import { actIn } from "./viewActs";
 import type { DesignAgent } from "../agent";
 import { FIRST_SCREENS, type PreparedAsk } from "../asks";
-import { usePhonePage } from "../versions/usePhonePage";
 import { StageCanvas } from "../stage/StageCanvas";
-import { usePageStillsMaker } from "../stage/stills";
 import { PageStillsContext } from "../stage/stillsContext";
 import { useLiveScreens } from "../stage/useLiveScreens";
 
@@ -209,6 +184,8 @@ export interface DesignCanvasProps {
    * page in place of selecting and playing here.
    */
   readonly onOpen?: ((screen: string) => void) | undefined;
+  /** The hand that draws (`hand.tsx`), where the person may change the design; absent, the view alone. */
+  readonly hand?: CanvasHand | undefined;
 }
 
 /** The head's line for a design opened to look: its words and the one press that goes on, if any. */
@@ -253,6 +230,7 @@ export function DesignCanvas({
   starting,
   look,
   onOpen,
+  hand = NO_HAND,
 }: DesignCanvasProps) {
   // Asking the Mate, stopping it and what acts on the selection are its user's alone: to one who
   // looks they are not there.
@@ -287,7 +265,7 @@ export function DesignCanvas({
   const root = useRef<HTMLDivElement>(null);
   const exportByKey = useEffectEvent((event: KeyboardEvent) => {
     if (!isExportKey(event) || event.defaultPrevented) return;
-    const act = actById("export");
+    const act = actIn(hand.acts, "export");
     if (!act) return;
     event.preventDefault();
     if (act.can(store.getState())) act.run(store, {});
@@ -305,54 +283,54 @@ export function DesignCanvas({
   }, []);
   return (
     <DesignSessionContext value={store}>
-      <WithStills source={source} tailwindUrl={tailwindUrl}>
-        <CanvasAskContext value={asks && ((ask, how) => asks(ask, undefined, how))}>
-          <CanvasMateContext value={mate}>
-            <div className="relative flex size-full min-h-0 min-w-0 bg-background" ref={root}>
-              <CanvasStage
-                onBuild={uses ? onBuild : undefined}
-                beside={beside}
-                pageTool={pageTool}
-                share={share}
-                sign={sign}
-                past={past}
-                inspector={inspector}
-                mate={mate}
-                onAsk={asks}
-                onBack={onBack}
-                onStopHand={stops}
-                room={room}
-                look={look}
-                onOpen={onOpen}
-                agent={agent}
-                hostActs={hostActs}
-                source={source}
-                starting={starting}
-                tailwindUrl={tailwindUrl}
-                viewed={session !== undefined}
-                onStands={onStands}
-              />
-              <Player
-                ask={
-                  asks && mate !== undefined
-                    ? {
-                        mate,
-                        about: (file, title) =>
-                          asks(undefined, {
-                            design: source.path,
-                            at: [{ kind: "screen", file, title }],
-                          }),
-                      }
-                    : undefined
-                }
-              />
-              <BringPage />
-              <PenPicker />
-              <Vectorise />
-            </div>
-          </CanvasMateContext>
-        </CanvasAskContext>
-      </WithStills>
+      <CanvasHandContext value={hand}>
+        <WithStills source={source} tailwindUrl={tailwindUrl}>
+          <CanvasAskContext value={asks && ((ask, how) => asks(ask, undefined, how))}>
+            <CanvasMateContext value={mate}>
+              <div className="relative flex size-full min-h-0 min-w-0 bg-background" ref={root}>
+                <CanvasStage
+                  onBuild={uses ? onBuild : undefined}
+                  beside={beside}
+                  pageTool={pageTool}
+                  share={share}
+                  sign={sign}
+                  past={past}
+                  inspector={inspector}
+                  mate={mate}
+                  onAsk={asks}
+                  onBack={onBack}
+                  onStopHand={stops}
+                  room={room}
+                  look={look}
+                  onOpen={onOpen}
+                  agent={agent}
+                  hostActs={hostActs}
+                  source={source}
+                  starting={starting}
+                  tailwindUrl={tailwindUrl}
+                  viewed={session !== undefined}
+                  onStands={onStands}
+                />
+                <Player
+                  ask={
+                    asks && mate !== undefined
+                      ? {
+                          mate,
+                          about: (file, title) =>
+                            asks(undefined, {
+                              design: source.path,
+                              at: [{ kind: "screen", file, title }],
+                            }),
+                        }
+                      : undefined
+                  }
+                />
+                <hand.Pickers />
+              </div>
+            </CanvasMateContext>
+          </CanvasAskContext>
+        </WithStills>
+      </CanvasHandContext>
     </DesignSessionContext>
   );
 }
@@ -372,30 +350,13 @@ function WithStills({
   readonly children: ReactNode;
 }) {
   const given = use(PageStillsContext);
+  const hand = use(CanvasHandContext);
   if (given) return children;
   return (
-    <MadeStills source={source} tailwindUrl={tailwindUrl}>
+    <hand.Stills source={source} tailwindUrl={tailwindUrl}>
       {children}
-    </MadeStills>
+    </hand.Stills>
   );
-}
-
-function MadeStills({
-  source,
-  tailwindUrl,
-  children,
-}: {
-  readonly source: DesignSource;
-  readonly tailwindUrl: string;
-  readonly children: ReactNode;
-}) {
-  const store = useDesignSessionStore();
-  const stills = usePageStillsMaker(store, {
-    inputs: useComposeInputs(source),
-    tailwindUrl,
-    built: use(HandedFrames)?.rules,
-  });
-  return <PageStillsContext value={stills}>{children}</PageStillsContext>;
 }
 
 /** How long a canvas that takes another's place is waited for: then it shows as far as it has drawn. */
@@ -478,6 +439,7 @@ function CanvasStage({
   readonly onBuild: DesignCanvasProps["onBuild"];
 }) {
   const store = useDesignSessionStore();
+  const hand = use(CanvasHandContext);
   const assets = useDesignSession((s) => s.assets);
   const [stage, setStage] = useState<HTMLDivElement | null>(null);
   const world = useRef<HTMLDivElement>(null);
@@ -519,7 +481,7 @@ function CanvasStage({
   // A choice always brings the properties; the bar's press decides only whether they stand while
   // nothing is chosen, and that is remembered. Closed while something is chosen, they stay closed
   // for that choice alone: the next one brings them again.
-  const [propertiesKept, keepProperties] = propertiesShownPreference.useValue();
+  const [propertiesKept, keepProperties] = hand.usePropertiesShown();
   const [propertiesBare, setPropertiesBare] = useState(propertiesKept);
   const [closedFor, setClosedFor] = useState<string | null>(null);
   const chosen = selectionKey(selection);
@@ -540,7 +502,7 @@ function CanvasStage({
   };
   // The left column: as the person left it; until they choose, closed beside the conversation
   // and open where the panel fills the window. It is remembered where storage answers; the choice holds where it does not.
-  const [layersKept, keepLayers] = layersShownPreference.useValue();
+  const [layersKept, keepLayers] = hand.useLayersShown();
   const [layersChosen, setLayersChosen] = useState(layersKept);
   const filling = stage?.closest('[data-preview-panel-maximized="true"]') != null && roomForOne;
   const layersByItself = useRef(false);
@@ -639,10 +601,9 @@ function CanvasStage({
 
   useCanvasHands(stage, store, {
     onAsk,
-    onFind: () => findLayer(store),
+    onFind: () => hand.findLayer(store),
     onOpen,
   });
-  useBringIn({ ask: onAsk });
 
   // The view moves the world (`zoomStill`) and the overlay's variables directly, in one task: a pan
   // renders nothing.
@@ -772,13 +733,12 @@ function CanvasStage({
     };
   }, [hadView, stage, stills, store, waitsLong, whole]);
 
-  const picture = onAsk ? <MakePicture host={{ ask: onAsk, agent }} /> : null;
-  const phone = usePhonePage(onAsk && ((ask) => onAsk(ask)));
+  const picture = onAsk ? <hand.MakePicture host={{ ask: onAsk, agent }} /> : null;
+  const phone = hand.usePhonePage(onAsk && ((ask) => onAsk(ask)));
 
   // A screen's versions are chosen first: in hand, their bar is Keep this one, no page controls.
   const versions = useVersionsSelected();
   useVersionSteps(store, stage);
-  useHoldAsked(store);
 
   useLiveScreens(store);
   useFrameWatching(store);
@@ -898,21 +858,15 @@ function CanvasStage({
           className="pointer-events-none absolute inset-0 overflow-hidden *:pointer-events-auto"
           style={arrives(shown)}
         >
-          <CanvasNotes assets={assets} mate={mate} onAsk={onAsk} room={room} />
+          <hand.Notes assets={assets} mate={mate} onAsk={onAsk} room={room} />
         </div>
-        <CodeLinks />
-        <StartFromApp />
-        <AppThemeReader />
-        <SystemPages />
         <JoinedShapes />
-        <SystemToCome />
-        <NewScreens />
-        <TextEditor />
+        <hand.OnStage onAsk={onAsk} />
       </div>
-      <CanvasMenus
+      <hand.Menus
         host={{
           ask: onAsk,
-          find: () => findLayer(store),
+          find: () => hand.findLayer(store),
           agent,
           ...hostActs,
         }}
@@ -963,7 +917,7 @@ function CanvasStage({
                       key={each.page}
                     >
                       <Tip
-                        keys={each.page === "layers" ? actById("layers")?.keys : undefined}
+                        keys={each.page === "layers" ? actIn(hand.acts, "layers")?.keys : undefined}
                         label={each.name}
                         side="bottom"
                       >
@@ -999,18 +953,18 @@ function CanvasStage({
           </Toolbar>
         ) : null}
       </div>
-      {open && !handed ? <LayersFloat folded={!listShown} /> : null}
+      {open && !handed ? <hand.LayersFloat folded={!listShown} /> : null}
       {!past && open ? <StandingLine mate={mate} /> : null}
       {inspector ? (
         <PropertiesColumn
-          acts={<HeadActs onBuild={onBuild} />}
+          acts={<hand.HeadActs onBuild={onBuild} />}
           // A picture's one press is a sign: it stands on the name's line, so an element's head
           // is as tall as any other's and nothing under it moves from one selection to the next.
           more={
             <>
               {picture}
-              <PhoneSign phone={phone} />
-              <HeadMore designAct={hostActs?.designAct} onBuild={onBuild} />
+              <hand.PhoneSign phone={phone} />
+              <hand.HeadMore designAct={hostActs?.designAct} onBuild={onBuild} />
             </>
           }
           onClose={() => setPropertiesOpen(false)}
@@ -1020,7 +974,7 @@ function CanvasStage({
         </PropertiesColumn>
       ) : null}
       {sheet === "list" ? (
-        <CanvasSheet
+        <hand.CanvasSheet
           closeLabel="Close the column"
           key="list"
           label={COLUMN_PAGES.find((each) => each.page === columnPage)?.name ?? "Layers"}
@@ -1030,17 +984,17 @@ function CanvasStage({
               <Text variant="heading">
                 {COLUMN_PAGES.find((each) => each.page === columnPage)?.name}
               </Text>
-              {selected ? <SelectionName /> : null}
+              {selected ? <hand.SelectionName /> : null}
             </>
           }
           onClose={() => setLayersOpen(false)}
           onUp={setSheetUp}
           up={sheetUp}
         >
-          <SystemColumn />
-        </CanvasSheet>
+          <hand.SystemColumn />
+        </hand.CanvasSheet>
       ) : sheet === "inspector" ? (
-        <CanvasSheet
+        <hand.CanvasSheet
           closeLabel="Select nothing"
           key="inspector"
           label="Inspector"
@@ -1050,14 +1004,14 @@ function CanvasStage({
               <span className="flex min-w-0 flex-1 flex-col justify-center">
                 {/* Folded, the line is one press that opens the sheet: its parts are words. */}
                 <span className="flex min-w-0" inert={!sheetUp}>
-                  <WhereIAm />
+                  <hand.WhereIAm />
                 </span>
                 <span className="flex min-w-0">
-                  <SelectionName />
+                  <hand.SelectionName />
                 </span>
               </span>
-              {versions ? <KeepVersion /> : <SheetValues onUp={() => setSheetUp(true)} />}
-              <PhoneSign phone={phone} />
+              {versions ? <hand.KeepVersion /> : <hand.SheetValues onUp={() => setSheetUp(true)} />}
+              <hand.PhoneSign phone={phone} />
             </>
           }
           onClose={() => store.getState().select(NOTHING_SELECTED)}
@@ -1066,10 +1020,10 @@ function CanvasStage({
         >
           {/* What can be done with it, as under the column's name; nothing where there is none. */}
           <div className="flex shrink-0 border-b border-rule px-3 pb-2 has-[>:empty]:hidden">
-            <HeadActs onBuild={onBuild} picture={picture} />
+            <hand.HeadActs onBuild={onBuild} picture={picture} />
           </div>
-          <InspectorInSheet value>{inspector}</InspectorInSheet>
-        </CanvasSheet>
+          <hand.InspectorInSheet value>{inspector}</hand.InspectorInSheet>
+        </hand.CanvasSheet>
       ) : null}
       <div
         className="pointer-events-none absolute bottom-3 flex flex-col items-center gap-2"
@@ -1094,7 +1048,7 @@ function CanvasStage({
         }}
       >
         {/* In the middle of a wide canvas it keeps clear of the cards on either side. */}
-        <BringBackOffers
+        <hand.BringBackOffers
           room={
             stageWidth >= TOOLS_STAY_FROM && Number.isFinite(stageWidth)
               ? stageWidth - 2 * (Math.max(insetLeft, insetRight) + 12)
@@ -1108,7 +1062,7 @@ function CanvasStage({
             <CanvasToolbar
               ask={
                 onAsk && mate !== undefined ? (
-                  <AskPress
+                  <hand.AskPress
                     mate={mate}
                     models={agent?.subagentModels ?? null}
                     onAsk={onAsk}
@@ -1265,6 +1219,7 @@ function PropertiesColumn({
   readonly more: ReactNode;
   readonly shown: boolean;
 }) {
+  const hand = use(CanvasHandContext);
   const setInsetRight = useDesignSession((s) => s.setInsetRight);
   const selected = useDesignSession((s) => s.selection.kind !== "none");
   // Under a finger its fields type at 16 px (the kit's, so a browser never zooms into one): it is
@@ -1316,9 +1271,9 @@ function PropertiesColumn({
         {/* Its head: where the thing stands, its name, whole, and under it what can be done with
           it. */}
         <header className="flex shrink-0 flex-col gap-1 border-b border-rule px-3 py-2.5">
-          {selected ? <WhereIAm /> : null}
+          {selected ? <hand.WhereIAm /> : null}
           <div className="flex h-7 items-center gap-1">
-            {selected ? <SelectionName /> : <DesignName />}
+            {selected ? <hand.SelectionName /> : <DesignName />}
             {/* Its sign ends on the line every field under it ends on. */}
             <span className="-me-1.25 flex shrink-0 empty:hidden">{more}</span>
           </div>

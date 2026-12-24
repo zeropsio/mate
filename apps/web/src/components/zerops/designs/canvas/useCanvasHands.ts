@@ -5,7 +5,7 @@
  */
 import { joinedDragOf, joinedEdits, joinedPreview, type JoinedDrag } from "../paint/joins";
 import { isJoinedOutline, joinKindOf } from "@t3tools/shared/design/joined";
-import { useEffect, useEffectEvent } from "react";
+import { use, useEffect, useEffectEvent } from "react";
 
 import type { Box, NodeId, Point, ScreenEdit, ScreenTree } from "@t3tools/shared/design/model";
 import { applyEdit } from "@t3tools/shared/design/edit";
@@ -28,7 +28,8 @@ import {
 } from "../designSession";
 import type { NodeLook } from "../frame/protocol";
 import { COMPONENT_TYPE } from "../system/components.logic";
-import { actById, actForKey, HELD_KEYS, nudge, setOpacity } from "./canvasActs";
+import { CanvasHandContext } from "./canvasHand";
+import { actForKey, actIn, HELD_KEYS } from "./viewActs";
 import {
   aimPictures,
   isPictureFile,
@@ -420,6 +421,7 @@ export function useCanvasHands(
   const asks = options.onAsk !== undefined;
   const finds = options.onFind !== undefined;
   const opens = options.onOpen !== undefined;
+  const { acts, nudge, setOpacity } = use(CanvasHandContext);
   useEffect(() => {
     if (!stage) return;
     const s = () => store.getState();
@@ -2761,7 +2763,7 @@ export function useCanvasHands(
       if (code === "Tab" && s().selection.kind === "none") return;
       const id = actOfKey(event);
       // A design handed on answers the view's keys alone: nothing else it could do is there.
-      const act = id && (!opens || id.startsWith("zoom-")) ? actById(id) : undefined;
+      const act = id && (!opens || id.startsWith("zoom-")) ? actIn(acts, id) : undefined;
       if (!act) return;
       stop();
       if (act.can(s())) {
@@ -3542,7 +3544,7 @@ export function useCanvasHands(
       stage.removeEventListener("paste", onPaste);
       stage.removeEventListener("pointerleave", onLeave);
     };
-  }, [stage, store, asks, finds, opens]);
+  }, [stage, store, asks, finds, opens, acts, nudge, setOpacity]);
 
   // A canvas coming into view (its tab, a new design, back to it, a page load) has the keys,
   // unless the person is at work elsewhere.
