@@ -4,6 +4,7 @@
  * (`fileNow`), so the canvas and the Mate cannot differ. Pure.
  */
 import { designFileKind } from "@t3tools/shared/design/format";
+import type { NodeId, ScreenTree } from "@t3tools/shared/design/model";
 import {
   applyOps,
   diffOps,
@@ -162,4 +163,46 @@ export function runOn(
   });
   const replaced = new Set(keys);
   return [...earlier.filter((op) => !replaced.has(keyOf(op)!)), ...merged];
+}
+
+/** A page's elements but its body, in document order: the places its ids are kept by. */
+const orders = new WeakMap<ScreenTree, ReadonlyArray<NodeId>>();
+const orderOf = (tree: ScreenTree): ReadonlyArray<NodeId> => {
+  let order = orders.get(tree);
+  if (order === undefined) {
+    order = [...tree.nodes.values()]
+      .filter((node) => node.id !== tree.body)
+      .toSorted((a, b) => a.range[0] - b.range[0])
+      .map(({ id }) => id);
+    orders.set(tree, order);
+  }
+  return order;
+};
+
+/**
+ * Elements of one text found in the next by their ids, never by likeness: what is selected stays
+ * on the same element whatever moved around it. An element inside an instance keeps its place in
+ * it (`n4/2`); one that is gone has no answer. Null where either text has no ids: follow by likeness.
+ */
+export function followByIds(
+  was: { readonly tree: ScreenTree; readonly ids: ReadonlyArray<string> | undefined },
+  now: { readonly tree: ScreenTree; readonly ids: ReadonlyArray<string> | undefined },
+  nodes: ReadonlyArray<NodeId>,
+): ReadonlyMap<NodeId, NodeId> | null {
+  if (was.ids === undefined || now.ids === undefined) return null;
+  const [before, after] = [orderOf(was.tree), orderOf(now.tree)];
+  if (before.length !== was.ids.length || after.length !== now.ids.length) return null;
+  const followed = new Map<NodeId, NodeId>();
+  for (const node of nodes) {
+    const [own, ...inside] = node.split("/");
+    const at = own === was.tree.body ? -1 : before.indexOf(own!);
+    const there =
+      own === was.tree.body
+        ? now.tree.body
+        : at < 0
+          ? undefined
+          : after[now.ids.indexOf(was.ids[at]!)];
+    if (there !== undefined) followed.set(node, [there, ...inside].join("/"));
+  }
+  return followed;
 }

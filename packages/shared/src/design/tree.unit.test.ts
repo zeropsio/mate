@@ -2,7 +2,14 @@ import { expect, it } from "vite-plus/test";
 
 import { applyEdit } from "./edit.ts";
 import { copyName, layerChildren } from "./naming.ts";
-import { followNodes, readScreen } from "./tree.ts";
+import type { ScreenEdit } from "./model.ts";
+import {
+  carriedSource,
+  followNodes,
+  readScreen,
+  readScreenSource,
+  type ScreenSource,
+} from "./tree.ts";
 
 // witness: packages/shared/src/design/tree.ts | startsTag(text, location.startTag.startOffset, child.tagName) && → true &&
 it("DSG-IDS: Every node of a screen names bytes its file has: elements HTML invents (a tbody, an img read from <image>) or head-only elements get none, svg shapes do", () => {
@@ -211,4 +218,42 @@ it("DSG-COPY-NAME: A copy of a screen is called by the screen's name and the nex
   expect(copyName("Board 2", taken)).toBe("Board 3");
   expect(copyName("Board 4", taken)).toBe("Board 5");
   expect(copyName("Home, phone", new Set())).toBe("Home, phone 2");
+});
+
+// witness: packages/shared/src/design/tree.ts | const shift = (at: number) => (at >= gone ? at + delta : at); → const shift = (at: number) => at;
+it("DSG-CARRY: A page whose look changed on one element is read from its last reading as a fresh reading reads it, every element's place, attributes, name and layer alike, its classes or its style changed, set or taken away; breaks: a held arrow key makes the canvas select, name or edit the wrong element", () => {
+  const before = `<!doctype html><title>Home</title><body class="p-4">\n  <div class="block" data-name="Hero">\n    <h1 class="text-xl">Hello</h1>\n    <p>Come <em>in</em></p>\n  </div>\n  <section><a href="#" class="underline">Go</a></section>\n</body>`;
+  const tree = readScreen(before);
+  const id = (tag: string) => [...tree.nodes.values()].find((node) => node.tag === tag)!.id;
+  const edits: ReadonlyArray<ScreenEdit> = [
+    { kind: "style", nodes: [id("h1")], set: { "margin-top": "12px" } },
+    { kind: "style", nodes: [id("div")], set: { display: "flex" } },
+    { kind: "style", nodes: [id("a")], set: { "text-decoration-line": null } },
+    { kind: "attribute", nodes: [id("p")], name: "style", value: "color: red" },
+  ];
+  const plain = (source: ScreenSource) => ({
+    nodes: [...source.tree.nodes.values()].map((node) => ({
+      ...node,
+      attributes: [...node.attributes],
+      label: node.label,
+      layer: node.layer,
+    })),
+    ranges: [...source.attributeRanges].map(([node, ranges]) => [node, [...ranges]]),
+  });
+  let text = before;
+  let source = readScreenSource(before);
+  for (const edit of edits) {
+    const after = applyEdit(text, edit, null, source)!.text;
+    const carried = carriedSource(source, text, after);
+    expect(carried, edit.kind).not.toBeNull();
+    expect(plain(carried!), JSON.stringify(edit)).toEqual(plain(readScreenSource(after)));
+    [text, source] = [after, carried!];
+  }
+  // Anything but a look is read again.
+  const linked = applyEdit(
+    text,
+    { kind: "attribute", nodes: [id("a")], name: "href", value: "/x" },
+    null,
+  )!;
+  expect(carriedSource(source, text, linked.text)).toBeNull();
 });

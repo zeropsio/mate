@@ -1,5 +1,5 @@
 /** Reads a screen's file as a tree whose every node knows its place in the text. */
-import { parse, type DefaultTreeAdapterTypes } from "parse5";
+import { parse, parseFragment, type DefaultTreeAdapterTypes } from "parse5";
 
 import type { Layer, NodeId, ScreenHead, ScreenNode, ScreenTree, TextRange } from "./model.ts";
 import { designFileKind, type DesignPages, type PageSelf } from "./format.ts";
@@ -68,6 +68,12 @@ export interface ScreenSource {
   /** Whether the body is the file's own `<body>` tag or one HTML assumes around the content. */
   readonly bodyWritten: boolean;
   readonly document: DefaultTreeAdapterTypes.Document;
+  /** What names are read from beside the tree: each node's words, and those with words of their own. */
+  readonly words: {
+    readonly of: ReadonlyMap<NodeId, string>;
+    readonly own: ReadonlySet<NodeId>;
+    readonly reading: ScreenReading;
+  };
 }
 
 export const isElement = (node: ChildNode | ParentNode): node is Element => "tagName" in node;
@@ -244,34 +250,19 @@ export const readScreenSource = (text: string, reading: ScreenReading = {}): Scr
       );
     if (own) ownWords.add(node.id);
   }
-  const naming: NamingSource = {
-    node: (id) => nodes.get(id),
-    words: (node) => words.get(node.id) ?? "",
-    ownWords: (node) => ownWords.has(node.id),
+  const named = namesOf(ordered, {
+    nodes,
+    words,
+    ownWords,
     body: bodyId,
     width: head.width,
-    ...(reading.partHeading ? { partHeading: reading.partHeading } : {}),
-  };
-  // Names and layers are read when first asked for, for the whole screen at once: an edit reads
-  // the file again only to find its elements, and pays for no name.
-  let named: ReadonlyMap<NodeId, { readonly label: string; readonly layer: Layer }> | null = null;
-  const nameOfNode = (id: NodeId) => {
-    if (named === null) {
-      const all = new Map<NodeId, { readonly label: string; readonly layer: Layer }>();
-      for (const node of ordered) {
-        if (node.id !== bodyId) {
-          all.set(node.id, { label: nameOf(node, naming), layer: layerOf(node, naming) });
-        }
-      }
-      named = all;
-    }
-    return named.get(id)!;
-  };
+    reading,
+  });
   for (const node of ordered) {
     if (node.id === bodyId) continue;
     Object.defineProperties(node, {
-      label: { enumerable: true, get: () => nameOfNode(node.id).label },
-      layer: { enumerable: true, get: () => nameOfNode(node.id).layer },
+      label: { enumerable: true, get: () => named(node.id).label },
+      layer: { enumerable: true, get: () => named(node.id).layer },
     });
   }
 
@@ -285,8 +276,194 @@ export const readScreenSource = (text: string, reading: ScreenReading = {}): Scr
     attributeRanges,
     bodyWritten,
     document,
+    words: { of: words, own: ownWords, reading },
   };
 };
+
+/**
+ * Each node's name and layer, read when first asked for, for the whole screen at once: an edit
+ * reads the file again only to find its elements, and pays for no name.
+ */
+function namesOf(
+  ordered: ReadonlyArray<ScreenNode>,
+  input: {
+    readonly nodes: ReadonlyMap<NodeId, ScreenNode>;
+    readonly words: ReadonlyMap<NodeId, string>;
+    readonly ownWords: ReadonlySet<NodeId>;
+    readonly body: NodeId;
+    readonly width: number;
+    readonly reading: ScreenReading;
+  },
+) {
+  const { nodes, words, ownWords, body, width, reading } = input;
+  const naming: NamingSource = {
+    node: (id) => nodes.get(id),
+    words: (node) => words.get(node.id) ?? "",
+    ownWords: (node) => ownWords.has(node.id),
+    body,
+    width,
+    ...(reading.partHeading ? { partHeading: reading.partHeading } : {}),
+  };
+  let named: ReadonlyMap<NodeId, { readonly label: string; readonly layer: Layer }> | null = null;
+  const nameOfNode = (id: NodeId) => {
+    if (named === null) {
+      const all = new Map<NodeId, { readonly label: string; readonly layer: Layer }>();
+      for (const node of ordered) {
+        if (node.id !== body) {
+          all.set(node.id, { label: nameOf(node, naming), layer: layerOf(node, naming) });
+        }
+      }
+      named = all;
+    }
+    return named.get(id)!;
+  };
+  return nameOfNode;
+}
+
+/** A tag name HTML reads alike wherever its start tag stands, and its attributes as written. */
+const PLAIN_TAG = /^<([a-z][a-z0-9-]*)(?=[\s/>])/u;
+
+/**
+ * `after` read from `was`, the reading of `before`, where all the two differ in stands inside one
+ * element's start tag after its name and changes only its look (its classes, its style): the tree and every
+ * place in the text carried over, moved by what the change added, and that element's attributes
+ * read from its tag as it stands. Its parsed elements and document are read from `after` only when
+ * asked for (an edit of words or of the tree's shape). Null where the change is anything else, or
+ * on an element of a drawing (whose attributes keep their case): read the text again.
+ */
+export function carriedSource(
+  was: ScreenSource,
+  before: string,
+  after: string,
+): ScreenSource | null {
+  let start = 0;
+  const shortest = Math.min(before.length, after.length);
+  while (start < shortest && before.charCodeAt(start) === after.charCodeAt(start)) start++;
+  let end = 0;
+  while (
+    end < shortest - start &&
+    before.charCodeAt(before.length - 1 - end) === after.charCodeAt(after.length - 1 - end)
+  )
+    end++;
+  if (start === before.length && start === after.length) return was;
+  const gone = before.length - end;
+  const delta = after.length - before.length;
+  const tree = was.tree;
+  let changed: ScreenNode | undefined;
+  for (const node of tree.nodes.values())
+    if (node.startTag[0] < start && gone < node.startTag[1]) {
+      changed = node;
+      break;
+    }
+  if (changed === undefined || changed.startTag[0] === changed.startTag[1]) return null;
+  // A drawing's element keeps its attributes' case: read again.
+  for (
+    let at: ScreenNode | undefined = changed;
+    at !== undefined;
+    at = tree.nodes.get(at.parent ?? "")
+  )
+    if (at.tag === "svg" || at.tag === "math") return null;
+  const tagFrom = changed.startTag[0];
+  const tagTo = changed.startTag[1] + delta;
+  const tag = after.slice(tagFrom, tagTo);
+  const name = PLAIN_TAG.exec(tag);
+  if (
+    name === null ||
+    name[1] !== changed.tag ||
+    start < tagFrom + name[0].length ||
+    !tag.endsWith(">")
+  )
+    return null;
+  // Its attributes as a `div` would hold them: the same whatever the element, in any context.
+  const fragment = parseFragment(`<div${tag.slice(name[0].length)}`, {
+    sourceCodeLocationInfo: true,
+  });
+  const read = fragment.childNodes.find(isElement);
+  const location = read?.sourceCodeLocation;
+  if (
+    read === undefined ||
+    !location?.startTag ||
+    location.startTag.endOffset !== tag.length - name[0].length + 4
+  )
+    return null;
+  // A look alone (its classes, its style): any other attribute may change words or names.
+  const attributes = attributesOf(read);
+  const look = (key: string) => key === "class" || key === "style";
+  for (const key of new Set([...attributes.keys(), ...changed.attributes.keys()]))
+    if (!look(key) && attributes.get(key) !== changed.attributes.get(key)) return null;
+  const shift = (at: number) => (at >= gone ? at + delta : at);
+  const moved = (range: TextRange): TextRange => [shift(range[0]), shift(range[1])];
+  const offset = tagFrom + name[0].length - 4;
+  const ownRanges = new Map(
+    [...attributeRangesOf(read, location)].map(
+      ([key, [from, to]]) => [key, [from + offset, to + offset] as TextRange] as const,
+    ),
+  );
+  const nodes = new Map<NodeId, ScreenNode>();
+  const attributeRanges = new Map<NodeId, ReadonlyMap<string, TextRange>>();
+  // Names and layers read again from the new nodes when first asked for: a look changes them.
+  /** In reading order, filled below before any name is asked for. */
+  const ordered: ScreenNode[] = [];
+  const named = namesOf(ordered, {
+    nodes,
+    words: was.words.of,
+    ownWords: was.words.own,
+    body: tree.body,
+    width: tree.head.width,
+    reading: was.words.reading,
+  });
+  for (const node of tree.nodes.values()) {
+    const id = node.id;
+    const fields = {
+      id,
+      tag: node.tag,
+      parent: node.parent,
+      children: node.children,
+      attributes: node === changed ? attributes : node.attributes,
+      text: node.text,
+      typable: node.typable,
+      ...(node.mixed ? { mixed: true as const } : {}),
+      range: moved(node.range),
+      startTag: moved(node.startTag),
+      endTag: node.endTag === null ? null : moved(node.endTag),
+    };
+    const copy: ScreenNode =
+      id === tree.body
+        ? { ...fields, label: node.label, layer: node.layer }
+        : {
+            ...fields,
+            get label() {
+              return named(id).label;
+            },
+            get layer() {
+              return named(id).layer;
+            },
+          };
+    nodes.set(id, copy);
+    ordered.push(copy);
+    const ranges = was.attributeRanges.get(id);
+    if (node === changed) attributeRanges.set(id, ownRanges);
+    else if (ranges !== undefined)
+      attributeRanges.set(
+        id,
+        new Map([...ranges].map(([key, range]) => [key, moved(range)] as const)),
+      );
+  }
+  let again: ScreenSource | null = null;
+  const reread = () => (again ??= readScreenSource(after, was.words.reading));
+  return {
+    tree: { head: tree.head, body: tree.body, nodes },
+    attributeRanges,
+    bodyWritten: was.bodyWritten,
+    words: was.words,
+    get elements() {
+      return reread().elements;
+    },
+    get document() {
+      return reread().document;
+    },
+  };
+}
 
 /**
  * The one `<template>` a file is, when it is nothing else: a component's file (`parts/card.html`).

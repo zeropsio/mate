@@ -60,7 +60,12 @@ import { joinFile } from "@t3tools/shared/design/join";
 import { fileWords, type PartHeading } from "@t3tools/shared/design/naming";
 import { partWords } from "@t3tools/shared/design/parts";
 import { cardEdits } from "@t3tools/shared/design/props";
-import { followNodes, readScreenSource, type ScreenSource } from "@t3tools/shared/design/tree";
+import {
+  carriedSource,
+  followNodes,
+  readScreenSource,
+  type ScreenSource,
+} from "@t3tools/shared/design/tree";
 import { agoWords } from "@t3tools/shared/timeWords";
 
 import { prefersReducedMotion } from "~/lib/reducedMotion";
@@ -99,6 +104,7 @@ import { accountUnsentSteps, claimMark } from "~/zerops/designs/unsentSteps";
 
 import {
   foldFile,
+  followByIds,
   hasIds,
   idsOfFile,
   runOn,
@@ -1329,7 +1335,9 @@ export function createDesignSession(
       trees.set(text, known);
       return known;
     }
-    const read = readScreenSource(text, { partHeading });
+    return keepSource(text, readScreenSource(text, { partHeading }));
+  };
+  const keepSource = (text: string, read: ScreenSource) => {
     trees.set(text, read);
     if (trees.size > TREES_HELD) trees.delete(trees.keys().next().value!);
     return read;
@@ -1935,7 +1943,13 @@ export function createDesignSession(
         if (now === undefined) selection = NOTHING_SELECTED;
         else if (was !== undefined && was !== now) {
           const chosen = selection.nodes;
-          const followed = followNodes(treeOf(was), treeOf(now), chosen);
+          // By the elements' ids where both texts have them; by likeness else.
+          const followed =
+            followByIds(
+              { tree: treeOf(was), ids: before.files.get(selection.screen)?.ids },
+              { tree: treeOf(now), ids: files.get(selection.screen)?.ids },
+              chosen,
+            ) ?? followNodes(treeOf(was), treeOf(now), chosen);
           const nodes = chosen.flatMap((node) => {
             const next = followed.get(node);
             return next ? [next] : [];
@@ -3325,9 +3339,15 @@ export function createDesignSession(
           /** Each edit with the text it was made on. */
           const done: Array<{ edit: ScreenEdit; on: string }> = [];
           for (const edit of given) {
-            const next = applyEdit(text, edit, theme, sourceOf(text));
+            const read = sourceOf(text);
+            const next = applyEdit(text, edit, theme, read);
             if (!next) return null;
             done.push({ edit, on: text });
+            // A look changed: the page's reading is carried over, not read again (a held arrow).
+            if (!trees.has(next.text)) {
+              const carried = carriedSource(read, text, next.text);
+              if (carried !== null) keepSource(next.text, carried);
+            }
             text = next.text;
             selection = next.selection;
           }
