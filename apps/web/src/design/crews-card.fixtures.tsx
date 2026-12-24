@@ -23,7 +23,7 @@ import { Text } from "~/components/ui/text";
 import { TaskSlot } from "~/components/zerops/crew/TaskSlot";
 
 import { crewsOf } from "./app-bar.fixtures";
-import { AT_WORK, CrewAtTaskStill, SMALL } from "./crew-at-task.fixtures";
+import { ALL_IN, AT_WORK, CrewAtTaskStill, SMALL } from "./crew-at-task.fixtures";
 import { FRAME, run } from "./crew-task.fixtures";
 
 const nothing = () => {};
@@ -82,6 +82,7 @@ const RUNS_ON = {
   driver: ProviderDriverKind.make("claudeAgent"),
   words: "Claude Code · Opus 5.6",
   model: "Opus 5.6",
+  effort: null,
 };
 
 interface CrewsCardState {
@@ -195,6 +196,7 @@ export const crewsCardScenes = {
   "crews-planning": { card: { run: run("planning") } },
   "crews-plan": { card: { run: run("plan") } },
   "crews-long": { card: { run: run("long") } },
+  "crews-all-in": { card: { run: ALL_IN } },
   "crews-small": { card: { run: SMALL } },
   "crews-sheet": { card: { run: AT_WORK }, sheet: true },
   "crews-watch": {

@@ -49,6 +49,8 @@ export interface CrewLineUpProps {
   readonly pressable?: ((handle: string) => boolean) | undefined;
   /** What stands under a crewmate's name, where its card shows more than who sits where. */
   readonly under?: ((handle: string) => ReactNode) | undefined;
+  /** What a crewmate runs on, in words: under what its face says, on hover. */
+  readonly runsOn?: ((handle: string) => string | undefined) | undefined;
   /** Places it (margin, width). */
   readonly className?: string | undefined;
 }
@@ -123,7 +125,14 @@ const GHOST_STROKE: Record<CrewLineUpSize, number> = { 44: 0.55, 36: 0.67, 32: 0
 const GLIDE =
   "grid transition-[grid-template-columns,opacity,margin] duration-200 ease-out motion-reduce:transition-opacity";
 
-export function CrewLineUp({ lineUp, onFace, pressable, under, className }: CrewLineUpProps) {
+export function CrewLineUp({
+  lineUp,
+  onFace,
+  pressable,
+  under,
+  runsOn,
+  className,
+}: CrewLineUpProps) {
   const look = LOOK[lineUp.size];
   return (
     <div
@@ -138,6 +147,7 @@ export function CrewLineUp({ lineUp, onFace, pressable, under, className }: Crew
           onFace={onFace}
           pressable={pressable}
           size={lineUp.size}
+          runsOn={runsOn}
           under={under}
         />
       ))}
@@ -172,6 +182,7 @@ function Group({
   onFace,
   pressable,
   under,
+  runsOn,
 }: {
   readonly group: CrewLineUpGroup;
   readonly size: CrewLineUpSize;
@@ -179,6 +190,7 @@ function Group({
   readonly onFace: CrewLineUpProps["onFace"];
   readonly pressable: CrewLineUpProps["pressable"];
   readonly under: CrewLineUpProps["under"];
+  readonly runsOn: CrewLineUpProps["runsOn"];
 }) {
   const { drawn, arrived, faded } = useComings(itemsOf(group));
   // Builds alone gives up width: its faces wrap under its caption rather than the line overflow.
@@ -233,6 +245,7 @@ function Group({
                     pressable === undefined || pressable(item.face.handle) ? onFace : undefined
                   }
                   size={size}
+                  runsOn={runsOn?.(item.face.handle)}
                   under={under?.(item.face.handle)}
                 />
               ) : item.kind === "you" ? (
@@ -291,6 +304,22 @@ function useComings(items: ReadonlyArray<Item>) {
   return { drawn, arrived: seen.arrived, faded };
 }
 
+/** What a crewmate's face says on hover: who it is and what it is at, then what it runs on. */
+export function CrewmateTip({
+  words,
+  runsOn,
+}: {
+  readonly words: string;
+  readonly runsOn: string | undefined;
+}) {
+  return (
+    <>
+      {words}
+      {runsOn === undefined ? null : <span className="block opacity-75">{runsOn}</span>}
+    </>
+  );
+}
+
 /** A crewmate: its face over its name, one press where it opens something. */
 function FaceSeat({
   face,
@@ -299,6 +328,7 @@ function FaceSeat({
   look,
   onFace,
   under,
+  runsOn,
 }: {
   readonly face: CrewLineUpFace;
   readonly kind: CrewMemberKind;
@@ -306,6 +336,7 @@ function FaceSeat({
   readonly look: Look;
   readonly onFace: CrewLineUpProps["onFace"];
   readonly under: ReactNode;
+  readonly runsOn: string | undefined;
 }) {
   const body = (
     <span
@@ -372,7 +403,9 @@ function FaceSeat({
         >
           {body}
         </TooltipTrigger>
-        <TooltipPopup>{face.tip}</TooltipPopup>
+        <TooltipPopup>
+          <CrewmateTip runsOn={runsOn} words={face.tip} />
+        </TooltipPopup>
       </Tooltip>
     </span>
   );

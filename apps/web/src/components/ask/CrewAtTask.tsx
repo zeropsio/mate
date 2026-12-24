@@ -5,6 +5,7 @@
  * as the work's sheet and its card in the conversation list them, led here by who (`CrewPieceList`).
  * Those tell the same work from the work's side: its way to Production leads there, the crew here.
  */
+import type { CrewRunsOnMark } from "@t3tools/client-runtime/zerops/crew/crewRunsOn";
 import type { ComponentProps, ReactNode } from "react";
 
 import { useIsMobile } from "../../hooks/useMediaQuery";
@@ -14,6 +15,7 @@ import { OpensSign } from "../ui/opens";
 import { PopoverClose } from "../ui/popover";
 import { Spinner } from "../ui/spinner";
 import { Text } from "../ui/text";
+import { RunsOnGlyph } from "../zerops/crew/RunsOnMark";
 import {
   type CrewCardActions,
   type CrewLineEnd,
@@ -38,7 +40,8 @@ export function CrewHead({
   people,
   picked,
   faceOpens,
-  under,
+  runsOn,
+  rests = false,
 }: {
   readonly name: string;
   /** How far it is, or how it stands, in a word. */
@@ -49,8 +52,10 @@ export function CrewHead({
   readonly picked: string | null;
   /** A crewmate's press; `null` where it opens nothing. */
   readonly faceOpens: (handle: string) => (() => void) | null;
-  /** What stands under a crewmate's name. */
-  readonly under?: ComponentProps<typeof CrewPeople>["under"];
+  /** What a crewmate runs on: how hard it thinks stands under its name, the rest on hover. */
+  readonly runsOn: (handle: string) => CrewRunsOnMark | undefined;
+  /** It has no task, so no piece's row to wear its agents' marks: they stand here. */
+  readonly rests?: boolean;
 }) {
   // Seven people stand on one line on a phone too.
   const phone = useIsMobile();
@@ -70,8 +75,18 @@ export function CrewHead({
         marked={picked}
         onFace={(handle) => faceOpens(handle)?.()}
         pressable={(handle) => faceOpens(handle) !== null}
+        runsOn={(handle) => runsOn(handle)?.words}
         size={phone ? 32 : 36}
-        under={under}
+        under={(handle) => {
+          const on = runsOn(handle);
+          if (on === undefined || (!rests && (phone || on.effort === null))) return null;
+          return (
+            <Text className="flex items-center gap-1" render={<span />} variant="meta">
+              {rests ? <RunsOnGlyph runsOn={on} /> : null}
+              {on.effort}
+            </Text>
+          );
+        }}
       />
     </div>
   );
@@ -98,7 +113,13 @@ export function CrewAtTask({
   readonly also?: ReactNode;
   readonly picked?: string | null;
 }) {
-  const says = crewHasWords(crew) || (!crew.waits && crew.presses.length > 0);
+  const said =
+    crewHasWords(crew) || (!crew.waits && crew.presses.length > 0) ? (
+      <div className="grid min-w-0 gap-3">
+        <CrewWords crew={crew} />
+        {crew.waits ? null : <CrewPresses actions={actions} crew={crew} listed />}
+      </div>
+    ) : null;
   return (
     <section aria-label={crew.name} className="grid min-w-0 gap-4 px-4 pt-3.5 pb-3">
       <CrewHead
@@ -107,6 +128,7 @@ export function CrewAtTask({
         name={crew.name}
         people={{ seats: crewLineUpSeats(crew), you: crew.you }}
         picked={picked}
+        runsOn={(handle) => crew.roster.find((face) => face.handle === handle)?.runsOn}
         task={
           <PopoverClose
             onClick={task.onOpen}
@@ -139,13 +161,10 @@ export function CrewAtTask({
         </div>
       )}
       {also}
+      {/* A line about the run itself says what happens now: before the pieces, as they are read. */}
+      {crew.notice === null ? null : said}
       {crew.pieces.length === 0 ? null : <CrewPieceList actions={actions} by="crew" crew={crew} />}
-      {says ? (
-        <div className="grid min-w-0 gap-3">
-          <CrewWords crew={crew} />
-          {crew.waits ? null : <CrewPresses actions={actions} crew={crew} listed />}
-        </div>
-      ) : null}
+      {crew.notice === null ? said : null}
     </section>
   );
 }

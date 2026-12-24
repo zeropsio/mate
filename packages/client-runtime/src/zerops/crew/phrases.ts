@@ -1262,10 +1262,11 @@ export const CREW_TASK_WORDS = {
   /** Folds the pieces open and closed from the meter. */
   showPieces: "Show the pieces",
   hidePieces: "Hide the pieces",
-  /** The rows a long plan's list folds its finished pieces, and all but its next few, into. */
-  piecesOver: (done: number, left: number) =>
-    left === 0 ? `${String(done)} done` : `${String(done)} done, ${String(left)} not added`,
-  piecesNext: (more: number) => `${String(more)} more planned`,
+  /** The groups of a crew's pieces under those at work, each counted where it folds. */
+  piecesNext: "Next",
+  piecesLater: (count: number) => `Later · ${String(count)}`,
+  piecesDone: (count: number) => `Done · ${String(count)}`,
+  piecesNotAdded: (count: number) => `Not added · ${String(count)}`,
   /** The panel's folds. */
   used: "Used",
 } as const;

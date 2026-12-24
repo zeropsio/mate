@@ -27,20 +27,29 @@ const runWith = (
 };
 
 const BUILDING = run("working").crew!;
-const builder = (handle: string, displayName: string, tint: Crewmate["tint"]): Crewmate => ({
+const builder = (
+  handle: string,
+  displayName: string,
+  tint: Crewmate["tint"],
+  runsOn: Partial<Pick<Crewmate, "login" | "model" | "effort">> = {},
+): Crewmate => ({
   ...BUILDING.crewmates.find((each) => each.handle === "frontend")!,
+  model: "claude-opus-5-6",
+  effort: "high",
   handle,
   displayName,
   tint,
+  ...runsOn,
 });
+const CODEX = BUILDING.crewmates.find((each) => each.handle === "erik")!.login;
 /** Five who build, a lead and a reviewer: the crew a long task has. */
 const SEVEN: ReadonlyArray<Crewmate> = [
   ...BUILDING.crewmates.filter((each) => each.kind === "lead"),
   builder("kit", "Kit", "coral"),
-  builder("mira", "Mira", "olive"),
-  builder("theo", "Theo", "rose"),
-  builder("edda", "Edda", "sand"),
-  builder("pax", "Pax", "amber"),
+  builder("mira", "Mira", "olive", { effort: "medium" }),
+  builder("theo", "Theo", "rose", { effort: "max" }),
+  builder("edda", "Edda", "sand", { login: CODEX, model: null, effort: null }),
+  builder("pax", "Pax", "amber", { effort: "low" }),
   { ...BUILDING.crewmates.find((each) => each.kind === "reader")!, tint: "slate" },
 ];
 const TASK_OF = BUILDING.board.tasks.find((each) => each.id === "piece-3")!;
@@ -91,6 +100,19 @@ export const AT_WORK = runWith(
     },
   }),
   { working: new Set(["kit", "mira", "edda", "pax", "vale"]) },
+);
+/** Every piece in, two taken off the plan on the way: its lead brings the task to an end. */
+export const ALL_IN = runWith(
+  "working",
+  () => ({
+    crewmates: SEVEN,
+    board: {
+      tasks: AT_WORK.crew!.board.tasks.filter(
+        (task) => task.state === "landed" || task.state === "discarded",
+      ).map((task) => ({ ...task })),
+    },
+  }),
+  { working: new Set(["lead"]) },
 );
 export const SMALL = runWith(
   "working",

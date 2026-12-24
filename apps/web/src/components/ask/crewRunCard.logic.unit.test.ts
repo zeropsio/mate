@@ -1007,8 +1007,8 @@ it("AK-ONESTOP: A stopped piece's reason that already ends its sentence keeps it
   expect(card?.press?.about?.endsWith(": codex stopped unexpectedly.")).toBe(true);
 });
 
-// witness: apps/web/src/components/ask/crewRunCard.logic.ts | const open = pieces.filter((piece) => !piece.done && !piece.dropped); → const open = pieces;
-it("AK-PIECESHELVES: A crew's pieces read what waits on the reader, what broke and what is being built first, then what is planned in the plan's order, then what is finished or dropped, each once; breaks: a plan's finished pieces push the ones under way out of sight", () => {
+// witness: apps/web/src/components/ask/crewRunCard.logic.ts | piece.built || rank(piece) < 3 || piece.time !== null; → piece.built || rank(piece) < 3;
+it("AK-PIECESHELVES: A crew's pieces read what waits on the reader, what broke and what was begun first, then what is planned in the plan's order, then what is finished or dropped, each once; breaks: a plan's finished pieces push the ones under way out of sight, or one begun an hour ago reads as next", () => {
   const piece = (id: string, fields: Partial<CrewRunPiece> = {}): CrewRunPiece => ({
     id,
     shows: id,
@@ -1034,10 +1034,11 @@ it("AK-PIECESHELVES: A crew's pieces read what waits on the reader, what broke a
     piece("planned"),
     piece("broke", { tone: "failed" }),
     piece("planned later"),
+    piece("begun, its builder elsewhere", { time: { since: "2026-12-24T12:00:00.000Z" } }),
     piece("yours", { built: true, tone: "attention" }),
   ]);
   expect([now, next, over].map((shelf) => shelf.map(({ id }) => id))).toEqual([
-    ["yours", "broke", "being built", "in review"],
+    ["yours", "broke", "being built", "in review", "begun, its builder elsewhere"],
     ["planned", "planned later"],
     ["in the code", "dropped"],
   ]);

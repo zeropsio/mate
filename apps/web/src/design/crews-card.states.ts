@@ -18,6 +18,7 @@ export default {
     { id: "crews-planning", group: "At its task", label: "Its lead plans, no piece yet" },
     { id: "crews-plan", group: "At its task", label: "The plan waits for your Accept" },
     { id: "crews-long", group: "At its task", label: "A plan of 54 pieces" },
+    { id: "crews-all-in", group: "At its task", label: "Every piece in, two dropped on the way" },
     { id: "crews-small", group: "At its task", label: "A lead and one builder on three pieces" },
     { id: "crews-sheet", group: "At its task", label: "The same crew in its work's own sheet" },
     { id: "crews-watch", group: "At its task", label: "A colleague's crew: no press" },

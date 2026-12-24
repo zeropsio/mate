@@ -21,6 +21,9 @@ export function crewModelOptions(
   return (provider?.models ?? []).map((model) => ({ slug: model.slug, name: model.name }));
 }
 
+/** A level its login's catalog does not name yet, as a word: "high" is "High". */
+const named = (level: string): string => level.charAt(0).toUpperCase() + level.slice(1);
+
 /**
  * What a crewmate runs on, named as its login's catalog names them: the login,
  * then the model and effort it sets (`null` where it keeps the login's default).
@@ -40,7 +43,7 @@ export function crewRunsOn(
       ? null
       : (crewEffortOptions(providers, crewmate.login.id, crewmate.model).find(
           (option) => option.id === crewmate.effort,
-        )?.label ?? crewmate.effort);
+        )?.label ?? named(crewmate.effort));
   return { login: crewmate.login.label, model, effort };
 }
 
@@ -99,6 +102,8 @@ export interface CrewRunsOnMark {
   readonly words: string;
   /** The same beside the mark, which names the agent: "GPT-6.3-Astra High"; `null` for its default. */
   readonly model: string | null;
+  /** How hard it thinks, as its model names the level: "High"; `null` where it keeps the default. */
+  readonly effort: string | null;
 }
 
 /** By handle; none for a crewmate whose agent neither the Mate's logins nor its own login name. */
@@ -123,6 +128,7 @@ export const crewRunsOnMarks = (
             driver,
             words: crewRunsOnLine(runsOn),
             model: runsOn.model === null ? null : crewRunsOnNote(runsOn),
+            effort: runsOn.effort,
           },
         ] as const,
       ];

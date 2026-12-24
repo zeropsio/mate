@@ -521,10 +521,8 @@ function CrewAlone({
           }}
           picked={picked}
           task={slot}
-          under={(handle) => {
-            const runsOn = run?.runsOn[handle];
-            return runsOn === undefined ? null : <RunsOnMark runsOn={runsOn} />;
-          }}
+          rests
+          runsOn={(handle) => run?.runsOn[handle]}
         />
       </div>
       <div className={GRID}>

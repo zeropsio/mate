@@ -224,7 +224,7 @@ export interface CrewRunPiece {
 
 /** A plan's pieces as its list stands them, each piece on one shelf. */
 export interface CrewPieceShelves {
-  /** Under way or waiting on someone: what waits on the reader first, then what broke. */
+  /** Begun, under way or waiting on someone: what waits on the reader first, then what broke. */
   readonly now: ReadonlyArray<CrewRunPiece>;
   /** Planned, in the plan's order. */
   readonly next: ReadonlyArray<CrewRunPiece>;
@@ -237,7 +237,8 @@ export function crewPieceShelves(pieces: ReadonlyArray<CrewRunPiece>): CrewPiece
   const rank = ({ tone, busy }: CrewRunPiece): number =>
     tone === "attention" ? 0 : tone === "failed" ? 1 : busy || tone === "busy" ? 2 : 3;
   const open = pieces.filter((piece) => !piece.done && !piece.dropped);
-  const live = (piece: CrewRunPiece) => piece.built || rank(piece) < 3;
+  // One begun has a time, whoever of the crew is at another piece meanwhile: it never comes "next".
+  const live = (piece: CrewRunPiece) => piece.built || rank(piece) < 3 || piece.time !== null;
   return {
     now: open.filter(live).toSorted((a, b) => rank(a) - rank(b)),
     next: open.filter((piece) => !live(piece)),

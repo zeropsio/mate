@@ -3,7 +3,7 @@ export { formatStepDuration, ProcessSteps } from "./ProcessSteps";
 export type { ProcessStep, ProcessSubRow } from "./ProcessSteps";
 export { PersonAvatar, PersonAvatarStack } from "./PersonAvatar";
 export type { PersonAvatarSize } from "./PersonAvatar";
-export { CrewLineUp } from "./CrewLineUp";
+export { CrewLineUp, CrewmateTip } from "./CrewLineUp";
 export { WorkRing } from "./WorkRing";
 export { FaceCluster } from "./FaceCluster";
 export type { FaceClusterGround, FaceClusterSize } from "./FaceCluster";

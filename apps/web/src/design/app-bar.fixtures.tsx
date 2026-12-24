@@ -1116,11 +1116,13 @@ const CODEX_HIGH = {
   driver: ProviderDriverKind.make("codex"),
   words: "Codex · GPT-6.3-Astra · High",
   model: "GPT-6.3-Astra High",
+  effort: "High",
 };
 const CLAUDE_OPUS = {
   driver: ProviderDriverKind.make("claudeAgent"),
   words: "Claude Code · Opus 5.6",
   model: "Opus 5.6",
+  effort: null,
 };
 /** The same crew with no task: only what each of them runs on. */
 const LARK_AT_REST: Readonly<Record<string, CrewCardRun>> = {
