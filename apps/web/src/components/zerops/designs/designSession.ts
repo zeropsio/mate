@@ -16,7 +16,6 @@ import { createStore, useStore, type StoreApi } from "zustand";
 import { twinsOf, withTwinWords } from "./canvas/twins";
 import { useShallow } from "zustand/react/shallow";
 
-import type { DesignStamp } from "@t3tools/contracts";
 import type {
   AppliedEdit,
   Box,
@@ -113,6 +112,7 @@ import {
   setsValuesOnly,
   stampKey,
   stepsToFold,
+  type StepStamp,
 } from "./ownSteps";
 
 // ── Shape ──────────────────────────────────────────────────────────────────────────────────────
@@ -379,7 +379,7 @@ export interface DesignChange {
    * The person's own change as this canvas's steps (SAVES-OPS.md): what an undo of it names.
    * Absent for anybody else's, which no undo here takes back.
    */
-  readonly steps?: ReadonlyArray<DesignStamp>;
+  readonly steps?: ReadonlyArray<StepStamp>;
 }
 
 export interface DesignNotice {
@@ -1604,7 +1604,7 @@ export function createDesignSession(
     };
 
     /** The person's next step's stamp: their seat at this Mate, one past every counter seen. */
-    const stampNow = (): DesignStamp => {
+    const stampNow = (): StepStamp => {
       clockSeen = Math.max(clockSeen, latest.order?.clock ?? 0) + 1;
       mark ??= latest.unsent?.claimMark() ?? {
         mark: Math.random().toString(36).slice(2, 10),
@@ -2337,7 +2337,7 @@ export function createDesignSession(
     };
 
     /** A step of the person's by its stamp: unsent, or taken and kept for an undo. */
-    const stepOf = (stamp: DesignStamp): OpStep | undefined =>
+    const stepOf = (stamp: StepStamp): OpStep | undefined =>
       kept.get(stampKey(stamp)) ??
       pending.find(({ step }) => step.seat === stamp.seat && step.clock === stamp.clock)?.step;
 
