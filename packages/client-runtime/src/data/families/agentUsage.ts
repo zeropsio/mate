@@ -22,7 +22,14 @@ export const agentUsageId = (orgId: string, owner: string): string =>
 export const agentUsageFamily: FamilySpec<"agentUsage"> = {
   family: "agentUsage",
   authority: "hq",
-  scope: { source: "hq", suffix: "agent-usage", leaving: "removed", demand: "detail" },
+  // A report a page let go stays for its return: the page draws it at once while HQ answers again.
+  scope: {
+    source: "hq",
+    suffix: "agent-usage",
+    leaving: "removed",
+    demand: "detail",
+    released: "kept",
+  },
   hq: {
     scope: "agentUsage",
     idOf: (key, owner) =>
