@@ -99,6 +99,15 @@ export type NeedsYouItem = { readonly sourceKey: string } & (
       readonly tag: string;
     }
   | {
+      /**
+       * The key a handed-over Mate had is still valid in Zerops, which only an Owner may delete there: its
+       * key is the deletion's operation, which their press continues.
+       */
+      readonly kind: "old-key";
+      readonly appId: string;
+      readonly projectId: string;
+    }
+  | {
       /** Merged work people asked the reader to put live: one release carries it all, so it asks once. */
       readonly kind: "release-asked";
       readonly appId: string;
@@ -259,7 +268,8 @@ function personOf(
   return person === undefined ? undefined : { called: person.called, avatarUrl: person.avatarUrl };
 }
 
-/** A step's ink names nobody: whether it failed reads no name. */
+/** HQ's finding that a Mate's replaced key is still valid in Zerops, sent to an organisation Owner. */
+const REPLACED_KEY_OWED = "replaced_key_owed";
 
 /** The current viewer's waits in one organization, indexed by the keys the owners publish. */
 export const needsOfViewer: Projection<string, NeedsYouRead> = {
@@ -405,6 +415,20 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
         });
       }
 
+      const releases = knownAppReleases(read, appId);
+      for (const { code, where } of releases?.problems ?? [])
+        if (
+          code === REPLACED_KEY_OWED &&
+          where.projectId !== undefined &&
+          where.operationId !== undefined
+        )
+          items.push({
+            kind: "old-key",
+            appId,
+            projectId: where.projectId,
+            sourceKey: where.operationId,
+          });
+
       // A failed release is read once its app:<appId> is, and asks whoever pressed it.
       const release =
         viewer === undefined || app.kind !== "known"
@@ -420,7 +444,6 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
         });
         continue;
       }
-      const releases = knownAppReleases(read, appId);
       const asked = releases?.asks?.release;
       if (asked === undefined) continue;
       // HQ says that the reader is asked; who asks them, and for how much, stand in the requests.
@@ -456,7 +479,8 @@ export const needsOfViewer: Projection<string, NeedsYouRead> = {
     asked.sort(newestFirst);
     const byMate = new Map<string, Array<NeedsYouItem>>();
     for (const item of asked) {
-      if (!("projectId" in item) || item.projectId === null) continue;
+      // Its replaced key asks nothing through the Mate, which works on its new one.
+      if (!("projectId" in item) || item.projectId === null || item.kind === "old-key") continue;
       const waits = byMate.get(item.projectId) ?? [];
       waits.push(item);
       byMate.set(item.projectId, waits);

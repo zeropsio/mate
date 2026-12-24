@@ -83,15 +83,6 @@ const WAITING = new Map<string, WaitingWords>([
     },
   ],
   [
-    // Only a hand-over waits on it (an Admin may not revoke an Owner's key); any Owner continues it.
-    TOKEN_DELETE_REFUSED,
-    {
-      press: "Continue",
-      why: "only an organization owner can revoke its old key",
-      line: "Zerops lets only an organization owner revoke the key it replaced. An owner's Continue finishes it.",
-    },
-  ],
-  [
     ZEROPS_NOT_ANSWERING,
     {
       press: "Try again",

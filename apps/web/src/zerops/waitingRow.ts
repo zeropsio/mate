@@ -184,6 +184,25 @@ function rowOf(
       kind: "release",
       release: { groupId: item.appId, name: appName, tag: item.tag },
     };
+  if (item.kind === "old-key") {
+    const place: Pick<WaitingMate, "name" | "tint" | "shape" | "chief"> =
+      view?.place ?? faceOf(item.projectId);
+    const { name, tint, shape, chief } = place;
+    return {
+      key,
+      kind: "old-key",
+      oldKey: {
+        groupId: item.appId,
+        appName,
+        projectId: item.projectId,
+        name,
+        tint,
+        shape,
+        ...(chief === undefined ? {} : { chief }),
+        operationId: item.sourceKey,
+      },
+    };
+  }
   if (item.kind === "release-asked")
     return {
       key,

@@ -158,6 +158,18 @@ export interface WaitingReleaseAsk {
   readonly title?: string | undefined;
 }
 
+/** The key a handed-over Mate had, still valid in Zerops: the viewer, an Owner, deletes it. */
+export interface WaitingOldKey extends Pick<
+  WaitingMate,
+  "projectId" | "name" | "tint" | "shape" | "chief"
+> {
+  readonly groupId: string;
+  /** Its project's name. */
+  readonly appName: string;
+  /** The deletion that waits for them (`mate_key_deletion`). */
+  readonly operationId: string;
+}
+
 /** Who on a Mate's crew needs the viewer, as its face shows it. */
 interface WaitingCrewmate {
   readonly handle: string;
@@ -273,6 +285,7 @@ export type WaitingItem = {
     }
   | { readonly kind: "release"; readonly key: string; readonly release: WaitingRelease }
   | { readonly kind: "release-asked"; readonly key: string; readonly asked: WaitingReleaseAsk }
+  | { readonly kind: "old-key"; readonly key: string; readonly oldKey: WaitingOldKey }
 );
 
 /** What waits in a Mate's own conversation: its plan, question, error, changes or sign-in. */

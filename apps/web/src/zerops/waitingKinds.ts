@@ -277,6 +277,16 @@ const KINDS: { readonly [K in Kind]: WaitKind<ItemOf<K>> } = {
       word: NEED_WORDS.review,
     }),
   },
+  "old-key": {
+    groupId: ({ oldKey }) => oldKey.groupId,
+    place: ({ oldKey }) => oldKey.appName,
+    soon: () => SOON.finished,
+    phrase: ({ oldKey }) => `Delete ${crewPossessive(oldKey.name)} old key`,
+    row: ({ oldKey }) => ({
+      title: `${oldKey.name} has a new owner, but its old key still works in Zerops`,
+      word: NEED_WORDS.deleteKey,
+    }),
+  },
   work: {
     groupId: ({ change }) => change.groupId,
     place: ({ change }) => change.appName,

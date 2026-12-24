@@ -3,13 +3,16 @@
  * it, with the press its entry owes (`needsYouAct`): a Mate's plan, question, reply or question to
  * another Mate opens under the row to be answered there, and every other press goes where its ask
  * is met (`useGoTo`), a change's to its sheet, where it is read before it is accepted or merged.
- * Somebody's ask for a release is answered on its row too: Not now beside the press that reads it.
+ * Somebody's ask for a release is answered on its row too: Not now beside the press that reads it;
+ * and a handed-over Mate's old key is deleted there.
  */
 import { useNavigate } from "@tanstack/react-router";
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { appLazy } from "~/lib/appChunks";
 import { cn } from "~/lib/utils";
+import { useAccountDataOptional } from "~/zerops/accountData";
+import { useOperationPresses } from "~/zerops/useOperationPresses";
 import { useTaskMarkDone, useTaskReply } from "~/zerops/useTaskSession";
 import { useAskMate } from "~/zerops/useAskMate";
 import { useSendCard } from "~/zerops/useSendCard";
@@ -27,12 +30,14 @@ import {
   projectWaitLabel,
   type NeedsYouEntry,
   type WaitingMateItem,
+  type WaitingOldKey,
   type WaitingReleaseAsk,
 } from "~/zerops/waiting.logic";
 import { fixRequest, type NeedsYouAct } from "~/zerops/waitingKinds";
 
 import { Button } from "../../ui/button";
 import { Card } from "../../ui/card";
+import { Failure } from "../../ui/failure";
 import { Spinner } from "../../ui/spinner";
 import { Text } from "../../ui/text";
 import { githubHoldLocation } from "../gitMirror.logic";
@@ -138,6 +143,8 @@ export function NeedsYouWait({
   );
   if (entry.kind === "one" && entry.item.kind === "release-asked")
     return <ReleaseAskedWait asked={entry.item.asked} entry={entry} go={go} />;
+  if (entry.kind === "one" && entry.item.kind === "old-key")
+    return <OldKeyWait entry={entry} oldKey={entry.item.oldKey} />;
   return (
     <WaitRow
       face={<CardWaitFace wait={entry} />}
@@ -246,6 +253,57 @@ function ReleaseAskedWait({
   );
 }
 
+/** A handed-over Mate's old key, deleted in place; HQ's refusal is said under the press. */
+function OldKeyWait({
+  entry,
+  oldKey: { groupId, operationId },
+}: {
+  readonly entry: Extract<NeedsYouEntry, { readonly kind: "one" }>;
+  readonly oldKey: WaitingOldKey;
+}) {
+  const orgId = useAccountDataOptional()?.orgId ?? null;
+  const presses = useOperationPresses(
+    orgId === null
+      ? undefined
+      : { kind: "continue-operation", orgId, id: operationId, appId: groupId },
+    undefined,
+    entry.row.word ?? undefined,
+    "Deleting…",
+  );
+  const press = presses.continue;
+  const said = presses.failure !== null || presses.line !== null;
+  return (
+    <WaitRow
+      face={<CardWaitFace wait={entry} />}
+      text={entry.row.title}
+      verb={
+        <Button
+          aria-busy={press?.busy || undefined}
+          aria-label={projectWaitLabel(entry)}
+          disabled={press === undefined || press.held}
+          onClick={press?.press}
+          size="sm"
+          variant="secondary"
+        >
+          {press?.word ?? entry.row.word}
+        </Button>
+      }
+      waitKey={entry.key}
+    >
+      {said ? (
+        <div className="col-start-2 grid gap-1.5">
+          {presses.failure === null ? null : <Failure cause={presses.failure} size="line" />}
+          {presses.line === null ? null : (
+            <Text render={<p />} variant="remark">
+              {presses.line}
+            </Text>
+          )}
+        </div>
+      ) : null}
+    </WaitRow>
+  );
+}
+
 /**
  * Where an ask is met when its press goes there (`needsYouAct`'s `go`), the one place every press
  * lands: the change's sheet, the release at its version, the Board's task, the
@@ -277,6 +335,8 @@ function useGoTo(openMate: OpenMateIn) {
           { kind: "change", groupId: item.change.groupId, number: item.change.number },
           { from },
         );
+      case "old-key":
+        return;
       case "asked":
       case "held":
         return openReview(

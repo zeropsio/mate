@@ -7,6 +7,7 @@ import {
   ZeropsUserId,
 } from "@t3tools/contracts";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
+import type { HqProblem } from "@t3tools/shared/hqProblems";
 import type { HqNavigationAppReleases, HqReleaseRequest } from "@t3tools/shared/hqStream";
 import type { HqWork, HqWorkRow } from "@t3tools/shared/hqWork";
 import { AtomRegistry } from "effect/reactivity";
@@ -1689,6 +1690,39 @@ it("PJ-GIVEN: A task a colleague put for the reader's Mate asks the reader to ta
   expect(asked("STOPPED", true).map((item) => [item.key, item.stopped, item.signIn])).toEqual([
     ["t:docs", true, false],
   ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | item.projectId === null || item.kind === "old-key") continue; → item.projectId === null) continue;
+it("PJ-OLDKEY: A handed-over Mate's replaced key that HQ finds still valid in Zerops waits on the reader by its deletion's operation, and asks nothing through the Mate; any other finding asks nothing; breaks: the key lives on with nobody told, or the Mate's face says that it needs somebody", () => {
+  const { store, read } = account();
+  const finding = (code: string, operationId: string): HqProblem => ({
+    code,
+    what: "Its old key is still valid in Zerops.",
+    where: { appId, projectId, operationId },
+    rule: { source: "hq", code },
+    next: { actor: "owner", action: "Delete the old key." },
+  });
+  const apps = hqAppReleasesScope(orgId);
+  store.dispatch({
+    kind: "baseline-commit",
+    scope: apps,
+    generation: store.state().streams.get(apps)?.generation ?? 0,
+    via: "hq-stream",
+    members: [appId],
+    rows: [
+      {
+        family: "hqAppReleases",
+        id: appId,
+        revision,
+        value: {
+          id: appId,
+          problems: [finding("replaced_key_owed", "op-1"), finding("rollout_failed", "op-2")],
+        },
+      },
+    ],
+  });
+  expect(read().items).toEqual([{ kind: "old-key", appId, projectId, sourceKey: "op-1" }]);
+  expect(read().byMate).toEqual({});
 });
 
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts |         return own === undefined || own.declinedAt !== undefined →         return own === undefined

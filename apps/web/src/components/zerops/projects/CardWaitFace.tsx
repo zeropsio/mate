@@ -34,6 +34,12 @@ export function CardWaitFace({ wait }: { readonly wait: NeedsYouEntry }) {
       );
     case "task":
       return <MateFace shape={item.task.shape} size={24} state="needs" tint={item.task.tint} />;
+    case "old-key":
+      return (
+        <MateFaceAsMark.Provider value={item.oldKey.chief === true}>
+          <MateFace shape={item.oldKey.shape} size={24} state="idle" tint={item.oldKey.tint} />
+        </MateFaceAsMark.Provider>
+      );
     case "work":
       return <GitMergeIcon className="size-4" />;
     case "asked":

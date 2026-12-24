@@ -1427,8 +1427,8 @@ export function mateProjectChangeLine(change: MateProjectChange | undefined) {
 
 /**
  * What a Mate's row and card say of HQ's hand-over of it (`mateHandOverOf`), where they say
- * anything: handing over, waiting for a Continue — the reader's, an Owner's or Admin's, or an
- * Owner's alone — or why it failed.
+ * anything: handing over, waiting for a Continue — the reader's, or an Owner's or Admin's — or
+ * why it failed.
  */
 export function mateHandOverLine(handOver: MateHandOver | undefined): MateRowSecond | undefined {
   switch (handOver?.kind) {
@@ -1443,9 +1443,7 @@ export function mateHandOverLine(handOver: MateHandOver | undefined): MateRowSec
         kind: "handing-over",
         text: handOver.yours
           ? `Handing over stopped: ${handOver.why}`
-          : handOver.ownerOnly === true
-            ? "Handing over stopped: waiting for an organization owner"
-            : "Handing over stopped: waiting for an organization owner or admin",
+          : "Handing over stopped: waiting for an organization owner or admin",
       };
     case "failed":
       return {

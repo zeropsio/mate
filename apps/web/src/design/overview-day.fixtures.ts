@@ -14,6 +14,7 @@ import { hqFiled } from "@t3tools/client-runtime/zerops/__fixtures__/hqTaskFiled
 import type { HqAppTask } from "@t3tools/shared/hqIntake";
 import type { CrewDigest, MateThreadKind } from "@t3tools/shared/mateLink";
 import type { HqChangeStanding } from "@t3tools/shared/hqChanges";
+import type { HqProblem } from "@t3tools/shared/hqProblems";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
 import type { EvidenceFixture, FlowEvidence } from "./mount";
@@ -235,7 +236,18 @@ interface DayProject {
   }>;
   /** The version the viewer released that failed in Production. */
   readonly releaseFailed?: string;
+  /** A handed-over Mate whose old key is still valid in Zerops. */
+  readonly oldKeyOf?: string;
 }
+
+/** HQ's finding on a Mate whose replaced key is still valid in Zerops. */
+const oldKeyOwed = ({ id, name, oldKeyOf }: DayProject): HqProblem => ({
+  code: "replaced_key_owed",
+  what: `${name}'s Mate has a new key, and the key it replaced is still valid in Zerops.`,
+  where: { appId: id, projectId: oldKeyOf ?? "", operationId: `${id}-old-key` },
+  rule: { source: "hq", code: "replaced_key_owed" },
+  next: { actor: "owner", action: "Delete the old key." },
+});
 
 const DRAFT: HqChangeStanding = { draft: { kind: "ready" }, change: null };
 const PULL: HqChangeStanding = { draft: null, change: { kind: "mergeable" } };
@@ -537,6 +549,7 @@ export function overviewDay(
               fromRoot: false,
               repos: [],
             },
+      ...(project.oldKeyOf === undefined ? {} : { problems: [oldKeyOwed(project)] }),
       ...(project.releaseAsked === undefined
         ? {}
         : wantedLive(
@@ -867,6 +880,20 @@ export const CALM_DAY: ReadonlyArray<DayProject> = BUSY_DAY.map((project) => {
     changes: (project.changes ?? []).map(({ ask: _ask, ...entry }) => entry),
   };
 });
+
+/** One project whose Mate Kim took over, its old key still valid in Zerops. */
+export const OLD_KEY: ReadonlyArray<DayProject> = [
+  {
+    id: "bakery",
+    name: "Bakery",
+    live: "v0.1.3",
+    oldKeyOf: "hazel",
+    mates: [
+      { id: "hazel", name: "Hazel", face: "amber", colleague: true },
+      { id: "wren", name: "Wren", face: "violet" },
+    ],
+  },
+];
 
 /** One project and one Draft to accept. */
 export const ONE_PROJECT: ReadonlyArray<DayProject> = [

@@ -70,23 +70,21 @@ function useAct(intent: PressIntent | undefined): ActState | null {
 
 /**
  * The presses of one waiting operation: `continueIntent` its maker's Continue (`label` HQ's press,
- * Continue or Try again), `endIntent` the End HQ offers the reader.
+ * Continue or Try again, or a surface's own act with its `pressing` word), `endIntent` the End HQ
+ * offers the reader.
  */
 export function useOperationPresses(
   continueIntent: PressIntent | undefined,
   endIntent: PressIntent | undefined,
   label = "Continue",
+  pressing = (PRESSING as Readonly<Record<string, string>>)[label] ?? PRESSING.Continue,
 ): OperationPresses {
   const operations = useAccountOperationsOptional();
   const continued = useAct(continueIntent);
   const ended = useAct(endIntent);
   const working = continued?.stage === "working" || ended?.stage === "working";
   const nowMs = useSecondsNowMs(working);
-  const continueView = actView(
-    wordsOf(label, (PRESSING as Readonly<Record<string, string>>)[label] ?? PRESSING.Continue),
-    continued,
-    nowMs,
-  );
+  const continueView = actView(wordsOf(label, pressing), continued, nowMs);
   const endView = actView(wordsOf("End", "Ending…"), ended, nowMs);
   const pressOf = (intent: PressIntent | undefined, view: ActView): OperationPress | undefined =>
     intent === undefined

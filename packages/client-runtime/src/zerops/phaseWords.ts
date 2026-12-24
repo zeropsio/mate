@@ -319,6 +319,8 @@ export const NEED_WORDS = {
   signIn: SIGN_IN_WORDS.press,
   /** A task given to a stopped Mate: its page is where it starts. */
   open: "Open",
+  /** The key a handed-over Mate had, still valid in Zerops. */
+  deleteKey: "Delete key",
   /** A Mate's plan, read before it is accepted. */
   seePlan: "See plan",
   add: "Add",
