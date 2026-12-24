@@ -1,3 +1,4 @@
+// @effect-diagnostics globalTimers:off - A test page's Mates answer and pass steps late on the page's own clock, outside an Effect runtime.
 /**
  * Mates of one design that speak steps, for test pages: each keeps the steps it has heard, any
  * seat's, and shows the design as every Mate folds them (`fileNow`) over the project's files. A
