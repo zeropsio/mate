@@ -12,8 +12,10 @@
  * conversation at once as a turn starts or ends, and what streams there about
  * once a second (`useWarmTimeline`'s hold), not on every word: whichever way
  * the person comes back — the menu, ⌘K, a shortcut, back — its rows were
- * placed out of sight at most a second behind. Resting on its menu row lets
- * it read live again, before the press. Gone quiet — nothing read for a
+ * placed out of sight at most a second behind. Resting on its menu row lays
+ * it out again before the press, and reads it no sooner: read live there, it
+ * derived its whole conversation in the press's pointerdown, and the view's
+ * own reading takes it over as it opens. Gone quiet — nothing read for a
  * while, no run going on — it is not laid out until it shows
  * (`content-visibility`, `keptRests`): its rows keep where they stand, and
  * what moves in it is not restyled unseen.
@@ -324,7 +326,7 @@ const TimelineSlot = memo(function TimelineSlot({
   readonly crewTimeline: CrewTimeline | null;
   readonly listRef: RefObject<LegendListRef | null>;
   readonly kept: KeptTimelineState;
-  /** Kept out of sight, whether it reads its conversation live: someone is about to open it. */
+  /** Kept out of sight, whether someone is about to open it: it is laid out again. */
   readonly readsLive?: boolean;
   /** Kept out of sight, the width it will show at (`useKeptWidths`); the pane's when not known. */
   readonly width?: number | undefined;
@@ -427,7 +429,7 @@ const TimelineSlot = memo(function TimelineSlot({
         {reads ? (
           <Reader
             key="reader"
-            hold={mode === "hidden" && !readsLive}
+            hold={mode === "hidden"}
             onRead={setWarmed}
             openEnvironmentId={timeline.activeThreadEnvironmentId}
             threadKey={threadKey}
