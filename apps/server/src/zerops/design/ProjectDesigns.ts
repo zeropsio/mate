@@ -53,6 +53,7 @@ import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
@@ -213,6 +214,11 @@ const sameChanges = (a: DesignChanges | null, b: DesignChanges): boolean =>
     );
   }) &&
   a.landings.every((landing, index) => landing.number === b.landings[index]!.number);
+
+/** What a Mate from before records left: by design, the commit its folder was last brought to. */
+const readOldShared = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)),
+);
 
 /** What came of one look at one design. */
 type Outcome =
@@ -893,6 +899,21 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   const namedIn = (record: DesignRecord, files: DesignFiles) =>
     new Set([...files.keys(), ...Object.keys(record.folder)]);
 
+  /**
+   * The commit a Mate from before records last brought a design's folder to (its `shared.json`):
+   * null where it left none, or the repository no longer holds it.
+   */
+  const oldShared = (name: string) =>
+    Effect.gen(function* () {
+      const text = yield* fs
+        .readFileString(path.join(options.state, "shared.json"))
+        .pipe(Effect.option);
+      if (Option.isNone(text)) return null;
+      const shared = yield* readOldShared(text.value).pipe(Effect.option);
+      const sha = Option.isSome(shared) ? shared.value[name] : undefined;
+      return sha !== undefined && (yield* git.holds(sha)) ? sha : null;
+    });
+
   /** How many places of what was taken away a record keeps per file. */
   const GONE_KEPT = 2_000;
   /** How many saves back a design is read whose record knows no commit of it. */
@@ -1235,7 +1256,35 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             }))
               ? "deleted"
               : null;
-          if (unknown.delete(name) && source !== null) {
+          const stoodOn = unknown.has(name) && source !== null ? yield* oldShared(name) : null;
+          if (stoodOn !== null) {
+            unknown.delete(name);
+            // A Mate from before records left the commit its folder was last brought to: what the
+            // folder holds beyond it is this Mate's own unsaved work (written, answered, not yet
+            // saved when it was replaced). It becomes this Mate's steps on that commit, laid on
+            // what the project holds now: what others saved since comes later in the order, and
+            // a deletion of what they changed since is no step of this Mate's.
+            record = yield* bringUp(name, EMPTY_RECORD, stoodOn);
+            record = { ...record, folder: record.project };
+            const was = record.mine.length;
+            record = yield* takeOwn(name, record, namedIn(record, ours));
+            record = yield* bringUp(name, record, source);
+            const changedSince = new Set(
+              record.log.flatMap(({ step }) =>
+                step.ops.flatMap((op) => ("id" in op && typeof op.id === "string" ? [op.id] : [])),
+              ),
+            );
+            record = {
+              ...record,
+              mine: record.mine.flatMap((one, at) => {
+                if (at < was) return [one];
+                const ops = one.step.ops.filter(
+                  (op) => !(op.op === "delete" && changedSince.has(op.id)) && op.op !== "drop",
+                );
+                return ops.length === 0 ? [] : [{ ...one, step: { ...one.step, ops } }];
+              }),
+            };
+          } else if (unknown.delete(name) && source !== null) {
             // Whose the folder's work is, nobody knows: what the project holds stands, and the
             // folder's own is kept aside and said once.
             const asides: Array<DesignAside> = [];
