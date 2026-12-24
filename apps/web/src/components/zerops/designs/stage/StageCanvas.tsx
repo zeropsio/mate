@@ -225,9 +225,12 @@ export function StageCanvas() {
 
     const sized = new ResizeObserver(([entry]) => {
       if (!entry) return;
-      scale = window.devicePixelRatio || 1;
       const device = entry.devicePixelContentBoxSize?.[0];
-      const width = device?.inlineSize ?? Math.round(entry.contentRect.width * scale);
+      const css = entry.contentRect.width;
+      // The canvas's own pixels per CSS px: where the browser's ratio says otherwise (Firefox
+      // headless at an emulated density), every page would be drawn that much too large.
+      scale = device && css > 0 ? device.inlineSize / css : window.devicePixelRatio || 1;
+      const width = device?.inlineSize ?? Math.round(css * scale);
       const height = device?.blockSize ?? Math.round(entry.contentRect.height * scale);
       drawing.resize(width, height, scale);
       draw();
