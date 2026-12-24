@@ -12,7 +12,9 @@
  *
  * The first value a process hears is compared with the one the Mate kept (`ZeropsLinkValues`); with none kept it restarts nothing.
  * Each delivery carries `chief:<conversation>:<millisecond this process began hearing>:<change number>`: one id per
- * change, so becoming the Chief again rotates again and is not answered by the old receipt. A conversation that refuses (archived) or cannot record now is passed over.
+ * change, so becoming the Chief again rotates again and is not answered by the old receipt. A conversation that did
+ * not record its rotation (archived, an update's fence, a store that failed) stays owed one and is told again at its next
+ * commit, which its next message or its unarchive makes; the new session opens before a run that has not been sent yet.
  *
  * It reads and writes nothing of the engine itself: `ZeropsHqLink`, a wiring file, binds it to the
  * Mate's engine (the engine boundary, `t3code/engine-boundary`).
@@ -29,18 +31,21 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
+import * as Stream from "effect/Stream";
 
 /** What the restart reads and does: the Mate engine's `conversations` and `deliver`. */
 export interface ChiefRestartDeps {
-  /** Every conversation the engine holds, read or not. */
-  readonly conversations: Effect.Effect<ReadonlyArray<ConversationId>>;
+  /** Every conversation the engine holds, read or not; none while they cannot be listed. */
+  readonly conversations: Effect.Effect<ReadonlyArray<ConversationId> | undefined>;
+  /** The conversation of each step the engine commits. */
+  readonly commits: Stream.Stream<ConversationId>;
   /** Delivers one command to a conversation; a failure is one the engine could not record now. */
   readonly deliver: (
     conversationId: ConversationId,
     command: RotateSession,
     commandId: CommandId,
     principal: Principal,
-  ) => Effect.Effect<unknown, { readonly message: string }>;
+  ) => Effect.Effect<{ readonly _tag: string }, { readonly message: string }>;
   /** This Mate's own project: it is the Chief while the mark names it. */
   readonly projectId: string;
   /** The Chief value the Mate kept from before (`ZeropsLinkValues`). */
@@ -62,6 +67,52 @@ export const makeChiefRestart = (deps: ChiefRestartDeps) =>
     // change, never answered by the old change's receipt.
     const run = yield* Clock.currentTimeMillis;
     const changes = yield* Ref.make(0);
+    /** The change each conversation has not recorded its rotation for. */
+    const owed = new Map<ConversationId, number>();
+    /** The change no conversation was told, as they could not be listed. */
+    let unlisted: number | undefined;
+
+    const tell = (conversationId: ConversationId, change: number) =>
+      deps
+        .deliver(
+          conversationId,
+          { _tag: "RotateSession", reason: "chief", fresh: false, seed: null },
+          CommandId.make(`chief:${conversationId}:${run}:${change}`),
+          { kind: "engine" },
+        )
+        .pipe(
+          Effect.flatMap((result) =>
+            result._tag === "Rejected"
+              ? Effect.fail({ message: "the conversation refused it" })
+              : Effect.sync(() => {
+                  if (owed.get(conversationId) === change) owed.delete(conversationId);
+                }),
+          ),
+          Effect.catch((error) =>
+            Effect.logWarning("zerops chief restart: a rotation is owed, not recorded yet", {
+              conversationId,
+              message: error.message,
+            }),
+          ),
+        );
+
+    const tellEvery = (change: number) =>
+      Effect.gen(function* () {
+        const conversations = yield* deps.conversations;
+        unlisted = conversations === undefined ? change : undefined;
+        for (const conversationId of conversations ?? []) owed.set(conversationId, change);
+        for (const conversationId of conversations ?? []) yield* tell(conversationId, change);
+      });
+
+    yield* deps.commits.pipe(
+      Stream.runForEach((conversationId) => {
+        if (unlisted !== undefined) return tellEvery(unlisted);
+        const change = owed.get(conversationId);
+        return change === undefined ? Effect.void : tell(conversationId, change);
+      }),
+      Effect.forkScoped,
+    );
+
     return {
       heard: (version, projectId) =>
         Effect.gen(function* () {
@@ -73,23 +124,7 @@ export const makeChiefRestart = (deps: ChiefRestartDeps) =>
             version,
             isChief,
           });
-          for (const conversationId of yield* deps.conversations) {
-            yield* deps
-              .deliver(
-                conversationId,
-                { _tag: "RotateSession", reason: "chief", fresh: false, seed: null },
-                CommandId.make(`chief:${conversationId}:${run}:${change}`),
-                { kind: "engine" },
-              )
-              .pipe(
-                Effect.catch((error) =>
-                  Effect.logWarning("zerops chief restart: a rotation was not recorded", {
-                    conversationId,
-                    message: error.message,
-                  }),
-                ),
-              );
-          }
+          yield* tellEvery(change);
         }),
     } satisfies ChiefRestart;
   });

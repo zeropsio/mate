@@ -1944,10 +1944,11 @@ export const layer = (
         observeFingerprint: observeCredential.fingerprint,
         // Becoming or no longer being the Chief rotates every session, so each runs a fresh zcp.
         chief: (yield* makeChiefRestart({
-          conversations: Effect.map(engine.conversations, (list) => [
-            ...list.views.map((view) => view.conversationId),
-            ...list.unread,
-          ]),
+          conversations: Effect.map(engine.conversations, ({ views, unread, complete }) => {
+            const ids = [...views.map((view) => view.conversationId), ...unread];
+            return ids.length === 0 && !complete ? undefined : ids;
+          }),
+          commits: engine.changes,
           deliver: engine.deliver,
           projectId: zerops.projectId,
           kept: Option.fromNullishOr(linkValues.kept.chief),
