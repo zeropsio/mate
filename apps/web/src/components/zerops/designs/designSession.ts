@@ -907,6 +907,12 @@ export interface DesignSessionActions {
   ) => void;
   /** Writes a whole new file (a pasted screen, a new part); base null. */
   readonly createFile: (file: string, text: string) => void;
+  /**
+   * This tab's tail for a new file's name (`rectangle-7f3k.html`, `freeScreenFile`), from its seat:
+   * two people's new pages of one title in the same second never take one name. Empty while the
+   * canvas cannot draw.
+   */
+  readonly fileTail: () => string;
   /** ⌘Z: takes back the person's own newest change; somebody else's never. */
   readonly undoChange: () => void;
   /**
@@ -1617,17 +1623,18 @@ export function createDesignSession(
      * The person's next step's stamp: their seat at this Mate, one past every counter seen. Edits
      * are taken only once the Mate's order is read (`mayEdit`), so it is always there.
      */
+    /** This tab's mark, claimed at its first need. A test page hands no store: a mark of its own. */
+    const markNow = () =>
+      (mark ??= latest.unsent?.claimMark() ?? {
+        mark: Math.random().toString(36).slice(2, 10),
+        release: () => {},
+      }).mark;
     const stampNow = (): StepStamp => {
       const order = latest.order;
       if (order === undefined || order === null)
         throw new Error("A step is stamped only once its Mate's order is read.");
       clockSeen = Math.max(clockSeen, order.clock) + 1;
-      // A test page hands no store of unsent steps: its canvas takes a mark of its own.
-      mark ??= latest.unsent?.claimMark() ?? {
-        mark: Math.random().toString(36).slice(2, 10),
-        release: () => {},
-      };
-      return { seat: `${order.seat}.${mark.mark}`, clock: clockSeen };
+      return { seat: `${order.seat}.${markNow()}`, clock: clockSeen };
     };
 
     /**
@@ -3551,6 +3558,15 @@ export function createDesignSession(
           ...(options?.history === false ? { history: false } : {}),
           ...(options?.run === undefined ? {} : { run: options.run }),
         });
+      },
+      fileTail: () => {
+        const order = latest.order;
+        if (order === undefined || order === null) return "";
+        // Four letters of the seat's hash (FNV-1a): short, and apart for every seat in practice.
+        let hash = 0x811c9dc5;
+        for (const char of `${order.seat}.${markNow()}`)
+          hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193) >>> 0;
+        return hash.toString(36).padStart(4, "0").slice(-4);
       },
       createFile: (file, text) => {
         if (!get().mayEdit) return;

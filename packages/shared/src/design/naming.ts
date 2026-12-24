@@ -920,7 +920,11 @@ const DEVICES = /^(?:phone|mobile|tablet|desktop)$/iu;
  * "Home". The one rule for calling a screen by its file, where it has no title or none is known.
  */
 export const fileWords = (file: string): string => {
-  const name = file.replace(/^.*\//u, "").replace(/\.html?$/iu, "");
+  // A canvas's tail after its words (`rectangle--7f3k.html`, `freeScreenFile`) is no word.
+  const name = file
+    .replace(/^.*\//u, "")
+    .replace(/\.html?$/iu, "")
+    .replace(/--[a-z0-9]{4}(?![a-z0-9])/gu, "");
   const words = name.split(/[-_.\s]+/u).filter((word) => word !== "");
   const device = words.length > 1 && DEVICES.test(words.at(-1)!) ? words.pop()! : null;
   const said = partWords(words.join(" ").toLowerCase());

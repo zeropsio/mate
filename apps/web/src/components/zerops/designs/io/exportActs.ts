@@ -175,13 +175,24 @@ const fileStem = (name: string) =>
     .slice(0, 60) || "design";
 
 /**
- * One exported thing's name in its files: a whole page's is its own file's, which the design's
- * links name, so its HTML is where its links lead; an element's is its layer's.
+ * Each exported thing's name in its files: a whole page's is its title, a number after a second
+ * page of the same title (the design's links between pages lead by this name, so to the right
+ * one); an element's is its layer's.
  */
-const stemOf = (item: Exported) =>
-  item.node === null
-    ? fileStem(item.screen.slice(item.screen.lastIndexOf("/") + 1).replace(/\.html$/iu, ""))
-    : fileStem(item.name);
+function stemsOf(exported: ReadonlyArray<Exported>): (item: Exported) => string {
+  const pages = new Map<string, string>();
+  const taken = new Set<string>();
+  for (const item of exported) {
+    if (item.node !== null || pages.has(item.screen)) continue;
+    const stem = fileStem(item.name);
+    let named = stem;
+    for (let n = 2; taken.has(named); n++) named = `${stem}-${String(n)}`;
+    taken.add(named);
+    pages.set(item.screen, named);
+  }
+  return (item) =>
+    item.node === null ? (pages.get(item.screen) ?? fileStem(item.name)) : fileStem(item.name);
+}
 
 function download(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
@@ -234,6 +245,7 @@ export async function exportSelection(
   const offered = formatsFor(session);
   const settings = only ? rows : rows.filter((row) => offered.includes(row.format));
   const exported = only ?? exportedOf(session);
+  const stemOf = stemsOf(exported);
   if (settings.length === 0) return;
   if (exported.length === 0 && !settings.some((setting) => setting.format === "folder")) return;
   const missing = new Set<string>();

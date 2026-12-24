@@ -236,8 +236,17 @@ function freePrefix(text: string): string {
   }
 }
 
-/** A screen file the design does not have yet, named after what it holds. */
-export function freeScreenFile(name: string, taken: (file: string) => boolean): string {
+/**
+ * A screen file the design does not have yet, named after what it holds and the tab that makes it
+ * (`tail`, `fileTail`): `rectangle--7f3k.html`, then `rectangle--7f3k-2.html` where the canvas knows
+ * that one already. A name made of words never holds `--`, so the tail is read off again wherever a
+ * file is said in words (`fileWords`). The page's title stays what it says.
+ */
+export function freeScreenFile(
+  name: string,
+  tail: string,
+  taken: (file: string) => boolean,
+): string {
   const stem =
     name
       .normalize("NFKD")
@@ -245,8 +254,9 @@ export function freeScreenFile(name: string, taken: (file: string) => boolean): 
       .replace(/[^a-z0-9]+/gu, "-")
       .replace(/^-+|-+$/gu, "")
       .slice(0, 40) || "pasted";
+  const named = tail === "" ? stem : `${stem}--${tail}`;
   for (let index = 1; ; index++) {
-    const file = `${index === 1 ? stem : `${stem}-${index}`}.html`;
+    const file = `${index === 1 ? named : `${named}-${index}`}.html`;
     if (!taken(file)) return file;
   }
 }
@@ -335,7 +345,7 @@ async function bringOne(
     return done !== null;
   };
   const newScreen = (name: string, text: string, files: ReadonlyArray<FileChange> = []) => {
-    const file = freeScreenFile(name, (candidate) => s().files.has(candidate));
+    const file = freeScreenFile(name, s().fileTail(), (candidate) => s().files.has(candidate));
     if (files.length === 0) s().createFile(file, text);
     else
       s().changeDesign({

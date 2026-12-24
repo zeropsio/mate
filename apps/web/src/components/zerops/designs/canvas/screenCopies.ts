@@ -67,7 +67,9 @@ export function newScreenAt(
   if (!session.mayEdit) return null;
   const count = session.screens.length + 1;
   const title = made?.title ?? `Screen ${String(count)}`;
-  const file = freeScreenFile(title, (candidate) => session.files.has(candidate));
+  const file = freeScreenFile(title, session.fileTail(), (candidate) =>
+    session.files.has(candidate),
+  );
   const bodyClass = designBodyClass(session);
   const text = screenFile({
     title,
@@ -166,7 +168,7 @@ export function copyScreens(
     const title = session.tree(screen)?.head.title ?? screen.replace(/\.html?$/u, "");
     const named = copyName(title, titles);
     titles.add(named);
-    const file = freeScreenFile(named, (candidate) => taken.has(candidate));
+    const file = freeScreenFile(named, session.fileTail(), (candidate) => taken.has(candidate));
     taken.add(file);
     const height = session.heights.get(screen) ?? place.height;
     const where =
@@ -244,8 +246,10 @@ export function pasteScreens(
   for (const each of copied) {
     if (here.includes(each)) continue;
     const title = /<title>([^<]*)<\/title>/u.exec(each.text)?.[1]?.trim();
-    const file = freeScreenFile(title || each.file.replace(/\.html?$/u, ""), (candidate) =>
-      taken.has(candidate),
+    const file = freeScreenFile(
+      title || each.file.replace(/\.html?$/u, ""),
+      store.getState().fileTail(),
+      (candidate) => taken.has(candidate),
     );
     taken.add(file);
     store.getState().createFile(file, each.text);
