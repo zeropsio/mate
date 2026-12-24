@@ -1324,7 +1324,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             });
           }),
         );
-      if (sameFiles(committed, theirs)) {
+      // A save carries this Mate's own steps and nothing else: with none ready, whatever else the
+      // fold made of the project is no work of this Mate's to sign.
+      if (ready.length === 0 || sameFiles(committed, theirs)) {
         if (ready.length > 0) yield* done(null);
         leaveHands(drawn.get(name));
         if (committed.size === 0) return { _tag: "settled", saved: null } as const;

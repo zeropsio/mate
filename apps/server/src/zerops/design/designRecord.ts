@@ -147,7 +147,7 @@ export const makeDesignRecords = Effect.fn("makeDesignRecords")(function* (state
   const path = yield* Path.Path;
   const folder = path.join(state, "design-records");
   /** Kept before this start: absent, every record of an earlier version or a lost one is unknown. */
-  const kept = yield* fs.exists(folder);
+  let kept = yield* fs.exists(folder);
   const fileOf = (name: string) => path.join(folder, `${encodeURIComponent(name)}.json`);
   const said = new Map<string, string>();
   return {
@@ -170,6 +170,8 @@ export const makeDesignRecords = Effect.fn("makeDesignRecords")(function* (state
         yield* fs.writeFileString(`${fileOf(name)}.new`, text);
         yield* fs.rename(`${fileOf(name)}.new`, fileOf(name));
         said.set(name, text);
+        // Kept from now on: a design never recorded since is new to this Mate, not lost.
+        kept = true;
       }),
     remove: (name: string) =>
       Effect.gen(function* () {
