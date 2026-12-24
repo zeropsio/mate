@@ -197,9 +197,23 @@ export async function pushOrWaitForRelease(
   return release;
 }
 
-// A versioned package compares without its version, which alone never makes a release.
-const withoutVersion = (repo: string, ref: string, path: string) =>
-  git(repo, "show", `${ref}:${path}`).replace(/"version": "[^"]*"/, "");
+/**
+ * Whether two readings of a package's manifest build the same server: its version alone never makes
+ * a release, nor does an export only the later one has, since nothing released read it.
+ */
+export function sameManifest(released: string, now: string): boolean {
+  interface PackageJson {
+    readonly exports?: Readonly<Record<string, unknown>>;
+  }
+  const [from, to] = [released, now].map((text) => JSON.parse(text) as PackageJson) as [
+    PackageJson,
+    PackageJson,
+  ];
+  const known = Object.entries(to.exports ?? {}).filter(([name]) => name in (from.exports ?? {}));
+  const read = (manifest: PackageJson, exports: PackageJson["exports"]) =>
+    JSON.stringify({ ...manifest, version: undefined, exports: exports ?? {} });
+  return read(from, from.exports) === read(to, Object.fromEntries(known));
+}
 
 /** The asset listing the repository paths a release's server artifact was built from (scripts/write-server-inputs.ts). */
 const SERVER_INPUTS = "server-inputs.json";
@@ -226,10 +240,14 @@ const serverChangesSince = (repo: string, tag: string, from: string, to: string)
   )
     .split("\0")
     .filter((path) => path !== "");
+  const gone = new Set(
+    git(repo, "diff", "--name-only", "--no-renames", "--diff-filter=D", "-z", from, to).split("\0"),
+  );
   return changed.filter(
     (path) =>
-      !VERSIONED_PACKAGES.includes(path) ||
-      withoutVersion(repo, from, path) !== withoutVersion(repo, to, path),
+      !path.endsWith("/package.json") ||
+      gone.has(path) ||
+      !sameManifest(git(repo, "show", `${from}:${path}`), git(repo, "show", `${to}:${path}`)),
   );
 };
 

@@ -315,6 +315,10 @@
       "types": "./src/zerops/publishedPage.ts",
       "default": "./src/zerops/publishedPage.ts"
     },
+    "./zerops/gitTab": {
+      "types": "./src/zerops/gitTab.ts",
+      "default": "./src/zerops/gitTab.ts"
+    },
     "./zerops/agentLogin": {
       "types": "./src/zerops/agentLogin.ts",
       "default": "./src/zerops/agentLogin.ts"

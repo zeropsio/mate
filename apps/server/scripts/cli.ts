@@ -105,7 +105,9 @@ const buildCmd = Command.make(
       );
       yield* assertBundleHoldsStateShapes(path.join(serverDir, "dist"));
       // The release lists what the package was built from; a file no pack recorded stops here first.
-      const packed = filesBelow(path.join(serverDir, "dist")).map((file) => `dist/${file}`);
+      const packed = serverPackageJson.files.flatMap((dir) =>
+        filesBelow(path.join(serverDir, dir)).map((file) => `${dir}/${file}`),
+      );
       yield* Effect.sync(() => serverArtifactInputs(serverDir, packed));
     }),
 ).pipe(Command.withDescription("Build the server package (tsdown)."));

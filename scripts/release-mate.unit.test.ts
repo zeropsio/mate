@@ -1,5 +1,10 @@
 import { expect, it } from "vite-plus/test";
-import { lastPublishedTag, manifestOf, pushOrWaitForRelease } from "./release-mate.ts";
+import {
+  lastPublishedTag,
+  manifestOf,
+  pushOrWaitForRelease,
+  sameManifest,
+} from "./release-mate.ts";
 
 // witness: scripts/release-mate.ts | const asset = release.assets?.find((entry) => entry.of === undefined); → const asset = release.assets?.at(-1);
 it("GA-RELEASE-JSON: a release is verified by its release.json's version and unpacked asset, never a packed one; breaks: the cutter checks the zstd copy's sha256 against SHA256SUMS and waits 45 minutes for a release that is published", () => {
@@ -24,6 +29,17 @@ it("GA-RELEASE-JSON: a release is verified by its release.json's version and unp
     sha256: "a".repeat(64),
   });
   expect(manifestOf("{}")).toEqual({ version: undefined, asset: undefined, sha256: undefined });
+});
+
+// witness: scripts/release-mate.ts | .filter(([name]) => name in (from.exports ?? {})) → .filter(() => true)
+it("GA-MANIFEST: a manifest that only gains an export or a version releases no server, a moved export does; breaks: every export the web adds restarts every Mate", () => {
+  const manifest = (version: string, exports: Readonly<Record<string, string>>) =>
+    JSON.stringify({ name: "shared", version, exports });
+  const released = manifest("1.0.0", { "./a": "./src/a.ts" });
+  expect(sameManifest(released, manifest("1.0.1", { "./b": "./b.ts", "./a": "./src/a.ts" }))).toBe(
+    true,
+  );
+  expect(sameManifest(released, manifest("1.0.0", { "./a": "./src/c.ts" }))).toBe(false);
 });
 
 // witness: scripts/release-mate.ts | .filter((release) => !release.draft && !release.prerelease) → .filter(() => true)

@@ -76,7 +76,7 @@ import { watchAgentDesignWrites } from "./designWrites.ts";
 import { makeEngineWire, type EngineWireOptions } from "./wire/EngineWire.ts";
 import { makeHeldConversations } from "./read/heldConversations.ts";
 import { readRecordTexts, type RecordText } from "./read/recordTexts.ts";
-import { conversationCodeFolder } from "@t3tools/client-runtime/zerops";
+import { conversationCodeFolder } from "@t3tools/client-runtime/zerops/gitTab";
 import { readAskedIn } from "./read/askedIn.ts";
 import { readLastDrawn } from "./read/lastDrawn.ts";
 import { readSendCards } from "./read/sendCards.ts";
