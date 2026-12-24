@@ -26,10 +26,12 @@ import {
 import { use, useState, type ReactNode } from "react";
 
 import { Button } from "~/components/ui/button";
+import { ScrubField } from "~/components/ui/scrub-field";
 import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "~/components/ui/menu";
 import { ToggleGroup, ToggleGroupItem } from "~/components/ui/toggle-group";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 
+import { amongOf, spacedEdits } from "../canvas/spaceAmong";
 import { readColumns, writeColumns } from "./css.logic";
 import {
   ALIGN_TO,
@@ -155,6 +157,46 @@ function SizingPress({ hands, axis }: { readonly hands: InspectorHands; readonly
   );
 }
 
+/**
+ * Several things standing free side by side in one parent: the room between each two, one
+ * number, as the handles in their gaps pull it (1.17). Written as each one's own place, one change.
+ */
+function SpaceBetween({ hands }: { readonly hands: InspectorHands }) {
+  const { elements, mayEdit } = hands;
+  const parent = elements[0]?.node.parent;
+  const among =
+    elements.length > 1 &&
+    elements.every((element) => element.node.parent === parent && !element.node.id.includes("/"))
+      ? amongOf(
+          elements.map((element) => ({
+            node: element.node.id,
+            box: element.box,
+            position: element.computed.position ?? "",
+            left: element.computed.left,
+            top: element.computed.top,
+            parentBox: element.parent?.box ?? null,
+          })),
+        )
+      : null;
+  if (among === null) return null;
+  return (
+    <InspectorRow row="position.space">
+      <ScrubField
+        disabled={!mayEdit}
+        label={among.axis === "x" ? <MoveHorizontalIcon /> : <MoveVerticalIcon />}
+        min={0}
+        name="Space between"
+        onCommit={(value) => {
+          const gap = Number.parseFloat(value);
+          if (Number.isFinite(gap)) hands.edit(spacedEdits(among, Math.max(0, gap)));
+        }}
+        unit="px"
+        value={`${String(among.gap)}px`}
+      />
+    </InspectorRow>
+  );
+}
+
 export function PositionSection({
   hands,
   corners = true,
@@ -241,6 +283,7 @@ export function PositionSection({
         {place("x")}
         {place("y")}
       </InspectorRow>
+      {drawnPart ? null : <SpaceBetween hands={hands} />}
       <InspectorRow row="position.size">
         {size("width")}
         {size("height")}

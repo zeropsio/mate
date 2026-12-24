@@ -19,6 +19,17 @@ export interface SpaceAmong {
   }>;
 }
 
+/** One chosen thing as its look says it: where it stands, how it is placed, what it writes. */
+export interface AmongPart {
+  readonly node: NodeId;
+  readonly box: Box;
+  readonly position: string;
+  /** Its own `left` and `top` as computed. */
+  readonly left: string | undefined;
+  readonly top: string | undefined;
+  readonly parentBox: Box | null;
+}
+
 /** What the chosen are, side by side; null unless all stand free in one parent, apart. */
 export async function spaceAmong(
   session: DesignSession,
@@ -31,19 +42,32 @@ export async function spaceAmong(
   if (nodes.some((node) => tree.nodes.get(node)?.parent !== parent)) return null;
   const looks = (await (await session.wake(screen))?.looks(nodes)) ?? [];
   if (looks.length !== nodes.length) return null;
-  if (looks.some((look) => look.position !== "absolute" && look.position !== "fixed")) return null;
-  const lie = lieOf(looks.map((look) => look.box));
+  return amongOf(
+    looks.map((look) => ({
+      node: look.node,
+      box: look.box,
+      position: look.position,
+      left: look.style.left,
+      top: look.style.top,
+      parentBox: look.parent?.box ?? null,
+    })),
+  );
+}
+
+/** The same over parts already known to share one parent: the inspector's elements. */
+export function amongOf(parts: ReadonlyArray<AmongPart>): SpaceAmong | null {
+  if (parts.length < 2) return null;
+  if (parts.some((part) => part.position !== "absolute" && part.position !== "fixed")) return null;
+  const lie = lieOf(parts.map((part) => part.box));
   const axis = lie.direction === "row" ? "x" : "y";
   const size = axis === "x" ? "width" : "height";
-  const side = axis === "x" ? "left" : "top";
-  const items = looks
-    .map((look) => {
-      const written = Number.parseFloat(look.style[side] ?? "");
-      const parentAt = look.parent?.box[axis] ?? 0;
+  const items = parts
+    .map((part) => {
+      const written = Number.parseFloat((axis === "x" ? part.left : part.top) ?? "");
       return {
-        node: look.node,
-        box: look.box,
-        place: Number.isFinite(written) ? written : look.box[axis] - parentAt,
+        node: part.node,
+        box: part.box,
+        place: Number.isFinite(written) ? written : part.box[axis] - (part.parentBox?.[axis] ?? 0),
       };
     })
     .toSorted((a, b) => a.box[axis] - b.box[axis]);
