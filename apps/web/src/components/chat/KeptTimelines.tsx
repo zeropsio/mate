@@ -58,6 +58,7 @@ import { MessagesTimeline } from "./MessagesTimeline";
 import { forgetRunFolds } from "./runCard.logic";
 import { ConversationWatchContext } from "./conversationWatch";
 import { useRevealPane } from "../ask/askReveal";
+import { afterPaint } from "~/lib/afterPaint";
 
 type TimelineProps = ComponentProps<typeof MessagesTimeline>;
 
@@ -286,6 +287,22 @@ const TimelineSlot = memo(function TimelineSlot({
   if (mode === "open" && changedAway) setChangedAway(false);
   const opened = mode === "open" || mode === "remembered" || mode === "settling";
   if (opened && warmed !== null) setWarmed(null);
+  // Out of sight since a frame was painted. A list just left starts reading, and turns inert,
+  // only then: read in the press, it derived its whole conversation again and drew it, out of
+  // sight, in the task that draws the page opened; made inert there, each of its elements was
+  // restyled in it too. Its clip keeps the pointer out meanwhile.
+  const [away, setAway] = useState(!opened);
+  if (opened && away) setAway(false);
+  useEffect(() => {
+    if (opened || away) return;
+    let gone = false;
+    afterPaint(() => {
+      if (!gone) setAway(true);
+    });
+    return () => {
+      gone = true;
+    };
+  }, [opened, away]);
   const shown = mode === "open" || (mode === "remembered" && !changedAway);
   // Kept out of sight, gone quiet: not laid out until it shows.
   const [quietSince, setQuietSince] = useState<WarmTimelineProps | null>(null);
@@ -311,9 +328,13 @@ const TimelineSlot = memo(function TimelineSlot({
     <ConversationOpeningLayer>
       <div
         aria-hidden={shown ? undefined : true}
-        className={shown ? "contents" : "pointer-events-none invisible absolute inset-0"}
+        // Out of sight by its opacity and its clip, never by `visibility` or `pointer-events`:
+        // both are inherited, and each restyled every element of both lists a switch hides and
+        // shows (5 ms a property for 480 elements). The clip keeps the pointer out, `inert` the
+        // focus and find-in-page.
+        className={shown ? "absolute inset-0" : "absolute inset-0 [clip-path:inset(50%)] opacity-0"}
         data-kept-timeline={shown ? undefined : ""}
-        inert={!shown}
+        inert={!shown && (opened || away)}
         style={skipped ? SKIPPED : undefined}
       >
         {props === null ? null : (
@@ -325,7 +346,7 @@ const TimelineSlot = memo(function TimelineSlot({
             </CrewTimelineContext>
           </KeptTimelineContext>
         )}
-        {!opened ? (
+        {away ? (
           <Reader
             key="reader"
             hold={mode === "hidden" && !readsLive}
