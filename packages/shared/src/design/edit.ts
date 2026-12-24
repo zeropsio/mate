@@ -351,13 +351,19 @@ const childrenOf = (context: Context, node: ScreenNode) =>
  * HTML to put into the file, as a block. Text whose elements HTML would close or move by itself
  * (`<div>` left open, `<x-icon />`) is written out whole, so it cannot swallow what follows it.
  */
-const blockOf = (raw: string): string => {
+/** A drawing's element, the place SVG's own markup is read in (`<stop/>` closes itself there). */
+const IN_DRAWING = parseFragment("<svg></svg>").childNodes[0] as DefaultTreeAdapterTypes.Element;
+
+/** `inDrawing`: it goes into a drawing, where it is read as SVG, as the page will read it. */
+const blockOf = (raw: string, inDrawing = false): string => {
   // A part's instance written as `<x-icon />` is closed, as its writer meant.
   const html = raw.replace(
     /<(x-[\w-]+)((?:\s+[^\s/>=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*\/>/g,
     "<$1$2></$1>",
   );
-  const fragment = parseFragment(html, { sourceCodeLocationInfo: true });
+  const fragment = inDrawing
+    ? parseFragment(IN_DRAWING, html, { sourceCodeLocationInfo: true })
+    : parseFragment(html, { sourceCodeLocationInfo: true });
   let closed = true;
   const check = (parent: DefaultTreeAdapterTypes.ParentNode) => {
     for (const child of parent.childNodes) {
@@ -379,6 +385,17 @@ const blockOf = (raw: string): string => {
   return dedent(written.replace(/^(?:[ \t]*\n)+/, "").trimEnd());
 };
 
+/** Whether an element is a drawing or stands in one. */
+const inDrawing = (tree: Context["tree"], node: ScreenNode): boolean => {
+  for (
+    let at: ScreenNode | undefined = node;
+    at;
+    at = at.parent ? tree.nodes.get(at.parent) : undefined
+  )
+    if (at.tag.toLowerCase() === "svg") return true;
+  return false;
+};
+
 const insertEdit = (
   context: Context,
   parentId: NodeId,
@@ -387,7 +404,7 @@ const insertEdit = (
 ): Placed | null => {
   const parent = context.tree.nodes.get(parentId);
   if (!parent || !canHold(parent)) return null;
-  const block = blockOf(html);
+  const block = blockOf(html, inDrawing(context.tree, parent));
   if (block === "") return null;
   return {
     splices: [placement(context, parent, childrenOf(context, parent), index, block)],
