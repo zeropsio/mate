@@ -108,6 +108,8 @@ export interface TeamPerson {
   /** Their role in the one word every surface says it (`zeropsRoleWords`): a card's badge. */
   readonly role: string;
   readonly reach: TeamReach | null;
+  /** Their grants say what they reach and are still on their way: the card holds the line's place. */
+  readonly reachComing?: boolean;
   /** The second line: an invitation first, their role, then what they reach. */
   readonly line: string;
   readonly change: TeamChange | null;
@@ -169,8 +171,9 @@ function reachOf(member: ZeropsOrganizationMember, input: TeamInput): TeamReach 
   const role = asOrgRole(member.roleCode);
   if (role === "OWNER" || role === "ADMIN") return { kind: "everything" };
   if (role !== "NO_ACCESS") return null;
+  // What was read stands while it is read again: a return draws it at once.
   const read = input.grants[member.id];
-  if (read?.status !== "ready" || read.value === undefined) return null;
+  if (read?.value === undefined) return null;
   const places = new Map<string, TeamPlace>();
   const unnamed = new Set<string>();
   for (const { projectId, roleCode } of read.value) {
@@ -241,6 +244,8 @@ export function teamPeople(input: TeamInput): TeamView {
       pending,
       role,
       reach,
+      reachComing:
+        reach === null && byGrants(member) && input.grants[member.id]?.status !== "failed",
       line: [
         ...(pending ? [INVITED_LINE] : []),
         role,

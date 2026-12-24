@@ -325,7 +325,11 @@ function PersonCard({
           <Address address={person.email} />
         </FaceCardLine>
       )}
-      {reach === null ? null : <FaceCardLine data-part="reach">{reach}</FaceCardLine>}
+      {reach !== null ? (
+        <FaceCardLine data-part="reach">{reach}</FaceCardLine>
+      ) : person.reachComing ? (
+        <FaceCardLine aria-hidden="true">{"\u00a0"}</FaceCardLine>
+      ) : null}
     </FaceCard>
   );
 }
