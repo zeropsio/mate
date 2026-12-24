@@ -1056,6 +1056,10 @@ function foldPage(
   const away = new Map<Id, Place>();
   // What this fold takes away for good, handed back beside the text.
   const taken = new Map<Id, Gone>();
+  // What a deletion took, by its own piece: its bytes are known (in its `was`), whatever the base.
+  const inDeleted = new Set(
+    shapes.flatMap(({ op }) => (op.op === "delete" ? [op.id, ...op.ids] : [])),
+  );
   const said = new Set<Id>();
   for (const { op } of shapes) {
     const place =
@@ -1070,7 +1074,10 @@ function foldPage(
       op.id,
       op.op === "delete" ||
         (op.op === "move" &&
-          (doc.atOf.has(op.id) || parentOf.has(op.id) || buried(op.id) !== null)),
+          (doc.atOf.has(op.id) ||
+            parentOf.has(op.id) ||
+            buried(op.id) !== null ||
+            inDeleted.has(op.id))),
     );
     if (op.op === "move") placeOf.set(op.id, { ...op.from, stamp: NEVER });
     if (op.op === "delete")

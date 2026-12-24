@@ -460,7 +460,7 @@ describe("structure decided by the order", () => {
     expect(pageNow(FILE, start, [del, out]).text).toBe(whole.text);
   });
 
-  // witness: packages/shared/src/design/ops.ts | (doc.atOf.has(op.id) || parentOf.has(op.id) || buried(op.id) !== null)), → true),
+  // witness: packages/shared/src/design/ops.ts | (doc.atOf.has(op.id) || → (true ||
   it("DSG-OPS-MOVEUNKNOWN: A move of an element whose making step was not heard here claims nothing: what is moved into it stays where it stood, and the move is lost; breaks: a list item moved into a card not heard yet vanishes", () => {
     const card = "s:mira:4:0";
     const ahead = step("mira", 6, {
@@ -1504,5 +1504,45 @@ describe("structure decided by the order", () => {
     const now = pageNow(FILE, base, [out, typed]);
     expect(now.lost).toEqual([]);
     expect(now.text).toMatch(/<p>Hi\s*<\/p>\s*<b>brave<\/b>/u);
+  });
+
+  // witness: packages/shared/src/design/ops.ts | inDeleted.has(op.id))), → false)),
+  it("DSG-OPS-BASEUNDO: Ben groups two boxes, Ana deletes one of them, both save, Ana takes the deletion back: the box is back in the group, from the project as saved and from the start alike; breaks: on the saved project the box stays gone and the other Mate's check says the save's steps do not give its text", () => {
+    const base = project(page("<div>One</div>", "<div>Two</div>", "<p>End</p>"));
+    const [one, two] = [...base.ids.values()];
+    const group = step(
+      "mira",
+      1,
+      { op: "insert", id: "s:mira:1:0", parent: "body", after: null, html: "<section></section>" },
+      {
+        op: "move",
+        id: one!,
+        parent: "s:mira:1:0",
+        after: null,
+        from: { parent: "body", after: null },
+      },
+      {
+        op: "move",
+        id: two!,
+        parent: "s:mira:1:0",
+        after: one!,
+        from: { parent: "body", after: one! },
+      },
+    );
+    const gone = step("juno", 3, {
+      op: "delete",
+      id: two!,
+      was: "<div>Two</div>",
+      ids: [two!],
+      parent: "s:mira:1:0",
+      after: one!,
+    });
+    const back = step("juno", 19, { op: "undo", of: { seat: "juno", clock: 3 } });
+    const fromStart = pageNow(FILE, base, [group, gone, back]);
+    const saved = pageNow(FILE, base, [group, gone]);
+    const fromSave = pageNow(FILE, { text: saved.text, ids: saved.ids }, [group, gone, back]);
+    expect(fromSave.text).toBe(fromStart.text);
+    expect(fromSave.lost).toEqual([]);
+    expect(fromStart.text).toMatch(/<section><div>One<\/div><div>Two<\/div><\/section>/u);
   });
 });
