@@ -100,6 +100,7 @@ export const CanvasOverlay = memo(function CanvasOverlay() {
       <ScreenTitles />
       <HoverMark />
       <SelectionMark />
+      <AlsoChosen />
       <PixelGrid />
       <DragMarks />
       <PenMarks />
@@ -391,6 +392,38 @@ function SelectionMark() {
       {kind === "screens" && boxes.length === 1 && mayEdit && !screensBy ? (
         <HeightHandle box={shown} />
       ) : null}
+    </>
+  );
+}
+
+/** What is chosen with the selection on other pages: framed as chosen, without handles. */
+function AlsoChosen() {
+  const also = useDesignSession((s) =>
+    s.selection.kind === "nodes" ? s.selection.also : undefined,
+  );
+  const boxes = useDesignSession((s) => s.boxes);
+  const places = useDesignSession((s) => s.places);
+  const dragging = useDesignSession((s) => s.drag !== null);
+  if (!also || dragging) return null;
+  return (
+    <>
+      {also.flatMap((page) => {
+        const place = places.get(page.screen);
+        const drawn = boxes.get(page.screen);
+        if (!place || !drawn) return [];
+        return page.nodes.flatMap((node) => {
+          const box = drawn[node];
+          return box ? (
+            <div
+              className="absolute top-0 left-0 ring-1 ring-info"
+              key={`${page.screen}\u0000${node}`}
+              style={worldBox(offset(box, place))}
+            />
+          ) : (
+            []
+          );
+        });
+      })}
     </>
   );
 }

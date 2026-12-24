@@ -27,6 +27,7 @@ import { focusNowhere, takeKeys } from "~/lib/surfaceKeys";
 import {
   NOTHING_SELECTED,
   screenBox,
+  toggledAcrossPages,
   type CanvasSelection,
   type CanvasTool,
   type DesignSessionStore,
@@ -1552,12 +1553,19 @@ export function useCanvasHands(
                 (composite ??
                 pickNode({ chain: offered, selection: current, screen: at.file, tree, mode: "in" }))
               : null;
+          // ⇧ on another page's element chooses it with what is chosen here.
+          if (shift && current.kind === "nodes" && current.screen !== at.file) {
+            s().select(toggledAcrossPages(current, at.file, node));
+            settlePress(press, "none", false);
+            return;
+          }
           const nodes = wasSelected.includes(node)
             ? wasSelected
             : shift
               ? [...wasSelected, node]
               : [node];
-          s().select({ kind: "nodes", screen: at.file, nodes });
+          const also = shift && current.kind === "nodes" ? current.also : undefined;
+          s().select({ kind: "nodes", screen: at.file, nodes, ...(also ? { also } : {}) });
           settlePress(
             press,
             s().mayEdit ? "move" : "none",
@@ -1882,9 +1890,7 @@ export function useCanvasHands(
         case "press":
           if (done.unpick) {
             const { screen, node } = done.unpick;
-            const now = s().selection;
-            const left = now.kind === "nodes" ? now.nodes.filter((n) => n !== node) : [];
-            s().select(left.length > 0 ? { kind: "nodes", screen, nodes: left } : NOTHING_SELECTED);
+            s().select(toggledAcrossPages(s().selection, screen, node));
             return;
           }
           if (done.goIn && tool() === "move") {

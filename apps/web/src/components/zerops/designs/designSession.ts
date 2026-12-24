@@ -109,7 +109,67 @@ export type CanvasTool =
 export type CanvasSelection =
   | { readonly kind: "none" }
   | { readonly kind: "screens"; readonly screens: ReadonlyArray<string> }
-  | { readonly kind: "nodes"; readonly screen: string; readonly nodes: ReadonlyArray<NodeId> };
+  | {
+      readonly kind: "nodes";
+      readonly screen: string;
+      readonly nodes: ReadonlyArray<NodeId>;
+      /**
+       * What is chosen with them on other pages (⇧ on the canvas, ⇧ or ⌘ in Layers): it is
+       * framed, and a change of look made to the chosen is made to these too, in the same step.
+       * The page in hand (`screen`) is the one the properties read.
+       */
+      readonly also?: ReadonlyArray<ChosenOnPage>;
+    };
+
+/** Elements chosen on one page. */
+export interface ChosenOnPage {
+  readonly screen: string;
+  readonly nodes: ReadonlyArray<NodeId>;
+}
+
+/**
+ * The selection with `node` of `screen` added, or taken out when it is chosen already: on the page
+ * in hand among its nodes, on another page among what is chosen there with them.
+ */
+export function toggledAcrossPages(
+  selection: CanvasSelection,
+  screen: string,
+  node: NodeId,
+): CanvasSelection {
+  if (selection.kind !== "nodes") return { kind: "nodes", screen, nodes: [node] };
+  const toggle = (nodes: ReadonlyArray<NodeId>) =>
+    nodes.includes(node) ? nodes.filter((each) => each !== node) : [...nodes, node];
+  if (selection.screen === screen) {
+    const nodes = toggle(selection.nodes);
+    if (nodes.length > 0) return { ...selection, nodes };
+    const [next, ...rest] = selection.also ?? [];
+    return next === undefined
+      ? NOTHING_SELECTED
+      : {
+          kind: "nodes",
+          screen: next.screen,
+          nodes: next.nodes,
+          ...(rest.length > 0 ? { also: rest } : {}),
+        };
+  }
+  const also = selection.also ?? [];
+  const here = also.find((each) => each.screen === screen);
+  const changed = here
+    ? also.flatMap((each) =>
+        each.screen !== screen
+          ? [each]
+          : toggle(each.nodes).length > 0
+            ? [{ screen, nodes: toggle(each.nodes) }]
+            : [],
+      )
+    : [...also, { screen, nodes: [node] }];
+  return {
+    kind: "nodes",
+    screen: selection.screen,
+    nodes: selection.nodes,
+    ...(changed.length > 0 ? { also: changed } : {}),
+  };
+}
 
 export const NOTHING_SELECTED: CanvasSelection = { kind: "none" };
 
@@ -2757,7 +2817,7 @@ export function createDesignSession(
         }
         const applied = get().changeDesign({
           screen: { file: screen, edits: inner.edits },
-          files: inner.files,
+          files: [...inner.files, ...alsoChanges(get(), screen, edits)],
           ...(run === undefined ? {} : { run }),
         });
         // An element inside an instance stays selected: its set is no element of the screen's.
@@ -3083,6 +3143,45 @@ export function asideStands({ file, theirs, mine }: FileAside, now: string): boo
 }
 
 /** The same edits with their elements named in a later text; null when one is gone. */
+/**
+ * A change of look to what is chosen, made to what is chosen with it on other pages too: the same
+ * properties on each of them, as one step. Anything else changes the page in hand only.
+ */
+function alsoChanges(
+  state: DesignSessionState,
+  screen: string,
+  edits: ReadonlyArray<ScreenEdit>,
+): ReadonlyArray<FileChange> {
+  const selection = state.selection;
+  if (selection.kind !== "nodes" || selection.screen !== screen || !selection.also) return [];
+  const chosen = new Set(selection.nodes);
+  const looks = edits.flatMap((edit) =>
+    (edit.kind === "style" || edit.kind === "attribute") &&
+    edit.nodes.every((node) => chosen.has(node) && !node.includes("/"))
+      ? [edit]
+      : [],
+  );
+  if (looks.length !== edits.length) return [];
+  const theme = state.files.get(THEME_FILE)?.text ?? null;
+  return selection.also.flatMap((page) => {
+    const nodes = page.nodes.filter((node) => !node.includes("/"));
+    if (nodes.length === 0) return [];
+    return [
+      {
+        file: page.screen,
+        apply: (text) => {
+          let now = text;
+          for (const edit of looks) {
+            now = now === null ? null : (applyEdit(now, { ...edit, nodes }, theme)?.text ?? null);
+          }
+          return now ?? undefined;
+        },
+        refused: "What was chosen on another page was changed meanwhile, so it stayed as it was.",
+      },
+    ];
+  });
+}
+
 function followEdits(
   before: ScreenTree,
   after: ScreenTree,

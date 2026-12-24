@@ -39,7 +39,12 @@ import { goOut, layersKeyOf } from "../canvas/canvasActs";
 import { focusCanvas } from "../canvas/canvasFocus";
 import { RoomPeopleContext } from "../people/RoomMarks";
 import type { RoomPerson } from "~/zerops/designs/designRoom";
-import { screenBox, useDesignSession, useDesignSessionStore } from "../designSession";
+import {
+  screenBox,
+  toggledAcrossPages,
+  useDesignSession,
+  useDesignSessionStore,
+} from "../designSession";
 import { instanceChanges } from "../system/instance.logic";
 import { INDENT } from "./drop";
 import { KindMark } from "./KindMark";
@@ -422,6 +427,8 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
       for (const screen of selection.screens) keys.add(rowKey(screen, null));
     } else if (selection.kind === "nodes") {
       for (const node of selection.nodes) keys.add(layers.getState().keyOf(selection.screen, node));
+      for (const page of selection.also ?? [])
+        for (const node of page.nodes) keys.add(layers.getState().keyOf(page.screen, node));
     }
     return keys;
     // Keys are of the files as they stand.
@@ -487,6 +494,12 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
       if (!keys.shift) anchor.current = row.key;
       return;
     }
+    // ⇧ or ⌘ on another page's layer chooses it with what is chosen there (a range stays on one page).
+    if ((keys.shift || keys.meta) && now.kind === "nodes" && now.screen !== row.screen) {
+      state.select(toggledAcrossPages(now, row.screen, row.node));
+      state.setCardFront("left");
+      return;
+    }
     const already = now.kind === "nodes" && now.screen === row.screen ? now.nodes : [];
     let nodes: ReadonlyArray<NodeId> = [row.node];
     const from = keys.shift && anchor.current !== null ? index.get(anchor.current) : undefined;
@@ -502,8 +515,12 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
         : [...already, row.node];
     }
     if (!keys.shift) anchor.current = row.key;
+    // What is chosen on other pages stays chosen while ⇧ or ⌘ adds here.
+    const also = (keys.shift || keys.meta) && now.kind === "nodes" ? now.also : undefined;
     state.select(
-      nodes.length > 0 ? { kind: "nodes", screen: row.screen, nodes } : { kind: "none" },
+      nodes.length > 0
+        ? { kind: "nodes", screen: row.screen, nodes, ...(also ? { also } : {}) }
+        : { kind: "none" },
     );
     state.seeChosen();
     state.setCardFront("left");

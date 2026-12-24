@@ -1772,8 +1772,11 @@ function useFrameWatching(store: DesignSessionStore) {
         set.add(node);
         wanted.set(screen, set);
       };
-      if (state.selection.kind === "nodes")
+      if (state.selection.kind === "nodes") {
         for (const node of state.selection.nodes) add(state.selection.screen, node);
+        for (const page of state.selection.also ?? [])
+          for (const node of page.nodes) add(page.screen, node);
+      }
       if (state.hover?.node) add(state.hover.screen, state.hover.node);
       if (state.editingText && !state.editingText.gone)
         add(state.editingText.screen, state.editingText.node);
