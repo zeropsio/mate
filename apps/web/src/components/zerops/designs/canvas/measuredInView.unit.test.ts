@@ -5,8 +5,9 @@ import type { DesignSource } from "../source";
 
 const page = (name: string) => `<title>${name}</title>\n<body>\n  <p>${name}</p>\n</body>\n`;
 
-const twoRows = (): DesignSource => ({
-  path: "app/design/shop",
+// Each case its own design: what a page measured is kept by design and page for the app's life.
+const twoRows = (path: string): DesignSource => ({
+  path,
   state: "live",
   files: new Map(
     [
@@ -25,31 +26,49 @@ const twoRows = (): DesignSource => ({
   putAsset: () => Promise.reject(new Error("no pictures here")),
 });
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts | if (!same) store.setState({ view }); → if (same) store.setState({ view });
-it("CNV-KEPT-LOOK-HOLDS: A design opened at the look the person left holds that look while its room settles after the opening (bars and cards coming), until they move the view; breaks: after a reload the page they looked at stands half a bar lower", () => {
-  const source = twoRows();
+// witness: apps/web/src/components/zerops/designs/designSession.ts | if (state.screens.length > 0) { → if (state.screens.length >= 0) {
+it("CNV-KEPT-LOOK-HOLDS: A design opened again stands at the look the person left, in the app's own order of events: the canvas stands before the Mate's files come, its room is measured after its first aim, the pages and their heights come later; the look holds through all of it, until the person moves the view; breaks: after a reload the design opens at its fit, or the page they looked at stands half a bar lower", () => {
+  const live = twoRows("app/design/kept");
+  const source: DesignSource = { ...live, state: "reading", files: new Map() };
   const store = createDesignSession(source, {
-    seen: { page: null, look: { s: "news.html", x: 100, y: 100, z: 0.5 } },
+    seen: { page: null, look: { s: "news.html", x: 100, y: 100, z: 1 } },
   });
-  store.getState().sync(source);
   const state = () => store.getState();
-  const middle = () => state().view.y + (state().places.get("news.html")!.y + 100) * 0.5;
-  state().setViewport({ width: 2000, height: 1072 });
+  const looked = () => {
+    const news = state().places.get("news.html")!;
+    return {
+      x: state().view.x + (news.x + 100) * state().view.zoom,
+      y: state().view.y + (news.y + 100) * state().view.zoom,
+      zoom: state().view.zoom,
+    };
+  };
+  // The first aim is in the canvas's guessed size, with nothing read: then it stands.
   state().openView();
   state().showCanvas(true);
-  expect(middle()).toBeCloseTo(536);
+  state().setViewport({ width: 2000, height: 1072 });
+  state().sync(live);
+  expect(looked()).toEqual({ x: 1000, y: 536, zoom: 1 });
 
+  // The bars come: the room is shorter; the heights come in.
   state().setViewport({ width: 2000, height: 1000 });
-  expect(middle()).toBeCloseTo(500);
+  const home = state().places.get("home.html")!;
+  state().setHeights(
+    new Map([
+      ["home.html", home.height + 900],
+      ["news.html", 1600],
+    ]),
+  );
+  expect(looked()).toEqual({ x: 1000, y: 500, zoom: 1 });
 
+  // The person's own move ends it.
   state().panBy(0, 40);
   state().setViewport({ width: 2000, height: 900 });
-  expect(middle()).toBeCloseTo(540);
+  expect(looked().y).toBeCloseTo(540);
 });
 
 // witness: apps/web/src/components/zerops/designs/designSession.ts | (screen) => state.heights.has(screen) && state.heights.get(screen) !== heights.get(screen), → (screen) => state.heights.get(screen) !== heights.get(screen),
 it("CNV-MEASURED-STAYS: As the pages' heights come in (after a reload) every page takes its true place at once, and the view holds the page in its middle where it stands on the screen; breaks: pages slide under the person's eyes, or keep a guessed order, a second after a reload", () => {
-  const source = twoRows();
+  const source = twoRows("app/design/measured");
   const store = createDesignSession(source);
   store.getState().sync(source);
   const state = () => store.getState();

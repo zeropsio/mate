@@ -1283,8 +1283,10 @@ export function createDesignSession(
    * and the view it gave: it holds as the room and the pages' heights settle after the opening
    * (the bars and cards coming, the heights coming in), until anything else moves the view.
    */
-  let lookHeld: RoomView | null = null;
+  let lookHeld: RoomView | null = options.seen?.look ?? null;
   let heldView: CanvasView | null = null;
+  /** Whether the canvas's room was measured once: before, its size is a guess. */
+  let roomKnown = false;
 
   const store = createStore<DesignSession>()((set, get) => {
     const say = (text: string, how?: { readonly takesBack: number }) =>
@@ -2249,7 +2251,7 @@ export function createDesignSession(
       woken: [],
       shown: false,
       openAt: null,
-      openLook: options.seen?.look ?? null,
+      openLook: null,
       viewport: { width: 800, height: 600 },
       view: { x: 0, y: 0, zoom: 0.25 },
       tool: "move",
@@ -2438,6 +2440,7 @@ export function createDesignSession(
       },
 
       setViewport: (viewport, leftBy = 0) => {
+        roomKnown = true;
         const { view } = get();
         set(leftBy === 0 ? { viewport } : { viewport, view: { ...view, x: view.x - leftBy } });
       },
@@ -2824,9 +2827,13 @@ export function createDesignSession(
       setMenu: (menu) => set({ menu }),
       openView: () => {
         const state = get();
+        // A page or a look asked for wins over where the person left the design.
+        if (state.openAt !== null || state.openLook !== null) lookHeld = null;
+        if (lookHeld !== null && aimHeld(state)) {
+          opened = true;
+          return;
+        }
         const looked = state.openLook === null ? null : lookOpens(state, state.openLook);
-        lookHeld = looked === null ? null : state.openLook;
-        heldView = looked;
         const asked = state.openAt === null ? null : screenBox(state, state.openAt);
         const view = looked
           ? looked
@@ -3306,6 +3313,37 @@ export function createDesignSession(
       },
     };
   });
+  /**
+   * Aims the view at the held look; false where it is refused (`keptViewOpens`), judged only once
+   * its page is placed at its measured height in the measured room, and then let go: the design
+   * opens as a fresh one. Until then the view is the look's as far as it is known, the person's,
+   * and nothing else moves it.
+   */
+  function aimHeld(state: DesignSessionState): boolean {
+    const look = lookHeld!;
+    const view = lookView(state, look);
+    if (view === null) {
+      // Its page is gone, or not placed yet.
+      if (state.screens.length > 0) {
+        lookHeld = null;
+        return false;
+      }
+      if (state.viewOwner !== "person") store.setState({ viewOwner: "person" });
+      return true;
+    }
+    if (roomKnown && state.heights.has(look.s) && lookOpens(state, look) === null) {
+      lookHeld = null;
+      return false;
+    }
+    const same =
+      view.zoom === state.view.zoom &&
+      Math.abs(view.x - state.view.x) < 0.5 &&
+      Math.abs(view.y - state.view.y) < 0.5;
+    heldView = same ? state.view : view;
+    if (!same || state.viewOwner !== "person")
+      store.setState({ view: heldView, viewOwner: "person" });
+    return true;
+  }
   store.subscribe((now, before) => {
     if (lookHeld === null) return;
     const settles =
@@ -3313,22 +3351,14 @@ export function createDesignSession(
       now.insetLeft !== before.insetLeft ||
       now.insetRight !== before.insetRight ||
       now.insetBottom !== before.insetBottom ||
-      now.places !== before.places;
+      now.places !== before.places ||
+      now.heights !== before.heights;
     if (!settles) {
       if (now.view !== before.view && now.view !== heldView) lookHeld = null;
       return;
     }
-    const view = lookView(now, lookHeld);
-    if (view === null) {
-      lookHeld = null;
-      return;
-    }
-    const same =
-      view.zoom === now.view.zoom &&
-      Math.abs(view.x - now.view.x) < 0.5 &&
-      Math.abs(view.y - now.view.y) < 0.5;
-    heldView = same ? now.view : view;
-    if (!same) store.setState({ view });
+    // Refused once it is known: the design opens as a fresh one.
+    if (!aimHeld(now)) now.openView();
   });
   store.getState().sync(source);
   return store;
