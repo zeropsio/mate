@@ -41,12 +41,13 @@ import { waitsOnPlatform } from "./stepRunsNow.logic";
 
 import { stepNowWords } from "~/zerops/runSteps/nowWords";
 import { stepOf, type StepKind, type StepPhrase, type WorkStep } from "~/zerops/runSteps/steps";
-import { stepTime } from "./runStepTime";
+import { jobStoodAt, stepTime } from "./runStepTime";
 import { ElapsedSince } from "./ConversationRows";
 import {
   ChatLineContext,
   InSlotContext,
   ListedContext,
+  MateAwaySinceContext,
   ResultPicturesContext,
 } from "./runCardContext";
 import type { ChatLine } from "./runChatLine";
@@ -313,7 +314,9 @@ export function StepBubble({
   const running = step.state === "running";
   // Its job runs on in the background: its row ticks the job's clock, the one place it ticks.
   const job = step.background?.state === "running" ? step.background : null;
-  const time = job === null ? stepTime(step) : <ElapsedSince since={job.startedAt} />;
+  const awaySince = use(MateAwaySinceContext);
+  const stoodAt = job === null ? null : jobStoodAt(job, awaySince);
+  const time = job === null ? stepTime(step) : (stoodAt ?? <ElapsedSince since={job.startedAt} />);
   const showsCode = script !== null;
   // In the log its code is one line: a script of several, or a line that runs
   // past the row, opens onto the whole of it.
@@ -366,7 +369,11 @@ export function StepBubble({
         failure !== null ? (
           <FailedMark failure={failure} />
         ) : (
-          <StepMark busy={job !== null} icon={STEP_GLYPH[step.kind]} running={running} />
+          <StepMark
+            busy={job !== null && stoodAt === null}
+            icon={STEP_GLYPH[step.kind]}
+            running={running}
+          />
         )
       }
     >

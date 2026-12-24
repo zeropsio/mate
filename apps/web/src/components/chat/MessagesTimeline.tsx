@@ -1371,6 +1371,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     )
   ) : (
     <TimelineProviders
+      awaySince={away?.since ?? null}
       changesLeft={changesLeft}
       earlier={earlierTurns}
       helpers={helperReading}

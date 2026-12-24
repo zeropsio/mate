@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
 import { formatWorkDuration } from "./conversation.logic";
-import type { StepKind, WorkStep } from "~/zerops/runSteps/steps";
+import type { BackgroundJob, StepKind, WorkStep } from "~/zerops/runSteps/steps";
 
 // ---------------------------------------------------------------------------
 // Shared with the rest of the card
@@ -45,6 +45,16 @@ export function stepTime(step: WorkStep): ReactNode {
   if (!TIMED.has(step.kind) || step.endedAt === null) return null;
   const ms = Date.parse(step.endedAt) - Date.parse(step.startedAt);
   return Number.isFinite(ms) && ms >= SLOW_STEP_MS ? formatWorkDuration(ms) : null;
+}
+
+/**
+ * How long a background job had run when its Mate got out of reach: nobody knows it runs on, so
+ * its line neither turns nor counts. Null while the Mate can be reached: then its clock ticks.
+ */
+export function jobStoodAt(job: BackgroundJob, awaySince: string | null): string | null {
+  if (awaySince === null) return null;
+  const ms = Date.parse(awaySince) - Date.parse(job.startedAt);
+  return Number.isFinite(ms) ? formatWorkDuration(Math.max(0, ms)) : null;
 }
 
 /**

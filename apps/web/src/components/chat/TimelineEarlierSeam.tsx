@@ -3,6 +3,7 @@ import { createContext, use, type ReactNode } from "react";
 import { Seam } from "./ConversationRows";
 import type { MessagesTimelineRow } from "./timelineRows/row";
 import { TimelineLoadEarlierHeader } from "./TimelineLoadEarlierHeader";
+import { MateAwaySinceContext } from "./runCardContext";
 import {
   TimelineChangesLeftCtx,
   TimelineHelpersCtx,
@@ -29,19 +30,24 @@ export function TimelineProviders({
   helpers,
   earlier,
   changesLeft,
+  awaySince,
   children,
 }: {
   readonly shared: TimelineRowSharedState;
   readonly helpers: TimelineHelpersReading;
   readonly earlier: EarlierTurns | null;
   readonly changesLeft: ReadonlySet<number>;
+  /** Since when the Mate is out of reach; null while it can be reached. */
+  readonly awaySince: string | null;
   readonly children: ReactNode;
 }) {
   return (
     <TimelineRowCtx value={shared}>
       <EarlierTurnsContext value={earlier}>
         <TimelineChangesLeftCtx value={changesLeft}>
-          <TimelineHelpersCtx value={helpers}>{children}</TimelineHelpersCtx>
+          <TimelineHelpersCtx value={helpers}>
+            <MateAwaySinceContext value={awaySince}>{children}</MateAwaySinceContext>
+          </TimelineHelpersCtx>
         </TimelineChangesLeftCtx>
       </EarlierTurnsContext>
     </TimelineRowCtx>

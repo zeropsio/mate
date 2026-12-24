@@ -174,3 +174,6 @@ export const CallGroupContext = createContext<{ readonly current: boolean } | nu
  * no mark and no code beside it — that still opens what it ran and printed.
  */
 export const ListedContext = createContext(false);
+
+/** Since when the conversation's Mate is out of reach; null while it can be reached. */
+export const MateAwaySinceContext = createContext<string | null>(null);
