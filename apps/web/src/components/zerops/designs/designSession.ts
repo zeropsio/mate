@@ -443,6 +443,8 @@ export interface DesignSessionState {
    * in undo, and go once it is back.
    */
   readonly heldForMate: boolean;
+  /** What waits could not be kept in this browser: leaving the page would lose it. */
+  readonly unkept: boolean;
   /** The Mate's own browser can bring a page of the web in as a screen. */
   readonly pagesOffered: boolean;
   /** The Mate finds open fonts by name and fetches them (`DesignSource.findFonts`). */
@@ -1608,18 +1610,22 @@ export function createDesignSession(
       const bySeat = new Map<string, OpStep[]>();
       for (const { step } of pending)
         bySeat.set(step.seat, [...(bySeat.get(step.seat) ?? []), step]);
+      let unkept = false;
       for (const seat of new Set([...keptSeats, ...bySeat.keys()])) {
         const fine = unsent.keep(
           { seat: order.seat, path: latest.path },
           seat,
           bySeat.get(seat) ?? [],
         );
-        if (!fine && !keepSaid) {
+        if (fine) continue;
+        unkept = true;
+        if (!keepSaid) {
           keepSaid = true;
           say("This browser cannot keep what you draw until your Mate has it. Keep this tab open.");
         }
       }
       keptSeats = new Set(bySeat.keys());
+      if (get().unkept !== unkept) set({ unkept });
     };
 
     /**
@@ -2522,6 +2528,7 @@ export function createDesignSession(
       // Drawing goes on while the Mate is away: what is drawn waits and is saved when it is back.
       mayEdit: source.mayEdit,
       heldForMate: false,
+      unkept: false,
       pagesOffered: source.bringPage !== undefined,
       fontsFound: source.findFonts !== undefined,
       hands: placeHands(source.hands, []),
