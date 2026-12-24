@@ -13,6 +13,7 @@ import {
 import { useAtomValue } from "@effect/atom-react";
 
 import { useTheme } from "../hooks/useTheme";
+import { afterPaint } from "../lib/afterPaint";
 import { appLazy } from "../lib/appChunks";
 import { useRecordMateOpened } from "../zerops/matesOpened";
 import { useMateReach } from "../zerops/useMateReadOnly";
@@ -172,6 +173,21 @@ export function CommandPalette({ children }: { children: ReactNode }) {
   }, [asking, filesAsk, setOpen, state.open, toggleMode]);
   useEffect(() => (asking ? dropWaitingFiles : undefined), [asking]);
 
+  // Making the whole app inert restyles all of it (20-40 ms): it waits for the palette's first
+  // frame, which then paints on the key's own commit. It ends with the palette, before focus returns.
+  const [inertSince, setInertSince] = useState(false);
+  useEffect(() => {
+    if (!state.open) return;
+    let live = true;
+    afterPaint(() => {
+      if (live) setInertSince(true);
+    });
+    return () => {
+      live = false;
+      setInertSince(false);
+    };
+  }, [state.open]);
+
   useEffect(
     () =>
       onOpenCommandPalette(() => {
@@ -194,7 +210,7 @@ export function CommandPalette({ children }: { children: ReactNode }) {
         }}
       >
         {/* Block background focus calls for the entire time the palette is open. */}
-        <div className="contents" inert={state.open}>
+        <div className="contents" inert={state.open && inertSince}>
           {children}
         </div>
         {opened ? (
