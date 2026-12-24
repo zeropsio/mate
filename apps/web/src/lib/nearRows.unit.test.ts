@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { watchNear } from "./nearRows";
+import { rowsAhead, watchNear } from "./nearRows";
 
 /** A list 600 px tall whose rows stand 72 px apart, `scrolled` px down; `laid` false: a closed sheet. */
 function listOf(count: number, laid = true) {
@@ -22,22 +22,21 @@ function listOf(count: number, laid = true) {
     scrolled = index * 72;
     events.dispatchEvent(new Event("scroll"));
   };
-  return { scrollTo, built, stop: () => stops.forEach((stop) => stop()) };
+  return { rows, scrollTo, built, stop: () => stops.forEach((stop) => stop()) };
 }
 
-// witness: apps/web/src/lib/nearRows.ts | top < view.bottom + BEYOND_PX → top < view.bottom + BEYOND_PX * 100
+// witness: apps/web/src/lib/nearRows.ts | return distance < BEYOND_PX; → return distance < BEYOND_PX * 100;
 it("WL-NEARROWS: The menu's rows in and near its view are built at once and the rest wait; breaks: every Mate of a large organisation is drawn before the first screen", () => {
   const { built, stop } = listOf(70);
   expect([...built]).toEqual(Array.from({ length: 14 }, (_, index) => index));
   stop();
 });
 
-// witness: apps/web/src/lib/nearRows.ts | scroller?.addEventListener("scroll", look, { passive: true }); → void look;
-it("WL-NEARJUMP: A jump of the menu builds the rows it lands on within its own scroll, and none it passed over; breaks: a frame shows rows not yet built", () => {
+// witness: apps/web/src/lib/nearRows.ts | nextFrame(() => { → ((then: () => void) => then())(() => {
+it("WL-NEARJUMP: A jump of the menu builds nothing inside its own scroll, the rows it lands on wait for the next frame; breaks: a scroll's own frame builds rows and drops frames", () => {
   const { scrollTo, built, stop } = listOf(70);
   scrollTo(60);
-  expect(built.has(60)).toBe(true);
-  expect(built.has(30)).toBe(false);
+  expect(built.has(60)).toBe(false);
   stop();
 });
 
@@ -46,4 +45,15 @@ it("WL-NEARCLOSED: A list not laid out, a phone's closed menu, builds its first 
   const { built, stop } = listOf(70, false);
   expect(built.size).toBe(16);
   stop();
+});
+
+// witness: apps/web/src/lib/nearRows.ts | return waiting.sort((a, b) => a.distance - b.distance); → return waiting.sort((a, b) => b.distance - a.distance);
+it("WL-NEARAHEAD: The rows not built yet are built ahead nearest to the view first, and a closed menu builds none ahead; breaks: a scroll down finds the next rows unbuilt while far ones were built", () => {
+  const open = listOf(70);
+  const closed = listOf(70, false);
+  const ahead = rowsAhead().map(({ row }) => open.rows.indexOf(row as never));
+  expect(ahead.slice(0, 3)).toEqual([14, 15, 16]);
+  expect(ahead).not.toContain(-1);
+  open.stop();
+  closed.stop();
 });
