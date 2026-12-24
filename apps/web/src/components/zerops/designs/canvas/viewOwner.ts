@@ -79,3 +79,41 @@ export function viewMove(input: {
     Math.abs(aim.y - now.y) < 1;
   return same ? null : aim;
 }
+
+interface Rect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** How much of the free room a page must fill, at least, for a view kept on it to be taken. */
+export const KEPT_SHARE = 1 / 5;
+
+/**
+ * Whether a view kept from before (where the person left the design, where they looked in
+ * another canvas) opens: only where a page stands in the free room it opens in, a fifth of that
+ * room at least, or the whole page. Else it is "fit": the design opens as a fresh one does, never
+ * on empty ground (the page was removed or moved meanwhile, or the room is another).
+ * `room` is the free room on the screen, `pages` the pages' boxes on the canvas.
+ */
+export function keptViewOpens(input: {
+  readonly view: View;
+  readonly room: Rect;
+  readonly pages: ReadonlyArray<Rect>;
+}): View | "fit" {
+  const { view, room, pages } = input;
+  const enough = room.width * room.height * KEPT_SHARE;
+  const stands = pages.some((page) => {
+    const left = view.x + page.x * view.zoom;
+    const top = view.y + page.y * view.zoom;
+    const right = left + page.width * view.zoom;
+    const bottom = top + page.height * view.zoom;
+    const width = Math.min(right, room.x + room.width) - Math.max(left, room.x);
+    const height = Math.min(bottom, room.y + room.height) - Math.max(top, room.y);
+    if (width <= 0 || height <= 0) return false;
+    const whole = width >= right - left - 0.5 && height >= bottom - top - 0.5;
+    return whole || width * height >= enough;
+  });
+  return stands ? view : "fit";
+}

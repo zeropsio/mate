@@ -57,7 +57,13 @@ import { agoWords } from "@t3tools/shared/timeWords";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 
 import { firstPageView, nothingDrawn } from "./canvas/firstSheet";
-import { READ_ZOOM, viewMove, type ViewCause, type ViewOwner } from "./canvas/viewOwner";
+import {
+  keptViewOpens,
+  READ_ZOOM,
+  viewMove,
+  type ViewCause,
+  type ViewOwner,
+} from "./canvas/viewOwner";
 import { innerEdits } from "./canvas/instanceSets";
 import { takeBackStep } from "./canvas/textPatch";
 import { changedElements, viewToSee } from "./canvas/undoSight";
@@ -1047,6 +1053,30 @@ function lookView(state: DesignSessionState, look: RoomView): CanvasView | null 
     x: (insetLeft + viewport.width - insetRight) / 2 - (box.x + look.x) * zoom,
     y: viewport.height / 2 - (box.y + look.y) * zoom,
   };
+}
+
+/**
+ * The view a look kept from before opens at, where a page stands in the free room it opens in
+ * (`keptViewOpens`); null where none does, or its page is not placed: the design opens as a fresh one.
+ */
+function lookOpens(state: DesignSessionState, look: RoomView): CanvasView | null {
+  const view = lookView(state, look);
+  if (view === null) return null;
+  const { viewport, insetLeft, insetRight, insetBottom } = state;
+  const opens = keptViewOpens({
+    view,
+    room: {
+      x: insetLeft,
+      y: 0,
+      width: viewport.width - insetLeft - insetRight,
+      height: viewport.height - insetBottom,
+    },
+    pages: state.screens.flatMap((screen) => {
+      const box = screenBox(state, screen);
+      return box === null ? [] : [box];
+    }),
+  });
+  return opens === "fit" ? null : opens;
 }
 
 /** Whether any of the screen stands in the canvas's view. */
@@ -2786,7 +2816,7 @@ export function createDesignSession(
       setMenu: (menu) => set({ menu }),
       openView: () => {
         const state = get();
-        const looked = state.openLook === null ? null : lookView(state, state.openLook);
+        const looked = state.openLook === null ? null : lookOpens(state, state.openLook);
         const asked = state.openAt === null ? null : screenBox(state, state.openAt);
         const view = looked
           ? looked

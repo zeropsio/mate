@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { viewMove, type ViewCause, type ViewOwner } from "./viewOwner";
+import { keptViewOpens, viewMove, type ViewCause, type ViewOwner } from "./viewOwner";
 
 const now = { x: 0, y: 0, zoom: 0.3 };
 const wider = { x: 120, y: 80, zoom: 0.2 };
@@ -39,5 +39,25 @@ it("CNV-VIEWOWNER: Only a view the person has not touched follows what others dr
       aim,
       to: moves ? aim : null,
     });
+  }
+});
+
+// witness: apps/web/src/components/zerops/designs/canvas/viewOwner.ts | return stands ? view : "fit"; → return view;
+it("CNV-KEPT-VIEW-OPENS: A view kept from before opens only where a page stands in the free room, a fifth of it or the whole page; else the design opens at its fit, as a fresh one; breaks: a design opened again shows empty ground and seems gone", () => {
+  const room = { x: 0, y: 0, width: 1000, height: 800 };
+  const page = { x: 0, y: 0, width: 1440, height: 2000 };
+  const phone = { x: 1500, y: 0, width: 390, height: 844 };
+  const cases: ReadonlyArray<
+    readonly [string, { x: number; y: number; zoom: number }, ReadonlyArray<typeof page>, boolean]
+  > = [
+    // what, view, pages, opens
+    ["inside a big page", { x: -200, y: -300, zoom: 0.5 }, [page], true],
+    ["a phone page whole in the room", { x: -700, y: 100, zoom: 0.5 }, [phone], true],
+    ["a sliver of a page at the edge", { x: 950, y: 0, zoom: 0.5 }, [page], false],
+    ["ground beyond every page", { x: -5000, y: -5000, zoom: 1 }, [page, phone], false],
+    ["no pages at all", { x: 0, y: 0, zoom: 1 }, [], false],
+  ];
+  for (const [what, view, pages, opens] of cases) {
+    expect([what, keptViewOpens({ view, room, pages }) !== "fit"]).toEqual([what, opens]);
   }
 });
