@@ -498,6 +498,7 @@ export async function nudge(store: DesignSessionStore, dx: number, dy: number) {
           ...(pin || byY !== 0 ? { top: px(at.y) } : {}),
         },
       })),
+      run,
     );
     const text = textNow();
     if (done && text !== undefined) nudged.set(store, { run, text, places });

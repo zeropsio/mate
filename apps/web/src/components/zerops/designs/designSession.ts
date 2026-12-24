@@ -718,6 +718,8 @@ export interface DesignSessionActions {
   readonly edit: (
     screen: string,
     edits: ScreenEdit | ReadonlyArray<ScreenEdit>,
+    /** The act and what it is done to: a run of it soon after itself is one step (`DesignChange.run`). */
+    run?: string,
   ) => AppliedEdit | null;
   /**
    * Several files changed as one: one write and one undo step (a component made from a selection,
@@ -2739,7 +2741,7 @@ export function createDesignSession(
         set({ selection: NOTHING_SELECTED });
       },
 
-      edit: (screen, given) => {
+      edit: (screen, given, run) => {
         // An element inside an instance changes in that instance's x-set (`instanceSets.ts`).
         const edits: ReadonlyArray<ScreenEdit> = Array.isArray(given)
           ? given
@@ -2754,6 +2756,7 @@ export function createDesignSession(
         const applied = get().changeDesign({
           screen: { file: screen, edits: inner.edits },
           files: inner.files,
+          ...(run === undefined ? {} : { run }),
         });
         // An element inside an instance stays selected: its set is no element of the screen's.
         const named = edits.flatMap((each) =>
