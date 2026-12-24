@@ -295,18 +295,24 @@ function usePool(groupId: string): {
   const orgId = useAccountOrgId();
   const members = useProjection(projectMates, orgId === null ? null : { orgId, groupId }, NO_MATES);
   const mateRows = useProjection(orgMateRows, orgId, NO_MATE_ROWS);
-  const automated = useMemo(() => {
-    const ids = new Set(
-      (members ?? []).flatMap((member) =>
-        member.automated && member.projectId !== null ? [member.projectId] : [],
+  const automatedIds = useMemo(
+    () =>
+      new Set(
+        (members ?? []).flatMap((member) =>
+          member.automated && member.projectId !== null ? [member.projectId] : [],
+        ),
       ),
-    );
-    return candidates
-      .filter((candidate) => ids.has(candidate.project.id))
-      .sort((a, b) =>
-        rowName(mateRows, a.project.id).localeCompare(rowName(mateRows, b.project.id)),
-      );
-  }, [candidates, members, mateRows]);
+    [members],
+  );
+  const automated = useMemo(
+    () =>
+      candidates
+        .filter((candidate) => automatedIds.has(candidate.project.id))
+        .sort((a, b) =>
+          rowName(mateRows, a.project.id).localeCompare(rowName(mateRows, b.project.id)),
+        ),
+    [candidates, automatedIds, mateRows],
+  );
   const pool = automated.map((candidate) => {
     const { tint, shape } = rowFace(mateRows, candidate.project.id);
     return {
@@ -328,7 +334,13 @@ function usePool(groupId: string): {
       ),
     [automated],
   );
-  return { pool, live, complete: held.complete && members !== undefined };
+  // The pool is HQ's automated Mates: where HQ names none, it is none, whatever the listing
+  // still reads; where it names some, it is whole once the listing is.
+  return {
+    pool,
+    live,
+    complete: members !== undefined && (automatedIds.size === 0 || held.complete),
+  };
 }
 
 /**
