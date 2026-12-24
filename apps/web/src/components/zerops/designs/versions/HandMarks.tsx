@@ -699,8 +699,16 @@ function waitingSpot(
     s.doing?.conversation === hand.conversation && s.askedScreen !== null
       ? screenBox(s, s.askedScreen)
       : null;
-  // Asked of one page: they wait beside it, one under the other, never on its words.
-  if (asked) return { x: asked.x + asked.width + 40 / zoom, y: asked.y + gap, zoom };
+  // Asked of one page: they wait beside it, one under the other, never on its words. Where a
+  // panel leaves no room for their names beside it (the names would turn back onto the page and
+  // lie on its photo), they wait under it, their names to the right.
+  if (asked) {
+    const beside = asked.x + asked.width + 40 / zoom;
+    const roomBeside = (s.viewport.width - s.insetRight - CHIP_ROOM - s.view.x) / zoom;
+    return beside <= roomBeside
+      ? { x: beside, y: asked.y + gap, zoom }
+      : { x: asked.x, y: asked.y + asked.height + 48 / zoom + gap, zoom };
+  }
   const furthest = (s.viewport.width - s.insetRight - CHIP_ROOM - 16 - s.view.x) / zoom;
   const beside = Math.max(...boxes.map((box) => box.x + box.width)) + 40 / zoom;
   if (beside <= furthest)
