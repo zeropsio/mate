@@ -6,14 +6,18 @@
  */
 import { changeWords } from "@t3tools/shared/design/changed";
 import { designFileKind } from "@t3tools/shared/design/format";
-import type { DesignClash } from "@t3tools/contracts";
 import { joinFile } from "@t3tools/shared/design/join";
+
+import type { DesignSource } from "../source";
 
 /** Work of the person's older than this is the design's by now: changing it takes nothing away. */
 const LATELY_MS = 10 * 60_000;
 
 /** What both changed, and what happened to the person's: `gone` taken away by the other, else `both`. */
-export type WorkMet = Pick<DesignClash, "file" | "of" | "label" | "tag"> & {
+export type WorkMet = Pick<
+  NonNullable<DesignSource["clashes"]>["list"][number],
+  "file" | "of" | "label" | "tag"
+> & {
   readonly kind: "gone" | "both";
 };
 
