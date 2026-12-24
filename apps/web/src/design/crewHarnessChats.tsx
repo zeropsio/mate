@@ -9,6 +9,7 @@
  * Mate's directory with its own fixtures in a registry of its own. Fixtures only: nothing here
  * ships.
  */
+import { agentCard } from "@t3tools/shared/agentCards";
 import { RegistryContext } from "@effect/atom-react";
 import { deriveCrewView } from "@t3tools/client-runtime/zerops/projections/crew";
 import { emptyAgentPanelModel } from "@t3tools/client-runtime/state/subagentRuntime";
@@ -27,7 +28,6 @@ import type { LegendListRef } from "@legendapp/list/react";
 import { AtomRegistry } from "effect/reactivity";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { parseCrewAsk } from "~/components/ask/crewAsk.logic";
 import { AppBarView, type AppBarViewProps } from "~/components/chat/appBar/AppBar";
 import { deriveDock } from "~/components/chat/conversationDock.logic";
 import { harnessRunCards } from "~/components/chat/__fixtures__/runCards";
@@ -93,7 +93,7 @@ export function crewCardFence(
       ...(seat.kind === "writer" && host !== null ? { host } : {}),
     })),
   });
-  return { code, key: parseCrewAsk(code)!.key };
+  return { code, key: agentCard("crew-ask", code)!.key };
 }
 
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();

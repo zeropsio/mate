@@ -1,6 +1,7 @@
+import { agentCard } from "@t3tools/shared/agentCards";
 import { expect, it } from "vite-plus/test";
 
-import { parseScheduleAsk, scheduleAskRequest } from "./scheduleAsk.logic";
+import { scheduleAskRequest } from "./scheduleAsk.logic";
 
 const fence = (fields: Record<string, unknown>) =>
   JSON.stringify({
@@ -11,11 +12,11 @@ const fence = (fields: Record<string, unknown>) =>
   });
 
 const requestOf = (fields: Record<string, unknown>) => {
-  const ask = parseScheduleAsk(fence(fields));
+  const ask = agentCard("schedule-ask", fence(fields));
   return ask === null ? null : scheduleAskRequest(ask, "Europe/Prague");
 };
 
-// witness: apps/web/src/components/ask/scheduleAsk.logic.ts | `${match[1]!.padStart(2, "0")}:${match[2]!}` → `${match[1]!}:${match[2]!}`
+// witness: packages/shared/src/agentCards.ts | `${match[1]!.padStart(2, "0")}:${match[2]!}` → `${match[1]!}:${match[2]!}`
 it("AK1: A schedule ask proposes the schedule its fence names, its weekday and its clock as HQ counts them and its zone the Mate's or else the person's, and a fence with no brief, a cadence HQ has not, a week with no day or a time off the clock proposes none; breaks: the card offers a schedule HQ refuses, or makes one on another day or at another time than the Mate proposed", () => {
   expect(requestOf({ every: "day", at: "3:00" })).toEqual({
     name: "Nightly dependency update",
@@ -37,5 +38,5 @@ it("AK1: A schedule ask proposes the schedule its fence names, its weekday and i
   expect(requestOf({ every: "week", at: "03:00" })).toBeNull();
   expect(requestOf({ every: "day", at: "24:00" })).toBeNull();
   expect(requestOf({ every: "day", at: "3pm" })).toBeNull();
-  expect(parseScheduleAsk("every night at three")).toBeNull();
+  expect(agentCard("schedule-ask", "every night at three")).toBeNull();
 });

@@ -1,4 +1,5 @@
 import type { CrewSeam } from "@t3tools/contracts";
+import { cardsDrawn } from "@t3tools/shared/agentCards";
 import type { WorkLogEntry } from "../../../session-logic";
 import type { ChapterTask } from "../chapterTask";
 import type { MessagesTimelineRow } from "./row";
@@ -12,8 +13,9 @@ export function crewSeamRow(
   return { kind: "crew-seam", id, createdAt: work.createdAt, seam, words: work.label };
 }
 
-/** Words that hold a crew's card: a `crew-run` or `crew-ask` fence (`ChatMarkdown`). */
-const CREW_FENCE = /^\s*```\s*crew-(?:run|ask)\b/mu;
+/** Words that hold a crew's card: a `crew-run` or `crew-ask` fence that drew one. */
+const holdsCrewCard = (words: string): boolean =>
+  cardsDrawn(words).some(({ kind, why }) => why === null && kind.startsWith("crew-"));
 
 /**
  * Which taken Board tasks a crew's card stands for in the conversation, decided from its rows so
@@ -29,7 +31,7 @@ export function crewCardTasks(
   const cards = new Set<number>();
   for (const [index, chapter] of chapters) {
     const row = rows[index];
-    if (row?.kind !== "message" || !CREW_FENCE.test(row.message.text)) continue;
+    if (row?.kind !== "message" || !holdsCrewCard(row.message.text)) continue;
     tasks.add(chapter.taskId);
     cards.add(index);
   }

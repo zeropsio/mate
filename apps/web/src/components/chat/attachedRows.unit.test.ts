@@ -1,3 +1,4 @@
+import { askKeyOf } from "@t3tools/shared/agentCards";
 import { crewRunsIn } from "@t3tools/client-runtime/zerops/crew/crews";
 import { crewSnapshotFixture } from "@t3tools/client-runtime/zerops/crew/testing/fixtures";
 import { MessageId, TurnId, type CrewSnapshot } from "@t3tools/contracts";
@@ -6,7 +7,6 @@ import { expect, it } from "vite-plus/test";
 import type { TimelineEntry } from "../../session-logic";
 import { deriveMessagesTimelineRows } from "./MessagesTimeline.logic";
 import { turnRunCards } from "./__fixtures__/runCards";
-import { askKeyOf } from "../ask/ask.logic";
 import { crewCardKeyAt } from "../ask/crewRunAsk.logic";
 import { crewRunEndKey, crewRunEndsOf } from "./useCrewRunEnds";
 

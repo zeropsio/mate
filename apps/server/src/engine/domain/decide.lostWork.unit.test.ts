@@ -186,7 +186,7 @@ const mcpRuns = (scene: ReturnType<typeof play>) =>
 const cardDue = (scene: ReturnType<typeof play>) =>
   scene.log.findLast((event) => event._tag === "WakeArmed" && event.kind === "mcp-ready");
 
-// witness: apps/server/src/engine/domain/decide.lostWork.ts | ...mcpReadyNotes(b), → ...mcpReadyNotes(b).filter((wake) => wake.dueAt === HELD_FOR_SEND),
+// witness: apps/server/src/engine/domain/decide.lostWork.ts | ...cardNotes(b)].filter( → ...cardNotes(b).filter((wake) => wake.dueAt === HELD_FOR_SEND)].filter(
 it("ED-MCPREADY: A finished MCP card wakes a Mate at rest once with its note, goes with a person's message already waiting instead, fired or not, and wakes nothing in an archived conversation; breaks: the Mate answers the card beside the person's message, or twice", () => {
   const atRest = play([...running, ended(1), cardFinished, cardFired, prepared(2)]);
   expect(mcpRuns(atRest)).toHaveLength(1);
@@ -218,7 +218,7 @@ it("ED-MCPREADY: A finished MCP card wakes a Mate at rest once with its note, go
   expect(Object.keys(archived.state.runs)).toEqual([r(1)]);
 });
 
-// witness: apps/server/src/engine/domain/decide.lostWork.ts | for (const wake of [b.state.wakes[lostWorkWakeId(b)], ...mcpReadyNotes(b)]) { → for (const wake of [b.state.wakes[lostWorkWakeId(b)]]) {
+// witness: apps/server/src/engine/domain/decide.lostWork.ts | for (const wake of [b.state.wakes[lostWorkWakeId(b)], ...cardNotes(b)]) { → for (const wake of [b.state.wakes[lostWorkWakeId(b)]]) {
 it("ED-MCPREADYREST: A finished MCP card's note waits out a running turn and comes due the moment the conversation is at rest, waking it once; breaks: the card finished while the Mate worked is never told", () => {
   const busy = [...running, cardFinished, cardFired];
   const held = play(busy);

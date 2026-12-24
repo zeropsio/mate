@@ -361,10 +361,10 @@ const answer = (id: string, time: string, turn: string, text: string): TimelineE
   },
 });
 
-// witness: apps/web/src/components/chat/timelineRows/crewRows.logic.ts | const CREW_FENCE = /^\s*```\s*crew-(?:run|ask)\b/mu; → const CREW_FENCE = /^\s*```\s*crew-ask\b/mu;
+// witness: apps/web/src/components/chat/timelineRows/crewRows.logic.ts | why === null && kind.startsWith("crew-") → kind === "crew-ask"
 it("CS-CREWCHAPTER: In a taken Board task's chapter, the Mate's answer holding a crew-run or crew-ask card is that task's one card, found by the task's anchor, and the chapter's own heading draws nothing, whatever the crew says now; a chapter whose answers hold no crew card keeps its heading; breaks: a chapter shows the task's own card with a lone Mark done and, under the Mate's answer, the crew's card for the same task", () => {
   const fence = (kind: string) =>
-    `Catalogue crew can take it.\n\n\`\`\`${kind}\n{"goal":"Show opening hours"}\n\`\`\``;
+    `Catalogue crew can take it.\n\n\`\`\`${kind}\n{"title":"Opening hours","goal":"Show opening hours"}\n\`\`\``;
   const timelineEntries = [
     message("brief-hours", "10:00", { task: hours }),
     answer("answer-hours", "10:05", "turn-hours", fence("crew-run")),

@@ -3,6 +3,7 @@
  * crew, Edit and Not now; once created, its set-up's steps; then one row saying it was created, once
  * the crew's work has its own card. These are its decisions; `CrewAsk.tsx` draws them.
  */
+import type { CrewAsk } from "@t3tools/shared/agentCards";
 import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import type { CrewLineUpSeat } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import { crewCardSeats } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
@@ -31,12 +32,7 @@ import { CREW_DEFAULT_LOGIN } from "../zerops/crew/CrewEditors.logic";
 import { crewGoalFields, crewGoalMarkdown, crewGoalTitleOf } from "../zerops/crew/CrewGoal.logic";
 import { crewSetupApply } from "../zerops/crew/CrewSetup.logic";
 import { NOT_NOW, type AskState } from "./ask.logic";
-import {
-  type CrewAsk,
-  type CrewAskStanding,
-  type CrewDraftLine,
-  crewAskState,
-} from "./crewAsk.logic";
+import { type CrewAskStanding, type CrewDraftLine, crewAskState } from "./crewAsk.logic";
 
 /**
  * What the card stands at: the crew it proposes, while no crew stands; that crew held by the Crew

@@ -5,6 +5,13 @@
  * from the conversation, so a reload shows the same: answered, or passed once the person wrote
  * about something else, it shrinks to its title and one line, with nothing left to press.
  */
+import {
+  PICTURE_CANVAS_RATIOS,
+  PICTURE_CANVASES,
+  PICTURE_SHAPES,
+  PICTURE_TOOLS,
+  type PictureAsk,
+} from "@t3tools/shared/agentCards";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
@@ -20,14 +27,8 @@ import { Button } from "../ui/button";
 import { AskCard, AskFooter, type AskStep, AskSteps } from "./AskCard";
 import type { AskState } from "./ask.logic";
 import {
-  PICTURE_CANVAS_RATIOS,
-  PICTURE_CANVASES,
-  PICTURE_SHAPES,
-  PICTURE_TOOLS,
   type PictureAnswer,
-  type PictureAsk,
   fileNameOf,
-  parsePictureAsk,
   pictureAnswerName,
   pictureAnswersOf,
   pictureAnswerWords,
@@ -89,22 +90,14 @@ export function usePictureAsks(messages: ReadonlyArray<ChatMessage> | undefined)
   return identity === held.identity ? held : { answers, passed };
 }
 
-/** A fence's card once its words are whole; words that set up no ask stay the code they are. */
+/** The card where its fence stands in the answer (`AgentCardFence`). */
 export function PictureAskFence({
-  code,
-  isStreaming,
+  ask,
   threadRef,
-  children,
 }: {
-  readonly code: string;
-  readonly isStreaming: boolean;
-  readonly threadRef: ScopedThreadRef | undefined;
-  readonly children: ReactNode;
+  readonly ask: PictureAsk;
+  readonly threadRef: ScopedThreadRef;
 }) {
-  const ask = useMemo(() => (isStreaming ? null : parsePictureAsk(code)), [code, isStreaming]);
-  // Half-written JSON is nothing to read: the card appears once the Mate finished it.
-  if (isStreaming) return null;
-  if (ask === null || threadRef === undefined) return children;
   return (
     // The card sits in an answer's words; it keeps its own rhythm, not the answer's paragraphs.
     <div className="chat-markdown-island my-4 max-w-[34rem]">

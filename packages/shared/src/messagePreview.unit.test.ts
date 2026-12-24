@@ -93,7 +93,7 @@ describe("secrets in a text that leaves the Mate", () => {
   });
 });
 
-// witness: packages/shared/src/messagePreview.ts | return quoteWords(contextWords(markdown)) → return quoteWords(markdown)
+// witness: packages/shared/src/messagePreview.ts | return quoteWords(contextWords(cardTitles(markdown))) → return quoteWords(cardTitles(markdown))
 it("SH-PREVIEW-CONTEXT: A message's quote in a row leaves out what it carries for its agent and says a pointed-at place as its chip does; breaks: a Mate's row reads \"You: @coffee/home.html:6 Make this…\" or quotes the design's source", () => {
   expect(
     messagePreviewText(

@@ -11,6 +11,7 @@
  * Served by the dev server at `/design-asks.html`. Fixtures only: nothing here ships, and no
  * route imports this module.
  */
+import { agentCard } from "@t3tools/shared/agentCards";
 import { deriveZeropsThreadModel, operationLineWords } from "@t3tools/client-runtime/zerops/model";
 import type { ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
 import { remoteRefusalWords } from "@t3tools/shared/hqGitTargets";
@@ -40,7 +41,7 @@ import {
 } from "~/components/ask/ScheduleAsk";
 import { StartAsk } from "~/components/ask/StartAsk";
 import { startAskRows } from "~/components/ask/startAsk.logic";
-import { parseScheduleAsk, scheduleAskRequest } from "~/components/ask/scheduleAsk.logic";
+import { scheduleAskRequest } from "~/components/ask/scheduleAsk.logic";
 import { AppSchedulesView } from "~/components/zerops/projectAutomation/sourceForms";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -1599,7 +1600,8 @@ function OrganizationScope() {
   );
 }
 
-const SCHEDULE_ASK = parseScheduleAsk(
+const SCHEDULE_ASK = agentCard(
+  "schedule-ask",
   JSON.stringify({
     title: "Update the dependencies every night",
     why: "You've asked me to do this three Mondays running; a schedule does it while nobody is here.",

@@ -5,6 +5,7 @@
  * said before the press. The limit is the account's, as its provider reports its windows
  * (`usageLimitedUntil`), the same fact the model picker reads.
  */
+import type { CrewAskCrewmate } from "@t3tools/shared/agentCards";
 import type { HourClock } from "@t3tools/shared/dateWords";
 import {
   CREW_LIMIT_PRESS,
@@ -21,7 +22,7 @@ import type {
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import { usageLimitedUntil } from "@t3tools/shared/usageLimits";
 
-import type { CrewAskCrewmate, CrewAskRunsOn } from "../../ask/crewAsk.logic";
+import type { CrewAskRunsOn } from "../../ask/crewAsk.logic";
 import { crewLoginOptions } from "./CrewEditors.logic";
 
 /** A login work can go on with now: whether its agent hosts the crew tools a lead needs. */

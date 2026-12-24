@@ -1,11 +1,13 @@
+import { agentCard } from "@t3tools/shared/agentCards";
 import { MessageId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import type { ChatMessage } from "~/types";
-import { parsePictureAsk, pictureAnswerName, pictureAnswersOf } from "./pictureAsk.logic";
+import { pictureAnswerName, pictureAnswersOf } from "./pictureAsk.logic";
 
 const at = "2026-12-13T12:00:00.000Z";
-const ask = parsePictureAsk(
+const ask = agentCard(
+  "picture-ask",
   JSON.stringify({
     do: "edit",
     title: "Cut out",

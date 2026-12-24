@@ -1,3 +1,5 @@
+import { cardTitles } from "./agentCards.ts";
+
 /**
  * The opening words of a chat message, the way a list row quotes them: one
  * line, markdown's marks dropped, cut at a word well within
@@ -78,10 +80,11 @@ function contextWords(markdown: string): string {
 
 /**
  * A markdown message as plain words on one line, every one of them: what a
- * preview cuts, and what a search quotes around the words it found.
+ * preview cuts, and what a search quotes around the words it found. A card the
+ * Mate drew is said by its title, never by its JSON.
  */
 export function messageWords(markdown: string): string {
-  return quoteWords(contextWords(markdown))
+  return quoteWords(contextWords(cardTitles(markdown)))
     .replace(FENCE_LINE, "")
     .replace(HORIZONTAL_RULE, "")
     .replace(TABLE_RULE, "")
@@ -125,7 +128,7 @@ export function messagePreviewText(markdown: string): string | null {
  * Null when no line has any.
  */
 export function firstLineWords(markdown: string): string | null {
-  for (const line of markdown.split("\n")) {
+  for (const line of cardTitles(markdown).split("\n")) {
     const words = messagePreviewText(line);
     if (words !== null) return words;
   }

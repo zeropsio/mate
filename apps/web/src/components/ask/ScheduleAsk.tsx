@@ -7,6 +7,7 @@
  * HQ's answer to this card's press. A project with no automated Mates says so, with the press that
  * adds them; anyone but an Owner or Admin reads who can.
  */
+import type { ScheduleAsk } from "@t3tools/shared/agentCards";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import type { HqScheduleRequest, HqScheduleView } from "@t3tools/shared/hqIntake";
 import { viewerOffers } from "@t3tools/client-runtime/zerops/teamRoles";
@@ -34,8 +35,6 @@ import { AppSchedulesView } from "../zerops/projectAutomation/sourceForms";
 import { AskCard, AskFooter } from "./AskCard";
 import type { AskState } from "./ask.logic";
 import {
-  type ScheduleAsk,
-  parseScheduleAsk,
   scheduleAskMade,
   scheduleAskNotNowWords,
   scheduleAskRequest,
@@ -58,22 +57,14 @@ export function useScheduleAsksSetAside(
   return identity === held.identity ? held.setAside : setAside;
 }
 
-/** A fence's card once its words are whole; words that propose no schedule stay the code they are. */
+/** The card where its fence stands in the answer (`AgentCardFence`). */
 export function ScheduleAskFence({
-  code,
-  isStreaming,
+  ask,
   threadRef,
-  children,
 }: {
-  readonly code: string;
-  readonly isStreaming: boolean;
-  readonly threadRef: ScopedThreadRef | undefined;
-  readonly children: ReactNode;
+  readonly ask: ScheduleAsk;
+  readonly threadRef: ScopedThreadRef;
 }) {
-  const ask = useMemo(() => (isStreaming ? null : parseScheduleAsk(code)), [code, isStreaming]);
-  // Half-written JSON is nothing to read: the card appears once the Mate finished it.
-  if (isStreaming) return null;
-  if (ask === null || threadRef === undefined) return children;
   return (
     // The card sits in an answer's words; it keeps its own rhythm, not the answer's paragraphs.
     <div className="chat-markdown-island my-4 max-w-[34rem]">

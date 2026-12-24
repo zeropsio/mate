@@ -6,149 +6,9 @@
  * back is the person's next message, its pictures named for the ask and the step they answer, so
  * the card reads its progress from the conversation itself.
  */
+import { agentCard, PICTURE_TOOLS, type PictureAsk } from "@t3tools/shared/agentCards";
 import { oneOrMany } from "@t3tools/shared/listWords";
 import { type ChatImageAttachment, type ChatMessage, isImageAttachment } from "~/types";
-import { askKeyOf } from "./ask.logic";
-
-/** The shapes a picture from words can have, and the words the card says. */
-export const PICTURE_SHAPES = {
-  square: "Square",
-  portrait: "Portrait",
-  landscape: "Landscape",
-  widescreen: "Widescreen",
-} as const;
-type PictureShape = keyof typeof PICTURE_SHAPES;
-
-/**
- * The editing tools an edit can open on, by Adobe's ids, and their names as Adobe Express says
- * them, in sentence case (its partner brand guide).
- */
-export const PICTURE_TOOLS = {
-  "remove-background": "Remove background",
-  "gen-fill": "Generative fill",
-  "remove-object": "Remove object",
-  "insert-object": "Insert object",
-  "crop-image": "Crop image",
-  "resize-image": "Resize image",
-  "auto-enhance": "Enhance image",
-  erase: "Erase",
-} as const;
-type PictureTool = keyof typeof PICTURE_TOOLS;
-
-/** The places in an app a design can be made for, and the words the card says. */
-export const PICTURE_CANVASES = {
-  "link-preview": "Link preview, 1200 × 630",
-  "page-banner": "Page banner, 1920 × 640",
-  "email-header": "Email header, 600 × 200",
-  logo: "Logo, 500 × 500",
-} as const;
-export type PictureCanvas = keyof typeof PICTURE_CANVASES;
-
-/** Each canvas's width over its height: the card draws the design's room in its shape. */
-export const PICTURE_CANVAS_RATIOS: Readonly<Record<PictureCanvas, number>> = {
-  "link-preview": 1200 / 630,
-  "page-banner": 1920 / 640,
-  "email-header": 600 / 200,
-  logo: 1,
-};
-
-/** An edit names a handful of pictures, one press each. */
-const MOST_PICTURES = 12;
-const LONGEST_TEXT = 2000;
-
-interface PictureAskHead {
-  /** The ask's name in its conversation: the same fence is the same ask. */
-  readonly key: string;
-  /** A verb and its subject: "Make the homepage hero". */
-  readonly title: string;
-  readonly why: string | undefined;
-  /** Where the Mate puts what comes back: a file, a folder. */
-  readonly target: string | undefined;
-}
-
-export type PictureAsk = PictureAskHead &
-  (
-    | {
-        readonly kind: "generate";
-        readonly prompt: string;
-        readonly shape: PictureShape;
-        /** A picture the new one should look like. */
-        readonly styleLike: string | undefined;
-      }
-    | {
-        readonly kind: "edit";
-        readonly tool: PictureTool;
-        readonly pictures: ReadonlyArray<string>;
-      }
-    | {
-        readonly kind: "design";
-        /** What Adobe's template search starts on. */
-        readonly templates: string | undefined;
-        readonly canvas: PictureCanvas | undefined;
-        /** A picture placed on the canvas: a screenshot the Mate took. */
-        readonly startWith: string | undefined;
-        /** Words for the design, for the person to paste. */
-        readonly words: string | undefined;
-      }
-  );
-
-function text(value: unknown): string | undefined {
-  if (typeof value !== "string") return undefined;
-  const trimmed = value.trim();
-  return trimmed.length === 0 ? undefined : trimmed.slice(0, LONGEST_TEXT);
-}
-
-function isKey<T extends object>(table: T, value: unknown): value is keyof T {
-  return typeof value === "string" && Object.hasOwn(table, value);
-}
-
-/** The ask a `picture-ask` fence sets up, or `null` for words that set up none. */
-export function parsePictureAsk(source: string): PictureAsk | null {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(source);
-  } catch {
-    return null;
-  }
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
-  const fields = raw as Record<string, unknown>;
-  const title = text(fields.title);
-  if (title === undefined) return null;
-  const head = {
-    key: askKeyOf(source.trim()),
-    title,
-    why: text(fields.why),
-    target: text(fields.for),
-  };
-  switch (fields.do) {
-    case "generate": {
-      const prompt = text(fields.prompt);
-      if (prompt === undefined) return null;
-      const shape = isKey(PICTURE_SHAPES, fields.shape) ? fields.shape : "landscape";
-      return { ...head, kind: "generate", prompt, shape, styleLike: text(fields.styleLike) };
-    }
-    case "edit": {
-      if (!isKey(PICTURE_TOOLS, fields.tool) || !Array.isArray(fields.pictures)) return null;
-      const pictures = fields.pictures
-        .map(text)
-        .filter((picture): picture is string => picture !== undefined)
-        .slice(0, MOST_PICTURES);
-      if (pictures.length === 0) return null;
-      return { ...head, kind: "edit", tool: fields.tool, pictures };
-    }
-    case "design":
-      return {
-        ...head,
-        kind: "design",
-        templates: text(fields.templates),
-        canvas: isKey(PICTURE_CANVASES, fields.size) ? fields.size : undefined,
-        startWith: text(fields.startWith),
-        words: text(fields.words),
-      };
-    default:
-      return null;
-  }
-}
 
 /** How many presses the ask takes: one per picture to edit, else one. */
 export function pictureAskSteps(ask: PictureAsk): number {
@@ -267,7 +127,7 @@ function asksIn(message: ChatMessage): ReadonlyArray<string> {
   let keys = asked.get(message);
   if (keys === undefined) {
     keys = [...message.text.matchAll(FENCE)].flatMap((match) => {
-      const ask = parsePictureAsk(match[1] ?? "");
+      const ask = agentCard("picture-ask", match[1] ?? "");
       return ask === null ? [] : [ask.key];
     });
     asked.set(message, keys);

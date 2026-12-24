@@ -10,10 +10,7 @@ import { ChangeToken } from "./zerops/ChangeToken";
 import { namesChangeElsewhere } from "./chat/changeMentions";
 import { useTimelineRowReading } from "./chat/timelineRowReads";
 import { ZeropsChangeLinkChip } from "./zerops/ZeropsChangeLinkChip";
-import { CrewAskFence } from "./ask/CrewAsk";
-import { CrewRunAskFence } from "./ask/CrewRunAsk";
-import { ScheduleAskFence } from "./ask/ScheduleAsk";
-import { PictureAskFence } from "./ask/PictureAsk";
+import { AgentCardFence } from "./ask/AgentCardFence";
 import { ExpressDesignLinkChip } from "./express/ExpressDesignLinkChip";
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -37,6 +34,7 @@ import type {
   ThreadLinkedPullRequest,
 } from "@t3tools/contracts";
 import { faviconUrlForOrigin } from "@t3tools/shared/favicon";
+import { isAgentCard } from "@t3tools/shared/agentCards";
 import { GITHUB_ALERT_WORDS } from "@t3tools/shared/messagePreview";
 import {
   isAtomCommandInterrupted,
@@ -3047,9 +3045,15 @@ const CHAT_MARKDOWN_COMPONENTS = {
     return <MarkdownDetails open={detailsOpen}>{children}</MarkdownDetails>;
   },
   pre: function MarkdownPre({ node, children, ...props }) {
-    const { diffThemeName, isStreaming, onRunShellCommand, resolvedTheme, text, threadRef } = use(
-      ChatMarkdownRendererContext,
-    );
+    const {
+      diffThemeName,
+      isStreaming,
+      onRunShellCommand,
+      onTaskListChange,
+      resolvedTheme,
+      text,
+      threadRef,
+    } = use(ChatMarkdownRendererContext);
     const variant = use(ChatMarkdownVariantContext);
     const codeBlock = extractCodeBlock(children);
     if (!codeBlock) {
@@ -3078,68 +3082,16 @@ const CHAT_MARKDOWN_COMPONENTS = {
         </Suspense>
       </RenderErrorBoundary>
     );
-    // A picture the Mate set up for the person to make, edit or design (`PictureAsk`).
-    if (language === "picture-ask" && variant !== "person") {
-      return (
-        <PictureAskFence code={codeBlock.code} isStreaming={isStreaming} threadRef={threadRef}>
-          <MarkdownCodeBlock
-            code={codeBlock.code}
-            language={language}
-            fenceTitle={fenceTitle}
-            theme={resolvedTheme}
-            isStreaming={isStreaming}
-          >
-            {highlightedCode}
-          </MarkdownCodeBlock>
-        </PictureAskFence>
-      );
-    }
-    // A crew the Mate set up for the person to start (`CrewAsk`).
-    if (language === "crew-ask" && variant !== "person") {
-      return (
-        <CrewAskFence code={codeBlock.code} isStreaming={isStreaming} threadRef={threadRef}>
-          <MarkdownCodeBlock
-            code={codeBlock.code}
-            language={language}
-            fenceTitle={fenceTitle}
-            theme={resolvedTheme}
-            isStreaming={isStreaming}
-          >
-            {highlightedCode}
-          </MarkdownCodeBlock>
-        </CrewAskFence>
-      );
-    }
-    // Work the Mate gives the crew it has, for the person to start (`CrewRunAsk`).
-    if (language === "crew-run" && variant !== "person") {
-      return (
-        <CrewRunAskFence code={codeBlock.code} isStreaming={isStreaming} threadRef={threadRef}>
-          <MarkdownCodeBlock
-            code={codeBlock.code}
-            language={language}
-            fenceTitle={fenceTitle}
-            theme={resolvedTheme}
-            isStreaming={isStreaming}
-          >
-            {highlightedCode}
-          </MarkdownCodeBlock>
-        </CrewRunAskFence>
-      );
-    }
-    // A schedule the Mate proposed for the project's automated Mates (`ScheduleAsk`).
-    if (language === "schedule-ask" && variant !== "person") {
-      return (
-        <ScheduleAskFence code={codeBlock.code} isStreaming={isStreaming} threadRef={threadRef}>
-          <MarkdownCodeBlock
-            code={codeBlock.code}
-            language={language}
-            fenceTitle={fenceTitle}
-            theme={resolvedTheme}
-            isStreaming={isStreaming}
-          >
-            {highlightedCode}
-          </MarkdownCodeBlock>
-        </ScheduleAskFence>
+    // A card the Mate drew for the person: a crew, work for it, a schedule, a picture. A file that
+    // shows one (its tasks are the reader's to tick) keeps the code it holds.
+    if (
+      isAgentCard(language) &&
+      variant !== "person" &&
+      threadRef !== undefined &&
+      onTaskListChange === undefined
+    ) {
+      return isStreaming ? null : (
+        <AgentCardFence code={codeBlock.code} kind={language} threadRef={threadRef} />
       );
     }
     if (language === "mermaid") {

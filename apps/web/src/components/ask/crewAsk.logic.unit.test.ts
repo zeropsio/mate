@@ -1,3 +1,4 @@
+import { agentCard } from "@t3tools/shared/agentCards";
 import { expect, it } from "vite-plus/test";
 
 import {
@@ -7,7 +8,6 @@ import {
   crewAskStanding,
   crewAskState,
   crewDraftLine,
-  parseCrewAsk,
 } from "./crewAsk.logic";
 import type { AskState } from "./ask.logic";
 import {
@@ -91,7 +91,8 @@ it("AK16: A crew card that names no Draft says, while its Start can still be pre
 
 // witness: apps/web/src/components/ask/crewCard.logic.ts |   return { kind: "ready", definition, apply: { ...apply, from } }; →   return { kind: "ready", definition, apply };
 it("AK17: A crew card's Create crew saves the crew it proposed with its goal and creates it from the card's conversation, a crew with a lead on its first run with the values its row holds in the card's Draft; a builder the card placed nowhere among several places waits for Edit; breaks: the card's conversation goes on while the crew is still being created, or a builder starts on a place nobody chose", () => {
-  const ask = parseCrewAsk(
+  const ask = agentCard(
+    "crew-ask",
     JSON.stringify({
       title: "Set up a crew to catalogue every component",
       goal: "Catalogue every component.",
@@ -204,7 +205,8 @@ it("AK21: A crew card whose start its Draft refused says why in place under its 
 
 // witness: apps/web/src/components/ask/crewAsk.logic.ts |       check: crewmate.check, →       check: undefined,
 it("AK30: A crew card's builder starts with the check the card named for it, and a reviewer with none; breaks: a builder's work that breaks the build lands with nothing sending it back to fix", () => {
-  const ask = parseCrewAsk(
+  const ask = agentCard(
+    "crew-ask",
     JSON.stringify({
       title: "Set up a crew to catalogue every component",
       goal: "Catalogue every component.",
@@ -241,7 +243,8 @@ it("AK30: A crew card's builder starts with the check the card named for it, and
 
 // witness: apps/web/src/components/ask/crewAsk.logic.ts |       setup: crewmate.setup, →       setup: undefined,
 it("AK33: A crew card's builder starts with the setup the card named for it, and a reviewer with none; breaks: every builder's fresh copy starts without its dependencies installed, and its first build fails", () => {
-  const ask = parseCrewAsk(
+  const ask = agentCard(
+    "crew-ask",
     JSON.stringify({
       title: "Set up a crew to catalogue every component",
       goal: "Catalogue every component.",
@@ -300,7 +303,8 @@ it("AK40: A crew card whose proposed crew Edit put in the Crew tab offers none o
 it("AK-RUNSON: A crew card's line-up says under each crewmate what it runs on, its model and effort as its login's catalog names them, for a crew it proposes and a standing crew it offers alike, and a crewmate whose agent the Mate is not signed in to says the login it starts on instead; breaks: a lead starts on a large model at high effort while the card said nothing of it before the press", () => {
   // Synthetic logins: the Mate is signed in to the first agent only.
   const agentA = crewLogin("claudeAgent", "claudeAgent", "Agent A", [["model-x", "Model X"]]);
-  const ask = parseCrewAsk(
+  const ask = agentCard(
+    "crew-ask",
     JSON.stringify({
       title: "Set up a crew for the guestbook",
       goal: "Give the guestbook hearts.",

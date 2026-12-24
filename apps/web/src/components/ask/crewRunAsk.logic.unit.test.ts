@@ -1,3 +1,4 @@
+import { agentCard } from "@t3tools/shared/agentCards";
 import { crewTaskCardHold } from "@t3tools/client-runtime/zerops/crew/crews";
 import { crewSnapshotFixture } from "@t3tools/client-runtime/zerops/crew/testing/fixtures";
 import { type CrewSnapshot, ThreadId } from "@t3tools/contracts";
@@ -6,7 +7,7 @@ import { expect, it } from "vite-plus/test";
 
 import { crewStartFromCard } from "../zerops/crew/CrewRunDialog.logic";
 import { crewSetupApply } from "../zerops/crew/CrewSetup.logic";
-import { crewDraftLine, parseCrewAsk } from "./crewAsk.logic";
+import { crewDraftLine } from "./crewAsk.logic";
 import {
   crewCardCrew,
   crewCardCrews,
@@ -16,7 +17,6 @@ import {
   crewCardsNewest,
   crewReportOf,
   crewRunFrom,
-  parseCrewRunAsk,
 } from "./crewRunAsk.logic";
 
 // witness: apps/web/src/components/ask/crewRunAsk.logic.ts | return text.trimStart().slice(CREW_REPORT_OPENER.length).trim(); → return text.trimStart().trim();
@@ -33,8 +33,8 @@ it("AK6: The crew's report on a run a card started reads as the crew's words alo
 it("AK12: A crew run and a crew setup card hand the Draft their fence names to the start, and a fence whose Draft does not read is no card; breaks: the crew builds on main while its card names a Draft", () => {
   const run = { title: "Run the crew", goal: "Add a map." };
   const setup = { ...run, crew: [{ name: "Theo", role: "builder", part: "Builds the map." }] };
-  const runOf = (draft: object) => parseCrewRunAsk(JSON.stringify({ ...run, ...draft }));
-  const setupOf = (draft: object) => parseCrewAsk(JSON.stringify({ ...setup, ...draft }));
+  const runOf = (draft: object) => agentCard("crew-run", JSON.stringify({ ...run, ...draft }));
+  const setupOf = (draft: object) => agentCard("crew-ask", JSON.stringify({ ...setup, ...draft }));
   const draft = { number: 3 };
   expect([
     runOf({ draft })?.draft,
@@ -66,16 +66,15 @@ it("AK12: A crew run and a crew setup card hand the Draft their fence names to t
   ]);
 });
 
-// witness: apps/web/src/components/ask/crewAsk.logic.ts | text(value, Infinity); → text(value, 4000);
+// witness: packages/shared/src/agentCards.ts | const goal = text(fields.goal); → const goal = text(fields.goal, 4000);
 it("AK-WHOLEGOAL: A crew card gives its crew the whole goal its fence holds, however long, under its title in plain words; breaks: the end of a long brief, its rules and when it is done, never reaches the crew and nobody is told", () => {
   const goal = `${"Build the valley. ".repeat(400)}Never release it.`;
   const run = { title: "# Push the game further", goal };
   const setup = { ...run, crew: [{ name: "Theo", role: "builder", part: "Builds the map." }] };
   expect(
-    [parseCrewRunAsk(JSON.stringify(run)), parseCrewAsk(JSON.stringify(setup))].map((ask) => [
-      ask?.title,
-      ask?.goal === goal,
-    ]),
+    [agentCard("crew-run", JSON.stringify(run)), agentCard("crew-ask", JSON.stringify(setup))].map(
+      (ask) => [ask?.title, ask?.goal === goal],
+    ),
   ).toEqual([
     ["Push the game further", true],
     ["Push the game further", true],

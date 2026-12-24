@@ -5,6 +5,7 @@
  * offer of that crew: the proposal the card draws, the press that starts the task on what the card
  * picked, and what came of it (`useCrewRunOffer`). A card reads these and decides nothing.
  */
+import type { CrewRunAsk } from "@t3tools/shared/agentCards";
 import { useNowMs } from "~/zerops/useNowMs";
 import type { CrewLineUpReader } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import { type CrewMeter, crewMetered } from "@t3tools/client-runtime/zerops/crew/crewMeter";
@@ -50,7 +51,7 @@ import { useCrewReader, useCrewReviewer } from "../zerops/crew/useCrewReader";
 import type { CrewDraftLine } from "./crewAsk.logic";
 import { crewProposalSeats } from "./crewCard.logic";
 import type { CrewProposal } from "./crewOnCard.logic";
-import { type CrewRunAsk, crewRunBrief } from "./crewRunAsk.logic";
+import { crewRunBrief } from "./crewRunAsk.logic";
 
 /** Who a crew's task card names beside its crew. */
 export interface CrewTaskFrameRead {

@@ -1,9 +1,10 @@
+import { crewFenceBaseOf } from "@t3tools/shared/agentCards";
 import { RECIPE_REPO } from "@t3tools/shared/recipeRepo";
 import { expect, it } from "vite-plus/test";
 
 import { mateOpenDrafts } from "../projectFlow.ts";
 import { navigationStandingLiteral, readyDraftReader } from "../standingLiterals.ts";
-import { crewFenceBaseOf, crewRunBase } from "./crewRunBase.ts";
+import { crewRunBase } from "./crewRunBase.ts";
 
 const open = [
   { repos: [{ repo: "app", hasHead: true }], number: 3, title: "First page" },

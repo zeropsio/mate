@@ -16,78 +16,27 @@ import { CREW_TASK_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import { isZeropsInstanceRunnable } from "@t3tools/client-runtime/data";
 import type { MateOpenDraft } from "@t3tools/client-runtime/zerops/projectFlow";
-import {
-  type CrewFenceBase,
-  crewFenceBaseOf,
-} from "@t3tools/client-runtime/zerops/crew/crewRunBase";
 import type { ZeropsAgentAvailability } from "@t3tools/client-runtime/zerops/agentAvailability";
 import { ZEROPS_AGENT_NAMES } from "@t3tools/client-runtime/zerops/agentSignIn";
 import {
   agentIdForDriverKind,
   type CrewRunDraftKey,
   isZeropsAgentId,
-  type CrewMemberKind,
   type CrewRun,
   type CrewStatus,
   type ProviderInstanceId,
   type ServerProvider,
   type ZeropsAgentId,
 } from "@t3tools/contracts";
+import type { CrewAsk, CrewAskCrewmate } from "@t3tools/shared/agentCards";
 import { onlyCrewPlace, type CrewPlaces } from "@t3tools/shared/crewHome";
 import type { CrewAskSeat } from "@t3tools/shared/crewTemplates";
 import { codeReposOf } from "@t3tools/shared/recipeRepo";
 
 import { crewLoginOptions } from "../zerops/crew/CrewEditors.logic";
-import { type AskState, askKeyOf } from "./ask.logic";
+import type { AskState } from "./ask.logic";
 import { crewLoginLimitedUntil } from "../zerops/crew/crewLimit.logic";
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
-
-/** The roles a fence names, as the crew's kinds: a builder changes files, a reviewer reads. */
-const ROLES: Readonly<Record<string, CrewMemberKind>> = {
-  lead: "lead",
-  builder: "writer",
-  reviewer: "reader",
-};
-
-/** A crew of eight tints, one of them the Mate's. */
-const MOST_CREWMATES = 7;
-const LONGEST_NAME = 40;
-const LONGEST_PART = 240;
-const LONGEST_TEXT = 4000;
-
-/** One crewmate as the Mate set it up: its agent, model and effort as the Mate named them. */
-export interface CrewAskCrewmate {
-  readonly name: string;
-  readonly kind: CrewMemberKind;
-  /** One line: what it is responsible for. */
-  readonly part: string;
-  readonly agent: string | undefined;
-  readonly model: string | undefined;
-  readonly effort: string | undefined;
-  /** A builder's dev service or dev pool as the Mate named it; never a reader's. */
-  readonly host: string | undefined;
-  /** A builder's setup as the Mate named it; never a reader's. */
-  readonly setup: string | undefined;
-  /** A builder's check as the Mate named it; never a reader's. */
-  readonly check: string | undefined;
-}
-
-export interface CrewAsk {
-  /** Its fence's text (`askKeyOf`) as parsed; on its card, the card's own key (`crewCardKeyOf`). */
-  readonly key: string;
-  /** A verb and its subject: "Set up a crew for the checkout". */
-  readonly title: string;
-  /** The crew's own name, as its card and the Crew tab head it: "Checkout crew". */
-  readonly name: string | undefined;
-  readonly why: string | undefined;
-  /** What the crew builds and why, as the setup's goal says it. */
-  readonly goal: string;
-  readonly crew: ReadonlyArray<CrewAskCrewmate>;
-  /** What its first run builds on, as the fence says it (`crewRunBase`). */
-  readonly draft: CrewFenceBase;
-  /** The Board task its fence says the run does, by HQ's id (`useCrewCardTask`). */
-  readonly task: string | undefined;
-}
 
 /**
  * Where a run's work goes, as its card and its header say it: HQ's title now, the number unread;
@@ -136,82 +85,6 @@ export function crewDraftLine(
   }
   if (heads > 1) return { words: CREW_TASK_WORDS.draftAcrossRepos, held: true };
   return { words: `Builds in Draft · ${found?.title ?? `#${draft.number}`}`, held: false };
-}
-
-function text(value: unknown, longest: number): string | undefined {
-  if (typeof value !== "string") return undefined;
-  const trimmed = value.trim();
-  return trimmed.length === 0 ? undefined : trimmed.slice(0, longest);
-}
-
-/**
- * A crew's goal, whole: it becomes the crew's brief as the card holds it, and one too long for a
- * brief is refused by the crew's home in words (`CREW_BRIEF_MAX_CHARS`), never cut here.
- */
-export const goalText = (value: unknown): string | undefined => text(value, Infinity);
-
-/** One line of words, as a row says it: its breaks folded into spaces. */
-const line = (value: unknown, longest: number): string | undefined =>
-  text(typeof value === "string" ? value.replace(/\s+/gu, " ") : value, longest);
-
-/** A card's title in plain words: a Mate that copies a brief's heading copies its `#` too. */
-export const askTitle = (value: unknown, longest: number): string | undefined =>
-  line(typeof value === "string" ? value.replace(/^\s*#{1,6}\s+/u, "") : value, longest);
-
-function crewmateOf(value: unknown): CrewAskCrewmate | null {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
-  const fields = value as Record<string, unknown>;
-  const name = line(fields.name, LONGEST_NAME);
-  const part = line(fields.part, LONGEST_PART);
-  const kind = typeof fields.role === "string" ? ROLES[fields.role] : undefined;
-  if (name === undefined || part === undefined || kind === undefined) return null;
-  return {
-    name,
-    kind,
-    part,
-    agent: line(fields.agent, LONGEST_NAME)?.toLowerCase(),
-    model: line(fields.model, LONGEST_PART),
-    effort: line(fields.effort, LONGEST_NAME)?.toLowerCase(),
-    host: kind === "writer" ? line(fields.host, LONGEST_NAME) : undefined,
-    setup: kind === "writer" ? line(fields.setup, LONGEST_PART) : undefined,
-    check: kind === "writer" ? line(fields.check, LONGEST_PART) : undefined,
-  };
-}
-
-/** The crew a `crew-ask` fence sets up, or `null` for words that set up none. */
-export function parseCrewAsk(source: string): CrewAsk | null {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(source);
-  } catch {
-    return null;
-  }
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
-  const fields = raw as Record<string, unknown>;
-  const title = askTitle(fields.title, LONGEST_PART);
-  const goal = goalText(fields.goal);
-  const draft = crewFenceBaseOf(fields.draft);
-  if (title === undefined || goal === undefined || !Array.isArray(fields.crew)) return null;
-  if (draft === null) return null;
-  const crew = fields.crew.map(crewmateOf);
-  if (
-    crew.length === 0 ||
-    crew.length > MOST_CREWMATES ||
-    crew.some((crewmate) => crewmate === null) ||
-    crew.filter((crewmate) => crewmate?.kind === "lead").length > 1
-  ) {
-    return null;
-  }
-  return {
-    key: askKeyOf(source.trim()),
-    title,
-    name: line(fields.name, LONGEST_NAME),
-    why: text(fields.why, LONGEST_TEXT),
-    goal,
-    crew: crew as ReadonlyArray<CrewAskCrewmate>,
-    draft,
-    task: line(fields.task, LONGEST_PART),
-  };
 }
 
 /** What the goal says before its first heading: what the crew builds and why. */

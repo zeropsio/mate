@@ -8,24 +8,10 @@
  *
  * Pure: no I/O.
  */
-import { CrewRunDraftKey } from "@t3tools/contracts";
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
+import type { CrewRunDraftKey } from "@t3tools/contracts";
+import type { CrewFenceBase } from "@t3tools/shared/agentCards";
 
 import type { MateOpenDraft } from "../projectFlow.ts";
-
-/** What a fence says its run builds on: a Draft it names, main, or nothing. */
-export type CrewFenceBase = CrewRunDraftKey | "main" | undefined;
-
-const decodeDraftKey = Schema.decodeUnknownOption(CrewRunDraftKey);
-
-/** A fence's `draft`; `null` for words that name none, so its card never starts from main. */
-export const crewFenceBaseOf = (value: unknown): CrewFenceBase | null =>
-  value === undefined
-    ? undefined
-    : value === "main"
-      ? "main"
-      : Option.getOrNull(decodeDraftKey(value));
 
 /**
  * The Draft a card's run works in, `undefined` for main: the one its fence names; main where it says

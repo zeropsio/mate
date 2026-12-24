@@ -6,65 +6,11 @@
  * ends, the crew's report arrives in the card's conversation (`crewReportOf`).
  */
 import type { CrewCommand, CrewRunFrom, CrewSnapshot } from "@t3tools/contracts";
-import {
-  type CrewFenceBase,
-  crewFenceBaseOf,
-} from "@t3tools/client-runtime/zerops/crew/crewRunBase";
+import { agentCard, askKeyOf, type CrewRunAsk } from "@t3tools/shared/agentCards";
 import { CREW_REPORT_OPENER, isCrewReport } from "@t3tools/shared/userAsk";
 
 import { crewGoalTitleOf } from "../zerops/crew/CrewGoal.logic";
-import { askKeyOf } from "./ask.logic";
-import { askTitle, crewAskGoalLead, goalText, parseCrewAsk } from "./crewAsk.logic";
-
-const LONGEST_TITLE = 240;
-const LONGEST_TEXT = 4000;
-
-export interface CrewRunAsk {
-  /** Its fence's text (`askKeyOf`) as parsed; on its card, the card's own key (`crewCardKeyOf`). */
-  readonly key: string;
-  /** A verb and its subject: "Run the crew on the entry count". */
-  readonly title: string;
-  readonly why: string | undefined;
-  /** The crew's new brief: what it builds and why, then its binding decisions and when it is done. */
-  readonly goal: string;
-  /** What its run builds on, as the fence says it (`crewRunBase`). */
-  readonly draft: CrewFenceBase;
-  /** The crew its fence names, by the name the person sees; none leaves it to `crewRunCrewOf`. */
-  readonly crew: string | undefined;
-  /** The Board task its fence says the run does, by HQ's id (`useCrewCardTask`). */
-  readonly task: string | undefined;
-}
-
-function text(value: unknown, longest: number): string | undefined {
-  if (typeof value !== "string") return undefined;
-  const trimmed = value.trim();
-  return trimmed.length === 0 ? undefined : trimmed.slice(0, longest);
-}
-
-/** The work a `crew-run` fence gives the crew, or `null` for words that give it none. */
-export function parseCrewRunAsk(source: string): CrewRunAsk | null {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(source);
-  } catch {
-    return null;
-  }
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
-  const fields = raw as Record<string, unknown>;
-  const title = askTitle(fields.title, LONGEST_TITLE);
-  const goal = goalText(fields.goal);
-  const draft = crewFenceBaseOf(fields.draft);
-  if (title === undefined || goal === undefined || draft === null) return null;
-  return {
-    key: askKeyOf(source.trim()),
-    title,
-    why: text(fields.why, LONGEST_TEXT),
-    goal,
-    draft,
-    crew: text(fields.crew, LONGEST_TITLE),
-    task: text(fields.task, LONGEST_TITLE),
-  };
-}
+import { crewAskGoalLead } from "./crewAsk.logic";
 
 /**
  * The crew a task's card is for, as the conversation tells its cards apart: the name its fence
@@ -140,10 +86,10 @@ export function crewCardCrews(text: string): ReadonlyArray<string> {
   const crews: string[] = [];
   for (const [, kind, source = ""] of text.matchAll(CREW_FENCES)) {
     if (kind === "ask") {
-      const ask = parseCrewAsk(source);
+      const ask = agentCard("crew-ask", source);
       if (ask !== null) crews.push(crewCardCrew(ask.name));
     } else {
-      const run = parseCrewRunAsk(source);
+      const run = agentCard("crew-run", source);
       if (run !== null) crews.push(crewCardCrew(run.crew));
     }
   }

@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./agentCards": {
+      "types": "./src/agentCards.ts",
+      "import": "./src/agentCards.ts"
+    },
     "./changeHandover": {
       "types": "./src/changeHandover.ts",
       "import": "./src/changeHandover.ts"

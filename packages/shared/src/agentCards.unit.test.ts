@@ -1,0 +1,60 @@
+import { expect, it } from "vite-plus/test";
+
+import { type AgentCardKind, agentCard, cardsDrawn, cardTitles } from "./agentCards.ts";
+import { firstLineWords, messagePreviewText } from "./messagePreview.ts";
+
+const fence = (kind: string, json: string) => `\`\`\`${kind}\n${json}\n\`\`\``;
+const whyOf = (kind: AgentCardKind, fields: object) =>
+  cardsDrawn(fence(kind, JSON.stringify(fields)))[0]?.why;
+const crewmate = { name: "Theo", role: "builder", part: "Builds the map." };
+const crew = { title: "Set up a crew", goal: "Add a map.", crew: [crewmate] };
+
+// witness: packages/shared/src/agentCards.ts | `its JSON does not parse: ${failureWords(error, "invalid")}` → "its JSON does not parse"
+it("SH-CARDWHY: A card that does not read says what is wrong in words its agent can mend it by: where the JSON breaks, the fields it lacks, the value one takes; breaks: the agent draws the same broken card again", () => {
+  expect(cardsDrawn(fence("crew-run", '{"title":"a","goal":"say "hi""}'))[0]?.why).toMatch(
+    /does not parse: .*position \d+/u,
+  );
+  expect(cardsDrawn(fence("crew-run", "[]"))[0]?.why).toBe("it is not one JSON object");
+  expect(whyOf("crew-run", { why: "x" })).toBe('it has no "title" and "goal"');
+  expect(whyOf("crew-run", { title: "a", goal: "b", draft: "mine" })).toContain('"draft" must be');
+  expect(whyOf("crew-ask", crew)).toBeNull();
+  expect(whyOf("crew-ask", { ...crew, crew: [] })).toBe('"crew" must list its crewmates');
+  expect(whyOf("crew-ask", { ...crew, crew: [crewmate, { ...crewmate, role: "tester" }] })).toBe(
+    'crew[1]: "role" must be lead, builder or reviewer',
+  );
+  expect(whyOf("crew-ask", { ...crew, crew: [{ role: "lead" }] })).toBe(
+    'crew[0]: it has no "name" and "part"',
+  );
+  const nightly = {
+    title: "Nightly",
+    name: "Nightly",
+    brief: "Update.",
+    every: "day",
+    at: "03:00",
+  };
+  expect(whyOf("schedule-ask", nightly)).toBeNull();
+  expect(whyOf("schedule-ask", { ...nightly, at: "3pm" })).toContain('"at" must be');
+  expect(whyOf("schedule-ask", { ...nightly, name: "n".repeat(81) })).toContain("name 80");
+  expect(whyOf("picture-ask", { title: "Hero" })).toBe('"do" must be generate, edit or design');
+  expect(whyOf("picture-ask", { title: "Hero", do: "generate" })).toBe('it has no "prompt"');
+});
+
+// witness: packages/shared/src/agentCards.ts | lines.splice(from, to - from, agentCard(kind, source)?.title ?? ""); → lines.splice(from, to - from, source);
+it("SH-CARDTITLE: An answer quoted in a row says each card by its title and one that did not draw by nothing, other code left as it is; breaks: a conversation's row, a notification or a search shows the person raw JSON", () => {
+  const drawn = fence("crew-ask", JSON.stringify(crew, null, 2));
+  const broken = fence("crew-ask", '{"title":"Set "up""}');
+  expect(messagePreviewText(`Here it is.\n\n${drawn}\n\nSay when.`)).toBe(
+    "Here it is. Set up a crew Say when.",
+  );
+  expect(messagePreviewText(`Here it is.\n\n${broken}`)).toBe("Here it is.");
+  expect(firstLineWords(drawn)).toBe("Set up a crew");
+  expect(messagePreviewText(broken)).toBeNull();
+  const shown = `\`\`\`\`md\n${drawn}\n\`\`\`\``;
+  expect(cardTitles(shown)).toBe(shown);
+  expect(cardTitles(fence("json", "{}"))).toBe(fence("json", "{}"));
+  // One never closed runs to the answer's end, as markdown draws it.
+  expect(cardsDrawn(`~~~crew-run\n{"title":"a","goal":"b"}`)).toEqual([
+    { kind: "crew-run", why: null },
+  ]);
+  expect(agentCard("crew-ask", JSON.stringify(crew))?.crew[0]?.kind).toBe("writer");
+});

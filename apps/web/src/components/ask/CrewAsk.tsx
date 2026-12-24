@@ -11,6 +11,7 @@
  * turns the card into the task's own where it stands: the builders' copies being made, the lead's
  * plan, the pieces, and on as every piece of work goes. A crew is never a card of its own.
  */
+import type { CrewAsk } from "@t3tools/shared/agentCards";
 import { MATE_WORD } from "@t3tools/client-runtime/zerops/mateWord";
 import { resolveZeropsProviderAvailability } from "@t3tools/client-runtime/data";
 import { crewMetered } from "@t3tools/client-runtime/zerops/crew/crewMeter";
@@ -37,7 +38,7 @@ import {
   renderCrewHome,
   type CrewPlaces,
 } from "@t3tools/shared/crewHome";
-import { createContext, type ReactNode, use, useMemo, useState } from "react";
+import { createContext, use, useMemo, useState } from "react";
 
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 import { useServerConfigs } from "~/state/entities";
@@ -56,14 +57,12 @@ import { useZeropsMate } from "~/zerops/useZeropsMates";
 import { CREW_DEFAULT_LOGIN, crewDevHosts } from "../zerops/crew/CrewEditors.logic";
 import { crewSetupProcess } from "../zerops/crew/CrewSetupProcess.logic";
 import {
-  type CrewAsk,
   crewAskMissing,
   crewAskMissingWords,
   crewAskRunsOn,
   crewAskSeats,
   crewAskStanding,
   crewDraftLine,
-  parseCrewAsk,
 } from "./crewAsk.logic";
 import {
   crewCardHome,
@@ -101,22 +100,14 @@ const NO_PROVIDERS: ReadonlyArray<ServerProvider> = [];
 /** The conversation's sign-in dialog, opened on an agent; `null` where the conversation has none. */
 export const CrewAskSignInContext = createContext<((agentId: ZeropsAgentId) => void) | null>(null);
 
-/** A fence's card once its words are whole; words that set up no crew stay the code they are. */
+/** The card where its fence stands in the answer (`AgentCardFence`). */
 export function CrewAskFence({
-  code,
-  isStreaming,
+  ask,
   threadRef,
-  children,
 }: {
-  readonly code: string;
-  readonly isStreaming: boolean;
-  readonly threadRef: ScopedThreadRef | undefined;
-  readonly children: ReactNode;
+  readonly ask: CrewAsk;
+  readonly threadRef: ScopedThreadRef;
 }) {
-  const ask = useMemo(() => (isStreaming ? null : parseCrewAsk(code)), [code, isStreaming]);
-  // Half-written JSON is nothing to read: the card appears once the Mate finished it.
-  if (isStreaming) return null;
-  if (ask === null || threadRef === undefined) return children;
   return (
     // The card sits in an answer's words; it keeps its own rhythm, not the answer's paragraphs.
     <div className="chat-markdown-island my-4">

@@ -8,6 +8,7 @@
  * is that task's, and Start names it, or the taken task its fence names (`useCrewCardTask`). It is for the crew its fence names, and with
  * several crews and none named the person picks on the card (`crewRunCrewOf`).
  */
+import type { CrewRunAsk } from "@t3tools/shared/agentCards";
 import {
   CREW_TASK_WORDS,
   crewAloneWord,
@@ -16,7 +17,7 @@ import {
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { crewStartHeld } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import { type ReactNode, use, useMemo, useState } from "react";
+import { use, useState } from "react";
 
 import { type ChapterTask, ChapterTaskContext, WordsItemContext } from "../chat/chapterTask";
 import { TimelineChangesLeftCtx } from "../chat/timelineContext";
@@ -42,32 +43,18 @@ import {
 } from "./useCrewTaskCard";
 import { crewDraftLine } from "./crewAsk.logic";
 import { crewRunBase } from "@t3tools/client-runtime/zerops/crew/crewRunBase";
-import {
-  type CrewRunAsk,
-  crewCardCrew,
-  crewRunBrief,
-  crewRunFrom,
-  parseCrewRunAsk,
-} from "./crewRunAsk.logic";
+import { crewCardCrew, crewRunBrief, crewRunFrom } from "./crewRunAsk.logic";
 
-/** A fence's card once its words are whole; words that give the crew no work stay the code they are. */
+/** The card where its fence stands in the answer (`AgentCardFence`). */
 export function CrewRunAskFence({
-  code,
-  isStreaming,
+  ask,
   threadRef,
-  children,
 }: {
-  readonly code: string;
-  readonly isStreaming: boolean;
-  readonly threadRef: ScopedThreadRef | undefined;
-  readonly children: ReactNode;
+  readonly ask: CrewRunAsk;
+  readonly threadRef: ScopedThreadRef;
 }) {
-  const ask = useMemo(() => (isStreaming ? null : parseCrewRunAsk(code)), [code, isStreaming]);
   const chapter = use(ChapterTaskContext);
   const item = use(WordsItemContext);
-  // Half-written JSON is nothing to read: the card appears once the Mate finished it.
-  if (isStreaming) return null;
-  if (ask === null || threadRef === undefined) return children;
   return (
     // The card sits in an answer's words; it keeps its own rhythm, not the answer's paragraphs.
     <div className="chat-markdown-island my-4">

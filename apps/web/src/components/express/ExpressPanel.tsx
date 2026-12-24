@@ -3,17 +3,13 @@
  * design a conversation's link named. What the person saves lands in their message as a picture
  * the agent can look at; what the conversation holds of Express is listed to open again.
  */
+import { PICTURE_CANVASES, type PictureAsk } from "@t3tools/shared/agentCards";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { ImagePlusIcon, LayoutTemplateIcon, PencilIcon, SparklesIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
 
 import { useMateImage } from "~/assets/MateImages";
-import {
-  PICTURE_CANVASES,
-  type PictureAsk,
-  pictureAnswerWords,
-  pictureAskSource,
-} from "../ask/pictureAsk.logic";
+import { pictureAnswerWords, pictureAskSource } from "../ask/pictureAsk.logic";
 import { Button } from "../ui/button";
 import { PictureFrame } from "~/components/ui/picture-frame";
 import { Card } from "../ui/card";

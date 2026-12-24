@@ -24,6 +24,7 @@ import {
 } from "./state.ts";
 import { Rejected, type StepBuilder } from "./decide.step.ts";
 import {
+  CARD_UNDRAWN,
   stoppedWorkWakeId,
   HELD_FOR_SEND,
   MCP_READY,
@@ -143,6 +144,7 @@ export const wakeFired = (
       return;
     }
     case MCP_READY:
+    case CARD_UNDRAWN:
       if (b.state.archived || crewCarriesOn(b.state)) return;
       // At work, or a message on its way: the note goes with the next message, never a turn of
       // its own beside the person's; it fires again once the conversation is at rest.

@@ -2,9 +2,8 @@
  * What the conversation asks the panel's Express to open: a design the agent made with Adobe's
  * tools and linked, a picture from the conversation to edit, or a step of a Mate's picture ask.
  */
+import type { PictureAsk } from "@t3tools/shared/agentCards";
 import { create } from "zustand";
-
-import type { PictureAsk } from "../ask/pictureAsk.logic";
 
 const EXPRESS_HOSTS = new Set(["new.express.adobe.com", "express.adobe.com"]);
 

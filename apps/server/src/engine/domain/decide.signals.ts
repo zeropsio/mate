@@ -51,6 +51,7 @@ import {
   markResponsive,
   markStarted,
 } from "./decide.runs.ts";
+import { cardsAnswered } from "./decide.cards.ts";
 import { resultsTaken } from "./decide.drew.ts";
 import { agentSchedule } from "./decide.wakes.ts";
 import { resetTime, limited, limitBeside } from "./decide.usage.ts";
@@ -275,6 +276,12 @@ const signalOne = (b: StepBuilder, sessionId: SessionId, signal: ProviderSignal)
         signal.by?.kind !== "helper"
       )
         agentSchedule(b, run, signal.data);
+      if (
+        signal.kind === "item-closed" &&
+        signal.body.kind === "note" &&
+        signal.by?.kind !== "helper"
+      )
+        cardsAnswered(b, b.run(run.id), signal.detail ?? signal.body.text);
       return;
     }
     case "request-opened": {

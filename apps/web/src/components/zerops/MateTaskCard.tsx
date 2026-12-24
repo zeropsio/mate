@@ -8,6 +8,7 @@
  * so they are never drawn; what people say about the task afterwards, told to its Mate, is drawn
  * as theirs, said where (`MateTaskMessageRow`).
  */
+import { askKeyOf } from "@t3tools/shared/agentCards";
 import { taskWorkKey } from "@t3tools/shared/hqWork";
 import {
   mateTaskSourceAuthor,
@@ -61,7 +62,7 @@ import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/men
 import { AskCard, AskFooter, ConversationCard } from "../ask/AskCard";
 import { SightedCard } from "../ask/SightedCard";
 import { taskCardId } from "../chat/conversationCards.logic";
-import { type AskState, askKeyOf } from "../ask/ask.logic";
+import type { AskState } from "../ask/ask.logic";
 import { Text } from "~/components/ui/text";
 import { LineMark } from "../chat/LineMark";
 import { TaskBrief, type TaskBriefAttached } from "./TaskBrief";

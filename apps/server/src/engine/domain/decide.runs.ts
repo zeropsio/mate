@@ -43,6 +43,7 @@ import {
   paused,
   needsPrepare,
 } from "./decide.step.ts";
+import { forgetUndrawn } from "./decide.cards.ts";
 import {
   withLostWorkNote,
   spendLostWorkNote,
@@ -542,6 +543,8 @@ export const endRun = (
   if (run.personBody?.delivery.state === "queued") {
     updatePerson(b, run, run.state === "sending" ? unsent : "refused");
   }
+  if (end.kind === "stopped" || run.stopAsked !== null)
+    forgetUndrawn(b, "the person stopped its run");
   b.emit({ _tag: "RunEnded", runId: run.id, end, source, ...facts });
 };
 
