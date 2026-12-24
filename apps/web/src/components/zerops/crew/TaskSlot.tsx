@@ -115,9 +115,48 @@ export function TaskSlot({
       {row(<PopoverTrigger disabled={busy} />)}
       <PopoverPopup align="start" initialFocus={false} padding="none" width="anchor">
         <div className="flex flex-col gap-1 p-1" data-crew-give="">
-          {/* A start the Mate would refuse says why first, in full, with the ask that clears it. */}
-          {give.held === null ? null : (
-            <div className="flex flex-col items-start gap-2 px-2 pt-2 pb-1">
+          {give.held === null ? (
+            <>
+              {give.tasks.length === 0 ? (
+                <Text className="px-2 pt-2 pb-1" variant="description">
+                  {CREW_WORDS.giveNone}
+                </Text>
+              ) : (
+                give.tasks.map((task) => (
+                  <Button
+                    className="group/task flex w-full text-start"
+                    key={task.id}
+                    onClick={() => {
+                      setOpen(false);
+                      give.onGive(task.id);
+                    }}
+                    variant="bare"
+                  >
+                    {item(<StopGlyph label={WORK_PHASE_WORDS[0]} stop={0} />, task.title)}
+                  </Button>
+                ))
+              )}
+              {/* A task not on the Board yet is written here, in the Board's own dialog. */}
+              {give.onNewTask === null ? null : (
+                <Button
+                  className="group/task flex w-full text-start"
+                  onClick={() => {
+                    setOpen(false);
+                    give.onNewTask?.();
+                  }}
+                  variant="bare"
+                >
+                  {item(
+                    <PlusIcon aria-hidden="true" className="size-4 text-primary" />,
+                    CREW_WORDS.newTask,
+                  )}
+                </Button>
+              )}
+            </>
+          ) : (
+            // A start the Mate would refuse: why, and the ask that clears it. No task can be given
+            // until then, so none is offered.
+            <div className="flex flex-col items-start gap-2 p-2">
               <Text render={<p />} variant="description">
                 {give.held.words}
               </Text>
@@ -132,43 +171,6 @@ export function TaskSlot({
                 {give.held.ask}
               </Button>
             </div>
-          )}
-          {give.tasks.length === 0 ? (
-            <Text className="px-2 pt-2 pb-1" variant="description">
-              {CREW_WORDS.giveNone}
-            </Text>
-          ) : (
-            give.tasks.map((task) => (
-              <Button
-                className="group/task flex w-full text-start"
-                disabled={give.held !== null}
-                key={task.id}
-                onClick={() => {
-                  setOpen(false);
-                  give.onGive(task.id);
-                }}
-                variant="bare"
-              >
-                {item(<StopGlyph label={WORK_PHASE_WORDS[0]} stop={0} />, task.title)}
-              </Button>
-            ))
-          )}
-          {/* A task not on the Board yet is written here, in the Board's own dialog. */}
-          {give.onNewTask === null ? null : (
-            <Button
-              className="group/task flex w-full text-start"
-              disabled={give.held !== null}
-              onClick={() => {
-                setOpen(false);
-                give.onNewTask?.();
-              }}
-              variant="bare"
-            >
-              {item(
-                <PlusIcon aria-hidden="true" className="size-4 text-primary" />,
-                CREW_WORDS.newTask,
-              )}
-            </Button>
           )}
         </div>
       </PopoverPopup>

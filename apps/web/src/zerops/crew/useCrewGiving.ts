@@ -11,7 +11,7 @@ import { crewStartOptions } from "@t3tools/client-runtime/zerops/crew/crewRunSta
 import {
   crewLandingAsk,
   crewLandingAskPress,
-  crewLandingRefusal,
+  crewGiveHeld,
   crewNamingTheMate,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { CrewSnapshot, EnvironmentId } from "@t3tools/contracts";
@@ -119,7 +119,7 @@ export function useCrewGiving({
         refusal == null
           ? null
           : {
-              words: crewNamingTheMate(crewLandingRefusal(refusal), mateName),
+              words: crewNamingTheMate(crewGiveHeld(refusal), mateName),
               ask: crewLandingAskPress(mateName),
               onAsk: () => void onAskMate(crewLandingAsk(refusal)).then(onFailure),
             },

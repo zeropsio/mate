@@ -1373,6 +1373,10 @@ export const crewLandingAsk = (refusal: string): string =>
  */
 export const crewLandingRefusal = (refusal: string): string => clause(refusal);
 
+/** The same under *Give it a task*, where nothing else says yet what the refusal is of. */
+export const crewGiveHeld = (refusal: string): string =>
+  `The crew can't start yet: ${clause(refusal)}`;
+
 /** Its press, beside the refusal under Give it a task. */
 export const crewLandingAskPress = (mateName: string): string => `Ask ${mateName} to move it`;
 

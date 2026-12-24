@@ -147,7 +147,7 @@ const STATE = params.get("state") ?? "idle";
 const TAB = CREW_TAB_STATES[STATE];
 const TAB_CREWS = TAB?.crews;
 /** The page's states the cards draw alone: Give it a task pressed, and the sheet of cases. */
-const GIVE = STATE === "give" || STATE === "give-empty";
+const GIVE = STATE === "give" || STATE === "give-empty" || STATE === "give-held";
 const TAB_VIEW = GIVE || STATE === "states";
 /**
  * A crewmate per part (P47–P52): Lark's Parts crew, a builder pinned to each part of the plant
@@ -1833,7 +1833,8 @@ const READ_ALONG_PIECES: NonNullable<ComponentProps<typeof CrewSection>["pieces"
 
 /**
  * One crew's card as its host draws it, drawn alone: its line and its faces from the same logic,
- * every press a no-op; on `give`, Give it a task offers the Board's backlog, on `give-empty` an
+ * every press a no-op; on `give`, Give it a task offers the Board's backlog, on `give-held` why the
+ * crew can't start, on `give-empty` an
  * empty Board and New task….
  */
 function TabCard({ crew, give }: { readonly crew: TabCrew; readonly give: boolean }) {
@@ -1908,7 +1909,14 @@ function TabCard({ crew, give }: { readonly crew: TabCrew; readonly give: boolea
             giving: null,
             onGive: noop,
             onNewTask: noop,
-            held: null,
+            held:
+              STATE === "give-held"
+                ? {
+                    words: "The crew can't start yet: appdev isn't on main.",
+                    ask: "Ask Lark to move it",
+                    onAsk: noop,
+                  }
+                : null,
           },
           work: atWork
             ? {
