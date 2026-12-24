@@ -777,8 +777,10 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
       layers.getState().clearFilter();
       return;
     }
-    // Every other key is the canvas's own (its tools, undo, delete, hide, lock, rename, ⌘P).
+    // Every other key is the canvas's own (its tools, undo, delete, hide, lock, rename, ⌘P);
+    // Escape, its own done, leads out of the list to the canvas.
     forwardKey(event);
+    if (event.key === "Escape") focusCanvas(session);
   };
 
   // ── Drawing ────────────────────────────────────────────────────────────────────────────────

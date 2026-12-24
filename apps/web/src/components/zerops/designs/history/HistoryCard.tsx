@@ -22,6 +22,7 @@ import { Text } from "~/components/ui/text";
 import { useResizableWidth } from "~/hooks/useResizableWidth";
 import type { DesignDrawer } from "~/zerops/designs/useDesign";
 
+import { focusCanvas } from "../canvas/canvasFocus";
 import { CanvasSheet } from "../canvas/CanvasSheet";
 import { CARD_EDGE, CARD_TOP, canvasCardStanding } from "../canvas/cards";
 import { useSlide } from "../canvas/useSlide";
@@ -193,9 +194,11 @@ function HistoryList(props: {
   // focus (an undo hands it to the canvas, a redo to the page), until a press lands elsewhere or
   // the keys are typed into a field.
   const inHand = useRef(false);
-  const keys = useRef({ step, looked, onLook });
+  // Escape with nothing looked at leads out of the list to the canvas.
+  const leave = () => focusCanvas(session);
+  const keys = useRef({ step, looked, onLook, leave });
   useEffect(() => {
-    keys.current = { step, looked, onLook };
+    keys.current = { step, looked, onLook, leave };
   });
   useEffect(() => {
     const card = list.current;
@@ -217,7 +220,8 @@ function HistoryList(props: {
         now.onLook(null);
         // The canvas looked at goes, and the keys with it unless the list takes them.
         card.querySelector<HTMLElement>("[data-here] button")?.focus({ preventScroll: true });
-      } else return;
+      } else if (event.key === "Escape") now.leave();
+      else return;
       event.preventDefault();
       event.stopPropagation();
     };
