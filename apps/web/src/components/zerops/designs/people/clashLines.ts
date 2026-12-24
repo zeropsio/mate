@@ -36,8 +36,13 @@ export const madeMeanwhileLine = (
   return `Someone else made ${name} meanwhile, so yours was not saved.`;
 };
 
-export const names = (who: ReadonlyArray<{ readonly name: string }>) =>
-  who.length === 0 ? "Someone" : listWords(who.map((one) => one.name));
+/** Who, by name: a person's Mate drew by their hand, so beside a person no Mate is named. */
+export const names = (who: ReadonlyArray<{ readonly name: string; readonly kind?: string }>) => {
+  const people = who.some((one) => one.kind === "person")
+    ? who.filter((one) => one.kind !== "mate")
+    : who;
+  return people.length === 0 ? "Someone" : listWords([...new Set(people.map((one) => one.name))]);
+};
 
 /** An element's label, which may be all its words, for a sentence. */
 const short = (label: string) => (label.length > 40 ? `${label.slice(0, 39).trimEnd()}…` : label);
