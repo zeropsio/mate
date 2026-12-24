@@ -70,7 +70,14 @@ export const usageFamily: FamilySpec<"usage"> = {
   scope: { source: "zerops", suffix: "usage", leaving: "removed", demand: "detail" },
   zeropsQuery: {
     path: "/current-stats/group-by-search",
-    body: ({ ownerId }) => ({ search: projectSearchOf(ownerId ?? ""), groupBy: "containerId" }),
+    // An HA PostgreSQL also runs two free proxies, which its plan and its price do not count.
+    body: ({ ownerId }) => ({
+      search: [
+        ...projectSearchOf(ownerId ?? ""),
+        { name: "billingEnabled", operator: "is", value: true },
+      ],
+      groupBy: "containerId",
+    }),
     frames: "listing",
     decode: (raw) =>
       Option.match(decodeRow(raw), {

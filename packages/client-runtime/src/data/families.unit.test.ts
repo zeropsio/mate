@@ -512,8 +512,8 @@ it("ST-MONTHSPEND: The organization's months are asked by calendar month in the 
   });
 });
 
-// witness: packages/client-runtime/src/data/families/usage.ts | body: ({ ownerId }) => ({ search: projectSearchOf(ownerId ?? ""), groupBy: "containerId" }) → body: ({ orgId, ownerId }) => ({ search: projectSearchOf(`${orgId}/${ownerId?.split("/")[1]}`), groupBy: "containerId" })
-it("ST20: Usage is asked in the project's own organization, whichever organization is shown", () => {
+// witness: packages/client-runtime/src/data/families/usage.ts | { name: "billingEnabled", operator: "is", value: true }, →
+it("ST20: Usage is asked in the project's own organization, whichever organization is shown, and of the containers Zerops charges for; breaks: an HA PostgreSQL planned on 3 servers reads HA · 5 once it runs, with its two free proxies", () => {
   const query = usageFamily.zeropsQuery!.body({
     orgId: "shown",
     ownerId: usageOwnerOf("project-org", "p1"),
@@ -521,6 +521,7 @@ it("ST20: Usage is asked in the project's own organization, whichever organizati
   expect(query.search).toEqual([
     { name: "clientId", operator: "eq", value: "project-org" },
     { name: "projectId", operator: "eq", value: "p1" },
+    { name: "billingEnabled", operator: "is", value: true },
   ]);
 });
 
