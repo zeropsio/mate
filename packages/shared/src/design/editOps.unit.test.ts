@@ -619,3 +619,39 @@ it("DSG-EDIT-OPS-TEXTONLINE: Words set whole on a line that holds things are its
     course(LINE, [(text) => ({ kind: "text", node: tagged(text, "p"), text: "Plain" })]),
   ).toEqual([]);
 });
+
+// witness: packages/shared/src/design/editOps.ts | const picked = (nodes: ReadonlyArray<NodeId>) => outermostOf(tree, nodes) ?? []; → const picked = (nodes: ReadonlyArray<NodeId>) => nodes;
+it("DSG-EDIT-OPS-PICKORDER: Several things grouped, moved, copied or deleted make the same page whatever order they were picked in, one inside another among them counting once; breaks: Ana picks the lower box and then the upper one, groups them, and they change places, the group without its spacing or drawn like another box", () => {
+  const flow = `<!doctype html><html><head><title>Home</title></head><body><h1>Head</h1><div class="p-4"><b>In</b></div><hr><footer>Foot</footer></body></html>`;
+  const flowIds = idsOf(flow, "c0");
+  const tree = readScreen(flow);
+  const at = (tag: string) => [...tree.nodes.values()].find((one) => one.tag === tag)!.id;
+  const picks = [
+    [at("div"), at("h1")],
+    [at("footer"), at("h1")],
+    [at("footer"), at("div"), at("h1")],
+    [at("hr"), at("footer"), at("div")],
+    [at("b"), at("div")],
+    [at("footer"), at("b"), at("div")],
+  ];
+  for (const nodes of picks) {
+    const edits: ReadonlyArray<ScreenEdit> = [
+      { kind: "wrap", nodes, style: { display: "flex", gap: "8px" } },
+      { kind: "wrap", nodes, style: {} },
+      { kind: "move", nodes, parent: tree.body, index: 0 },
+      { kind: "move", nodes, parent: tree.body, index: 4 },
+      { kind: "duplicate", nodes },
+      { kind: "remove", nodes },
+    ];
+    for (const edit of edits) {
+      const ops = opsOf({ text: flow, ids: flowIds }, edit, step, () => null);
+      const made = applyEdit(flow, edit, null)?.text;
+      expect(made, edit.kind).toBeDefined();
+      const plain = (text: string) => text.replace(/\s+/gu, " ").replace(/> </gu, "><");
+      expect(
+        plain(applyOps("home.html", flow, flowIds, ops).text),
+        `${edit.kind} ${nodes.join(" ")}`,
+      ).toBe(plain(made!));
+    }
+  }
+});

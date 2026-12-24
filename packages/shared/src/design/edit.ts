@@ -266,15 +266,23 @@ const isAncestor = (tree: ScreenSource["tree"], ancestor: NodeId, node: NodeId) 
   return false;
 };
 
-/** The nodes named, each once, without any whose ancestor is also named, in reading order. */
-const outermost = (context: Context, ids: ReadonlyArray<NodeId>): ScreenNode[] | null => {
+/**
+ * The nodes named, each once, without any whose ancestor is also named, in reading order: what an
+ * edit of several things acts on, whatever order they were picked in. Null: one is not there.
+ */
+export const outermostOf = (
+  tree: ScreenTree,
+  ids: ReadonlyArray<NodeId>,
+): ReadonlyArray<NodeId> | null => {
   const unique = [...new Set(ids)];
-  if (unique.some((id) => !context.tree.nodes.has(id))) return null;
+  if (unique.some((id) => !tree.nodes.has(id))) return null;
   return unique
-    .filter((id) => !unique.some((other) => other !== id && isAncestor(context.tree, other, id)))
-    .map((id) => context.tree.nodes.get(id)!)
-    .toSorted((a, b) => a.range[0] - b.range[0]);
+    .filter((id) => !unique.some((other) => other !== id && isAncestor(tree, other, id)))
+    .toSorted((a, b) => tree.nodes.get(a)!.range[0] - tree.nodes.get(b)!.range[0]);
 };
+
+const outermost = (context: Context, ids: ReadonlyArray<NodeId>): ScreenNode[] | null =>
+  outermostOf(context.tree, ids)?.map((id) => context.tree.nodes.get(id)!) ?? null;
 
 // --- Removing and placing ----------------------------------------------------------------------
 

@@ -7,7 +7,7 @@
  */
 import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
 
-import { amongWordsOf, applyEdit, looseRuns, runsOf } from "./edit.ts";
+import { amongWordsOf, applyEdit, looseRuns, runsOf, outermostOf } from "./edit.ts";
 import type { NodeId, ScreenEdit, ScreenNode, ScreenTree, WordRun } from "./model.ts";
 import { applyOps, type Id, type IdText, type Op, type Place } from "./ops.ts";
 import { elementOrder, readScreen, type ScreenSource } from "./tree.ts";
@@ -154,6 +154,8 @@ export function editOps(
   let made = 0;
   const fresh = (): Id => `s:${step.seat}:${String(step.clock)}:${String(made++)}`;
   const children = (parent: NodeId) => tree.nodes.get(parent)?.children ?? [];
+  /** What an edit of several things acts on, as the edit itself takes them (`outermostOf`). */
+  const picked = (nodes: ReadonlyArray<NodeId>) => outermostOf(tree, nodes) ?? [];
   /** Where a child stands: after its sibling before it, and where among its parent's words. */
   const placeOf = (node: NodeId): Place => {
     const parent = tree.nodes.get(node)?.parent ?? tree.body;
@@ -356,12 +358,15 @@ export function editOps(
         });
       }
       case "remove":
-        return edit.nodes.map(deleteOf);
+        return picked(edit.nodes).map(deleteOf);
       case "move":
-        return movesInto(edit.nodes, gapOf(edit.parent, edit.index, new Set(edit.nodes)));
+        return movesInto(
+          picked(edit.nodes),
+          gapOf(edit.parent, edit.index, new Set(picked(edit.nodes))),
+        );
       case "duplicate": {
         // Each copy right after what it copies; its elements take the step's next ids in order.
-        return edit.nodes.map((node) => {
+        return picked(edit.nodes).map((node) => {
           const id = fresh();
           made += sizeOf(tree, node) - 1;
           return {
@@ -376,13 +381,14 @@ export function editOps(
       case "wrap": {
         // The new container takes the first one's place; the wrapped ones move into it.
         const written = applyEdit(page.text, edit, null);
-        const first = edit.nodes[0];
+        const nodes = picked(edit.nodes);
+        const first = nodes[0];
         if (!written || first === undefined) return [];
         const shell = shellOf(written.text, tree, first);
         const id = fresh();
         return [
           { op: "insert", id, html: shell, ...placeOf(first) },
-          ...movesInto(edit.nodes, { parent: id, after: null }),
+          ...movesInto(nodes, { parent: id, after: null }),
         ];
       }
       case "unwrap": {
