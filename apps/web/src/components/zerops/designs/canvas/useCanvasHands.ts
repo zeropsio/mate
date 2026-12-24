@@ -58,7 +58,7 @@ import { pressTargets } from "./presses";
 import { originOf } from "./wrapPlaced";
 import { drawMark } from "./drawMark";
 import { putNote } from "./putNote";
-import { textLookOf } from "./textLook";
+import { pageTextFace, textLookOf } from "./textLook";
 import {
   copyScreens,
   newScreenAt,
@@ -2854,18 +2854,23 @@ export function useCanvasHands(
           : place.startsWith("absolute")
             ? ""
             : " w-fit";
-      void insertAt(
-        box === null ? world : { x: Math.min(world.x, to!.x), y: world.y },
-        box,
-        (place) => `<p class="${place}${size(place)}">Text</p>`,
-        textLookOf(store),
-      ).then((made) => {
-        const node = made?.applied?.selection[0];
-        // The text and the words typed into it are one step: one undo takes both back.
-        if (made && node) s().setEditingText({ screen: made.screen, node }, { joinsLast: true });
-        else handOver();
-        s().setTool("move");
-      });
+      const look = textLookOf(store);
+      void (look !== null || !at ? Promise.resolve(look) : pageTextFace(s(), at.file))
+        .then((face) =>
+          insertAt(
+            box === null ? world : { x: Math.min(world.x, to!.x), y: world.y },
+            box,
+            (place) => `<p class="${place}${size(place)}">Text</p>`,
+            face,
+          ),
+        )
+        .then((made) => {
+          const node = made?.applied?.selection[0];
+          // The text and the words typed into it are one step: one undo takes both back.
+          if (made && node) s().setEditingText({ screen: made.screen, node }, { joinsLast: true });
+          else handOver();
+          s().setTool("move");
+        });
     };
 
     /** A press of the Text tool on words writes in them, where it was pressed; elsewhere a new text. */
