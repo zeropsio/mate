@@ -31,6 +31,12 @@ export function DesignFileLink(props: {
   readonly words?: ReactNode;
   /** The line of the file the link names: the element that starts there shows. */
   readonly line?: number | undefined;
+  /**
+   * What stands while its design is read and where the design no longer holds the file, in place
+   * of `words`: a path in code after the page's name says nothing then (`null`), never the file's
+   * name, which stood for a second on a reload and went. Absent: `words`, else `children`.
+   */
+  readonly unknown?: ReactNode;
 }) {
   const thread = useTurnThread();
   if (thread === null || !/(?:^|\/)design\//u.test(props.path)) {
@@ -46,6 +52,7 @@ function NamedDesignFile(props: {
   readonly saidBefore?: string;
   readonly words?: ReactNode;
   readonly line?: number | undefined;
+  readonly unknown?: ReactNode;
 }) {
   const given = useGivenDesigns();
   const list = useDesignList(props.thread.environmentId);
@@ -60,11 +67,14 @@ function NamedDesignFile(props: {
     given === null ? (named?.design ?? null) : null,
   );
   const files = (named === null ? undefined : given?.files[named.design]) ?? read;
+  const quiet = "unknown" in props ? props.unknown : (props.words ?? props.children);
+  // Not known yet whether it names a page that stands: nothing that will go again.
+  if (known === null) return quiet;
   if (named === null) return props.children;
+  if (named.file !== null && files.size === 0) return quiet;
   // A file the design no longer holds (a version that was not kept) is its words, no press: a
   // chip that looked pressable and did nothing said the page was still there.
-  if (named.file !== null && files.size > 0 && !files.has(named.file))
-    return props.words ?? props.children;
+  if (named.file !== null && !files.has(named.file)) return quiet;
   return <DesignChip files={files} link={props} named={named} />;
 }
 

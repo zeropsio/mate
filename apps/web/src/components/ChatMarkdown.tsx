@@ -2949,7 +2949,9 @@ const CHAT_MARKDOWN_COMPONENTS = {
       <DesignFileLink
         line={fileLinkMeta.line}
         path={fileLinkMeta.filePath}
-        {...(labelled ? { words: children } : { saidBefore: wordsBefore(text, start) })}
+        {...(labelled
+          ? { words: children }
+          : { saidBefore: wordsBefore(text, start), unknown: null })}
       >
         {labelled ? (
           <span data-markdown-copy={copyMarkdown}>
@@ -2976,6 +2978,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
             line={fileLinkMeta.line}
             path={fileLinkMeta.filePath}
             saidBefore={wordsBefore(text, node.position?.start.offset)}
+            unknown={null}
           >
             {fileLinkChip(fileLinkMeta, `\`${codeText}\``)}
           </DesignFileLink>
