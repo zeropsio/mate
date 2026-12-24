@@ -519,6 +519,8 @@ export interface PutLiveProcess {
   readonly parts: ReadonlyArray<string>;
   /** Its first release's steps in production as HQ says them (`ReleaseRollout.steps`). */
   readonly steps: ReadonlyArray<RolloutStep>;
+  /** When HQ made its first release (wall ms), which its build begins with: HQ times no step under way. */
+  readonly releasedAt?: number | undefined;
   /** The first release's version, which its deploy puts in production. */
   readonly tag?: string | undefined;
   /** Where production answers once it is live. */
@@ -1840,6 +1842,7 @@ function putLiveSteps(run: PutLiveProcess, reader: ProcessReader): ReadonlyArray
           fact.name === "deploy" && fact.state !== "now" && run.started !== undefined
             ? run.tag
             : undefined,
+        since: fact.name === "build" && fact.state === "now" ? run.releasedAt : undefined,
         time,
       },
     );

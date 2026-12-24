@@ -416,6 +416,10 @@ export function usePutLiveSheet(groupId: string) {
   // HQ's put_live phases before its release are production's own set-up.
   const releasing = (standing.kind === "going" && standing.releasing) || standing.kind === "review";
   const steps = releasing || view.at === "live" ? (production?.release?.steps ?? []) : [];
+  // HQ's put_live is over once production is placed; its first release says who made it and when.
+  const releaseTag = production?.release?.tag;
+  const made =
+    releaseTag === undefined ? undefined : flow?.releases.find(({ tag }) => tag === releaseTag);
   const started =
     standing.kind === "going"
       ? {
@@ -424,7 +428,9 @@ export function usePutLiveSheet(groupId: string) {
         }
       : view.at === "running"
         ? { by: reader.person, at: new Date(now).toISOString() }
-        : undefined;
+        : view.at === "live" && made !== undefined
+          ? { by: makerOf(made.by, reader.person, personOf), at: made.taggedAt }
+          : undefined;
   // The deploy its release stopped on, with HQ's reason (`ReleaseRollout.failed`), as a release's
   // sheet reads it.
   const stoppedOn = production?.release?.failed[0];
@@ -461,7 +467,8 @@ export function usePutLiveSheet(groupId: string) {
               : { state: "next" },
     parts: creates?.map(({ hostname }) => hostname) ?? [],
     steps: steps.length > 0 ? steps : RELEASE_STEPS_AHEAD,
-    tag: production?.release?.tag ?? release?.suggestion,
+    ...(made === undefined ? {} : { releasedAt: Date.parse(made.taggedAt) }),
+    tag: releaseTag ?? release?.suggestion,
     ...(stoppedOn?.reason == null ? {} : { cause: stoppedOn.reason }),
     ...(wayOut.finding === undefined ? {} : { finding: wayOut.finding }),
     ...(stepPresses.length === 0 ? {} : { failedYours: true }),

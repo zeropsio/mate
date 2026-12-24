@@ -303,7 +303,9 @@ export function PutLiveConfirm({
               meta={
                 changes === undefined
                   ? ""
-                  : `All the merged code \u00b7 ${String(changes.length)} ${oneOrMany(changes.length, "change", "changes")}`
+                  : changes.length === 0
+                    ? "The code on main"
+                    : `All the merged code \u00b7 ${String(changes.length)} ${oneOrMany(changes.length, "change", "changes")}`
               }
               title={PUT_LIVE_WORDS.goesOut}
             >

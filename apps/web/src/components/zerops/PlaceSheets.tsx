@@ -59,8 +59,8 @@ function PutLiveWindow({
 }) {
   const { groupId } = ask;
   const sheet = usePutLiveSheet(groupId);
-  const firstMerge = useFirstMerge(groupId);
-  const steps = sheet.nothingMerged ? firstMerge : sheet.setupAhead;
+  const firstMerge = useFirstMerge(groupId, sheet);
+  const steps = firstMerge ?? (sheet.nothingMerged ? undefined : sheet.setupAhead);
   const close = usePlaceSheet((state) => state.close);
   const openReview = useOpenReview();
   const [face, setFace] = useState<PutLiveFace>({
@@ -130,7 +130,8 @@ function PutLiveWindow({
           changes={sheet.changes}
           creates={sheet.creates}
           elsewhere={sheet.elsewhere}
-          findings={sheet.findings}
+          // HQ's finding of an app still unmerged is the first step said another way.
+          findings={firstMerge === undefined ? sheet.findings : undefined}
           headingRef={titled}
           lost={sheet.lost}
           changed={sheet.plan?.changed}

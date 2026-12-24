@@ -33,6 +33,7 @@ import { usePrimarySettings, useUpdatePrimarySettings } from "../../hooks/useSet
 import { expressClientId } from "../express/expressSdk";
 import { askConfirm } from "../../confirmDialog";
 import { cn, isMacPlatform } from "../../lib/utils";
+import { Link } from "@tanstack/react-router";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -1460,6 +1461,15 @@ export function GeneralSettingsPanel() {
 
       <SettingsGroup title="App">
         <MacAppRow />
+        <SettingsRow
+          {...searchableSetting("diagnostics")}
+          control={
+            <Button render={<Link to="/settings/diagnostics" />} size="sm" variant="secondary">
+              Open
+            </Button>
+          }
+          description="What runs on the Mate you last opened, and how hard it works"
+        />
         <SettingsRow
           title="Version"
           control={

@@ -12,6 +12,8 @@ export interface SettingsPage {
   readonly label: string;
   /** Only an organization's owner or admin changes it: anyone else reads it. */
   readonly adminsChange?: true;
+  /** A page opened from this one, with an address beside it and no name in the bar. */
+  readonly holds?: string;
 }
 
 export const SETTINGS_ROOMS: Readonly<Record<SettingsRoomId, ReadonlyArray<SettingsPage>>> = {
@@ -33,7 +35,11 @@ export const SETTINGS_ROOMS: Readonly<Record<SettingsRoomId, ReadonlyArray<Setti
     },
   ],
   you: [
-    { to: "/settings/general", label: SETTINGS_SECTION_LABELS["/settings/general"] },
+    {
+      to: "/settings/general",
+      label: SETTINGS_SECTION_LABELS["/settings/general"],
+      holds: "/settings/diagnostics",
+    },
     { to: "/settings/appearance", label: SETTINGS_SECTION_LABELS["/settings/appearance"] },
     { to: "/settings/notifications", label: SETTINGS_SECTION_LABELS["/settings/notifications"] },
     { to: "/settings/providers", label: SETTINGS_SECTION_LABELS["/settings/providers"] },
@@ -60,6 +66,11 @@ export function settingsPlaceOf(
 ): { readonly room: SettingsRoomId; readonly page: SettingsPage } | null {
   for (const room of ["organization", "you"] as const)
     for (const page of SETTINGS_ROOMS[room])
-      if (pathname === page.to || pathname.startsWith(`${page.to}/`)) return { room, page };
+      if (
+        pathname === page.to ||
+        pathname.startsWith(`${page.to}/`) ||
+        (page.holds !== undefined && pathname.startsWith(page.holds))
+      )
+        return { room, page };
   return null;
 }

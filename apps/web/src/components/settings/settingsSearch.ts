@@ -213,6 +213,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: ["labs experimental design pictures images side panel firefly"],
   },
   {
+    id: "diagnostics",
+    title: "Diagnostics",
+    to: "/settings/general",
+    searchTerms: ["processes cpu memory resource history traces logs slow performance debug"],
+  },
+  {
     id: "keybindings",
     title: "Shortcuts",
     to: "/settings/keybindings",

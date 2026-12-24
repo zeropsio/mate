@@ -1,5 +1,5 @@
 /**
- * What a project with nothing merged does next, for the *Put live* window: the steps ahead
+ * What a project whose app is not merged yet does next, for the *Put live* window: the steps ahead
  * (`firstMerge.logic`) and the press that moves the first of them, to the change's review, to the
  * reader's Mate, or to adding one.
  */
@@ -7,7 +7,13 @@ import { ASK_TO_ADD_MATES, useAddMateDoor } from "./addMateDoor";
 import { useAppWork } from "./useAppWork";
 import { projectNameInApp } from "@t3tools/client-runtime/zerops";
 import { useFixMates } from "./fixMates";
-import { firstMergeOf, firstMergePress, stepsAhead, type StepAhead } from "./firstMerge.logic";
+import {
+  appStillUnmerged,
+  firstMergeOf,
+  firstMergePress,
+  stepsAhead,
+  type StepAhead,
+} from "./firstMerge.logic";
 import { useAddMate } from "./newMate";
 import { useProjectInventoryEntry } from "./projectsInventory";
 import { useOpenReview } from "./review";
@@ -21,7 +27,11 @@ export interface FirstMergeDoor {
   readonly press: { readonly label: string; readonly go: () => void } | undefined;
 }
 
-export function useFirstMerge(groupId: string): FirstMergeDoor | undefined {
+/** `held`: what the window holds of the release (`appStillUnmerged`); none where the app can go out. */
+export function useFirstMerge(
+  groupId: string,
+  held: Omit<Parameters<typeof appStillUnmerged>[0], "first">,
+): FirstMergeDoor | undefined {
   const work = useAppWork(groupId);
   const [mate] = useFixMates({ projectId: groupId, groupId });
   // A Mate of theirs that waits for its sign-in builds nothing yet, and no Mate joins before it.
@@ -53,6 +63,7 @@ export function useFirstMerge(groupId: string): FirstMergeDoor | undefined {
           ? undefined
           : (gate({ group: entry.group, environments: listed }) ?? undefined),
   );
+  if (!appStillUnmerged({ ...held, first })) return undefined;
   const label = firstMergePress(first);
   const go = () => {
     switch (first.kind) {

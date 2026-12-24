@@ -52,6 +52,25 @@ export type FirstMerge =
       readonly refused: string | undefined;
     };
 
+/**
+ * Whether the way to a first release is the open change, not the question: nothing is merged, or
+ * only what Mate itself wrote is (a project's setup files go in before its app), HQ refuses to
+ * release that, and the app stands in a change still open.
+ */
+export const appStillUnmerged = (held: {
+  readonly nothingMerged: boolean;
+  /** What would go out; `undefined` while it is read. */
+  readonly changes: ReadonlyArray<unknown> | undefined;
+  /** What HQ's review of it found. */
+  readonly findings: ReadonlyArray<unknown> | undefined;
+  readonly first: FirstMerge;
+}): boolean =>
+  held.nothingMerged ||
+  (held.changes?.length === 0 &&
+    held.findings !== undefined &&
+    held.findings.length > 0 &&
+    held.first.kind !== "nothing");
+
 export function firstMergeOf(
   rows: ReadonlyArray<OpenRow>,
   mate: ReaderMate | undefined,
