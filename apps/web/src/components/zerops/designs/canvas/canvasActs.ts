@@ -56,7 +56,13 @@ import {
   separateJoin,
   setJoinKind,
 } from "../paint/joins";
-import { JOIN_KINDS, JOIN_WORDS, joinKindOf, type JoinKind } from "@t3tools/shared/design/joined";
+import {
+  isJoinedOutline,
+  JOIN_KINDS,
+  JOIN_WORDS,
+  joinKindOf,
+  type JoinKind,
+} from "@t3tools/shared/design/joined";
 
 /** Figma's keys for joining shapes. */
 const JOIN_KEYS: Readonly<Record<JoinKind, string>> = {
@@ -407,7 +413,11 @@ export function goIn(store: DesignSessionStore) {
     const instance = tree.nodes.get(ids?.instance ?? node);
     const name = instance === undefined ? null : partNameOf(instance.tag);
     const partTree = name === null ? null : session.tree(partFileOf(name));
-    if (instance === undefined || partTree === null) return tree.nodes.get(node)?.children ?? [];
+    // A joined shape's outline is drawn from its parts: the parts are what a hand takes.
+    if (instance === undefined || partTree === null)
+      return (tree.nodes.get(node)?.children ?? []).filter(
+        (child) => !isJoinedOutline(tree.nodes.get(child)),
+      );
     return (partTree.nodes.get(ids?.inner ?? partTree.body)?.children ?? []).map(
       (child) => `${instance.id}/${child}`,
     );
