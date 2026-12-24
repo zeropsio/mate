@@ -271,6 +271,20 @@ const declarations = (text: string, block: Block): Declaration[] => {
 };
 
 const kindOf = (name: string, value: string): TokenKind => {
+  // A text style's values beside its size (`textStyles.ts`) are each of its own kind.
+  const styled =
+    /^--text-[\w-]+?--(font-family|font-weight|line-height|letter-spacing|text-transform)$/.exec(
+      name,
+    )?.[1];
+  if (styled !== undefined) {
+    return styled === "font-family"
+      ? "font"
+      : styled === "letter-spacing"
+        ? "length"
+        : styled === "text-transform"
+          ? "other"
+          : "number";
+  }
   // A setting that rides on another (`--font-display--font-variation-settings`) is not of its
   // namespace's kind: it is no font, and stands among the other values.
   if (name.includes("--", 2)) return "other";

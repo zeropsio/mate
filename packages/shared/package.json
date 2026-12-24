@@ -572,6 +572,10 @@
       "types": "./src/design/tokens.ts",
       "import": "./src/design/tokens.ts"
     },
+    "./design/textStyles": {
+      "types": "./src/design/textStyles.ts",
+      "import": "./src/design/textStyles.ts"
+    },
     "./design/system": {
       "types": "./src/design/system.ts",
       "import": "./src/design/system.ts"

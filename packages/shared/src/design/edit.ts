@@ -817,6 +817,8 @@ export const editClasses = (
     const utilities = plainUtilities.map((utility) => `${variants}${utility}`);
     const goes = (token: string) => {
       const split = splitVariants(token);
+      // A text style stays when one of its values is set beside it: the text departs from it.
+      if (split.variants === "" && tailwind.textStyles.has(split.utility)) return false;
       if (next === null && state !== undefined) {
         return (
           split.variants === state &&

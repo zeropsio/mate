@@ -28,6 +28,13 @@ const NAMESPACES: ReadonlyArray<readonly [prefix: string, scale: string]> = [
   ["--ease-", "ease"],
 ];
 
+/**
+ * Tailwind's own size scale (`text-sm`): a theme that sets one changes a size of the scale, never
+ * names a style. A style is a size with a name of its own (`--text-title`).
+ */
+export const isTextStyleName = (name: string): boolean =>
+  !/^(?:xs|sm|base|lg|[2-9]?xl)$/u.test(name) && !name.includes("--");
+
 /** What the classes of a design mean, its theme's own names (`text-huge`, `rounded-card`) known. */
 export interface TailwindClasses {
   /** Whether a class is one of Tailwind's, by its utility: `card` and `group` are not. */
@@ -45,6 +52,11 @@ export interface TailwindClasses {
   readonly widthStrength: (variants: string, width: number) => number | null;
   /** The design's lengths: what its rem and its spacing step are. */
   readonly lengths: DesignLengths;
+  /**
+   * The classes of the theme's text styles (`text-title` for `--text-title`): a value set beside
+   * one departs from it and leaves it standing (`textStyles.ts`).
+   */
+  readonly textStyles: ReadonlySet<string>;
 }
 
 /** Tailwind 4's breakpoints, in px; a theme's `--breakpoint-*` change or add to them. */
@@ -92,6 +104,7 @@ export const tailwindClasses = (theme: string | null): TailwindClasses => {
   });
   const classes: TailwindClasses = {
     lengths: designLengths(theme),
+    textStyles: new Set((scales.text ?? []).filter(isTextStyleName).map((name) => `text-${name}`)),
     isTailwindClass: (token) => {
       const utility = withoutImportant(splitVariants(token).utility);
       if (utility === "") return false;
