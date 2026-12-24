@@ -135,7 +135,11 @@ export const DesignFile = Schema.Struct({
    * Mate's own agent.
    */
   by: Schema.optionalKey(DesignHandOrigin),
-  /** Beside `by: "project"`: whose save it came in with. Absent from an older Mate. */
+  /**
+   * Whose hand it was: beside `by: "project"`, whose save or live steps it came in with; beside
+   * `by: "person"`, the person at this Mate who wrote it (`mate`: this Mate's project id, where
+   * it has a project), never this Mate's agent. Absent from an older Mate.
+   */
   who: Schema.optionalKey(Schema.Array(DesignBy)),
   /** It came as an earlier state was brought back: the ISO time that state is of. */
   back: Schema.optionalKey(Schema.String),
@@ -143,14 +147,42 @@ export const DesignFile = Schema.Struct({
   was: Schema.optionalKey(DesignFileName),
   /**
    * A page's or component's elements' ids, in document order, as this Mate shows the file: what a
-   * step's ops name them by. Absent from an older Mate and for any other file.
+   * step's ops name them by. Always there on a file a Mate shows (`DesignShownFile`).
    */
   ids: Schema.optionalKey(Schema.Array(DesignId)),
 });
 export type DesignFile = typeof DesignFile.Type;
 
+/**
+ * A file as a Mate shows it in a snapshot, a change or a write's answer: with its ids, a page's and
+ * a component's elements' in document order, none for any other file. A Mate tells a text and
+ * names its elements in one act, so a canvas never holds a page it cannot name.
+ */
+export const DesignShownFile = Schema.Struct({
+  ...DesignFile.fields,
+  ids: Schema.Array(DesignId),
+});
+export type DesignShownFile = typeof DesignShownFile.Type;
+
+/**
+ * Where a thing stands among a line of words (a parent that holds loose words): how many of the
+ * words' characters before it, blanks left out, stand between `after` (the parent's start where
+ * null) and it, and whether a blank stood right before and right after it. Laid there again,
+ * held to a word's edge; absent: the parent holds no loose words.
+ */
+const DesignAmong = Schema.Struct({
+  chars: Schema.Number,
+  spaceBefore: Schema.Boolean,
+  spaceAfter: Schema.Boolean,
+});
+export type DesignAmong = typeof DesignAmong.Type;
+
 /** Where a thing stands among its parent's children: after `after` (null: first). */
-const DesignPlaceAt = { parent: DesignId, after: Schema.NullOr(DesignId) };
+const DesignPlaceAt = {
+  parent: DesignId,
+  after: Schema.NullOr(DesignId),
+  among: Schema.optionalKey(DesignAmong),
+};
 
 /** Words with elements among them, an inline element by its id. */
 export type DesignWordRun =
@@ -179,9 +211,19 @@ export const DesignOp = Schema.Union([
     op: Schema.Literal("style"),
     id: DesignId,
     prop: Schema.String,
+    /** The inspector's values: what the panel shows and an undo's notes name. */
     to: Schema.NullOr(Schema.String),
     from: Schema.NullOr(Schema.String),
     when: Schema.optionalKey(Schema.Struct({ prop: Schema.String, value: Schema.String })),
+    /**
+     * What the edit wrote on the element for this property, read off its own page before and
+     * after it: class tokens with their variants (`md:left-[169px]`), or `style:<prop>` for an
+     * inline declaration (its value is `to`). A fold writes exactly these, never a value worked
+     * out again from a theme.
+     */
+    add: Schema.Array(Schema.String),
+    /** The tokens it took away from that element, as the page held them. */
+    drop: Schema.Array(Schema.String),
   }),
   Schema.Struct({
     op: Schema.Literal("class"),
@@ -249,7 +291,6 @@ export const DesignOp = Schema.Union([
     /** Its elements' ids in document order: an undone drop brings the page back with them. */
     ids: Schema.optionalKey(Schema.Array(DesignId)),
   }),
-  Schema.Struct({ op: Schema.Literal("rename"), file: DesignFileName, to: DesignFileName }),
   Schema.Struct({
     op: Schema.Literal("undo"),
     of: Schema.Struct({ seat: DesignId, clock: NonNegativeInt }),
@@ -309,8 +350,14 @@ export const DesignClash = Schema.Struct({
   label: Schema.String,
   /** The element's tag, for one of a page. */
   tag: Schema.optionalKey(Schema.String),
-  /** Whoever is overruled took it away; the other changed it, so it stands. */
-  removal: Schema.optionalKey(Schema.Literal(true)),
+  /**
+   * What happened, to the one in `lost` (SAVES-OPS.md, "What a person is told"): `both` both
+   * changed it and `who`'s stands; `kept` they deleted it and `who` changed it, so it stands;
+   * `gone` `who` deleted it and their change went with it; `undone` `who`, its maker, took it back
+   * and their change went with it; `since` their undo was not taken back,
+   * `who` changed it since; `unplaced` it could not be put in place, nobody's doing (`who` empty).
+   */
+  kind: Schema.Literals(["both", "kept", "gone", "undone", "since", "unplaced"]),
   /** Whose stands, and whose does not. */
   who: Schema.Array(DesignBy),
   lost: Schema.Array(DesignBy),
@@ -328,16 +375,32 @@ export type DesignAside = typeof DesignAside.Type;
 /**
  * Where a Mate stands in the order of steps: its seat, the prefix of every seat of a canvas of it,
  * and the highest counter of a step it has seen of the design, any seat's, so a canvas stamps its
- * next one past it. Absent from an older Mate: a canvas then writes whole texts.
+ * next one past it. A Mate says it in every snapshot and change: it sends none before its first
+ * settle of the design, so a canvas never draws on a design without it.
  */
+/**
+ * Which state of the design, as this Mate shows it, the files were read from: raised with every state
+ * it publishes or answers with, per design and server run (SAVES-OPS.md §6b, "Order of what a
+ * canvas is shown"). A file or a removal from an older version never replaces one from a newer;
+ * a snapshot starts anew.
+ */
+const DesignVersion = NonNegativeInt;
+
 const DesignOrder = {
-  seat: Schema.optionalKey(DesignId),
-  clock: Schema.optionalKey(NonNegativeInt),
+  version: DesignVersion,
+  seat: DesignId,
+  clock: NonNegativeInt,
+  /**
+   * The design stands in a copy (a mounted service's repository, a lease, the server's own folder
+   * in development): it is only looked at, takes no steps and has no saves; `clock` then means
+   * nothing. Absent for every design a person draws on.
+   */
+  look: Schema.optionalKey(Schema.Literal(true)),
 };
 
 export const DesignSnapshot = Schema.TaggedStruct("snapshot", {
   path: DesignPath,
-  files: Schema.Array(DesignFile),
+  files: Schema.Array(DesignShownFile),
   assets: Schema.Array(DesignAsset),
   /** Files left out for their size. */
   skipped: Schema.Array(DesignFileName),
@@ -352,7 +415,7 @@ const DesignStateId = Schema.String.check(Schema.isPattern(/^[0-9a-f]{40}$/u));
 export const DesignEvent = Schema.Union([
   DesignSnapshot,
   Schema.TaggedStruct("changed", {
-    files: Schema.Array(DesignFile),
+    files: Schema.Array(DesignShownFile),
     assets: Schema.Array(DesignAsset),
     removed: Schema.Array(DesignFileName),
     /** What this change could keep of one person only: told once, as it happens. */
@@ -363,6 +426,7 @@ export const DesignEvent = Schema.Union([
   }),
   /** The folder is gone: deleted here or by another Mate, or moved. */
   Schema.TaggedStruct("gone", {
+    version: DesignVersion,
     /** Who deleted it, where a hand is known. */
     by: Schema.optionalKey(Schema.Array(DesignBy)),
     /**
@@ -381,7 +445,8 @@ export type DesignSubscribeInput = typeof DesignSubscribeInput.Type;
  * One file's new contents. `base` is the revision they were made from, null for a file that must
  * not exist yet; `text` null deletes it. `steps`: the person's steps on it, in their order, some
  * maybe sent before: a Mate that reads them takes each (seat, clock) once, puts it on the file as
- * it holds it and leaves `base` and `text` aside; an older Mate writes `text` against `base`.
+ * it holds it and leaves `base` and `text` aside. A canvas always sends steps; texts alone are the
+ * design list's own acts (a design duplicated, renamed or deleted).
  */
 export const DesignFileEdit = Schema.Struct({
   file: DesignFileName,
@@ -403,16 +468,19 @@ export type DesignWriteInput = typeof DesignWriteInput.Type;
 
 export const DesignWriteResult = Schema.Union([
   Schema.TaggedStruct("written", {
-    files: Schema.Array(DesignFile),
+    version: DesignVersion,
+    files: Schema.Array(DesignShownFile),
     /**
      * Every step of the write the Mate holds now, kept on its disk before it answered, also one
-     * it had already; a step whose seat is not its own is left out. Absent from an older Mate.
+     * it had already; a step whose seat is not its own is left out. Empty for a write of texts
+     * alone (the design list's own acts).
      */
-    took: Schema.optionalKey(Schema.Array(DesignStamp)),
+    took: Schema.Array(DesignStamp),
   }),
   /** Somebody wrote first: the files as they stand now, to make the edit again on. */
   Schema.TaggedStruct("conflict", {
-    files: Schema.Array(DesignFile),
+    version: DesignVersion,
+    files: Schema.Array(DesignShownFile),
     removed: Schema.Array(DesignFileName),
   }),
 ]);
