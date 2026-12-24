@@ -668,6 +668,50 @@ function writeText(el: El, words: string): boolean {
   return true;
 }
 
+/**
+ * Words that keep every element among them whole (an ungroup's `runs`, SAVES-OPS §2): the words
+ * between two elements that stand side by side here as in the runs are written between them, the
+ * edges' layout blanks stay; elsewhere (an element moved in or out since) what stands stays.
+ * Null: these are no such words.
+ */
+function keptWords(doc: Doc, el: El, runs: ReadonlyArray<WordRun>): boolean | null {
+  if (el.open === "" || VOID_ELEMENTS.has(el.tag)) return null;
+  const named: Array<Id> = [];
+  const between: Array<string> = [""];
+  for (const run of runs) {
+    if (typeof run === "string") between[named.length] += run;
+    else if ("break" in run || run.kept !== true) return null;
+    else {
+      named.push(run.node);
+      between.push("");
+    }
+  }
+  const kids = elementsIn(el).map((kid) => idOfKid(doc, kid));
+  if (named.length === 0 || kids.length === 0) return null;
+  const same = (a: string, b: string) => a.replace(/\s+/gu, " ") === b.replace(/\s+/gu, " ");
+  el.kids = el.kids.map((kid, at) => {
+    if (typeof kid !== "string") return kid;
+    const n = at / 2;
+    const left = n === 0 ? null : kids[n - 1]!;
+    const right = n === kids.length ? null : kids[n]!;
+    const from = left === null ? 0 : named.indexOf(left) + 1;
+    if (from === 0 && left !== null) return kid;
+    if (right === null ? from !== named.length : named[from] !== right) return kid;
+    const words = textHtml(between[from]!);
+    if (left === null || right === null) {
+      // The edges' blanks that hold a line break are the page's layout (as `looseRuns` has it).
+      const layout = (blank: string) => (blank.includes("\n") ? blank : "");
+      const lead = left === null ? layout(/^\s*/u.exec(kid)![0]) : "";
+      const trail = right === null ? layout(/\s*$/u.exec(kid)![0]) : "";
+      const said = `${lead}${left === null ? words.trimStart() : words}`;
+      const written = `${right === null ? said.trimEnd() : said}${trail}`;
+      return same(written, kid) ? kid : written;
+    }
+    return same(words, kid) ? kid : words;
+  });
+  return true;
+}
+
 /** The ids of the elements a run of words keeps, in document order. */
 const keptIn = (runs: ReadonlyArray<WordRun>): ReadonlyArray<Id> =>
   runs.flatMap((run) =>
@@ -1534,18 +1578,20 @@ function foldPage(
           done = writeText(el, back ? op.from : op.to);
           break;
         case "runs":
-          done = writeWords(
-            doc,
-            el,
-            back ? op.from : op.to,
-            (id) => later(stampOf(id), one.stamp),
-            // What any typing of these words saw: a run of typing hands its words on step by step.
-            new Set(
-              all.flatMap(({ op: each }) =>
-                each.op === "runs" ? [...keptIn(each.from), ...keptIn(each.to)] : [],
+          done =
+            keptWords(doc, el, back ? op.from : op.to) ??
+            writeWords(
+              doc,
+              el,
+              back ? op.from : op.to,
+              (id) => later(stampOf(id), one.stamp),
+              // What any typing of these words saw: a run of typing hands its words on step by step.
+              new Set(
+                all.flatMap(({ op: each }) =>
+                  each.op === "runs" ? [...keptIn(each.from), ...keptIn(each.to)] : [],
+                ),
               ),
-            ),
-          );
+            );
           break;
       }
     }
@@ -1843,7 +1889,10 @@ export function undoOf(
   const told: Array<LostOp> = [];
   const keep: Array<number> = [];
   let some = false;
+  // What the step itself deletes comes back with it (an ungroup's words on its own group).
+  const ownDeleted = new Set(step.ops.flatMap((op) => (op.op === "delete" ? [op.id] : [])));
   step.ops.forEach((op, at) => {
+    if (op.op !== "delete" && "id" in op && ownDeleted.has(op.id as Id)) return;
     if (op.op === "make") {
       // A page another seat drew in since stays, as an addition somebody changed inside, while
       // what they drew stands (as for an insert, below).

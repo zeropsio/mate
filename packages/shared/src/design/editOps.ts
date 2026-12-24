@@ -383,8 +383,21 @@ export function editOps(
           after = idOf(item.node);
         }
       }
+      // Its words as they stood among its elements, each element kept whole: no op of the moves
+      // or the deletion says where among the words an element stood, so taking the ungroup back
+      // writes them again (blanks between words and elements included), and a child somebody
+      // changed meanwhile keeps what they made of it.
+      const held = runsOf(page.text, tree, edit.node).map((run) =>
+        typeof run === "string" || "break" in run
+          ? run
+          : { node: idOf(run.node), runs: [], kept: true as const },
+      );
+      const words = held.flatMap((run) => (typeof run === "string" ? [run] : []));
       return [
         ...out,
+        ...(runs.length === 0
+          ? []
+          : [{ op: "runs" as const, id: idOf(edit.node), to: words, from: held }]),
         {
           op: "delete",
           id: idOf(edit.node),

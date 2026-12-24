@@ -3,7 +3,7 @@ import { expect, it } from "vite-plus/test";
 import { applyEdit } from "./edit.ts";
 import { editOps } from "./editOps.ts";
 import type { ScreenEdit } from "./model.ts";
-import { applyOps, idsOf, pageNow } from "./ops.ts";
+import { applyOps, idsOf, pageNow, undoOf } from "./ops.ts";
 import { readScreen } from "./tree.ts";
 
 const page = `<!doctype html><html><head><title>Home</title></head><body><h1 class="text-xl">Hi</h1><p>One</p><p>Two</p></body></html>`;
@@ -224,4 +224,28 @@ it("DSG-EDIT-OPS-UNGROUPBACK: An ungroup taken back gives the container its own 
   expect(pageNow("home.html", { text: saved.text, ids: saved.ids }, [ungroup, back]).text).toMatch(
     /<div class="flex">Price<p>9<\/p><\/div>/u,
   );
+});
+
+// witness: packages/shared/src/design/editOps.ts | ...(runs.length === 0 → ...(runs.length >= 0
+it("DSG-EDIT-OPS-UNGROUPBLANKS: An ungroup of a row of words and things taken back reads as it did, the spaces between its words and things included, from the base and from a project that saved the ungroup, and a thing in it another changed meanwhile keeps their change; breaks: after Ana's ⌘Z of an ungroup the row reads “Price:9Buy” where “Price: 9 Buy” stood", () => {
+  const row = `<!doctype html><html><head><title>Home</title></head><body><div data-name="Buy row">Price: <b>9</b> <button>Buy</button></div></body></html>`;
+  const ids = idsOf(row, "c0");
+  const shell = [...readScreen(row).nodes.values()].find((one) => one.tag === "div")!.id;
+  const ops = opsOf({ text: row, ids }, { kind: "unwrap", node: shell }, step, () => null);
+  const ungroup = { seat: "ana", clock: 7, file: "home.html", ops };
+  const bold = ids.get(1)!;
+  const red = {
+    seat: "ben",
+    clock: 8,
+    file: "home.html",
+    ops: [{ op: "class" as const, id: bold, name: "text-red-600", to: true, from: false }],
+  };
+  const saved = pageNow("home.html", { text: row, ids }, [ungroup]);
+  const undo = undoOf(ungroup, { steps: [ungroup, red], ids: saved.ids }, 9);
+  if (!("step" in undo)) throw new Error("refused");
+  expect(undo.told).toEqual([]);
+  const steps = [ungroup, red, undo.step];
+  const want = `<div data-name="Buy row">Price: <b class="text-red-600">9</b> <button>Buy</button></div>`;
+  expect(pageNow("home.html", { text: row, ids }, steps).text).toContain(want);
+  expect(pageNow("home.html", { text: saved.text, ids: saved.ids }, steps).text).toContain(want);
 });
