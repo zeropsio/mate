@@ -179,7 +179,22 @@ export function KeptTimelines({
     readonly key: string;
     readonly timeline: TimelineProps;
   } | null>(null);
-  if (warming === null && warmBase !== null) setWarmBase(null);
+  // A list warmed for a conversation no longer asked for goes once the next frame is painted, not
+  // in the press that asked for another: a press on a kept conversation took the list a rest on
+  // another row had warmed down in its pointerdown, and with it that Mate's holds at HQ (10 ms).
+  const lingering =
+    warming === null && warmBase !== null && !next.some((slot) => slot.key === warmBase.key);
+  if (warming === null && warmBase !== null && !lingering) setWarmBase(null);
+  useEffect(() => {
+    if (!lingering) return;
+    let gone = false;
+    afterPaint(() => {
+      if (!gone) setWarmBase(null);
+    });
+    return () => {
+      gone = true;
+    };
+  }, [lingering]);
   if (warming !== null && warmBase?.key !== warming) {
     const inset = rememberedTimelineInset(warming);
     setWarmBase({
@@ -253,15 +268,15 @@ export function KeptTimelines({
       />
     );
   });
-  if (warming !== null && warmBase?.key === warming) {
+  if (warmBase !== null && (warmBase.key === warming || lingering)) {
     slots.push(
       <TimelineSlot
-        key={warming}
-        threadKey={warming}
+        key={warmBase.key}
+        threadKey={warmBase.key}
         Reader={Reader}
         crewTimeline={null}
         kept={KEPT_OUT_OF_SIGHT}
-        listRef={listRefOf(warming)}
+        listRef={listRefOf(warmBase.key)}
         mode="warm"
         timeline={warmBase.timeline}
       />,
