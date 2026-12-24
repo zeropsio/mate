@@ -432,7 +432,10 @@ function Harness() {
     else if (open !== null) showHelpers(threadKey, { kind: "helper", id: open });
   }, []);
   return (
-    <div className="relative flex h-screen bg-background text-foreground">
+    <div
+      data-kit-state={`helpers/${state}`}
+      className="relative flex h-screen bg-background text-foreground"
+    >
       <main className="min-w-0 flex-1">
         {record ? (
           <div className="mx-auto max-w-3xl px-8 pt-12">

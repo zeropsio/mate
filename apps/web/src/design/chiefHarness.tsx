@@ -121,7 +121,7 @@ function Harness() {
   const top = TOP in TOPS ? TOPS[TOP] : TOPS.rest;
   const view = setup.phase === "done" ? null : pageViewOf(setup);
   return (
-    <div className="flex h-screen bg-background text-foreground">
+    <div data-kit-state="chief" className="flex h-screen bg-background text-foreground">
       <aside
         className="flex shrink-0 flex-col border-e border-border bg-sidebar text-sidebar-foreground"
         data-sidebar="sidebar"
