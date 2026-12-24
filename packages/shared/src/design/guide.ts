@@ -66,6 +66,25 @@ Give each big block a \`data-name\`: layers and pointing use it.
 
 Every theme names \`paper\`, \`surface\` (a raised ground), \`ink\`, \`muted\`, \`line\`, \`brand\` (a fill) and \`brand-ink\` (text on brand), and the fonts \`display\` and \`body\`. Colours follow the theme by themselves; \`dark:\` is for what differs beyond colour. A missing colour goes into \`theme.css\` first, with its dark value: never a hex or \`[arbitrary]\` colour in a screen. A theme can also hold a word (\`--hero-cta: "Book now"\`) a component's prop (\`cta="var(--hero-cta)"\`) or a text (\`data-words="var(--hero-cta)"\`, its own words the fallback) follows, and a switch (\`--show-badge: 1\`, 0 for off) an element follows with \`data-show="var(--show-badge)"\`: drawn hidden where it is 0. A second axis beside dark is any \`data-<axis>\`, a block per value: \`[data-brand="kiln"] { --color-brand: …; }\`, and \`[data-theme="dark"][data-brand="kiln"]\` decides where both set one variable. A screen or element chooses a value as it chooses a theme, \`data-brand="kiln"\`. Add an axis only when asked.
 
+A text style is a size with a name of its own, every value a variable in \`@theme\` and its face and case set by an \`@utility\` of the same name:
+
+\`\`\`css
+@theme {
+  --text-title: 3.5rem;
+  --text-title--line-height: 1.05;
+  --text-title--letter-spacing: -0.02em;
+  --text-title--font-weight: 600;
+  --text-title--font-family: var(--font-display);
+  --text-title--text-transform: none;
+}
+@utility text-title {
+  font-family: var(--text-title--font-family);
+  text-transform: var(--text-title--text-transform);
+}
+\`\`\`
+
+A text in a style carries its one class (\`<h1 class="text-title">\`); a class beside it (\`text-[40px]\`, \`leading-6\`) departs from it, so use the theme's styles as they stand and change a style in \`theme.css\`, where every page follows. Name styles by their part (\`title\`, \`body\`, \`body-small\`, \`label\`), never by a size of Tailwind's scale.
+
 ## Start from a style
 
 \`GET /api/mate/design/styles\` lists the styles; \`/styles/<id>\` gives one whole. Take the style the person names ("in the Kiln style"), maybe a project design with \`"isStyle": true\` in \`design.json\` (copy its \`theme.css\`, \`parts/\` and \`shaders/\`); with none named, the app's look, else the fitting style. Copy its theme whole; read its guidance (Working pages covers forms, tables, dashboards) and sample first.
