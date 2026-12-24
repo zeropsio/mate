@@ -2019,7 +2019,14 @@ export function designOps(input: {
     });
   };
   const ownBefore = new Map<string, IdText | null>();
+  // Only another's unsaved step earlier than mine in that file can explain it, and only its
+  // save ends the wait: with none, nothing waits (a wait must have something to wait for).
+  const theirsBefore = (step: OpStep) =>
+    theirs.some(
+      (their) => their.file === step.file && unsaved.has(stepKey(their)) && later(step, their),
+    );
   const unseenInside = (step: OpStep, op: Op) => {
+    if (!theirsBefore(step)) return false;
     // Words of mine that leave out a thing standing in their element in my own steps' fold, but
     // not taken out by my own step: saved before the other's step, the words would drop it too.
     if (op.op === "runs") {
