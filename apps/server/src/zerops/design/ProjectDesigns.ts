@@ -834,7 +834,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         // that name is known; else a change of what is known of it (the project's, or as somebody
         // took it away), so a deletion stands against it rather than a copy being made.
         const known: Array<Held> = [];
-        if (found.on.every(({ id }) => id === null)) {
+        // A page this Mate took away itself and is written again is made again.
+        const ownDrop = record.mine.some(
+          ({ step }) => step.file === file && step.ops.some((op) => op.op === "drop"),
+        );
+        if (!ownDrop && found.on.every(({ id }) => id === null)) {
           const held = record.project[file];
           if (held !== undefined) known.push(held);
           // Taken away by somebody else: a page this Mate took away and makes again is new.
