@@ -286,3 +286,44 @@ it("PPL-UNDOHELD: One undo takes back a press the Mate holds and two not yet sen
   const steps = stepsToFold(HOME, pending, new Map([[stampKey(held), held]]));
   expect(foldFile(HOME, base, steps).file?.text).toContain("left-[643px]");
 });
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts | mine && (change.run !== undefined || change.typing !== undefined) ? own : undo.at(-1); → undo.at(-1);
+it("PPL-RUNACROSS: Ana holds an arrow on a box while Ben's change to it is heard between her presses; one undo puts the box back where it stood before her first press, Ben's change standing, and one redo brings her whole run back; breaks: the undo takes back only the presses after Ben's change", async () => {
+  const PAGE = `<title>Home</title>\n<body class="relative">\n  <div class="absolute top-0 left-[643px] size-10"></div>\n</body>\n`;
+  const mates = designMates({ [HOME]: PAGE }, ["juno", "hearth"], {
+    later: (then) => void Promise.resolve().then(then),
+    lateMs: () => 1,
+    twice: () => false,
+  });
+  const ana = canvas(mates.get("juno")!);
+  const ben = canvas(mates.get("hearth")!);
+  const boxOf = (store: DesignSessionStore) =>
+    [...readScreen(textOf(store)).nodes.values()].find((node) => node.tag === "div")!.id;
+  const press = (left: string) =>
+    ana.store
+      .getState()
+      .edit(HOME, [{ kind: "style", nodes: [boxOf(ana.store)], set: { left } }], "nudge:box");
+  const box = (store: DesignSessionStore) =>
+    /<div class="([^"]*)"/u
+      .exec(textOf(store))?.[1]
+      ?.split(" ")
+      .filter((t) => /^(left|top)-/u.test(t));
+
+  press("653px");
+  ben.store
+    .getState()
+    .edit(HOME, [{ kind: "style", nodes: [boxOf(ben.store)], set: { top: "50px" } }]);
+  await new Promise<void>((done) => {
+    const look = () => textOf(ana.store).includes("top-12.5") && done();
+    ana.store.subscribe(look);
+    look();
+  });
+  press("663px");
+  press("673px");
+  expect(box(ana.store)).toEqual(["top-12.5", "left-[673px]"]);
+
+  ana.store.getState().undoChange();
+  expect(box(ana.store)).toEqual(["top-12.5", "left-[643px]"]);
+  ana.store.getState().redoChange();
+  expect(box(ana.store)).toEqual(["top-12.5", "left-[673px]"]);
+});

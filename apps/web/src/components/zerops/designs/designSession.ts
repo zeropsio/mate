@@ -2013,11 +2013,17 @@ export function createDesignSession(
     };
 
     /** Records a change for undo; answers its id. */
+    /** The person's own last change on the stack, while nothing of theirs came after it. */
+    let lastOwn: number | null = null;
     const record = (change: Omit<DesignChange, "id" | "at">): number => {
       const { undo, selection } = get();
-      const last = undo.at(-1);
       const now = Date.now();
       const mine = change.by === "You";
+      // A run (a held arrow, typing) is one act of the person's: it joins their own last change,
+      // though somebody else's came in between, while nothing else of theirs did (`lastOwn`).
+      const own = mine ? undo.find((one) => one.id === lastOwn) : undefined;
+      const last =
+        mine && (change.run !== undefined || change.typing !== undefined) ? own : undo.at(-1);
       const sameFiles =
         last !== undefined &&
         last.files.length === change.files.length &&
@@ -2046,10 +2052,14 @@ export function createDesignSession(
                 ),
               }),
         };
-        set({ undo: [...undo.slice(0, -1), merged], ...(mine ? { redo: [] } : {}) });
+        set({
+          undo: undo.map((one) => (one.id === merged.id ? merged : one)),
+          ...(mine ? { redo: [] } : {}),
+        });
         return merged.id;
       }
       const id = ++changeId;
+      if (mine) lastOwn = id;
       const chosen = mine ? { chosen: selection } : {};
       // A step of the person's own ends what they took back; somebody else's drawing does not.
       set({
@@ -2337,6 +2347,8 @@ export function createDesignSession(
     ) => {
       const state = get();
       if (!state.mayEdit) return;
+      // An undo or a redo ends a run: what comes after is a new change.
+      lastOwn = null;
       const stack = state[from];
       const index = which(stack);
       const change = stack[index];
