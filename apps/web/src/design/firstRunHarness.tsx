@@ -142,6 +142,7 @@ const menu = (
 
 function Harness() {
   const [locationId, setLocationId] = useState("prg1");
+  const [creating, setCreating] = useState(false);
   const [landed, setLanded] = useState<string | null>(null);
   useEffect(() => {
     (window as unknown as { __firstRunHarness: unknown }).__firstRunHarness = {
@@ -181,7 +182,7 @@ function Harness() {
             input={{
               access: (held, _mate, shut) => <HarnessAccess held={held} shut={shut} />,
               closed: undefined,
-              creating: false,
+              creating,
               forecast:
                 // As the projection answers: only at the limit.
                 PAID || USED < 2 ? null : (
@@ -197,7 +198,8 @@ function Harness() {
               loading: false,
               names: { check: () => ({ kind: "ok" }), opensKeptCode: () => false },
               locations: PLACES,
-              onCreate: (choice) =>
+              onCreate: (choice) => {
+                setCreating(true);
                 birthTransition(() =>
                   setLanded(
                     beginHarnessPress({
@@ -207,7 +209,8 @@ function Harness() {
                       face: choice.face,
                     }),
                   ),
-                ),
+                );
+              },
               onLocation: setLocationId,
               proposeAnotherName: (current) =>
                 ["Vera", "Wren", "Milo"].find((name) => name !== current) ?? current,

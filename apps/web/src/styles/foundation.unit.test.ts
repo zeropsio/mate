@@ -30,20 +30,20 @@ it("PT-LIVE: A transition captures the page being left, and of the next one only
   expect(css).toMatch(/html::view-transition \{\s*pointer-events: none;/);
 });
 
-/** The web's own source, a file each, tests aside. */
+/** The source the web ships, a file each: no test, and no `design/` page, which can keep a lost name. */
 function sources(dir = new URL("../", import.meta.url)): ReadonlyArray<string> {
   return NodeFS.readdirSync(dir, { recursive: true, encoding: "utf8" })
-    .filter((path) => /\.tsx?$/.test(path) && !/\.test\.tsx?$/.test(path))
+    .filter((path) => /\.tsx?$/.test(path) && !/\.test\.tsx?$|^design\//.test(path))
     .map((path) => NodeFS.readFileSync(new URL(path, dir), "utf8"));
 }
 
-/** Whether a file writes an attribute, there or through `dataset`, and holds its value if named. */
+/** Whether a file writes an attribute (a selector's `[…]` does not), or sets it through `dataset`, and holds its value if named. */
 function writes(code: string, name: string, value: string | undefined): boolean {
   const key = name
     .replace(/^data-/, "")
     .replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase());
   return (
-    new RegExp(`${name}"?\\s*[=:,}]|"${name}";|dataset\\.${key} =`).test(code) &&
+    new RegExp(`(?<!\\[)${name}"?\\s*[=:,}]|"${name}";|dataset\\.${key} =`).test(code) &&
     (value === undefined || code.includes(`"${value}"`))
   );
 }
