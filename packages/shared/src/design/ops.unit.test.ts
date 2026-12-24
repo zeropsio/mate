@@ -1217,4 +1217,37 @@ describe("structure decided by the order", () => {
       expect(pageNow(FILE, base, [moved, back]).text).toMatch(/left: 40px/u);
     });
   });
+
+  // witness: packages/shared/src/design/ops.ts | madeUnsaved.has(step.file) || → false ||
+  it("DSG-OPS-WAITPAGE: Ben deleting Ana's new page before her Mate saved it, and taking that back, waits for her save; breaks: Ben's Mate saves Ana's page as his, and her save makes it twice", () => {
+    const made = {
+      seat: "juno.a",
+      clock: 1,
+      file: "s7.html",
+      ops: [{ op: "make", file: "s7.html", text: page("<p>Ana's</p>") }],
+    } as const;
+    const ids = [...idsOf(made.ops[0].text, "made").keys()].map((at) => `s:juno.a:1:${String(at)}`);
+    const drop = {
+      seat: "mira.b",
+      clock: 2,
+      file: "s7.html",
+      ops: [{ op: "drop", file: "s7.html", was: made.ops[0].text, ids }],
+    } as OpStep;
+    const back = {
+      seat: "mira.b",
+      clock: 3,
+      file: "s7.html",
+      ops: [{ op: "undo", of: { seat: "mira.b", clock: 2 } }],
+    } as OpStep;
+    const now = designOps({
+      project: new Map(),
+      holds: new Map(),
+      known: [],
+      seat: "mira",
+      mine: [drop, back],
+      theirs: [made as unknown as OpStep],
+    });
+    expect(now.ready).toEqual([]);
+    expect(now.save.has("s7.html")).toBe(false);
+  });
 });

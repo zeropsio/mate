@@ -1617,12 +1617,20 @@ export function designOps(input: {
     const by = back.get(id);
     return by !== undefined && later(step, by) && !standsHere(step.file, id);
   };
+  // A file another seat made in a step the project does not hold yet: a step of mine on it (its
+  // drop, its title, anything) waits for that save, else my save would write their page as mine.
+  const madeUnsaved = new Set(
+    theirs.flatMap((step) =>
+      step.seat !== input.seat && step.ops.some((op) => op.op === "make") ? [step.file] : [],
+    ),
+  );
   const ready: Array<OpStep> = [];
   const waiting: Array<OpStep> = [];
   const behind = new Set<string>();
   for (const step of mine) {
     const waits =
       behind.has(step.file) ||
+      madeUnsaved.has(step.file) ||
       step.ops.some((op) => needsOf(op).some((id) => needsTheirs(step, id)));
     if (waits) {
       behind.add(step.file);
