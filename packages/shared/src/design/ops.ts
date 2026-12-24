@@ -977,9 +977,10 @@ function foldPage(
   // Before the first op on it: whether it stood, and where.
   const present = new Map<Id, boolean>();
   const placeOf = new Map<Id, Place & { stamp: Stamp }>();
-  // Where a neighbour that does not stand stood: by the steps here (its latest delete, else its
-  // first move's or put's place), before what a folded page carried, so every base agrees.
-  const away = new Map<Id, Gone>(options.gone ?? []);
+  // Where a neighbour that does not stand stood: by the base and the steps here alone (its latest
+  // delete, else its first move's or put's place). Never by `gone`: each Mate gathers its own, and
+  // a place read from it would differ between Mates (it brings back bytes, nothing else).
+  const away = new Map<Id, Gone>();
   const said = new Set<Id>();
   for (const { op } of shapes) {
     const place =
@@ -1334,7 +1335,12 @@ function foldPage(
       }
     }
   }
-  return { text: textOfDoc(doc), ids: idsOfDoc(doc), lost, gone: away };
+  return {
+    text: textOfDoc(doc),
+    ids: idsOfDoc(doc),
+    lost,
+    gone: new Map([...(options.gone ?? []), ...away]),
+  };
 }
 
 /**
