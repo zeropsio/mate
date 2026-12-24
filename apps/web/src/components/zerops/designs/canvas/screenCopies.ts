@@ -144,7 +144,22 @@ export function copyScreens(
       if (box.y < y + height && y < box.y + box.height) end = Math.max(end, box.x + box.width);
     return end + COPY_GAP;
   };
-  for (const screen of screens) {
+  // Several copied stand as they stood, the whole arrangement moved past its rows' end as one
+  // (2.10): never each to its own row, where they swap their order or lie on each other.
+  const chosen = screens.flatMap((screen) => {
+    const place = session.places.get(screen);
+    return place ? [{ ...place, height: session.heights.get(screen) ?? place.height }] : [];
+  });
+  const left = Math.min(...chosen.map((box) => box.x));
+  const top = Math.min(...chosen.map((box) => box.y));
+  const bottom = Math.max(...chosen.map((box) => box.y + box.height));
+  const by = chosen.length > 1 ? rowEnd(top, bottom - top) - left : null;
+  const ordered = screens.toSorted((a, b) => {
+    const pa = session.places.get(a);
+    const pb = session.places.get(b);
+    return pa && pb ? pa.y - pb.y || pa.x - pb.x : 0;
+  });
+  for (const screen of ordered) {
     const text = texts?.get(screen) ?? session.files.get(screen)?.text;
     const place = session.places.get(screen);
     if (text === undefined || !place) continue;
@@ -154,7 +169,9 @@ export function copyScreens(
     const file = freeScreenFile(named, (candidate) => taken.has(candidate));
     taken.add(file);
     const height = session.heights.get(screen) ?? place.height;
-    const where = at?.(screen, { ...place, height }) ?? { x: rowEnd(place.y, height), y: place.y };
+    const where =
+      at?.(screen, { ...place, height }) ??
+      (by === null ? { x: rowEnd(place.y, height), y: place.y } : { x: place.x + by, y: place.y });
     const copied = copyText(text, named);
     // As tall as what it copies from the first frame, its rows standing where they will stay.
     const theme = session.files.get("theme.css")?.text ?? null;
