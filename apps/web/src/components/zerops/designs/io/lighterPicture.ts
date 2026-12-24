@@ -6,12 +6,22 @@
 import { keptByKind } from "./lighterPicture.logic";
 import type { LighterAsk, LighterTold } from "./lighterPictureWorker";
 
+/** What passed here already (made lighter ahead, while another travelled): never weighed twice. */
+const weighed = new WeakSet<File>();
+
 export async function lighterPicture(file: File): Promise<File> {
+  if (weighed.has(file)) return file;
+  const kept = await made(file);
+  weighed.add(kept);
+  return kept;
+}
+
+async function made(file: File): Promise<File> {
   if (keptByKind(file.type, file.size) === "keep" || typeof Worker === "undefined") return file;
   const worker = new Worker(new URL("./lighterPictureWorker.ts", import.meta.url), {
     type: "module",
   });
-  const made = await new Promise<Blob | null>((resolve) => {
+  const lighter = await new Promise<Blob | null>((resolve) => {
     worker.addEventListener("message", (event: MessageEvent<LighterTold>) =>
       resolve(event.data.picture),
     );
@@ -19,6 +29,6 @@ export async function lighterPicture(file: File): Promise<File> {
     worker.postMessage({ picture: file } satisfies LighterAsk);
   });
   worker.terminate();
-  if (made === null) return file;
-  return new File([made], file.name.replace(/\.[^.]+$/u, "") + ".webp", { type: "image/webp" });
+  if (lighter === null) return file;
+  return new File([lighter], file.name.replace(/\.[^.]+$/u, "") + ".webp", { type: "image/webp" });
 }

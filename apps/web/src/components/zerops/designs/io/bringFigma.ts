@@ -18,6 +18,7 @@ import { madeMeanwhileLine } from "../people/clashLines";
 
 import { screenBox, type DesignSessionStore, type FileChange } from "../designSession";
 import type { FigmaAsk, FigmaTold } from "./figmaWorker";
+import { lighterPicture } from "./lighterPicture";
 
 type Place = {
   readonly screen: string;
@@ -138,18 +139,23 @@ export async function bringFigma(
     s().say(failureWords(error, "That Figma file could not be read."));
     return false;
   }
-  // Its pictures first: the files name them by the design's own file names.
+  // Its pictures first: the files name them by the design's own file names. Each is made lighter
+  // (`lighterPicture`, as the door it goes through would) while the one before it travels.
   const names = new Map<string, string>();
-  for (const [hash, bytes] of design.pictures) {
+  const files = [...design.pictures].map(([hash, bytes]) => {
     const { type, extension } = pictureType(bytes);
-    const copy = new Uint8Array(bytes);
-    names.set(
-      hash,
-      await s().putAsset(new File([copy], `figma-${hash.slice(0, 8)}.${extension}`, { type })),
-    );
-    const put = names.size;
-    const all = design.pictures.size;
-    tell(`Putting in ${String(put)} of ${countWords(all, "picture")}`, put, all);
+    const file = new File([new Uint8Array(bytes)], `figma-${hash.slice(0, 8)}.${extension}`, {
+      type,
+    });
+    return { hash, file };
+  });
+  let coming = files[0] ? lighterPicture(files[0].file) : null;
+  for (const [index, { hash }] of files.entries()) {
+    const ready = await coming!;
+    coming = files[index + 1] ? lighterPicture(files[index + 1]!.file) : null;
+    names.set(hash, await s().putAsset(ready));
+    const all = files.length;
+    tell(`Putting in ${String(index + 1)} of ${countWords(all, "picture")}`, index + 1, all);
   }
   const named = (text: string) =>
     text.replace(
