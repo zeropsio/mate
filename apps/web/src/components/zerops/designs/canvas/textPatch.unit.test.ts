@@ -11,7 +11,7 @@ const page = (...lines: ReadonlyArray<string>) =>
   `<title>Invite</title>\n<body>\n${lines.map((line) => `  ${line}\n`).join("")}</body>\n`;
 
 // witness: packages/shared/src/design/steps.ts | const back = joinFile(file, after, before, now, "stand"); → const back = joinFile(file, after, before, now);
-it("PPL-UNDOGONE: Taking back my change to a thing somebody deleted since finds no place, the thing stays deleted; their undo of the deletion brings it back once; breaks: an undo brings back what a colleague deleted, and their own undo then makes it twice", () => {
+it("CNV-UNDOGONE: Taking back my change to a thing somebody deleted since finds no place, the thing stays deleted; their undo of the deletion brings it back once; breaks: an undo brings back what a colleague deleted, and their own undo then makes it twice", () => {
   const [red, blue] = ['<h1 class="text-red-500">Hi</h1>', '<h1 class="text-blue-500">Hi</h1>'];
   const deleted = page("<p>Come</p>");
   // Ana recoloured the heading; Ben deleted it after. Her undo leaves it deleted, and says so.
@@ -27,7 +27,7 @@ it("PPL-UNDOGONE: Taking back my change to a thing somebody deleted since finds 
 });
 
 // witness: apps/web/src/components/zerops/designs/designSession.ts | show(files, { ...extra, ownTexts }, true); → show(files, { ...extra, ownTexts });
-it("PPL-UNDOTYPING: My own undo taking away the line I am writing in ends the writing in silence; somebody else taking it away is said; breaks: my own undo is told to me as somebody else's deletion", () => {
+it("CNV-UNDOTYPING: My own undo taking away the line I am writing in ends the writing in silence; somebody else taking it away is said; breaks: my own undo is told to me as somebody else's deletion", () => {
   const source = (text: string): DesignSource => ({
     path: "app/design/invite",
     state: "live",
