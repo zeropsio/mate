@@ -373,7 +373,7 @@ describe("structure decided by the order", () => {
     }
   });
 
-  // witness: packages/shared/src/design/ops.ts | return gone === null ? null : { block: gone.was, ids: gone.ids }; → return null;
+  // witness: packages/shared/src/design/ops.ts | return gone === null ? fromHolder(id) : { block: gone.was, ids: gone.ids }; → return fromHolder(id);
 
   it("OPS-BASE: A page put together from a base that already holds some of the steps is the page put together from none, also for an element moved out of a piece before the piece was deleted; breaks: a Mate that read a save shows the moved list gone", () => {
     const out = step("mira", 3, {
@@ -383,11 +383,12 @@ describe("structure decided by the order", () => {
       after: null,
       from: { parent: ul, after: null },
     });
+    // Ana saw the item moved out: her deletion is of the list without it.
     const del = step("juno", 5, {
       op: "delete",
       id: ul,
-      was: "<ul>\n    <li>One</li>\n  </ul>",
-      ids: [ul, li],
+      was: "<ul>\n  </ul>",
+      ids: [ul],
       parent: "body",
       after: card,
     });
@@ -401,6 +402,28 @@ describe("structure decided by the order", () => {
     expect(late.text).toBe(whole.text);
     // Heard in any order.
     expect(pageNow(FILE, start, [del, out]).text).toBe(whole.text);
+  });
+
+  // witness: packages/shared/src/design/ops.ts | (doc.atOf.has(op.id) || parentOf.has(op.id) || buried(op.id) !== null)), → true),
+  it("OPS-MOVEUNKNOWN: A move of an element whose making step was not heard here claims nothing: what is moved into it stays where it stood, and the move is lost; breaks: a list item moved into a card not heard yet vanishes", () => {
+    const card = "s:mira:4:0";
+    const ahead = step("mira", 6, {
+      op: "move",
+      id: card,
+      parent: "body",
+      after: null,
+      from: { parent: "body", after: ul },
+    });
+    const into = step("mira", 7, {
+      op: "move",
+      id: li,
+      parent: card,
+      after: null,
+      from: { parent: ul, after: null },
+    });
+    const now = pageNow(FILE, start, [ahead, into]);
+    expect(names(now.text)).toEqual(["body", "div", "h2", "ul", "li"]);
+    expect(now.lost).toEqual([ahead.ops[0], into.ops[0]]);
   });
 
   // witness: packages/shared/src/design/ops.ts | return recent(PIECES, `${String(head.length)}:${text}`, () => { → return recent(PIECES, text, () => {

@@ -489,6 +489,8 @@ function place(
   index: number,
   block: string,
   idAt: (n: number) => Id,
+  /** An element of the piece that goes on its own: taken out before the piece stands. */
+  apart: (el: El) => boolean = () => false,
 ): boolean {
   if (VOID_ELEMENTS.has(parent.tag)) return false;
   // The n-th element of a parent stands at place 2n + 1 of its kids.
@@ -546,6 +548,9 @@ function place(
   const shapes = shapesIn(doc, parent, piece);
   if (shapes === null) return false;
   const made = elsOf(shapes, parent, idAt);
+  for (const el of made)
+    for (const inner of pieceOf(el).slice(1).toReversed())
+      if (inner.parent !== null && apart(inner)) cut(doc, inner);
   splice(made);
   for (const el of made) for (const one of pieceOf(el)) doc.byId.set(one.id, one);
   return true;
@@ -830,6 +835,21 @@ export interface LostOp {
 const STRUCTURE = new Set(["insert", "delete", "restore", "move"]);
 type Structural = Extract<Op, { op: "insert" | "delete" | "restore" | "move" }>;
 
+const INNER = new Map<string, readonly [string | null, number]>();
+/** The text of a piece's element at a place of its document order, and how many it is. */
+const pieceAt = (block: string, at: number): readonly [string | null, number] =>
+  recent(INNER, `${String(at)}:${block}`, () => {
+    const text = `<template>${block}</template>`;
+    const tree = readScreen(text);
+    const order = [...tree.nodes.values()]
+      .filter((node) => node.id !== tree.body)
+      .toSorted((a, b) => a.range[0] - b.range[0]);
+    const node = order[at];
+    if (node === undefined) return [null, 0];
+    const [from, to] = node.range;
+    return [text.slice(from, to), countIn(tree, node.id)];
+  });
+
 const SHAPES = new Map<string, ReadonlyArray<number>>();
 /** The parent of each element of a piece, by their places in its document order (-1: a top). */
 const parentsIn = (html: string): ReadonlyArray<number> =>
@@ -912,16 +932,25 @@ function foldPage(
   // Before the first op on it: whether it stood, and where.
   const present = new Map<Id, boolean>();
   const placeOf = new Map<Id, Place & { stamp: Stamp }>();
+  // Where a neighbour that does not stand stood: by the steps here (its latest delete, else its
+  // first move's or put's place), before what a folded page carried, so every base agrees.
   const away = new Map<Id, Gone>(options.gone ?? []);
+  const said = new Set<Id>();
   for (const { op } of shapes) {
-    if (op.op === "delete")
-      away.set(op.id, { ...away.get(op.id), parent: op.parent, after: op.after });
-    if (op.op === "move" && !away.has(op.id)) away.set(op.id, op.from);
-    // A neighbour put in and taken back: its own place, for what was put after it.
-    if ((op.op === "insert" || op.op === "restore") && !away.has(op.id))
-      away.set(op.id, { parent: op.parent, after: op.after });
+    const place =
+      op.op === "delete" ? op : op.op === "move" ? op.from : said.has(op.id) ? null : op;
+    if (place !== null && (op.op === "delete" || !said.has(op.id)))
+      away.set(op.id, { ...away.get(op.id), parent: place.parent, after: place.after });
+    said.add(op.id);
     if (present.has(op.id)) continue;
-    present.set(op.id, op.op === "delete" || op.op === "move");
+    // A move stands for an element only where its bytes are known: else a move heard before the
+    // step that makes the element would claim it stood.
+    present.set(
+      op.id,
+      op.op === "delete" ||
+        (op.op === "move" &&
+          (doc.atOf.has(op.id) || parentOf.has(op.id) || buried(op.id) !== null)),
+    );
     if (op.op === "move") placeOf.set(op.id, { ...op.from, stamp: NEVER });
     if (op.op === "delete")
       placeOf.set(op.id, { parent: op.parent, after: op.after, stamp: NEVER });
@@ -1018,13 +1047,28 @@ function foldPage(
   const earliest = new Map<Id, Structural>();
   for (const { op } of shapes)
     if (op.op === "delete" && !earliest.has(op.id)) earliest.set(op.id, op);
+  // An element an op places that stands inside another's piece: its bytes, read from that piece,
+  // so it can stand before the piece does.
+  const holders = new Map<Id, { block: string; ids: ReadonlyArray<Id>; at: number }>();
+  for (const { html, ids } of pieces)
+    ids.forEach((id, at) => {
+      if (at > 0 && moving.has(id) && !holders.has(id))
+        holders.set(id, { block: blockOf(html), ids, at });
+    });
+  const fromHolder = (id: Id) => {
+    const holder = holders.get(id);
+    if (holder === undefined) return null;
+    const [first, size] = pieceAt(holder.block, holder.at);
+    if (first === null) return null;
+    return { block: asBlock(first), ids: holder.ids.slice(holder.at, holder.at + size) };
+  };
   const sourceFor = (id: Id) => {
     const kept = sources.get(id);
     if (kept !== undefined) return kept;
     const put = putBy.get(id) ?? earliest.get(id);
     if (put === undefined || put.op === "move") {
       const gone = buried(id);
-      return gone === null ? null : { block: gone.was, ids: gone.ids };
+      return gone === null ? fromHolder(id) : { block: gone.was, ids: gone.ids };
     }
     return {
       block: blockOf(put.op === "insert" ? put.html : asBlock(put.was)),
@@ -1079,21 +1123,15 @@ function foldPage(
       }
       const index = indexIn(parent, at);
       const ids = source.ids;
-      if (!place(doc, parent, index, source.block, (n) => ids[n] ?? nextOf(id, n))) {
+      // What an op places inside the piece goes on its own, keeping its bytes.
+      const apart = (inner: El) => {
+        if (!moving.has(inner.id)) return false;
+        if (!sources.has(inner.id))
+          sources.set(inner.id, { block: asBlock(sourceOf(inner)), ids: idsIn(doc, inner) });
+        return true;
+      };
+      if (!place(doc, parent, index, source.block, (n) => ids[n] ?? nextOf(id, n), apart))
         failed.add(id);
-        continue;
-      }
-      // What an op places inside the piece goes on its own: out again, keeping its bytes.
-      const el = doc.byId.get(id)!;
-      for (const inner of pieceOf(el).slice(1).toReversed())
-        if (moving.has(inner.id) && inner.parent !== null) {
-          if (!sources.has(inner.id))
-            sources.set(inner.id, {
-              block: blockOfEl(doc, inner),
-              ids: pieceOf(inner).map((one) => one.id),
-            });
-          cut(doc, inner);
-        }
     }
     if (rest.length === pending.length) {
       for (const id of rest) failed.add(id);
