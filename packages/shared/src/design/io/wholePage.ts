@@ -1,7 +1,8 @@
 /**
  * A page drawn wider than the window it is shown in (a 1440 page on a phone), as the page itself
- * decides it, in Play and in a folder or at a link alike: laid out for the window where it holds
- * there (its own breakpoints carry it: no words cut, nothing beyond the window), else shown whole,
+ * decides it, in Play and in a folder or at a link alike: laid out for the window where its own
+ * breakpoints carry it (it names some, and nothing stands beyond the window), as a phone shows a
+ * site made for every width; else shown whole,
  * at the width it was drawn for, scaled down to the window (`zoom`) with its breakpoints scaled the
  * same, so it is laid out exactly as the canvas shows it. A window's own viewport does that by
  * itself at the top of a phone's browser; a frame (a link's, the player's) has none.
@@ -28,31 +29,22 @@ export const WHOLE_PAGE_RUNTIME = `const designWhole = (() => {
   root.style.visibility = "hidden";
   const source = () => document.querySelector('style[type="text/tailwindcss"]');
   const built = () => [...document.querySelectorAll("style")].find((style) => style.type !== "text/tailwindcss" && /tailwindcss/.test(style.textContent));
-  // Words cut by the window or by a box that clips them, or a page wider than the window: it does
-  // not hold. A row that scrolls holds its words on purpose; a box of a pixel is for a reader.
+  // The breakpoints the page's theme names, in rem: Tailwind's, which it may change or add to.
+  const breakpoints = () => {
+    const points = { ...${JSON.stringify(BREAKPOINTS)} };
+    for (const found of (source()?.textContent || "").matchAll(/--breakpoint-([\\w-]+)\\s*:\\s*([\\d.]+)(rem|px)/g))
+      points[found[1]] = Number(found[2]) / (found[3] === "px" ? 16 : 1);
+    return points;
+  };
+  // A page made for every width names its breakpoints in its classes (md:grid-cols-12), and lays
+  // itself out with nothing beyond the window. A display word its own box cuts on purpose is cut
+  // so at every width: it never makes the page small.
   const holds = () => {
-    const room = innerWidth + 1;
-    if (root.scrollWidth > room) return false;
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    const range = document.createRange();
-    for (let text = walker.nextNode(); text; text = walker.nextNode()) {
-      if (!text.data.trim() || !text.parentElement) continue;
-      range.selectNodeContents(text);
-      const rects = [...range.getClientRects()].filter((rect) => rect.width > 0);
-      if (rects.length === 0) continue;
-      const left = Math.min(...rects.map((rect) => rect.left));
-      const right = Math.max(...rects.map((rect) => rect.right));
-      if (left < -1 || right > room) return false;
-      for (let at = text.parentElement; at && at !== document.body; at = at.parentElement) {
-        const style = getComputedStyle(at);
-        if (style.overflowX === "visible") continue;
-        if (style.overflowX === "auto" || style.overflowX === "scroll") break;
-        const box = at.getBoundingClientRect();
-        if (box.width <= 2) break;
-        if (left < box.left - 1 || right > box.right + 1) return false;
-      }
-    }
-    return true;
+    if (root.scrollWidth > innerWidth + 1) return false;
+    const names = Object.keys(breakpoints()).map((name) => name + ":");
+    return [...document.querySelectorAll("[class]")].some((element) =>
+      [...element.classList].some((each) => names.some((name) => each.startsWith(name) || each.startsWith("max-" + name))),
+    );
   };
   let shown = false;
   const show = () => { if (shown) return; shown = true; requestAnimationFrame(() => { root.style.visibility = ""; dispatchEvent(new Event("resize")); }); };
@@ -60,9 +52,7 @@ export const WHOLE_PAGE_RUNTIME = `const designWhole = (() => {
   const scaleBreakpoints = (zoom) => {
     const sheet = source();
     if (!sheet) return false;
-    const points = { ...${JSON.stringify(BREAKPOINTS)} };
-    for (const found of sheet.textContent.matchAll(/--breakpoint-([\\w-]+)\\s*:\\s*([\\d.]+)(rem|px)/g))
-      points[found[1]] = Number(found[2]) / (found[3] === "px" ? 16 : 1);
+    const points = breakpoints();
     sheet.append("\\n@theme {" + Object.entries(points).map(([name, rem]) => " --breakpoint-" + name + ": " + (rem * zoom).toFixed(4) + "rem;").join("") + " }");
     return true;
   };

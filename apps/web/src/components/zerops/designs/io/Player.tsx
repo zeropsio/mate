@@ -264,12 +264,14 @@ function PlayerView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [base, playing]);
 
+  // The room is known before a page is drawn in it: a page loads once, laid out for the window it
+  // first finds (`WHOLE_PAGE_RUNTIME`).
   useLayoutEffect(() => {
     const element = stage.current;
     if (!element) return;
-    const observer = new ResizeObserver(() =>
-      setRoom({ width: element.clientWidth, height: element.clientHeight }),
-    );
+    const measure = () => setRoom({ width: element.clientWidth, height: element.clientHeight });
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
@@ -473,20 +475,23 @@ function PlayerView({
     } else windows.current.delete(id);
   };
 
-  const layersDrawn = layers.map((layer) => {
-    const page = pageOf(layer.screen, memory);
-    return page === null ? null : (
-      <PlayedLayer
-        height={shownHeight}
-        key={layer.id}
-        layer={layer}
-        page={page}
-        register={register(layer.id)}
-        scale={scale}
-        width={width}
-      />
-    );
-  });
+  const layersDrawn =
+    room.width === 0
+      ? null
+      : layers.map((layer) => {
+          const page = pageOf(layer.screen, memory);
+          return page === null ? null : (
+            <PlayedLayer
+              height={shownHeight}
+              key={layer.id}
+              layer={layer}
+              page={page}
+              register={register(layer.id)}
+              scale={scale}
+              width={width}
+            />
+          );
+        });
 
   return (
     <div
