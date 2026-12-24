@@ -27,6 +27,8 @@ const FOOT_FADE = `<script>(()=>{const fade=()=>{const root=document.documentEle
 
 /** How long a loaded page is given to draw its styles before it takes the one before's place. */
 const STYLES_SETTLE_MS = 120;
+/** How long it then fades in (`duration-200` on its frame), over the one before. */
+const FADE_IN_MS = 200;
 
 /** Below this width a screen is a phone's or a tablet's, and stands whole. */
 const NARROW_SCREEN = 900;
@@ -83,8 +85,9 @@ export function ScreenPicture(props: ScreenPictureProps) {
     };
   }, [assetUrl, design, fadesFoot, library, near, text]);
   const [room, setRoom] = useState<{ width: number; height: number } | null>(null);
-  // A screen that changes (an agent writing it) loads its new page behind the one standing, which
-  // gives way only once the new one has drawn: the picture fills in, never blinks.
+  // A screen that changes (an agent writing it) loads its new page over the one standing, unseen
+  // until it has drawn, and the one standing goes only once the new one has faded in over it: the
+  // room never shows between them.
   const [frames, setFrames] = useState<ReadonlyArray<{ key: number; document: string }>>([]);
   const [drawnKey, setDrawnKey] = useState(-1);
   const latest = frames.at(-1);
@@ -98,7 +101,9 @@ export function ScreenPicture(props: ScreenPictureProps) {
     // Tailwind's browser build writes the page's styles just after it loads.
     setTimeout(() => {
       setDrawnKey((before) => Math.max(before, key));
-      setFrames((all) => all.filter((frame) => frame.key >= key));
+      setTimeout(() => {
+        setFrames((all) => all.filter((frame) => frame.key >= key));
+      }, FADE_IN_MS);
     }, STYLES_SETTLE_MS);
   };
   useLayoutEffect(() => {
