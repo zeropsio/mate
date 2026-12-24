@@ -1527,19 +1527,33 @@ export function undoOf(
   if (brought !== undefined) return undoOf(brought, now, clock);
   const standing = new Set(["body", ...now.ids.values()]);
   const stamp = { clock: step.clock, seat: step.seat };
-  const after = placedOf(step.file, now.steps).filter((one) => one.live && later(one.stamp, stamp));
+  const placed = placedOf(step.file, now.steps);
+  const after = placed.filter((one) => one.live && later(one.stamp, stamp));
   const madeHere = (id: Id) => stepKey(stampOf(id)) === stepKey(stamp);
+  /** Who took it away: its deleter, or the undo that took back its making (as the fold says). */
   const deletedBy = (id: Id) =>
-    after.findLast(({ op }) => op.op === "delete" && (op.id === id || op.ids.includes(id)));
-  const by = (one: Placed | undefined) =>
-    one === undefined ? {} : { by: { seat: one.stamp.seat, clock: one.stamp.clock } };
+    after.findLast(({ op }) => op.op === "delete" && (op.id === id || op.ids.includes(id)))
+      ?.stamp ??
+    placed.findLast((one) => one.op.op === "insert" && stepKey(one.stamp) === stepKey(stampOf(id)))
+      ?.undoneBy;
+  const by = (one: Placed | Stamp | undefined) => {
+    const at = one === undefined ? undefined : "stamp" in one ? one.stamp : one;
+    return at === undefined ? {} : { by: { seat: at.seat, clock: at.clock } };
+  };
   const told: Array<LostOp> = [];
   const keep: Array<number> = [];
   let some = false;
   step.ops.forEach((op, at) => {
     if (op.op === "make") {
-      // A page another seat drew in since stays, as an addition somebody changed inside.
-      const drawn = after.find((one) => one.stamp.seat !== step.seat);
+      // A page another seat drew in since stays, as an addition somebody changed inside, while
+      // what they drew stands (as for an insert, below).
+      const drawn = after.find(
+        (one) =>
+          one.stamp.seat !== step.seat &&
+          one.op.op !== "delete" &&
+          one.op.op !== "undo" &&
+          (!("id" in one.op) || typeof one.op.id !== "string" || standing.has(one.op.id)),
+      );
       if (drawn !== undefined) {
         keep.push(at);
         told.push({ step, op, ...by(drawn) });

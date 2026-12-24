@@ -646,7 +646,7 @@ describe("structure decided by the order", () => {
     expect(pageNow(FILE, start, [made, again]).text.match(/k6/gu)).toHaveLength(2);
   });
 
-  // witness: packages/shared/src/design/ops.ts | one.stamp.seat !== step.seat && → false &&
+  // witness: packages/shared/src/design/ops.ts | [...needsOf(one.op), one.op.id].some(madeHere), → false,
   it("DSG-OPS-UNDOOF: An undo keeps an addition somebody changed inside since and says so, says what was deleted since, and is refused when nothing of it can be done; breaks: my undo takes away the card a colleague is writing in", () => {
     const made = step(
       "juno",
@@ -817,6 +817,62 @@ describe("structure decided by the order", () => {
         file: FILE,
         ops: [{ op: "undo", of: { seat: "mira", clock: 12 } }],
       },
+      told: [],
+    });
+  });
+
+  // witness: packages/shared/src/design/ops.ts | placed.findLast((one) => one.op.op === "insert" && stepKey(one.stamp) === stepKey(stampOf(id))) → placed.findLast(() => false)
+  it("DSG-OPS-UNDOBY: An undo of a change on something its maker took back names that undo as who took it away; breaks: Ben is told somebody deleted the card Ana took back", () => {
+    const made = step("juno", 1, {
+      op: "insert",
+      id: "s:juno:1:0",
+      parent: "body",
+      after: null,
+      html: "<div>Card</div>",
+    });
+    const back = step("juno", 2, { op: "undo", of: { seat: "juno", clock: 1 } });
+    const fill = step("mira", 3, {
+      op: "style",
+      id: "s:juno:1:0",
+      prop: "background-color",
+      to: "#b39818",
+      from: "#525cbd",
+    });
+    const steps = [made, back, fill];
+    expect(undoOf(fill, { steps, ids: pageNow(FILE, start, steps).ids }, 4)).toEqual({
+      refused: [{ step: fill, op: fill.ops[0], by: { seat: "juno", clock: 2 } }],
+    });
+  });
+
+  // witness: packages/shared/src/design/ops.ts | (!("id" in one.op) || typeof one.op.id !== "string" || standing.has(one.op.id)), → true,
+  it("DSG-OPS-UNDOPAGEGONE: An undo takes away a new page whose only drawing by somebody else was taken away again; breaks: Ana's undo of her new page is refused because Ben drew on it and deleted his drawing", () => {
+    const file = "s3.html";
+    const on = (seat: string, clock: number, ...ops: ReadonlyArray<Op>): OpStep => ({
+      seat,
+      clock,
+      file,
+      ops,
+    });
+    const made = on("juno", 1, { op: "make", file, text: page("<p>One</p>") });
+    const drawn = on("mira", 2, {
+      op: "insert",
+      id: "s:mira:2:0",
+      parent: "body",
+      after: null,
+      html: "<div>Note</div>",
+    });
+    const erased = on("mira", 3, {
+      op: "delete",
+      id: "s:mira:2:0",
+      was: "<div>Note</div>",
+      ids: ["s:mira:2:0"],
+      parent: "body",
+      after: null,
+    });
+    const steps = [made, drawn, erased];
+    const now = fileNow(file, null, steps).file!;
+    expect(undoOf(made, { steps, ids: now.ids }, 4)).toEqual({
+      step: { seat: "juno", clock: 4, file, ops: [{ op: "undo", of: { seat: "juno", clock: 1 } }] },
       told: [],
     });
   });
