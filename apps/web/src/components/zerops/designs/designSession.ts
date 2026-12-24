@@ -593,6 +593,8 @@ export interface DesignSessionState {
   readonly insetLeft: number;
   /** The same at its foot (a narrow canvas's sheet): a selection stands above it, fits keep clear. */
   readonly insetBottom: number;
+  /** How wide the tools at the canvas's foot stand (their Mate's name is in them); 0 with none. */
+  readonly toolsWidth: number;
   /** The person at this canvas by name, as the notes and replies they write are signed; null unknown. */
   readonly person: string | null;
   /** The same person by their Zerops user id: their own notes say You; null unknown. */
@@ -737,6 +739,7 @@ export interface DesignSessionActions {
   readonly setInsetRight: (pixels: number) => void;
   readonly setInsetLeft: (pixels: number) => void;
   readonly setInsetBottom: (pixels: number) => void;
+  readonly setToolsWidth: (pixels: number) => void;
   readonly setPerson: (person: string | null, personId?: string | null) => void;
   readonly setMenu: (menu: DesignSessionState["menu"]) => void;
   /**
@@ -2295,6 +2298,7 @@ export function createDesignSession(
       insetRight: 0,
       insetLeft: 0,
       insetBottom: 0,
+      toolsWidth: 0,
       person: null,
       personId: null,
       menu: null,
@@ -2827,6 +2831,7 @@ export function createDesignSession(
       setInsetRight: (insetRight) => set({ insetRight }),
       setInsetLeft: (insetLeft) => set({ insetLeft }),
       setInsetBottom: (insetBottom) => set({ insetBottom }),
+      setToolsWidth: (toolsWidth) => set({ toolsWidth }),
       setPerson: (person, personId = null) => set({ person, personId }),
       setMenu: (menu) => set({ menu }),
       openView: () => {

@@ -10,7 +10,7 @@ import { useResizableWidth } from "~/hooks/useResizableWidth";
 
 import { Card } from "~/components/ui/card";
 
-import { CARD_EDGE, CARD_TOP } from "../canvas/cards";
+import { CARD_EDGE, CARD_TOP, cardMost } from "../canvas/cards";
 import { useSlide } from "../canvas/useSlide";
 import { useDesignSession, useDesignSessionStore } from "../designSession";
 import { HistoryStands } from "../history/HistoryCard";
@@ -60,6 +60,7 @@ export function LayersFloat({ folded = false }: { readonly folded?: boolean }) {
       if (document.activeElement === document.body) stage.focus({ preventScroll: true });
     };
   }, [shown]);
+  const most = useDesignSession(cardMost);
   const slide = useSlide(shown, "left");
   if (!slide.mounted) return null;
   return (
@@ -75,7 +76,7 @@ export function LayersFloat({ folded = false }: { readonly folded?: boolean }) {
       style={{
         top: CARD_TOP,
         left: CARD_EDGE,
-        maxHeight: `calc(100% - ${String(CARD_TOP + CARD_EDGE)}px)`,
+        maxHeight: most,
         width: wide,
         ...slide.style,
       }}

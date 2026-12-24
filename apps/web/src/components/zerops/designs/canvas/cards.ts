@@ -7,6 +7,10 @@
 export const CARD_EDGE = 12;
 /** Under a bar: its 12 px from the top, its 36, and 8 between them. */
 export const CARD_TOP = 56;
+/** From this width of the canvas the tools stand in its middle; under it, between the cards. */
+export const TOOLS_STAY_FROM = 980;
+/** The least the tools and a card stand apart. */
+const TOOLS_APART = 8;
 /** The least canvas width at which one card stands over it; under it the one in use is a sheet. */
 export const CARD_STANDS_FROM = 640;
 /** The least canvas width at which both cards stand; between, the one asked for last does. */
@@ -29,4 +33,30 @@ export function canvasCardStanding(
   const own = width >= CARDS_STAND_FROM || !other || front === side;
   if (!own) return null;
   return width >= CARD_STANDS_FROM ? "card" : "sheet";
+}
+
+/** What the cards leave the tools at either side: nothing on a wide canvas, whose middle is theirs. */
+export const toolsBetween = (width: number, left: number, right: number) =>
+  width >= TOOLS_STAY_FROM ? { left: 0, right: 0 } : { left, right };
+
+/**
+ * The most a card grows to: from under its bar to the canvas's foot, or to above the tools where
+ * either card would else come over their row.
+ */
+export function cardMost(state: {
+  readonly viewport: { readonly width: number };
+  readonly insetLeft: number;
+  readonly insetRight: number;
+  readonly toolsWidth: number;
+}): string {
+  const { insetLeft, insetRight, toolsWidth } = state;
+  const { width } = state.viewport;
+  const between = toolsBetween(width, insetLeft, insetRight);
+  const middle = (between.left + width - between.right) / 2;
+  const clear = toolsWidth / 2 + TOOLS_APART;
+  const meets =
+    toolsWidth > 0 &&
+    ((insetLeft > 0 && middle - clear < insetLeft) ||
+      (insetRight > 0 && middle + clear > width - insetRight));
+  return `calc(100% - ${String(CARD_TOP + (meets ? CARD_TOP : CARD_EDGE))}px)`;
 }

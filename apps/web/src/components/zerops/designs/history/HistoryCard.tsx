@@ -24,7 +24,7 @@ import type { DesignDrawer } from "~/zerops/designs/useDesign";
 
 import { focusCanvas } from "../canvas/canvasFocus";
 import { CanvasSheet } from "../canvas/CanvasSheet";
-import { CARD_EDGE, CARD_TOP, canvasCardStanding } from "../canvas/cards";
+import { CARD_EDGE, CARD_TOP, canvasCardStanding, cardMost } from "../canvas/cards";
 import { useSlide } from "../canvas/useSlide";
 import {
   DesignSessionContext,
@@ -113,6 +113,7 @@ export function HistoryCard(props: {
     maxWidth: WIDTH.most,
     edge: "right",
   });
+  const most = useStore(session, cardMost);
   const slide = useSlide(shown, "left");
   if (open && sheet)
     return (
@@ -132,12 +133,12 @@ export function HistoryCard(props: {
   if (!slide.mounted) return null;
   return (
     <div
-      className="absolute flex max-h-[calc(100%-4.25rem)] max-w-[calc(100%-1.5rem)] flex-col"
+      className="absolute flex max-w-[calc(100%-1.5rem)] flex-col"
       data-canvas-chrome
       data-history
       inert={!shown}
       ref={slide.ref}
-      style={{ top: CARD_TOP, left: CARD_EDGE, width, ...slide.style }}
+      style={{ top: CARD_TOP, left: CARD_EDGE, width, maxHeight: most, ...slide.style }}
     >
       <Card className="min-h-0" variant="float">
         <HistoryList {...props} />

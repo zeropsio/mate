@@ -77,7 +77,15 @@ import type { DesignHandStop, DesignSource } from "../source";
 import { BarGiveWay, BARS_APART, useBarsGiveWay, ZOOM_BEHIND } from "./barGiveWay";
 import { CanvasOverlay } from "./CanvasOverlay";
 import { SHEET_GLIDE, SHEET_LINE, SHEET_RISE } from "./CanvasSheet";
-import { CARD_EDGE, CARD_STANDS_FROM, CARD_TOP, canvasCardStanding } from "./cards";
+import {
+  CARD_EDGE,
+  CARD_STANDS_FROM,
+  CARD_TOP,
+  TOOLS_STAY_FROM,
+  canvasCardStanding,
+  cardMost,
+  toolsBetween,
+} from "./cards";
 import { firstSheetPlace, nothingDrawn } from "./firstSheet";
 import { slideWith, useSlide } from "./useSlide";
 import { CanvasToolbar, RedoItem, UndoPresses, ZoomGroup, ZoomMenu } from "./CanvasToolbar";
@@ -502,6 +510,20 @@ function CanvasStage({
     observer.observe(stage);
     return () => observer.disconnect();
   }, [stage]);
+  // How wide the tools stand: their Mate's name is in them.
+  const [tools, setTools] = useState<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!tools) return;
+    const { setToolsWidth } = store.getState();
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setToolsWidth(entry.contentRect.width);
+    });
+    observer.observe(tools);
+    return () => {
+      observer.disconnect();
+      setToolsWidth(0);
+    };
+  }, [store, tools]);
   // Wide enough for a card beside the screens, the one in use stands over the canvas; for two,
   // both do. Narrower, the one in use is a sheet at the foot (`cards.ts`).
   const roomForOne = stageWidth >= CARD_STANDS_FROM;
@@ -1115,8 +1137,7 @@ function CanvasStage({
           className="pointer-events-none absolute bottom-3 flex flex-col items-center gap-2"
           style={{
             // In the canvas's middle, where they never move; on a narrow one between the cards.
-            left: stageWidth >= TOOLS_STAY_FROM ? 0 : insetLeft,
-            right: stageWidth >= TOOLS_STAY_FROM ? 0 : insetRight,
+            ...toolsBetween(stageWidth, insetLeft, insetRight),
             // The tools stand in the middle of the room the columns leave, and go there with them.
             ...slideWith(insetLeft + insetRight > footInsets.current, [
               "translate",
@@ -1148,7 +1169,7 @@ function CanvasStage({
           <Brought />
           <Notice />
           {open ? (
-            <div className="pointer-events-auto" data-canvas-tools>
+            <div className="pointer-events-auto" data-canvas-tools ref={setTools}>
               {handed && !mayEdit ? (
                 <VisitorPlay onOpen={onOpen} />
               ) : (
@@ -1202,8 +1223,6 @@ function Standing({
 
 /** The properties card's width. */
 const INSPECTOR_ROOM = 264;
-/** From this width of the canvas the tools stand clear of both cards in its middle. */
-const TOOLS_STAY_FROM = 980;
 /** What the column is wider by under a finger (its fields type at 16 px there). */
 const INSPECTOR_FINGER_MORE = 44;
 
@@ -1333,6 +1352,7 @@ function PropertiesColumn({
     setInsetRight(room ? INSPECTOR_ROOM + CARD_EDGE + (coarse ? INSPECTOR_FINGER_MORE : 0) : 0);
   }, [coarse, room, setInsetRight]);
   useEffect(() => () => setInsetRight(0), [setInsetRight]);
+  const most = useDesignSession(cardMost);
   const slide = useSlide(shown, "right");
   if (!slide.mounted) return null;
   return (
@@ -1344,7 +1364,7 @@ function PropertiesColumn({
       style={{
         top: CARD_TOP,
         right: CARD_EDGE,
-        maxHeight: `calc(100% - ${String(CARD_TOP + CARD_EDGE)}px)`,
+        maxHeight: most,
         ...slide.style,
       }}
       onKeyDown={(event) => {

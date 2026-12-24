@@ -1,7 +1,7 @@
 /**
  * A card that opens from under its bar and goes back to it, and on a narrow canvas the tools that
  * make room for it, on one curve and one time: 180 ms in, 120 ms out, on the strong ease-out. It
- * moves by transform and opacity alone; a second press on the way turns it round from where it is,
+ * moves by transform and opacity alone (standing, it ends higher as the tools need its foot); a second press on the way turns it round from where it is,
  * since both ways are one transition. With reduced motion it stands or is gone at once.
  */
 import { MOTION } from "@t3tools/shared/brand";
@@ -81,7 +81,7 @@ export function useSlide(
           transformOrigin: `top ${corner}`,
           transform: inPlace ? "none" : "translateY(-6px) scale(0.98)",
           opacity: inPlace ? 1 : 0,
-          ...slideWith(shown, ["transform", "opacity"]),
+          ...slideWith(shown, ["transform", "opacity", "max-height"]),
         },
   };
 }
