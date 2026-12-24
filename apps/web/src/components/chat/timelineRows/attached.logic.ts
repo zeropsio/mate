@@ -1,6 +1,5 @@
 import { type ConversationTurn, crewCardOf } from "../conversation.logic";
-import { headedTask } from "./chapters.logic";
-import { opens } from "./gaps.logic";
+import { headedTask, opens } from "./openers.logic";
 import type { MessagesTimelineRow } from "./row";
 import { EARLIER_SEAM_ID } from "./seams.logic";
 

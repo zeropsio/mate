@@ -12,7 +12,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 
 import { revealStep } from "../ask/askReveal.logic";
-import { headedTask } from "./timelineRows/chapters.logic";
+import { headedTask } from "./timelineRows/openers.logic";
 import type { MessagesTimelineRow } from "./timelineRows/row";
 import { taskCardSearch } from "./taskCardSearch";
 

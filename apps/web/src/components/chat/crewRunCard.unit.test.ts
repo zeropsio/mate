@@ -11,7 +11,7 @@ import {
   rowCardAnchors,
 } from "./conversationCards.logic";
 import { deriveMessagesTimelineRows } from "./MessagesTimeline.logic";
-import { headedTask } from "./timelineRows/chapters.logic";
+import { headedTask } from "./timelineRows/openers.logic";
 import { turnRunCards } from "./__fixtures__/runCards";
 
 const at = (time: string) => `2026-03-02T${time}:00.000Z`;

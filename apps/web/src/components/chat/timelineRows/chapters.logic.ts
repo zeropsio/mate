@@ -1,19 +1,5 @@
-import type { MateTaskSource } from "@t3tools/contracts";
-import { isPersonRow, opensRun } from "./gaps.logic";
+import { headedTask, isPersonRow, opensRun } from "./openers.logic";
 import type { MessagesTimelineRow } from "./row";
-
-/**
- * The task a row heads in its conversation: a chapter's opening, or the card of the board ask
- * that proposed it here (`taskAskHeads`); `null` for every other row. What finds a task's head —
- * the bar over the column, a conversation opened at a task — reads it here.
- */
-export function headedTask(
-  row: MessagesTimelineRow,
-): { readonly taskId: string | null; readonly source: MateTaskSource } | null {
-  if (row.kind === "task-ask") return { taskId: row.taskId, source: row.source };
-  if (row.kind === "board-request") return row.task ?? null;
-  return null;
-}
 
 /** A task a row heads in its conversation (`headedTask`). */
 type HeadedTask = NonNullable<ReturnType<typeof headedTask>>;

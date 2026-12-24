@@ -1,9 +1,5 @@
-import { headedTask } from "./chapters.logic";
+import { isPersonRow, opensRun } from "./openers.logic";
 import type { MessagesTimelineRow, RowGap } from "./row";
-
-export function isPersonRow(row: MessagesTimelineRow): boolean {
-  return (row.kind === "message" && row.message.role === "user") || row.kind === "queued-message";
-}
 
 /** A person's message with a line of its standing under its bubble. */
 function linedUnder(row: MessagesTimelineRow): boolean {
@@ -30,32 +26,6 @@ function endsInCopyLine(row: MessagesTimelineRow): boolean {
   return isMateProse(row) && !(row.kind === "message" && (row.report?.cards?.length ?? 0) > 0);
 }
 
-/**
- * What stands where the person's message would, opening a run nobody typed:
- * a command, a resume, the task handed to a crewmate, the crew's report, what woke the Mate
- * (`woke:` — background work no run owns is a line of its own, not an opener).
- */
-/** Something opened in the conversation: a task's heading, the person's words, or a run's start. */
-export function opens(row: MessagesTimelineRow): boolean {
-  return headedTask(row) !== null || isPersonRow(row) || opensRun(row);
-}
-
-export function opensRun(row: MessagesTimelineRow): boolean {
-  return (
-    (row.kind === "background" && row.id.startsWith("woke:")) ||
-    row.kind === "crew-card" ||
-    row.kind === "task-message" ||
-    row.kind === "mate-message" ||
-    row.kind === "panel-message" ||
-    row.kind === "task-ask" ||
-    (row.kind === "event" &&
-      (row.event.type === "command" ||
-        row.event.type === "resumed" ||
-        row.event.type === "crew-report"))
-  );
-}
-
-/** The room that opens a new turn under `previous`: after an answer, its copy line is part of it. */
 /** A line of the project's flow: what happened to a change (accepted, asked, merged, dropped). */
 function isChangeNotice(row: MessagesTimelineRow): boolean {
   return row.kind === "event" && row.event.type === "change-notice";
@@ -71,6 +41,7 @@ export function isCrewRule(row: MessagesTimelineRow): boolean {
   return row.kind === "crew-seam" && row.seam.seam === "saved";
 }
 
+/** The room that opens a new turn under `previous`: after an answer, its copy line is part of it. */
 function turnAfter(previous: MessagesTimelineRow): RowGap {
   return endsInCopyLine(previous) ? "turn-after-words" : "turn";
 }

@@ -231,6 +231,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
       `${WEB}/components/chat/timelineRows/gaps.logic.ts`,
       `${WEB}/components/chat/timelineRows/input.ts`,
       `${WEB}/components/chat/timelineRows/loose.logic.ts`,
+      `${WEB}/components/chat/timelineRows/openers.logic.ts`,
       `${WEB}/components/chat/timelineRows/pauses.logic.ts`,
       `${WEB}/components/chat/timelineRows/personRows.logic.ts`,
       `${WEB}/components/chat/timelineRows/placed.logic.ts`,

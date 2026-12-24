@@ -1,6 +1,7 @@
 import { jobsListStands } from "../backgroundLine.logic";
 import type { ChapterTask } from "../chapterTask";
-import { headedTask, rowChapters } from "./chapters.logic";
+import { rowChapters } from "./chapters.logic";
+import { headedTask } from "./openers.logic";
 import { crewCardTasks, runReports } from "./crewRows.logic";
 import { isMateProse, rowGap } from "./gaps.logic";
 import type { TimelineRowsInput } from "./input";
