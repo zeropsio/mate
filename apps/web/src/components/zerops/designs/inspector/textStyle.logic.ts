@@ -7,7 +7,6 @@ import { THEME_FILE } from "@t3tools/shared/design/format";
 import type { DesignToken, ScreenEdit } from "@t3tools/shared/design/model";
 import {
   departuresOf,
-  readTextStyles,
   TEXT_STYLE_PROPERTIES,
   textStyleOn,
   withTextStyle,

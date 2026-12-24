@@ -676,20 +676,22 @@ function TextStyleHead({
   }
   return (
     <div className="group/row flex min-h-9 min-w-0 items-center gap-1">
-      <button
-        aria-expanded={open}
-        aria-label={`${textStyleWords(style.name)}: its values`}
-        className="flex min-w-0 flex-1 items-center gap-1 text-start text-foreground"
-        onClick={onToggle}
-        onDoubleClick={mayEdit ? onStartRename : undefined}
-        type="button"
-      >
-        <ChevronRightIcon
-          aria-hidden
-          className={`size-3 shrink-0 text-icon-muted transition-transform duration-150 ${open ? "rotate-90" : ""}`}
-        />
-        <TextStyleName style={style} tokens={tokens} />
-      </button>
+      <span className="flex min-w-0 flex-1 *:max-w-full">
+        <Button
+          aria-expanded={open}
+          aria-label={`${textStyleWords(style.name)}: its values`}
+          onClick={onToggle}
+          onDoubleClick={mayEdit ? onStartRename : undefined}
+          size="md"
+          variant="ghost"
+        >
+          <ChevronRightIcon
+            aria-hidden
+            className={`transition-transform duration-150 ${open ? "rotate-90" : ""}`}
+          />
+          <TextStyleName style={style} tokens={tokens} />
+        </Button>
+      </span>
       {mayEdit ? (
         <span className="hidden shrink-0 group-hover/row:flex group-focus-within/row:flex has-data-popup-open:flex pointer-coarse:flex">
           <Menu>
