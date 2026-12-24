@@ -24,6 +24,9 @@ export type DesignPath = typeof DesignPath.Type;
 export const DesignFileName = TrimmedNonEmptyString.check(Schema.isMaxLength(256));
 export type DesignFileName = typeof DesignFileName.Type;
 
+/** An element's, a token's or an entry's id, kept beside a file's text (SAVES-OPS.md §1). */
+const DesignId = Schema.String.check(Schema.isMaxLength(512));
+
 /** What a person is called, as their client says it: words for git, never who they are. */
 const DesignWriterName = TrimmedNonEmptyString.check(Schema.isMaxLength(120));
 
@@ -138,8 +141,136 @@ export const DesignFile = Schema.Struct({
   back: Schema.optionalKey(Schema.String),
   /** What this new screen was called here until another person's took its name. */
   was: Schema.optionalKey(DesignFileName),
+  /**
+   * A page's or component's elements' ids, in document order, as this Mate shows the file: what a
+   * step's ops name them by. Absent from an older Mate and for any other file.
+   */
+  ids: Schema.optionalKey(Schema.Array(DesignId)),
 });
 export type DesignFile = typeof DesignFile.Type;
+
+/** Where a thing stands among its parent's children: after `after` (null: first). */
+const DesignPlaceAt = { parent: DesignId, after: Schema.NullOr(DesignId) };
+
+/** Words with elements among them, by their names in the text the op was made on. */
+export type DesignWordRun =
+  | string
+  | { readonly break: true }
+  | { readonly node: string; readonly runs: ReadonlyArray<DesignWordRun>; readonly kept?: true };
+const DesignWordRun: Schema.Codec<DesignWordRun> = Schema.Union([
+  Schema.String,
+  Schema.Struct({ break: Schema.Literal(true) }),
+  Schema.Struct({
+    node: Schema.String,
+    runs: Schema.Array(Schema.suspend((): Schema.Codec<DesignWordRun> => DesignWordRun)),
+    kept: Schema.optionalKey(Schema.Literal(true)),
+  }),
+]);
+
+const DesignHead = Schema.Struct({
+  title: Schema.optionalKey(Schema.String),
+  width: Schema.optionalKey(Schema.Number),
+  height: Schema.optionalKey(Schema.NullOr(Schema.Number)),
+});
+
+/** One change of one thing of a design's file, by id (SAVES-OPS.md §2; `@t3tools/shared/design/ops`). */
+export const DesignOp = Schema.Union([
+  Schema.Struct({
+    op: Schema.Literal("style"),
+    id: DesignId,
+    prop: Schema.String,
+    to: Schema.NullOr(Schema.String),
+    from: Schema.NullOr(Schema.String),
+    when: Schema.optionalKey(Schema.Struct({ prop: Schema.String, value: Schema.String })),
+  }),
+  Schema.Struct({
+    op: Schema.Literal("class"),
+    id: DesignId,
+    name: Schema.String,
+    to: Schema.Boolean,
+    from: Schema.Boolean,
+  }),
+  Schema.Struct({
+    op: Schema.Literal("attr"),
+    id: DesignId,
+    name: Schema.String,
+    to: Schema.NullOr(Schema.String),
+    from: Schema.NullOr(Schema.String),
+  }),
+  Schema.Struct({
+    op: Schema.Literal("text"),
+    id: DesignId,
+    to: Schema.String,
+    from: Schema.String,
+  }),
+  Schema.Struct({
+    op: Schema.Literal("runs"),
+    id: DesignId,
+    to: Schema.Array(DesignWordRun),
+    from: Schema.Array(DesignWordRun),
+  }),
+  Schema.Struct({
+    op: Schema.Literal("insert"),
+    id: DesignId,
+    html: Schema.String,
+    ...DesignPlaceAt,
+  }),
+  Schema.Struct({
+    op: Schema.Literals(["delete", "restore"]),
+    id: DesignId,
+    was: Schema.String,
+    ids: Schema.Array(DesignId),
+    ...DesignPlaceAt,
+  }),
+  Schema.Struct({
+    op: Schema.Literal("move"),
+    id: DesignId,
+    from: Schema.Struct(DesignPlaceAt),
+    ...DesignPlaceAt,
+  }),
+  Schema.Struct({ op: Schema.Literal("head"), to: DesignHead, from: DesignHead }),
+  Schema.Struct({
+    op: Schema.Literal("token"),
+    id: DesignId,
+    to: Schema.NullOr(Schema.String),
+    from: Schema.NullOr(Schema.String),
+  }),
+  Schema.Struct({
+    op: Schema.Literal("entry"),
+    id: DesignId,
+    to: Schema.Unknown,
+    from: Schema.Unknown,
+  }),
+  Schema.Struct({ op: Schema.Literal("make"), file: DesignFileName, text: Schema.String }),
+  Schema.Struct({ op: Schema.Literal("drop"), file: DesignFileName, was: Schema.String }),
+  Schema.Struct({ op: Schema.Literal("rename"), file: DesignFileName, to: DesignFileName }),
+  Schema.Struct({
+    op: Schema.Literal("undo"),
+    of: Schema.Struct({ seat: DesignId, clock: NonNegativeInt }),
+  }),
+  Schema.Struct({
+    op: Schema.Literal("whole"),
+    file: DesignFileName,
+    to: Schema.NullOr(Schema.String),
+    from: Schema.NullOr(Schema.String),
+  }),
+]);
+export type DesignOp = typeof DesignOp.Type;
+
+/**
+ * A step's place in the order of every Mate (SAVES-OPS.md §1, §3): its seat and its counter. A
+ * canvas's seat is its Mate's (`DesignSnapshot.seat`), a dot and the tab's own mark.
+ */
+export const DesignStamp = Schema.Struct({ seat: DesignId, clock: NonNegativeInt });
+export type DesignStamp = typeof DesignStamp.Type;
+
+/** One step of a person's on one file: its ops, in the order they were made. */
+export const DesignOpStep = Schema.Struct({
+  seat: DesignId,
+  clock: NonNegativeInt,
+  ops: Schema.Array(DesignOp),
+});
+export type DesignOpStep = typeof DesignOpStep.Type;
 
 /** A picture or font: its address is signed by the server and opens in a sandboxed frame. */
 export const DesignAsset = Schema.Struct({
@@ -186,12 +317,23 @@ export const DesignAside = Schema.Struct({
 });
 export type DesignAside = typeof DesignAside.Type;
 
+/**
+ * Where a Mate stands in the order of steps: its seat, the prefix of every seat of a canvas of it,
+ * and the highest counter of a step it has seen of the design, any seat's, so a canvas stamps its
+ * next one past it. Absent from an older Mate: a canvas then writes whole texts.
+ */
+const DesignOrder = {
+  seat: Schema.optionalKey(DesignId),
+  clock: Schema.optionalKey(NonNegativeInt),
+};
+
 export const DesignSnapshot = Schema.TaggedStruct("snapshot", {
   path: DesignPath,
   files: Schema.Array(DesignFile),
   assets: Schema.Array(DesignAsset),
   /** Files left out for their size. */
   skipped: Schema.Array(DesignFileName),
+  ...DesignOrder,
 });
 export type DesignSnapshot = typeof DesignSnapshot.Type;
 
@@ -209,6 +351,7 @@ export const DesignEvent = Schema.Union([
     clashes: Schema.optionalKey(Schema.Array(DesignClash)),
     /** Beside `clashes`, to bring back what did not stand. Absent from an older Mate. */
     asides: Schema.optionalKey(Schema.Array(DesignAside)),
+    ...DesignOrder,
   }),
   /** The folder is gone: deleted here or by another Mate, or moved. */
   Schema.TaggedStruct("gone", {
@@ -228,12 +371,15 @@ export type DesignSubscribeInput = typeof DesignSubscribeInput.Type;
 
 /**
  * One file's new contents. `base` is the revision they were made from, null for a file that must
- * not exist yet; `text` null deletes it.
+ * not exist yet; `text` null deletes it. `steps`: the person's steps on it, in their order, some
+ * maybe sent before: a Mate that reads them takes each (seat, clock) once, puts it on the file as
+ * it holds it and leaves `base` and `text` aside; an older Mate writes `text` against `base`.
  */
 export const DesignFileEdit = Schema.Struct({
   file: DesignFileName,
   base: Schema.NullOr(TrimmedNonEmptyString),
   text: Schema.NullOr(Schema.String),
+  steps: Schema.optionalKey(Schema.Array(DesignOpStep)),
 });
 export type DesignFileEdit = typeof DesignFileEdit.Type;
 
@@ -248,7 +394,14 @@ export const DesignWriteInput = Schema.Struct({
 export type DesignWriteInput = typeof DesignWriteInput.Type;
 
 export const DesignWriteResult = Schema.Union([
-  Schema.TaggedStruct("written", { files: Schema.Array(DesignFile) }),
+  Schema.TaggedStruct("written", {
+    files: Schema.Array(DesignFile),
+    /**
+     * Every step of the write the Mate holds now, kept on its disk before it answered, also one
+     * it had already; a step whose seat is not its own is left out. Absent from an older Mate.
+     */
+    took: Schema.optionalKey(Schema.Array(DesignStamp)),
+  }),
   /** Somebody wrote first: the files as they stand now, to make the edit again on. */
   Schema.TaggedStruct("conflict", {
     files: Schema.Array(DesignFile),
