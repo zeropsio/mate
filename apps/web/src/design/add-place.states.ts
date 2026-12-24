@@ -153,6 +153,7 @@ export default {
     { id: "live-waiting", label: "The same window: it waits for the reader to continue" },
     { id: "live-waiting-other", label: "A colleague's Put live that waits for them" },
     { id: "live-failed", label: "It stopped: why on the step that did, Put live again" },
+    { id: "live-opening", label: "HQ says it is live and Zerops still opens its address" },
     { id: "live-live", label: "It is live: its address, a domain, what went out" },
   ],
 } as const satisfies FlowStates;

@@ -284,6 +284,11 @@ export interface PlaceAddresses {
   readonly nothingDeployed: boolean;
   /** The addresses a routing serves: the one rule a surface counts as open and offers to open. */
   readonly open: ReadonlyArray<PublicAddress>;
+  /**
+   * Where people open it is on its way: its address waits for its routing, or the first deploy that
+   * brings one still settles. Zerops says a routing seconds after the service it serves runs.
+   */
+  readonly opening?: true | undefined;
   /** Read in full and holding no domain of its own: a domain is worth offering. */
   readonly lacksOwnDomain: boolean;
   /** Why none of its addresses is marked where people open it (`UnmarkedDoor`); none otherwise. */

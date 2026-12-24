@@ -220,7 +220,8 @@ export function usePutLiveSheet(groupId: string) {
   const production = useProductionPlace(groupId);
   const productionProject =
     production?.target.kind === "zerops" ? production.target.projectId : undefined;
-  const site = openFrontDoor(usePlaceAddresses(productionProject).addresses);
+  const address = usePlaceAddresses(productionProject);
+  const site = openFrontDoor(address.addresses);
   const version = useAtomValue(placeLineAtom(groupId)).production?.version;
   // Its release's failed step offers the way out a release's sheet offers, from the same facts.
   const wayOut = useReleaseWayOut(flow, production?.release?.tag);
@@ -474,6 +475,9 @@ export function usePutLiveSheet(groupId: string) {
     ...(stepPresses.length === 0 ? {} : { failedYours: true }),
     ...(view.at === "live" && site !== undefined
       ? { site: { host: site.host, url: site.url } }
+      : {}),
+    ...(view.wentOut && (address.opening === true || address.state === "reading")
+      ? { opening: true as const }
       : {}),
   };
   const shaped = shapesSaying(shapes, services, planEdits);

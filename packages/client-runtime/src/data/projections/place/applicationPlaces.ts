@@ -31,6 +31,8 @@ import type { ZeropsProject } from "../../../zerops/api/project.ts";
 import { isOpen, serviceAnswers } from "./addressAnswers.ts";
 import { isZcpService } from "../../../zerops/candidates.ts";
 import { derivePublicRoutes, isPlatformSubdomain } from "../../../zerops/publicRoutes.ts";
+import { frontDoorOf } from "../../../zerops/addressFirst.ts";
+import { platformTone } from "../../../zerops/platformStatus.ts";
 import { isRuntimeService } from "../../../zerops/topology.ts";
 import {
   dnsAdvice,
@@ -527,10 +529,16 @@ export function placeAddressesOf(read: ProjectionReads, key: ProjectKey): PlaceA
   );
   const domains = domainsOf(routings.rows, names, ips);
   const state = routings.complete ? "ready" : "reading";
+  const door = frontDoorOf(addresses);
+  const opening =
+    door === undefined
+      ? addresses.length === 0 && runtimes.some(({ status }) => platformTone(status) === "busy")
+      : !door.open && door.state === "pending";
   return {
     state,
     addresses,
     open: addresses.filter(({ open }) => open),
+    ...(opening ? { opening } : {}),
     lacksOwnDomain: state === "ready" && domains.length === 0,
     domains,
     zerops: zeropsSwitches(services.services, addresses),

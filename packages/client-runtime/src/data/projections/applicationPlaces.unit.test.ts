@@ -1033,3 +1033,46 @@ it("PJ-DOORGONEUNREAD: A front door is gone only once every place's services are
   expect(frontDoorGone("shop", [app, [{ name: "shop" }]], false)).toBe(false);
   expect(frontDoorGone("shop", [app], true)).toBe(false);
 });
+
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts |       : !door.open && door.state === "pending"; →       : !door.open && door.state === "off";
+it("PJ-OPENING: Where people open a place is on its way from its first deploy settling until its routing serves, and no longer once it does or where nothing brings one; breaks: Put live says it is live with no address to open, or waits for good for an app that has none", () => {
+  const at = (
+    service: {
+      readonly status: "ACTIVE" | "UPGRADING";
+      readonly subdomainAccess?: boolean;
+      readonly port?: number;
+    },
+    routed: Readonly<Record<string, PublicRoutingValue>> = {},
+  ) =>
+    placeAddressesOf(
+      readsOfState(
+        apply(emptyAccount, [
+          ...liveZerops({
+            running: [],
+            projects: [{ id: "p1", publicZone: ZONE, zeropsSubdomainHost: "7f49" }],
+            services: [
+              {
+                id: "s1",
+                projectId: "p1",
+                name: "app",
+                status: service.status,
+                subdomainAccess: service.subdomainAccess ?? false,
+                serviceStackTypeInfo: { serviceStackTypeCategory: "USER" },
+                ports: service.port === undefined ? [] : [{ port: service.port, scheme: "http" }],
+              },
+            ],
+          }),
+          ...routings(routed),
+        ]),
+      ),
+      { orgId: ORG, projectId: "p1" },
+    ).opening;
+  const host = "app-7f49-3000.prg1.zerops.app";
+  const on = { status: "ACTIVE", subdomainAccess: true, port: 3000 } as const;
+  expect(at({ status: "UPGRADING" })).toBe(true);
+  expect(at(on)).toBe(true);
+  expect(at(on, { r1: serving("p1", "s1", 3000, host, false) })).toBeUndefined();
+  // A worker answers at no address, and one switched off is nobody's to wait for.
+  expect(at({ status: "ACTIVE" })).toBeUndefined();
+  expect(at({ status: "ACTIVE", port: 3000 })).toBeUndefined();
+});

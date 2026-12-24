@@ -525,6 +525,8 @@ export interface PutLiveProcess {
   readonly tag?: string | undefined;
   /** Where production answers once it is live. */
   readonly site?: { readonly host: string; readonly url: string } | undefined;
+  /** HQ says it is live and Zerops still opens its address: the last step goes on until it does. */
+  readonly opening?: true | undefined;
   /** Why a step of its release failed, in HQ's words, where it said. */
   readonly cause?: string | undefined;
   /** HQ's cause of the failed job its release's steps draw (`deployCauseOf`): it names the step. */
@@ -1761,6 +1763,7 @@ const PUT_LIVE_STEP = {
     failed: "Set-up failed",
   },
   liveAhead: "Live at its own address",
+  opening: "Getting its address",
   live: "Live",
 } as const;
 
@@ -1817,7 +1820,9 @@ function putLiveSteps(run: PutLiveProcess, reader: ProcessReader): ReadonlyArray
       return fact.state === "failed"
         ? step(fact.name, "failed", PROCESS_STEP.notLive, { cause: run.cause })
         : fact.state === "done"
-          ? step(fact.name, "done", PUT_LIVE_STEP.live, { time })
+          ? run.opening === true
+            ? step(fact.name, "running", PUT_LIVE_STEP.opening)
+            : step(fact.name, "done", PUT_LIVE_STEP.live, { time })
           : step(fact.name, "waiting", PUT_LIVE_STEP.liveAhead);
     const act = rolloutStepAct(fact.name, fact.state, run.finding);
     if (fact.state === "failed")

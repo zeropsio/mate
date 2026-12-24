@@ -191,7 +191,7 @@ const releaseSteps = (states: ReadonlyArray<RolloutStep["state"]>): ReadonlyArra
 const AHEAD = releaseSteps([]);
 const PRESSED = { by: LIVE_READER.person, at: ago(3) };
 
-type LiveProcess = Pick<PutLiveProcess, "started" | "setup" | "steps" | "site">;
+type LiveProcess = Pick<PutLiveProcess, "started" | "setup" | "steps" | "site" | "opening">;
 
 /** The window once it was pressed, by state: what it says and how far its steps are. */
 const LIVE_RUNS = {
@@ -234,6 +234,15 @@ const LIVE_RUNS = {
         cause: "Zerops refused it: this organization has reached its number of projects.",
       },
       steps: AHEAD,
+    },
+  },
+  "live-opening": {
+    view: { at: "live", title: "Live", wentOut: true },
+    process: {
+      started: PRESSED,
+      setup: { state: "done" },
+      steps: releaseSteps(["done", "done", "done", "done"]),
+      opening: true,
     },
   },
   "live-live": {

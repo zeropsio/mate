@@ -93,8 +93,12 @@ export function PutLiveSheet({
   const stopped =
     view.at === "failed" ||
     (view.at === "live" && process.steps.some(({ state }) => state === "failed"));
-  const going = !stopped && (view.at === "running" || (view.at === "live" && !view.wentOut));
-  const site = view.wentOut ? process.site : undefined;
+  // It is live to the reader once they can open it: its address is the last step.
+  const live = view.wentOut && process.opening !== true;
+  const going = !stopped && (view.at === "running" || (view.at === "live" && !live));
+  const site = live ? process.site : undefined;
+  // Live, and nobody outside reaches it: a worker, or an app whose address is off.
+  const unreached = live && !stopped && site === undefined && place !== undefined;
   const { press } = view;
   // The reader's Continue, on its way: its working word, held; what came of it, at the press.
   const continuing = press?.act === "continue" ? waiting?.continue : undefined;
@@ -125,7 +129,7 @@ export function PutLiveSheet({
     changes === undefined || changes.length === 0 ? null : (
       <WhatRow
         meta={`${String(changes.length)} ${oneOrMany(changes.length, "change", "changes")}`}
-        title={view.wentOut ? PUT_LIVE_WORDS.wentOut : PUT_LIVE_WORDS.goesOut}
+        title={live ? PUT_LIVE_WORDS.wentOut : PUT_LIVE_WORDS.goesOut}
       >
         <div className="px-3 pt-1 pb-3">
           <ReleaseChangeRows rows={changes} />
@@ -157,29 +161,19 @@ export function PutLiveSheet({
           <>
             {steps}
             {foot}
-            {out === null ? null : <WhatRows>{out}</WhatRows>}
+            {out === null && !unreached ? null : (
+              <WhatRows>
+                {out}
+                {unreached ? <AddressesRow place={place} title="Add an address" /> : null}
+              </WhatRows>
+            )}
           </>
         ) : (
           <>
             <LiveAddress site={site} />
             {place === undefined ? null : (
               <WhatRows>
-                <Row
-                  control={
-                    <ChevronRightIcon aria-hidden="true" className="size-4 text-muted-foreground" />
-                  }
-                  controlStays
-                  pressable
-                  render={
-                    <PlacePageLink
-                      groupId={place.groupId}
-                      place={place.environmentId}
-                      sub="addresses"
-                    />
-                  }
-                  size="sm"
-                  title="Use your own domain"
-                />
+                <AddressesRow place={place} title="Use your own domain" />
               </WhatRows>
             )}
           </>
@@ -215,7 +209,7 @@ export function PutLiveSheet({
       title={
         going
           ? PUT_LIVE_WORDS.going(project)
-          : view.wentOut
+          : live
             ? PUT_LIVE_WORDS.live(project)
             : stopped
               ? PUT_LIVE_WORDS.stopped(project)
@@ -243,6 +237,26 @@ function footOf({
   if (waiting?.failure != null) return { kind: "refused", words: waiting.failure };
   const words = waiting?.line ?? hold ?? (going ? PUT_LIVE_WORDS.carriesOn : undefined);
   return words === undefined ? { kind: "none" } : { kind: "reason", words };
+}
+
+/** The way to where production's domains and addresses are set. */
+function AddressesRow({
+  place,
+  title,
+}: {
+  readonly place: { readonly groupId: string; readonly environmentId: string };
+  readonly title: string;
+}) {
+  return (
+    <Row
+      control={<ChevronRightIcon aria-hidden="true" className="size-4 text-muted-foreground" />}
+      controlStays
+      pressable
+      render={<PlacePageLink groupId={place.groupId} place={place.environmentId} sub="addresses" />}
+      size="sm"
+      title={title}
+    />
+  );
 }
 
 /** What a first release ends on: its address, live, to open or to copy. */
