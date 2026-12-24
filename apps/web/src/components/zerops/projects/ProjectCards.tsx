@@ -18,6 +18,8 @@ import { ChevronLeftIcon, ChevronRightIcon, PackageIcon, PlusIcon } from "lucide
 import {
   createContext,
   Fragment,
+  isValidElement,
+  memo,
   useCallback,
   useContext,
   useEffect,
@@ -879,17 +881,115 @@ function StopReads<T>({ entry }: { readonly entry: ProjectsFlowGroup<T> }) {
  * its run or its address (`ProductionRow`); what waits on the viewer; its Board's Drafts and Backlog (`CardBoard`); and its
  * Mates. Its changes, its history and production's rarer verbs are on its pages and in its ··· (P2).
  */
-function ProjectCard<T>({
-  entry,
-  props,
-  focused,
-  ahead,
-}: {
+interface ProjectCardProps<T> {
   readonly entry: ProjectsFlowGroup<T>;
   readonly props: ZeropsProjectsFlowProps<T>;
   readonly focused: boolean;
   readonly ahead: boolean;
-}) {
+}
+
+/**
+ * Whether two readings draw the same: data by value, elements by their type, key and props, and a
+ * verb as the same verb — one drawn anew for the same facts does what the last did.
+ */
+function sameDrawn(a: unknown, b: unknown, depth = 0): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a === "function" && typeof b === "function") return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (depth > 16) return false;
+  if (isValidElement(a) || isValidElement(b)) {
+    return (
+      isValidElement(a) &&
+      isValidElement(b) &&
+      a.type === b.type &&
+      a.key === b.key &&
+      sameDrawn(a.props, b.props, depth + 1)
+    );
+  }
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    return a.every((item, index) => sameDrawn(item, b[index], depth + 1));
+  }
+  if (a instanceof Map || b instanceof Map) {
+    if (!(a instanceof Map) || !(b instanceof Map) || a.size !== b.size) return false;
+    for (const [key, value] of a)
+      if (!b.has(key) || !sameDrawn(value, b.get(key), depth + 1)) return false;
+    return true;
+  }
+  const protoA = Object.getPrototypeOf(a);
+  if (protoA !== Object.prototype && protoA !== null) return false;
+  if (Object.getPrototypeOf(b) !== protoA) return false;
+  const keys = Object.keys(a);
+  if (keys.length !== Object.keys(b).length) return false;
+  return keys.every(
+    (key) =>
+      Object.hasOwn(b, key) &&
+      sameDrawn(
+        (a as Record<string, unknown>)[key],
+        (b as Record<string, unknown>)[key],
+        depth + 1,
+      ),
+  );
+}
+
+/** The page's readings a card asks of its own entry (`ProjectCardView`). */
+const CARD_READINGS = [
+  "renderReleaseVerb",
+  "stageSettingUp",
+  "cardPlaces",
+  "stageDevstage",
+  "addMate",
+  "productionOffer",
+  "cardWaits",
+  "setUpMate",
+  "renderGroupMenu",
+] as const;
+
+/** The page's verbs a card hands on as they are. */
+const CARD_VERBS = ["openWaitMate", "openPlaceVault", "heldWords", "renderComingBirth"] as const;
+
+/**
+ * A card draws again only for what it shows: its entry, and what the page's readings say of it
+ * (its menu, its places, its Mates' rows…). The page hands every card the same props object, new
+ * on each of its draws: compared as it was, every card drew again on every draw of the overview.
+ */
+function sameCard<T>(before: ProjectCardProps<T>, after: ProjectCardProps<T>): boolean {
+  if (before.focused !== after.focused || before.ahead !== after.ahead) return false;
+  if (!sameDrawn(before.entry, after.entry)) return false;
+  const was = before.props;
+  const now = after.props;
+  if (was === now) return true;
+  // A verb only by being there: a card draws a door it is handed, whichever function it is.
+  for (const name of CARD_VERBS)
+    if ((was[name] === undefined) !== (now[name] === undefined)) return false;
+  const id = after.entry.group.groupId;
+  if (!sameDrawn(was.heldWords?.(id), now.heldWords?.(id))) return false;
+  for (const name of CARD_READINGS) {
+    const read = (props: ProjectCardProps<T>["props"], entry: ProjectCardProps<T>["entry"]) =>
+      (props[name] as ((entry: ProjectCardProps<T>["entry"]) => unknown) | undefined)?.(entry);
+    if (!sameDrawn(read(was, before.entry), read(now, after.entry))) return false;
+  }
+  // Its Mates as its rows draw them (`CardMates`): each listed one's row, each coming one's birth.
+  for (const { projectId, coming } of after.entry.flow.mates) {
+    const item = after.entry.mates.get(projectId);
+    if (item === undefined) {
+      if (
+        coming !== undefined &&
+        !sameDrawn(was.renderComingBirth?.(projectId), now.renderComingBirth?.(projectId))
+      )
+        return false;
+    } else if (
+      was.getKey(item) !== now.getKey(item) ||
+      !sameDrawn(was.renderMate(item, { layout: "row" }), now.renderMate(item, { layout: "row" }))
+    )
+      return false;
+  }
+  return true;
+}
+
+const ProjectCard = memo(ProjectCardView, sameCard) as typeof ProjectCardView;
+
+function ProjectCardView<T>({ entry, props, focused, ahead }: ProjectCardProps<T>) {
   const { group, flow } = entry;
   const { tasks: boardTasks, counts, ...board } = useBoardWhileSeen(group.groupId, ahead);
   const quiet = entry.line ?? props.heldWords?.(group.groupId);
