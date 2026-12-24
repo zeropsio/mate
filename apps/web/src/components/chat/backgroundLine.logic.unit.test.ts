@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import type { BackgroundJob } from "~/zerops/runSteps/steps";
-import { jobsListStands } from "./backgroundLine.logic";
+import { jobListOf, jobsListStands } from "./backgroundLine.logic";
 
 const job = (key: string, state: BackgroundJob["state"]): BackgroundJob => ({
   key,
@@ -21,4 +21,15 @@ it("CS35: A turn's background jobs stand as a list on its card folded to its lin
   expect(jobsListStands(ended, "folded")).toBe(false);
   expect(jobsListStands(failed, "folded")).toBe(true);
   expect(jobsListStands({ ...failed, quiet: true }, "folded")).toBe(false);
+});
+
+// witness: apps/web/src/components/chat/backgroundLine.logic.ts |     const still = awaySince !== undefined && job.state === "running"; →     const still = false;
+it("CS-JOBS-STAND-AWAY: While the Mate is out of reach a job that ran when it was last heard stands still, its clock at that moment, and one that ended says its own time; breaks: a Mate somebody stopped shows its job turning and counting on for good", () => {
+  const jobs = [job("checks", "running"), job("home", "done")];
+  const away = jobListOf(jobs, false, "2026-12-09T10:03:00.000Z").rows;
+  expect(away.map(({ still, time }) => ({ still, time }))).toEqual([
+    { still: true, time: { took: "3m" } },
+    { still: undefined, time: { took: "2m" } },
+  ]);
+  expect(jobListOf(jobs).rows[0]?.time).toEqual({ since: "2026-12-09T10:00:00.000Z" });
 });

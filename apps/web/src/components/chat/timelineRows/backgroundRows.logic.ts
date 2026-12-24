@@ -102,6 +102,7 @@ export function jobsRow(
   tracked: TrackedCommands,
   isWorking: boolean,
   quiet: boolean,
+  awaySince: string | undefined,
 ): Extract<MessagesTimelineRow, { kind: "background" }> | null {
   const first = turn.stretches[0];
   const last = turn.stretches.at(-1);
@@ -129,6 +130,9 @@ export function jobsRow(
     helpers: false,
     title: jobs.at(-1)?.title ?? null,
     jobs,
+    ...(awaySince !== undefined && jobs.some((job) => job.state === "running")
+      ? { awaySince }
+      : {}),
     ...(quiet ? { quiet: true as const } : {}),
   };
 }

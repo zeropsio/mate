@@ -158,11 +158,20 @@ const UNTIMED: Partial<Record<BackgroundState, string>> = {
  * done check, the failed mark in the failure ink while its failure stands. A mark that changes
  * fades in where the spinner stood.
  */
-function JobMark({ state, alarm }: { readonly state: BackgroundState; readonly alarm: boolean }) {
-  const [ran, setRan] = useState(state === "running");
-  if (state === "running" && !ran) setRan(true);
-  if (state === "running")
-    return <Spinner aria-hidden="true" role="presentation" size="sm" tone="busy" />;
+function JobMark({
+  state,
+  alarm,
+  still = false,
+}: {
+  readonly state: BackgroundState;
+  readonly alarm: boolean;
+  /** Its Mate is out of reach (`JobRow.still`). */
+  readonly still?: boolean | undefined;
+}) {
+  const turns = state === "running" && !still;
+  const [ran, setRan] = useState(turns);
+  if (turns && !ran) setRan(true);
+  if (turns) return <Spinner aria-hidden="true" role="presentation" size="sm" tone="busy" />;
   const glyph = (
     <StepGlyph
       {...(state === "failed" && !alarm ? { className: "text-muted-foreground" } : {})}
@@ -171,7 +180,7 @@ function JobMark({ state, alarm }: { readonly state: BackgroundState; readonly a
           ? "failed"
           : state === "stopped"
             ? "stopped"
-            : state === "lost"
+            : state === "lost" || state === "running"
               ? "waiting"
               : "done"
       }
@@ -191,7 +200,7 @@ function JobLine({ row }: { readonly row: JobRow }) {
     <li className="grid min-w-0" data-background-job={row.state}>
       <span className="flex min-h-7 min-w-0 items-center gap-2">
         <LineMark>
-          <JobMark alarm={row.alarm} state={row.state} />
+          <JobMark alarm={row.alarm} state={row.state} still={row.still} />
         </LineMark>
         <span
           className={cn(
@@ -245,7 +254,7 @@ export function JobList({ list }: { readonly list: JobListModel }) {
             className="group/disclose -mx-1.5 flex min-h-7 w-[calc(100%+0.75rem)] items-center gap-2 rounded-control px-1.5 text-start text-line text-muted-foreground transition-colors hover:bg-item-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/70 focus-visible:ring-inset"
           >
             <LineMark>
-              <JobMark alarm={folded.alarm} state={folded.mark} />
+              <JobMark alarm={folded.alarm} state={folded.mark} still={folded.still} />
             </LineMark>
             <span className="min-w-0 truncate">
               Background jobs{" "}

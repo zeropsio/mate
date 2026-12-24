@@ -817,7 +817,13 @@ export function turnWriter({
         });
       }
       if (!turn.live && !waitsOnLimit) {
-        const jobs = jobsRow(turn, tracked, input.isWorking, failureStanding(status) !== "ended");
+        const jobs = jobsRow(
+          turn,
+          tracked,
+          input.isWorking,
+          failureStanding(status) !== "ended",
+          input.away?.since,
+        );
         if (jobs !== null) rows.push(jobs);
       }
       // A line with nothing under it is no card: one quiet line, not an

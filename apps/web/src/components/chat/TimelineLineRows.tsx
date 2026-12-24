@@ -110,7 +110,8 @@ export function BackgroundTimelineRow({
 }: {
   row: Extract<TimelineRow, { kind: "background" }>;
 }) {
-  if (row.jobs !== undefined) return <JobList list={jobListOf(row.jobs, row.quiet === true)} />;
+  if (row.jobs !== undefined)
+    return <JobList list={jobListOf(row.jobs, row.quiet === true, row.awaySince)} />;
   return (
     <BackgroundLine
       line={backgroundLineOf(

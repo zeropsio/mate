@@ -141,6 +141,8 @@ export interface JobRow {
   readonly report: string | null;
   /** Its failure still stands, in the failure ink: none once its run ended well (K9). */
   readonly alarm: boolean;
+  /** Running when its Mate went out of reach: its mark and its clock stand there. */
+  readonly still?: true;
 }
 
 /** The jobs a turn sent to the background, as its card lists them (`jobListOf`). */
@@ -156,6 +158,7 @@ export interface JobListModel {
     readonly total: number;
     readonly mark: BackgroundState;
     readonly alarm: boolean;
+    readonly still?: true;
   } | null;
 }
 
@@ -171,24 +174,32 @@ function standingOf(states: ReadonlyArray<BackgroundState>): BackgroundState {
  * A turn's background jobs as a list of steps: each a row with its mark, its name and its time,
  * the state told by the mark, never by a word after the name. A failure stands in the failure ink
  * with what it reported, unless its run ended well (`quiet`, K9). Past `JOBS_LISTED` they fold
- * behind one row with their count.
+ * behind one row with their count. While the Mate is out of reach (`awaySince`) nobody knows that a
+ * job runs on: it stands as it was when the Mate was last heard, neither turning nor counting.
  */
-export function jobListOf(jobs: ReadonlyArray<BackgroundJob>, quiet = false): JobListModel {
+export function jobListOf(
+  jobs: ReadonlyArray<BackgroundJob>,
+  quiet = false,
+  awaySince?: string,
+): JobListModel {
   const rows = jobs.map((job): JobRow => {
+    const still = awaySince !== undefined && job.state === "running";
+    const until = still ? awaySince : job.endedAt;
     const took =
-      job.endedAt === null ? Number.NaN : Date.parse(job.endedAt) - Date.parse(job.startedAt);
+      until === null ? Number.NaN : Math.max(0, Date.parse(until) - Date.parse(job.startedAt));
     return {
       key: job.key,
       title: capitalized(job.title),
       state: job.state,
       time:
-        job.state === "running"
+        job.state === "running" && !still
           ? { since: job.startedAt }
           : Number.isFinite(took)
             ? { took: formatWorkDuration(took) }
             : null,
       report: job.state === "failed" ? job.report : null,
       alarm: !quiet && job.state === "failed",
+      ...(still ? { still: true as const } : {}),
     };
   });
   return {
@@ -200,6 +211,7 @@ export function jobListOf(jobs: ReadonlyArray<BackgroundJob>, quiet = false): Jo
             total: rows.length,
             mark: standingOf(rows.map((row) => row.state)),
             alarm: rows.some((row) => row.alarm),
+            ...(rows.some((row) => row.still) ? { still: true as const } : {}),
           }
         : null,
   };

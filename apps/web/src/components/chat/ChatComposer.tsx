@@ -571,6 +571,8 @@ interface ChatComposerProps {
   backgroundWork: { readonly stopping: boolean; readonly onStop: () => void } | null;
   /** A person's Stop is in force (`conversationStop`): the Stop says so. */
   stopping?: boolean;
+  /** Why no Stop can reach the Mate now ("Ana is stopped."); null while one can. */
+  stopHeld?: string | null;
   /** Stops the conversation's work; false: nothing was stopped. */
   onInterrupt: () => Promise<boolean>;
   onRespondToApproval: (
@@ -677,6 +679,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     onInterrupt,
     backgroundWork,
     stopping,
+    stopHeld,
     onRespondToApproval,
     onSelectActivePendingUserInputOption,
     onAdvanceActivePendingUserInput,
@@ -4190,6 +4193,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                         followUp={settings.followUps}
                         backgroundWork={phase === "running" ? null : backgroundWork}
                         stopping={stopping ?? false}
+                        stopHeld={stopHeld ?? null}
                         isSendBusy={isSendBusy || heldSend !== null}
                         sendDisabledReason={pressWaits ? null : sendDisabledReason}
                         sendHint={pressWaits ? "Goes to the Mate as soon as it can" : sendHint}

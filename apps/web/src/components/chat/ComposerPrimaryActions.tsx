@@ -43,6 +43,8 @@ interface ComposerPrimaryActionsProps {
    * again asks harder (the engine closes the session).
    */
   stopping?: boolean;
+  /** Why no Stop can reach the Mate now ("Ana is stopped."); null while one can. */
+  stopHeld?: string | null;
   onPreviousPendingQuestion: () => void;
   onInterrupt: () => void;
 }
@@ -92,6 +94,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   preserveComposerFocusOnPointerDown = false,
   backgroundWork = null,
   stopping = false,
+  stopHeld = null,
   onPreviousPendingQuestion,
   onInterrupt,
 }: ComposerPrimaryActionsProps) {
@@ -121,8 +124,8 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     // The run's own ink, not the alarm's: red is what a failure wears, and a run the person may
     // stop has not failed. Beside the blue send it can never be mistaken for it.
     <Button
-      aria-label={stop.label}
-      disabled={stop.disabled}
+      aria-label={stopHeld ?? stop.label}
+      disabled={stop.disabled === true || stopHeld !== null}
       onClick={stop.onClick}
       shape="round"
       size={insidePendingAction ? "icon-sm" : "icon-md"}

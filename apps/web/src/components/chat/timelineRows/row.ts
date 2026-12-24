@@ -543,6 +543,8 @@ export type MessagesTimelineRowBody =
        * (`jobs:` rows): each job as it stands now, running or reported.
        */
       jobs?: ReadonlyArray<BackgroundJob>;
+      /** Since when the Mate is out of reach: a job still running stands there (`MateAway`). */
+      awaySince?: string;
       /** Its run is at work or ended well (`failureStanding`): what failed of its jobs says so in no red (K9). */
       quiet?: true;
     }

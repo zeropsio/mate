@@ -2492,8 +2492,16 @@ function ConversationView(props: ChatViewProps) {
 
   // `afterTurn`: work its turn left runs on (set below, once the view knows it): a Stop then
   // needs no running turn.
-  const interruptContextRef = useRef({ activeThread, phase, setThreadError, afterTurn: false });
-  interruptContextRef.current = { activeThread, phase, setThreadError, afterTurn: false };
+  // `away`: the Mate is out of reach, so no Stop would reach it, by button or by key.
+  const away = mateAwayWords !== null;
+  const interruptContextRef = useRef({
+    activeThread,
+    phase,
+    setThreadError,
+    afterTurn: false,
+    away,
+  });
+  interruptContextRef.current = { activeThread, phase, setThreadError, afterTurn: false, away };
   // Assigned once the composer queue helpers exist further down.
   const restoreQueuedMessagesRef = useRef<(messages: ReadonlyArray<QueuedComposerMessage>) => void>(
     () => {},
@@ -2502,8 +2510,8 @@ function ConversationView(props: ChatViewProps) {
   // shells, the work it left running after it — whichever control or key pressed it.
   const stopConversation = useStopConversation();
   const onInterrupt = useCallback(async () => {
-    const { activeThread, phase, setThreadError, afterTurn } = interruptContextRef.current;
-    if (!activeThread) return false;
+    const { activeThread, phase, setThreadError, afterTurn, away } = interruptContextRef.current;
+    if (!activeThread || away) return false;
     if (!afterTurn && buildRunningThreadTurnInterruptInput(activeThread, phase) === null)
       return false;
     // Stop also cancels the queue: the messages return to the composer instead
@@ -6570,6 +6578,7 @@ function ConversationView(props: ChatViewProps) {
                               onInterrupt={onInterrupt}
                               backgroundWork={composerBackgroundWork}
                               stopping={isStopping}
+                              stopHeld={mateAwayWords}
                               onRespondToApproval={onRespondToApproval}
                               onSelectActivePendingUserInputOption={
                                 onSelectActivePendingUserInputOption
