@@ -33,7 +33,12 @@ export function gitStageForMerge(
   return pushes.length === 0 ? undefined : { kind: "git", place, branch, pushes, complete: true };
 }
 
-type Building = StagePlace & { readonly kind: "building"; readonly title?: string };
+type Building = StagePlace & {
+  readonly kind: "building";
+  readonly title?: string;
+  /** The branches it builds, where it does not follow `main`. */
+  readonly branches?: ReadonlyArray<string>;
+};
 type Ahead = StagePlace & {
   readonly kind: "ahead";
   readonly count: number | undefined;
@@ -258,6 +263,18 @@ export function stageLine(
         ...(board ? { link: "details" } : {}),
       };
     case "building":
+      if (state.branches !== undefined) {
+        if (work) return undefined;
+        const source = state.branches.join(", ") || "another source";
+        return {
+          place: state.place,
+          tone: "busy",
+          word: NOT_LIVE,
+          text: board
+            ? `building ${source}`
+            : `Stage is building ${source}. These changes haven’t run on it.`,
+        };
+      }
       return {
         place: state.place,
         tone: "busy",

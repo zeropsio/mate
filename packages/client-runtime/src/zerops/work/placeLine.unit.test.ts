@@ -1,4 +1,4 @@
-import { HqEnvironmentId } from "@t3tools/contracts";
+import { HqEnvironmentId, ProjectId } from "@t3tools/contracts";
 import type { HqPushCi } from "@t3tools/shared/hqDeploys";
 import type { HqGitNavigationEnvironment, HqPushNavigationJob } from "@t3tools/shared/hqStream";
 import { expect, it } from "vite-plus/test";
@@ -6,6 +6,8 @@ import { expect, it } from "vite-plus/test";
 import { stageStanding, workStageStanding } from "../../data/projections/stageStanding.ts";
 import { applicationLadder } from "../applicationLadder.ts";
 import { canonicalGroupStopsOf } from "../groupDeploys.ts";
+import type { GroupFlowStop } from "../groupFlow.ts";
+import type { HqJob } from "../hq/environments.ts";
 import { operationFailureWords } from "../hq/operationFailure.ts";
 import {
   failedProductionRelease,
@@ -313,6 +315,31 @@ function gitFlow(
     },
   };
 }
+
+// witness: packages/client-runtime/src/data/projections/stageStanding.ts | if (follows !== undefined) return { kind: "building", place, branches: follows }; → if (follows !== undefined) return { kind: "other-source", place, branches: follows };
+it("WSA-BRANCHBUILDING: A Stage that follows a branch says it is building that branch while a deploy runs, a failed deploy as failed, and names the branch once it stands; breaks: the Stage reads green on its branch while it deploys", () => {
+  const { environmentInputs, ladder, ...flow } = gitFlow(push("none"), []);
+  const [environment] = environmentInputs;
+  if (environment === undefined) throw new Error("expected the Stage");
+  const line = (state: HqJob["state"]) => {
+    const stage = {
+      ...environment,
+      target: { kind: "zerops" as const, projectId: ProjectId.make("stage-project") },
+      sources: ["demo"],
+      services: [{ hostname: "web", deploy: { latest: { sha, state } as HqJob, live: null } }],
+    };
+    const standing = stageStanding(
+      { ...flow, environmentInputs: [stage], ladder: { ...ladder, mainStages: [] } },
+      undefined,
+      { stop: { id: place } as unknown as GroupFlowStop },
+    );
+    return placeStandingLine({ kind: "stage", standing, addresses: [] }, board);
+  };
+  expect(line("building")).toMatchObject({ tone: "busy", text: "building demo" });
+  expect(line("failed")).toMatchObject({ tone: "failed" });
+  expect(line("live")).toMatchObject({ text: expect.stringContaining("demo") });
+  expect(line("live")?.tone).not.toBe("busy");
+});
 
 // witness: packages/client-runtime/src/zerops/work/stageLine.ts | if (reader.kind === "release" && !stage.coversRelease) → if (reader.kind === "release" && pushes.length === 0)
 it("WSA85: A release sees Git Stage CI only when that Stage carries every repository and commit in the release", () => {

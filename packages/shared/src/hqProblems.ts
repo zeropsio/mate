@@ -92,7 +92,12 @@ export const HqRefusal = Schema.Struct({
   tag: added(Schema.String),
   services: added(Schema.Array(Schema.Union([Schema.String, HqUnbuildable]))),
   /** The change that holds a Stage's Update, and the services and variables its open part adds (`change_half_merged`). */
-  change: added(Schema.Number),
+  change: added(
+    Schema.Union([Schema.Number, Schema.Struct({ number: Schema.Number, title: Schema.String })]),
+  ),
+  /** The repository an open `change` keeps from its deletion, and the one it touches that stays (`in_use:open_change`). */
+  repo: added(Schema.String),
+  stays: added(Schema.String),
   needs: added(Schema.Array(Schema.String)),
   /** Zerops' answer to the call it refused (`zerops_refused`; spec "Refusals and retries", Zerops' answer). */
   zerops: added(HqZeropsAnswer),

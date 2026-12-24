@@ -1825,12 +1825,13 @@ async function errorOf(
     merge && code === MERGE_TOO_LARGE
       ? mergeTooLargeWords(refusal?.limit, refusal?.size)
       : undefined;
+  const change = typeof refusal?.change === "object" ? refusal.change.number : refusal?.change;
   return new HqError({
     kind: "refused",
     code,
     reason,
     problems,
-    change: refusal?.change,
+    change,
     status: response.status,
     message:
       probeMessage ??
@@ -1844,7 +1845,9 @@ async function errorOf(
         gitSetup,
         tag: refusal?.tag,
         services: refusal?.services,
-        change: refusal?.change,
+        change,
+        repo: refusal?.repo,
+        stays: refusal?.stays,
         needs: refusal?.needs,
         ...Option.match(decodeRemoteRefusal(body), {
           onNone: () => ({}),

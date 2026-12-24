@@ -754,6 +754,9 @@ type Said = {
   /** The change HQ names beside `change_half_merged`, and what its open part adds. */
   readonly change?: number | undefined;
   readonly needs?: ReadonlyArray<string> | undefined;
+  /** The repository an open change (`change`) keeps, and the one of that change that stays. */
+  readonly repo?: string | undefined;
+  readonly stays?: string | undefined;
   /** What to say where this build has no words for it; the composer's own sentence otherwise. */
   readonly unworded?: string;
 };
@@ -782,10 +785,21 @@ export function halfMergedWords(change: number, needs: ReadonlyArray<string> = [
     : `Change #${String(change)} is merged in its code, its setup part isn't: it adds ${listWords(needs)}. Merge it, then update.`;
 }
 
+/** Which open change keeps a repository from its deletion, and through which other one. */
+const joinedRepositoryWords = (repo: string, stays: string, change: number): string =>
+  `${repo} can't be deleted yet: change #${String(change)} is open in it and in ${stays}, which stays. Merge or close the change first.`;
+
 function refusalWords(refusal: Said): string | undefined {
   const { reason } = refusal;
   if (reason === "change_half_merged" && refusal.change !== undefined)
     return halfMergedWords(refusal.change, refusal.needs);
+  if (
+    reason === "in_use:open_change" &&
+    refusal.change !== undefined &&
+    refusal.repo !== undefined &&
+    refusal.stays !== undefined
+  )
+    return joinedRepositoryWords(refusal.repo, refusal.stays, refusal.change);
   if (refusal.code === CREATION_UNRESOLVED)
     return creationUnresolvedWords(
       refusal.tag,

@@ -131,15 +131,23 @@ function placeStanding(
 ): StageStanding | undefined {
   const stage = flow?.environmentInputs.find(({ id, tier }) => id === place && tier === "stage");
   if (flow === undefined || stage === undefined) return undefined;
-  if (!flow.ladder.mainStages.some(({ id }) => id === stage.id) && stage.sources !== "release")
-    return { kind: "other-source", place: stage.id, branches: stage.sources };
+  if (!flow.ladder.mainStages.some(({ id }) => id === stage.id) && stage.sources !== "release") {
+    if (stage.target.kind === "git")
+      return { kind: "other-source", place: stage.id, branches: stage.sources };
+    return standingOf(flow, stage, work, stage.sources);
+  }
   return standingOf(flow, stage, work);
 }
 
+/**
+ * `follows`: the branches of a Stage that does not follow `main`. Its set-up, what it lacks and its
+ * deploys are said as any other's; what it runs is never compared with `main`.
+ */
 function standingOf(
   flow: StageFlow,
   stage: Environment,
   work: AppWorkRead | undefined,
+  follows?: ReadonlyArray<string>,
 ): StageStanding | undefined {
   const { ladder } = flow;
   const carried = stageCarries(work);
@@ -163,6 +171,7 @@ function standingOf(
     };
   }
   if (standing.deploying.size > 0) {
+    if (follows !== undefined) return { kind: "building", place, branches: follows };
     const deploying = [...standing.deploying.values()];
     const merge = flow.merged.find((pull) =>
       flowLandings(pull).some((landing) => deploying.some((sha) => sameCommit(sha, landing.sha))),
@@ -175,6 +184,7 @@ function standingOf(
       ...(title === undefined ? {} : { title }),
     };
   }
+  if (follows !== undefined) return { kind: "other-source", place, branches: follows };
   const liveTag = work?.answer?.live?.tag;
   const tracked = stage.services.filter(({ repository }) => repository !== undefined);
   const runsMain =

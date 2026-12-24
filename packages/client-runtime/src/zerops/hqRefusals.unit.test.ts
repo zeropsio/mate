@@ -85,6 +85,16 @@ it("ZV-HALFMERGEDNAMED: An Update a half merged change holds names the change, w
     );
 });
 
+// witness: packages/client-runtime/src/zerops/hq/refusals.ts | reason === "in_use:open_change" && → reason === "in_use:open_change_unsaid" &&
+it("ZV-JOINEDNAMED: A repository HQ keeps because a change is open in it and in another names the change and the repository that stays; breaks: the person reads that a change joins it with some other repository and has to look for both", () => {
+  const kept = { code: "conflict", reason: "in_use:open_change", change: 41 };
+  expect(hqRefusalWords({ ...kept, repo: "mailer", stays: "storefront" })).toBe(
+    "mailer can't be deleted yet: change #41 is open in it and in storefront, which stays. Merge or close the change first.",
+  );
+  // An HQ that names neither.
+  expect(hqRefusalWords(kept)).not.toContain("undefined");
+});
+
 // witness: packages/client-runtime/src/zerops/hq/refusals.ts | .replace(/^.*@/u, "") → .trim()
 it("ZV-NOTBUILDABLENAMED: A service nobody can build is refused by its name and what the setup files say wrong, never with the sign-in its address carries; breaks: the person reads that some service is wrong, or a token", () => {
   const refused = (...services: ReadonlyArray<HqUnbuildable>) =>

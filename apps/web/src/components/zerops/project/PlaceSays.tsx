@@ -70,8 +70,11 @@ export function LiveSays({
         </>
       )}
       {live.when === undefined ? null : (
-        <span className="min-w-0 shrink-2 truncate text-muted-foreground tabular-nums">
-          {live.when}
+        // Whole or not at all: beside the strut a time that does not fit wraps below the one line
+        // its box shows. The release's sheet, which Live opens, says it too.
+        <span className="flex h-lh min-w-0 shrink-10000 flex-wrap overflow-hidden text-muted-foreground tabular-nums">
+          <span aria-hidden="true" className="h-lh w-0" />
+          <span>{live.when}</span>
         </span>
       )}
     </>

@@ -98,12 +98,12 @@ export function ZeropsRenameProjectDialog({
   const [error, setError] = useState<string | null>(null);
   // Reuse the id only for the same press, including another try after a lost answer.
   const start = useRef<ReturnType<typeof renameAttemptFor> | null>(null);
-  // The name HQ took from this dialog: it closes once HQ holds it and shows nothing running.
+  // The name this dialog asked for: it closes once HQ holds it and shows nothing running.
   const [taken, setTaken] = useState<string | null>(null);
   useEffect(() => {
     if (taken !== null && hqName === taken && standing.kind === "none") close();
   }, [taken, hqName, standing.kind]);
-  const settle = (press: Promise<void>, after?: () => void) => {
+  const settle = (press: Promise<void>, after?: () => void, failed?: () => void) => {
     setPending(true);
     setError(null);
     press.then(
@@ -115,6 +115,7 @@ export function ZeropsRenameProjectDialog({
       (cause: unknown) => {
         if (!active.current) return;
         setPending(false);
+        failed?.();
         setError(zeropsErrorMessage(cause));
       },
     );
@@ -125,16 +126,24 @@ export function ZeropsRenameProjectDialog({
     setTaken(null);
     const after = standing.kind === "failed" ? operation?.id : undefined;
     start.current = renameAttemptFor(start.current, name, after, randomUUID);
-    settle(rename(groupId, name, start.current.id), () => {
-      start.current = null;
-      setTaken(name);
-    });
+    settle(
+      rename(groupId, name, start.current.id),
+      () => {
+        start.current = null;
+        setTaken(name);
+      },
+      // The answer may be lost after HQ took it: HQ holding the new name says so.
+      () => {
+        if (name !== hqName) setTaken(name);
+      },
+    );
   };
 
   return (
     <ZeropsRenameDialog
       description="Mate shows the new name, and its projects in Platform are renamed to match."
-      error={error}
+      // A rename HQ runs says how it goes below; a lost answer to its start says nothing more.
+      error={standing.kind === "going" ? null : error}
       initialValue={hqName ?? ""}
       label="Project name"
       onCancel={close}

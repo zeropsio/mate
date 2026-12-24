@@ -623,3 +623,24 @@ it.effect(
       expect((error as HqError).message).toContain("it adds MAIL_FROM");
     }),
 );
+
+// witness: packages/client-runtime/src/zerops/hq/client.ts |         stays: refusal?.stays, →         stays: undefined,
+it.effect(
+  "AD-JOINEDREPO: A repository HQ keeps for an open change reaches the account with that change's number, the repository and the one that stays; breaks: the refusal names no change, or its whole answer is unread",
+  () =>
+    Effect.gen(function* () {
+      const error = yield* Effect.promise(() =>
+        hqAnswering(409, {
+          code: "conflict",
+          reason: "in_use:open_change",
+          repo: "mailer",
+          stays: "storefront",
+          change: { number: 41, title: "Send the receipts" },
+        })
+          .updateStage("app", "demo")
+          .catch((cause: unknown) => cause),
+      );
+      expect(error).toMatchObject({ kind: "refused", reason: "in_use:open_change", change: 41 });
+      expect((error as HqError).message).toContain("change #41 is open in it and in storefront");
+    }),
+);

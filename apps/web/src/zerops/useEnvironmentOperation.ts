@@ -191,12 +191,19 @@ export function useDeployKeyRenewal(
     | undefined
   >(undefined);
   useEffect(() => {
-    if (asked === undefined || "refused" in asked || asked.id === undefined || asked.ended) return;
+    if (asked === undefined) return;
+    if ("refused" in asked) {
+      // The start's answer was lost, or another device started it: HQ runs it now.
+      if (standing.kind === "going" && operation !== undefined)
+        setAsked({ id: operation.id, seen: true });
+      return;
+    }
+    if (asked.id === undefined || asked.ended) return;
     const shown = operation?.id === asked.id;
     if (shown && asked.seen !== true) setAsked({ ...asked, seen: true });
     // Gone from the application: it ended done. Ended failed, HQ shows it with its failure.
     else if (!shown && asked.seen === true) setAsked({ ...asked, ended: true });
-  }, [asked, operation?.id]);
+  }, [asked, operation?.id, standing.kind]);
 
   const orgId = activeOrganization?.id;
   // Its Continue, where the renewal waits for this person: said and held from the account's state

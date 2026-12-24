@@ -97,6 +97,8 @@ export function useEnvironmentSetup(projectIds: ReadonlyArray<string>) {
   const finishing = useMemo((): FinishGroupEnvironment => {
     const going = new Map<string, GroupEnvironmentTier>();
     const failed = new Map<string, GroupEnvironmentTier>();
+    // A finish HQ runs was not refused: its answer was lost, or it was asked for again elsewhere.
+    let stillRefused = refused;
     for (const [groupId, app] of operations) {
       // Each of its places' own creations and its deploy key, side by side.
       const shown = [
@@ -110,12 +112,14 @@ export function useEnvironmentSetup(projectIds: ReadonlyArray<string>) {
             asked.get(groupId)?.tier ?? halfMade.find((entry) => entry.groupId === groupId)?.tier;
           if (tier === undefined) continue;
           if (standing === "going" || standing === "waiting") going.set(groupId, tier);
+          if (standing === "going" && stillRefused.has(groupId))
+            stillRefused = without(stillRefused, groupId);
           if (standing === "failed") failed.set(groupId, tier);
         }
     }
     // A start HQ has not shown yet is under way from the press.
     for (const [groupId, { tier }] of asked) if (!failed.has(groupId)) going.set(groupId, tier);
-    return { finishing: going, unfinished: failed, refused, finish };
+    return { finishing: going, unfinished: failed, refused: stillRefused, finish };
   }, [asked, finish, halfMade, operations, refused]);
 
   return { halfMade, finishing };
