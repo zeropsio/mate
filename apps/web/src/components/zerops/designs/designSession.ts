@@ -2142,7 +2142,8 @@ export function createDesignSession(
           // The Mate's own agent draws what it was asked to, and an earlier state is brought back whole.
           const asked = text?.by === undefined || text.back !== undefined;
           const themself = saved.length > 0 && saved.every(({ id }) => id === get().personId);
-          if (lost !== null && !asked && !themself) taken.push({ ...lost, who: saved });
+          if (lost !== null && !asked && !themself)
+            taken.push({ ...lost, who: saved.filter(({ id }) => id !== get().personId) });
           byFile.set(file, writer?.name ?? (saved.length > 0 ? names(saved) : null));
           if (writer) whoFile.set(file, [{ kind: "mate", id: writer.name, name: writer.name }]);
           else if (saved.length > 0) whoFile.set(file, saved);
@@ -2341,10 +2342,8 @@ export function createDesignSession(
       // The offer says it all: what a line said of it a moment ago goes, and an older offer of the
       // same thing.
       offerBack: (offer) => {
-        const { file, mine } = offer.change;
-        const others = get().offers.filter(
-          ({ change }) => change.file !== file || asideStands(change, mine),
-        );
+        // One line per file: the newest holds all the person's recent work in it (`ownWork`).
+        const others = get().offers.filter(({ change }) => change.file !== offer.change.file);
         set({ offers: [...others, { ...offer, id: ++givenId }], notice: null });
       },
       answerOffer: (id, back) => {

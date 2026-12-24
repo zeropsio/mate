@@ -49,7 +49,10 @@ function about(clash: Met, screen: string): string {
     case "words":
       return `the words of ${screen}'s ${kindOfTag(clash.tag ?? "")}`;
     case "look":
-      return `the look of ${screen}'s ${kindOfTag(clash.tag ?? "")}`;
+      // A line by its kind; a shape or a block by its name, as Layers says it.
+      return LINE.test(clash.tag ?? "") || clash.label === ""
+        ? `the look of ${screen}'s ${kindOfTag(clash.tag ?? "")}`
+        : `the look of “${short(clash.label)}” on ${screen}`;
     case "place":
       return clash.tag === undefined
         ? `where ${screen} stands`
@@ -206,7 +209,12 @@ export function clashWords(
   const news: string[] = [];
   for (const file of new Set(clashes.map(fileOf))) {
     const here = clashes.filter((clash) => fileOf(clash) === file);
-    const { who: stand, lost } = here[0]!;
+    const { who: saved, lost: overruled } = here[0]!;
+    // Never named to themself: one whose own word stands is not overruled, and the rest is news.
+    const self = (one: { readonly kind: string; readonly id: string }) =>
+      one.kind === "person" && one.id === viewer;
+    if (saved.some(self)) continue;
+    const [stand, lost] = [saved, overruled.filter((one) => !self(one))];
     const what = thingsWords(here, nameOf);
     // Nobody is named for what stands when it is the merged design's own (after "Bring it in").
     const merged = stand.length === 0;
@@ -219,7 +227,7 @@ export function clashWords(
       here.every((clash) => clash.of === "words" || clash.of === "all")
         ? bothWords(aside)
         : null;
-    if (viewer !== null && lost.some((one) => one.kind === "person" && one.id === viewer))
+    if (overruled.some(self))
       mine.push({
         file,
         who,
