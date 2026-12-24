@@ -111,7 +111,16 @@ export type ToFrame =
       readonly id: number;
       readonly width: number;
       readonly frame?: { readonly width: number; readonly height: number };
+      /** The design's own pictures as the app read them (`stage/ownPictures.ts`): drawn without a read of its own. */
+      readonly pictures?: ReadonlyArray<HandedPicture>;
     };
+
+/** A picture of the design's own folder: the address its pages load it from, and its bytes. */
+export interface HandedPicture {
+  readonly address: string;
+  readonly revision: string;
+  readonly blob: Blob;
+}
 
 /** One element under a point, outermost first in `FromFrame.hit`. */
 export interface HitNode {

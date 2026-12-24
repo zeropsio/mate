@@ -15,7 +15,14 @@ import type { ComposedScreen } from "@t3tools/shared/design/compose";
 import type { DesignSession, DesignSessionStore, FrameStill } from "../designSession";
 import { drawScreen, rasterize } from "../io/exportFrame";
 import { composeFrame, htmlDataOf, shownAsOf, type ComposeInputs } from "../frame/composeFrame";
-import { frameEnvelope, readFrameMessage, type FromFrame, type ToFrame } from "../frame/protocol";
+import {
+  frameEnvelope,
+  readFrameMessage,
+  type FromFrame,
+  type HandedPicture,
+  type ToFrame,
+} from "../frame/protocol";
+import { ownPictures } from "./ownPictures";
 import type { PageStill, PageStills } from "./pageStills";
 import { groundOf, themeColours } from "./ground";
 import { watchViewMoving } from "./viewMoving";
@@ -35,6 +42,8 @@ const REST_MS = 400;
 const PAGE_WAIT_MS = 12_000;
 /** Memory the pictures not wanted now may hold together before the oldest go. */
 const KEPT_BYTES = 512 * 1024 * 1024;
+/** The longest a still waits for the app's read of the design's own pictures, a worker's page loading meanwhile. */
+const HANDED_WAIT_MS = 4000;
 /** A picture this much wider than wanted is drawn again smaller when memory runs short. */
 const OVERSIZE = 1.5;
 
@@ -148,11 +157,12 @@ function makeWorker(
       composed: ComposedScreen,
       pageWidth: number,
       width: number,
+      pictures: Promise<ReadonlyArray<HandedPicture>>,
     ): Promise<FrameStill | null | "again"> => {
       if (pages >= PAGES_A_FRAME) close();
       pages += 1;
       const parked = parks;
-      const drawn = await drawPage(screen, composed, pageWidth, width);
+      const drawn = await drawPage(screen, composed, pageWidth, width, pictures);
       return drawn === null && parks !== parked ? "again" : drawn;
     },
     reset: close,
@@ -168,6 +178,7 @@ function makeWorker(
     composed: ComposedScreen,
     pageWidth: number,
     width: number,
+    pictures: Promise<ReadonlyArray<HandedPicture>>,
   ): Promise<FrameStill | null> {
     const began = performance.now();
     const left = () => Math.max(0, PAGE_WAIT_MS - (performance.now() - began));
@@ -222,6 +233,7 @@ function makeWorker(
       id,
       width,
       frame: { width: pageWidth, height: frame.clientHeight },
+      pictures: await pictures,
     });
     const still = await answer;
     if (!still?.bitmap || !still.page) return null;
@@ -283,6 +295,7 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
   let running = false;
   /** Which start the frames belong to: a run from before a stop gives nothing back. */
   let started = 0;
+  const own = ownPictures();
   /** A live frame that drew no picture, by the drawing it could not: asked again at the next. */
   const liveMissed = new Map<string, number>();
 
@@ -442,7 +455,9 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
     const live = state.frame(screen);
     let made: FrameStill | null = null;
     try {
-      if (live) made = drawsItself ? await live.still(width) : null;
+      // Read as the page loads (a worker's), or at once (a live page's): over by then, mostly.
+      const pictures = drawsItself ? own.handed(state, inputs, HANDED_WAIT_MS) : null;
+      if (live) made = pictures ? await live.still(width, await pictures) : null;
       else if (!drawsItself) {
         const drawn = await exportStill(state, screen, width);
         // What the page holds, as a worker's frame says it: the canvas stands the page that tall.
@@ -450,7 +465,13 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
         made = drawn;
       } else if (worker !== null) {
         const pageWidth = state.tree(screen)?.head.width ?? state.places.get(screen)?.width ?? 1440;
-        const drawn = await workers[worker]!.draw(screen, page.composed(), pageWidth, width);
+        const drawn = await workers[worker]!.draw(
+          screen,
+          page.composed(),
+          pageWidth,
+          width,
+          pictures!,
+        );
         // A page that hung is let go of with its frame: the next page loads in a new one.
         if (drawn === "again") workers[worker]!.reset();
         else if (drawn === null) {
@@ -588,6 +609,7 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
     },
     compose: (next) => {
       inputs = next;
+      if (running) own.read(store.getState(), inputs);
       pump();
     },
     start: () => {
@@ -608,6 +630,7 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       // A page changed, a live frame drew again or came: what is wanted may need more.
       unsubscribe = store.subscribe((now, before) => {
         if (now.files !== before.files) sweep(now);
+        if (now.assets !== before.assets || now.library !== before.library) own.read(now, inputs);
         if (
           now.files !== before.files ||
           now.drawn !== before.drawn ||
@@ -619,6 +642,7 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
           pump();
       });
       sweep(store.getState());
+      own.read(store.getState(), inputs);
       pump();
     },
     stop: () => {

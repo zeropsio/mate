@@ -63,7 +63,14 @@ import { revertChange } from "./canvas/textPatch";
 import { changedElements, viewToSee } from "./canvas/undoSight";
 import { keepMeasured, lastMeasured, measuredFor } from "./pageHeights";
 import { screenNameIn } from "./screenName";
-import type { FromFrame, HitNode, NodeLook, ToFrame, WalkStep } from "./frame/protocol";
+import type {
+  FromFrame,
+  HandedPicture,
+  HitNode,
+  NodeLook,
+  ToFrame,
+  WalkStep,
+} from "./frame/protocol";
 import { joinedPathNow } from "./paint/joinedLoader";
 import { madeMeanwhileLine, names } from "./people/clashLines";
 import { ownWork, type WorkTaken } from "./people/ownWork";
@@ -301,9 +308,12 @@ export interface FramePort {
   /**
    * A picture the page draws of itself, `width` px wide (`FromFrame.still`), of the newest text
    * the frame was sent; null where the browser cannot draw a page so, the page did not draw in
-   * time, or a newer text came meanwhile.
+   * time, or a newer text came meanwhile. `pictures`: the design's own, read by the app.
    */
-  readonly still: (width: number) => Promise<FrameStill | null>;
+  readonly still: (
+    width: number,
+    pictures?: ReadonlyArray<HandedPicture>,
+  ) => Promise<FrameStill | null>;
 }
 
 /** A page's picture of itself as its frame drew it. */

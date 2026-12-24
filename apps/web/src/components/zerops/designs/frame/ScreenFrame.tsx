@@ -22,6 +22,7 @@ import {
   frameEnvelope,
   readFrameMessage,
   type FromFrame,
+  type HandedPicture,
   type HitNode,
   type NodeLook,
   type ToFrame,
@@ -275,7 +276,7 @@ export const ScreenFrame = memo(function ScreenFrame({
         post({ kind: "page", id });
       });
     // A still of an older text than the one sent last is no picture of the page: let go of.
-    const still = (width: number) =>
+    const still = (width: number, pictures?: ReadonlyArray<HandedPicture>) =>
       new Promise<FrameStill | null>((resolve) => {
         const id = ++nextId;
         const asked = posted.current;
@@ -294,7 +295,7 @@ export const ScreenFrame = memo(function ScreenFrame({
           }
           resolve({ bitmap, page, whole: whole !== false });
         });
-        post({ kind: "still", id, width });
+        post({ kind: "still", id, width, ...(pictures ? { pictures } : {}) });
       });
     let lastWatch: {
       readonly nodes: ReadonlyArray<NodeId>;

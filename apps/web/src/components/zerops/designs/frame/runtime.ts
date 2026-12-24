@@ -1999,6 +1999,25 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
       return null;
     }
   };
+  /**
+   * The design's own pictures as the app read them (`ToFrame.still`'s `pictures`): a frame of no
+   * origin has no cache, so a read of its own would go over the network again for every frame.
+   */
+  const handed = new Map<string, { readonly revision: string; readonly blob: string }>();
+  const hand = (pictures: unknown) => {
+    if (!Array.isArray(pictures)) return;
+    for (const picture of pictures as ReadonlyArray<Record<string, unknown>>) {
+      const { revision, blob } = picture;
+      const address = typeof picture.address === "string" ? absolute(picture.address) : null;
+      if (address === null || typeof revision !== "string" || !(blob instanceof Blob)) continue;
+      const known = handed.get(address);
+      if (known?.revision === revision) continue;
+      if (known) URL.revokeObjectURL(known.blob);
+      const url = URL.createObjectURL(blob);
+      handed.set(address, { revision, blob: url });
+      readable.set(address, Promise.resolve(url));
+    }
+  };
   /** A sheet's or a style's addresses, a font's face and an import left as they are. */
   const cssAddresses = (css: string, into: Set<string>) => {
     const outside = css.replace(/@font-face\s*\{[^}]*\}|@import[^;]*;/gu, "");
@@ -2385,6 +2404,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
         sayPage(message.id);
         break;
       case "still":
+        hand(message.pictures);
         if (typeof message.width === "number" && message.width > 0)
           sayStill(
             message.id,

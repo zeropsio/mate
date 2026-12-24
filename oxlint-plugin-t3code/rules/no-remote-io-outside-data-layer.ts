@@ -54,8 +54,10 @@ const FILE_TRANSFER_PATHS: ReadonlySet<string> = new Set([
   "apps/web/src/lib/staleChunk.ts",
   // A design screen's export frame: the pictures and fonts its page drew with, put inside the export.
   "apps/web/src/components/zerops/designs/io/exportRuntime.ts",
-  // A design screen's frame: the pictures its page drew with, read again for its own picture.
+  // A design screen's frame: the pictures of other sites its page drew with, read again for its own picture.
   "apps/web/src/components/zerops/designs/frame/runtime.ts",
+  // A design's own pictures, read once for every frame's picture of a page.
+  "apps/web/src/components/zerops/designs/stage/ownPictures.ts",
 ]);
 const TEST_FILE_PATTERN =
   /(?:^|\/)(?:__tests__\/|__fixtures__\/|testing\/|[^/]+\.(?:test|spec|bench)\.[cm]?[jt]sx?$)/u;
