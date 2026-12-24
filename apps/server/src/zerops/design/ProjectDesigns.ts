@@ -2768,16 +2768,18 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             if (!from.startsWith(`${me}.`)) continue;
             if (!took.some((one) => one.seat === from && one.clock === clock))
               took.push({ seat: from, clock });
+            // Taken before (sent again after a lost answer or a restart): kept as it was taken,
+            // never made again on a page where it already stands, and it tells nothing.
+            if (
+              has({ seat: from, clock, file }) ||
+              made.some((one) => one.seat === from && one.clock === clock && one.file === file)
+            )
+              continue;
             // An undo is made again here, on all this Mate knows of the file: only it sees that
             // somebody changed inside what the undone step added (`keep`).
             const undone = yield* undoneHere(record, { seat: from, clock, file, ops }, made);
             const step = undone.step;
             notes.push(...undone.told.map(({ op }) => ({ mine: { step, by }, op })));
-            if (
-              has(step) ||
-              made.some((one) => one.seat === from && one.clock === clock && one.file === file)
-            )
-              continue;
             made.push(step);
           }
         record = {
