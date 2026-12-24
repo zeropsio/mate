@@ -180,7 +180,10 @@ export function RepositoryUpkeepView({
   return children(useRepositoryUpkeepSlots(input, input.storage));
 }
 
-/** The upkeep's parts (its menu, status line and limit), none while its repository row is read. */
+/**
+ * The upkeep's parts (its menu, status line and limit): while its repository row is read, only its
+ * limit's press, held.
+ */
 function useRepositoryUpkeepSlots(
   input: UpkeepInput | null,
   storage: UpkeepInput["storage"],
@@ -208,7 +211,20 @@ function useRepositoryUpkeepSlots(
     arrived.current = true;
     open("disconnect", null);
   });
-  if (input === null) return { menu: null, status: null, storage: storage.view, limit: null };
+  // Its limit's press stands where it will, held, while the row its form needs is read: it came
+  // 0.8 s late and pushed the storage figure under it down.
+  if (input === null)
+    return {
+      menu: null,
+      status: null,
+      storage: storage.view,
+      limit:
+        storage.offer.kind === "allowed" && storage.set !== undefined ? (
+          <Button disabled size="xs" variant="secondary">
+            Change limit…
+          </Button>
+        ) : null,
+    };
   const {
     entry,
     project,
