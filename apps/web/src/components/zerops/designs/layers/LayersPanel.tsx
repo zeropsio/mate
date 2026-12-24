@@ -37,6 +37,7 @@ import { prefersReducedMotion } from "~/lib/reducedMotion";
 
 import { goOut, layersKeyOf } from "../canvas/canvasActs";
 import { focusCanvas } from "../canvas/canvasFocus";
+import { MENU_HOLD_MS } from "../canvas/useCanvasHands";
 import { RoomPeopleContext } from "../people/RoomMarks";
 import type { RoomPerson } from "~/zerops/designs/designRoom";
 import {
@@ -659,13 +660,27 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
     x: number;
     y: number;
     timer: ReturnType<typeof setTimeout>;
+    /** Held still on longer, the row's menu opens (`MENU_HOLD_MS`), as on the canvas. */
+    menu: ReturnType<typeof setTimeout>;
     carries: boolean;
   } | null>(null);
   const letFingerGo = () => {
     const finger = fingerOn.current;
-    if (finger) clearTimeout(finger.timer);
+    if (finger) {
+      clearTimeout(finger.timer);
+      clearTimeout(finger.menu);
+    }
     fingerOn.current = null;
     return finger;
+  };
+  /** The menu a held finger opened itself: the system's own sign after it is the same menu. */
+  const menuHeld = useRef(false);
+  const openMenu = (row: LayerRow, list: HTMLElement, x: number, y: number) => {
+    const stage = list.closest<HTMLElement>("[role=application]");
+    if (!stage) return;
+    if (!selectedKeys.has(row.key)) select(row, { shift: false, meta: false });
+    const rect = stage.getBoundingClientRect();
+    session.getState().setMenu({ kind: "context", at: { x: x - rect.left, y: y - rect.top } });
   };
   // While a finger carries a row the list stands still: a move it makes is the row's, never a
   // scroll. Only a listener that is not passive can say so.
@@ -675,8 +690,17 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
     const still = (event: TouchEvent) => {
       if (fingerOn.current?.carries && event.cancelable) event.preventDefault();
     };
+    // The lift of a finger whose hold opened the menu brings no press of the mouse's after it,
+    // which would close that menu at once.
+    const lifted = (event: TouchEvent) => {
+      if (menuHeld.current && event.cancelable) event.preventDefault();
+    };
     element.addEventListener("touchmove", still, { passive: false });
-    return () => element.removeEventListener("touchmove", still);
+    element.addEventListener("touchend", lifted, { passive: false });
+    return () => {
+      element.removeEventListener("touchmove", still);
+      element.removeEventListener("touchend", lifted);
+    };
   }, []);
 
   // ── Keys ───────────────────────────────────────────────────────────────────────────────────
@@ -815,15 +839,13 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
         // A held finger's menu: the row it rested on is not carried.
         if (letFingerGo()?.carries) drag.cancel();
         const row = rowOf(event.target);
-        const stage = event.currentTarget.closest<HTMLElement>("[role=application]");
-        if (!row || !stage) return;
+        if (!row) return;
         event.preventDefault();
-        if (!selectedKeys.has(row.key)) select(row, { shift: false, meta: false });
-        const rect = stage.getBoundingClientRect();
-        session.getState().setMenu({
-          kind: "context",
-          at: { x: event.clientX - rect.left, y: event.clientY - rect.top },
-        });
+        if (menuHeld.current) {
+          menuHeld.current = false;
+          return;
+        }
+        openMenu(row, event.currentTarget, event.clientX, event.clientY);
       }}
       onDoubleClick={(event) => {
         const row = rowOf(event.target);
@@ -843,6 +865,7 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
       onKeyDown={onKey}
       onKeyUp={forwardKey}
       onPointerDown={(event) => {
+        menuHeld.current = false;
         if (event.button !== 0 || (event.target as Element).closest("button,input")) return;
         const row = rowOf(event.target);
         if (!row) return;
@@ -852,6 +875,7 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
         if (event.pointerType === "touch") {
           letFingerGo();
           const press = event;
+          const list = event.currentTarget;
           const finger = {
             row,
             x: event.clientX,
@@ -863,6 +887,13 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
               if (!selectedKeys.has(row.key)) select(row, { shift: false, meta: false });
               drag.begin(press, row);
             }, ROW_HOLD_MS),
+            // A phone that sends no menu sign for a hold (an iPhone) gets the menu all the same.
+            menu: setTimeout(() => {
+              if (fingerOn.current !== finger) return;
+              if (letFingerGo()?.carries) drag.cancel();
+              menuHeld.current = true;
+              openMenu(row, list, finger.x, finger.y);
+            }, MENU_HOLD_MS),
           };
           fingerOn.current = finger;
           return;
@@ -880,14 +911,14 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
       onPointerMove={(event) => {
         if (event.pointerType === "touch") {
           const finger = fingerOn.current;
+          const moved =
+            finger !== null &&
+            Math.hypot(event.clientX - finger.x, event.clientY - finger.y) >= FINGER_SLOP;
+          // A finger that moved carries its row or scrolls the list: no menu of a hold.
+          if (finger && moved) clearTimeout(finger.menu);
           if (finger?.carries) drag.move(event);
           // Moved before the hold was long enough: the finger scrolls the list.
-          else if (
-            finger &&
-            Math.hypot(event.clientX - finger.x, event.clientY - finger.y) >= FINGER_SLOP
-          ) {
-            clearTimeout(finger.timer);
-          }
+          else if (finger && moved) clearTimeout(finger.timer);
           return;
         }
         if (drag.move(event)) return;

@@ -137,10 +137,10 @@ const DRAWN_BY_FINGER: ReadonlySet<CanvasTool> = new Set([
   "marker",
 ]);
 /**
- * How long a finger held still opens the canvas's menu where it rests: an iPhone sends no
- * `contextmenu` for a hold, and there is no other event to wait on.
+ * How long a finger held still opens the canvas's menu where it rests (a layer's in the list too):
+ * an iPhone sends no `contextmenu` for a hold, and there is no other event to wait on.
  */
-const MENU_HOLD_MS = 600;
+export const MENU_HOLD_MS = 600;
 /** How far a press moves before it counts as a drag, in the stage's pixels. */
 const DRAG_START = 3;
 /** The closest two fingers zoom, as far as a press of the tools goes. */
