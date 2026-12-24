@@ -4,7 +4,7 @@
  * design in hand the canvas's keys work: never the chat's box, never nowhere.
  */
 import type { DesignSessionStore } from "../designSession";
-import { keepPinch } from "./wheelOwner";
+import { keepGesture, keepPinch } from "./wheelOwner";
 
 const stages = new WeakMap<DesignSessionStore, HTMLElement>();
 
@@ -216,6 +216,8 @@ export function popupEntered(room: HTMLElement, event: FocusEvent): Element | nu
   if (!cameFromRoom) return null;
   popupsOfRooms.add(popup);
   (popup as HTMLElement).addEventListener("wheel", keepPinch, { passive: false });
+  popup.addEventListener("gesturestart", keepGesture);
+  popup.addEventListener("gesturechange", keepGesture);
   return popup;
 }
 

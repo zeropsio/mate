@@ -105,7 +105,7 @@ import {
   settleField,
   takesKeysOnArrival,
 } from "./canvasFocus";
-import { isPinch, keepPinch, wheelOwnerAt } from "./wheelOwner";
+import { holdAppSize, isPinch, keepGesture, keepPinch, wheelOwnerAt } from "./wheelOwner";
 import { snapLinesOf, snapPointOf } from "./aids/aids";
 
 const withModifier = (event: KeyboardEvent) => event.metaKey || event.ctrlKey;
@@ -3973,6 +3973,9 @@ export function useCanvasHands(
     stage.addEventListener("pointercancel", onPointerUp);
     stage.addEventListener("wheel", onWheel, { passive: false });
     room.addEventListener("wheel", keepPinch, { passive: false });
+    room.addEventListener("gesturestart", keepGesture);
+    room.addEventListener("gesturechange", keepGesture);
+    const letAppSize = holdAppSize();
     stage.addEventListener("gesturestart", onGestureStart);
     stage.addEventListener("gesturechange", onGestureChange);
     stage.addEventListener("keydown", onKeyDown);
@@ -4019,6 +4022,9 @@ export function useCanvasHands(
       stage.removeEventListener("pointercancel", onPointerUp);
       stage.removeEventListener("wheel", onWheel);
       room.removeEventListener("wheel", keepPinch);
+      room.removeEventListener("gesturestart", keepGesture);
+      room.removeEventListener("gesturechange", keepGesture);
+      letAppSize();
       stage.removeEventListener("gesturestart", onGestureStart);
       stage.removeEventListener("gesturechange", onGestureChange);
       stage.removeEventListener("keydown", onKeyDown);

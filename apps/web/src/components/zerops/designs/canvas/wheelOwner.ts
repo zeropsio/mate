@@ -4,6 +4,10 @@
  * stands under it, and does nothing over a view that covers the canvas or a list opened from it.
  * A turn is a control's own; but over what stands on the design itself (a note, a hand's name),
  * with nothing in it to scroll, it moves the canvas, as it does beside it.
+ *
+ * Two fingers on a screen are the same pinch: the canvas's on the stage, nobody's elsewhere in the
+ * design's room (Play, the slides, the sheets, the bars, a menu opened from them), never the
+ * browser's zoom of the app (`holdAppSize`, `keepGesture`).
  */
 
 /**
@@ -56,3 +60,26 @@ export function wheelOwnerAt(target: EventTarget | null, pinch: boolean) {
 export const keepPinch = (event: WheelEvent) => {
   if (event.ctrlKey) event.preventDefault();
 };
+
+/** Safari says a pinch, of a trackpad or of two fingers, as gesture events: none is its zoom. */
+export const keepGesture = (event: Event) => event.preventDefault();
+
+const held = { count: 0, content: "" };
+
+/**
+ * While a design stands the app stays at its own size: the viewport allows no zoom, which Chrome
+ * keeps to and which brings an app zoomed before back at once (nothing in the room could pinch it
+ * back). Safari keeps no maximum against a pinch: `keepGesture` stops it there. Returns the letting
+ * go; the last design gone, the viewport is as it was.
+ */
+export function holdAppSize(): () => void {
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+  if (meta === null) return () => {};
+  if (held.count++ === 0) {
+    held.content = meta.content;
+    meta.content = `${held.content}, maximum-scale=1`;
+  }
+  return () => {
+    if (--held.count === 0) meta.content = held.content;
+  };
+}
