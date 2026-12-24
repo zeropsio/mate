@@ -6,6 +6,8 @@
  * Types first: the canvas (its edits and its undo stack), the Mate's save and the breaker's driver
  * are written against these.
  */
+import type { DesignOp } from "@t3tools/contracts";
+
 import { applyEdit, blockOf, startTagSplices, stylePatch, textHtml } from "./edit.ts";
 import { designFileKind } from "./format.ts";
 import type { NodeId, ScreenTree, TextRange, WordRun } from "./model.ts";
@@ -32,104 +34,11 @@ export interface Place {
   readonly after: Id | null;
 }
 
-export type Op =
-  /** One property as the inspector writes it; `when`: for one variant of a component only. */
-  | {
-      readonly op: "style";
-      readonly id: Id;
-      readonly prop: string;
-      readonly to: string | null;
-      readonly from: string | null;
-      readonly when?: { readonly prop: string; readonly value: string };
-    }
-  /** One class that is no property of the inspector's: there or not. */
-  | {
-      readonly op: "class";
-      readonly id: Id;
-      readonly name: string;
-      readonly to: boolean;
-      readonly from: boolean;
-    }
-  /** An attribute other than `class`; null: absent. */
-  | {
-      readonly op: "attr";
-      readonly id: Id;
-      readonly name: string;
-      readonly to: string | null;
-      readonly from: string | null;
-    }
-  | { readonly op: "text"; readonly id: Id; readonly to: string; readonly from: string }
-  | {
-      readonly op: "runs";
-      readonly id: Id;
-      readonly to: ReadonlyArray<WordRun>;
-      readonly from: ReadonlyArray<WordRun>;
-    }
-  /** A piece put in; its root takes `id`, its descendants the step's next ids in document order. */
-  | ({ readonly op: "insert"; readonly id: Id; readonly html: string } & Place)
-  /** A piece taken away: as it stood, with the ids of all of it, for `restore`. */
-  | ({
-      readonly op: "delete";
-      readonly id: Id;
-      readonly was: string;
-      readonly ids: ReadonlyArray<Id>;
-    } & Place)
-  /** A deleted piece back with its own ids; what its author took away inside it since stays out. */
-  | ({
-      readonly op: "restore";
-      readonly id: Id;
-      readonly was: string;
-      readonly ids: ReadonlyArray<Id>;
-    } & Place)
-  | ({ readonly op: "move"; readonly id: Id; readonly from: Place } & Place)
-  | {
-      readonly op: "head";
-      readonly to: {
-        readonly title?: string;
-        readonly width?: number;
-        readonly height?: number | null;
-      };
-      readonly from: {
-        readonly title?: string;
-        readonly width?: number;
-        readonly height?: number | null;
-      };
-    }
-  /** A theme token, or an entry of `design.json` (a JSON value); null: absent. */
-  | {
-      readonly op: "token";
-      readonly id: Id;
-      readonly to: string | null;
-      readonly from: string | null;
-    }
-  | { readonly op: "entry"; readonly id: Id; readonly to: unknown; readonly from: unknown }
-  | { readonly op: "make"; readonly file: string; readonly text: string }
-  /** A file taken away: as it stood, with its elements' ids in document order, to come back with. */
-  | {
-      readonly op: "drop";
-      readonly file: string;
-      readonly was: string;
-      readonly ids?: ReadonlyArray<Id>;
-    }
-  | { readonly op: "rename"; readonly file: string; readonly to: string }
-  /**
-   * Undo: the ops of one step of the same seat taken back. Each value they set goes to what
-   * stands without them, the latest other op on it; their additions go, their deletions come
-   * back with their ids.
-   */
-  | {
-      readonly op: "undo";
-      readonly of: { readonly seat: string; readonly clock: number };
-      /** The places of the named step's ops it does not take back (an addition somebody changed inside since). */
-      readonly keep?: ReadonlyArray<number>;
-    }
-  /** Any other text file, taken whole: the later stands. */
-  | {
-      readonly op: "whole";
-      readonly file: string;
-      readonly to: string | null;
-      readonly from: string | null;
-    };
+/**
+ * One change of one thing of a design's file, by id (SAVES-OPS.md §2): the wire's own type, one
+ * definition for the canvas, the Mate and this fold. A shape changes in `DesignOp` first.
+ */
+export type Op = DesignOp;
 
 /** One step: one write of one Mate, its ops on one file, in the order every Mate computes alike. */
 export interface OpStep {
