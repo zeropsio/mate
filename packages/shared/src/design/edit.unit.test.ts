@@ -795,6 +795,29 @@ it("DSG-TAILWIND: A style goes into the element's Tailwind classes as the plaine
   ]);
 });
 
+// witness: packages/shared/src/design/edit.ts | if (said(going)) continue; → if (false) continue;
+it("DSG-SAMEVALUE: A value set to what an element already says is no change, however its class writes it: a box moved to where it stands keeps `left-[240px]`, a margin set to its own `mt-[16px]` keeps it; breaks: the same 240px is written again as `left-60` and travels as a step that changes nothing", () => {
+  const styled = (element: string, set: Record<string, string>) =>
+    /<div[^>]*>/.exec(
+      applyEdit(`<body class="relative">\n  ${element}</div>\n</body>`, {
+        kind: "style",
+        nodes: ["n1"],
+        set,
+      })!.text,
+    )![0];
+  expect([
+    styled('<div class="absolute left-[240px] top-6">', { left: "240px" }),
+    styled('<div class="mt-[16px]">', { "margin-top": "16px" }),
+    styled('<div class="absolute left-60">', { left: "240px" }),
+    styled('<div class="absolute left-[240px]">', { left: "244px" }),
+  ]).toEqual([
+    '<div class="absolute left-[240px] top-6">',
+    '<div class="mt-[16px]">',
+    '<div class="absolute left-60">',
+    '<div class="absolute left-61">',
+  ]);
+});
+
 // witness: packages/shared/src/design/edit.ts | if (expected === null ? now.parent !== null : now.startTag[0] !== expected) return null; → if (expected === null ? now.parent !== null : now.startTag[0] !== expected) continue;
 it("DSG-REFUSE: An edit HTML itself would undo, as a list put inside a paragraph, is refused rather than written", () => {
   const text = `<body>\n  <p>Words</p>\n  <ul>\n    <li>One</li>\n  </ul>\n</body>`;

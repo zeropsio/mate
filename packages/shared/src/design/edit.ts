@@ -953,6 +953,23 @@ export const editClasses = (
         probes.some((probe) => tailwind.isReplacedBy(split.utility, probe))
       );
     };
+    // What the element already says of it, written another way (`left-[240px]` for `left-60`): the
+    // value set to what it is changes nothing.
+    const going = items.filter((item) => goes(item.token)).map((item) => item.token);
+    const said = (tokens: ReadonlyArray<string>) =>
+      next !== null &&
+      tokens.length > 0 &&
+      tokens.length === utilities.length &&
+      tokens.every((token) => {
+        const split = splitVariants(token);
+        if (split.variants !== variants) return false;
+        const written = /^(?:[a-z-]+-\[(.+)\]|\[[a-z-]+:(.+)\])$/u.exec(split.utility);
+        const value = (written?.[1] ?? written?.[2])?.replaceAll("_", " ");
+        const plain =
+          value === undefined ? [split.utility] : utilitiesFor(name, value, tailwind.lengths);
+        return plain.length === 1 && utilities.includes(`${variants}${plain[0]!}`);
+      });
+    if (said(going)) continue;
     let at = -1;
     const kept: typeof items = [];
     for (const item of items) {
