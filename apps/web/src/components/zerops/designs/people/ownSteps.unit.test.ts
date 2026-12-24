@@ -543,3 +543,39 @@ it("PPL-ONEWAY: Ana recolours a heading and types into a paragraph's open field 
   expect(ana.getState().editingText?.node).toBe(field?.node);
   expect(ana.getState().editingText?.gone).toBeUndefined();
 });
+
+// witness: apps/web/src/components/zerops/designs/designSession.ts | if (meaningOf(after) === meaningOf(on)) continue; → if (after === on) continue;
+it("PPL-EDITSAID: An edit whose page reads as before (Ana writes the heading's classes in another order) is no step and no defect, and nothing comes of it; an edit that changes the page always goes as a step; breaks: a harmless rewrite is refused and logged as a defect, or a change stands on the canvas that no Mate is ever sent", async () => {
+  const LINED = PAGE.replace(`class="text-xl"`, `class="text-xl underline"`);
+  const juno = designMates({ [HOME]: LINED }, ["juno"], {
+    later: (then) => void Promise.resolve().then(then),
+    lateMs: () => 1,
+    twice: () => false,
+  }).get("juno")!;
+  const ana = canvas(juno).store;
+  const heading = nodeOf(ana, "Hello");
+  const was = textOf(ana);
+  const defects: unknown[] = [];
+  const error = console.error;
+  console.error = (...said: unknown[]) => void defects.push(said);
+  try {
+    const reordered = ana.getState().changeDesign({
+      screen: {
+        file: HOME,
+        edits: [{ kind: "attribute", nodes: [heading], name: "class", value: "underline text-xl" }],
+      },
+    });
+    expect(reordered).not.toBeNull();
+    expect(textOf(ana)).toBe(was);
+    ana.getState().changeDesign({
+      screen: {
+        file: HOME,
+        edits: [{ kind: "attribute", nodes: [heading], name: "class", value: "text-xl" }],
+      },
+    });
+    await until(juno, (text) => text.includes(`<h1 class="text-xl">`));
+  } finally {
+    console.error = error;
+  }
+  expect(defects).toEqual([]);
+});

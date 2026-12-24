@@ -2822,7 +2822,7 @@ export type FileOps = ReadonlyArray<Op> & { readonly unsaid?: string };
  * A page as a reader and the inspector take it: blanks as one, none beside a block's tags (that is
  * the page's layout), classes in any order.
  */
-const meaningOf = (text: string) =>
+export const meaningOf = (text: string) =>
   text
     .replace(/ class="([^"]*)"/gu, (_, list: string) => {
       const sorted = list.split(/\s+/u).filter(Boolean).toSorted().join(" ");

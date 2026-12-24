@@ -54,6 +54,7 @@ import {
   type IdMap,
   type IdText,
   type LostOp,
+  meaningOf,
   type OpStep,
   undoOf,
 } from "@t3tools/shared/design/ops";
@@ -3462,7 +3463,9 @@ export function createDesignSession(
             // Each edit a step of its own, said as ops on the ids of the page it was made on.
             let page = idText(current);
             let apart: IdsApart | null = null;
-            for (const [at, { edit }] of done.entries()) {
+            /** An edit that changed the page and whose ops say nothing of it: a defect. */
+            let unsaid: ScreenEdit | null = null;
+            for (const [at, { edit, on }] of done.entries()) {
               const stamp = stampNow();
               const ops = editOps(
                 page,
@@ -3477,9 +3480,14 @@ export function createDesignSession(
                 apart = ops;
                 break;
               }
-              if (ops.length === 0) continue;
-              made.push({ ...stamp, file: screen.file, ops });
               const after = done[at + 1]?.on ?? text;
+              if (ops.length === 0) {
+                // Bytes written otherwise that read the same (classes in another order) say nothing.
+                if (meaningOf(after) === meaningOf(on)) continue;
+                unsaid = edit;
+                break;
+              }
+              made.push({ ...stamp, file: screen.file, ops });
               page = setsValuesOnly(ops)
                 ? { text: after, ids: page.ids }
                 : applyOps(screen.file, page.text, page.ids, ops);
@@ -3487,6 +3495,15 @@ export function createDesignSession(
             // A page whose ids do not line up with its elements names elements by place wrongly: the
             // press does nothing, seen as nothing, rather than stand here and go at the Mate's word.
             // It should never happen; the log says it did.
+            // A page changed by an edit that no step says would stand here and never reach any Mate:
+            // it must not happen. The press is refused, seen as nothing, and said as a defect.
+            if (unsaid !== null) {
+              console.error("design: an edit changed the page but its ops say nothing; refused", {
+                file: screen.file,
+                edit: unsaid.kind,
+              });
+              return null;
+            }
             if (apart !== null) {
               const { elements, ids } = apart;
               console.warn("design: an edit on a page whose ids are apart did nothing", {
