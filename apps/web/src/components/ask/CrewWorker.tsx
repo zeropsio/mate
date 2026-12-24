@@ -416,15 +416,12 @@ const PLACE_INK: Readonly<Record<NonNullable<CrewRunPiece["tone"]>, string>> = {
 type PiecesBy = "crew" | "work";
 
 /**
- * What leads a piece's row while nobody's face does: a check once it is in, a cross where it was
- * dropped, nothing while it is planned, as its group and its quiet title say. It is never a stop's
- * mark (`StopGlyph`): a piece stands on no path of its own.
+ * What leads a piece's row once it is over: a check where it is in, a cross where it was dropped.
+ * Never a stop's mark (`StopGlyph`): a piece stands on no path of its own.
  */
-function PieceMark({ piece }: { readonly piece: CrewRunPiece }) {
-  const Icon = piece.done ? CheckIcon : piece.dropped ? XIcon : null;
-  return Icon === null ? null : (
-    <Icon aria-hidden="true" className="size-3.5 text-muted-foreground" />
-  );
+function OverMark({ dropped }: { readonly dropped: boolean }) {
+  const Icon = dropped ? XIcon : CheckIcon;
+  return <Icon aria-hidden="true" className="size-3.5 text-muted-foreground" />;
 }
 
 /**
@@ -518,9 +515,6 @@ function PieceLine({
 }) {
   const over = piece.done || piece.dropped;
   const says = pieceSays(piece);
-  const begun = piece.busy || piece.built || piece.tone !== null || piece.time !== null;
-  // Begun, its row leads with who is at it; in the crew's own list every open piece does.
-  const leadsWithFace = !over && (by === "crew" || begun);
   // Being checked, its word says by whom already.
   const judged = piece.built && piece.tone === null;
   const why =
@@ -546,7 +540,8 @@ function PieceLine({
   const body = (
     <>
       <span className={cn(PIECE_CELL, "justify-center")}>
-        {leadsWithFace ? face(true) : <PieceMark piece={piece} />}
+        {/* Open, its crewmate leads it in every list: grey while it waits its turn, at work in the ring. */}
+        {over ? <OverMark dropped={piece.dropped} /> : face(true)}
       </span>
       {by === "work" ? null : (
         <Text className={cn(PIECE_CELL, "@max-lg:hidden")} render={<span />} variant="note">
@@ -581,8 +576,8 @@ function PieceLine({
         <Text className={PIECE_CELL} render={<span />} variant="note">
           <RunsOnHover className="gap-2" runsOn={runsOn}>
             <span className="flex w-4 shrink-0 @max-lg:hidden">{mark}</span>
-            {/* Narrow, no name stands here: whose it is shows as a face, unless one leads the row. */}
-            {leadsWithFace ? null : <span className="flex @lg:hidden">{face(false)}</span>}
+            {/* Narrow, no name stands here: whose a finished piece was shows as a face. */}
+            {over ? <span className="flex @lg:hidden">{face(false)}</span> : null}
             <span className="truncate @max-lg:hidden">{builder?.name}</span>
           </RunsOnHover>
         </Text>
