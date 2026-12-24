@@ -522,10 +522,16 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
     const from = keys.shift && anchor.current !== null ? index.get(anchor.current) : undefined;
     const to = index.get(row.key);
     if (from !== undefined && to !== undefined) {
-      // A range: every element row between the two, in this screen.
+      // A range: every element row between the two, in this screen, as deep as its ends stand:
+      // what an unfolded row holds between them is no part of it (c1 new 3).
+      const depth = Math.min(rows[from]!.depth, rows[to]!.depth);
       nodes = rows
         .slice(Math.min(from, to), Math.max(from, to) + 1)
-        .flatMap((each) => (each.screen === row.screen && each.node !== null ? [each.node] : []));
+        .flatMap((each) =>
+          each.screen === row.screen && each.node !== null && each.depth <= depth
+            ? [each.node]
+            : [],
+        );
     } else if (keys.meta) {
       nodes = already.includes(row.node)
         ? already.filter((node) => node !== row.node)
