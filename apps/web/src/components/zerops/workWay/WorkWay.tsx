@@ -556,6 +556,12 @@ export function WayFrame({
   );
 }
 
+/** The drawing's room while its counts are read: as tall as it will draw, nothing in it. */
+export function WayFrameHeld({ places, merged = null }: Pick<WorkWayProps, "places" | "merged">) {
+  const { height } = useMemo(() => wayLayout(places, merged), [places, merged]);
+  return <div aria-hidden="true" className="w-full" data-work-way-held="" style={{ height }} />;
+}
+
 function WayDrawing({
   lead,
   backlog,

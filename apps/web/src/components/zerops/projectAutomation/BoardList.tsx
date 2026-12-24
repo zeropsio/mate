@@ -1276,9 +1276,9 @@ export function BoardLanes({
   readonly changes?: BoardChangesView | undefined;
   /**
    * What stands over the lanes, whatever they hold: the way their work goes once they are read
-   * (`BoardWayFacts`), `undefined` until then.
+   * (`BoardWayFacts`), `null` until then, its room held.
    */
-  readonly head?: ((way: BoardWayFacts | undefined) => ReactNode) | undefined;
+  readonly head?: ((way: BoardWayFacts | null | undefined) => ReactNode) | undefined;
   /**
    * New task as it stands at a place (`NewTaskAt`): at the Backlog's head, where the task it puts
    * lands, or as the one press of a Board with no task.
@@ -1327,9 +1327,18 @@ export function BoardLanes({
     changes?.failure,
     history,
   );
+  // On its first stand the Board waits whole: while a read is still out and none failed, its rows
+  // stand in under the head rather than lanes of placeholders that grow as the rows arrive. Once its
+  // lanes stood, a read out again keeps them, as placeholders where it has no rows.
+  const [laned, setLaned] = useState(false);
+  if (standing.kind === "read" && !laned) setLaned(true);
+  const wholeWait = !laned && standing.kind === "settling" && standing.failures.length === 0;
   // Primed from the lanes' first paint, placeholders or rows: as the read lands, its rows arrive in
   // their lanes' places and the headings below glide to theirs.
-  useRowMotion(list, lanes.length > 0);
+  useRowMotion(
+    list,
+    lanes.length > 0 && !wholeWait && (standing.kind === "settling" || standing.kind === "read"),
+  );
   const keyOf = (item: BoardItem) => item.key;
   const shown = lanes.flatMap((lane) =>
     [...lane.items, ...(lane.open ? lane.rest : [])].map(keyOf),
@@ -1426,23 +1435,25 @@ export function BoardLanes({
         ?.closest("section")
         ?.scrollIntoView({ block: "start", behavior: "smooth" }),
   };
-  // The head stands over the lanes in every state, its drawing once their counts are known.
-  const top = head?.(known || standing.kind === "none" ? way : undefined);
+  // The head stands over the lanes in every state, its drawing once their counts are known; until
+  // then the drawing's room is held (`null`), so the lanes never move down as it comes.
+  const top = head?.(known || standing.kind === "none" ? way : null);
   const backlogId = `${ids}-queued`;
+  // While its rows are read the Board stands as rows to come, never a blank page.
+  const reading = (
+    <div className={LANES_CLASS}>
+      {top}
+      <div className="flex flex-col gap-3">
+        <Loading count={6} label="Reading the Board" shape="rows" />
+        {changes?.reconnecting === true ? (
+          <Loading label={BOARD_RECONNECTING_WORDS} shape="words" />
+        ) : null}
+      </div>
+    </div>
+  );
   switch (standing.kind) {
-    // While its rows are read the Board stands as rows to come, never a blank page.
     case "reading":
-      return (
-        <div className={LANES_CLASS}>
-          {top}
-          <div className="flex flex-col gap-3">
-            <Loading count={6} label="Reading the Board" shape="rows" />
-            {changes?.reconnecting === true ? (
-              <Loading label={BOARD_RECONNECTING_WORDS} shape="words" />
-            ) : null}
-          </div>
-        </div>
-      );
+      return reading;
     // Its tasks are withheld from the reader: the page's access line says why; no rows to come.
     case "withheld":
       return <div className={LANES_CLASS}>{top}</div>;
@@ -1467,6 +1478,8 @@ export function BoardLanes({
         </div>
       );
     case "settling":
+      if (wholeWait) return reading;
+      break;
     case "read":
       break;
     default:

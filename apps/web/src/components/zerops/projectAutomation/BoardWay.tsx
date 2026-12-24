@@ -17,7 +17,7 @@ import { PageHeader } from "../../ui/page-header";
 import { Toggle, ToggleGroup } from "../../ui/toggle-group";
 import { FACE_GREY, FACE_PAINT_EASE } from "../menuFace";
 import { MateFace } from "../primitives";
-import { WayFrame, type WayLead } from "../workWay/WorkWay";
+import { WayFrame, WayFrameHeld, type WayLead } from "../workWay/WorkWay";
 import type { WayPlace } from "../workWay/workWay.logic";
 import type { BoardWayFacts } from "./BoardList";
 import { SOURCES_WORDS } from "./projectAutomation.logic";
@@ -56,8 +56,11 @@ export function BoardWay({
   sources,
   pool,
 }: {
-  /** The lanes' counts and presses; absent while they are read, or while the sources page stands. */
-  readonly way: BoardWayFacts | undefined;
+  /**
+   * The lanes' counts and presses; `null` while they are read, the drawing's room held; absent
+   * while the sources page stands.
+   */
+  readonly way: BoardWayFacts | null | undefined;
   /** The Mates with work on the Board, the one with the most first. */
   readonly mates: ReadonlyArray<BoardWayMate>;
   /** The Mates whose work alone it shows; none: everyone's. */
@@ -89,7 +92,9 @@ export function BoardWay({
   return (
     <BoardTop
       drawing={
-        way === undefined ? undefined : (
+        way === undefined ? undefined : way === null ? (
+          <WayFrameHeld merged={merged} places={places} />
+        ) : (
           <WayFrame
             backlog={way.backlog}
             drafts={way.drafts}
@@ -107,7 +112,8 @@ export function BoardWay({
       sources={sources}
       filter={
         // The sources page lists no one's work.
-        way === undefined || mates.length === 0 ? undefined : (
+        // It comes with the drawing, once the lanes it filters are read.
+        way == null || mates.length === 0 ? undefined : (
           <MateFilter mates={mates} onPick={onPick} picked={picked} />
         )
       }

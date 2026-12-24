@@ -203,7 +203,7 @@ export function ProjectAutomation({
   readonly changes?: BoardChangesView | undefined;
   readonly sourcesPage?: SourcesPage | undefined;
   /** What stands over the lanes (`BoardLanes`' head), and over the sources page without the drawing. */
-  readonly head?: ((way: BoardWayFacts | undefined) => ReactNode) | undefined;
+  readonly head?: ((way: BoardWayFacts | null | undefined) => ReactNode) | undefined;
   /** New task as it stands at a place (`BoardLanes`). */
   readonly newTask?: ((at: NewTaskAt) => ReactNode) | undefined;
 }) {
@@ -818,7 +818,7 @@ export function ProjectAutomationView({
   readonly board: BoardView;
   readonly changes?: BoardChangesView | undefined;
   /** What stands over the lanes (`BoardLanes`' head). */
-  readonly head?: ((way: BoardWayFacts | undefined) => ReactNode) | undefined;
+  readonly head?: ((way: BoardWayFacts | null | undefined) => ReactNode) | undefined;
   /** New task as it stands at a place (`BoardLanes`). */
   readonly newTask?: ((at: NewTaskAt) => ReactNode) | undefined;
 }) {
