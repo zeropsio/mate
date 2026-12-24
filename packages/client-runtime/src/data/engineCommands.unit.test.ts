@@ -13,6 +13,9 @@ import { AtomRegistry } from "effect/reactivity";
 
 import { EnvironmentSupervisor } from "../connection/supervisor.ts";
 import {
+  engineAnswerMirrorAsk,
+  engineAnswerOriginAsk,
+  engineRefusalCode,
   engineInterruptTurn,
   engineRespondToUserInput,
   engineSetInteractionMode,
@@ -804,5 +807,32 @@ it.effect(
       r.runs([engineRun("thread-ada", 1), compacting], SESSION(true));
       yield* r.run(viaEngine(r.registry, ENV, engineStartTurn(ENV, turn())));
       expect(r.calls.map((call) => call.kind)).toEqual(["send"]);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/engineCommands.ts | failure.code === "unknown-request" → failure.code === "settled"
+it.effect(
+  'ST-ASK-SETTLED: An answer to a question the Mate already settled ends well, any other refusal is told; breaks: the card says "That question is no longer open" under an answer the Mate took',
+  () =>
+    Effect.gen(function* () {
+      const ask = { threadId: "thread-ada", requestId: "ask-1" };
+      for (const answer of [
+        engineAnswerOriginAsk(ENV, { ...ask, outcome: "connected" }),
+        engineAnswerMirrorAsk(ENV, { ...ask, outcome: "declined" }),
+      ]) {
+        const settled = rig(1, () => ({
+          _tag: "Rejected",
+          rejection: { reason: "unknown-request" },
+        }));
+        const ended = yield* Effect.result(settled.run(viaEngine(settled.registry, ENV, answer)));
+        expect(ended._tag).toBe("Success");
+        expect(settled.calls).toHaveLength(1);
+        const refused = rig(1, () => ({
+          _tag: "Rejected",
+          rejection: { reason: "not-answerable" },
+        }));
+        const failure = yield* Effect.flip(refused.run(viaEngine(refused.registry, ENV, answer)));
+        expect(engineRefusalCode(failure)).toBe("not-answerable");
+      }
     }),
 );

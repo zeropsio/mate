@@ -959,16 +959,3 @@ export function originAskGroup(asks: ReadonlyArray<OriginAskOfRequest>): {
         : originOutcome({ url, repo: holderOf(listed) }, listed),
   };
 }
-
-/**
- * Whether the engine refused the person's pick for an ask it holds open no more
- * (`unknown-request`): its Mate settled it, or it was answered elsewhere. The pick stands, and the
- * card's other asks still hear it.
- */
-export function originAnswerSettled(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    (error as { readonly code?: unknown }).code === "unknown-request"
-  );
-}

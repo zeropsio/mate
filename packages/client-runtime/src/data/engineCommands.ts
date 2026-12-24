@@ -445,18 +445,29 @@ export interface OriginAskAnswerInput {
 }
 
 /**
+ * An answer to a question the engine holds open no more: its Mate settled it, or it was answered
+ * elsewhere (HQ also tells the Mate). The person's answer stands, so it ends well.
+ */
+const unlessSettled = (answer: Effect.Effect<EngineAcceptance, EngineOperationFailed>) =>
+  Effect.catch(answer, (failure) =>
+    failure.code === "unknown-request" ? Effect.succeed({ seq: 0 }) : Effect.fail(failure),
+  );
+
+/**
  * An origin asked of the person, answered: the pick alone — the person's client mounted it in HQ
  * itself. The engine words the record, so the summary sent is only the outcome's name.
  */
 export const engineAnswerOriginAsk =
   (environmentId: string, input: OriginAskAnswerInput) => (host: MateEngineHost) =>
-    host.operations.answer({
-      environmentId,
-      conversationId: input.threadId,
-      requestId: input.requestId,
-      answer: { kind: "origin", outcome: input.outcome },
-      summary: input.outcome,
-    });
+    host.operations
+      .answer({
+        environmentId,
+        conversationId: input.threadId,
+        requestId: input.requestId,
+        answer: { kind: "origin", outcome: input.outcome },
+        summary: input.outcome,
+      })
+      .pipe(unlessSettled);
 
 /**
  * How a repository the Mate asked to connect to GitHub ended, on its card: `connected`, at the
@@ -471,16 +482,18 @@ export type MirrorAskAnswerInput = {
 /** A repository asked to be connected to GitHub, answered: the outcome and, connected, its address. */
 export const engineAnswerMirrorAsk =
   (environmentId: string, input: MirrorAskAnswerInput) => (host: MateEngineHost) =>
-    host.operations.answer({
-      environmentId,
-      conversationId: input.threadId,
-      requestId: input.requestId,
-      answer:
-        input.outcome === "connected"
-          ? { kind: "mirror", outcome: "connected", url: input.url }
-          : { kind: "mirror", outcome: "declined" },
-      summary: input.outcome,
-    });
+    host.operations
+      .answer({
+        environmentId,
+        conversationId: input.threadId,
+        requestId: input.requestId,
+        answer:
+          input.outcome === "connected"
+            ? { kind: "mirror", outcome: "connected", url: input.url }
+            : { kind: "mirror", outcome: "declined" },
+        summary: input.outcome,
+      })
+      .pipe(unlessSettled);
 
 /**
  * The tab answers a decline or a put for another Mate. HQ delivers puts that name the ask.

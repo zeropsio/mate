@@ -211,15 +211,3 @@ export function mirrorAskState(input: {
       return { kind: "waiting" };
   }
 }
-
-/**
- * Whether the engine refused an answer for an ask it holds open no more (`unknown-request`): its
- * Mate settled it, or it was answered elsewhere. Nothing is left to tell it.
- */
-export function mirrorAnswerSettled(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    (error as { readonly code?: unknown }).code === "unknown-request"
-  );
-}

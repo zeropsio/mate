@@ -14,7 +14,7 @@ import { create } from "zustand";
 
 import { threadEnvironment } from "~/state/threads";
 import { useMateCommand } from "~/zerops/accountEnvironments";
-import { type MirrorAskPending, mirrorAnswerSettled } from "./mirrorAsk.logic";
+import type { MirrorAskPending } from "./mirrorAsk.logic";
 import { failureWords } from "@t3tools/shared/failureWords";
 
 interface MirrorAnswer {
@@ -67,12 +67,12 @@ export function useTellMirror(environmentId: EnvironmentId, threadRef: ScopedThr
         input: { threadId: threadRef.threadId, requestId, ...said },
       });
       if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
-      const error = squashAtomCommandFailure(result);
-      // Settled by its Mate (or answered) meanwhile: nothing left to tell it.
-      if (mirrorAnswerSettled(error)) return;
       setAnswer(requestId, {
         pending: null,
-        refusal: failureWords(error, "The Mate did not take the answer."),
+        refusal: failureWords(
+          squashAtomCommandFailure(result),
+          "The Mate did not take the answer.",
+        ),
       });
     },
     [answerMirrorAsk, environmentId, threadRef.threadId],

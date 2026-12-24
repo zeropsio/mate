@@ -40,7 +40,6 @@ import { OriginAskCard } from "./OriginAskCard";
 import {
   type OriginAskOfRequest,
   type OriginAskSaid,
-  originAnswerSettled,
   originAskAnswer,
   originAskState,
   originAskGroup,
@@ -159,12 +158,9 @@ function AskCard({
           input: { threadId: threadRef.threadId, requestId: each, outcome },
         });
         if (result._tag === "Success" || isAtomCommandInterrupted(result)) continue;
-        const error = squashAtomCommandFailure(result);
-        // Settled by its Mate (or answered) meanwhile: nothing left to tell it.
-        if (originAnswerSettled(error)) continue;
         pendingRef.current = null;
         setPending(null);
-        return failureWords(error, "The Mate did not take the answer.");
+        return failureWords(squashAtomCommandFailure(result), "The Mate did not take the answer.");
       }
       return null;
     },
