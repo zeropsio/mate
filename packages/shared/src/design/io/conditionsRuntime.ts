@@ -4,12 +4,27 @@
  * server reads too.
  */
 import { conditionHolds, FORM_CONDITION, pressTaken, readCondition } from "./conditions.ts";
+import { clickPresses, hoverOver, keyMatches, readStart, START_ATTRIBUTE } from "./starts.ts";
 
 /** On an element of a played page that its condition hides. */
 export const HIDDEN_ATTRIBUTE = "data-design-hidden";
 
-/** The elements of a page a press leads from. */
-export const PRESS_SELECTOR = "a[href], [data-go], [data-open], [data-close]";
+/** The elements of a page that lead somewhere, however they start (`starts.ts`). */
+const LEADS = ["a[href]", "[data-go]", "[data-open]", "[data-close]"];
+
+/** On the element whose press its start (a delay, a key) presses, while it does. */
+const STARTED_ATTRIBUTE = "data-design-started";
+
+/**
+ * The elements of a page a press leads from: what leads, but for what a delay or a key starts,
+ * which a click never presses, and the one such a start presses meanwhile.
+ */
+export const PRESS_SELECTOR = [
+  ...LEADS.map(
+    (each) => `${each}:not([${START_ATTRIBUTE}^="after" i], [${START_ATTRIBUTE}^="key" i])`,
+  ),
+  `[${STARTED_ATTRIBUTE}]`,
+].join(", ");
 
 /**
  * Inside a played page: reads its fields, remembers them, fills them in from what was remembered,
@@ -24,7 +39,7 @@ function conditionsRuntime(
   },
   formName: string,
   hidden: string,
-  presses: string,
+  leads: string,
 ) {
   type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
   const secret = (field: Element) =>
@@ -75,7 +90,7 @@ function conditionsRuntime(
   };
   const show = () => {
     for (const element of document.querySelectorAll("[data-if], [data-if-not]")) {
-      if (!element.matches(presses)) element.toggleAttribute(hidden, !holds(element));
+      if (!element.matches(leads)) element.toggleAttribute(hidden, !holds(element));
     }
   };
   const fill = () => {
@@ -168,11 +183,167 @@ function conditionsRuntime(
       show();
       return { taken, explained, memory: now };
     },
+    /** The press that would happen now, by every attribute of the element; null: it stays. */
+    taken(element: Element) {
+      const attributes: Record<string, string> = {};
+      for (const attribute of element.attributes) attributes[attribute.name] = attribute.value;
+      return decide.pressTaken(attributes, holds(element));
+    },
   };
 }
 
 /** What a played page's own runtime asks of `designConditions`. */
 export type ConditionsRuntime = ReturnType<typeof conditionsRuntime>;
+
+/**
+ * Inside a played page: starts the presses a click does not (`starts.ts`) by pressing them as a
+ * click would, so the page's own runtime goes on as for any press, its condition deciding alike.
+ * The pointer coming onto an element that starts on hover presses it, and leaving it closes the
+ * screen that press opened over this one (`design-unhover`, which the page's runtime hears);
+ * a click by a pointer that hovered is not pressed again. A key pressed presses what starts by
+ * it. A delay counts from when the page is shown (`begin`) until it is left (`end`). Sent as its
+ * own source text: it references nothing outside itself and what it is given.
+ */
+function startsRuntime(
+  decide: {
+    readonly readStart: typeof readStart;
+    readonly keyMatches: typeof keyMatches;
+    readonly clickPresses: typeof clickPresses;
+    readonly hoverOver: typeof hoverOver;
+  },
+  conditions: ConditionsRuntime,
+  attribute: string,
+  started: string,
+  presses: string,
+) {
+  const startOf = (element: Element) => decide.readStart((name) => element.getAttribute(name));
+  const over = (taken: Readonly<Record<string, string>>) =>
+    decide.hoverOver(
+      decide.readStart((name) => taken[name] ?? null),
+      "data-keep" in taken,
+    );
+  /** Presses the element as a click would: its runtime sees a press of it. */
+  const start = (element: Element) => {
+    if (!element.isConnected) return;
+    element.setAttribute(started, "");
+    try {
+      (element as HTMLElement).click();
+    } finally {
+      element.removeAttribute(started);
+    }
+  };
+  const all = (kind: string) =>
+    [...document.querySelectorAll(`[${attribute}]`)].filter(
+      (element) => startOf(element).kind === kind,
+    );
+  // What pressed last: a click after a mouse hovered is no press of what starts on hover.
+  let pointer = "";
+  addEventListener("pointerdown", (event) => (pointer = event.pointerType), true);
+  addEventListener(
+    "click",
+    (event) => {
+      const press = event.target instanceof Element ? event.target.closest(presses) : null;
+      const by = pointer;
+      pointer = "";
+      if (press === null || press.hasAttribute(started)) return;
+      if (decide.clickPresses(startOf(press), by)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    },
+    true,
+  );
+  /** A press is being started by the pointer coming onto it, not by a finger or the keys. */
+  let hovering = false;
+  /** The element the pointer is on that started on hover, and whether it opened a screen. */
+  let hovered: { readonly element: Element; readonly opened: boolean } | null = null;
+  const hoverOf = (target: EventTarget | null) => {
+    const element = target instanceof Element ? target.closest(`[${attribute}]`) : null;
+    return element !== null && startOf(element).kind === "hover" ? element : null;
+  };
+  addEventListener("pointerover", (event) => {
+    if (event.pointerType !== "mouse") return;
+    const element = hoverOf(event.target);
+    if (element === null || element === hovered?.element) return;
+    const taken = conditions.taken(element);
+    hovered = {
+      element,
+      opened: taken !== null && "data-open" in taken && over(taken) === "passes",
+    };
+    hovering = true;
+    try {
+      start(element);
+    } finally {
+      hovering = false;
+    }
+  });
+  addEventListener("pointerout", (event) => {
+    if (event.pointerType !== "mouse" || hovered === null) return;
+    const into = event.relatedTarget;
+    if (into instanceof Node && hovered.element.contains(into)) return;
+    const left = hovered;
+    hovered = null;
+    if (left.opened) dispatchEvent(new CustomEvent("design-unhover"));
+  });
+  const typing = (target: EventTarget | null) =>
+    target instanceof HTMLElement &&
+    (target.isContentEditable || /^(?:input|textarea|select)$/u.test(target.localName));
+  /** Presses what starts by the key; whether anything did. */
+  const key = (pressed: string) => {
+    const element = all("key").find((each) => {
+      const own = startOf(each);
+      return own.kind === "key" && decide.keyMatches(own.key, pressed);
+    });
+    if (element === undefined) return false;
+    start(element);
+    return true;
+  };
+  addEventListener(
+    "keydown",
+    (event) => {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.repeat || typing(event.target) || !key(event.key)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    },
+    true,
+  );
+  let counting: ReturnType<typeof setTimeout>[] = [];
+  const end = () => {
+    for (const each of counting) clearTimeout(each);
+    counting = [];
+  };
+  return {
+    /** The page is shown: each delay counts from now, pressing what holds it then. */
+    begin() {
+      end();
+      all("delay").forEach((element, index) => {
+        const own = startOf(element);
+        if (own.kind !== "delay") return;
+        // The page drawn anew meanwhile (the design saved) has its own element there now.
+        // @effect-diagnostics-next-line globalTimers:off -- runs inside the played page, where the delay is the browser's own clock.
+        counting.push(setTimeout(() => start(all("delay")[index] ?? element), own.ms));
+      });
+    },
+    /** The page is left: no delay presses any more. */
+    end,
+    /** A key pressed beside the page, where the page has no keys (the player's own). */
+    key,
+    /** How a screen a press opens over this one closes, by the press that happens. */
+    over,
+    /**
+     * The press as it happens: one that starts on hover but was tapped or pressed by the keys is
+     * a press, so what it opens is closed as a press's is.
+     */
+    played(taken: Readonly<Record<string, string>>) {
+      if (hovering) return taken;
+      const { [attribute]: _start, ...rest } = taken;
+      return rest;
+    },
+  };
+}
+
+/** What a played page's own runtime asks of `designStarts`. */
+export type StartsRuntime = ReturnType<typeof startsRuntime>;
 
 /**
  * A played page's videos for one who asked for less motion: none starts by itself; each stands
@@ -194,5 +365,5 @@ function stillVideos() {
   still.addEventListener("change", hold);
 }
 
-/** The runtime inside a played page, as a script: `designConditions` is it. */
-export const CONDITIONS_RUNTIME = `const designConditions = (${conditionsRuntime.toString()})({ readCondition: ${readCondition.toString()}, conditionHolds: ${conditionHolds.toString()}, pressTaken: ${pressTaken.toString()} }, ${JSON.stringify(FORM_CONDITION)}, ${JSON.stringify(HIDDEN_ATTRIBUTE)}, ${JSON.stringify(PRESS_SELECTOR)});\n(${stillVideos.toString()})();`;
+/** The runtime inside a played page, as a script: `designConditions` and `designStarts` are it. */
+export const CONDITIONS_RUNTIME = `const designConditions = (${conditionsRuntime.toString()})({ readCondition: ${readCondition.toString()}, conditionHolds: ${conditionHolds.toString()}, pressTaken: ${pressTaken.toString()} }, ${JSON.stringify(FORM_CONDITION)}, ${JSON.stringify(HIDDEN_ATTRIBUTE)}, ${JSON.stringify(LEADS.join(", "))});\nconst designStarts = (${startsRuntime.toString()})({ readStart: ${readStart.toString()}, keyMatches: ${keyMatches.toString()}, clickPresses: ${clickPresses.toString()}, hoverOver: ${hoverOver.toString()} }, designConditions, ${JSON.stringify(START_ATTRIBUTE)}, ${JSON.stringify(STARTED_ATTRIBUTE)}, ${JSON.stringify(PRESS_SELECTOR)});\n(${stillVideos.toString()})();`;

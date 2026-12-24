@@ -2,14 +2,17 @@
  * The prototype's ways over the canvas: for what is selected, a line from each element that leads
  * somewhere to the screen it leads to (dashed for a screen opened over this one, dotted for a
  * press that waits on a condition and for where it goes otherwise, in the ink of what is wrong
- * when its condition names what the design no longer has), and on one
+ * when its condition names what the design no longer has), a small sign where it leaves for what
+ * starts it but a press (the pointer on it, a delay, a key), and on one
  * selected element a handle that pulls a new way out: let go on a screen it leads there, on the
  * ground it leads nowhere (`useCanvasHands`). Lines are drawn in the world, so a pan renders
  * nothing.
  */
+import { KeyboardIcon, MousePointer2Icon, TimerIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import type { Box, Point } from "@t3tools/shared/design/model";
+import { keySign, type PlayStart } from "@t3tools/shared/design/io/starts";
 
 import {
   screenBox,
@@ -102,7 +105,8 @@ export function PressLines() {
   };
   const lines = ways.flatMap((way) => {
     if (drag?.kind === "link" && drag.node === way.node && drag.screen === way.screen) return [];
-    const from = elementBox(way.screen, way.node);
+    // A page's own way leaves the page.
+    const from = way.page ? screenAt(way.screen) : elementBox(way.screen, way.node);
     const target = screenAt(way.target);
     return from && target
       ? [
@@ -111,6 +115,7 @@ export function PressLines() {
             line: lineTo(from, target),
             dash: way.when !== "always" ? "1 3" : way.kind === "open" ? "4 3" : undefined,
             gone: way.when === "gone",
+            start: way.kind === "otherwise" ? null : way.start,
           },
         ]
       : [];
@@ -162,6 +167,11 @@ export function PressLines() {
       {lines.map(({ key, line }) => (
         <LineEnd key={key} line={line} />
       ))}
+      {lines.map(({ key, line, start }) =>
+        start === null || start.kind === "press" ? null : (
+          <LineStart key={key} line={line} start={start} />
+        ),
+      )}
       {pulled ? <LineEnd line={pulled} /> : null}
       <LinkHandle />
     </>
@@ -181,6 +191,35 @@ function LineEnd({ line }: { readonly line: Line }) {
     >
       <path d="M -8 0 L 0 5 L -8 10 Z" fill="currentColor" transform={`scale(${line.side} 1)`} />
     </svg>
+  );
+}
+
+/**
+ * Where a line leaves, for what starts it but a press: the pointer, a timer, a key's sign, on a
+ * small ground of the canvas's, the same size at any zoom.
+ */
+function LineStart({ line, start }: { readonly line: Line; readonly start: PlayStart }) {
+  return (
+    <span
+      aria-hidden
+      className="absolute top-0 left-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-stage-foreground px-0.5 text-2xs text-muted-foreground leading-none ring-1 ring-muted-foreground/40 [&_svg]:size-2.5"
+      style={{
+        ...worldPoint(line.from.x, line.from.y),
+        translate: `${line.side === 1 ? "4px" : "calc(-100% - 4px)"} -50%`,
+      }}
+    >
+      {start.kind === "hover" ? (
+        <MousePointer2Icon />
+      ) : start.kind === "delay" ? (
+        <TimerIcon />
+      ) : start.kind === "key" ? (
+        keySign(start.key).length <= 2 ? (
+          keySign(start.key)
+        ) : (
+          <KeyboardIcon />
+        )
+      ) : null}
+    </span>
   );
 }
 

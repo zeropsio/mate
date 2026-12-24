@@ -10,6 +10,7 @@
  *   `bottom` as one its width, `by` beside the pressed element as a popover, undimmed; a press
  *   outside closes it unless `data-keep` is on the press, and Escape always does;
  * - `data-close`: closes the screen standing over the others;
+ * - `data-on`: what starts it, a press by default: the pointer on it, a delay, a key (`starts.ts`);
  * - `data-motion`: how the next screen comes in: `slide` from the right, `slide-right` from the
  *   left, `up` from below, `down` from above, `fade`, or `smart`: what both screens hold under one
  *   name moves from its place on the one to its place on the other; at once by default, and at
@@ -25,6 +26,7 @@
  */
 import type { Box, NodeId, ScreenEdit, ScreenTree } from "../model.ts";
 import { CONDITION_ATTRIBUTES, type PlayMemory } from "./conditions.ts";
+import { START_ATTRIBUTE } from "./starts.ts";
 
 export const PLAY_MOTIONS = [
   "none",
@@ -128,8 +130,9 @@ export const PRESS_ATTRIBUTES = [
 /**
  * The edits that make a press do `press` (null: nothing): a link keeps its `href` as the way, any
  * other element takes `data-go`; every attribute of the old press that the new one does not use
- * goes, and no motion is written for none. A press taken away takes its condition with it
- * (`conditions.ts`): on an element that is no press, a condition says when it shows.
+ * goes, and no motion is written for none. A press taken away takes its condition and its start
+ * with it (`conditions.ts`, `starts.ts`): on an element that is no press, a condition says when it
+ * shows.
  */
 export function pressEdits(
   node: {
@@ -141,7 +144,8 @@ export function pressEdits(
 ): ReadonlyArray<ScreenEdit> {
   const wanted = new Map<string, string | null>();
   for (const name of PRESS_ATTRIBUTES) wanted.set(name, null);
-  if (press === null) for (const name of CONDITION_ATTRIBUTES) wanted.set(name, null);
+  if (press === null)
+    for (const name of [...CONDITION_ATTRIBUTES, START_ATTRIBUTE]) wanted.set(name, null);
   // An otherwise opened over (`data-else-open`) stands where the element says, whatever it does.
   if (press !== null && press.kind !== "open" && node.attributes.has("data-else-open")) {
     wanted.delete("data-place");
@@ -191,6 +195,11 @@ export interface OpenedScreen extends PlayedScreen {
   readonly keep: boolean;
   /** Where the element that opened it stands in its page, for one that stands by it. */
   readonly by: Box | null;
+  /**
+   * Opened on hover, it stands while the pointer stays on its press: the pointer goes through it
+   * to the page beneath (`starts.ts`).
+   */
+  readonly passing: boolean;
 }
 
 /**
@@ -282,6 +291,7 @@ export function playStep(state: PlayState, press: PlayPress): PlayState {
             place: press.place,
             keep: press.keep,
             by: null,
+            passing: false,
           },
         ],
         motion: overMotion(press.place, press.motion),

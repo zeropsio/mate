@@ -22,6 +22,7 @@ import {
   CONDITIONS_RUNTIME,
   PRESS_SELECTOR,
   type ConditionsRuntime,
+  type StartsRuntime,
 } from "@t3tools/shared/design/io/conditionsRuntime";
 import {
   MOTION_CSS,
@@ -74,7 +75,11 @@ export type ToPlayed =
       readonly back: boolean;
       readonly memory: PlayMemory;
     }
-  | { readonly kind: "memory"; readonly memory: PlayMemory };
+  | { readonly kind: "memory"; readonly memory: PlayMemory }
+  /** It is the screen seen: its delays count from now (`starts.ts`). */
+  | { readonly kind: "shown" }
+  /** A key pressed beside it, which a press of it may start by. */
+  | { readonly kind: "key"; readonly key: string };
 
 function playRuntime(
   protocol: string,
@@ -83,6 +88,7 @@ function playRuntime(
   moveAttribute: string,
   presses: string,
   conditions: ConditionsRuntime,
+  starts: StartsRuntime,
 ) {
   const post = (message: unknown) => parent.postMessage({ protocol, message }, "*");
 
@@ -91,6 +97,8 @@ function playRuntime(
   document.head.append(motionStyle);
   const moving = (where: ParentNode) => [...where.querySelectorAll(`[${moveAttribute}]`)];
   const move = (asked: { page: string; motion: string; back: boolean; memory: PlayMemory }) => {
+    // Left: none of its delays presses any more.
+    starts.end();
     const moved = () => post({ kind: "moved" });
     if (asked.motion === "none" || typeof document.startViewTransition !== "function") {
       moved();
@@ -151,6 +159,8 @@ function playRuntime(
     if (data?.protocol !== protocol) return;
     if (data.message?.kind === "memory")
       conditions.hear((data.message as unknown as { memory: PlayMemory }).memory);
+    if (data.message?.kind === "shown") starts.begin();
+    if (data.message?.kind === "key") starts.key(String((data.message as { key?: unknown }).key));
     if (data.message?.kind !== "move") return;
     move(data.message as { page: string; motion: string; back: boolean; memory: PlayMemory });
   });
@@ -166,6 +176,7 @@ function playRuntime(
     "data-else-open",
     "data-place",
     "data-keep",
+    "data-on",
   ];
   const NAMED_BUTTON = "button[name], input[type=submit][name], input[type=button][name]";
 
@@ -240,7 +251,7 @@ function playRuntime(
       post({
         kind: "press",
         tag: target.localName,
-        attributes: taken,
+        attributes: starts.played(taken),
         memory,
         box: { x: box.x, y: box.y, width: box.width, height: box.height },
       });
@@ -248,6 +259,16 @@ function playRuntime(
     true,
   );
   addEventListener("change", () => post({ kind: "remember", memory: conditions.remember(null) }));
+  // The pointer left what opened a screen on hover: that screen closes.
+  addEventListener("design-unhover", () =>
+    post({
+      kind: "press",
+      tag: "div",
+      attributes: { "data-close": "" },
+      memory: conditions.remember(null),
+      box: { x: 0, y: 0, width: 0, height: 0 },
+    }),
+  );
   // A form sends nothing. Enter in a field of a form whose way is no submit button presses its
   // way, as the submit button would be pressed.
   addEventListener(
@@ -374,7 +395,7 @@ const PLAY_RUNTIME = `${CONDITIONS_RUNTIME}\n(${playRuntime.toString()})(${[
   PRESS_SELECTOR,
 ]
   .map((value) => JSON.stringify(value))
-  .join(", ")}, designConditions);`;
+  .join(", ")}, designConditions, designStarts);`;
 
 /** The runtime as a page's script, the page coming in with what the play remembers. */
 export const playScript = (memory: PlayMemory) =>

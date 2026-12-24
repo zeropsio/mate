@@ -169,7 +169,13 @@ const startOf = (kind: PlaySceneKind): Playing => {
     kind: "play",
     state: {
       path: [on(screen)],
-      over: over.map((each) => ({ ...on(each), place: "center", keep: false, by: null })),
+      over: over.map((each) => ({
+        ...on(each),
+        place: "center",
+        keep: false,
+        by: null,
+        passing: false,
+      })),
       motion: "none",
       back: false,
       memory: {},

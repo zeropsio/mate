@@ -47,6 +47,7 @@ import {
 } from "@t3tools/shared/design/io/play";
 import type { Box } from "@t3tools/shared/design/model";
 import { screenNotes } from "@t3tools/shared/design/io/slides";
+import { hoverOver, startOf } from "@t3tools/shared/design/io/starts";
 
 import { Button } from "~/components/ui/button";
 import {
@@ -386,14 +387,30 @@ function PlayerView({
               }
             : press;
         const next = playStep({ ...playing.state, memory: message.memory }, onDevice);
-        // A screen opened by an element of the screen beneath stands by it where it asks to.
+        // A screen opened by an element of the screen beneath stands by it where it asks to; one
+        // opened on hover stands while the pointer stays on it, or stays till a press beside it.
         const opened = onDevice.kind === "open" && id >= 0 ? next.over.at(-1) : undefined;
+        const hover = hoverOver(
+          startOf(new Map(Object.entries(message.attributes))),
+          press.kind === "open" && press.keep,
+        );
         setPlaying({
           ...playing,
           state:
             opened === undefined
               ? next
-              : { ...next, over: [...next.over.slice(0, -1), { ...opened, by: message.box }] },
+              : {
+                  ...next,
+                  over: [
+                    ...next.over.slice(0, -1),
+                    {
+                      ...opened,
+                      by: message.box,
+                      keep: hover === null ? opened.keep : false,
+                      passing: hover === "passes",
+                    },
+                  ],
+                },
         });
       }
     };
@@ -403,6 +420,13 @@ function PlayerView({
       const target = event.target;
       if (target instanceof Element && target !== document.body && !root.current?.contains(target))
         return;
+      // A key the player does not answer is the page's: a press of it may start by that key.
+      if (playing.kind === "play" && event.key !== "Escape") {
+        const top = -playing.state.over.length;
+        for (const [window_, id] of frames.current)
+          if (id === top || (top === 0 && id === layers.findLast((layer) => layer.shown)?.id))
+            window_.postMessage(toPlayed({ kind: "key", key: event.key }), "*");
+      }
       if (/^(Escape|ArrowLeft|ArrowRight| |PageDown|PageUp|p|P)$/u.test(event.key)) {
         event.preventDefault();
         event.stopPropagation();
@@ -415,7 +439,7 @@ function PlayerView({
       window.removeEventListener("message", onMessage);
       window.removeEventListener("keydown", onWindowKey, true);
     };
-  }, [onKey, playing, screens, store]);
+  }, [layers, onKey, playing, screens, store]);
   // What one page remembers, every page open hears: a page beneath shows what one over it chose.
   useEffect(() => {
     for (const window_ of frames.current.keys()) {
@@ -557,6 +581,7 @@ function PlayerView({
                 by={entry.by}
                 frame={screenFrame}
                 keep={entry.keep}
+                passing={entry.passing}
                 key={`${index}:${entry.screen}`}
                 leaving={index >= over.length}
                 motion={entry.motion}
@@ -918,6 +943,11 @@ function PlayedLayer(props: {
       "*",
     );
   }, [layer.ready, said, live]);
+  // Seen, its delays count from now (`starts.ts`).
+  const seen = layer.shown && layer.ready;
+  useEffect(() => {
+    if (seen) frame.current?.contentWindow?.postMessage(toPlayed({ kind: "shown" }), "*");
+  }, [seen]);
   return (
     <div
       className="absolute inset-0"
@@ -949,6 +979,8 @@ function OverScreen(props: {
   readonly motion: PlayMotion;
   readonly place: OverPlace;
   readonly keep: boolean;
+  /** Opened on hover: the pointer goes through it to the page beneath. */
+  readonly passing: boolean;
   /** Where the element that opened it stands in its page. */
   readonly by: Box | null;
   /** The screen beneath in the stage, and its scale. */
@@ -1038,6 +1070,10 @@ function OverScreen(props: {
     <PictureFrame className="size-full" render={<div />}>
       <iframe
         className="block origin-top-left border-0"
+        // Seen as it loads: its delays count from then (`starts.ts`).
+        onLoad={(event) =>
+          event.currentTarget.contentWindow?.postMessage(toPlayed({ kind: "shown" }), "*")
+        }
         ref={props.register}
         sandbox="allow-scripts"
         srcDoc={page}
@@ -1065,7 +1101,12 @@ function OverScreen(props: {
     height: layout.pageHeight * layout.scale,
   };
   return layout.at === null ? (
-    <div className="absolute inset-0 grid place-items-center">
+    <div
+      className={cn(
+        "absolute inset-0 grid place-items-center",
+        props.passing && "pointer-events-none",
+      )}
+    >
       {beside}
       <div className="relative" ref={panel} style={size}>
         {drawn}
@@ -1074,7 +1115,7 @@ function OverScreen(props: {
   ) : (
     // Inside the screen beneath, which clips a sheet sliding in from its edge.
     <div
-      className="absolute overflow-hidden"
+      className={cn("absolute overflow-hidden", props.passing && "pointer-events-none")}
       style={{ left: frame.x, top: frame.y, width: frame.width, height: frame.height }}
     >
       {beside}

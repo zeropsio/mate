@@ -87,7 +87,10 @@ export function pressTaken(
   const otherwise = attributes["data-else"]?.trim();
   if (!opens && !otherwise) return null;
   const taken: Record<string, string> = opens ? { "data-open": opens } : { "data-go": otherwise! };
-  const carried = opens ? ["data-motion", "data-place", "data-keep"] : ["data-motion"];
+  // It starts as the press does (`starts.ts`): one opened on hover closes as the pointer leaves.
+  const carried = opens
+    ? ["data-motion", "data-place", "data-keep", "data-on"]
+    : ["data-motion", "data-on"];
   for (const name of carried) {
     const value = attributes[name];
     if (value !== undefined) taken[name] = value;

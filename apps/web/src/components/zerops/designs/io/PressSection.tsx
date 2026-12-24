@@ -1,6 +1,7 @@
 /**
- * What a press on the selected element does when the design plays: nothing, go to a screen, open
- * one over this one, go back, or close what stands over; when it goes (always, or only when what
+ * What a press on the selected element does when the design plays: what starts it (a press, the
+ * pointer on it, a delay, a key; a page itself starts by a delay or a key), then nothing, go to a
+ * screen, open one over this one, go back, or close what stands over; when it goes (always, or only when what
  * the page holds says so) and where it goes otherwise; and how the next screen comes in. An
  * element that is no press says when it shows. Otherwise opens a screen over this one where the
  * element's own place says: one Where per element, shown with its press or its otherwise. Each
@@ -9,10 +10,10 @@
  * writes the element's own link or data attributes (`pressEdits`, `conditionEdits`), as the Mate
  * would; a field or button a condition names gets a name from its words in the same step.
  */
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import { applyEdit } from "@t3tools/shared/design/edit";
-import { desktopOf, THEME_FILE } from "@t3tools/shared/design/format";
+import { designFileKind, desktopOf, THEME_FILE } from "@t3tools/shared/design/format";
 import { sessionPages } from "../sessionPages";
 import {
   conditionEdits,
@@ -34,10 +35,21 @@ import {
   type PlayMotion,
   type PlayPress,
 } from "@t3tools/shared/design/io/play";
-import type { ScreenEdit } from "@t3tools/shared/design/model";
+import type { ScreenEdit, ScreenNode, ScreenTree } from "@t3tools/shared/design/model";
+import {
+  keyName,
+  keySign,
+  START_DELAY_MS,
+  startEdits,
+  startOf,
+  type PlayStart,
+} from "@t3tools/shared/design/io/starts";
 
 import { useDesignSession, useDesignSessionStore } from "../designSession";
 import { Button } from "~/components/ui/button";
+import { FieldBar, FieldBarPress } from "~/components/ui/field-bar";
+import { Kbd } from "~/components/ui/kbd";
+import { ScrubField } from "~/components/ui/scrub-field";
 import { Menu, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { Text } from "~/components/ui/text";
 
@@ -79,6 +91,29 @@ const OUTSIDE: ReadonlyArray<{ readonly value: "closes" | "keeps"; readonly labe
   { value: "closes", label: "Closes it" },
   { value: "keeps", label: "Does nothing" },
 ];
+
+/** Opened on hover: whether the pointer leaving its press closes it. */
+const LEAVING: ReadonlyArray<{ readonly value: "closes" | "keeps"; readonly label: string }> = [
+  { value: "closes", label: "Closes it" },
+  { value: "keeps", label: "Keeps it open" },
+];
+
+type StartKind = PlayStart["kind"];
+
+const STARTS: ReadonlyArray<{ readonly value: StartKind; readonly label: string }> = [
+  { value: "press", label: "On press" },
+  { value: "hover", label: "On hover" },
+  { value: "delay", label: "After a delay" },
+  { value: "key", label: "By a key" },
+];
+
+/** A start as it is first chosen: a splash's delay, the key a deck goes on by. */
+const chosenStart = (kind: StartKind): PlayStart =>
+  kind === "delay"
+    ? { kind, ms: START_DELAY_MS }
+    : kind === "key"
+      ? { kind, key: "ArrowRight" }
+      : { kind };
 
 /** One phrase a condition menu offers: what it writes, and the field it names a name to. */
 interface WhenChoice {
@@ -155,22 +190,44 @@ function whenChoices(
 export function PressSection() {
   const store = useDesignSessionStore();
   const selection = useDesignSession((s) => s.selection);
-  const mayEdit = useDesignSession((s) => s.mayEdit);
-  const screens = useDesignSession((s) => s.screens);
   const files = useDesignSession((s) => s.files);
+  // One element's press, or a page's own (the page selected).
   const screen =
-    selection.kind === "nodes" && selection.nodes.length === 1 ? selection.screen : null;
+    selection.kind === "nodes" && selection.nodes.length === 1
+      ? selection.screen
+      : selection.kind === "screens" && selection.screens.length === 1
+        ? selection.screens[0]!
+        : null;
   const tree = useDesignSession((s) => (screen === null ? null : s.tree(screen)));
   // What a condition can name: read again only when the design's files change.
   const fields = useMemo(
     () => (screen === null || files.size === 0 ? [] : designFields(store.getState(), screen)),
     [files, screen, store],
   );
-  const node =
-    selection.kind === "nodes" && selection.nodes.length === 1
-      ? tree?.nodes.get(selection.nodes[0]!)
-      : undefined;
-  if (screen === null || tree === null || node === undefined || node.id === tree.body) return null;
+  const id = selection.kind === "nodes" ? selection.nodes[0] : tree?.body;
+  const node = id === undefined ? undefined : tree?.nodes.get(id);
+  if (screen === null || tree === null || node === undefined) return null;
+  // A page's way on is the page's when it is selected, never its body's as an element.
+  if (selection.kind === "nodes" ? node.id === tree.body : designFileKind(screen) !== "screen")
+    return null;
+  return <PressRows fields={fields} node={node} screen={screen} tree={tree} />;
+}
+
+function PressRows({
+  fields,
+  node,
+  screen,
+  tree,
+}: {
+  readonly fields: ReadonlyArray<ConditionField>;
+  readonly node: ScreenNode;
+  readonly screen: string;
+  readonly tree: ScreenTree;
+}) {
+  const store = useDesignSessionStore();
+  const mayEdit = useDesignSession((s) => s.mayEdit);
+  const screens = useDesignSession((s) => s.screens);
+  const page = node.id === tree.body;
   const others = screens.filter(
     (file) => file !== screen && file.endsWith(".html") && !file.includes("/"),
   );
@@ -201,7 +258,30 @@ export function PressSection() {
   const edit = (edits: ReadonlyArray<ScreenEdit>) => {
     if (edits.length > 0) store.getState().edit(screen, edits);
   };
-  const set = (next: PlayPress | null) => edit(pressEdits(node, next));
+  // What starts it: a page goes on by a delay or a key only; one with no way yet shows the delay
+  // it would start by.
+  const written = startOf(node.attributes);
+  const start: PlayStart = page && press === null ? chosenStart("delay") : written;
+  const starts = page
+    ? STARTS.filter(
+        (each) => each.value === "delay" || each.value === "key" || each.value === start.kind,
+      )
+    : STARTS;
+  // A press that comes starts as shown; one taken away takes its start along (`pressEdits`).
+  const set = (next: PlayPress | null) =>
+    edit([...pressEdits(node, next), ...(next === null ? [] : startEdits(node, start))]);
+  const chooseStart = (next: StartKind) => {
+    if (next === start.kind) return;
+    const chosen = chosenStart(next);
+    if (press !== null) {
+      edit(startEdits(node, chosen));
+      return;
+    }
+    // Chosen on an element that leads nowhere yet, it leads on: to the page after this one.
+    const to = nextPage();
+    if (to !== undefined)
+      edit([...pressEdits(node, { kind: "go", screen: to, motion }), ...startEdits(node, chosen)]);
+  };
   const choose = (next: PressKind) => {
     const to = target ?? nextPage();
     if (next === "none") set(null);
@@ -341,6 +421,9 @@ export function PressSection() {
       }),
     );
   };
+  // Opened on hover, it closes as the pointer leaves unless it is kept open; else a press
+  // beside it closes it unless it is kept.
+  const hovers = start.kind === "hover";
   const overRows = (
     <>
       <InspectorRow>
@@ -356,10 +439,10 @@ export function PressSection() {
       </InspectorRow>
       <InspectorRow>
         <ChoiceSelect
-          choices={OUTSIDE}
+          choices={hovers ? LEAVING : OUTSIDE}
           disabled={!mayEdit}
-          name="A press outside"
-          word="Outside"
+          name={hovers ? "The pointer leaving" : "A press outside"}
+          word={hovers ? "Leaving" : "Outside"}
           onChoose={(next) => setOver({ place, keep: next === "keeps" })}
           rest="closes"
           value={keep ? "keeps" : "closes"}
@@ -373,15 +456,40 @@ export function PressSection() {
     <InspectorSection title="Prototype">
       <InspectorRow>
         <ChoiceSelect
+          choices={starts}
+          disabled={!mayEdit}
+          name="What starts it"
+          onChoose={chooseStart}
+          rest={page ? "delay" : "press"}
+          value={start.kind}
+        />
+        <ChoiceSelect
           choices={KINDS}
           disabled={!mayEdit}
-          name="On press"
-          word="On press"
+          name="What it does"
           onChoose={choose}
           rest="none"
           value={kind}
         />
       </InspectorRow>
+      {start.kind === "delay" ? (
+        <InspectorRow>
+          <DelayField
+            disabled={!mayEdit}
+            ms={start.ms}
+            onCommit={(ms) => edit(startEdits(node, { kind: "delay", ms }))}
+          />
+        </InspectorRow>
+      ) : null}
+      {start.kind === "key" ? (
+        <InspectorRow>
+          <KeyField
+            disabled={!mayEdit}
+            pressed={start.key}
+            onKey={(key) => edit(startEdits(node, { kind: "key", key }))}
+          />
+        </InspectorRow>
+      ) : null}
       {press?.kind === "go" || press?.kind === "open" ? (
         <InspectorRow>
           <ChoiceSelect
@@ -395,28 +503,31 @@ export function PressSection() {
         </InspectorRow>
       ) : null}
       {press?.kind === "open" ? overRows : null}
-      {/* A press goes when its condition holds; an element that is no press shows when it holds. */}
-      <InspectorRow>
-        <ChoiceSelect
-          choices={
-            press === null
-              ? choices.map((each) =>
-                  each.condition === null
-                    ? each
-                    : { ...each, label: `If ${each.label.replace(/^The /u, "the ")}` },
-                )
-              : choices
-          }
-          disabled={!mayEdit}
-          name={press === null ? "Shown" : "When"}
-          word={press === null ? "Shown" : "When"}
-          onChoose={chooseWhen}
-          rest={ALWAYS}
-          value={whenValue}
-        />
-      </InspectorRow>
+      {/* A press goes when its condition holds; an element that is no press shows when it holds,
+          a page always. */}
+      {page && press === null ? null : (
+        <InspectorRow>
+          <ChoiceSelect
+            choices={
+              press === null
+                ? choices.map((each) =>
+                    each.condition === null
+                      ? each
+                      : { ...each, label: `If ${each.label.replace(/^The /u, "the ")}` },
+                  )
+                : choices
+            }
+            disabled={!mayEdit}
+            name={press === null ? "Shown" : "When"}
+            word={press === null ? "Shown" : "When"}
+            onChoose={chooseWhen}
+            rest={ALWAYS}
+            value={whenValue}
+          />
+        </InspectorRow>
+      )}
       {/* Nothing to wait on: said once, with the press that puts a field beside this element. */}
-      {choices.length === 1 && mayEdit ? (
+      {choices.length === 1 && mayEdit && !(page && press === null) ? (
         <InspectorRow
           end={
             <Menu>
@@ -460,5 +571,80 @@ export function PressSection() {
         </InspectorRow>
       ) : null}
     </InspectorSection>
+  );
+}
+
+/** How long a delay waits, in seconds: typed, stepped by the arrows, or scrubbed. */
+function DelayField(props: {
+  readonly ms: number;
+  readonly disabled: boolean;
+  readonly onCommit: (ms: number) => void;
+}) {
+  return (
+    <FieldBar>
+      <span className="shrink-0 ps-2 text-muted-foreground">After</span>
+      <ScrubField
+        bare
+        disabled={props.disabled}
+        label={null}
+        max={60}
+        min={0}
+        name="After a delay"
+        onCommit={(value) => {
+          const seconds = Number.parseFloat(value);
+          if (Number.isFinite(seconds)) props.onCommit(Math.round(seconds * 1000));
+        }}
+        step={0.1}
+        unit="s"
+        value={`${String(props.ms / 1000)}s`}
+      />
+    </FieldBar>
+  );
+}
+
+/**
+ * The key a press starts by, said by pressing it in the field: pressed into, it waits for a key,
+ * and the key pressed is the start's (Escape leaves it as it was, Tab goes on).
+ */
+function KeyField(props: {
+  readonly pressed: string;
+  readonly disabled: boolean;
+  readonly onKey: (key: string) => void;
+}) {
+  const [waiting, setWaiting] = useState(false);
+  return (
+    <FieldBar>
+      <span className="shrink-0 ps-2 text-muted-foreground">Key</span>
+      <FieldBarPress
+        aria-label={waiting ? "Press a key" : `The key: ${props.pressed}`}
+        disabled={props.disabled}
+        onBlur={() => setWaiting(false)}
+        onClick={() => setWaiting(true)}
+        onKeyDown={(event) => {
+          if (!waiting) {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              setWaiting(true);
+            }
+            return;
+          }
+          if (event.key === "Tab") return;
+          event.preventDefault();
+          event.stopPropagation();
+          const named = keyName(event.key);
+          if (event.key === "Escape" || named !== null) setWaiting(false);
+          if (named !== null && !event.metaKey && !event.ctrlKey && !event.altKey)
+            props.onKey(named);
+        }}
+      >
+        {waiting ? (
+          <Text truncate variant="meta">
+            Press a key
+          </Text>
+        ) : (
+          <Kbd>{keySign(props.pressed)}</Kbd>
+        )}
+      </FieldBarPress>
+    </FieldBar>
   );
 }

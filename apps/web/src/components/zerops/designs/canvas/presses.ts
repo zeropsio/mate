@@ -3,12 +3,13 @@
  * another screen; for selected elements, theirs and those inside them. Each is a line from the
  * element to the screen it leads to (`PressLines`), and the frames measure those elements so the
  * lines stand on them. A press that waits on a condition says so, and leads to its otherwise too;
- * one whose condition names what the design no longer has says that.
+ * one whose condition names what the design no longer has says that. Each says what starts it.
  */
 import { conditionOf, FORM_CONDITION, otherwiseOf } from "@t3tools/shared/design/io/conditions";
 import { designFileKind } from "@t3tools/shared/design/format";
 import { pressesOf, screenOf, type PlayPress } from "@t3tools/shared/design/io/play";
 import type { NodeId, ScreenTree } from "@t3tools/shared/design/model";
+import { startOf, type PlayStart } from "@t3tools/shared/design/io/starts";
 
 import type { CanvasSelection } from "../designSession";
 
@@ -20,6 +21,9 @@ export interface PressWay {
   readonly target: string;
   /** It goes only when its condition holds; `gone`: the condition names what is no more. */
   readonly when: "always" | "if" | "gone";
+  /** What starts it; from the page's body, it is the page's own. */
+  readonly start: PlayStart;
+  readonly page: boolean;
 }
 
 /** The screens a press can lead to: the design's screens, never a component's card. */
@@ -67,10 +71,24 @@ export function selectedWays(
             : "gone";
       const otherwise =
         condition === null ? null : otherwiseOf(attributes, (way) => screenOf(way, targets));
+      const start = startOf(attributes);
+      const page = node === tree.body;
       return [
-        ...(isWay(press) ? [{ screen, node, kind: press.kind, target: press.screen, when }] : []),
+        ...(isWay(press)
+          ? [{ screen, node, kind: press.kind, target: press.screen, when, start, page }]
+          : []),
         ...(otherwise?.kind === "go" || otherwise?.kind === "open"
-          ? [{ screen, node, kind: "otherwise" as const, target: otherwise.screen, when }]
+          ? [
+              {
+                screen,
+                node,
+                kind: "otherwise" as const,
+                target: otherwise.screen,
+                when,
+                start,
+                page,
+              },
+            ]
           : []),
       ];
     });

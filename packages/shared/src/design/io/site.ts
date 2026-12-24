@@ -154,7 +154,8 @@ export const TAILWIND_FILE = "assets/tailwind.js";
  * by the same code (`CONDITIONS_RUNTIME`): before the page's own, a link to a screen or
  * `data-go` goes to that screen's page, a place on the page (`#cakes`) scrolls there, back
  * returns, `data-open` opens a screen over it and `data-close` closes it; a form sends nothing,
- * and Enter in a field presses its way. `SIZES` holds each screen's own size, which one opened
+ * and Enter in a field presses its way. What starts a press but a click (`starts.ts`) presses it
+ * through the same runtime, and a screen opened on hover closes as the pointer leaves its press. `SIZES` holds each screen's own size, which one opened
  * over another takes.
  *
  * What a page remembers stands in its own step of the history, and goes to the next page in the
@@ -286,7 +287,10 @@ addEventListener("click", (event) => {
       return [(innerWidth - width) / 2, (innerHeight - height) / 2, width, height];
     })();
     const sheet = place !== "center" && place !== "by";
-    frame.style.cssText = "position:absolute;border:0;background:#fff;box-shadow:0 20px 60px rgb(0 0 0 / 0.3);left:" + box[0] + "px;top:" + box[1] + "px;width:" + box[2] + "px;height:" + box[3] + "px;border-radius:" + (sheet ? "0" : "12px");
+    // Opened on hover, it stands while the pointer stays and lets it through to the page beneath.
+    const hover = designStarts.over(designStarts.played(taken));
+    if (hover === "passes") ground.style.pointerEvents = "none";
+    frame.style.cssText = "position:absolute;border:0;background:#fff;box-shadow:0 20px 60px rgb(0 0 0 / 0.3);left:" + box[0] + "px;top:" + box[1] + "px;width:" + box[2] + "px;height:" + box[3] + "px;border-radius:" + (sheet ? "0" : "12px") + (hover === "passes" ? ";pointer-events:none" : "");
     ground.append(frame);
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
       const from = { left: "translateX(-100%)", right: "translateX(100%)", top: "translateY(-100%)", bottom: "translateY(100%)" }[place];
@@ -294,11 +298,12 @@ addEventListener("click", (event) => {
       frame.animate(from ? [{ transform: from }, { transform: "none" }] : [{ opacity: 0 }, { opacity: 1 }], timing);
       ground.animate([{ opacity: 0 }, { opacity: 1 }], timing);
     }
-    const close = () => { ground.remove(); removeEventListener("keydown", escape, true); };
+    const close = () => { ground.remove(); removeEventListener("keydown", escape, true); removeEventListener("design-unhover", close); };
     // Escape closes it, and a press beside it unless its press keeps it.
     const escape = (key) => { if (key.key === "Escape") { key.preventDefault(); close(); } };
     addEventListener("keydown", escape, true);
-    if (!("data-keep" in taken)) ground.addEventListener("click", (outside) => { if (outside.target === ground) close(); });
+    if (hover === "passes") addEventListener("design-unhover", close);
+    if (!("data-keep" in taken) || hover === "stays") ground.addEventListener("click", (outside) => { if (outside.target === ground) close(); });
     addEventListener("message", (message) => { if (message.data === "design-close") close(); });
     document.body.append(ground);
     return;
@@ -324,7 +329,12 @@ addEventListener("submit", (event) => {
   if (event.submitter) return;
   const way = event.target instanceof HTMLFormElement ? event.target.querySelector(${JSON.stringify(PRESS_SELECTOR)}) : null;
   if (way instanceof HTMLElement) way.click();
-}, true);`;
+}, true);
+// The page is shown as it loads, and again as the browser brings it back whole; left, no delay
+// of it presses any more.
+designStarts.begin();
+addEventListener("pageshow", (event) => { if (event.persisted) designStarts.begin(); });
+addEventListener("pagehide", () => designStarts.end());`;
 
 /**
  * How a page goes to the next as the press says (`data-motion`), by the browser's own view
