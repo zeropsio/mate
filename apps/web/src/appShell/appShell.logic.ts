@@ -25,6 +25,8 @@
 
 import { isDevProxiedPath } from "@t3tools/shared/devProxy";
 
+import { MAY_LEAVE } from "../zerops/sessionRenewal";
+
 /** Every cache the worker owns starts with this; the retiring worker clears them all. */
 export const APP_SHELL_CACHE_PREFIX = "mate-app-";
 /** One entry: the page, kept under {@link SHELL_CACHE_KEY_PATH}. */
@@ -45,15 +47,18 @@ export const SHELL_CACHE_KEY_PATH = "/";
 /** The element of the page that lists its files (`embedShellFiles`). */
 export const SHELL_FILES_ELEMENT_ID = "app-shell-files";
 
-/** Ends a kept page the origin has a newer one for: it reloads into that one. */
-export const PASS_OVER = "<script>location.reload()</script>";
+/** The longest a passed-over page waits to go, within `PASSED_OVER_MS`. */
+const MAY_LEAVE_MS = 5_000;
+
+/** Ends a kept page the origin has a newer one for: it reloads into that one once it may go. */
+export const PASS_OVER = `<script>Promise.race([self.${MAY_LEAVE},new Promise((r)=>setTimeout(r,${MAY_LEAVE_MS}))]).then(()=>location.reload())</script>`;
 
 /** The `Server-Timing` entry that tells the newer page how long ago the load it took over began. */
 export const PASSED_OVER_TIMING = "passed-over";
 
 /**
- * How long a load after a page was passed over is answered with the newer page at once. Its reload
- * comes within milliseconds; none of these loads can pass a page over, so a reload never repeats.
+ * How long after a page was passed over its reload is answered with the newer page at once, and no
+ * other load passes a page over: one deploy reloads a tab once in this long at most.
  */
 export const PASSED_OVER_MS = 10_000;
 

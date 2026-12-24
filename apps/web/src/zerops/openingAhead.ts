@@ -34,6 +34,7 @@ import { appPathOf } from "../basePath";
 import { APP_VERSION } from "../branding";
 import { isElectron } from "../env";
 import { isHostedStaticApp } from "../hostedPairing";
+import { MAY_LEAVE, noRenewalUnderWay } from "./sessionRenewal";
 import { tabStorage } from "./tabSelection";
 import { makeZeropsHqClient } from "./zeropsHqClient";
 
@@ -41,7 +42,10 @@ import { makeZeropsHqClient } from "./zeropsHqClient";
 const SESSION_LEFT_MS = 5 * 60_000;
 
 /** The boot entry leaves the client in the page's memory: it and the app share no module. */
-const page = globalThis as { __mateZeropsHqClient?: ZeropsSessionClient };
+const page = globalThis as {
+  __mateZeropsHqClient?: ZeropsSessionClient;
+  [MAY_LEAVE]?: Promise<void>;
+};
 
 /** The platform this build talks to; prg1 when the build names none. */
 export const zeropsApiBase = () =>
@@ -74,6 +78,7 @@ export function beginOpening(): void {
   const apiBase = zeropsApiBase();
   const client = makeZeropsHqClient(apiBase, browserTransportFetch);
   page.__mateZeropsHqClient = client;
+  page[MAY_LEAVE] = noRenewalUnderWay(client, Date.now());
   const enter = (view: SessionView) => {
     askPersonAhead(apiBase, view.accessToken);
     openHqStreamAhead(opening, view.userId, view);

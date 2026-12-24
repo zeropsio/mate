@@ -184,7 +184,7 @@ export function makeAppShellWorker(host: AppShellWorkerHost) {
   const answerNewer = (page: Response, began: number) => {
     const headers = new Headers(page.headers);
     headers.append("server-timing", `${PASSED_OVER_TIMING};dur=${Date.now() - began}`);
-    return new Response(page.clone().body, { headers });
+    return new Response(page.body, { headers });
   };
 
   /**
@@ -255,7 +255,11 @@ export function makeAppShellWorker(host: AppShellWorkerHost) {
     keepAlive(outcomeOf(answered));
     const shells = await host.caches.open(SHELL_CACHE);
     const passedOver = newer !== undefined && Date.now() < newer.until ? newer : undefined;
-    if (passedOver?.page) return answerNewer(passedOver.page, passedOver.began);
+    if (passedOver?.page) {
+      // Once: a load after the reload asks the origin, as one whose files a next deploy took must.
+      newer = { ...passedOver, page: null };
+      return answerNewer(passedOver.page, passedOver.began);
+    }
     const kept = await shells.match(shellKey);
     if (kept !== undefined && passedOver === undefined) {
       const { headers } = kept;

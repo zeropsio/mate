@@ -87,6 +87,27 @@ it("SW-DEPLOYFIRST: A kept page the origin has a newer one for ends with its rel
   expect(await reloaded?.text()).toBe(page("two"));
 });
 
+// witness: apps/web/src/appShell/appShellWorker.ts | newer = { ...passedOver, page: null }; → newer = { ...passedOver };
+it("SW-NEWERONCE: The newer page answers one reload and the load after it is answered by the origin; breaks: a page whose files the next deploy took is given back to the reload that came to replace it.", async () => {
+  const worker = makeAppShellWorker(host([], page("one")));
+  const answer = await worker.answer(
+    navigation(),
+    () => undefined,
+    Promise.resolve(html(page("two"))),
+  );
+  const reader = answer!.body!.getReader();
+  await reader.read();
+  await reader.read();
+  await reader.cancel();
+  await worker.answer(navigation(), () => undefined, originAnswers().promise);
+  const third = await worker.answer(
+    navigation(),
+    () => undefined,
+    Promise.resolve(html(page("three"))),
+  );
+  expect(await third?.text()).toBe(page("three"));
+});
+
 // witness: apps/web/src/appShell/appShellWorker.ts | if (!response.ok) return ""; → if (response.ok === undefined) return "";
 it("SW-ORIGINFAILS: A kept page runs when the origin answers with an error; breaks: a failing origin takes Mate away from everyone who has it kept.", async () => {
   const worker = makeAppShellWorker(host([], page("one")));
