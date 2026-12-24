@@ -68,3 +68,44 @@ export function pagesDrawn(
   }
   return pages.size;
 }
+
+/** A design a turn touched as its outcome alone says it: its folder's name and the pages it drew. */
+export interface DesignAhead {
+  readonly folder: string;
+  readonly pages: ReadonlyArray<string>;
+}
+
+/**
+ * The designs a turn's reply shows and the pages of each, by the paths it wrote and what the
+ * server saw it draw alone, before the Mate's designs are read: what its row holds room for from
+ * its first paint (`turnDesigns` says them once they are read). Where it drew in none, those it
+ * looked at; a page it took away is none.
+ */
+export function designsAhead(
+  wrote: ReadonlyArray<string>,
+  looked: ReadonlyArray<string>,
+  drew: ReadonlyArray<DrawnFile> = [],
+): ReadonlyArray<DesignAhead> {
+  const found = new Map<string, string[]>();
+  const add = (folder: string, file: string, removed = false) => {
+    const pages = found.get(folder) ?? [];
+    const at = pages.indexOf(file);
+    if (removed && at >= 0) pages.splice(at, 1);
+    else if (!removed && at < 0 && designFileKind(file) === "screen") pages.push(file);
+    found.set(folder, pages);
+  };
+  for (const path of wrote) {
+    const written = /(?:^|\/)design\/([^/]+)\/((?:parts\/)?[^/]+\.html?|theme\.css)$/u.exec(path);
+    if (written !== null) add(written[1]!, written[2]!);
+  }
+  for (const drawn of drew) {
+    if (showsOf(drawn.file)) add(drawn.design, drawn.file, drawn.how === "removed");
+  }
+  if (found.size === 0)
+    for (const address of looked) {
+      const look = designLookOf(address);
+      if (look?.screen == null) continue;
+      add(look.design.replace(/\/+$/u, "").split("/").at(-1) ?? look.design, look.screen);
+    }
+  return [...found].map(([folder, pages]) => ({ folder, pages }));
+}

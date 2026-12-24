@@ -39,7 +39,7 @@ import { assetUrlOf, composeLibraryOf, designScreens } from "../panel/designFile
 import type { DesignLibrary } from "../source";
 import { useDesignReveal } from "../panel/designReveal";
 import { ScreenPicture } from "../panel/ScreenPicture";
-import { touchesDesigns, type DrawnFile } from "./drawnFiles.logic";
+import { designsAhead, touchesDesigns, type DrawnFile } from "./drawnFiles.logic";
 import {
   SHEET_LINE_GAP,
   SHEET_GAP,
@@ -48,6 +48,7 @@ import {
   partShownAt,
   hasDrawing,
   laySheets,
+  sheetsGuessed,
   sheetsOf,
   turnDesigns,
   type DesignSheets,
@@ -131,9 +132,25 @@ function TurnDesignRows(props: {
           }),
     [known, props.looked, props.wrote, props.drew],
   );
-  if (designs.length === 0) return null;
+  // Before the Mate's designs are read, each holds the room its pages will take, by what the
+  // outcome says it drew: the reply never grows under its reader when the list comes.
+  const ahead = useMemo(
+    () => (known === null ? designsAhead(props.wrote, props.looked, props.drew) : NO_AHEAD),
+    [known, props.drew, props.looked, props.wrote],
+  );
+  if (designs.length === 0 && ahead.length === 0) return null;
   return (
     <div className="flex min-w-0 flex-col gap-5" data-turn-designs>
+      {ahead.map((design) => (
+        <DesignSheetsView
+          assets={NO_ASSETS}
+          files={NO_FILES}
+          key={design.folder}
+          name=""
+          pages={design.pages}
+          sheets={NO_SHEETS}
+        />
+      ))}
       {designs.map((design) => (
         <DesignRow
           design={design}
@@ -141,7 +158,15 @@ function TurnDesignRows(props: {
             props.followUps !== undefined && !props.followUps.includes(designFolderOf(design.path))
           }
           guide={list.state === "known" ? list.guide : null}
-          key={design.path}
+          // By folder, as the room held before the list came: the same row, unless two share it.
+          key={
+            designs.some(
+              (other) =>
+                other !== design && designFolderOf(other.path) === designFolderOf(design.path),
+            )
+              ? design.path
+              : designFolderOf(design.path)
+          }
           threadRef={props.threadRef}
           turnKey={props.turnKey}
           endedAt={props.endedAt}
@@ -177,6 +202,11 @@ function DesignRow({
   // history, never today's page under the words of then.
   const drawn = useMemo(
     () => [...design.screens, ...design.parts, ...(design.theme ? [THEME_FILE] : [])],
+    [design],
+  );
+  // The pages its sheets will show, before its files are read: those the turn did not take away.
+  const standingPages = useMemo(
+    () => design.screens.filter((file) => !design.removed.includes(file)),
     [design],
   );
   const { pages, names } = usePagesThen({
@@ -253,7 +283,7 @@ function DesignRow({
       goesTo={goesTo}
       library={source?.library}
       name={design.name}
-      pages={design.screens.length}
+      pages={standingPages}
       onMark={(file) =>
         namedHover
           .getState()
@@ -280,6 +310,8 @@ function DesignRow({
 }
 
 const NO_FILES: ReadonlyMap<string, DesignText> = new Map();
+const NO_AHEAD: ReturnType<typeof designsAhead> = [];
+const NO_SHEETS: DesignSheets = { sheets: [], parts: [], gone: [] };
 /** What comes next as the line shows it: its sign, its words, and its press. */
 type ShownFollowUp = Pick<FollowUp, "kind" | "label"> & { readonly onPress: () => void };
 const NO_FOLLOW_UPS: ReadonlyArray<ShownFollowUp> = [];
@@ -306,10 +338,10 @@ export function DesignSheetsView(props: {
   readonly name: string;
   readonly sheets: DesignSheets;
   /**
-   * How many pages the turn touched, which its row's height is said by before the design is read
-   * (`laySheets`); absent where that is not known before.
+   * The pages the turn touched, by file, which its row's height is said by before the design is
+   * read (`sheetsGuessed`); absent where that is not known before.
    */
-  readonly pages?: number | undefined;
+  readonly pages?: ReadonlyArray<string> | undefined;
   /** The design's files as they stand; empty while they are read. */
   readonly files: ReadonlyMap<string, DesignText>;
   readonly assets: ReadonlyMap<string, { readonly url: string }>;
@@ -391,12 +423,13 @@ export function DesignSheetsView(props: {
     () => sheets.sheets.filter((sheet) => !waiting.has(sheet.file)),
     [sheets.sheets, waiting],
   );
+  const guessed = useMemo(() => sheetsGuessed(props.pages ?? []), [props.pages]);
   const laid = useMemo(
     () =>
       room === null
         ? null
-        : laySheets(files.size === 0 ? (props.pages ?? 0) : standing, room.width, room.height),
-    [files.size, props.pages, room, standing],
+        : laySheets(files.size === 0 ? guessed : standing, room.width, room.height),
+    [files.size, guessed, room, standing],
   );
   const onDrawn = (file: string) =>
     setDrawn((before) => (before.has(file) ? before : new Set([...before, file])));

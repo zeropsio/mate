@@ -375,16 +375,26 @@ export function saidCut(words: string, name: string): number | null {
 /** A design's folder name as `designsDrawnIn` names it: `app/design/checkout` is `checkout`. */
 export const designFolderOf = (path: string): string => folderName(path);
 
-/** A desktop page as a sheet: what a row is laid by while its design is not read yet. */
-const DESKTOP_SHEET: DesignSheet = {
-  file: "",
-  width: 1440,
-  height: 900,
-  cut: false,
-  how: null,
-  title: "",
-  pair: null,
-};
+/**
+ * The pages a reply will show as sheets, by their files' names alone: what its row is laid by
+ * while its design is not read yet. A phone's or a tablet's page by its name (`home-phone.html`)
+ * stands at its device's size, any other at a desktop's: the size most pages are drawn at.
+ */
+export function sheetsGuessed(files: ReadonlyArray<string>): ReadonlyArray<DesignSheet> {
+  return files.map((file) => {
+    const device = /-(phone|mobile|tablet)\.html?$/iu.exec(file)?.[1]?.toLowerCase();
+    const width = device === undefined ? 1440 : device === "tablet" ? 768 : 390;
+    return {
+      file,
+      width,
+      height: deviceHeight(width),
+      cut: false,
+      how: null,
+      title: "",
+      pair: device === undefined ? null : device === "tablet" ? "tablet" : "phone",
+    };
+  });
+}
 /** A name's width in the caption's face, near enough to give it room: per letter, and its sign's. */
 const NAME_LETTER_PX = 7;
 const NAME_SIGN_PX = 16;
@@ -447,17 +457,14 @@ export interface SheetLines {
  * lines filling the column's width edge to edge. One page stands large, two share the width, three
  * or four stand in a line; more make a second line, and past two lines the last sheet stands for
  * the rest. No sheet is taller than the room allows (a lone page never fills the screen), and a
- * line of fewer sheets than the one over it keeps that one's scale. `sheets` given as a count are
- * that many desktop pages: the room a reply holds before its design is read.
+ * line of fewer sheets than the one over it keeps that one's scale.
  */
 export function laySheets(
-  sheets: ReadonlyArray<DesignSheet> | number,
+  all: ReadonlyArray<DesignSheet>,
   room: number,
   /** How high everything may stand, names and gaps with it; absent: as high as the room's kind lets it. */
   most?: number,
 ): SheetLines {
-  const all =
-    typeof sheets === "number" ? Array.from({ length: sheets }, () => DESKTOP_SHEET) : sheets;
   const laid = room < NARROW_ROOM ? LAID.narrow : LAID.wide;
   const shown = all.slice(0, laid.across * laid.lines);
   if (shown.length === 0 || room <= 0) return { lines: [], more: 0, height: 0 };
