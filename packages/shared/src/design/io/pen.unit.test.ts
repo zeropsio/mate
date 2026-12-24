@@ -150,7 +150,7 @@ it("DIO-PENGLASS: A pen.dev glass is the design's own glass, as blurred and tint
   expect(pane).toContain("shadow-[inset_0_1px_0_0_rgb(255_255_255_/_0.35)]");
   expect(pane).toContain("border-[rgb(255_255_255_/_0.22)]");
   expect(mesh).toContain(
-    "radial-gradient(circle_at_0%_0%,_#ff0000,_transparent_150%),_radial-gradient(circle_at_100%_0%,_#0000ff",
+    "radial-gradient(circle_at_0%_50%,_#ff0000,_transparent_75%),_radial-gradient(circle_at_100%_50%,_#0000ff",
   );
   expect(design.left.size).toBe(0);
 });

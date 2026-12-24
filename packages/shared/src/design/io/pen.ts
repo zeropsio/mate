@@ -355,13 +355,16 @@ export function penToDesign(
       else if (fill.type === "shader") leave("shader fill", "shader fills");
       else if (fill.type === "mesh_gradient") {
         // A mesh is its colours each glowing from its point, over the first: the nearest CSS has.
+        // Each glow is gone a little past the next point, so every colour holds its own corner.
         const columns = Math.max(1, Number(fill.columns) || 2);
         const rows = Math.max(1, Number(fill.rows) || 2);
         const colours = (Array.isArray(fill.colors) ? fill.colors : []).map((each) =>
           valueCss(each, "color"),
         );
         const points = Array.isArray(fill.points) ? fill.points : [];
-        const reach = Math.round(150 / Math.max(columns - 1, rows - 1, 1));
+        const reach = Math.round(75 / Math.max(columns - 1, rows - 1, 1));
+        // One point across an axis stands in its middle.
+        const along = (at: number, count: number) => (count === 1 ? 0.5 : at / (count - 1));
         const glows = colours.flatMap((colour, index) => {
           if (colour === null) return [];
           const point = points[index];
@@ -369,10 +372,7 @@ export function penToDesign(
             ? point
             : isObject(point) && Array.isArray(point.position)
               ? point.position
-              : [
-                  (index % columns) / Math.max(columns - 1, 1),
-                  Math.floor(index / columns) / Math.max(rows - 1, 1),
-                ];
+              : [along(index % columns, columns), along(Math.floor(index / columns), rows)];
           const [x, y] = at.map((value) => Math.round(Number(value) * 100));
           return [
             `radial-gradient(circle at ${String(x)}% ${String(y)}%, ${colour}, transparent ${String(reach)}%)`,
