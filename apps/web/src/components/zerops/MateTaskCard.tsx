@@ -48,7 +48,7 @@ import {
 
 import { cn } from "~/lib/utils";
 
-import { TEXT_EDGE, TEXT_EDGE_OUT } from "../chat/runTray";
+import { TEXT_EDGE } from "../chat/runTray";
 import { UpNextRow } from "./process/UpNextRow";
 import type { UpNextTask } from "../chat/timelineRows/row";
 import { SpeakerTurn } from "../chat/SpeakerTurn";
@@ -243,8 +243,8 @@ export function TaskHeadingEnd({
 const ACTS: ReadonlySet<TaskHeadWay["kind"]> = new Set(["done", "release", "stop"]);
 
 /**
- * A task taken into this Mate that waits its turn: its folded Up next row (`UpNextRow`) on the
- * column's edges, its title opening the task's sheet over the conversation: the brief, and Put
+ * A task taken into this Mate that waits its turn: its folded Up next row (`UpNextRow`), as wide as
+ * the column its row already spans, its title opening the task's sheet over the conversation: the brief, and Put
  * back. Where it was put from is its chapter's to say once its turn starts.
  */
 export function TaskUpNext({
@@ -257,7 +257,7 @@ export function TaskUpNext({
 }) {
   const openReview = useOpenReview();
   return (
-    <div className={TEXT_EDGE_OUT} data-waiting-task={task.id}>
+    <div data-waiting-task={task.id}>
       <UpNextRow
         onOpen={
           threadRef === null

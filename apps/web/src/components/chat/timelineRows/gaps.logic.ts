@@ -60,7 +60,8 @@ export function rowGap(
   if (previous.kind === "crew-card" && previous.handOut === true)
     return row.kind === "record" || row.kind === "work-line" ? "run" : "turn";
   // A task waiting its turn hangs under the work before it, as the next to start.
-  if (row.kind === "up-next") return "folded";
+  // Under a line of the timeline's own (a run that didn't start) it stands apart, as a part does.
+  if (row.kind === "up-next") return previous.kind === "event" ? "part" : "folded";
   // A crew's run is a card of its own, a turn's air from the work over it; right under its task's
   // heading it hugs the heading, as the Mate's own card does.
   if (row.kind === "crew-run")
