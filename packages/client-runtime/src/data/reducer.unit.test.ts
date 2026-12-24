@@ -96,6 +96,17 @@ it("ST1: Input that a superseded attempt delivers late is ignored", () => {
   expect(late.changed.size).toBe(0);
 });
 
+// witness: packages/client-runtime/src/data/reducer.ts | (spec.authority === "zerops" || → (false ||
+it("ST-ZEROPSSAME: Zerops saying a held value again under a newer revision wakes nobody, and an older answer arriving after it is still refused; breaks: every Mate's row is worked out again on a repeated project, or a late answer takes back a newer one", () => {
+  const held = apply(attached(), [commit(["p1"], [row("p1", 1)])]);
+  const again = reduceAccount(held, pushRows([row("p1", 3)]));
+  expect(again.changed.has("process:p1")).toBe(false);
+  const late = reduceAccount(again.state, pushRows([row("p1", 2, "FINISHED")]));
+  expect(readsOfState(late.state).fact("process", "p1")).toMatchObject({
+    value: { status: "RUNNING" },
+  });
+});
+
 // witness: packages/client-runtime/src/data/reducer.ts | staged: [...membership.baseline.staged, delta] → staged: [delta]
 it("ST2: A baseline is committed at once, and the changes that arrived while it was read are replayed on it", () => {
   const begun = apply(attached(), [{ kind: "baseline-begin", scope, generation: 1 }]);

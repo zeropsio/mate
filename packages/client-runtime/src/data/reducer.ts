@@ -368,11 +368,13 @@ function reduceRows(
     )
       continue;
     draft ??= new Map(state.facts);
-    // HQ saying again what is held moves its revision alone: nobody reads the value again.
+    // HQ or Zerops saying again what is held moves its revision alone: nobody reads the value
+    // again, and an older answer arriving after it is still refused (`supersedes`).
     if (
       held !== null &&
-      current?.revision.kind === "hq" &&
-      row.revision.kind === "hq" &&
+      current !== undefined &&
+      (spec.authority === "zerops" ||
+        (current.revision.kind === "hq" && row.revision.kind === "hq")) &&
       sameValue(current, {
         ...fact,
         method: current.method,
