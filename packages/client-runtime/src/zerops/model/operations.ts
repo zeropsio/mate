@@ -532,10 +532,41 @@ function closeIfTerminal(group: BootstrapGroup, state: BootstrapFoldState): void
   }
 }
 
-function buildBootstrapOperation(group: BootstrapGroup): ZeropsOperation {
+/**
+ * A setup zcp answered early whose end no answer brought: the turn that waits for it can still
+ * bring it, and once that turn is over only the processes it named say how it stands.
+ */
+function unbroughtEnd(group: BootstrapGroup, context: OperationBuildContext) {
+  if (bootstrapGroupPhase(group) !== "running") return undefined;
+  const turnId = group.members[group.members.length - 1]!.call.turnId;
+  if (turnId !== null && turnId === context.runningTurnId) return undefined;
+  const handed = group.members
+    .map((member) => readHandedBack(member.call, context))
+    .findLast((read) => read !== undefined);
+  if (handed === undefined) return undefined;
+  const { status } = handed.call;
+  if (status === "failed") {
+    const member = { call: handed.call, decoded: decodeCall(handed.call), carried: true } as const;
+    return { phase: "failed", members: [...group.members, member] } as const;
+  }
+  const runs = status === "inProgress" && handed.uncertain === undefined;
+  return {
+    // Its services were made, but whether the setup was finished nobody said.
+    phase: runs ? "running" : "uncertain",
+    members: group.members,
+    ...(status === "inProgress" ? { processIds: handed.processIds } : {}),
+  } as const;
+}
+
+function buildBootstrapOperation(
+  group: BootstrapGroup,
+  context: OperationBuildContext,
+): ZeropsOperation {
   const founder = group.members[0]!;
-  const phase = bootstrapGroupPhase(group);
-  const fields = buildBootstrapFields(group.members, phase, group.joinedImports, group.intent);
+  const unbrought = unbroughtEnd(group, context);
+  const phase = unbrought?.phase ?? bootstrapGroupPhase(group);
+  const members = unbrought?.members ?? group.members;
+  const fields = buildBootstrapFields(members, phase, group.joinedImports, group.intent);
   const plan = bootstrapLatestPlanCard(group.members);
   const stood = bootstrapStoodStages(group.members);
   const latest = group.members[group.members.length - 1]!;
@@ -547,7 +578,10 @@ function buildBootstrapOperation(group: BootstrapGroup): ZeropsOperation {
     kind: "bootstrap",
     phase,
     ...anchorOf(founder.call),
-    ...(phase !== "running" ? { settledAt: latest.call.settledAt ?? latest.call.startedAt } : {}),
+    ...(phase !== "running" && unbrought === undefined
+      ? { settledAt: latest.call.settledAt ?? latest.call.startedAt }
+      : {}),
+    ...(unbrought?.processIds === undefined ? {} : { processIds: unbrought.processIds }),
     // Where it first returned: a follow-up call of its session never moves its line.
     ...(firstReturn !== undefined ? { returnedAt: firstReturn } : {}),
     ...(latest.call.status === "inProgress" ? { openedAt: latest.call.startedAt } : {}),
@@ -653,7 +687,7 @@ export function reduceZeropsOperations(
 
   const handovers = draftHandoversByTurn(genericCalls);
   const operations = [
-    ...bootstrapState.groups.map(buildBootstrapOperation),
+    ...bootstrapState.groups.map((group) => buildBootstrapOperation(group, context)),
     ...standaloneCalls.flatMap((standalone) =>
       handoverTakenLater(standalone, handovers)
         ? []

@@ -63,6 +63,7 @@ export function deriveZeropsThreadModel(input: ZeropsThreadModelInput): ZeropsTh
   const { operations, genericCalls } = reduceZeropsOperations(calls, {
     projectId: envelope?.project.id,
     builds: input.builds ?? UNOBSERVABLE,
+    runningTurnId,
     ...(input.restarts === undefined ? {} : { restarts: input.restarts }),
   });
 

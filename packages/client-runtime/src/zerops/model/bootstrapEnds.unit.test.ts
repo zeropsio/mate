@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
+import { NO_RESTARTS, readRestart } from "../restart.ts";
 import { reduceZeropsOperations } from "./operations.ts";
 import type { ZeropsCall } from "./types.ts";
 
@@ -65,6 +66,7 @@ it("ZV-SETUPEND: A setup zcp answered before its containers stood keeps its one 
     const setups = reduceZeropsOperations([early, ...later], {
       projectId: undefined,
       builds: () => "unobservable",
+      runningTurnId: "turn-1",
     }).operations.filter((operation) => operation.kind === "bootstrap");
     return setups.map(({ phase, settledAt, closing, stood, callIds }) => [
       phase,
@@ -88,5 +90,72 @@ it("ZV-SETUPEND: A setup zcp answered before its containers stood keeps its one 
     [["failed", "05:30", "The container of boardpool did not start.", undefined, ["start"]]],
     [["failed", "04:30", "The container of boardpool did not start.", undefined, ["start"]]],
     [["running", undefined, undefined, undefined, ["start"]]],
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/model/operations.ts |   if (handed === undefined) return undefined; →   if (handed !== undefined) return undefined;
+it("ZV-SETUPUNBROUGHT: A setup zcp answered early whose turn ended with no answer bringing its end reads by the processes it named: running while Zerops runs them, failed with Zerops' reason, and unconfirmed once they ended or cannot be read; its own running turn keeps it running, and an end brought later is its end; breaks: a stopped turn leaves the setup of a new app running for good, or one nobody confirmed reads as done", () => {
+  const named = call(
+    "start",
+    "zerops_workflow",
+    { action: "start", workflow: "bootstrap", route: "classic", intent: "A board for notes" },
+    setup(1, {
+      handedBack: true,
+      processes: [{ processId: "p1", actionName: "stack.create", status: "PENDING", service: "a" }],
+    }),
+    0,
+  );
+  const card = (
+    status: "PENDING" | "FINISHED" | "FAILED" | "unread",
+    runningTurnId: string | null = null,
+    later: ReadonlyArray<ZeropsCall> = [],
+  ) => {
+    const [operation] = reduceZeropsOperations([named, ...later], {
+      projectId: undefined,
+      builds: () => "unobservable",
+      runningTurnId,
+      restarts: (process) =>
+        readRestart(
+          status === "unread"
+            ? NO_RESTARTS
+            : {
+                ...NO_RESTARTS,
+                running: status === "PENDING" ? ["p1"] : [],
+                processes: {
+                  p1: {
+                    ...process,
+                    status,
+                    ...(status === "FAILED" ? { failReason: "No room for it." } : {}),
+                  },
+                },
+              },
+          process,
+        ),
+    }).operations;
+    return [
+      operation?.phase,
+      operation?.closing,
+      operation?.steps.map((step) => step.state).join(),
+      operation?.processIds,
+      operation?.settledAt?.slice(14, 19),
+    ];
+  };
+  const brought = call("acquire", "zerops_lease", acquire, { leases: [], start: ended }, 5);
+  expect([
+    card("PENDING"),
+    card("FAILED"),
+    card("FINISHED"),
+    card("unread"),
+    card("FINISHED", "turn-1"),
+    card("FINISHED", "turn-2"),
+    card("FINISHED", null, [brought]),
+  ]).toEqual([
+    ["running", undefined, "done,running", ["p1"], undefined],
+    ["failed", "No room for it.", "done,failed", undefined, undefined],
+    ["uncertain", "No result yet. Check it in Platform.", "done,queued", undefined, undefined],
+    ["uncertain", "No result yet. Check it in Platform.", "done,queued", ["p1"], undefined],
+    ["running", undefined, "done,running", undefined, undefined],
+    ["uncertain", "No result yet. Check it in Platform.", "done,queued", undefined, undefined],
+    ["done", "The plan's parts stand, verdict done.", "done,done", undefined, "05:30"],
   ]);
 });

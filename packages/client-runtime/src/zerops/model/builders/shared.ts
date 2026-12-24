@@ -41,6 +41,8 @@ export interface OperationBuildContext {
   readonly projectId: string | undefined;
   /** Where the build a deploy result named by its appVersion stands on the platform. */
   readonly builds: (appVersionId: string) => DeployBuildRead;
+  /** The thread's running turn, or null when idle. */
+  readonly runningTurnId?: string | null;
   readonly restarts?: (process: RestartProcess) => RestartReading;
   /** The result a wait of the thread brought for the call that started exactly these processes. */
   readonly ownResult?: (processIds: ReadonlyArray<string>) => Record<string, unknown> | undefined;

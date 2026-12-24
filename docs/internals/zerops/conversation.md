@@ -58,6 +58,10 @@ where a test sentence names that row, and updates the row in the same commit.
   later answer brings the setup's end, and then says done or failed on the line where it began.
   _Why:_ Karel 12-24: the agent writes the app while Zerops makes the containers, so the end comes
   with another call. _Held by:_ ZV-SETUPEND
+- When the turn that waits for such a setup ends or is stopped with its end untold, the card reads
+  what Zerops says of the services being made: running, failed with the reason, and unconfirmed
+  once they are made or cannot be read. An end a later turn brings still settles it.
+  _Why:_ a card must not run for good when nobody is left to end it. _Held by:_ ZV-SETUPUNBROUGHT
 - On returning after more than 70 minutes to a Claude conversation at three quarters of its
   compaction point or more, the Context pie carries a dot until you open it. Opening clears the
   pie's dot for that conversation and context snapshot in this session. Context still opens with the

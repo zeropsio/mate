@@ -17,6 +17,7 @@ import type {
 import {
   type BuiltCardFields,
   type DecodedEntry,
+  UNREPORTED_STEP_STATUS,
   buildStep,
   decodeCall,
   errorInfoFor,
@@ -351,7 +352,14 @@ export function buildBootstrapFields(
           ) {
             return buildStep(step.name, label, "FAILED", joinedImportInfo.errorFirstLine);
           }
-          return buildStep(step.name, label, step.status, note);
+          return buildStep(
+            step.name,
+            label,
+            phase === "uncertain" && step.status === "in_progress"
+              ? UNREPORTED_STEP_STATUS.uncertain
+              : step.status,
+            note,
+          );
         });
 
   const messageFirstParagraph =
