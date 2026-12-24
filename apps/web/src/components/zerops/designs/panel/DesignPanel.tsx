@@ -11,6 +11,7 @@ import { agoWords } from "@t3tools/shared/timeWords";
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -29,6 +30,8 @@ import type { TerminalContextSelection } from "~/lib/terminalContext";
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 
 import { useStartsFromApp } from "../code/StartFromApp";
+import { fileStem } from "../io/fileChoice";
+import { useStartsFromFile } from "../io/fileIn";
 import { libraryChoices } from "../libraries/library.logic";
 import { DesignLibrariesContext } from "../libraries/LibraryPress";
 import { designAgentOf } from "../agent";
@@ -84,7 +87,7 @@ import { buildAsk, drawPageAsk, fixDifferencesAsk, type PreparedAsk } from "../a
 import { CompareView } from "../app/CompareView";
 import type { LiveScreen } from "@t3tools/shared/design/model";
 import type { DesignSessionStore } from "../designSession";
-import type { DesignLastSave } from "../source";
+import type { DesignLastSave, DesignSource } from "../source";
 import { useViewerCalled } from "~/zerops/useZeropsMateOwners";
 import { useZeropsSession } from "~/zerops/sessionContext";
 import { useStopDesignHand } from "~/zerops/designs/useDesign";
@@ -506,6 +509,7 @@ export function DesignPanel(props: DesignPanelProps) {
   // A new design stands on the project's design system where one stands, unless the person said no.
   const library = systemAt !== null && onSystem ? SYSTEM_FOLDER : undefined;
   const start = async (begin: DesignStart): Promise<string | null> => {
+    setFileFailed(null);
     if (list.state !== "known") return "The designs are still being read.";
     if (list.home === null) return `Update ${mate} to draw here.`;
     // A name a design has already becomes the next free one ("Coffee subscription 2"), as a copy
@@ -529,6 +533,32 @@ export function DesignPanel(props: DesignPanelProps) {
       );
       if (answer.kind === "failed") return answer.message;
       // It stands already (somebody made it meanwhile): that one opens.
+      setWayIn("list");
+      openDesign(at, called);
+      return null;
+    }
+    // From a Figma or pen.dev file: a design named by the file, which its canvas brings in.
+    if (begin.kind === "file") {
+      const called = named(fileStem(begin.file.name));
+      const at = newDesignPath(
+        list.home,
+        called,
+        list.designs.map((design) => design.path),
+      );
+      const answer = await write(
+        at,
+        newDesignFiles({
+          name: called,
+          theme: null,
+          screen: null,
+          page: false,
+          ...(library === undefined ? {} : { library }),
+        }),
+      );
+      if (answer.kind === "failed") return answer.message;
+      if (answer.kind === "conflict")
+        return "A design of that name stands already: give it another.";
+      useStartsFromFile.getState().mark(at, begin.file);
       setWayIn("list");
       openDesign(at, called);
       return null;
@@ -591,6 +621,28 @@ export function DesignPanel(props: DesignPanelProps) {
     openDesign(to, named(begin.name || (look?.name ?? style?.name ?? "")));
     return null;
   };
+
+  // A design started from a file that did not come is taken away again, and why is said on the
+  // list it was started from: nothing empty stays behind.
+  const [fileFailed, setFileFailed] = useState<string | null>(null);
+  const failedFile = useStartsFromFile((state) => state.failed);
+  const takeAway = useEffectEvent((gone: DesignSource, why: string) => {
+    useStartsFromFile.getState().settle(gone.path);
+    setFileFailed(why);
+    showWayIn("list");
+    void write(gone.path, [
+      ...[...gone.files.values()].map((each) => ({
+        file: each.file,
+        base: each.revision,
+        text: null,
+      })),
+      ...[...gone.assets].map(([file, asset]) => ({ file, base: asset.revision, text: null })),
+    ]);
+  });
+  useEffect(() => {
+    if (failedFile !== null && source !== null && failedFile.path === source.path)
+      takeAway(source, failedFile.why);
+  }, [failedFile, source]);
 
   // The canvas's session, for what the head adds to the design (a page of the app).
   const session = useRef<DesignSessionStore | null>(null);
@@ -902,6 +954,7 @@ export function DesignPanel(props: DesignPanelProps) {
             wayIn={wayIn}
             newName={starting?.name ?? ""}
             onNewName={nameNew}
+            told={fileFailed}
           />
         </div>
       </DesignLibrariesContext>

@@ -9,12 +9,22 @@ import { countWords } from "@t3tools/shared/listWords";
 import { agoWords } from "@t3tools/shared/timeWords";
 import {
   AppWindowIcon,
+  ChevronDownIcon,
   ChevronLeftIcon,
+  FileUpIcon,
   MessageSquareTextIcon,
   PlusIcon,
   SquareDashedIcon,
 } from "lucide-react";
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type DragEvent,
+  type ReactNode,
+} from "react";
 
 import { Button } from "~/components/ui/button";
 import { EllipsisIcon } from "lucide-react";
@@ -24,6 +34,7 @@ import { Failure } from "~/components/ui/failure";
 import { Input } from "~/components/ui/input";
 import { List } from "~/components/ui/list";
 import { Loading } from "~/components/ui/loading";
+import { Group, GroupSeparator } from "~/components/ui/group";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { LogoTile } from "~/components/ui/logo-tile";
 import { Row } from "~/components/ui/row";
@@ -35,6 +46,7 @@ import { prefersReducedMotion } from "~/lib/reducedMotion";
 
 import type { DesignSource } from "../source";
 import type { MateAwayLine } from "~/zerops/mateRecovery.logic";
+import { chooseDesignFile, designFileOf, NOT_A_DESIGN_FILE } from "../io/fileChoice";
 import { ScreenPicture } from "./ScreenPicture";
 import { stylePageFiles } from "./designFiles";
 import { useStandingOrder } from "./designOrder";
@@ -54,6 +66,8 @@ export type DesignStart = {
   | { readonly kind: "empty" }
   /** The app's theme, its components and its first page, brought in once the canvas stands. */
   | { readonly kind: "app" }
+  /** A Figma or pen.dev file, brought in once the canvas stands; the design named by it. */
+  | { readonly kind: "file"; readonly file: File }
   /** The app's design system: its theme and the pages drawn from it, whole from the first write. */
   | {
       readonly kind: "system";
@@ -76,6 +90,8 @@ export interface DesignPanelViewProps {
   /** The name typed for a new design on its start, kept while the page is away: it starts with it. */
   readonly newName: string;
   readonly onNewName: (name: string) => void;
+  /** Why the last design started from a file did not stand: said on the list until the next start. */
+  readonly told?: string | null | undefined;
   readonly onOpen: (path: string) => void;
   /** Renames, duplicates or deletes a design from its card; absent where the person may not. */
   readonly onAct?: ((path: string, act: DesignAct) => void) | undefined;
@@ -267,6 +283,56 @@ function StyleGrowing(props: {
   );
 }
 
+/**
+ * The list of designs takes a Figma or pen.dev file dropped on it as a press of From a file: while
+ * one is carried over it, it says it will take it.
+ */
+function FileDrop(props: {
+  readonly disabled: boolean;
+  readonly onFile: (file: File | null) => void;
+  readonly children: ReactNode;
+}) {
+  const [over, setOver] = useState(false);
+  const carries = (event: DragEvent) =>
+    !props.disabled && event.dataTransfer.types.includes("Files");
+  return (
+    <div
+      className="relative flex flex-1 flex-col gap-5"
+      onDragEnter={(event) => {
+        if (!carries(event)) return;
+        event.preventDefault();
+        setOver(true);
+      }}
+      onDragOver={(event) => {
+        if (!carries(event)) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "copy";
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false);
+      }}
+      onDrop={(event) => {
+        if (!carries(event)) return;
+        event.preventDefault();
+        setOver(false);
+        props.onFile(event.dataTransfer.files[0] ?? null);
+      }}
+    >
+      {props.children}
+      {over ? (
+        <div aria-hidden="true" className="pointer-events-none absolute -inset-2 z-10 grid">
+          <Card variant="float">
+            <span className="m-auto flex flex-col items-center gap-2 text-center">
+              <FileUpIcon className="size-6 text-primary" />
+              <Text variant="label">A new design from this file</Text>
+            </span>
+          </Card>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function WayIn(
   props: DesignPanelViewProps & { readonly onGrow: (picked: PickedStyle | null) => void },
 ) {
@@ -305,6 +371,7 @@ function WayIn(
     begin:
       | { readonly kind: "words" | "empty" | "app" }
       | { readonly kind: "style"; readonly style: string }
+      | { readonly kind: "file"; readonly file: File }
       | Omit<Extract<DesignStart, { readonly kind: "system" }>, "name">,
   ) => {
     const begins = props.onStart;
@@ -319,7 +386,8 @@ function WayIn(
       else setTimeout(() => props.onGrow(null), STANDS_WITHIN_MS);
     });
   };
-  const said = failure === null ? null : <Failure cause={failure} />;
+  const why = failure ?? (starting ? null : (props.told ?? null));
+  const said = why === null ? null : <Failure cause={why} />;
   const none = list.designs.length === 0 && list.elsewhere.length === 0;
   const starts = props.onStart !== undefined;
   const page = !starts ? "list" : none && props.wayIn === "list" ? "start" : props.wayIn;
@@ -356,8 +424,15 @@ function WayIn(
       />
     );
   }
+  // A Figma or pen.dev file starts a design of its own, named by it: chosen, or dropped on the list.
+  const fromFile = (file: File | null) => {
+    if (file === null) return;
+    if (designFileOf(file) === null) return setFailure(NOT_A_DESIGN_FILE);
+    start({ kind: "file", file });
+  };
+  const takesFiles = starts && !(props.listSaved === "read" && away !== null);
   return (
-    <>
+    <FileDrop disabled={!takesFiles || starting} onFile={fromFile}>
       <header className="flex items-center gap-3">
         <Text className="flex-1" render={<h2 />} variant="heading">
           Designs
@@ -365,12 +440,35 @@ function WayIn(
         {props.listSaved === "read" && away !== null ? (
           <AwayLine away={away} />
         ) : starts ? (
-          <Button onClick={() => props.onWayIn("start")} size="sm" variant="primary">
-            <PlusIcon aria-hidden="true" />
-            New design
-          </Button>
+          <Group>
+            <Button
+              disabled={starting}
+              onClick={() => props.onWayIn("start")}
+              size="sm"
+              variant="primary"
+            >
+              {starting ? <Spinner aria-hidden="true" /> : <PlusIcon aria-hidden="true" />}
+              New design
+            </Button>
+            <GroupSeparator />
+            <Menu>
+              <MenuTrigger
+                disabled={starting}
+                render={<Button aria-label="More ways to start" size="icon-sm" variant="primary" />}
+              >
+                <ChevronDownIcon aria-hidden="true" />
+              </MenuTrigger>
+              <MenuPopup align="end" side="bottom">
+                <MenuItem onClick={() => void chooseDesignFile().then(fromFile)}>
+                  <FileUpIcon aria-hidden="true" />
+                  From a file…
+                </MenuItem>
+              </MenuPopup>
+            </Menu>
+          </Group>
         ) : null}
       </header>
+      {said}
       {list.designs.length === 0 ? null : (
         // Its rows' names stand under the heading's first letter; a row's lit ground hangs past it.
         <List className="-mx-2.5">
@@ -413,7 +511,7 @@ function WayIn(
           </List>
         </section>
       )}
-    </>
+    </FileDrop>
   );
 }
 

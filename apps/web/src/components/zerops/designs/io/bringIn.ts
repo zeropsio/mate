@@ -15,6 +15,7 @@ import { failureWords } from "@t3tools/shared/failureWords";
 import { screenBox, type DesignSessionStore, type FileChange } from "../designSession";
 import { bringFigma } from "./bringFigma";
 import { bringPen } from "./bringPen";
+import { designFileOf, fileStem } from "./fileChoice";
 import { openBringPage } from "./BringPage";
 import { cleanPastedHtml } from "./cleanHtml";
 import {
@@ -90,20 +91,15 @@ const viewportWidthOf = (html: string): number | null => {
 
 const PICTURE_ADDRESS = /\.(?:png|jpe?g|gif|webp|avif|svg)(?:[?#].*)?$/iu;
 
-const stemOf = (name: string) =>
-  name
-    .replace(/\.[^.]+$/u, "")
-    .replace(/[-_]+/gu, " ")
-    .trim();
-
 /**
  * What a paste or a drop carries, the richest reading first: drawings (files or SVG text), pictures,
  * an address, then markup and words.
  */
 export function readIncoming(transfer: IncomingTransfer): Incoming[] {
   const files = transfer.files.flatMap((file): Incoming[] => {
-    if (/\.(?:fig|jam|deck)$/iu.test(file.name)) return [{ kind: "figma-file", file }];
-    if (/\.pen$/iu.test(file.name)) return [{ kind: "pen-file", file }];
+    const design = designFileOf(file);
+    if (design === "figma") return [{ kind: "figma-file", file }];
+    if (design === "pen") return [{ kind: "pen-file", file }];
     if (/\.html?$/iu.test(file.name) || file.type === "text/html")
       return [{ kind: "html-file", file }];
     if (isFontFile(file)) return [{ kind: "font", file }];
@@ -378,7 +374,7 @@ async function bringOne(
       return bringOne(
         store,
         place,
-        { kind: "svg", text: await entry.file.text(), name: stemOf(entry.file.name) || null },
+        { kind: "svg", text: await entry.file.text(), name: fileStem(entry.file.name) || null },
         host,
       );
     case "svg": {
@@ -407,7 +403,7 @@ async function bringOne(
       const video = await putVideo(store, entry.file, page);
       if (video === null) return false;
       if (place) return insert(video.html);
-      const name = stemOf(entry.file.name) || "Video";
+      const name = fileStem(entry.file.name) || "Video";
       return newScreen(
         name,
         screenFile({ title: name, width: video.width, height: video.height, body: video.html }),
@@ -498,7 +494,7 @@ async function bringPicture(
   newScreen: (name: string, text: string) => boolean,
 ): Promise<boolean> {
   const [asset, size] = await Promise.all([store.getState().putAsset(file), pictureSize(file)]);
-  const stem = stemOf(file.name) || "Picture";
+  const stem = fileStem(file.name) || "Picture";
   const name = freeTitle(store, stem);
   const alt = escapeAttribute(stem === "image" ? "" : stem);
   if (place) return insert(`<img src="${asset}" alt="${alt}" class="block max-w-full" />`);

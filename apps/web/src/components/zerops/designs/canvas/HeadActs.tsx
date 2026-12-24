@@ -119,7 +119,7 @@ export function PhoneSign({ phone }: { readonly phone: PhonePageAsk | null }) {
 
 /** What the head's dots offer first, by what is in hand: nothing chosen is the design itself. */
 const MORE_OF = {
-  none: ["design-rename", "design-duplicate", "design-delete"],
+  none: ["design-bring-file", "design-rename", "design-duplicate", "design-delete"],
   screens: ["duplicate", "rename", "delete"],
   nodes: ["duplicate", "make-component"],
 } as const;

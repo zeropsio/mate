@@ -1961,6 +1961,17 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     },
   },
   {
+    id: "design-bring-file",
+    name: "Bring in a file",
+    words: "figma pen.dev import open fig pen",
+    group: "Pages",
+    keys: null,
+    can: (session) => session.mayEdit,
+    // Where the app opens the design: never on one handed on.
+    offered: (host) => host.designAct !== undefined,
+    run: (store) => void import("../io/fileIn").then((fileIn) => fileIn.chooseAndBring(store)),
+  },
+  {
     id: "design-rename",
     name: "Rename the design",
     group: "Pages",

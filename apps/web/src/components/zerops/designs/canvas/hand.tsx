@@ -11,6 +11,7 @@ import { layersShownPreference, propertiesShownPreference } from "../designPrefe
 import { useDesignSessionStore } from "../designSession";
 import { BringPage } from "../io/BringPage";
 import { useBringIn } from "../io/bringIn";
+import { StartFromFile } from "../io/fileIn";
 import { PenPicker } from "../io/PenPicker";
 import { SlideSorter } from "../io/SlideSorter";
 import { findLayer } from "../layers/layersState";
@@ -60,6 +61,7 @@ const OnStage: CanvasHand["OnStage"] = ({ onAsk }) => {
     <>
       <CodeLinks />
       <StartFromApp />
+      <StartFromFile />
       <AppThemeReader />
       <SystemPages />
       <SystemToCome />

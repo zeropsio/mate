@@ -1,0 +1,82 @@
+/**
+ * A Figma or pen.dev file brought in by a press, as a drop on the canvas brings it: chosen with
+ * the browser's own file chooser, into the design open (the design's More and ⌘P), or into a new
+ * design named by the file (the list of designs, a press or a drop), which runs it once its canvas
+ * stands. What is said while it reads and at its end is `bringFigma`'s and `bringPen`'s. A new
+ * design whose file did not come is taken away again by the panel (`useStartsFromFile.failed`).
+ */
+import { useEffect } from "react";
+import { create } from "zustand";
+
+import { useDesignSession, useDesignSessionStore, type DesignSessionStore } from "../designSession";
+import { bringFigma } from "./bringFigma";
+import { bringPen } from "./bringPen";
+import { chooseDesignFile, designFileOf, NOT_A_DESIGN_FILE } from "./fileChoice";
+
+/** Brings the file into the design; whether anything came (its words said either way). */
+export async function bringDesignFile(store: DesignSessionStore, file: File): Promise<boolean> {
+  const kind = designFileOf(file);
+  if (kind === null) {
+    store.getState().say(NOT_A_DESIGN_FILE);
+    return false;
+  }
+  return kind === "pen"
+    ? bringPen(store, file)
+    : bringFigma(store, null, { kind: "file", bytes: await file.arrayBuffer() });
+}
+
+/** The design's More and ⌘P: a file chosen comes into the design open. */
+export async function chooseAndBring(store: DesignSessionStore): Promise<void> {
+  const file = await chooseDesignFile();
+  if (file !== null) await bringDesignFile(store, file);
+}
+
+interface StartsFromFile {
+  /** New designs whose file their canvas has not brought in yet. */
+  readonly pending: ReadonlyMap<string, File>;
+  /** A new design whose file did not come, and the words that said why: the panel takes it away. */
+  readonly failed: { readonly path: string; readonly why: string } | null;
+  readonly mark: (path: string, file: File) => void;
+  /** Once, for the canvas that runs it: the file the design was started from. */
+  readonly take: (path: string) => File | undefined;
+  readonly fail: (path: string, why: string) => void;
+  readonly settle: (path: string) => void;
+}
+
+export const useStartsFromFile = create<StartsFromFile>()((set, get) => ({
+  pending: new Map(),
+  failed: null,
+  mark: (path, file) => set((state) => ({ pending: new Map(state.pending).set(path, file) })),
+  take: (path) => {
+    const file = get().pending.get(path);
+    if (file === undefined) return undefined;
+    const pending = new Map(get().pending);
+    pending.delete(path);
+    set({ pending });
+    return file;
+  },
+  fail: (path, why) => set({ failed: { path, why } }),
+  settle: (path) => {
+    if (get().failed?.path === path) set({ failed: null });
+  },
+}));
+
+/** Once the new design's canvas stands and can be drawn on: its file comes in. */
+export function StartFromFile() {
+  const store = useDesignSessionStore();
+  const path = useDesignSession((s) => s.path);
+  const ready = useDesignSession((s) => s.mayEdit && s.files.size > 0);
+  const marked = useStartsFromFile((state) => state.pending.has(path));
+  useEffect(() => {
+    if (!ready || !marked) return;
+    const file = useStartsFromFile.getState().take(path);
+    if (file === undefined) return;
+    void bringDesignFile(store, file).then((came) => {
+      if (!came)
+        useStartsFromFile
+          .getState()
+          .fail(path, store.getState().notice?.text ?? "That file could not be read.");
+    });
+  }, [marked, path, ready, store]);
+  return null;
+}

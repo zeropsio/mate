@@ -61,6 +61,8 @@ export function newDesignFiles(input: {
   /** More files it starts with: a project style's components and their code. */
   readonly more?: ReadonlyMap<string, string>;
   readonly library?: string;
+  /** False: no page of its own, for what brings its pages in (a Figma or pen.dev file). */
+  readonly page?: false;
 }): ReadonlyArray<DesignEdit> {
   return [
     ...[...(input.more ?? new Map<string, string>())].map(([file, text]) => ({
@@ -82,7 +84,9 @@ export function newDesignFiles(input: {
       base: null,
       text: input.theme ?? (input.library === undefined ? BLANK_THEME : ""),
     },
-    { file: "home.html", base: null, text: input.screen ?? BLANK_SCREEN },
+    ...(input.page === false
+      ? []
+      : [{ file: "home.html", base: null, text: input.screen ?? BLANK_SCREEN }]),
   ];
 }
 
