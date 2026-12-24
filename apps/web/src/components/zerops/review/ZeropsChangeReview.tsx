@@ -1303,6 +1303,7 @@ export function ChangeReviewView({
         mate={mateName}
         mateProjectId={change.mateProjectId}
         number={change.number}
+        onAsk={props.onAskChange && ((message) => props.onAskChange?.(message))}
         title={change.title}
       >
         <ChangeCardExpanded

@@ -380,6 +380,14 @@ export function ReviewCanvasView(props: ReviewCanvasViewProps) {
     );
   }, [marks, pages]);
   const [walked, setWalked] = useState<number | null>(null);
+  // What differs is known once every page is read; until then the count's place says it is read.
+  const reading = props.pages.some((page) =>
+    REVIEW_SIZES.some(
+      (size) =>
+        readOf(page, "now", size)?.kind === "reading" ||
+        readOf(page, "change", size)?.kind === "reading",
+    ),
+  );
 
   const pictureOf = useCallback(
     (page: ReviewPage, side: ReviewSideName, size: ReviewSize) => {
@@ -969,12 +977,13 @@ export function ReviewCanvasView(props: ReviewCanvasViewProps) {
               </Toggle>
             </Tip>
           </ToggleGroup>
-          {walk.length === 0 ? null : (
+          {walk.length === 0 && !reading ? null : (
             <>
               <Separator className="mx-1 h-4" orientation="vertical" />
               <Tip keys="[" label="The difference before">
                 <Button
                   aria-label="The difference before"
+                  disabled={walk.length === 0}
                   onClick={() => walkStep(-1)}
                   size="icon-xs"
                   variant="ghost"
@@ -982,18 +991,29 @@ export function ReviewCanvasView(props: ReviewCanvasViewProps) {
                   <ChevronLeftIcon aria-hidden />
                 </Button>
               </Tip>
-              <Tip keys="]" label="The next difference">
-                <Button onClick={() => walkStep(1)} size="xs" variant="ghost">
-                  <span className="tabular-nums">
-                    {walked === null || walked >= walk.length
-                      ? oneOrMany(walk.length, "1 change", `${String(walk.length)} changes`)
-                      : `${String(walked + 1)} of ${String(walk.length)}`}
+              <Tip keys="]" label={reading ? "Reading the pages" : "The next difference"}>
+                <Button
+                  disabled={walk.length === 0}
+                  onClick={() => walkStep(1)}
+                  size="xs"
+                  variant="ghost"
+                >
+                  {/* One width for the count, the place in it and the wait: the presses stand. */}
+                  <span className="inline-flex min-w-17 justify-center tabular-nums">
+                    {reading ? (
+                      <Spinner aria-label="Reading the pages" />
+                    ) : walked === null || walked >= walk.length ? (
+                      oneOrMany(walk.length, "1 change", `${String(walk.length)} changes`)
+                    ) : (
+                      `${String(walked + 1)} of ${String(walk.length)}`
+                    )}
                   </span>
                 </Button>
               </Tip>
               <Tip keys="]" label="The next difference">
                 <Button
                   aria-label="The next difference"
+                  disabled={walk.length === 0}
                   onClick={() => walkStep(1)}
                   size="icon-xs"
                   variant="ghost"
