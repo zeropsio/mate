@@ -11,8 +11,9 @@ import { emptyAgentPanelModel } from "@t3tools/client-runtime/state/subagentRunt
 import { EnvironmentId, MessageId, TurnId, type MateTaskSource } from "@t3tools/contracts";
 import type { ReactNode } from "react";
 
-import { assembleRecordCard, rowGap } from "~/components/chat/MessagesTimeline.logic";
-import type { MessagesTimelineRow, RecordItem } from "~/components/chat/MessagesTimeline.logic";
+import { assembleRecordCard } from "~/components/chat/timelineRows/record.logic";
+import { rowGap } from "~/components/chat/timelineRows/gaps.logic";
+import type { MessagesTimelineRow, RecordItem } from "~/components/chat/timelineRows/row";
 import { TimelineRowContent } from "~/components/chat/TimelineRowFrame";
 import {
   TimelineRowActivityCtx,

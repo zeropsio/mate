@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { create } from "zustand";
 
 import { prefersReducedMotion } from "~/lib/reducedMotion";
-import type { MessagesTimelineRow } from "../chat/MessagesTimeline.logic";
+import type { MessagesTimelineRow } from "../chat/timelineRows/row";
 import { useDraftHolder } from "../chat/draftHolder";
 import type { LeftChange } from "../chat/drawnWork";
 import { revealStep } from "./askReveal.logic";

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
 import type { LegendListRef } from "@legendapp/list/react";
 import type { ChatListAnchoredEndSpace } from "@t3tools/shared/chatList";
-import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
+import type { MessagesTimelineRow } from "./timelineRows/row";
 import {
   judgeTimelinePlacing,
   type RememberedTimelinePosition,

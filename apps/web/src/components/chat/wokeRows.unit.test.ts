@@ -105,7 +105,7 @@ const wokeOf = (given: EngineRecords) => {
   return said.length === 0 ? null : said;
 };
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | const named = trigger?.kind === "wake" ? (trigger.wokenBy ?? []) : []; → const named = [...finishedTasks.keys()];
+// witness: apps/web/src/components/chat/timelineRows/backgroundRows.logic.ts | const named = trigger?.kind === "wake" ? (trigger.wokenBy ?? []) : []; → const named = [...finishedTasks.keys()];
 it("CS-WOKE-QUOTE: A run the agent opened itself quotes what its record names as having woken it: the task named, never another that ended between the runs, also one whose end landed after the run began; a run whose record names nothing says nothing of what woke it; breaks: a wake quotes every task that ended before it by the clock, or a late word goes unquoted", () => {
   expect({
     named: wokeOf(records(["work-2"], 20, 25)),

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
+import type { MessagesTimelineRow } from "./timelineRows/row";
 import type { MarkLine } from "./RunMarks";
 import type { Rooms } from "./runRoom";
 import type { Travels } from "./runTravel";

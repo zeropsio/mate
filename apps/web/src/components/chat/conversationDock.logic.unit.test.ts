@@ -140,7 +140,7 @@ it("CS18: When helpers wait and fail together the tray names neither and opens t
   });
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |   const drawAfterWork = !input.isWorking && input.afterWorkHasRows === true; →   const drawAfterWork = !input.isWorking;
+// witness: apps/web/src/components/chat/timelineRows/tail.logic.ts |   const drawAfterWork = !input.isWorking && input.afterWorkHasRows === true; →   const drawAfterWork = !input.isWorking;
 it("CS34: After a turn the conversation's tray stands only for helpers still at work, never for the Mate's own background jobs, which stand on the run that sent them; breaks: a running job is said twice, on its run's card and again in a tray under it", () => {
   const after = (afterWorkHasRows: boolean) =>
     deriveMessagesTimelineRows({

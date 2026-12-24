@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { wordsJustStood } from "./wordsLanding";
-import type { FoldsFrom, MessagesTimelineRow } from "./MessagesTimeline.logic";
+import type { FoldsFrom, MessagesTimelineRow } from "./timelineRows/row";
 
 /**
  * Where the Mate at work last stood, per run, while this page drew it: its

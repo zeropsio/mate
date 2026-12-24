@@ -1,0 +1,103 @@
+import type { CrewSeam } from "@t3tools/contracts";
+import type { WorkLogEntry } from "../../../session-logic";
+import type { ChapterTask } from "../chapterTask";
+import type { MessagesTimelineRow } from "./row";
+
+/** A crew seam's line, placed where the engine drew it. */
+export function crewSeamRow(
+  id: string,
+  work: WorkLogEntry,
+  seam: CrewSeam,
+): Extract<MessagesTimelineRow, { kind: "crew-seam" }> {
+  return { kind: "crew-seam", id, createdAt: work.createdAt, seam, words: work.label };
+}
+
+/** Words that hold a crew's card: a `crew-run` or `crew-ask` fence (`ChatMarkdown`). */
+const CREW_FENCE = /^\s*```\s*crew-(?:run|ask)\b/mu;
+
+/**
+ * Which taken Board tasks a crew's card stands for in the conversation, decided from its rows so
+ * it holds after the run ended: a task whose chapter holds the Mate's words with a crew fence
+ * (those rows: `cards`), or whose crew run stands as its own row here. That card is the task's
+ * one card, titled by it; its chapter's heading and its Board card draw nothing.
+ */
+export function crewCardTasks(
+  rows: ReadonlyArray<MessagesTimelineRow>,
+  chapters: ReadonlyMap<number, ChapterTask>,
+): { readonly tasks: ReadonlySet<string>; readonly cards: ReadonlySet<number> } {
+  const tasks = new Set<string>();
+  const cards = new Set<number>();
+  for (const [index, chapter] of chapters) {
+    const row = rows[index];
+    if (row?.kind !== "message" || !CREW_FENCE.test(row.message.text)) continue;
+    tasks.add(chapter.taskId);
+    cards.add(index);
+  }
+  for (const row of rows)
+    if (row.kind === "crew-run" && row.run.taskId !== null) tasks.add(row.run.taskId);
+  return { tasks, cards };
+}
+
+/** A run's end report, as a crew card carries it. */
+type RunEnd = NonNullable<
+  NonNullable<Extract<MessagesTimelineRow, { kind: "crew-card" }>["task"]["typed"]>["runEnd"]
+>;
+
+/** The run a crew card's end report names; none for a report recorded before it named one. */
+function reportedRun(row: MessagesTimelineRow | undefined): string | undefined {
+  return row?.kind === "crew-card" ? row.task.typed?.runEnd?.run : undefined;
+}
+
+/**
+ * The reports that stand right under their own run's card: that card says how the run ended, and
+ * the answer under it is the turn its report woke, so the report draws no row of its own.
+ */
+export function reportsUnderTheirRun(
+  rows: ReadonlyArray<MessagesTimelineRow>,
+): ReadonlyArray<number> {
+  return rows.flatMap((row, index) => {
+    const run = reportedRun(row);
+    const above = rows[index - 1];
+    return run !== undefined && above?.kind === "crew-run" && above.run.runId === run
+      ? [index]
+      : [];
+  });
+}
+
+/**
+ * The crew's end reports a run's card already says, so the run says itself once: a report naming
+ * the card whose press started the run (that card draws it), and one whose run has its card in the
+ * conversation (`crewRunsIn`), loaded or not, so a report keeps one look however far back the
+ * conversation is read. With no card of its run here, a report is a card of its own. A run
+ * reported again (a stopped run's piece accepted afterwards lands, and its report is sent anew)
+ * says itself where it first reported, with what its newest report says (`restated`); each later
+ * report of it is the crew's one line.
+ */
+export function runReports(
+  rows: ReadonlyArray<MessagesTimelineRow>,
+  /** The runs that have their own card in the conversation, wherever it stands. */
+  runCards: ReadonlySet<string>,
+): {
+  readonly told: ReadonlySet<number>;
+  readonly restated: ReadonlyMap<number, RunEnd>;
+} {
+  const told = new Set<number>();
+  const first = new Map<string, { readonly index: number; readonly receipt: RunEnd }>();
+  const newest = new Map<string, RunEnd>();
+  rows.forEach((row, index) => {
+    const receipt = row.kind === "crew-card" ? row.task.typed?.runEnd : undefined;
+    if (receipt === undefined) return;
+    if (receipt.ask !== undefined || (receipt.run !== undefined && runCards.has(receipt.run)))
+      told.add(index);
+    if (receipt.run === undefined) return;
+    newest.set(receipt.run, receipt);
+    if (first.has(receipt.run)) told.add(index);
+    else first.set(receipt.run, { index, receipt });
+  });
+  const restated = new Map<number, RunEnd>();
+  for (const [run, { index, receipt }] of first) {
+    const latest = newest.get(run);
+    if (latest !== undefined && latest !== receipt) restated.set(index, latest);
+  }
+  return { told, restated };
+}

@@ -60,7 +60,7 @@ import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import type { DeliveryWords } from "./deliveryWords.logic";
 import { type DrawnChangeNotice, formatWorkDuration } from "./conversation.logic";
-import type { ConversationEvent, MessagesTimelineRow } from "./MessagesTimeline.logic";
+import type { ConversationEvent, MessagesTimelineRow } from "./timelineRows/row";
 import { RUN_END_PRESSES, waitedWords } from "./runCard.logic";
 import { TEXT_EDGE } from "./runTray";
 import { Text } from "~/components/ui/text";

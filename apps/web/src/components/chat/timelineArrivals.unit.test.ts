@@ -2,17 +2,17 @@ import { MessageId, TurnId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import type { TimelineEntry } from "../../session-logic";
+import { deriveMessagesTimelineRows } from "./MessagesTimeline.logic";
 import {
-  deriveMessagesTimelineRows,
   endArrivals,
   historicalInsertions,
   earlierTurnsRead,
   earlierTurnsReached,
-  idleSeamDrops,
   messagesMovedUnderCard,
-  rowGap,
-  type MessagesTimelineRow,
-} from "./MessagesTimeline.logic";
+} from "./timelineRows/reading.logic";
+import { idleSeamDrops } from "./timelineRows/folds.logic";
+import { rowGap } from "./timelineRows/gaps.logic";
+import type { MessagesTimelineRow } from "./timelineRows/row";
 import { turnRunCards } from "./__fixtures__/runCards";
 import { deliveryWords } from "./deliveryWords.logic";
 import { createEndFollow, endReach } from "./timelineEndFollow";
@@ -46,7 +46,7 @@ const order = (timelineEntries: ReadonlyArray<TimelineEntry>) =>
     notices: ["branch-changed"],
   }).map((row) => row.id);
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |   const tail = previous.findLast(ownRow); →   const tail = previous.at(-1);
+// witness: apps/web/src/components/chat/timelineRows/reading.logic.ts |   const tail = previous.findLast(ownRow); →   const tail = previous.at(-1);
 it("CS12: A message sent while a notice stands at the conversation's end arrives at the end, above the notice, and never joins as history; breaks: the sent message is placed in one frame and the column jumps instead of gliding", () => {
   const before = order([message("asks", "10:00"), message("answer", "10:05", "turn-1")]);
   const after = order([
@@ -60,7 +60,7 @@ it("CS12: A message sent while a notice stands at the conversation's end arrives
   }).toEqual({ history: [], arrivals: ["sent"] });
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     if (next === undefined || next.kind === "notice" || idle(next)) drops.push(index); →     if (idle(next)) drops.push(index);
+// witness: apps/web/src/components/chat/timelineRows/folds.logic.ts |     if (next === undefined || next.kind === "notice" || idle(next)) drops.push(index); →     if (idle(next)) drops.push(index);
 it("CS14: A line of time, a day's or a pause's, stands only before a row it dates: one whose entry drew no row, left last or with only the end's notices after it, is not drawn; breaks: a conversation ends in a date line with nothing under it", () => {
   const day = (id: string): MessagesTimelineRow => ({
     kind: "seam",
@@ -86,7 +86,7 @@ it("CS14: A line of time, a day's or a pause's, stands only before a row it date
   expect(idleSeamDrops([day("a"), waits])).toEqual([]);
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |   return new Set(rows.slice(read).flatMap((row) => (row.kind === "seam" ? [] : [row.id]))); →   return new Set(rows.flatMap((row) => (row.kind === "seam" ? [] : [row.id])));
+// witness: apps/web/src/components/chat/timelineRows/reading.logic.ts |   return new Set(rows.slice(read).flatMap((row) => (row.kind === "seam" ? [] : [row.id]))); →   return new Set(rows.flatMap((row) => (row.kind === "seam" ? [] : [row.id])));
 it("CS15: When earlier turns land above the conversation, every row of the turns read may hold the reader's place, which begin at their first message, so the list keeps the first of them in its own view: never a line of time, nor a row kept from earlier turns above them, which joins its turn far above; breaks: the reader is thrown thousands of pixels, following a kept approval or a day line to where it now stands, or nothing holds the place because the one row held was cut off at the top of the view", () => {
   const row = (id: string, kind = "message") => ({ id, kind });
   const kept = row("approval-kept", "record");
@@ -146,7 +146,7 @@ it("CS-QUEUEDWAITS: A message sent while the Mate works and held in the queue fo
   expect(receiptOf(false)).toEqual([]);
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     if (now !== undefined && cardNow !== undefined && cardNow < now) moved.add(row.id); →     if (now !== undefined && cardNow !== undefined && cardNow > now) moved.add(row.id);
+// witness: apps/web/src/components/chat/timelineRows/reading.logic.ts |     if (now !== undefined && cardNow !== undefined && cardNow < now) moved.add(row.id); →     if (now !== undefined && cardNow !== undefined && cardNow > now) moved.add(row.id);
 it("CS-QUEUED-GLIDE: A message that waited in the queue above the working card and stands under that card once its run ends is told as moved, so it glides there; one still waiting above the card, and the person's message that opened the card, stay put; breaks: the waiting message jumps hundreds of pixels in one frame, or a message that never moved glides", () => {
   const person = (id: string, queued: boolean) =>
     ({ kind: "message", id, message: { queued } }) as const;
@@ -225,7 +225,7 @@ it("CS-GREWABOVE: Rows not yet drawn above the view taking a new estimate move t
   }
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |         entry.message.stoppedUnread !== undefined →         entry.message.stoppedUnread === undefined
+// witness: apps/web/src/components/chat/timelineRows/personRows.logic.ts |         entry.message.stoppedUnread !== undefined →         entry.message.stoppedUnread === undefined
 it("CS-STOPPED-UNREAD: A message the person steered into a turn and stopped before the Mate read it stands under the stopped card as not read because they stopped the Mate, with why and what they can do; a message read stays plain; breaks: it reads as a message the Mate reads at its next step, though nothing runs after a Stop", () => {
   const turn = TurnId.make("thread-ada/r/1");
   const step: TimelineEntry = {
@@ -296,7 +296,7 @@ it("CS-STOPPED-UNREAD: A message the person steered into a turn and stopped befo
     expect(`${each.line} ${each.why}`).not.toMatch(/reads it|next step|may not have/iu);
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |   if (!input.moved || input.loading || !input.towardTop || input.line === null) return false; →   if (input.loading || !input.towardTop || input.line === null) return false;
+// witness: apps/web/src/components/chat/timelineRows/reading.logic.ts |   if (!input.moved || input.loading || !input.towardTop || input.line === null) return false; →   if (input.loading || !input.towardTop || input.line === null) return false;
 it("CS-EARLIERREACHED: Scrolling up toward the line of earlier turns loads them by itself once it is within a screen above the view, once per move of the person's, never while a page is on its way and never on a scroll down; breaks: a page that lands leaving the line in sight asks for the next one by itself, and the conversation loads its whole history in a loop", () => {
   const view = { top: 100, bottom: 900 };
   const near = { top: -500, bottom: -460 };
@@ -319,7 +319,7 @@ it("CS-EARLIERREACHED: Scrolling up toward the line of earlier turns loads them 
   expect(reached({ moved: false })).toBe(false);
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | return endsInCopyLine(previous) ? "run-after-words" : "run"; → return isMateProse(previous) ? "run-after-words" : "run";
+// witness: apps/web/src/components/chat/timelineRows/gaps.logic.ts | return endsInCopyLine(previous) ? "run-after-words" : "run"; → return isMateProse(previous) ? "run-after-words" : "run";
 it("CS-CARDROOM: What follows an answer that left a change's card keeps a whole turn's room from that card, and a copy line's room less only under words that end in one; breaks: on a phone the Mate's next message sticks to the change card over it", () => {
   const answer = (cards: ReadonlyArray<{ readonly number: number }>) =>
     ({ kind: "message", message: { role: "assistant" }, report: { cards } }) as never;

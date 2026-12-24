@@ -26,7 +26,7 @@ import { MateMessageRunLine, MateMessageRunMark } from "../zerops/MateMessageRow
 import { echoOfMessage } from "./messagePictures.logic";
 import { Text } from "../ui/text";
 import { MateFace } from "../zerops/primitives";
-import type { PersonInto, RecordItem } from "./MessagesTimeline.logic";
+import type { PersonInto, RecordItem } from "./timelineRows/row";
 import { TimelineRowCtx } from "./timelineContext";
 import { formatDayAwareTimestamp } from "../../timestampFormat";
 import { YOU } from "../zerops/SidebarMateRow.logic";

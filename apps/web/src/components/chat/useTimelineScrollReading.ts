@@ -10,7 +10,7 @@ import {
 } from "@t3tools/client-runtime/zerops/timelineFollow";
 import { takeOwnScroll } from "./timelineEndFollow";
 import { wheelHandedToList } from "./timelineScrollTarget";
-import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
+import type { MessagesTimelineRow } from "./timelineRows/row";
 import type { useTimelineMotion } from "./useTimelineMotion";
 import type { useTimelinePersonInput } from "./useTimelinePersonInput";
 

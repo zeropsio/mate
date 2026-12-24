@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 
-import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
+import type { MessagesTimelineRow } from "./timelineRows/row";
 
 /** A draft's first rows, drawn over the list until the measured list stands in their place (see `draftRows`). */
 export function TimelineDraftRows({

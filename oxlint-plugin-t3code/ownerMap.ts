@@ -216,6 +216,38 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // A conversation's rows, in the order they are read: each kind of row has its own file in
+    // timelineRows, and deriveMessagesTimelineRows puts them together. A row's drawing takes the row.
+    concept: "a conversation's rows",
+    owner: [
+      `${WEB}/components/chat/MessagesTimeline.logic.ts`,
+      `${WEB}/components/chat/timelineRows/asks.logic.ts`,
+      `${WEB}/components/chat/timelineRows/attached.logic.ts`,
+      `${WEB}/components/chat/timelineRows/backgroundRows.logic.ts`,
+      `${WEB}/components/chat/timelineRows/cache.ts`,
+      `${WEB}/components/chat/timelineRows/chapters.logic.ts`,
+      `${WEB}/components/chat/timelineRows/crewRows.logic.ts`,
+      `${WEB}/components/chat/timelineRows/folds.logic.ts`,
+      `${WEB}/components/chat/timelineRows/gaps.logic.ts`,
+      `${WEB}/components/chat/timelineRows/input.ts`,
+      `${WEB}/components/chat/timelineRows/loose.logic.ts`,
+      `${WEB}/components/chat/timelineRows/pauses.logic.ts`,
+      `${WEB}/components/chat/timelineRows/personRows.logic.ts`,
+      `${WEB}/components/chat/timelineRows/placed.logic.ts`,
+      `${WEB}/components/chat/timelineRows/reading.logic.ts`,
+      `${WEB}/components/chat/timelineRows/record.logic.ts`,
+      `${WEB}/components/chat/timelineRows/refusals.logic.ts`,
+      `${WEB}/components/chat/timelineRows/row.ts`,
+      `${WEB}/components/chat/timelineRows/seams.logic.ts`,
+      `${WEB}/components/chat/timelineRows/stable.logic.ts`,
+      `${WEB}/components/chat/timelineRows/tail.logic.ts`,
+      `${WEB}/components/chat/timelineRows/turns.logic.ts`,
+      `${WEB}/components/chat/timelineRows/words.logic.ts`,
+    ],
+    answer: ["deriveMessagesTimelineRows"],
+    derive: [],
+  },
+  {
     // How a conversation's subagents stand: which work and which ended, and of each its mark, word,
     // line, time and tokens. The Subagents page and an opened subagent draw these answers.
     concept: "how a subagent stands",

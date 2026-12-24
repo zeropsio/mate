@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useUiStateStore } from "~/uiStateStore";
-import type { TimelineLatestTurn } from "./MessagesTimeline.logic";
+import type { TimelineLatestTurn } from "./timelineRows/row";
 
 /** Where the person left off in the conversation on screen (`MessagesTimeline`'s new-since line). */
 export function useTimelineNewSince(

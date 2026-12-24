@@ -62,18 +62,13 @@ import { deriveTimelineEntries } from "../../session-logic";
 import type { QueuedComposerMessage } from "../../queuedMessageStore";
 import { ExpandedImagePreview } from "./ExpandedImagePreview";
 import { type RememberedTimelinePosition, readTimelinePosition } from "./timelineScrollAnchoring";
-import {
-  EARLIER_SEAM_ID,
-  createMessagesTimelineRowsCache,
-  conversationSpeaker,
-  deriveMessagesTimelineRows,
-  livePauseId,
-  livePauseStageId,
-  helperFinishesOf,
-  type MessagesTimelineRow,
-  type TimelineLatestTurn,
-  type MateAway,
-} from "./MessagesTimeline.logic";
+import { EARLIER_SEAM_ID } from "./timelineRows/seams.logic";
+import { createMessagesTimelineRowsCache } from "./timelineRows/cache";
+import { conversationSpeaker } from "./timelineRows/words.logic";
+import { deriveMessagesTimelineRows } from "./MessagesTimeline.logic";
+import { livePauseId, livePauseStageId } from "./timelineRows/pauses.logic";
+import { helperFinishesOf } from "./timelineRows/backgroundRows.logic";
+import type { MessagesTimelineRow, TimelineLatestTurn, MateAway } from "./timelineRows/row";
 import type { ThreadEndNotice } from "./threadErrorNotice.logic";
 import { TooltipScrollDismissArea } from "../ui/tooltip";
 import { BareChangeNumbersProvider } from "../zerops/BareChangeNumber";

@@ -573,7 +573,7 @@ export interface ConversationTurn {
   readonly endMs: number;
 }
 
-interface ConversationStructure {
+export interface ConversationStructure {
   readonly turns: ReadonlyArray<ConversationTurn>;
   /** Timeline indexes no turn owns (a loose message, a landing between turns). */
   readonly looseIndexes: ReadonlySet<number>;

@@ -12,7 +12,8 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 
 import { revealStep } from "../ask/askReveal.logic";
-import { headedTask, type MessagesTimelineRow } from "./MessagesTimeline.logic";
+import { headedTask } from "./timelineRows/chapters.logic";
+import type { MessagesTimelineRow } from "./timelineRows/row";
 import { taskCardSearch } from "./taskCardSearch";
 
 /** The conversation's earlier turns, as its list reads them (`MessagesTimeline`'s `loadEarlier`). */

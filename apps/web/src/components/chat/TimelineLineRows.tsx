@@ -13,7 +13,7 @@ import { TimelineEarlierSeam } from "./TimelineEarlierSeam";
 import { CrewReport } from "../ask/CrewReport";
 import { CrewTaskCard } from "../zerops/crew/CrewTaskCard";
 import { TaskChapter } from "../zerops/MateTaskCard";
-import type { MessagesTimelineRow as TimelineRow } from "./MessagesTimeline.logic";
+import type { MessagesTimelineRow as TimelineRow } from "./timelineRows/row";
 
 /** A task at its turn's start, read by its own id for the Mate living in its environment. */
 export function TaskCardTimelineRow({

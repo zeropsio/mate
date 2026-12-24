@@ -16,7 +16,7 @@ import { useCrewTaskFrame } from "../ask/useCrewTaskCard";
 import { SightedCard } from "../ask/SightedCard";
 import { useCrewTask } from "../../zerops/crew/useCrewRunTask";
 import { crewRunCardId } from "./conversationCards.logic";
-import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
+import type { MessagesTimelineRow } from "./timelineRows/row";
 import { TEXT_EDGE_OUT } from "./runTray";
 import { TimelineRowCtx } from "./timelineContext";
 

@@ -14,7 +14,7 @@ import { useContext, useMemo } from "react";
 import { useAccountOrgId, useProjection } from "../../zerops/accountData";
 import { useZeropsSessionOptional } from "../../zerops/sessionContext";
 import type { OutcomeModel } from "./conversation.logic";
-import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
+import type { MessagesTimelineRow } from "./timelineRows/row";
 import { changeRows, changesUnread, type ResultFacts, type ResultRow } from "./runResult.logic";
 import { useMateGroup } from "../../zerops/useMateGroup";
 import { HandedResultFactsContext } from "./runResultFacts";

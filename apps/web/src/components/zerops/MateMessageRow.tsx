@@ -54,7 +54,7 @@ import { useMateLook } from "../../zerops/useMateLook";
 import { useOpenMate } from "../../zerops/useOpenMate";
 import ChatMarkdown from "../ChatMarkdown";
 import { SpeakerTurn } from "../chat/SpeakerTurn";
-import type { AwaitedMateAnswer, MessagesTimelineRow } from "../chat/MessagesTimeline.logic";
+import type { AwaitedMateAnswer, MessagesTimelineRow } from "../chat/timelineRows/row";
 import { TimelineRowCtx } from "../chat/timelineContext";
 import { DetailRow, spanOf } from "../chat/DetailRow";
 import { NoteMark } from "../chat/ConversationRows";

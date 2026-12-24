@@ -3,7 +3,7 @@ import { useMemo } from "react";
 
 import { useCrewOnTask } from "~/zerops/crew/useBoardCrewGive";
 import { useAppTaskSource } from "~/zerops/useTaskSourceSettings";
-import type { UpNextTask } from "./MessagesTimeline.logic";
+import type { UpNextTask } from "./timelineRows/row";
 import { useMateGroup } from "../../zerops/useMateGroup";
 
 const NONE: ReadonlyArray<UpNextTask> = [];

@@ -11,7 +11,7 @@ import { create } from "zustand";
 
 import { watchIntersections } from "../../lib/restingIntersections";
 import { showAskInConversation } from "../ask/askReveal";
-import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
+import type { MessagesTimelineRow } from "./timelineRows/row";
 import {
   type CardSide,
   type DrawnCard,

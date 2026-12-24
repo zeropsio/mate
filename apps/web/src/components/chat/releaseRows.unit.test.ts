@@ -40,7 +40,7 @@ const entries: ReadonlyArray<TimelineEntry> = [
   said("answer-1", "10:25:00", "turn-1"),
 ];
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |         rows.push(line); →         push({ kind: "event", key: line.id, at: line.createdAt, event: line.event });
+// witness: apps/web/src/components/chat/timelineRows/record.logic.ts |         rows.push(line); →         push({ kind: "event", key: line.id, at: line.createdAt, event: line.event });
 it("CS-RELEASE-UNFOLDED: A release that went live while a turn ran stands as its own line after that turn, never inside the turn's folded work; breaks: production's newest version is hidden in a fold and the last visible release line names an older one", () => {
   const rows = deriveMessagesTimelineRows({
     runCards: turnRunCards(entries),

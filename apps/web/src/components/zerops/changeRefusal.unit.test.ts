@@ -11,7 +11,7 @@ import { fixRequestPrompt } from "../../zerops/fixRequest";
 import { setupFailureEvidence } from "../../design/mate-notice.fixtures";
 import { setupFailedNotice } from "../chat/conversationNotices";
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | ask: "Find out why, fix it, and try again.", → ask: refusal.error,
+// witness: apps/web/src/components/chat/timelineRows/refusals.logic.ts | ask: "Find out why, fix it, and try again.", → ask: refusal.error,
 it("MN265: A draft repair press prefills the summary and action without copying the tool's diagnostic into the composer", () => {
   const timeline = unresolvedChangeConversation.props.timeline.timeline;
   const rows = deriveMessagesTimelineRows({
@@ -44,7 +44,7 @@ it("MN267: A setup failure offers a repair only while its conversation is at res
   expect(working.id).toBe(resting.id);
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | .findLast((row) => row !== null); → .find((row) => row !== null);
+// witness: apps/web/src/components/chat/timelineRows/turns.logic.ts | .findLast((row) => row !== null); → .find((row) => row !== null);
 it('MN291: A turn that failed to prepare a draft more than once tells its last refusal, once; breaks: the same "Draft needs attention" line repeats under the answer for every try', () => {
   const timeline = unresolvedChangeConversation.props.timeline.timeline;
   const rows = deriveMessagesTimelineRows({
@@ -62,7 +62,7 @@ it('MN291: A turn that failed to prepare a draft more than once tells its last r
   expect(errors).toEqual(['No working copy was found for branch "hide-sold-out-products".']);
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | drafts.takenAt > Date.parse(returnedAt ?? entry.createdAt) || → false ||
+// witness: apps/web/src/components/chat/timelineRows/refusals.logic.ts | drafts.takenAt > Date.parse(returnedAt ?? entry.createdAt) || → false ||
 it("MN379: A later ready draft or the end of the named work retires its repair line", () => {
   const { timeline } = unresolvedChangeConversation.props.timeline;
   type Entry = (typeof timeline.timelineEntries)[number];
@@ -136,7 +136,7 @@ it("MN379: A later ready draft or the end of the named work retires its repair l
   expect(notice(dropped(7))).toBe(false);
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | for (const ask of asks) rows.push(ask); → for (const ask of asks) if (answer === null) rows.push(ask);
+// witness: apps/web/src/components/chat/timelineRows/turns.logic.ts | for (const ask of asks) rows.push(ask); → for (const ask of asks) if (answer === null) rows.push(ask);
 it("MN293: An ask a Mate made in a turn (where its code lives, connecting a repository to GitHub, a vault value, where to start, work for the Board) stands as its own row under the turn's answer, in the order asked, open or settled, and under the turn where it has no answer; breaks: an answered ask moves into the answer's card, a turn loses its asks, or the asks stand out of the order asked", () => {
   const timeline = settledAsksConversation.props.timeline.timeline;
   const turnId = TurnId.make("keep-shop-code");
@@ -203,7 +203,7 @@ it("MN293: An ask a Mate made in a turn (where its code lives, connecting a repo
   expect(asked).toEqual(["origin-request", "vault-request", "board-request"]);
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |   if (press === null && drafts.endedAt > Date.parse(returnedAt ?? entry.createdAt)) return null; →   if (press === null && drafts.endedAt > Infinity) return null;
+// witness: apps/web/src/components/chat/timelineRows/refusals.logic.ts |   if (press === null && drafts.endedAt > Date.parse(returnedAt ?? entry.createdAt)) return null; →   if (press === null && drafts.endedAt > Infinity) return null;
 it("MN480: The notice that HQ's open limit is reached stands until one of the Mate's changes merges or is dropped after it, and a change that ended before it lifts nothing; breaks: the conversation still tells the person to make room after they merged one", () => {
   const { timelineEntries } = limitedChangeConversation.props.timeline.timeline;
   const input = {
@@ -231,7 +231,7 @@ it("MN480: The notice that HQ's open limit is reached stands until one of the Ma
   expect(limitNotices([...timelineEntries, ended("2026-11-20T10:00:00.000Z")])).toBe(0);
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     if (refusal != null && !atWork) rows.push(refusal); →     if (refusal != null) rows.push(refusal);
+// witness: apps/web/src/components/chat/timelineRows/turns.logic.ts |     if (refusal != null && !atWork) rows.push(refusal); →     if (refusal != null) rows.push(refusal);
 it("MN553: A refused Draft call is told only once its run stops working: nothing while the Mate still works on it, the notice once the run ends with no later Draft ready, nothing once one is; breaks: the conversation says the Draft needs attention while the Mate is fixing it", () => {
   const { timelineEntries } = unresolvedChangeConversation.props.timeline.timeline;
   const startedAt = timelineEntries.find((entry) => entry.kind === "message")!.createdAt;
@@ -273,7 +273,7 @@ it("MN553: A refused Draft call is told only once its run stops working: nothing
   expect(notices(false, [ready])).toBe(0);
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |       (turnId != null && drafts.takenTurns.has(turnId)) || →       false ||
+// witness: apps/web/src/components/chat/timelineRows/refusals.logic.ts |       (turnId != null && drafts.takenTurns.has(turnId)) || →       false ||
 it('MN-READYTURN: A Draft refusal is settled for good once a Draft became ready in the same turn, before the refusal or after it, whatever address the ready answer names; breaks: "Draft needs attention" stands under a reply that says the Draft is ready', () => {
   const { timeline } = unresolvedChangeConversation.props.timeline;
   type Entry = (typeof timeline.timelineEntries)[number];

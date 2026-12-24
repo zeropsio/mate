@@ -28,7 +28,7 @@ import { MessageCopyButton } from "./MessageCopyButton";
 import {
   resolveAssistantMessageCopyState,
   shouldPreserveAssistantLineBreaks,
-} from "./MessagesTimeline.logic";
+} from "./timelineRows/words.logic";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { deriveDisplayedUserMessageState } from "~/lib/terminalContext";
 import { cn } from "~/lib/utils";
@@ -51,7 +51,7 @@ import {
 import { ChangeChipMomentContext } from "../zerops/ZeropsChangeLinkChip";
 import { TurnChangeContext } from "../zerops/BareChangeNumber";
 import { ChapterTaskContext, WordsItemContext } from "./chapterTask";
-import type { CrewTaskOutcome, MessagesTimelineRow as TimelineRow } from "./MessagesTimeline.logic";
+import type { CrewTaskOutcome, MessagesTimelineRow as TimelineRow } from "./timelineRows/row";
 import { CrewSeamActivity } from "../zerops/crew/CrewTaskCard";
 import { Text } from "~/components/ui/text";
 import { MateFace } from "../zerops/primitives";

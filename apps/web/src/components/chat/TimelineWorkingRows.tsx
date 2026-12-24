@@ -6,7 +6,7 @@ import { TurnReport } from "./TurnReport";
 import { ConversationWorking } from "./ConversationWorking";
 import { easeRooms, type Rooms } from "./runRoom";
 import { TimelineRowCtx, TimelineWorkingCtx } from "./timelineContext";
-import type { MessagesTimelineRow as TimelineRow } from "./MessagesTimeline.logic";
+import type { MessagesTimelineRow as TimelineRow } from "./timelineRows/row";
 import type { OutcomeModel } from "./conversation.logic";
 
 /**

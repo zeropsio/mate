@@ -33,11 +33,8 @@ import {
   toolGroupAction,
   type ToolGroupAction,
 } from "@t3tools/client-runtime/work-log/presentation";
-import {
-  capitalizePhrase,
-  workEntryIsVisibleInGroup,
-  type MessagesTimelineRow,
-} from "./MessagesTimeline.logic";
+import { capitalizePhrase, workEntryIsVisibleInGroup } from "./timelineRows/words.logic";
+import type { MessagesTimelineRow } from "./timelineRows/row";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { cn } from "~/lib/utils";
 import type { TimestampFormat } from "@t3tools/contracts/settings";

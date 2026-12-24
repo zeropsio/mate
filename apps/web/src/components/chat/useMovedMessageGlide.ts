@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import type { LegendListRef } from "@legendapp/list/react";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
-import { messagesMovedUnderCard, waitsInQueue, type MovedRow } from "./MessagesTimeline.logic";
+import { messagesMovedUnderCard, waitsInQueue, type MovedRow } from "./timelineRows/reading.logic";
 import { FOLLOW_TAU_MS, approach } from "./runMotion.logic";
 import { watchPainted } from "./wordsLanding";
 

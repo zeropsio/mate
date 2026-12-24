@@ -15,7 +15,8 @@ import { expect, it } from "vite-plus/test";
 import { handedChanges } from "../../design/handed-work.fixtures";
 import type { TimelineEntry } from "../../session-logic";
 import { changeAnchor, rowCardAnchors } from "./conversationCards.logic";
-import { deriveMessagesTimelineRows, type MessagesTimelineRow } from "./MessagesTimeline.logic";
+import { deriveMessagesTimelineRows } from "./MessagesTimeline.logic";
+import type { MessagesTimelineRow } from "./timelineRows/row";
 import { type DrawnWork, drawsChangeCard, useDrawnWork } from "./drawnWork";
 import { resultRows, type ResultFacts } from "./runResult.logic";
 import { HandedResultFactsContext } from "./runResultFacts";
@@ -268,13 +269,13 @@ const offerRows = (isWorking: boolean) => {
   }).flatMap((row) => rowCardAnchors(row));
 };
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |         atWork && →         !atWork &&
+// witness: apps/web/src/components/chat/timelineRows/asks.logic.ts | if (atWork && item.operation.proposal → if (!atWork && item.operation.proposal
 it("CS33: A release the Mate offers mid-run stands in the conversation only once that run stops working, under its answer; breaks: the release card stands under a run still working, as if the Mate were done", () => {
   expect(offerRows(true)).not.toContain("offer-v0.1.1");
   expect(offerRows(false)).toContain("offer-v0.1.1");
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |       const name = input.runCards[turn.turnId ?? ""]?.agent; →       const name = input.runCards[turn.turnId ?? ""]?.openerMessageId;
+// witness: apps/web/src/components/chat/timelineRows/turns.logic.ts |       const name = input.runCards[turn.turnId ?? ""]?.agent; →       const name = input.runCards[turn.turnId ?? ""]?.openerMessageId;
 it("CS-RUNAGENT: A turn's line names the agent its run's card names (`EngineRunCard.agent`), and a turn whose card names none says none; breaks: after a reload a turn written on Grok reads only its time, and after Load earlier turns the same turn reads on Grok", () => {
   const inTurn = (id: string, time: string, turn: string, text: string): TimelineEntry => {
     const entry = said(id, time, "assistant", text);
@@ -299,7 +300,7 @@ it("CS-RUNAGENT: A turn's line names the agent its run's card names (`EngineRunC
   expect(agents).toEqual(["Grok"]);
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |   if (input.compactingSince != null) { →   if (input.compactingSince === -1) {
+// witness: apps/web/src/components/chat/timelineRows/tail.logic.ts |   if (input.compactingSince != null) { →   if (input.compactingSince === -1) {
 it("CS-COMPACTING: While the engine summarises the earlier conversation on its own, the conversation's end says so on the line a typed /compact draws, its clock from when it began, and nothing works; once it ends the line goes; breaks: messages queued behind it wait under a conversation that shows nothing happening", () => {
   const since = Date.parse("2026-12-21T00:15:56.000Z");
   const rowsWith = (compactingSince: number | null) =>

@@ -9,11 +9,8 @@ import {
   type RefObject,
 } from "react";
 import type { LegendListRef } from "@legendapp/list/react";
-import {
-  earlierTurnsRead,
-  earlierTurnsReached,
-  type MessagesTimelineRow,
-} from "./MessagesTimeline.logic";
+import { earlierTurnsRead, earlierTurnsReached } from "./timelineRows/reading.logic";
+import type { MessagesTimelineRow } from "./timelineRows/row";
 
 /** What hands the page back to the person while earlier turns are being placed. */
 const GESTURES = ["wheel", "touchmove", "keydown", "pointerdown"] as const;

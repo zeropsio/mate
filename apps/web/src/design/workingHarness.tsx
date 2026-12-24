@@ -1,6 +1,6 @@
 import { cn } from "~/lib/utils";
 import { RUN_BAND, RUN_TRAY_SLICE } from "~/components/chat/runTray";
-import { assembleRecordCard } from "../components/chat/MessagesTimeline.logic";
+import { assembleRecordCard } from "../components/chat/timelineRows/record.logic";
 /**
  * A run's card in every state it reaches: its heading, its chat in one
  * scroll with the Mate's face beside what it is on, what runs alongside it,
@@ -30,7 +30,7 @@ import type {
   MessagesTimelineRow,
   RunStatus,
   RecordItem,
-} from "~/components/chat/MessagesTimeline.logic";
+} from "~/components/chat/timelineRows/row";
 import { BrowserStrip } from "~/components/chat/BrowserStrip";
 import { RunChat } from "~/components/chat/RunChat";
 import { ZeropsOperationCard } from "~/components/zerops/ZeropsOperationCard";

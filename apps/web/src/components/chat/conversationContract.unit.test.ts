@@ -336,7 +336,7 @@ const shapeOfState = (name: string) => {
   return rows === null ? ["no thread"] : shapeOf(rows);
 };
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | if (working) { → if (false) {
+// witness: apps/web/src/components/chat/timelineRows/turns.logic.ts | if (working) { → if (false) {
 it("CS-TURN-CARD: A person's turn is one card under their message: at work, its card stands live with its working row; ended after work, a settled card with the answer under it; ended with words alone, the worked line over the answer and no card; breaks: a turn draws as loose parts with no card, or a finished card holds its working row", () => {
   expect(
     Object.fromEntries(["running", "ended", "wordsOnly"].map((name) => [name, shapeOfState(name)])),
@@ -389,7 +389,7 @@ it("CS-QUEUED-LINE: A message sent into a working run is one bubble in that run'
   });
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     rows.push(...exchanges); →     rows.splice(rows.findLastIndex((row) => row.kind === "record"), 0, ...exchanges);
+// witness: apps/web/src/components/chat/timelineRows/turns.logic.ts |     rows.push(...exchanges); →     rows.splice(rows.findLastIndex((row) => row.kind === "record"), 0, ...exchanges);
 it("CS-QUEUED-UNREAD: A message still waiting in the queue behind the working run, a turn the agent opened itself included, stands queued after that run's card, where its own card will follow it; breaks: the queued message stands between the message that started the run and the run's card", () => {
   expect(shapeOfState("queuedUnread")).toEqual([
     "kind=seam seam=day",
@@ -403,7 +403,7 @@ it("CS-QUEUED-UNREAD: A message still waiting in the queue behind the working ru
   ]);
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |         if (delivery !== null) →         if (delivery !== null || stretch.lead.message.queued === true)
+// witness: apps/web/src/components/chat/timelineRows/turns.logic.ts |         if (delivery !== null) →         if (delivery !== null || stretch.lead.message.queued === true)
 it("CS-QUEUED-FOLD: Messages waiting in a row behind the working run stand after its card in the order sent, each once, and the card holds no line of them; breaks: the card also says the waiting messages are next, so each is said twice", () => {
   expect(shapeOfState("queuedTwo")).toEqual([
     "kind=seam seam=day",
@@ -475,7 +475,7 @@ it("CS-COMPACTION: The engine's own compaction after an answer draws no card: th
   });
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | day !== lastDay) { → lastDay === null) {
+// witness: apps/web/src/components/chat/timelineRows/seams.logic.ts | day !== lastDay) { → lastDay === null) {
 it("CS-DAY-LINE: A turn on a later day opens with that day's line, and the conversation is dated once at its top; breaks: a turn on another day reads as the same day, or lines of time repeat", () => {
   expect(Object.fromEntries(["nextDay"].map((name) => [name, shapeOfState(name)]))).toEqual({
     nextDay: [
@@ -601,7 +601,7 @@ const sentOnly = (working: boolean) => {
   return [...shapeOf(rows), `now=${now.join(",")}`];
 };
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | const starting = engineCard === undefined ? "admission" : engineStartOf(engineCard); → const starting = engineCard === undefined ? null : engineStartOf(engineCard);
+// witness: apps/web/src/components/chat/timelineRows/turns.logic.ts | const starting = engineCard === undefined ? "admission" : engineStartOf(engineCard); → const starting = engineCard === undefined ? null : engineStartOf(engineCard);
 it("CS-FIRST-STEP: A person's message sent before its conversation's record has come has its card say the engine's first step at once, as it will once the record lands, never that the Mate thinks; breaks: the card says Thinking, then steps back to checking access when the record lands", () => {
   expect({ sending: sentOnly(true), sent: sentOnly(false) }).toEqual({
     sending: [

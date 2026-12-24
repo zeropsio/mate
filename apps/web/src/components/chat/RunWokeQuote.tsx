@@ -12,7 +12,7 @@ import type { ReactNode } from "react";
 import { cn } from "~/lib/utils";
 import { useAccountOrgId, useProjection } from "../../zerops/accountData";
 import { DraftChip } from "./DraftChip";
-import type { RunWoke } from "./MessagesTimeline.logic";
+import type { RunWoke } from "./timelineRows/row";
 
 /** Outside an account the notice's words are not read: its Draft's number stands alone. */
 const NO_WORDS = Atom.make("");

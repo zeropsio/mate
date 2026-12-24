@@ -12,7 +12,7 @@ import { OriginAskCardContainer } from "../zerops/origin/OriginAskCardContainer"
 import { VaultRequestCardContainer } from "../zerops/vault/VaultAskContainer";
 import { vaultAskOf } from "../zerops/vault/vaultRequest.logic";
 import { useOperationCard } from "../zerops/operation/useOperationCard";
-import type { AskRow, MessagesTimelineRow as TimelineRow } from "./MessagesTimeline.logic";
+import type { AskRow, MessagesTimelineRow as TimelineRow } from "./timelineRows/row";
 
 export function ProposedPlanTimelineRow({
   row,

@@ -1,13 +1,10 @@
 import { expect, it } from "vite-plus/test";
 import { deliveryWords } from "./deliveryWords.logic";
 import { stepOf, type WorkStep } from "~/zerops/runSteps/steps";
-import {
-  joinedOf,
-  ranNone,
-  sentInto,
-  type RecordItem,
-  type RunStatus,
-} from "./MessagesTimeline.logic";
+import { joinedOf } from "./timelineRows/record.logic";
+import { ranNone } from "./timelineRows/turns.logic";
+import { sentInto } from "./timelineRows/personRows.logic";
+import type { RecordItem, RunStatus } from "./timelineRows/row";
 import { failureStanding, recoveredFailures, workedMeta } from "./runCard.logic";
 import type { ChatMessage } from "../../types";
 import type { ZeropsOperation } from "@t3tools/client-runtime/zerops/model";
@@ -161,7 +158,7 @@ it("CS-COMMANDTITLE: A command its agent described nothing of (Codex, Grok) is t
   expect(said("bun test").words).toBe("Ran a command");
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |   return live ? { kind: "waiting" } : { kind: "sent" }; →   return { kind: "sent" };
+// witness: apps/web/src/components/chat/timelineRows/personRows.logic.ts |   return live ? { kind: "waiting" } : { kind: "sent" }; →   return { kind: "sent" };
 it("CS-SENT-INTO: A message sent into a working run says where it stands from the engine's record alone: queued, none in the card; taken, at the time its agent's model took it; told nothing yet, held by the running step while the turn lives and only sent once it ended, which is all an agent that reports no pickup ever says; breaks: a message behind a 40 s step reads as sent and done, or one an OpenCode turn ended on still reads as waiting", () => {
   expect(sentInto({ queued: true }, true)).toBeNull();
   expect(sentInto({ takenAt: "2026-12-18T20:32:00.000Z" }, true)).toEqual({
@@ -177,7 +174,7 @@ it("CS-SENT-INTO: A message sent into a working run says where it stands from th
   expect(sentInto({}, false)).toEqual({ kind: "sent" });
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | if (not !== undefined) → if (not === null)
+// witness: apps/web/src/components/chat/timelineRows/personRows.logic.ts | if (not !== undefined) → if (not === null)
 it("CS-NOT-DELIVERED: A message whose steer did not reach the agent says so with the driver's reason, live or after, and one of unknown arrival says it may not have reached the agent; neither says the agent reads it; breaks: a refused message reads as waiting for the Mate or as sent", () => {
   const refused = sentInto({ notDelivered: { state: "refused", why: "The session ended." } }, true);
   expect(refused).toEqual({ kind: "refused", why: "The session ended." });
@@ -191,7 +188,7 @@ it("CS-NOT-DELIVERED: A message whose steer did not reach the agent says so with
     expect(`${said.line} ${said.why}`).not.toMatch(/reads it|Sent during work/);
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     item.message.movedBehind !== true →     true
+// witness: apps/web/src/components/chat/timelineRows/record.logic.ts |     item.message.movedBehind !== true →     true
 it("CS-JOINED-LINES: A closed card keeps each message the person sent into its run, in order, and leaves out a message the agent moved to its own task and the person's answers to its questions; breaks: the moved task stands twice, in the closed card and as its own turn", () => {
   const message = (id: string, text: string, moved = false) =>
     ({ id, role: "user", text, ...(moved ? { movedBehind: true } : {}) }) as unknown as ChatMessage;
@@ -216,7 +213,7 @@ it("CS-JOINED-LINES: A closed card keeps each message the person sent into its r
   expect(joinedOf(items).map(({ key }) => key)).toEqual(["1", "2", "4"]);
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     } else if (asked && item.kind === "note") { →     } else if (false) {
+// witness: apps/web/src/components/chat/timelineRows/record.logic.ts |     } else if (asked && item.kind === "note") { →     } else if (false) {
 it("CS-JOINED-REPLY: A closed card keeps, after a message the person sent into its run, the Mate's words that answered it, its next words before their next message, and none of its other words; breaks: a question asked while the Mate worked folds away with its answer into the closed work", () => {
   const person = (key: string): RecordItem => ({
     kind: "person",

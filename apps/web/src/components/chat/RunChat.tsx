@@ -95,7 +95,8 @@ import { useStripFiles } from "./resultStripFiles";
 import { useEngineCardPages } from "./useEngineCardPaging";
 import { easeRooms, type Rooms, scrollTopAsPainted } from "./runRoom";
 import { createTravels } from "./runTravel";
-import { sameRecordItem, type RecordItem, type RunStatus } from "./MessagesTimeline.logic";
+import { sameRecordItem } from "./timelineRows/stable.logic";
+import type { RecordItem, RunStatus } from "./timelineRows/row";
 import {
   recoveredFailures,
   failureStanding,

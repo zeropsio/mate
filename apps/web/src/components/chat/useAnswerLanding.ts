@@ -9,7 +9,7 @@ import {
 } from "react";
 import type { LegendListRef } from "@legendapp/list/react";
 import { MOTION } from "@t3tools/shared/brand";
-import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
+import type { MessagesTimelineRow } from "./timelineRows/row";
 import type { useTimelineMotion } from "./useTimelineMotion";
 import { scrollOwn } from "./timelineEndFollow";
 import { prefersReducedMotion } from "~/lib/reducedMotion";

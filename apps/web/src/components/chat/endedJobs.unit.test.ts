@@ -24,7 +24,7 @@ const jobsOf = (live: boolean) =>
       : [],
   );
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | return job === null || (input.isWorking && job.state === "running") ? [] : [job]; → return job === null ? [] : [job];
+// witness: apps/web/src/components/chat/timelineRows/backgroundRows.logic.ts | return job === null || (isWorking && job.state === "running") ? [] : [job]; → return job === null ? [] : [job];
 it("CS-ENDED-JOBS: While the conversation works, a job an ended run sent to the background and that still runs is not on that run's card: the working card's band holds it; with nothing at work, each ended card lists its own; breaks: a running job stands twice, once bare under a card that ended", () => {
   expect(jobsOf(true)).toEqual([["Run the unit suite: done"], ["Lint the site: done"]]);
   expect(jobsOf(false)).toEqual([
@@ -34,7 +34,7 @@ it("CS-ENDED-JOBS: While the conversation works, a job an ended run sent to the 
   ]);
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     if (lists) for (let index = start; index < end; index += 1) listed.add(index); →     if (lists) listed.add(start);
+// witness: apps/web/src/components/chat/timelineRows/placed.logic.ts |     if (lists) for (let index = start; index < end; index += 1) listed.add(index); →     if (lists) listed.add(start);
 it("CS-LISTED-CARD: A finished run's card that lists a running job folded paints its tray on every row, its line, its jobs and its edge, so the jobs stand in the card; breaks: running jobs float bare under a card folded to its line", () => {
   const rows = rowsOf(false);
   const listing = rows.flatMap((row, index) =>

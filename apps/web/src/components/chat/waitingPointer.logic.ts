@@ -16,7 +16,7 @@ import { oneOrMany } from "@t3tools/shared/listWords";
 
 import { vaultAskAnchor, vaultAskLabel } from "../zerops/vault/vaultRequest.logic";
 import { rowCardAnchors } from "./conversationCards.logic";
-import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
+import type { MessagesTimelineRow } from "./timelineRows/row";
 
 /** A card the conversation's read turns draw that may wait (`rowCardAnchors`). */
 export interface DrawnCard {

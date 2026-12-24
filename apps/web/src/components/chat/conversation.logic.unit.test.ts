@@ -125,7 +125,7 @@ const continuedOnAgent = (end: RunEnd = { kind: "completed" }) => {
   });
 };
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     if (card === undefined || wait === undefined || card.runs.at(-1)?.end?.kind === "usage-limit") →     if (card === undefined || wait === undefined || card.runs.at(-1)?.end?.kind !== "usage-limit")
+// witness: apps/web/src/components/chat/timelineRows/pauses.logic.ts |     if (card === undefined || wait === undefined || card.runs.at(-1)?.end?.kind === "usage-limit") →     if (card === undefined || wait === undefined || card.runs.at(-1)?.end?.kind !== "usage-limit")
 it("CS-ONANOTHER: Work a usage limit held that went on with another agent is picked up when that agent's run started, on that agent, and the work does not repeat the provider's own limit words or a wait; breaks: Codex answers under a limit row that still offers Continue, until the next message", () => {
   const rows = continuedOnAgent();
   expect(
@@ -135,7 +135,7 @@ it("CS-ONANOTHER: Work a usage limit held that went on with another agent is pic
   expect(rows.some((row) => row.kind === "event")).toBe(false);
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     const pausedHere = !wentOn && (pause !== null || turn.limitOnly); →     const pausedHere = pause !== null || turn.limitOnly;
+// witness: apps/web/src/components/chat/timelineRows/turns.logic.ts |     const pausedHere = !wentOn && (pause !== null || turn.limitOnly); →     const pausedHere = pause !== null || turn.limitOnly;
 it("CS-WENTONHEAD: A card a usage limit held that went on with another agent is drawn as the run it was, its head on that agent, under the pause it was picked up from; breaks: the other agent's answer stands bare under the limit's line, with no head saying which agent wrote it", () => {
   const rows = continuedOnAgent();
   const pauseAt = rows.findIndex((row) => row.kind === "pause");
@@ -288,7 +288,7 @@ const refusedMessages = (reasons: ReadonlyArray<string>) => {
   );
 };
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | ...(status.latest === true ? { again: { run: status.brokeOff.run } } : {}), → ...(status.latest === true ? {} : { again: { run: status.brokeOff.run } }),
+// witness: apps/web/src/components/chat/timelineRows/turns.logic.ts | ...(status.latest === true ? { again: { run: status.brokeOff.run } } : {}), → ...(status.latest === true ? {} : { again: { run: status.brokeOff.run } }),
 it("CS-TRY-AGAIN: A message refused before its Mate did anything offers Try again where it is the conversation's last, going on with its own run, and an earlier one offers nothing; breaks: a conversation ends on a failure with nothing to press, or an old failure runs again", () => {
   expect(refusedMessages(["Claude was signed out.", "The model was not found."])).toEqual([
     null,
@@ -321,7 +321,7 @@ const failedAndReopened = (items: number, calls: Readonly<Record<string, number>
   );
 };
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |       !unheld && →       true &&
+// witness: apps/web/src/components/chat/timelineRows/turns.logic.ts |       !unheld && →       true &&
 it("CS-FAILEDWORKED: A run that failed after it worked keeps its card and its steps when the conversation is opened again, and one that failed before it did anything is its failure alone; breaks: after a reload a run that worked for half a minute reads Didn't start, and what it did can no longer be opened", () => {
   // The person's words, a call of its own, and the error's line.
   expect(failedAndReopened(3, { mcp: 1 })).toEqual(["brokeOff"]);

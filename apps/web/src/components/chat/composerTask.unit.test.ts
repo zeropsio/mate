@@ -181,7 +181,7 @@ const said = (id: string, time: string, role: "user" | "assistant"): TimelineEnt
   },
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | (other, index) => index > item && opens(other) → (other, index) => index > -1 && opens(other)
+// witness: apps/web/src/components/chat/timelineRows/attached.logic.ts | (other, index) => index > item && opens(other) → (other, index) => index > -1 && opens(other)
 it("CS50: A task put as written stands in its conversation where it was put, after the talk before it and before the message sent after it; breaks: its trace card jumps to the conversation's bottom or above the words that led to it", () => {
   const timelineEntries = [
     said("ask", "10:00", "user"),
@@ -201,7 +201,7 @@ it("CS50: A task put as written stands in its conversation where it was put, aft
   expect(order).toEqual(["ask", "answer", "put", "next"]);
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |   if (row.id === itemId || (row.kind === "message" && row.message.id === itemId)) return true; →   if (false) return true;
+// witness: apps/web/src/components/chat/timelineRows/attached.logic.ts |   if (row.id === itemId || (row.kind === "message" && row.message.id === itemId)) return true; →   if (false) return true;
 it("CS-PUT-AT-ITEM: A task put as written stands after the item it was put at, whatever HQ's clock stamped on it, one whose put named no item at the conversation's end, and one whose item is in the turns not loaded yet not among those loaded; breaks: a put HQ stamped a minute behind the Mate stands above the words that led to it, or an older Mate's put stands before a message sent after it", () => {
   const timelineEntries = [
     said("ask", "10:00", "user"),
@@ -236,7 +236,7 @@ it("CS-PUT-AT-ITEM: A task put as written stands after the item it was put at, w
   ).toEqual(["ask", "answer", "next"]);
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     const above = head < 0 && item < 0 && !allLoaded && (itemId !== null || live !== true); →     const above = head < 0 && item < 0 && !allLoaded && itemId !== null;
+// witness: apps/web/src/components/chat/timelineRows/attached.logic.ts |     const above = head < 0 && item < 0 && !allLoaded && (itemId !== null || live !== true); →     const above = head < 0 && item < 0 && !allLoaded && itemId !== null;
 it("CS-PUT-UNPLACED: A task put from a conversation that names no item, a board ask's put whose ask is in the turns not loaded yet among them, is not drawn among the loaded turns, and once every turn is loaded its ask's card stands for it; breaks: after a reload a task the Mate proposed hours ago stands under the latest answer as if just put, and every later message lands above it", () => {
   const timelineEntries = [
     said("ask", "10:00", "user"),

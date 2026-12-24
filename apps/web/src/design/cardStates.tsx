@@ -5,7 +5,7 @@ import {
 import { cn } from "~/lib/utils";
 import { RUN_BAND, RUN_TRAY_SLICE } from "~/components/chat/runTray";
 import { MessageBubble } from "~/components/ui/message-bubble";
-import { assembleRecordCard } from "../components/chat/MessagesTimeline.logic";
+import { assembleRecordCard } from "../components/chat/timelineRows/record.logic";
 /**
  * The run's card in the states pass 16's plan draws it, on the plan's own run
  * — Nova building a /status page: the now line in each of its states (a step,
@@ -33,7 +33,7 @@ import type {
   MessagesTimelineRow,
   RecordItem,
   RunStatus,
-} from "~/components/chat/MessagesTimeline.logic";
+} from "~/components/chat/timelineRows/row";
 import { setRunFold } from "~/components/chat/runCard.logic";
 import type { ResultFacts } from "~/components/chat/runResult.logic";
 import { handedChanges } from "./handed-work.fixtures";

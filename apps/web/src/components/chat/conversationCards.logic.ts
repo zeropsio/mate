@@ -7,7 +7,8 @@ import type { CrewRun } from "@t3tools/contracts";
 import { vaultAskAnchor, vaultAskOf } from "../zerops/vault/vaultRequest.logic";
 import type { OutcomeModel } from "./conversation.logic";
 import type { DrawnWork } from "./drawnWork";
-import { holdsItem, type MessagesTimelineRow } from "./MessagesTimeline.logic";
+import { holdsItem } from "./timelineRows/attached.logic";
+import type { MessagesTimelineRow } from "./timelineRows/row";
 import { changeAnchor, crewRunCardId, taskCardId } from "./cardAnchors";
 
 export { changeAnchor, crewRunCardId, taskCardId };

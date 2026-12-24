@@ -1,7 +1,7 @@
 import { createContext, use, type ReactNode } from "react";
 
 import { Seam } from "./ConversationRows";
-import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
+import type { MessagesTimelineRow } from "./timelineRows/row";
 import { TimelineLoadEarlierHeader } from "./TimelineLoadEarlierHeader";
 import {
   TimelineChangesLeftCtx,

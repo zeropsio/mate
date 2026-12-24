@@ -17,7 +17,8 @@ import {
 import { firstLineWords, pathNames } from "@t3tools/shared/messagePreview";
 
 import { deriveTimelineEntries, deriveWorkLogEntries } from "../../session-logic";
-import { deriveMessagesTimelineRows, type MessagesTimelineRow } from "./MessagesTimeline.logic";
+import { deriveMessagesTimelineRows } from "./MessagesTimeline.logic";
+import type { MessagesTimelineRow } from "./timelineRows/row";
 import { phraseWords, stepOf } from "~/zerops/runSteps/steps";
 
 type HelperRecord = Extract<MessagesTimelineRow, { kind: "record" }>;

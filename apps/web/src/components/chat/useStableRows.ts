@@ -3,8 +3,8 @@ import { markPanelsGone } from "./timelinePanelStand";
 import {
   computeStableMessagesTimelineRows,
   type StableMessagesTimelineRowsState,
-  type MessagesTimelineRow,
-} from "./MessagesTimeline.logic";
+} from "./timelineRows/stable.logic";
+import type { MessagesTimelineRow } from "./timelineRows/row";
 
 // ---------------------------------------------------------------------------
 // Structural sharing — reuse old row references when data hasn't changed

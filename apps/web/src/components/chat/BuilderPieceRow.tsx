@@ -69,7 +69,7 @@ import { CrewTimelineContext } from "../zerops/crew/CrewTaskCard";
 import { ChangeCard } from "../zerops/process/ChangeCard";
 import { crewLandCommand } from "../zerops/review/ZeropsReview.logic";
 import { ChangeWorkCard } from "./ChangeWorkCard";
-import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
+import type { MessagesTimelineRow } from "./timelineRows/row";
 import { changeRow } from "./runResult.logic";
 import { useRunMate } from "./runResultFacts";
 import { TEXT_EDGE_OUT } from "./runTray";

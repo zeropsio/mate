@@ -32,7 +32,7 @@ import type { QuotedRequestPictures } from "../zerops/process/QuotedRequest";
 import { NoticeLine } from "./ConversationRows";
 import { openCodeChanges, useDraftlessPanelFeed, type DraftlessPanelRead } from "./draftlessPanel";
 import { draftlessSheetTarget } from "./draftlessSheet.logic";
-import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
+import type { MessagesTimelineRow } from "./timelineRows/row";
 import { useChatDraftlessWork, useRunMate } from "./runResultFacts";
 import { TEXT_EDGE_OUT } from "./runTray";
 import { cn } from "~/lib/utils";

@@ -5,7 +5,7 @@ import {
 } from "@t3tools/client-runtime/zerops/standingLiterals";
 import { cn } from "~/lib/utils";
 import { RUN_BAND, RUN_TRAY_SLICE } from "~/components/chat/runTray";
-import { assembleRecordCard } from "../components/chat/MessagesTimeline.logic";
+import { assembleRecordCard } from "../components/chat/timelineRows/record.logic";
 /**
  * The run's result in the states pass 16's plan draws it: one result over
  * time — just finished, after the person merges its change, after a later
@@ -32,7 +32,7 @@ import type {
 } from "~/components/chat/conversation.logic";
 import { ExpandedImageDialog } from "~/components/chat/ExpandedImageDialog";
 import type { ExpandedImagePreview } from "~/components/chat/ExpandedImagePreview";
-import type { MessagesTimelineRow } from "~/components/chat/MessagesTimeline.logic";
+import type { MessagesTimelineRow } from "~/components/chat/timelineRows/row";
 import { RunChat } from "~/components/chat/RunChat";
 import type { ResultFacts, ResultServiceNow } from "~/components/chat/runResult.logic";
 import { handedChanges } from "./handed-work.fixtures";

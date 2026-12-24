@@ -1,5 +1,5 @@
 import { RUN_TRAY_SLICE } from "~/components/chat/runTray";
-import { assembleRecordCard } from "../components/chat/MessagesTimeline.logic";
+import { assembleRecordCard } from "../components/chat/timelineRows/record.logic";
 /**
  * Intake row 6b's looks, each on the surface the conversation draws it on: an answer with a
  * Mermaid diagram (settled, and still streaming), and a run whose commands show their code —
@@ -25,7 +25,7 @@ import {
 } from "~/components/chat/timelineContext";
 import { RegistryContext } from "@effect/atom-react";
 import { emptyInventoryRegistry } from "./mount";
-import type { MessagesTimelineRow, RecordItem } from "~/components/chat/MessagesTimeline.logic";
+import type { MessagesTimelineRow, RecordItem } from "~/components/chat/timelineRows/row";
 import { RunChat } from "~/components/chat/RunChat";
 import { setRunFold } from "~/components/chat/runCard.logic";
 import { stepOf } from "~/zerops/runSteps/steps";

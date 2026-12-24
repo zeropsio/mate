@@ -55,7 +55,7 @@ import {
   crewCardProposedAgain,
   crewCardsNewest,
 } from "./crewRunAsk.logic";
-import type { MessagesTimelineRow } from "../chat/MessagesTimeline.logic";
+import type { MessagesTimelineRow } from "../chat/timelineRows/row";
 import { CrewRunDialog, type CrewRunDialogAsk } from "../zerops/crew/CrewRunDialog";
 import { CrewChangeCard, crewCardActions } from "./CrewChangeCard";
 import { crewTaskCardId } from "../chat/conversationCards.logic";

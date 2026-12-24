@@ -6,7 +6,7 @@ import { ChangeNoticeWords } from "./ConversationRows";
 import { Bubble, META, rises } from "./RunBubble";
 import { DisclosureButton, Headline, OutputBlock, useDisclosure } from "./RunDisclosure";
 import type { WorkLogEntry } from "../../session-logic";
-import type { ConversationEvent } from "./MessagesTimeline.logic";
+import type { ConversationEvent } from "./timelineRows/row";
 import { waitedWords } from "./runCard.logic";
 import { TimelineRowCtx } from "./timelineContext";
 import { Separator } from "~/components/ui/separator";

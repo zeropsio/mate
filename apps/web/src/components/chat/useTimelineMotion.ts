@@ -3,7 +3,7 @@ import type { LegendListRef } from "@legendapp/list/react";
 import { useConversationOpeningUnderway } from "./ConversationOpeningStage";
 import { createEndFollow, type EndFollow, type OwnScroll } from "./timelineEndFollow";
 import { foldTimelineWork } from "./timelineFold";
-import { ownRow } from "./MessagesTimeline.logic";
+import { ownRow } from "./timelineRows/tail.logic";
 import { resolveTimelineScrollAnchor } from "./timelineScrollAnchoring";
 
 /** What moves the list's view, shared by every part that moves it: the end follower, the folds and an answer's landing that take turns at the scroll, the room the follower stays out of, and the latest placed, following and arriving. Each cell has one writer; every field is a ref or a callback with no dependencies. */

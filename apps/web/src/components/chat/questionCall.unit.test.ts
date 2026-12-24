@@ -66,7 +66,7 @@ const working = (tool: string) => {
   );
 };
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | if (isQuestionTool(call.toolName)) return []; → if (call.toolName === "AskUserQuestion") return [];
+// witness: apps/web/src/components/chat/timelineRows/record.logic.ts | if (isQuestionTool(call.toolName)) return []; → if (call.toolName === "AskUserQuestion") return [];
 it("CS-QUESTIONCALL: The call an agent asks the person a question with never stands in its card's working row as a step, whichever name its driver gives the tool, while any other call does; breaks: OpenCode's card says \"Waited for your answer\" as a step of its work while the question still waits on the person", () => {
   expect({
     openCode: working("question"),

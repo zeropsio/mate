@@ -20,7 +20,7 @@ import { ChecksBubble } from "./RunOperationBubbles";
 import { warmCommandGrammar } from "./CommandScript";
 import { easeRooms, type Rooms } from "./runRoom";
 import { slotOpenDeployLine } from "./operationBar.logic";
-import type { RecordItem, RunStatus } from "./MessagesTimeline.logic";
+import type { RecordItem, RunStatus } from "./timelineRows/row";
 import type { TurnHeaderActivity } from "./liveCalls.logic";
 import { nowLineOf, nowLineWords, slotWords, type SlotFiller } from "./runCard.logic";
 import { useEngineLiveNow } from "./useEngineLiveMessage";

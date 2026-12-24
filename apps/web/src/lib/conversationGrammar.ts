@@ -1,6 +1,7 @@
 /**
  * The conversation grammar's decisions over what a conversation holds, each one pure: whom a
- * panel's message stands for, which engine events say nothing to the person, which failures fold. The timeline draws their answers (`MessagesTimeline.logic`).
+ * panel's message stands for, which engine events say nothing to the person, which failures fold. The timeline draws their answers
+ * (`components/chat/timelineRows`).
  */
 
 /**

@@ -6,7 +6,8 @@ import {
   rememberTimelinePosition,
   resolveTimelineScrollAnchor,
 } from "./timelineScrollAnchoring";
-import { resolveTimelineIsAtEnd, type MessagesTimelineRow } from "./MessagesTimeline.logic";
+import { resolveTimelineIsAtEnd } from "./timelineRows/reading.logic";
+import type { MessagesTimelineRow } from "./timelineRows/row";
 
 /** Where the person is, kept as they move, and once more as the conversation leaves the page. */
 export function useRememberPosition(

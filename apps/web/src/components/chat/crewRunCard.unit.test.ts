@@ -10,7 +10,8 @@ import {
   crewTaskCardOf,
   rowCardAnchors,
 } from "./conversationCards.logic";
-import { deriveMessagesTimelineRows, headedTask } from "./MessagesTimeline.logic";
+import { deriveMessagesTimelineRows } from "./MessagesTimeline.logic";
+import { headedTask } from "./timelineRows/chapters.logic";
 import { turnRunCards } from "./__fixtures__/runCards";
 
 const at = (time: string) => `2026-03-02T${time}:00.000Z`;
@@ -139,7 +140,7 @@ const report = (id: string, time: string, run: string): TimelineEntry => ({
   },
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     if (receipt.ask !== undefined || (receipt.run !== undefined && runCards.has(receipt.run))) →     if (receipt.ask !== undefined)
+// witness: apps/web/src/components/chat/timelineRows/crewRows.logic.ts |     if (receipt.ask !== undefined || (receipt.run !== undefined && runCards.has(receipt.run))) →     if (receipt.ask !== undefined)
 it("CS11: A crew run's end report whose run's card stands in the conversation, right under it or with a turn between, is that card's one line, and a report with no card of its run here is a card of its own; breaks: a stopped run says itself as its card and again as a report card further down", () => {
   const told = (timelineEntries: ReadonlyArray<TimelineEntry>, runs: boolean) =>
     deriveMessagesTimelineRows({
@@ -196,7 +197,7 @@ it("CS11: A crew run's end report whose run's card stands in the conversation, r
   ).toEqual(["run", "gap", true]);
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     new Set((input.crewRuns ?? []).map((run) => run.runId)), →     new Set(rows.flatMap((row) => (row.kind === "crew-run" ? [row.run.runId] : []))),
+// witness: apps/web/src/components/chat/timelineRows/placed.logic.ts |     new Set((input.crewRuns ?? []).map((run) => run.runId)), →     new Set(rows.flatMap((row) => (row.kind === "crew-run" ? [row.run.runId] : []))),
 it("CS-REPORTLOOK: A run's end report keeps one look however far back the conversation is read: right under its run's card it draws no row, and with its run's card above the loaded turns it is the crew's one line, never a card of its own; breaks: Load earlier turns turns a stopped run's full card into a line, and an ended run says itself twice", () => {
   const own = message("answer-early", "10:00", { turn: "turn-early" });
   const reported = report("report", "10:05", "run-t-hours");
@@ -224,7 +225,7 @@ it("CS-REPORTLOOK: A run's end report keeps one look however far back the conver
   expect([drawn(null), drawn(at("10:02"))]).toEqual([["run"], [true]]);
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     const floor = live === true ? rows.findIndex((other) => other.id === EARLIER_SEAM_ID) + 1 : 0; →     const floor = 0;
+// witness: apps/web/src/components/chat/timelineRows/attached.logic.ts |     const floor = live === true ? rows.findIndex((other) => other.id === EARLIER_SEAM_ID) + 1 : 0; →     const floor = 0;
 it("CS-LIVEFLOOR: A live crew run that started before the conversation's loaded turns stands under their Load earlier line, never above it among what was kept from earlier; breaks: the running crew's card and its Stop hide behind Load earlier turns", () => {
   // An answer kept from an earlier turn, then the loaded turns from 10:30.
   const timelineEntries = [
@@ -278,7 +279,7 @@ const stopReport = (
   };
 };
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts |     if (latest !== undefined && latest !== receipt) restated.set(index, latest); →     if (latest !== undefined && latest === receipt) restated.set(index, latest);
+// witness: apps/web/src/components/chat/timelineRows/crewRows.logic.ts |     if (latest !== undefined && latest !== receipt) restated.set(index, latest); →     if (latest !== undefined && latest === receipt) restated.set(index, latest);
 it("CS-RELAND: A run reported again, as a stopped run's piece accepted afterwards lands, says itself where it first reported with what its newest report says, and each later report of it is the crew's one line; breaks: the stop's card keeps saying nothing landed beside a second card for the same run", () => {
   const timelineEntries = [
     stopReport("stop", "10:00", "run-7", []),
@@ -360,7 +361,7 @@ const answer = (id: string, time: string, turn: string, text: string): TimelineE
   },
 });
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | const CREW_FENCE = /^\s*```\s*crew-(?:run|ask)\b/mu; → const CREW_FENCE = /^\s*```\s*crew-ask\b/mu;
+// witness: apps/web/src/components/chat/timelineRows/crewRows.logic.ts | const CREW_FENCE = /^\s*```\s*crew-(?:run|ask)\b/mu; → const CREW_FENCE = /^\s*```\s*crew-ask\b/mu;
 it("CS-CREWCHAPTER: In a taken Board task's chapter, the Mate's answer holding a crew-run or crew-ask card is that task's one card, found by the task's anchor, and the chapter's own heading draws nothing, whatever the crew says now; a chapter whose answers hold no crew card keeps its heading; breaks: a chapter shows the task's own card with a lone Mark done and, under the Mate's answer, the crew's card for the same task", () => {
   const fence = (kind: string) =>
     `Catalogue crew can take it.\n\n\`\`\`${kind}\n{"goal":"Show opening hours"}\n\`\`\``;

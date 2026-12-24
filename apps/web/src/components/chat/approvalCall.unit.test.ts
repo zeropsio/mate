@@ -97,7 +97,7 @@ const run = (input: {
   };
 };
 
-// witness: apps/web/src/components/chat/MessagesTimeline.logic.ts | if (entry.kind === "work" && isApprovalLine(entry.entry)) continue; → if (entry.kind === "work" && entry.entry.sourceActivityKind === "approval.resolved") continue;
+// witness: apps/web/src/components/chat/timelineRows/record.logic.ts | if (entry.kind === "work" && isApprovalLine(entry.entry)) continue; → if (entry.kind === "work" && entry.entry.sourceActivityKind === "approval.resolved") continue;
 it('CS-APPROVALROW: A command that has to be allowed is one row of its card from the ask to its end: what it wants to run while it waits, then what it ran, the asking and the answer no rows of their own; breaks: one approved command leaves "Used a tool" twice over "Ran a command"', () => {
   const asked = run({});
   const ran = run({ answer: "Approved", call: "done" });

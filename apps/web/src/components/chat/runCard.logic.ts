@@ -27,7 +27,7 @@ import {
   type LiveCall,
   type TurnHeaderActivity,
 } from "./liveCalls.logic";
-import type { RecordItem, RunStatus } from "./MessagesTimeline.logic";
+import type { RecordItem, RunStatus } from "./timelineRows/row";
 import type { BackgroundWork } from "@t3tools/contracts";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 
