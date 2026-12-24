@@ -1637,6 +1637,54 @@ function exportRuntime(
       );
       return `<text clip-path="url(#${id})" x="${round(x + inset("Left"))}" y="${round(baseline)}" font-family="${escapeXml(style.fontFamily)}" font-size="${escapeXml(style.fontSize)}" font-weight="${escapeXml(style.fontWeight)}"${paint("fill", look.color)}>${escapeXml(words.split("\n")[0] ?? "")}</text>`;
     };
+    /**
+     * The rules a box of columns draws between them (`column-rule`), down its content's height in
+     * the middle of each gap, solid, dashed or dotted.
+     */
+    const columnRules = (
+      style: CSSStyleDeclaration,
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+    ): string[] => {
+      const width = Number.parseFloat(style.columnRuleWidth) || 0;
+      const ruled = style.columnRuleStyle;
+      if (width <= 0 || ruled === "none" || ruled === "hidden" || clearColor(style.columnRuleColor))
+        return [];
+      const length = (value: string) => Number.parseFloat(value) || 0;
+      const left = x + length(style.borderLeftWidth) + length(style.paddingLeft);
+      const top = y + length(style.borderTopWidth) + length(style.paddingTop);
+      const across =
+        w -
+        length(style.borderLeftWidth) -
+        length(style.paddingLeft) -
+        length(style.paddingRight) -
+        length(style.borderRightWidth);
+      const down =
+        h -
+        length(style.borderTopWidth) -
+        length(style.paddingTop) -
+        length(style.paddingBottom) -
+        length(style.borderBottomWidth);
+      const gap = style.columnGap === "normal" ? length(style.fontSize) : length(style.columnGap);
+      const wide = style.columnWidth === "auto" ? 0 : length(style.columnWidth);
+      const counted = style.columnCount === "auto" ? Infinity : Number(style.columnCount);
+      const fit = wide > 0 ? Math.max(1, Math.floor((across + gap) / (wide + gap))) : Infinity;
+      const count = Math.min(counted, fit);
+      if (!Number.isFinite(count) || count < 2) return [];
+      const column = (across - gap * (count - 1)) / count;
+      const dashes =
+        ruled === "dashed"
+          ? ` stroke-dasharray="${round(width * 3)} ${round(width * 3)}"`
+          : ruled === "dotted"
+            ? ` stroke-dasharray="0 ${round(width * 2)}" stroke-linecap="round"`
+            : "";
+      return Array.from({ length: count - 1 }, (_, index) => {
+        const at = round(left + (column + gap) * (index + 1) - gap / 2);
+        return `<line x1="${at}" y1="${round(top)}" x2="${at}" y2="${round(top + down)}"${paint("stroke", style.columnRuleColor)} stroke-width="${round(width)}"${dashes}/>`;
+      });
+    };
     const draw = (element: Element): string => {
       const style = getComputedStyle(element);
       if (style.display === "none") return "";
@@ -1856,7 +1904,7 @@ function exportRuntime(
         }
         if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement)
           out.push(fieldOf(element, style, x, y, rect.width, rect.height));
-        out.push(...edges);
+        out.push(...edges, ...columnRules(style, x, y, rect.width, rect.height));
         // Its outline, over its edge, at its offset (inward when that is negative), in its corners.
         const outline = Number.parseFloat(style.outlineWidth) || 0;
         if (
