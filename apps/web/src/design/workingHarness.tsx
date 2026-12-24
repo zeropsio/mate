@@ -274,6 +274,57 @@ const SCALE_DONE = deploy({
   closing: "appdev now runs 2 containers.",
 });
 
+const PLATFORM_LINK = {
+  label: "Open in Platform",
+  url: "https://app.zerops.io/dashboard/project/shop",
+};
+
+/** An import zcp answered before its end, once nothing says how its services ended. */
+const IMPORT_UNCONFIRMED = deploy({
+  key: "op:import-unconfirmed",
+  kind: "import",
+  phase: "uncertain",
+  subject: "db, cache",
+  kicker: "Import · db, cache",
+  voice: "Creating db, cache.",
+  statusWord: "Unconfirmed",
+  closing: "No result yet. Check it in Platform.",
+  target: { hostname: "db" },
+  steps: [
+    { id: "db", label: "db", state: "queued", stateLabel: "Waiting" },
+    { id: "cache", label: "cache", state: "queued", stateLabel: "Waiting" },
+  ],
+  links: [PLATFORM_LINK],
+});
+
+const SCALE_UNCONFIRMED = deploy({
+  key: "op:scale-unconfirmed",
+  kind: "scale",
+  phase: "uncertain",
+  kicker: "Scale · appdev",
+  voice: "Scaling appdev.",
+  statusWord: "Unconfirmed",
+  closing: "No result yet. Check it in Platform.",
+  links: [PLATFORM_LINK],
+});
+
+/** Two services in one deploy: one is live, the other one's build failed. */
+const BATCH_ONE_FAILED = deploy({
+  key: "op:batch-one-failed",
+  batch: true,
+  phase: "failed",
+  subject: "api, web",
+  kicker: "Deploy · api, web",
+  voice: "Deploying api, web.",
+  statusWord: "Failed",
+  closing: "Failed.",
+  target: { hostname: "api" },
+  steps: [
+    { id: "api", label: "api", state: "done", stateLabel: "Done" },
+    { id: "web", label: "web", state: "failed", stateLabel: "Failed" },
+  ],
+});
+
 /** A deploy that landed. */
 const DEPLOY_DONE = deploy({
   key: "op:deploy-done",
@@ -1338,6 +1389,9 @@ function Harness() {
           { label: "A failed check's card in the conversation", operation: VERIFY_FAILED },
           { label: "A subdomain's card in the conversation", operation: SUBDOMAIN_ON },
           { label: "A scale's card in the conversation", operation: SCALE_DONE },
+          { label: "An import's card, its end not read", operation: IMPORT_UNCONFIRMED },
+          { label: "A scale's card, its end not read", operation: SCALE_UNCONFIRMED },
+          { label: "A two-service deploy's card, one failed", operation: BATCH_ONE_FAILED },
         ].map(({ label, operation }) => (
           <State
             key={label}

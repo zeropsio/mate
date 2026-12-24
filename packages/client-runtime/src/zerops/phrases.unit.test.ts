@@ -26,9 +26,27 @@ const failedImport: ZeropsOperation = {
   hasResult: true,
 };
 
-// witness: packages/client-runtime/src/zerops/operations/phrases.ts | return failed ? `Import of ${services} failed` : `${statusWord} ${services}`; → return voice;
+// witness: packages/client-runtime/src/zerops/operations/phrases.ts | : `Import of ${services} ${short}`; → : voice;
 it("ZV587: A settled import's line says how it ended, a failed one that the import of its services failed, never the words it ran with; breaks: a failed import's card heads its running words beside its failure", () => {
   expect(operationLineWords(failedImport)).toBe("Import of appdev and appstage failed");
+});
+
+// witness: packages/client-runtime/src/zerops/operations/phrases.ts |         ? "unconfirmed" →         ? undefined
+it('ZV-UNREADEND: A call whose end nobody read is named first and then as unconfirmed, whatever its kind; breaks: a card heads "Unconfirmed db and cache", as if that were done to them', () => {
+  const line = (operation: Partial<ZeropsOperation>) =>
+    operationLineWords({
+      ...failedImport,
+      phase: "uncertain",
+      statusWord: "Unconfirmed",
+      ...operation,
+    });
+  expect(line({})).toBe("Import of appdev and appstage unconfirmed");
+  expect(line({ kind: "deploy", batch: true })).toBe("Deploy to appdev, appstage unconfirmed");
+  expect(line({ kind: "deploy", subject: "appdev" })).toBe("Deploy to appdev unconfirmed");
+  expect(line({ kind: "subdomain", subject: "appdev" })).toBe(
+    "The subdomain of appdev unconfirmed",
+  );
+  expect(line({ kind: "scale", subject: "appdev" })).toBe("appdev: unconfirmed");
 });
 
 // witness: packages/client-runtime/src/zerops/operations/phrases.ts |   return HEX_ID.test(segment) || MIXED_ID.test(segment) ? "…" : segment; →   return segment;

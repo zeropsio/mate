@@ -937,12 +937,17 @@ function batchSubject(operation: ZeropsOperation): string {
 export function operationLineWords(operation: ZeropsOperation): string {
   const voice = operation.voice.replace(/\.$/, "");
   const { subject, statusWord } = operation;
+  /** How it ended when it did not end well: no "Unconfirmed app", no "Failed app". */
+  const short =
+    operation.phase === "failed"
+      ? "failed"
+      : operation.phase === "uncertain"
+        ? "unconfirmed"
+        : undefined;
   if (operation.kind === "deploy" && operation.batch === true) {
     const services = batchSubject(operation);
     if (operation.phase === "running") return `Deploying ${services}`;
-    return operation.phase === "failed"
-      ? `Deploy to ${services} failed`
-      : `${statusWord} ${services}`;
+    return short === undefined ? `${statusWord} ${services}` : `Deploy to ${services} ${short}`;
   }
   if (operation.kind === "error" || operation.phase === "running") return voice;
   const failed = operation.phase === "failed";
@@ -964,18 +969,18 @@ export function operationLineWords(operation: ZeropsOperation): string {
       return failed ? `${subject}: ${statusWord.toLowerCase()}` : `${subject} is healthy`;
     }
     case "deploy":
-      return failed && !isGitPushOnly(operation)
-        ? `Deploy to ${subject} failed`
-        : `${statusWord} ${subject}`;
+      return short === undefined || isGitPushOnly(operation)
+        ? `${statusWord} ${subject}`
+        : `Deploy to ${subject} ${short}`;
     // What it imports: the services it named, as the head of a card that says how it ended.
     case "import": {
       const services = listWords(subject.split(", "));
-      return failed ? `Import of ${services} failed` : `${statusWord} ${services}`;
+      return short === undefined ? `${statusWord} ${services}` : `Import of ${services} ${short}`;
     }
     case "subdomain":
-      return failed
-        ? `The subdomain of ${subject} failed`
-        : `${statusWord} the subdomain of ${subject}`;
+      return short === undefined
+        ? `${statusWord} the subdomain of ${subject}`
+        : `The subdomain of ${subject} ${short}`;
     case "logs":
       return `Read the ${subject} log`;
     case "events":
@@ -1039,7 +1044,9 @@ export function operationLineWords(operation: ZeropsOperation): string {
     case "proposal":
       return `Proposed: ${subject}`;
     default:
-      return failed ? `${subject}: ${statusWord.toLowerCase()}` : `${statusWord} ${subject}`;
+      return short === undefined
+        ? `${statusWord} ${subject}`
+        : `${subject}: ${statusWord.toLowerCase()}`;
   }
 }
 
