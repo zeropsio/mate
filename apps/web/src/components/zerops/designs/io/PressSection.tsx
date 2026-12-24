@@ -472,7 +472,8 @@ function PressRows({
           value={kind}
         />
       </InspectorRow>
-      {start.kind === "delay" ? (
+      {/* A page that goes nowhere waits on nothing: its delay shows once it leads somewhere. */}
+      {start.kind === "delay" && !(page && press === null) ? (
         <InspectorRow>
           <DelayField
             disabled={!mayEdit}
