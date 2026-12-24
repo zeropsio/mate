@@ -3099,9 +3099,10 @@ export function createDesignSession(
           state.selection.kind === "nodes" &&
           state.selection.screen === screen?.file &&
           screen.edits.every((edit) => KEEPS_CHOICE.has(edit.kind));
+        // What the canvas derives by itself (a joined shape's outline) chooses nothing: nobody did it.
         queue(
           ops.map((op) => ({ ...op, id: ++opId, ...(id === undefined ? {} : { change: id }) })),
-          screen === undefined || applied === null || setsScreen || keepsChoice
+          screen === undefined || applied === null || setsScreen || keepsChoice || history === false
             ? {}
             : {
                 selection:
