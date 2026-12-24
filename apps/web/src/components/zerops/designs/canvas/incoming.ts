@@ -28,8 +28,48 @@ export interface IncomingPlace {
   readonly free?: { readonly x: number; readonly y: number; readonly anchor: boolean };
 }
 
-/** Markup with its first element put at a point of its parent (`IncomingPlace.free`). */
+/** A place said in classes (`left-[852px]`, `top-[21px]`); null where it says none in pixels. */
+const placeOf = (classes: string, side: "left" | "top"): number | null => {
+  const found = new RegExp(`(?:^|\\s)${side}-\\[(-?[\\d.]+)px\\](?=\\s|$)`, "u").exec(classes);
+  return found ? Number(found[1]) : null;
+};
+
+/**
+ * Markup with its first element put at a point of its parent (`IncomingPlace.free`). Several things
+ * that all stand free (copied together) keep where they stand to each other: the corner of them
+ * all goes to the point.
+ */
 export function putAtPoint(html: string, free: { readonly x: number; readonly y: number }): string {
+  const holder = document.createElement("template");
+  holder.innerHTML = html;
+  const things = [...holder.content.children];
+  const placed = things.map((thing) => {
+    const classes = thing.getAttribute("class") ?? "";
+    const left = placeOf(classes, "left");
+    const top = placeOf(classes, "top");
+    return /(?:^|\s)absolute(?=\s|$)/u.test(classes) && left !== null && top !== null
+      ? { thing, classes, left, top }
+      : null;
+  });
+  if (things.length > 1 && placed.every((each) => each !== null)) {
+    const all = placed as ReadonlyArray<NonNullable<(typeof placed)[number]>>;
+    const dx = Math.round(free.x) - Math.min(...all.map((each) => each.left));
+    const dy = Math.round(free.y) - Math.min(...all.map((each) => each.top));
+    for (const { thing, classes, left, top } of all) {
+      thing.setAttribute(
+        "class",
+        classes
+          .replace(/(^|\s)left-\[-?[\d.]+px\](?=\s|$)/u, `$1left-[${String(left + dx)}px]`)
+          .replace(/(^|\s)top-\[-?[\d.]+px\](?=\s|$)/u, `$1top-[${String(top + dy)}px]`),
+      );
+    }
+    return holder.innerHTML;
+  }
+  return putFirstAtPoint(html, free);
+}
+
+/** Markup with its first element put at a point of its parent. */
+function putFirstAtPoint(html: string, free: { readonly x: number; readonly y: number }): string {
   const classes = `absolute left-[${String(Math.round(free.x))}px] top-[${String(Math.round(free.y))}px]`;
   const first = /^\s*<[a-zA-Z][^>]*>/u.exec(html)?.[0];
   if (first === undefined) return html;
