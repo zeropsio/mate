@@ -224,12 +224,26 @@ export function clashWords(
 } {
   const mine: Overruled[] = [];
   const news: string[] = [];
-  for (const file of new Set(clashes.map(fileOf))) {
-    const here = clashes.filter((clash) => fileOf(clash) === file);
+  const self = (one: { readonly kind: string; readonly id: string }) =>
+    one.kind === "person" && one.id === viewer;
+  // What nobody took away but could not be put in place (into a piece that never came): told to
+  // the one whose change it was, naming nobody, with nothing to bring back.
+  const unplaced = clashes.filter((clash) => clash.unplaced === true);
+  for (const file of new Set(unplaced.map(fileOf))) {
+    const here = unplaced.filter((clash) => fileOf(clash) === file);
+    if (!here.some((clash) => clash.lost.some(self))) continue;
+    const named = [
+      ...new Set(here.flatMap(({ label }) => (label === "" ? [] : [`“${short(label)}”`]))),
+    ];
+    news.push(
+      `${named.length === 0 ? "Your change" : named.length > NAMED ? `${String(named.length)} things` : listWords(named)} could not be put in place.`,
+    );
+  }
+  const placed = clashes.filter((clash) => clash.unplaced !== true);
+  for (const file of new Set(placed.map(fileOf))) {
+    const here = placed.filter((clash) => fileOf(clash) === file);
     const { who: saved, lost: overruled } = here[0]!;
     // Never named to themself: one whose own word stands is not overruled, and the rest is news.
-    const self = (one: { readonly kind: string; readonly id: string }) =>
-      one.kind === "person" && one.id === viewer;
     if (saved.some(self)) continue;
     const [stand, lost] = [saved, overruled.filter((one) => !self(one))];
     const what = thingsWords(here, nameOf);
