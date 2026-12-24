@@ -24,6 +24,7 @@ import * as Option from "effect/Option";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 import { useContext, useEffect, useMemo, useState } from "react";
 
+import { tellAheadStart } from "./aheadStart";
 import { useWarmTimelineAsk } from "./warmTimeline";
 import { environmentThreadHeldAtom, environmentThreadStateAtom } from "../state/threads";
 import { hqMainChatsAtom } from "../state/zerops";
@@ -202,6 +203,7 @@ export function ConversationsAhead() {
               if (readDetail !== undefined) void readBeside(registry, readDetail, key);
               return readConversation(registry, environments, key);
             },
+            started: (start) => tellAheadStart(registry, start),
           }),
     [environments, readDetail, registry],
   );
@@ -214,7 +216,10 @@ export function ConversationsAhead() {
       mates.filter(({ key }) => key !== openKey),
       opened,
     );
-    ahead.see(likely, quiet && mayFetchAhead());
+    const fetches = mayFetchAhead();
+    ahead.see(likely, quiet && fetches);
+    // Where nothing is fetched ahead, the first quiet moment names no read.
+    if (quiet && !fetches) ahead.see([], true);
     // Each minute what waited on time is looked at again.
   }, [ahead, mates, minute, openKey, opened, quiet]);
   useEffect(() => {

@@ -64,6 +64,7 @@ import {
 import { createUsageIdentityIndex, usagePageState } from "./usagePage.logic";
 import { UsageReadStatus } from "./UsageReadStatus";
 import { UsageCoverage } from "./UsageCoverage";
+import { useUsageLimits } from "../../zerops/usageLimitsRead";
 import { UsageLimitsSection } from "./UsageLimits";
 import { UsageProviderChart } from "./UsageProviderChart";
 import {
@@ -270,6 +271,11 @@ export function UsagePage({
   const activeProviders = useMemo(() => providersWithUsage(merged.providers), [merged.providers]);
 
   const limitsNow = useNowMs();
+  const limits = useUsageLimits({
+    identities: identityRead.identities,
+    environmentIds: permitted,
+    listed: listed && baseline === "resolved",
+  });
   const windowValue = String(windowDays);
   const selectPeriod = (value: string) => selectWindow(Number(value));
   const selectWindow = (days: number) => {
@@ -382,7 +388,12 @@ export function UsagePage({
           size="sm"
           variant="ghost"
         >
-          {settling && !showingLimits ? <Spinner /> : <RefreshCwIcon />}
+          {/* A read under way spins here, never a line that comes and goes on the page. */}
+          {(showingLimits ? limits.page.reading && baseline !== "unavailable" : settling) ? (
+            <Spinner />
+          ) : (
+            <RefreshCwIcon />
+          )}
           <span className="max-sm:hidden">Refresh</span>
         </Button>
       </SettingsBarEnd>
@@ -442,10 +453,8 @@ export function UsagePage({
           ) : (
             <UsageLimitsSection
               now={limitsNow}
-              identities={identityRead.identities}
-              environmentIds={permitted}
+              limits={limits}
               unavailableNames={[]}
-              listed={listed && baseline === "resolved"}
               onRetry={refreshWindow}
             />
           )

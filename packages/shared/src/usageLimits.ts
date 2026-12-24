@@ -166,15 +166,16 @@ export interface LimitsPresentation {
 
 /**
  * An environment's limits are in once its config is; on their way while it connects — its first
- * connect, a session renewing, or the frame between its registering and its connect starting (a
- * registered environment is connected at once); not coming this time once a connect failed, it is
- * blocked, or the network is down: its own retry brings it back as an answer.
+ * connect, a session renewing, the frame between its registering and its connect starting (a
+ * registered environment is connected at once), or between its connect and its config's answer;
+ * not coming this time once a connect failed, it is blocked, or the network is down: its own retry
+ * brings it back as an answer.
  */
 export function limitsReadOf(presentation: LimitsPresentation): LimitsRead {
   const { phase, error } = presentation.connection;
   if (phase === "error") return "unread";
   if (presentation.serverConfig !== null) return "read";
-  if (phase === "connecting" || phase === "available") return "reading";
+  if (phase === "connecting" || phase === "available" || phase === "connected") return "reading";
   if (phase === "reconnecting" && error === null) return "reading";
   return "unread";
 }
@@ -191,7 +192,9 @@ export type LimitsEntry =
 
 export interface LimitsPage<P> {
   /**
-   * `shown` as answers arrive; `none` only when discovery and every read are complete.
+   * The stand-in until what the app opens at its start is named, then `shown` as answers arrive;
+   * `none` only when discovery and every read are complete. Once the page said an answer it says
+   * one while more is read (`answered`): never the stand-in again.
    */
   readonly state: "wait" | "shown" | "none" | "unavailable";
   readonly unread: readonly EnvironmentId[];
@@ -231,8 +234,12 @@ export function keepPlaced<T>(
 /** Progressive limits: only complete readable evidence can establish absence. */
 export function limitsPage<P extends LimitsPresentation>(input: {
   readonly listed: boolean;
+  /** What the app opens at its start is not named yet: Mates may still come. */
+  readonly starting: boolean;
   readonly presentations: ReadonlyMap<EnvironmentId, P>;
   readonly placed: readonly string[];
+  /** The page said an answer before: a read starting after it keeps that answer standing. */
+  readonly answered: boolean;
 }): LimitsPage<P> {
   const shown = new Map<EnvironmentId, P>();
   let pending = false;
@@ -243,8 +250,7 @@ export function limitsPage<P extends LimitsPresentation>(input: {
     if (read === "unread") unread.push(environmentId);
     if (read === "read") shown.set(environmentId, presentation);
   }
-  const reading = pending || !input.listed;
-  const tellApart = input.presentations.size > 1;
+  const reading = pending || !input.listed || input.starting;
   const { accounts, notices } = collectLimitAccounts(shown);
   const fresh: LimitsEntry[] = [
     ...collectLimitSources(shown).map((source): LimitsEntry => ({
@@ -264,14 +270,23 @@ export function limitsPage<P extends LimitsPresentation>(input: {
     })),
   ];
   const entries = keepPlaced(input.placed, fresh, (entry) => entry.key);
+  // Until the start names its Mates the page stands in; then each card comes with its Mate's
+  // answer, and only the words for nothing wait for the last of them.
+  const waiting = input.starting || (entries.length === 0 && reading);
   return {
     state:
-      entries.length > 0 ? "shown" : reading ? "wait" : unread.length > 0 ? "unavailable" : "none",
+      waiting && !input.answered
+        ? "wait"
+        : entries.length > 0
+          ? "shown"
+          : unread.length > 0
+            ? "unavailable"
+            : "none",
     unread,
     reading,
     shown,
     entries,
-    tellApart,
+    tellApart: input.presentations.size > 1,
     placed: entries.map((entry) => entry.key),
   };
 }

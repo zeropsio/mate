@@ -778,6 +778,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // Usage's subscription limits as one read: which Mates' answers the page waits for (those the
+    // app opens at its start), when it stops standing in, and where each account is signed in.
+    concept: "Usage's subscription limits",
+    owner: [`${WEB}/zerops/usageLimitsRead.ts`],
+    answer: ["useUsageLimits", "UsageLimitsView", "LimitsPlace"],
+    derive: [],
+  },
+  {
     // Whether an agent's plan is at its usage limit and until when, as its provider reports its
     // windows, and the agent a limit's work goes on with: the composer's model control, the
     // picker's agent rows, the agents' settings rows and the limit pause read these answers, never

@@ -12,7 +12,6 @@ import {
   UsageLimitSourceSnapshot,
   UsageProviderKind,
 } from "@t3tools/contracts";
-import { useAtomValue } from "@effect/atom-react";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -25,8 +24,6 @@ import {
   limitsNotice,
   limitsNoticeLine,
   type LimitsEntry,
-  type LimitsPresentation,
-  limitsPage,
   type LimitPace,
   paceOf,
   providerLimitsLabel,
@@ -37,14 +34,10 @@ import { GaugeIcon, TrendingDownIcon, TrendingUpIcon } from "lucide-react";
 import { Fragment, useState } from "react";
 
 import { usePrimarySettings } from "../../hooks/useSettings";
-import { environmentPresentations } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
-import type {
-  UsageEnvironmentIdentities,
-  UsageEnvironmentOwner,
-} from "../../zerops/usageEnvironmentIdentities";
+import type { LimitsPlace, UsageLimitsView } from "../../zerops/usageLimitsRead";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { getDriverOption } from "../settings/providerDriverMeta";
 import { RedactedSensitiveText } from "../settings/RedactedSensitiveText";
@@ -57,9 +50,6 @@ import { PersonAvatar } from "../zerops/primitives";
 import { Loading } from "../ui/loading";
 import { Meter } from "../ui/meter";
 import { Skeleton } from "../ui/skeleton";
-import { WaitLine } from "../zerops/WaitLine";
-import { useWaitLine } from "~/zerops/useWaitLine";
-import { BOOT_WAIT_LINE_MS } from "~/zerops/waitLine.logic";
 import { PROVIDER_PRESENTATION } from "./usageProviders";
 import { Text } from "~/components/ui/text";
 
@@ -304,34 +294,12 @@ function AccountHeading({
   );
 }
 
-/**
- * Where an account is signed in, as the left menu names it: the Mate and its
- * project, or the environment's own label outside Zerops.
- */
-function limitsPlaceName(
-  environmentId: EnvironmentId,
-  identities: UsageEnvironmentIdentities,
-  label: string,
-): string {
-  const identity = identities.get(environmentId);
-  if (!identity) return label;
-  return identity.projectName
-    ? `${identity.mateName} · ${identity.projectName}`
-    : identity.mateName;
-}
-
-interface LimitsPlace {
-  readonly environmentId: EnvironmentId;
-  readonly name: string;
-  readonly owner: UsageEnvironmentOwner | null;
-}
-
 /** The Mates signed in to one account, each with its owner's face when known. */
 function PlaceChips({ places }: { readonly places: readonly LimitsPlace[] }) {
   return (
-    <ul className="flex flex-wrap items-center gap-1.5" aria-label="Signed in on">
+    <ul className="flex min-w-0 items-center gap-1.5 overflow-hidden" aria-label="Signed in on">
       {places.map((place) => (
-        <Badge className="max-w-full" key={place.environmentId} render={<li />}>
+        <Badge className="min-w-0" key={place.environmentId} render={<li />}>
           {place.owner ? (
             <PersonAvatar name={place.owner.name} picture={place.owner.avatarUrl} size={16} />
           ) : null}
@@ -372,10 +340,16 @@ function AccountLimits({
           email={provider.auth.email}
           accentColor={provider.accentColor}
         />
+        {/* One line, held from the card's first frame: a Mate of the account read later adds its
+            chip there and moves nothing. */}
         {places ? (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <div className="flex min-w-0 items-center gap-x-3">
             <PlaceChips places={places} />
-            {places.length > 1 ? <Text variant="note">newest of {places.length} reads</Text> : null}
+            {places.length > 1 ? (
+              <Text className="shrink-0 whitespace-nowrap" variant="note">
+                newest of {places.length} reads
+              </Text>
+            ) : null}
           </div>
         ) : null}
         <LimitWindows driver={provider.driver} windows={limits.windows} now={now} />
@@ -553,69 +527,26 @@ function SourceLimits({ source, now }: { readonly source: LimitsSource; readonly
   );
 }
 
-/** What the limits say while an environment's read is still on its way. */
+/** What the limits' stand-in is, for assistive technology. */
 const READING_LIMITS_LINE = "Reading subscription limits…";
 
 /**
- * Subscription quota windows from every connected environment's providers.
- * The page supplies the shared clock. The cards appear as answers arrive, least quota left first;
- * then they stand as painted, a late answer joining at the end, the reading
- * line under them while one is still on its way.
+ * The limits as read (`useUsageLimits`), least quota left first; then they stand as painted, a late
+ * answer joining at the end. Each account names the Mates it is signed in on.
  */
 export function UsageLimitsSection({
   now,
-  identities,
-  listed,
-  environmentIds,
+  limits,
   unavailableNames = [],
   onRetry,
 }: {
   readonly now: number;
-  readonly identities: UsageEnvironmentIdentities;
-  /** The environments are listed whole: none is still to be registered. */
-  readonly listed: boolean;
-  readonly environmentIds?: ReadonlySet<EnvironmentId> | undefined;
+  readonly limits: UsageLimitsView;
   readonly unavailableNames?: readonly string[] | undefined;
   readonly onRetry?: () => void;
 }) {
-  const available = useAtomValue(environmentPresentations.presentationsAtom);
-  const presentations = new Map<EnvironmentId, LimitsPresentation>(
-    [...available].filter(([id]) => environmentIds === undefined || environmentIds.has(id)),
-  );
-  for (const id of environmentIds ?? []) {
-    if (!presentations.has(id))
-      presentations.set(id, {
-        entry: { target: { label: identities.get(id)?.mateName ?? String(id) } },
-        connection: { phase: "offline", error: null },
-        serverConfig: null,
-      });
-  }
-  // Keep presentation order while each source answers independently.
-  const [placed, setPlaced] = useState<readonly string[]>([]);
-  const page = limitsPage({
-    listed,
-    presentations,
-    placed,
-  });
-  const { state, reading, entries, tellApart } = page;
-  if (page.placed.join("\n") !== placed.join("\n")) {
-    setPlaced(page.placed);
-  }
-  // One beat from the section's mount for the whole reading, the page's line and the cards' alike.
-  const readingLine = useWaitLine(reading ? READING_LIMITS_LINE : null, {
-    delayMs: BOOT_WAIT_LINE_MS,
-    from: "mount",
-  });
-  const placesOf = (environmentIds: readonly EnvironmentId[]): readonly LimitsPlace[] =>
-    environmentIds.map((environmentId) => ({
-      environmentId,
-      name: limitsPlaceName(
-        environmentId,
-        identities,
-        presentations.get(environmentId)?.entry.target.label ?? String(environmentId),
-      ),
-      owner: identities.get(environmentId)?.owner ?? null,
-    }));
+  const { page, placesOf } = limits;
+  const { state, entries } = page;
 
   if (state === "wait") {
     return (
@@ -648,15 +579,10 @@ export function UsageLimitsSection({
     return (
       <Card>
         <EmptyState size="list">
-          {presentations.size === 0
+          {page.shown.size === 0
             ? "Limits are read from the Mates you have open. Open one to see its agents' limits here."
             : "No coding agent on the Mates you have open reports subscription limits."}
         </EmptyState>
-        {readingLine ? (
-          <div className="px-5 pb-4">
-            <WaitLine text={READING_LIMITS_LINE} />
-          </div>
-        ) : null}
       </Card>
     );
   }
@@ -670,7 +596,7 @@ export function UsageLimitsSection({
                 {limitsNoticeLine({
                   driverLabel: getDriverOption(group.driver)?.label ?? String(group.driver),
                   notice: group.notice,
-                  places: tellApart
+                  places: page.tellApart
                     ? placesOf(group.environmentIds).map((place) => place.name)
                     : [],
                 })}
@@ -681,7 +607,7 @@ export function UsageLimitsSection({
           <AccountLimits
             key={block.key}
             account={block.entry.account}
-            places={tellApart ? placesOf(block.entry.account.environmentIds) : null}
+            places={page.tellApart ? placesOf(block.entry.account.environmentIds) : null}
             now={now}
           />
         ) : block.entry.kind === "source" ? (
@@ -694,12 +620,6 @@ export function UsageLimitsSection({
           {[...unavailableNames, ...placesOf(page.unread).map((place) => place.name)].join(", ")}.
           Values from these Mates are not included.
         </Text>
-      ) : null}
-      {/* Under the cards while more are on their way: a late answer joins above it, at the end. */}
-      {readingLine ? (
-        <div className="px-5">
-          <WaitLine text={READING_LIMITS_LINE} />
-        </div>
       ) : null}
     </div>
   );
