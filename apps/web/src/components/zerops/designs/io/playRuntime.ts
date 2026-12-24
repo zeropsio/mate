@@ -28,6 +28,7 @@ import {
   MOVE_ATTRIBUTE,
   type PlayMotion,
 } from "@t3tools/shared/design/io/play";
+import { WHOLE_PAGE_RUNTIME } from "@t3tools/shared/design/io/wholePage";
 
 export const PLAY_PROTOCOL = "mate-design-play/1";
 
@@ -325,7 +326,7 @@ const PLAY_RUNTIME = `${CONDITIONS_RUNTIME}\n(${playRuntime.toString()})(${[
 
 /** The runtime as a page's script, the page coming in with what the play remembers. */
 export const playScript = (memory: PlayMemory) =>
-  `${PLAY_RUNTIME}\ndesignConditions.arrive(${JSON.stringify(memory)});`;
+  `${PLAY_RUNTIME}\n${WHOLE_PAGE_RUNTIME}\ndesignConditions.arrive(${JSON.stringify(memory)});`;
 
 /** The player's ask of a played screen, as the screen hears it. */
 export const toPlayed = (message: ToPlayed) => ({ protocol: PLAY_PROTOCOL, message });

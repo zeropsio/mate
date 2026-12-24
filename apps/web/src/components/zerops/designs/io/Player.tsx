@@ -414,15 +414,22 @@ function PlayerView({
 
   const tree = useDesignSession((s) => (base === null ? null : s.tree(base)));
   const head = tree?.head;
-  const width = head?.width ?? 1440;
+  const own = head?.width ?? 1440;
   // A slide is shown whole at its own shape; a screen stands as its device shows it.
   const frame =
     playing.kind === "present"
-      ? { device: "desktop" as const, height: head?.height ?? (width * 9) / 16 }
-      : playedFrame({ width, height: head?.height ?? null });
+      ? { device: "desktop" as const, height: head?.height ?? (own * 9) / 16 }
+      : playedFrame({ width: own, height: head?.height ?? null });
   // In a room as narrow as a phone a phone's page is the screen itself: no body drawn around it,
   // from the head to the foot, at its own size.
   const narrow = room.width > 0 && room.width < NARROW_ROOM;
+  // There a desktop page is played in a window of the room's width, as at a link on a phone: it
+  // lays itself out for it where it holds, else shows itself whole (`WHOLE_PAGE_RUNTIME`). Actual
+  // size shows it at its own width, scrolled.
+  const width =
+    narrow && playing.kind === "play" && frame.device === "desktop" && !actual
+      ? Math.min(own, room.width - MARGIN_NARROW * 2)
+      : own;
   const bare = narrow && frame.device !== "desktop";
   const body = bare ? DEVICE_BODY.desktop : DEVICE_BODY[frame.device];
   const fitHeight = bare ? null : frame.height;
