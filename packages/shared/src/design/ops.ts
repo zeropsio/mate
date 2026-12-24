@@ -1148,7 +1148,9 @@ function foldPage(
       const ids = source.ids;
       // What an op places inside the piece goes on its own, keeping its bytes.
       const apart = (inner: El) => {
-        if (!moving.has(inner.id)) return false;
+        // One standing elsewhere already (the step that moved it into this piece not heard
+        // here) stays where it stands: an id stands once.
+        if (!moving.has(inner.id)) return elOf(doc, inner.id) !== undefined;
         if (!sources.has(inner.id))
           sources.set(inner.id, { block: asBlock(sourceOf(inner)), ids: idsIn(doc, inner) });
         return true;

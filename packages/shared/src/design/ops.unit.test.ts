@@ -518,6 +518,25 @@ describe("structure decided by the order", () => {
     expect(after.save.get(FILE)!.text).toContain("<li>Two</li>");
   });
 
+  // witness: packages/shared/src/design/ops.ts |         if (!moving.has(inner.id)) return elOf(doc, inner.id) !== undefined; →         if (!moving.has(inner.id)) return false;
+  it("DSG-OPS-ONCE: An id stands once: a deleted group brought back holds no element that stands elsewhere here, because the step that moved it in was not heard, and what is typed in it shows; breaks: a heading stands twice and the words typed in it go into the hidden copy", () => {
+    const start2 = project(page("<h3>Hi</h3>", "<h4>Old</h4>"));
+    const del = step("mira", 5, {
+      op: "delete",
+      id: "s:juno:3:0",
+      was: '<div class="k12">\n    <h4>Old</h4>\n  </div>',
+      ids: ["s:juno:3:0", "c:p0:1"],
+      parent: "body",
+      after: "c:p0:0",
+    });
+    const back = step("mira", 6, { op: "undo", of: { seat: "mira", clock: 5 } });
+    const words = step("mira", 7, { op: "text", id: "c:p0:1", to: "Hello", from: "Old" });
+    const now = pageNow(FILE, start2, [del, back, words]);
+    expect([...now.ids.values()].filter((id) => id === "c:p0:1")).toHaveLength(1);
+    expect(now.text).toContain("<h4>Hello</h4>");
+    expect(now.text).not.toContain("Old");
+  });
+
   // witness: packages/shared/src/design/ops.ts | return recent(PIECES, `${String(head.length)}:${text}`, () => { → return recent(PIECES, text, () => {
   it("DSG-OPS-PIECEINPIECE: An element moved inside the piece that made it is laid once; breaks: the piece stands twice, once inside itself", () => {
     const made = step("juno", 2, {
