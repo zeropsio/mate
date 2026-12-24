@@ -9,7 +9,11 @@ import type {
   DesignSaved,
   DesignSitting,
 } from "@t3tools/contracts";
+import { DesignFileName, DesignOpStep } from "@t3tools/contracts";
 import { MANIFEST_FILE } from "@t3tools/shared/design/format";
+import type { OpStep } from "@t3tools/shared/design/ops";
+import * as Schema from "effect/Schema";
+import * as NodeZlib from "node:zlib";
 
 /** The branch a design's saves stand on: one per design, every Mate of the project's. */
 export const DESIGN_BRANCHES = "design/";
@@ -61,6 +65,11 @@ export interface DesignSaveRecord {
   readonly holds?: Readonly<Record<string, Readonly<Record<string, number>>>>;
   /** Per page or part it changed, the ids of its elements in document order (SAVES-OPS.md §1). */
   readonly ids?: Readonly<Record<string, ReadonlyArray<string>>>;
+  /**
+   * The steps it holds, whole, packed (`packSteps`): whoever reads it knows each by its own stamp,
+   * heard live or not. Read as it stands; unpacked only where the steps are taken in.
+   */
+  readonly steps?: string;
 }
 
 /** Whose drawing a save holds: a note, or a screen put elsewhere, is none. */
@@ -79,6 +88,28 @@ const MATE = "Design-Mate: ";
 const OPS = "Design-Ops: ";
 const IDS = "Design-Ids: ";
 const KEY = "Design-Key: ";
+const STEPS = "Design-Steps: ";
+
+const CarriedSteps = Schema.Array(Schema.Struct({ ...DesignOpStep.fields, file: DesignFileName }));
+const decodeCarried = Schema.decodeUnknownOption(Schema.fromJsonString(CarriedSteps));
+
+/** A save's steps as one line: their JSON, gzipped, in base64url. */
+export const packSteps = (steps: ReadonlyArray<OpStep>): string =>
+  NodeZlib.gzipSync(
+    JSON.stringify(steps.map(({ seat, clock, file, ops }) => ({ seat, clock, file, ops }))),
+  ).toString("base64url");
+
+/** What {@link packSteps} wrote; null where it cannot be read as steps. */
+export const unpackSteps = (packed: string): ReadonlyArray<OpStep> | null => {
+  try {
+    const read = decodeCarried(
+      NodeZlib.gunzipSync(Buffer.from(packed, "base64url")).toString("utf8"),
+    );
+    return read._tag === "Some" ? read.value : null;
+  } catch {
+    return null;
+  }
+};
 
 /** A key of the id tables: a, b, … z, aa, ab, …; letters only, so a counter can follow it. */
 const keyAt = (at: number): string =>
@@ -188,6 +219,9 @@ export const saveMessage = (input: {
   return [
     `${oneLine(input.design)}: ${what}${who}`,
     "",
+    // The steps stand apart, before the trailers: a reader of the history takes the subject and
+    // the trailers alone (`%(trailers)`), never the steps' bytes.
+    ...(input.record.steps === undefined ? [] : [`${STEPS}${input.record.steps}`, ""]),
     ...by.map((one) => `${BY}${one.kind} ${one.id} ${oneLine(one.name)}`),
     ...files.map((file) => `${FILE}${file}`),
     ...(input.record.back === undefined ? [] : [`${BACK}${input.record.back}`]),
@@ -209,7 +243,12 @@ export const readSave = (message: string): DesignSaveRecord => {
   let back: string | undefined;
   let mate: string | undefined;
   const holds: Record<string, Record<string, number>> = {};
+  let steps: string | undefined;
   for (const line of message.split("\n")) {
+    if (line.startsWith(STEPS)) {
+      steps = line.slice(STEPS.length);
+      continue;
+    }
     if (line.startsWith(MATE)) mate = line.slice(MATE.length);
     const held = /^Design-Ops: (\S+) (\d+) (.+)$/u.exec(line);
     if (held !== null) holds[held[1]!] = { ...holds[held[1]!], [held[3]!]: Number(held[2]) };
@@ -230,6 +269,7 @@ export const readSave = (message: string): DesignSaveRecord => {
     ...(mate === undefined ? {} : { mate }),
     ...(Object.keys(holds).length === 0 ? {} : { holds }),
     ...(Object.keys(ids).length === 0 ? {} : { ids }),
+    ...(steps === undefined ? {} : { steps }),
   };
 };
 

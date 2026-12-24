@@ -399,6 +399,11 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
       ) satisfies DesignPush;
     });
 
+  /**
+   * A commit's words as a reader of the history takes them: its subject and its trailers, never
+   * the steps a save carries beside them (only `lineSince`, which takes the saves in, reads those).
+   */
+  const SHORT = "%s%n%n%(trailers:only,unfold)";
   /** A branch's commits that touched the design, newest first. */
   const history = (commit: string, name: string, limit: number, more: ReadonlyArray<string> = []) =>
     Effect.map(
@@ -407,7 +412,7 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
         "-z",
         ...more,
         `--max-count=${String(limit)}`,
-        "--format=%H%n%cI%n%B",
+        `--format=%H%n%cI%n${SHORT}`,
         commit,
         "--",
         `${designFolder(name)}/`,
@@ -422,7 +427,13 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
     );
 
   /** Commits that touched the design, newest first, each with what it changed. */
-  const saves = (commit: string, name: string, limit: number, walk: ReadonlyArray<string>) =>
+  const saves = (
+    commit: string,
+    name: string,
+    limit: number,
+    walk: ReadonlyArray<string>,
+    whole = false,
+  ) =>
     Effect.map(
       git("read", [
         "log",
@@ -432,7 +443,7 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
         "--no-abbrev",
         "--no-renames",
         `--max-count=${String(limit)}`,
-        "--format=%x00%H%x00%cI%x00%B%x00",
+        `--format=%x00%H%x00%cI%x00${whole ? "%B" : SHORT}%x00`,
         commit,
         "--",
         `${designFolder(name)}/`,
@@ -465,11 +476,13 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
   /** The saves on the line the branch went since `since` (null: all of them), oldest first. */
   const lineSince = (commit: string, since: string | null, name: string, limit: number) =>
     Effect.map(
-      saves(commit, name, limit, [
-        "--first-parent",
-        "--diff-merges=first-parent",
-        ...(since === null ? [] : [`^${since}`]),
-      ]),
+      saves(
+        commit,
+        name,
+        limit,
+        ["--first-parent", "--diff-merges=first-parent", ...(since === null ? [] : [`^${since}`])],
+        true,
+      ),
       (read) => read.toReversed(),
     );
   /** The saves a branch holds off its line too: work that did not stand. */

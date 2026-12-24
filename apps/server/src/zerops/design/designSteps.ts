@@ -75,6 +75,8 @@ export interface SaveRead {
   readonly ids?: Readonly<Record<string, ReadonlyArray<Id>>> | undefined;
   /** The files it changed: what each holds then, null for taken away. */
   readonly changed: ReadonlyMap<string, string | null>;
+  /** The steps it carries whole (a save of a Mate's): each known by its own stamp. */
+  readonly steps?: ReadonlyArray<OpStep> | undefined;
 }
 
 /** An op with the ids it names put through `rename`. */
@@ -144,6 +146,67 @@ export const carriedIds = (
 };
 
 /**
+ * A save that carries its steps (SAVES-OPS.md §6c): the project is its text with the ids it names,
+ * and it holds its steps by their own stamps, those heard here live and those never heard alike;
+ * nothing is worked out from the text. Where the carried steps on what stood before do not give
+ * its text, the text stands and the file is said (`unlike`); no step is made up for it.
+ */
+const carriedSave = (
+  input: {
+    readonly project: ReadonlyMap<string, IdText>;
+    readonly save: SaveRead;
+    readonly steps: ReadonlyArray<OpStep>;
+    readonly log: ReadonlyArray<OpStep>;
+  },
+  carried: ReadonlyArray<OpStep>,
+  holds: (step: OpStep) => boolean,
+): {
+  readonly project: ReadonlyMap<string, IdText>;
+  readonly held: ReadonlyArray<OpStep>;
+  readonly logged: ReadonlyArray<OpStep>;
+  readonly renamed: ReadonlyMap<string, ReadonlyMap<Id, Id>>;
+  readonly unlike: ReadonlyArray<string>;
+} => {
+  const { save } = input;
+  const carriedKeys = new Set(carried.map(stepFileKey));
+  const held = input.steps
+    .filter((step) => carriedKeys.has(stepFileKey(step)) || holds(step))
+    .toSorted((a, b) => a.clock - b.clock);
+  const logKeys = new Set(input.log.map(stepFileKey));
+  const logged = carried.filter((step) => !logKeys.has(stepFileKey(step)));
+  const project = new Map(input.project);
+  const theme = input.project.get(THEME_FILE)?.text ?? null;
+  const unlike: Array<string> = [];
+  for (const [file, after] of save.changed) {
+    const before = project.get(file) ?? null;
+    if (after === null) {
+      project.delete(file);
+      continue;
+    }
+    const said = save.ids?.[file];
+    const ids: IdMap = !isPage(file)
+      ? new Map()
+      : said !== undefined && said.length === idsOf(after, "count").size
+        ? new Map(said.map((id, at) => [at, id] as const))
+        : carriedIds(file, before, after, save.sha);
+    project.set(file, { text: after, ids });
+    const own = carried.filter((step) => step.file === file);
+    if (own.length === 0) continue;
+    const folded = fileNow(
+      file,
+      before,
+      [
+        ...input.log.filter((step) => step.file === file && !carriedKeys.has(stepFileKey(step))),
+        ...own,
+      ],
+      { theme },
+    ).file;
+    if (folded?.text !== after) unlike.push(file);
+  }
+  return { project, held, logged, renamed: new Map(), unlike };
+};
+
+/**
  * The project as a save left it, with its ids, and the steps known here it holds: those of its
  * Mate up to the counter it names per file (SAVES-OPS.md §1). The ids are those the save says,
  * else carried by likeness (`carriedIds`). What the held steps do not explain is diffed once for
@@ -169,9 +232,13 @@ export function takeSave(input: {
    * them are renamed so (another Mate first read the design at another commit).
    */
   readonly renamed: ReadonlyMap<string, ReadonlyMap<Id, Id>>;
+  /** Files whose carried steps, put on what stood before, do not give the save's text: it stands. */
+  readonly unlike?: ReadonlyArray<string>;
 } {
   const { save } = input;
   const holds = (step: OpStep) => (save.holds?.[step.seat]?.[step.file] ?? -Infinity) >= step.clock;
+  if (save.steps !== undefined)
+    return carriedSave({ ...input, steps: input.steps }, save.steps, holds);
   const held = input.steps.filter(holds).toSorted((a, b) => a.clock - b.clock);
   const project = new Map(input.project);
   // The saving Mate folded its steps with the theme the project held before the save.

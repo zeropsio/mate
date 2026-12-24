@@ -67,6 +67,12 @@ export const DesignRecord = Schema.Struct({
   mine: Schema.Array(Mine),
   theirs: Schema.Array(Theirs),
   log: Schema.Array(Logged),
+  /**
+   * This Mate's own steps that left `mine` without a save to carry them (they changed nothing of
+   * what the project holds): the next save of this Mate's carries them, so whoever heard them made
+   * hears them taken back too.
+   */
+  uncarried: Schema.Array(OpStepSchema),
   /** By file, what the folds took away, by id: the project's commit holds it nowhere. */
   gone: Schema.Record(Schema.String, Schema.Record(Schema.String, Gone)),
   /** The highest step counter seen in the design. */
@@ -89,6 +95,7 @@ export const EMPTY_RECORD: DesignRecord = {
   mine: [],
   theirs: [],
   log: [],
+  uncarried: [],
   gone: {},
   clock: 0,
 };

@@ -95,12 +95,14 @@ import {
   DESIGN_BRANCHES,
   designBranch,
   isDesignName,
+  packSteps,
   readSave,
   refusedWords,
   sameSaved,
   saveMessage,
   drawersOf,
   type DesignSaveRecord,
+  unpackSteps,
 } from "./designSave.ts";
 import { nextPass } from "./designPace.ts";
 import {
@@ -1006,12 +1008,28 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           changed.set(file, yield* contentOf(file, after));
         const took = takeSave({
           project,
-          save: { sha: save.sha, mate: said.mate, holds: said.holds, ids: said.ids, changed },
+          save: {
+            sha: save.sha,
+            mate: said.mate,
+            holds: said.holds,
+            ids: said.ids,
+            changed,
+            steps: said.steps === undefined ? undefined : (unpackSteps(said.steps) ?? undefined),
+          },
           steps: [...mine, ...theirs].map(({ step }) => step),
           log: known ? log.map(({ step }) => step) : [],
           clock: clock + 1,
         });
         project = new Map(took.project);
+        for (const file of took.unlike ?? [])
+          yield* Effect.logWarning("A save's steps do not give its text: the text stands", {
+            design: name,
+            file,
+            save: save.sha,
+            steps: (said.steps === undefined ? [] : (unpackSteps(said.steps) ?? []))
+              .filter((step) => step.file === file)
+              .map(({ seat, clock }) => `${seat} ${String(clock)}`),
+          });
         const held = new Set(took.held);
         const named = (step: OpStep): OpStep => {
           const names = took.renamed.get(step.file);
@@ -1421,7 +1439,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         drawn.delete(name);
         return { _tag: "settled", saved: null } as const;
       }
-      const { put, ours, drawnHere } = settled;
+      const { put, ours, drawnHere, record: kept } = settled;
       if (put.save.size > 0) deletions.delete(name);
       yield* tellLost(name, source, put.lost);
       const committed = new Map<string, string>();
@@ -1440,7 +1458,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             const record = yield* recordOf(name);
             // Read again from git only where the record moved since this save was folded.
             if (sha !== null && record.brought !== source)
-              return yield* keepRecord(name, yield* bringUp(name, record, sha));
+              return yield* keepRecord(name, {
+                ...(yield* bringUp(name, record, sha)),
+                uncarried: [],
+              });
             const held = new Set(ready.map(({ step }) => stepFileKey(step)));
             const now = yield* Clock.currentTimeMillis;
             // This Mate's own save is what the fold that wrote it made, never folded a second time:
@@ -1448,8 +1469,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             const project: Record<string, Held> = {};
             if (sha !== null)
               for (const [file, it] of put.save) project[file] = yield* heldOf(file, it);
+            // Changed nothing: they wait for this Mate's next save to carry them.
+            const uncarried =
+              sha === null ? [...record.uncarried, ...ready.map(({ step }) => step)] : [];
             yield* keepRecord(name, {
               ...record,
+              uncarried,
               ...(sha === null
                 ? {}
                 : {
@@ -1529,10 +1554,18 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             : [[file, idListOf(it.ids)] as const];
         }),
       );
+      // It carries every step it holds, whole, and those of this Mate's that changed nothing before.
+      const carried = [...kept.uncarried, ...ready.map(({ step }) => step)];
+      for (const step of kept.uncarried)
+        holds[step.seat] = {
+          ...holds[step.seat],
+          [step.file]: Math.max(holds[step.seat]?.[step.file] ?? -Infinity, step.clock),
+        };
       const record: DesignSaveRecord = {
         by,
         files: touched,
         mate: mate.id,
+        steps: packSteps(carried),
         ...(Object.keys(holds).length === 0 ? {} : { holds }),
         ...(Object.keys(ids).length === 0 ? {} : { ids }),
         ...(back === undefined ? {} : { back }),
