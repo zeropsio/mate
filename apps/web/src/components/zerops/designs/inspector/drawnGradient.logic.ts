@@ -53,8 +53,10 @@ export function drawnGradientOf(
 const round = (value: number) => Math.round(value * 1000) / 1000;
 
 /**
- * The edits that make the drawing's gradient this one: its direction (a linear one's ends) and
- * its stops written anew. A kind SVG has no gradient for (angular) keeps the drawing's own.
+ * The edits that make the drawing's gradient this one: its direction (a linear one's ends) and its
+ * stops, each one standing changed where it stands (so the shape stays chosen), a new one after
+ * them, one no longer there taken away. A kind SVG has no gradient for (angular) keeps the
+ * drawing's own.
  */
 export function drawnGradientEdits(
   found: { readonly node: ScreenNode; readonly stops: ReadonlyArray<NodeId> },
@@ -74,10 +76,29 @@ export function drawnGradientEdits(
       edits.push({ kind: "attribute", nodes: [found.node.id], name, value: String(round(value)) });
     }
   }
-  const html = gradient.stops
-    .map((stop) => `<stop offset="${round(stop.at / 100)}" stop-color="${stop.color}"/>`)
-    .join("");
-  if (found.stops.length > 0) edits.push({ kind: "remove", nodes: found.stops });
-  edits.push({ kind: "insert", parent: found.node.id, index: 0, html });
+  gradient.stops.slice(0, found.stops.length).forEach((stop, index) => {
+    const node = found.stops[index]!;
+    edits.push(
+      { kind: "attribute", nodes: [node], name: "offset", value: String(round(stop.at / 100)) },
+      { kind: "attribute", nodes: [node], name: "stop-color", value: stop.color },
+      // Its colour said once: a style that said it too would win over the one written.
+      { kind: "attribute", nodes: [node], name: "style", value: null },
+    );
+  });
+  const added = gradient.stops.slice(found.stops.length);
+  if (added.length > 0) {
+    const last = found.stops.at(-1);
+    const index = last === undefined ? 0 : found.node.children.indexOf(last) + 1;
+    edits.push({
+      kind: "insert",
+      parent: found.node.id,
+      index,
+      html: added
+        .map((stop) => `<stop offset="${round(stop.at / 100)}" stop-color="${stop.color}"/>`)
+        .join(""),
+    });
+  }
+  const gone = found.stops.slice(gradient.stops.length);
+  if (gone.length > 0) edits.push({ kind: "remove", nodes: gone });
   return edits;
 }
