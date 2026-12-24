@@ -29,7 +29,7 @@ import {
   sendAgain,
 } from "./decide.runs.ts";
 import { leaseReleaseSettled, leaseTaskSettled } from "./decide.lease.ts";
-import { originToldSettled } from "./decide.asks.ts";
+import { originToldSettled, valueDeclinedSettled } from "./decide.asks.ts";
 
 /** What a `session.open` effect settles with. */
 export interface SessionOpenedValue {
@@ -84,6 +84,7 @@ export const effectSettled = (b: StepBuilder, id: EffectId, outcome: EffectOutco
   if (effect.kind === "task.started") return;
   // zcp's answer is in: the agent hears the person's answer only now.
   if (effect.kind === "origin.answered") return originToldSettled(b, effect.wakes, outcome);
+  if (effect.kind === "value.declined") return valueDeclinedSettled(b, effect.wakes, outcome);
   const failure =
     outcome.kind === "ok"
       ? null

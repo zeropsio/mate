@@ -37,7 +37,7 @@ import {
 import { userAskOf } from "@t3tools/shared/userAsk";
 
 import { Conversations } from "../Conversations.ts";
-import { originMayAnswer } from "../domain/decide.asks.ts";
+import { openValueAsks, originMayAnswer, type OpenValueAsk } from "../domain/decide.asks.ts";
 import { isUsageWake } from "../domain/evolve.ts";
 import { usageWakeResumes } from "../domain/state.ts";
 import type { AwaitedAnswer } from "../domain/mateAsks.ts";
@@ -694,6 +694,32 @@ export const readOriginAsks = (repo: string, url: string | null) =>
         asking.push(conversationId);
     }
     return { conversationIds: asking, complete } satisfies ConversationOriginAsks;
+  });
+
+/** An open card that asks a person for a value, and the conversation it stands in. */
+export type ConversationValueAsk = OpenValueAsk & { readonly conversationId: ConversationId };
+
+/**
+ * The open asks for a value (`openValueAsks`), of one conversation or of every one, from their
+ * records alone. A record that cannot be read is logged; the next read tries it.
+ */
+export const readValueAsks = (only?: ConversationId) =>
+  Effect.gen(function* () {
+    const conversations = yield* Conversations;
+    const asks: Array<ConversationValueAsk> = [];
+    for (const conversationId of only === undefined ? yield* conversationIds : [only]) {
+      const open = yield* conversations.state(conversationId).pipe(
+        Effect.map(openValueAsks),
+        Effect.catchCause((cause) =>
+          Effect.logWarning("Mate engine: a conversation's record could not be read", {
+            conversationId,
+            cause,
+          }).pipe(Effect.as([])),
+        ),
+      );
+      for (const ask of open) asks.push({ conversationId, ...ask });
+    }
+    return asks as ReadonlyArray<ConversationValueAsk>;
   });
 
 /**

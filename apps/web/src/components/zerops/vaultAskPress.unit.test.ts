@@ -1,9 +1,11 @@
 import { expect, it } from "vite-plus/test";
+import type { VaultScope, VaultView } from "@t3tools/client-runtime/data";
 import {
   type VaultAsk,
   type VaultAskPress,
   type VaultAskSource,
   type VaultAskState,
+  vaultAskState,
   vaultAskView,
 } from "./vault/vaultRequest.logic";
 
@@ -22,6 +24,7 @@ const ask = (over: Partial<VaultAsk> = {}): VaultAsk => ({
 // The key in the vault, written after the ask: what a Save's own write reads as once it went in.
 const written: VaultAskState = {
   kind: "filled",
+  since: true,
   held: {
     id: "env-1",
     key: "TEST_PASSWORD",
@@ -72,4 +75,54 @@ it("MN-OWN-SAVE: A Save still under way keeps the card's field and its press whi
     expect(given.body.kind).toBe("given");
     expect(given.main?.does).toBe("useGiven");
   }
+});
+
+/** A vault whose app keeps the key since long before the ask. */
+const APP_SCOPE = {
+  id: "svc-app",
+  kind: "service",
+  hostname: "zcp",
+  ref: { kind: "service", serviceId: "svc-app" },
+  values: [
+    { ...written.held, createdAt: "2026-01-01T00:00:00Z", changedAt: "2026-01-01T00:00:00Z" },
+  ],
+} as unknown as VaultScope;
+const VAULT = { status: "read", complete: true, scopes: [APP_SCOPE] } as unknown as VaultView;
+
+// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | (since || ask.environment !== undefined) → since
+it("MN-ALREADY-THERE: A stage or production that holds the key already, whenever it was written, takes no value on the card, which says it is there; the Mate's own vault still takes a new value over an old one; breaks: an answer replaces an encryption key people's data lives by", () => {
+  const there = vaultAskState(VAULT, PRODUCTION);
+  const view = vaultAskView({ ...source(PRODUCTION, null, false), vault: there });
+  expect(view.body).toEqual({ kind: "given", words: "Already in Production" });
+  expect(view.main).toEqual({ label: "Restart app", does: "useGiven" });
+  const own = vaultAskState(VAULT, ask());
+  expect(own.kind).toBe("open");
+  expect(vaultAskView({ ...source(ask(), null, false), vault: own }).main?.does).toBe("save");
+});
+
+// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | record.answer?.by.kind === "engine" → record.answer?.by.kind === "unknown"
+it("MN-FOUND-THERE: A card the Mate's server closed because the value is there says it was set already, where a person's answer says who saved it; breaks: a card says somebody saved a value nobody gave there", () => {
+  const closed = (asked: VaultAsk, by: "engine" | "person") => {
+    const { state } = vaultAskView({
+      ...source(asked, null, false),
+      record: {
+        state: "saved",
+        answer: { by: by === "engine" ? { kind: by } : { kind: by, subject: "ada" }, at: 1 },
+      },
+      nameOf: () => "Ada",
+    });
+    return state.kind === "done" ? [state.words, state.told] : state.kind;
+  };
+  expect(closed(PRODUCTION, "engine")).toEqual([
+    "Already set · hidden · 12:00",
+    "Wren hears: TEST_PASSWORD is already set in Production",
+  ]);
+  expect(closed(ask(), "engine")).toEqual([
+    "Already in zcp's vault · hidden · 12:00",
+    "Wren hears: TEST_PASSWORD is already set for zcp",
+  ]);
+  expect(closed(PRODUCTION, "person")).toEqual([
+    "Saved · hidden · Ada, 12:00",
+    "Wren hears: TEST_PASSWORD is saved in Production",
+  ]);
 });

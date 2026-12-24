@@ -378,8 +378,8 @@ export interface OpenRequest {
   readonly asked?: ReadonlyArray<unknown>;
   /** A question asked by message: what it asks, by question id, to word the answer's message. */
   readonly questions?: ReadonlyArray<{ readonly id: string; readonly question: string }>;
-  /** A value asked of the person: its key and vault, to word the agent's line on the answer. */
-  readonly vault?: Pick<VaultAsk, "key" | "scope">;
+  /** A value asked of the person: its key and vault, to word the agent's line on the answer and to ask zcp whether it is there. */
+  readonly vault?: Pick<VaultAsk, "key" | "scope" | "replace">;
   /** A secret asked for stage or production: its key, vault and environment, to settle and word it. */
   readonly secret?: Pick<SecretAsk, "key" | "scope" | "environment">;
   /** An origin asked of the person: its address and HQ repository, to word the agent's line. */

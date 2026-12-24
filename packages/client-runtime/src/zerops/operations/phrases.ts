@@ -599,7 +599,7 @@ export function envChangeWords(
   const dotenv = change.service === undefined ? "the .env" : `the .env for ${change.service}`;
   // A request names the value it asks for, never a value: there is none.
   if (change.action === "request" && change.request?.alreadySet === true && tense === "done") {
-    return `${change.request.key} is in the vault already`;
+    return `${change.request.key} is in ${change.request.environment?.name ?? "the vault"} already`;
   }
   const what =
     change.action === "dotenv"

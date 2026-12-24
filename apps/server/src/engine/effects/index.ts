@@ -22,6 +22,7 @@ import { makeRunPrepare } from "./runPrepare.ts";
 import { makeSessionClose } from "./sessionClose.ts";
 import { makeSessionOpen } from "./sessionOpen.ts";
 import { makeTaskStarted } from "./takenTasks.ts";
+import { makeValueDeclined } from "./valueDeclined.ts";
 
 /**
  * Handlers of another owner kind's effects (the crew's), built with the engine's own conversations
@@ -50,6 +51,7 @@ export const layer = Layer.effect(
       yield* makeLeaseTask,
       yield* makeTaskStarted,
       yield* makeOriginAnswered,
+      yield* makeValueDeclined,
       ...extra,
     );
   }),

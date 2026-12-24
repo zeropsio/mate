@@ -292,6 +292,7 @@ const rig = (
     readonly usage?: UsageLink;
     readonly end?: Parameters<typeof makeZeropsHqLink>[0]["end"];
     readonly loaderWake?: Parameters<typeof makeZeropsHqLink>[0]["loaderWake"];
+    readonly valuesMoved?: Effect.Effect<void>;
   } = {},
 ) =>
   Effect.gen(function* () {
@@ -376,6 +377,7 @@ const rig = (
       ...(options.usage === undefined ? {} : { usage: options.usage }),
       ...(options.end === undefined ? {} : { end: options.end }),
       ...(options.loaderWake === undefined ? {} : { loaderWake: options.loaderWake }),
+      ...(options.valuesMoved === undefined ? {} : { valuesMoved: options.valuesMoved }),
       reconnectDelaysMs: options.reconnectDelaysMs ?? [20],
       ...(options.everyMs === undefined ? {} : { overviewEveryMs: options.everyMs }),
     });
@@ -2273,6 +2275,38 @@ it.effect(
           {
             writes: ["linked", `merged ${deliveryIdOf(7)} app ${"b".repeat(40)}`],
             acks: [{ type: "delivery-ack", id: deliveryIdOf(7) }],
+          },
+        );
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/ZeropsHqLink.ts | const valuesMoved = options.valuesMoved ?? Effect.void; → const valuesMoved = Effect.void;
+it.effect(
+  "HL-VALUESMOVED: A merge and a Stage's target HQ delivers each say people's values may have moved, once named in state.json, and are acknowledged as before; breaks: a card asks on for a secret the merge already carried to Stage",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { file, mateState } = stateFile();
+        const { sockets } = yield* rig({
+          mateState,
+          valuesMoved: Effect.sync(() => void file.writes.push("values moved")),
+        });
+        const socket = yield* linked(sockets, 0);
+        socket.hear({ type: "merged", repo: "api", sha: "m2", delivery: deliveryIdOf(1) });
+        socket.hear({ type: "stage", repo: "api", stageHead: "m2", delivery: deliveryIdOf(2) });
+        yield* TestClock.adjust(Duration.zero);
+        assert.deepStrictEqual(
+          { writes: file.writes, acks: acksOf(socket).map((ack) => ack.id) },
+          {
+            writes: [
+              "linked",
+              `merged ${deliveryIdOf(1)} api m2`,
+              "values moved",
+              `stage ${deliveryIdOf(2)} api m2`,
+              "values moved",
+            ],
+            acks: [deliveryIdOf(1), deliveryIdOf(2)],
           },
         );
       }),

@@ -26,6 +26,7 @@ import type {
   MateRestart,
   OriginAnsweredResult,
   RunAdmissionRefusal,
+  ValueDeclinedResult,
 } from "@t3tools/contracts";
 import type {
   ChatAttachment,
@@ -282,6 +283,21 @@ export class OriginAnswered extends Context.Service<
     }) => Effect.Effect<OriginAnsweredResult>;
   }
 >()("t3/engine/ports/OriginAnswered") {}
+
+/**
+ * zcp hears that the person declined a value the agent asked them for (`zcp ask declined`), so no
+ * Draft it hands over waits on it.
+ */
+export class ValueDeclined extends Context.Service<
+  ValueDeclined,
+  {
+    readonly tell: (input: {
+      readonly key: string;
+      readonly service?: string;
+      readonly at: number;
+    }) => Effect.Effect<ValueDeclinedResult>;
+  }
+>()("t3/engine/ports/ValueDeclined") {}
 
 /** zcp keeps the task of this holding and includes it when opening the branch's Draft. */
 export class LeaseTask extends Context.Service<

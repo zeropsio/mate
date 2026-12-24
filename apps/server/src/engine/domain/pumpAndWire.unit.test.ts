@@ -210,7 +210,14 @@ it("ED117: A value zcp asks the person for opens an ask only from a finished `ze
       { kind: "vault", key: "API_KEY", scope: { kind: "shared" }, sensitive: true, reason: null },
     ],
   ];
-  for (const [body, ask] of asks) expect(vaultAskOfCall(body)).toEqual(ask);
+  for (const [body, ask] of asks)
+    expect(vaultAskOfCall(body)).toEqual({ ...(ask as object), replace: false });
+  // A new value for a key that holds one.
+  expect(
+    vaultAskOfCall(
+      envCall(envRequested({ key: "API_KEY", scope: "shared", sensitive: true, replace: true })),
+    ),
+  ).toMatchObject({ replace: true });
 
   const none: ReadonlyArray<ItemBody> = [
     envCall(JSON.stringify({ alreadySet: { key: "API_KEY", scope: "shared", alreadySet: true } })),

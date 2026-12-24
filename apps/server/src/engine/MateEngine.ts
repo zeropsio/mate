@@ -43,6 +43,7 @@ import type {
   ConversationLeases,
   ConversationList,
   ConversationOriginAsks,
+  ConversationValueAsk,
   MateTurn,
   ConversationView,
 } from "./read/conversationView.ts";
@@ -184,6 +185,12 @@ export interface MateEngineService {
    * answer, from their records alone (HQ's `origin` delivery answers them), and whether every record was read.
    */
   readonly originAsks?: (repo: string, url: string | null) => Effect.Effect<ConversationOriginAsks>;
+  /** The open asks for a value, of one conversation or of every one, from their records alone. */
+  readonly valueAsks?: (
+    only?: ConversationId,
+  ) => Effect.Effect<ReadonlyArray<ConversationValueAsk>>;
+  /** The conversation a client opened, each time one does. */
+  readonly opened?: Stream.Stream<ConversationId>;
   /** A retained image's conversation and workspace, from its conversation or provider-session id. */
   readonly assetContext: (thread: ThreadId) => Effect.Effect<
     | {

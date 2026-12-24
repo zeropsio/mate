@@ -446,6 +446,8 @@ const ELSEWHERE_STATES = [
   ["notNow", "Not now"],
   ["failed", "Restart failed"],
   ["readOnly", "Not yours to give"],
+  ["there", "Set elsewhere, before the ask"],
+  ["found", "Closed by itself"],
 ] as const;
 type ElsewhereState = (typeof ELSEWHERE_STATES)[number][0];
 
@@ -457,8 +459,9 @@ const PRODUCTION_ASK = asked({
   restart: [{ serviceId: "svc-app", hostname: "app" }],
 });
 
-const SAVED_IN_PRODUCTION: VaultAskSource["vault"] = {
+const SAVED_IN_PRODUCTION: Extract<VaultAskState, { kind: "filled" }> = {
   kind: "filled",
+  since: true,
   held: {
     id: "env-auth-secret",
     key: "AUTH_SECRET",
@@ -487,11 +490,18 @@ function elsewhereSource(
     record:
       state === "done"
         ? { state: "saved", answer: ADA }
-        : state === "notNow"
-          ? { state: "declined", answer: ADA }
-          : { state: "open", answer: null },
+        : state === "found"
+          ? { state: "saved", answer: { ...ADA, by: { kind: "engine" } } }
+          : state === "notNow"
+            ? { state: "declined", answer: ADA }
+            : { state: "open", answer: null },
     // The restart that failed came after the save: the value is in Production already.
-    vault: state === "failed" ? SAVED_IN_PRODUCTION : vaultAskState(VAULT_FIXTURE, ask),
+    vault:
+      state === "failed"
+        ? SAVED_IN_PRODUCTION
+        : state === "there"
+          ? { ...SAVED_IN_PRODUCTION, since: false }
+          : vaultAskState(VAULT_FIXTURE, ask),
     matesOwn: false,
     pending:
       state === "saving"
@@ -597,6 +607,7 @@ const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, 
 /** The vault once the press's write went in: the key there, written now. */
 const writtenNow = (key: string): VaultAskState => ({
   kind: "filled",
+  since: true,
   held: {
     id: `env-${key}`,
     key,
@@ -1711,7 +1722,10 @@ function Harness() {
   }
   return (
     <div className="flex h-screen bg-background text-foreground">
-      <div className="shrink-0 border-e border-border bg-sidebar" style={{ width: MENU }} />
+      <div
+        className="hidden shrink-0 border-e border-border bg-sidebar md:block"
+        style={{ width: MENU }}
+      />
       <div className="min-w-0 flex-1 overflow-y-auto px-5 py-8">
         <div className="mx-auto grid w-full max-w-3xl gap-10">
           <header className="grid gap-3">

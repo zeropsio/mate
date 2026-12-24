@@ -105,6 +105,13 @@ export interface OriginAnsweredPayload {
   readonly url: string;
 }
 
+/** What the `value.declined` effect tells zcp: the person declined `key`, of one service or Shared, at `at`. */
+export interface ValueDeclinedPayload {
+  readonly key: string;
+  readonly service?: string;
+  readonly at: number;
+}
+
 /**
  * Closes the open origin asks `settled` picks, none of them answered by the person: their card
  * draws nothing and the conversation waits on them no more.
@@ -194,6 +201,37 @@ const sameScope = (left: VaultAsk["scope"], right: VaultAsk["scope"]): boolean =
   left.kind === "shared"
     ? right.kind === "shared"
     : right.kind === "service" && right.hostname === left.hostname;
+
+/** An open card's value as zcp is asked for it: its key and where it goes. */
+export interface OpenValueAsk {
+  readonly requestId: RequestId;
+  readonly key: string;
+  /** One service's own vault; absent for the project's. */
+  readonly service?: string;
+  /** The stage's or production's project; absent for the Mate's own. */
+  readonly environment?: string;
+  readonly replace: boolean;
+}
+
+/**
+ * The open asks for a value. One recorded before its ask said whether it replaces a value is left
+ * out: it could be asking for a new value of a key that holds one.
+ */
+export const openValueAsks = (state: ConversationState): ReadonlyArray<OpenValueAsk> =>
+  Object.values(state.requests).flatMap(({ id: requestId, vault, secret }) => {
+    const ask = secret ?? vault;
+    const replace = secret === undefined ? vault?.replace : false;
+    if (ask === undefined || replace === undefined) return [];
+    return [
+      {
+        requestId,
+        key: ask.key,
+        ...(ask.scope.kind === "service" ? { service: ask.scope.hostname } : {}),
+        ...(secret === undefined ? {} : { environment: secret.environment.projectId }),
+        replace,
+      },
+    ];
+  });
 
 /** Whether a card still asks the person for `ask`'s value in `ask`'s vault. */
 export const vaultAskOpen = (
@@ -339,6 +377,13 @@ export const vaultAnswerWords = (
   `Secret request for ${ask.key}: ${outcome === "saved" ? `saved to ${vaultPlace(ask)}${restartWords(restarts)}` : "declined"}.`;
 
 /**
+ * The agent's line on an asked value that is there without the person's answer: where, and when
+ * what runs reads it. Never a value.
+ */
+const valueHeldWords = (ask: Pick<VaultAsk, "key" | "scope">, place: string): string =>
+  `Secret request for ${ask.key}: already set in ${place}${ask.scope.kind === "service" ? " (its vault or its zerops.yaml)" : ""}, not by this request, so it closed; what runs reads it from its next restart or deploy.`;
+
+/**
  * The agent's line on an origin it asked for: where the person keeps the code, in the words zcp's
  * `zerops_origin` names (kept on GitHub, kept in Mate, followed), and connected or not, which a zcp
  * older than those words reads. Never a token.
@@ -470,7 +515,7 @@ export const originToldSettled = (
   outcome: EffectOutcome,
 ): void => {
   if (wake === undefined) return;
-  const missed = originTellMissed(outcome);
+  const missed = tellMissed(outcome);
   armHeldWake(
     b,
     missed === null
@@ -482,8 +527,30 @@ export const originToldSettled = (
   );
 };
 
-/** Why zcp did not take the origin tell, or null when it did. */
-const originTellMissed = (outcome: EffectOutcome): string | null => {
+/**
+ * zcp's tell of a declined value settled: the agent hears the decline now, and when zcp did not
+ * take it, that its own delete of the request is what ends it.
+ */
+export const valueDeclinedSettled = (
+  b: StepBuilder,
+  wake: HeldWake | undefined,
+  outcome: EffectOutcome,
+): void => {
+  if (wake === undefined) return;
+  const missed = tellMissed(outcome);
+  armHeldWake(
+    b,
+    missed === null
+      ? wake
+      : {
+          ...wake,
+          text: `${wake.text} Mate could not tell zcp so (${missed}): before you hand over a Draft, remove the request with zerops_env action="delete" for that variable in the vault you asked for.`,
+        },
+  );
+};
+
+/** Why zcp did not take what it was told, or null when it did. */
+const tellMissed = (outcome: EffectOutcome): string | null => {
   if (outcome.kind === "failed" || outcome.kind === "cut") return outcome.reason;
   if (outcome.kind === "timed-out") return "zcp did not answer in time";
   if (outcome.kind === "unknown") return "an outcome this build does not know";
@@ -588,13 +655,48 @@ export const answerVault = (
   }
   const { outcome, ...restarts } = answered;
   const { notRestarted } = restarts;
-  answerOnCard(b, request, {
-    declined: outcome === "declined",
+  // zcp keeps what a Draft still waits on: it hears a decline from here, and the agent wakes only
+  // once zcp's answer is in (`valueDeclinedSettled`).
+  const declined = outcome === "declined";
+  const held = answerOnCard(b, request, {
+    ...(declined ? { held: true as const } : {}),
+    declined,
     summary:
       outcome === "saved"
         ? `Saved to ${vaultPlace(request.vault)}${notRestarted === undefined ? "" : `; ${notRestarted.hostname} didn't restart`}`
         : "Declined",
     tell: { wake: VAULT_ANSWER_WAKE, text: vaultAnswerWords(request.vault, outcome, restarts) },
+  });
+  if (!declined) return;
+  const { key, scope } = request.vault;
+  b.effect(
+    "value.declined",
+    request.id,
+    1,
+    null,
+    {
+      key,
+      ...(scope.kind === "service" ? { service: scope.hostname } : {}),
+      at: b.now,
+    } satisfies ValueDeclinedPayload,
+    held === null ? {} : { wakes: held },
+  );
+};
+
+/**
+ * zcp reads that an asked value is there, whoever set it: the open ask is answered with it, so no
+ * person is asked for what is there, and the agent goes on. An ask answered already, or none, is
+ * left as it is, so hearing it again answers nothing twice.
+ */
+export const valueHeldTold = (b: StepBuilder, id: RequestId): void => {
+  const request = b.state.requests[id];
+  const ask = request?.secret ?? request?.vault;
+  if (request === undefined || ask === undefined) return;
+  const place = request.secret === undefined ? vaultPlace(ask) : secretPlace(request.secret);
+  answerOnCard(b, request, {
+    declined: false,
+    summary: `Already in ${place}`,
+    tell: { wake: VAULT_ANSWER_WAKE, text: valueHeldWords(ask, place) },
   });
 };
 

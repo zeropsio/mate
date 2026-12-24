@@ -1159,6 +1159,8 @@ export const RequestAsk = forwardCompatibleUnion({
       reason: Schema.NullOr(Schema.String),
       /** What it is, in people's words ("Stripe secret key"); absent from an older zcp. */
       label: Schema.optionalKey(Schema.String),
+      /** It asks for a new value of a key that holds one; absent where the asking build kept neither. */
+      replace: Schema.optionalKey(Schema.Boolean),
     }),
     /**
      * A secret the agent asks the person for in its application's stage or production

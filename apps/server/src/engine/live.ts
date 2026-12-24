@@ -15,6 +15,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as PubSub from "effect/PubSub";
 import * as Random from "effect/Random";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -58,6 +59,7 @@ import {
 import {
   readConversationLeases,
   readOriginAsks,
+  readValueAsks,
   readMateTurn,
   type ConversationList,
 } from "./read/conversationView.ts";
@@ -696,10 +698,19 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
       listed,
     });
     const updateDrain = yield* makeEngineUpdateDrain;
+    // Sliding: a listener that falls behind misses an opening, never holds one up.
+    const opened = yield* PubSub.sliding<ConversationId>(64);
 
     return MateEngine.of({
       ...(updateDrain === undefined ? {} : { updateDrain }),
-      wire,
+      wire: {
+        ...wire,
+        subscribe: (input, caller) =>
+          Stream.unwrap(
+            Effect.as(PubSub.publish(opened, input.conversationId), wire.subscribe(input, caller)),
+          ),
+      },
+      opened: Stream.fromPubSub(opened),
       boot,
       conversations: listed.current.pipe(
         Effect.map(({ views, unread }): ConversationList => ({
@@ -733,6 +744,17 @@ const makeLiveMateEngine = (options: LiveEngineOptions = {}) =>
               repo,
               cause,
             }).pipe(Effect.as({ conversationIds: [], complete: false })),
+          ),
+        ),
+      valueAsks: (only) =>
+        readValueAsks(only).pipe(
+          Effect.provideService(Conversations, conversations),
+          Effect.provideService(SqlClient.SqlClient, sql),
+          Effect.catchCause((cause) =>
+            Effect.logWarning(
+              "Mate engine: the conversations' asks for a value could not be listed",
+              cause,
+            ).pipe(Effect.as([])),
           ),
         ),
       assetContext: (thread) => {

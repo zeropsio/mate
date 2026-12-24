@@ -387,6 +387,15 @@ export type OriginAnsweredResult =
   | { readonly outcome: "unreachable"; readonly reason: string };
 
 /**
+ * What one tell of a declined value established (`zcp ask declined`): `declined` false when zcp
+ * held no open ask of it. An older zcp, which knows no such call, is `failed`.
+ */
+export type ValueDeclinedResult =
+  | { readonly outcome: "told"; readonly declined: boolean }
+  | { readonly outcome: "failed"; readonly reason: string }
+  | { readonly outcome: "unreachable"; readonly reason: string };
+
+/**
  * `workflow.StateEnvelope` — the state zcp computes once per workflow-aware
  * tool result and ships inside the result text as a fenced `json zcp-envelope`
  * block. Contract: zcp `docs/spec-mate.md` §1.

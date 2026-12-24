@@ -14,7 +14,7 @@ import {
 } from "@t3tools/contracts";
 
 import type { Command } from "./command.ts";
-import { vaultAnswerWords } from "./decide.asks.ts";
+import { openValueAsks, vaultAnswerWords } from "./decide.asks.ts";
 import { decide } from "./decide.ts";
 import { fold, stampEvents } from "./evolve.ts";
 import { initialState, type ConversationState } from "./state.ts";
@@ -36,12 +36,22 @@ const stripe: Extract<RequestAsk, { kind: "vault" }> = {
   reason: "Stripe charges cards.",
 };
 const apiOwn: typeof stripe = { ...stripe, scope: { kind: "service", hostname: "api" } };
+const stageSecret: Extract<RequestAsk, { kind: "secret" }> = {
+  kind: "secret",
+  key: "STRIPE_SECRET_KEY",
+  scope: { kind: "service", hostname: "api" },
+  reason: "Stripe charges cards.",
+  environment: { kind: "stage", projectId: "p-stage", name: "Stage" },
+};
 
 const settled = (cause: string, kind: string, value?: unknown): Command => ({
   _tag: "EffectSettled",
   effectId: effectId(cause, kind, 1),
   outcome: value === undefined ? { kind: "ok" } : { kind: "ok", value },
 });
+/** zcp's answer to the tell of a declined value. */
+const toldZcp = (result: unknown): Command =>
+  settled(requestId(r(1), 1), "value.declined", { result });
 const signal = (
   ...signals: ReadonlyArray<Extract<Command, { _tag: "ProviderSignals" }>["signals"][number]>
 ): Command => ({ _tag: "ProviderSignals", sessionId: s1, signals });
@@ -105,6 +115,10 @@ const of = <Tag extends KnownEngineEvent["_tag"]>(
 ): ReadonlyArray<Extract<KnownEngineEvent, { _tag: Tag }>> =>
   log.filter((event): event is Extract<KnownEngineEvent, { _tag: Tag }> => event._tag === tag);
 
+/** The wakes that tell the agent how its ask ended. */
+const told = (log: ReadonlyArray<KnownEngineEvent>) =>
+  of(log, "WakeArmed").filter(({ kind }) => kind === "vault-answer");
+
 // witness: apps/server/src/engine/domain/decide.signals.ts | (signal.ask.kind === "question" && signal.ask.dismissible) || isCardAsk(signal.ask.kind); → (signal.ask.kind === "question" && signal.ask.dismissible);
 it("ED24: A value the agent asks the person for does not hold the run, and waits on the person after the turn that asked it ends", () => {
   const { state, log } = play(afterTurn);
@@ -133,12 +147,96 @@ it("ED25: A value the person saved keeps who saved it and when, and the agent is
 
 // witness: apps/server/src/engine/domain/decide.asks.ts | state: "declined", → state: "dismissed",
 it("ED26: A value the person declined closes its ask declined, keeping who and when, and the agent is told", () => {
-  const { log } = play([...afterTurn, answer({ outcome: "declined" }, "Declined"), fire]);
+  const { log } = play([
+    ...afterTurn,
+    answer({ outcome: "declined" }, "Declined"),
+    toldZcp({ outcome: "told", declined: true }),
+    fire,
+  ]);
   expect(of(log, "RequestAnswered")).toMatchObject([{ by: ana, summary: "Declined" }]);
   expect(of(log, "RequestClosed")).toMatchObject([{ state: "declined" }]);
   expect(of(log, "RunQueued").at(-1)).toMatchObject({
     text: vaultAnswerWords(stripe, "declined"),
   });
+});
+
+// witness: apps/server/src/engine/domain/decide.asks.ts | Mate could not tell zcp so (${missed}): before you hand over → Before you hand over
+it("ED-VALUEDECLINED: a declined value is told to zcp with its key, its vault and when, and the agent is woken only once zcp's answer is in, saying so when zcp did not take it; a stage's or a saved value tells zcp nothing; breaks: a Draft waits on a value the person declined, or the agent acts before zcp knows", () => {
+  const declined = play([...running, asked(apiOwn), turnEnded(1), answer({ outcome: "declined" })]);
+  if (declined.last._tag === "Reject") throw new Error("the decline was refused");
+  expect(declined.last.step.effects.map(({ kind, payload }) => ({ kind, payload }))).toContainEqual(
+    {
+      kind: "value.declined",
+      payload: { key: "STRIPE_SECRET_KEY", service: "api", at: T0 + running.length + 2 },
+    },
+  );
+  const words = (...steps: ReadonlyArray<Command>) =>
+    told(play([...afterTurn, answer({ outcome: "declined" }), ...steps]).log).map(
+      ({ text }) => text,
+    );
+  expect(words()).toEqual([]);
+  expect(words(toldZcp({ outcome: "told", declined: true }))).toEqual([
+    vaultAnswerWords(stripe, "declined"),
+  ]);
+  expect(words(toldZcp({ outcome: "failed", reason: "no such verb" }))[0]).toContain(
+    'Mate could not tell zcp so (no such verb): before you hand over a Draft, remove the request with zerops_env action="delete"',
+  );
+  for (const [ask, given] of [
+    [stripe, { outcome: "saved" }],
+    [stageSecret, { outcome: "declined" }],
+  ] as const) {
+    const { last, log } = play([...running, asked(ask), turnEnded(1), answer(given)]);
+    if (last._tag === "Reject") throw new Error("the answer was refused");
+    expect(last.step.effects.map(({ kind }) => kind)).not.toContain("value.declined");
+    expect(told(log)).toHaveLength(1);
+  }
+});
+
+// witness: apps/server/src/engine/domain/decide.asks.ts | summary: `Already in ${place}`, → summary: `Saved to ${place}`,
+it("ED-VALUEHELD: zcp's word that an asked value is there answers its open ask, in the Mate's project or a stage, naming where it is, and wakes the agent for the person who asked; told again, or after a person answered, it changes nothing, and a late answer is refused; breaks: a person is asked for a value that is there, or their answer writes over it", () => {
+  const held: Command = { _tag: "ValueHeldTold", requestId: requestId(r(1), 1) };
+  for (const [ask, place] of [
+    [stripe, "Shared/STRIPE_SECRET_KEY"],
+    [stageSecret, "Stage · api/STRIPE_SECRET_KEY"],
+  ] as const) {
+    const { state, log, last } = play([
+      ...running,
+      asked(ask),
+      turnEnded(1),
+      held,
+      held,
+      answer({ outcome: "saved", ...(ask.kind === "secret" ? { projectId: "p-stage" } : {}) }),
+    ]);
+    expect(of(log, "RequestAnswered").map(({ summary }) => summary)).toEqual([
+      `Already in ${place}`,
+    ]);
+    expect(state.requests).toEqual({});
+    const wakes = told(log);
+    expect(wakes.map(({ principal }) => principal)).toEqual([ana]);
+    expect(wakes[0]?.text).toContain(`already set in ${place}`);
+    expect(last).toMatchObject({ _tag: "Reject" });
+  }
+  const answered = play([...afterTurn, answer({ outcome: "saved" }), held]);
+  expect(of(answered.log, "RequestAnswered")).toHaveLength(1);
+});
+
+// witness: apps/server/src/engine/domain/decide.asks.ts | if (ask === undefined || replace === undefined) return []; → if (ask === undefined) return [];
+it("ED-VALUEASKS: the open asks for a value name what zcp is asked: the key, a service's own vault, a stage's project and whether a new value replaces the one there; an ask recorded before it said so is none; breaks: a card asking for a new key closes on the old one", () => {
+  const open = (ask: RequestAsk) => openValueAsks(play([...running, asked(ask)]).state);
+  const id = requestId(r(1), 1);
+  expect(open(stripe)).toEqual([]);
+  expect(open({ ...apiOwn, replace: true })).toEqual([
+    { requestId: id, key: "STRIPE_SECRET_KEY", service: "api", replace: true },
+  ]);
+  expect(open(stageSecret)).toEqual([
+    {
+      requestId: id,
+      key: "STRIPE_SECRET_KEY",
+      service: "api",
+      environment: "p-stage",
+      replace: false,
+    },
+  ]);
 });
 
 // witness: apps/server/src/engine/domain/decide.asks.ts | if (outcome !== "saved" || Object.keys(rest).length > 0) return null; → if (outcome !== "saved") return null;

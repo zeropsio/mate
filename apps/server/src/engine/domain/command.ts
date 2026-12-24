@@ -524,6 +524,12 @@ export type Command =
       } | null;
       readonly names: Readonly<Record<string, string>>;
     }
+  /**
+   * The Zerops side's: zcp reads that the value the vault or secret ask `requestId` asks for is
+   * there, set by whomever. The open ask is answered with it; one answered already, or none, is
+   * left as it is.
+   */
+  | { readonly _tag: "ValueHeldTold"; readonly requestId: RequestId }
   /** Records a settled conflict notice as a conversation item without a run. */
   | {
       readonly _tag: "RecordSettledNotice";

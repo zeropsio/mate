@@ -912,6 +912,65 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/zerops/ZeropsCli.ts | ...(value.replace === true ? ["--replace"] : []), → ...[],
+it.effect(
+  "ZC-ASKHELD: Whether an asked value is there is `ask held` with its key, its service, its stage's project and whether it replaces one, stdin closed; only zcp's own held answer says so, and an error, a usage of an older zcp, a timeout or a missing zcp says nothing; breaks: a card closes on a value nobody read",
+  () =>
+    Effect.gen(function* () {
+      const held = zcpAnswering({ stdout: '{"held":true}' }, "9.676.0");
+      const cli = yield* held.cli;
+      expect(yield* cli.askHeld({ key: "K", service: "api", environment: "p1" })).toBe(true);
+      expect(held.calls.at(-1)).toEqual({
+        args: ["ask", "held", "--key", "K", "--service", "api", "--environment", "p1", "--json"],
+        stdin: "",
+      });
+      yield* cli.askHeld({ key: "K", replace: true });
+      expect(held.calls.at(-1)?.args).toEqual(["ask", "held", "--key", "K", "--replace", "--json"]);
+      const cases: ReadonlyArray<readonly [ZcpAnswer, boolean | null]> = [
+        [{ stdout: '{"held":false}' }, false],
+        [{ stdout: '{"error":"HQ did not answer","code":"unread"}', code: 1 }, null],
+        [{ stdout: "usage: zcp", code: 2 }, null],
+        [missingZcp(), null],
+      ];
+      for (const [answer, expected] of cases)
+        expect(yield* (yield* zcpAnswering(answer, "9.676.0").cli).askHeld({ key: "K" })).toBe(
+          expected,
+        );
+    }),
+);
+
+// witness: apps/server/src/zerops/ZeropsCli.ts | reason: "zcp does not know the decline" → reason: ""
+it.effect(
+  "ZC-ASKDECLINED: A declined value is told by `ask declined` with its key, its service and when, stdin closed; zcp's answer reads told, an error and an older zcp's usage read failed, so the agent hears at once, and no answer reads unreachable, which the effect retries; breaks: an older zcp holds the agent through every retry",
+  () =>
+    Effect.gen(function* () {
+      const input = { key: "K", service: "api", at: 1_766_534_400_000 };
+      const cases: ReadonlyArray<readonly [ZcpAnswer, unknown]> = [
+        [{ stdout: '{"key":"K","declined":true}' }, { outcome: "told", declined: true }],
+        [
+          { stdout: '{"error":"no such service","code":"unknown_service"}', code: 1 },
+          { outcome: "failed", reason: "no such service" },
+        ],
+        [
+          { stdout: "usage: zcp", code: 2 },
+          { outcome: "failed", reason: "zcp does not know the decline" },
+        ],
+        [missingZcp(), { outcome: "unreachable", reason: "zcp did not answer" }],
+      ];
+      for (const [answer, expected] of cases) {
+        const zcp = zcpAnswering(answer, "9.676.0");
+        expect(yield* (yield* zcp.cli).askDeclined(input)).toEqual(expected);
+        expect(zcp.calls.at(-1)).toEqual({
+          args: [
+            ...["ask", "declined", "--key", "K", "--service", "api"],
+            ...["--at", "2025-12-24T00:00:00.000Z", "--json"],
+          ],
+          stdin: "",
+        });
+      }
+    }),
+);
+
 // witness: apps/server/src/zerops/ZeropsCli.ts | if (code === LEASE_REFUSED_EXIT && answer !== undefined && "refused" in answer) → if (false)
 it.effect(
   "ZC-ORIGINTELL: The origin tell runs `origin answered --repo --url --json` with stdin closed; exit 0 reads told (ended as zcp says), exit 3 with a refusal reads refused with its code, an error answer reads failed, and no answer, a timeout or a missing zcp read unreachable, which the effect retries; breaks: a refusal is retried forever, or an unanswered tell is dropped",

@@ -3,7 +3,8 @@
  * into the card and written straight to the vault — it never crosses the conversation, and it is
  * held nowhere but the field and the write. Whether it was given is read off the vault itself, so
  * a reload draws the card as it stands: the key in that vault, written since it was asked, is
- * given.
+ * given. In a stage or production any value there is: what runs may live by it (an encryption
+ * key), so an ask only ever adds one, and a value is changed in Zerops by whoever may.
  */
 import {
   VAULT_ASK_ACTIVITY_KIND,
@@ -111,8 +112,8 @@ export type VaultAskState =
       readonly scope: VaultScope;
       readonly held: VaultValue | null;
     }
-  /** The key is in that vault, written since it was asked. */
-  | { readonly kind: "filled"; readonly held: VaultValue };
+  /** The key is in that vault, written since it was asked; in a stage or production, whenever. */
+  | { readonly kind: "filled"; readonly held: VaultValue; readonly since: boolean };
 
 /** Where the asked value stands, read off the vault. */
 export function vaultAskState(view: VaultView, ask: VaultAsk): VaultAskState {
@@ -124,8 +125,9 @@ export function vaultAskState(view: VaultView, ask: VaultAsk): VaultAskState {
   if (isVaultHidden(scope.kind, ask.key)) return { kind: "reserved" };
   const held = scope.values.find((value) => value.key === ask.key) ?? null;
   const written = held === null ? null : (held.changedAt ?? held.createdAt);
-  if (held !== null && written !== null && Date.parse(written) >= Date.parse(ask.askedAt)) {
-    return { kind: "filled", held };
+  const since = written !== null && Date.parse(written) >= Date.parse(ask.askedAt);
+  if (held !== null && (since || ask.environment !== undefined)) {
+    return { kind: "filled", held, since };
   }
   return { kind: "open", ref: scope.ref, scope, held };
 }
@@ -314,12 +316,19 @@ export interface VaultAskPress {
 }
 
 /**
- * Whether the vault holds a value given since the Mate asked, as the card offers it: the key
- * written there since, and not by this tab's own Save still under way — that press's write is the
+ * Whether the vault holds the value the Mate asked for, as the card offers it: the key
+ * there (`vaultAskState`), and not by this tab's own Save still under way — that press's write is the
  * one the vault now reads, so the card keeps what it was pressed from until the record says saved.
  */
-const givenSince = (vault: VaultAskState, pending: VaultAskPress | null): boolean =>
-  vault.kind === "filled" && pending?.pressed !== "save";
+const givenThere = (
+  vault: VaultAskState,
+  pending: VaultAskPress | null,
+): Extract<VaultAskState, { kind: "filled" }> | null =>
+  vault.kind === "filled" && pending?.pressed !== "save" ? vault : null;
+
+/** Nobody saved it on the card: the Mate's server found the value there and closed the ask. */
+const foundThere = (record: VaultAskSource["record"]): boolean =>
+  record.answer?.by.kind === "engine";
 
 /** The working line of a press under way, in the words of where the value goes. */
 function pressWorking(
@@ -441,8 +450,9 @@ export function vaultAskView(source: VaultAskSource): VaultAskView {
 
   if (record.state === "saved") {
     const unrestarted = record.answer?.notRestarted;
+    const found = foundThere(record);
     const fact = [
-      `In ${vaultName}${hidden}`,
+      `${found ? "Already in" : "In"} ${vaultName}${hidden}`,
       unrestarted === undefined ? null : `${unrestarted} didn't restart`,
     ];
     const at = record.answer === null ? null : source.clock(record.answer.at);
@@ -451,7 +461,7 @@ export function vaultAskView(source: VaultAskSource): VaultAskView {
       state: {
         kind: "done",
         words: answeredWords(fact.filter((part) => part !== null).join(" · "), by, at),
-        told: `${mateName} hears: ${ask.key} is saved ${matesOwn ? "in its own vault" : `for ${shared ? "every app" : host}`}${unrestarted === undefined ? "" : `, and ${unrestarted} didn't restart`}`,
+        told: `${mateName} hears: ${ask.key} is ${found ? "already set" : "saved"} ${matesOwn ? "in its own vault" : `for ${shared ? "every app" : host}`}${unrestarted === undefined ? "" : `, and ${unrestarted} didn't restart`}`,
       },
       body: none,
       main: null,
@@ -472,21 +482,23 @@ export function vaultAskView(source: VaultAskSource): VaultAskView {
   }
 
   const settledInVault = vault.kind === "reserved" || vault.kind === "unplaced";
-  const given = givenSince(vault, source.pending);
-  const body: VaultAskView["body"] = given
-    ? { kind: "given", words: `Added in the Vault since ${mateName} asked${hidden}` }
-    : settledInVault
-      ? none
-      : { kind: "field", ready: vault.kind === "open" };
-  const main = given
-    ? restarting === null
-      ? USE_GIVEN
-      : { label: `Restart ${restarting}`, does: "useGiven" as const }
-    : settledInVault
-      ? null
-      : restarting === null
-        ? SAVE
-        : { label: `Save and restart ${restarting}`, does: "save" as const };
+  const given = givenThere(vault, source.pending);
+  const body: VaultAskView["body"] =
+    given !== null
+      ? { kind: "given", words: `Added in the Vault since ${mateName} asked${hidden}` }
+      : settledInVault
+        ? none
+        : { kind: "field", ready: vault.kind === "open" };
+  const main =
+    given !== null
+      ? restarting === null
+        ? USE_GIVEN
+        : { label: `Restart ${restarting}`, does: "useGiven" as const }
+      : settledInVault
+        ? null
+        : restarting === null
+          ? SAVE
+          : { label: `Save and restart ${restarting}`, does: "save" as const };
   const open = { ...frame, body, main };
 
   if (source.pending !== null) {
@@ -535,9 +547,10 @@ function environmentAskView(
 
   if (record.state === "saved") {
     const unrestarted = record.answer?.notRestarted;
+    const found = foundThere(record);
     // Its chip already names the environment and whom the value reaches.
     const fact = [
-      "Saved · hidden",
+      found ? "Already set · hidden" : "Saved · hidden",
       unrestarted === undefined ? null : `${unrestarted} didn't restart`,
     ];
     const at = record.answer === null ? null : source.clock(record.answer.at);
@@ -546,7 +559,7 @@ function environmentAskView(
       state: {
         kind: "done",
         words: answeredWords(fact.filter((part) => part !== null).join(" · "), by, at),
-        told: `${mateName} hears: ${ask.key} is saved in ${environment.name}${unrestarted === undefined ? "" : `, and ${unrestarted} didn't restart`}`,
+        told: `${mateName} hears: ${ask.key} is ${found ? "already set" : "saved"} in ${environment.name}${unrestarted === undefined ? "" : `, and ${unrestarted} didn't restart`}`,
       },
       body: none,
       main: null,
@@ -567,21 +580,30 @@ function environmentAskView(
   }
 
   const settledInVault = vault.kind === "reserved" || vault.kind === "unplaced";
-  const given = givenSince(vault, source.pending);
-  const body: VaultAskView["body"] = given
-    ? { kind: "given", words: `Added in ${environment.name} since ${mateName} asked` }
-    : settledInVault
-      ? none
-      : { kind: "field", ready: vault.kind === "open" };
-  const main: VaultAskView["main"] = given
-    ? { label: restarting === null ? "Use that one" : `Restart ${restarting}`, does: "useGiven" }
-    : settledInVault
-      ? null
-      : {
-          label:
-            restarting === null ? `Save to ${environment.name}` : `Save and restart ${restarting}`,
-          does: "save",
-        };
+  const given = givenThere(vault, source.pending);
+  const body: VaultAskView["body"] =
+    given !== null
+      ? {
+          kind: "given",
+          words: given.since
+            ? `Added in ${environment.name} since ${mateName} asked`
+            : `Already in ${environment.name}`,
+        }
+      : settledInVault
+        ? none
+        : { kind: "field", ready: vault.kind === "open" };
+  const main: VaultAskView["main"] =
+    given !== null
+      ? { label: restarting === null ? "Use that one" : `Restart ${restarting}`, does: "useGiven" }
+      : settledInVault
+        ? null
+        : {
+            label:
+              restarting === null
+                ? `Save to ${environment.name}`
+                : `Save and restart ${restarting}`,
+            does: "save",
+          };
   const recipe = readSecretRecipe(ask.generate);
   const made =
     recipe === null || body.kind !== "field"

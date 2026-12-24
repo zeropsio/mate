@@ -104,7 +104,10 @@ export function vaultAskOfCall(
   const why = typeof reason === "string" ? reason.trim().slice(0, REASON_MAX) : "";
   const named = typeof label === "string" ? label.trim().slice(0, LABEL_MAX) : "";
   const words = { reason: why === "" ? null : why, ...(named === "" ? {} : { label: named }) };
-  if (elsewhere === null) return { kind: "vault", key, scope: vault, sensitive, ...words };
+  if (elsewhere === null) {
+    const replace = requested.replace === true;
+    return { kind: "vault", key, scope: vault, sensitive, ...words, replace };
+  }
   // A secret for stage or production goes nowhere without the environment it names.
   const environment = environmentOf(requested.environment);
   if (environment === null) return null;

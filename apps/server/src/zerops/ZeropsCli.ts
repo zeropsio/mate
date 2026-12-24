@@ -11,6 +11,7 @@
  * This module runs one attempt and reports what happened.
  */
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -28,6 +29,7 @@ import {
   type LeaseReleaseResult,
   type LeaseTaskResult,
   type OriginAnsweredResult,
+  type ValueDeclinedResult,
 } from "@t3tools/contracts";
 import { InventoryLine } from "@t3tools/shared/mateLink";
 
@@ -66,6 +68,8 @@ const ZCP_LEASE_RELEASE_IF_HELD_SINCE = "9.429.0";
  */
 const LEASE_CALL_TIMEOUT = Duration.minutes(3);
 const LEASE_MAX_OUTPUT_BYTES = 256 * 1024;
+/** `zcp ask` reads Zerops and HQ within 30 s of its own. */
+const ASK_CALL_TIMEOUT = Duration.seconds(45);
 /** W-5 includes the version check in this bound. */
 const WHERE_TIMEOUT = Duration.seconds(5);
 const WHERE_MAX_OUTPUT_BYTES = 8 * 1024;
@@ -198,6 +202,30 @@ const decodeOriginAnsweredAnswer = Schema.decodeUnknownOption(
     ]),
   ),
 );
+
+const decodeAskHeldAnswer = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ held: Schema.Boolean })),
+);
+
+const decodeAskDeclinedAnswer = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Union([
+      Schema.Struct({ key: Schema.String, declined: Schema.Boolean }),
+      Schema.Struct({ error: Schema.String, code: Schema.optionalKey(Schema.String) }),
+    ]),
+  ),
+);
+
+/** A value a card asks a person for: its key and where it goes, the Mate's own project for none named. */
+export interface AskedValue {
+  readonly key: string;
+  /** One service's own vault; absent for the project's. */
+  readonly service?: string;
+  /** The stage's or production's project; absent for the Mate's own. */
+  readonly environment?: string;
+  /** It asks for a new value of a key that holds one: only one written since the ask is there. */
+  readonly replace?: boolean;
+}
 
 const decodeWhereAnswer = Schema.decodeUnknownOption(
   Schema.fromJsonString(
@@ -374,6 +402,17 @@ export class ZeropsCli extends Context.Service<
       readonly repo: string;
       readonly url: string;
     }) => Effect.Effect<OriginAnsweredResult>;
+    /**
+     * Whether the value a card asks for is there now; `null` where zcp did not say, an older zcp
+     * included: never taken for a value that is missing or there.
+     */
+    readonly askHeld: (value: AskedValue) => Effect.Effect<boolean | null>;
+    /** Tells zcp the person declined a value of the Mate's own project, at `at` (ms). */
+    readonly askDeclined: (input: {
+      readonly key: string;
+      readonly service?: string;
+      readonly at: number;
+    }) => Effect.Effect<ValueDeclinedResult>;
     /** Tells zcp the task of one lease holding, which zcp keeps until release. */
     readonly leaseTask: (input: {
       readonly leaseId: string;
@@ -913,6 +952,65 @@ export const make = (options: ZeropsCliOptions) =>
         return { outcome: "unreachable", reason: "zcp did not confirm the lease task tell" };
       });
 
+    /** One `zcp ask` verb; zcp reads Zerops and HQ within its own 30 s. */
+    const ask = (args: ReadonlyArray<string>) =>
+      processRunner
+        .run({
+          command,
+          args: [...args, "--json"],
+          cwd,
+          stdin: "",
+          timeout: ASK_CALL_TIMEOUT,
+          maxOutputBytes: LEASE_MAX_OUTPUT_BYTES,
+          outputMode: "error",
+        })
+        .pipe(Effect.result);
+
+    const askHeld: ZeropsCli["Service"]["askHeld"] = (value) =>
+      Effect.map(
+        ask([
+          ...baseArgs,
+          "ask",
+          "held",
+          "--key",
+          value.key,
+          ...(value.service === undefined ? [] : ["--service", value.service]),
+          ...(value.environment === undefined ? [] : ["--environment", value.environment]),
+          ...(value.replace === true ? ["--replace"] : []),
+        ]),
+        (result) => {
+          if (result._tag === "Failure" || result.success.code !== 0) return null;
+          const answer = lastAnswer(result.success.stdout, decodeAskHeldAnswer);
+          return Option.isNone(answer) ? null : answer.value.held;
+        },
+      );
+
+    const askDeclined: ZeropsCli["Service"]["askDeclined"] = ({ key, service, at }) =>
+      Effect.map(
+        ask([
+          ...baseArgs,
+          "ask",
+          "declined",
+          "--key",
+          key,
+          ...(service === undefined ? [] : ["--service", service]),
+          "--at",
+          DateTime.formatIso(DateTime.makeUnsafe(at)),
+        ]),
+        (result): ValueDeclinedResult => {
+          if (result._tag === "Failure")
+            return { outcome: "unreachable", reason: "zcp did not answer" };
+          const { stdout, code } = result.success;
+          const answer = Option.getOrUndefined(lastAnswer(stdout, decodeAskDeclinedAnswer));
+          if (code === 0 && answer !== undefined && "declined" in answer)
+            return { outcome: "told", declined: answer.declined };
+          if (answer !== undefined && "error" in answer)
+            return { outcome: "failed", reason: answer.error.slice(0, 280) };
+          // A zcp older than the verb, whose usage is no answer: told again it says the same.
+          return { outcome: "failed", reason: "zcp does not know the decline" };
+        },
+      );
+
     const originAnswered: ZeropsCli["Service"]["originAnswered"] = ({ repo, url }) =>
       Effect.gen(function* (): Effect.fn.Return<OriginAnsweredResult> {
         const result = yield* processRunner
@@ -1060,6 +1158,8 @@ export const make = (options: ZeropsCliOptions) =>
       gitPush,
       leaseTask,
       originAnswered,
+      askHeld,
+      askDeclined,
       leaseReleaseCopy,
       leaseReleaseHeld,
       leaseRelease,

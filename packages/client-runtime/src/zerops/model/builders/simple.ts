@@ -281,7 +281,8 @@ function readEnvironmentSecretAsk(
   const service = readInputString(input, "service")?.trim() || undefined;
   const scope = readInputString(input, "scope")?.trim() === "service" ? "service" : "project";
   const key = readInputString(input, "key")?.trim() || undefined;
-  const answered = readObject(document?.requested);
+  const already = readObject(document?.alreadySet);
+  const answered = already ?? readObject(document?.requested);
   const reason = readInputString(input, "reason");
   const label =
     typeof answered?.label === "string" && answered.label !== "" ? answered.label : undefined;
@@ -310,7 +311,7 @@ function readEnvironmentSecretAsk(
             sensitive: true,
             ...(reason === undefined ? {} : { reason }),
             ...(label === undefined ? {} : { label }),
-            alreadySet: false,
+            alreadySet: already !== undefined,
             ...(environment === undefined ? {} : { environment }),
             ...(restart.length === 0 ? {} : { restart }),
             ...(generate === undefined ? {} : { generate }),
@@ -337,9 +338,13 @@ function readObject(value: unknown): Record<string, unknown> | undefined {
 
 /** zcp's `ops.DefaultSensitive`: a name that reads as a secret is kept sensitive. */
 const SENSITIVE_NAME = /SECRET|TOKEN|KEY|PASSWORD|PASS|DSN|PRIVATE|CREDENTIAL/u;
+/** zcp's `namesSetting`: a name ending in what it says about a secret (`JWT_SECRET_EXPIRES_IN`). */
+const SETTING_NAME =
+  /[_.-](?:TTL|EXPIRY|EXPIRES?|EXPIRATION|LIFETIME|AGE|TIMEOUT|INTERVAL|ROTATION|LENGTH|LEN|SIZE|BITS|MIN|MAX|PREFIX|SUFFIX|NAME|TYPE|ALGORITHM|ALG|PORT|REGION|ENABLED|DISABLED|REQUIRED|MODE|PROVIDER)(?:[_.-](?:IN|AFTER|MS|SECONDS|MINUTES|HOURS|DAYS))?$/u;
 
 function sensitiveByName(key: string): boolean {
-  return SENSITIVE_NAME.test(key.toUpperCase());
+  const name = key.toUpperCase();
+  return SENSITIVE_NAME.test(name) && !SETTING_NAME.test(name);
 }
 
 /**

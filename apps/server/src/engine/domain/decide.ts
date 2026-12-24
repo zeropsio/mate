@@ -35,7 +35,13 @@ import { limitGone, tryPastLimit } from "./decide.usage.ts";
 import { agentDrew } from "./decide.drew.ts";
 import { releaseTaskTake, send, stop, stopOneWork, withdraw } from "./decide.send.ts";
 import { answer, dismiss } from "./decide.questions.ts";
-import { boardPutTold, closeUnnamedStart, originTold, vaultRestartedTold } from "./decide.asks.ts";
+import {
+  boardPutTold,
+  closeUnnamedStart,
+  originTold,
+  valueHeldTold,
+  vaultRestartedTold,
+} from "./decide.asks.ts";
 import { askLeaseRelease, bindLease, reuseLease } from "./decide.lease.ts";
 import { effectSettled } from "./decide.effects.ts";
 import { signals } from "./decide.signals.ts";
@@ -191,6 +197,8 @@ const handle = (b: StepBuilder, command: Command): void => {
       return boardPutTold(b, command);
     case "VaultRestartedTold":
       return vaultRestartedTold(b, command);
+    case "ValueHeldTold":
+      return valueHeldTold(b, command.requestId);
     case "ForgetMateAnswer":
       if (
         b.state.awaits.some((awaited) => awaited.id === command.messageId) ||

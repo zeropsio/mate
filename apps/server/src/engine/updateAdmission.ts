@@ -40,6 +40,8 @@ const allowedDuringUpdate = (tag: CommandTag): boolean => {
     case "BoardPutTold":
     // HQ's word that the restarts of the person's save ended: an answer heard elsewhere.
     case "VaultRestartedTold":
+    // zcp's word that an asked value is there: an answer heard elsewhere.
+    case "ValueHeldTold":
       return true;
     default:
       return false;
@@ -55,7 +57,10 @@ const UPDATE_SEALED_MESSAGE =
  * would take it into a turn the restart then cuts, and the person would be asked again.
  */
 const sealedDuringUpdate = (tag: CommandTag): boolean =>
-  tag === "Answer" || tag === "BoardPutTold" || tag === "VaultRestartedTold";
+  tag === "Answer" ||
+  tag === "BoardPutTold" ||
+  tag === "VaultRestartedTold" ||
+  tag === "ValueHeldTold";
 
 export const makeUpdateAdmission = makeAdmissionFence(allowedDuringUpdate, sealedDuringUpdate);
 

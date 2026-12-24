@@ -40,6 +40,7 @@ import {
   RunAdmission,
   RunRefused,
   TakenTasks,
+  ValueDeclined,
   WorkWhere,
   type InstanceUsage,
   type RestartFacts,
@@ -250,6 +251,12 @@ const zeropsOriginAnswered = Layer.effect(
   Effect.map(ZeropsCli, (cli) => OriginAnswered.of({ tell: cli.originAnswered })),
 );
 
+/** Tell zcp when a person declines a value the agent asked for. */
+const zeropsValueDeclined = Layer.effect(
+  ValueDeclined,
+  Effect.map(ZeropsCli, (cli) => ValueDeclined.of({ tell: cli.askDeclined })),
+);
+
 const zeropsAdapters = Layer.mergeAll(
   zeropsRunAdmission,
   zeropsLeaseRelease,
@@ -263,6 +270,7 @@ const zeropsAdapters = Layer.mergeAll(
   ),
   zeropsWorkWhere,
   zeropsOriginAnswered,
+  zeropsValueDeclined,
   Layer.effect(
     RestartEvidence,
     Effect.map(ZeropsRestartRead, (reader) =>
