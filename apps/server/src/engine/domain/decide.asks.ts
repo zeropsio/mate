@@ -381,7 +381,7 @@ export const vaultAnswerWords = (
  * it is not known here: the card's own Save writes it before its restarts end. Never a value.
  */
 const valueHeldWords = (ask: Pick<VaultAsk, "key" | "scope">, place: string): string =>
-  `Secret request for ${ask.key}: already set in ${place}${ask.scope.kind === "service" ? " (its vault or its zerops.yaml)" : ""}, so it closed. What runs reads it from its next restart or deploy; a restart may be under way, so look before you ask for one or start one.`;
+  `Secret request for ${ask.key}: already set in ${place}${ask.scope.kind === "service" ? " (its vault or its zerops.yaml, or Shared, which it reads too)" : ""}, so it closed. What runs reads it from its next restart or deploy; a restart may be under way, so look before you ask for one or start one.`;
 
 /**
  * The agent's line on an origin it asked for: where the person keeps the code, in the words zcp's

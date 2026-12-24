@@ -123,7 +123,13 @@ export function vaultAskState(view: VaultView, ask: VaultAsk): VaultAskState {
   if (scope === undefined) return view.complete ? { kind: "unplaced" } : { kind: "reading" };
   // In the Mate's own vault its container's own names are kept too.
   if (isVaultHidden(scope.kind, ask.key)) return { kind: "reserved" };
-  const held = scope.values.find((value) => value.key === ask.key) ?? null;
+  const keyIn = (from: typeof scope | undefined) =>
+    from?.values.find((value) => value.key === ask.key) ?? null;
+  // A service of a stage or production reads its Shared variables too: one of its own over a Shared
+  // one would change what it runs on.
+  const held =
+    keyIn(scope) ??
+    (ask.environment === undefined ? null : keyIn(view.scopes.find(({ id }) => id === "shared")));
   const written = held === null ? null : (held.changedAt ?? held.createdAt);
   const since = written !== null && Date.parse(written) >= Date.parse(ask.askedAt);
   if (held !== null && (since || ask.environment !== undefined)) {

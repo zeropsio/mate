@@ -100,6 +100,19 @@ it("MN-ALREADY-THERE: A stage or production that holds the key already, whenever
   expect(vaultAskView({ ...source(ask(), null, false), vault: own }).main?.does).toBe("save");
 });
 
+// witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | keyIn(scope) ?? → keyIn(scope); void
+it("MN-SHARED-THERE: A service's ask in a stage or production is met by a Shared value there, which every service reads, and in the Mate's own project it stays the service's; breaks: a merge brings the value and the card asks on, and its answer gives the service another one than it runs on", () => {
+  const shared = {
+    ...VAULT,
+    scopes: [
+      { ...APP_SCOPE, values: [] },
+      { ...APP_SCOPE, id: "shared", kind: "shared", hostname: null },
+    ],
+  } as unknown as VaultView;
+  expect(vaultAskState(shared, PRODUCTION).kind).toBe("filled");
+  expect(vaultAskState(shared, ask())).toMatchObject({ kind: "open", held: null });
+});
+
 // witness: apps/web/src/components/zerops/vault/vaultRequest.logic.ts | record.answer?.there === true; → record.answer?.by.kind === "engine";
 it("MN-FOUND-THERE: A card the Mate's server closed because the value is there says it was set already, where a person's answer says who saved it; breaks: a card says somebody saved a value nobody gave there", () => {
   const closed = (asked: VaultAsk, by: "there" | "engine" | "person") => {
