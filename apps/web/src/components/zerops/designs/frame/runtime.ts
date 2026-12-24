@@ -782,7 +782,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     setTimeout(() => {
       groundPage();
       post({ kind: "drawn" });
-      post({ kind: "moves", moves: moves() });
+      void tellMoves();
       // Less motion, or asleep: the walk is said still, where the change ends.
       if (log && !animate) {
         const steps = stepsOf(walkPlan(log, before), false);
@@ -1843,6 +1843,10 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
   const STILL_AREA = 268_000_000;
   /** The longest a still waits for the page to stand (its fonts, its easing) and to be drawn. */
   const STILL_WAIT_MS = 2500;
+  /** A canvas is seen moving by its pixels at this grain, two looks this far apart, so many at most. */
+  const CANVAS_GRAIN = 16;
+  const CANVAS_LOOKS_APART_MS = 400;
+  const CANVASES_LOOKED_AT = 8;
 
   const until = (ready: () => boolean, longest: number) =>
     new Promise<void>((resolve) => {
@@ -2466,15 +2470,67 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
   queueMeasure();
   // Whole: once the page has loaded, its fonts are in and every picture it draws has come or
   // failed, an <img> and a CSS ground alike. The canvas holds a page's picture over it until then.
-  /** Something in the page moves for good: an endless animation running, a video playing. */
-  const moves = () =>
-    document
-      .getAnimations()
-      .some(
-        (motion) =>
-          motion.playState === "running" && motion.effect?.getComputedTiming().endTime === Infinity,
-      ) ||
-    Array.from(document.querySelectorAll("video")).some((video) => !video.paused && !video.ended);
+  /**
+   * Whether something in the page moves for good: an endless animation running, a video playing,
+   * or a canvas a script or a shader draws anew (its pixels seen to change between two frames).
+   * Each look is taken in an animation frame after the page's own drawing in it, while a WebGL
+   * canvas still holds what it drew; a canvas that cannot be read (another address's picture
+   * drawn in) says nothing. Only the latest ask is told.
+   */
+  let movesAsked = 0;
+  const tellMoves = async () => {
+    const asked = (movesAsked += 1);
+    const said =
+      document
+        .getAnimations()
+        .some(
+          (motion) =>
+            motion.playState === "running" &&
+            motion.effect?.getComputedTiming().endTime === Infinity,
+        ) ||
+      Array.from(document.querySelectorAll("video")).some((video) => !video.paused && !video.ended);
+    // A shader's canvas stands in its element's own shadow root.
+    const canvasesIn = (root: Document | ShadowRoot): HTMLCanvasElement[] =>
+      Array.from(root.querySelectorAll("*")).flatMap((element) => [
+        ...(element instanceof HTMLCanvasElement ? [element] : []),
+        ...(element.shadowRoot ? canvasesIn(element.shadowRoot) : []),
+      ]);
+    const canvases = said
+      ? []
+      : canvasesIn(document)
+          .filter((canvas) => canvas.width > 0 && canvas.height > 0)
+          .slice(0, CANVASES_LOOKED_AT);
+    let drawn = false;
+    if (canvases.length > 0) {
+      const grain = document.createElement("canvas");
+      grain.width = grain.height = CANVAS_GRAIN;
+      const context = grain.getContext("2d", { willReadFrequently: true });
+      const look = () =>
+        canvases.map((canvas) => {
+          if (!context || !canvas.isConnected) return null;
+          try {
+            context.clearRect(0, 0, CANVAS_GRAIN, CANVAS_GRAIN);
+            context.drawImage(canvas, 0, 0, CANVAS_GRAIN, CANVAS_GRAIN);
+            return context.getImageData(0, 0, CANVAS_GRAIN, CANVAS_GRAIN).data.join();
+          } catch {
+            return null;
+          }
+        });
+      // Asked after the page's own loop asked for the frame, the callback runs after it has drawn.
+      // The second look is the first frame that far in time: a loop drawn by a timer between.
+      const frameAfter = (wait: number) =>
+        new Promise<ReadonlyArray<string | null>>((done) => {
+          const from = performance.now();
+          const next = () =>
+            requestAnimationFrame((now) => (now - from >= wait ? done(look()) : next()));
+          next();
+        });
+      const first = await frameAfter(0);
+      const then = await frameAfter(CANVAS_LOOKS_APART_MS);
+      drawn = first.some((each, at) => each !== null && then[at] !== null && each !== then[at]);
+    }
+    if (asked === movesAsked) post({ kind: "moves", moves: said || drawn });
+  };
   const whole = async () => {
     // Laid out first, so every face the words ask for is asked for.
     void document.body?.offsetHeight;
@@ -2493,7 +2549,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     ]);
     await document.fonts.ready;
     post({ kind: "whole" });
-    post({ kind: "moves", moves: moves() });
+    void tellMoves();
   };
   if (document.readyState === "complete") void whole();
   else window.addEventListener("load", () => void whole(), { once: true });
