@@ -792,8 +792,12 @@ export function DesignPanel(props: DesignPanelProps) {
                     onShown={() => {
                       if (asked !== null) useDesignReveal.getState().settle(asked.at);
                     }}
+                    // Drawn as the project saved it, the head says its Mate's state instead: the
+                    // sign's history is the Mate's to read.
                     sign={
-                      shown === undefined || standing === null ? undefined : (
+                      shown === undefined ||
+                      standing === null ||
+                      source.state === "saved" ? undefined : (
                         <DesignSign
                           name={shown.name}
                           onOpen={setSignOpen}

@@ -542,6 +542,7 @@ function DesignsSceneAt({ back, ...scene }: DesignsScene & { readonly back: bool
                 ) : (
                   <CheckoutCanvas
                     {...canvasOf(open, scene, past)}
+                    {...(open.state === "saved" ? { sign: undefined } : {})}
                     looking={scene.looking}
                     {...(mateAway !== null && open.state === "saved"
                       ? {
