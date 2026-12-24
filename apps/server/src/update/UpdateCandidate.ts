@@ -124,8 +124,14 @@ export const markLoaderReady = loaderReadiness.mark;
 /** Whether this process is a candidate nobody has committed yet. */
 export const isUpdateCandidate = (): boolean => candidate;
 
+let landedAt: number | undefined;
+
+/** When this process's update landed (epoch ms); absent when it did not start on an update. */
+export const updateLandedAt = (): number | undefined => landedAt;
+
 /** The candidate was committed: from now on the fences answer only to their own drains. */
-export const commitUpdateCandidate = (): void => {
+export const commitUpdateCandidate = (now: number): void => {
   candidate = false;
+  landedAt = now;
   opened();
 };

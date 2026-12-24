@@ -186,7 +186,7 @@ it.effect(
       const hold = (yield* Conversations).updateHold!;
       const worker = yield* makeEffectWorker(newBoot());
       const c = ConversationId.make("held");
-      yield* hold.hold;
+      yield* hold.hold("crew");
       yield* enqueue(c, [
         { id: "turn", kind: "test.turn", lane: "turn" },
         { id: "check", kind: "test.check", lane: "workspace" },
@@ -211,6 +211,52 @@ it.effect(
   },
 );
 
+// witness: apps/server/src/engine/updateAdmission.ts | holding === "crew" || (holding === "reports" && kind === "report"); → holding === "crew";
+it.effect(
+  "EO-REPORTHELD: An update that holds only the crew's reports lets a crewmate's turn it held go on and keeps the report back, which goes once the update is called off and is marked as one an update held without landing; breaks: each report starts the Mate's next turn and the update the person asked for waits on, or the report's reader never learns that the update has not landed",
+  () => {
+    const acts: Array<string> = [];
+    const act = (kind: string, under: "waits" | "report"): EffectHandler => ({
+      kind,
+      run: (row) => Effect.sync(() => (acts.push(row.effectId), done())),
+      underUpdate: () => under,
+    });
+    return Effect.gen(function* () {
+      const hold = (yield* Conversations).updateHold!;
+      const worker = yield* makeEffectWorker(newBoot());
+      const c = ConversationId.make("held");
+      yield* hold.hold("crew");
+      yield* enqueue(c, [
+        { id: "turn", kind: "test.turn", lane: "turn" },
+        { id: "report", kind: "test.report", lane: "report" },
+      ]);
+      for (let i = 0; i < 3; i++) yield* worker.runOnce;
+      const whole = [...acts];
+      yield* hold.hold("reports");
+      for (let i = 0; i < 3; i++) yield* worker.runOnce;
+      const narrowed = [...acts];
+      yield* hold.release;
+      yield* worker.runOnce;
+      expect({ whole, narrowed, after: acts }).toEqual({
+        whole: [],
+        narrowed: ["turn"],
+        after: ["turn", "report"],
+      });
+      expect(["turn", "report"].map((id) => hold.outlasted(EffectId.make(id)))).toEqual([
+        false,
+        true,
+      ]);
+    }).pipe(
+      Effect.provide(
+        engineLayer(
+          ":memory:",
+          handlersOf(act("test.turn", "waits"), act("test.report", "report")),
+        ),
+      ),
+    );
+  },
+);
+
 // witness: apps/server/src/engine/outbox/EffectWorker.ts |         if (handlers.get(row.kind)?.underUpdate?.(row) === "lets-go") yield* hold.letGo(behind); →         if (handlers.get(row.kind)?.underUpdate?.(row) !== "lets-go") yield* hold.letGo(behind);
 it.effect(
   "EO-LETGO: While an update holds effects back, a row queued behind them in their lane that the person sent lets every one of them go, in order, while a held row behind another stays held; breaks: a person's message to a held crewmate stands unseen behind the held turn for as long as the update waits",
@@ -225,7 +271,7 @@ it.effect(
       const hold = (yield* Conversations).updateHold!;
       const worker = yield* makeEffectWorker(newBoot());
       const c = ConversationId.make("held");
-      yield* hold.hold;
+      yield* hold.hold("crew");
       yield* enqueue(c, [{ id: "turn", kind: "test.turn" }]);
       yield* worker.runOnce;
       yield* enqueue(c, [{ id: "next turn", kind: "test.turn" }]);

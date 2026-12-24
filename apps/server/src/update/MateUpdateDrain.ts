@@ -19,13 +19,19 @@ export interface EngineIdleFacts extends UpdateIdleFacts {
   readonly leftToRestart: ReadonlySet<string>;
 }
 
+/**
+ * What of the crew's own sends an update holds back: nothing, its reports to the Mate, or also
+ * its crewmates' next turns.
+ */
+export type CrewHold = "none" | "reports" | "crew";
+
 /** The engine owns admission and proves its own state; the updater joins external process facts. */
 export interface MateUpdateDrain {
-  /** Holds the crew: a turn it sends on its own waits for the update to pass. */
-  readonly hold: Effect.Effect<void>;
+  /** Holds that much of the crew's own sends until the update passes; narrowed, the rest goes. */
+  readonly hold: (what: Exclude<CrewHold, "none">) => Effect.Effect<void>;
   /** The hold ends (the update called off, or a drain that does not hold): the turns it held go. */
   readonly release: Effect.Effect<void>;
-  /** The effects the hold keeps back now (a crewmate's next turn), and each change of them. */
+  /** The effects the hold keeps back now (a crewmate's next turn, a report to the Mate), and each change of them. */
   readonly held: {
     readonly effects: Effect.Effect<ReadonlyArray<EffectId>>;
     readonly changes: Stream.Stream<void>;

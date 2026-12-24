@@ -3,11 +3,12 @@ import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 import { expect, it } from "@effect/vitest";
 
+import type { CrewHold } from "../update/MateUpdateDrain.ts";
 import { forcedUpdateFacts } from "../update/NativeResume.ts";
 import {
   awaitUpdateQuiet,
   drainMateUpdate,
-  holdsCrew,
+  crewHoldOf,
   holdUntilNextDrain,
   stoppableFirst,
   updateHeldWhy,
@@ -104,9 +105,13 @@ it("RH-HELDWHOSE: A drain refused for no turn and no question names the crewmate
 const drainPorts = (busy: ReadonlyArray<string>, log: Array<string>) => {
   // A change clears the work: a drain that waited for it would drain, which at once it must not.
   let blockers = busy;
-  const facts = Effect.sync(() => ({ idle: blockers.length === 0, blockers, holdsCrew: true }));
+  const facts = Effect.sync(() => ({
+    idle: blockers.length === 0,
+    blockers,
+    crewHold: "crew" as const,
+  }));
   return {
-    hold: Effect.sync(() => log.push("hold")),
+    hold: () => Effect.sync(() => log.push("hold")),
     release: Effect.sync(() => log.push("release")),
     begin: Effect.sync(() => log.push("begin")),
     cancel: Effect.sync(() => log.push("cancel")),
@@ -121,7 +126,7 @@ const drainPorts = (busy: ReadonlyArray<string>, log: Array<string>) => {
 };
 
 const quietAt = (lastTurnEndedAt: number) =>
-  Effect.succeed({ idle: true, blockers: [], holdsCrew: true, lastTurnEndedAt });
+  Effect.succeed({ idle: true, blockers: [], crewHold: "crew" as const, lastTurnEndedAt });
 
 // witness: apps/server/src/zerops/mateUpdateDrain.ts |           if (ports.atOnce === true) return false; // work came as admission closed: it opens again →           // at once
 it.effect(
@@ -189,7 +194,7 @@ it.effect(
       const ports = {
         changed: Effect.never,
         quiet: quietAt(0),
-        hold: Effect.sync(() => log.push("hold")),
+        hold: () => Effect.sync(() => log.push("hold")),
         release: Effect.sync(() => log.push("release")),
         wake: Effect.sync(() => log.push("wake")),
       };
@@ -227,33 +232,33 @@ const owners = (busy: Partial<Record<keyof UpdateOwnerFacts, ReadonlyArray<strin
 };
 
 // witness: apps/server/src/zerops/mateUpdateDrain.ts |     return named === undefined || input.crew.has(named.id); →     return true;
-it("RH-CREWHOLDHELPS: A drain holds the crew only while the crew's own work is all that keeps the Mate busy: a crewmate's run, with the machinery that carries it, is held; another conversation's run or question, a terminal, a client's operation or an agent login lets the crew go; breaks: the crew stops for an hour behind the Mate's own long run, which holding it cannot end", () => {
+it("RH-CREWHOLDHELPS: A drain holds the crew only while the crew's own work is all that keeps the Mate busy: a crewmate's run, with the machinery that carries it, is held; another conversation's run or question, a terminal, a client's operation or an agent login lets the crew go on, its reports to the Mate held; breaks: the crew stops for an hour behind the Mate's own long run, which holding it cannot end, or each report starts the Mate's next turn and the update the person asked for never finds its moment", () => {
   const update = { automatic: false, force: false };
   const crew = new Set(["crew-main-rhea-1", "crew-main-lead-1"]);
-  const rows: ReadonlyArray<readonly [UpdateOwnerFacts, boolean]> = [
-    [owners({ engine: ["crew-main-rhea-1: active run"] }), true],
+  const rows: ReadonlyArray<readonly [UpdateOwnerFacts, CrewHold]> = [
+    [owners({ engine: ["crew-main-rhea-1: active run"] }), "crew"],
     [
       owners({
         engine: ["crew-main-rhea-1: active run", "unsettled worker receipt"],
         provider: ["provider:crew-main-rhea-1/s/1"],
         crew: ["crew operation running"],
       }),
-      true,
+      "crew",
     ],
-    [owners({ engine: ["crew-main-rhea-1: active run", "mate-thread: active run"] }), false],
-    [owners({ engine: ["crew-main-lead-1: active run", "mate-thread: open request"] }), false],
-    [owners({ engine: ["crew-main-rhea-1: active run"], terminals: ["terminal:t/1"] }), false],
+    [owners({ engine: ["crew-main-rhea-1: active run", "mate-thread: active run"] }), "reports"],
+    [owners({ engine: ["crew-main-lead-1: active run", "mate-thread: open request"] }), "reports"],
+    [owners({ engine: ["crew-main-rhea-1: active run"], terminals: ["terminal:t/1"] }), "reports"],
     [
       owners({ engine: ["crew-main-rhea-1: active run"], clients: ["accepted client operation"] }),
-      false,
+      "reports",
     ],
     [
       owners({ engine: ["crew-main-rhea-1: active run"], logins: ["agent login in progress"] }),
-      false,
+      "reports",
     ],
-    [owners({}), true],
+    [owners({}), "crew"],
   ];
-  expect(rows.map(([read]) => holdsCrew({ update, owners: read, crew }))).toEqual(
+  expect(rows.map(([read]) => crewHoldOf({ update, owners: read, crew }))).toEqual(
     rows.map(([, held]) => held),
   );
 });
@@ -264,37 +269,37 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const log: Array<string> = [];
-      const readings = [false, true, true, false, true];
+      const readings: ReadonlyArray<CrewHold> = ["none", "crew", "crew", "reports", "none", "crew"];
       let at = 0;
       const quiet = Effect.sync(() => ({
         idle: at === readings.length - 1,
         blockers: [],
-        holdsCrew: readings[at]!,
+        crewHold: readings[at]!,
         lastTurnEndedAt: undefined,
       }));
       yield* holdUntilNextDrain({
         changed: Effect.sync(() => void (at += 1)),
         quiet,
-        hold: Effect.sync(() => log.push("hold")),
+        hold: (what) => Effect.sync(() => log.push(`hold ${what}`)),
         release: Effect.sync(() => log.push("release")),
         wake: Effect.interrupt,
       }).pipe(Effect.exit);
-      expect(log).toEqual(["release", "hold", "release", "hold"]);
+      expect(log).toEqual(["release", "hold crew", "hold reports", "release", "hold crew"]);
     }),
 );
 
-// witness: apps/server/src/zerops/mateUpdateDrain.ts |   if (update.automatic && !update.force) return false; →   if (update.automatic && update.force) return false;
+// witness: apps/server/src/zerops/mateUpdateDrain.ts |   if (update.automatic && !update.force) return "none"; →   if (update.automatic && update.force) return "none";
 it("RH-CREWPATIENCE: The organisation's automatic update never holds a working crew, however long it waits; a person's update or a forced one does at once; breaks: every release published while a crew works freezes its reviews and next pieces for ten minutes at a time, over and over, and seldom updates the Mate", () => {
   const crew = new Set(["crew-main-rhea-1"]);
   const read = owners({ engine: ["crew-main-rhea-1: active run"] });
-  const rows: ReadonlyArray<readonly [boolean, boolean, boolean]> = [
-    [true, false, false],
-    [false, false, true],
-    [true, true, true],
+  const rows: ReadonlyArray<readonly [boolean, boolean, CrewHold]> = [
+    [true, false, "none"],
+    [false, false, "crew"],
+    [true, true, "crew"],
   ];
   expect(
     rows.map(([automatic, force]) =>
-      holdsCrew({ update: { automatic, force }, owners: read, crew }),
+      crewHoldOf({ update: { automatic, force }, owners: read, crew }),
     ),
   ).toEqual(rows.map(([, , held]) => held));
 });

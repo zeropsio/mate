@@ -1,3 +1,4 @@
+import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FiberHandle from "effect/FiberHandle";
@@ -367,7 +368,7 @@ const commitRoute = (fence: UpdateFence) =>
           { status: 500 },
         );
       }
-      commitUpdateCandidate();
+      commitUpdateCandidate(yield* Clock.currentTimeMillis);
       yield* Deferred.succeed(result, true);
       yield* Effect.logInfo(`mate update: attempt ${input.value.attempt} committed; opening`);
       if (!fence.held && !fence.exiting) yield* reopenMateUpdateAdmission;

@@ -26,6 +26,7 @@ import type {
 import { crewIdOfOwner } from "@t3tools/contracts";
 
 import { Conversations } from "../../../engine/Conversations.ts";
+import { updateLandedAt } from "../../../update/UpdateCandidate.ts";
 import type { Command } from "../../../engine/domain/command.ts";
 import type { EffectRow } from "../../../engine/outbox/EffectOutbox.ts";
 import type { EffectHandler, HandlerResult } from "../../../engine/outbox/EffectWorker.ts";
@@ -48,6 +49,7 @@ import { crewDomain } from "./CrewOwner.ts";
 import { deliveryWaitsOnSweep } from "./state.ts";
 import {
   deliveryUnderUpdate,
+  reportAfterUpdate,
   CHANGED_OUTSIDE_WORDS,
   type CrewEffectKind,
   type CrewEffectPayload,
@@ -140,7 +142,7 @@ interface Translation<K extends CrewEffectKind, P, V> {
     asked: Asked<K>,
   ) => EffectOutcome | undefined;
   /** What an update that drains does with it (`EffectHandler.underUpdate`). */
-  readonly underUpdate?: (asked: Asked<K>) => "waits" | "lets-go" | undefined;
+  readonly underUpdate?: (asked: Asked<K>) => "waits" | "report" | "lets-go" | undefined;
   /** It waits on the crew's other work (`EffectHandler.waitsOn`). */
   readonly waitsOn?: (
     asked: Asked<K>,
@@ -237,7 +239,8 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
   };
   const workspace = yield* CrewWorkspace;
   const store = yield* CrewStore;
-  const crewRecord = (yield* Conversations).owner(crewDomain);
+  const conversations = yield* Conversations;
+  const crewRecord = conversations.owner(crewDomain);
   const reads = yield* CrewReads;
   const shell = yield* CrewShell;
   const context = yield* CrewDeliveryContext;
@@ -825,10 +828,18 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
                 crewCommand.about === undefined
                   ? undefined
                   : yield* context.draftOf(crewCommand.about);
+              const update =
+                asked.handle === null
+                  ? reportAfterUpdate({
+                      writtenAt: row.availableAt,
+                      landedAt: updateLandedAt(),
+                      outlasted: conversations.updateHold?.outlasted(row.effectId) === true,
+                    })
+                  : null;
               const send = told(
                 {
                   _tag: "Send",
-                  text: crewCommand.text,
+                  text: update === null ? crewCommand.text : `${crewCommand.text}\n\n${update}`,
                   ...(pictures.length === 0 ? {} : { attachments: pictures }),
                   ...(crewCommand.card === null ? {} : { card: crewCommand.card }),
                   ...(about === undefined ? {} : { about }),
@@ -890,7 +901,7 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
         asked.command._tag === "Stop" && STOP_DONE.has(outcome.reason)
           ? { kind: "ok", value: {} }
           : undefined,
-      underUpdate: (asked) => deliveryUnderUpdate(asked.command),
+      underUpdate: (asked) => deliveryUnderUpdate(asked.command, asked.handle),
       waitsOn: (asked, row) =>
         Effect.map(crewRecord.state(row.conversationId), (crew) =>
           deliveryWaitsOnSweep(crew, asked.handle, asked.command),

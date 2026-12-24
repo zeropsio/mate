@@ -331,18 +331,39 @@ export type DeliverCommand =
 /**
  * What an update that drains does with a delivery (`EffectHandler.underUpdate`). A new turn the
  * crew sends on its own (no steer into a running turn) waits it out: the crew goes on between
- * turns, and the update comes in the gap. A person's message goes, and lets go of the crew's turn
+ * turns, and the update comes in the gap. A report to the Mate (no crewmate's `handle`) waits it
+ * out also while the Mate itself works. A person's message goes, and lets go of the crew's turn
  * the update held before it for the same crewmate; its turn holds the update as any person's work
  * does. Anything else goes in its lane's order.
  */
-export const deliveryUnderUpdate = (command: DeliverCommand): "waits" | "lets-go" | undefined =>
+export const deliveryUnderUpdate = (
+  command: DeliverCommand,
+  handle: string | null,
+): "waits" | "report" | "lets-go" | undefined =>
   command._tag !== "Send"
     ? undefined
     : command.principal.kind === "person"
       ? "lets-go"
       : command.steer === undefined
-        ? "waits"
+        ? handle === null
+          ? "report"
+          : "waits"
         : undefined;
+
+/**
+ * What a report to the Mate says of the Mate's update it met: written before the update landed,
+ * or held for one that has not landed. `null`: neither, and it says nothing.
+ */
+export const reportAfterUpdate = (report: {
+  readonly writtenAt: number;
+  readonly landedAt: number | undefined;
+  readonly outlasted: boolean;
+}): string | null =>
+  report.landedAt !== undefined && report.writtenAt < report.landedAt
+    ? "The Mate's update landed after this was written: the Mate restarted and runs its new version."
+    : report.outlasted
+      ? "This waited for the Mate's update, which has not landed yet: it needs a moment when nothing runs. Do what this asks, start nothing long beside it, and end your turn."
+      : null;
 
 /** What a crewmate's copy runs its setup, check and app with: its crew port and `env:`. */
 export interface LaneEnvironment {

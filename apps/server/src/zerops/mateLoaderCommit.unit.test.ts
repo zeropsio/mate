@@ -26,7 +26,7 @@ it.effect(
       const waiting = yield* Effect.forkChild(awaitUpdateCommitted);
       yield* Effect.yieldNow;
       expect(waiting.pollUnsafe()).toBeUndefined();
-      commitUpdateCandidate();
+      commitUpdateCandidate(0);
       yield* Fiber.join(waiting);
       expect(isDarkCandidate()).toBe(false);
 
@@ -62,7 +62,7 @@ it.effect(
       );
       yield* Effect.yieldNow;
       expect(held.pollUnsafe()).toBeUndefined();
-      commitUpdateCandidate();
+      commitUpdateCandidate(0);
       expect(yield* Fiber.join(held)).toBe("answered");
     }),
 );

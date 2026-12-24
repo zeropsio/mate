@@ -78,11 +78,12 @@ export interface EffectHandler {
   /**
    * What an update that drains does with it. `waits`: it starts a turn that may as well wait for
    * the update to pass, so it is held back untried and the update finds a moment with no turn
-   * running. `lets-go`: it is the person's own, which no update holds, so what the update holds
+   * running. `report`: it waits too, and also while other work runs, since it would start the
+   * Mate's next turn behind the one running. `lets-go`: it is the person's own, which no update holds, so what the update holds
    * before it in its lane, which it would wait behind, goes too: that work is its owner's as well,
    * and the person asked. Neither: it runs, in its lane's order.
    */
-  readonly underUpdate?: (row: EffectRow) => "waits" | "lets-go" | undefined;
+  readonly underUpdate?: (row: EffectRow) => "waits" | "report" | "lets-go" | undefined;
   /**
    * It may not start yet: other work of its owner must settle first (a crewmate's turn waits for
    * the boot's sweep of its copy). It is put back untried and looked at again once an outcome is
@@ -235,10 +236,11 @@ export const makeEffectWorker = Effect.fn("makeEffectWorker")(function* (boot: B
       const claimed = yield* outbox.claim(boot, now, pool, yield* held);
       if (Option.isNone(claimed)) return false;
       const row = claimed.value;
+      const under = handlers.get(row.kind)?.underUpdate?.(row);
       if (
         hold !== undefined &&
-        handlers.get(row.kind)?.underUpdate?.(row) === "waits" &&
-        (yield* hold.park(row.effectId))
+        (under === "waits" || under === "report") &&
+        (yield* hold.park(row.effectId, under === "report" ? "report" : "turn"))
       ) {
         // Rung: an update called off while it was claimed finds it pending again.
         yield* rung(outbox.putBack(row));

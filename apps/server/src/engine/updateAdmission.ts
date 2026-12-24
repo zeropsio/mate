@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import * as PubSub from "effect/PubSub";
 import type { EffectId } from "@t3tools/contracts";
 import { makeAdmissionFence } from "../update/AdmissionFence.ts";
+import type { CrewHold } from "../update/MateUpdateDrain.ts";
 import { isUpdateCandidate } from "../update/UpdateCandidate.ts";
 
 import type { CommandTag } from "./domain/command.ts";
@@ -64,17 +65,22 @@ export const updateRefusal = (tag: CommandTag): string =>
 
 export type UpdateAdmission = Effect.Success<typeof makeUpdateAdmission>;
 
+/** What a held effect starts: a crewmate's turn, or the Mate's on a report to it. */
+export type HeldKind = "turn" | "report";
+
 /**
  * What an update holds back while it drains besides the commands its fence refuses: an effect
- * whose handler waits out an update (a crew's turn not yet told its crewmate) is put back untried
+ * whose handler waits out an update (a crew's turn or report not yet delivered) is put back untried
  * and left, so a moment with no turn running comes while a crew works on. A held row stays a
  * pending row: it starts once the update is called off, once a row queued behind it in its lane
  * lets it go (the person's message to the same crewmate), or after the restart, which ends the
  * hold with the process.
  */
 export const makeUpdateHold = Effect.gen(function* () {
-  let holding = false;
-  const parked = new Set<EffectId>();
+  let holding: CrewHold = "none";
+  const parked = new Map<EffectId, HeldKind>();
+  /** Reports an update that did not land let go: their reader is told so. */
+  const outlasted = new Set<EffectId>();
   /** Rows let go while the hold stands: they run, and are never held again before it ends. */
   const letGone = new Set<EffectId>();
   /** What it holds back changed: the drain's proof, which counts a held row out, reads again. */
@@ -83,22 +89,30 @@ export const makeUpdateHold = Effect.gen(function* () {
     moved ? PubSub.publish(changed, void 0).pipe(Effect.as(moved)) : Effect.succeed(moved);
   return {
     changed,
-    hold: Effect.sync(() => {
-      holding = true;
-    }),
+    /** Holds from now on; true when it was narrowed and something it held may start. */
+    hold: (what: Exclude<CrewHold, "none">) =>
+      Effect.suspend(() => {
+        holding = what;
+        if (what === "crew") return Effect.succeed(false);
+        const turns = [...parked].filter(([, kind]) => kind === "turn");
+        for (const [effect] of turns) parked.delete(effect);
+        return told(turns.length > 0);
+      }),
     /** The update is called off: what it held may start (the caller rings the worker). */
     release: Effect.suspend(() => {
-      holding = false;
+      holding = "none";
+      for (const [effect, kind] of parked) if (kind === "report") outlasted.add(effect);
       const moved = parked.size > 0;
       parked.clear();
       letGone.clear();
       return told(moved);
     }),
     /** Holds the effect while an update drains or a candidate waits; false otherwise, and it runs. */
-    park: (effect: EffectId) =>
+    park: (effect: EffectId, kind: HeldKind) =>
       Effect.suspend(() => {
-        const held = (holding || isUpdateCandidate()) && !letGone.has(effect);
-        if (held) parked.add(effect);
+        const holds = holding === "crew" || (holding === "reports" && kind === "report");
+        const held = (holds || isUpdateCandidate()) && !letGone.has(effect);
+        if (held) parked.set(effect, kind);
         return told(held);
       }),
     /** A held effect may start after all (the caller claims it): false when it was not held. */
@@ -109,7 +123,9 @@ export const makeUpdateHold = Effect.gen(function* () {
         return told(moved);
       }),
     /** The effects held back: none of them is in flight, and none holds the update. */
-    parked: Effect.sync((): ReadonlyArray<EffectId> => [...parked]),
+    parked: Effect.sync((): ReadonlyArray<EffectId> => [...parked.keys()]),
+    /** Whether an update held this report and let it go without landing. */
+    outlasted: (effect: EffectId) => outlasted.has(effect),
   };
 });
 

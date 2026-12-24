@@ -391,8 +391,8 @@ it.effect(
         assert.isDefined(drain);
         const hold = (yield* Conversations.Conversations).updateHold!;
         yield* queued("turn", "deliver/rhea");
-        yield* drain.hold;
-        expect(yield* hold.park(EffectId.make("turn"))).toBe(true);
+        yield* drain.hold("crew");
+        expect(yield* hold.park(EffectId.make("turn"), "turn")).toBe(true);
         expect(yield* drain.facts).toMatchObject({ idle: true, blockers: [] });
         yield* queued("question", "deliver/rhea");
         expect(yield* drain.facts).toMatchObject({ idle: true, blockers: [] });

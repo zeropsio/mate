@@ -1,4 +1,4 @@
-import type { UpdateIdleFacts } from "../update/MateUpdateDrain.ts";
+import type { CrewHold, UpdateIdleFacts } from "../update/MateUpdateDrain.ts";
 import { overridableBlocker, UNRESPONSIVE_RUN } from "../update/NativeResume.ts";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
@@ -18,9 +18,9 @@ const MATE_UPDATE_QUIET = Duration.minutes(1);
 /** The blocker an automatic update waits on through that quiet minute. */
 const QUIET = "a quiet minute after the last turn";
 
-/** A wait's reading: what holds the update, and whether holding the crew helps ({@link holdsCrew}). */
+/** A wait's reading: what holds the update, and what of the crew it holds ({@link crewHoldOf}). */
 export interface UpdateWaitFacts extends UpdateIdleFacts {
-  readonly holdsCrew: boolean;
+  readonly crewHold: CrewHold;
 }
 
 /** What an automatic update waits on before it closes admission. */
@@ -40,29 +40,29 @@ function quietWaitMs(input: {
   return Math.max(0, since + input.quietMs - input.now);
 }
 
-/** The crew hold: taken, a turn the crew sends on its own waits; released, the turns it held go. */
+/** The crew hold: what it holds of the crew's own sends waits; released, all of it goes. */
 interface CrewHoldPorts {
-  readonly hold: Effect.Effect<void>;
+  readonly hold: (what: Exclude<CrewHold, "none">) => Effect.Effect<void>;
   readonly release: Effect.Effect<void>;
 }
 
 /**
- * The crew hold as a wait's readings decide it ({@link holdsCrew}): taken or let go as the work
+ * The crew hold as a wait's readings decide it ({@link crewHoldOf}): taken or let go as the work
  * that keeps the Mate busy changes, each only when the decision does. A turn running is never cut.
  */
 const followCrewHold = (ports: CrewHoldPorts) => {
-  let held: boolean | undefined;
-  return (holds: boolean) =>
+  let held: CrewHold | undefined;
+  return (holds: CrewHold) =>
     Effect.suspend(() => {
       if (holds === held) return Effect.void;
       held = holds;
-      return holds ? ports.hold : ports.release;
+      return holds === "none" ? ports.release : ports.hold(holds);
     });
 };
 
 export interface DrainPorts extends CrewHoldPorts {
   /**
-   * Each reading says whether the drain holds the crew ({@link holdsCrew}), which it follows from
+   * Each reading says what of the crew the drain holds ({@link crewHoldOf}), which it follows from
    * then on. Under the loader a busy answer leaves the hold as it stands: the wait behind that
    * answer ({@link holdUntilNextDrain}) follows it from there. Any other end of a drain that did
    * not drain releases it.
@@ -120,7 +120,7 @@ export function drainMateUpdate(
       while (true) {
         const now = yield* Clock.currentTimeMillis;
         const read = yield* facts;
-        yield* followCrew(read.holdsCrew);
+        yield* followCrew(read.crewHold);
         if (!read.idle) {
           yield* waitOn(read);
           if (ports.atOnce === true) return false;
@@ -147,7 +147,7 @@ export function drainMateUpdate(
         yield* ports.begin;
         while (true) {
           const facts = yield* ports.facts;
-          yield* followCrew(facts.holdsCrew);
+          yield* followCrew(facts.crewHold);
           if (facts.idle) {
             const settled = yield* ports.quiesce;
             if (settled.idle) return true;
@@ -194,7 +194,7 @@ export const awaitUpdateQuiet = (
   ports: {
     readonly changed: Effect.Effect<void>;
     readonly quiet: Effect.Effect<UpdateQuietFacts>;
-    readonly followCrew: (holds: boolean) => Effect.Effect<void>;
+    readonly followCrew: (holds: CrewHold) => Effect.Effect<void>;
   },
   quiet: Duration.Input = MATE_UPDATE_QUIET,
 ): Effect.Effect<void> =>
@@ -202,7 +202,7 @@ export const awaitUpdateQuiet = (
     const quietMs = Duration.toMillis(quiet);
     while (true) {
       const read = yield* ports.quiet;
-      yield* ports.followCrew(read.holdsCrew);
+      yield* ports.followCrew(read.crewHold);
       if (!read.idle) {
         yield* ports.changed;
         continue;
@@ -221,7 +221,7 @@ export const awaitUpdateQuiet = (
 
 /**
  * The wait behind a busy answer to the loader's drain, holding the crew while that helps ({@link
- * holdsCrew}): a turn the crew sends on its own waits, so the turns running end, the Mate goes
+ * crewHoldOf}): a turn the crew sends on its own waits, so the turns running end, the Mate goes
  * quiet ({@link awaitUpdateQuiet}) and the loader is woken (`wake`). Without the hold a crew that
  * hands its next turn on as one ends is quiet only once its run ends or waits: an automatic update
  * comes then. The hold, as it stands at the wake, lasts until a newer drain takes it over, which
@@ -318,8 +318,8 @@ export const stoppableFirst = (waitedOn: ReadonlyArray<string>): ReadonlyArray<s
 };
 
 /**
- * Whether a drain holds the crew now: a turn the crew sends on its own waits, so a crew that
- * hands itself turn after turn finds a moment with none running. That helps only while the crew's
+ * What of the crew a drain holds now. Held whole ("crew"), a turn the crew sends on its own waits,
+ * so a crew that hands itself turn after turn finds a moment with none running. That helps only while the crew's
  * own work is all that keeps the Mate busy: no other conversation's run, question or session, and
  * nothing of the person's outside a conversation (a terminal, a client's operation, an agent
  * login). The machinery that carries the conversations' work (provider processes, effects in
@@ -329,21 +329,24 @@ export const stoppableFirst = (waitedOn: ReadonlyArray<string>): ReadonlyArray<s
  * The organisation's automatic update never holds a crew: a crewmate's turn runs longer than any
  * hold may last, so each release would stop the crew's reviews and next pieces, over and over, and
  * seldom find its moment. It takes the first one the Mate is idle and quiet: the crew's run ended,
- * or waits. One the person asked for, or a forced one, holds whenever it helps.
+ * or waits. One the person asked for, or a forced one, holds the crew whenever that helps, and its
+ * reports to the Mate all along: each would start the Mate's next turn behind the one running, and
+ * the update would wait on that one too.
  */
-export function holdsCrew(input: {
+export function crewHoldOf(input: {
   readonly update: { readonly automatic: boolean; readonly force: boolean };
   readonly owners: UpdateOwnerFacts;
   /** The crewmates' conversations. */
   readonly crew: ReadonlySet<string>;
-}): boolean {
+}): CrewHold {
   const { update, owners } = input;
-  if (update.automatic && !update.force) return false;
-  if (!owners.terminals.idle || !owners.clients.idle || !owners.logins.idle) return false;
-  return owners.engine.blockers.every((blocker) => {
+  if (update.automatic && !update.force) return "none";
+  if (!owners.terminals.idle || !owners.clients.idle || !owners.logins.idle) return "reports";
+  const crewsAlone = owners.engine.blockers.every((blocker) => {
     const named = conversationBlocker(blocker);
     return named === undefined || input.crew.has(named.id);
   });
+  return crewsAlone ? "crew" : "reports";
 }
 
 /**

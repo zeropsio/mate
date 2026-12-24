@@ -15,7 +15,7 @@ import { forcedUpdateFacts } from "../update/NativeResume.ts";
 import { loaderAttempt } from "../update/UpdateCandidate.ts";
 import {
   drainMateUpdate,
-  holdsCrew,
+  crewHoldOf,
   holdUntilNextDrain,
   joinUpdateIdleFacts,
   joinUpdateOwners,
@@ -92,7 +92,7 @@ export const makeMateUpdateDrain = Effect.gen(function* () {
     /** What the drain last waited on. */
     readonly blockers?: ReadonlyArray<string>;
     /**
-     * Under the loader, after busy: holds the crew while that helps (holdsCrew), runs `wake` once
+     * Under the loader, after busy: holds the crew while that helps (crewHoldOf), runs `wake` once
      * the Mate is idle (and quiet, when automatic), and keeps the hold as it stands then until a
      * newer drain interrupts it or its bound.
      */
@@ -174,7 +174,7 @@ export const makeMateUpdateDrain = Effect.gen(function* () {
         const crewConversations = new Set((yield* crewmates).keys());
         return {
           ...joinUpdateOwners(owners),
-          holdsCrew: holdsCrew({ update: input, owners, crew: crewConversations }),
+          crewHold: crewHoldOf({ update: input, owners, crew: crewConversations }),
         };
       });
       const quietFacts = Effect.all([

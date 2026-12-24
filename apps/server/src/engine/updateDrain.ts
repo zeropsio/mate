@@ -156,8 +156,9 @@ export const makeEngineUpdateDrain = Effect.gen(function* () {
   );
 
   return {
-    hold: hold.hold,
-    // What it held may start: the worker looks again.
+    // What it no longer holds may start: the worker looks again.
+    hold: (what) =>
+      Effect.flatMap(hold.hold(what), (moved) => (moved ? signals.effects.ring : Effect.void)),
     release: Effect.flatMap(hold.release, (moved) => (moved ? signals.effects.ring : Effect.void)),
     held: { effects: hold.parked, changes: Stream.fromPubSub(hold.changed) },
     begin: admission.begin,
