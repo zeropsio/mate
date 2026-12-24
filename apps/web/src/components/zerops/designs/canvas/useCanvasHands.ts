@@ -1947,7 +1947,13 @@ export function useCanvasHands(
         case "gap": {
           gesture.value = Math.max(0, Math.round(gesture.start + (gesture.axis === "x" ? dx : dy)));
           const { screen, node, value } = gesture;
-          s().preview(screen, gapEdit(node, gesture.property, value));
+          // Shown as set alone: the write's cleared row and column gaps would show as unset over
+          // the shorthand, every card together while the number grows (c1/1.41).
+          s().preview(screen, {
+            kind: "style",
+            nodes: [node],
+            set: { [gesture.property]: `${String(value)}px` },
+          });
           s().setDrag({ kind: "gap", screen, node, value, at: worldOf(local) });
           return;
         }
