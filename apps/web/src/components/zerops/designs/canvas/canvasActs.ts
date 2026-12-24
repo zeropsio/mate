@@ -130,6 +130,8 @@ export type CanvasActGroup =
 export interface CanvasAct {
   readonly id: string;
   readonly name: string;
+  /** Other words it is looked for by in ⌘P, as other tools name it (`auto layout`). */
+  readonly words?: string;
   readonly group: CanvasActGroup;
   /** As shown beside its name: `⌘D`, `⇧A`. */
   readonly keys: string | null;
@@ -1733,6 +1735,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
   {
     id: "frame-selection",
     name: "Frame selection",
+    words: "wrap in a frame",
     group: "Edit",
     keys: "⌥⌘G",
     can: editsPicked,
@@ -1758,6 +1761,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
   {
     id: "flex-layout",
     name: "Add flex layout",
+    words: "auto layout, stack, row, column",
     group: "Arrange",
     keys: "⇧A",
     can: editsPicked,
@@ -1766,6 +1770,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
   {
     id: "place-freely",
     name: "Place freely in its parent",
+    words: "absolute position, ignore auto layout",
     group: "Arrange",
     keys: null,
     can: editsPicked,
@@ -1849,6 +1854,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
   {
     id: "distribute-x",
     name: "Spread evenly across",
+    words: "distribute horizontal spacing",
     group: "Align",
     keys: "⌃⌥H",
     can: (session) => screensPicked(session, 3) || nodesPicked(session, 3),
@@ -1857,6 +1863,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
   {
     id: "distribute-y",
     name: "Spread evenly down",
+    words: "distribute vertical spacing",
     group: "Align",
     keys: "⌃⌥V",
     can: (session) => screensPicked(session, 3) || nodesPicked(session, 3),
@@ -1954,6 +1961,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     // Every change the selected instances make inside them: they draw as their component again.
     id: "reset-instance",
     name: "Reset all changes",
+    words: "detach, reset instance",
     group: "Edit",
     keys: null,
     can: (session) => instanceResets(session).length > 0,

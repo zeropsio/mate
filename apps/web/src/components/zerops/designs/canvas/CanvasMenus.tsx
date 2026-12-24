@@ -5,6 +5,7 @@
  */
 import { memo, useMemo, useState } from "react";
 
+import { AutocompleteEmpty } from "~/components/ui/autocomplete";
 import {
   Command,
   CommandCollection,
@@ -80,7 +81,7 @@ function CommandList_({
     const found = CANVAS_ACTS.filter(
       (act) =>
         (act.offered?.(host, session) ?? true) &&
-        (words === "" || act.name.toLowerCase().includes(words)),
+        (words === "" || `${act.name} ${act.words ?? ""}`.toLowerCase().includes(words)),
     );
     const byGroup = new Map<string, CanvasAct[]>();
     for (const act of found) byGroup.set(act.group, [...(byGroup.get(act.group) ?? []), act]);
@@ -128,6 +129,7 @@ function CommandList_({
         >
           <CommandInput placeholder="Find a command" />
           <CommandPanel>
+            <AutocompleteEmpty>No command or page matches.</AutocompleteEmpty>
             <CommandList>
               {pages.length > 0 ? (
                 <CommandGroup items={pages}>
