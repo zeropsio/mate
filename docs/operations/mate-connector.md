@@ -1,0 +1,29 @@
+# Zerops Mate Connector
+
+The app a Mac shows for the program that connects a person's computer to a Mate
+([`connector/`](../../apps/server/src/zerops/computer/connector/)). It is built by hand on a Mac and committed,
+because a Mate's container cannot build it.
+
+- **Build it only when the app itself has to change.** It has no Apple certificate, so macOS remembers a person's
+  permission by the hash of its bytes: every new build asks everybody again. `connector/build.sh` writes
+  `connector.tgz`. What the program does changes in `host/`, which costs nobody a permission.
+- **Build the tools** (`connector/build-tools.sh` writes `tools.tgz`) when one of them or `AGENT_DEVICE_VERSION`
+  changes. They lie beside the app and run under its permission, so a new build asks nobody.
+- **What the missing certificate costs.** An app downloaded in a browser is refused by Gatekeeper; the line the
+  person pastes in a terminal is not. Login Items calls the item one of an unidentified developer. Any program of
+  the same person can start the app, and so use its permission, because what the app starts lies outside it.
+
+## The day the certificate comes
+
+An Apple Developer ID makes macOS remember the permission by the team and the app's id instead of its bytes. The
+first signed build asks everybody once more; no later one does.
+
+1. In `connector/build.sh` sign with `Developer ID Application` and `--timestamp` in place of `--sign -`, notarize
+   the app (`xcrun notarytool submit --wait`) and staple the answer (`xcrun stapler staple`). The key stays in the
+   Mac's keychain, never in the repository. Sign the programs of `build-tools.sh` the same way.
+2. In the same build put Node.js, the program and the tools inside the app, and have `launcher.c` start only
+   those. Then no other program can use the permission, and an update replaces the whole app.
+3. In `host/macApp.ts` stop taking the permissions back when the app is replaced (`forgetPermissions` in
+   `placeApp`): that is right only while each build is a new app to macOS. Keep it once, for the unsigned one.
+4. Prove it on a Mac with Gatekeeper on: a new connection, an unsigned one that updates and is asked once, and a
+   second signed build that is asked nothing.

@@ -165,6 +165,8 @@ How mate reaches users. Each step names the file that owns its detail.
   A run that may cut a release holds `<git common dir>/mate-release.lock` until it ends; a second
   run from the same clone or one of its worktrees prints `another release holds <path>; nothing cut`
   and exits 1. Between clones or machines the tag push decides which tag is verified.
+- **The app on a person's Mac.** [Zerops Mate Connector](mate-connector.md) says when to build it and what an Apple
+  certificate changes.
 - **Unreleased server build in a running container.** `eval/scripts/mate-dev-push.sh {zcp|mate|all}`
   in a `zeropsio/zcp` checkout; `MATE_REPO` names this checkout when it is not at the script's
   default. It needs the project VPN and an explicit `EVAL_REMOTE_HOST`.
