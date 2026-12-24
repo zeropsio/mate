@@ -274,6 +274,15 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
   const broken = new Map<string, string>();
   /** Screens whose picture left out a part it could not read (a photo of a site without CORS). */
   const partial = new Map<string, string>();
+  /**
+   * Screens whose last picture lacked a part, by the page it was of (`pageOf`'s key, a live
+   * page's drawing) and the app's reads of the design's own pictures by then (`OwnPictures.ended`):
+   * made again once another has come in, else it stands as it is.
+   */
+  const lacking = new Map<
+    string,
+    { readonly key: string; readonly drawn: number; readonly ended: number }
+  >();
   const told = new Set<(screen: string) => void>();
   let wants: ReadonlyArray<{ readonly screen: string; readonly width: number }> = [];
   let inputs: StillInputs | null = null;
@@ -295,7 +304,7 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
   let running = false;
   /** Which start the frames belong to: a run from before a stop gives nothing back. */
   let started = 0;
-  const own = ownPictures();
+  const own = ownPictures(() => pump());
   /** A live frame that drew no picture, by the drawing it could not: asked again at the next. */
   const liveMissed = new Map<string, number>();
 
@@ -341,6 +350,7 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       pages.delete(screen);
       broken.delete(screen);
       partial.delete(screen);
+      lacking.delete(screen);
       grounds.delete(screen);
       tell(screen);
     }
@@ -426,6 +436,9 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
     const live = state.frame(want.screen);
     const drawn = state.drawn.get(want.screen) ?? 0;
     if (live && liveMissed.get(want.screen) === drawn) return null;
+    const lack = lacking.get(want.screen);
+    if (lack?.key === page.key && (!live || lack.drawn === drawn) && lack.ended === own.ended())
+      return null;
     // A live page draws itself in milliseconds, at once as sharp as asked: the stage swaps it for
     // its picture without a blur.
     const first = live ? want.width : Math.min(want.width, FIRST_WIDTH);
@@ -433,7 +446,7 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
     const stale = live
       ? entry.still.drawn !== drawn || entry.key !== page.key
       : entry.key !== page.key;
-    if (stale) return { page, width: first, first: true };
+    if (stale || lack?.key === page.key) return { page, width: first, first: true };
     // At rest a picture stands at exactly the width it is shown at, from either side: a wider
     // one made smaller blurs small words and thin lines. As wide as a canvas can hold, a long
     // page is as sharp as it gets. Another width waits for the view to rest (`pump`).
@@ -453,6 +466,7 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
     const state = store.getState();
     const drawn = state.drawn.get(screen) ?? 0;
     const live = state.frame(screen);
+    const ended = own.ended();
     let made: FrameStill | null = null;
     try {
       // Read as the page loads (a worker's), or at once (a live page's): over by then, mostly.
@@ -492,6 +506,17 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
     if (!running || generation !== started) {
       made?.bitmap.close();
       return;
+    }
+    if (made?.whole) lacking.delete(screen);
+    else if (made) {
+      lacking.set(screen, { key: page.key, drawn, ended });
+      // The last whole picture stays: one that lacks a part is never drawn as if it were whole.
+      // With none, it stands only where no read under way may bring the part (another site's).
+      const before = kept.get(screen);
+      if ((before && partial.get(screen) !== before.key) || own.reading()) {
+        made.bitmap.close();
+        made = null;
+      }
     }
     if (made) keep(screen, page.key, made, drawn);
     pump();

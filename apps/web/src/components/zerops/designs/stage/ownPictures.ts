@@ -27,10 +27,17 @@ export interface OwnPictures {
     inputs: StillInputs | null,
     ms: number,
   ) => Promise<ReadonlyArray<HandedPicture>>;
+  /** How many reads have ended so far: a picture drawn before one ended may lack what it brings. */
+  readonly ended: () => number;
+  /** Whether a read is under way: a picture drawn now may lack what it brings. */
+  readonly reading: () => boolean;
 }
 
-export function ownPictures(): OwnPictures {
+/** `onEnded` hears each read that ended, read or failed. */
+export function ownPictures(onEnded: () => void): OwnPictures {
   const reads = new Map<string, Read>();
+  let over = 0;
+  let reading = 0;
 
   /** Each own picture as its pages load it: the address compose wrote, and its revision. */
   const listed = (state: DesignSession, inputs: StillInputs | null) => {
@@ -65,11 +72,19 @@ export function ownPictures(): OwnPictures {
       }),
     };
     reads.set(address, read);
+    reading += 1;
     // One that failed is read again when next asked.
     read.blob.then(
-      () => undefined,
       () => {
+        reading -= 1;
+        over += 1;
+        onEnded();
+      },
+      () => {
+        reading -= 1;
+        over += 1;
         if (reads.get(address) === read) reads.delete(address);
+        onEnded();
       },
     );
     return read;
@@ -96,5 +111,7 @@ export function ownPictures(): OwnPictures {
       clearTimeout(timer);
       return [...got.values()];
     },
+    ended: () => over,
+    reading: () => reading > 0,
   };
 }
