@@ -30,6 +30,7 @@ it("PPL-HELD: What a person draws while the Mate is away stands, waits unsent, a
       return {
         kind: "written",
         files: edits.map((edit) => told(edit.file, edit.text ?? "", `r${String(sent.length)}`)),
+        version: sent.length,
         took: edits.flatMap((edit) =>
           (edit.steps ?? []).map(({ seat, clock }) => ({ seat, clock })),
         ),

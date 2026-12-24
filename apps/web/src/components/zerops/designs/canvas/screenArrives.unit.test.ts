@@ -32,6 +32,7 @@ it("CNV-NEW-ROWED: A screen a person makes with no place of its own (a page past
       return {
         kind: "written",
         files: edits.map((edit) => ({ file: edit.file, text: edit.text ?? "", revision: "r1" })),
+        version: sent.length,
         took: edits.flatMap((edit) =>
           (edit.steps ?? []).map(({ seat, clock }) => ({ seat, clock })),
         ),

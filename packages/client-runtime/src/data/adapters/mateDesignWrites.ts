@@ -272,14 +272,21 @@ export function makeDesignWrites(options: {
         removed,
         version: result.version,
       });
+      // The canvas takes the design as it is held now, the answer folded in by its number: a
+      // newer change already held stands over the answer's older texts (T's swap).
+      const held = designOf(key);
+      const design = held?.kind === "files" ? held : undefined;
+      const files =
+        design === undefined
+          ? result.files
+          : edits.flatMap((edit) => design.files.get(edit.file) ?? []);
+      const gone =
+        design === undefined
+          ? removed
+          : edits.flatMap((edit) => (design.files.has(edit.file) ? [] : [edit.file]));
       return result._tag === "written"
-        ? { kind: "written", files: result.files, took: result.took, version: result.version }
-        : {
-            kind: "conflict",
-            files: result.files,
-            removed: result.removed,
-            version: result.version,
-          };
+        ? { kind: "written", files, took: result.took, version: result.version }
+        : { kind: "conflict", files, removed: gone, version: result.version };
     }
     if (record?.submission === "uncertain" || record?.submission === "uncertain-unasked") {
       // Steps are their own identity: the Mate takes each once, so they go again.
