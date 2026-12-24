@@ -371,6 +371,8 @@ export function outlineRows(input: OutlineInput): ReadonlyArray<LayerRow> {
   // A component is found as its file spells it too: `ferry-nav` is "Ferry nav".
   const plain = (words: string) => words.toLowerCase().replace(/[-_\s]+/gu, " ");
   const needle = plain(input.filter.find.trim());
+  // While finding, each page's rows, in the order they are best found.
+  const blocks: Array<{ rank: number; rows: ReadonlyArray<Omit<LayerRow, "top">> }> = [];
   for (const listed of input.screens) {
     const tree = input.tree(listed.file);
     if (tree === null) continue;
@@ -452,13 +454,27 @@ export function outlineRows(input: OutlineInput): ReadonlyArray<LayerRow> {
         !input.filter.onlySelected &&
         plain(head.label).includes(needle);
       if (found.length === 0 && !named) continue;
-      push({
-        ...head,
-        open: found.length > 0,
-        hasChildren: found.length > 0,
-        ...(named ? { found: true } : {}),
+      // Pages found by name come first, a page or a layer named exactly so before a part of one.
+      const exactly = (label: string) => plain(label) === needle;
+      found.sort((a, b) => Number(exactly(b.label)) - Number(exactly(a.label)));
+      blocks.push({
+        rank: named
+          ? exactly(head.label)
+            ? 0
+            : 1
+          : found.some((row) => exactly(row.label))
+            ? 2
+            : 3,
+        rows: [
+          {
+            ...head,
+            open: found.length > 0,
+            hasChildren: found.length > 0,
+            ...(named ? { found: true } : {}),
+          },
+          ...found,
+        ],
       });
-      for (const row of found) push(row);
       continue;
     }
 
@@ -553,6 +569,8 @@ export function outlineRows(input: OutlineInput): ReadonlyArray<LayerRow> {
     };
     for (const child of under) visit(child, base + 1, false, false);
   }
+  for (const block of blocks.toSorted((a, b) => a.rank - b.rank))
+    for (const row of block.rows) push(row);
   return rows;
 }
 
