@@ -68,14 +68,12 @@ export function designMates(
     const steps = heard.get(seat)!.steps;
     const names = new Set([...project.keys(), ...steps.map(({ file }) => file)]);
     const before = shown.get(seat) ?? new Map<string, DesignText>();
-    const theme = before.get("theme.css")?.text ?? files["theme.css"] ?? null;
     const next = new Map<string, DesignText>();
     for (const file of names) {
       const done = fileNow(
         file,
         project.get(file) ?? null,
         steps.filter((step) => step.file === file),
-        { theme },
       ).file;
       if (done === null) continue;
       const was = before.get(file);
@@ -203,7 +201,6 @@ export function memoryMate(
     const next = new Map(files);
     const written: DesignText[] = [];
     const took: Array<{ seat: string; clock: number }> = [];
-    const theme = files.get("theme.css")?.text ?? null;
     for (const edit of edits) {
       const now = files.get(edit.file);
       if (edit.steps === undefined) {
@@ -229,7 +226,7 @@ export function memoryMate(
         keys.add(key);
         one.steps.push({ ...step, file: edit.file });
       }
-      const done = fileNow(edit.file, one.from, one.steps, { theme }).file;
+      const done = fileNow(edit.file, one.from, one.steps).file;
       one.made = done?.text ?? null;
       held.set(edit.file, one);
       if (done === null) next.delete(edit.file);

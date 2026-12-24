@@ -1580,12 +1580,7 @@ export function createDesignSession(
           // The edit's own text: the same its ops give (DSG-EDIT-OPS), without folding again.
           shown = shownBy.to;
         } else {
-          const done = foldFile(
-            file,
-            base === undefined ? null : idText(base),
-            steps,
-            files.get(THEME_FILE)?.text ?? null,
-          );
+          const done = foldFile(file, base === undefined ? null : idText(base), steps);
           shown = done.file;
           lost.push(...done.lost);
         }
@@ -3382,7 +3377,7 @@ export function createDesignSession(
               const after = done[at + 1]?.on ?? text;
               page = setsValuesOnly(ops)
                 ? { text: after, ids: page.ids }
-                : applyOps(screen.file, page.text, page.ids, ops, { theme });
+                : applyOps(screen.file, page.text, page.ids, ops);
             });
             // Where its ops lay the page otherwise than the edit's own text, the page stands as the
             // ops give it, text and ids together: ids are named by place, and ids of another order

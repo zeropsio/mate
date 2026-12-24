@@ -74,10 +74,9 @@ export function foldFile(
   file: string,
   base: IdText | null,
   steps: ReadonlyArray<OpStep>,
-  theme: string | null,
 ): { readonly file: IdText | null; readonly lost: ReadonlyArray<LostOp> } {
   if (steps.length === 0) return { file: base, lost: [] };
-  return fileNow(file, base, steps, { theme });
+  return fileNow(file, base, steps);
 }
 
 /** Whether a step only sets values: the elements and their ids stand as they were. */
