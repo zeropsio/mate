@@ -184,6 +184,8 @@ export interface CodexSessionRuntimeOptions {
 
 export interface CodexSessionRuntimeSendTurnInput {
   readonly input?: string;
+  /** Codex names the message's own item by it (`clientId`) once the model takes the message. */
+  readonly messageId?: string;
   readonly attachments?: ReadonlyArray<{
     readonly type: "localImage";
     readonly path: string;
@@ -662,6 +664,7 @@ function buildTurnStartParams(input: {
   readonly threadId: string;
   readonly runtimeMode: RuntimeMode;
   readonly prompt?: string;
+  readonly messageId?: string;
   readonly attachments?: ReadonlyArray<{
     readonly type: "localImage";
     readonly path: string;
@@ -704,6 +707,7 @@ function buildTurnStartParams(input: {
   return decodeCodexTurnStartParamsWithCollaborationMode({
     threadId: input.threadId,
     input: turnInput,
+    ...(input.messageId ? { clientUserMessageId: input.messageId } : {}),
     approvalPolicy: config.approvalPolicy,
     approvalsReviewer: config.approvalsReviewer,
     sandboxPolicy: runtimeModeToTurnSandboxPolicy(input.runtimeMode),
@@ -2877,6 +2881,7 @@ export const makeCodexSessionRuntime = (
             threadId: providerThreadId,
             runtimeMode: options.runtimeMode,
             ...(input.input ? { prompt: input.input } : {}),
+            ...(input.messageId ? { messageId: input.messageId } : {}),
             ...(input.attachments ? { attachments: input.attachments } : {}),
             ...(normalizedModel ? { model: normalizedModel } : {}),
             ...(modelName ? { modelName } : {}),

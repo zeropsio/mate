@@ -66,7 +66,7 @@ import {
 import { resolveAttachmentPath } from "../../attachmentStore.ts";
 import { readAutomatedMateFile } from "../../automatedMateFile.ts";
 import { ServerConfig } from "../../config.ts";
-import { servingFileOf } from "../../mateServing.ts";
+import { makeUnreadMessages, servingFileOf, type UnreadMessages } from "../../mateServing.ts";
 import { makePersonaReader } from "../../personaInstructions.ts";
 import { withoutPictureOriginals } from "../../providerPictures.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
@@ -273,6 +273,8 @@ interface OpenCodeSessionContext {
   sessionCost: number | undefined;
   /** The session's inbox items OpenCode has not delivered yet, by inbox id, and their kind. */
   readonly inbox: Map<string, SessionInboxItem["type"]>;
+  /** The person's messages among them, as zcp hears of them (mateServing.ts). */
+  readonly unread: UnreadMessages;
   /** A finished job's result left the inbox since the session last said it was caught up. */
   resultsTaken: boolean;
   /** The background jobs of the session and its subagents, by job id. */
@@ -649,6 +651,7 @@ const stopOpenCodeContext = Effect.fn("stopOpenCodeContext")(function* (
       detail: "OpenCode session stopped before the event stream connected.",
     }),
   ).pipe(Effect.ignore);
+  yield* context.unread.none;
   const turn = context.activeTurn;
   context.activeTurn = undefined;
   if (turn !== undefined) {
@@ -675,6 +678,7 @@ export function makeOpenCodeAdapter(
     const crypto = yield* SecureRandom.SecureRandom;
     const fileSystem = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+    const unreadOf = yield* makeUnreadMessages(serverConfig.stateDir);
     const nativeEventLogger =
       options?.nativeEventLogger ??
       (options?.nativeEventLogPath !== undefined
@@ -892,6 +896,7 @@ export function makeOpenCodeAdapter(
       };
       context.tools.clear();
       context.streamedText.clear();
+      yield* context.unread.none;
       yield* closePendingRequests(context, turn.turnId, raw);
       yield* emitTurnUsage(context, turn.turnId, raw);
       // Every finished job's result OpenCode held went to the model: none waits for a turn.
@@ -1396,6 +1401,7 @@ export function makeOpenCodeAdapter(
           return;
         case "session.inbox.enqueued": {
           context.inbox.set(event.data.inboxID, event.data.item.type);
+          yield* context.unread.held(event.data.inboxID);
           const result = openCodeBackgroundResult(event.data.item);
           if (result === undefined) return;
           const job = context.jobs.get(result.job);
@@ -1406,6 +1412,7 @@ export function makeOpenCodeAdapter(
         case "session.inbox.cancelled":
           if (context.inbox.get(event.data.inboxID) === "synthetic") context.resultsTaken = true;
           context.inbox.delete(event.data.inboxID);
+          yield* context.unread.gone(event.data.inboxID);
           return;
       }
     });
@@ -1790,6 +1797,8 @@ export function makeOpenCodeAdapter(
           ? Effect.void
           : Scope.close(sessionScope, Exit.void).pipe(Effect.ignore),
       );
+      const unread = unreadOf(input.threadId);
+      yield* unread.none;
       const startedExit = yield* Effect.exit(
         Effect.gen(function* () {
           // A crewmate's thread: its tools served for this session, its gate in the person's place.
@@ -1955,6 +1964,7 @@ export function makeOpenCodeAdapter(
         // the total rose by.
         sessionCost: started.openCodeSession.cost,
         inbox: new Map(),
+        unread,
         resultsTaken: false,
         jobs: new Map(),
         activeTurn: undefined,
@@ -2262,6 +2272,8 @@ export function makeOpenCodeAdapter(
           turn.submitting += 1;
           if (nativeCommand) turn.commandPending = true;
           else turn.undelivered.add(promptId);
+          if (steering !== undefined && !nativeCommand && input.messageId !== undefined)
+            context.unread.sent(promptId, input.messageId);
           if (steering === undefined) {
             context.activeTurn = turn;
             const { lastError: _previous, ...rest } = context.session;
@@ -2322,6 +2334,7 @@ export function makeOpenCodeAdapter(
           if (Exit.isFailure(submitted)) {
             turn.commandPending = false;
             turn.undelivered.delete(promptId);
+            yield* context.unread.gone(promptId);
             if (steering !== undefined) {
               yield* settleTurn(context, turn);
               return yield* Effect.failCause(submitted.cause);

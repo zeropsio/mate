@@ -103,6 +103,7 @@ export const makeClaudeSessionStream = (
       const steer = uuid === undefined ? undefined : context.steersSent.get(uuid);
       if (uuid === undefined || steer === undefined) return;
       if (lifecycle.state !== "queued") context.steersSent.delete(uuid);
+      yield* lifecycle.state === "queued" ? context.unread.held(uuid) : context.unread.gone(uuid);
       if (lifecycle.state !== "started") return;
       const { messageId } = steer;
       const stamp = yield* makeEventStamp();

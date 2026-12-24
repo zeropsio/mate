@@ -209,6 +209,7 @@ export const makeClaudeTurns = (
 
     const updatedAt = yield* nowIso;
     context.turnState = undefined;
+    yield* context.unread.none;
     if (context.interruptedTurnSettled) {
       yield* Deferred.succeed(context.interruptedTurnSettled, undefined);
     }

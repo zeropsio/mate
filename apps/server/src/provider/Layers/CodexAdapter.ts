@@ -63,7 +63,12 @@ import { codexCollabWords } from "./codexCollabWords.ts";
 import { makeCodexCompactedSize } from "./codexCompaction.ts";
 import { resolveAttachmentPath } from "../../attachmentStore.ts";
 import { ServerConfig } from "../../config.ts";
-import { codexServingConfig, servingFileOf } from "../../mateServing.ts";
+import {
+  codexServingConfig,
+  makeUnreadMessages,
+  servingFileOf,
+  type UnreadMessages,
+} from "../../mateServing.ts";
 import { makePersonaReader } from "../../personaInstructions.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
 import {
@@ -129,6 +134,7 @@ interface CodexAdapterSessionContext {
   /** It runs a thread tool profile (a crewmate): never reloaded from `config.toml`. */
   readonly profiled: boolean;
   readonly eventFiber: Fiber.Fiber<void, never>;
+  readonly unread: UnreadMessages;
   stopped: boolean;
 }
 
@@ -1897,6 +1903,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
   const serverConfig = yield* Effect.service(ServerConfig);
   const readPersona = yield* makePersonaReader(yield* ServerSettingsService);
   const threadPolicies = yield* readCodexThreadPolicies;
+  const unreadOf = yield* makeUnreadMessages(serverConfig.stateDir);
   const nativeEventLogger =
     options?.nativeEventLogger ??
     (options?.nativeEventLogPath !== undefined
@@ -1985,6 +1992,8 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
         // after the stop and often sparse, so keep the session's merged view of
         // it and read it when a turn fails on the limit.
         let rateLimits: CodexRateLimitSnapshot | undefined;
+        const unread = unreadOf(input.threadId);
+        yield* unread.none;
         const createRuntime = options?.makeRuntime ?? makeCodexSessionRuntime;
         const runtime = yield* createRuntime(runtimeInput).pipe(
           Effect.provideService(Scope.Scope, sessionScope),
@@ -2011,6 +2020,14 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
         const eventFiber = yield* Stream.runForEach(runtime.events, (event) =>
           Effect.gen(function* () {
             yield* writeNativeEvent(event);
+            if (event.method === "turn/completed") yield* unread.none;
+            else if (event.method === "item/started") {
+              const item = readPayload(
+                EffectCodexSchema.V2ItemStartedNotification,
+                event.payload,
+              )?.item;
+              if (item?.type === "userMessage" && item.clientId) yield* unread.gone(item.clientId);
+            }
             const afterTokens = compactedSize(event);
             // Before the turn's end, which would close them as said.
             const withdrawn = withdrawnReplies(event).map((itemId): ProviderRuntimeEvent => ({
@@ -2166,6 +2183,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
           runtime,
           profiled: thread.setup !== undefined,
           eventFiber,
+          unread,
           stopped: false,
         });
         sessionScopeTransferred = true;
@@ -2225,9 +2243,13 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
     );
     const reasoningEffort = getModelSelectionStringOptionValue(modelSelection, "reasoningEffort");
     const serviceTier = getCodexServiceTierOptionValue(modelSelection);
+    // Codex answers at once, while the turn's call still runs: from there the message waits.
+    const { messageId } = input;
+    if (messageId !== undefined) session.unread.sent(messageId, messageId);
     return yield* session.runtime
       .sendTurn({
         ...(input.input !== undefined ? { input: input.input } : {}),
+        ...(messageId !== undefined ? { messageId } : {}),
         ...(modelSelection ? { model: modelSelection.model } : {}),
         ...(reasoningEffort
           ? {
@@ -2238,7 +2260,13 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
         ...(input.interactionMode !== undefined ? { interactionMode: input.interactionMode } : {}),
         ...(codexAttachments.length > 0 ? { attachments: codexAttachments } : {}),
       })
-      .pipe(Effect.mapError((cause) => mapCodexRuntimeError(input.threadId, "turn/start", cause)));
+      .pipe(
+        Effect.tap(() => (messageId === undefined ? Effect.void : session.unread.held(messageId))),
+        Effect.onError(() =>
+          messageId === undefined ? Effect.void : session.unread.gone(messageId),
+        ),
+        Effect.mapError((cause) => mapCodexRuntimeError(input.threadId, "turn/start", cause)),
+      );
   });
 
   const requireSession = Effect.fn("requireSession")(function* (threadId: ThreadId) {
@@ -2337,6 +2365,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
     }
     session.stopped = true;
     sessions.delete(session.threadId);
+    yield* session.unread.none;
     yield* session.runtime.close.pipe(Effect.ignore);
     yield* Effect.ignore(Scope.close(session.scope, Exit.void));
     yield* Fiber.interrupt(session.eventFiber).pipe(Effect.ignore);

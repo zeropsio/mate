@@ -12,15 +12,19 @@ import {
   type TurnHandle,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import { ServerConfig } from "../../config.ts";
+import { unreadFileOf } from "../../mateServing.ts";
 import {
   makeClaudeAdapter,
   type ClaudeAdapterLiveOptions,
 } from "../../provider/Layers/ClaudeAdapter.ts";
+import type { ClaudeAdapterShape } from "../../provider/Services/ClaudeAdapter.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
 import { ClaudeThreadExtensionRegistry } from "../../spi/claudeThreadProfile.ts";
 import { ThreadToolPolicyRegistry } from "../../spi/threadToolPolicy.ts";
@@ -89,11 +93,33 @@ const fakeQuery =
 /** Lets the adapter's fibers take what was pushed. */
 const settle = Effect.repeat(Effect.yieldNow, { times: 40 });
 const adapterLayer = Layer.mergeAll(
-  ServerConfig.layerTest(NodeOS.tmpdir(), NodeOS.tmpdir()),
+  ServerConfig.layerTest(NodeOS.tmpdir(), { prefix: "claude-steer-" }),
   ServerSettingsService.layerTest(),
   ThreadToolPolicyRegistry.layer,
   ClaudeThreadExtensionRegistry.layer,
 ).pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)));
+/** What the adapter tells, and a `tell` that hands it the CLI's words and answers once it handled them. */
+const listening = Effect.fn(function* (
+  adapter: ClaudeAdapterShape,
+  feed: ReturnType<typeof sdkFeed>,
+) {
+  const events: ProviderRuntimeEvent[] = [];
+  const handled = yield* Queue.unbounded<string>();
+  yield* Stream.runForEach(adapter.streamEvents, (event) => {
+    events.push(event);
+    return event.type === "task.started"
+      ? Queue.offer(handled, String(event.payload.taskId))
+      : Effect.void;
+  }).pipe(Effect.forkScoped);
+  let told = 0;
+  const tell = Effect.fn(function* (...messages: ReadonlyArray<SDKMessage>) {
+    const last = `told-${(told += 1)}`;
+    for (const message of messages) feed.push(message);
+    feed.push(taskStarted(last, `toolu-${last}`, true));
+    while ((yield* Queue.take(handled)) !== last);
+  });
+  return { events, tell };
+});
 /** The CLI's word on a command it was sent (`command_lifecycle`). */
 const lifecycle = (command_uuid: string, state: string) =>
   ({
@@ -115,6 +141,22 @@ const taskStarted = (task_id: string, tool_use_id: string, is_backgrounded: bool
     uuid: `${task_id}-started`,
     session_id: "native-1",
   }) as unknown as SDKMessage;
+/** The turn's end, as the CLI says it. */
+const turnResult = {
+  type: "result",
+  subtype: "success",
+  uuid: "res1",
+  session_id: "native-1",
+  is_error: false,
+  num_turns: 1,
+  result: "Deployed.",
+  duration_ms: 1,
+  duration_api_ms: 1,
+  total_cost_usd: 0,
+  usage: { input_tokens: 1, output_tokens: 1 },
+  modelUsage: {},
+  permission_denials: [],
+} as unknown as SDKMessage;
 
 // witness: apps/server/src/provider/claude/ClaudeSessionStream.ts |       if (lifecycle.state !== "started") return; →       if (lifecycle.state !== "queued") return;
 it.live(
@@ -130,10 +172,7 @@ it.live(
         createQuery: fakeQuery(feed, prompts),
       });
       const threadId = ThreadId.make("steer-taken");
-      const events: ProviderRuntimeEvent[] = [];
-      yield* Stream.runForEach(adapter.streamEvents, (event) =>
-        Effect.sync(() => events.push(event)),
-      ).pipe(Effect.forkScoped);
+      const { events, tell } = yield* listening(adapter, feed);
       yield* adapter.startSession({ threadId, runtimeMode: "full-access" });
       const first = yield* adapter.sendTurn({
         threadId,
@@ -152,13 +191,9 @@ it.live(
       const uuid = prompts.at(-1)?.uuid;
       expect(typeof uuid).toBe("string");
       expect(uuid).not.toBe(first.turnId);
-      feed.push(lifecycle(uuid!, "queued"));
-      feed.push(lifecycle("someone-else", "started"));
-      yield* settle;
+      yield* tell(lifecycle(uuid!, "queued"), lifecycle("someone-else", "started"));
       expect(events.filter((event) => event.type === "message.taken")).toEqual([]);
-      feed.push(lifecycle(uuid!, "started"));
-      feed.push(lifecycle(uuid!, "started"));
-      yield* settle;
+      yield* tell(lifecycle(uuid!, "started"), lifecycle(uuid!, "started"));
       const taken = events.filter((event) => event.type === "message.taken");
       expect(taken.map((event) => event.payload)).toEqual([{ messageId: "item-7" }]);
 
@@ -241,6 +276,7 @@ it.live(
   () =>
     Effect.gen(function* () {
       const { adapter, feed, prompts, moved, threadId } = yield* deploying;
+      const { tell } = yield* listening(adapter, feed);
       for (const [index, state] of ["discarded", "refused"].entries()) {
         yield* adapter.sendTurn({
           threadId,
@@ -252,8 +288,7 @@ it.live(
         feed.push(lifecycle(prompts.at(-1)!.uuid!, "queued"));
         feed.push(lifecycle(prompts.at(-1)!.uuid!, state));
       }
-      feed.push(taskStarted("deploy", "toolu-deploy", false));
-      yield* settle;
+      yield* tell(taskStarted("deploy", "toolu-deploy", false));
       expect(moved).toEqual([]);
     }).pipe(Effect.scoped, Effect.provide(adapterLayer)),
 );
@@ -270,25 +305,57 @@ it.live(
         attachments: [],
         messageId: "item-9",
       });
-      feed.push({
-        type: "result",
-        subtype: "success",
-        uuid: "res1",
-        session_id: "native-1",
-        is_error: false,
-        num_turns: 1,
-        result: "Deployed.",
-        duration_ms: 1,
-        duration_api_ms: 1,
-        total_cost_usd: 0,
-        usage: { input_tokens: 1, output_tokens: 1 },
-        modelUsage: {},
-        permission_denials: [],
-      } as unknown as SDKMessage);
+      feed.push(turnResult);
       yield* settle;
       yield* adapter.sendTurn({ threadId, input: "Run the test suite", attachments: [] });
       feed.push(taskStarted("suite", "toolu-suite", false));
       yield* settle;
       expect(moved).toEqual([]);
+    }).pipe(Effect.scoped, Effect.provide(adapterLayer)),
+);
+
+// witness: apps/server/src/provider/claude/ClaudeSessionStream.ts | yield* lifecycle.state === "queued" ? context.unread.held(uuid) : context.unread.gone(uuid); → if (lifecycle.state !== "queued") yield* context.unread.gone(uuid);
+it.live(
+  "PU-STEER-UNREAD: A message sent into Claude's running turn stands in the thread's unread file from the CLI's word that it is queued until its word that the model took it, or until the turn's end, and what an earlier server left there goes as the session starts; breaks: a person's message waits up to 15 minutes behind a build the Mate only watches",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const { stateDir } = yield* ServerConfig;
+      const threadId = ThreadId.make("steer-unread");
+      const target = unreadFileOf(stateDir, threadId);
+      const unread = fs.readFileString(target).pipe(Effect.orElseSucceed(() => null));
+      yield* fs.makeDirectory(`${stateDir}/mate-serving`, { recursive: true });
+      yield* fs.writeFileString(target, "an-earlier-servers");
+
+      const feed = sdkFeed();
+      const prompts: SDKUserMessage[] = [];
+      const adapter = yield* makeClaudeAdapter(yield* decodeClaudeSettings({}), {
+        // No settings of whoever runs the case.
+        environment: { CLAUDE_CONFIG_DIR: "/nowhere/claude" },
+        createQuery: fakeQuery(feed, prompts),
+      });
+      const { tell } = yield* listening(adapter, feed);
+      yield* adapter.startSession({ threadId, runtimeMode: "full-access" });
+      expect(yield* unread).toBe("");
+
+      yield* adapter.sendTurn({ threadId, input: "Deploy the app", attachments: [] });
+      const steer = Effect.fn(function* (messageId: string) {
+        yield* adapter.sendTurn({ threadId, input: "And now?", attachments: [], messageId });
+        yield* settle;
+        return prompts.at(-1)!.uuid!;
+      });
+
+      const first = yield* steer("item-1");
+      yield* tell();
+      expect(yield* unread).toBe("");
+      yield* tell(lifecycle(first, "queued"));
+      expect(yield* unread).toBe("item-1");
+      yield* tell(lifecycle(first, "started"));
+      expect(yield* unread).toBe("");
+
+      yield* tell(lifecycle(yield* steer("item-2"), "queued"));
+      expect(yield* unread).toBe("item-2");
+      yield* tell(turnResult);
+      expect(yield* unread).toBe("");
     }).pipe(Effect.scoped, Effect.provide(adapterLayer)),
 );

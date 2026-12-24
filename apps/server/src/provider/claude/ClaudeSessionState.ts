@@ -30,6 +30,7 @@ import type {
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import { makeClaudeTurnUsage } from "../../spi/responseUsage.ts";
+import type { UnreadMessages } from "../../mateServing.ts";
 import type { StderrTail } from "../claudeStreamFailure.ts";
 import type { ClaudeAdapterShape } from "../Services/ClaudeAdapter.ts";
 import * as Queue from "effect/Queue";
@@ -196,6 +197,8 @@ export interface ClaudeSessionContext {
    * they went into, until the CLI settles them (taken, cancelled, discarded, refused).
    */
   readonly steersSent: Map<string, { readonly messageId: string; readonly turnId: TurnId }>;
+  /** The same messages, as zcp hears of them (mateServing.ts). */
+  readonly unread: UnreadMessages;
   readonly promptQueue: Queue.Queue<PromptQueueItem>;
   readonly query: ClaudeQueryRuntime;
   streamFiber: Fiber.Fiber<void, Error> | undefined;

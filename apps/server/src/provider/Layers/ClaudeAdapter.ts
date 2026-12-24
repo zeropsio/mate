@@ -43,7 +43,7 @@ import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 
 import { ServerConfig } from "../../config.ts";
-import { servingFileOf } from "../../mateServing.ts";
+import { makeUnreadMessages, servingFileOf } from "../../mateServing.ts";
 import {
   applyClaudeQueryOptionsPatch,
   claudeProfileModelSelection,
@@ -198,6 +198,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const serverConfig = yield* ServerConfig;
+  const unreadOf = yield* makeUnreadMessages(serverConfig.stateDir);
   const readPersona = yield* makePersonaReader(yield* ServerSettingsService);
   const crypto = yield* SecureRandom.SecureRandom;
   const threadRegistries = yield* readClaudeThreadRegistries;
@@ -578,6 +579,9 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
         "claude.query.path_to_executable": claudeBinaryPath,
       });
 
+      const unread = unreadOf(threadId);
+      yield* unread.none;
+
       // From the spawn until this start returns, the CLI is the start's alone: one that ends
       // early - a Stop interrupting it - closes the CLI instead of leaving it running unread.
       let spawned: ClaudeQueryRuntime | undefined;
@@ -650,6 +654,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             ? [...resumeState.turnStartMessageIds]
             : Array.from({ length: resumeState?.turnCount ?? 0 }, () => null),
           steersSent: new Map(),
+          unread,
           promptQueue,
           query: queryRuntime,
           streamFiber: undefined,
@@ -1007,11 +1012,13 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
     // "started" on it says when the model took it (`message.taken`).
     const steerUuid =
       steeringTurnState !== null && input.messageId !== undefined ? yield* randomUUIDv4 : undefined;
-    if (steerUuid !== undefined && steeringTurnState !== null && input.messageId !== undefined)
+    if (steerUuid !== undefined && steeringTurnState !== null && input.messageId !== undefined) {
       context.steersSent.set(steerUuid, {
         messageId: input.messageId,
         turnId: steeringTurnState.turnId,
       });
+      context.unread.sent(steerUuid, input.messageId);
+    }
     rememberTurnPictures(context.turnState, input);
     yield* updateResumeCursor(context);
     const offered = yield* Queue.offer(context.promptQueue, {
