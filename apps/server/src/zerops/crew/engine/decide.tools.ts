@@ -240,6 +240,12 @@ const readerVerdict = (
   );
 };
 
+/** The refusal of a report the piece's state takes none of: reported already, its crewmate stops there. */
+const reportedAlready = (task: TaskRecord): string =>
+  task.state === "merging" || task.state === "checking"
+    ? `Piece ${task.number} is reported already and in its ${task.state === "merging" ? "merge" : "check"}. Stop here; what it finds arrives as a message.`
+    : `Piece ${task.number} is ${task.state}.`;
+
 /** `crew_report`: done starts the merge-in at the turn's end; blocked asks the lead or the person. */
 const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void => {
   if (member.kind === "lead") {
@@ -376,7 +382,9 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
             ? `Piece ${open.number} is built and waits for the person's Accept: say what you need in your answer, or change it and report done again.`
             : takingLanded(open)
               ? "You asked for the landed code: it comes into your copy as this turn ends, and your next turn goes on from there. Ask your question then, if you still need to."
-              : `Piece ${open.number} is ${open.state}.`,
+              : open.state === "blocked"
+                ? `Piece ${open.number}'s question still waits for its answer, which arrives as a message: stop here. If you need it no more, go on and report done.`
+                : reportedAlready(open),
         );
       }
       if (answered) {
@@ -415,7 +423,7 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
               ? { report: reported, review: null, wait: null, landAs: null }
               : { report: reported, review: null },
           );
-      if (merging === undefined) return replyError(b, `Piece ${open.number} is ${open.state}.`);
+      if (merging === undefined) return replyError(b, reportedAlready(open));
       if (b.state.heldLandings[open.id] !== undefined) {
         b.emit({ _tag: "LandingHeld", taskId: open.id, words: null });
       }

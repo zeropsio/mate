@@ -119,6 +119,25 @@ it("CM-MATEANSWER: The Mate answers a piece that asked it for its copy in the cr
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/crewMateVerbs.ts |         asks.length === 0 →         asks.length < 0
+it("CM-ANSWERLATE: An answer to a piece that no longer waits for the Mate is refused with the call that still reaches its builder, the Mate's own words to the lead, and the pieces that do wait are named; breaks: the builder went on after its question and the Mate's words reach nobody", () => {
+  const late = (asks: ReadonlyArray<{ number: number; handle: string; taskId: string }>) => {
+    const press = crewMatePress(
+      { verb: "answer", piece: 3, words: "It is set." },
+      { kind: "crew", startedBy: ada },
+      "run-1",
+      asks,
+    );
+    return press.kind === "refused" ? press.text : press.kind;
+  };
+  const call =
+    "If its builder still needs your words, call crew_tell_lead with own true and name the piece in them.";
+  expect([late([]), late([{ number: 2, handle: "backend", taskId: "t-2" }])]).toEqual([
+    `No piece of the crew waits for your answer now: piece 3 went on without it. ${call}`,
+    `Piece 3 doesn't wait for your answer; piece 2 does. ${call}`,
+  ]);
+});
+
 // witness: apps/server/src/zerops/crew/crewMateVerbs.ts |     if (asker === null || (asker.kind !== "session" && asker.kind !== "crew")) { →     if (asker === null || asker.kind !== "session") {
 it("CM-STARTAGAIN: The Mate sends on a start that waited on it to clear a builder's copy from the crew's own turn in its conversation, as well as from the person's, and never from a turn nobody asked for; breaks: the Mate clears the copy the crew asked it to and the start still waits, with nothing the person can press", () => {
   const verb = { verb: "startAgain" } as const;
@@ -158,6 +177,36 @@ it("CM76: The Mate reads its crew's plan from the snapshot the crew's card draws
   ]).toEqual([
     "- Piece 1 “Endpoint”: Backend, working",
     "- Piece 2 “Page”: Frontend, queued, waits for piece 1",
+  ]);
+});
+
+// witness: apps/server/src/zerops/crew/crewMateVerbs.ts |   login?.agent === undefined ? "its agent" : ZEROPS_AGENT_NAMES[login.agent]; →   login?.label ?? "its agent";
+it("CM-READMODELS: The Mate reads each crewmate's agent, model and effort, and of a usage limit its agent's plan, how much of it is left and when it renews, never whose login it is; breaks: asked which model a crewmate runs on or why the crew stands, the Mate guesses, or names another person's account", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("frontend", { login: "codex_eva", model: "gpt-5.5" })));
+  w.press({ _tag: "start", ...OPTIONS, stopAtUsagePercent: 80 }, OTHER);
+  w.quiet();
+  const renews = Date.parse("2026-10-14T10:00:00.000Z");
+  w.tell({ _tag: "Gauge", login: "codex_eva", windows: [{ percent: 85, resetsAt: renews }] });
+  const words = crewPlanWords(
+    crewSnapshotOf(w.state, {
+      crews: [],
+      nowMs: w.now,
+      epoch: 1,
+      logins: { frontend: { id: "codex_eva", label: "eva@example.com", agent: "codex" } },
+      devHosts: {},
+      memory: {},
+      context: {},
+    }),
+  ).split("\n");
+  expect([
+    words.find((line) => line.startsWith("- Frontend (")),
+    words.find((line) => line.includes("usage-limit")),
+    words.some((line) => line.includes("eva")),
+  ]).toEqual([
+    "- Frontend (@frontend, writer): Codex, gpt-5.5",
+    "- Frontend: usage-limit: 15% of Codex's plan is left; the crew stops at 20%; it renews at 2026-10-14T10:00:00.000Z. The person can move the work to another agent on the crew's card, or press Keep going there",
+    false,
   ]);
 });
 

@@ -633,7 +633,7 @@ const finishRun: CrewMateToolDefinition<typeof CrewNamedInput.Type> = {
 const readPlan: CrewMateToolDefinition<typeof CrewNamedInput.Type> = {
   name: "crew_read_plan",
   description:
-    "Read your crew's plan as it stands: the run, each piece with its state, its crewmate and what it waits for, and what waits on the person. It changes nothing.",
+    "Read your crew's plan as it stands: the run, each piece with its state, its crewmate and what it waits for, each crewmate's agent and model, and what waits on the person, a usage limit with how much of its plan is left and when it renews. It changes nothing.",
   input: CrewNamedInput,
   verb: (input) => ({ verb: "read", ...crewNamed(input) }),
 };

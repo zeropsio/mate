@@ -28,6 +28,7 @@ import {
   tasksInOrder,
   turnOf,
   runOn,
+  waitsSilently,
   type DeliveryPurpose,
   type DeliveryRecord,
   type HeardAnswer,
@@ -55,6 +56,9 @@ export const PLAN_AT_STOP =
 /** Why a piece at work goes on once nothing holds its crewmate, with what the crew wrote meanwhile. */
 const HELD_MEANWHILE =
   "The crew held your turns and wrote to you meanwhile; it goes on now with what it wrote.";
+
+/** Why a crewmate that waited for another piece goes on. */
+const LANDED_WAIT = "A piece you may have waited for landed.";
 
 /** Why a task left `working` with no turn running goes on when a run starts. */
 export const STOPPED_MIDWAY =
@@ -295,7 +299,8 @@ export const steerRefused = (
  * such piece hears of them, into the turn it runs now, else with its next turn. Its copy takes them
  * in when it reports done (`mergeIn`), or sooner when its builder asks (`crew_take_landed`); told
  * early, it builds on them rather than on what it started from. A piece not yet started starts
- * from them.
+ * from them. A crewmate whose turns end with no report waits for another piece: a landing starts
+ * its next turn (`carryOn`).
  */
 export const tellLanded = (
   b: Builder,
@@ -323,6 +328,9 @@ export const tellLanded = (
           ...member.landedMeanwhile,
           ...told.map((piece) => ({ taskId: open.id, ...piece })),
         ],
+        ...(waitsSilently(open) && member.carryOn === null
+          ? { carryOn: { why: LANDED_WAIT, as: null } }
+          : {}),
       },
     });
   }

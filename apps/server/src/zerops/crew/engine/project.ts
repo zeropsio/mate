@@ -70,6 +70,8 @@ import {
   shownStateOf,
   tasksInOrder,
   fullestUsage,
+  isWorking,
+  waitsSilently,
   type AttentionRecord,
   type CrewState,
   type MemberRecord,
@@ -333,8 +335,15 @@ const taskAttention = (
       }
       return undefined;
     case "working": {
-      // Its queue waits behind it: after a few idle minutes the person sees why.
+      // Its queue waits behind it: after a few idle minutes the person sees why. In a run it may
+      // wait for another piece, whose landing starts it: the person is asked once nobody works.
       const stopped = task.midway;
+      if (
+        runningRun(state) !== undefined &&
+        waitsSilently(task) &&
+        membersInOrder(state).some((member) => isWorking(state, member.handle))
+      )
+        return undefined;
       return stopped === null || nowMs - stopped.since < UNATTENDED_MS || heldOwner(state, task)
         ? undefined
         : row("stalled", { text: stopped.why, at: iso(stopped.since) });

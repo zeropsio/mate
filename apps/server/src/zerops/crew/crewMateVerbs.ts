@@ -25,10 +25,14 @@ import {
   crewRunPieceCount,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import { crewNeedOf } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
+import { CREW_LIMIT_PRESS, crewLimitWords } from "@t3tools/client-runtime/zerops/crew/phrases";
+import { ZEROPS_AGENT_NAMES } from "@t3tools/client-runtime/zerops/agentSignIn";
 import {
   CREW_FINISHED_TASK_STATES,
+  type CrewAttention,
   type CrewCommand,
   type CrewLandingMode,
+  type CrewLogin,
   type CrewSnapshot,
   recordedPersonId,
 } from "@t3tools/contracts";
@@ -146,6 +150,10 @@ const mateTells = (words: string, asker: TurnPrincipal | null): CrewMatePress =>
   };
 };
 
+/** What reaches a piece that waits for no answer: a fact for its lead, who passes it on. */
+const TELL_LEAD =
+  "If its builder still needs your words, call crew_tell_lead with own true and name the piece in them.";
+
 /** The Mate's own answer to a piece that asked it, in the crew's turn or the person's. */
 const mateAnswer = (
   verb: Extract<CrewMateVerb, { readonly verb: "answer" }>,
@@ -158,8 +166,8 @@ const mateAnswer = (
       kind: "refused",
       text:
         asks.length === 0
-          ? "No piece of the crew waits for you."
-          : `Piece ${verb.piece} doesn't wait for you; ${asks.map((ask) => `piece ${ask.number}`).join(", ")} does.`,
+          ? `No piece of the crew waits for your answer now: piece ${verb.piece} went on without it. ${TELL_LEAD}`
+          : `Piece ${verb.piece} doesn't wait for your answer; ${asks.map((ask) => `piece ${ask.number}`).join(", ")} ${asks.length === 1 ? "does" : "do"}. ${TELL_LEAD}`,
     };
   }
   if (asker === null || (asker.kind !== "session" && asker.kind !== "crew")) {
@@ -178,6 +186,28 @@ const mateAnswer = (
   };
 };
 
+/**
+ * What a crewmate runs on, by its agent's name and never its login's: a login's label can name the
+ * account of the person who signed it in.
+ */
+const agentOf = (login: CrewLogin | undefined): string =>
+  login?.agent === undefined ? "its agent" : ZEROPS_AGENT_NAMES[login.agent];
+
+/**
+ * A usage limit as the Mate reads it: whose plan, how much of it is left, when it renews and what
+ * the person can press.
+ */
+const limitWords = (
+  limit: NonNullable<CrewAttention["limit"]>,
+  crewmates: CrewSnapshot["crewmates"],
+): string => {
+  const agent = agentOf(crewmates.find((mate) => mate.login.id === limit.login)?.login);
+  const renews =
+    limit.resetsAt === null ? "when it renews is not known" : `it renews at ${limit.resetsAt}`;
+  const press = limit.stop === undefined ? "" : `, or press ${CREW_LIMIT_PRESS.keepGoing} there`;
+  return `${crewLimitWords({ ...limit, resetsAt: null }, agent, "24-hour")}; ${renews}. The person can move the work to another agent on the crew's card${press}`;
+};
+
 const LANDS: Readonly<Record<CrewLandingMode, string>> = {
   person: "a finished piece waits for the person to add it",
   lead: "a finished piece goes in once the lead accepts it",
@@ -186,7 +216,8 @@ const LANDS: Readonly<Record<CrewLandingMode, string>> = {
 
 /**
  * The crew as the Mate reads it: its run, each piece of its plan in order with its state, its
- * builder and the pieces it still waits for, and what waits on the person. Every fact comes from the
+ * builder and the pieces it still waits for, what each crewmate runs on, and what waits on the
+ * person, a usage limit with its plan. Every fact comes from the
  * crew's snapshot (`crewSnapshotOf`), the projection the crew's card and the Crew tab draw.
  */
 export const crewPlanWords = (crew: CrewSnapshot): string => {
@@ -221,8 +252,16 @@ export const crewPlanWords = (crew: CrewSnapshot): string => {
     });
   const needs = crew.attention.map((row) => {
     const task = row.taskId === null ? undefined : byId.get(row.taskId);
+    if (row.limit !== undefined) {
+      const held = row.limit.handles ?? (row.handle === null ? [] : [row.handle]);
+      return `- ${held.map(named).join(", ")}: ${row.kind}: ${limitWords(row.limit, crew.crewmates)}`;
+    }
     return `- ${named(row.handle)}${task === undefined ? "" : ` on piece ${task.number}`}: ${row.kind}${row.text === null ? "" : `: ${row.text}`}`;
   });
+  const crewmates = crew.crewmates.map(
+    (mate) =>
+      `- ${mate.displayName} (@${mate.handle}, ${mate.kind}): ${agentOf(mate.login)}, ${mate.model ?? "its default model"}${mate.effort === null ? "" : `, effort ${mate.effort}`}`,
+  );
   // A start held on the Mate is the Mate's own to clear (`crew_start_again`), never the person's.
   const held = crew.starting?.held ?? [];
   const startLine =
@@ -236,6 +275,8 @@ export const crewPlanWords = (crew: CrewSnapshot): string => {
     ...startLine,
     "Pieces:",
     ...(pieces.length === 0 ? ["- none"] : pieces),
+    "Crewmates:",
+    ...crewmates,
     "Waiting on the person:",
     ...(needs.length === 0 ? ["- nothing"] : needs),
   ].join("\n");

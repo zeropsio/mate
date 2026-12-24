@@ -35,7 +35,12 @@ import {
 import type { CrewDefinition } from "@t3tools/shared/crewHome";
 
 import type { CrewSeat } from "../crewLanes.ts";
-import { builtPieceReview, type LinkedReviews, type TaskCounters } from "../crewMachines.ts";
+import {
+  NO_REPORT,
+  builtPieceReview,
+  type LinkedReviews,
+  type TaskCounters,
+} from "../crewMachines.ts";
 import type { CrewEffectPayload, CrewPieceHead, DeliverCommand } from "./command.ts";
 import type { DevServerShape } from "../crewShowOnDev.ts";
 import type { PromptVersions } from "../crewVersions.ts";
@@ -1283,6 +1288,15 @@ export const isTurnPurpose = (purpose: DeliveryRecord["purpose"]): purpose is De
 /** The crewmate's conversation runs a turn, or one is on its way. */
 export const isWorking = (state: CrewState, handle: string): boolean =>
   state.members[handle]?.active != null || delivering(state, handle);
+
+/**
+ * A piece at work whose crewmate ended its turns with no report, also after its one nudge: it waits
+ * for another piece, whose landing starts its next turn (`tellLanded`).
+ */
+export const waitsSilently = (task: TaskRecord): boolean =>
+  task.state === "working" &&
+  task.midway?.ending === NO_REPORT.ending &&
+  task.nudgedAttempt === task.counters.attempt;
 
 /** A crewmate the crew may hand a turn to now: nothing runs in its conversation or its copy. */
 export const isFree = (state: CrewState, handle: string): boolean =>

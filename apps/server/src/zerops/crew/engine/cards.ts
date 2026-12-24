@@ -213,7 +213,8 @@ export const reworkCard = (task: TaskRecord, note: string): SentCard => ({
 export const nudgeCard = (task: TaskRecord): SentCard => ({
   text: lines(`Piece ${task.number} “${task.title}” · no report yet`, [
     "Your turn ended without crew_report. If your piece is done, report done. If only the person " +
-      "or the lead can unblock you, report blocked with your question. Otherwise carry on.",
+      "or the lead can unblock you, report blocked with your question. If you only wait for " +
+      "another piece, end your turn again: its landing starts your next one. Otherwise carry on.",
   ]),
   card: taskCardOf(task, "nudge", ""),
 });
@@ -438,8 +439,9 @@ export const answerCard = (task: TaskRecord, from: string | null, answer: string
       : [
           answer.trim(),
           "",
-          "If this leaves you waiting, report blocked again: your question then goes to the " +
-            "person. Stop there; their answer arrives as a message.",
+          "If you now only wait for another piece, end your turn: its landing starts your next one. " +
+            "If the question is still open, report blocked again: it then goes to the person. Stop " +
+            "there; their answer arrives as a message.",
         ],
   ),
   card: taskCardOf(task, "answer", answer.trim(), {
@@ -466,7 +468,7 @@ export const landedWords = (landed: ReadonlyArray<Omit<LandedMeanwhile, "taskId"
       (piece) =>
         `Meanwhile @${piece.handle}'s piece ${piece.number} “${piece.title}” landed in the code your piece goes into.`,
     ),
-    "Landed code comes into your copy when you report done, before its check. If your piece needs it sooner, take it in with crew_take_landed and stop your turn.",
+    "Landed code comes into your copy when you report done, before its check. If your piece needs it sooner, or your last checks should cover it, take it in with crew_take_landed before you run them and stop your turn.",
   ].join("\n");
 
 /**

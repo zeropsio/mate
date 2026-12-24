@@ -521,6 +521,55 @@ it("CD7: In a run, a turn that ends without a report gets one nudge", () => {
   expect(w.turns("reviewer")).toEqual(["task", "nudge"]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.turns.ts | ...(waitsSilently(open) && member.carryOn === null → ...(false
+it("CD-WAITLAND: In a run, a crewmate that ended its turn to wait for another piece goes on by itself when that piece lands, told what landed, and the person is asked about it only once nobody else works; breaks: told to end its turn while it waits, it stands until the person tries it again, or it asks the person what only a landing answers", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend"), writer("frontend")));
+  run(w, "check");
+  newTask(w, "backend", "Endpoint");
+  w.start("backend");
+  newTask(w, "frontend", "Page");
+  w.start("frontend");
+  w.end("frontend");
+  w.checkpoint("frontend");
+  w.run("frontend");
+  w.end("frontend");
+  w.checkpoint("frontend");
+  w.advance(10 * 60_000);
+  const shown = () =>
+    crewSnapshotOf(w.state, { ...VIEW, nowMs: w.now }).attention.map((row) => row.kind);
+  const whileOthersWork = [w.turns("frontend"), shown()];
+  finish(w, "backend");
+  w.settle("crew.land", "backend", LANDED);
+  const last = w.delivered.findLast(
+    (entry) => entry.handle === "frontend" && entry.command._tag === "Send",
+  )?.command;
+  expect([
+    whileOthersWork,
+    w.turns("frontend"),
+    last?._tag === "Send" && last.text.includes("@backend's piece 1 “Endpoint” landed"),
+  ]).toEqual([[["task", "nudge"], []], ["task", "nudge", "continue"], true]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.tools.ts | : open.state === "blocked" → : open.state === "queued"
+it("CD-ASKEDTWICE: A crewmate whose question still waits hears that its answer arrives as a message and how to go on without it, and one that reported done hears to stop there; breaks: it reads only its piece's state and reports the same again and again", () => {
+  const w = new CrewWorld();
+  w.apply(home(writer("backend")));
+  newTask(w, "backend", "Endpoint");
+  w.start("backend");
+  asks(w, "backend", "Which database?");
+  const again = w.last;
+  asks(w, "backend", "Which database?");
+  const waits = JSON.stringify(w.last);
+  expect(again).not.toBe(w.last);
+  w.tool("backend", { tool: "report", input: { status: "done", summary: "Done." } });
+  w.tool("backend", { tool: "report", input: { status: "done", summary: "Done." } });
+  expect([
+    waits.includes("which arrives as a message: stop here. If you need it no more, go on"),
+    JSON.stringify(w.last).includes("is reported already and in its merge. Stop here"),
+  ]).toEqual([true, true]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.advance.ts | (asked?.handle === member.handle && asked.state === "requested") → (asked?.handle === member.handle && asked.state === "held")
 it("CD135: In a run, a crewmate whose request to show its copy on dev waits on the person is not nudged when its turn ends without a report; the answer is its next turn; breaks: a builder told to stop until the person answers is nudged and re-asks or reports again while it waits", () => {
   const w = new CrewWorld();
