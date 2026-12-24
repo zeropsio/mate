@@ -74,7 +74,7 @@ type AskMateIn = (
  * One wait, a row on the card's own ground inside the callout: who wants it, a sentence, its one
  * verb; a narrow card puts the verb under the sentence, and `stacked` always does, for two presses
  * would leave the sentence no room beside them. What it opens to stands under them, its
- * sentence then whole.
+ * sentence then whole, as `whole` always has it.
  */
 export function WaitRow({
   waitKey,
@@ -82,6 +82,7 @@ export function WaitRow({
   text,
   verb,
   stacked = false,
+  whole = false,
   children,
 }: {
   readonly waitKey: string;
@@ -89,6 +90,7 @@ export function WaitRow({
   readonly text: string;
   readonly verb: ReactNode;
   readonly stacked?: boolean;
+  readonly whole?: boolean;
   readonly children?: ReactNode;
 }) {
   return (
@@ -107,7 +109,9 @@ export function WaitRow({
         >
           {face}
         </span>
-        <span className={cn("text-body leading-4.75", children == null && "line-clamp-3")}>
+        <span
+          className={cn("text-body leading-4.75", !whole && children == null && "line-clamp-3")}
+        >
           {text}
         </span>
         <span className={cn("flex", stacked ? "col-start-2" : "@max-[17rem]/waits:col-start-2")}>
@@ -289,6 +293,7 @@ function OldKeyWait({
         </Button>
       }
       waitKey={entry.key}
+      whole
     >
       {said ? (
         <div className="col-start-2 grid gap-1.5">

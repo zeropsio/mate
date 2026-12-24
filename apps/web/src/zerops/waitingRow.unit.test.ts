@@ -135,7 +135,7 @@ it("CDS-ASKNOTSAID: A row whose Mate's question is not read yet says only that t
 });
 
 // witness: apps/web/src/zerops/waitingRow.ts |       view?.place ?? faceOf(item.projectId); →       faceOf(item.projectId);
-it("CDS-OLDKEY: A handed-over Mate's old key names the Mate as its menu row does and its project, its press Delete key on the deletion HQ holds; breaks: an Owner reads whose key it is wrongly, or their press continues nothing", () => {
+it("CDS-OLDKEY: A handed-over Mate's old key names the Mate as its menu row does and its project, its press Delete old key on the deletion HQ holds; breaks: an Owner reads whose key it is wrongly, or their press continues nothing", () => {
   const row = waitingRowOf(
     { kind: "old-key", appId: "tea", projectId: "juno", sourceKey: "op-1" },
     { ...facts, faceOf: () => ({ name: "Mate", tint: "slate", shape: "seal" }) },
@@ -151,7 +151,7 @@ it("CDS-OLDKEY: A handed-over Mate's old key names the Mate as its menu row does
     },
   });
   expect(needsYouRow(row)).toEqual({
-    title: "Juno has a new owner, but its old key still works in Zerops",
-    word: "Delete key",
+    title: "Juno no longer uses its old key, but it still works in Zerops",
+    word: "Delete old key",
   });
 });

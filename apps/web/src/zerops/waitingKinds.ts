@@ -283,7 +283,7 @@ const KINDS: { readonly [K in Kind]: WaitKind<ItemOf<K>> } = {
     soon: () => SOON.finished,
     phrase: ({ oldKey }) => `Delete ${crewPossessive(oldKey.name)} old key`,
     row: ({ oldKey }) => ({
-      title: `${oldKey.name} has a new owner, but its old key still works in Zerops`,
+      title: `${oldKey.name} no longer uses its old key, but it still works in Zerops`,
       word: NEED_WORDS.deleteKey,
     }),
   },
