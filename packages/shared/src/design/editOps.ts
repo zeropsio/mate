@@ -359,7 +359,7 @@ export function editOps(
         {
           op: "delete",
           id: idOf(edit.node),
-          was: emptied(page.text, tree, edit.node),
+          was: withoutChildren(page.text, tree, edit.node),
           ids: [idOf(edit.node)],
           ...into,
         },
@@ -449,6 +449,22 @@ function emptied(text: string, tree: ScreenTree, node: NodeId): string {
   const open = piece.indexOf(">");
   const close = piece.lastIndexOf("</");
   return open < 0 || close < open ? piece : piece.slice(0, open + 1) + piece.slice(close);
+}
+
+/**
+ * The element as it stood once what it held went out: its own words stay, its elements go (an
+ * ungroup moves them out first). A deletion's `was` is the piece as it stood (SAVES-OPS §2).
+ */
+function withoutChildren(text: string, tree: ScreenTree, node: NodeId): string {
+  const found = tree.nodes.get(node);
+  if (!found) return "";
+  const [from, to] = found.range;
+  let piece = text.slice(from, to);
+  for (const child of [...found.children].toReversed()) {
+    const [a, b] = tree.nodes.get(child)!.range;
+    piece = piece.slice(0, a - from) + piece.slice(b - from);
+  }
+  return piece;
 }
 
 /** The container a wrap wrote around `first`, empty: found in the written text where `first` stood. */

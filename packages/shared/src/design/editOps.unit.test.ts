@@ -3,7 +3,7 @@ import { expect, it } from "vite-plus/test";
 import { applyEdit } from "./edit.ts";
 import { editOps } from "./editOps.ts";
 import type { ScreenEdit } from "./model.ts";
-import { applyOps, idsOf } from "./ops.ts";
+import { applyOps, idsOf, pageNow } from "./ops.ts";
 import { readScreen } from "./tree.ts";
 
 const page = `<!doctype html><html><head><title>Home</title></head><body><h1 class="text-xl">Hi</h1><p>One</p><p>Two</p></body></html>`;
@@ -136,4 +136,23 @@ it("DSG-EDIT-OPS-PASTEMANY: Several things put in at once are an insert each, on
     "p",
     "p",
   ]);
+});
+
+// witness: packages/shared/src/design/editOps.ts | was: withoutChildren(page.text, tree, edit.node), → was: emptied(page.text, tree, edit.node),
+it("DSG-EDIT-OPS-UNGROUPBACK: An ungroup taken back gives the container its own words again, also from a project that saved the ungroup; breaks: Ana ungroups a card, saves, takes it back, and the card comes back without its words", () => {
+  const card = `<!doctype html><html><head><title>Home</title></head><body><div class="flex">Price<p>9</p></div></body></html>`;
+  const ids = idsOf(card, "c0");
+  const shell = [...readScreen(card).nodes.values()].find((one) => one.tag === "div")!.id;
+  const ops = editOps({ text: card, ids }, { kind: "unwrap", node: shell }, step, () => null);
+  const ungroup = { seat: "ana", clock: 7, file: "home.html", ops };
+  const back = {
+    seat: "ana",
+    clock: 8,
+    file: "home.html",
+    ops: [{ op: "undo" as const, of: { seat: "ana", clock: 7 } }],
+  };
+  const saved = pageNow("home.html", { text: card, ids }, [ungroup]);
+  expect(pageNow("home.html", { text: saved.text, ids: saved.ids }, [ungroup, back]).text).toMatch(
+    /<div class="flex">Price<p>9<\/p><\/div>/u,
+  );
 });
