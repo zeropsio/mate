@@ -327,7 +327,7 @@ export const crewOpenRunLine = (crew: CrewSnapshot): string | null => {
  * only in the tool's description, which an agent that loads its tools on demand has not read yet.
  */
 const TELL_THE_LEAD =
-  "When something your crew works with changes on your side (a file, a service, a connection, a limit), tell its lead at once with crew_tell_lead and own.";
+  "When you change something your crew works with (a variable, a file, a service, a limit), tell its lead at once with crew_tell_lead and own.";
 
 /** The open runs a turn hears, a line each, with what the Mate owes them; none while no run is open. */
 export const crewOpenRunLines = (crews: ReadonlyArray<CrewSnapshot>): ReadonlyArray<string> => {
