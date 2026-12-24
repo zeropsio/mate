@@ -32,5 +32,7 @@ export const hqReadAccessRequestsFamily: FamilySpec<"hqReadAccessRequests"> = {
     leaving: "removed",
     demand: "detail",
     mode: "once",
+    // Kept through a release: Code shown again draws the open requests while it asks again.
+    released: "kept",
   },
 };

@@ -29,7 +29,15 @@ declare module "../model.ts" {
 export const hqTierTagsFamily: FamilySpec<"hqTierTags"> = {
   family: "hqTierTags",
   authority: "hq",
-  scope: { source: "hq", suffix: "tier-tags", leaving: "removed", demand: "detail", mode: "once" },
+  scope: {
+    source: "hq",
+    suffix: "tier-tags",
+    leaving: "removed",
+    demand: "detail",
+    mode: "once",
+    // Kept through a release: How Mates work shown again draws the tags while it asks again.
+    released: "kept",
+  },
 };
 
 export const hqTierTagsRequestFamily: FamilySpec<"hqTierTagsRequest"> = {

@@ -194,11 +194,15 @@ const detail = <F extends TaskSourceSetting | "hqTaskSourceRequest" | "hqWebhook
   },
 });
 
-export const hqSlackFamily = detail("hqSlack", SUFFIX.hqSlack);
+/**
+ * Kept through a release, the Automation page's rows: shown again, they draw what HQ said while it
+ * asks again (`checking`). Memory only.
+ */
+export const hqSlackFamily = detail("hqSlack", SUFFIX.hqSlack, "kept");
 export const hqSlackManifestFamily = detail("hqSlackManifest", SUFFIX.hqSlackManifest);
 export const hqSlackChannelsFamily = detail("hqSlackChannels", SUFFIX.hqSlackChannels);
-export const hqDiscordFamily = detail("hqDiscord", SUFFIX.hqDiscord);
-export const hqTaskLimitsFamily = detail("hqTaskLimits", SUFFIX.hqTaskLimits);
+export const hqDiscordFamily = detail("hqDiscord", SUFFIX.hqDiscord, "kept");
+export const hqTaskLimitsFamily = detail("hqTaskLimits", SUFFIX.hqTaskLimits, "kept");
 /**
  * Kept through a release: back on a surface that reads the organization's apps (a conversation's
  * sheet after Settings), it draws what HQ said while it asks again (`checking`). Memory only.

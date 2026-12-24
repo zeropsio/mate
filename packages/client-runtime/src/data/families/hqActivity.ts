@@ -27,5 +27,13 @@ declare module "../model.ts" {
 export const hqActivityFamily: FamilySpec<"hqActivity"> = {
   family: "hqActivity",
   authority: "hq",
-  scope: { source: "hq", suffix: "activity", leaving: "removed", demand: "detail", mode: "once" },
+  scope: {
+    source: "hq",
+    suffix: "activity",
+    leaving: "removed",
+    demand: "detail",
+    mode: "once",
+    // Kept through a release: Activity shown again draws the pages read while it asks again.
+    released: "kept",
+  },
 };

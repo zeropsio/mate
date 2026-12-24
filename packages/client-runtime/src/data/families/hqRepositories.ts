@@ -20,7 +20,14 @@ declare module "../model.ts" {
 export const hqRepositoriesFamily: FamilySpec<"hqRepositories"> = {
   family: "hqRepositories",
   authority: "hq",
-  scope: { source: "hq", suffix: "hq-repositories", leaving: "removed", demand: "detail" },
+  scope: {
+    source: "hq",
+    suffix: "hq-repositories",
+    leaving: "removed",
+    demand: "detail",
+    // Kept through a release: Code shown again draws the repositories while HQ says them again.
+    released: "kept",
+  },
   hq: organizationRecords("repositories", "repos:", Schema.decodeUnknownOption(HqAppRepositories)),
 };
 

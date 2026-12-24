@@ -135,7 +135,7 @@ export function FollowRules({
             title={FOLLOW_TITLES[setting]}
           >
             {rows.kind === "reading" ? (
-              <Loading height={124} label="The rules" shape="area" />
+              <Loading height={126} label="The rules" shape="area" />
             ) : (
               <SettingsRow
                 control={

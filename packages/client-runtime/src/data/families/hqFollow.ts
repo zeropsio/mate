@@ -32,7 +32,15 @@ declare module "../model.ts" {
 export const hqFollowFamily: FamilySpec<"hqFollow"> = {
   family: "hqFollow",
   authority: "hq",
-  scope: { source: "hq", suffix: "follow", leaving: "removed", demand: "detail", mode: "once" },
+  scope: {
+    source: "hq",
+    suffix: "follow",
+    leaving: "removed",
+    demand: "detail",
+    mode: "once",
+    // Kept through a release: a page shown again draws the rules HQ said while it asks again.
+    released: "kept",
+  },
 };
 
 export const hqFollowRequestFamily: FamilySpec<"hqFollowRequest"> = {
