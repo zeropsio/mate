@@ -4,7 +4,7 @@
  * act only while the stage has the focus, never while typing elsewhere.
  */
 import { joinedDragOf, joinedEdits, joinedPreview, type JoinedDrag } from "../paint/joins";
-import { isJoinedOutline, joinKindOf } from "@t3tools/shared/design/joined";
+import { isJoinedOutline, joinKindOf, joinOfPart } from "@t3tools/shared/design/joined";
 import { use, useEffect, useEffectEvent } from "react";
 
 import type { Box, NodeId, Point, ScreenEdit, ScreenTree } from "@t3tools/shared/design/model";
@@ -1522,14 +1522,28 @@ export function useCanvasHands(
                   mode: "outer",
                 })
               : null;
-          const node = pickNode({
-            chain: offered,
-            selection:
-              first === null ? current : { kind: "nodes", screen: at.file, nodes: [first] },
-            screen: at.file,
-            tree,
-            mode,
-          });
+          // Chosen parts of a joined shape are unseen (the outline is what is drawn) or bitten
+          // away: a press within one's frame takes them, as on anything chosen.
+          const boxes = s().boxes.get(at.file);
+          const heldPart =
+            mode === "outer" && current.kind === "nodes" && current.screen === at.file
+              ? current.nodes.find((each) => {
+                  const box = boxes?.[each];
+                  return (
+                    joinOfPart(tree, each) !== null && box !== undefined && contains(box, point)
+                  );
+                })
+              : undefined;
+          const node =
+            heldPart ??
+            pickNode({
+              chain: offered,
+              selection:
+                first === null ? current : { kind: "nodes", screen: at.file, nodes: [first] },
+              screen: at.file,
+              tree,
+              mode,
+            });
           if (!node) {
             if (!shift) s().select({ kind: "screens", screens: [at.file] });
             settlePress(press, "marquee", false);

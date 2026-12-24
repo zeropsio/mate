@@ -51,6 +51,8 @@ import { makeMask, maskedOf, maskGroupOf, releaseMask } from "../paint/masks";
 import {
   flattenJoin,
   joinableOf,
+  joinedDragOf,
+  joinedEdits,
   joinSelectedOf,
   joinShapes,
   separateJoin,
@@ -532,9 +534,17 @@ export async function nudge(store: DesignSessionStore, dx: number, dy: number) {
   const presses = { run, dx, dy, across: Math.sign(dx), down: Math.sign(dy) };
   asking.set(store, presses);
   const looks = await looksOf(store, nodes.screen, nodes.nodes);
+  // Parts of a joined shape move by their own numbers, the outline and the shape following.
+  const joined = await joinedDragOf(store.getState(), nodes.screen, nodes.nodes);
   if (asking.get(store) === presses) asking.delete(store);
   const first = looks[0];
   if (!first) return;
+  const start = unionOf(looks.map((look) => look.box));
+  if (joined && start) {
+    const to = { ...start, x: start.x + presses.dx, y: start.y + presses.dy };
+    store.getState().edit(nodes.screen, joinedEdits(joined, start, to), run);
+    return;
+  }
   if (isFree(first)) {
     const pin = looks.some(
       (look) =>
