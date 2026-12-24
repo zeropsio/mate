@@ -79,42 +79,12 @@ export const liveFiles = (
   };
 };
 
-export type LiveTake =
-  /** It stands here already. */
-  | "none"
-  | "take"
-  /** Both wrote it since the contents it was made from: put together where they do not meet. */
-  | "join"
-  /** It does not follow from what stands here: the next save settles it. */
-  | "wait";
-
-/** What a file another Mate wrote is to the one that stands here; contents by git's names, null for none. */
-export const takeLive = (input: {
-  readonly mine: string | null;
-  readonly theirs: string | null;
-  /** What theirs replaced. */
-  readonly base: string | null;
-  /**
-   * What this file last got live from the same Mate, whose changes are taken in their order: where it
-   * still stands, a frame between them was lost and theirs is the newer. Undefined: it got none.
-   */
-  readonly last: string | null | undefined;
-}): LiveTake => {
-  const { mine, theirs, base, last } = input;
-  if (mine === theirs) return "none";
-  if (mine === base || mine === last) return "take";
-  // An edit against a removal, or two files made under one name, is the save's to settle.
-  return mine === null || theirs === null || base === null ? "wait" : "join";
-};
-
 /**
  * Other Mates' live changes that no save holds yet, in one file: each as its Mate made it, from the
- * text it wrote on to the text it left (null: none), oldest first; the file as the last of them
- * left it here; and when the last came. A change is the sender's own write alone: what else its
+ * text it wrote on to the text it left (null: none), oldest first; and when the last came. A change is the sender's own write alone: what else its
  * text carries, this Mate's own work it took earlier among it, is no part of it.
  */
 export interface OtherUnsaved {
-  readonly id: string | null;
   readonly changes: ReadonlyArray<unknown>;
   readonly at: number;
 }
