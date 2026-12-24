@@ -12,11 +12,13 @@ import { useEffect, useState } from "react";
 import type { Box, Point } from "@t3tools/shared/design/model";
 
 import {
+  screenBox,
   useDesignSession,
   useDesignSessionStore,
   useScreenBox,
   type DesignSession,
 } from "../designSession";
+import { stageOf } from "./canvasFocus";
 import { worldBox, worldPoint } from "./geometry";
 import { selectedWays, type PressWay } from "./presses";
 
@@ -190,8 +192,16 @@ function LinkTarget({ screen }: { readonly screen: string }) {
   ) : null;
 }
 
-/** On one selected element, at its right edge: pulled, it makes the element lead to a screen. */
+/** How near the chosen thing the pointer comes for its link knob to show, in the window's pixels. */
+const KNOB_NEAR = 24;
+
+/**
+ * On one selected element, at its right edge: pulled, it makes the element lead to a screen. It
+ * shows while the pointer is on or near the element, never standing on a neighbour's words
+ * otherwise (2/18).
+ */
 function LinkHandle() {
+  const store = useDesignSessionStore();
   const selection = useDesignSession((s) => s.selection);
   const mayEdit = useDesignSession((s) => s.mayEdit);
   const drag = useDesignSession((s) => s.drag);
@@ -200,7 +210,39 @@ function LinkHandle() {
   const box = useDesignSession((s) =>
     one ? (s.boxes.get(one.screen)?.[one.nodes[0]!] ?? null) : null,
   );
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const onMove = (event: PointerEvent) => {
+      const state = store.getState();
+      const chosen = state.selection;
+      const stage = stageOf(store);
+      const page = chosen.kind === "nodes" ? screenBox(state, chosen.screen) : null;
+      const seen =
+        chosen.kind === "nodes" && chosen.nodes.length === 1
+          ? state.boxes.get(chosen.screen)?.[chosen.nodes[0]!]
+          : undefined;
+      if (!stage || !page || !seen) return setNear(false);
+      const at = stage.getBoundingClientRect();
+      const { view } = state;
+      const left = at.left + view.x + (page.x + seen.x) * view.zoom;
+      const top = at.top + view.y + (page.y + seen.y) * view.zoom;
+      setNear(
+        event.clientX >= left - KNOB_NEAR &&
+          event.clientX <= left + seen.width * view.zoom + KNOB_NEAR &&
+          event.clientY >= top - KNOB_NEAR &&
+          event.clientY <= top + seen.height * view.zoom + KNOB_NEAR,
+      );
+    };
+    // A finger shows it by its tap: a touch moves no pointer before it.
+    window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("pointerdown", onMove, { passive: true });
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerdown", onMove);
+    };
+  }, [store]);
   if (!one || !place || !box || !mayEdit || (drag !== null && drag.kind !== "link")) return null;
+  if (!near && drag?.kind !== "link") return null;
   return (
     <div
       className="pointer-events-auto absolute top-0 left-0 size-3 translate-x-2 -translate-y-1/2 cursor-crosshair rounded-full border-2 border-info bg-stage-foreground shadow-xs"
