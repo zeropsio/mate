@@ -49,7 +49,10 @@ interface ToolEntry {
 }
 
 const MOVE_TOOL: ToolEntry = { tool: "move", Icon: MousePointer2Icon };
-/** Under a finger a drag on something selected moves it: the hand is how a finger looks around. */
+/**
+ * Under a finger a drag on what is chosen carries it and a drag anywhere else moves the view: the
+ * hand is for one who only looks, whose finger carries nothing.
+ */
 const HAND_TOOL: ToolEntry = { tool: "hand", Icon: HandIcon };
 const FRAME_TOOL: ToolEntry = { tool: "frame", Icon: FrameIcon };
 const TEXT_TOOL: ToolEntry = { tool: "text", Icon: TypeIcon };
@@ -63,7 +66,7 @@ const SHAPE_TOOLS: ReadonlyArray<ToolEntry> = [
   { tool: "pen", Icon: PenToolIcon },
 ];
 
-/** A note: the one making tool a finger keeps, for those who look and comment on a phone. */
+/** A note: under a finger it stands alone, the marker is a pointer's. */
 const NOTE_TOOL: ToolEntry = { tool: "note", Icon: StickyNoteIcon };
 /** A note in words, or one that says it with a line drawn over the screens. */
 const NOTE_TOOLS: ReadonlyArray<ToolEntry> = [NOTE_TOOL, { tool: "marker", Icon: HighlighterIcon }];
@@ -104,7 +107,9 @@ export const CanvasToolbar = memo(function CanvasToolbar({
 
   return (
     // One who only looks has one tool under a pointer, which is no choice: the bar is then Ask
-    // alone, or not there; under a finger Move and Hand still take their seats.
+    // alone, or not there; under a finger Move and Hand still take their seats. One who edits
+    // has under a finger what a thumb uses: a frame (a box, on the ground a new page), words and
+    // a note; a tablet the shapes and a picture too, where its bar has room beside the card.
     <Toolbar
       aria-label="Canvas tools"
       className={mayEdit || ask ? undefined : "hidden pointer-coarse:flex"}
@@ -114,17 +119,23 @@ export const CanvasToolbar = memo(function CanvasToolbar({
       <span className={mayEdit ? "contents" : "hidden pointer-coarse:contents"}>
         {toolButton(MOVE_TOOL)}
       </span>
-      <span className="hidden pointer-coarse:contents">{toolButton(HAND_TOOL)}</span>
+      {mayEdit ? null : (
+        <span className="hidden pointer-coarse:contents">{toolButton(HAND_TOOL)}</span>
+      )}
       {mayEdit ? (
         <>
-          {/* Under a finger the canvas is looked at, pointed at and typed in: no drawing tools,
-              and the marker is a pointer's. */}
-          <span className="contents pointer-coarse:hidden">
-            {toolButton(FRAME_TOOL)}
+          {toolButton(FRAME_TOOL)}
+          <span className="contents pointer-coarse:max-sm:hidden">
             <FoldedTools label="Shapes" onTool={setTool} tool={tool} tools={SHAPE_TOOLS} />
-            {toolButton(TEXT_TOOL)}
+          </span>
+          {toolButton(TEXT_TOOL)}
+          <span className="contents pointer-coarse:hidden">
             <hand.FieldPress />
+          </span>
+          <span className="contents pointer-coarse:max-sm:hidden">
             <PicturePress />
+          </span>
+          <span className="contents pointer-coarse:hidden">
             <FoldedTools label="Notes" onTool={setTool} tool={tool} tools={NOTE_TOOLS} />
           </span>
           <span className="hidden pointer-coarse:contents">{toolButton(NOTE_TOOL)}</span>

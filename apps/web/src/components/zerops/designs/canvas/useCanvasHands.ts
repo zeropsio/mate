@@ -119,8 +119,17 @@ const actOfKey = (event: KeyboardEvent) =>
 const PICTURES_APART = 16;
 /** How far round a handle a finger takes it, across: a fingertip's width. */
 const FINGER_REACH = 44;
-/** How long a finger rests on what is selected before a drag moves it rather than the view. */
-const FINGER_HOLD_MS = 350;
+/** The tools a finger works as the mouse does: it puts, draws or marks with them. */
+const DRAWN_BY_FINGER: ReadonlySet<CanvasTool> = new Set([
+  "rectangle",
+  "ellipse",
+  "polygon",
+  "star",
+  "frame",
+  "text",
+  "pen",
+  "marker",
+]);
 /**
  * How long a finger held still opens the canvas's menu where it rests: an iPhone sends no
  * `contextmenu` for a hold, and there is no other event to wait on.
@@ -349,8 +358,8 @@ type Gesture =
        * which holds the finger (pointer capture), and a screen's name would never be pressed.
        */
       on: EventTarget | null;
-      /** Down on what is selected or a screen's name: held a moment, it takes that, not the view. */
-      takes: { readonly at: number; readonly target: EventTarget | null } | null;
+      /** Down on what is selected or a screen's name: a drag carries that, not the view. */
+      takes: EventTarget | null;
     }
   /** Two fingers: they pan and zoom the view together. */
   | {
@@ -970,6 +979,13 @@ export function useCanvasHands(
           onPointerDown(asMouse({ pointerId: event.pointerId, target: handle }, local));
           return;
         }
+        // A tool in hand puts its thing where the finger lands, at its own size, or the size
+        // the finger drags out: the finger is the mouse. Two fingers still move the view.
+        if (DRAWN_BY_FINGER.has(tool())) {
+          mouseFinger = event.pointerId;
+          onPointerDown(asMouse(event, local));
+          return;
+        }
         const held: Extract<Gesture, { kind: "finger" }> = {
           kind: "finger",
           from: local,
@@ -977,7 +993,7 @@ export function useCanvasHands(
           moved: false,
           // A second press taken from a card (`secondPressOver`) is the canvas's own.
           on: (event.target as Element).closest("[data-canvas-chrome]") ? stage : event.target,
-          takes: fingerTakes(event, local) ? { at: performance.now(), target: event.target } : null,
+          takes: tool() !== "hand" && fingerTakes(event, local) ? event.target : null,
         };
         gesture = held;
         clearTimeout(holdTimer);
@@ -1045,14 +1061,15 @@ export function useCanvasHands(
         ) {
           return;
         }
-        // Held a moment on what is selected before it moved, the finger takes that; a swipe
-        // straight away always looks around.
+        // Down on what is selected the finger carries it, as the mouse does; anywhere else it
+        // moves the view.
         const takes = gesture.takes;
-        if (!gesture.moved && takes && performance.now() - takes.at >= FINGER_HOLD_MS) {
+        if (!gesture.moved && takes) {
           const from = gesture.from;
           gesture = null;
+          clearTimeout(holdTimer);
           mouseFinger = event.pointerId;
-          onPointerDown(asMouse({ pointerId: event.pointerId, target: takes.target }, from));
+          onPointerDown(asMouse({ pointerId: event.pointerId, target: takes }, from));
           moveTo(local, keysOf(asMouse(event, local)));
           return;
         }
@@ -1092,7 +1109,7 @@ export function useCanvasHands(
       fingers.delete(event.pointerId);
       if (mouseFinger === event.pointerId) {
         mouseFinger = null;
-        release(local, keysOf(asMouse(event, local)));
+        lift(local, keysOf(asMouse(event, local)));
         return;
       }
       const done = gesture;
@@ -1110,9 +1127,6 @@ export function useCanvasHands(
       event: { readonly pointerId: number; readonly target: EventTarget | null },
       local: Point,
     ) => {
-      const tool = s().heldTool ?? s().tool;
-      // A finger draws nothing; it places a note, as one who looks and comments does.
-      if (tool !== "move" && tool !== "hand" && tool !== "note") s().setTool("move");
       const pressed = asMouse(event, local);
       onPointerDown(pressed);
       onPointerUp(pressed);
@@ -1909,12 +1923,15 @@ export function useCanvasHands(
       if (stage.hasPointerCapture(event.pointerId)) stage.releasePointerCapture(event.pointerId);
       keepKeys();
       const local = localOf(event);
-      // A drag still waiting on its frame ends when that answers, where the pointer let go.
+      lift(local, keysOf(event));
+    };
+    /** The pointer let go: a drag still waiting on its frame ends when that answers, there. */
+    const lift = (local: Point, keys: Keys) => {
       if (gesture?.kind === "waiting") {
-        gesture.released = { local, keys: keysOf(event) };
+        gesture.released = { local, keys };
         return;
       }
-      release(local, keysOf(event));
+      release(local, keys);
     };
 
     /** The gesture under way ends where the pointer let go. */
