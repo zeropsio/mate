@@ -14,6 +14,7 @@ import {
   openTaskOf,
   runLands,
   runningRun,
+  tasksInOrder,
   tasksOf,
   type CrewState,
   type MemberRecord,
@@ -170,6 +171,19 @@ export const advanceMember = (b: Builder, handle: string): void => {
 };
 
 /**
+ * What the lead planned while no run was on is the running run's own from its start: its progress,
+ * its end and its lead's tools count the pieces it carries out, not those it made alone.
+ */
+const takeIntoRun = (b: Builder): void => {
+  const run = runningRun(b.state);
+  if (run === undefined) return;
+  for (const task of tasksInOrder(b.state)) {
+    if (task.source !== "lead" || task.state !== "queued" || task.runId !== null) continue;
+    b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { runId: run.id } });
+  }
+};
+
+/**
  * The run's clock follows its crew's work, each held login waits for its next renewal
  * (`followRenewals`), its pool trees' landings go to
  * the branch they share (`shareLandings`), the crew advances, the pool copies nothing needs go back
@@ -178,6 +192,7 @@ export const advanceMember = (b: Builder, handle: string): void => {
  * reads).
  */
 export const settle = (b: Builder, waitsOnPerson: (state: CrewState) => boolean): void => {
+  takeIntoRun(b);
   settleReviews(b);
   // Before any builder moves on: what it waits for is on its way to the branch its tree follows.
   shareLandings(b);

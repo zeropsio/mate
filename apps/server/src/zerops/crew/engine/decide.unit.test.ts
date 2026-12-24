@@ -6694,3 +6694,29 @@ it("CD-REWRITTEN: A piece whose copy changed outside the crew and no longer hold
     true,
   ]);
 });
+
+// witness: apps/server/src/zerops/crew/engine/decide.advance.ts |     b.emit({ _tag: "TaskUpdated", taskId: task.id, set: { runId: run.id } }); →     continue;
+it("CD-PLANNEDRUN: A run started with no words of its own carries out what the lead planned while no run was on, and is not done while one of those pieces is still to build; breaks: the run counts none of them, so it is called finished with the plan half built", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  w.tool("lead", {
+    tool: "propose",
+    plan: [
+      { owner: "backend", title: "Clock", brief: "Clock it." },
+      { owner: "backend", title: "Weather", brief: "Show it." },
+    ],
+  });
+  const planned = [w.task(1).state, w.task(2).state, w.turns("lead").length];
+  w.advance(60_000);
+  w.press({ _tag: "start", ...OPTIONS, landing: "lead" });
+  const run = w.state.run!;
+  const goal = w.turns("lead").length;
+  w.start("backend");
+  finish(w, "backend");
+  expect([
+    planned,
+    goal,
+    pieceTasks(w.state, run).map((piece) => piece.kind),
+    [w.task(1).runId, w.task(2).runId],
+  ]).toEqual([["queued", "queued", 0], 0, ["in-copy", "unfinished"], [run.id, run.id]]);
+});
