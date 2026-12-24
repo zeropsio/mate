@@ -30,6 +30,8 @@ export interface Drawn {
   readonly svg: string;
   readonly width: number;
   readonly height: number;
+  /** What the page holds, as a live frame measures it: the canvas stands a pictured page that tall. */
+  readonly holds: number;
   readonly words: ReadonlyArray<DrawnWords>;
   /** The element's own markup, the body's for a whole screen; no script, no node marks. */
   readonly html: string;
@@ -2014,15 +2016,10 @@ function exportRuntime(
       document.querySelector('meta[name="viewport"]')?.getAttribute("content") ?? "",
     );
     const pageWidth = window.innerWidth;
-    const pageHeight = declared
-      ? window.innerHeight
-      : Math.ceil(
-          Math.max(
-            shownHeight ?? 0,
-            document.body.scrollHeight,
-            page.getBoundingClientRect().height,
-          ),
-        );
+    const holds = Math.ceil(
+      Math.max(document.body.scrollHeight, page.getBoundingClientRect().height),
+    );
+    const pageHeight = declared ? window.innerHeight : Math.max(Math.ceil(shownHeight ?? 0), holds);
     const unionOf = (rects: ReadonlyArray<DOMRect>) => {
       const left = Math.min(...rects.map((rect) => rect.left));
       const top = Math.min(...rects.map((rect) => rect.top));
@@ -2137,6 +2134,7 @@ function exportRuntime(
       svg,
       width,
       height,
+      holds,
       words,
       html,
       plain: plain ? shown.map(plainHtml).join("\n") : null,

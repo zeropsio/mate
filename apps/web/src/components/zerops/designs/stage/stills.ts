@@ -241,7 +241,7 @@ async function exportStill(
   state: DesignSession,
   screen: string,
   width: number,
-): Promise<FrameStill | null> {
+): Promise<(FrameStill & { readonly holds: number }) | null> {
   try {
     const drawn = await drawScreen(state, screen, null);
     const blob = await rasterize(drawn, width / Math.max(1, drawn.width), "image/png");
@@ -250,6 +250,7 @@ async function exportStill(
       bitmap,
       page: { width: drawn.width, height: drawn.height },
       whole: drawn.missing.length === 0,
+      holds: drawn.holds,
     };
   } catch {
     return null;
@@ -442,8 +443,12 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
     let made: FrameStill | null = null;
     try {
       if (live) made = drawsItself ? await live.still(width) : null;
-      else if (!drawsItself) made = await exportStill(state, screen, width);
-      else if (worker !== null) {
+      else if (!drawsItself) {
+        const drawn = await exportStill(state, screen, width);
+        // What the page holds, as a worker's frame says it: the canvas stands the page that tall.
+        if (drawn) measured(screen, Math.max(1, drawn.holds));
+        made = drawn;
+      } else if (worker !== null) {
         const pageWidth = state.tree(screen)?.head.width ?? state.places.get(screen)?.width ?? 1440;
         const drawn = await workers[worker]!.draw(screen, page.composed(), pageWidth, width);
         // A page that hung is let go of with its frame: the next page loads in a new one.
@@ -533,6 +538,10 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
     heightsToSay.clear();
     store.getState().setHeights(measured);
   };
+  const measured = (screen: string, holds: number) => {
+    heightsToSay.set(screen, holds);
+    heightsFrame ||= requestAnimationFrame(sayHeights);
+  };
   let nextFrame = 0;
 
   return {
@@ -586,10 +595,7 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       running = true;
       started += 1;
       workers = Array.from({ length: drawsItself ? WORKERS : 1 }, () =>
-        makeWorker(store, (screen, holds) => {
-          heightsToSay.set(screen, holds);
-          heightsFrame ||= requestAnimationFrame(sayHeights);
-        }),
+        makeWorker(store, measured),
       );
       idle = new Set(workers.map((_, index) => index));
       moving = watchViewMoving(store, () => {
