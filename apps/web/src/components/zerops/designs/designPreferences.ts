@@ -2,13 +2,12 @@
  * What a person set up on the design canvas and finds again the next time: nothing of a design
  * itself, only how they keep the tool and where they left each design.
  */
-import type { EnvironmentId } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { useEffect } from "react";
 
 import { storedValue } from "~/lib/storedState";
 
-import type { DesignSessionStore, SeenView } from "./designSession";
+import type { DesignSessionStore, LookedView } from "./designSession";
 
 /**
  * Whether the properties stand at the canvas's right edge. They do unless the person hid them:
@@ -59,25 +58,21 @@ const Seen = Schema.Struct({
 });
 
 /**
- * Where the person left each design, by `viewKey`: its canvas page, the view and the window it was
+ * Where the person left each design, by its Mate's and its path: its canvas page, the view and the window it was
  * seen in. A reload, or the design opened again later, stands there (unless none of its pages
  * does now). A view nobody moved is not kept: the design opens as it opens.
  */
 const leftViews = storedValue(
   "t3code:design-views",
   Schema.Record(Schema.String, Seen),
-  {} as Readonly<Record<string, SeenView>>,
+  {} as Readonly<Record<string, LookedView>>,
 );
 
 /** About as many designs as a person moves between; the one left longest ago goes first. */
 const VIEWS_KEPT = 40;
 
-/** The name a design's view is kept under: its Mate's and its path. */
-export const viewKey = (environmentId: EnvironmentId, path: string) =>
-  `${environmentId}\u0000${path}`;
-
 /** Where the person left the design; undefined where they never moved its view. */
-export const leftView = (key: string): SeenView | undefined => leftViews.read()[key];
+export const leftView = (key: string): LookedView | undefined => leftViews.read()[key];
 
 function keepView(key: string, session: DesignSessionStore): void {
   const state = session.getState();

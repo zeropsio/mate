@@ -92,7 +92,6 @@ import { useDesignRoom } from "~/zerops/designs/useDesignRoom";
 import type { MateAwayLine } from "~/zerops/mateRecovery.logic";
 
 import { useDesignVisitedAt } from "../canvas/designVisits";
-import { viewKey } from "../designPreferences";
 import { historyStanding } from "../history/HistoryCard";
 import { designsLastOpenedFirst } from "./designOrder";
 import { DesignActDialog, type DesignAct } from "./DesignActs";
@@ -763,7 +762,7 @@ export function DesignPanel(props: DesignPanelProps) {
                   <DesignInTime
                     asked={asked}
                     held={heldSession(threadRef, source.path)}
-                    keeps={viewKey(environmentId, source.path)}
+                    keeps={`${environmentId}\u0000${source.path}`}
                     onSession={(store) => {
                       session.current = store;
                       setCanvas(store);

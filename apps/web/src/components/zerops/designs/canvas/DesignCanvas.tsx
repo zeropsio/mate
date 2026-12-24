@@ -53,7 +53,7 @@ import { MOTION } from "@t3tools/shared/brand";
 
 import {
   type CanvasSelection,
-  type SeenView,
+  type LookedView,
   type DesignSession,
   createDesignSession,
   DesignSessionContext,
@@ -149,8 +149,8 @@ export interface DesignCanvasProps {
   /** Over the canvas in place of what it says of itself: a design shown as it was. */
   readonly past?: ReactNode;
   /** Where it opens, the person's own: an earlier state where they look at now. */
-  readonly opensAt?: SeenView;
-  /** The name where the person leaves the design is kept under (`viewKey`): it opens there again. */
+  readonly opensAt?: LookedView;
+  /** The name where the person leaves the design is kept under (its Mate's and its path): it opens there again. */
   readonly keeps?: string | undefined;
   /** Build this: asks the Mate for what is selected as a page of the app. Absent: nothing builds. */
   readonly onBuild?: (() => void) | undefined;

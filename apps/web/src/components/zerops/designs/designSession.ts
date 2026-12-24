@@ -92,14 +92,14 @@ export interface CanvasView {
  * Where a person looked: the canvas page, the view, and the size of the window it was seen in. It
  * opens again around the same middle, whatever the window's size now.
  */
-export interface SeenView {
+export interface LookedView {
   readonly page: string | null;
   readonly view: CanvasView;
   readonly viewport: { readonly width: number; readonly height: number };
 }
 
-/** Where the person looks now, to be opened at again (`SeenView`). */
-export const seenView = (state: DesignSessionState): SeenView => ({
+/** Where the person looks now, to be opened at again (`LookedView`). */
+export const lookedView = (state: DesignSessionState): LookedView => ({
   page: state.page,
   view: state.view,
   viewport: state.viewport,
@@ -1069,7 +1069,7 @@ export function screenInView(state: DesignSessionState, screen: string): boolean
  * `seen` in this window, around the same middle; null where none is, or where the pages are known
  * and none of them stands in it.
  */
-function seenAgain(state: DesignSessionState, seen: SeenView | undefined): CanvasView | null {
+function seenAgain(state: DesignSessionState, seen: LookedView | undefined): CanvasView | null {
   if (seen === undefined) return null;
   const { view, viewport } = seen;
   const at = {
@@ -1104,7 +1104,7 @@ export function createDesignSession(
      * Where it opens, the person's: an earlier state where they look at now, the design as it is
      * where they left it. A view that has none of its pages in sight opens as without it.
      */
-    readonly seen?: SeenView;
+    readonly seen?: LookedView;
   } = {},
 ): DesignSessionStore {
   let latest = source;
