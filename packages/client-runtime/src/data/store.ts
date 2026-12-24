@@ -155,9 +155,10 @@ export interface AccountStore {
    * source that delivers many frames in one turn (HQ answering every Mate's scope, a Mate
    * adapter's write per project) rebuilds each projection once, not once per frame. A burst
    * within a burst joins it; its settle ends both. A listener hears the burst as one change, its
-   * end state: gather only what cannot hold both edges of something a listener counts (a press
-   * counts its stream leaving and coming back, `pressWatch`) — one drain of one socket, one
-   * flush, never a stretch a source's answer to our own ask could arrive in.
+   * end state: every listener reads the state as it stands when called and counts no step it
+   * passed, so a stream left and held again inside a burst is, to it, held. Gather one drain of
+   * one socket, one flush, the releases of one turn — never a stretch a source's answer to our own
+   * ask could arrive in.
    */
   readonly gather: () => () => void;
   readonly state: () => AccountState;

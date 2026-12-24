@@ -565,6 +565,9 @@ export function observeAccount(options: {
       hold.release = linkOf(source)?.demandDetail(demand) ?? null;
       holds.add(hold);
       const end = () => {
+        // The releases of one turn are one publication: the first opens it, the others queued in
+        // this turn join it, and it settles after them (`gather`).
+        options.store.gather();
         holds.delete(hold);
         hold.release?.();
       };

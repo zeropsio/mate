@@ -448,6 +448,33 @@ it.effect(
     }),
 );
 
+// witness: packages/client-runtime/src/data/account.ts |         options.store.gather(); →         void options.store;
+it.effect(
+  "ST-RELEASES-ONE: The details let go in one turn are released in one publication; breaks: a Mate switch publishes each scope it lets go apart, and every reader derives again for each",
+  () =>
+    Effect.gen(function* () {
+      const store = makeAccountStore(AtomRegistry.make());
+      const fixture = emptyZerops();
+      const account = observeAccount({ store, wire: fixture.wire, repairSession: Effect.void });
+      yield* Effect.addFinalizer(() => Effect.sync(() => account.close()));
+      account.show("org");
+      const ada = { family: "project", listing: "project", ownerId: "Ada" } as const;
+      const bea = { family: "project", listing: "project", ownerId: "Bea" } as const;
+      const releases = [account.demandDetail(ada), account.demandDetail(bea)];
+      yield* settle;
+      let heard = 0;
+      const stop = store.subscribe(() => {
+        heard += 1;
+      });
+      for (const release of releases) release();
+      yield* settle;
+      stop();
+      expect(streamOf(store.state(), detailScopeOf("org", ada)).demanded).toBe(false);
+      expect(streamOf(store.state(), detailScopeOf("org", bea)).demanded).toBe(false);
+      expect(heard).toBe(1);
+    }),
+);
+
 // witness: packages/client-runtime/src/data/operations/standing.ts | kind.followsProcess === true && family → family
 it.effect(
   "ST-FOLLOW: A write that Zerops answers with its process has that process read by its id at once with no screen asking, and a kind that follows none has not; breaks: the presser waits minutes for Zerops to say a restart, a deletion, a variable or an address ended",
