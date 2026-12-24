@@ -1325,6 +1325,53 @@ it("PJ-MENUMOTION: The menu's row of a Mate whose selected change moves by itsel
   expect(motionOf("working").busy).toBe(false);
 });
 
+// witness: packages/client-runtime/src/data/projections/work/index.ts |         change === null || letGo → change === null
+it("PJ-MENULETGO: Once nobody holds an application's detail, the menu's row of a Mate reads where its change is from navigation alone; breaks: a check that ended is still said to run beside the Mate's name until the page is read anew", () => {
+  const { store, registry } = account();
+  const row = {
+    ...navigationStandingLiteral(44, "Contact page", standingLiterals.mergeWaitsChecks),
+    repos: [{ repo: "shop", hasHead: true }],
+    mateProjectId: projectId,
+  };
+  const placed = {
+    key: "c:44",
+    state: row.work!.state,
+    standing: row.standing,
+    title: "Contact page",
+    liveTag: null,
+    busy: [],
+    failed: [],
+  };
+  app(store, { asks: {}, changes: [row] });
+  baseline(store, placementsScope(orgId), [
+    {
+      family: "placement",
+      id: projectId,
+      revision,
+      value: { projectId, appId, kind: "mate", mate: { face: "wren", work: placed } },
+    },
+  ]);
+  const scope = hqAppDetailScope(orgId, appId);
+  baseline(store, scope, [
+    {
+      family: "hqAppDetail",
+      id: `${appId}/changes`,
+      revision,
+      value: { kind: "changes", value: [changeDetailLiteral(row, appId)], unread: 0 },
+    },
+  ]);
+  const motion = () =>
+    registry.get(store.data.project(mateWorkMarks, orgId))[projectId] ?? { failed: undefined };
+  expect(motion()).toHaveProperty("motion");
+  store.dispatch({
+    kind: "stream",
+    key: scope,
+    event: { kind: "demand", demanded: false },
+    now: 0,
+  });
+  expect(motion()).toEqual({ failed: false });
+});
+
 // witness: packages/client-runtime/src/data/projections/viewer/needsYou.ts | changes: waits.flatMap((item) → changes: waits.slice(0, 1).flatMap((item)
 it("PJ376: A Mate's changes that wait on the reader's review are read from its Needs you even when a question of its asks first; breaks: a Mate with a question first and a change in review shows no review wait on its rail tile", () => {
   const { store, read } = account();

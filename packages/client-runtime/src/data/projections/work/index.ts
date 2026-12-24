@@ -6,6 +6,7 @@
  * @module data/projections/work
  */
 import { mateDetailDemand, mateDetailOwner, mateRunsRead } from "../../families/hqMateDetail.ts";
+import { hqAppDetailScope } from "../../families/hqAppDetail.ts";
 import { appMateDetailOwners, hqNavigationStructure } from "../hqNavigation.ts";
 import type { ProcessCrew, ProcessMate } from "../../../zerops/work/processSteps.ts";
 import { applicationLadder } from "../../../zerops/applicationLadder.ts";
@@ -1503,7 +1504,8 @@ const STEP_READER = { mateName: "", userId: undefined, person: () => undefined }
  * names, by its project, with whether that Work failed: where a change's card stands failed
  * (`draftMark`) once its Work verdict is read, else where its step over HQ's selection and
  * navigation's record of the change stands failed, as the card's step reads them. The menu's row
- * of the Mate and its page read it. Holds nothing: the menu holds no application's Work.
+ * of the Mate and its page read it. Holds nothing: the menu holds no application's Work, and a
+ * detail let go says nothing here.
  */
 export const mateWorkMarks: Projection<string, Readonly<Record<string, MateWorkMark>>> = {
   name: "mateWorkMarks",
@@ -1518,8 +1520,13 @@ export const mateWorkMarks: Projection<string, Readonly<Record<string, MateWorkM
       const work = mate?.work;
       if (appId == null || work == null) continue;
       const change = workReference(work.key).change;
+      // A detail nobody holds any more stands as it was let go: navigation alone goes on saying
+      // where the change is.
+      const letGo = read.phase(hqAppDetailScope(orgId, appId)) === "paused";
       const card =
-        change === null ? undefined : read.derived(draftMark, { orgId, appId, number: change });
+        change === null || letGo
+          ? undefined
+          : read.derived(draftMark, { orgId, appId, number: change });
       if (card !== undefined) {
         const { stop, rung, now, word } = card;
         const open = stop === 1 || stop === 2;
