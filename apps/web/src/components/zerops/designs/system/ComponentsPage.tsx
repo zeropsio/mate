@@ -410,7 +410,11 @@ export function ComponentsPage() {
         {/* One who only looks has nothing to add: no press stands there dead. */}
         {mayEdit ? (
           <span className="ms-auto flex shrink-0">
-            <AddMenu mayMake={mayMake} onBring={() => setBringing(true)} />
+            <AddMenu
+              answersLibrary={!nothing}
+              mayMake={mayMake}
+              onBring={() => setBringing(true)}
+            />
           </span>
         ) : null}
       </FieldBar>
@@ -446,13 +450,35 @@ export function ComponentsPage() {
   );
 }
 
+/**
+ * Whether the menu that chooses the library is open: it opens by its press, and by "Use a
+ * library…" from anywhere (`libraryAsked`), which it answers once it stands.
+ */
+function useLibraryAsked(answers: boolean) {
+  const store = useDesignSessionStore();
+  const asked = useDesignSession((s) => answers && s.libraryAsked);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!asked) return;
+    setOpen(true);
+    store.getState().askLibrary(false);
+  }, [asked, store]);
+  return [open, setOpen] as const;
+}
+
 /** The head's one +: make a component of the selection, choose a library, bring the app's in. */
-function AddMenu(props: { readonly mayMake: boolean; readonly onBring: () => void }) {
+function AddMenu(props: {
+  readonly mayMake: boolean;
+  readonly onBring: () => void;
+  /** Where no components stand, their empty state's own library menu answers "Use a library…". */
+  readonly answersLibrary: boolean;
+}) {
   const store = useDesignSessionStore();
   const libraryWords = useLibraryWords();
   const ask = useCanvasAsk();
+  const [open, setOpen] = useLibraryAsked(props.answersLibrary);
   return (
-    <Menu>
+    <Menu onOpenChange={setOpen} open={open}>
       <MenuTrigger render={<Button aria-label="Add components" size="icon-xs" variant="ghost" />}>
         <PlusIcon aria-hidden />
       </MenuTrigger>
@@ -493,6 +519,7 @@ function NoComponents(props: {
   const store = useDesignSessionStore();
   const libraryWords = useLibraryWords();
   const ask = useCanvasAsk();
+  const [libraryOpen, setLibraryOpen] = useLibraryAsked(true);
   return (
     <div className="flex flex-col gap-3 px-3 pt-1 pb-3">
       {/* What is there, to one who only looks; the ways in, to one who may make them. */}
@@ -517,7 +544,7 @@ function NoComponents(props: {
             </Button>
             {props.mayMake ? null : <Text variant="note">Select one element on a page first</Text>}
           </span>
-          <Menu>
+          <Menu onOpenChange={setLibraryOpen} open={libraryOpen}>
             <MenuTrigger render={<Button size="xs" variant="ghost" />}>
               <LibraryBigIcon aria-hidden />
               {libraryWords}

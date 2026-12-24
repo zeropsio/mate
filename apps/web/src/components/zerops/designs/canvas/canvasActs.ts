@@ -2044,7 +2044,10 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     keys: null,
     can: (session) => session.mayEdit,
     offered: (_host, session) => session.manifest.library === null,
-    run: (store) => store.getState().setColumnPage("components"),
+    run: (store) => {
+      store.getState().setColumnPage("components");
+      store.getState().askLibrary(true);
+    },
   },
   {
     id: "code-bring-in",

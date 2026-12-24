@@ -526,6 +526,11 @@ export interface DesignSessionState {
   readonly following: string | null;
   /** How often one who may only look pressed to change something: the way to edit answers each. */
   readonly editAsked: number;
+  /**
+   * "Use a library…" asked for the library's menu: the Components page opens it once it stands,
+   * with the keys in it, and this goes back to false.
+   */
+  readonly libraryAsked: boolean;
   readonly undo: ReadonlyArray<DesignChange>;
   readonly redo: ReadonlyArray<DesignChange>;
   readonly notice: DesignNotice | null;
@@ -708,6 +713,7 @@ export interface DesignSessionActions {
   readonly holdView: () => void;
   /** One who may only look tried to change something (a double press on words). */
   readonly askEdit: () => void;
+  readonly askLibrary: (asked: boolean) => void;
   readonly setScreenTheme: (theme: string | null) => void;
   /** Shows the screens in one value of another axis; null its base. */
   readonly setScreenAxis: (axis: string, value: string | null) => void;
@@ -2298,6 +2304,7 @@ export function createDesignSession(
       drawn: new Map(),
       following: null,
       editAsked: 0,
+      libraryAsked: false,
       undo: [],
       redo: [],
       notice: null,
@@ -2735,6 +2742,7 @@ export function createDesignSession(
         fitKept = null;
       },
       askEdit: () => set((state) => ({ editAsked: state.editAsked + 1 })),
+      askLibrary: (libraryAsked) => set({ libraryAsked }),
       setScreenTheme: (screenTheme) => set({ screenTheme }),
       setScreenAxis: (axis, value) =>
         set((state) => ({ screenAxes: { ...state.screenAxes, [axis]: value } })),
