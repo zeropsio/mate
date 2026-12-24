@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { applyEdit } from "./edit.ts";
+import { applyEdit, looseRuns } from "./edit.ts";
 import type { NodeId, ScreenEdit, ScreenNode, ScreenTree, WordRun } from "./model.ts";
 import { readScreen, readScreenSource, type ScreenSource } from "./tree.ts";
 import { probesFor, splitVariants, tailwindClasses, utilitiesFor } from "./utilities.ts";
@@ -477,7 +477,23 @@ const trial = (draw: Draw, text: string, tree: ScreenTree): Trial | null => {
           );
           expect(signatures(after, new Set(), wrapper.id)).toEqual(signatures(tree));
         },
-        inverse: (_after, _tree, selection) => ({ kind: "unwrap", node: selection[0]! }),
+        // Words between the wrapped elements come out of the group as an element of their own:
+        // the ungroup is the inverse only where none stand between them.
+        ...(wrapped
+          .slice(1)
+          .some(
+            (id, at) =>
+              text
+                .slice(tree.nodes.get(wrapped[at]!)!.range[1], tree.nodes.get(id)!.range[0])
+                .trim() !== "",
+          )
+          ? {}
+          : {
+              inverse: (_after: string, _tree: ScreenTree, selection: ReadonlyArray<NodeId>) => ({
+                kind: "unwrap" as const,
+                node: selection[0]!,
+              }),
+            }),
       };
     }
     case "unwrap": {
@@ -487,7 +503,9 @@ const trial = (draw: Draw, text: string, tree: ScreenTree): Trial | null => {
           candidate.children.length > 0 &&
           candidate.tag !== "x-button" &&
           candidate.tag !== "p" &&
-          candidate.tag !== "svg",
+          candidate.tag !== "svg" &&
+          // Loose words come out as elements of their own: a case of their own holds that.
+          looseRuns(text, tree.nodes, candidate.id).length === 0,
       );
       if (!target) return null;
       return {

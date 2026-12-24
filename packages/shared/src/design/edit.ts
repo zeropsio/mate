@@ -575,6 +575,44 @@ const wrapEdit = (
   return { splices: [...out, place, ...rest], selected: [[out.length, parentId]] };
 };
 
+/**
+ * The runs of loose words straight inside an element, between the elements it holds, in order:
+ * each the range of its words in the text, with whitespace around it that holds a line break left
+ * outside. Blanks alone are none. An ungroup makes each its own `<span>` in its place
+ * (`unwrapEdit`), and its ops put the same spans in (`editOps`): words never stand where no
+ * element holds them, so no op could carry them.
+ */
+export const looseRuns = (
+  text: string,
+  nodes: ReadonlyMap<NodeId, ScreenNode>,
+  id: NodeId,
+): ReadonlyArray<TextRange> => {
+  const node = nodes.get(id);
+  if (!node) return [];
+  const [start, end] = contentOf(node);
+  const gaps: Array<TextRange> = [];
+  let at = start;
+  for (const child of node.children) {
+    const range = nodes.get(child)?.range;
+    if (range === undefined) continue;
+    gaps.push([at, range[0]]);
+    at = range[1];
+  }
+  gaps.push([at, end]);
+  return gaps.flatMap(([from, to]): Array<TextRange> => {
+    const gap = text.slice(from, to);
+    if (gap.trim() === "") return [];
+    const lead = /^\s*/.exec(gap)![0];
+    const trail = /\s*$/.exec(gap)![0];
+    return [
+      [
+        from + (lead.includes("\n") ? lead.length : 0),
+        to - (trail.includes("\n") ? trail.length : 0),
+      ],
+    ];
+  });
+};
+
 const unwrapEdit = (context: Context, id: NodeId): Placed | null => {
   const node = context.tree.nodes.get(id);
   if (!node || node.parent === null || !node.endTag) return null;
@@ -583,7 +621,14 @@ const unwrapEdit = (context: Context, id: NodeId): Placed | null => {
   if (namespace(node.id) !== namespace(node.parent)) return null;
   const { text } = context;
   const [from, to] = contentOf(node);
-  const inner = text.slice(from, to);
+  // Loose words go out each in a `<span>` of its own, as its ops put them (`looseRuns`).
+  let inner = "";
+  let at = from;
+  for (const [start, end] of looseRuns(text, context.tree.nodes, id)) {
+    inner += `${text.slice(at, start)}<span>${text.slice(start, end)}</span>`;
+    at = end;
+  }
+  inner += text.slice(at, to);
   if (ownLines(text, node.range) && /^[ \t]*\n/.test(inner) && /\n[ \t]*$/.test(inner)) {
     const indent = indentBefore(text, node.range[0])!;
     const body = inner.replace(/^[ \t]*\n/, "").replace(/\n[ \t]*$/, "");

@@ -160,6 +160,15 @@ const picked = (session: DesignSession) =>
   session.selection.kind === "nodes" ? session.selection : null;
 const anyPicked = (session: DesignSession) => picked(session) !== null;
 const editsPicked = (session: DesignSession) => session.mayEdit && anyPicked(session);
+/**
+ * Whether what is picked can be ungrouped: groups, never an element that is a text (words with
+ * their marks, `holdsWords`), whose words have no element of their own to stand in.
+ */
+const ungroupable = (session: DesignSession) => {
+  const nodes = picked(session);
+  const tree = nodes === null ? null : session.tree(nodes.screen);
+  return nodes !== null && tree !== null && nodes.nodes.every((node) => !holdsWords(tree, node));
+};
 const always = () => true;
 const nodesPicked = (session: DesignSession, least: number) =>
   session.mayEdit && (picked(session)?.nodes.length ?? 0) >= least;
@@ -1724,9 +1733,10 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     name: "Ungroup",
     group: "Edit",
     keys: "⇧⌘G",
-    can: editsPicked,
+    can: (session) =>
+      editsPicked(session) && (joinSelectedOf(session) !== null || ungroupable(session)),
     // On a joined shape the same key separates it: the menus name it so.
-    offered: (_, session) => joinSelectedOf(session) === null,
+    offered: (_, session) => joinSelectedOf(session) === null && ungroupable(session),
     run: (store) => {
       if (joinSelectedOf(store.getState()) !== null) void separateJoin(store);
       else void ungroupSelection(store);
