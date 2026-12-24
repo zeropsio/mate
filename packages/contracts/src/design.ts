@@ -152,7 +152,7 @@ export type DesignFile = typeof DesignFile.Type;
 /** Where a thing stands among its parent's children: after `after` (null: first). */
 const DesignPlaceAt = { parent: DesignId, after: Schema.NullOr(DesignId) };
 
-/** Words with elements among them, by their names in the text the op was made on. */
+/** Words with elements among them, an inline element by its id. */
 export type DesignWordRun =
   | string
   | { readonly break: true }
@@ -242,11 +242,19 @@ export const DesignOp = Schema.Union([
     from: Schema.Unknown,
   }),
   Schema.Struct({ op: Schema.Literal("make"), file: DesignFileName, text: Schema.String }),
-  Schema.Struct({ op: Schema.Literal("drop"), file: DesignFileName, was: Schema.String }),
+  Schema.Struct({
+    op: Schema.Literal("drop"),
+    file: DesignFileName,
+    was: Schema.String,
+    /** Its elements' ids in document order: an undone drop brings the page back with them. */
+    ids: Schema.optionalKey(Schema.Array(DesignId)),
+  }),
   Schema.Struct({ op: Schema.Literal("rename"), file: DesignFileName, to: DesignFileName }),
   Schema.Struct({
     op: Schema.Literal("undo"),
     of: Schema.Struct({ seat: DesignId, clock: NonNegativeInt }),
+    /** The places of the named step's ops it does not take back. */
+    keep: Schema.optionalKey(Schema.Array(NonNegativeInt)),
   }),
   Schema.Struct({
     op: Schema.Literal("whole"),
