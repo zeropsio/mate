@@ -36,7 +36,7 @@ it("DSG-TEXT-STYLE: A size set on a text in a style departs from it and the styl
   );
   expect(departed.split(" ")).toContain("text-title");
   expect(departuresOf(departed, "", THEME, title!)).toEqual(["font-size"]);
-  expect(withTextStyle("font-bold text-xl md:text-3xl text-ink", THEME, 1440, "title")).toBe(
+  expect(withTextStyle("font-bold text-xl md:text-3xl text-ink", THEME, "title")).toBe(
     "text-title text-ink",
   );
   expect(

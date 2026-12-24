@@ -11,6 +11,8 @@ import { editClasses } from "./edit.ts";
 import { inlineToken, readTokens, renameToken, setToken, tokenUses } from "./tokens.ts";
 import { isTextStyleName, probesFor, splitVariants, tailwindClasses } from "./utilities.ts";
 
+export { isTextStyleName };
+
 /** What a text style holds, in the order the inspector shows them. */
 export const TEXT_STYLE_PROPERTIES = [
   "font-family",
@@ -99,7 +101,9 @@ export const readTextStyles = (theme: string): ReadonlyArray<TextStyle> => {
     const name = STYLE_VARIABLE.exec(token.name)?.[1];
     if (name === undefined || !isTextStyleName(name) || token.value === "") return [];
     const utility = utilityOf(theme, name);
-    const values = Object.fromEntries(TEXT_STYLE_PROPERTIES.map((property) => [property, null]));
+    const values: Record<TextStyleProperty, string | null> = Object.fromEntries(
+      TEXT_STYLE_PROPERTIES.map((property) => [property, null]),
+    ) as Record<TextStyleProperty, string | null>;
     values["font-size"] = token.value;
     for (const [property, suffix] of NESTED)
       values[property] = base.get(`${token.name}${suffix}`) || null;
@@ -109,7 +113,7 @@ export const readTextStyles = (theme: string): ReadonlyArray<TextStyle> => {
       if (written !== null && !written.startsWith(`var(--text-${name}--`))
         values[property] ??= written;
     }
-    return [{ name, values: values as TextStyle["values"] }];
+    return [{ name, values }];
   });
 };
 
@@ -169,7 +173,7 @@ export const detachTextStyleIn = (text: string, theme: string, name: string): st
     /(\sclass\s*=\s*)(["'])([^"']*)\2/giu,
     (whole, head: string, quote: string, list: string) =>
       list.split(/\s+/u).includes(own)
-        ? `${head}${quote}${withTextStyle(list, theme, 0, null)}${quote}`
+        ? `${head}${quote}${withTextStyle(list, theme, null)}${quote}`
         : whole,
   );
   const size = readTextStyles(theme).find((style) => style.name === name)?.values["font-size"];
@@ -224,7 +228,6 @@ export const departuresOf = (
 export const withTextStyle = (
   classes: string,
   theme: string | null,
-  width: number,
   next: string | null,
 ): string => {
   const styles = readTextStyles(theme ?? "");
@@ -243,13 +246,14 @@ export const withTextStyle = (
         return value === null || kept.has(property) ? [] : [[property, value]];
       }),
     );
-    return editClasses(without, own, tailwind, width);
+    return editClasses(without, own, tailwind, 0);
   }
   const cleared = editClasses(
     without,
     Object.fromEntries(TEXT_STYLE_PROPERTIES.map((property) => [property, null])),
     tailwind,
-    width,
+    // Every width's: a style given stands as it is on a phone and a desktop alike.
+    Number.MAX_SAFE_INTEGER,
   );
   return [textStyleClass(next), ...cleared.split(/\s+/u).filter((token) => token !== "")].join(" ");
 };
