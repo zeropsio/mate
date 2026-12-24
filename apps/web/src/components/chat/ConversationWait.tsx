@@ -12,7 +12,6 @@ import { Loading } from "../ui/loading";
 import { Skeleton } from "../ui/skeleton";
 import { Text } from "../ui/text";
 
-const OUTLINE_AFTER_MS = 0;
 const LINE_AFTER_MS = 4_000;
 
 /** Comes at `at` of the wait, whichever surface drew its beginning (`waited`). */
@@ -47,11 +46,9 @@ export function ConversationWait({
       <div className="flex h-full flex-col justify-end ps-(--workspace-gutter-start) pe-(--workspace-gutter-end) pb-34 sm:pb-48">
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-3 sm:px-5">
           {nothingAsked ? null : (
-            <div
-              className="flex animate-still-reading flex-col gap-8 mask-t-from-45% motion-reduce:animate-none"
-              data-part="outline"
-              style={comesAt(OUTLINE_AFTER_MS, waited)}
-            >
+            // Standing in the page's first frame, never faded in: eased from nothing, it was seen
+            // 100 ms after the page it came with.
+            <div className="flex flex-col gap-8 mask-t-from-45%" data-part="outline">
               <Skeleton className="ml-auto h-11 w-2/5 shrink-0" shape="card" still surface="card" />
               <Answer>
                 <Skeleton className="h-3 w-11/12" still surface="card" />
