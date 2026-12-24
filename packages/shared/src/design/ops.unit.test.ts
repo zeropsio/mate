@@ -936,7 +936,7 @@ describe("structure decided by the order", () => {
     expect(now).toMatch(/<p>[^<]*Hi[^<]*<b>bold<\/b>|<p><b>bold<\/b>[^<]*Hi/u);
   });
 
-  // witness: packages/shared/src/design/ops.ts | if (!inside.has(run.node) && cameLater(run.node)) { → if (false) {
+  // witness: packages/shared/src/design/ops.ts | if (one.parent?.id !== holder && cameLater(run.node)) { → if (false && cameLater(run.node)) {
   it("DSG-OPS-WORDSTHENOUT: Words set on an element, then an inline element of them dragged out, both stand: the element's words and the dragged one's own; breaks: Ana retypes a sentence, drags its bold word out, and both are back to what they were", () => {
     const base = project(page("<p>Hello <b>bold</b></p>"));
     const [words, bold] = [...base.ids.values()];
@@ -973,5 +973,106 @@ describe("structure decided by the order", () => {
     expect(now.lost).toEqual([]);
     expect(now.text).toMatch(/Hi/u);
     expect(now.text).toMatch(/<div>Box<\/div>/u);
+  });
+
+  // witness: packages/shared/src/design/ops.ts | if (one === undefined) return []; → if (one === undefined) return [run];
+  it("DSG-OPS-WORDSTHENGONE: Words typed with two bold words, then one bold word deleted, stand without it; breaks: Ana retypes a sentence, deletes one of its bold words, and the sentence is back to what it was", () => {
+    const base = project(page("<p>Hello <b>one</b> <b>two</b></p>"));
+    const [words, one, two] = [...base.ids.values()];
+    const typed = step("juno", 1, {
+      op: "runs",
+      id: words!,
+      to: ["Hi ", { node: one!, runs: ["first"] }, " ", { node: two!, runs: ["second"] }],
+      from: ["Hello ", { node: one!, runs: ["one"] }, " ", { node: two!, runs: ["two"] }],
+    });
+    const gone = step("juno", 2, {
+      op: "delete",
+      id: two!,
+      was: "<b>two</b>",
+      ids: [two!],
+      parent: words!,
+      after: one!,
+    });
+    const now = pageNow(FILE, base, [typed, gone]);
+    expect(now.lost).toEqual([]);
+    expect(now.text).toMatch(/Hi\s*<b>first<\/b>/u);
+  });
+
+  // witness: packages/shared/src/design/ops.ts | if (one.parent?.id !== holder && cameLater(run.node)) { → if (false && cameLater(run.node)) {
+  it("DSG-OPS-WORDSTHENGROUP: Words typed in a card with a label in them, then the label grouped, keep the label's words; breaks: Ana retypes a card, groups its label, and the label shows its old words", () => {
+    const base = project(page("<div>Price <span>old</span></div>"));
+    const [card, label] = [...base.ids.values()];
+    const typed = step("juno", 1, {
+      op: "runs",
+      id: card!,
+      to: ["Cost ", { node: label!, runs: ["new"] }],
+      from: ["Price ", { node: label!, runs: ["old"] }],
+    });
+    const group = step(
+      "juno",
+      2,
+      { op: "insert", id: "s:juno:2:0", parent: card!, after: label!, html: "<div></div>" },
+      {
+        op: "move",
+        id: label!,
+        parent: "s:juno:2:0",
+        after: null,
+        from: { parent: card!, after: null },
+      },
+    );
+    const now = pageNow(FILE, base, [typed, group]).text;
+    expect(now).toMatch(/<span>new<\/span>/u);
+    expect(now).toMatch(/Cost/u);
+  });
+
+  // witness: packages/shared/src/design/ops.ts | for (const one of placed.flatMap((each) => [each, ...nested(each)])) { → for (const one of placed) {
+  it("DSG-OPS-WORDSOUTTHENGONE: A bold word dragged out of retyped words keeps its new words when the paragraph is then deleted; breaks: Ana retypes a sentence, drags its bold word out, deletes the sentence, and the bold word is back to its old words", () => {
+    const base = project(page("<p>Hello <b>bold</b></p>"));
+    const [words, bold] = [...base.ids.values()];
+    const typed = step("juno", 1, {
+      op: "runs",
+      id: words!,
+      to: ["Hi ", { node: bold!, runs: ["brave"] }],
+      from: ["Hello ", { node: bold!, runs: ["bold"] }],
+    });
+    const out = step("juno", 2, {
+      op: "move",
+      id: bold!,
+      parent: "body",
+      after: words!,
+      from: { parent: words!, after: null },
+    });
+    const gone = step("juno", 3, {
+      op: "delete",
+      id: words!,
+      was: "<p>Hi </p>",
+      ids: [words!],
+      parent: "body",
+      after: null,
+    });
+    expect(pageNow(FILE, base, [typed, out, gone]).text).toMatch(/<b>brave<\/b>/u);
+  });
+
+  // witness: packages/shared/src/design/ops.ts | for (const one of placed.flatMap((each) => [each, ...nested(each)])) { → for (const one of placed) {
+  it("DSG-OPS-WORDSRETYPED: A bold word dragged out of retyped words keeps its new words when the sentence is retyped again; breaks: Ana retypes a sentence, drags its bold word out, retypes the sentence, and the bold word is back to its old words", () => {
+    const base = project(page("<p>Hello <b>bold</b></p>"));
+    const [words, bold] = [...base.ids.values()];
+    const typed = step("juno", 1, {
+      op: "runs",
+      id: words!,
+      to: ["Hi ", { node: bold!, runs: ["brave"] }],
+      from: ["Hello ", { node: bold!, runs: ["bold"] }],
+    });
+    const out = step("juno", 2, {
+      op: "move",
+      id: bold!,
+      parent: "body",
+      after: words!,
+      from: { parent: words!, after: null },
+    });
+    const again = step("juno", 3, { op: "runs", id: words!, to: ["Hey"], from: ["Hi"] });
+    const now = pageNow(FILE, base, [typed, out, again]).text;
+    expect(now).toMatch(/<b>brave<\/b>/u);
+    expect(now).toMatch(/Hey/u);
   });
 });

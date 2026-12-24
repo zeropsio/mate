@@ -688,18 +688,21 @@ function writeWords(
   // The words are written on the element as it stood when they were typed: what came in after them
   // steps out, and goes back to its place among the elements after; what went out after them is
   // left out of them, and keeps its own words.
-  const inside = new Set(idsIn(doc, el));
   const gone: Array<{ id: Id; runs: ReadonlyArray<WordRun> }> = [];
-  const stay = (list: ReadonlyArray<WordRun>): ReadonlyArray<WordRun> =>
+  const stay = (list: ReadonlyArray<WordRun>, holder: Id): ReadonlyArray<WordRun> =>
     list.flatMap((run): Array<WordRun> => {
       if (typeof run === "string" || "break" in run) return [run];
-      if (!inside.has(run.node) && cameLater(run.node)) {
+      // One taken away stands nowhere: the words stand without it.
+      const one = elOf(doc, run.node);
+      if (one === undefined) return [];
+      // One put elsewhere after them (out, or into a group of its own) is left out of them.
+      if (one.parent?.id !== holder && cameLater(run.node)) {
         if (run.kept !== true) gone.push({ id: run.node, runs: run.runs });
         return [];
       }
-      return [{ ...run, runs: stay(run.runs) }];
+      return [{ ...run, runs: stay(run.runs, run.node) }];
     });
-  const runs = stay(typed);
+  const runs = stay(typed, el.id);
   const named = new Set(keptIn(runs));
   const later: Array<{ one: El; holder: Id; n: number; block: string; ids: ReadonlyArray<Id> }> =
     [];
@@ -723,10 +726,6 @@ function writeWords(
   look(el);
   for (const { one } of later.toReversed()) cut(doc, one);
   const done = wordsOn(doc, el, runs, theme);
-  for (const { id, runs: own } of gone) {
-    const one = elOf(doc, id);
-    if (one !== undefined) writeWords(doc, one, own, theme, cameLater);
-  }
   for (const { holder, n, block, ids } of later) {
     const into = elOf(doc, holder);
     if (into !== undefined)
@@ -737,6 +736,11 @@ function writeWords(
         block,
         (k) => ids[k] ?? nextOf(ids[0]!, k),
       );
+  }
+  // What went elsewhere after the words, once all stands again where it stands.
+  for (const { id, runs: own } of gone) {
+    const one = elOf(doc, id);
+    if (one !== undefined) writeWords(doc, one, own, theme, cameLater);
   }
   return done;
 }
@@ -1278,7 +1282,33 @@ function foldPage(
   }
   // Values: per key the latest op that stands; every op on it taken back, what stood before.
   const values = new Map<string, { first: Placed; last?: Placed; all: Array<Placed> }>();
-  for (const one of placed) {
+  // Words name the inline elements they hold with those elements' own words: each such element's
+  // words are a value of its own too, at the same op, so they stand after it goes elsewhere and its
+  // first holder's words are typed again.
+  const nested = (one: Placed): ReadonlyArray<Placed> => {
+    if (one.op.op !== "runs") return [];
+    const out: Array<Placed> = [];
+    const fromOf = (list: ReadonlyArray<WordRun>, id: Id): ReadonlyArray<WordRun> | undefined => {
+      for (const run of list) {
+        if (typeof run === "string" || "break" in run) continue;
+        if (run.node === id) return run.runs;
+        const inner = fromOf(run.runs, id);
+        if (inner !== undefined) return inner;
+      }
+      return undefined;
+    };
+    const walk = (list: ReadonlyArray<WordRun>) => {
+      for (const run of list) {
+        if (typeof run === "string" || "break" in run || run.kept === true) continue;
+        const from = one.op.op === "runs" ? (fromOf(one.op.from, run.node) ?? run.runs) : run.runs;
+        out.push({ ...one, op: { op: "runs", id: run.node, to: run.runs, from } });
+        walk(run.runs);
+      }
+    };
+    walk(one.op.to);
+    return out;
+  };
+  for (const one of placed.flatMap((each) => [each, ...nested(each)])) {
     const keys =
       one.op.op === "head"
         ? Object.keys(one.op.to).map((field) => `head|${field}`)
