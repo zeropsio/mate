@@ -87,6 +87,7 @@ import { crewFromTemplate } from "@t3tools/shared/crewTemplates";
 import { useNavigate } from "@tanstack/react-router";
 import { LockIcon, PlusIcon, UsersIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { cn } from "~/lib/utils";
 
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { buildThreadRouteParams } from "../../../threadRoutes";
@@ -194,7 +195,12 @@ interface CrewSectionHostProps {
   readonly showsTask: boolean;
   /** Its run as the crews card lists it: its pieces under way (`useCrewCardRuns`). */
   readonly run?: CrewCardRun | undefined;
+  /** How the tab stepped to what this host draws; `null` where it opened on it. */
+  readonly moved: CrewTabStep;
 }
+
+/** A step of the Crew tab between its crews and a crewmate's page, which slides it in. */
+export type CrewTabStep = "forward" | "back" | null;
 
 export function CrewSectionHost({
   environmentId,
@@ -226,6 +232,7 @@ export function CrewSectionHost({
   inView,
   showsTask,
   run: runNow,
+  moved,
 }: CrewSectionHostProps) {
   const navigate = useNavigate();
   const clock = useHourClock();
@@ -619,7 +626,10 @@ export function CrewSectionHost({
     return (
       <section className="flex min-h-0 flex-1 flex-col overflow-y-auto" data-zerops-crew>
         <div
-          className="flex flex-1 flex-col motion-safe:animate-crew-view-forward"
+          className={cn(
+            "flex flex-1 flex-col",
+            moved === "forward" && "motion-safe:animate-crew-view-forward",
+          )}
           data-crew-screen={`crewmate:${view.handle ?? "new"}`}
         >
           <CrewmateJob
@@ -741,7 +751,7 @@ export function CrewSectionHost({
 
   const section = (
     <div
-      className="motion-safe:animate-crew-view-back"
+      className={moved === "back" ? "motion-safe:animate-crew-view-back" : undefined}
       data-crew-id={crewId}
       data-crew-screen="crew"
       data-zerops-crew

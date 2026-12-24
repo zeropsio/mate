@@ -77,7 +77,7 @@ import type { ArrivalOffer } from "~/zerops/mateArrival";
 import { ZeropsMateEmptyState } from "../ZeropsMateEmptyState";
 import { crewDevHosts } from "./CrewEditors.logic";
 import type { CrewCardRun } from "~/components/chat/appBar/CrewsCard";
-import { CrewSectionHost } from "./CrewSectionHost";
+import { CrewSectionHost, type CrewTabStep } from "./CrewSectionHost";
 import { useCrewCardRuns } from "./crewPulseReads";
 import { useCrewReviewer } from "./useCrewReader";
 
@@ -275,6 +275,14 @@ export function CrewPanelBody({
   );
   // A new crew New crew added: the page's own until Create crew writes it and the Mate applies it.
   const [held, setDraft] = useState<CrewDraft | null>(opened?.draft ?? null);
+  // Which way the tab last stepped between its crews and a crewmate: what it opens on is simply
+  // there, a return to the conversation included; only a step slides.
+  const shows = asked?.kind === "crewmate" ? "crewmate" : "crews";
+  const [step, setStep] = useState<{ readonly shows: string; readonly moved: CrewTabStep }>({
+    shows,
+    moved: null,
+  });
+  if (step.shows !== shows) setStep({ shows, moved: shows === "crewmate" ? "forward" : "back" });
   const first = crews[0];
   if (first === undefined || first.crew.status === null)
     return <PanelReading label="Reading the crews" />;
@@ -354,6 +362,7 @@ export function CrewPanelBody({
       showsTask={asked?.kind === "task" && (asked.crew ?? atWork) === crewId}
       key={crewId}
       mate={mate}
+      moved={step.moved}
       mode={moded?.crewId === crewId ? moded.mode : "shown"}
       onAskMate={onAskMate}
       onGone={() => {
