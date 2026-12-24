@@ -69,7 +69,7 @@ import { madeMeanwhileLine, names } from "./people/clashLines";
 import { ownWork, type WorkTaken } from "./people/ownWork";
 import { ownWrites } from "./people/ownWrites";
 import { whoWrote } from "./people/whoWrote";
-import type { DesignEdit, DesignHand, DesignLastSave, DesignLibrary, DesignSource } from "./source";
+import type { DesignEdit, DesignHand, DesignLibrary, DesignSource } from "./source";
 
 // ── Shape ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -347,8 +347,6 @@ export interface DesignSessionState {
   readonly askedScreen: string | null;
   /** The design it uses as its library, as it stands; null for none. Never written through here. */
   readonly library: DesignLibrary | null;
-  /** The design's last save, for who else changed it lately (`changedLately`). */
-  readonly lastSave: DesignLastSave | null;
   /** What the conversation's last turn wrote of the app (`DesignSource.appWrites`). */
   readonly appWrites: DesignAppWrites | null;
   /** Every file as shown: the source's, with unconfirmed edits laid over. */
@@ -1985,7 +1983,6 @@ export function createDesignSession(
       path: source.path,
       sourceState: source.state,
       library: source.library ?? null,
-      lastSave: source.lastSave ?? null,
       appWrites: source.appWrites ?? null,
       // Drawing goes on while the Mate is away: what is drawn waits and is saved when it is back.
       mayEdit: source.mayEdit,
@@ -2143,7 +2140,6 @@ export function createDesignSession(
           clashes: next.clashes ?? null,
           ...(taken.length === 0 ? {} : { taken }),
           library: next.library ?? null,
-          lastSave: next.lastSave ?? null,
           appWrites: next.appWrites ?? null,
         });
         for (const words of dropped) say(words);

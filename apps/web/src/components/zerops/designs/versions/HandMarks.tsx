@@ -36,7 +36,6 @@ import { MateFace } from "~/components/zerops/primitives/MateFace";
 import { PersonAvatar } from "~/components/zerops/primitives/PersonAvatar";
 import { personMark } from "~/components/zerops/primitives/person.logic";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
-import { useNowMs } from "~/zerops/useNowMs";
 
 import type { DesignHandStop } from "../source";
 import { worldBox } from "../canvas/geometry";
@@ -52,7 +51,6 @@ import {
   type PlacedHand,
 } from "../designSession";
 import { firstSheetPlace, nothingDrawn, waitingOnSheet } from "../canvas/firstSheet";
-import { changedLately } from "../people/changedLately";
 import { Pointer, type PointerMotion } from "../people/Pointer";
 import type { DesignHand } from "../source";
 import type { DesignRoom, RoomPerson, RoomPoint } from "~/zerops/designs/designRoom";
@@ -191,7 +189,6 @@ export const HandMarks = memo(function HandMarks({
   );
   useFollowPerson(people);
   useWordsKept(people);
-  const lately = useChangedLately(people, room);
   // A turn that ended leaves nothing half drawn: what its screen still draws in stands at once.
   const drawnScreens = drawn.map((hand) => hand.screen).join("\n");
   const wasDrawn = useRef<ReadonlyArray<string>>([]);
@@ -244,7 +241,6 @@ export const HandMarks = memo(function HandMarks({
       <DrawingNow
         hands={hands}
         waiting={waitingHands}
-        lately={lately.length === 0 ? null : <ChangedLately lately={lately} />}
         onStop={onStop}
         people={people.length === 0 ? null : <RoomFaces people={people} />}
         barRef={barRef}
@@ -942,36 +938,6 @@ function stopWords(hand: DesignHand, hands: ReadonlyArray<DesignHand>): string {
     : `Stop ${whose}`;
 }
 
-/**
- * With the room silent, who else changed the design a moment ago, from its last save: their face,
- * and under the pointer "Ana changed this 2 minutes ago". Only what the saves know: a change and
- * its time, never that they are here.
- */
-function useChangedLately(people: ReadonlyArray<RoomPerson>, room: DesignRoom | undefined) {
-  const save = useDesignSession((s) => s.lastSave);
-  const viewer = useDesignSession((s) => s.personId);
-  const now = useNowMs(save !== null);
-  const here = useMemo(() => new Set(people.map((person) => person.id)), [people]);
-  // Their picture as everywhere else, never a letter where a photograph exists.
-  return changedLately({ save, viewer, here, now }).map((one) => ({
-    ...one,
-    picture: room?.pictureOf(one.id) ?? null,
-  }));
-}
-
-function ChangedLately({ lately }: { readonly lately: ReturnType<typeof useChangedLately> }) {
-  return lately.map((one) => (
-    <Tooltip key={one.id}>
-      <TooltipTrigger
-        render={<span aria-label={one.words} className="flex px-1" role="img" tabIndex={0} />}
-      >
-        <PersonAvatar name={one.name} picture={one.picture} size={20} />
-      </TooltipTrigger>
-      <TooltipPopup side="bottom">{one.words}</TooltipPopup>
-    </Tooltip>
-  ));
-}
-
 /** One face in the corner: a hand drawing a screen, or one waiting (`screen` null) at its spot. */
 interface Worker {
   readonly key: string;
@@ -990,15 +956,12 @@ const whoKey = (hand: DesignHand): string => `${hand.by}\u0000${hand.of ?? ""}\u
 function DrawingNow({
   barRef,
   hands,
-  lately,
   onStop,
   people,
   view,
   waiting,
 }: {
   readonly hands: ReadonlyArray<PlacedHand>;
-  /** Who else changed the design a moment ago, from its saves (`ChangedLately`). */
-  readonly lately: ReactNode;
   readonly onStop: ((stop: DesignHandStop) => void) | undefined;
   /** The people here, before the Mates: always shown, the way to each of them. */
   readonly people: ReactNode;
@@ -1032,7 +995,7 @@ function DrawingNow({
   // or not: never a minute after the faces.
   const atWork = useMemo(() => [...hands, ...waiting], [hands, waiting]);
   const stop = onStop && atWork.length > 0 ? <StopMenu hands={atWork} onStop={onStop} /> : null;
-  const anyone = workers.length > 0 || people !== null || lately !== null || stop !== null;
+  const anyone = workers.length > 0 || people !== null || stop !== null;
   // Nobody to show, nothing at all: never an empty bar.
   if (!anyone && (view === null || view === undefined)) return null;
   const goTo = (worker: Worker) => {
@@ -1053,7 +1016,6 @@ function DrawingNow({
       style={{ right: 12 }}
     >
       <Toolbar aria-label="Who is here, and the view" size="stage">
-        {lately}
         {people}
         {workers.map((worker) => {
           const { hand, screen } = worker;

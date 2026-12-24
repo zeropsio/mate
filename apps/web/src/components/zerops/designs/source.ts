@@ -6,8 +6,6 @@ import type { DesignAppWrites } from "@t3tools/shared/design/model";
 
 import type { DesignRead, useDesignHands } from "~/zerops/designs/useDesign";
 
-import type { SaveHand } from "./people/changedLately";
-
 /** Someone working on a screen now: a Mate, a crewmate. */
 export type DesignHand = ReturnType<typeof useDesignHands>[number];
 export type { DesignHandStop } from "~/zerops/designs/useDesign";
@@ -36,7 +34,7 @@ export interface DesignSource extends DesignRead {
    * file or the theme's stylesheet among them is read again where it shows. Absent or null: none.
    */
   readonly appWrites?: DesignAppWrites | null;
-  /** Its last save: when, and whose hands (`changedLately`). Null: never saved; absent: not known yet. */
+  /** Its last save: when. Null: never saved; absent: not known yet. */
   readonly lastSave?: DesignLastSave | null;
   /**
    * What the conversation beside the canvas has its Mate do now, as its working card says it
@@ -47,5 +45,4 @@ export interface DesignSource extends DesignRead {
 
 export interface DesignLastSave {
   readonly at: string | null;
-  readonly by: ReadonlyArray<SaveHand>;
 }

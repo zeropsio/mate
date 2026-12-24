@@ -202,7 +202,7 @@ export function useDesignSource(
 }
 
 /**
- * A design's last save, by the names people go by; while another is under way, the one before.
+ * When a design was last saved; while another save is under way, the one before.
  * Undefined until it is known, null for one never saved.
  */
 function useDesignLastSave(
@@ -210,7 +210,6 @@ function useDesignLastSave(
   path: string | null,
 ): DesignLastSave | null | undefined {
   const read = useDesigns(path === null ? null : environmentId);
-  const named = useDrawnBy(environmentId);
   const list = useMemo(() => designListView(read), [read]);
   const saved =
     list.state === "known"
@@ -221,13 +220,10 @@ function useDesignLastSave(
     null,
   );
   if (path !== null && now !== null && (held?.path !== path || held.save.at !== now.at))
-    hold({ path, save: { at: now.at, by: now.by } });
+    hold({ path, save: { at: now.at } });
   const save = held !== null && held.path === path ? held.save : null;
   const unknown = list.state === "reading" || saved?._tag === "saving";
-  return useMemo(
-    () => (save === null ? (unknown ? undefined : null) : { at: save.at, by: named(save.by) }),
-    [named, save, unknown],
-  );
+  return useMemo(() => (save === null ? (unknown ? undefined : null) : save), [save, unknown]);
 }
 
 const NOT_CONNECTED: DesignWriteAnswer = {
