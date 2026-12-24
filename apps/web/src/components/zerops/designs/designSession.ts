@@ -60,7 +60,7 @@ import { joinFile } from "@t3tools/shared/design/join";
 import { fileWords, type PartHeading } from "@t3tools/shared/design/naming";
 import { partWords } from "@t3tools/shared/design/parts";
 import { cardEdits } from "@t3tools/shared/design/props";
-import { followNodes, readScreen } from "@t3tools/shared/design/tree";
+import { followNodes, readScreenSource, type ScreenSource } from "@t3tools/shared/design/tree";
 import { agoWords } from "@t3tools/shared/timeWords";
 
 import { prefersReducedMotion } from "~/lib/reducedMotion";
@@ -1210,7 +1210,8 @@ export function createDesignSession(
   let sending: ReadonlySet<PendingStep> = new Set();
   const frames = new Map<string, FramePort>();
   const walkers = new Set<(screen: string, walk: FrameWalk) => void>();
-  const trees = new Map<string, ScreenTree>();
+  /** Each text as read, the latest kept: its tree, and its bytes for an edit (`applyEdit`). */
+  const trees = new Map<string, ScreenSource>();
   /** A zoom to the selection asked before its elements were measured, with its options. */
   let fitWaiting: { readonly upTo?: number } | null = null;
   /**
@@ -1319,18 +1320,19 @@ export function createDesignSession(
     return null;
   };
 
-  const treeOf = (text: string): ScreenTree => {
+  const sourceOf = (text: string): ScreenSource => {
     const known = trees.get(text);
     if (known) {
       trees.delete(text);
       trees.set(text, known);
       return known;
     }
-    const tree = readScreen(text, { partHeading });
-    trees.set(text, tree);
+    const read = readScreenSource(text, { partHeading });
+    trees.set(text, read);
     if (trees.size > TREES_HELD) trees.delete(trees.keys().next().value!);
-    return tree;
+    return read;
   };
+  const treeOf = (text: string): ScreenTree => sourceOf(text).tree;
 
   /**
    * Each screen's head (its width, height, device) as its text names it, for laying all of them
@@ -3316,7 +3318,7 @@ export function createDesignSession(
           /** Each edit with the text it was made on. */
           const done: Array<{ edit: ScreenEdit; on: string }> = [];
           for (const edit of given) {
-            const next = applyEdit(text, edit, theme);
+            const next = applyEdit(text, edit, theme, sourceOf(text));
             if (!next) return null;
             done.push({ edit, on: text });
             text = next.text;
@@ -3339,7 +3341,7 @@ export function createDesignSession(
             let page = idText(current);
             done.forEach(({ edit }, at) => {
               const stamp = stampNow();
-              const ops = editOps(page, edit, stamp, valueOf);
+              const ops = editOps(page, edit, stamp, valueOf, treeOf(page.text));
               if (ops.length === 0) return;
               made.push({ ...stamp, file: screen.file, ops });
               const after = done[at + 1]?.on ?? text;

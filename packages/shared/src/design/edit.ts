@@ -36,8 +36,10 @@ export const applyEdit = (
   text: string,
   edit: ScreenEdit,
   theme: string | null = null,
+  /** The text as read already (`readScreenSource`), where the caller holds it: read once. */
+  read: ScreenSource = readScreenSource(text),
 ): AppliedEdit | null => {
-  const source = readScreenSource(text);
+  const source = read;
   const context: Context = { text, source, tree: source.tree, theme, unit: null };
   switch (edit.kind) {
     case "style":

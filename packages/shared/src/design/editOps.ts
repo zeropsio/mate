@@ -32,8 +32,10 @@ export function editOps(
   edit: ScreenEdit,
   step: EditStep,
   valueOf: (node: NodeId, prop: string) => string | null,
+  /** The page's tree where the caller has read it already: a page is read once. */
+  read: ScreenTree = readScreen(page.text),
 ): ReadonlyArray<Op> {
-  const tree = readScreen(page.text);
+  const tree = read;
   const order = ordered(tree);
   const idOf = (node: NodeId): Id => {
     if (node === tree.body) return "body";
