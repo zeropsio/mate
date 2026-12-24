@@ -215,6 +215,7 @@ export function actForKey({ code, meta, ctrl = false, shift, alt }: CanvasKey): 
     if (code === "Digit2") return "zoom-selection";
     if (code === "Digit0") return "zoom-100";
     if (code === "KeyA") return "flex-layout";
+    if (code === "KeyR") return "rulers";
     if (code === "KeyH") return "flip-x";
     if (code === "KeyV") return "flip-y";
     return null;

@@ -30,6 +30,9 @@ import { SystemPages } from "../system/SystemPages";
 import { SystemToCome } from "../system/SystemToCome";
 import { KeepVersion } from "../versions/KeepVersion";
 import { usePhonePage } from "../versions/usePhonePage";
+import { PageAids } from "./aids/PageAids";
+import { Rulers } from "./aids/Rulers";
+import { ViewItems } from "./aids/ViewItems";
 import { AskPress } from "./AskPress";
 import { CANVAS_ACTS, nudge, setOpacity } from "./canvasActs";
 import type { CanvasHand } from "./canvasHand";
@@ -83,6 +86,9 @@ export const canvasHand: CanvasHand = {
   useLayersShown: layersShownPreference.useValue,
   OnStage,
   NewPages: NewScreens,
+  PageAids,
+  ViewItems,
+  Rulers,
   Pickers,
   Notes: CanvasNotes,
   Menus: CanvasMenus,

@@ -85,6 +85,7 @@ import { EXPORT_ACTS } from "../io/exportActs";
 import { BRING_PAGE_ACT } from "../io/BringPage";
 import { PLAY_ACTS } from "../io/playing";
 import { actIn, TOOL_ACTS, ZOOM_ACTS } from "./viewActs";
+import { rulersShown } from "./aids/aidsShown";
 import { lieOf, unionOf } from "./geometry";
 import { unwrapEdits, wrapEdits } from "./wrapPlaced";
 import {
@@ -2285,6 +2286,14 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
     run: (_store, host) => host.find?.(),
   },
   ...ZOOM_ACTS,
+  {
+    id: "rulers",
+    name: "Rulers",
+    group: "View",
+    keys: "⇧R",
+    can: always,
+    run: () => rulersShown.toggle(),
+  },
   {
     id: "layers",
     name: "Show layers",

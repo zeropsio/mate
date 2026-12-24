@@ -845,6 +845,7 @@ function CanvasStage({
             ) : null}
           </FirstSheet>
         ) : null}
+        {shown ? <hand.Rulers /> : null}
         <HandMarks
           barRef={setRightBar}
           onStop={onStopHand}

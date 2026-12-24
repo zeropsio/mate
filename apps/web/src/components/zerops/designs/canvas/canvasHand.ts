@@ -55,6 +55,12 @@ export interface CanvasHand {
   readonly OnStage: ComponentType<{ readonly onAsk: DesignCanvasProps["onAsk"] }>;
   /** The pages that arrived out of view, named in the corner bar. */
   readonly NewPages: ComponentType;
+  /** The pages' guides and layout grids, over the pages and under the canvas's marks (⌃G). */
+  readonly PageAids: ComponentType;
+  /** The zoom menu's rows for the rulers and the layout guides. */
+  readonly ViewItems: ComponentType;
+  /** The rulers along the stage's top and left (⇧R), under the bars. */
+  readonly Rulers: ComponentType;
   /** Over the canvas: Bring a page, the pen's and the picture's pickers. */
   readonly Pickers: ComponentType;
   readonly Notes: Part<Of<typeof import("./CanvasNotes"), "CanvasNotes">>;
@@ -95,6 +101,9 @@ export const NO_HAND: CanvasHand = {
   useLayersShown: () => [null, nothing],
   OnStage: nothing,
   NewPages: nothing,
+  PageAids: nothing,
+  ViewItems: nothing,
+  Rulers: nothing,
   Pickers: nothing,
   Notes: nothing,
   Menus: nothing,

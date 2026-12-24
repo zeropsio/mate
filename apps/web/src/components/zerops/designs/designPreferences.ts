@@ -33,3 +33,17 @@ export const layersShownPreference = storedValue(
  * start and kept for the next, on until the person turns it off.
  */
 export const onSystemPreference = storedValue("t3code:design-on-system", Schema.Boolean, true);
+
+/** Whether the rulers stand along the canvas's top and left (⇧R): off until the person shows them. */
+export const rulersShownPreference = storedValue(
+  "t3code:design-rulers-shown",
+  Schema.Boolean,
+  false,
+);
+
+/** Whether the pages' guides and layout grids show (⌃G), and snap: on until the person hides them. */
+export const layoutGuidesShownPreference = storedValue(
+  "t3code:design-layout-guides-shown",
+  Schema.Boolean,
+  true,
+);
