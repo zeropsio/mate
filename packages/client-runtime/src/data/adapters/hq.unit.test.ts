@@ -354,6 +354,129 @@ it.effect(
     }),
 );
 
+/** A change's record as a page holds it, its read answered by `metadata` at the moment it is asked. */
+const changeOnPage = (metadata: () => Effect.Effect<ChangeMetadataResponse, StreamFault>) =>
+  Effect.gen(function* () {
+    const orgId = "org";
+    const owner = changeReadOwner({ link: CHANGE_LINK });
+    const { store, fixture, link } = yield* opened(orgId, {
+      metadata: () => Effect.suspend(metadata),
+    });
+    return {
+      fixture,
+      link,
+      show: () => link.demandDetail({ family: "hqChangeMetadata", ownerId: owner }),
+      read: () => hqChangeMetadata.derive(readsOfState(store.state()), { orgId, owner }),
+      list: (changes: ReadonlyArray<unknown>, revision = 1) =>
+        Effect.gen(function* () {
+          yield* fixture.send(draftFrame(changes, revision));
+          if (revision === 1) yield* fixture.send(scopeReady(APPLICATION_DETAIL));
+          yield* settle;
+        }),
+    };
+  });
+const NO_SUCH_CHANGE: StreamFault = {
+  outcome: "definitive-refusal",
+  code: "change_not_found",
+  message: "There is no such change.",
+};
+const DRAFT_RECORD = Schema.decodeUnknownEffect(ChangeMetadataResponse)({
+  change: DRAFT_CHANGE,
+  review: {
+    mergeBase: "e".repeat(40),
+    files: [],
+    filesTruncated: false,
+    conflictPaths: [],
+    commits: [],
+    commitsTruncated: false,
+  },
+}).pipe(Effect.orDie);
+
+// witness: packages/client-runtime/src/data/adapters/hq.ts | (family === "hqChangeMetadata" || family === "hqChangeCommits") && → family === "hqChangeCommits" &&
+it.effect(
+  "AD-BORNLATER: A change asked for before HQ holds it is asked for again when a page shows it next; breaks: a change the Mate handed over stays without its files until the page is reloaded",
+  () =>
+    Effect.gen(function* () {
+      let metadata: Effect.Effect<ChangeMetadataResponse, StreamFault> =
+        Effect.fail(NO_SUCH_CHANGE);
+      const page = yield* changeOnPage(() => metadata);
+      const appShown = page.link.demandDetail({ family: "hqAppDetail", ownerId: "shop" });
+      const leave = page.show();
+      yield* settle;
+      yield* page.fixture.send(scopeReady(NAVIGATION));
+      yield* page.list([]);
+      expect(page.read()).toEqual({ kind: "gone" });
+      leave();
+      yield* settle;
+
+      metadata = DRAFT_RECORD;
+      yield* page.list([DRAFT_CHANGE], 2);
+      const release = page.show();
+      yield* settle;
+      expect(page.read()).toMatchObject({
+        kind: "read",
+        detail: { change: { number: 7 }, review: { mergeBase: "e".repeat(40) } },
+      });
+      release();
+      appShown();
+      page.link.stop();
+    }),
+);
+
+// witness: packages/client-runtime/src/data/adapters/hqPictures.ts | yield* signal(scope, { kind: "input-changed" }); → yield* Effect.void;
+it.effect(
+  "AD-BORNDURING: A change that HQ lists while a read of it is on its way to not found is read again; breaks: the change handed over at that moment stays without its files until the page is reloaded",
+  () =>
+    Effect.gen(function* () {
+      const started = yield* Deferred.make<void>();
+      const answer = yield* Deferred.make<ChangeMetadataResponse, StreamFault>();
+      let metadata: Effect.Effect<ChangeMetadataResponse, StreamFault> = Effect.andThen(
+        Deferred.succeed(started, undefined),
+        Deferred.await(answer),
+      );
+      const page = yield* changeOnPage(() => metadata);
+      const release = page.show();
+      yield* settle;
+      yield* page.fixture.send(scopeReady(NAVIGATION));
+      yield* page.list([]);
+      yield* Deferred.await(started);
+
+      metadata = DRAFT_RECORD;
+      yield* page.list([DRAFT_CHANGE], 2);
+      yield* Deferred.fail(answer, NO_SUCH_CHANGE);
+      yield* settle;
+      expect(page.read()).toMatchObject({
+        kind: "read",
+        detail: { change: { number: 7 }, review: { mergeBase: "e".repeat(40) } },
+      });
+      release();
+      page.link.stop();
+    }),
+);
+
+// witness: packages/client-runtime/src/data/projections/hqChangeMetadata.ts | if (listed === undefined || request?.snapshot?.version !== undefined) return { kind: "gone" }; → if (request !== null) return { kind: "gone" };
+it.effect(
+  "AD-LISTEDSTANDS: A change that its application lists is never gone, whatever its own read said, and is gone once HQ drops it from the list; breaks: This change is gone. stands over a change that waits for its Accept",
+  () =>
+    Effect.gen(function* () {
+      const page = yield* changeOnPage(() => Effect.fail(NO_SUCH_CHANGE));
+      const release = page.show();
+      yield* settle;
+      yield* page.fixture.send(scopeReady(NAVIGATION));
+      yield* page.list([DRAFT_CHANGE]);
+      expect(page.read()).toMatchObject({
+        kind: "read",
+        detail: { change: { number: 7, may: DRAFT_CHANGE.may } },
+        refreshing: false,
+        unavailable: false,
+      });
+      yield* page.list([], 2);
+      expect(page.read()).toEqual({ kind: "gone" });
+      release();
+      page.link.stop();
+    }),
+);
+
 // witness: packages/client-runtime/src/data/adapters/hqPictures.ts | if (options.refresh?.has(scope)) yield* signal(scope, { kind: "revalidate" }); → if (!options.refresh?.has(scope)) yield* signal(scope, { kind: "revalidate" });
 it.effect(
   "AD99: An open change read follows a second Accept even when an earlier read is in flight; breaks: the review never shows version two or offers Merge",

@@ -259,6 +259,9 @@ export const makeHqPictureReads = (options: {
                 fault: missingChange ? { ...fault, code: "not_found" } : fault,
                 jitter: yield* Random.next,
               });
+              // What it was asked over changed meanwhile, so the refusal is already old.
+              if (options.refresh?.has(scope) && streamOf(store.state(), scope).phase === "refused")
+                yield* signal(scope, { kind: "input-changed" });
             }),
           ),
           Effect.ensuring(

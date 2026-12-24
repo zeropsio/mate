@@ -464,6 +464,19 @@ export function hqNavigationLink(options: {
                   now,
                   event: { kind: "demand", demanded },
                 });
+              // A change's number is named before HQ holds the change, and nothing follows its
+              // list while no surface shows it: not found then says nothing of it now.
+              const { family } = scopeSpec(scope);
+              if (
+                (family === "hqChangeMetadata" || family === "hqChangeCommits") &&
+                streamOf(store.state(), scope).fault?.code === "not_found"
+              )
+                store.dispatch({
+                  kind: "stream",
+                  key: scope,
+                  now,
+                  event: { kind: "input-changed" },
+                });
             } finally {
               settle();
             }

@@ -20,6 +20,17 @@ export type HqChangeMetadata =
     }
   | { readonly kind: "gone" }
   | { readonly kind: "refused" | "unavailable"; readonly reason: string };
+
+/** A change's review not read yet: its files and commits are not recorded here (`ChangeReview`). */
+const UNREAD_REVIEW: ChangeReview = {
+  mergeBase: null,
+  files: null,
+  filesTruncated: false,
+  conflictPaths: [],
+  commits: null,
+  commitsTruncated: false,
+};
+
 export const hqChangeMetadata: Projection<
   { readonly orgId: string; readonly owner: string },
   HqChangeMetadata
@@ -29,21 +40,35 @@ export const hqChangeMetadata: Projection<
   derive: (read, { orgId, owner }) => {
     const fact = read.fact("hqChangeMetadata", changeReadId(orgId, owner));
     const { generation, phase, fault } = read.stream(changeMetadataScope(orgId, owner));
-    if (fact.kind === "deleted" || fact.kind === "withheld" || fault?.code === "not_found")
-      return { kind: "gone" };
+    const request = changeReadRequest(owner);
+    const listed =
+      request === null
+        ? undefined
+        : read
+            .derived(hqAppDetail, { orgId, appId: request.link.appId })
+            .changes?.find(({ number }) => number === request.link.number);
+    const asking = phase === "connecting" || phase === "baselining";
+    if (
+      fact.kind === "deleted" ||
+      fault?.code === "not_found" ||
+      (fact.kind === "withheld" && fault === null && !asking)
+    ) {
+      // HQ keeps the list current, while not found answers only the moment it was asked.
+      if (listed === undefined || request?.snapshot?.version !== undefined) return { kind: "gone" };
+      return {
+        kind: "read",
+        detail: { change: listed, review: UNREAD_REVIEW },
+        generation,
+        refreshing: false,
+        unavailable: false,
+      };
+    }
     if (fact.kind === "known") {
-      const link = changeReadRequest(owner)?.link;
-      const listed =
-        link === undefined
-          ? undefined
-          : read
-              .derived(hqAppDetail, { orgId, appId: link.appId })
-              .changes?.find(({ number }) => number === link.number);
       return {
         kind: "read",
         detail: listed === undefined ? fact.value : { ...fact.value, change: listed },
         generation,
-        refreshing: phase === "connecting" || phase === "baselining",
+        refreshing: asking,
         unavailable: fault !== null,
       };
     }
@@ -57,16 +82,6 @@ export const hqChangeMetadata: Projection<
     };
   },
   equals: sameValue,
-};
-
-/** A change's review not read yet: its files and commits are not recorded here (`ChangeReview`). */
-const UNREAD_REVIEW: ChangeReview = {
-  mergeBase: null,
-  files: null,
-  filesTruncated: false,
-  conflictPaths: [],
-  commits: null,
-  commitsTruncated: false,
 };
 
 /**
