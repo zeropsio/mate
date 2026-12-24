@@ -62,7 +62,8 @@ it.effect(
         yield* where.ahead(["a"]);
         yield* TestClock.adjust(READ_MS - 100);
         const message = yield* where.read(["a"]).pipe(Effect.forkChild({ startImmediately: true }));
-        yield* TestClock.adjust(READ_MS);
+        // Long enough for a second read of its own to end too, so one is counted, not waited for.
+        yield* TestClock.adjust(2 * READ_MS);
         assert.deepStrictEqual(
           { said: yield* Fiber.join(message), reads },
           { said: null, reads: 1 },
