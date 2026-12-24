@@ -9,6 +9,12 @@ const BEYOND_PX = 400;
 const UNLAID_ROWS = 16;
 /** How long one idle slice builds rows ahead before it gives the frame back. */
 const AHEAD_SLICE_MS = 6;
+/**
+ * An idle period this long says the page is quiet: no frame is due and no task is waiting (the
+ * browser grants at most 50 ms). The first one after the first screen opens the rows ahead, past
+ * the first bursts of answers, which leave only short gaps between their tasks.
+ */
+const QUIET_IDLE_MS = 45;
 /** How long after a scroll, a press or a key the rows ahead wait: the person's frames come first. */
 const INPUT_QUIET_MS = 300;
 
@@ -22,6 +28,11 @@ interface NearList {
 
 const lists = new Map<Element | null, NearList>();
 const unlaid = new WeakMap<Element, number>();
+/**
+ * Where each row stood from its list's view when its observer last said so: the browser's own
+ * reading, taken in its frame, so ordering the rows ahead reads no layout of a page still drawing.
+ */
+const reported = new WeakMap<Element, number>();
 
 interface Place {
   readonly top: number;
@@ -31,12 +42,21 @@ interface Place {
 const viewOf = (scroller: Element | null): Place =>
   scroller?.getBoundingClientRect() ?? { top: 0, bottom: window.innerHeight };
 
-/** How far `row` stands from its list's view, in px; null for a row not laid out. */
-function distanceOf(row: Element, view: Place): number | null {
-  const { top, bottom, height } = row.getBoundingClientRect();
+/** How far a row's box stands from its list's view, in px; null for a row not laid out. */
+function distanceBetween(
+  {
+    top,
+    bottom,
+    height,
+  }: { readonly top: number; readonly bottom: number; readonly height: number },
+  view: Place,
+): number | null {
   if (height === 0) return null;
   return Math.max(0, view.top - bottom, top - view.bottom);
 }
+
+const distanceOf = (row: Element, view: Place): number | null =>
+  distanceBetween(row.getBoundingClientRect(), view);
 
 function isNear(row: Element, scroller: Element | null, view: Place = viewOf(scroller)): boolean {
   const distance = distanceOf(row, view);
@@ -62,6 +82,9 @@ let lastInput = Number.NEGATIVE_INFINITY;
 let aheadOpen = false;
 let aheadAsked = false;
 let inputHeard = false;
+let opening = false;
+/** Rows built in one slice, last measured: a slice is one commit, its rows' layout read once. */
+let perSlice = 1;
 
 const heardInput = () => {
   lastInput = performance.now();
@@ -75,20 +98,35 @@ function hearInput(): void {
   window.addEventListener("scroll", heardInput, { capture: true, passive: true });
 }
 
+const idle = (then: (deadline?: IdleDeadline) => void) => {
+  if (typeof requestIdleCallback === "function") requestIdleCallback(then);
+  else setTimeout(then, 0);
+};
+
+/** Waits for the page's first quiet moment (`QUIET_IDLE_MS`), then builds rows ahead. */
+function openAhead(): void {
+  if (opening) return;
+  opening = true;
+  const wait = () =>
+    idle((deadline) => {
+      if (deadline !== undefined && deadline.timeRemaining() < QUIET_IDLE_MS) return wait();
+      aheadOpen = true;
+      askAhead();
+    });
+  wait();
+}
+
 function askAhead(delayMs = 0): void {
   if (!aheadOpen || aheadAsked || lists.size === 0) return;
   aheadAsked = true;
-  const run = () => {
-    if (typeof requestIdleCallback === "function") requestIdleCallback(buildAhead);
-    else setTimeout(buildAhead, 0);
-  };
-  if (delayMs > 0) setTimeout(run, delayMs);
-  else run();
+  if (delayMs > 0) setTimeout(() => idle(buildAhead), delayMs);
+  else idle(buildAhead);
 }
 
 /**
  * The rows not built yet, in the order they are built ahead: the nearest to their list's view
- * first; a list not laid out (a phone's closed menu) has none ahead.
+ * first, where their observer last saw them; a list not laid out (a phone's closed menu) and a
+ * row not seen yet have none ahead. Without an observer (a server render) a row is measured.
  */
 export function rowsAhead(): ReadonlyArray<{ readonly row: Element; readonly list: NearList }> {
   const waiting: Array<{
@@ -97,10 +135,10 @@ export function rowsAhead(): ReadonlyArray<{ readonly row: Element; readonly lis
     readonly list: NearList;
   }> = [];
   for (const list of lists.values()) {
-    const view = viewOf(list.scroller);
+    const view = list.watching === undefined ? viewOf(list.scroller) : null;
     for (const row of list.rows.keys()) {
-      const distance = distanceOf(row, view);
-      if (distance !== null) waiting.push({ distance, row, list });
+      const distance = view === null ? reported.get(row) : distanceOf(row, view);
+      if (distance !== undefined && distance !== null) waiting.push({ distance, row, list });
     }
   }
   return waiting.sort((a, b) => a.distance - b.distance);
@@ -108,22 +146,26 @@ export function rowsAhead(): ReadonlyArray<{ readonly row: Element; readonly lis
 
 function buildAhead(): void {
   aheadAsked = false;
-  const start = performance.now();
-  const quietFor = start - lastInput;
+  const quietFor = performance.now() - lastInput;
   if (quietFor < INPUT_QUIET_MS) return askAhead(INPUT_QUIET_MS - quietFor);
   const waiting = rowsAhead();
-  let left = waiting.length;
-  for (const { row, list } of waiting) {
-    if (performance.now() - start > AHEAD_SLICE_MS) break;
-    const near = list.rows.get(row);
-    left -= 1;
-    if (near === undefined) continue;
-    // Told once: it builds now, and its watch ends here whatever its own cleanup does.
-    list.rows.delete(row);
-    list.watching?.unobserve(row);
-    flushSync(near);
-  }
-  if (left > 0) askAhead();
+  if (waiting.length === 0) return;
+  // One commit for the slice: its rows' own layout reads find the page laid out once.
+  const slice = waiting.slice(0, perSlice);
+  const start = performance.now();
+  flushSync(() => {
+    for (const { row, list } of slice) {
+      const near = list.rows.get(row);
+      if (near === undefined) continue;
+      // Told once: it builds now, and its watch ends here whatever its own cleanup does.
+      list.rows.delete(row);
+      list.watching?.unobserve(row);
+      near();
+    }
+  });
+  const took = performance.now() - start;
+  perSlice = Math.max(1, Math.floor((slice.length * AHEAD_SLICE_MS) / Math.max(took, 0.1)));
+  if (waiting.length > slice.length) askAhead();
 }
 
 /**
@@ -158,7 +200,15 @@ export function watchNear(row: Element, near: () => void): () => void {
       look,
       watching: watchIntersections(
         (entries) => {
-          for (const entry of entries) if (entry.isIntersecting) rows.get(entry.target)?.();
+          for (const entry of entries) {
+            const distance = distanceBetween(
+              entry.boundingClientRect,
+              entry.rootBounds ?? { top: 0, bottom: window.innerHeight },
+            );
+            if (distance === null) reported.delete(entry.target);
+            else reported.set(entry.target, distance);
+            if (entry.isIntersecting) rows.get(entry.target)?.();
+          }
         },
         { root: scroller, rootMargin: `${String(BEYOND_PX)}px 0px` },
       ),
@@ -166,10 +216,7 @@ export function watchNear(row: Element, near: () => void): () => void {
     lists.set(scroller, list);
     scroller?.addEventListener("scroll", look, { passive: true });
     hearInput();
-    whenFirstScreenStands(() => {
-      aheadOpen = true;
-      askAhead();
-    });
+    whenFirstScreenStands(openAhead);
   }
   const { rows, watching, look } = list;
   rows.set(row, near);
