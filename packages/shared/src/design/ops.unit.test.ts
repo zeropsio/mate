@@ -922,7 +922,7 @@ describe("structure decided by the order", () => {
     expect(ids.filter((id) => id.startsWith("s:juno:"))).toEqual(["s:juno:1:0", "s:juno:3:0"]);
   });
 
-  // witness: packages/shared/src/design/ops.ts | const one = named.has(id) || !cameLater(id) ? undefined : elOf(doc, id); → const one = undefined as El | undefined;
+  // witness: packages/shared/src/design/ops.ts | const one = named.has(id) || (!cameLater(id) && seen.has(id)) ? undefined : elOf(doc, id); → const one = named.has(id) || true ? undefined : elOf(doc, id);
   it("DSG-OPS-WORDSTHENIN: Words set on an element keep an inline element moved into it later; breaks: Ana types a heading, drags a bold word into it, and the word is gone", () => {
     const base = project(page("<p>Hello</p>", "<b>bold</b>"));
     const [words, bold] = [...base.ids.values()];
@@ -938,7 +938,7 @@ describe("structure decided by the order", () => {
     expect(now).toMatch(/<p>[^<]*Hi[^<]*<b>bold<\/b>|<p><b>bold<\/b>[^<]*Hi/u);
   });
 
-  // witness: packages/shared/src/design/ops.ts | if (one.parent?.id !== holder && cameLater(run.node)) { → if (false && cameLater(run.node)) {
+  // witness: packages/shared/src/design/ops.ts | if (one.parent?.id !== holder) { → if (false) {
   it("DSG-OPS-WORDSTHENOUT: Words set on an element, then an inline element of them dragged out, both stand: the element's words and the dragged one's own; breaks: Ana retypes a sentence, drags its bold word out, and both are back to what they were", () => {
     const base = project(page("<p>Hello <b>bold</b></p>"));
     const [words, bold] = [...base.ids.values()];
@@ -959,7 +959,7 @@ describe("structure decided by the order", () => {
     expect(now).toMatch(/<p>Hi\s*<\/p>\s*<b>brave<\/b>/u);
   });
 
-  // witness: packages/shared/src/design/ops.ts | const one = named.has(id) || !cameLater(id) ? undefined : elOf(doc, id); → const one = undefined as El | undefined;
+  // witness: packages/shared/src/design/ops.ts | const one = named.has(id) || (!cameLater(id) && seen.has(id)) ? undefined : elOf(doc, id); → const one = named.has(id) || true ? undefined : elOf(doc, id);
   it("DSG-OPS-WORDSTHENBLOCK: Words set on an element, then a block drawn into it, both stand; breaks: Ana types a card's words, draws a box into the card, and her words are gone", () => {
     const base = project(page("<div>Hello</div>"));
     const [card] = [...base.ids.values()];
@@ -1000,7 +1000,7 @@ describe("structure decided by the order", () => {
     expect(now.text).toMatch(/Hi\s*<b>first<\/b>/u);
   });
 
-  // witness: packages/shared/src/design/ops.ts | if (one.parent?.id !== holder && cameLater(run.node)) { → if (false && cameLater(run.node)) {
+  // witness: packages/shared/src/design/ops.ts | if (one.parent?.id !== holder) { → if (false) {
   it("DSG-OPS-WORDSTHENGROUP: Words typed in a card with a label in them, then the label grouped, keep the label's words; breaks: Ana retypes a card, groups its label, and the label shows its old words", () => {
     const base = project(page("<div>Price <span>old</span></div>"));
     const [card, label] = [...base.ids.values()];
@@ -1451,5 +1451,58 @@ describe("structure decided by the order", () => {
       } as OpStep;
       expect(pagesOf([gone, goneBack])[0].screens).toEqual(["home.html", "plans.html"]);
     });
+  });
+
+  // witness: packages/shared/src/design/ops.ts | const one = named.has(id) || (!cameLater(id) && seen.has(id)) ? undefined : elOf(doc, id); → const one = named.has(id) || !cameLater(id) ? undefined : elOf(doc, id);
+  it("DSG-OPS-WORDSUNSEEN: Ana drags a box into a heading while Ben, not yet seeing it there, types new words into it: his words and her box both stand, in either order, and his undo brings his old words back with her box left alone; breaks: Ben's words vanish for everybody and he is told they could not be put in place", () => {
+    const base = project(page("<h1>Hello</h1>", '<div class="box">Box</div>'));
+    const [h1, box] = [...base.ids.values()];
+    const moved = (clock: number) =>
+      step("juno", clock, {
+        op: "move",
+        id: box!,
+        parent: h1!,
+        after: null,
+        from: { parent: "body", after: h1! },
+      });
+    const typed = (clock: number, to: string, from: string) =>
+      step("mira", clock, { op: "runs", id: h1!, to: [to], from: [from] });
+    for (const steps of [
+      [moved(2), typed(1, "Hi", "Hello")],
+      [moved(1), typed(2, "Hi", "Hello")],
+      [moved(2), typed(1, "H", "Hello"), typed(3, "Hi", "H")],
+    ]) {
+      const now = pageNow(FILE, base, steps);
+      expect(now.lost).toEqual([]);
+      expect(now.text).toMatch(
+        /<h1>[^<]*Hi[^<]*<div class="box">Box<\/div>\s*<\/h1>|<h1><div class="box">Box<\/div>[^<]*Hi[^<]*<\/h1>/u,
+      );
+    }
+    const back = step("mira", 4, { op: "undo", of: { seat: "mira", clock: 2 } });
+    const undone = pageNow(FILE, base, [moved(1), typed(2, "Hi", "Hello"), back]).text;
+    expect(undone).toMatch(/Hello/u);
+    expect(undone).toMatch(/<div class="box">Box<\/div>/u);
+  });
+
+  // witness: packages/shared/src/design/ops.ts | if (one.parent?.id !== holder) { → if (one.parent?.id !== holder && cameLater(run.node)) {
+  it("DSG-OPS-WORDSNAMEDOUT: Ana drags the bold word out of a sentence before Ben's retyping of it reaches her: his words stand without it, and it keeps its place where she put it; breaks: Ben's whole sentence is refused", () => {
+    const base = project(page("<p>Hello <b>bold</b></p>"));
+    const [words, bold] = [...base.ids.values()];
+    const out = step("juno", 1, {
+      op: "move",
+      id: bold!,
+      parent: "body",
+      after: words!,
+      from: { parent: words!, after: null },
+    });
+    const typed = step("mira", 2, {
+      op: "runs",
+      id: words!,
+      to: ["Hi ", { node: bold!, runs: ["brave"] }],
+      from: ["Hello ", { node: bold!, runs: ["bold"] }],
+    });
+    const now = pageNow(FILE, base, [out, typed]);
+    expect(now.lost).toEqual([]);
+    expect(now.text).toMatch(/<p>Hi\s*<\/p>\s*<b>brave<\/b>/u);
   });
 });

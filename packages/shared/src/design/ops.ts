@@ -681,10 +681,12 @@ function writeWords(
   typed: ReadonlyArray<WordRun>,
   /** Whether an element it holds came in after these words. */
   cameLater: (id: Id) => boolean,
+  /** The elements its typer saw among the words (named before or after): one not among them was not known to the typer. */
+  seen: ReadonlySet<Id>,
 ): boolean {
-  // The words are written on the element as it stood when they were typed: what came in after them
-  // steps out, and goes back to its place among the elements after; what went out after them is
-  // left out of them, and keeps its own words.
+  // The words are written on the element as it stood when they were typed: what came in after them,
+  // or what the typer never saw there, steps out and goes back to its place among the elements
+  // after; what is elsewhere now is left out of them, and keeps its own words.
   const gone: Array<{ id: Id; runs: ReadonlyArray<WordRun> }> = [];
   const stay = (list: ReadonlyArray<WordRun>, holder: Id): ReadonlyArray<WordRun> =>
     list.flatMap((run): Array<WordRun> => {
@@ -693,7 +695,7 @@ function writeWords(
       const one = elOf(doc, run.node);
       if (one === undefined) return [];
       // One put elsewhere after them (out, or into a group of its own) is left out of them.
-      if (one.parent?.id !== holder && cameLater(run.node)) {
+      if (one.parent?.id !== holder) {
         if (run.kept !== true) gone.push({ id: run.node, runs: run.runs });
         return [];
       }
@@ -706,7 +708,7 @@ function writeWords(
   const look = (holder: El) =>
     elementsIn(holder).forEach((kid, n) => {
       const id = idOfKid(doc, kid);
-      const one = named.has(id) || !cameLater(id) ? undefined : elOf(doc, id);
+      const one = named.has(id) || (!cameLater(id) && seen.has(id)) ? undefined : elOf(doc, id);
       if (one === undefined) {
         const inner = elOf(doc, id);
         if (inner !== undefined) look(inner);
@@ -737,7 +739,7 @@ function writeWords(
   // What went elsewhere after the words, once all stands again where it stands.
   for (const { id, runs: own } of gone) {
     const one = elOf(doc, id);
-    if (one !== undefined) writeWords(doc, one, own, cameLater);
+    if (one !== undefined) writeWords(doc, one, own, cameLater, seen);
   }
   return done;
 }
@@ -1444,7 +1446,18 @@ function foldPage(
           done = writeText(el, back ? op.from : op.to);
           break;
         case "runs":
-          done = writeWords(doc, el, back ? op.from : op.to, (id) => later(stampOf(id), one.stamp));
+          done = writeWords(
+            doc,
+            el,
+            back ? op.from : op.to,
+            (id) => later(stampOf(id), one.stamp),
+            // What any typing of these words saw: a run of typing hands its words on step by step.
+            new Set(
+              all.flatMap(({ op: each }) =>
+                each.op === "runs" ? [...keptIn(each.from), ...keptIn(each.to)] : [],
+              ),
+            ),
+          );
           break;
       }
     }
