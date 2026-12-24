@@ -11,10 +11,13 @@ import { joinFile, type DesignMet } from "@t3tools/shared/design/join";
 /** Work of the person's older than this is the design's by now: changing it takes nothing away. */
 const LATELY_MS = 10 * 60_000;
 
+/** The whole file taken away. */
+const GONE = (file: string): DesignMet => ({ file, of: "all", label: "", removal: true });
+
 /** What a later change of somebody else's took of the person's in one file. */
 export interface WorkTaken {
   readonly file: string;
-  /** The file as it stands, and with the person's own back in it. */
+  /** The file as it stands ("" where it was taken away), and with the person's own back in it. */
   readonly theirs: string;
   readonly mine: string;
   /** What both changed; empty where theirs only put back what stood before the person's. */
@@ -48,6 +51,11 @@ export function ownWork() {
     ): WorkTaken | null => {
       const held = files.get(file);
       if (held === undefined) return null;
+      // The page itself taken away under the person's recent work: theirs is nothing at all.
+      if (after === null && before !== null && now - held.at <= LATELY_MS) {
+        files.delete(file);
+        return { file, theirs: "", mine: before, met: [GONE(file)], was: null };
+      }
       const without =
         before === null || after === null || now - held.at > LATELY_MS
           ? undefined

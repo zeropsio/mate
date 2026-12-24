@@ -2019,7 +2019,9 @@ export function useCanvasHands(
         session.preview(done.screen, null);
         arrangedKey = "";
         session.frame(done.screen)?.post({ kind: "arrange", moves: {} });
-        session.say("What you dragged was changed meanwhile, so it stayed where it was.");
+        // A page taken away under the hand is told with who did it and a way back (`ownWork`).
+        if (s().files.has(done.screen))
+          session.say("What you dragged was changed meanwhile, so it stayed where it was.");
         return;
       }
       done = { ...done, nodes: followed };

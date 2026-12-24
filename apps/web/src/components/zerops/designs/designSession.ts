@@ -1475,7 +1475,8 @@ export function createDesignSession(
       const left = offers.filter(({ change }) => {
         const now = files.get(change.file)?.text;
         return (
-          now === before.get(change.file)?.text || (now !== undefined && asideStands(change, now))
+          now === before.get(change.file)?.text ||
+          (now === undefined ? change.theirs === "" : asideStands(change, now))
         );
       });
       return left.length === offers.length ? offers : left;
@@ -2140,7 +2141,11 @@ export function createDesignSession(
           const saved = text?.who ?? [];
           const lost = work.changedBy(file, was?.text ?? null, now, Date.now());
           // The Mate's own agent draws what it was asked to, and an earlier state is brought back whole.
-          const asked = text?.by === undefined || text.back !== undefined;
+          // A page taken away tells nobody: a person's doing while no turn of the Mate runs.
+          const asked =
+            text === undefined
+              ? (next.doing ?? null) !== null || next.hands.length > 0
+              : text.by === undefined || text.back !== undefined;
           const themself = saved.length > 0 && saved.every(({ id }) => id === get().personId);
           if (lost !== null && !asked && !themself)
             taken.push({ ...lost, who: saved.filter(({ id }) => id !== get().personId) });
@@ -2358,7 +2363,12 @@ export function createDesignSession(
             {
               file,
               apply: (text) =>
-                text === null ? undefined : joinFile(file, theirs, text, mine)?.text,
+                // A page taken away comes back whole while nothing stands in its place.
+                text === null
+                  ? theirs === ""
+                    ? mine
+                    : undefined
+                  : joinFile(file, theirs, text, mine)?.text,
               refused: "It changed again meanwhile. History still has yours.",
             },
           ],

@@ -48,7 +48,7 @@ it("PPL-WORKTAKEN: Whatever another person changes, deletes or takes back of wha
   ]);
 });
 
-// witness: apps/web/src/components/zerops/designs/designSession.ts | const asked = text?.by === undefined || text.back !== undefined; → const asked = text?.by === undefined;
+// witness: apps/web/src/components/zerops/designs/designSession.ts | : text.by === undefined || text.back !== undefined; → : text.by === undefined;
 it("PPL-WORKWHOSE: Only another person's or another Mate's change takes my work: not my own from my other Mate, not what my Mate draws as I asked it, not an earlier state brought back, which is said whole; breaks: every heading I ask my Mate to rewrite is offered back to me", () => {
   const source = (text: string, told: Partial<DesignText> = {}): DesignSource => ({
     path: "app/design/invite",

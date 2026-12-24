@@ -567,7 +567,7 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>) {
         later(file, () => {
           const now = store.getState();
           const text = now.files.get(file)?.text;
-          if (text !== undefined && asideStands(change, text))
+          if (text === undefined ? change.theirs === "" : asideStands(change, text))
             now.offerBack({ ...takenWords({ file, met, was: lost }, now.screenName, by), change });
         });
       }

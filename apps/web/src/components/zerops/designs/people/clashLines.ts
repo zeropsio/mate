@@ -103,6 +103,13 @@ export function takenWords(
   nameOf: (screen: string) => string,
   who: string,
 ): Omit<BringBackOffer, "id" | "change"> {
+  if (met.length === 1 && met[0]!.of === "all" && met[0]!.removal)
+    return {
+      who,
+      what: `${nameOf(file)}, which ${who} deleted`,
+      line: `${who} deleted ${nameOf(file)}, with what you changed in it.`,
+      press: "Bring it back",
+    };
   if (met.length > 0 && met.every(({ removal }) => removal)) {
     const one = met.length === 1;
     const what = one ? `“${short(met[0]!.label)}”` : `${String(met.length)} things`;
