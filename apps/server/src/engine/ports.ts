@@ -333,6 +333,8 @@ export class WorkWhere extends Context.Service<
   WorkWhere,
   {
     readonly read: (leases: ReadonlyArray<string>) => Effect.Effect<string | null>;
+    /** A person writes to these leases' conversation: their message's read is made now, unwaited. */
+    readonly ahead: (leases: ReadonlyArray<string>) => Effect.Effect<void>;
   }
 >()("t3/engine/ports/WorkWhere") {}
 

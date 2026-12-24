@@ -45,9 +45,9 @@ export interface MateEngineHost {
     }) => void;
   };
   /**
-   * The person writes in a conversation: its agent starts its session now, so the message waits
-   * for none. Asked again every {@link WRITING_ASK_MS} while they write, before the Mate closes one
-   * no message came to. Lost or unknown to an older Mate, the message starts it as before.
+   * The person writes in a conversation: the Mate starts its agent's session and reads where the
+   * work stands now, so the message waits for neither. Asked again every {@link WRITING_ASK_MS}
+   * while they write. Lost or unknown to an older Mate, the message waits for both as before.
    */
   readonly writing: (input: {
     readonly environmentId: string;
@@ -56,8 +56,8 @@ export interface MateEngineHost {
   readonly close: () => void;
 }
 
-/** Under the time a Mate keeps a session opened for a message not sent yet (`PREPARED_IDLE_MS`). */
-const WRITING_ASK_MS = 4 * 60_000;
+/** Under the time a Mate's read of where the work stands serves a message (`WHERE_AHEAD_MS`). */
+const WRITING_ASK_MS = 20_000;
 
 /** This client and the Mate speak no common protocol: the person updates one. Never retried. */
 export class MateEngineUnsupported extends Schema.TaggedError<MateEngineUnsupported>()(

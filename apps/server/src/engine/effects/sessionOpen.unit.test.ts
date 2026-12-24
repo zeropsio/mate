@@ -13,7 +13,7 @@ const agent: ConversationAgent = {
 
 // witness: apps/server/src/engine/effects/sessionOpen.ts | if (refused !== null) return failed(refused.words); → if (refused === null) return failed("");
 it.effect(
-  "SO-WRITING: Writing starts the agent for a person whose message would be admitted and for nobody else; breaks: an agent signed in as one person starts for another who only typed",
+  "PSE-WRITING: Writing starts the agent for a person whose message would be admitted and for nobody else; breaks: an agent signed in as one person starts for another who only typed",
   () =>
     Effect.gen(function* () {
       let refused = false;

@@ -98,7 +98,7 @@ import {
   type SentRun,
 } from "./sentRuns.ts";
 import { encodeSentHeader, SentWindow, type ServedConversationFrame } from "./sentWindow.ts";
-import { WindowPins, type MessagePictures } from "../ports.ts";
+import { WindowPins, WorkWhere, type MessagePictures } from "../ports.ts";
 
 /** Who calls, and the revision their records carry: the Mate's environment and start epoch. */
 export interface WireCaller {
@@ -379,6 +379,7 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
     const changesBytes = options.changesBytes ?? ENGINE_WIRE_BUDGETS.changesBytes;
     const providers = yield* Effect.serviceOption(ProviderService);
     const pins = yield* Effect.serviceOption(WindowPins);
+    const workWhere = yield* Effect.serviceOption(WorkWhere);
 
     /** An instance's driver and the key its sessions resume by; null when this Mate has none. */
     const instanceOf = (instanceId: string) =>
@@ -1118,6 +1119,17 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
       );
     };
 
+    /** Where the work stands, read for the message being written; one into a running turn hears none. */
+    const whereForWriting = (conversationId: ConversationId, where: WorkWhere["Service"]) =>
+      conversations.state(conversationId).pipe(
+        Effect.flatMap((state) =>
+          state.activeRunId === null
+            ? where.ahead(state.leases.map(({ lease }) => lease.alias))
+            : Effect.void,
+        ),
+        Effect.ignore,
+      );
+
     /**
      * A call carrying pictures: each claimed under the conversation's id before the step that
      * records it (the client lets its pending upload go once the call is answered), refused in
@@ -1405,7 +1417,13 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
       prepareSession: (input, caller) =>
         command(input.protocol, input.conversationId, input.commandId, caller, {
           _tag: "PrepareSession",
-        }),
+        }).pipe(
+          Effect.tap((answer) =>
+            answer._tag === "Accepted" && Option.isSome(workWhere)
+              ? whereForWriting(input.conversationId, workWhere.value)
+              : Effect.void,
+          ),
+        ),
       // The instance names its driver, and whether its sessions resume the current agent's.
       assignAgent: (input, caller) =>
         Effect.gen(function* () {

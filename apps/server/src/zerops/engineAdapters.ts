@@ -52,6 +52,7 @@ import { isZeropsEnvironment } from "./ZeropsEnvironment.ts";
 import { untilNotOnlyHanded, ZeropsMateKey } from "./ZeropsMateKey.ts";
 import { restartCause, ZeropsRestartRead } from "./ZeropsRestartRead.ts";
 import { turnPrincipalOf, ZeropsTurnAdmission } from "./ZeropsTurnAdmission.ts";
+import { makeWhereAhead } from "./whereAhead.ts";
 
 /** Runs admitted by D6's gate, `ZeropsTurnAdmission.admitRun`. */
 export const zeropsRunAdmission = Layer.effect(
@@ -231,15 +232,15 @@ export const zeropsLeaseRelease = Layer.effect(
   Effect.map(ZeropsCli, (cli) => LeaseRelease.of({ release: cli.leaseRelease })),
 );
 
-/** zcp's where for a run's leases, asked once zcp has the key it asks HQ with. */
+/** zcp's where for a run's leases, asked once zcp has the key it asks HQ with, ahead while a person writes. */
 const zeropsWorkWhere = Layer.effect(
   WorkWhere,
   Effect.gen(function* () {
     const cli = yield* ZeropsCli;
     const mateKey = yield* ZeropsMateKey;
-    return WorkWhere.of({
-      read: (leases) => Effect.andThen(untilNotOnlyHanded(mateKey), cli.where(leases)),
-    });
+    return yield* makeWhereAhead((leases) =>
+      Effect.andThen(untilNotOnlyHanded(mateKey), cli.where(leases)),
+    );
   }),
 );
 

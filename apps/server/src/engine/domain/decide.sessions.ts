@@ -36,10 +36,13 @@ export const armIdle = (b: StepBuilder, idleMs = SESSION_IDLE_MS): void => {
   waitIdle(b, session.id, idleMs);
 };
 
+/** The least a session is kept on from the writer's last ask, so asks seconds apart write nothing. */
+const WRITING_HELD_MS = PREPARED_IDLE_MS - 60_000;
+
 /** The person writes: a session about to close as idle waits for their message. */
 export const holdForWriting = (b: StepBuilder, session: SessionId): void => {
   const idle = b.state.wakes[idleWakeId(b, session)];
-  if (idle === undefined || idle.dueAt >= b.now + PREPARED_IDLE_MS) return;
+  if (idle === undefined || idle.dueAt >= b.now + WRITING_HELD_MS) return;
   waitIdle(b, session, PREPARED_IDLE_MS);
 };
 

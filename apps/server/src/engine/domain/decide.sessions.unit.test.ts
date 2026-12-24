@@ -119,10 +119,10 @@ it("ED-WRITINGIDLE: A session started for a message never sent closes after minu
   );
   const wake = wakeId(conversation, "session-idle", "s2");
   expect(ready.state.wakes[wake]?.dueAt).toBe(at + PREPARED_IDLE_MS);
-  const later = play([{ command: writing, at: at + 60_000 }], ready.state);
+  const later = play([{ command: writing, at: at + 90_000 }], ready.state);
   expect(later.effects).toEqual([]);
-  expect(later.state.wakes[wake]?.dueAt).toBe(at + 60_000 + PREPARED_IDLE_MS);
-  const over = at + 60_000 + PREPARED_IDLE_MS;
+  expect(later.state.wakes[wake]?.dueAt).toBe(at + 90_000 + PREPARED_IDLE_MS);
+  const over = at + 90_000 + PREPARED_IDLE_MS;
   expect(play([fired("session-idle", "s2", over)], later.state).effects).toMatchObject([
     { kind: "session.close", payload: { reason: "idle" } },
   ]);
