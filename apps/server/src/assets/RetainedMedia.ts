@@ -151,9 +151,10 @@ const NOTED_PICTURES = 100;
 
 /**
  * Keeps the pictures and films an answer shows, as it shows them when it is recorded, and names
- * each by its stored bytes, a picture with its size: the chat asks for those, so a file changed, pruned or gone since, a
- * checkout handed to another change, or a later answer naming the same path alters nothing. One
- * that is neither, is not there, or is over `KEPT_FILE_MAX_BYTES` is left out and asked for by its path.
+ * each by its stored bytes, a picture with its size: the chat asks for those, so a file changed,
+ * pruned or gone since, a checkout handed to another change, or a later answer naming the same path
+ * alters nothing. One that is neither, is not there, or is over `KEPT_FILE_MAX_BYTES` is left out
+ * and asked for by its path.
  */
 export const keepAnswerPictures = Effect.fn("keepAnswerPictures")(function* (
   threadId: ThreadId,

@@ -391,7 +391,7 @@ it.effect(
     ),
 );
 
-// witness: apps/server/src/assets/RetainedMedia.ts | kept.push({ target, asset: `mate-asset:${id}`, width, height }); → kept.push({ target, width, height });
+// witness: apps/server/src/assets/RetainedMedia.ts | pictures.push({ target, asset: `mate-asset:${id}`, width, height }); → pictures.push({ target, width, height });
 it.effect(
   "AS-KEPT-AS-SHOWN: Two answers that name one path each keep the picture that lay there when they were recorded, opened by both kinds of reader after the file is changed and then gone, and by no other conversation; breaks: an old answer shows a picture made since, or a new one the picture before",
   () =>
