@@ -1772,7 +1772,6 @@ export function ZeropsProjectsContent({
           }
           conversationsRead={conversationsRead(candidate)}
           groupId={groupId}
-          key={candidate.key}
           name={name}
           // On its project's card the Needs you box asks the sign-in the viewer owes.
           signInAsked={
@@ -1808,7 +1807,6 @@ export function ZeropsProjectsContent({
         action={startAction ?? removeAction}
         busy={busy}
         face={mateFace(candidate)}
-        key={candidate.key}
         layout={layout}
         line={line}
         menu={renderEnvironmentMenu(candidate, true)}
@@ -1984,6 +1982,18 @@ export function ZeropsProjectsContent({
       />
     ) : null;
 
+  // A Mate's row keeps its key as its project's services are read: a candidate is keyed by its
+  // project alone until then, and by its project and container after, which would draw every row
+  // anew. A project's first container is its project's row; any other keeps its own key.
+  const firstOfProject = new Map<string, string>();
+  for (const candidate of candidates)
+    if (!firstOfProject.has(candidate.project.id))
+      firstOfProject.set(candidate.project.id, candidate.key);
+  const rowKeyOf = (candidate: ZeropsCandidatePresentation) =>
+    firstOfProject.get(candidate.project.id) === candidate.key
+      ? candidate.project.id
+      : candidate.key;
+
   const body = (
     // The room under the last row is the page's own (`Page`): a second one here would be more than
     // the row of cards keeps in sight, and the page would scroll for it.
@@ -2039,7 +2049,7 @@ export function ZeropsProjectsContent({
       ) : null}
       <ZeropsProjectsFlow
         focusGroup={search.group}
-        getKey={(candidate: ZeropsCandidatePresentation) => candidate.key}
+        getKey={(candidate: ZeropsCandidatePresentation) => rowKeyOf(candidate)}
         groups={drawnGroups}
         heldWords={(groupId) => {
           const line = codeStandingLine(codeStandings(groupId).standing);
