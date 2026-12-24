@@ -17,6 +17,7 @@ import { readTokens } from "@t3tools/shared/design/tokens";
 import {
   DEFAULT_SCREEN_WIDTH,
   followNodes,
+  holdsWords,
   nodeSource,
   readScreen,
 } from "@t3tools/shared/design/tree";
@@ -1640,8 +1641,7 @@ export function useCanvasHands(
           if (
             mode === "deeper" &&
             !shift &&
-            ((picked?.typable === true && (picked.text ?? "").trim() !== "") ||
-              picked?.mixed === true ||
+            (holdsWords(tree, node) ||
               (wasSelected.includes(node) && picked?.typable === true) ||
               componentFieldOf(s().files.get(at.file)?.text ?? "", tree, node) !== null) &&
             s().mayEdit
@@ -2891,12 +2891,9 @@ export function useCanvasHands(
       const port = at ? await s().wake(at.file) : null;
       const tree = at ? treeOf(at.file) : null;
       const chain = at && port ? await port.hit(inScreen(at.file, world)) : [];
-      const words = chain.toReversed().find((entry) => {
-        const node = tree?.nodes.get(entry.node);
-        return (
-          node?.typable === true && (node.text ?? "").trim() !== "" && entry.inner === undefined
-        );
-      });
+      const words = chain
+        .toReversed()
+        .find((entry) => tree && holdsWords(tree, entry.node) && entry.inner === undefined);
       if (!at || !words) {
         placeText(world, null);
         return;
@@ -3962,13 +3959,7 @@ export function useCanvasHands(
               ? innerElement(s(), at.file, use)?.writable
                 ? use
                 : null
-              : (chain.find((entry) => {
-                  const node = tree.nodes.get(entry.node);
-                  return (
-                    (node?.typable === true && (node.text ?? "").trim() !== "") ||
-                    node?.mixed === true
-                  );
-                })?.node ?? null);
+              : (chain.find((entry) => holdsWords(tree, entry.node))?.node ?? null);
           const words = line === null || !s().mayEdit ? undefined : { screen: at.file, node: line };
           const open = () =>
             s().setMenu({ kind: "context", at: local, ...(words === undefined ? {} : { words }) });

@@ -21,7 +21,7 @@ import { SCREEN_GAP, THEME_FILE } from "@t3tools/shared/design/format";
 import { partFileOf, partNameOf, partWords, readPart } from "@t3tools/shared/design/parts";
 import { countWords, oneOrMany } from "@t3tools/shared/listWords";
 import { readTokens } from "@t3tools/shared/design/tokens";
-import { followNodes, nodeSource, readScreen } from "@t3tools/shared/design/tree";
+import { followNodes, holdsWords, nodeSource, readScreen } from "@t3tools/shared/design/tree";
 
 import {
   NOTHING_SELECTED,
@@ -330,10 +330,8 @@ function wordsOf(
       ? { screen: selection.screen, node }
       : null;
   }
-  const found = session.tree(selection.screen)?.nodes.get(node);
-  return (found?.typable === true && (found.text ?? "").trim() !== "") || found?.mixed === true
-    ? { screen: selection.screen, node }
-    : null;
+  const tree = session.tree(selection.screen);
+  return tree && holdsWords(tree, node) ? { screen: selection.screen, node } : null;
 }
 
 /** Writes in the selected words: every word selected, the cursor in them. */

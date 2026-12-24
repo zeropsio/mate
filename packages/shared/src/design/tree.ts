@@ -494,6 +494,22 @@ export const writesWords = (tree: Pick<ScreenTree, "nodes">, id: NodeId): boolea
 };
 
 /**
+ * Whether an element shows words to write in: words of its own or among their marks
+ * (`Beton<span>.</span>`, whose own text is no plain one), or a line with things among them. An
+ * empty box, or one of line breaks alone, shows none.
+ */
+export const holdsWords = (tree: Pick<ScreenTree, "nodes">, id: NodeId): boolean => {
+  const node = tree.nodes.get(id);
+  if (!node) return false;
+  if (node.mixed === true) return true;
+  return (
+    node.typable &&
+    ((node.text ?? "").trim() !== "" ||
+      node.children.some((child) => tree.nodes.get(child)?.tag !== "br"))
+  );
+};
+
+/**
  * Links side by side with no words of their own between them (a nav's Shop, Care guides, Gifts)
  * are a group of things, never one line of words: each link is written in by itself, and typing
  * never puts one word in place of all of them.
