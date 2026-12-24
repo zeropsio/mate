@@ -756,7 +756,22 @@ function CanvasStage({
             const bottom = Math.min(box.y + box.height, seen.y + seen.height);
             return right > x && bottom > y ? [{ x, y, width: right - x, height: bottom - y }] : [];
           });
-          state.fit(inSight.length > 0 ? inSight : [seen], { upTo: view.zoom });
+          // Fitted to the new room itself: the cards beside it change with the turn, a frame later.
+          const boxes = inSight.length > 0 ? inSight : [seen];
+          const x = Math.min(...boxes.map((box) => box.x));
+          const y = Math.min(...boxes.map((box) => box.y));
+          const width = Math.max(...boxes.map((box) => box.x + box.width)) - x;
+          const height = Math.max(...boxes.map((box) => box.y + box.height)) - y;
+          const zoom = Math.min(
+            view.zoom,
+            (size.width - TURN_MARGIN * 2) / width,
+            (size.height - TURN_MARGIN_TOP * 2) / height,
+          );
+          state.setView({
+            zoom,
+            x: size.width / 2 - (x + width / 2) * zoom,
+            y: size.height / 2 - (y + height / 2) * zoom,
+          });
         }
       } else if (left !== before) state.refit(true);
       measured.set(store, { landscape: on });
@@ -2026,6 +2041,10 @@ const REFIT_AFTER_MS = 150;
  * follows once they let go. What floats over the stage's edges (the inspector, the list) never
  * moves it: it opens on a press, and nothing moves under the pointer.
  */
+/** Room kept around what a turn keeps in sight: at the sides, and over and under it for the bars. */
+const TURN_MARGIN = 24;
+const TURN_MARGIN_TOP = 64;
+
 /** Whether the window was on its side when a session's canvas last measured its room. */
 const measured = new WeakMap<DesignSessionStore, { readonly landscape: boolean }>();
 /** A turn of the window under way: the view and the room it began from, on the side it left. */
