@@ -16,6 +16,7 @@ import type { MessagesTimelineRow } from "./timelineRows/row";
 import { turnRunCards } from "./__fixtures__/runCards";
 import { deliveryWords } from "./deliveryWords.logic";
 import { growsAsArrival } from "./useTimelineGrowth";
+import { openingWay, takenOfOpening } from "./useOpensInPlace";
 import { createEndFollow, endReach } from "./timelineEndFollow";
 
 const at = (time: string) => `2026-03-02T${time}:00.000Z`;
@@ -224,6 +225,31 @@ it("CS-GREWABOVE: Rows not yet drawn above the view taking a new estimate move t
   } finally {
     for (const name of Object.keys(browser)) Reflect.deleteProperty(globalThis, name);
   }
+});
+
+// witness: apps/web/src/components/chat/useOpensInPlace.ts |   return Math.max(0, at.pressedTop - (at.viewTop + at.fade + at.pressedHeight)); →   return Math.max(0, at.pressedTop - at.viewTop);
+it("CS-OPENWAY: An open pressed in the last row of a conversation followed to its end is taken up only until the pressed line stands under the top fade with a line's breath over it, decided as it is pressed; the rest grows down; at 1440 the crew card's Done of 484 px is taken whole; breaks: on a phone the line just pressed is thrown off the top of the view", () => {
+  const phone = openingWay({ pressedTop: 665, pressedHeight: 16, viewTop: 52, fade: 40 });
+  const wide = openingWay({ pressedTop: 613, pressedHeight: 16, viewTop: 65, fade: 48 });
+  // The view goes up by what the end carries; from where it stood as pressed, never past its way.
+  const steps = (way: number, grown: ReadonlyArray<number>) => {
+    let top = 1000;
+    const opened = { until: top + way };
+    return grown.map((grew) => {
+      const step = takenOfOpening(opened, grew, top);
+      top += step.carried;
+      return step;
+    });
+  };
+  expect({ phone, wide }).toEqual({ phone: 557, wide: 484 });
+  expect(steps(wide, [164, 128, 84, 49, 28, 15, 9, 4, 3])).toEqual(
+    [164, 128, 84, 49, 28, 15, 9, 4, 3].map((carried) => ({ carried, down: 0 })),
+  );
+  expect(steps(phone, [300, 200, 150])).toEqual([
+    { carried: 300, down: 0 },
+    { carried: 200, down: 0 },
+    { carried: 57, down: 93 },
+  ]);
 });
 
 // witness: apps/web/src/components/chat/useTimelineGrowth.ts |   if (row.steps) return false; →   if (row.steps && row.measured) return false;

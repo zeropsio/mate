@@ -101,7 +101,7 @@ import { useTimelineProposals } from "./useTimelineProposals";
 import { useCrewRunEnds } from "./useCrewRunEnds";
 import { useCrewCardsNewest } from "../ask/CrewRunCard";
 import { useEarlierTurnsAnchor } from "./useEarlierTurnsAnchor";
-import { useOpensInPlace } from "./useOpensInPlace";
+import { type OpenedAtEnd, useOpensInPlace } from "./useOpensInPlace";
 import { useTaskCardReveal } from "./taskCardReveal";
 import { ARRIVAL_GLIDE, footRoom, type RowReveal, useAskReveal } from "../ask/askReveal";
 import { usePublishConversationCards } from "./conversationCards";
@@ -766,6 +766,8 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   const [pauseViewportHeight, setPauseViewportHeight] = useState<number | undefined>();
   const [listReady, setListReady] = useState(false);
   const measuredRowsRef = useRef(new Map<string, MessagesTimelineRow>());
+  // An open pressed in the last row and how far the end may take it up (`useOpensInPlace`).
+  const openedRef = useRef<OpenedAtEnd | null>(null);
   const onListLoad = useCallback(() => {
     // A size equal to the estimate is measured too: LegendList records it without a
     // size-change callback. Its next streamed growth belongs to this loaded row.
@@ -812,6 +814,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     followingEnd,
     rowsHeldKey,
     contentInsetEndAdjustment,
+    openedRef,
   });
   const { holdAnswer, onTurnLands, onAnswerLands, onFoldWork } = useAnswerLanding({
     listRef,
@@ -833,6 +836,8 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     contentInsetEndAdjustment,
     timelineViewportElement,
     measuredRowsRef,
+    openedRef,
+    onHoldReading: onManualNavigation,
   });
 
   useMovedMessageGlide(listRef, rows);
@@ -908,7 +913,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     left: draftsLeft,
   });
 
-  useOpensInPlace(timelineViewportElement, listRef, onManualNavigation);
+  useOpensInPlace(timelineViewportElement, listRef, onManualNavigation, openedRef);
 
   const handleScroll = useTimelineScrollReading({
     listRef,

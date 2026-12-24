@@ -3,6 +3,7 @@ import type { LegendListProps, LegendListRef } from "@legendapp/list/react";
 import { historicalInsertions, endArrivals, carriedRowGrowth } from "./timelineRows/reading.logic";
 import type { MessagesTimelineRow } from "./timelineRows/row";
 import { STEPS_ATTRIBUTE } from "./useRowHeightSteps";
+import { takenOfOpening, type OpenedAtEnd } from "./useOpensInPlace";
 import type { useTimelineMotion } from "./useTimelineMotion";
 
 /**
@@ -43,6 +44,8 @@ export function useTimelineGrowth({
   contentInsetEndAdjustment,
   timelineViewportElement,
   measuredRowsRef,
+  openedRef,
+  onHoldReading,
 }: {
   listRef: RefObject<LegendListRef | null>;
   motion: ReturnType<typeof useTimelineMotion>;
@@ -58,6 +61,10 @@ export function useTimelineGrowth({
   contentInsetEndAdjustment: number;
   timelineViewportElement: HTMLDivElement | null;
   measuredRowsRef: RefObject<Map<string, MessagesTimelineRow>>;
+  /** An open at the end and its way (`useOpensInPlace`): the end takes no more of it. */
+  openedRef: { current: OpenedAtEnd | null };
+  /** The conversation stops following its end: what grows on grows down. */
+  onHoldReading: () => void;
 }) {
   const {
     endFollowRef,
@@ -184,11 +191,15 @@ export function useTimelineGrowth({
     (info) => {
       const previous = measuredRowsRef.current.get(info.itemKey);
       if (info.itemData !== undefined) measuredRowsRef.current.set(info.itemKey, info.itemData);
+      const stepping = (key: string) =>
+        timelineViewportElement?.querySelector(
+          `[data-timeline-root="${CSS.escape(key)}"] [${STEPS_ATTRIBUTE}]`,
+        ) != null;
+      const steps = stepping(info.itemKey);
+      // What a press opened is done stepping: the end is followed whole again.
+      if (openedRef.current !== null && !stepping(openedRef.current.row)) openedRef.current = null;
       const arriving = growsAsArrival({
-        steps:
-          timelineViewportElement?.querySelector(
-            `[data-timeline-root="${CSS.escape(info.itemKey)}"] [${STEPS_ATTRIBUTE}]`,
-          ) != null,
+        steps,
         measured: previous !== undefined,
         arrived: arrivedRows.has(info.itemKey),
         arriving: arrivingRowsRef.current.has(info.itemKey),
@@ -213,20 +224,44 @@ export function useTimelineGrowth({
           ? info.size - info.previous
           : 0;
       remeasurePositionRef.current?.();
-      if (!followingEndRef.current) return;
+      if (!followingEndRef.current) {
+        // Not followed, what was opened at the end is the reader's alone.
+        openedRef.current = null;
+        return;
+      }
+      // What a press opened in the last row: the end takes it only within its way, the rest grows
+      // down from there, for every step of it until the end is no longer followed.
+      const opened = openedRef.current?.row === info.itemKey && steps ? openedRef.current : null;
+      const top = listRef.current?.getScrollableNode()?.scrollTop ?? 0;
+      const { carried, down } =
+        opened === null ? { carried: grew, down: 0 } : takenOfOpening(opened, grew, top);
       endFollowRef.current?.observe();
       holdAnswer();
       queueMicrotask(() => {
         holdAnswer();
-        followEnd(grew + shrank);
+        // While what was opened steps, only its steps move the view: a glide under way would
+        // stand at the end past the way.
+        if (opened !== null) endFollowRef.current?.stop();
+        followEnd(carried + shrank);
+        if (down > 0) onHoldReading();
       });
+      // Its re-pin, a frame on, would stand at the end however far that is: past the way.
+      if (opened !== null) return;
       if (endRepinFrameRef.current !== null) return;
       endRepinFrameRef.current = requestAnimationFrame(() => {
         endRepinFrameRef.current = null;
         followEnd();
       });
     },
-    [arrivedRows, followEnd, holdAnswer, insertedHistory, timelineViewportElement],
+    [
+      arrivedRows,
+      followEnd,
+      holdAnswer,
+      insertedHistory,
+      onHoldReading,
+      openedRef,
+      timelineViewportElement,
+    ],
   );
   return { rowOrder, onItemSizeChanged };
 }

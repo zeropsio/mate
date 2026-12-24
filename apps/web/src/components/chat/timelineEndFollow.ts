@@ -157,6 +157,7 @@ export function createEndFollow({
   viewport,
   follows,
   room = () => 0,
+  until = () => undefined,
   unseen = () => false,
   tail,
   rows,
@@ -170,6 +171,11 @@ export function createEndFollow({
    * what an answered ask over the composer covered, while the view eases out of it.
    */
   readonly room?: () => number;
+  /**
+   * The furthest the end is followed to now, where an open pressed at the end may take the view
+   * no further (`useOpensInPlace`); none: the end itself.
+   */
+  readonly until?: () => number | undefined;
   /**
    * Its conversation is not shown yet (placed out of sight): nobody watches it glide, so it stands
    * at the end at once, and the conversation is shown standing still.
@@ -226,7 +232,9 @@ export function createEndFollow({
     readonly height: number;
   } | null = null;
   const endOf = (element: HTMLElement) => {
-    const end = Math.max(0, element.scrollHeight - element.clientHeight - room());
+    const whole = Math.max(0, element.scrollHeight - element.clientHeight - room());
+    const limit = until();
+    const end = limit === undefined ? whole : Math.min(whole, limit);
     if (kept !== null && (kept.element !== element || element.scrollHeight > kept.height + 0.5)) {
       kept = null;
     }

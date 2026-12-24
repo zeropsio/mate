@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from 
 import type { LegendListRef } from "@legendapp/list/react";
 import { useConversationOpeningUnderway } from "./ConversationOpeningStage";
 import { createEndFollow, type EndFollow, type OwnScroll } from "./timelineEndFollow";
+import type { OpenedAtEnd } from "./useOpensInPlace";
 import { foldTimelineWork } from "./timelineFold";
 import { ownRow } from "./timelineRows/tail.logic";
 import { resolveTimelineScrollAnchor } from "./timelineScrollAnchoring";
@@ -15,6 +16,7 @@ export function useTimelineMotion({
   followingEnd,
   rowsHeldKey,
   contentInsetEndAdjustment,
+  openedRef,
 }: {
   listRef: RefObject<LegendListRef | null>;
   askRoom: number;
@@ -23,6 +25,8 @@ export function useTimelineMotion({
   followingEnd: boolean;
   rowsHeldKey: string;
   contentInsetEndAdjustment: number;
+  /** An open pressed at the end: the end is followed no further than its way (`useOpensInPlace`). */
+  openedRef: { readonly current: OpenedAtEnd | null };
 }) {
   const previousContentInsetEndAdjustmentRef = useRef(contentInsetEndAdjustment);
   // The room the end follower stays out of: an answered ask's, which the view eases out of, and an
@@ -74,6 +78,7 @@ export function useTimelineMotion({
       // the scrolls it hears: the list's own reading goes stale mid-glide.
       follows: () => followingEndRef.current,
       room: () => followRoomRef.current,
+      until: () => openedRef.current?.until,
       // Placed out of sight, or still arriving with its opening, it stands at its end at once,
       // so it is shown standing still.
       unseen: () => !listPlacedRef.current || openingUnderwayRef.current,
@@ -101,7 +106,7 @@ export function useTimelineMotion({
       endFollow.stop();
       endFollowRef.current = null;
     };
-  }, [listRef]);
+  }, [listRef, openedRef]);
   // An answer landing (`onAnswerLands`): what it holds still, where it stood. The follower waits.
   const landingRef = useRef<{
     readonly element: HTMLElement;
