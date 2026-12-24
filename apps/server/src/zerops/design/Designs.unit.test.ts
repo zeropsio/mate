@@ -9,6 +9,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import type * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
+import * as Queue from "effect/Queue";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
@@ -634,6 +635,46 @@ it.effect(
         assert.isAbove(answer.version, "version" in seen ? seen.version : -1);
         const again = yield* first("design/demo");
         assert.isAbove("version" in again ? again.version : -1, answer.version);
+      }),
+    ),
+);
+
+// witness: apps/server/src/zerops/design/Designs.ts | ...(who === undefined || file.who !== undefined ? {} : { who }), → ...{},
+it.effect(
+  "DG-PERSONHAND: A person's write is told to the design's viewers naming that person in `who`, and this Mate's agent's write names nobody; breaks: two people at one Mate never learn that the other deleted or changed their work, since the canvas tells only another hand",
+  () =>
+    run(
+      Effect.gen(function* () {
+        const { designs } = yield* workspace({ "home.html": SCREEN });
+        const told = yield* Queue.unbounded<DesignEvent>();
+        yield* designs.subscribe("design/demo").pipe(
+          Stream.runForEach((event) => Queue.offer(told, event)),
+          Effect.forkScoped,
+        );
+        assert.strictEqual((yield* Queue.take(told))._tag, "snapshot");
+        const ben = { kind: "person", id: "u-ben", name: "Ben" } as const;
+        const write = (from: string, to: string, by: typeof ben | null) =>
+          Effect.andThen(
+            designs.write(
+              {
+                path: "design/demo",
+                edits: [{ file: "home.html", base: revisionOf(encode(from)), text: to }],
+              },
+              by,
+            ),
+            Queue.take(told),
+          );
+        const byBen = SCREEN.replace("Hello", "Hi");
+        const after = yield* write(SCREEN, byBen, ben);
+        assert.deepStrictEqual(
+          after._tag === "changed" ? after.files.map(({ who }) => who) : after._tag,
+          [[ben]],
+        );
+        const byAgent = yield* write(byBen, SCREEN, null);
+        assert.deepStrictEqual(
+          byAgent._tag === "changed" ? byAgent.files.map(({ who }) => who) : byAgent._tag,
+          [undefined],
+        );
       }),
     ),
 );

@@ -862,12 +862,24 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
                     ? new Set()
                     : new Set(files.flatMap(({ file }) => (before.files.has(file) ? [] : [file]))),
                 );
+                // A person's hand is named, so another person at this Mate's canvas can tell it from
+                // their own; this Mate's agent is no person and is never named as one.
+                const here = projectName(designPath);
+                const who =
+                  by === null || by === "project" || by.kind !== "person"
+                    ? undefined
+                    : [
+                        project === undefined || here === null
+                          ? by
+                          : { ...by, mate: project.designs.orderOf(here).seat },
+                      ];
                 yield* publish({
                   _tag: "changed",
                   files: withRows(
                     files.map((file) => ({
                       ...file,
                       by: by === "project" ? by : ("person" as const),
+                      ...(who === undefined || file.who !== undefined ? {} : { who }),
                     })),
                     rowed,
                   ),
