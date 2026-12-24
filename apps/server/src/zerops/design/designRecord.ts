@@ -45,12 +45,10 @@ const Theirs = Schema.Struct({
 });
 export type Theirs = typeof Theirs.Type;
 
-/** Where something taken away stood, and what it was: for an op that names it as its neighbour. */
+/** What a fold took away, as it was: brought back with its own ids where no step holds its bytes. */
 const Gone = Schema.Struct({
-  parent: Schema.String,
-  after: Schema.NullOr(Schema.String),
-  was: Schema.optionalKey(Schema.String),
-  ids: Schema.optionalKey(Schema.Array(Schema.String)),
+  was: Schema.String,
+  ids: Schema.Array(Schema.String),
 });
 
 /** A step a save of the project holds, known here, with when it was taken in. */
