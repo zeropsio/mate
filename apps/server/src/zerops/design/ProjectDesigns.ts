@@ -2338,9 +2338,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       if (!whole || pictures) lookNow(name);
     }).pipe(
       Effect.catchCause((cause) =>
-        Effect.logWarning("A write was not told to the other Mates", { cause }).pipe(
-          Effect.andThen(Effect.sync(() => lookNow(name))),
-        ),
+        Effect.logWarning("A write was not told to the other Mates", {
+          design: name,
+          files: writes.map(({ path: file }) => file),
+          cause,
+        }).pipe(Effect.andThen(Effect.sync(() => lookNow(name)))),
       ),
     );
 
