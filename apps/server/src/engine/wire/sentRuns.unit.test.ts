@@ -138,6 +138,43 @@ it.effect(
     }),
 );
 
+// witness: apps/server/src/engine/wire/records.ts | AND said.opened_seq > asked.opened_seq → AND said.opened_seq < asked.opened_seq
+it.effect(
+  "EW-ANSWERED: An opening sends, of a finished run, the Mate's words that answered each message sent into it, and none of its other words but its last; breaks: a question asked while the Mate worked stands without its answer once the page is loaded again",
+  () =>
+    Effect.gen(function* () {
+      const { world, opens } = yield* inWorld;
+      const says = (...words: ReadonlyArray<string>) =>
+        world.agent((provider, thread) =>
+          Effect.forEach(words, (text) =>
+            Effect.andThen(provider.say(thread, text), provider.write(thread, "src/a.ts", text)),
+          ),
+        );
+      const steers = (text: string) =>
+        world.tell({ _tag: "Steer", runId: RunId.make(`${mate}/r/1`), text });
+      yield* world.tell({ _tag: "Send", text: "Build the menu." });
+      yield* says("On it.", "Reading first.");
+      yield* steers("How long will it take?");
+      yield* steers("And why?");
+      yield* says("Two minutes: it builds twice.", "Now the styles.");
+      yield* steers("Is it blue?");
+      yield* says("Yes, blue.", "One more file.");
+      yield* world.agent((provider, thread) =>
+        Effect.andThen(provider.say(thread, "The menu stands."), provider.finish(thread)),
+      );
+      const items = (yield* opens).items as ReadonlyArray<Record<string, unknown>>;
+      expect(items.map(({ text }) => text)).toEqual([
+        "Build the menu.",
+        "How long will it take?",
+        "And why?",
+        "Two minutes: it builds twice.",
+        "Is it blue?",
+        "Yes, blue.",
+        "The menu stands.",
+      ]);
+    }),
+);
+
 // witness: apps/server/src/engine/wire/EngineWire.ts | keyToItem.set(row.live_key, row.item_id as ItemId); → continue;
 it.effect(
   "EW-OPEN-WRITING: A conversation opened while its answer is being written sends its messages first and goes on with the answer's text; breaks: an answer opened half written stays at what it held, or opens under a second message",

@@ -485,9 +485,9 @@ export const makeRecords = Effect.gen(function* () {
         `;
 
   /**
-   * What a window shows of a run whatever its state: a person's messages, crew cards, asks,
-   * published pages and the answer. By the runs' items (`+conversation_id`, as `runsById`), never
-   * a scan of every item.
+   * What a window shows of a run whatever its state: a person's messages, the Mate's next words
+   * after each one sent into the run, crew cards, asks, published pages and the answer. By the runs'
+   * items (`+conversation_id`, as `runsById`), never a scan of every item.
    */
   const shownItems = (
     conversation: ConversationId,
@@ -505,15 +505,27 @@ export const makeRecords = Effect.gen(function* () {
             AND (kind IN ('person', 'request')
               OR (kind = 'note' AND json_extract(body_json, '$.card') IS NOT NULL)
               OR (kind = 'call' AND json_extract(body_json, '$.result.page') IS NOT NULL)
+              OR (kind = 'note' AND item_id IN (
+                SELECT (
+                  SELECT said.item_id FROM engine_item AS said
+                  WHERE said.run_id = asked.run_id AND said.opened_seq > asked.opened_seq
+                    AND said.kind = 'note' AND json_extract(said.by_json, '$.kind') = 'mate'
+                  ORDER BY said.opened_seq LIMIT 1
+                )
+                FROM engine_item AS asked
+                WHERE ${sql.in("asked.run_id", runIds)} AND asked.kind = 'person'
+                  AND json_extract(asked.body_json, '$.delivery.state') = 'steered'
+              ))
               ${answers.length === 0 ? sql`` : sql`OR ${sql.in("item_id", answers)}`})
           ORDER BY opened_seq
         `;
   };
 
   /**
-   * What a window shows of its runs: the runs, every person message, crew card, request and
-   * answer, every page published above an answer, every open request (wherever it was asked), the
-   * newest items of each run not ended, the items loose of any run since its oldest run began, the
+   * What a window shows of its runs: the runs, every person message, the words that answered one
+   * sent into a run, every crew card, request and answer, every page published above an answer,
+   * every open request (wherever it was asked), the newest items of each run not ended, the items
+   * loose of any run since its oldest run began, the
    * background work whose end woke a run it holds (`trigger.wokenBy`), every job still running and
    * each one that ended since a working run began, wherever its run is, each with the call that
    * started it where its run is held, and every item `pinned` (`WindowPins`: a live crew run's
