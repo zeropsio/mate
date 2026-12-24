@@ -15,6 +15,7 @@ import { PAGE_READS } from "./change-canvas-reads.fixtures";
 
 const NOW_URL = new URL("./app-page.htm?no-inline", import.meta.url).href;
 const CHANGE_URL = new URL("./app-page-changed.htm?no-inline", import.meta.url).href;
+const COLOURS_URL = new URL("./app-page-colours.htm?no-inline", import.meta.url).href;
 const ignore = () => undefined;
 const APP = "hearth";
 const NUMBER = 12;
@@ -57,6 +58,13 @@ export const page = (key: string, name: string, path: string, extra: Partial<Rev
   }) satisfies ReviewPage;
 
 /** The beans page the change leaves as it was (it stands last: "Same as now"), then the home page. */
+/** A change of the home page's colours only: a calmer accent, a cooler grey on every quiet line. */
+export const COLOURS_PAGES = [
+  page("app", "app", "/", {
+    change: { copy: "Draft #12", at: { kind: "open", url: COLOURS_URL, address: draft } },
+  }),
+];
+
 export const PAGES = [
   page("app:beans", "app · Beans", "/beans", {
     change: { copy: "Draft #12", at: { kind: "open", url: NOW_URL, address: draft } },
@@ -77,7 +85,7 @@ const READ: Readonly<
     key,
     {
       height,
-      elements: boxes.map(([selector, tag, words, x, y, w, h]) => ({
+      elements: boxes.map(([selector, tag, words, x, y, w, h, look]) => ({
         selector,
         tag,
         words,
@@ -85,6 +93,7 @@ const READ: Readonly<
         y,
         w,
         h,
+        look,
       })),
     },
   ]),
@@ -114,7 +123,7 @@ const readOf =
   (as: Reads) =>
   (ask: PageAsk): PageReadState => {
     if (as === "reading") return { kind: "reading" };
-    const side = ask.url === CHANGE_URL ? "change" : "now";
+    const side = ask.url === CHANGE_URL ? "change" : ask.url === COLOURS_URL ? "colours" : "now";
     const size = ask.width <= 390 ? "phone" : "desktop";
     const read = READ[`${side}:${size}`] ?? { height: 900, elements: [] };
     const at = as === "signIn" ? new URL("/login?next=%2F", ask.url).href : ask.url;

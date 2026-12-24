@@ -23,7 +23,26 @@ export interface ElementBox {
   readonly y: number;
   readonly w: number;
   readonly h: number;
+  /**
+   * Where the walk was asked for looks (`boxesScript(limit, true)`): the few computed values a
+   * person would name, one `name=value` a line (colour, background, border, radius, shadow, face,
+   * size, weight, picture), so two reads of a page tell a change of look as they tell one of words.
+   */
+  readonly look?: string;
 }
+
+/** The names a look's lines go by, in the order they stand. */
+export const LOOK_NAMES = [
+  "colour",
+  "background",
+  "border",
+  "radius",
+  "shadow",
+  "face",
+  "size",
+  "weight",
+  "picture",
+] as const;
 
 /** The keyword a picture's PNG text chunk carries its boxes under (`pngText.ts`). */
 export const BOXES_KEYWORD = "mate:boxes";
@@ -59,10 +78,21 @@ interface Page {
     readonly display: string;
     readonly visibility: string;
     readonly opacity: string;
+    readonly color: string;
+    readonly backgroundColor: string;
+    readonly backgroundImage: string;
+    readonly borderTopWidth: string;
+    readonly borderTopStyle: string;
+    readonly borderTopColor: string;
+    readonly borderTopLeftRadius: string;
+    readonly boxShadow: string;
+    readonly fontFamily: string;
+    readonly fontSize: string;
+    readonly fontWeight: string;
   };
 }
 
-function elementBoxes(limit: number): string {
+function elementBoxes(limit: number, looks: boolean): string {
   const page = globalThis as unknown as Page;
   const document = page.document;
   // What a person points at: the page's parts, its words and its pictures; a plain box only where
@@ -134,6 +164,25 @@ function elementBoxes(limit: number): string {
     const words = own.replace(/\s+/gu, " ").trim();
     return words.length > 80 ? `${words.slice(0, 79)}…` : words;
   };
+  // The names stand in `LOOK_NAMES`' order; the walk carries no reference out of itself.
+  const lookOf = (element: El, style: ReturnType<Page["getComputedStyle"]>): string => {
+    const border =
+      style.borderTopStyle === "none" || style.borderTopWidth === "0px"
+        ? "none"
+        : `${style.borderTopWidth} ${style.borderTopStyle} ${style.borderTopColor}`;
+    const picture = element.localName === "img" ? (element.getAttribute("src") ?? "") : "";
+    return [
+      `colour=${style.color}`,
+      `background=${style.backgroundColor} ${style.backgroundImage.slice(0, 200)}`,
+      `border=${border}`,
+      `radius=${style.borderTopLeftRadius}`,
+      `shadow=${style.boxShadow.slice(0, 120)}`,
+      `face=${style.fontFamily.split(",")[0]!.trim().slice(0, 60)}`,
+      `size=${style.fontSize}`,
+      `weight=${style.fontWeight}`,
+      `picture=${picture.slice(0, 200)}`,
+    ].join("\n");
+  };
   const boxes: Array<{
     selector: string;
     tag: string;
@@ -142,6 +191,7 @@ function elementBoxes(limit: number): string {
     y: number;
     w: number;
     h: number;
+    look?: string;
   }> = [];
   const walk = (element: El) => {
     if (boxes.length >= limit || SKIP.has(element.localName)) return;
@@ -161,6 +211,7 @@ function elementBoxes(limit: number): string {
         y: Math.round(rect.top + page.scrollY),
         w: Math.round(rect.width),
         h: Math.round(rect.height),
+        ...(looks ? { look: lookOf(element, look) } : {}),
       });
     }
     // A picture's or a drawing's insides are no parts of their own.
@@ -171,9 +222,12 @@ function elementBoxes(limit: number): string {
   return JSON.stringify(boxes);
 }
 
-/** The walk as an expression a browser evaluates; its value is JSON text of `ElementBox[]`. */
-export const boxesScript = (limit = BOXES_LIMIT) =>
-  `(${elementBoxes.toString()})(${String(limit)})`;
+/**
+ * The walk as an expression a browser evaluates; its value is JSON text of `ElementBox[]`, each with
+ * its look where `looks` (a change's review compares them; a picture's boxes carry none).
+ */
+export const boxesScript = (limit = BOXES_LIMIT, looks = false) =>
+  `(${elementBoxes.toString()})(${String(limit)}, ${String(looks)})`;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -183,7 +237,7 @@ export function decodeBoxes(value: unknown, limit = BOXES_LIMIT): ReadonlyArray<
   if (!Array.isArray(value)) return [];
   return value.slice(0, limit).flatMap((entry): ElementBox[] => {
     if (!isRecord(entry)) return [];
-    const { selector, tag, words, x, y, w, h } = entry;
+    const { selector, tag, words, x, y, w, h, look } = entry;
     if (typeof selector !== "string" || selector.length === 0 || selector.length > 2048) return [];
     if (typeof tag !== "string" || !/^[a-z][a-z0-9-]*$/u.test(tag)) return [];
     const numbers = [x, y, w, h];
@@ -197,6 +251,7 @@ export function decodeBoxes(value: unknown, limit = BOXES_LIMIT): ReadonlyArray<
         y: y as number,
         w: w as number,
         h: h as number,
+        ...(typeof look === "string" ? { look: look.slice(0, 1200) } : {}),
       },
     ];
   });

@@ -98,7 +98,8 @@ export const pictureBatch = (url: string, width: number, file: string): string =
 /**
  * One page read for a change's review (`designs.readPage`): as `pictureBatch`, open at the width,
  * settle, down the page and back; with `file`, the whole page's picture there; then one eval that
- * answers where the browser ended, the page's whole height and its visible elements' boxes.
+ * answers where the browser ended, the page's whole height and its visible elements' boxes, each
+ * with its look.
  */
 export const pageReadBatch = (url: string, width: number, file: string | null): string =>
   JSON.stringify([
@@ -114,7 +115,7 @@ export const pageReadBatch = (url: string, width: number, file: string | null): 
     ...(file === null ? [] : [["screenshot", "--full", file]]),
     [
       "eval",
-      `JSON.stringify({ at: location.href, height: document.documentElement.scrollHeight, boxes: JSON.parse(${boxesScript(BOXES_LIMIT)}) })`,
+      `JSON.stringify({ at: location.href, height: document.documentElement.scrollHeight, boxes: JSON.parse(${boxesScript(BOXES_LIMIT, true)}) })`,
     ],
     ["close"],
   ]);

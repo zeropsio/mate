@@ -738,6 +738,9 @@ export function ReviewCanvasView(props: ReviewCanvasViewProps) {
               .filter((frame) => frame.side === "now" && frame.size === REVIEW_SIZES[0])
               .map((frame) => (
                 <RowHead
+                  colours={marks.some(
+                    (mark) => mark.kind === "colours" && mark.page.key === frame.page.key,
+                  )}
                   key={frame.page.key}
                   page={frame.page}
                   same={sameAsNow.has(frame.page.key)}
@@ -781,28 +784,44 @@ export function ReviewCanvasView(props: ReviewCanvasViewProps) {
                 />
               );
             })}
-            {marks.map((mark) => {
-              const frame = frames.find((each) => each.id === mark.frame);
-              const { element } = mark;
-              if (frame === undefined || used === frame.id || element.y >= frame.height)
-                return null;
+            {marks.flatMap((mark) => {
               const walking = walked !== null && walk[walked]?.id === mark.id;
-              return (
-                <div
-                  aria-hidden="true"
-                  className="absolute top-0 left-0 cursor-pointer rounded-mark"
-                  data-review-mark={mark.id}
-                  key={mark.id}
-                  style={{
-                    transform: `translate(${String(frame.x + element.x)}px, ${String(frame.y + element.y)}px)`,
-                    width: element.w,
-                    height: Math.min(element.h, frame.height - element.y),
-                    // One colour, as thin at every zoom; the one walked to a little stronger.
-                    outline: `calc(${walking ? "3px" : "1.5px"} / var(--vz, 1)) solid color-mix(in oklab, var(--color-primary) ${walking ? "90%" : "60%"}, transparent)`,
-                    outlineOffset: "calc(3px / var(--vz, 1))",
-                  }}
-                />
-              );
+              // The page's theme has no outline (its row says Colours); the one walked to shows
+              // where it stands now too.
+              if (mark.kind === "colours") return [];
+              return [
+                { id: mark.id, frame: mark.frame, element: mark.element, pressed: mark.id },
+                ...(walking && mark.was !== undefined
+                  ? [
+                      {
+                        id: `${mark.id}:was`,
+                        frame: frameId(mark.page.key, "now", mark.size),
+                        element: mark.was,
+                        pressed: undefined,
+                      },
+                    ]
+                  : []),
+              ].map(({ id, frame: frameOf, element, pressed }) => {
+                const frame = frames.find((each) => each.id === frameOf);
+                if (frame === undefined || used === frame.id || element.y >= frame.height)
+                  return null;
+                return (
+                  <div
+                    aria-hidden="true"
+                    className="absolute top-0 left-0 cursor-pointer rounded-mark"
+                    data-review-mark={pressed}
+                    key={id}
+                    style={{
+                      transform: `translate(${String(frame.x + element.x)}px, ${String(frame.y + element.y)}px)`,
+                      width: element.w,
+                      height: Math.min(element.h, frame.height - element.y),
+                      // One colour, as thin at every zoom; the one walked to a little stronger.
+                      outline: `calc(${walking ? "3px" : "1.5px"} / var(--vz, 1)) solid color-mix(in oklab, var(--color-primary) ${walking ? "90%" : "60%"}, transparent)`,
+                      outlineOffset: "calc(3px / var(--vz, 1))",
+                    }}
+                  />
+                );
+              });
             })}
             {frames
               .filter((frame) => frame.side === "now")
@@ -990,10 +1009,13 @@ const SIDE_HEAD: Readonly<Record<ReviewSideName, string>> = { now: "Now", change
 
 /**
  * A page's name and its address, once over its row at the left, above its frames' heads, at its
- * own size whatever the zoom; "Same as now" where it was read the same at every size.
+ * own size whatever the zoom; "Same as now" where it was read the same at every size, "Colours"
+ * where its theme's colours changed.
  */
 function RowHead(props: {
   readonly page: ReviewPage;
+  /** Its theme's colours changed: said here once, never on each element. */
+  readonly colours: boolean;
   readonly same: boolean;
   readonly x: number;
   readonly y: number;
@@ -1016,6 +1038,7 @@ function RowHead(props: {
           <span className="font-medium text-foreground">{page.name}</span>
           <span className="opacity-70">{` ${page.path}`}</span>
           {props.same ? <span className="opacity-70"> · Same as now</span> : null}
+          {props.colours ? <span className="opacity-70"> · Colours</span> : null}
         </span>
       </div>
     </div>

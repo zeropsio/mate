@@ -230,9 +230,14 @@ export function elementChangedSince(
 
 /** One difference between a page as it is now and as the change makes it, on the side it shows. */
 export interface PageDifference {
-  /** `gone` stands on "Now"; the others on "This change". */
-  readonly kind: "words" | "new" | "size" | "gone";
+  /**
+   * `gone` stands on "Now"; the others on "This change". `look`: its own colours, borders, type or
+   * picture; `colours`: the page's theme, one colour changed on many elements, said once.
+   */
+  readonly kind: "words" | "new" | "size" | "look" | "gone" | "colours";
   readonly element: DesignPageElement;
+  /** The same element as it is now, where it is one of both. */
+  readonly was?: DesignPageElement;
 }
 
 /** A size differs past a tenth of itself and a few pixels: less is the page reflowing around. */
@@ -246,15 +251,31 @@ const inside = (inner: DesignPageElement, outer: DesignPageElement) =>
   inner.x + inner.w <= outer.x + outer.w &&
   inner.y + inner.h <= outer.y + outer.h;
 
+/** The look's lines that changed, each `name from → to` as one key. */
+function lookChanges(was: string | undefined, now: string | undefined): ReadonlyArray<string> {
+  if (was === undefined || now === undefined || was === now) return [];
+  const before = new Map(was.split("\n").map((line) => [line.slice(0, line.indexOf("=")), line]));
+  return now
+    .split("\n")
+    .filter((line) => before.get(line.slice(0, line.indexOf("="))) !== line)
+    .map((line) => `${before.get(line.slice(0, line.indexOf("="))) ?? ""} → ${line}`);
+}
+/** Lines of a theme: colours, backgrounds and borders. */
+const COLOUR_LINE = /^(colour|background|border)=/u;
+/** One colour changed on at least this many elements (none inside another) is the page's theme. */
+const THEME_LEAST = 6;
+
 /**
  * What differs between two reads of a page at one width, element by element: an element of the
  * change is the same as one of now by its tag and words, else by its place in the page
  * (`selector`). The same, it differs where its size does by more than a tenth (a move alone, or a
  * reflow, follows from what changed around it, never a difference of its own; nor does a size a
- * sibling's coming or going made); by its place only, its words changed; matched by
- * neither, it is new. An element of now that nothing of the change matches is gone. Only the
- * innermost of words and sizes is kept (a section's words change with its heading's), and only the
- * outermost of what is new or gone (a new section's insides are new with it).
+ * sibling's coming or going made), or where its look does; by its place only, its words changed;
+ * matched by neither, it is new. An element of now that nothing of the change matches is gone.
+ * Only the innermost of words and sizes is kept (a section's words change with its heading's), and
+ * only the outermost of what is new or gone (a new section's insides are new with it) and of looks
+ * (what a restyled box holds changes with it). One colour changed on many elements is the page's
+ * theme: said once (`colours`), never on each.
  */
 export function pageDifferences(
   now: ReadonlyArray<DesignPageElement>,
@@ -267,7 +288,7 @@ export function pageDifferences(
       nowByWords.set(key(element), [...(nowByWords.get(key(element)) ?? []), element]);
   const nowBySelector = new Map(now.map((element) => [element.selector, element]));
   const matched = new Set<DesignPageElement>();
-  const found: Array<PageDifference & { readonly was?: DesignPageElement }> = [];
+  const found: Array<PageDifference & { readonly changes?: ReadonlyArray<string> }> = [];
   for (const element of change) {
     const same =
       element.words === ""
@@ -280,36 +301,73 @@ export function pageDifferences(
       continue;
     }
     matched.add(was);
+    const changes = lookChanges(was.look, element.look);
     if (was.words !== element.words) found.push({ kind: "words", element, was });
     else if (resized(was.w, element.w) || resized(was.h, element.h))
       found.push({ kind: "size", element, was });
+    else if (changes.length > 0) found.push({ kind: "look", element, was, changes });
   }
   for (const element of now) if (!matched.has(element)) found.push({ kind: "gone", element });
+
+  // A look that changed only as the box around it did is that box's.
+  const looks = found.filter((difference) => difference.kind === "look");
+  const ownLooks = looks.filter(
+    (difference) =>
+      !looks.some(
+        (outer) =>
+          inside(difference.element, outer.element) &&
+          (difference.changes ?? []).every((line) => (outer.changes ?? []).includes(line)),
+      ),
+  );
+  // The theme: a colour line changed the same way on many of those.
+  const counts = new Map<string, number>();
+  for (const difference of ownLooks)
+    for (const line of difference.changes ?? [])
+      if (COLOUR_LINE.test(line)) counts.set(line, (counts.get(line) ?? 0) + 1);
+  const theme = new Set([...counts].filter(([, n]) => n >= THEME_LEAST).map(([line]) => line));
+
   const gone = found.filter((difference) => difference.kind === "gone");
-  const shown = found.filter(({ kind }) => kind !== "gone");
-  return found
-    .filter((difference) => {
-      if (difference.kind === "new" || difference.kind === "gone")
-        return !found.some(
-          (other) => other.kind === difference.kind && inside(difference.element, other.element),
-        );
-      // Words or a size that change with what changed inside them (or went from inside them),
-      // and a size that follows from a sibling that came or went.
-      const { was } = difference;
-      const siblings = (selector: string) =>
-        found.some(
-          (other) =>
-            (other.kind === "new" || other.kind === "gone") &&
-            parentOf(other.element.selector) === parentOf(selector),
-        );
+  const shown = found.filter(({ kind }) => kind !== "gone" && kind !== "look");
+  const kept = found.filter((difference) => {
+    if (difference.kind === "look")
       return (
-        !shown.some((other) => inside(other.element, difference.element)) &&
-        (was === undefined || !gone.some((other) => inside(other.element, was))) &&
-        !(
-          difference.kind === "size" &&
-          (siblings(difference.element.selector) || (was !== undefined && siblings(was.selector)))
-        )
+        ownLooks.includes(difference) && (difference.changes ?? []).some((line) => !theme.has(line))
       );
-    })
-    .map(({ kind, element }) => ({ kind, element }));
+    if (difference.kind === "new" || difference.kind === "gone")
+      return !found.some(
+        (other) => other.kind === difference.kind && inside(difference.element, other.element),
+      );
+    // Words or a size that change with what changed inside them (or went from inside them),
+    // and a size that follows from a sibling that came or went.
+    const { was } = difference;
+    const siblings = (selector: string) =>
+      found.some(
+        (other) =>
+          (other.kind === "new" || other.kind === "gone") &&
+          parentOf(other.element.selector) === parentOf(selector),
+      );
+    return (
+      !shown.some((other) => inside(other.element, difference.element)) &&
+      (was === undefined || !gone.some((other) => inside(other.element, was))) &&
+      !(
+        difference.kind === "size" &&
+        (siblings(difference.element.selector) || (was !== undefined && siblings(was.selector)))
+      )
+    );
+  });
+  const out: PageDifference[] = kept.map(({ kind, element, was }) =>
+    was === undefined ? { kind, element } : { kind, element, was },
+  );
+  if (theme.size === 0) return out;
+  // The theme stands for the whole page: its first screen, on both sides.
+  const page = {
+    selector: "body",
+    tag: "body",
+    words: "",
+    x: 0,
+    y: 0,
+    w: Math.max(0, ...change.map((element) => element.x + element.w)),
+    h: 900,
+  };
+  return [{ kind: "colours", element: page, was: page }, ...out];
 }

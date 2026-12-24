@@ -1,6 +1,6 @@
 import { ReviewCanvasView } from "~/components/zerops/designs/review/ReviewCanvas";
 
-import { changeCanvasScene, draft, page, PAGES } from "./change-canvas.fixtures";
+import { changeCanvasScene, COLOURS_PAGES, draft, page, PAGES } from "./change-canvas.fixtures";
 import states from "./change-canvas.states";
 import { defineFlow } from "./mount";
 
@@ -9,6 +9,7 @@ export default defineFlow(states, {
   frame: "page",
   states: {
     pages: changeCanvasScene(PAGES),
+    colours: changeCanvasScene(COLOURS_PAGES),
     "no-before": changeCanvasScene([
       page("docs", "docs", "/", { now: { copy: "Merged app", at: { kind: "none" } } }),
     ]),

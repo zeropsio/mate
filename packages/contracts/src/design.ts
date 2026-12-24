@@ -423,6 +423,8 @@ export const DesignPageElement = Schema.Struct({
   y: Schema.Number,
   w: Schema.Number,
   h: Schema.Number,
+  /** The few computed values a person names it by, one `name=value` a line (`elementBoxes.ts`). */
+  look: Schema.optionalKey(Schema.String),
 });
 export type DesignPageElement = typeof DesignPageElement.Type;
 

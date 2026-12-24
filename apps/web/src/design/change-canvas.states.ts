@@ -4,6 +4,10 @@ export default {
   area: "Review",
   states: [
     { id: "pages", label: "Two pages, each now and with the change, desktop and phone" },
+    {
+      id: "colours",
+      label: "A change of colours only: its theme said once, its own colours marked",
+    },
     { id: "no-before", label: "A part nothing runs merged: no before to stand beside" },
     { id: "asleep", label: "The change's copy is asleep: it wakes from its place" },
     { id: "no-mate", label: "Nobody to ask: notes, and no press that sends them" },
