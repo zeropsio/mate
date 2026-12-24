@@ -236,7 +236,18 @@ export function PressSection() {
         ),
       );
       const name = newFieldName(picked.field.words, taken);
-      naming.push({ kind: "attribute", nodes: [picked.field.node], name: "name", value: name });
+      // Radios that stand together take the name each, and the value their option offers.
+      const group = picked.field.group ?? [];
+      naming.push({
+        kind: "attribute",
+        nodes: group.length > 0 ? group.map((each) => each.node) : [picked.field.node],
+        name: "name",
+        value: name,
+      });
+      for (const each of group) {
+        if (!each.written)
+          naming.push({ kind: "attribute", nodes: [each.node], name: "value", value: each.value });
+      }
       chosen = { ...chosen, name };
       named = { ...picked.field, name };
     }

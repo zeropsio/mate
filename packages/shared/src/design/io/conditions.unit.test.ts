@@ -99,7 +99,7 @@ it("DIO-PLAYNAME: A field named from its words never takes a name another elemen
 });
 
 // witness: packages/shared/src/design/io/conditions.ts | if (isSecretField(node.attributes) || type === "hidden") kind = null; → if (type === "hidden") kind = null;
-it("DIO-PLAYFIELDS: A condition can name each named field of the design once, a group of radios as one with its options, and this screen's unnamed fields, this screen's first; never a password or a card's number, nor an unnamed button that leads somewhere", () => {
+it("DIO-PLAYFIELDS: A condition can name each named field of the design once, a group of radios as one with its options, named or standing together unnamed, by the question it answers, and this screen's unnamed fields, this screen's first; never a password or a card's number, nor an unnamed button that leads somewhere", () => {
   const checkout = readScreen(
     '<body><form><label>Email <input name="email" type="email"></label><input name="pass" type="password"><input name="card" autocomplete="cc-number"><label><input type="checkbox"> Gift wrap</label><label><input type="radio" name="plan" value="pro"> Pro</label><label><input type="radio" name="plan" value="team"> Team</label><button>Pay</button></form><button data-go="home.html">Home</button><button type="button">Add note</button></body>',
   );
@@ -124,6 +124,28 @@ it("DIO-PLAYFIELDS: A condition can name each named field of the design once, a 
     { value: "pro", words: "Pro" },
     { value: "team", words: "Team" },
   ]);
+  const book = readScreen(
+    '<body><div><p>Which boat?</p><label><input type="radio"> Morning</label><label><input type="radio" value="late"> Evening</label></div><fieldset><legend>Meal</legend><label><input type="radio" name="meal" value="fish"> Fish</label></fieldset></body>',
+  );
+  const [boat, meal] = conditionFields(
+    [{ screen: "book.html", tree: book }],
+    "book.html",
+    () => false,
+  );
+  expect([boat!.name, boat!.kind, boat!.words, boat!.options]).toEqual([
+    null,
+    "choice",
+    "Which boat?",
+    [
+      { value: "morning", words: "Morning" },
+      { value: "late", words: "Evening" },
+    ],
+  ]);
+  expect(boat!.group?.map((each) => [each.value, each.written])).toEqual([
+    ["morning", false],
+    ["late", true],
+  ]);
+  expect([meal!.name, meal!.words]).toEqual(["meal", "Meal"]);
 });
 
 // witness: packages/shared/src/design/io/conditions.ts | (condition.value === null && (field?.kind === "text" || field?.kind === "check"))); → (condition.value === null && field !== null));

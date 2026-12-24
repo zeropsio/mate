@@ -200,6 +200,15 @@ export interface ConditionField {
   /** Where it stands: the first screen that has it. */
   readonly screen: string;
   readonly node: NodeId;
+  /**
+   * Radios that stand together with no name: each takes the name as one is chosen, and the value
+   * its option offers where it has none written (`written` false).
+   */
+  readonly group?: ReadonlyArray<{
+    readonly node: NodeId;
+    readonly value: string;
+    readonly written: boolean;
+  }>;
 }
 
 const TEXT_TYPES = /^(?:|text|email|tel|url|search|number|date|time|datetime-local|month|week)$/u;
@@ -208,6 +217,68 @@ const TEXT_TYPES = /^(?:|text|email|tel|url|search|number|date|time|datetime-loc
 export const isSecretField = (attributes: ReadonlyMap<string, string>): boolean =>
   /^(?:password|file)$/iu.test(attributes.get("type") ?? "") ||
   /\bcc-/iu.test(attributes.get("autocomplete") ?? "");
+
+/** An element's words as a person reads them. */
+const wordsOf = (node: ScreenNode) => node.text?.trim() || node.label;
+
+/** Whether an element holds a field, a choice or a button. */
+const holdsField = (tree: ScreenTree, node: ScreenNode): boolean =>
+  /^(?:input|select|textarea|button)$/u.test(node.tag) ||
+  node.children.some((child) => {
+    const inner = tree.nodes.get(child);
+    return inner !== undefined && holdsField(tree, inner);
+  });
+
+/**
+ * Where a choice's options stand together: the fieldset or radio group that holds it, else what
+ * holds it (past its own label).
+ */
+function choiceHolder(tree: ScreenTree, node: ScreenNode): ScreenNode | null {
+  let holder = node.parent === null ? undefined : tree.nodes.get(node.parent);
+  if (holder?.tag === "label")
+    holder = holder.parent === null ? undefined : tree.nodes.get(holder.parent);
+  for (let at: ScreenNode | undefined = holder; at !== undefined;) {
+    if (at.tag === "fieldset" || at.attributes.get("role") === "radiogroup") return at;
+    at = at.parent === null ? undefined : tree.nodes.get(at.parent);
+  }
+  return holder ?? null;
+}
+
+/**
+ * The question a choice answers ("Which boat?"): its fieldset's legend, its group's own name
+ * (`aria-label`, `aria-labelledby`), else the words that stand just before it where it stands.
+ */
+function questionOf(tree: ScreenTree, holder: ScreenNode | null, first: ScreenNode): string | null {
+  if (holder === null) return null;
+  const said = holder.attributes.get("aria-label")?.trim();
+  if (said) return said;
+  const by = holder.attributes.get("aria-labelledby")?.trim();
+  if (by) {
+    for (const other of tree.nodes.values())
+      if (other.attributes.get("id") === by) return wordsOf(other);
+  }
+  const children = holder.children.flatMap((child) => tree.nodes.get(child) ?? []);
+  if (holder.tag === "fieldset") {
+    const legend = children.find((child) => child.tag === "legend");
+    if (legend) return wordsOf(legend);
+  }
+  // The child of the holder the choice stands in, and the words before it.
+  let top: ScreenNode | undefined = first;
+  while (top !== undefined && top.parent !== holder.id)
+    top = top.parent === null ? undefined : tree.nodes.get(top.parent);
+  const at = top === undefined ? -1 : children.indexOf(top);
+  for (let index = at - 1; index >= 0; index -= 1) {
+    const before = children[index]!;
+    if (holdsField(tree, before)) break;
+    const words = wordsOf(before);
+    if (before.text?.trim() || /^(?:h[1-6]|p|span|strong|label|legend)$/u.test(before.tag))
+      return words;
+  }
+  // A choice that stands alone in its holder: the words before the holder.
+  return holder.tag === "label" || holder.parent === null
+    ? null
+    : questionOf(tree, tree.nodes.get(holder.parent) ?? null, holder);
+}
 
 /** What a person reads for a field: its label's words, its own name for itself, its hint. */
 function fieldWords(tree: ScreenTree, node: ScreenNode): string {
@@ -224,6 +295,7 @@ function fieldWords(tree: ScreenTree, node: ScreenNode): string {
   return (
     node.attributes.get("aria-label")?.trim() ||
     node.attributes.get("placeholder")?.trim() ||
+    (node.tag === "select" ? questionOf(tree, choiceHolder(tree, node), node) : null) ||
     node.label
   );
 }
@@ -249,6 +321,7 @@ export function conditionFields(
     ...trees.filter((each) => each.screen !== here),
   ];
   const out: ConditionField[] = [];
+  const groupsSeen = new Set<string>();
   const optionsOf = new Map<string, Array<{ value: string; words: string }>>();
   for (const { screen, tree } of ordered) {
     for (const node of tree.nodes.values()) {
@@ -260,13 +333,49 @@ export function conditionFields(
       else if (node.tag === "input") {
         if (isSecretField(node.attributes) || type === "hidden") kind = null;
         else if (type === "checkbox") kind = "check";
-        else if (type === "radio") kind = name === null ? null : "choice";
+        else if (type === "radio") kind = "choice";
         else if (/^(?:submit|button|image)$/u.test(type)) kind = "button";
         else if (TEXT_TYPES.test(type)) kind = "text";
       } else if (node.tag === "button") kind = "button";
       if (kind === null) continue;
       if (kind === "button" && name === null && (isPress(node) || inForm(tree, node))) continue;
       if (name === null && screen !== here) continue;
+      // Radios with no name that stand together are one choice: offered once, by its first.
+      if (type === "radio" && name === null) {
+        const holder = choiceHolder(tree, node);
+        const key = `${screen}:${holder?.id ?? ""}`;
+        if (groupsSeen.has(key)) continue;
+        groupsSeen.add(key);
+        const radios = [...tree.nodes.values()].filter(
+          (each) =>
+            each.tag === "input" &&
+            (each.attributes.get("type") ?? "").toLowerCase() === "radio" &&
+            !each.attributes.get("name")?.trim() &&
+            choiceHolder(tree, each)?.id === holder?.id,
+        );
+        const values = new Set<string>();
+        const group = radios.map((radio) => {
+          const own = radio.attributes.get("value");
+          const value = own ?? newFieldName(fieldWords(tree, radio), values);
+          values.add(value);
+          return {
+            node: radio.id,
+            value,
+            words: fieldWords(tree, radio),
+            written: own !== undefined,
+          };
+        });
+        out.push({
+          name: null,
+          kind: "choice",
+          words: questionOf(tree, holder, node) ?? "Choice",
+          options: group.map(({ value, words }) => ({ value, words })),
+          screen,
+          node: node.id,
+          group: group.map(({ node: id, value, written }) => ({ node: id, value, written })),
+        });
+        continue;
+      }
       // A radio is one option of the group its name makes; a select's options are its own.
       const options: Array<{ value: string; words: string }> =
         node.tag === "select"
@@ -290,7 +399,10 @@ export function conditionFields(
         out.push({
           name,
           kind,
-          words: type === "radio" ? nameWords(name) : fieldWords(tree, node),
+          words:
+            type === "radio"
+              ? (questionOf(tree, choiceHolder(tree, node), node) ?? nameWords(name))
+              : fieldWords(tree, node),
           options,
           screen,
           node: node.id,
