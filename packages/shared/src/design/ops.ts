@@ -1461,6 +1461,14 @@ export function undoOf(
 ):
   | { readonly step: OpStep; readonly told: ReadonlyArray<LostOp> }
   | { readonly refused: ReadonlyArray<LostOp> } {
+  // Undoing a redo is undoing what it brought back: the same step, kept where it must be.
+  const named = (one: Op | undefined) =>
+    one?.op === "undo"
+      ? now.steps.find((each) => each.file === step.file && stepKey(each) === stepKey(one.of))
+      : undefined;
+  const undone = step.ops.length === 1 ? named(step.ops[0]) : undefined;
+  const brought = undone?.ops.length === 1 ? named(undone.ops[0]) : undefined;
+  if (brought !== undefined) return undoOf(brought, now, clock);
   const standing = new Set(["body", ...now.ids.values()]);
   const stamp = { clock: step.clock, seat: step.seat };
   const after = placedOf(step.file, now.steps).filter((one) => one.live && later(one.stamp, stamp));

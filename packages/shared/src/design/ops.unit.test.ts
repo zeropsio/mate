@@ -536,6 +536,31 @@ describe("structure decided by the order", () => {
     });
   });
 
+  // witness: packages/shared/src/design/ops.ts | const brought = undone?.ops.length === 1 ? named(undone.ops[0]) : undefined; → const brought = undefined as OpStep | undefined;
+  it("DSG-OPS-UNDOREDO: Undoing a redo is undoing what it brought back: an addition somebody changed inside since is kept and said, as for the first undo, and an undo of nothing else is refused; breaks: Ben's undo after his redo takes away the card Ana drew inside meanwhile", () => {
+    const made = step("mira", 2, {
+      op: "insert",
+      id: "s:mira:2:0",
+      parent: "body",
+      after: null,
+      html: "<div>Card</div>",
+    });
+    const undo = step("mira", 3, { op: "undo", of: { seat: "mira", clock: 2 } });
+    const redo = step("mira", 4, { op: "undo", of: { seat: "mira", clock: 3 } });
+    const inside = step("juno", 5, {
+      op: "insert",
+      id: "s:juno:5:0",
+      parent: "s:mira:2:0",
+      after: null,
+      html: "<p>Ana</p>",
+    });
+    const steps = [made, undo, redo, inside];
+    // Nothing of it can be done: refused, and said with who drew inside.
+    expect(undoOf(redo, { steps, ids: pageNow(FILE, start, steps).ids }, 6)).toEqual({
+      refused: [{ step: made, op: made.ops[0], by: { seat: "juno", clock: 5 } }],
+    });
+  });
+
   // witness: packages/shared/src/design/ops.ts | if (typeof kid !== "string") return kid; → if (typeof kid !== "string") return "";
   it("DSG-OPS-WORDS: Words set on an element keep the elements it holds, so a deletion taken back inside it and the words both stand; breaks: setting a heading's words takes away the badge brought back inside it", () => {
     const start2 = project(page("<h3>Hi <span>new</span></h3>"));
