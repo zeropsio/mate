@@ -157,8 +157,6 @@ export function takeSave(input: {
   readonly log: ReadonlyArray<OpStep>;
   /** The counter a commit from outside is judged at. */
   readonly clock: number;
-  /** What earlier folds here took away, by file: what the saving Mate's fold read beside its steps. */
-  readonly gone: ReadonlyMap<string, GonePlaces>;
 }): {
   readonly project: ReadonlyMap<string, IdText>;
   /** Of `steps`, those the save holds. */
@@ -210,7 +208,6 @@ export function takeSave(input: {
         ? before
         : fileNow(file, before, [...input.log.filter((step) => step.file === file), ...own], {
             theme: themeBefore,
-            ...(input.gone.get(file) === undefined ? {} : { gone: input.gone.get(file)! }),
           }).file;
     const rest = fileOps(file, put, after, stamp);
     if (said !== undefined && before !== null && isPage(file)) {

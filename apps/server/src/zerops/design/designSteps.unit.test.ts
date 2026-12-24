@@ -98,7 +98,6 @@ describe("a design's steps and saves, as ops on element ids", () => {
       steps: [step],
       log: [],
       clock: 6,
-      gone: new Map(),
     });
     assert.deepStrictEqual(read.logged, [step]);
   });
@@ -112,7 +111,6 @@ describe("a design's steps and saves, as ops on element ids", () => {
       steps: [],
       log: [],
       clock: 1,
-      gone: new Map(),
     }).project;
     const card = [...named.get(HOME)!.ids.values()][1]!;
     // Somebody's git adds a card and names nothing.
@@ -123,7 +121,6 @@ describe("a design's steps and saves, as ops on element ids", () => {
       steps: [],
       log: [],
       clock: 2,
-      gone: new Map(),
     }).project.get(HOME)!;
     assert.deepStrictEqual([...carried.ids.values()], [`c:${K1}:0`, card, `c:${K2}:2`]);
     const recolour = [{ op: "class" as const, id: card, name: "red", to: true, from: false }];

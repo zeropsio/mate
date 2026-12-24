@@ -970,7 +970,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           steps: [],
           log: [],
           clock: 0,
-          gone: new Map(),
         });
         project = new Map(took.project);
       }
@@ -994,7 +993,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           steps: [...mine, ...theirs].map(({ step }) => step),
           log: known ? log.map(({ step }) => step) : [],
           clock: clock + 1,
-          gone: goneIn(record),
         });
         project = new Map(took.project);
         const held = new Set(took.held);
