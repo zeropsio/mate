@@ -19,7 +19,7 @@ const remote = (url: string): NonNullable<GitRepositoryFacts["remote"]> => ({
 const updatedAt = "2026-11-20T00:00:00Z";
 
 // witness: apps/web/src/components/zerops/ZeropsGitPage.logic.ts | if (address === undefined) return "Only in Mate"; → if (address === undefined || githubName(address) === null) return "Only in Mate";
-it("MN79: A repository's row says where its code also lives from its remote on any host, else what it follows, else that it is only in Mate; breaks: a repository on another host than GitHub reads as only in Mate", () => {
+it("MN79: A repository's row says where its code also lives from its remote on any host, else what it was brought in from once, else that it is only in Mate; breaks: a repository on another host than GitHub reads as only in Mate, or one Mate keeps says it follows GitHub while a push there never arrives", () => {
   expect(repositoryWhere({ updatedAt, remote: remote("https://github.com/acme/app.git") })).toBe(
     "GitHub acme/app",
   );
@@ -30,7 +30,7 @@ it("MN79: A repository's row says where its code also lives from its remote on a
     repositoryWhere({ updatedAt, remote: remote("https://git.example.com/team/app.git") }),
   ).toBe("git.example.com team/app");
   expect(repositoryWhere({ updatedAt, follows: "https://github.com/acme/app.git" })).toBe(
-    "Follows GitHub acme/app",
+    "Brought in from GitHub acme/app",
   );
   expect(repositoryWhere({ updatedAt })).toBe("Only in Mate");
   expect(repositoryWhere(undefined)).toBeUndefined();

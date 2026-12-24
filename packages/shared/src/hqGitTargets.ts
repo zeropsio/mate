@@ -119,7 +119,7 @@ const REMOTE_WORDS: Record<KnownRemoteRefusalReason, string> = {
   disconnect_required:
     "Another repository is connected here. Remove its Git environments and disconnect it before connecting this one.",
   followed_elsewhere:
-    "This repository already follows another GitHub repository. Stop following it on its page in Mate, then pick this one.",
+    "This repository's code came from another GitHub repository. Stop reading from that one on its page in Mate, then pick this one.",
   address_review:
     "The repository address changed. Review and confirm its new address before continuing.",
   repository_changed:

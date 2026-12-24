@@ -21,7 +21,7 @@ import { couldntRead, hqRefusalWords } from "@t3tools/client-runtime/zerops/hq";
 import type { GitSearch } from "~/components/zerops/gitBrowser/gitSearch";
 import { githubName, hostWords } from "@t3tools/client-runtime/zerops/repoState";
 
-/** The remote or followed repository's host and path, if HQ has named one. */
+/** The host and path of the repository's remote, or of the one its code was brought in from once: later pushes there reach Mate only when a Mate brings them in. */
 export function repositoryWhere(facts: GitRepositoryFacts | undefined): string | undefined {
   if (facts === undefined) return undefined;
   const address = facts.remote?.url ?? facts.follows;
@@ -29,7 +29,7 @@ export function repositoryWhere(facts: GitRepositoryFacts | undefined): string |
   const path =
     githubName(address) ??
     new URL(address).pathname.replace(/^\/+|\/+$/gu, "").replace(/\.git$/u, "");
-  return `${facts.remote == null ? "Follows " : ""}${hostWords(address)} ${path}`;
+  return `${facts.remote == null ? "Brought in from " : ""}${hostWords(address)} ${path}`;
 }
 
 /** One application, as the page asks about it. */

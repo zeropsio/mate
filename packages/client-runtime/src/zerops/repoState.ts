@@ -252,7 +252,7 @@ export function repoState(
     if (follows !== undefined)
       return {
         destination: remoteDestination(follows),
-        line: "Follows it · Mate keeps the code",
+        line: "Brought in from there once · Mate keeps the code",
         tone: "quiet",
         fix: "connect",
       };

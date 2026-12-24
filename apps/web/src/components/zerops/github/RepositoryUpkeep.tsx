@@ -148,7 +148,7 @@ const PANEL_LABELS: Record<Exclude<Panel, null | "limit">, (repo: string) => str
   fix: () => "How to fix diverged mains",
   disconnect: (repo) => `Disconnect ${repo}`,
   token: (repo) => `Replace the token for ${repo}`,
-  unfollow: (repo) => `Stop following for ${repo}`,
+  unfollow: (repo) => `Stop reading from GitHub for ${repo}`,
   delete: (repo) => `Delete ${repo} from Mate`,
 };
 
@@ -333,7 +333,7 @@ function useRepositoryUpkeepSlots(
         return (
           <MenuItem onClick={() => open("unfollow", null)}>
             <UnlinkIcon aria-hidden="true" />
-            Stop following…
+            Stop reading from it…
           </MenuItem>
         );
       case "delete":
@@ -410,7 +410,7 @@ function useRepositoryUpkeepSlots(
             />
           ) : panel === "unfollow" ? (
             <Confirm
-              action="Stop following"
+              action="Stop reading"
               busy={busy}
               onCancel={() => setPanel(null)}
               onConfirm={async () => {
@@ -423,7 +423,7 @@ function useRepositoryUpkeepSlots(
                   setAnswer(
                     stoppedWords(
                       cause,
-                      "Stopping the follow wasn't confirmed. Check it before trying again.",
+                      "Stopping it wasn't confirmed. Check it before trying again.",
                     ),
                   );
                   setPanel(null);
@@ -431,10 +431,10 @@ function useRepositoryUpkeepSlots(
                   setBusy(false);
                 }
               }}
-              title={`Stop following ${state.destination?.label ?? "it"}?`}
+              title={`Stop reading from ${state.destination?.label ?? "it"}?`}
             >
-              Its Mates no longer fetch it and Mate alone keeps the code. The repository stays on
-              GitHub.
+              Its Mates can no longer bring in new commits from it, and Mate alone keeps the code.
+              The repository stays on GitHub.
             </Confirm>
           ) : panel === "delete" ? (
             <DeleteFromMate
