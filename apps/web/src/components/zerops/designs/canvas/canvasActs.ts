@@ -1869,7 +1869,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
   },
   {
     id: "new-screen",
-    name: "New screen",
+    name: "New page",
     group: "Screens",
     keys: null,
     can: (session) => session.mayEdit,
@@ -1877,7 +1877,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
   },
   {
     id: "new-page",
-    name: "New page",
+    name: "New canvas",
     group: "Screens",
     keys: null,
     can: (session) => session.mayEdit,

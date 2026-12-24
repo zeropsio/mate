@@ -1018,10 +1018,13 @@ const sizeOf = (head: ScreenHead, file: string) => ({
   height: leastHeight(head, file),
 });
 
-/** A page's name no page of the design has: `Page 2` beside the one there always is. */
+/**
+ * A canvas's name no canvas of the design has: `Canvas 2` beside the one there always is. A
+ * canvas is the manifest's `page`; "page" is the one word for what stands on it.
+ */
 export const nextPageName = (pages: ReadonlyArray<{ readonly name: string }>): string => {
   for (let n = Math.max(2, pages.length + 1); ; n += 1) {
-    const name = `Page ${String(n)}`;
+    const name = `Canvas ${String(n)}`;
     if (!pages.some((page) => page.name === name)) return name;
   }
 };

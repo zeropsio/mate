@@ -237,7 +237,7 @@ function MoveToPage({ screens }: { readonly screens: ReadonlyArray<string> }) {
     <>
       <MenuSeparator />
       <MenuSub>
-        <MenuSubTrigger>Move to page</MenuSubTrigger>
+        <MenuSubTrigger>Move to canvas</MenuSubTrigger>
         <MenuSubPopup>
           {others.map((page) => (
             <MenuItem key={page.name} onClick={() => session.moveToPage(screens, page.name)}>
@@ -245,7 +245,7 @@ function MoveToPage({ screens }: { readonly screens: ReadonlyArray<string> }) {
             </MenuItem>
           ))}
           <MenuItem onClick={() => session.moveToPage(screens, nextPageName(pages))}>
-            New page
+            New canvas
           </MenuItem>
         </MenuSubPopup>
       </MenuSub>

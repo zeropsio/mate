@@ -1631,7 +1631,7 @@ function ScreenFrames({
   );
 }
 
-/** The page shown, chosen from the design's pages; only once there are two. */
+/** The canvas shown, chosen from the design's canvases (its manifest's `pages`); only once there are two. */
 function PageChooser() {
   const store = useDesignSessionStore();
   const pages = useDesignSession(useShallow((s) => s.manifest.pages.map((page) => page.name)));
@@ -1642,7 +1642,7 @@ function PageChooser() {
   return (
     <Menu>
       <MenuTrigger
-        render={<Button aria-label={`Page: ${shown}. Change it`} size="sm" variant="ghost" />}
+        render={<Button aria-label={`Canvas: ${shown}. Change it`} size="sm" variant="ghost" />}
       >
         <span className="max-w-40 truncate">{shown}</span>
         <ChevronDownIcon aria-hidden />
@@ -1669,7 +1669,7 @@ function PageChooser() {
                 state.moveToPage([], nextPageName(state.manifest.pages));
               }}
             >
-              New page
+              New canvas
             </MenuItem>
           </>
         ) : null}
