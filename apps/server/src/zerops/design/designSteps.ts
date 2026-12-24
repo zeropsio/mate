@@ -497,6 +497,13 @@ const freeName = (file: string, taken: ReadonlySet<string>): string => {
   }
 };
 
+/** `file` with a Mate's tail before its end, `rect-7f3k.html`, free among `taken`. */
+const tailed = (file: string, tail: string, taken: ReadonlySet<string>): string => {
+  const at = file.lastIndexOf(".");
+  const name = at === -1 ? `${file}-${tail}` : `${file.slice(0, at)}-${tail}${file.slice(at)}`;
+  return taken.has(name) ? freeName(name, taken) : name;
+};
+
 /** A short tail of a Mate's own, for names two Mates give at once: four letters of its seat's hash. */
 export const seatTail = (seat: string): string => {
   let hash = 0;
@@ -504,43 +511,132 @@ export const seatTail = (seat: string): string => {
   return hash.toString(36).slice(-4).padStart(4, "0");
 };
 
+/** Whether step `a` comes before step `b` in the order every Mate keeps: by counter, then seat. */
+const earlier = (
+  a: { readonly seat: string; readonly clock: number },
+  b: { readonly seat: string; readonly clock: number },
+) => a.clock < b.clock || (a.clock === b.clock && a.seat < b.seat);
+
+/** A design.json entry's path and value with one file's name put for another, wherever it stands. */
+const renamedEntry = (op: Op, from: string, to: string): Op => {
+  if (op.op !== "entry") return op;
+  const value = (one: unknown): unknown =>
+    one === from
+      ? to
+      : Array.isArray(one)
+        ? one.map(value)
+        : one !== null && typeof one === "object"
+          ? Object.fromEntries(
+              Object.entries(one as Record<string, unknown>).map(([key, each]) => [
+                key === from ? to : key,
+                value(each),
+              ]),
+            )
+          : one;
+  return {
+    ...op,
+    id: op.id
+      .split("/")
+      .map((segment) => (segment === from ? to : segment))
+      .join("/"),
+    ...("to" in op ? { to: value(op.to) } : {}),
+    ...("from" in op ? { from: value(op.from) } : {}),
+  } as Op;
+};
+
+/** A part's file's name, `button` for `parts/button.html`: its instances are `<x-button>`. */
+const partNameIn = (file: string) =>
+  designFileKind(file) === "part" ? (file.split("/").at(-1) ?? "").replace(/\.html$/u, "") : null;
+
+/** An op's html with every instance of one part put as another's: `<x-card>` → `<x-card-2>`. */
+const renamedInstances = (op: Op, from: string, to: string): Op => {
+  const swap = (html: string) =>
+    html.replace(new RegExp(`(</?)x-${from}(?=[\\s>/])`, "gu"), `$1x-${to}`);
+  switch (op.op) {
+    case "insert":
+      return { ...op, html: swap(op.html) };
+    case "delete":
+    case "restore":
+      return { ...op, was: swap(op.was) };
+    case "make":
+      return { ...op, text: swap(op.text) };
+    default:
+      return op;
+  }
+};
+
 /**
- * Files this Mate made under a name another's save took meanwhile. A page goes, with every step
- * on it, to a free name (`home-2.html`), so both pages stand; one this Mate took away first and
- * made again keeps its name, and so does one whose page in the project holds what this make made
- * (it came there by another's save). `design.json` and the theme are one per design: made here too, they
- * add what this Mate wrote of them, entry by entry and token by token, to the project's.
- * `taken`: every name the project and the folder hold.
+ * Files this Mate made under a name somebody else's page has: the project's (another's save took
+ * it), or another Mate's unsaved make heard here that comes EARLIER in the order (both unsaved:
+ * the later in the order gives way, alike at every Mate). A page goes, with every step on it and
+ * every design.json entry naming it, to a free name (`home-2.html`), so both pages stand and
+ * nobody's vanishes; one this Mate took away first and made again keeps its name, and so does one
+ * whose page in the project holds what this make made (it came there by another's save). Saved
+ * beats unsaved: a name the project holds is never given up for an unsaved make heard.
+ * `design.json` and the theme are one per design: made here too, they add what this Mate wrote of
+ * them, entry by entry and token by token, to the project's. `taken`: every name the project and
+ * the folder hold.
  */
 export function namedApart(
   project: ReadonlyMap<string, IdText>,
   mine: ReadonlyArray<Mine>,
   taken: ReadonlySet<string>,
+  theirs: ReadonlyArray<OpStep> = [],
 ): { readonly mine: ReadonlyArray<Mine>; readonly renamed: ReadonlyMap<string, string> } {
-  const names = new Set(taken);
+  const names = new Set([...taken, ...theirs.map(({ file }) => file)]);
   const renamed = new Map<string, string>();
   const joined = new Set<string>();
   mine.forEach(({ step }, at) => {
-    if (!project.has(step.file) || renamed.has(step.file)) return;
+    if (renamed.has(step.file)) return;
     if (!step.ops.some((op) => op.op === "make")) return;
     const dropped = mine
       .slice(0, at)
       .some((one) => one.step.file === step.file && one.step.ops.some((op) => op.op === "drop"));
     if (dropped) return;
-    // The project's page holds what this make made: it is this page, come by another's save.
-    const made = `s:${step.seat}:${String(step.clock)}:`;
-    if ([...project.get(step.file)!.ids.values()].some((id) => id.startsWith(made))) return;
-    if (!isPage(step.file)) {
-      joined.add(step.file);
-      return;
+    const held = project.get(step.file);
+    if (held === undefined) {
+      // Unsaved both: only an earlier make of another Mate's takes the name from this one.
+      if (!isPage(step.file)) return;
+      const before = theirs.some(
+        (one) =>
+          one.file === step.file &&
+          one.seat.split(".")[0] !== step.seat.split(".")[0] &&
+          one.ops.some((op) => op.op === "make") &&
+          earlier(one, step),
+      );
+      if (!before) return;
+    } else {
+      // The project's page holds what this make made: it is this page, come by another's save.
+      const made = `s:${step.seat}:${String(step.clock)}:`;
+      if ([...held.ids.values()].some((id) => id.startsWith(made))) return;
+      if (!isPage(step.file)) {
+        joined.add(step.file);
+        return;
+      }
     }
-    const name = freeName(step.file, names);
+    // Both unsaved, the name is the maker's own, so two Mates giving way at once never meet again.
+    const name =
+      held === undefined
+        ? tailed(step.file, seatTail(step.seat), names)
+        : freeName(step.file, names);
     names.add(name);
     renamed.set(step.file, name);
   });
   if (renamed.size === 0 && joined.size === 0) return { mine, renamed };
+  // A part moved: its maker's own instances of it, in the steps not saved yet, follow its new tag.
+  const parts = [...renamed].flatMap(([from, to]) => {
+    const was = partNameIn(from);
+    const now = partNameIn(to);
+    return was === null || now === null ? [] : [[was, now] as const];
+  });
+  const instances = (one: Mine): Mine => {
+    if (parts.length === 0) return one;
+    let ops = one.step.ops;
+    for (const [from, to] of parts) ops = ops.map((op) => renamedInstances(op, from, to));
+    return { ...one, step: { ...one.step, ops } };
+  };
   return {
-    mine: mine.map((one) => {
+    mine: mine.map(instances).map((one) => {
       const { step } = one;
       if (joined.has(step.file)) {
         const kind = designFileKind(step.file);
@@ -556,6 +652,12 @@ export function namedApart(
             ),
           },
         };
+      }
+      // What design.json says of a page moved goes with it: its rows, places, lists, links.
+      if (step.file === MANIFEST_FILE) {
+        let ops = step.ops;
+        for (const [from, to] of renamed) ops = ops.map((op) => renamedEntry(op, from, to));
+        return ops === step.ops ? one : { ...one, step: { ...step, ops } };
       }
       const name = renamed.get(step.file);
       return name === undefined

@@ -1143,20 +1143,33 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
 
   /**
    * The design put together (`putTogether`) and put down: the record first, then the folder. A
-   * write somebody beat sets the record back to what the folder holds. Null then.
+   * write somebody beat sets the record back to what the folder holds. Null then. A page made
+   * here under a name another's took first (a save, or an earlier make heard) goes to a free one
+   * first (`namedApart`); `moved` tells each such file where it was.
    */
   const putDown = (
     name: string,
     ours: DesignFiles,
-    record: DesignRecord,
+    held: DesignRecord,
     write: (
       edits: ReadonlyArray<DiskEdit>,
       see: DesignFiles,
+      moved: ReadonlyMap<string, Told>,
     ) => Effect.Effect<boolean, DesignGitError | DesignError | PlatformError.PlatformError>,
   ) =>
     Effect.gen(function* () {
       const folder = folderOf(name);
-      const project = yield* projectOf(record);
+      const project = yield* projectOf(held);
+      const apart = namedApart(
+        project,
+        held.mine,
+        new Set([...ours.keys(), ...Object.keys(held.project)]),
+        held.theirs.map(({ step }) => step),
+      );
+      const record = { ...held, mine: apart.mine };
+      const moved = new Map<string, Told>(
+        [...apart.renamed].map(([was, file]) => [file, { was }] as const),
+      );
       const { mine, theirs } = yield* namedHere(name, project, record);
       const put = putTogether({
         seat: (yield* options.mate).id,
@@ -1208,7 +1221,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       if (telling.length === 0) untold.delete(name);
       else untold.set(name, telling);
       const edits = yield* editsTo(folder, ours, see);
-      const wrote = edits !== null && (edits.length === 0 || (yield* write(edits, see)));
+      const wrote = edits !== null && (edits.length === 0 || (yield* write(edits, see, moved)));
       if (wrote) fromDisk.delete(name);
       if (!wrote) {
         // Not written: the folder holds what it held.
@@ -1219,7 +1232,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         yield* keepRecord(name, { ...next, folder: folderNow, before: {} });
         return null;
       }
-      return { put, record: next, see };
+      return { put, record: next, see, moved };
     });
 
   /** By design, the lost ops already told: by step and the op's place in it. */
@@ -1448,15 +1461,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             }
           } else if (!refill) record = yield* takeOwn(name, record, namedIn(record, ours));
           record = yield* bringUp(name, record, source);
-          // A page made here under a name another's save took meanwhile goes to a free one.
-          const apart = namedApart(
-            yield* projectOf(record),
-            record.mine,
-            new Set([...ours.keys(), ...Object.keys(record.project)]),
-          );
-          record = { ...record, mine: apart.mine };
           const saves = source === null ? [] : yield* savesOf(source, name, 20);
-          const put = yield* putDown(name, ours, record, (edits, see) =>
+          const put = yield* putDown(name, ours, record, (edits, see, moved) =>
             Effect.gen(function* () {
               yield* fs.makeDirectory(folder, { recursive: true });
               const told = new Map<string, Told>(
@@ -1468,7 +1474,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                   return [[file, { who, ...(back === undefined ? {} : { back }) }] as const];
                 }),
               );
-              for (const [was, file] of apart.renamed) told.set(file, { was });
+              for (const [file, was] of moved) told.set(file, was);
               return (yield* disk.write(folder, edits, "project", told))._tag !== "conflict";
             }),
           );
@@ -2526,15 +2532,18 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             theirs: [...record.theirs, ...fresh],
             clock: Math.max(record.clock, change.seq),
           };
-          const put = yield* putDown(name, ours, record, (edits) =>
+          const put = yield* putDown(name, ours, record, (edits, _, moved) =>
             Effect.gen(function* () {
               yield* fs.makeDirectory(folder, { recursive: true });
-              if ((yield* disk.write(folder, edits, "project"))._tag !== "written") return false;
+              if ((yield* disk.write(folder, edits, "project", moved))._tag !== "written")
+                return false;
               yield* landed(name, edits, whose);
               return true;
             }),
           );
           if (put !== null) yield* tellLost(name, put.record, put.put.lost);
+          // A page of this Mate's gave way to another's earlier make heard now: saved soon.
+          if (put !== null && put.moved.size > 0) lookNow(name);
           return put !== null;
         }),
       );
@@ -2766,8 +2775,11 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           const at = yield* Clock.currentTimeMillis;
           yield* drawnNow(name, at);
         }
-        const put = yield* putDown(name, ours, record, (edits) =>
-          Effect.map(disk.write(folder, edits, "person"), (wrote) => wrote._tag !== "conflict"),
+        const put = yield* putDown(name, ours, record, (edits, _, moved) =>
+          Effect.map(
+            disk.write(folder, edits, "person", moved),
+            (wrote) => wrote._tag !== "conflict",
+          ),
         );
         // Not written: they are in the record, and the next settle puts them down.
         if (put === null)

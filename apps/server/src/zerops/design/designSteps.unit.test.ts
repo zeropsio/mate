@@ -9,6 +9,7 @@ import {
   namedApart,
   putTogether,
   resolvedNames,
+  seatTail,
   takeSave,
   undoneAgain,
 } from "./designSteps.ts";
@@ -415,5 +416,63 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.match(back.save.get(HOME)!.text, /two/u);
     const saved = at([], [gone]);
     assert.notMatch(saved.save.get(HOME)!.text, /two/u);
+  });
+  // witness: apps/server/src/zerops/design/designSteps.ts |       if (!before) return; →       if (before || !before) return;
+  it("DG-MADETOGETHER: Two Mates' unsaved pages of one name, the later in the order gives way at once to a free name with every step on it, its design.json entries and its own instances of a part, so neither page leaves a screen; the earlier keeps the name; breaks: Ben's whole page is off every screen until somebody saves", () => {
+    const text = page("one");
+    const mine = (clock: number, file: string, ops: OpStep["ops"]) => ({
+      step: { seat: "mira.b", clock, file, ops },
+    });
+    const own = [
+      mine(10, "s11.html", [{ op: "make", file: "s11.html", text }]),
+      mine(11, "design.json", [
+        { op: "entry", id: "/rows/s11.html", to: { at: 1, n: 0 }, from: null },
+      ]),
+      mine(12, "parts/card.html", [
+        { op: "make", file: "parts/card.html", text: "<template><div>card</div></template>" },
+      ]),
+      mine(13, "s11.html", [
+        {
+          op: "insert",
+          id: "s:mira.b:13:0",
+          parent: "body",
+          after: null,
+          html: "<x-card></x-card>",
+        },
+      ]),
+    ];
+    const heard = (clock: number, file: string) => ({
+      seat: "juno.a",
+      clock,
+      file,
+      ops: [{ op: "make" as const, file, text }],
+    });
+    const apart = namedApart(new Map(), own, new Set(["s11.html", "parts/card.html"]), [
+      heard(9, "s11.html"),
+      heard(8, "parts/card.html"),
+    ]);
+    // The name is the maker's own, so two Mates giving way at once never meet again.
+    const tail = seatTail("mira.b");
+    assert.deepStrictEqual(
+      [...apart.renamed],
+      [
+        ["s11.html", `s11-${tail}.html`],
+        ["parts/card.html", `parts/card-${tail}.html`],
+      ],
+    );
+    assert.deepStrictEqual(
+      apart.mine.map(({ step }) => step.file),
+      [`s11-${tail}.html`, "design.json", `parts/card-${tail}.html`, `s11-${tail}.html`],
+    );
+    assert.strictEqual((apart.mine[1]!.step.ops[0] as { id: string }).id, `/rows/s11-${tail}.html`);
+    assert.strictEqual(
+      (apart.mine[3]!.step.ops[0] as { html: string }).html,
+      `<x-card-${tail}></x-card-${tail}>`,
+    );
+    // The later make heard does not take the name from the earlier one made here.
+    assert.strictEqual(
+      namedApart(new Map(), own, new Set(["s11.html"]), [heard(20, "s11.html")]).renamed.size,
+      0,
+    );
   });
 });
