@@ -70,7 +70,7 @@ import { useDesignSession, useDesignSessionStore } from "../designSession";
 import { composeLibraryOf, pageFilesOf } from "../panel/designFiles";
 import { ScreenPicture } from "../panel/ScreenPicture";
 import { designTailwindUrl } from "../panel/designTailwind";
-import { onPlayedDevice, playedFrame, playedSiblings } from "./played.logic";
+import { narrowRoom, onPlayedDevice, playedFrame, playedSiblings } from "./played.logic";
 import { designFields, stayedWords } from "./conditionFields";
 import { PLAY_PROTOCOL, playScript, readPlayed, toPlayed } from "./playRuntime";
 import { screensInOrder, setPlaying, usePlaying, type Playing } from "./playing";
@@ -81,7 +81,6 @@ const MOVED_WAIT_MS = MOTION_MS + 1500;
 /** Room beside a played screen, and in a room as narrow as a phone. */
 const MARGIN = 32;
 const MARGIN_NARROW = 12;
-const NARROW_ROOM = 600;
 /** Room over and under it: the head's row, and as much under so the screen stands in the middle. */
 const HEAD_ROOM = 56;
 /** A device's body around its screen, in the page's own pixels: its edge and the screen's corner. */
@@ -430,7 +429,7 @@ function PlayerView({
       : playedFrame({ width: own, height: head?.height ?? null });
   // In a room as narrow as a phone a phone's page is the screen itself: no body drawn around it,
   // from the head to the foot, at its own size.
-  const narrow = room.width > 0 && room.width < NARROW_ROOM;
+  const narrow = narrowRoom(room.width);
   // There a desktop page is played in a window of the room's width, as at a link on a phone: it
   // lays itself out for it where it holds, else shows itself whole (`WHOLE_PAGE_RUNTIME`). Actual
   // size shows it at its own width, scrolled.

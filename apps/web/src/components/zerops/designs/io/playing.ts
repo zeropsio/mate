@@ -11,6 +11,7 @@ import { deckOf } from "@t3tools/shared/design/io/slides";
 
 import type { CanvasAct } from "../canvas/canvasActs";
 import type { DesignSession } from "../designSession";
+import { narrowRoom, playedSiblings } from "./played.logic";
 
 export type Playing =
   | { readonly kind: "play"; readonly state: PlayState }
@@ -79,9 +80,14 @@ export function slidesOf(session: DesignSession): ReadonlyArray<string> {
   return deckOf(session.manifest.slides, screensInOrder(session));
 }
 
+/** On a phone a page drawn for a phone too is played as that page, as the phone would show it. */
 export function play(session: DesignSession) {
   const screen = playFrom(session);
-  if (screen !== null) setPlaying({ kind: "play", state: startPlay(screen) });
+  if (screen === null) return;
+  const phone = narrowRoom(session.viewport.width)
+    ? playedSiblings(screen, session.screens).find((each) => each.device === "phone")
+    : undefined;
+  setPlaying({ kind: "play", state: startPlay(phone?.screen ?? screen) });
 }
 
 export function present(session: DesignSession) {

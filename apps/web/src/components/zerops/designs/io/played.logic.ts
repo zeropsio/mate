@@ -13,6 +13,10 @@ const TABLET_BELOW = 1024;
 /** A screen up to this much taller than its device is still shown whole. */
 const WHOLE_WITHIN = 1.05;
 
+/** A room this narrow is a phone's: its page is the screen itself, and a phone page plays first. */
+const NARROW_ROOM = 600;
+export const narrowRoom = (width: number) => width > 0 && width < NARROW_ROOM;
+
 export const playedDevice = (width: number): PlayedDevice =>
   width < PHONE_BELOW ? "phone" : width < TABLET_BELOW ? "tablet" : "desktop";
 
