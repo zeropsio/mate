@@ -3571,7 +3571,12 @@ export function useCanvasHands(
       // A layout whose things all stand free lays nothing out: what comes stands free there too.
       const allFree =
         target.children.length === 0 && (tree.nodes.get(parent)?.children.length ?? 0) > 0;
-      if (carried === "floating" || (carried !== "component" && (!target.flows || allFree))) {
+      // A component joins a layout that flows; among things that all stand free it stands free
+      // where it is let go, never at the page's top over the whole width.
+      if (
+        carried === "floating" ||
+        (carried === "component" ? allFree : !target.flows || allFree)
+      ) {
         const own = parent === tree.body;
         return {
           screen: target.screen,
@@ -3728,16 +3733,14 @@ export function useCanvasHands(
         }
         // Into an instance's empty place: the place named; the default place needs no name.
         const named = drop.place ? ` slot="${drop.place.replace(/"/gu, "")}"` : "";
-        if (
-          !s().edit(drop.screen, {
-            kind: "insert",
-            parent: drop.parent,
-            index: drop.index,
-            html: `<${tag}${named}></${tag}>`,
-          })
-        ) {
-          s().say("The component cannot go there.");
-        }
+        const html = `<${tag}${named}></${tag}>`;
+        void landingAt(worldOf(localOf(event)), "component").then((landing) => {
+          const edits: ReadonlyArray<ScreenEdit> =
+            landing?.free !== undefined && landing.screen === drop.screen
+              ? landingEdits(landing, html)
+              : [{ kind: "insert", parent: drop.parent, index: drop.index, html }];
+          if (!s().edit(drop.screen, edits)) s().say("The component cannot go there.");
+        });
         return;
       }
       // What was shown while it was held goes; where it lands is asked once more, at the drop.
