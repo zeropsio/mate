@@ -82,6 +82,7 @@ import {
   questionKey,
   runLands,
   runOn,
+  noVerdictKey,
   reviewKey,
   reviewUnderWay,
   runElapsedMs,
@@ -333,7 +334,9 @@ const nextWake = (
     if (
       task.state === "review" &&
       state.lead.woken[reviewKey(task)] === undefined &&
-      !reviewUnderWay(state, task)
+      !reviewUnderWay(state, task) &&
+      // A lead that wrote to the builder instead of a verdict hears of it again once that turn ends.
+      (state.lead.woken[noVerdictKey(task)] === undefined || !isWorking(state, task.owner))
     ) {
       return {
         wake: { key: reviewKey(task), kind: "review", taskId: task.id },
@@ -450,6 +453,15 @@ export const renewLeadWakes = (b: Builder): void => {
   b.emit({ _tag: "LeadUpdated", set: { woken } });
 };
 
+/** A lead whose turn on a review ended with no verdict is asked for it once more, before the person is. */
+const askVerdictAgain = (b: Builder, wake: LeadWake): void => {
+  const task = wake.taskId === null ? undefined : b.state.tasks[wake.taskId];
+  if (task?.state !== "review" || reviewKey(task) !== wake.key) return;
+  if (b.state.lead.woken[noVerdictKey(task)] !== undefined) return;
+  const { [wake.key]: _ended, ...woken } = b.state.lead.woken;
+  b.emit({ _tag: "LeadUpdated", set: { woken: { ...woken, [noVerdictKey(task)]: true } } });
+};
+
 /** The lead's turn ended: a question it was woken for gets the lead's reply as its answer. */
 export const settleLead = (
   b: Builder,
@@ -465,6 +477,7 @@ export const settleLead = (
     b.emit({ _tag: "LeadUpdated", set: { woken } });
     return;
   }
+  if (wake.kind === "review") return askVerdictAgain(b, wake);
   if (wake.kind !== "question" || b.state.lead.escalated[wake.key] !== undefined) return;
   const note = lead.lastNote;
   const task = b.state.tasks[wake.taskId];

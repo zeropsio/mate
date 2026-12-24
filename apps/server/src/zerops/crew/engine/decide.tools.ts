@@ -14,7 +14,7 @@ import type {
   CrewReportInput,
   CrewReviewInput,
 } from "../crewSeams.ts";
-import { messageCard } from "./cards.ts";
+import { acceptedCard, messageCard } from "./cards.ts";
 import type { CrewToolCall } from "./command.ts";
 import {
   appAddressOf,
@@ -26,6 +26,7 @@ import {
   membersInOrder,
   openTaskOf,
   questionKey,
+  noVerdictKey,
   reviewKey,
   runningRun,
   takingLanded,
@@ -82,6 +83,25 @@ export const tool = (b: Builder, handle: string, call: CrewToolCall): void => {
       reviewTask(b, task, call.input.verdict, call.input.note, member.handle);
       if (call.input.verdict === "reject") {
         return replyText(b, `Piece ${task.number} goes back to @${task.owner} with your note.`);
+      }
+      // Its builder is still at work: only the end of that turn lets the piece land.
+      const builder = b.state.members[task.owner];
+      if (builder?.kind === "writer" && builder.active !== null) {
+        const accepted = b.task(task.id);
+        sendTurn(
+          b,
+          builder,
+          acceptedCard(accepted, member.handle),
+          dispatchPrincipal(b.state, accepted),
+          "message",
+          accepted.id,
+          [],
+          builder.active.runId,
+        );
+        return replyText(
+          b,
+          `Accepted — @${task.owner} is still at work and was told to stop; piece ${task.number} goes on once that turn ends.`,
+        );
       }
       const run = runningRun(b.state);
       if (run === undefined || run.options.landing !== "lead") {
@@ -426,7 +446,11 @@ const report = (b: Builder, member: MemberRecord, input: CrewReportInput): void 
           );
       if (merging === undefined) return replyError(b, reportedAlready(open));
       // Its lead judges each version: the wake it had for the one before is no wake for this one.
-      const { [reviewKey(open)]: judged, ...woken } = b.state.lead.woken;
+      const {
+        [reviewKey(open)]: judged,
+        [noVerdictKey(open)]: _asked,
+        ...woken
+      } = b.state.lead.woken;
       if (judged !== undefined) b.emit({ _tag: "LeadUpdated", set: { woken } });
       if (b.state.heldLandings[open.id] !== undefined) {
         b.emit({ _tag: "LandingHeld", taskId: open.id, words: null });

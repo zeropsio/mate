@@ -1443,3 +1443,7 @@ export const agentRefused = (state: CrewState, task: TaskRecord): boolean => {
 /** A review's key, once per attempt. */
 export const reviewKey = (task: Pick<TaskRecord, "id" | "counters">): string =>
   `review:${task.id}:${task.counters.attempt}`;
+
+/** The lead ended its first turn on this piece's review with no verdict (`settleLead`). */
+export const noVerdictKey = (task: Pick<TaskRecord, "id" | "counters">): string =>
+  `${reviewKey(task)}:no-verdict`;

@@ -5023,6 +5023,59 @@ it("CD-JUDGESAGAIN: A piece its lead accepted while its builder was still at wor
   ]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/decide.tools.ts | if (builder?.kind === "writer" && builder.active !== null) { → if (builder?.kind === "writer" && builder.active === null) {
+it("CD-ACCEPTEDATWORK: A builder still at work on a piece its lead accepts hears of it in that turn, and the piece lands as the turn ends; breaks: the builder goes on editing the accepted piece, which waits behind it and then stops over the edits", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  newTask(w, "backend", "Buttons");
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.quiet();
+  w.start("backend");
+  finish(w, "backend");
+  w.run("lead");
+  w.tool("lead", { tool: "message", input: { handle: "backend", text: "Mind the menu." } });
+  const turn = w.run("backend");
+  const before = w.turns("backend").length;
+  w.tool("lead", { tool: "review", input: { task: 1, verdict: "accept", note: "" } });
+  const heard = w.turns("backend").length - before;
+  w.end("lead");
+  const held = w.pending("crew.land") === undefined;
+  w.settleAll("crew.deliver", (command) => command._tag === "Send", { runId: turn });
+  w.end("backend");
+  w.settle("crew.checkpoint", "backend", { _tag: "unchanged" });
+  expect([heard, held, w.task(1).state]).toEqual([1, true, "landing"]);
+});
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts | if (wake.kind === "review") return askVerdictAgain(b, wake); → if (wake.kind === "review") return;
+it("CD-NOVERDICT: A lead whose turn on a finished piece ended with no verdict is asked for it once more, and the person only after the second such turn; breaks: a piece the lead held back on purpose asks the person to do the lead's review", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.quiet();
+  w.run("lead");
+  w.tool("lead", {
+    tool: "propose",
+    plan: [{ owner: "backend", title: "Buttons", brief: "Buttons." }],
+  });
+  w.end("lead");
+  w.quiet();
+  w.start("backend");
+  w.advance(LEAD_WAKE_SPACING_MS);
+  finish(w, "backend");
+  const asked = (): ReadonlyArray<string> =>
+    crewSnapshotOf(w.state, { ...VIEW, nowMs: w.now + 60 * 60_000 }).attention.map(
+      (row) => row.kind,
+    );
+  w.run("lead");
+  w.end("lead");
+  expect(asked()).toEqual([]);
+  w.advance(LEAD_WAKE_SPACING_MS);
+  for (const wake of w.armed("lead-wake")) w.fire("lead-wake", wake.key);
+  w.run("lead");
+  w.end("lead");
+  expect([w.turns("lead"), asked()]).toEqual([["message", "review", "review"], ["review-wait"]]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.tools.ts |           : { report: reported, review: null }, →           : { report: reported },
 it("CD-REBUILT: A piece sent back and built again carries no verdict on its new version, and its reviewer's send-back stays on the review piece with its time; breaks: the rebuilt piece's sheet leads with the old send-back and offers only Accept it anyway", () => {
   const w = new CrewWorld();

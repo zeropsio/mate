@@ -11,6 +11,7 @@ import type { CrewCard, CrewTaskSource } from "@t3tools/contracts";
 import type { CrewSeat } from "../crewLanes.ts";
 import { backToTreeCommand, type DevServerShape, showOnDevCommand } from "../crewShowOnDev.ts";
 import {
+  noVerdictKey,
   opensApp,
   reviewsOf,
   verdictOn,
@@ -258,6 +259,13 @@ export const reviewCard = (state: CrewState, task: TaskRecord): SentCard => {
       ...verdicts,
       "Its check passed on the tree that would land.",
       read,
+      ...(state.lead.woken[noVerdictKey(task)] === undefined
+        ? []
+        : [
+            "Your last turn on it ended with no verdict. Give it now: accept a piece that is good, " +
+              "also while others are still at work, since pieces land in any order, or send it back " +
+              "with what is missing.",
+          ]),
     ]),
     card: taskCardOf(task, "review", report ?? "", {
       links: [{ kind: "crewmate", handle: task.owner }],
@@ -451,6 +459,19 @@ export const answerCard = (task: TaskRecord, from: string | null, answer: string
 });
 
 /** The lead's message to a crewmate about its open piece. */
+/** Into the running turn of a builder whose piece the lead accepted meanwhile: an edit would stop its landing. */
+export const acceptedCard = (task: TaskRecord, by: string): SentCard => {
+  const words =
+    `Piece ${task.number} is accepted as you reported it and goes in once this turn ends, so end it ` +
+    "now, with no new report. An edit made after its check stops the landing: if you changed " +
+    "anything since your report, keep that as a patch outside the tracked files for a later piece " +
+    "and put the files back as you reported them.";
+  return {
+    text: lines(`Piece ${task.number} “${task.title}” · accepted by @${by}`, [words]),
+    card: taskCardOf(task, "message", words, { links: [{ kind: "crewmate", handle: by }] }),
+  };
+};
+
 export const messageCard = (task: TaskRecord, from: string, message: string): SentCard => ({
   text: lines(`Piece ${task.number} “${task.title}” · message from @${from}`, [message.trim()]),
   card: taskCardOf(task, "message", message.trim(), {
