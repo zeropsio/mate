@@ -8,6 +8,7 @@
 import type { Box, NodeId } from "@t3tools/shared/design/model";
 import { readScreen } from "@t3tools/shared/design/tree";
 import { clashWords, names, takenWords } from "./clashLines";
+import { fileSaid, heardOf, wentApart, type FileHeard } from "./fileLine";
 import { readMateFace } from "@t3tools/shared/mateFaces";
 import {
   createContext,
@@ -948,6 +949,29 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
     // waits a moment (the clash comes just before or after the files) and stands down for it.
     const clashedAt = new Map<string, number>();
     const waiting = new Map<string, ReturnType<typeof setTimeout>>();
+    /**
+     * What is heard of a file's happening within a moment, the Mate's and the canvas's, said once
+     * as one line when the moment is over (`fileSaid`), the canvas's press with it where it has one.
+     */
+    const heard = new Map<
+      string,
+      { said: FileHeard; offer: (() => void) | null; timer: ReturnType<typeof setTimeout> }
+    >();
+    const hear = (file: string, now: Partial<FileHeard>, offer?: () => void) => {
+      const was = heard.get(file);
+      const said = heardOf(was?.said ?? null, now);
+      const timer =
+        was?.timer ??
+        setTimeout(() => {
+          const one = heard.get(file);
+          heard.delete(file);
+          if (one === undefined) return;
+          const { say, offer: offered } = fileSaid(one.said);
+          if (offered) one.offer?.();
+          else if (say !== null) store.getState().say(say);
+        }, CLASH_WINDOW_MS);
+      heard.set(file, { said, offer: offer ?? was?.offer ?? null, timer });
+    };
     let was = store.getState();
     const unsubscribe = store.subscribe((state) => {
       const before = was;
@@ -958,16 +982,31 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
         state.clashes.seq !== before.clashes?.seq
       ) {
         const { list, asides } = state.clashes;
-        for (const { file } of list) {
-          // Any clash of a file is its one line; the words check stands down for it.
+        const mates = {
+          own: room?.reader().mateId ?? null,
+          nameOf: (id: string) => room?.mateOf(id)?.name ?? null,
+        };
+        // What of the person's went with another's deletion waits a moment for the canvas's own
+        // line of it, which can bring it back (`fileSaid`); the rest is said as it comes.
+        const { went, rest } = wentApart(list, state.personId);
+        for (const file of new Set(went.map((clash) => clash.file))) {
+          const [line] = clashWords(
+            went.filter((clash) => clash.file === file),
+            state.screenName,
+            state.personId,
+            [],
+            mates,
+          ).news;
+          if (line !== undefined) hear(file, { mate: line });
+        }
+        for (const { file, kind } of rest) {
+          // A clash of both changing a file is its one line; the words check stands down for it.
+          if (kind !== "both" && kind !== "kept") continue;
           clashedAt.set(file, performance.now());
           clearTimeout(waiting.get(file));
           waiting.delete(file);
         }
-        const { mine, news } = clashWords(list, state.screenName, state.personId, asides, {
-          own: room?.reader().mateId ?? null,
-          nameOf: (id) => room?.mateOf(id)?.name ?? null,
-        });
+        const { mine, news } = clashWords(rest, state.screenName, state.personId, asides, mates);
         // Whoever is overruled is offered their own back; to anybody else it is news.
         for (const { file, ...words } of mine) {
           const change = asides.find((aside) => aside.file === file);
@@ -997,16 +1036,15 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
           me === undefined
             ? null
             : { mate: me.mate === undefined ? null : (room?.mateOf(me.mate)?.name ?? null) };
-        later(file, () => {
-          const now = store.getState();
-          const text = now.files.get(file)?.text;
-          const words = takenWords({ file, met, deleted, broughtBack }, now.screenName, by, self);
-          // What happened is said once, whatever stands now; a press only where it still brings
-          // back what the sentence names, the page lacking it.
-          const stands = text === undefined ? change.theirs === "" : asideStands(change, text);
-          if (backable && stands) now.offerBack({ ...words, change });
-          else now.say(words.line);
-        });
+        if (performance.now() - (clashedAt.get(file) ?? -Infinity) < CLASH_WINDOW_MS) continue;
+        const now = store.getState();
+        const text = now.files.get(file)?.text;
+        const words = takenWords({ file, met, deleted, broughtBack }, now.screenName, by, self);
+        // A press only where it still brings back what the sentence names, the page lacking it.
+        const stands = text === undefined ? change.theirs === "" : asideStands(change, text);
+        hear(file, { canvas: { line: words.line, backable: backable && stands } }, () =>
+          store.getState().offerBack({ ...words, change }),
+        );
       }
       if (state.files === before.files && state.ownTexts === before.ownTexts) return;
       for (const [file, text] of state.ownTexts) {
@@ -1036,6 +1074,7 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
     return () => {
       unsubscribe();
       for (const timer of waiting.values()) clearTimeout(timer);
+      for (const { timer } of heard.values()) clearTimeout(timer);
     };
   }, [room, store]);
 }

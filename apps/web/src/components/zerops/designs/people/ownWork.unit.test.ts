@@ -8,7 +8,8 @@ import { readScreen } from "@t3tools/shared/design/tree";
 
 import { createDesignSession } from "../designSession";
 import type { DesignSource } from "../source";
-import { sameThingsLine } from "./clashLines";
+import { sameThingsLine, takenWords } from "./clashLines";
+import { fileSaid } from "./fileLine";
 import { ownWork } from "./ownWork";
 
 const HOME = "home.html";
@@ -310,4 +311,101 @@ it("PPL-WORKWHOSE: Only another person's or another Mate's change takes my work,
   expect(await takenBy({})).toEqual([]);
   const back = "2026-12-23T10:00:00.000Z";
   expect(await takenBy({ by: "project", who: [person("ana", "Ana")], back })).toEqual([]);
+});
+
+// witness: apps/web/src/components/zerops/designs/people/ownWork.ts | else if (op.op === "runs") typedNow.add(thingOf(op.id)); → else if (op.op === "runs") void typedNow;
+it("PPL-WORKTYPEDBACK: Ben types into a line, nothing saved yet, Ana deletes it: one line is said, the canvas's with its press, and pressing it puts the line back with his words; breaks: he reads the Mate's note with no press and his words are in no save", async () => {
+  const PAGE = `<title>Home</title>\n<body>\n  <p data-name="r1">Words <b>bold</b> here</p>\n  <p data-name="r2">Other</p>\n</body>\n`;
+  const ids = [...idsOf(PAGE, "c0").values()];
+  let mate: DesignText = { file: HOME, revision: "r0", text: PAGE, ids };
+  const source = (file: DesignText): DesignSource => ({
+    path: "app/design/invite",
+    state: "live",
+    files: new Map([[HOME, file]]),
+    assets: new Map(),
+    mayEdit: true,
+    order: { seat: "mira", clock: 0 },
+    hands: [],
+    write: async (edits) => {
+      const steps = edits.flatMap((edit) =>
+        (edit.steps ?? []).map((one) => ({ ...one, file: edit.file })),
+      );
+      const now = fileNow(
+        HOME,
+        { text: mate.text, ids: new Map(mate.ids!.map((id, at) => [at, id] as const)) },
+        steps,
+      ).file!;
+      mate = {
+        file: HOME,
+        revision: `m${String(steps.length)}`,
+        text: now.text,
+        ids: [...now.ids.values()],
+      };
+      return {
+        kind: "written",
+        files: [mate],
+        took: steps.map(({ seat, clock }) => ({ seat, clock })),
+        version: 1,
+      };
+    },
+    putAsset: () => Promise.reject(new Error("no pictures here")),
+  });
+  const store = createDesignSession(source(mate));
+  store.getState().sync(source(mate));
+  store.getState().setPerson("Ben", "ben");
+  const tree = readScreen(PAGE);
+  const line = [...tree.nodes.values()].find((one) => one.attributes.get("data-name") === "r1")!.id;
+  const bold = [...tree.nodes.values()].find((one) => one.tag === "b")!.id;
+  store.getState().changeDesign({
+    screen: {
+      file: HOME,
+      edits: [
+        {
+          kind: "words",
+          node: line,
+          runs: ["Words ", { node: bold, runs: ["bold"] }, " here, typed by Ben"],
+        },
+      ],
+    },
+    typing: 1,
+  });
+  for (let tick = 0; tick < 6; tick += 1) await Promise.resolve();
+  // Ana deletes the line before any save: the Mate's file without it, her hand named.
+  const held = { text: mate.text, ids: new Map(mate.ids!.map((id, at) => [at, id] as const)) };
+  const r1 = [...readScreen(mate.text).nodes.values()].find(
+    (one) => one.attributes.get("data-name") === "r1",
+  )!.id;
+  const hers = editOps(
+    held,
+    { kind: "remove", nodes: [r1] },
+    { seat: "juno", clock: 9 },
+    () => null,
+  );
+  if ("apart" in hers) throw new Error("the page's ids are apart");
+  const after = fileNow(HOME, held, [{ seat: "juno", clock: 9, file: HOME, ops: hers }]).file!;
+  store.getState().sync(
+    source({
+      file: HOME,
+      revision: "a1",
+      text: after.text,
+      ids: [...after.ids.values()],
+      by: "project",
+      who: [{ kind: "person", id: "ana", name: "Ana" }],
+    }),
+  );
+  const [taken] = store.getState().taken;
+  expect(taken).toBeDefined();
+  const words = takenWords(taken!, () => "Home", "Ana");
+  // The Mate's note of the same, and the canvas's own: one line, with its press.
+  expect(
+    fileSaid({
+      mate: "Ana deleted “r1”, which you changed.",
+      canvas: { line: words.line, backable: taken!.backable },
+    }),
+  ).toEqual({ say: null, offer: true });
+  const { file, theirs, mine } = taken!;
+  store.getState().offerBack({ ...words, change: { file, theirs, mine } });
+  const offer = store.getState().offers.at(-1)!;
+  store.getState().answerOffer(offer.id, true);
+  expect(store.getState().files.get(HOME)?.text).toContain("Words <b>bold</b> here, typed by Ben");
 });
