@@ -783,4 +783,41 @@ describe("structure decided by the order", () => {
         told: [],
       });
   });
+
+  // witness: packages/shared/src/design/ops.ts | standing.has(one.op.id) && → true &&
+  it("DSG-OPS-UNDOINSIDEGONE: An undo takes away an addition whose only change by somebody else inside was taken away again; breaks: Ben's undo of his card is refused because Ana drew in it and deleted her drawing", () => {
+    const made = step("mira", 12, {
+      op: "insert",
+      id: "s:mira:12:0",
+      parent: "body",
+      after: null,
+      html: "<div>Card</div>",
+    });
+    const drawn = step("juno", 14, {
+      op: "insert",
+      id: "s:juno:14:0",
+      parent: "s:mira:12:0",
+      after: null,
+      html: "<div>Note</div>",
+    });
+    const erased = step("juno", 16, {
+      op: "delete",
+      id: "s:juno:14:0",
+      was: "<div>Note</div>",
+      ids: ["s:juno:14:0"],
+      parent: "s:mira:12:0",
+      after: null,
+    });
+    const steps = [made, drawn, erased];
+    const undo = undoOf(made, { steps, ids: pageNow(FILE, start, steps).ids }, 19);
+    expect(undo).toEqual({
+      step: {
+        seat: "mira",
+        clock: 19,
+        file: FILE,
+        ops: [{ op: "undo", of: { seat: "mira", clock: 12 } }],
+      },
+      told: [],
+    });
+  });
 });

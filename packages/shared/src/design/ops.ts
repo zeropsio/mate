@@ -1547,12 +1547,16 @@ export function undoOf(
       }
     }
     if (op.op === "insert") {
+      // Somebody's change inside counts while what it put or changed stands: one they took away
+      // since (a drawing deleted again, a deletion itself) loses nothing with the addition.
       const inside = after.find(
         (one) =>
           one.stamp.seat !== step.seat &&
-          needsOf(one.op)
-            .concat("id" in one.op && typeof one.op.id === "string" ? [one.op.id] : [])
-            .some(madeHere),
+          one.op.op !== "delete" &&
+          "id" in one.op &&
+          typeof one.op.id === "string" &&
+          standing.has(one.op.id) &&
+          [...needsOf(one.op), one.op.id].some(madeHere),
       );
       if (inside !== undefined) {
         keep.push(at);
