@@ -445,8 +445,12 @@ export type MessagesTimelineRowBody =
       id: string;
       createdAt: string;
       task: CrewCard;
-      /** The lead's hand-out of a piece of its plan: the lead's own words, a turn of its own. */
-      handOut?: true;
+      /** It is the first here about its piece since another's: the piece's title heads it. */
+      heads?: true;
+      /** It is about the crew's run and no piece: it opens a part of the conversation of its own. */
+      apart?: true;
+      /** One line of what happened, no words to read (`crewToldHoldsWords`). */
+      line?: true;
       /**
        * A run's end report whose run's card says how it ended, or a run's later report (`runReports`): the
        * crew's one line, which the Mate's next turn answers; absent, the report is a card.
@@ -642,6 +646,8 @@ export type MessagesTimelineRowBody =
       id: string;
       createdAt: string;
       taskId: string;
+      /** One it was handed: its foot says that it went in, so no line of the crew's says it again. */
+      handed?: true;
     }
   | { kind: "proposed-plan"; id: string; createdAt: string; proposedPlan: ProposedPlan }
   /** A task taken into the Mate that waits its turn (`UpNextTask`), after the work under way. */

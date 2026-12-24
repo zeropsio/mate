@@ -56,9 +56,6 @@ export function rowGap(
   row: MessagesTimelineRow,
 ): RowGap {
   if (previous === undefined) return "none";
-  // The lead's hand-out is the lead's turn: what follows it opens the next one.
-  if (previous.kind === "crew-card" && previous.handOut === true)
-    return row.kind === "record" || row.kind === "work-line" ? "run" : "turn";
   // A task waiting its turn hangs under the work before it, as the next to start.
   // Under a line of the timeline's own (a run that didn't start) it stands apart, as a part does.
   if (row.kind === "up-next") return previous.kind === "event" ? "part" : "folded";
@@ -122,7 +119,10 @@ export function rowGap(
     // The card under the words that started its run is a part of their turn;
     // a run nobody wrote to start opens a turn of its own.
     // A task's heading hugs the work under it: the card starts close under the heading's line.
-    if (previous.kind === "task-ask" || previous.kind === "crew-card") return "chapter-run";
+    if (previous.kind === "task-ask" || (previous.kind === "crew-card" && previous.line === true))
+      return "chapter-run";
+    // Under the words that started it, the card is a part of their turn, as under a person's.
+    if (previous.kind === "crew-card") return "speaker";
     if (isPersonRow(previous) || opensRun(previous)) return "speaker";
     return endsInCopyLine(previous) ? "run-after-words" : "run";
   }
@@ -136,9 +136,18 @@ export function rowGap(
     return endsInCopyLine(previous) ? "turn-after-words-folded" : "part";
   // A task's chapter opens with the same air over its heading whatever ends the chapter before:
   // under words, their copy line is part of it; under a change's card no line stands.
-  if (row.kind === "task-ask" || row.kind === "crew-card")
+  if (
+    row.kind === "task-ask" ||
+    (row.kind === "crew-card" && (row.heads === true || row.apart === true))
+  )
     return endsInCopyLine(previous) ? "chapter-words" : "chapter";
+  // More of the crew's about the same piece stays in its chapter: nearer than what opens the next.
+  if (row.kind === "crew-card" && !isPersonRow(previous))
+    return endsInCopyLine(previous) ? "run-after-words" : "part";
   if (opensRun(row)) return isPersonRow(previous) ? "part" : turnAfter(previous);
+  // Where a handed piece stands ends its chapter: a line in the copy line's room under the answer.
+  if (row.kind === "builder-piece" && row.handed === true && endsInCopyLine(previous))
+    return "none";
   // The work a turn began stands under it, as a change's card stands under its answer.
   if (row.kind === "draftless-work" || row.kind === "builder-piece") return "part";
   // A page the Mate published is a part of its turn, as its answer under it is.

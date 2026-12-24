@@ -397,6 +397,11 @@ Nested rounded edges run parallel: the outer radius is the inner radius plus the
   reader's own part of the card, one block in the attention wash right under the crew's line and before its
   pieces: their move in the attention ink, in the words every list of what waits says it in (`crewNeedAct` in
   client-runtime's `zerops/crew/phrases.ts`), or why the crew stands, then their answer and the presses.
+- In an agent's conversation every voice but its own hangs on a rule under its face and name (`SpeakerTurn`'s
+  `other`): another Mate's, a colleague's, and in a crew its lead's, a builder's or a reviewer's. The tray is the
+  agent's own answer, a white card what waits on the reader. What a crew writes an agent is told by what it is
+  (`crewToldOf`): a piece's title heads it once, somebody's words are theirs, the crew's own orders are one grey line
+  of what happened and are never quoted, and a piece ends in one line that says where it went.
 - What is wrong is said in one red ink, `status-failed-text`: a value's error, a refusal, a failed
   count, a failed step's mark. `destructive` and its foreground are a press's that deletes, stops or
   acts on Production, never the words of something wrong.

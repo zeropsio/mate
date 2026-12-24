@@ -32,7 +32,7 @@ export function SpeakerTurn({
   readonly name: string;
   /** Whom it spoke to, where that is not the person reading, after `verb`: "Fia asked Opal". */
   readonly to?: string | undefined;
-  readonly verb?: "asked" | "answered" | "followed up" | "to";
+  readonly verb?: "asked" | "told" | "answered" | "followed up" | "to";
   /**
    * A line of what happened that names no speaker (a failure, a notice): what happened in the
    * weight of a name, whole and wrapped, the rest of the line quiet.
@@ -84,7 +84,7 @@ export function SpeakerTurn({
         >
           {face == null ? null : (
             // Every mark in the faces' 20 px column, centred: one axis down the conversation.
-            <span aria-hidden="true" className="flex size-5 shrink-0 items-center justify-center">
+            <span aria-hidden="true" className="flex h-lh w-5 shrink-0 items-center justify-center">
               {face}
             </span>
           )}
@@ -121,7 +121,8 @@ export function SpeakerTurn({
             <div
               className={cn(
                 "relative min-w-0 ps-7 before:absolute before:inset-y-0 before:start-2.5 before:w-0.5 before:-translate-x-1/2 before:rounded-full",
-                other.tint === undefined ? "before:bg-border" : "before:bg-mate-edge",
+                // As strong as a hue's, so words of nobody by name read as said too.
+                other.tint === undefined ? "before:bg-muted-foreground/30" : "before:bg-mate-edge",
               )}
               data-speaker-words=""
               style={other.tint === undefined ? undefined : mateTintStyle(other.tint)}

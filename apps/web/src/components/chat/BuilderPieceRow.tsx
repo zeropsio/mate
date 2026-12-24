@@ -8,10 +8,10 @@
  *   head opens the piece's sheet. Once the Mate's open Draft carries it (`pieceDraft`), that Draft
  *   is its card (`ChangeWorkCard`), named after its builder.
  * - One it was handed (`handedPieceProcess`) is a piece of its crew's run: at its chapter's foot,
- *   the conversation's card with its builder's face, its title (which opens its sheet), one line of
- *   where it stands, and Accept, which adds it to the task's work (`land`), where it waits on a
- *   reader who may run the crew. Stopped, it says why and offers its way on as the crew's card
- *   says them (`CrewRunPiece`): Ask its builder to try again.
+ *   one line of where it stands, and the conversation's card with Accept, which adds it to the
+ *   task's work (`land`), where it waits on a reader who may run the crew. Stopped, the card says
+ *   why and offers its way on as the crew's card says them (`CrewRunPiece`): Ask its builder to try
+ *   again.
  */
 import { useNowMs } from "~/zerops/useNowMs";
 import {
@@ -35,8 +35,8 @@ import type {
 } from "@t3tools/client-runtime/zerops/work/processSteps";
 import { crewPulseWho } from "@t3tools/client-runtime/zerops/crew/crewPulse";
 import { workReading, type WorkReading } from "@t3tools/client-runtime/data/projections/work";
-import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
 import { Atom } from "effect/reactivity";
+import { CheckIcon } from "lucide-react";
 import { use, useMemo, useState } from "react";
 
 import { formatDayAwareTimestamp } from "../../timestampFormat";
@@ -61,11 +61,12 @@ import { useProjectName } from "../../zerops/projectDoor";
 import { useSecondsNowMs } from "../../zerops/useNowMs";
 import { ConversationCard } from "../ask/AskCard";
 import { Button, InlineButton } from "../ui/button";
-import { Card } from "../ui/card";
+import { Dot } from "../ui/dot";
 import { Text } from "../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { CrewFace } from "../zerops/crew/CrewFace";
+import { CrewEventLine } from "../zerops/crew/CrewSeamLine";
 import { CrewTimelineContext } from "../zerops/crew/CrewTaskCard";
+import { MateFace } from "../zerops/primitives";
 import { ChangeCard } from "../zerops/process/ChangeCard";
 import { crewLandCommand } from "../zerops/review/ZeropsReview.logic";
 import { ChangeWorkCard } from "./ChangeWorkCard";
@@ -192,7 +193,8 @@ export function BuilderPieceRow({
       crew: snapshot,
       mate: mate?.name ?? MATE_FALLBACK,
       heldForUpdate: builder.heldForUpdate === true,
-      working: pulseWho === null ? null : pulseWho.has(builder.handle),
+      // With no pulse to read, no run of this conversation's builds it: its foot stands only then.
+      working: pulseWho !== null && pulseWho.has(builder.handle),
     });
     const card = (stopped: CrewPieceStopped | null) => (
       <HandedPieceCard
@@ -220,20 +222,16 @@ export function BuilderPieceRow({
         process={process}
         owner={owner?.name ?? null}
         stopped={stopped}
-        // Named as the Mate's card names the piece.
-        title={crewTaskName(task.title)}
+        mateName={mate?.name ?? MATE_FALLBACK}
+        title={task.title}
       />
     );
-    return (
-      <div className={TEXT_EDGE_OUT}>
-        {process.at === "stopped" ? (
-          <CrewStoppedPiece run={{ environmentId, crewId }} taskId={task.id}>
-            {card}
-          </CrewStoppedPiece>
-        ) : (
-          card(null)
-        )}
-      </div>
+    return process.at === "stopped" ? (
+      <CrewStoppedPiece run={{ environmentId, crewId }} taskId={task.id}>
+        {card}
+      </CrewStoppedPiece>
+    ) : (
+      card(null)
     );
   }
   if (mate === null || mateOf === null) return null;
@@ -291,15 +289,16 @@ function OwnPieceCard({
 }
 
 /**
- * A piece the builder was handed, as one card of its crew's run (the card audit's "one piece, one
- * card"): its place in the plan leading its title, as a change's number does; while it builds or a
- * reviewer has it, who is at it, a ring on their face; built and the reader's, its presses alone,
- * Accept and Ask its builder to change it; read along, whose Accept it waits for. Done, it is one
- * row with when it went in.
+ * A piece the builder was handed, at the foot of its chapter. While nothing of it waits on the
+ * reader it is one line, as its row on the crew's list is: whoever is at it leads, a check once it
+ * is over, then the piece (its sheet a press away) and where it stands. It becomes a card where the
+ * reader may press: built and theirs, Accept and Ask its builder to change it; stopped, why and its
+ * way on.
  */
 export function HandedPieceCard({
   process,
   title,
+  mateName,
   acts,
   owner,
   onOpen,
@@ -311,6 +310,8 @@ export function HandedPieceCard({
 }: {
   readonly process: PieceProcess;
   readonly title: string;
+  /** The Mate whose code it goes into. */
+  readonly mateName: string;
   /** Why its Accept waits (`crewAcceptWaits`) where no reviewer has it; none where it may be pressed. */
   readonly acceptWaits?: string | null;
   /** This reader may run the crew: the piece's Accept is theirs. */
@@ -321,152 +322,155 @@ export function HandedPieceCard({
   readonly onAccept: () => void;
   /** Asks its builder to change it, written into the builder's composer for the reader to finish. */
   readonly onChange: () => void;
-  /** When it went into the task's work, said on its row; `null` while unknown. */
+  /** When it went into the task's work, said on its line; `null` while it is on its way in. */
   readonly doneAt?: string | null;
   /** Stopped: why, and its way on, as its crew's card says them; `null` where none is read. */
   readonly stopped?: CrewPieceStopped | null;
 }) {
   const { at, builder, reviewer } = process;
-  const name = (
-    <InlineButton onClick={onOpen} tone="plain">
-      {title}
-    </InlineButton>
-  );
-  if (at === "done")
-    return (
-      <Card data-handed-piece="done" variant="default">
-        <div className="flex min-h-12 min-w-0 items-center gap-3 px-3 py-2 sm:px-4">
-          <Text className="min-w-0 flex-1" truncate variant="heading">
-            {name}
-          </Text>
-          <Text className="shrink-0 whitespace-nowrap" variant="note">
-            <span className="text-foreground">
-              {doneAt === null
-                ? CREW_PROCESS_WORDS.pieceDone
-                : `${CREW_PROCESS_WORDS.pieceDone} ${doneAt}`}
-            </span>
-          </Text>
-        </div>
-      </Card>
-    );
   const yours = acts && at === "review" && acceptWaits === null && reviewer === undefined;
   const fix = at === "stopped" ? (stopped?.fix ?? null) : null;
-  const line =
-    at === "building" ? (
-      <WhoIsAt
-        face={{ tint: builder.tint, shape: builder.shape }}
-        words={CREW_PROCESS_WORDS.pieceBuilding(builder.name)}
+  if (!yours && fix === null)
+    return (
+      <CrewEventLine
+        mark={
+          at === "done" ? (
+            <CheckIcon />
+          ) : (
+            // Whose it is, as its row on the crew's list leads; the red dot where it broke.
+            <span className="relative flex">
+              <MateFace
+                ring={reviewer !== undefined}
+                size={16}
+                state={reviewer === undefined ? "idle" : "working"}
+                tint={(reviewer ?? builder).tint}
+              />
+              {at === "stopped" ? <Dot corner="top-end" size="sm" tone="danger" /> : null}
+            </span>
+          )
+        }
+        text={
+          <>
+            <InlineButton onClick={onOpen} tone="plain">
+              {crewTaskName(title)}
+            </InlineButton>
+            <span aria-hidden="true"> · </span>
+            {pieceStands({ process, mateName, owner, acts, acceptWaits, doneAt, stopped })}
+          </>
+        }
       />
-    ) : at === "waits" ? (
-      // It asked and builds nothing until answered: its Mate's answer, or the person's.
-      <Text render={<p />} variant="remark">
-        {CREW_PROCESS_WORDS.pieceWaits(process.waitsFor ?? null)}
-      </Text>
-    ) : at === "held" ? (
-      // Its next turn waits for its Mate's update: it builds nothing until then.
-      <Text render={<p />} variant="remark">
-        {CREW_PROCESS_WORDS.pieceHeld(process.waitsFor ?? MATE_FALLBACK)}
-      </Text>
-    ) : at === "next-turn" ? (
-      // Under way, its builder in no turn: nothing of it is built this moment.
-      <Text render={<p />} variant="remark">
-        {CREW_PROCESS_WORDS.pieceNextTurn}
-      </Text>
-    ) : at === "queued" ? (
-      <Text render={<p />} variant="remark">
-        {CREW_PROCESS_WORDS.pieceQueued(builder.name)}
-      </Text>
-    ) : at === "stopped" ? (
-      <Text render={<p />} variant="remark">
-        {stopped?.words ?? STOPPED_WORD}
-      </Text>
-    ) : reviewer !== undefined ? (
-      <WhoIsAt face={reviewer} words={CREW_PROCESS_WORDS.pieceReviewing(reviewer.name)} />
-    ) : acceptWaits !== null ? (
-      <Text render={<p />} variant="remark">
-        {acceptWaits}
-      </Text>
-    ) : yours ? null : (
-      <Text render={<p />} variant="remark">
-        {CREW_PROCESS_WORDS.pieceBuilt(acts ? "you" : (owner ?? "its owner"))}
-      </Text>
     );
   return (
-    <ConversationCard
-      end={
-        yours ? (
-          <>
-            <Tooltip>
-              <TooltipTrigger
-                render={<Button className="@max-md:flex-1" onClick={onAccept} size="md" />}
-              >
-                {WORK_PRESS_WORDS.accept}
-              </TooltipTrigger>
-              <TooltipPopup className="max-w-xs">
-                {CREW_PROCESS_WORDS.acceptPieceTip(builder.name)}
-              </TooltipPopup>
-            </Tooltip>
+    <div className={TEXT_EDGE_OUT}>
+      <ConversationCard
+        end={
+          fix === null ? (
+            <>
+              <Tooltip>
+                <TooltipTrigger
+                  render={<Button className="@max-md:flex-1" onClick={onAccept} size="md" />}
+                >
+                  {WORK_PRESS_WORDS.accept}
+                </TooltipTrigger>
+                <TooltipPopup className="max-w-xs">
+                  {CREW_PROCESS_WORDS.acceptPieceTip(builder.name)}
+                </TooltipPopup>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      className="@max-md:basis-full"
+                      onClick={onChange}
+                      size="md"
+                      variant="ghost"
+                    />
+                  }
+                >
+                  {WORK_PRESS_WORDS.change(builder.name)}
+                </TooltipTrigger>
+                <TooltipPopup className="max-w-xs">
+                  {CREW_PROCESS_WORDS.changePieceTip(builder.name)}
+                </TooltipPopup>
+              </Tooltip>
+            </>
+          ) : (
             <Tooltip>
               <TooltipTrigger
                 render={
                   <Button
-                    className="@max-md:basis-full"
-                    onClick={onChange}
+                    className="@max-md:flex-1"
+                    disabled={fix.disabled}
+                    onClick={(event) => fix.onPress(event.currentTarget)}
                     size="md"
-                    variant="ghost"
                   />
                 }
               >
-                {WORK_PRESS_WORDS.change(builder.name)}
+                {fix.label}
               </TooltipTrigger>
-              <TooltipPopup className="max-w-xs">
-                {CREW_PROCESS_WORDS.changePieceTip(builder.name)}
-              </TooltipPopup>
+              <TooltipPopup className="max-w-xs">{fix.does}</TooltipPopup>
             </Tooltip>
-          </>
-        ) : fix !== null ? (
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  className="@max-md:flex-1"
-                  disabled={fix.disabled}
-                  onClick={(event) => fix.onPress(event.currentTarget)}
-                  size="md"
-                />
-              }
-            >
-              {fix.label}
-            </TooltipTrigger>
-            <TooltipPopup className="max-w-xs">{fix.does}</TooltipPopup>
-          </Tooltip>
-        ) : null
-      }
-      mark={null}
-      marks={{ role: "group", "aria-label": title }}
-      onGround={onOpen}
-      title={name}
-      told={false}
-    >
-      {line}
-    </ConversationCard>
+          )
+        }
+        mark={null}
+        marks={{ role: "group", "aria-label": title }}
+        onGround={onOpen}
+        title={
+          <InlineButton onClick={onOpen} tone="plain">
+            {title}
+          </InlineButton>
+        }
+        told={false}
+      >
+        {fix === null ? null : (
+          <Text render={<p />} variant="remark">
+            {stopped?.words ?? STOPPED_WORD}
+          </Text>
+        )}
+      </ConversationCard>
+    </div>
   );
 }
 
-/** Who is at a piece now: their face, ringed, and the words. */
-function WhoIsAt({
-  face,
-  words,
+/** Where a piece nothing of which the reader may press stands, after its title. */
+function pieceStands({
+  process: { at, builder, reviewer, waitsFor },
+  mateName,
+  owner,
+  acts,
+  acceptWaits,
+  doneAt,
+  stopped,
 }: {
-  readonly face: { readonly tint: MateTintId; readonly shape?: MateShapeId | undefined };
-  readonly words: string;
-}) {
-  return (
-    <div className="flex min-w-0 items-center gap-2.5">
-      <CrewFace corner="working" shape={face.shape} tint={face.tint} />
-      <Text className="min-w-0" render={<p />} truncate variant="remark">
-        {words}
-      </Text>
-    </div>
-  );
+  readonly process: PieceProcess;
+  readonly mateName: string;
+  readonly owner: string | null;
+  readonly acts: boolean;
+  readonly acceptWaits: string | null;
+  readonly doneAt: string | null;
+  readonly stopped: CrewPieceStopped | null;
+}): string {
+  switch (at) {
+    case "building":
+      return CREW_PROCESS_WORDS.pieceBuilding(builder.name);
+    // It asked and builds nothing until answered: its Mate's answer, or the person's.
+    case "waits":
+      return CREW_PROCESS_WORDS.pieceWaits(waitsFor ?? null);
+    // Its next turn waits for its Mate's update: it builds nothing until then.
+    case "held":
+      return CREW_PROCESS_WORDS.pieceHeld(waitsFor ?? MATE_FALLBACK);
+    case "next-turn":
+      return CREW_PROCESS_WORDS.pieceNextTurn;
+    case "queued":
+      return CREW_PROCESS_WORDS.pieceQueued(builder.name);
+    case "stopped":
+      return stopped?.words ?? STOPPED_WORD;
+    case "done":
+      return doneAt === null
+        ? CREW_PROCESS_WORDS.pieceGoesIn(mateName)
+        : `${CREW_PROCESS_WORDS.pieceWentIn(mateName)} · ${doneAt}`;
+    case "review":
+      if (reviewer !== undefined) return CREW_PROCESS_WORDS.pieceReviewing(reviewer.name);
+      return acceptWaits ?? CREW_PROCESS_WORDS.pieceBuilt(acts ? "you" : (owner ?? "its owner"));
+  }
 }

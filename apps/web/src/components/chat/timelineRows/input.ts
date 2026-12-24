@@ -97,8 +97,6 @@ export interface TimelineRowsInput {
   builderPieces?: ReadonlyArray<{ readonly id: string; readonly createdAt: string }>;
   /** The pieces a builder was handed, in its own conversation, each by its task's id. */
   handedPieces?: ReadonlyArray<{ readonly id: string; readonly createdAt: string }>;
-  /** The tasks whose first card in this conversation is the crew's lead handing them out. */
-  leadHandOuts?: ReadonlySet<string>;
   /**
    * What the last derive of this conversation read and drew
    * (`createMessagesTimelineRowsCache`): a run whose reads are the same draws

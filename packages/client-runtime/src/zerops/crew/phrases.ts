@@ -449,8 +449,9 @@ export const CREW_PROCESS_WORDS = {
   /** The same on the piece's row, beside its title: who reviews it now. */
   pieceReviewers: (names: ReadonlyArray<string>) =>
     `${listWords(names)} ${oneOrMany(names.length, "reviews", "review")}`,
-  /** A piece in the task's work, said on its row before when it went in. */
-  pieceDone: "Done",
+  /** A piece in the task's work, said on its line before when it went in, and one on its way in. */
+  pieceWentIn: (mate: string) => `Went into ${crewPossessive(mate)} code`,
+  pieceGoesIn: (mate: string) => `Goes into ${crewPossessive(mate)} code`,
   /** Ends a run whose pieces are all in: its lead's own act, the person's where it has none. */
   finishRun: "Finish",
   finishRunTip: "Ends the crew's run with every piece in.",
@@ -1105,21 +1106,13 @@ export const crewShowAllWord = (count: number | null): string =>
 
 export const CREW_WHAT_CHANGED = "What changed";
 
-/** What became of a piece that went in, after its title. */
+/** What became of a piece that went in, after its title, in a list of a crewmate's work. */
 export const crewWentInOutcome = (mateName: string): string =>
   `went into ${crewPossessive(mateName)} code`;
 
 /** What became of a piece that closed with nothing of its own to add, after its title. */
 export const crewClosedOutcome = (mateName: string): string =>
   `closed with nothing to add to ${crewPossessive(mateName)} code`;
-
-/** A piece that went in, as a crewmate's chat marks it. */
-export const crewWentInWord = (title: string | null, mateName: string): string =>
-  `${title ?? "Its work"} ${crewWentInOutcome(mateName)}`;
-
-/** A piece that closed with nothing of its own to add, as a crewmate's chat marks it. */
-export const crewClosedWord = (title: string | null, mateName: string): string =>
-  `${title ?? "Its work"} ${crewClosedOutcome(mateName)}`;
 
 /* ------------------------------------------------------------ a crew: its seats and its slot */
 
@@ -1718,11 +1711,38 @@ export function crewSessionWord(reason: string | undefined): string {
 export const CREW_NEW_STINT_WORD = "New conversation";
 export const CREW_PREVIOUS_STINT_LINK = "previous conversation";
 
-/** Where a piece in a crewmate's chat came from, under its heading. */
-export const CREW_TASK_WORD = "From the crew's plan";
-
-/** Under the crew's new task in its lead's chat: the task the lead plans, not a piece of a plan. */
-export const CREW_GOAL_WORD = "The crew's new task";
+/**
+ * What the crew told an agent, as whoever reads its conversation is told it. The words the agent
+ * got are orders to it ("end your turn", "run exactly this command") and are never shown.
+ */
+export const CREW_TOLD_WORDS = {
+  /** Whose words they are where no crewmate wrote them. */
+  crew: "The crew",
+  /** A piece the board no longer names. */
+  work: "Its work",
+  /** Over the crew's new task in its lead's chat: the task the lead plans, not a piece of a plan. */
+  goal: "The crew's new task",
+  doneWhen: "Done when",
+  /** Inside a run, on the words' own line. */
+  wrote: "wrote",
+  finished: "finished it",
+  /** After who sent it, or alone where a person did. */
+  sentItBack: "sent it back",
+  sentBack: "Sent back",
+  accepted: (by: string | null) => (by === null ? "Accepted" : `${by} accepted it`),
+  took: (mateName: string) => `Took in ${crewPossessive(mateName)} newest code`,
+  tookNothing: (mateName: string) => `Nothing new in ${crewPossessive(mateName)} code`,
+  goesOn: "Asked to go on",
+  report: "Asked for a report",
+  app: (reviewer: string) => `Asked to run the app for ${crewPossessive(reviewer)} review`,
+  show: (host: string) => `Asked to show the work on ${host}`,
+  giveBack: (host: string) => `Asked to give ${host} back`,
+  checkFailed: "The check failed",
+  clashes: (mateName: string) => `Clashes with ${crewPossessive(mateName)} newest code`,
+  stopped: (name: string) => `${crewPossessive(name)} piece stopped`,
+  describe: "Asked to describe the Draft",
+  draft: "Asked to open a Draft",
+} as const;
 
 /* ------------------------------------------------------------ the left menu's line */
 

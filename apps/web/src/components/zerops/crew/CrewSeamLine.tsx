@@ -50,7 +50,7 @@ export function CrewEventLine({
   link,
   mark,
 }: {
-  readonly text: string;
+  readonly text: ReactNode;
   readonly link?: { readonly label: string; readonly onOpen: () => void } | undefined;
   readonly mark: ReactNode;
 }) {

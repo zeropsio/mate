@@ -24,6 +24,7 @@ import {
   type CrewRunEndReceipt,
   type CrewSnapshot,
   type CrewStatus,
+  type Crewmate,
   EnvironmentId,
 } from "@t3tools/contracts";
 import type { MateLiveView } from "@t3tools/shared/hqMates";
@@ -113,6 +114,14 @@ const crewCurrentAtom = Atom.family((environmentId: EnvironmentId) =>
     ),
   ),
 );
+
+/** Who is in the Mate's crew at work, for a line that names one of them; `null` while unread. */
+export function useCrewmates(environmentId: EnvironmentId | null): ReadonlyArray<Crewmate> | null {
+  const { snapshot } = useAtomValue(
+    environmentId === null ? NO_CREW_VALUE_ATOM : crewValueAtom(environmentId)(""),
+  );
+  return snapshot === null ? null : snapshot.crewmates;
+}
 
 /**
  * The crew without its freshness, for a reader that shows the crew and never how fresh it is:

@@ -22,7 +22,8 @@ export function piecePlacement<Piece extends { readonly id: string }>(
   for (const turn of turns) {
     const opener = turn.span.opener?.message;
     if (opener !== undefined && crewCardOf(opener) !== null)
-      chapter = opener.crewCard?.taskId ?? null;
+      // A card about no piece (showing its work on a dev service) ends no chapter.
+      chapter = opener.crewCard?.taskId ?? chapter;
     if (chapter === null) continue;
     if (!first.has(chapter)) first.set(chapter, turn.key);
     last.set(chapter, turn.key);

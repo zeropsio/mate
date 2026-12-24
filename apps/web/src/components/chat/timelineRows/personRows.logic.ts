@@ -82,7 +82,7 @@ export function taskBriefsOf(
 
 /** Draws a message sent to the Mate as what it is: a person's words, a task, a Mate's, a crew's. */
 export function personRowsOf(
-  input: Pick<TimelineRowsInput, "timelineEntries" | "leadHandOuts" | "limit" | "latestTurn">,
+  input: Pick<TimelineRowsInput, "timelineEntries" | "limit" | "latestTurn">,
   entries: ReadonlyArray<TimelineEntry>,
   structure: ConversationStructure,
   { briefIds, briefTasks, askHeads }: TaskBriefs,
@@ -168,17 +168,12 @@ export function personRowsOf(
     }
     const task = crewCardOf(entry.message);
     if (task !== null) {
-      const handOut =
-        task.typed?.kind === "task" &&
-        task.typed.taskId !== null &&
-        input.leadHandOuts?.has(task.typed.taskId) === true;
       const turnId = entry.message.turnId;
       return {
         kind: "crew-card",
         id: entry.id,
         createdAt: entry.createdAt,
         task,
-        ...(handOut ? { handOut: true as const } : {}),
         ...(turnId === null ? {} : { turnId }),
       };
     }

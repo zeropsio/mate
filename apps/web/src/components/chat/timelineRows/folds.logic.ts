@@ -19,6 +19,12 @@ function foldCrewNotes(rows: MessagesTimelineRow[]): ReadonlyArray<number> {
   // heading the rows stand under.
   let kept = -1;
   let chapter: string | null = null;
+  // A piece it was handed says at its own foot that its work went in, and when.
+  const saidAtFoot = new Set(
+    rows.flatMap((row) =>
+      row.kind === "builder-piece" && row.handed === true ? [row.taskId] : [],
+    ),
+  );
   for (let index = 0; index < rows.length; index += 1) {
     const row = rows[index]!;
     if (row.kind === "card-end") continue;
@@ -26,6 +32,10 @@ function foldCrewNotes(rows: MessagesTimelineRow[]): ReadonlyArray<number> {
     if (row.kind === "crew-seam") {
       const before = kept === -1 ? undefined : rows[kept];
       const { seam } = row;
+      if (seam.seam === "landed" && saidAtFoot.has(seam.taskId)) {
+        drops.push(index);
+        continue;
+      }
       if (
         (seam.seam === "landed" || seam.seam === "closed") &&
         before?.kind === "message" &&

@@ -4,7 +4,7 @@
  *
  * @module crew/engine/cards
  */
-import { crewLandedLine } from "@t3tools/shared/crewPieces";
+import { CREW_NOTE_OPENS, crewLandedLine } from "@t3tools/shared/crewPieces";
 import { CREW_CARD_OPENER } from "@t3tools/shared/userAsk";
 import type { CrewCard, CrewTaskSource } from "@t3tools/contracts";
 
@@ -149,7 +149,7 @@ export const taskCard = (
  */
 export const appForReviewCard = (task: TaskRecord, reader: string): SentCard => {
   const why =
-    `@${reader} reviews piece ${task.number} in your app, and nothing answers on your crew port. ` +
+    `@${reader} reviews piece ${task.number} ${CREW_NOTE_OPENS.app}. ` +
     "Start it from your copy in the background, listening on 0.0.0.0:$CREW_PORT, and leave it " +
     "running; the review starts when this turn ends. If it needs a change to start, make it and " +
     "report done again.";
@@ -210,7 +210,9 @@ export const reworkCard = (task: TaskRecord, note: string): SentCard => ({
     note.trim(),
     "Change it in your copy, then report with crew_report.",
   ]),
-  card: taskCardOf(task, "rework", note.trim()),
+  card: taskCardOf(task, "rework", note.trim(), {
+    links: task.review?.by == null ? [] : [{ kind: "crewmate", handle: task.review.by }],
+  }),
 });
 
 export const nudgeCard = (task: TaskRecord): SentCard => ({
@@ -359,7 +361,16 @@ export const finishCard = (
         "Finish with crew_finish once every one is met, or once the room is spent: then your finish " +
         "names each that still falls short. The Mate that started the run gets the landed work together.",
     ]),
-    card: { kind: "message", taskId: null, number: null, title, why, doneWhen: null, links: [] },
+    card: {
+      kind: "message",
+      taskId: null,
+      number: null,
+      // For whoever reads the lead's conversation.
+      title: "Every planned piece is in",
+      why,
+      doneWhen: null,
+      links: [],
+    },
   };
 };
 
@@ -471,7 +482,7 @@ export const answerCard = (task: TaskRecord, from: string | null, answer: string
 /** Into the running turn of a builder whose piece the lead accepted meanwhile: an edit would stop its landing. */
 export const acceptedCard = (task: TaskRecord, by: string): SentCard => {
   const words =
-    `Piece ${task.number} is accepted as you reported it and goes in once this turn ends, so end it ` +
+    `Piece ${task.number} ${CREW_NOTE_OPENS.accepted} and goes in once this turn ends, so end it ` +
     "now, with no new report. An edit made after its check stops the landing: if you changed " +
     "anything since your report, keep that as a patch outside the tracked files for a later piece " +
     "and put the files back as you reported them.";
@@ -509,8 +520,8 @@ export const takenLandedWords = (
   setup: string | null,
 ): string =>
   merged._tag === "current"
-    ? "You asked for the code landed meanwhile: nothing had landed that your copy lacks, so it already holds all the code your piece goes into."
-    : "You asked for the code landed meanwhile: it is merged into your copy now, so build on it." +
+    ? `${CREW_NOTE_OPENS.tookNothing} that your copy lacks, so it already holds all the code your piece goes into.`
+    : `${CREW_NOTE_OPENS.took}, so build on it.` +
       (merged.lockfileChanged === true && setup !== null
         ? ` A lockfile changed with it: run ${setup} in your copy first.`
         : "");

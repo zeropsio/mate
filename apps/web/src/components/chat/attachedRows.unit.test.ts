@@ -1,7 +1,7 @@
 import { askKeyOf } from "@t3tools/shared/agentCards";
 import { crewRunsIn } from "@t3tools/client-runtime/zerops/crew/crews";
 import { crewSnapshotFixture } from "@t3tools/client-runtime/zerops/crew/testing/fixtures";
-import { MessageId, TurnId, type CrewSnapshot } from "@t3tools/contracts";
+import { type CrewCard, MessageId, TurnId, type CrewSnapshot } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import type { TimelineEntry } from "../../session-logic";
@@ -9,6 +9,7 @@ import { deriveMessagesTimelineRows } from "./MessagesTimeline.logic";
 import { turnRunCards } from "./__fixtures__/runCards";
 import { crewCardKeyAt } from "../ask/crewRunAsk.logic";
 import { crewRunEndKey, crewRunEndsOf } from "./useCrewRunEnds";
+import { crewToldOf } from "../../zerops/crew/crewTold";
 
 // Lark works the plant shop's code with a crew; its builder Fen has a conversation of its own.
 const at = (time: string) => `2026-12-10T${time}.000Z`;
@@ -189,6 +190,131 @@ it("CS-PIECE-BY-CARD: A builder's own piece stands under the first turn its crew
     "answer-more",
     "card-2",
     "answer-2",
+  ]);
+});
+
+// witness: apps/web/src/components/chat/timelineRows/crewRows.logic.ts |     const heads = taskId === null ? row.task.typed === undefined : taskId !== open; →     const heads = taskId === null ? row.task.typed === undefined : taskId === open;
+it("CS-PIECEONCE: In its crewmate's conversation a piece's title heads the first of the crew's messages about it and none after, until a message about another piece, and a handed piece whose work went in is said at its foot alone; breaks: every message of the crew's repeats the piece's title, and its end stands twice", () => {
+  const landed: TimelineEntry = {
+    id: "landed-1",
+    kind: "work",
+    createdAt: at("10:08:00"),
+    entry: {
+      id: "landed-1",
+      createdAt: at("10:08:00"),
+      label: "It went in",
+      tone: "info",
+      crewSeam: { seam: "landed", taskId: "task-1", number: 1, commit: "a1b2c3d" },
+    },
+  };
+  const entries = [
+    card("card-1", "10:00:00", "task-1"),
+    said("answer-1", "10:05:00", "turn-1"),
+    card("card-1b", "10:06:00", "task-1"),
+    said("answer-1b", "10:07:00", "turn-1b"),
+    landed,
+    card("card-2", "10:10:00", "task-2"),
+    said("answer-2", "10:15:00", "turn-2"),
+  ];
+  const drawn = (handed: ReadonlyArray<string>) =>
+    deriveMessagesTimelineRows({
+      crewmate: true,
+      runCards: turnRunCards(entries),
+      isWorking: false,
+      activeTurnStartedAt: null,
+      timelineEntries: entries,
+      handedPieces: handed.map((id) => ({ id, createdAt: at("10:00:00") })),
+    }).flatMap((row) =>
+      row.kind === "crew-card"
+        ? [row.heads === true ? `title over ${row.id}` : row.id]
+        : row.kind === "builder-piece"
+          ? [`foot of ${row.taskId}`]
+          : row.kind === "message" && row.taskOutcomes !== undefined
+            ? row.taskOutcomes.map(({ seam }) => `went in: ${"taskId" in seam ? seam.taskId : ""}`)
+            : row.kind === "crew-seam"
+              ? ["went in"]
+              : [],
+    );
+  expect(drawn(["task-1"])).toEqual([
+    "title over card-1",
+    "card-1b",
+    "foot of task-1",
+    "title over card-2",
+  ]);
+  // One no foot stands for keeps the crew's own word that it went in.
+  expect(drawn([]).filter((row) => row.startsWith("went in"))).toHaveLength(1);
+});
+
+// witness: apps/web/src/zerops/crew/crewTold.ts |   if (crewNoteOf(why) !== null) return crewsNote(why, by); →   if (crewNoteOf(why) === null) return crewsNote(why, by);
+it("CS-CREWSAID: What a crew writes an agent is told by who said it: the lead's words are the lead's, a report and a question the crewmate's who sent them, and the crew's own orders to the agent are a note of what happened, never quoted; breaks: 'end your turn now' stands under the lead's face as if the lead had written it", () => {
+  const told = (
+    kind: CrewCard["kind"],
+    why: string,
+    handle: string | null = null,
+    leads = false,
+  ) => {
+    const typed: CrewCard = {
+      kind,
+      taskId: "task-1" as CrewCard["taskId"],
+      number: 1,
+      title: "Opening hours",
+      why,
+      doneWhen: null,
+      links: handle === null ? [] : [{ kind: "crewmate", handle }],
+    };
+    const is = crewToldOf({ title: typed.title, text: why, typed }, leads);
+    return is.kind === "said"
+      ? `${is.by ?? "nobody"} ${is.did}`
+      : is.kind === "note"
+        ? is.note.is
+        : is.kind;
+  };
+  expect([
+    told("task", "Show opening hours"),
+    told("message", "Keep it to one screen.", "nell"),
+    told("answer", "Leave it out.", "nell"),
+    told("question", "Which hours count?", "fen"),
+    told("review", "The hours show.", "fen"),
+    told("rework", "The mail is wrong."),
+    // The crew's own, in the words it gives the agent.
+    told(
+      "message",
+      "Piece 1 is accepted as you reported it and goes in once this turn ends, so end it now, with no new report.",
+      "nell",
+    ),
+    told(
+      "message",
+      "@ines reviews piece 1 in your app, and nothing answers on your crew port. Start it from your copy in the background.",
+      "ines",
+    ),
+    told(
+      "continue",
+      "You asked for the code landed meanwhile: it is merged into your copy now, so build on it.",
+    ),
+    told(
+      "continue",
+      "You asked for the code landed meanwhile: nothing had landed that your copy lacks, so it already holds all the code your piece goes into.",
+    ),
+    told("continue", "The run goes on after a pause."),
+    told("nudge", ""),
+    told("fix", "FAIL hours.test.ts"),
+    // To the lead a message naming a crewmate says its piece stopped.
+    told("message", "its check failed", "fen", true),
+  ]).toEqual([
+    "piece",
+    "nell wrote",
+    "nell answered",
+    "fen asked",
+    "fen finished",
+    "sent-back",
+    "accepted",
+    "app",
+    "took",
+    "took-nothing",
+    "goes-on",
+    "report",
+    "check",
+    "stopped",
   ]);
 });
 

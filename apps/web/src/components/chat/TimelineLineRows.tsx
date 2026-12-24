@@ -13,6 +13,7 @@ import { TimelineEarlierSeam } from "./TimelineEarlierSeam";
 import { CrewReport } from "../ask/CrewReport";
 import { CrewTaskCard } from "../zerops/crew/CrewTaskCard";
 import { TaskChapter } from "../zerops/MateTaskCard";
+import type { CrewToldHere } from "~/zerops/crew/useCrewTold";
 import type { MessagesTimelineRow as TimelineRow } from "./timelineRows/row";
 
 /** A task at its turn's start, read by its own id for the Mate living in its environment. */
@@ -140,11 +141,21 @@ export function NoticeTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "
   return notice === undefined ? null : <NoticeLine notice={notice} />;
 }
 
-/** The crew's end report or the task it handed a crewmate. */
-export function CrewCardTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "crew-card" }> }) {
+/** The crew's end report, or what it wrote this conversation's agent (`to`). */
+export function CrewCardTimelineRow({
+  row,
+  environmentId,
+  to,
+}: CrewToldHere & { readonly row: Extract<TimelineRow, { kind: "crew-card" }> }) {
   const receipt = row.task.typed?.runEnd;
   return receipt === undefined ? (
-    <CrewTaskCard card={row.task} handOut={row.handOut === true} id={row.id} />
+    <CrewTaskCard
+      card={row.task}
+      environmentId={environmentId}
+      heads={row.heads === true}
+      id={row.id}
+      to={to}
+    />
   ) : (
     <CrewReport at={row.createdAt} receipt={receipt} toldByRunCard={row.toldByRunCard === true} />
   );

@@ -59,7 +59,7 @@ import { isZeropsInstanceRunnable } from "@t3tools/client-runtime/data";
 import { useZeropsAgentSignInDialog } from "../zerops/useZeropsAgentSignInDialog";
 import { useGivenFiles } from "../../zerops/useGivenFiles";
 import { automatedMateEntries, automatedRunsOnLine } from "../../zerops/automatedMate.logic";
-import { CrewRunsOnControl } from "../zerops/crew/CrewRunsOnControl";
+import { CrewRunsOnControl, type CrewRunsOnShown } from "../zerops/crew/CrewRunsOnControl";
 import {
   mateMentionName,
   mateMentionText,
@@ -440,7 +440,7 @@ interface ChatComposerProps {
    * place of the model, effort and permission-mode pickers — its *Runs on* and
    * the crew gate decide those — with a way into its editor.
    */
-  crewRunsOn?: { readonly label: string; readonly onEdit: () => void } | undefined;
+  crewRunsOn?: (CrewRunsOnShown & { readonly onEdit: () => void }) | undefined;
   /**
    * A crewmate's chat, known from its first paint: the model the crewmate is set to, which Send
    * checks in place of the one its conversation last saved; `null` for its login's default, and
@@ -4010,7 +4010,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   >
                     {crewRunsOn !== undefined ? (
                       <CrewRunsOnControl
-                        label={crewRunsOn.label}
+                        runsOn={crewRunsOn}
                         onEdit={crewRunsOn.onEdit}
                         availability={agentAvailability}
                       />

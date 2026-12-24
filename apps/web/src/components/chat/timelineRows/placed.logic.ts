@@ -2,7 +2,7 @@ import { jobsListStands } from "../backgroundLine.logic";
 import type { ChapterTask } from "../chapterTask";
 import { rowChapters } from "./chapters.logic";
 import { headedTask } from "./openers.logic";
-import { crewCardTasks, runReports } from "./crewRows.logic";
+import { crewCardTasks, headCrewPieces, runReports } from "./crewRows.logic";
 import { isMateProse, rowGap } from "./gaps.logic";
 import type { TimelineRowsInput } from "./input";
 import type { MessagesTimelineRow, CardSlice } from "./row";
@@ -11,7 +11,7 @@ import type { MessagesTimelineRow, CardSlice } from "./row";
 export function placedRows(
   rows: MessagesTimelineRow[],
   cardRanges: ReadonlyArray<readonly [start: number, end: number]>,
-  input: Pick<TimelineRowsInput, "alongside" | "crewRuns">,
+  input: Pick<TimelineRowsInput, "alongside" | "crewRuns" | "crewmate">,
 ): MessagesTimelineRow[] {
   const cards = new Map<number, CardSlice>();
   const whole = new Set<number>();
@@ -95,6 +95,7 @@ export function placedRows(
     if (row?.kind === "crew-card" && row.task.typed !== undefined)
       rows[index] = { ...row, task: { ...row.task, typed: { ...row.task.typed, runEnd } } };
   }
+  headCrewPieces(rows, input.crewmate === true);
   return rows.map((row, index) => {
     const card = cards.get(index);
     // A card's edge is not a row of the conversation: the row after it keeps

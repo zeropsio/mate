@@ -25,11 +25,7 @@ const EMPTY_BOARD_ASKS: ReadonlyArray<BoardAskPlace> = [];
 import { resolveChatListAnchoredEndSpace } from "@t3tools/shared/chatList";
 import type { TimelineScrollDirection } from "@t3tools/client-runtime/zerops/timelineFollow";
 import { conversationBegins, historyAbove } from "@t3tools/client-runtime/zerops/timelineHistory";
-import {
-  handedPieces,
-  leadHandOutsOf,
-  ownPieces,
-} from "@t3tools/client-runtime/zerops/crew/builderWork";
+import { handedPieces, ownPieces } from "@t3tools/client-runtime/zerops/crew/builderWork";
 import {
   memo,
   use,
@@ -542,12 +538,10 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   );
   const handed = useMemo(
     () =>
-      crew?.crewmate.profile == null ? undefined : handedPieces(crew.tasks, crew.crewmate.profile),
-    [crew],
-  );
-  const leadHandOuts = useMemo(
-    () => (crew?.lead == null ? undefined : leadHandOutsOf(crew.tasks)),
-    [crew],
+      crew?.crewmate.profile == null
+        ? undefined
+        : handedPieces(crew.tasks, crew.crewmate.profile, isWorking),
+    [crew, isWorking],
   );
   // A crewmate's conversation is its own: the tasks waiting on its Mate fold in the Mate's.
   const upNext = useMateUpNext(inCrewmate ? undefined : mateProjectId);
@@ -609,12 +603,10 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         draftlessWork,
         ...(builderPieces === undefined ? {} : { builderPieces }),
         ...(handed === undefined ? {} : { handedPieces: handed }),
-        ...(leadHandOuts === undefined ? {} : { leadHandOuts }),
       }),
     [
       builderPieces,
       handed,
-      leadHandOuts,
       draftlessWork,
       inCrewmate,
       appId,

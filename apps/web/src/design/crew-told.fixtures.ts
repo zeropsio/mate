@@ -14,6 +14,7 @@ import { timelineFixture } from "./mate-notice.fixtures";
 import { engineFixtureTimeline } from "./mount";
 import { minutesAgo } from "./time.fixtures";
 
+const IRIS = { handle: "iris", displayName: "Iris", tint: "coral", kind: "writer" } as Crewmate;
 const LEAD = { handle: "ada", displayName: "Ada", tint: "violet", kind: "lead" } as Crewmate;
 
 /** The crew the conversation's crewmate works in: Ada leads it, for the Mate Wren. */
@@ -22,8 +23,9 @@ export const crewToldCrew: CrewTimeline = {
   firstCardId: null,
   origin: null,
   tasks: [],
-  crewmate: { handle: "iris", profile: null },
+  crewmate: { handle: "iris", profile: IRIS },
   lead: LEAD,
+  crewmates: [LEAD, IRIS],
   mateName: "Wren",
   onOpenThread: () => undefined,
   onSaveJob: null,

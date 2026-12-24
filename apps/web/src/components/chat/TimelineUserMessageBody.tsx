@@ -18,7 +18,7 @@ import {
 } from "./userMessageTerminalContexts";
 import { SkillInlineText } from "./SkillInlineText";
 import { MateMentionsContext } from "./MateMentionChip";
-import { FOLD_FADE_MASK, foldsLikeAMessage } from "./messageFold";
+import { FOLD_FADE_MASK, FOLD_HEIGHT, foldsLikeAMessage } from "./messageFold";
 import { TimelineRowCtx } from "./timelineContext";
 import { useKeptOpen } from "./keptOpens";
 import { formatWorkspaceRelativePath } from "../../filePathDisplay";
@@ -68,7 +68,7 @@ export const CollapsibleUserMessageBody = memo(function CollapsibleUserMessageBo
     <div>
       {hasVisibleBody ? (
         <div
-          className={cn("relative", isCollapsed && "max-h-44 overflow-hidden")}
+          className={cn("relative", isCollapsed && [FOLD_HEIGHT, "overflow-hidden"])}
           data-user-message-body="true"
           data-user-message-collapsed={isCollapsed ? "true" : "false"}
           data-user-message-collapsible={canCollapse ? "true" : "false"}

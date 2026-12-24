@@ -174,11 +174,13 @@ export function pieceDraft<Draft extends OpenDraft>(
  * The pieces a builder was handed (by its lead's plan, or through the crew) whose cards stand in
  * its own conversation, at the foot of their chapter: each with code of its own on its way, from
  * the plan's Accept on; one not accepted yet, closed with nothing to add, or discarded has none,
- * and a lead's or a reviewer's conversation holds none.
+ * and a lead's or a reviewer's conversation holds none. While a run of the conversation's builds one
+ * (`running`), the run on screen says so and the piece has no foot of its own.
  */
 export function handedPieces(
   tasks: ReadonlyArray<CrewTask>,
   crewmate: Pick<Crewmate, "handle" | "kind">,
+  running: boolean,
 ): ReadonlyArray<CrewTask> {
   if (crewmate.kind !== "writer") return [];
   return tasks.filter(
@@ -187,13 +189,9 @@ export function handedPieces(
       task.owner === crewmate.handle &&
       task.state !== "proposed" &&
       task.state !== "discarded" &&
-      !CREW_NO_CODE_TASK_STATES.has(task.state),
+      !CREW_NO_CODE_TASK_STATES.has(task.state) &&
+      !(running && builderPieceBuilds(task)),
   );
-}
-
-/** The tasks the crew's lead handed out from its plan, by id: their first card is the lead's words. */
-export function leadHandOutsOf(tasks: ReadonlyArray<CrewTask>): ReadonlySet<string> {
-  return new Set(tasks.flatMap((task) => (task.source === "lead" ? [task.id] : [])));
 }
 
 /**

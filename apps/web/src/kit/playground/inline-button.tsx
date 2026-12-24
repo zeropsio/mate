@@ -9,7 +9,7 @@ export default definePlayground({
   controls: {
     tone: {
       kind: "enum",
-      options: ["default", "muted", "plain", "destructive", "picker", "token"],
+      options: ["default", "muted", "plain", "heading", "destructive", "picker", "token"],
       note: "plain for a name that opens what it names",
     },
     children: { kind: "text", note: "the word that acts" },

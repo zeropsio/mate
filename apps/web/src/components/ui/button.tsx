@@ -242,6 +242,8 @@ const inlineButtonVariants = cva(
         muted: "text-muted-foreground hover:text-foreground",
         /** A name that opens what it names (a file, a release, a run): the text's own ink. */
         plain: "text-foreground",
+        /** A heading that opens what it heads: the heading's weight, whole on as many lines as it takes. */
+        heading: "shrink whitespace-normal text-start font-semibold text-foreground",
         /**
          * A change's token in a line of text (`ChangeTokenView`): its mark and title on a quiet
          * ground that marks it as one name. It is inline text, like inline code: its words sit on

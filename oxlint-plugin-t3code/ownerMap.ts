@@ -1662,11 +1662,11 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: ["firstMergeOf", "firstMergePress", "stepsAhead"],
   },
   {
-    // A crew writes into a crewmate's running turn for the agent; the person reads what of it is
+    // A crew writes for the agent, into its running turn or as its next; the person reads what of it is
     // theirs to know, in one place.
-    concept: "what a crew told its crewmate in its turn",
-    owner: [`${WEB}/zerops/crew/crewTold.ts`],
-    answer: ["CrewTold", "crewToldOf"],
+    concept: "what a crew told an agent, and by whom",
+    owner: [`${WEB}/zerops/crew/crewTold.ts`, `${WEB}/zerops/crew/useCrewTold.ts`],
+    answer: ["CrewTold", "CrewToldBy", "CrewToldHere", "CrewToldNote", "crewToldOf", "useCrewTold"],
     derive: [],
   },
   {

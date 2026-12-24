@@ -59,7 +59,8 @@ import { TimelineRowCtx } from "../chat/timelineContext";
 import { DetailRow, spanOf } from "../chat/DetailRow";
 import { NoteMark } from "../chat/ConversationRows";
 import { LineMark } from "../chat/LineMark";
-import { FOLD_FADE_MASK, foldsLikeAMessage } from "../chat/messageFold";
+import { FoldedWords } from "../chat/FoldedWords";
+import { foldsLikeAMessage } from "../chat/messageFold";
 import { InlineButton } from "../ui/button";
 import { Text } from "../ui/text";
 import { useRecordedPerson } from "../../zerops/useZeropsMateOwners";
@@ -340,10 +341,7 @@ function PeerMessageRow({
   // copy. Standing alone (it came while the Mate worked on), it is read whole, as any message.
   const answered = foldsUnder && item.kind === "answer" && item.inReplyTo !== undefined;
   const [open, setOpen] = useState(false);
-  const [expanded, setExpanded] = useState(false);
-  // Its words fold as a person's and the Mate's own do: one rule for every message.
   const folds = !answered && foldsLikeAMessage(text);
-  const folded = folds && !expanded;
   return (
     <SpeakerTurn
       face={<MateFace size={20} state="idle" {...look} />}
@@ -355,31 +353,15 @@ function PeerMessageRow({
       other={{ tint: look.tint }}
       toggle={answered ? { open, onToggle: () => setOpen((shown) => !shown) } : undefined}
     >
-      <>
-        <div
-          className={folded ? "relative min-w-0 max-h-44 overflow-hidden" : "min-w-0"}
-          data-mate-message-folded={folded ? "true" : "false"}
-          style={
-            folded ? { WebkitMaskImage: FOLD_FADE_MASK, maskImage: FOLD_FADE_MASK } : undefined
-          }
-        >
-          <ChatMarkdown
-            cwd={markdownCwd}
-            skills={skills}
-            text={text}
-            threadRef={threadRef}
-            variant="answer"
-          />
-        </div>
-        {folds ? (
-          // A quiet line on the words' edge, as a task's Brief is.
-          <Text className="flex min-w-0 pt-1" render={<div />} variant="voice">
-            <InlineFold aria-expanded={expanded} onClick={() => setExpanded((shown) => !shown)}>
-              {expanded ? "Show less" : "Show more"}
-            </InlineFold>
-          </Text>
-        ) : null}
-      </>
+      <FoldedWords folds={folds}>
+        <ChatMarkdown
+          cwd={markdownCwd}
+          skills={skills}
+          text={text}
+          threadRef={threadRef}
+          variant="answer"
+        />
+      </FoldedWords>
     </SpeakerTurn>
   );
 }

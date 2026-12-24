@@ -51,3 +51,28 @@ export const crewLandedTitles = (text: string): ReadonlyArray<string> =>
       /^Meanwhile @\S+'s piece \d+ “(.+)” landed in the code your piece goes into\.$/gmu,
     ),
   ].flatMap(([, title]) => title ?? []);
+
+/**
+ * What the crew's own notes to a crewmate about its piece say. The Mate writes them for the agent
+ * and a client tells them from somebody's words to it (`crewNoteOf`): only this module spells them.
+ */
+export const CREW_NOTE_OPENS = {
+  /** The lead took the piece as reported while its builder's turn still ran. */
+  accepted: "is accepted as you reported it",
+  /** What landed meanwhile was merged into the copy at the crewmate's own ask. */
+  took: "You asked for the code landed meanwhile: it is merged into your copy now",
+  /** The same ask with nothing new to merge. */
+  tookNothing: "You asked for the code landed meanwhile: nothing had landed",
+  /** Its app does not answer, and a review of its piece opens it. */
+  app: "in your app, and nothing answers on your crew port",
+} as const;
+
+export type CrewNoteKind = keyof typeof CREW_NOTE_OPENS;
+
+/** Which of the crew's own notes `text` is; `null` for words somebody wrote. */
+export const crewNoteOf = (text: string): CrewNoteKind | null => {
+  if (text.startsWith(CREW_NOTE_OPENS.took)) return "took";
+  if (text.startsWith(CREW_NOTE_OPENS.tookNothing)) return "tookNothing";
+  if (/^@\S+ reviews piece \d+ /u.test(text) && text.includes(CREW_NOTE_OPENS.app)) return "app";
+  return /^Piece \d+ /u.test(text) && text.includes(CREW_NOTE_OPENS.accepted) ? "accepted" : null;
+};

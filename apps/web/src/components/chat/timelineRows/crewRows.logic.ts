@@ -1,6 +1,7 @@
 import type { CrewSeam } from "@t3tools/contracts";
 import { cardsDrawn } from "@t3tools/shared/agentCards";
 import type { WorkLogEntry } from "../../../session-logic";
+import { crewToldHoldsWords, crewToldOf } from "../../../zerops/crew/crewTold";
 import type { ChapterTask } from "../chapterTask";
 import type { MessagesTimelineRow } from "./row";
 
@@ -102,4 +103,32 @@ export function runReports(
     if (latest !== undefined && latest !== receipt) restated.set(index, latest);
   }
   return { told, restated };
+}
+
+/** The kinds that, naming no piece, are about the crew's run. */
+const APART: ReadonlySet<string> = new Set(["message", "goal", "question"]);
+
+/**
+ * Which of the crew's messages open a piece and which are one line. A piece's title stands once over
+ * all the crew says of it, until a message about another piece; in the Mate's own conversation the
+ * person's words end it, since they are about something else. Written onto the rows in place.
+ */
+export function headCrewPieces(rows: MessagesTimelineRow[], inCrewmate: boolean): void {
+  let open: string | null = null;
+  for (const [index, row] of rows.entries()) {
+    if (row.kind === "message" && row.message.role === "user" && !inCrewmate) open = null;
+    if (row.kind !== "crew-card" || row.task.typed?.runEnd !== undefined) continue;
+    const taskId = row.task.typed?.taskId ?? null;
+    // A card from before cards were typed names its piece in its own first line.
+    const heads = taskId === null ? row.task.typed === undefined : taskId !== open;
+    // The run's own news to its lead ends the piece before it; showing a piece on dev does not.
+    const apart = row.task.typed?.taskId === null && APART.has(row.task.typed.kind);
+    if (taskId !== null || apart) open = taskId;
+    rows[index] = {
+      ...row,
+      ...(heads ? { heads: true as const } : {}),
+      ...(apart ? { apart: true as const } : {}),
+      ...(crewToldHoldsWords(crewToldOf(row.task)) ? {} : { line: true as const }),
+    };
+  }
 }

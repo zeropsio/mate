@@ -37,11 +37,11 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/model
 import {
   crewClearedWord,
   crewMessagePlaceholder,
-  crewRunsOnWord,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
   EnvironmentId,
   ProjectId,
+  ProviderDriverKind,
   ProviderInstanceId,
   ThreadId,
   TurnId,
@@ -62,6 +62,7 @@ import { WorkspacePageHeader } from "~/components/WorkspacePageHeader";
 import { CrewmateEmptyState } from "~/components/zerops/crew/CrewmateEmptyState";
 import { CrewPanelBody } from "~/components/zerops/crew/CrewPanel";
 import { CrewTimelineContext, type CrewTimeline } from "~/components/zerops/crew/CrewTaskCard";
+import { CrewRunsOnControl } from "../components/zerops/crew/CrewRunsOnControl";
 import { crewCardOrigin } from "~/components/zerops/crew/CrewTaskCard.logic";
 import { MateEmptyStateView } from "~/components/zerops/ZeropsMateEmptyState";
 import { ZeropsReadOnlyConversationFooter } from "~/components/zerops/ZeropsReadOnlyConversationFooter";
@@ -456,9 +457,22 @@ function ComposerSlot({ current }: { readonly current: HarnessState }) {
                     : crewMessagePlaceholder(seat.displayName)}
                 </span>
                 {seat === null ? null : (
-                  <span className="text-muted-foreground text-caption">
-                    {crewRunsOnWord({ login: "Claude Code", model: null, effort: null })}
-                  </span>
+                  <div className="flex min-w-0">
+                    <CrewRunsOnControl
+                      onEdit={noop}
+                      runsOn={{
+                        login: "Claude",
+                        model: "Claude Opus 5.6",
+                        effort: "High",
+                        mark: {
+                          driver: ProviderDriverKind.make("claudeAgent"),
+                          words: "Claude · Claude Opus 5.6 · High",
+                          model: "Claude Opus 5.6 High",
+                          effort: "High",
+                        },
+                      }}
+                    />
+                  </div>
                 )}
               </div>
             )}
@@ -518,6 +532,7 @@ function Pane({ current }: { readonly current: HarnessState }) {
           tasks: SNAPSHOT.board.tasks,
           crewmate: { handle: seat.handle, profile },
           lead: SNAPSHOT.crewmates.find((row) => row.kind === "lead") ?? null,
+          crewmates: SNAPSHOT.crewmates,
           mateName: FEN.name,
           onOpenThread: noop,
           onSaveJob: saveJob,

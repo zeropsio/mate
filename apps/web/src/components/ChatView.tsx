@@ -219,14 +219,11 @@ import { ZeropsReadOnlyConversationFooter } from "./zerops/ZeropsReadOnlyConvers
 import { CrewLeadPlan } from "./zerops/crew/CrewLeadPlan";
 import type { CrewTimeline } from "./zerops/crew/CrewTaskCard";
 import { crewCardOrigin } from "./zerops/crew/CrewTaskCard.logic";
-import { crewRunsOn } from "@t3tools/client-runtime/zerops/crew/crewRunsOn";
+import { crewRunsOn, crewRunsOnMarks } from "@t3tools/client-runtime/zerops/crew/crewRunsOn";
 import { crewChatNotices } from "./zerops/crew/crewChatNotices";
 import { crewChatEntries } from "./zerops/crew/crewChatSeams";
 import { crewComposerMentions } from "./zerops/crew/crewComposerSend";
-import {
-  crewMessagePlaceholder,
-  crewRunsOnWord,
-} from "@t3tools/client-runtime/zerops/crew/phrases";
+import { crewMessagePlaceholder } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { crewCommands } from "../zerops/crew/crewCommands";
 import { crewOfThread, openCrewView } from "../zerops/crew/crewTab";
 import { useCrewContinueOn, useCrewOpenLogins } from "./zerops/crew/useCrewLimit";
@@ -4202,10 +4199,15 @@ function ConversationView(props: ChatViewProps) {
         null);
   // A crewmate's model, effort and permissions are its own (*Runs on*, the
   // crew gate): the composer says them, and opens its editor to change them.
-  const crewRunsOnLabel =
+  const crewmateRunsOn =
     activeCrewmate === null
       ? null
-      : crewRunsOnWord(crewRunsOn(activeCrewmate.crewmate, providerStatuses));
+      : {
+          ...crewRunsOn(activeCrewmate.crewmate, providerStatuses),
+          mark: crewRunsOnMarks([activeCrewmate.crewmate], providerStatuses)[
+            activeCrewmate.crewmate.handle
+          ],
+        };
   // The lead's chat names crewmates on `@`; no other chat does (PRD §5.3).
   const crewMentions = useMemo(
     () =>
@@ -4310,6 +4312,7 @@ function ConversationView(props: ChatViewProps) {
         profile: activeCrewmate?.crewmate ?? null,
       },
       lead: crew.snapshot?.crewmates.find((row) => row.kind === "lead") ?? null,
+      crewmates: crew.snapshot === null ? null : crew.snapshot.crewmates,
       mateName: (() => {
         const mateAt = zeropsMateAt(zeropsMates, environmentId);
         return mateAt.kind === "mate" ? mateAt.mate.name : "the Mate";
@@ -6464,11 +6467,11 @@ function ConversationView(props: ChatViewProps) {
                                 inCrewChat ? (activeCrewmate?.crewmate.model ?? null) : undefined
                               }
                               mentionMates={mentionableMates}
-                              {...(crewRunsOnLabel === null || activeCrewmate === null
+                              {...(crewmateRunsOn === null || activeCrewmate === null
                                 ? {}
                                 : {
                                     crewRunsOn: {
-                                      label: crewRunsOnLabel,
+                                      ...crewmateRunsOn,
                                       onEdit: () => editCrewmateJob(activeCrewmate.crewmate.handle),
                                     },
                                   })}

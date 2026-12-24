@@ -1,24 +1,30 @@
 /**
- * The task card in a crewmate's chat (PRD §4.5, seam 19): the engine's
- * message that hands the crewmate its task, drawn as a task — never as the
- * person's bubble. A piece of the lead's plan is the lead's hand-out, drawn as
- * the lead's own words under its face and name, as every voice leads its turn
- * (P43). Above a stint's first card stands the seam that says why
- * this conversation began and links the one before it, unless the engine drew
- * that seam itself; the engine's seams (`crew.seam`) are `CrewSeamActivity`.
+ * What a crew writes into an agent's conversation, drawn for whoever reads it (`crewToldOf`), never
+ * as the person's bubble and never as the agent's own answer:
  *
- * The timeline knows only the card's text; the crew facts it needs — the
- * board, the stint's origin — come from `CrewTimelineContext`, which the chat
- * provides for a crew thread and nothing provides elsewhere.
+ * - A piece's title heads all the crew says of it, once, and opens the piece.
+ * - Somebody's words (the lead's brief or message, an answer, a crewmate's report) are that
+ *   crewmate's, as every other voice's in a conversation: its face and name, its words hanging on
+ *   a rule in its hue (`SpeakerTurn`), folded past a message's length.
+ * - What happened to the piece, or what the crewmate was asked for by the crew itself, is one line
+ *   beside its mark, with what it is about under it (a failed check's output, the files that clash).
+ *
+ * Above a stint's first card stands the seam that says why this conversation began and links the one
+ * before it, unless the engine drew that seam itself; the engine's seams (`crew.seam`) are
+ * `CrewSeamActivity`.
+ *
+ * The timeline knows only the message; the crew facts it needs — the board, who is in the crew, the
+ * stint's origin — come from `CrewTimelineContext`, which the chat provides for a crew thread and
+ * nothing provides elsewhere: there the Mate's crew is read by its name.
  */
 import {
   CREW_PREVIOUS_STINT_LINK,
+  CREW_TOLD_WORDS,
   crewClearedWord,
   crewClosedOutcome,
-  crewClosedWord,
   crewSavedLine,
+  crewTaskName,
   crewWentInOutcome,
-  crewWentInWord,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type {
   CrewSeam,
@@ -29,28 +35,33 @@ import type {
   ThreadId,
 } from "@t3tools/contracts";
 import {
-  CircleCheckIcon,
-  GitMergeIcon,
+  CheckIcon,
+  CircleXIcon,
   PenLineIcon,
   RotateCcwIcon,
   SaveIcon,
   UsersIcon,
 } from "lucide-react";
-import { createContext, use, useMemo, type ComponentProps, type ReactNode } from "react";
+import { createContext, use, type ComponentProps, type ReactNode } from "react";
 
 import ChatMarkdown from "../../ChatMarkdown";
+import { NoteMark } from "../../chat/ConversationRows";
 import type { CrewCard } from "../../chat/conversation.logic";
-import { ANSWER_CARD, ANSWER_CARD_EDGE } from "../../chat/runTray";
+import { FoldedWords } from "../../chat/FoldedWords";
+import { LineMark } from "../../chat/LineMark";
+import { foldsLikeAMessage } from "../../chat/messageFold";
+import { TEXT_EDGE } from "../../chat/runTray";
+import { SpeakerTurn } from "../../chat/SpeakerTurn";
 import { cn } from "~/lib/utils";
 import { MateFace } from "../primitives";
-import { crewToldOf } from "~/zerops/crew/crewTold";
+import type { CrewToldNote } from "~/zerops/crew/crewTold";
+import { type CrewToldBy, type CrewToldHere, useCrewTold } from "~/zerops/crew/useCrewTold";
+import { useOpenReview } from "~/zerops/review";
 import { countWords } from "@t3tools/shared/listWords";
-import { crewTaskCardModel } from "./CrewTaskCard.logic";
 import { CrewEventLine, CrewSeamLine } from "./CrewSeamLine";
 import { useRecordedPerson } from "~/zerops/useZeropsMateOwners";
+import { InlineButton } from "~/components/ui/button";
 import { Text } from "~/components/ui/text";
-import { ChapterCaption, ChapterHeading, useChapterBrief } from "../MateTaskCard";
-import { TaskBrief } from "../TaskBrief";
 
 export interface CrewTimeline {
   /** The crew whose crewmate's conversation this is: its pieces' presses and sheets reach it. */
@@ -64,6 +75,8 @@ export interface CrewTimeline {
   readonly crewmate: { readonly handle: string; readonly profile: Crewmate | null };
   /** The crew's lead, whose plan hands out its pieces; `null` for a crew nobody leads. */
   readonly lead: Crewmate | null;
+  /** Everyone in the crew, one of whom a message's words are of; `null` while it is unread. */
+  readonly crewmates: ReadonlyArray<Crewmate> | null;
   /** The Mate whose crew it is, named where work goes into its code. */
   readonly mateName: string;
   readonly onOpenThread: (threadId: ThreadId) => void;
@@ -84,33 +97,38 @@ export interface CrewTimeline {
 
 export const CrewTimelineContext = createContext<CrewTimeline | null>(null);
 
-const NO_TASKS: ReadonlyArray<CrewTask> = [];
-
-/** A message the crew wrote its crewmate, as the chat read it. */
+/** A message the crew wrote an agent, as the chat read it. */
 interface CrewWritten {
   readonly card: CrewCard;
+}
+
+type CrewWrittenHere = CrewWritten & CrewToldHere;
+
+function useTold(card: CrewCard, environmentId: CrewToldHere["environmentId"] | null) {
+  const crew = use(CrewTimelineContext);
+  return {
+    crew,
+    mateName: crew?.mateName ?? "the Mate",
+    ...useCrewTold(card, crew, environmentId),
+  };
 }
 
 export function CrewTaskCard({
   id,
   card,
-  handOut,
-}: CrewWritten & {
+  heads,
+  to,
+  environmentId,
+}: CrewWrittenHere & {
   readonly id: string;
-  /** The lead handed it out from its plan (`MessagesTimelineRow`'s `handOut`). */
-  readonly handOut: boolean;
+  /** Its piece's title stands over it (`MessagesTimelineRow`'s `heads`). */
+  readonly heads: boolean;
 }) {
   const crew = use(CrewTimelineContext);
-  const tasks = crew?.tasks ?? NO_TASKS;
-  const model = useMemo(() => crewTaskCardModel(card, tasks), [card, tasks]);
   const origin = crew !== null && crew.firstCardId === id ? crew.origin : null;
   const previous = origin?.previousThreadId ?? null;
-  // The heading already says a brief that only repeats it.
-  const brief = model.text.trim() === model.heading.trim() ? "" : model.text.trim();
-  const fold = useChapterBrief(brief !== "" || model.doneWhen !== null);
-  const lead = handOut ? (crew?.lead ?? null) : null;
   return (
-    <div className="flex flex-col gap-3">
+    <div className="grid min-w-0 gap-3">
       {origin === null ? null : (
         <CrewSeamLine
           link={
@@ -121,135 +139,306 @@ export function CrewTaskCard({
           text={origin.text}
         />
       )}
-      {lead !== null && model.text !== "" ? (
-        <CrewHandOut lead={lead} words={model.text} />
-      ) : (
-        <CrewTaskHeading brief={brief} fold={fold} model={model} />
-      )}
+      <div className="grid min-w-0 gap-2.5" data-crew-told="">
+        {heads ? <PieceHeading card={card} environmentId={environmentId} /> : null}
+        <ToldBody card={card} environmentId={environmentId} to={to} />
+      </div>
     </div>
   );
 }
 
-/**
- * The lead's hand-out: its words, as the lead wrote them, under its face and name, on the card
- * every answer in the conversation stands on (the row already stands on the card's edge).
- */
-function CrewHandOut({ lead, words }: { readonly lead: Crewmate; readonly words: string }) {
+/** A piece's title over all the crew says of it here, whole; it opens the piece's sheet. */
+function PieceHeading({ card, environmentId }: Omit<CrewWrittenHere, "to">) {
+  const { crew, piece } = useTold(card, environmentId);
+  const openReview = useOpenReview();
+  const { title, taskId } = piece;
   return (
-    <div className={ANSWER_CARD} data-crew-hand-out="">
-      <div className={cn(ANSWER_CARD_EDGE, "pt-3")}>
-        <div className="flex min-w-0 items-center gap-2">
-          <MateFace size={20} state="idle" tint={lead.tint} />
-          <span className="min-w-0 truncate text-prose font-medium text-foreground">
-            {lead.displayName}
-          </span>
-        </div>
-      </div>
-      <div className={cn(ANSWER_CARD_EDGE, "pt-2 pb-3.5")}>
-        <ChatMarkdown
-          cwd={undefined}
-          // Its lines stand as the lead wrote them, as a person's message keeps theirs.
-          lineBreaks
-          text={words}
-          variant="answer"
-        />
-      </div>
-    </div>
+    <Text className={cn(TEXT_EDGE, "min-w-0 text-pretty")} render={<h3 />} variant="headline">
+      {taskId === null || crew === null ? (
+        title
+      ) : (
+        <InlineButton
+          onClick={() =>
+            openReview({ kind: "crew-task", environmentId, crewId: crew.crewId, taskId })
+          }
+          tone="heading"
+        >
+          {title}
+        </InlineButton>
+      )}
+    </Text>
   );
 }
 
-function CrewTaskHeading({
-  model,
-  brief,
-  fold,
+function ToldBody({ card, environmentId, to }: CrewWrittenHere) {
+  const { told, piece, named, mateName } = useTold(card, environmentId);
+  switch (told.kind) {
+    case "piece":
+      // The title already says a brief that only repeats it.
+      return told.words === "" || told.words === piece.title ? null : (
+        <Voice
+          by={piece.from ?? THE_CREW}
+          doneWhen={told.doneWhen ?? piece.doneWhen}
+          to={to}
+          verb="asked"
+          words={told.words}
+        />
+      );
+    case "goal":
+      return <Voice by={{ name: CREW_TOLD_WORDS.goal, face: null }} words={told.words} />;
+    case "said": {
+      const by = told.by === null ? THE_CREW : named(told.by);
+      return told.did === "finished" ? (
+        <Voice by={by} meta={CREW_TOLD_WORDS.finished} words={told.words} />
+      ) : (
+        <Voice by={by} to={to} verb={told.did === "wrote" ? "told" : told.did} words={told.words} />
+      );
+    }
+    case "sent-back":
+      return told.by === null ? (
+        <Voice
+          by={{ name: CREW_TOLD_WORDS.sentBack, face: null }}
+          mark={<RotateCcwIcon className="text-muted-foreground" />}
+          words={told.words}
+        />
+      ) : (
+        <Voice by={named(told.by)} meta={CREW_TOLD_WORDS.sentItBack} words={told.words} />
+      );
+    case "landed":
+      return (
+        <div className={cn(TEXT_EDGE, "grid min-w-0 gap-1")}>
+          {told.titles.map((title) => (
+            <CrewEventLine
+              key={title}
+              mark={<CheckIcon />}
+              text={<PieceOutcome outcome={crewWentInOutcome(mateName)} title={title} />}
+            />
+          ))}
+        </div>
+      );
+    case "note":
+      return <CrewNote note={told.note} words={noteWords(told.note, mateName, named)} />;
+  }
+}
+
+/** Where nobody by name wrote it. */
+const THE_CREW: CrewToldBy = { name: CREW_TOLD_WORDS.crew, face: null };
+
+/** Somebody's words to this conversation's agent, on the rule every other voice's hang on. */
+function Voice({
+  by,
+  mark = <UsersIcon className="text-muted-foreground" />,
+  to,
+  verb,
+  meta,
+  words,
+  doneWhen = null,
 }: {
-  readonly model: ReturnType<typeof crewTaskCardModel>;
-  readonly brief: string;
-  readonly fold: ReturnType<typeof useChapterBrief>;
+  readonly by: CrewToldBy;
+  /** In the face's place where nobody by name wrote it. */
+  readonly mark?: ReactNode;
+  readonly to?: string | undefined;
+  readonly verb?: "asked" | "told" | "answered";
+  readonly meta?: string;
+  readonly words: string;
+  /** A handed piece's own measure, after its brief. */
+  readonly doneWhen?: string | null;
 }) {
   return (
-    <>
-      {/* A crewmate's task heads its chapter as a task heads one in the Mate's conversation: a
-          heading on the text edge and its caption, what it asks folded behind "Brief" — never a
-          box (a box is what waits on the reader). */}
-      <div className="grid min-w-0" data-crew-task-card>
-        <ChapterHeading
-          brief={fold}
-          mark={<UsersIcon aria-hidden="true" className="text-muted-foreground" />}
-          title={model.heading}
-        />
-        <ChapterCaption open={fold?.open === true} words={model.caption}>
-          {fold === undefined ? null : (
-            <>
-              {brief === "" ? null : <TaskBrief text={brief} />}
-              {model.doneWhen === null ? null : (
-                <Text render={<p />} variant="description">
-                  <span className="font-medium text-foreground">Done when:</span> {model.doneWhen}
-                </Text>
-              )}
-            </>
+    <SpeakerTurn
+      face={
+        by.face === null ? (
+          <LineMark>{mark}</LineMark>
+        ) : (
+          <MateFace size={20} state="idle" tint={by.face.tint} />
+        )
+      }
+      meta={meta}
+      name={by.name}
+      other={{ tint: by.face?.tint }}
+      surface="crew-told"
+      to={to}
+      {...(verb === undefined ? {} : { verb })}
+    >
+      {words === "" ? undefined : (
+        <FoldedWords folds={foldsLikeAMessage(`${words}\n${doneWhen ?? ""}`)}>
+          {/* Its lines stand as they were written, as a person's message keeps theirs. */}
+          <ChatMarkdown cwd={undefined} lineBreaks text={words} variant="answer" />
+          {doneWhen === null ? null : (
+            <p className="mt-3 text-prose text-foreground">
+              <span className="font-medium">{CREW_TOLD_WORDS.doneWhen}:</span> {doneWhen}
+            </p>
           )}
-        </ChapterCaption>
-      </div>
-    </>
+        </FoldedWords>
+      )}
+    </SpeakerTurn>
   );
 }
 
-/**
- * What the crew told its crewmate in the middle of its turn (`crewToldOf`), as the crew's own line in
- * the run: work that went into the code it builds on, or somebody's words to it, beside the lead's
- * face where they are the lead's.
- */
-function useCrewTold({ card }: CrewWritten) {
-  const crew = use(CrewTimelineContext);
-  const told = crewToldOf(card);
-  const lead = told.kind === "said" && crew?.lead?.handle === told.by ? (crew?.lead ?? null) : null;
-  return { told, lead, wentIn: crewWentInOutcome(crew?.mateName ?? "the Mate") };
+/** A note's words: what happened, or what the crewmate was asked for. */
+function noteWords(
+  note: CrewToldNote,
+  mateName: string,
+  named: (handle: string) => CrewToldBy,
+): string {
+  switch (note.is) {
+    case "accepted":
+      return CREW_TOLD_WORDS.accepted(note.by === null ? null : named(note.by).name);
+    case "took":
+      return CREW_TOLD_WORDS.took(mateName);
+    case "took-nothing":
+      return CREW_TOLD_WORDS.tookNothing(mateName);
+    case "goes-on":
+      return CREW_TOLD_WORDS.goesOn;
+    case "report":
+      return CREW_TOLD_WORDS.report;
+    case "app":
+      return CREW_TOLD_WORDS.app(named(note.by).name);
+    case "show":
+      return CREW_TOLD_WORDS.show(note.host);
+    case "give-back":
+      return CREW_TOLD_WORDS.giveBack(note.host);
+    case "check":
+      return CREW_TOLD_WORDS.checkFailed;
+    case "clash":
+      return CREW_TOLD_WORDS.clashes(mateName);
+    case "stopped":
+      return CREW_TOLD_WORDS.stopped(named(note.by).name);
+    case "describe":
+      return CREW_TOLD_WORDS.describe;
+    case "draft":
+      return CREW_TOLD_WORDS.draft;
+    case "plain":
+      return note.text;
+  }
 }
 
-export function CrewToldMark(written: CrewWritten) {
-  const { told, lead } = useCrewTold(written);
-  if (told.kind === "landed")
-    return <GitMergeIcon aria-hidden="true" className="size-3.5 text-status-ok" />;
-  if (lead !== null) return <MateFace size={20} state="idle" tint={lead.tint} />;
-  return <UsersIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />;
+/** What kind of note it is: something broke, it went well, or the crew's own word. */
+function CrewNoteMark({ note }: { readonly note: CrewToldNote }) {
+  switch (note.is) {
+    case "check":
+      return <CircleXIcon className="text-status-failed-text" />;
+    case "clash":
+    case "stopped":
+      return <NoteMark />;
+    case "accepted":
+      return <CheckIcon />;
+    default:
+      return <UsersIcon />;
+  }
 }
 
-export function CrewToldLine(written: CrewWritten) {
-  const { told, lead, wentIn } = useCrewTold(written);
-  if (told.kind === "said")
+/** One quiet line; one that holds something to read is a voice's line with that under it. */
+function CrewNote({ note, words }: { readonly note: CrewToldNote; readonly words: string }) {
+  const about = noteAbout(note);
+  if (about === null)
     return (
-      <p className="line-clamp-4 min-w-0 whitespace-pre-line text-foreground">
-        <span className="font-medium">
-          {lead?.displayName ?? (told.by === null ? "The crew" : `@${told.by}`)}
-        </span>
-        <Text className="mx-1.5" render={<span />} variant="voice">
-          wrote
-        </Text>
-        {told.words}
-      </p>
-    );
-  const [first, ...more] = told.titles;
-  if (more.length === 0)
-    return (
-      <p className="min-w-0 text-foreground">
-        <span className="font-medium">{first}</span>
-        <Text className="ms-1.5" render={<span />} variant="voice">
-          {wentIn}
-        </Text>
-      </p>
+      <div className={TEXT_EDGE}>
+        <CrewEventLine mark={<CrewNoteMark note={note} />} text={words} />
+      </div>
     );
   return (
-    <div className="grid min-w-0 text-foreground">
-      <Text render={<p />} variant="voice">
-        {countWords(told.titles.length, "piece")} {wentIn}
-      </Text>
-      {told.titles.map((title) => (
-        <p className="font-medium" key={title}>
-          {title}
+    <SpeakerTurn
+      face={
+        <LineMark>
+          <CrewNoteMark note={note} />
+        </LineMark>
+      }
+      name={words}
+      other={{}}
+      quiet
+      surface="crew-told"
+    >
+      {about}
+    </SpeakerTurn>
+  );
+}
+
+/** What a note is about: the check's output, the files that clash, why the piece stopped. */
+function noteAbout(note: CrewToldNote): ReactNode {
+  if (note.is === "check" && note.output !== "")
+    return (
+      <FoldedWords folds={foldsLikeAMessage(note.output)}>
+        <p className="font-mono text-line wrap-anywhere whitespace-pre-wrap text-foreground">
+          {note.output}
         </p>
-      ))}
-    </div>
+      </FoldedWords>
+    );
+  if (note.is === "clash" && note.paths.length > 0)
+    return (
+      <ul className="grid min-w-0 gap-1">
+        {note.paths.map((path) => (
+          <li className="truncate font-mono text-line text-foreground" key={path}>
+            {path}
+          </li>
+        ))}
+      </ul>
+    );
+  if (note.is === "stopped" && note.why !== "")
+    return <p className="min-w-0 text-prose text-pretty text-foreground">{note.why}</p>;
+  return null;
+}
+
+/**
+ * What the crew told its crewmate in the middle of its turn, as the crew's own line in the run: work
+ * that went into the code it builds on, a note of the crew's, or somebody's words beside their face.
+ */
+export function CrewToldMark({ card }: CrewWritten) {
+  const { told, named } = useTold(card, null);
+  const face = told.kind === "said" && told.by !== null ? named(told.by).face : null;
+  if (face !== null) return <MateFace size={20} state="idle" tint={face.tint} />;
+  return (
+    <span className="contents text-muted-foreground [&_svg]:size-3.5">
+      {told.kind === "note" ? (
+        <CrewNoteMark note={told.note} />
+      ) : told.kind === "landed" ? (
+        <CheckIcon />
+      ) : (
+        <UsersIcon />
+      )}
+    </span>
+  );
+}
+
+export function CrewToldLine({ card }: CrewWritten) {
+  const { told, named, mateName } = useTold(card, null);
+  const wentIn = crewWentInOutcome(mateName);
+  if (told.kind === "note")
+    return (
+      <Text render={<p />} variant="voice">
+        {noteWords(told.note, mateName, named)}
+      </Text>
+    );
+  if (told.kind === "landed") {
+    const [first, ...more] = told.titles;
+    if (more.length === 0)
+      return (
+        <Text render={<p />} variant="voice">
+          <PieceOutcome outcome={wentIn} title={first ?? null} />
+        </Text>
+      );
+    return (
+      <div className="grid min-w-0 text-foreground">
+        <Text render={<p />} variant="voice">
+          {countWords(told.titles.length, "piece")} {wentIn}
+        </Text>
+        {told.titles.map((title) => (
+          <p className="font-medium" key={title}>
+            {title}
+          </p>
+        ))}
+      </div>
+    );
+  }
+  const by = told.kind === "said" && told.by !== null ? named(told.by) : THE_CREW;
+  return (
+    <p className="line-clamp-4 min-w-0 whitespace-pre-line text-foreground">
+      <span className="font-medium">{by.name}</span>
+      <Text className="mx-1.5" render={<span />} variant="voice">
+        {CREW_TOLD_WORDS.wrote}
+      </Text>
+      {told.words}
+    </p>
   );
 }
 
@@ -287,18 +476,46 @@ export function CrewSeamActivity({
     seam.seam === "landed"
       ? untitled
         ? sentence(crewWentInOutcome(mateName))
-        : crewWentInWord(titleOf(seam.taskId), mateName)
+        : { title: titleOf(seam.taskId), outcome: crewWentInOutcome(mateName) }
       : seam.seam === "closed"
         ? untitled
           ? sentence(crewClosedOutcome(mateName))
-          : crewClosedWord(titleOf(seam.taskId), mateName)
+          : { title: titleOf(seam.taskId), outcome: crewClosedOutcome(mateName) }
         : seam.seam === "saved"
           ? crewSavedLine(words)
           : words;
   return asEvent ? (
-    <CrewEventLine link={link} mark={mark} text={text} />
+    <CrewEventLine
+      link={link}
+      mark={mark}
+      text={typeof text === "string" ? text : <PieceOutcome {...text} />}
+    />
   ) : (
-    <CrewSeamLine link={link} text={text} />
+    <CrewSeamLine
+      link={link}
+      text={
+        typeof text === "string" ? text : `${text.title ?? CREW_TOLD_WORDS.work} ${text.outcome}`
+      }
+    />
+  );
+}
+
+/** A piece and what became of it, as its own foot says it: "Slots · Went into Wren's code". */
+function PieceOutcome({
+  title,
+  outcome,
+}: {
+  readonly title: string | null;
+  readonly outcome: string;
+}) {
+  return (
+    <>
+      <span className="font-medium text-foreground">
+        {title === null ? CREW_TOLD_WORDS.work : crewTaskName(title)}
+      </span>
+      <span aria-hidden="true"> · </span>
+      {sentence(outcome)}
+    </>
   );
 }
 
@@ -309,9 +526,8 @@ const sentence = (words: string): string => words.charAt(0).toUpperCase() + word
 function CrewSeamMark({ seam }: { readonly seam: CrewSeam["seam"] }) {
   switch (seam) {
     case "landed":
-      return <GitMergeIcon className="text-status-ok" />;
     case "closed":
-      return <CircleCheckIcon />;
+      return <CheckIcon />;
     case "saved":
       return <PenLineIcon />;
     case "swept":

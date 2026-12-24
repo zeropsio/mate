@@ -207,6 +207,7 @@ export function turnWriter({
     input.builderPieces ?? [],
     input.handedPieces ?? [],
   );
+  const handedIds = new Set((input.handedPieces ?? []).map(({ id }) => id));
   const placement = conversationWorkPlacement(
     structure.turns,
     (turn) => {
@@ -271,6 +272,7 @@ export function turnWriter({
         id: `builder-piece:${piece.id}`,
         createdAt: piece.createdAt,
         taskId: piece.id,
+        ...(handedIds.has(piece.id) ? { handed: true as const } : {}),
       });
     }
     if (input.draftlessWork === true && turn.key === placement.draftless) {

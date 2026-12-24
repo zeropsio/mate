@@ -452,7 +452,13 @@ function TimelineRowBody({ row }: { row: TimelineRow }) {
       {row.kind === "operation" ? <OperationTimelineRow row={row} /> : null}
       {row.kind === "event" ? <EventTimelineRow row={row} /> : null}
       {row.kind === "notice" ? <NoticeTimelineRow row={row} /> : null}
-      {row.kind === "crew-card" ? <CrewCardTimelineRow row={row} /> : null}
+      {row.kind === "crew-card" ? (
+        <CrewCardTimelineRow
+          environmentId={ctx.activeThreadEnvironmentId}
+          row={row}
+          to={ctx.speaker.name}
+        />
+      ) : null}
       {/* A task opens its conversation as its card; what is said of it after its Mate took it
           follows as its authors'. Its brief draws no row. */}
       {row.kind === "task-ask" && row.crewCard !== true ? (

@@ -9,7 +9,8 @@ export function LineMark({ children }: { readonly children: ReactNode }) {
   return (
     <span
       aria-hidden="true"
-      className="flex size-5 shrink-0 items-center justify-center [&_svg]:size-3.5"
+      // As tall as the line, so it stands level with the first of several.
+      className="flex h-lh w-5 shrink-0 items-center justify-center [&_svg]:size-3.5"
       data-line-mark=""
     >
       {children}
