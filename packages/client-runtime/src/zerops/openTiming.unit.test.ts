@@ -325,3 +325,13 @@ it("ZV-OPENMOST: A count is told at the most HQ takes, however many questions we
   timing.mark({ kind: "words", route: HOME.route });
   expect(heard).toEqual([100_000]);
 });
+
+// witness: packages/client-runtime/src/zerops/openTiming.ts | mark.load, mark.start ?? 0) → mark.load, 0)
+it("ZV-OPENPASSEDOVER: A page that took the place of one the person already waited on is timed from that one's start; breaks: the first load after a deploy reads faster than it was.", () => {
+  const [open] = told([
+    [{ kind: "page", load: "cold", at: on(A), start: -140 }, 30],
+    [ticket("e1", "p1"), 100],
+    [{ kind: "paint", ...A }, 400],
+  ]);
+  expect(open).toMatchObject({ kind: "cold", ms: 540, ticketMs: 240 });
+});

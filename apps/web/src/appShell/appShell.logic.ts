@@ -2,9 +2,12 @@
  * The hosted client's app-shell worker decides here, and only here, what it answers.
  *
  * The hosted client (zerops.yml `prod`/`staging`: static nginx behind Cloudflare) asks the origin
- * for its page on every load (network first, `no-cache`), so the first load after a deploy runs
- * the deploy. The page the worker kept answers only when the origin cannot: offline, or an origin
- * that fails. The bundle's own files (`/assets/*`, named by their content) come from a cache first,
+ * for its page on every load, and the page the worker kept arrives meanwhile, without its end: the
+ * browser draws its first frame, runs its boot entry and loads its files, but runs none of the
+ * app's modules before a page ends. The origin's answer ends it. The same page: the app starts. A
+ * newer one: the page reloads into it (`PASS_OVER`), so the first load after a deploy runs the
+ * deploy and no line of the app before it. No answer (offline, an origin that fails): the kept page
+ * serves. The bundle's own files (`/assets/*`, named by their content) come from a cache first,
  * so a tab running an older page still loads its chunks after a deploy removed them.
  *
  * **A page is kept only with its files.** The build lists in each page what it boots and warms
@@ -41,6 +44,18 @@ export const SHELL_CACHE_KEY_PATH = "/";
 
 /** The element of the page that lists its files (`embedShellFiles`). */
 export const SHELL_FILES_ELEMENT_ID = "app-shell-files";
+
+/** Ends a kept page the origin has a newer one for: it reloads into that one. */
+export const PASS_OVER = "<script>location.reload()</script>";
+
+/** The `Server-Timing` entry that tells the newer page how long ago the load it took over began. */
+export const PASSED_OVER_TIMING = "passed-over";
+
+/**
+ * How long a load after a page was passed over is answered with the newer page at once. Its reload
+ * comes within milliseconds; none of these loads can pass a page over, so a reload never repeats.
+ */
+export const PASSED_OVER_MS = 10_000;
 
 /** How many listed files the worker fetches at once while it keeps a page. */
 export const PRECACHE_CONCURRENCY = 6;

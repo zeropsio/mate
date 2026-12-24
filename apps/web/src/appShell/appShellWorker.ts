@@ -14,6 +14,9 @@ import {
   isKeepable,
   isPageForAsset,
   outcomeOf,
+  PASS_OVER,
+  PASSED_OVER_MS,
+  PASSED_OVER_TIMING,
   PRECACHE_CONCURRENCY,
   readShellFiles,
   routeRequest,
@@ -170,29 +173,106 @@ export function makeAppShellWorker(host: AppShellWorkerHost) {
     );
 
   /**
-   * The origin's page whenever it answers, so a load after a deploy runs the deploy; the kept page
-   * only when it cannot (offline, an error status). The answered page is kept behind it. The
-   * browser's navigation preload is that same request, sent while the worker was starting (measured
-   * on production: the page took 550 ms through the worker against 120-440 ms for the origin).
+   * The newer page a kept one was passed over for, `null` when the origin's answer was no such page,
+   * and when that load began.
+   */
+  let newer:
+    | { readonly page: Response | null; readonly began: number; readonly until: number }
+    | undefined;
+
+  /** The newer page, for the reload of the load that began at `began`: its person waits since then. */
+  const answerNewer = (page: Response, began: number) => {
+    const headers = new Headers(page.headers);
+    headers.append("server-timing", `${PASSED_OVER_TIMING};dur=${Date.now() - began}`);
+    return new Response(page.clone().body, { headers });
+  };
+
+  /**
+   * What the kept page ends with once the origin answered: nothing when it is the origin's page, or
+   * the origin has none to give; else its reload into the newer one, which `newer` then holds.
+   */
+  const endOf = async (
+    shells: Cache,
+    kept: string,
+    answered: Promise<Response>,
+    keepAlive: KeepAlive,
+  ) => {
+    const began = Date.now();
+    const response = await answered;
+    if (!response.ok) return "";
+    const read = response.clone();
+    keepAlive(outcomeOf(keepShell(shells, response)));
+    const headers = storedHeaders(read);
+    const page = isKeepable("shell", factsOf(response), origin);
+    const body = await read.text();
+    if (body === kept) return "";
+    newer = {
+      page: page ? new Response(body, { headers }) : null,
+      began,
+      until: Date.now() + PASSED_OVER_MS,
+    };
+    return PASS_OVER;
+  };
+
+  /**
+   * The kept page at once, held open until the origin answered (`endOf`): what a page needs before
+   * its app runs goes on beside the origin's 110-240 ms (measured on production, 2026-12-24). A page
+   * passed over stays open until its reload takes it away, so its app never starts; should the
+   * browser not reload it, it ends and runs.
+   */
+  const serveKept = (kept: string, headers: Headers, end: Promise<string>) => {
+    const encoder = new TextEncoder();
+    let gone: ReturnType<typeof setTimeout> | undefined;
+    let left = false;
+    const page = new ReadableStream<Uint8Array>({
+      async start(stream) {
+        stream.enqueue(encoder.encode(kept));
+        const last = await end;
+        if (left) return;
+        if (last === "") return stream.close();
+        stream.enqueue(encoder.encode(last));
+        gone = setTimeout(() => stream.close(), PASSED_OVER_MS);
+      },
+      cancel() {
+        left = true;
+        clearTimeout(gone);
+      },
+    });
+    return new Response(page, { headers });
+  };
+
+  /**
+   * The kept page while the origin answers (`serveKept`), or the origin's own where none is kept
+   * or one was just passed over. The browser's navigation preload is the origin's request, sent
+   * while the worker was starting.
    */
   const serveShell = async (
     request: Request,
     keepAlive: KeepAlive,
     preloaded: Promise<Response | undefined> | undefined,
   ) => {
+    const answered = (async () => (await preloaded) ?? (await host.fetch(request)))();
+    keepAlive(outcomeOf(answered));
     const shells = await host.caches.open(SHELL_CACHE);
+    const passedOver = newer !== undefined && Date.now() < newer.until ? newer : undefined;
+    if (passedOver?.page) return answerNewer(passedOver.page, passedOver.began);
+    const kept = await shells.match(shellKey);
+    if (kept !== undefined && passedOver === undefined) {
+      const { headers } = kept;
+      const body = await kept.text();
+      // An origin that cannot answer has no newer page: the kept one runs.
+      const end = endOf(shells, body, answered, keepAlive).catch(() => "");
+      keepAlive(end);
+      return serveKept(body, headers, end);
+    }
     let response: Response;
     try {
-      response = (await preloaded) ?? (await host.fetch(request));
+      response = await answered;
     } catch (error) {
-      const kept = await shells.match(shellKey);
       if (kept !== undefined) return kept;
       throw error;
     }
-    if (!response.ok) {
-      const kept = await shells.match(shellKey);
-      if (kept !== undefined) return kept;
-    }
+    if (!response.ok && kept !== undefined) return kept;
     keepAlive(outcomeOf(keepShell(shells, response.clone())));
     return response;
   };

@@ -7,7 +7,8 @@
  * page: it answers a bundle file by its content-named URL from caches whose names never change, and
  * the page only for the next navigation. A tab running an older bundle loses nothing to a newer
  * worker, so waiting for every tab to close would only keep an all-day tab on the old worker and
- * its bugs (and from the retiring one). The worker never reloads a page itself.
+ * its bugs (and from the retiring one). The worker reloads no page whose app runs: a kept page the
+ * origin has a newer one for is replaced before that.
  *
  * **Retiring it**: build with `VITE_APP_SHELL_WORKER=retire` (zerops.yml), which ships `retire.ts`
  * as `/sw.js` instead (`docs/operations/release-and-deploy.md`). Never delete `/sw.js` from the

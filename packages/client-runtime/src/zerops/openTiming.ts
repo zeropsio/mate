@@ -11,8 +11,16 @@ import type { HqOpenKind } from "@t3tools/shared/hqStream";
 
 /** What the timer is told, as it happens; the timer adds the instant. */
 export type OpenMark =
-  /** The document's own start: a first load or a reload. */
-  | { readonly kind: "page"; readonly load: "cold" | "warm"; readonly at: OpenPlace }
+  /**
+   * The document's own start: a first load or a reload. `start` is before 0 where the document took
+   * the place of one the person already waited on.
+   */
+  | {
+      readonly kind: "page";
+      readonly load: "cold" | "warm";
+      readonly at: OpenPlace;
+      readonly start?: number;
+    }
   | { readonly kind: "route"; readonly at: OpenPlace }
   /** The organization shown; another one than before starts an opening of the page. */
   | { readonly kind: "organization"; readonly orgId: string }
@@ -276,7 +284,7 @@ export function openStep(
   switch (mark.kind) {
     case "page":
       return {
-        state: { ...state, at: mark.at, ...begin(state, mark.at, mark.load, 0) },
+        state: { ...state, at: mark.at, ...begin(state, mark.at, mark.load, mark.start ?? 0) },
         told: null,
       };
     case "route": {

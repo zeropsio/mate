@@ -127,9 +127,11 @@ How mate reaches users. Each step names the file that owns its detail.
   a static place to look at states with no account and no Mate. Deploy that from a checkout with
   `zcli push -P <project id> -S <service id> --setup harness`; nothing deploys it by itself.
 - **Hosted client's service worker.** `prod` and `staging` build with
-  `VITE_APP_SHELL_WORKER: app-shell`: `/sw.js` answers every load with the origin's page, so the
-  first load after a deploy runs it, and keeps that page with its files behind it; the kept page
-  answers only when the origin cannot (offline, an error status). To retire it, set the variable
+  `VITE_APP_SHELL_WORKER: app-shell`: `/sw.js` answers every load with the page it kept, held
+  open until the origin answers: the same page ends and its app starts; a newer one (a deploy) makes
+  it reload into that page before any of the app runs, so the first load after a deploy runs it. The
+  origin's page is then kept with its files; where the origin cannot answer (offline, an error
+  status), the kept page runs. To retire it, set the variable
   to `retire` and deploy: `/sw.js` becomes a worker that clears its caches and unregisters on each
   browser's next navigation. Keep that deploy up; deleting the variable or `/sw.js` leaves
   installed workers in place.

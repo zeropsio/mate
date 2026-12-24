@@ -17,6 +17,7 @@ import type { ParsedLocation } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
 import type { AtomRegistry } from "effect/reactivity";
 
+import { PASSED_OVER_TIMING } from "../appShell/appShell.logic";
 import type { AppRouter } from "../router";
 import { storedValue } from "../lib/storedState";
 import { configuredHq } from "./accountHq";
@@ -138,16 +139,28 @@ export function openedFrame(open: OpenRecord & OpenAsks): HqOpened {
   };
 }
 
+/**
+ * When the load this page took over began, on this page's clock: the app-shell worker passed its
+ * kept page over for this newer one, and the person waits since then. `null` on a load of its own.
+ */
+function passedOverAt(navigation: PerformanceNavigationTiming | undefined): number | null {
+  if (navigation?.type !== "reload") return null;
+  const over = navigation.serverTiming.find(({ name }) => name === PASSED_OVER_TIMING);
+  return over === undefined ? null : -over.duration;
+}
+
 export function markOpens(router: AppRouter): void {
   page = router;
   const navigation = performance.getEntriesByType("navigation")[0] as
     | PerformanceNavigationTiming
     | undefined;
   if (document.visibilityState === "hidden") openTiming.mark({ kind: "hidden" });
+  const start = passedOverAt(navigation);
   openTiming.mark({
     kind: "page",
-    load: navigation?.type === "reload" ? "warm" : "cold",
+    load: navigation?.type === "reload" && start === null ? "warm" : "cold",
     at: placeOf(router, router.latestLocation),
+    ...(start === null ? {} : { start }),
   });
   router.subscribe("onBeforeNavigate", (event) => {
     openTiming.mark({ kind: "route", at: placeOf(router, event.toLocation) });

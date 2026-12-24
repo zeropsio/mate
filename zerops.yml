@@ -78,8 +78,8 @@ zerops:
         # Adobe Express Embed SDK's public client id (Adobe limits it to the
         # domains listed for it); the panel still waits on each person's Labs switch.
         VITE_ADOBE_EXPRESS_CLIENT_ID: a3cdc81c5842438cb95c4e772c03e0a7
-        # The app-shell worker (`/sw.js`, `src/appShell/`) asks this origin for the page on every
-        # load and answers with the page it kept only offline. `retire` ships the worker that
+        # The app-shell worker (`/sw.js`, `src/appShell/`) begins each load with the page it
+        # kept while it asks this origin, whose newer page takes its place. `retire` ships the worker that
         # removes it; never just delete this line (docs/operations/release-and-deploy.md).
         VITE_APP_SHELL_WORKER: app-shell
         # Build the design harness beside the app and deploy both from dist.
