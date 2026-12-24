@@ -1769,10 +1769,15 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         before.get(branch) === sha ? [] : [branch],
       );
       yield* git.fetch(remote, moved);
-      for (const branch of moved) {
-        if (branch === "main") touchedAll = true;
-        else touchedNames.add(branch.slice(DESIGN_BRANCHES.length));
-      }
+      for (const branch of moved)
+        if (branch !== "main") touchedNames.add(branch.slice(DESIGN_BRANCHES.length));
+      if (!moved.includes("main")) return;
+      // Main moved: the designs it changed are due; every one where main came or first holds files.
+      const was = before.get("main");
+      const now = heads.get("main");
+      if (was === undefined || now === undefined || !(yield* git.holdsFiles(was)))
+        touchedAll = true;
+      else for (const name of yield* git.namesChanged(was, now)) touchedNames.add(name);
     });
 
   /**

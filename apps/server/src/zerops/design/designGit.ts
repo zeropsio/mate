@@ -247,6 +247,16 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
       nulSplit(at.stdout).map((entry) => entry.slice("design/".length)),
     );
 
+  /** The designs whose files differ between two commits, by folder name. */
+  const namesChanged = (from: string, to: string) =>
+    Effect.map(
+      git("read", ["diff-tree", "-r", "-z", "--name-only", from, to, "--", "design/"]),
+      ({ stdout }) =>
+        new Set(
+          nulSplit(stdout).flatMap((file) => file.split("/").slice(1, 2)),
+        ) as ReadonlySet<string>,
+    );
+
   /** Keeps the contents of files on disk, in the order given; answers each one's id. */
   const keepFiles = (absolute: ReadonlyArray<string>) =>
     absolute.length === 0
@@ -591,6 +601,7 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
     filesAt,
     holdsFiles,
     namesAt,
+    namesChanged,
     keepFiles,
     keepText,
     contents,
