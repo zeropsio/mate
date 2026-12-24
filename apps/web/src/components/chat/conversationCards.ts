@@ -112,8 +112,11 @@ function rowPlace(list: LegendListRef | null, row: string | null): RowPlace {
   };
 }
 
+/** How much of a card in view counts as all of it: a browser rounds a whole one to a shade less. */
+const WHOLE_IN_VIEW = 0.98;
+
 /**
- * Which way the card the pointer leads to lies (`pointerWay`). Its element, while the list holds
+ * Which way the card the pointer leads to lies (`pointerWay`), and where it was seen last. Its element, while the list holds
  * it, is watched crossing the view (`watchIntersections` on the list's scroller, the view ending
  * where `bottom` stands over the composer), so nothing runs while it stays on one side. The
  * list's own nodes are watched only for the card's element coming and going, which happens as the
@@ -124,7 +127,7 @@ export function useCardWay(
   card: WaitingCard | undefined,
   listRef: RefObject<LegendListRef | null>,
   bottom: number,
-): PointerWay {
+): { readonly way: PointerWay; readonly seen: CardSide | null } {
   const askId = card?.askId;
   const row = card?.row ?? null;
   const [seen, setSeen] = useState<{ readonly askId: string; readonly side: CardSide } | null>(
@@ -154,13 +157,19 @@ export function useCardWay(
         if (entry === undefined) return;
         const top = entry.rootBounds?.top ?? 0;
         const side: CardSide = entry.isIntersecting
-          ? "here"
+          ? entry.intersectionRatio >= WHOLE_IN_VIEW
+            ? "whole"
+            : "here"
           : entry.boundingClientRect.bottom <= top
             ? "above"
             : "below";
         setSeen({ askId, side });
       },
-      { root: scroller, rootMargin: `0px 0px -${String(Math.round(bottom))}px 0px` },
+      {
+        root: scroller,
+        rootMargin: `0px 0px -${String(Math.round(bottom))}px 0px`,
+        threshold: [0, WHOLE_IN_VIEW],
+      },
     );
     if (sight === undefined) return;
     let watched: Element | null = null;
@@ -183,12 +192,13 @@ export function useCardWay(
       sight.disconnect();
     };
   }, [askId, bottom, listRef, row]);
+  const side = seen !== null && seen.askId === askId ? seen.side : null;
   const way = pointerWay({
-    seen: seen !== null && seen.askId === askId ? seen.side : null,
+    seen: side,
     index: place.index,
     rendered: place.rendered,
     last,
   });
   if (way !== null && way !== last) setLast(way);
-  return way;
+  return { way, seen: side };
 }

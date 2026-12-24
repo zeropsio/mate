@@ -8,7 +8,7 @@ import { EventId, type OrchestrationThreadActivity, TurnId } from "@t3tools/cont
 import { expect, it } from "vite-plus/test";
 
 import { vaultAskAnchor } from "../zerops/vault/vaultRequest.logic";
-import { openVaultAsks, pointerWay, waitingPointer } from "./waitingPointer.logic";
+import { openVaultAsks, pointerStands, pointerWay, waitingPointer } from "./waitingPointer.logic";
 
 const asked = (
   kind: string,
@@ -93,4 +93,17 @@ it("CS-POINTERWAY: The pointer's arrow points where its card lies: up for a card
     pointerWay({ seen: null, index: 75, rendered: null, last: "up" }),
   ];
   expect(ways).toEqual(["up", "down", "up", "down", "up", "up", "down", null, null]);
+});
+
+// witness: apps/web/src/components/chat/waitingPointer.logic.ts |   return count > 1 || (count === 1 && seen !== "whole"); →   return count > 0;
+it("CS-POINTERINVIEW: The one card that waits, wholly in view, has no pointer beside it; one cut by the view's edge, scrolled away or not seen yet has it, and several always do; breaks: a pill says Add a key over the very card that asks for it", () => {
+  const stands = [
+    pointerStands(1, "whole"),
+    pointerStands(1, "here"),
+    pointerStands(1, "above"),
+    pointerStands(1, null),
+    pointerStands(2, "whole"),
+    pointerStands(0, null),
+  ];
+  expect(stands).toEqual([false, true, true, true, true, false]);
 });

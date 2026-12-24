@@ -22,7 +22,7 @@ import {
   type VaultAsk,
   type VaultAskState,
   type VaultAskView,
-  vaultAskLabel,
+  vaultAskName,
   vaultAskWrite,
 } from "./vaultRequest.logic";
 import { Text } from "~/components/ui/text";
@@ -110,7 +110,7 @@ export function VaultAsk(props: VaultAskProps) {
               ? undefined
               : { value: keepHidden, onChange: setKeepHidden, already: hiddenAlready }
           }
-          label={view.elsewhere ? ask.key : vaultAskLabel(ask)}
+          label={vaultAskName(ask)}
           onGenerate={
             view.elsewhere
               ? () =>

@@ -14,7 +14,7 @@ import {
 import type { OrchestrationThreadActivity } from "@t3tools/contracts";
 import { oneOrMany } from "@t3tools/shared/listWords";
 
-import { vaultAskAnchor, vaultAskLabel } from "../zerops/vault/vaultRequest.logic";
+import { vaultAskAnchor, vaultAskName } from "../zerops/vault/vaultRequest.logic";
 import { rowCardAnchors } from "./conversationCards.logic";
 import type { MessagesTimelineRow } from "./timelineRows/row";
 
@@ -65,7 +65,7 @@ export function openVaultAsks(
     return [
       {
         key: ask.requestId,
-        title: `Add ${vaultAskLabel(ask)}`,
+        title: `Add ${vaultAskName(ask)}`,
         askId: ask.requestId,
         anchor: vaultAskAnchor(ask),
         at: activity.createdAt,
@@ -107,8 +107,11 @@ export function nextWaitingCard<Card extends { readonly key: string }>(
   return cards[(after + 1) % Math.max(1, cards.length)];
 }
 
-/** Where a card stands against the conversation's view, as its element was last seen crossing it. */
-export type CardSide = "above" | "below" | "here";
+/**
+ * Where a card stands against the conversation's view, as its element was last seen crossing it:
+ * `whole` with all of it in view, `here` with a part of it.
+ */
+export type CardSide = "above" | "below" | "here" | "whole";
 
 /** Which way the pointer's arrow points: to the card, or none where that is not known. */
 export type PointerWay = "up" | "down" | null;
@@ -132,12 +135,20 @@ export function pointerWay(input: {
   const { seen, index, rendered, last } = input;
   if (seen === "above") return "up";
   if (seen === "below") return "down";
-  if (seen === "here") return "up";
+  if (seen === "here" || seen === "whole") return "up";
   if (index === null) return "up";
   if (index === undefined || rendered === null) return null;
   if (index < rendered.start) return "up";
   if (index > rendered.end) return "down";
   return last;
+}
+
+/**
+ * Whether the pointer stands: while a value waits, except where the one that waits has its whole
+ * card in view, which a pointer beside it would only say again. Several keep it: it counts them.
+ */
+export function pointerStands(count: number, seen: CardSide | null): boolean {
+  return count > 1 || (count === 1 && seen !== "whole");
 }
 
 /** The pointer's words: the one value's title, or how many wait. */

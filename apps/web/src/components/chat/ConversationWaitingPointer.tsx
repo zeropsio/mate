@@ -35,7 +35,7 @@ export function ConversationWaitingPointer({
   // The card the last press went to: the next press goes to the one after it.
   const [went, setWent] = useState<string | null>(null);
   const next = nextWaitingCard(cards, went);
-  const way = useCardWay(next, listRef, bottom);
+  const { way, seen } = useCardWay(next, listRef, bottom);
   // At the composer's trailing corner, inside the conversation's column; clear of the way back to
   // the end where that stands at the window's edge (`ScrollToEndButton`). A card shown lands clear
   // of it (`data-waiting-pointer`, read by the reveal).
@@ -48,6 +48,7 @@ export function ConversationWaitingPointer({
       <WaitingPointer
         count={cards.length}
         next={next}
+        seen={seen}
         onGo={() => {
           if (next === undefined) return;
           setWent(next.key);

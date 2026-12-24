@@ -84,7 +84,7 @@ interface AskCardProps {
   readonly where: AskWhere | null;
   /** A verb and its subject: what the main press does. */
   readonly title: string;
-  /** The Mate's own words for why it asks. */
+  /** The Mate's own words for why it asks: a sentence or two, bounded where they are asked and shown whole. */
   readonly why?: { readonly who: string; readonly words: string } | null | undefined;
   /** One line right under the title, saying where its work goes. */
   readonly line?: ReactNode;
@@ -228,7 +228,7 @@ export function AskCard(props: AskCardProps) {
         </Text>
       )}
       {(why === null || why === undefined) && production === null ? null : (
-        <Text className="line-clamp-2" render={<p />} variant="remark" data-ask-why>
+        <Text render={<p />} variant="remark" data-ask-why>
           {production === null ? null : (
             <span className="text-foreground" data-ask-production="">
               {production}{" "}

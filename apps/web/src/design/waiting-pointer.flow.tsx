@@ -1,5 +1,5 @@
 import { WaitingPointer } from "~/components/chat/WaitingPointer";
-import type { PointedCard, PointerWay } from "~/components/chat/waitingPointer.logic";
+import type { CardSide, PointedCard, PointerWay } from "~/components/chat/waitingPointer.logic";
 import { Button } from "~/components/ui/button";
 import { ComposerFrame } from "~/components/ui/composer-frame";
 import { Text } from "~/components/ui/text";
@@ -18,10 +18,12 @@ const nothing = () => {};
 function WaitingPointerView({
   count,
   next,
+  seen = null,
   way,
 }: {
   readonly count: number;
   readonly next: Pick<PointedCard, "key" | "title"> | undefined;
+  readonly seen?: CardSide | null;
   readonly way: PointerWay;
 }) {
   return (
@@ -36,7 +38,7 @@ function WaitingPointerView({
       </div>
       <div className="relative">
         <div className="pointer-events-none absolute end-0 bottom-full flex max-w-80 justify-end py-2">
-          <WaitingPointer count={count} next={next} onGo={nothing} way={way} />
+          <WaitingPointer count={count} next={next} onGo={nothing} seen={seen} way={way} />
         </div>
         <ComposerFrame className="w-full">
           <Textarea

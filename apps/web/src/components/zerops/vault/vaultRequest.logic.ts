@@ -248,6 +248,14 @@ export function vaultAskLabel(ask: Pick<VaultAsk, "key" | "label">): string {
   return ask.label ?? ask.key;
 }
 
+/**
+ * The value as its card's title names it: in the application's stage or production by its key,
+ * which is the name the person finds there, else in people's words (`vaultAskLabel`).
+ */
+export function vaultAskName(ask: Pick<VaultAsk, "environment" | "key" | "label">): string {
+  return ask.environment === undefined ? vaultAskLabel(ask) : ask.key;
+}
+
 /** The one warning that matters: a Zerops sign-in is never the Mate's to have. */
 function vaultAskWarning(ask: Pick<VaultAsk, "key">, mateName: string): string | null {
   return vaultAskLooksLikeZeropsSignIn(ask.key)
@@ -543,7 +551,7 @@ function environmentAskView(
   const restarting = restart.length === 0 ? null : listWords(restart);
   const frame = {
     where: { scope: environment.kind, detail: host ?? "every app" },
-    title: `Add ${ask.key}`,
+    title: `Add ${vaultAskName(ask)}`,
     why: ask.reason,
     warning: vaultAskWarning(ask, mateName),
     note: `Goes to ${environment.name}, not the chat`,
