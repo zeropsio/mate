@@ -268,6 +268,7 @@ const DOORS: ReadonlyArray<{ readonly name: string; readonly slot: ProductionSlo
     name: "Nothing merged yet",
     slot: { kind: "nothing-yet", reason: "Nothing is merged to put live yet." },
   },
+  { name: "The project is being deleted", slot: { kind: "deleting" } },
   { name: "Not read yet", slot: { kind: "place" } },
   {
     name: "Setting up",

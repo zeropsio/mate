@@ -341,6 +341,30 @@ it("WSA-BRANCHBUILDING: A Stage that follows a branch says it is building that b
   expect(line("live")?.tone).not.toBe("busy");
 });
 
+// witness: packages/client-runtime/src/data/projections/stageStanding.ts | return stop.state === "deploying" ? underDeploy(own) : own; → return own;
+it("WSA-DEPLOYFIRST: A Stage Zerops deploys to now is building, whatever HQ last recorded there; breaks: the project page says On demo in green while the Stage's own page says Deploying", () => {
+  const { environmentInputs, ladder, ...flow } = gitFlow(push("none"), []);
+  const [environment] = environmentInputs;
+  if (environment === undefined) throw new Error("expected the Stage");
+  const line = (state: HqJob["state"], runtime: GroupFlowStop["state"]) => {
+    const stage = {
+      ...environment,
+      target: { kind: "zerops" as const, projectId: ProjectId.make("stage-project") },
+      sources: ["demo"],
+      services: [{ hostname: "web", deploy: { latest: { sha, state } as HqJob, live: null } }],
+    };
+    const standing = stageStanding(
+      { ...flow, environmentInputs: [stage], ladder: { ...ladder, mainStages: [] } },
+      undefined,
+      { stop: { id: place, state: runtime } as unknown as GroupFlowStop },
+    );
+    return placeStandingLine({ kind: "stage", standing, addresses: [] }, board);
+  };
+  expect(line("live", "deploying")).toMatchObject({ tone: "busy", text: "building demo" });
+  expect(line("failed", "deploying")).toMatchObject({ tone: "busy" });
+  expect(line("live", "deployed")?.tone).not.toBe("busy");
+});
+
 // witness: packages/client-runtime/src/zerops/work/stageLine.ts | if (reader.kind === "release" && !stage.coversRelease) → if (reader.kind === "release" && pushes.length === 0)
 it("WSA85: A release sees Git Stage CI only when that Stage carries every repository and commit in the release", () => {
   const tracker = { service: "tracker", commit: sha };

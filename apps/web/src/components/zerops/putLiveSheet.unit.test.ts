@@ -832,6 +832,20 @@ it("MN-PROD-REMOVING: While HQ removes Production its one row says Being removed
   ]);
 });
 
+// witness: apps/web/src/zerops/putLive.logic.ts |   if (input.deleting === true) return { kind: "deleting" }; →   if (false) return { kind: "deleting" };
+it("MN-PROD-DELETING: While HQ deletes the project and no Production stands, its row says the project is being deleted, over whatever HQ still offers, and a removal of Production under way keeps its own words; breaks: the last second of a project's deletion reads Not live yet with Put live offered", () => {
+  const slot = (removing: boolean) =>
+    productionSlotOf({
+      standing: { kind: "none" },
+      offer: { kind: "offered" },
+      readerId: "dana",
+      nameOf: () => undefined,
+      removing,
+      deleting: true,
+    }).kind;
+  expect([slot(false), slot(true)]).toEqual(["deleting", "removing"]);
+});
+
 // witness: apps/web/src/components/zerops/projects/projectCard.logic.ts |     words: [STAGE_BEING_REMOVED], →     words: line.words,
 it("MN-STAGE-REMOVING: While HQ removes a Stage its row says Being removed, busy, with a clock from HQ's acceptedAt and no trouble, on every device; breaks: a Stage being removed stays Live with its Sites until it vanishes", () => {
   const line = {

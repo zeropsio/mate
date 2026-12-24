@@ -276,7 +276,7 @@ const SUBDOMAIN_ACTIONS: ReadonlySet<string> = new Set([
   "stack.enableSubdomainAccess",
   "stack.disableSubdomainAccess",
 ]);
-const ENABLE_HOLDS: ReadonlySet<ProcessStatus> = new Set(["PENDING", "RUNNING", "FINISHED"]);
+const HOLDS: ReadonlySet<ProcessStatus> = new Set(["PENDING", "RUNNING", "FINISHED"]);
 
 /** One of a project's processes, as `subdomainEnableOf` reads it. */
 export interface SubdomainProcess {
@@ -319,7 +319,7 @@ export function subdomainEnableOf(
 ): SubdomainEnable | undefined {
   if (processes === undefined) return undefined;
   const newest = newestSubdomainProcess(processes, serviceId);
-  if (newest?.actionName !== "stack.enableSubdomainAccess" || !ENABLE_HOLDS.has(newest.status)) {
+  if (newest?.actionName !== "stack.enableSubdomainAccess" || !HOLDS.has(newest.status)) {
     return "off";
   }
   const caughtUp =
@@ -328,6 +328,27 @@ export function subdomainEnableOf(
     serviceUpdatedAt !== null &&
     Date.parse(serviceUpdatedAt) > Date.parse(newest.finished);
   return caughtUp ? "off" : "on";
+}
+
+/**
+ * Whether the platform is taking a service's address away, or has: its newest
+ * `stack.disableSubdomainAccess` holds with no enable after it. The routing goes seconds before
+ * the service's record says the switch is off; a record updated after the disable ended is the
+ * newer word.
+ */
+export function subdomainClosing(
+  processes: ReadonlyArray<SubdomainProcess>,
+  serviceId: string,
+  serviceUpdatedAt: string | undefined,
+): boolean {
+  const newest = newestSubdomainProcess(processes, serviceId);
+  if (newest?.actionName !== "stack.disableSubdomainAccess" || !HOLDS.has(newest.status))
+    return false;
+  return !(
+    newest.finished !== undefined &&
+    serviceUpdatedAt !== undefined &&
+    Date.parse(serviceUpdatedAt) > Date.parse(newest.finished)
+  );
 }
 
 /**

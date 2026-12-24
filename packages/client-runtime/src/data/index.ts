@@ -299,6 +299,7 @@ export {
   type ChangeHeldPress,
 } from "./projections/project/stagesBeingRemoved.ts";
 export {
+  appBeingDeleted,
   appWideOperation,
   deployKeyOperation,
   operationById,

@@ -88,7 +88,8 @@ export function stageStanding(
     if (stop.lacks !== undefined && serviceState !== "stopped")
       return { kind: "lacking", place: undefined, lacks: stop.lacks };
     const own = serviceState === undefined ? placeStanding(flow, stop.id, work) : undefined;
-    return own ?? { kind: "runtime", stop, serviceState, readLine };
+    if (own === undefined) return { kind: "runtime", stop, serviceState, readLine };
+    return stop.state === "deploying" ? underDeploy(own) : own;
   }
   if (flow === undefined) return undefined;
   const { ladder } = flow;
@@ -121,6 +122,23 @@ export function stageStanding(
     return { kind: "other-source", place: other.id, branches: other.sources };
   }
   return standingOf(flow, stage, work);
+}
+
+/**
+ * A deploy Zerops runs on the Stage comes before what HQ last recorded there: HQ's word of the
+ * job follows it, and a deploy started in Zerops has none.
+ */
+function underDeploy(own: StageStanding): StageStanding {
+  switch (own.kind) {
+    case "other-source":
+      return { kind: "building", place: own.place, branches: own.branches };
+    case "ahead":
+    case "same":
+    case "failed":
+      return { kind: "building", place: own.place };
+    default:
+      return own;
+  }
 }
 
 /** An application's named place reads its own Stage evidence. */

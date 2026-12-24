@@ -65,6 +65,7 @@ import {
   makeCrewEffectHandlers,
   readLane,
   settleError,
+  sweepHostGone,
   type AppRunPayload,
   type AppStopPayload,
   type AppRunValue,
@@ -781,13 +782,21 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
     {
       // The host's sweep, every other copy read as checked so it is only read: the crew sweeps
       // one copy at a time, each when nothing else runs on it.
-      payload: (asked) =>
-        Effect.map(store.lanesOnHost(asked.host), (lanes) => ({
-          host: asked.host,
-          checked: lanes
-            .map((lane) => lane.lane)
-            .filter((handle) => handle !== asked.handle || asked.checked),
-        })),
+      payload: (asked, row) =>
+        Effect.gen(function* () {
+          if (sweepHostGone(yield* repositories.refresh, asked.host, row.attempt))
+            return new SettledAtOnce({
+              _tag: "Done",
+              outcome: { kind: "failed", reason: `${asked.host} is not mounted.` },
+            });
+          const lanes = yield* store.lanesOnHost(asked.host);
+          return {
+            host: asked.host,
+            checked: lanes
+              .map((lane) => lane.lane)
+              .filter((handle) => handle !== asked.handle || asked.checked),
+          };
+        }),
       verdict: (value, asked, row): Effect.Effect<Verdict<"crew.sweep">> => {
         const copy = value.lanes.find((lane) => lane.handle === asked.handle);
         if (copy === undefined) return Effect.succeed({ swept: false });

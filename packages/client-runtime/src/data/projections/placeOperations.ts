@@ -89,6 +89,12 @@ export function appWideOperation(app: PlaceOperationsOf | undefined): HqOperatio
   return operation !== undefined && APP_WIDE_KINDS.has(operation.kind) ? operation : undefined;
 }
 
+/** HQ is deleting the application: its deletion is open. */
+export function appBeingDeleted(app: PlaceOperationsOf | undefined): boolean {
+  const operation = appWideOperation(app);
+  return operation?.kind === "app_deletion" && operationOpen(operation);
+}
+
 const HELD: HqDecision = { allow: false, code: "app_deletion", reason: PROJECT_BEING_DELETED };
 
 /**
@@ -98,9 +104,7 @@ const HELD: HqDecision = { allow: false, code: "app_deletion", reason: PROJECT_B
  */
 export function releasesNow(read: ProjectionReads, appId: string): HqAppReleasesValue | undefined {
   const releases = knownAppReleases(read, appId);
-  const operation = appWideOperation(knownStructure(read, appId));
-  if (releases === undefined || operation?.kind !== "app_deletion" || !operationOpen(operation))
-    return releases;
+  if (releases === undefined || !appBeingDeleted(knownStructure(read, appId))) return releases;
   const { releaseOffer: offer, putLive } = releases;
   return {
     ...releases,

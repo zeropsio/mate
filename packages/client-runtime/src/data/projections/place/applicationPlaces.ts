@@ -29,7 +29,7 @@
  */
 import type { ZeropsProject } from "../../../zerops/api/project.ts";
 import { isOpen, serviceAnswers } from "./addressAnswers.ts";
-import { isZcpService } from "../../../zerops/candidates.ts";
+import { isZcpService, subdomainClosing } from "../../../zerops/candidates.ts";
 import { derivePublicRoutes, isPlatformSubdomain } from "../../../zerops/publicRoutes.ts";
 import { frontDoorOf } from "../../../zerops/addressFirst.ts";
 import { platformTone } from "../../../zerops/platformStatus.ts";
@@ -67,7 +67,7 @@ import { appEnvironments } from "../appEnvironments.ts";
 import { sameValue } from "../equal.ts";
 import { scopeFreshness } from "../freshness.ts";
 import { certificateServes, domainFace, placeIps } from "./placeDomains.ts";
-import type { ProjectKey } from "../processes.ts";
+import { projectProcesses, type ProjectKey } from "../processes.ts";
 import type { ApplicationPlace } from "./index.ts";
 import { projectServices, projectsServices } from "../services.ts";
 import type { DetailDemand } from "../../demand.ts";
@@ -181,8 +181,8 @@ const STATE_ORDER = { live: 0, pending: 1, off: 2 } as const;
 /**
  * The one rule: every address of one project and where it stands. Each of a routing's domains is live
  * where it serves (`domainServes`), pending where it does not; a service's switch only corroborates publication,
- * so its zerops.app address without a serving routing is pending (including the gap between a
- * routing's delete and the switch's off push). A web service reached by none, its switch off, is
+ * so its zerops.app address without a serving routing is pending, unless the switch is being
+ * turned off (`withClosedSwitches`). A web service reached by none, its switch off, is
  * offered at the address turning it on publishes. The front door's first, then own domains, then
  * by service and port; the off ones last. `frontDoor` is the application's (`placeFrontDoor`): the
  * place runs it where it holds an address of that service, in any state. One address is marked as
@@ -499,6 +499,34 @@ function portsOf(
   return { portsState: "ready", ports };
 }
 
+/**
+ * The project's services, a switch on its way off read as off once its zerops.app routing is gone:
+ * the service's record says so only seconds later, and nothing is coming at that address.
+ */
+function withClosedSwitches(
+  read: ProjectionReads,
+  key: ProjectKey,
+  services: ReadonlyArray<ServiceValue>,
+  routings: ReadonlyArray<{ readonly value: PublicRoutingValue }>,
+): ReadonlyArray<ServiceValue> {
+  const routed = new Set(
+    routings
+      .filter(({ value }) =>
+        value.domains.some(({ domainName }) => isPlatformSubdomain(domainName)),
+      )
+      .flatMap(({ value }) => value.locations.map(({ serviceStackId }) => serviceStackId)),
+  );
+  const unrouted = (service: ServiceValue) =>
+    service.subdomainAccess === true && !routed.has(service.id);
+  if (!services.some(unrouted)) return services;
+  const processes = read.derived(projectProcesses, key).retained ?? [];
+  return services.map((service) =>
+    unrouted(service) && subdomainClosing(processes, service.id, service.lastUpdate)
+      ? { ...service, subdomainAccess: false }
+      : service,
+  );
+}
+
 /** One project's addresses by the one rule, with the Addresses page's detail of them (`placePage`). */
 export function placeAddressesOf(read: ProjectionReads, key: ProjectKey): PlaceAddresses {
   const services = read.derived(projectServices, key);
@@ -518,12 +546,13 @@ export function placeAddressesOf(read: ProjectionReads, key: ProjectKey): PlaceA
   const row = project.value as ZeropsProject;
   const ips = placeIps(row);
   const names = new Map(services.services.map((service) => [service.id, service.name]));
-  const live = services.services.filter(reachable);
+  const switched = withClosedSwitches(read, key, services.services, routings.rows);
+  const live = switched.filter(reachable);
   const runtimes = live.filter(isRuntimeService);
   const frontDoor = read.derived(placeFrontDoor, key);
   const { addresses, unmarked } = publicAddresses(
     row,
-    services.services,
+    switched,
     routings.rows.map(({ value }) => value),
     frontDoor,
   );
@@ -541,7 +570,7 @@ export function placeAddressesOf(read: ProjectionReads, key: ProjectKey): PlaceA
     ...(opening ? { opening } : {}),
     lacksOwnDomain: state === "ready" && domains.length === 0,
     domains,
-    zerops: zeropsSwitches(services.services, addresses),
+    zerops: zeropsSwitches(switched, addresses),
     ips,
     ...portsOf(read, key, names, ips),
     webTargets: live.flatMap((service) => webPorts(service).map((port) => choice(service, port))),

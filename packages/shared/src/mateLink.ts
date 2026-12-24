@@ -885,6 +885,8 @@ export const MateStateAnswer = Schema.Struct({
          * waiting for a change to land in every repository; absent, it follows main.
          */
         stageHead: Schema.optionalKey(Schema.NullOr(Sha)),
+        /** A change has landed here and not in every repository: HQ refuses an Update meanwhile. */
+        landing: Schema.optionalKey(Schema.Boolean),
       }),
     ),
     standupRequestedBy: LinkedMate.fields.standupRequestedBy,

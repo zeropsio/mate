@@ -6,6 +6,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { GroupFlowProduction, ProductionOffer } from "@t3tools/client-runtime/zerops";
 import {
+  appBeingDeleted,
   appEnvironments,
   hqOperationOf,
   type AppEnvironmentsRead,
@@ -102,6 +103,7 @@ export function useProductionSlot(
   const removing =
     productionEnvironment !== undefined &&
     hqOperationOf(productionEnvironment.operation, "production_removal").kind === "going";
+  const app = structure?.apps.find(({ id }) => id === groupId);
   return {
     slot: productionSlotOf({
       standing,
@@ -118,9 +120,10 @@ export function useProductionSlot(
       readerId,
       nameOf,
       removing,
+      deleting: flowProduction.kind === "absent" && appBeingDeleted(app),
     }),
     onOpen: () => openPutLive(groupId),
-    elsewhere: hqOffer(structure?.apps.find((app) => app.id === groupId)?.can, "structure").kind,
+    elsewhere: hqOffer(app?.can, "structure").kind,
     onReview: (from) => openReview({ kind: "release", groupId }, { from }),
     onContinue: continuing.continue?.press,
     continuing,

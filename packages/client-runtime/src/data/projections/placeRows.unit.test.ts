@@ -325,6 +325,13 @@ it("PJ-ROW-REMOVING: A place being removed says Being removed on Places, its own
   ]);
 });
 
+// witness: packages/client-runtime/src/data/projections/place/placeRows.ts | facts.deleting === true ? PROJECT_BEING_DELETED : → false ? PROJECT_BEING_DELETED :
+it("PJ-ROW-DELETING: Where Production is gone while HQ deletes the project, Places says the project is being deleted; breaks: the last second of a deletion reads Production · Not live yet", () => {
+  const said = (deleting: boolean) =>
+    rowOf(placeRowsOf(facts({ deleting })), "production")?.state?.word;
+  expect([said(true), said(false)]).toEqual(["The project is being deleted.", "Not live yet"]);
+});
+
 const lacking = (restarting: boolean) => ({
   missing: [
     { id: "shared:SMTP_KEY", key: "SMTP_KEY", scope: "shared", holder: null, readers: ["web"] },

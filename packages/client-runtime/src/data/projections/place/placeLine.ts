@@ -49,7 +49,10 @@ import {
 import { productionStanding } from "../../../zerops/work/placeLine.ts";
 import type { ProjectionReads } from "../../store.ts";
 import { applicationFlow, type ApplicationFlowKey } from "../applicationFlow.ts";
+import { knownStructure } from "../../families/hqNavigation.ts";
 import { placedInApplication } from "../hqNavigation.ts";
+import { hqOperationOf } from "../hqOperation.ts";
+import { placeCreations } from "../placeOperations.ts";
 import { releaseOfProject } from "../project/projectRelease.ts";
 import { projectFlow } from "../projectFlow.ts";
 import { projectServices } from "../services.ts";
@@ -453,6 +456,8 @@ function productionChip(input: {
   readonly releases: ReleasesAnswer;
   /** Production's last release ended without landing (`projectRelease.failed`): the chip's failed. */
   readonly releaseFailed: boolean;
+  /** HQ still creates it (`applicationPlaceFacts`). */
+  readonly beingMade: boolean;
 }): ChipView {
   const { production } = input;
   if (production.kind === "creating") return chipOf("prod", "creating");
@@ -481,6 +486,16 @@ function productionChip(input: {
       changeCount,
     });
   }
+  // Still being made: one word until its first release goes out, as a Stage's chip keeps it.
+  if (
+    input.beingMade &&
+    served === undefined &&
+    !input.releaseFailed &&
+    input.building === undefined &&
+    production.kind !== "releasing" &&
+    production.kind !== "deploying"
+  )
+    return chipOf("prod", "creating");
   if (
     serving.kind === "unknown" &&
     !(production.kind === "checking" && production.stop.readFailed === true)
@@ -838,6 +853,11 @@ export function applicationPlaceFacts(input: {
   readonly releases: Parameters<typeof releasesAnswer>[0];
   /** Production's last release ended without landing (`projectRelease.failed`). */
   readonly releaseFailed: boolean;
+  /**
+   * HQ's Put live still runs: its last step sends the first release, so a Production whose
+   * services stand already with nothing on them is still being created.
+   */
+  readonly productionBeingMade?: boolean | undefined;
   /** Production's services whose commit cannot be told (`ZeropsReleaseOffer.untold`). */
   readonly untold: ReadonlyArray<string> | undefined;
   /** How the application's releases ended in Production (`releasesEnded`). */
@@ -884,6 +904,7 @@ export function applicationPlaceFacts(input: {
       serving: prodServing,
       releases,
       releaseFailed: input.releaseFailed,
+      beingMade: input.productionBeingMade === true,
     }),
   );
   const factsOf = (
@@ -976,6 +997,7 @@ export function applicationPlaceRead(read: ProjectionReads, key: ApplicationFlow
     return projectId === undefined ? undefined : platformItemOf(read, orgId, projectId);
   };
   const flow = groupFlow({ ...input, groupId: appId, mates: [], pending: [] });
+  const putLive = placeCreations(knownStructure(read, appId), "production").at(-1)?.operation;
   const line = applicationPlaceFacts({
     flow,
     itemOf,
@@ -991,6 +1013,7 @@ export function applicationPlaceRead(read: ProjectionReads, key: ApplicationFlow
     deploymentOf: (stopId) => stops.get(stopId)?.deployment,
     releases: read.derived(projectFlow, { orgId, appId, hqAddress, viewer }),
     releaseFailed: read.derived(releaseOfProject, { orgId, appId }).failed !== null,
+    productionBeingMade: hqOperationOf(putLive, "put_live").kind === "going",
     untold: input.release.untold,
     ended: read.derived(releasesEnded, { orgId, appId, viewer }),
   });

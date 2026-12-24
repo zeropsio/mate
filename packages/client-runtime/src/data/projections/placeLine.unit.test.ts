@@ -91,6 +91,40 @@ it("PJ295: Production's chip says failed only where HQ says its last release end
   expect([failedDeployChip(false), failedDeployChip(true)]).toEqual(["ok", "failed"]);
 });
 
+const emptyProduction = (productionBeingMade: boolean) =>
+  applicationPlaceFacts({
+    flow: {
+      production: {
+        kind: "live",
+        stop: {
+          id: "prod",
+          name: "Production",
+          state: "empty",
+          version: undefined,
+          served: undefined,
+          source: "release",
+          addresses: [],
+        },
+        line: "",
+      },
+      stages: [],
+      creatingStages: [],
+      main: NO_MAIN,
+    },
+    itemOf: () => SERVING,
+    nameOf: (stop) => stop.name,
+    deploymentOf: () => undefined,
+    releases: { releasesRead: "answered", releases: [] },
+    releaseFailed: false,
+    productionBeingMade,
+    untold: [],
+  }).production?.state;
+
+// witness: packages/client-runtime/src/data/projections/place/placeLine.ts |     input.beingMade && →     false &&
+it("PJ-FIRSTRELEASE: A Production whose services stand while HQ's Put live still runs is being created, until that sent its first release; breaks: Not released yet shows for a moment between Being created and Deploying in every first release", () => {
+  expect([emptyProduction(true), emptyProduction(false)]).toEqual(["creating", "empty"]);
+});
+
 const productionRuntime = (status: ServiceStatus) =>
   applicationPlaceFacts({
     flow: {

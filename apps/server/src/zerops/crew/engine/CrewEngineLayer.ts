@@ -1571,7 +1571,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
             // A stale ahead count says nothing about a copy whose lease has already ended.
             const checkGone = membersInOrder(current).filter(
               (member) =>
-                member.pool != null &&
+                member.pool !== null &&
                 (member.lane?.stats?.ahead ?? 0) > 0 &&
                 ((press._tag === "removeCrew" && press.discardUnlanded !== true) ||
                   (press._tag === "removeCrewmate"

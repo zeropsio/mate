@@ -220,33 +220,38 @@ it("RH-MERGEDMAIN: A merged Draft's main's previews run it once each one's activ
   );
 });
 
-// witness: apps/server/src/zerops/draftMerged.logic.ts | (repo.stageHead !== null || holds) → true
+// witness: apps/server/src/zerops/draftMerged.logic.ts |     (repo) => repo.stageHead !== undefined && (repo.stageHead !== null || repo.landing !== true), →     (repo) => repo.stageHead !== undefined,
 it("RH-HELDSTAGE: A merged Draft's wake waits only on the main's previews that follow main: a repository whose stage HQ holds on another commit, or on none while another is held, is not waited on, and one HQ names no stage for, holds on main's head or leaves empty until its change has landed everywhere is; breaks: the conversation that handed the Draft over waits half an hour for a stage its Mate holds, or hears a stage is held by hand while its change is half landed", () => {
   const draft = mergedDraftOf([change(12, sha("c"), ["api", "web"])], 12);
   assert.isDefined(draft);
   if (draft === undefined) return;
-  const repos = (api: string | null | undefined, web: string | null | undefined) =>
-    [
-      { name: "api", mainHead: sha("c"), ...(api === undefined ? {} : { stageHead: api }) },
-      { name: "web", mainHead: sha("c"), ...(web === undefined ? {} : { stageHead: web }) },
+  type Stage = { readonly stageHead?: string | null; readonly landing?: true };
+  const waited = (api: Stage, web: Stage) => {
+    const repos = [
+      { name: "api", mainHead: sha("c"), ...api },
+      { name: "web", mainHead: sha("c"), ...web },
     ] as HqMateState["repos"];
-  const waited = (api: string | null | undefined, web: string | null | undefined) => [
-    ...followedMergesOf(draft, repos(api, web)).merges.keys(),
-  ];
+    return [...followedMergesOf(draft, repos).merges.keys()];
+  };
+  const off = { stageHead: null, landing: true } as const;
   assert.deepStrictEqual(
     {
-      noStage: waited(undefined, undefined),
-      following: waited(sha("c"), undefined),
-      heldOnOld: waited(sha("b"), sha("c")),
-      heldOnNone: waited(null, sha("c")),
-      halfLanded: waited(null, undefined),
-      noneLanded: waited(null, null),
+      noStage: waited({}, {}),
+      following: waited({ stageHead: sha("c") }, {}),
+      heldOnOld: waited({ stageHead: sha("b") }, { stageHead: sha("c") }),
+      heldOnNone: waited({ stageHead: null }, { stageHead: sha("c") }),
+      heldNoneRun: waited({ stageHead: null }, { stageHead: null }),
+      heldHalfLanded: waited(off, { stageHead: null }),
+      halfLanded: waited(off, {}),
+      noneLanded: waited(off, off),
     },
     {
       noStage: ["api", "web"],
       following: ["api", "web"],
       heldOnOld: ["web"],
       heldOnNone: ["web"],
+      heldNoneRun: [],
+      heldHalfLanded: [],
       halfLanded: ["api", "web"],
       noneLanded: ["api", "web"],
     },
@@ -272,6 +277,26 @@ it("RH-HELDREASON: A merged Draft whose every repository's main's preview is hel
   const partVerdict = mainPreviewVerdict(partly, new Map([["api", sha("c")]]), runs);
   assert.strictEqual(partVerdict.kind, "runs");
   assert.include(settledNote(partly, partVerdict) ?? "", "the merged app of web is held");
+});
+
+// witness: apps/server/src/zerops/draftMerged.logic.ts | repo.landing === true && held.includes(repo.name) → false
+it("RH-HELDLANDING: A merged Draft whose held stage waits while a change is only partly merged there tells the person that an Update works once that change is merged whole; breaks: the person is sent to an Update HQ refuses", () => {
+  const draft = mergedDraftOf([change(12, sha("c"), ["api", "web"])], 12);
+  assert.isDefined(draft);
+  if (draft === undefined) return;
+  const note = (landing: boolean) => {
+    const repos = ["api", "web"].map((name) => ({
+      name,
+      mainHead: sha("c"),
+      stageHead: sha("b"),
+      ...(landing ? { landing } : {}),
+    })) as HqMateState["repos"];
+    const held = followedMergesOf(draft, repos);
+    return settledNote(held, mainPreviewVerdict(held, new Map(), [])) ?? "";
+  };
+  assert.include(note(false), "the merged app shows it after an Update.");
+  assert.notInclude(note(true), "the merged app shows it after an Update.");
+  assert.include(note(true), "only partly merged");
 });
 
 // witness: apps/server/src/zerops/draftMerged.logic.ts | is on main${rest}" → merged${rest}"

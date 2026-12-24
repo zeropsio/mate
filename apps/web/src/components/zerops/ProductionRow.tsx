@@ -13,6 +13,8 @@
 import { ChevronRightIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { PROJECT_BEING_DELETED } from "@t3tools/client-runtime/zerops";
+
 import { useProductionSlot } from "~/zerops/putLive";
 import {
   PRODUCTION_SLOT_WORDS as WORDS,
@@ -317,6 +319,12 @@ function rowParts(
       return {
         mark: <Spinner aria-hidden="true" size="xs" tone="busy" />,
         words: named ? WORDS.removingNamed : WORDS.removing,
+        end: null,
+      };
+    case "deleting":
+      return {
+        mark: <Badge aria-label={PROJECT_BEING_DELETED} dot hollow />,
+        words: PROJECT_BEING_DELETED,
         end: null,
       };
     case "run":

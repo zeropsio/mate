@@ -24,10 +24,13 @@ import {
   stageLacksWords,
   type StageLacks,
 } from "../../../zerops/stageLacks.ts";
+import { PROJECT_BEING_DELETED } from "../../../zerops/stopComing.ts";
 import { PRODUCTION_FAILED, environmentTitle } from "../../../zerops/work/placeLine.ts";
+import { knownStructure } from "../../families/hqNavigation.ts";
 import type { ProjectionReads } from "../../store.ts";
 import type { ApplicationFlowKey } from "../applicationFlow.ts";
 import { hqNavigation } from "../hqNavigation.ts";
+import { appBeingDeleted } from "../placeOperations.ts";
 import { projectPlacesOf } from "../project/places.ts";
 import { projectFlow } from "../projectFlow.ts";
 import { platformCapabilities } from "../platformCapabilities.ts";
@@ -228,6 +231,7 @@ const BRIEF: Readonly<Record<string, string>> = {
   [PLACE_ROW_WORDS.notPushed]: "Empty",
   [PLACE_ROW_WORDS.notReleased]: "Not live",
   [PLACE_ROW_WORDS.notLive]: "Not live",
+  [PROJECT_BEING_DELETED]: "Deleting",
   [PLACE_ROW_WORDS.outside]: "Outside",
   [PLACE_ROW_WORDS.stageFailed]: "Failed",
   [PLACE_ROW_WORDS.pushFailed]: "Failed",
@@ -297,6 +301,8 @@ export interface PlaceRowsFacts {
     | { readonly kind: "outside"; readonly open: ReadonlyArray<PlaceRowAddress> }
     | { readonly kind: "coming" };
   readonly stages: ReadonlyArray<PlaceRowFacts>;
+  /** HQ is deleting the application: a Production already gone is no longer one not live yet. */
+  readonly deleting?: boolean | undefined;
   /** The places Zerops does not show the reader, by HQ's id and tier (`hiddenEnvironments`). */
   readonly hidden: ReadonlyArray<{ readonly id: string; readonly tier: "stage" | "production" }>;
   /**
@@ -599,7 +605,10 @@ export function placeRowsOf(facts: PlaceRowsFacts): PlaceRowsRead {
                 {
                   ...emptyRow("production", "production"),
                   notLive: true,
-                  state: word(PLACE_ROW_WORDS.notLive, "neutral"),
+                  state: word(
+                    facts.deleting === true ? PROJECT_BEING_DELETED : PLACE_ROW_WORDS.notLive,
+                    "neutral",
+                  ),
                 },
               ];
   const hiddenStages = facts.hidden.filter(({ tier }) => tier === "stage");
@@ -730,6 +739,7 @@ export function placeRowsOfApplication(read: ProjectionReads, key: PlaceRowsKey)
             ? { kind: "absent" }
             : { kind: "coming" },
     stages: flow.stages.map((stop) => factsOf(stop, false)),
+    deleting: appBeingDeleted(knownStructure(read, appId)),
     hidden,
     // A hidden place's id is its Zerops project's (mate-hq `HiddenEnvironment`).
     hiddenRemoving: new Set(

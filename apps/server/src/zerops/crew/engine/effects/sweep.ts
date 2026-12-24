@@ -16,6 +16,7 @@ import * as Effect from "effect/Effect";
 import { seatOfLane } from "../../crewLanes.ts";
 
 import type { EffectHandler } from "../../../../engine/outbox/EffectWorker.ts";
+import type { ZeropsRepositories } from "../../../ZeropsRepositorySource.ts";
 import { CrewShell } from "../../CrewShell.ts";
 import { CrewStore } from "../../CrewStore.ts";
 import { CrewWorkspace, type SweepLane, type SweepOutcome } from "../../CrewWorkspace.ts";
@@ -31,6 +32,20 @@ export interface SweepPayload {
 }
 
 export type SweepValue = SweepOutcome;
+
+/** The try (about 15 s after the first) from which a boot no longer waits for a mount to come up. */
+const MOUNTS_UP_BY_TRY = 5;
+
+/**
+ * The copy's host is mounted no longer: a whole read of the mount table does not list it, past the
+ * first tries, while a container that just started may still be mounting. No later try can reach
+ * it, and a sweep still owed holds the Mate's update and the crewmate's next turn.
+ */
+export const sweepHostGone = (mounts: ZeropsRepositories, host: string, attempt: number): boolean =>
+  attempt >= MOUNTS_UP_BY_TRY &&
+  mounts._tag === "available" &&
+  !mounts.limitations?.length &&
+  !mounts.repositories.some((repo) => repo.host === host);
 
 export const makeSweep = Effect.gen(function* () {
   const workspace = yield* CrewWorkspace;

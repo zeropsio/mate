@@ -235,6 +235,51 @@ it("PJ288: A Mate's open addresses are counted and offered by one rule: the plac
   expect(place.open.map(({ host }) => host)).toEqual(["web-8d0b-4001.prg1.zerops.app"]);
 });
 
+// witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | unrouted(service) && subdomainClosing(processes, service.id, service.lastUpdate) → false
+it("PJ-CLOSING: An address being turned off is off once its routing is gone, though the service's record still says on, until a later record or an enable says otherwise; breaks: an address just turned off is listed as Turning on", () => {
+  const states = (
+    processes: ReadonlyArray<{ readonly action: "enable" | "disable"; readonly at: string }>,
+    options: { readonly routed?: boolean; readonly lastUpdate?: string } = {},
+  ) =>
+    addressesOf(
+      [
+        ...liveZerops({
+          running: processes.map(({ action, at }, index) => ({
+            id: `process-${index}`,
+            projectId: "p1",
+            serviceStackIds: ["s1"],
+            actionName: `stack.${action}SubdomainAccess`,
+            status: "FINISHED" as const,
+            created: `2026-12-24T10:${at}:00Z`,
+            finished: `2026-12-24T10:${at}:02Z`,
+          })),
+          projects: [{ id: "p1", publicZone: ZONE, zeropsSubdomainHost: "84d8" }],
+          services: [
+            {
+              id: "s1",
+              projectId: "p1",
+              name: "web",
+              subdomainAccess: true,
+              ports: [{ port: 4001, scheme: "http" }],
+              ...(options.lastUpdate === undefined ? {} : { lastUpdate: options.lastUpdate }),
+            },
+          ],
+        }),
+        ...routings(
+          options.routed === true
+            ? { r1: serving("p1", "s1", 4001, "web-84d8-4001.prg1.zerops.app", false) }
+            : {},
+        ),
+      ],
+      "p1",
+    ).map(({ state }) => state);
+  const off = { action: "disable", at: "10" } as const;
+  expect(states([off])).toEqual(["off"]);
+  expect(states([off], { routed: true })).toEqual(["live"]);
+  expect(states([off, { action: "enable", at: "11" }])).toEqual(["pending"]);
+  expect(states([off], { lastUpdate: "2026-12-24T10:12:00Z" })).toEqual(["pending"]);
+});
+
 // witness: packages/client-runtime/src/data/projections/place/applicationPlaces.ts | state: "off", → state: "pending",
 it("PJ235: A web service whose switch is off is offered, after every address that serves or is coming, at the address turning it on publishes; breaks: an offer stands as a place's address", () => {
   const inputs = [

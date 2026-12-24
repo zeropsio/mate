@@ -42,6 +42,14 @@ const withTask = (
     : { ...state, tasks: { ...state.tasks, [taskId]: update(task) } };
 };
 
+/** A crewmate applied before crews had pools is recorded without these: its copy is its dev service's. */
+const appliedMember = (member: MemberRecord): MemberRecord => ({
+  ...member,
+  pool: member.pool ?? null,
+  leaseId: member.leaseId ?? null,
+  container: member.container ?? null,
+});
+
 export const evolveCrew = (
   state: CrewState,
   event: { readonly _tag: string; readonly seq: number },
@@ -114,7 +122,7 @@ const fold = (state: CrewState, event: CrewEvent): CrewState => {
       const members: Record<string, MemberRecord> = {};
       const ordinals: Record<string, number> = { ...state.ordinals };
       for (const member of event.members) {
-        members[member.handle] = member;
+        members[member.handle] = appliedMember(member);
         const n = Number(member.conversationId.split("-").at(-1));
         if (Number.isInteger(n)) ordinals[member.handle] = n;
       }

@@ -192,7 +192,9 @@ export type ProductionSlot =
     }
   | { readonly kind: "place" }
   /** HQ is removing Production (`production_removal`): the row says so in place of its line. */
-  | { readonly kind: "removing" };
+  | { readonly kind: "removing" }
+  /** HQ is deleting the project and no Production stands: the row says that, with no press. */
+  | { readonly kind: "deleting" };
 
 /**
  * Where a door to the next release goes (the menu's release mark, *Next release*): while the
@@ -318,9 +320,12 @@ export function productionSlotOf(input: {
   readonly nameOf: (userId: string) => string | undefined;
   /** HQ removes Production now (its environment's `production_removal` under way). */
   readonly removing?: boolean | undefined;
+  /** HQ is deleting the project and Production is gone, or never was. */
+  readonly deleting?: boolean | undefined;
 }): ProductionSlot {
   const { standing } = input;
   if (input.removing === true) return { kind: "removing" };
+  if (input.deleting === true) return { kind: "deleting" };
   const mine = standing.kind === "review" && standing.by === input.readerId;
   switch (standing.kind) {
     case "going":

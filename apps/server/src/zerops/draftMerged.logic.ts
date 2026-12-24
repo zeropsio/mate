@@ -22,6 +22,8 @@ export interface MergedDraft {
    * merge is not waited on, and the note says they keep the version before.
    */
   readonly held?: ReadonlyArray<string> | undefined;
+  /** HQ refuses an Update of one of `held`: a change is only partly merged there. */
+  readonly landing?: true | undefined;
 }
 
 /** The Draft `number` as HQ's changes name it once merged; none while unmerged or with no merge named. */
@@ -46,22 +48,17 @@ export const mainHeadsOf = (repos: HqMateState["repos"]): ReadonlyMap<string, st
  * The repositories whose main's preview the Mate holds off `main` (`stageHead` named and not
  * `main`'s head): a merged Draft's wake waits on none of them, as they never run the merge.
  *
- * A `null` alone does not say so: HQ also names it for a repository whose `main` waits until its
- * change has landed in every repository, which it runs right after. Only a held Mate has a
- * `stageHead` on every repository, and an application of one repository has no such wait.
+ * On a repository whose `main` waits for a change to land whole (`landing`), `null` is also how HQ
+ * keeps a Mate that follows `main` off it until then. A Mate holds or follows as a whole, so its
+ * other repositories tell the two apart.
  */
 const heldStagesOf = (repos: HqMateState["repos"]): ReadonlySet<string> => {
-  const holds =
-    repos.length === 1 ||
-    (repos.every((repo) => repo.stageHead !== undefined) &&
-      repos.some((repo) => repo.stageHead !== null));
+  const holds = repos.some(
+    (repo) => repo.stageHead !== undefined && (repo.stageHead !== null || repo.landing !== true),
+  );
   return new Set(
     repos.flatMap((repo) =>
-      repo.stageHead !== undefined &&
-      repo.stageHead !== repo.mainHead &&
-      (repo.stageHead !== null || holds)
-        ? [repo.name]
-        : [],
+      repo.stageHead !== undefined && repo.stageHead !== repo.mainHead && holds ? [repo.name] : [],
     ),
   );
 };
@@ -73,12 +70,15 @@ const heldStagesOf = (repos: HqMateState["repos"]): ReadonlySet<string> => {
 export const followedMergesOf = (draft: MergedDraft, repos: HqMateState["repos"]): MergedDraft => {
   const stages = heldStagesOf(repos);
   const held = [...draft.merges.keys()].filter((repo) => stages.has(repo));
-  const { held: _before, ...rest } = draft;
+  const { held: _held, landing: _landing, ...rest } = draft;
   if (held.length === 0) return rest;
   return {
     ...rest,
     merges: new Map([...draft.merges].filter(([repo]) => !stages.has(repo))),
     held,
+    ...(repos.some((repo) => repo.landing === true && held.includes(repo.name))
+      ? { landing: true as const }
+      : {}),
   };
 };
 
@@ -188,14 +188,14 @@ const hostsLine = (hosts: ReadonlyArray<string>) =>
   hosts.length === 1 ? hosts[0]! : `${hosts.slice(0, -1).join(", ")} and ${hosts.at(-1)!}`;
 
 /** Why a held repository's main's preview does not run the merge: its stage updates only manually. */
-const heldLine = (repos: ReadonlyArray<string>) =>
-  `the merged app of ${hostsLine(repos)} is held at the previous version (it updates only manually, with Update), so it does not run it yet`;
+const heldLine = (repos: ReadonlyArray<string>, draft: MergedDraft) =>
+  `the merged app of ${hostsLine(repos)} is held at the previous version (it updates only manually, with Update${draft.landing === true ? ", which works again once the change that is only partly merged is merged whole" : ""}), so it does not run it yet`;
 
 /** A note's added sentence for the repositories held off `main`, where some are. */
 const heldToo = (draft: MergedDraft) =>
   draft.held === undefined || draft.held.length === 0
     ? ""
-    : ` Also say that ${heldLine(draft.held)}.`;
+    : ` Also say that ${heldLine(draft.held, draft)}.`;
 
 /** The note the Draft's conversation is woken with once its main's previews settled; none before. */
 export const settledNote = (
@@ -210,7 +210,7 @@ export const settledNote = (
     case "failed":
       return `${named(draft)} merged, but ${mainPreview(hostsLine(verdict.hosts))} failed to build it. Find out why and repair it now: ${REPAIR}. Then ${opensWith(draft, ", but the merged app failed to build it.")}, and one short line of what failed and what you did about it.`;
     case "held":
-      return `${named(draft)} merged; ${heldLine(verdict.repos)}. Do now whatever you told the person you would do once it merged, and ${opensWith(draft, "; the merged app shows it after an Update.")}.`;
+      return `${named(draft)} merged; ${heldLine(verdict.repos, draft)}. Do now whatever you told the person you would do once it merged, and ${opensWith(draft, draft.landing === true ? "; the merged app can show it once the change that is only partly merged is merged whole, and then updated." : "; the merged app shows it after an Update.")}.`;
     case "none":
       return `${named(draft)} merged; no service runs its repository's main. Do now whatever you told the person you would do once it merged, and ${opensWith(draft, ".")}, and one short line of anything you did.`;
     case "waiting":

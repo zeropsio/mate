@@ -89,7 +89,7 @@ export const setUpCopyAgain = (b: Builder, member: MemberRecord): void => {
  * cut there once it is held (`copyAcquired`).
  */
 export const acquireCopy = (b: Builder, member: MemberRecord): void => {
-  if (member.pool == null) return;
+  if (member.pool === null) return;
   b.emit({
     _tag: "CrewmateUpdated",
     handle: member.handle,
@@ -140,7 +140,7 @@ export const copyAtHand = (b: Builder, member: MemberRecord): boolean => {
  */
 export const copiesForRun = (b: Builder): void => {
   for (const member of membersInOrder(b.state)) {
-    if (member.kind !== "writer" || member.pool == null) continue;
+    if (member.kind !== "writer" || member.pool === null) continue;
     if (member.lane?.state === "unheld" || member.lane?.state === "kept") copyAtHand(b, member);
   }
 };
@@ -148,12 +148,11 @@ export const copiesForRun = (b: Builder): void => {
 /**
  * Each pool writer's copy nothing needs any more given back, once nothing runs in its copy or its
  * conversation: through removal's path, which never drops work not landed (`crew.copy.release`).
- * A lease refused while the crew worked leaves no copy to give back. A writer applied before crews
- * had pools has no `pool` in its record: its copy is its dev service's.
+ * A lease refused while the crew worked leaves no copy to give back.
  */
 export const giveBackIdleCopies = (b: Builder): void => {
   for (const member of membersInOrder(b.state)) {
-    if (member.kind !== "writer" || member.pool == null || copyNeeded(b.state, member)) continue;
+    if (member.kind !== "writer" || member.pool === null || copyNeeded(b.state, member)) continue;
     const state = member.lane?.state;
     if (member.host === null) {
       if (state === "failed") b.emit({ _tag: "CopyGivenBack", handle: member.handle });
