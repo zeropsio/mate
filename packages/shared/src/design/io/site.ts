@@ -26,6 +26,7 @@ import {
 } from "./handedOn.ts";
 import { keepsMemory, MEMORY_NAME, readMemoryName } from "./conditions.ts";
 import { CONDITIONS_RUNTIME, PRESS_SELECTOR } from "./conditionsRuntime.ts";
+import { WHOLE_PAGE_RUNTIME } from "./wholePage.ts";
 import {
   besidePress,
   MOTION_CSS,
@@ -254,6 +255,9 @@ addEventListener("click", (event) => {
     const said = (taken["data-place"] || "").trim().toLowerCase();
     const place = ["left", "right", "top", "bottom", "by"].includes(said) ? said : "center";
     const size = SIZES[screenOf(open)] || [480, 480];
+    // The window as the page counts it: a wide page shown whole on a phone counts its own width.
+    const innerWidth = window.innerWidth / designWhole.zoom;
+    const innerHeight = window.innerHeight / designWhole.zoom;
     // A sheet leaves room beside it to press, as one in the middle does.
     const width = Math.min(size[0], innerWidth * 0.9);
     const height = Math.min(size[1] || 480, innerHeight * 0.9);
@@ -643,7 +647,7 @@ export function siteFiles(input: {
     const page = local(screen.page)
       .replace(
         /<\/head>/u,
-        `<style>@view-transition{navigation:auto}\n${MOTION_CSS}</style><script>const HERE = ${JSON.stringify(screen.file).replaceAll("<", "\\u003c")};\nconst MOVES = ${moves};\n${MOVES_IN}</script></head>`,
+        `<style>@view-transition{navigation:auto}\n${MOTION_CSS}</style><script>const HERE = ${JSON.stringify(screen.file).replaceAll("<", "\\u003c")};\nconst MOVES = ${moves};\n${MOVES_IN}\n${WHOLE_PAGE_RUNTIME}</script></head>`,
       )
       .replace(
         /<\/body>(?![\s\S]*<\/body>)/u,
