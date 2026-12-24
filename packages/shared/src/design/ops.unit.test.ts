@@ -1300,7 +1300,7 @@ describe("structure decided by the order", () => {
     expect(now.waiting).toEqual([back]);
   });
 
-  // witness: packages/shared/src/design/ops.ts | takenOut(step, op) || → false ||
+  // witness: packages/shared/src/design/ops.ts |           unseenInside(step, op) || →           false ||
   it("DSG-OPS-TAKENOUT: Ana deletes the grid after she saw Ben drag B out of it into the footer, before Ben's Mate saved that; her deletion waits for his save; breaks: her save deletes B with the grid, though she never deleted B", () => {
     const drag = step("mira", 1, {
       op: "move",
@@ -1903,4 +1903,42 @@ it("DSG-OPS-WAITPLACED: Ana's undo of her move of a heading Ben put into her box
   });
   expect(now.ready.map(({ clock }) => clock)).toEqual([1, 3]);
   expect([...now.save.get(FILE)!.ids.values()]).toContain(heading);
+});
+
+// witness: packages/shared/src/design/ops.ts |           unseenInside(step, op) || →           false ||
+it("DSG-OPS-WAITUNSEENINSIDE: Ana's deletion of a section, or her typing in a line, that leaves out a thing she saw moved out of it by Ben's step his Mate has not saved yet, waits for that save; breaks: Ana's save deletes the price Ben dragged out of the line she typed in, though nobody deleted it", () => {
+  const base = project(page(`<p>Total <span>12</span> each <b>now</b></p>`, `<footer></footer>`));
+  const [line, price, bold, footer] = [...base.ids.values()];
+  const out = step("mira", 1, {
+    op: "move",
+    id: price!,
+    from: { parent: line!, after: null },
+    parent: footer!,
+    after: null,
+  });
+  const typed = step("juno", 2, {
+    op: "runs",
+    id: line!,
+    to: ["Total each"],
+    from: ["Total ", { node: price!, runs: ["12"] }, " each"],
+  });
+  const gone = step("juno", 2, {
+    op: "delete",
+    id: line!,
+    was: "<p>Total  each <b>now</b></p>",
+    ids: [line!, bold!],
+    parent: "body",
+    after: null,
+  });
+  for (const mine of [typed, gone]) {
+    const now = designOps({
+      project: new Map([[FILE, base]]),
+      holds: new Map(),
+      known: [],
+      seat: "juno",
+      mine: [mine],
+      theirs: [out],
+    });
+    expect(now.ready).toEqual([]);
+  }
 });

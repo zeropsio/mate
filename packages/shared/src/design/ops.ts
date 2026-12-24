@@ -1976,27 +1976,6 @@ export function designOps(input: {
             : needs(one, new Set([...seen, key])),
     );
   };
-  // A deletion of mine where I saw something taken out (moved out, or deleted) by another's step
-  // the project does not hold yet: saved before it, the deletion would take that thing along.
-  const takenOut = (step: OpStep, op: Op) =>
-    op.op === "delete" &&
-    theirs.some(
-      (their) =>
-        their.file === step.file &&
-        unsaved.has(stepKey(their)) &&
-        later(step, their) &&
-        their.ops.some((one) => {
-          const from =
-            one.op === "move" ? one.from.parent : one.op === "delete" ? one.parent : null;
-          return (
-            from !== null &&
-            "id" in one &&
-            one.id !== op.id &&
-            !op.ids.includes(one.id) &&
-            (from === op.id || op.ids.includes(from))
-          );
-        }),
-    );
   // An undo of my move or deletion of a thing another seat moved in a step the project does not
   // hold yet, earlier than mine: it goes back to the `from` that names their place, so saved
   // before them it would put the thing where only their unsaved step put it (or nowhere).
@@ -2020,13 +1999,58 @@ export function designOps(input: {
       )
     );
   };
+  // A deletion of mine that does not name something which stands inside it in my own steps'
+  // fold: I saw it elsewhere, by another's step the project does not hold yet (moved out, or
+  // its holder dissolved). Saved before that step, the deletion would take it along. A deletion
+  // that names only itself dissolves, and leaves what is in it standing anyway.
+  const inside = (piece: IdText, id: Id, children = false): ReadonlyArray<Id> => {
+    const tree = readScreen(piece.text);
+    const order = ordered(tree);
+    const at = order.findIndex((_, n) => piece.ids.get(n) === id);
+    if (at < 0) return [];
+    const [from, to] = tree.nodes.get(order[at]!)!.range;
+    const holder = order[at]!;
+    return order.flatMap((node, n) => {
+      const [a, b] = tree.nodes.get(node)!.range;
+      const within = children
+        ? tree.nodes.get(node)!.parent === holder
+        : n !== at && a >= from && b <= to;
+      return within ? [piece.ids.get(n)!] : [];
+    });
+  };
+  const ownBefore = new Map<string, IdText | null>();
+  const unseenInside = (step: OpStep, op: Op) => {
+    // Words of mine that leave out a thing standing in their element in my own steps' fold, but
+    // not taken out by my own step: saved before the other's step, the words would drop it too.
+    if (op.op === "runs") {
+      const page = ownPage(step);
+      if (page == null) return false;
+      const named = new Set(keptIn(op.to));
+      const own = new Set(
+        step.ops.flatMap((one) => (one.op === "delete" ? [one.id, ...one.ids] : [])),
+      );
+      return inside(page, op.id, true).some((id) => !named.has(id) && !own.has(id));
+    }
+    if (op.op !== "delete" || op.ids.every((id) => id === op.id)) return false;
+    const page = ownPage(step);
+    return page != null && inside(page, op.id).some((id) => !op.ids.includes(id));
+  };
+  const ownPage = (step: OpStep) => {
+    const key = stepKey(step);
+    if (!ownBefore.has(key))
+      ownBefore.set(
+        key,
+        fold(step.file, [...input.known, ...mine.filter((own) => later(step, own))]).file,
+      );
+    return ownBefore.get(key);
+  };
   for (const step of mine) {
     const waits =
       behind.has(step.file) ||
       madeUnsaved.has(step.file) ||
       step.ops.some(
         (op) =>
-          takenOut(step, op) ||
+          unseenInside(step, op) ||
           placedByTheirs(step, op) ||
           needs(op).some((id) => needsTheirs(step, id)),
       );
