@@ -73,7 +73,11 @@ function pagesOf(
   glide: Glide | null,
   now: number,
   groundOf: (screen: string) => StageColour | null,
+  scale: number,
 ): ReadonlyArray<StagePage> {
+  // Far out a page's picture, made smaller with filtering, stands over its live frame: the
+  // browser rasters a frame scaled that far with its photos all steps and thin lines in dashes.
+  const farOut = state.view.zoom * scale < FAR_OUT;
   const k = glide ? easeOut((now - glide.at) / SCREENS_GLIDE_MS) : 1;
   const by = state.drag?.kind === "screens" ? state.drag : null;
   const pages: StagePage[] = [];
@@ -94,11 +98,16 @@ function pagesOf(
       still,
       ground: still ? null : groundOf(screen),
       // A frame that stands seen covers it; one let go of no longer does, gone or not yet. While a
-      // zoom holds the frames as a picture, each page's own picture stands over them.
+      // zoom holds the frames as a picture, or far out but for the page typed in, each page's own
+      // current picture stands over them.
       covered:
         state.standing.has(screen) &&
         state.framed.includes(screen) &&
-        !(state.zoomHeld && still !== undefined && still.drawn >= (state.drawn.get(screen) ?? 0)),
+        !(
+          (state.zoomHeld || (farOut && state.editingText?.screen !== screen)) &&
+          still !== undefined &&
+          still.drawn >= (state.drawn.get(screen) ?? 0)
+        ),
     });
   }
   return pages;
@@ -200,7 +209,7 @@ export function StageCanvas() {
       const moving = now - viewMoved < WANTS_AFTER_MS;
       const { behind, resting } = drawing.draw(
         state.view,
-        pagesOf(state, stills, glide, now, groundOf),
+        pagesOf(state, stills, glide, now, groundOf, scale),
         look,
         state.shown,
         moving,
@@ -301,7 +310,7 @@ export function StageCanvas() {
       // A tidy glides the pages from where they stand now, as their frames' transition does.
       if (state.gliding && state.places !== before.places) {
         const now = performance.now();
-        const shown = pagesOf(before, null, glide, now, () => null);
+        const shown = pagesOf(before, null, glide, now, () => null, scale);
         glide = { from: new Map(shown.map((page) => [page.screen, page.box])), at: now };
       }
       // The theme shown on the pages gives them other grounds.
