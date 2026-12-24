@@ -15,6 +15,14 @@ import {
   type ThemeSide,
 } from "@t3tools/shared/design/tokens";
 
+import {
+  detachTextStyleIn,
+  removeTextStyle,
+  renameTextStyleIn,
+  textStyleWords,
+  writeTextStyle,
+} from "@t3tools/shared/design/textStyles";
+
 import { contrastOf, parseColor } from "~/components/ui/color.logic";
 
 import type { FileChange } from "../designSession";
@@ -278,4 +286,79 @@ export function contrastPairs(
     if (fore === null || back === null) return [];
     return [{ text: `--color-${text}`, ground: `--color-${ground}`, ...contrastOf(fore, back) }];
   });
+}
+
+/** Whether a variable is one of a text style's values: those stand in the Text styles group. */
+export const isStyleVariable = (name: string, styles: ReadonlyArray<string>): boolean =>
+  styles.some((style) => name === `--text-${style}` || name.startsWith(`--text-${style}--`));
+
+/** A text style renamed in the theme and on every page that uses it: one change. */
+export function styleRenameChanges(
+  from: string,
+  to: string,
+  files: ReadonlyMap<string, DesignText>,
+): ReadonlyArray<FileChange> {
+  return [...files.values()].flatMap((file) =>
+    designFileKind(file.file) === "manifest" || renameTextStyleIn(file.text, from, to) === file.text
+      ? []
+      : [
+          {
+            file: file.file,
+            apply: (text: string | null) =>
+              text === null ? undefined : renameTextStyleIn(text, from, to),
+            refused: `A screen that used ${textStyleWords(from)} is gone, so it could not follow.`,
+          },
+        ],
+  );
+}
+
+/** A text style deleted: every text that used it keeps how it looked, as its own. */
+export function styleDeleteChanges(
+  name: string,
+  files: ReadonlyMap<string, DesignText>,
+): ReadonlyArray<FileChange> {
+  const theme = files.get(THEME_FILE)?.text ?? "";
+  return [
+    themeChange((text) => removeTextStyle(text, name), "The theme could not be saved."),
+    ...[...files.values()].flatMap((file) =>
+      file.file === THEME_FILE ||
+      designFileKind(file.file) === "manifest" ||
+      detachTextStyleIn(file.text, theme, name) === file.text
+        ? []
+        : [
+            {
+              file: file.file,
+              apply: (text: string | null) =>
+                text === null ? undefined : detachTextStyleIn(text, theme, name),
+              refused: `A screen that used ${textStyleWords(name)} is gone, so it kept nothing.`,
+            },
+          ],
+    ),
+  ];
+}
+
+/** A new text style, plain body text, under a free name. */
+export function newTextStyle(
+  styles: ReadonlyArray<string>,
+): FileChange & { readonly name: string } {
+  let name = "new-style";
+  for (let n = 2; styles.includes(name); n++) name = `new-style-${n}`;
+  return {
+    name,
+    ...themeChange(
+      (text) =>
+        writeTextStyle(text, {
+          name,
+          values: {
+            "font-family": null,
+            "font-weight": "400",
+            "font-size": "1rem",
+            "line-height": "1.5",
+            "letter-spacing": null,
+            "text-transform": null,
+          },
+        }),
+      "The theme could not be saved.",
+    ),
+  };
 }

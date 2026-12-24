@@ -17,8 +17,22 @@ import {
   type ThemeDifference,
 } from "@t3tools/shared/design/tokens";
 import { partWords } from "@t3tools/shared/design/parts";
+import {
+  readTextStyles,
+  textStyleName,
+  textStyleUses,
+  textStyleWords,
+  type TextStyle,
+} from "@t3tools/shared/design/textStyles";
 import { countWords, oneOrMany } from "@t3tools/shared/listWords";
-import { CopyPlusIcon, DiamondIcon, EllipsisIcon, PlusIcon, SearchIcon } from "lucide-react";
+import {
+  ChevronRightIcon,
+  CopyPlusIcon,
+  DiamondIcon,
+  EllipsisIcon,
+  PlusIcon,
+  SearchIcon,
+} from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "~/components/ui/button";
@@ -55,6 +69,7 @@ import { libraryStanding } from "../libraries/library.logic";
 import { IconPress } from "../inspector/InspectorParts";
 import { FontSelect } from "../fonts/FontSelect";
 import { fontChoices, fontWords } from "../inspector/inspector.logic";
+import { TextStyleName } from "../inspector/TextStyleRow";
 import { AppTheme, useAppTheme } from "./AppTheme";
 import { VariablesInOut } from "./VariablesInOut";
 import {
@@ -74,6 +89,10 @@ import {
   variableName,
   variableUses,
   variableWords,
+  isStyleVariable,
+  newTextStyle,
+  styleDeleteChanges,
+  styleRenameChanges,
 } from "./variables.logic";
 
 /**
@@ -110,6 +129,8 @@ export function VariablesPage({
   const mayEdit = useDesignSession((s) => s.mayEdit);
   const shown = useDesignSession((s) => s.screenTheme);
   const { tokens, themes } = useMemo(() => readTokens(themeText ?? ""), [themeText]);
+  const styles = useMemo(() => readTextStyles(themeText ?? ""), [themeText]);
+  const styleNames = styles.map((style) => style.name);
   const library = useDesignSession((s) => s.library);
   // Its library said by its own name, as the library press says it: "Fernwood brand", not "brand".
   const libraryName = useDesignSession((s) => {
@@ -135,7 +156,17 @@ export function VariablesPage({
   const found = (token: DesignToken) =>
     find.trim() === "" ||
     variableWords(token.name).toLowerCase().includes(find.trim().toLowerCase());
-  const shownTokens = tokens.filter(found);
+  // A text style's values stand in its own group, never also among the sizes and numbers.
+  const shownTokens = tokens.filter(
+    (token) => found(token) && !isStyleVariable(token.name, styleNames),
+  );
+  const shownStyles = styles.filter(
+    (style) =>
+      find.trim() === "" ||
+      textStyleWords(style.name).toLowerCase().includes(find.trim().toLowerCase()),
+  );
+  const [openStyles, setOpenStyles] = useState<ReadonlySet<string>>(new Set());
+  const [renamingStyle, setRenamingStyle] = useState<string | null>(null);
   const shownLibrary = fromLibrary.filter(found);
   // A second axis (brand, density…) shows only once the theme names one: then one axis's values
   // are the columns at a time, and the blocks where two meet are an axis of their own.
@@ -225,6 +256,22 @@ export function VariablesPage({
 
   const remove = (token: DesignToken) => change(deleteChanges(token, store.getState().files));
 
+  const addStyle = () => {
+    const made = newTextStyle(styleNames);
+    change([made]);
+    setRenamingStyle(made.name);
+  };
+  const renameStyle = (style: TextStyle, typed: string) => {
+    setRenamingStyle(null);
+    const to = textStyleName(typed);
+    if (to === null || to === style.name) return;
+    if (styleNames.includes(to)) {
+      store.getState().say(`There is a text style named ${textStyleWords(to)} already.`);
+      return;
+    }
+    change(styleRenameChanges(style.name, to, store.getState().files));
+  };
+
   const addTheme = (typed: string, from: string | null) => {
     setAddingTheme(false);
     const name = themeName(typed);
@@ -300,6 +347,7 @@ export function VariablesPage({
                     {NEW_WORDS[each.kind]}
                   </MenuItem>
                 ))}
+                <MenuItem onClick={addStyle}>A text style</MenuItem>
                 {axis === MEETINGS
                   ? null
                   : columns.map((theme) => (
@@ -399,7 +447,7 @@ export function VariablesPage({
           />
         </div>
       )}
-      {tokens.length === 0 ? (
+      {tokens.length === 0 && styles.length === 0 ? (
         <div className="p-3">
           <EmptyState size="line">
             No variables yet. Add a colour or a size, and every screen can use it.
@@ -407,7 +455,7 @@ export function VariablesPage({
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 pt-1 pb-3">
-          {shownTokens.length === 0 && shownLibrary.length === 0 ? (
+          {shownTokens.length === 0 && shownLibrary.length === 0 && shownStyles.length === 0 ? (
             <EmptyState size="line">No variable is called that.</EmptyState>
           ) : null}
           {groupedTokens(shownTokens).map((group) => (
@@ -435,6 +483,62 @@ export function VariablesPage({
               ))}
             </section>
           ))}
+          {shownStyles.length === 0 ? null : (
+            <section aria-label="Text styles" className="flex flex-col">
+              <h3 className="flex h-7 items-center font-semibold text-caption text-foreground">
+                Text styles
+              </h3>
+              {shownStyles.map((style) => {
+                const open = openStyles.has(style.name);
+                const own = tokens.filter((token) => isStyleVariable(token.name, [style.name]));
+                return (
+                  <div className="flex flex-col" key={style.name}>
+                    <TextStyleHead
+                      mayEdit={mayEdit}
+                      onCancelRename={() => setRenamingStyle(null)}
+                      onRemove={() =>
+                        change(styleDeleteChanges(style.name, store.getState().files))
+                      }
+                      onRename={(typed) => renameStyle(style, typed)}
+                      onStartRename={() => setRenamingStyle(style.name)}
+                      onToggle={() =>
+                        setOpenStyles((was) => {
+                          const next = new Set(was);
+                          if (!next.delete(style.name)) next.add(style.name);
+                          return next;
+                        })
+                      }
+                      open={open}
+                      renaming={renamingStyle === style.name}
+                      style={style}
+                      tokens={tokens}
+                    />
+                    {open
+                      ? own.map((token) => (
+                          <VariableRow
+                            app={appDifferences.get(token.name) ?? NO_DIFFERENCES}
+                            base={base}
+                            columns={columns}
+                            failing={failing}
+                            key={token.name}
+                            mayEdit={mayEdit}
+                            onCancelRename={() => setRenaming(null)}
+                            onRemove={() => remove(token)}
+                            onRename={() => setRenaming(null)}
+                            onStartRename={() => undefined}
+                            renaming={false}
+                            store={store}
+                            token={token}
+                            tokens={tokens}
+                            words={styleValueWords(token.name, style.name)}
+                          />
+                        ))
+                      : null}
+                  </div>
+                );
+              })}
+            </section>
+          )}
           {library === null || shownLibrary.length === 0 ? null : (
             <section aria-label={`From ${libraryName ?? library.name}`} className="flex flex-col">
               <div className="flex h-7 items-center">
@@ -506,6 +610,121 @@ function LibraryVariableRow({
 
 const NO_DIFFERENCES: ReadonlyArray<ThemeDifference> = [];
 
+/** A text style's value as its row under the style says it: size, line height, case. */
+const styleValueWords = (variable: string, style: string): string => {
+  const rest = variable.slice(`--text-${style}`.length).replace(/^--/u, "");
+  return rest === ""
+    ? "size"
+    : rest === "font-family"
+      ? "font"
+      : rest === "font-weight"
+        ? "weight"
+        : rest === "text-transform"
+          ? "case"
+          : rest.replaceAll("-", " ");
+};
+
+/** A text style's own line in its group: its name drawn in it, a press that opens its values. */
+function TextStyleHead({
+  style,
+  tokens,
+  open,
+  mayEdit,
+  renaming,
+  onToggle,
+  onStartRename,
+  onRename,
+  onCancelRename,
+  onRemove,
+}: {
+  readonly style: TextStyle;
+  readonly tokens: ReadonlyArray<DesignToken>;
+  readonly open: boolean;
+  readonly mayEdit: boolean;
+  readonly renaming: boolean;
+  readonly onToggle: () => void;
+  readonly onStartRename: () => void;
+  readonly onRename: (typed: string) => void;
+  readonly onCancelRename: () => void;
+  readonly onRemove: () => void;
+}) {
+  const files = useDesignSession((s) => s.files);
+  const uses = [...files.values()].reduce(
+    (sum, file) => sum + (file.file === THEME_FILE ? 0 : textStyleUses(file.text, style.name)),
+    0,
+  );
+  if (renaming) {
+    return (
+      <div className="flex min-h-9 items-center">
+        <Input
+          aria-label="Text style name"
+          autoFocus
+          defaultValue={textStyleWords(style.name)}
+          onBlur={(event) => onRename(event.currentTarget.value)}
+          onFocus={(event) => event.currentTarget.select()}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.currentTarget.blur();
+            if (event.key === "Escape") {
+              event.stopPropagation();
+              onCancelRename();
+            }
+          }}
+          size="field"
+        />
+      </div>
+    );
+  }
+  return (
+    <div className="group/row flex min-h-9 min-w-0 items-center gap-1">
+      <button
+        aria-expanded={open}
+        aria-label={`${textStyleWords(style.name)}: its values`}
+        className="flex min-w-0 flex-1 items-center gap-1 text-start text-foreground"
+        onClick={onToggle}
+        onDoubleClick={mayEdit ? onStartRename : undefined}
+        type="button"
+      >
+        <ChevronRightIcon
+          aria-hidden
+          className={`size-3 shrink-0 text-icon-muted transition-transform duration-150 ${open ? "rotate-90" : ""}`}
+        />
+        <TextStyleName style={style} tokens={tokens} />
+      </button>
+      {mayEdit ? (
+        <span className="hidden shrink-0 group-hover/row:flex group-focus-within/row:flex has-data-popup-open:flex pointer-coarse:flex">
+          <Menu>
+            <MenuTrigger
+              render={
+                <Button
+                  aria-label={`${textStyleWords(style.name)}: more`}
+                  size="icon-2xs"
+                  variant="ghost-muted"
+                />
+              }
+            >
+              <EllipsisIcon />
+            </MenuTrigger>
+            <MenuPopup align="end">
+              <MenuItem onClick={onStartRename}>Rename</MenuItem>
+              <MenuItem onClick={onRemove} variant="destructive">
+                {uses === 0 ? (
+                  "Delete"
+                ) : (
+                  <MenuItemText
+                    description={`Its ${countWords(uses, "text")} ${oneOrMany(uses, "keeps", "keep")} its look`}
+                    descriptionId={`${style.name}-delete`}
+                    label="Delete"
+                  />
+                )}
+              </MenuItem>
+            </MenuPopup>
+          </Menu>
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 function VariableRow({
   app,
   base,
@@ -520,7 +739,13 @@ function VariableRow({
   onCancelRename,
   onRemove,
   tokens,
+  words,
 }: {
+  /**
+   * What its row calls it where its group names it already: a text style's `line height`. Such a
+   * value is the style's, so it is not renamed on its own.
+   */
+  readonly words?: string;
   /** Where its values differ from the app's theme, and which side changed each. */
   readonly app: ReadonlyArray<ThemeDifference>;
   readonly token: DesignToken;
@@ -571,7 +796,7 @@ function VariableRow({
         <EllipsisIcon />
       </MenuTrigger>
       <MenuPopup align="end">
-        <MenuItem onClick={onStartRename}>Rename</MenuItem>
+        {words === undefined ? <MenuItem onClick={onStartRename}>Rename</MenuItem> : null}
         {/* Said once across the themes: from here it stands as a value for each again. */}
         {once ? <MenuItem onClick={() => setApart(true)}>A value for each theme</MenuItem> : null}
         {pointable.length === 0 ? null : (
@@ -633,13 +858,15 @@ function VariableRow({
           <TooltipWhole
             render={
               <span
-                className="min-w-0 truncate text-caption"
-                onDoubleClick={mayEdit ? onStartRename : undefined}
+                className={`min-w-0 truncate text-caption ${words === undefined ? "" : "ps-4 text-muted-foreground"}`}
+                onDoubleClick={mayEdit && words === undefined ? onStartRename : undefined}
               />
             }
-            whole={`${token.name}, used ${countWords(uses, "time")}`}
+            whole={
+              words === undefined ? `${token.name}, used ${countWords(uses, "time")}` : token.name
+            }
           >
-            {variableWords(token.name)}
+            {words ?? variableWords(token.name)}
           </TooltipWhole>
           <AppSideMark base={base} differences={app} name={token.name} />
           {/* Its menu shows under the pointer, as a layer's eye does; under a finger from the

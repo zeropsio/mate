@@ -5,6 +5,7 @@
  * that uses it follows).
  */
 import { THEME_FILE } from "@t3tools/shared/design/format";
+import type { DesignToken } from "@t3tools/shared/design/model";
 import {
   readTextStyles,
   textStyleName,
@@ -67,18 +68,18 @@ function useThemeText(session: DesignSessionStore | null): string {
 }
 
 /** A style's name drawn in the style, its size kept to what a list's line holds. */
-function StyleName({
+export function TextStyleName({
   style,
-  hands,
+  tokens,
 }: {
   readonly style: TextStyle;
-  readonly hands: InspectorHands;
+  readonly tokens: ReadonlyArray<DesignToken>;
 }) {
   const size = Number.parseFloat(style.values["font-size"] ?? "");
   const px = style.values["font-size"]?.endsWith("rem") ? size * 16 : size;
   const look: CSSProperties = {
-    fontFamily: drawnFamily(style.values["font-family"], hands.tokens) || undefined,
-    fontWeight: drawnFamily(style.values["font-weight"], hands.tokens) || undefined,
+    fontFamily: drawnFamily(style.values["font-family"], tokens) || undefined,
+    fontWeight: drawnFamily(style.values["font-weight"], tokens) || undefined,
     textTransform: (style.values["text-transform"] ?? undefined) as CSSProperties["textTransform"],
     fontSize: Number.isFinite(px) ? `${Math.min(18, Math.max(12, px))}px` : undefined,
     lineHeight: 1.2,
@@ -159,7 +160,7 @@ export function TextStyleRow({ hands }: { readonly hands: InspectorHands }) {
           >
             <span className="flex min-w-0 flex-1 items-center gap-1.5">
               {style !== null ? (
-                <StyleName hands={hands} style={style} />
+                <TextStyleName style={style} tokens={hands.tokens} />
               ) : (
                 <span className="truncate text-muted-foreground">
                   {current === null
@@ -181,7 +182,7 @@ export function TextStyleRow({ hands }: { readonly hands: InspectorHands }) {
             >
               {styles.map((each) => (
                 <MenuRadioItem closeOnClick key={each.name} value={each.name}>
-                  <StyleName hands={hands} style={each} />
+                  <TextStyleName style={each} tokens={hands.tokens} />
                 </MenuRadioItem>
               ))}
               <MenuSeparator />
