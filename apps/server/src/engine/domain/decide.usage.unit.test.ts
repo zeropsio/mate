@@ -482,3 +482,31 @@ it("ED-LIMIT-OLD-SESSION: When another account lifts a usage limit, a session st
   expect(gone.effects).toMatchObject([{ kind: "provider.send" }]);
   expect(gone.state).toMatchObject({ activeRunId: r(2), queue: [], pausedUntil: null });
 });
+
+// witness: apps/server/src/engine/domain/decide.runs.ts | const held = paused(b) || b.state.heldBy !== null || b.state.archived; → const held = paused(b) || Object.keys(b.state.requests).length > 0;
+it("ED-CONTINUE-UNDER-ASK: Continue during a usage limit goes on at once while something is asked of the person, and leaves the ask open; breaks: work the limit holds waits for an answer that has nothing to do with it", () => {
+  const value = {
+    kind: "vault",
+    key: "SMTP_PASSWORD",
+    scope: { kind: "shared" },
+    sensitive: true,
+    reason: "Mail goes out through it.",
+  } as const;
+  const asks = [
+    { ask: value },
+    { ask: { kind: "question", questions: [], dismissible: true } },
+    { ask: { kind: "question", questions: [], dismissible: false }, byHelper: true },
+  ] as const;
+  for (const [index, each] of asks.entries()) {
+    const { state } = play([
+      ...proofRunning,
+      signal({ kind: "request-opened", turn: T(1), key: `ask-${index}`, ...each }),
+      signal({ kind: "usage-limit", resetsAt: reset, credentialFingerprint: "A" }),
+      send("and this"),
+      continued,
+    ]);
+    expect(state.pausedUntil, each.ask.kind).toBeNull();
+    expect(state.activeRunId, each.ask.kind).toBe(r(2));
+    expect(Object.keys(state.requests), each.ask.kind).toHaveLength(1);
+  }
+});

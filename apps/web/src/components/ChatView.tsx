@@ -4945,6 +4945,8 @@ function ConversationView(props: ChatViewProps) {
   // user resolves them.
   const queueBlockedByPendingRequest =
     activePendingApproval !== null || pendingUserInputs.length > 0 || pendingStart;
+  // The Mate's engine goes on after a usage limit whatever stands open, as it does at the reset.
+  const continueWaitsOnAnswer = queueBlockedByPendingRequest && !engineConversation && !inCrewChat;
   // A queued send in flight is waited for here: the next one never leaves on its boundary.
   const queuedSendInFlight = useQueuedMessageStore((state) =>
     activeThreadKey ? state.queuedSendByThreadKey[activeThreadKey] : undefined,
@@ -5471,7 +5473,7 @@ function ConversationView(props: ChatViewProps) {
   // The limit's other way on, by the agent it moves to: the crew row's for a crewmate, else this
   // conversation's own switch where the engine runs it.
   const continueOnAgentName =
-    watching || isWorking || queueBlockedByPendingRequest
+    watching || isWorking || continueWaitsOnAnswer
       ? null
       : inCrewChat
         ? (crewLimit?.other?.label ?? null)
@@ -6213,7 +6215,7 @@ function ConversationView(props: ChatViewProps) {
                             : handed.restartContinue,
                         // A message sent while the limit holds waits, and takes neither press away.
                         onUsageContinue:
-                          watching || isWorking || queueBlockedByPendingRequest
+                          watching || isWorking || continueWaitsOnAnswer
                             ? null
                             : inCrewChat
                               ? crewLimit?.again == null

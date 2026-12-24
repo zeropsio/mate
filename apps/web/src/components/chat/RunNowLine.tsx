@@ -636,7 +636,7 @@ export function NowLine({
               limit={ctx.limit}
               onContinue={ctx.onUsageContinue ?? null}
               triesBeforeReset={ctx.usageContinueTries === true}
-              blockedByAnswer={ctx.queueBlockedByAnswer === true}
+              blockedByAnswer={ctx.queueBlockedByAnswer === true && ctx.usageContinueTries !== true}
               timestampFormat={ctx.timestampFormat}
             />
           ) : null}

@@ -587,7 +587,11 @@ function PauseTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "pause" }
         continueOn={row.id === ctx.livePauseId ? (ctx.continueOn ?? null) : null}
         triesBeforeReset={ctx.usageContinueTries === true}
         limit={row.id === ctx.livePauseId ? (ctx.limit ?? NO_MATE_LIMIT) : NO_MATE_LIMIT}
-        blockedByAnswer={row.id === ctx.livePauseId && ctx.queueBlockedByAnswer === true}
+        blockedByAnswer={
+          row.id === ctx.livePauseId &&
+          ctx.queueBlockedByAnswer === true &&
+          ctx.usageContinueTries !== true
+        }
         row={row}
         serverPause={row.id === ctx.livePauseId ? ctx.usagePause : null}
         speaker={ctx.speaker}

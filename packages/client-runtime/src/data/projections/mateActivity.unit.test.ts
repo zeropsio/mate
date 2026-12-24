@@ -15,6 +15,7 @@ import { readHqMateSummary } from "@t3tools/shared/hqStream";
 import { mateFaceOf, rowAgentActivity, type AgentActivityThread } from "./mate/agentActivity.ts";
 import { projectMateActivity, type MateActivityInput } from "./mate/mateActivity.ts";
 import { overlayEngineRow } from "./mateEngine.ts";
+import { projectMateLimit } from "./mateLimit.ts";
 
 const environmentId = EnvironmentId.make("environment");
 const threadId = ThreadId.make("conversation");
@@ -369,4 +370,42 @@ it("PJ-ASK-WORDS: What a Mate asks, a question or an approval, reads the same fr
     ["May I run “date”?", "May I run “date”?"],
     ["Keep the code of gitlab.com/a/b in Mate?", "Keep the code of gitlab.com/a/b in Mate?"],
   ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/mateLimit.ts | limit.kind !== "none" && limit.underAsk === true ? NO_MATE_LIMIT : limit; → limit;
+it("PJ-ASK-OVER-LIMIT: A Mate that asks its person something while a usage limit pauses it reads as asking, never as limited, from the engine row and from the followed shell; breaks: the menu says the plan is used up and hides that the Mate waits for an answer", () => {
+  const waits: ConversationRow = {
+    ...engineRow,
+    state: { kind: "waiting", on: "board", words: "Add a health page" },
+    activeRunId: null,
+    pause: { about: [], resetsAt: since + 60_000 },
+  };
+  const limit = projectMateLimit({ engineRow: waits, latestTurn: null, session: null }, since);
+  expect(limit.kind).toBe("limited");
+  const one: MateActivityInput = {
+    ...input,
+    limit,
+    attention: {
+      ...input.attention,
+      attention: {
+        ...attention,
+        working: 0,
+        waiting: 1,
+        questions: [{ threadId, kind: "input", turnId: TurnId.make("run") }],
+      },
+    },
+    overview: { ...overview, conversations: [waits] },
+    shell: {
+      ...overlayEngineRow(chat as unknown as OrchestrationThreadShell, waits),
+      environmentId,
+    },
+  };
+  for (const each of [one, { ...one, followed: false }]) {
+    expect(projectMateActivity(each)).toMatchObject({
+      kind: "input",
+      usageLimited: false,
+      limit: { kind: "none" },
+      question: "Add a health page",
+    });
+  }
 });

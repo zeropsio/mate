@@ -19,6 +19,14 @@ where a test sentence names that row, and updates the row in the same commit.
 
 ## Rules, newest first
 
+- A usage limit's row stays whole whatever else is asked of the person: a Board proposal, a value to
+  give, code to keep, a question, a helper's request. It says when the limit resets and offers
+  Continue, and Continue on another agent where one is signed in; a message the limit holds says
+  when it goes. Neither press answers, closes or waits for what is asked. The Mate's row in the menu
+  says what is asked first.
+  _Why:_ With a Board question open, the row said only that the Mate had hit the limit and its
+  message only Queued, so the person had to answer something unrelated to go on (12-24).
+  _Held by:_ PJ-LIMITASK, PJ-ASK-OVER-LIMIT, ED-CONTINUE-UNDER-ASK
 - Messages waiting at a usage limit go by themselves, each once and in order, when another account
   is signed in and has answered; a crewmate's held turn does too. The same account goes on at its
   reset, or when the person presses Continue. A limit met before anyone had read which account it

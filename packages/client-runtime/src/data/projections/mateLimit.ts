@@ -102,15 +102,23 @@ export type MateLimit =
       readonly turnId: string | null;
       readonly provider: string;
       readonly resetsAt: string | null;
+      /** Something is asked of the person over it: the conversation's own row says that first. */
+      readonly underAsk?: true;
     };
 export const NO_MATE_LIMIT: MateLimit = { kind: "none" };
+
+/** The limit as the menu and the Mate's status say it: what is asked of the person comes first. */
+export const limitOnRow = (limit: MateLimit): MateLimit =>
+  limit.kind !== "none" && limit.underAsk === true ? NO_MATE_LIMIT : limit;
 
 /** A refusal belongs to its attempt. A later admitted turn cannot inherit its scheduling pause. */
 export function projectMateLimit(source: MateLimitSource | null, nowMs: number): MateLimit {
   if (source === null) return NO_MATE_LIMIT;
   const row = source.engineRow;
   if (row !== undefined) {
-    if (row.state.kind !== "paused") return NO_MATE_LIMIT;
+    const underAsk =
+      row.state.kind === "waiting" && row.activeRunId === null && row.pause !== undefined;
+    if (row.state.kind !== "paused" && !underAsk) return NO_MATE_LIMIT;
     const reset = row.pause?.resetsAt ?? null;
     const resetsAt = reset === null ? null : DateTime.formatIso(DateTime.makeUnsafe(reset));
     return {
@@ -119,6 +127,7 @@ export function projectMateLimit(source: MateLimitSource | null, nowMs: number):
       provider:
         usageLimitProvider("Coding agent usage limit reached", row.agent?.driver) ?? "coding agent",
       resetsAt,
+      ...(underAsk ? { underAsk: true as const } : {}),
     };
   }
   if (source.refusal !== undefined) {

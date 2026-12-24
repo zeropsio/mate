@@ -1,7 +1,12 @@
-import { TurnId } from "@t3tools/contracts";
+import { RunId, TurnId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 import { engineRow } from "../__fixtures__/mateEngine.ts";
-import { projectActivityLimit, projectLimitEntry, projectMateLimit } from "./mateLimit.ts";
+import {
+  limitOnRow,
+  projectActivityLimit,
+  projectLimitEntry,
+  projectMateLimit,
+} from "./mateLimit.ts";
 // witness: packages/client-runtime/src/data/projections/mateLimit.ts | fields.status !== "rejected" || → fields.status === "rejected" ||
 it("PJ75: Only an admission the provider rejected without allowed overage is evidence of a usage limit", () => {
   expect(
@@ -119,4 +124,41 @@ it("PJ-LIMITPAUSE: A Mate's engine row paused for a usage limit reads limited un
     { kind: "limited", resetsAt: "2026-12-06T19:00:00.000Z" },
     { kind: "expired", resetsAt: "2026-12-06T19:00:00.000Z" },
   ]);
+});
+
+// witness: packages/client-runtime/src/data/projections/mateLimit.ts | if (row.state.kind !== "paused" && !underAsk) return NO_MATE_LIMIT; → if (row.state.kind !== "paused") return NO_MATE_LIMIT;
+it("PJ-LIMITASK: Whatever is asked of the person over a usage-limit pause, the conversation reads the same limit until its reset, and expired from then, while its row reads the ask first; with a run at work there is none; breaks: under an open Board question the pause loses its reset and Continue, and a waiting message says only Queued", () => {
+  const resetsAt = Date.parse("2026-12-06T19:00:00Z");
+  const asks = [
+    "approval",
+    "question",
+    "vault",
+    "origin",
+    "mirror",
+    "start",
+    "board",
+    "plan",
+  ] as const;
+  for (const on of asks) {
+    const read = (activeRunId: RunId | null, nowMs: number) =>
+      projectMateLimit(
+        {
+          engineRow: engineRow("env-1", "c1", {
+            state: { kind: "waiting", on, words: "Add a health page" },
+            activeRunId,
+            pause: { about: [], resetsAt },
+          }),
+          latestTurn: null,
+          session: null,
+        },
+        nowMs,
+      );
+    expect(read(null, resetsAt - 1), on).toMatchObject({
+      kind: "limited",
+      resetsAt: "2026-12-06T19:00:00.000Z",
+    });
+    expect(read(null, resetsAt).kind, on).toBe("expired");
+    expect(limitOnRow(read(null, resetsAt - 1)).kind, on).toBe("none");
+    expect(read(RunId.make("run-1"), resetsAt - 1).kind, on).toBe("none");
+  }
 });

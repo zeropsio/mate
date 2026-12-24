@@ -44,7 +44,12 @@ import { mateStartQuestion } from "../../../zerops/mateNextStep.ts";
 import { mateAnswerWaitLine } from "../../../zerops/model/mateMessage.ts";
 import { matePose, type MatePoseFacts } from "../../../zerops/matePose.ts";
 import { statusLabel, statusPulses } from "../../../zerops/statusPresentation.ts";
-import { projectMateLimit, type MateLimit, type MateLimitSource } from "../mateLimit.ts";
+import {
+  limitOnRow,
+  projectMateLimit,
+  type MateLimit,
+  type MateLimitSource,
+} from "../mateLimit.ts";
 
 export interface ThreadStatusPill extends ThreadStatus {
   readonly label: string;
@@ -468,8 +473,9 @@ function isPersonsWords(text: string): boolean {
 export function threadAgentActivity(
   thread: AgentActivityThread,
   lastVisitedAt: string | undefined,
-  { nowMs, liveStepWords, limit = projectMateLimit(thread, nowMs) }: AgentActivityReading,
+  { nowMs, liveStepWords, limit: held = projectMateLimit(thread, nowMs) }: AgentActivityReading,
 ): ZeropsAgentActivity {
+  const limit = limitOnRow(held);
   const standUp = isMateStandUpAsk(thread.latestUserMessagePreview?.text.trim() ?? "");
   // The stand-up's end is no reply the person has not seen: its turn is drawn out of their sight.
   const visitedAt = standUp ? (thread.latestTurn?.completedAt ?? lastVisitedAt) : lastVisitedAt;
@@ -682,11 +688,12 @@ export function rowAgentActivity(
   {
     nowMs,
     liveStepWords,
-    limit = projectMateLimit({ engineRow: row, latestTurn: null, session: null }, nowMs),
+    limit: held = projectMateLimit({ engineRow: row, latestTurn: null, session: null }, nowMs),
   }: AgentActivityReading,
   main?: MateLiveView["main"],
 ): ZeropsAgentActivity {
   const { state } = row;
+  const limit = limitOnRow(held);
   const threadId = ThreadId.make(row.conversationId);
   const endedAt = row.latestRun?.endedAt ?? null;
   const standUp = row.subject !== null && isMateStandUpAsk(row.subject.trim());
