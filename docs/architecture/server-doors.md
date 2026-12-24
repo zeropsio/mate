@@ -58,7 +58,8 @@ The review (`review.getDiffPreview`, `review.getDiffFileContents`, scope `review
 work door: it reads the working tree, refs and history (`AU-H1`).
 
 A reader's files (`assets.createUrl`, `readerMayOpen`) are exactly what the conversation's record
-shows: a picture it stored (`mate-asset:`), any picture or link in a person's message or the Mate's
+shows: a picture or a film it stored (`mate-asset:`; a film plays from a signed address of its
+kept copy, `AS-KEPT-FILM`, and only what a path would show is kept, `AS-KEPT-DOOR`), any picture or link in a person's message or the Mate's
 note, a picture a row holds (a call's screenshot, a test's picture), by its absolute path or relative
 to the folder the chat joins it to (a sole lease's checkout, else the workspace), every destination
 read as the chat's Markdown reads it, a long answer by its whole text (`AS-READER`,

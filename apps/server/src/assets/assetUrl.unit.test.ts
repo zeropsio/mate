@@ -16,11 +16,12 @@ import type { ProjectionSnapshotQuery } from "../orchestration/Services/Projecti
 import * as ProjectFaviconResolver from "../project/ProjectFaviconResolver.ts";
 import * as T3ProjectFileLoader from "../project/T3ProjectFileLoader.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
+import { keepAnswerPictures } from "./AnswerPictures.ts";
 import { resolveAsset } from "./AssetAccess.ts";
 import { AssetSigningKey } from "./AssetSigningKey.ts";
 import { createAssetUrl } from "./assetUrl.ts";
 import { KEPT_FILE_MAX_BYTES } from "./ContentAssets.ts";
-import { keepAnswerPictures, retainMedia, TemporaryMediaRoots } from "./RetainedMedia.ts";
+import { retainMedia, TemporaryMediaRoots } from "./RetainedMedia.ts";
 
 const thread = ThreadId.make("thread-1");
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg"><text>canary</text></svg>';
@@ -391,7 +392,7 @@ it.effect(
     ),
 );
 
-// witness: apps/server/src/assets/RetainedMedia.ts | pictures.push({ target, asset: `mate-asset:${id}`, width, height }); → pictures.push({ target, width, height });
+// witness: apps/server/src/assets/AnswerPictures.ts | pictures.push({ target, asset: `mate-asset:${id}`, width, height }); → pictures.push({ target, width, height });
 it.effect(
   "AS-KEPT-AS-SHOWN: Two answers that name one path each keep the picture that lay there when they were recorded, opened by both kinds of reader after the file is changed and then gone, and by no other conversation; breaks: an old answer shows a picture made since, or a new one the picture before",
   () =>
@@ -518,9 +519,38 @@ it.effect(
     ),
 );
 
-// witness: apps/server/src/assets/ContentAssets.ts | if (!before.isFile() || before.size > BigInt(KEPT_FILE_MAX_BYTES)) → if (!before.isFile())
+// witness: apps/server/src/assets/AnswerPictures.ts | film ? "film" : "image", → "image",
 it.effect(
-  "AS-KEPT-BOUND: A film over the largest file the store keeps is not copied: its answer shows it from its path while it lies there; breaks: one long recording fills a Mate's memory or its disk",
+  "AS-KEPT-DOOR: An answer keeps only what its path would show: a link named as a picture or a film that leads to any other file and an empty film are not kept; breaks: a file nobody showed reaches a Read-only watcher through a link's name",
+  () =>
+    provided(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { root } = yield* disk;
+        workspaceRoot = root;
+        record = [];
+        yield* fs.writeFileString(path.join(root, ".env"), "KEY=1");
+        yield* fs.writeFileString(path.join(root, "real.mp4"), "film");
+        yield* fs.writeFileString(path.join(root, "empty.mp4"), "");
+        yield* fs.symlink(path.join(root, ".env"), path.join(root, "posing.mp4"));
+        yield* fs.symlink(path.join(root, ".env"), path.join(root, "posing.png"));
+        yield* fs.symlink(path.join(root, "real.mp4"), path.join(root, "linked.mp4"));
+        const names = ["posing.mp4", "posing.png", "empty.mp4", "linked.mp4"];
+        const kept = yield* keepAnswerPictures(
+          thread,
+          names.map((name) => `![x](${name})`).join(" "),
+          { workspaceRoot: root, folder: root },
+        );
+        expect(kept.pictures).toEqual([]);
+        expect(kept.films.map(({ target }) => target)).toEqual(["linked.mp4"]);
+      }),
+    ),
+);
+
+// witness: apps/server/src/assets/ContentAssets.ts | sizeBytes === 0 || sizeBytes > maxBytes → sizeBytes === 0
+it.effect(
+  "AS-KEPT-BOUND: A film or a picture over the largest kept with an answer is not copied with it, and still opens from its path while it lies there; breaks: one long recording fills a Mate's disk, or a large poster shows as a picture that couldn't load",
   () =>
     provided(
       Effect.gen(function* () {
@@ -532,11 +562,22 @@ it.effect(
         const long = path.join(root, "long.mp4");
         yield* fs.writeFileString(long, "film");
         yield* fs.truncate(long, KEPT_FILE_MAX_BYTES + 1);
-        const { films } = yield* keepAnswerPictures(thread, "![Long](long.mp4)", {
+        const poster = path.join(root, "poster.png");
+        yield* fs.writeFile(poster, PIXEL);
+        yield* fs.truncate(poster, KEPT_FILE_MAX_BYTES + 1);
+        const kept = yield* keepAnswerPictures(thread, "![Long](long.mp4) ![P](poster.png)", {
           workspaceRoot: root,
           folder: root,
         });
-        expect(films).toEqual([]);
+        expect(kept).toEqual({ pictures: [], films: [] });
+        const drawn = yield* createAssetUrl({
+          projectionSnapshotQuery: {} as ProjectionSnapshotQuery["Service"],
+          reach: Effect.succeed(WORKER),
+        })({
+          resource: { _tag: "workspace-file", threadId: thread, path: poster },
+          imageMode: "reference",
+        });
+        expect(drawn.relativeUrl).toMatch(/^\/api\/assets\/objects\//);
         expect(yield* asked(WORKER, { _tag: "workspace-file", path: long })).toBe("signed");
       }),
     ),

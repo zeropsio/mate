@@ -16,7 +16,7 @@ import {
   resolveAttachmentPathById,
   parseThreadSegmentFromAttachmentId,
 } from "../attachmentStore.ts";
-import { issueAssetUrl, resolveAsset, resolveConversationImageFile } from "./AssetAccess.ts";
+import { issueAssetUrl, resolveAsset, resolveConversationMediaFile } from "./AssetAccess.ts";
 import { contentAssetsAt, ContentAssetError } from "./ContentAssets.ts";
 import { findKeptOfGone, findRetainedMedia, retainedMediaDirectory } from "./RetainedMedia.ts";
 
@@ -136,9 +136,10 @@ export const resolveImageAsset = Effect.fn("resolveImageAsset")(function* (
         (yield* findKeptOfGone(resource, sourcePath));
       source =
         kept === null
-          ? yield* resolveConversationImageFile(
+          ? yield* resolveConversationMediaFile(
               { ...resource, _tag: "workspace-file" },
               input.workspaceRoot,
+              "image",
             )
           : path.join(yield* retainedMediaDirectory, kept);
     }

@@ -431,23 +431,29 @@ export const signFolderAddress = Effect.fn("AssetAccess.signFolderAddress")(func
   return `${ASSET_ROUTE_PREFIX}/${encodedPayload}.${signPayload(encodedPayload, signingSecret)}/`;
 });
 
-export const resolveConversationImageFile = Effect.fn("resolveConversationImageFile")(function* (
+/**
+ * The canonical file a conversation may show by its path as a picture or a film: in its workspace, or
+ * in one of {@link outsideWorkspaceImageRoots}, and literally of that kind once links are resolved.
+ */
+export const resolveConversationMediaFile = Effect.fn("resolveConversationMediaFile")(function* (
   resource: Extract<AssetResource, { readonly _tag: "workspace-file" }>,
   workspaceRoot: string,
+  kind: "image" | "film",
 ) {
   const path = yield* Path.Path;
+  const shows = kind === "film" ? isLiteralFilmFile : isLiteralImageFile;
   const relativePath = path.isAbsolute(resource.path)
     ? path.relative(workspaceRoot, resource.path)
     : resource.path;
   const file = yield* resolveCanonicalWorkspaceFile({ workspaceRoot, relativePath });
-  if (file && isLiteralImageFile(path, file)) return file;
+  if (file && shows(path, file)) return file;
   if (path.isAbsolute(resource.path)) {
-    const image = yield* resolveOutsideWorkspaceMedia(
+    const outside = yield* resolveOutsideWorkspaceMedia(
       resource,
       new AssetWorkspacePathValidationError({ resource, cause: "Outside workspace" }),
-      isLiteralImageFile,
+      shows,
     );
-    return image.canonicalFile;
+    return outside.canonicalFile;
   }
   return null;
 });

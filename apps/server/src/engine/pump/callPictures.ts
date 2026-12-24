@@ -24,7 +24,7 @@ import {
 import * as Effect from "effect/Effect";
 
 import { contentAssetsAt } from "../../assets/ContentAssets.ts";
-import type { KeptWithAnswer } from "../../assets/RetainedMedia.ts";
+import type { KeptWithAnswer } from "../../assets/AnswerPictures.ts";
 
 /** A workspace picture a call looked at, as its record names it. */
 interface LookedPicture {

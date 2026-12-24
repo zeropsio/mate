@@ -8,7 +8,7 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 
 import { issueAssetUrl, resolveAsset } from "../../assets/AssetAccess.ts";
-import { keepAnswerPictures } from "../../assets/RetainedMedia.ts";
+import { keepAnswerPictures } from "../../assets/AnswerPictures.ts";
 import { AssetSigningKey } from "../../assets/AssetSigningKey.ts";
 import * as ServerConfig from "../../config.ts";
 import * as ProjectFaviconResolver from "../../project/ProjectFaviconResolver.ts";

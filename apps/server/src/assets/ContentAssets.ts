@@ -16,8 +16,8 @@ import { mediaMimeTypeFromExtension } from "@t3tools/shared/filePreview";
 import type { Metadata } from "sharp";
 
 /**
- * The largest file the store keeps a copy of, a picture or a film: as large as a file a person may
- * attach. A larger one is refused (`unsupported`): an answer shows it from its path while it lies there.
+ * The largest picture or film kept with the answer that shows it: as large as a file a person may
+ * attach. A larger one is shown from its path while it lies there.
  */
 export const KEPT_FILE_MAX_BYTES = PROVIDER_SEND_TURN_MAX_FILE_BYTES;
 
@@ -325,9 +325,10 @@ export class ContentAssets {
 
   /**
    * A file kept as it is now, streamed: named by its digest first, so one already kept is written
-   * no second time, and copied only when what is copied is what was named.
+   * no second time, and copied only when what is copied is what was named. An empty file, or one over
+   * `maxBytes`, is refused as `unsupported`.
    */
-  async ingestFile(source: string, owner: Owner): Promise<ImageOccurrence> {
+  async ingestFile(source: string, owner: Owner, maxBytes = Infinity): Promise<ImageOccurrence> {
     try {
       const canonical = await NodeFSP.realpath(source);
       const handle = await NodeFSP.open(
@@ -336,9 +337,9 @@ export class ContentAssets {
       );
       try {
         const before = await handle.stat({ bigint: true });
-        if (!before.isFile() || before.size > BigInt(KEPT_FILE_MAX_BYTES))
-          throw new ContentAssetError("unsupported");
         const sizeBytes = Number(before.size);
+        if (!before.isFile() || sizeBytes === 0 || sizeBytes > maxBytes)
+          throw new ContentAssetError("unsupported");
         /** Its bytes in order, never more than it had when it was opened. */
         const read = async (take: (chunk: Uint8Array) => Promise<void> | void) => {
           const hash = NodeCrypto.createHash("sha256");
