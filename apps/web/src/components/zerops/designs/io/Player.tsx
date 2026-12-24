@@ -676,6 +676,15 @@ function PlayerHead(props: {
   };
   const before = playing.kind === "play" ? playing.state.path.at(-2)?.screen : undefined;
   const atStart = playing.kind === "play" ? before === undefined : playing.index === 0;
+  // The page list closes on a press on the played page too: a press inside its frame never
+  // reaches this document, but the window loses the focus to it.
+  const [listOpen, setListOpen] = useState(false);
+  useEffect(() => {
+    if (!listOpen) return;
+    const close = () => setListOpen(false);
+    window.addEventListener("blur", close);
+    return () => window.removeEventListener("blur", close);
+  }, [listOpen]);
   return (
     <div
       aria-label="Player"
@@ -701,7 +710,7 @@ function PlayerHead(props: {
           </Button>
         </Tip>
       ) : null}
-      <Menu>
+      <Menu onOpenChange={setListOpen} open={listOpen}>
         <MenuTrigger
           render={
             <Button
