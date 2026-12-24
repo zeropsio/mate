@@ -28,8 +28,11 @@ export interface LayersState {
   readonly renameBack: HTMLElement | null;
   /** Rows a hand just wrote in, with its tint, until the glow fades. */
   readonly glow: ReadonlyMap<string, string>;
-  /** The find field takes the keyboard: counted up by ⌘F. */
-  readonly finding: number;
+  /**
+   * Which part of the column takes the keyboard once it stands (⌘F the find field, ⌥1 the list):
+   * the part takes it, and this goes back to null. The column may be closed when it is asked.
+   */
+  readonly keysTo: "find" | "list" | null;
 }
 
 export interface LayersActions {
@@ -43,7 +46,7 @@ export interface LayersActions {
   readonly clearFilter: () => void;
   readonly setRenaming: (key: string | null, back?: HTMLElement | null) => void;
   readonly setGlow: (key: string, tint: string | null) => void;
-  readonly focusFind: () => void;
+  readonly giveKeys: (to: "find" | "list" | null) => void;
   /** A screen's identities as of its text now; made on first asking, followed from then on. */
   readonly identity: (screen: string) => RowIdentity | null;
   /** The key of an element's row. */
@@ -71,7 +74,7 @@ export function layersOf(session: DesignSessionStore): LayersStore {
     renaming: null,
     renameBack: null,
     glow: new Map(),
-    finding: 0,
+    keysTo: null,
     setOpen: (keys, open) =>
       set((state) => {
         if (keys.every((key) => state.open.has(key) === open)) return state;
@@ -112,7 +115,7 @@ export function layersOf(session: DesignSessionStore): LayersStore {
         else glow.set(key, tint);
         return { glow };
       }),
-    focusFind: () => set((state) => ({ finding: state.finding + 1 })),
+    giveKeys: (keysTo) => set({ keysTo }),
     identity: (screen) => {
       const tree = session.getState().tree(screen);
       const text = session.getState().files.get(screen)?.text;
@@ -147,10 +150,16 @@ export function layersOf(session: DesignSessionStore): LayersStore {
   return store;
 }
 
-/** ⌘F: the column opens on its layers with the find field ready to type in. */
+/** ⌘F: the column opens on its layers with the find field ready to type in, its words chosen. */
+/** ⌥1: the column opens on its layers, and the list has the keys. */
+export function showLayers(session: DesignSessionStore) {
+  session.getState().setColumnPage("layers");
+  layersOf(session).getState().giveKeys("list");
+}
+
 export function findLayer(session: DesignSessionStore) {
   session.getState().setColumnPage("layers");
-  layersOf(session).getState().focusFind();
+  layersOf(session).getState().giveKeys("find");
 }
 
 /** Said when a name inside a use is asked to change: the use shows what its component calls it. */

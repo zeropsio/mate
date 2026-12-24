@@ -80,7 +80,7 @@ import {
   type PreparedAsk,
 } from "../asks";
 import { nextVersionFiles } from "../versions/versions.logic";
-import { renameSelected } from "../layers/layersState";
+import { renameSelected, showLayers } from "../layers/layersState";
 import { EXPORT_ACTS } from "../io/exportActs";
 import { BRING_PAGE_ACT } from "../io/BringPage";
 import { PLAY_ACTS } from "../io/playing";
@@ -96,7 +96,7 @@ import {
   wordsEverywhere,
 } from "./instanceSets";
 import { addScreen, copyScreens } from "./screenCopies";
-import { focusCanvas, focusProperties, focusProperty, stageOf } from "./canvasFocus";
+import { focusCanvas, focusProperties, focusProperty } from "./canvasFocus";
 
 /** What the canvas's host does for an act it cannot do itself. */
 export interface CanvasActHost {
@@ -2318,13 +2318,7 @@ export const CANVAS_ACTS: ReadonlyArray<CanvasAct> = [
         focusCanvas(store);
         return;
       }
-      state.setColumnPage("layers");
-      // The list stands at its next frame when it was closed.
-      requestAnimationFrame(() =>
-        stageOf(store)
-          ?.querySelector<HTMLElement>("[data-layers] [role=tree]")
-          ?.focus({ preventScroll: true }),
-      );
+      showLayers(store);
     },
   },
   {

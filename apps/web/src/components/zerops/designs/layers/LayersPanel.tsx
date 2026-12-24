@@ -104,11 +104,14 @@ export const LayersPanel = memo(function LayersPanel() {
 function FindRow({ layers }: { readonly layers: LayersStore }) {
   const filter = useStore(layers, (s) => s.filter);
   const everything = useStore(layers, (s) => s.everything);
-  const finding = useStore(layers, (s) => s.finding);
+  const keysTo = useStore(layers, (s) => s.keysTo);
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (finding > 0) field.current?.select();
-  }, [finding]);
+    if (keysTo !== "find" || !field.current) return;
+    field.current.focus({ preventScroll: true });
+    field.current.select();
+    layers.getState().giveKeys(null);
+  }, [keysTo, layers]);
   const narrowed = filter.kinds.size > 0 || filter.onlySelected || everything;
   return (
     <FieldBar className="mx-3 mt-1.5 mb-2 w-auto shrink-0" holds="find">
@@ -237,6 +240,13 @@ function LayerList({ layers }: { readonly layers: LayersStore }) {
   const scroller = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [height, setHeight] = useState(600);
+  // ⌥1: the list has the keys as soon as it stands, opened by the key or open already.
+  const keysTo = useStore(layers, (s) => s.keysTo);
+  useEffect(() => {
+    if (keysTo !== "list" || !scroller.current) return;
+    scroller.current.focus({ preventScroll: true });
+    layers.getState().giveKeys(null);
+  }, [keysTo, layers]);
 
   const places = useDesignSession((s) => s.places);
   // A text that follows a variable is named by the words it shows: they change with the theme.
