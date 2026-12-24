@@ -65,8 +65,8 @@ const ENGINE_ALLOWED_OUTSIDE: ReadonlySet<string> = new Set([
   "apps/server/src/activity/zeropsActivityResult.ts",
   // The Mate's content-addressed picture store.
   "apps/server/src/assets/ContentAssets.ts",
-  // A conversation's retained media: the zcp pictures an answer shows are kept there as it is recorded.
-  "apps/server/src/assets/RetainedMedia.ts",
+  // The pictures and films an answer shows are kept there as it is recorded.
+  "apps/server/src/assets/AnswerPictures.ts",
   ...UPDATE_NEUTRAL_SEAMS,
   "apps/server/src/config.ts",
   "apps/server/src/provider/Services/ProviderService.ts",

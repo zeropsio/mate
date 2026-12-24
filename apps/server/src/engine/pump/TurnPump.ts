@@ -38,7 +38,6 @@ import { conversationCodeFolder } from "@t3tools/client-runtime/zerops/gitTab";
 import { ConversationId, ThreadId, type SpiEvent } from "@t3tools/contracts";
 
 import { keepAnswerPictures } from "../../assets/AnswerPictures.ts";
-import * as WorkspacePaths from "../../workspace/WorkspacePaths.ts";
 import { ServerConfig } from "../../config.ts";
 import { ProviderService } from "../../provider/Services/ProviderService.ts";
 import { ProviderRuntimeEventBus } from "../../spi/ProviderRuntimeEventBus.ts";
@@ -125,7 +124,6 @@ const makeTurnPump = Effect.gen(function* () {
             const folder = conversationCodeFolder({ workspaceRoot, leases, worktreePath: null });
             return yield* keepAnswerPictures(conversation, text, { workspaceRoot, folder });
           }).pipe(
-            Effect.provide(WorkspacePaths.layer),
             Effect.provideService(ServerConfig, config.value),
             Effect.provideService(FileSystem.FileSystem, fileSystem.value),
             Effect.provideService(Path.Path, paths.value),

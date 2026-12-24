@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
 
 import { ServerConfig } from "../config.ts";
+import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import { keptPictureFile } from "../zerops/zcpPictures.ts";
 import { resolveConversationMediaFile } from "./AssetAccess.ts";
 import { contentAssetsAt, KEPT_FILE_MAX_BYTES } from "./ContentAssets.ts";
@@ -94,4 +95,4 @@ export const keepAnswerPictures = Effect.fn("keepAnswerPictures")(function* (
     }
   }
   return { pictures, films } satisfies KeptWithAnswer;
-});
+}, Effect.provide(WorkspacePaths.layer));
