@@ -7,6 +7,7 @@ import { makeNewProjectAccess } from "./hqNewProjectAccess.ts";
 import { makeObserveCredential } from "./hqObserveCredential.ts";
 import { makeReadAccessRequests } from "./hqReadAccess.ts";
 import { makeRepoGovernance } from "./hqRepoGovernance.ts";
+import { makeRollbackPlans } from "./hqRollbackPlan.ts";
 import { makeSettingsAccess } from "./hqSettingsAccess.ts";
 import { makeSettingsReadHosts, type SettingsReadScope } from "./hqSettingsReads.ts";
 import { makeTakeOver } from "./hqTakeOver.ts";
@@ -23,6 +24,7 @@ const factories = {
   observeCredential: makeObserveCredential,
   readAccessRequests: makeReadAccessRequests,
   repoGovernance: makeRepoGovernance,
+  rollbackPlan: makeRollbackPlans,
   access: makeSettingsAccess,
   takeOver: makeTakeOver,
   taskSources: makeTaskSourceSettings,

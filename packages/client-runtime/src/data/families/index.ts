@@ -25,6 +25,7 @@ import { hqTierTagsFamily, hqTierTagsRequestFamily } from "./hqTierTags.ts";
 import { hqAppArtifactsFamily, hqArtifactRequestsFamily } from "./hqArtifacts.ts";
 import { hqFollowFamily, hqFollowRequestFamily } from "./hqFollow.ts";
 import { hqActivityFamily } from "./hqActivity.ts";
+import { hqRollbackPlanFamily } from "./hqRollbackPlan.ts";
 import { hqTakeOverFamily, hqTakeOverRequestFamily } from "./hqTakeOver.ts";
 import { hqNewProjectAccessFamily } from "./hqNewProjectAccess.ts";
 import { hqRepoGovernanceFamily } from "./hqRepoGovernance.ts";
@@ -187,6 +188,7 @@ export const FAMILIES = defineFamilies([
   hqFollowFamily,
   hqFollowRequestFamily,
   hqActivityFamily,
+  hqRollbackPlanFamily,
   hqTakeOverFamily,
   hqTakeOverRequestFamily,
   hqIntakeRevealFamily,

@@ -433,3 +433,15 @@ it("GA-HQ-READS: One more question the client asks HQ beside its stream is refus
   expect(checkOwnerMap(asks(board, 'authorized("/people", { signal });'), base)).toHaveLength(1);
   expect(checkOwnerMap(asks(board, board), base)).toHaveLength(1);
 });
+
+// witness: scripts/check-owner-map.ts | finding.count === 1 && askedByASheet.has(key) → finding.count === 1
+it("GA-HQ-SHEET-READ: The one question a press's sheet asks HQ, a rollback's plan, passes by its name, once; breaks: its exception lets any page ask HQ beside its stream", () => {
+  const client = "packages/client-runtime/src/zerops/hq/client.ts";
+  const asks = (...calls: ReadonlyArray<string>) =>
+    inspectOwnerMap([], new Map([[client, calls.join("\n")]]), []);
+  const base = baselineOf(asks());
+  const plan = "authorized(`${releases}/${tag}/rollback`, { signal });";
+  expect(checkOwnerMap(asks(plan), base)).toEqual([]);
+  expect(checkOwnerMap(asks(plan, plan), base)).toHaveLength(1);
+  expect(checkOwnerMap(asks("authorized(`${releases}/${tag}/plan`);"), base)).toHaveLength(1);
+});

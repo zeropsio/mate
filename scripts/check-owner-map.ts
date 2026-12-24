@@ -229,6 +229,14 @@ function sameWindow(match: Window, file: TokenFile, start: number): boolean {
 
 const hqClient = "packages/client-runtime/src/zerops/hq/";
 
+/** The questions HQ is asked beside the stream by a press's sheet, never by a page's opening: once each, with why. */
+const askedByASheet: ReadonlyMap<string, string> = new Map([
+  [
+    `${hqClient}client.ts {}/{}/rollback`,
+    "HQ computes a rollback's plan from what Zerops runs at that moment; only its sheet asks, while it offers the press (rollbackPlanAsked)",
+  ],
+]);
+
 /** The questions of one source of HQ's client: its `authorized` calls that name no method. */
 function hqReadsIn(path: string, source: string, program: Program): ReadonlyArray<string> {
   const reads: string[] = [];
@@ -963,6 +971,7 @@ export function checkOwnerMap(inspection: Inspection, baseline: Baseline): Reado
   for (const kind of findingKinds) {
     const newLocations = new Map<string, string>();
     for (const [key, finding] of inspection[kind]) {
+      if (kind === "hqReads" && finding.count === 1 && askedByASheet.has(key)) continue;
       if (finding.count > countFor(baseline[kind], key))
         newLocations.set(finding.location, finding.detail);
     }

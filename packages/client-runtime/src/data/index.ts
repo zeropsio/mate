@@ -611,6 +611,8 @@ export {
   type SettingsReadKind,
 } from "./adapters/hqSettingsReadHosts.ts";
 export { activityPage, type ActivityPageRead } from "./projections/hqActivity.ts";
+export { rollbackPlan, type RollbackPlanRead } from "./projections/hqRollbackPlan.ts";
+export type { RollbackPlanKey } from "./families/hqRollbackPlan.ts";
 export { orgTierTags, type OrgTierTagsRead } from "./projections/hqTierTags.ts";
 export {
   appLinks,

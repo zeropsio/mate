@@ -15,6 +15,7 @@
  * - `GET /api/apps/:appId/releases` → {@link ReleaseListResponse}: newest first by version
  *   ({@link compareReleaseTags}), at most {@link RELEASES_SHOWN};
  * - `POST /api/apps/:appId/releases` {@link CreateReleaseRequest} → the {@link Release};
+ * - `GET /api/apps/:appId/releases/:tag/rollback` → {@link RollbackPlan};
  * - `POST /api/apps/:appId/releases/:tag/rollback` {@link RollbackRequest} → a new release named
  *   {@link nextPatch} over every release, listing `:tag`'s entries; `:tag` stays as it was, and an
  *   unknown one is `404 release_not_found`;
@@ -398,6 +399,15 @@ export const ReleaseTagPush = Schema.Struct({
 });
 export type ReleaseTagPush = typeof ReleaseTagPush.Type;
 
+/** The settings a release or a rollback changes on a service its production runs. */
+const SettingsOperation = Schema.Struct({
+  kind: Schema.Literal("settings"),
+  service: Schema.String,
+  changes: Schema.Array(HqSettingChange),
+  /** As `ReleaseEffect.line`. */
+  line: Schema.optionalKey(Schema.String),
+});
+
 /**
  * HQ's persisted exact production effects, reviewed before service creation: the creations, the
  * settings it changes on a service production runs, then the deploys; `notCarried` the setup's
@@ -416,13 +426,7 @@ export const ReleaseServicePlan = Schema.Struct({
         settings: Schema.Record(Schema.String, Schema.Unknown),
         cost: Schema.String,
       }),
-      Schema.Struct({
-        kind: Schema.Literal("settings"),
-        service: Schema.String,
-        changes: Schema.Array(HqSettingChange),
-        /** As `ReleaseEffect.line`. */
-        line: Schema.optionalKey(Schema.String),
-      }),
+      SettingsOperation,
       Schema.Struct({ kind: Schema.Literal("deploy"), service: Schema.String, sha: Sha }),
     ]),
   ),
@@ -512,6 +516,16 @@ export type CreateReleaseRequest = typeof CreateReleaseRequest.Type;
 /** A rollback tags the recipe repository's `main` head read with its offer, as a release does. */
 export const RollbackRequest = Schema.Struct({ groupHead: Sha });
 export type RollbackRequest = typeof RollbackRequest.Type;
+
+/**
+ * What a rollback does to the services production runs besides its deploys: the containers it turns,
+ * and each service's line at the commits it goes back to.
+ */
+export const RollbackPlan = Schema.Struct({
+  operations: Schema.Array(SettingsOperation),
+  containers: Schema.Array(ServiceContainers),
+});
+export type RollbackPlan = typeof RollbackPlan.Type;
 
 /**
  * Why HQ makes no release: the recipe repository's `main` moved since the offer, or what goes out

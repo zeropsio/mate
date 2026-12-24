@@ -8,6 +8,7 @@
 import {
   appWorkRows,
   releaseRequestOf,
+  type RollbackPlanRead,
   stageMarks,
   stageRead,
   stageStandings,
@@ -119,6 +120,7 @@ import {
   useReleaseServicePlan,
   type ReleasePlanWait,
 } from "~/zerops/useReleaseServicePlan";
+import { useRollbackPlan } from "~/zerops/useRollbackPlan";
 import { useHqPersonNames, usePersonNames } from "~/zerops/useZeropsMateOwners";
 import { useZeropsReviewMates, type ZeropsReviewMate } from "~/zerops/useZeropsReviewMates";
 import { useZeropsSessionOptional } from "~/zerops/sessionContext";
@@ -138,6 +140,8 @@ import {
   type StageTrouble,
   valueStepsOf,
   type ValueWriteHeld,
+  rollbackEffectsSaid,
+  rollbackPlanAsked,
 } from "./releaseSheet.logic";
 import { failureWords } from "@t3tools/shared/failureWords";
 
@@ -1446,9 +1450,9 @@ export function useRollbackSheetData({
   const [made, setMade] = useState<string | undefined>(undefined);
   // What the review offered when it was pressed: HQ's flow moves under the request (production's
   // baseline, the next version), and the review keeps saying what was approved.
-  const [asked, setAsked] = useState<{ runs: typeof flow.release.runs; tag: string } | undefined>(
-    undefined,
-  );
+  const [asked, setAsked] = useState<
+    { runs: typeof flow.release.runs; tag: string; plan: RollbackPlanRead } | undefined
+  >(undefined);
   const suggestion = asked?.tag ?? flow.release.suggestion;
   const runs = asked === undefined ? flow.release.runs : asked.runs;
   // A roll back to this release already on its way, pressed elsewhere — production's "Rolling back
@@ -1462,6 +1466,20 @@ export function useRollbackSheetData({
   if (made === undefined && following === undefined && onItsWay !== undefined)
     setFollowing(onItsWay);
   const followed = made ?? following;
+  const orgId = useAccountOrgId();
+  const live = flow.releases.find((entry) => entry.standing === "live")?.tag;
+  const plan = useRollbackPlan(
+    useMemo(
+      () =>
+        rollbackPlanAsked({
+          rollback: { orgId, appId: flow.groupId, tag, live },
+          allowed: flow.release.rollback.permission?.allowed,
+          pressed: asked !== undefined,
+          followed,
+        }),
+      [asked, flow.groupId, flow.release.rollback.permission?.allowed, followed, live, orgId, tag],
+    ),
+  );
   // A roll back is a release: its tags go to GitHub as a release's, pushed again as one.
   const followedTags = useReleaseSheetTags(
     flow,
@@ -1495,7 +1513,7 @@ export function useRollbackSheetData({
   });
   // What production ran as it was offered, held from the press: once it lands, production runs
   // the roll back's own tag.
-  const current = { tag, live: flow.releases.find((entry) => entry.standing === "live")?.tag };
+  const current = { tag, live };
   const [held, setHeld] = useState<typeof current | undefined>(undefined);
   const keep = holdReleaseFacts({ held, current, press, outcome });
   if (keep !== held) setHeld(keep);
@@ -1568,7 +1586,7 @@ export function useRollbackSheetData({
     groupId: flow.groupId,
   });
   const rollBack = async () => {
-    setAsked({ runs: flow.release.runs, tag: flow.release.suggestion });
+    setAsked({ runs: flow.release.runs, tag: flow.release.suggestion, plan });
     setPressedAt(new Date().toISOString());
     setPress({ kind: "running" });
     const answer = await sendRollback(flow, tag);
@@ -1587,6 +1605,7 @@ export function useRollbackSheetData({
     comingBack: listOf("comingBack"),
     fixer: fixer?.name,
     leaving: listOf("leaving"),
+    effects: rollbackEffectsSaid(asked?.plan ?? plan),
     live: (keep ?? current).live,
     permission: flow.release.rollback.permission,
     tags: followedTags,

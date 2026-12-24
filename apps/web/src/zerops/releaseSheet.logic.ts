@@ -53,6 +53,7 @@ import type { useReleaseServicePlan } from "./useReleaseServicePlan";
 
 import { listWords, oneOrMany } from "@t3tools/shared/listWords";
 import type { ReleaseCodeTag } from "@t3tools/shared/hqRelease";
+import type { RollbackPlanKey, RollbackPlanRead } from "@t3tools/client-runtime/data";
 
 /** The service plan HQ answered for the release, as its reader hands it over. */
 export type ReleaseSheetServicePlan = Extract<
@@ -100,10 +101,11 @@ export type ReleaseSheetEffects = FlowRelease["effects"] | undefined;
 
 type RecordedEffect = NonNullable<ReleaseSheetEffects>[number];
 
+/** What HQ's plan of a release or a rollback says it does to Production, as far as a sheet says it. */
+type EffectsPlan = Pick<ReleaseSheetServicePlan, "operations" | "containers" | "notCarried">;
+
 /** What a reviewed plan does to Production besides its deploys, in its release record's terms. */
-function planEffects(
-  plan: ReleaseSheetServicePlan | undefined,
-): ReadonlyArray<RecordedEffect> | undefined {
+function planEffects(plan: EffectsPlan | undefined): ReadonlyArray<RecordedEffect> | undefined {
   if (plan === undefined) return undefined;
   const effects = plan.operations.flatMap((operation): ReadonlyArray<RecordedEffect> => {
     if (operation.kind === "create") {
@@ -288,7 +290,7 @@ const sentence = (words: string) => (/[.!?]$/u.test(words) ? words : `${words}.`
  */
 export function releaseEffectsSaid(
   input:
-    | { readonly plan: ReleaseSheetServicePlan | undefined }
+    | { readonly plan: EffectsPlan | undefined }
     | { readonly effects: ReadonlyArray<RecordedEffect> | undefined },
 ): ReadonlyArray<SettingLine> {
   const plan = "plan" in input ? input.plan : undefined;
@@ -354,6 +356,38 @@ export function releaseEffectsSaid(
     }),
     ...notCarriedLines(plan?.notCarried ?? []),
   ];
+}
+
+/**
+ * The rollback whose plan its sheet asks HQ for: the one it offers a press for, none once it is
+ * pressed, followed or not the reader's to make. The press takes no plan: HQ sets the containers
+ * the release's own code names, whatever production has by then.
+ */
+export function rollbackPlanAsked(input: {
+  readonly rollback: Omit<RollbackPlanKey, "orgId"> & { readonly orgId: string | null };
+  readonly allowed: boolean | undefined;
+  readonly pressed: boolean;
+  readonly followed: string | undefined;
+}): RollbackPlanKey | null {
+  const { orgId, ...rollback } = input.rollback;
+  return orgId !== null && input.allowed === true && !input.pressed && input.followed === undefined
+    ? { orgId, ...rollback }
+    : null;
+}
+
+/**
+ * What a rollback does to Production besides its deploys, as its sheet says it: a release's lines,
+ * or that HQ's plan of it couldn't be read. Nothing while it is on its way.
+ */
+export function rollbackEffectsSaid(read: RollbackPlanRead): ReadonlyArray<SettingLine> {
+  if (read.state === "failed")
+    return [
+      {
+        key: "containers",
+        words: "Couldn't read how many containers each service will have.",
+      },
+    ];
+  return releaseEffectsSaid({ plan: read.state === "known" ? read.plan : undefined });
 }
 
 /** The services a plan deploys to, in HQ's order. */

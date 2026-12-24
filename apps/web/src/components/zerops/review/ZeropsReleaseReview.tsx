@@ -1787,6 +1787,8 @@ export interface RollbackReviewViewProps {
   readonly nextTag: string;
   readonly live: string | undefined;
   readonly services: ReadonlyArray<string>;
+  /** What the roll back does to production besides its deploys, a line each (`rollbackEffectsSaid`). */
+  readonly effects: ReadonlyArray<{ readonly key: string; readonly words: string }>;
   /**
    * HQ's steps of the roll back in production (`ReleaseRollout.steps`), once production's rollout
    * is the release it made; none before.
@@ -1952,6 +1954,9 @@ export function RollbackReviewView(props: RollbackReviewViewProps) {
         <SheetLine {...said} />
       )}
       {refusal === undefined ? null : <SheetLine words={refusal} />}
+      {props.effects.map(({ key, words }) => (
+        <SheetLine key={key} words={words} />
+      ))}
       {outcome.kind === "released" ? (
         <SheetLine words={RELEASE_SHEET_WORDS.savedAs(props.nextTag, left)} />
       ) : null}

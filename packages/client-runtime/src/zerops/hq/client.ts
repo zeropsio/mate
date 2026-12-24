@@ -103,6 +103,7 @@ import {
   type CreateReleaseRequest,
   type ProductionServiceChoices,
   type ProductionShape,
+  RollbackPlan,
   type RollbackRequest,
 } from "@t3tools/shared/hqRelease";
 import type { HqOffers } from "@t3tools/shared/hqOffers";
@@ -1598,6 +1599,12 @@ export interface HqApi {
     tag: string,
     repo: string,
   ) => Promise<CommittedAnswer<PushTagAgainAnswer>>;
+  /** What going back to `tag` does to production besides its deploys. */
+  readonly rollbackPlan: (
+    appId: string,
+    tag: string,
+    signal?: AbortSignal,
+  ) => Promise<RollbackPlan>;
   /** Production back to `tag` as the person: a new release listing its entries. */
   readonly rollback: (
     appId: string,
@@ -3977,6 +3984,16 @@ export function makeHqApi(input: {
         throw uncertain();
       });
     },
+    rollbackPlan: async (appId, tag, signal) =>
+      decoded(
+        RollbackPlan,
+        "a rollback's plan",
+      )(
+        await authorized(
+          `${releasesPath(appId)}/${encodeURIComponent(tag)}/rollback`,
+          signal === undefined ? {} : { signal },
+        ),
+      ),
     // A roll back is a new release HQ names: the newest, rolling back to `tag` at the same `main`,
     // is taken for it.
     rollback: (appId, tag, request) =>

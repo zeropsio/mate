@@ -19,6 +19,8 @@ import {
   releaseEffectsSaid,
   releaseProcessOf,
   releaseTagsSaid,
+  rollbackEffectsSaid,
+  rollbackPlanAsked,
   releaseSheetOffers,
   releaseStopReason,
   stoppedPressOf,
@@ -31,11 +33,12 @@ import { RollbackReviewView } from "./ZeropsReleaseReview.tsx";
 /** What a reviewed plan's sheet says before its press. */
 const planSaid = (plan: ReleaseSheetServicePlan | undefined) => releaseEffectsSaid({ plan });
 
-// witness: apps/web/src/components/zerops/review/ZeropsReleaseReview.tsx |         props.live === undefined ? { kind: "unnamed" } : { kind: "release", tag: props.live } →         props.live === undefined ? { kind: "unnamed" } : { kind: "release", tag: props.where[0]?.line ?? props.live }
-it("RV23: A rollback sheet puts the target commits under Where so its head and steps name only versions; breaks: the sheet's head names a commit beside the version it goes back to", () => {
+/** The roll back's sheet as it is offered, its plan as `plan` stands. */
+function rollbackMarkup(plan: Parameters<typeof rollbackEffectsSaid>[0]): string {
   const empty = { state: "known", rows: [], count: 0, atLeast: false } as const;
   const view = createElement(RollbackReviewView, {
     ...rollbackCommitFacts,
+    effects: rollbackEffectsSaid(plan),
     leaving: empty,
     comingBack: empty,
     nextTag: "v0.1.58",
@@ -55,7 +58,58 @@ it("RV23: A rollback sheet puts the target commits under Where so its head and s
     onClose: () => {},
     onRollBack: () => {},
   });
-  const markup = renderToStaticMarkup(view);
+  return renderToStaticMarkup(view);
+}
+
+// witness: apps/web/src/zerops/releaseSheet.logic.ts |   return releaseEffectsSaid({ plan: read.state === "known" ? read.plan : undefined }); →   return [];
+it("RV-ROLLBACKCOUNT: A roll back's sheet says before its press how many containers each service it turns will have, in a release's words, and that it couldn't be read where HQ's plan failed; breaks: going back to an older release drops the app from 2 to 4 containers to 1 and nothing on the sheet says so", () => {
+  const said = rollbackMarkup({
+    state: "known",
+    plan: {
+      operations: [
+        {
+          kind: "settings",
+          service: "app",
+          changes: [
+            { field: "minContainers", from: 2, to: 1 },
+            { field: "maxContainers", from: 4, to: 1 },
+          ],
+          line: "one",
+        },
+      ],
+      containers: [
+        { service: "app", containers: "one", because: "it keeps uploads on its own disk" },
+        { service: "api", containers: "several" },
+      ],
+    },
+  });
+  expect(said).toContain("app: 2 to 4 containers → 1, because it keeps uploads on its own disk.");
+  expect(said).not.toContain("api:");
+  expect(rollbackMarkup({ state: "failed" })).toContain(
+    "Couldn&#x27;t read how many containers each service will have.",
+  );
+});
+
+// witness: apps/web/src/zerops/releaseSheet.logic.ts | input.allowed === true && !input.pressed → input.allowed !== null && !input.pressed
+it("RV-ROLLBACKASKED: A roll back's plan is asked of HQ only while its sheet offers the reader its press, and again once production runs another release; breaks: a page asks HQ to read production and its code for a roll back nobody is offered", () => {
+  const rollback = { orgId: "org", appId: "shop", tag: "v0.1.55", live: "v0.1.57" };
+  const offered = { rollback, allowed: true, pressed: false, followed: undefined };
+  expect(rollbackPlanAsked(offered)).toEqual(rollback);
+  for (const withheld of [
+    { allowed: false },
+    { allowed: undefined },
+    { pressed: true },
+    { followed: "v0.1.58" },
+    { rollback: { ...rollback, orgId: null } },
+  ])
+    expect(rollbackPlanAsked({ ...offered, ...withheld })).toBeNull();
+  const moved = { ...rollback, live: "v0.1.58" };
+  expect(rollbackPlanAsked({ ...offered, rollback: moved })).toEqual(moved);
+});
+
+// witness: apps/web/src/components/zerops/review/ZeropsReleaseReview.tsx |         props.live === undefined ? { kind: "unnamed" } : { kind: "release", tag: props.live } →         props.live === undefined ? { kind: "unnamed" } : { kind: "release", tag: props.where[0]?.line ?? props.live }
+it("RV23: A rollback sheet puts the target commits under Where so its head and steps name only versions; breaks: the sheet's head names a commit beside the version it goes back to", () => {
+  const markup = rollbackMarkup({ state: "reading" });
   // The card's folds (what leaves, what comes back, Where) follow its head.
   const end = markup.indexOf('data-slot="collapsible"');
   const head = markup.slice(0, end);

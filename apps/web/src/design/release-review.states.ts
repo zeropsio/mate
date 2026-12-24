@@ -222,6 +222,8 @@ export default {
     { id: "release-stalled-unknown", label: "Release stalled · HQ couldn't tell" },
     { id: "release-superseded", label: "Release · a newer one was tagged after it" },
     { id: "rollback", label: "Roll back" },
+    { id: "rollback-containers", label: "Roll back, containers turned" },
+    { id: "rollback-containers-unread", label: "Roll back, containers not read" },
     { id: "rollback-comparing", label: "Roll back, HQ comparing" },
     { id: "rollback-uncompared", label: "Roll back, HQ could not compare" },
     {

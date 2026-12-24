@@ -30,11 +30,11 @@ import type {
   ReleasePressState,
   ReleaseProgress,
   ReleaseSeatView,
+  ReleaseSheetTags,
   ReleaseValueWrite,
 } from "~/zerops/releaseSheet.logic";
 import { ReleaseLookContext, useReleaseLook } from "~/components/zerops/review/ReleaseCard";
 import type { ReleaseWayOut } from "~/zerops/useReleaseWayOut";
-import type { ReleaseSheetTags } from "~/zerops/releaseSheet.logic";
 import type { ChangeSites } from "@t3tools/client-runtime/zerops/changeSites";
 import { organizationEvidence } from "./add-mate.fixtures";
 import type { ChangeReviewStageProps } from "./change-review.fixtures";
@@ -187,7 +187,9 @@ function Rollback({
   permission = ALLOWED,
   others,
   steps,
+  effects = [],
 }: {
+  readonly effects?: Parameters<typeof RollbackReviewView>[0]["effects"];
   readonly permission?: Parameters<typeof RollbackReviewView>[0]["permission"];
   readonly others?: Parameters<typeof RollbackReviewView>[0]["others"];
   readonly steps?: Parameters<typeof RollbackReviewView>[0]["steps"];
@@ -200,6 +202,7 @@ function Rollback({
   return (
     <RollbackReviewView
       {...rollbackCommitFacts}
+      effects={effects}
       comingBack={comingBack}
       leaving={leaving}
       permission={permission}
@@ -268,6 +271,16 @@ const DEPLOY_PLAN: ReleasePlan = {
   operations: [{ kind: "deploy", service: "app", sha: SEVEN_E }],
   tags: [],
 };
+/** A roll back to a release whose app ran as one container. */
+const TURNS_BACK = [
+  {
+    key: "containers:app",
+    words: "app: 2 to 4 containers → 1, because it keeps uploads on its own disk.",
+  },
+];
+const TURNS_BACK_UNREAD = [
+  { key: "containers", words: "Couldn't read how many containers each service will have." },
+];
 /** A release that turns how many containers two services run: one line each way, with another setting. */
 const CONTAINERS_PLAN: ReleasePlan = {
   ...DEPLOY_PLAN,
@@ -1933,6 +1946,8 @@ export const releaseReviewFixtures = {
     ]),
   ) as Record<(typeof RELEASE_SHEETS)[number]["id"], EvidenceFixture<ChangeReviewStageProps>>),
   rollback: withSession(<Rollback />),
+  "rollback-containers": withSession(<Rollback effects={TURNS_BACK} />),
+  "rollback-containers-unread": withSession(<Rollback effects={TURNS_BACK_UNREAD} />),
   "rollback-comparing": withSession(
     <Rollback comingBack={{ state: "reading" }} leaving={{ state: "reading" }} />,
   ),
