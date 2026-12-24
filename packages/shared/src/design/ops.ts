@@ -1781,18 +1781,49 @@ export function diffOps(
     };
     const old = from.get(node);
     if (old === undefined) {
-      if (!nowIds.has(parent)) continue;
-      const id = `s:${step.seat}:${String(step.clock)}:${String(made)}`;
+      // Put in already with the new element it stands in.
+      if (nowIds.has(node) || !nowIds.has(parent)) continue;
       const [x, y] = now.nodes.get(node)!.range;
-      const inside = ordered(now).filter((one) => {
-        const [u, v] = now.nodes.get(one)!.range;
-        return u >= x && v <= y;
-      });
-      inside.forEach((one, n) =>
-        nowIds.set(one, n === 0 ? id : `s:${step.seat}:${String(step.clock)}:${String(made + n)}`),
+      const within = (one: NodeId, [u, v]: TextRange) => {
+        const [a, b] = now.nodes.get(one)!.range;
+        return a >= u && b <= v;
+      };
+      const inner = ordered(now).filter((one) => one !== node && within(one, [x, y]));
+      // What it holds that was found again stays out of it: moved in by its own op, its id kept.
+      const kept = inner.filter(
+        (one) =>
+          from.has(one) &&
+          !inner.some(
+            (other) => other !== one && from.has(other) && within(one, now.nodes.get(other)!.range),
+          ),
       );
-      made += inside.length;
-      ops.push({ op: "insert", id, html: sourceIn(after, now, node), ...place });
+      const fresh = [
+        node,
+        ...inner.filter((one) => !kept.some((top) => within(one, now.nodes.get(top)!.range))),
+      ];
+      fresh.forEach((one, n) =>
+        nowIds.set(one, `s:${step.seat}:${String(step.clock)}:${String(made + n)}`),
+      );
+      const id = nowIds.get(node)!;
+      made += fresh.length;
+      let html = "";
+      let cursor = x;
+      for (const top of kept) {
+        let [u, v] = now.nodes.get(top)!.range;
+        // On lines of its own, its lines go with it.
+        const start = after.lastIndexOf("\n", u - 1) + 1;
+        const end = after.indexOf("\n", v);
+        if (
+          /^[ \t]*$/u.test(after.slice(start, u)) &&
+          end >= 0 &&
+          /^[ \t]*$/u.test(after.slice(v, end))
+        )
+          [u, v] = [start, end + 1];
+        html += after.slice(cursor, Math.max(cursor, u));
+        cursor = Math.max(cursor, v);
+      }
+      html += after.slice(cursor, y);
+      ops.push({ op: "insert", id, html: asBlock(html), ...place });
       continue;
     }
     const id = idOf(old);

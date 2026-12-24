@@ -294,7 +294,28 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(both).toContain("left: 70px");
   });
 
-  // witness: packages/shared/src/design/ops.ts | if (!nowIds.has(parent)) continue; → continue;
+  // witness: packages/shared/src/design/ops.ts |           from.has(one) && →           false &&
+  it("DSG-OPS-WRAP: A write from outside that puts found elements into a new one gives an insert of only what is new and moves for the found ones, which keep their ids, each element once; put back on its copy it gives the page as written; breaks: wrapping two headings in a group copies them and loses a colleague's change on them", () => {
+    const copy = project(page("<h1>Top</h1>", "<h2>Plans</h2>", "<h3>Sub</h3>"));
+    const wrapped = page(
+      "<h1>Top</h1>",
+      '<div class="flex">',
+      "  <h2>Plans</h2>",
+      "  <h3>Sub</h3>",
+      '  <div class="k"><span>x</span></div>',
+      "</div>",
+    );
+    const ops = diffOps(copy, wrapped, { seat: "juno", clock: 7 });
+    expect(pageNow(FILE, copy, [step("juno", 7, ...ops)]).text).toBe(wrapped);
+    // Ben's colour on the heading, made meanwhile, stands inside the group.
+    const ben = step("mira", 6, { op: "attr", id: "c:p0:1", name: "title", to: "b", from: null });
+    const both = pageNow(FILE, copy, [ben, step("juno", 7, ...ops)]).text;
+    expect(both).toContain('<h2 title="b">Plans</h2>');
+    expect(both.match(/<h2/gu)).toHaveLength(1);
+    expect(both.match(/<span>x<\/span>/gu)).toHaveLength(1);
+  });
+
+  // witness: packages/shared/src/design/ops.ts | if (nowIds.has(node) || !nowIds.has(parent)) continue; → continue;
   it("DSG-OPS-OUTSIDE: A page written anew from an old copy is diffed once against that copy: what it changed goes on, what a person drew since stands; diffed and put back on its own copy it gives the page as written; breaks: an agent's rewrite takes away what a person drew meanwhile", () => {
     const copy = project(page("<h1>Guestbook</h1>", '<p class="text-sm">Come</p>'));
     const written = page(
