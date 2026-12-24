@@ -143,7 +143,8 @@ How mate reaches users. Each step names the file that owns its detail.
   updater's channel) is no longer published, and every release's `stable.json` is the same frozen
   one (`apps/server/scripts/legacy-stable.json`) naming v0.16.623, the last Mate before the cut: a
   container that has not crossed reaches it, then today's zcp, which crosses it. `server-inputs.json` lists what the artifact was
-  built from, for the next release's `nothing to release` check. A release push fails
+  built from, for the next release's `nothing to release` check: each pack of `apps/server/vite.config.ts`
+  records the modules it packed, and a packed file of no known origin fails the build and the release by name. A release push fails
   without the repository variables `MATE_RELEASE_TOOL_URL` and `MATE_RELEASE_TOOL_SHA256`, which name
   the loader repository's `mate-release` that writes `release.json` (`MATE_ZCP_FLOOR` optionally
   gives its zcp floor). What brings each container to the loader, and what its person sees, is in
@@ -153,8 +154,8 @@ How mate reaches users. Each step names the file that owns its detail.
   Release Smoke green, which demands every required job that run's own workflow had (`checkJobIds` in
   `scripts/ci-blame.ts`). Informative jobs (tests, smokes) do not affect this verdict. The lockfile
   policy check is part of `Check`.
-  A source that changed no server artifact input since the last release (the sources the published
-  artifact's sourcemaps name, plus the build tooling in `scripts/lib/server-artifact-inputs.ts`)
+  A source that changed no server artifact input since the last release (the published
+  release's `server-inputs.json`, made by `scripts/lib/server-artifact-inputs.ts`)
   cuts no release: the script prints `nothing to release` and exits 0; version-only edits never count.
   `--from-sha <sha> --would-release` prints `release` if the source needs a tag or already has
   one, and `no-release` if no server artifact input changed. It cuts, tags and pushes nothing.

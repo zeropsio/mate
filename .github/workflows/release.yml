@@ -280,8 +280,8 @@ jobs:
           echo "path=$(sed -n 's/^artifact=//p' "$RUNNER_TEMP/artifact.log")" >> "$GITHUB_OUTPUT"
           echo "schema=$(node apps/server/scripts/mateArtifact.ts schema)" >> "$GITHUB_OUTPUT"
 
-      # What the server artifact was built from, read off the tarball's sourcemaps (the artifact keeps
-      # none): the next release's cutter reads what changed since this one from it.
+      # What the server artifact was built from, as its packs recorded it: the next release's cutter reads
+      # what changed since this one from it. A packed file of no known origin fails here by name.
       - name: Write server inputs
         env:
           TARBALL: ${{ steps.pack.outputs.tarball }}

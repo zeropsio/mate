@@ -24,7 +24,6 @@ import * as NodeSqlite from "node:sqlite";
 import * as Effect from "effect/Effect";
 import { readReleaseSource, VERSIONED_RELEASE_PACKAGES } from "@t3tools/shared/releaseSource";
 import { githubApi, releaseVerdict, type WorkflowRun } from "./ci-blame.ts";
-import { serverArtifactInputs } from "./lib/server-artifact-inputs.ts";
 import { isAncestor, orderRefusal, previousTag } from "./release-tag-order.ts";
 
 /** The release workflow checks server == desktop and tag == server; web moves with them. */
@@ -206,65 +205,32 @@ const withoutVersion = (repo: string, ref: string, path: string) =>
 const SERVER_INPUTS = "server-inputs.json";
 
 /**
- * The repository paths the published release `tag`'s server artifact was built from: its
- * server-inputs.json, or for a release published before that asset (with the npm tarball) the
- * tarball's own sourcemaps. The loader artifact keeps no sourcemaps.
- */
-const publishedInputs = (repo: string, tag: string, dir: string): ReadonlyArray<string> => {
-  let listed: string | undefined;
-  try {
-    listed = releaseAsset(repo, tag, SERVER_INPUTS);
-  } catch (error) {
-    // Only a release published before the asset existed falls back; a failed read stays an error.
-    const stderr = String((error as { readonly stderr?: unknown }).stderr ?? "");
-    if (!stderr.includes("no assets match")) throw error;
-    listed = undefined;
-  }
-  if (listed !== undefined) return JSON.parse(listed) as ReadonlyArray<string>;
-  NodeChildProcess.execFileSync(
-    GH,
-    ["release", "download", tag, "-R", REPOSITORY, "-p", "zerops-mate-*.tgz", "-D", dir],
-    { cwd: repo, stdio: ["ignore", "pipe", "pipe"] },
-  );
-  const tarball = NodeFS.readdirSync(dir).find((name) => name.endsWith(".tgz"));
-  if (tarball === undefined)
-    throw new Error(`${tag} carries neither ${SERVER_INPUTS} nor the npm tarball`);
-  NodeChildProcess.execFileSync("tar", ["-xzf", NodePath.join(dir, tarball), "-C", dir]);
-  return serverArtifactInputs(NodePath.join(dir, "package", "dist"));
-};
-
-/**
  * The server artifact inputs that changed from `from` to `to`, where `from` is the source of the
  * published release `tag`: what that artifact was built from is what the release lists.
  */
 const serverChangesSince = (repo: string, tag: string, from: string, to: string) => {
-  const dir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "mate-release-inputs-"));
-  try {
-    const inputs = publishedInputs(repo, tag, dir);
-    // git matches the inputs: a literal pathspec naming a directory matches everything below it,
-    // so the read is bounded by the inputs, not by everything the range touched.
-    const changed = git(
-      repo,
-      "--literal-pathspecs",
-      "diff",
-      "--name-only",
-      "--no-renames",
-      "-z",
-      from,
-      to,
-      "--",
-      ...inputs,
-    )
-      .split("\0")
-      .filter((path) => path !== "");
-    return changed.filter(
-      (path) =>
-        !VERSIONED_PACKAGES.includes(path) ||
-        withoutVersion(repo, from, path) !== withoutVersion(repo, to, path),
-    );
-  } finally {
-    NodeFS.rmSync(dir, { recursive: true, force: true });
-  }
+  const inputs = JSON.parse(releaseAsset(repo, tag, SERVER_INPUTS)) as ReadonlyArray<string>;
+  // git matches the inputs: a literal pathspec naming a directory matches everything below it,
+  // so the read is bounded by the inputs, not by everything the range touched.
+  const changed = git(
+    repo,
+    "--literal-pathspecs",
+    "diff",
+    "--name-only",
+    "--no-renames",
+    "-z",
+    from,
+    to,
+    "--",
+    ...inputs,
+  )
+    .split("\0")
+    .filter((path) => path !== "");
+  return changed.filter(
+    (path) =>
+      !VERSIONED_PACKAGES.includes(path) ||
+      withoutVersion(repo, from, path) !== withoutVersion(repo, to, path),
+  );
 };
 
 interface Manifest {

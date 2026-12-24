@@ -13,6 +13,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { fromJsonStringPretty } from "@t3tools/shared/schemaJson";
 import { fromYaml } from "@t3tools/shared/schemaYaml";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
+import { filesBelow, serverArtifactInputs } from "../../../scripts/lib/server-artifact-inputs.ts";
 import serverPackageJson from "../package.json" with { type: "json" };
 import {
   ServerCliBuildAssetMissingError,
@@ -103,6 +104,9 @@ const buildCmd = Command.make(
         }),
       );
       yield* assertBundleHoldsStateShapes(path.join(serverDir, "dist"));
+      // The release lists what the package was built from; a file no pack recorded stops here first.
+      const packed = filesBelow(path.join(serverDir, "dist")).map((file) => `dist/${file}`);
+      yield* Effect.sync(() => serverArtifactInputs(serverDir, packed));
     }),
 ).pipe(Command.withDescription("Build the server package (tsdown)."));
 

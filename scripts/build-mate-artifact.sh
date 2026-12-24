@@ -26,8 +26,10 @@ if [[ -d "$work/build/package/node_modules/node-pty/build" ]]; then
   exit 1
 fi
 # Source maps stay out: the Mate runs node without --enable-source-maps, so nothing reads them at run time,
-# and they were 29.5 MB raw of the package (the npm tarball keeps them).
+# and they were 29.5 MB raw of the package (the npm tarball keeps them). What the packs were built from
+# is the release's server-inputs.json.
 find "$work/build/package" -type f -name '*.map' -delete
+rm -- "$work/build/package/dist/"*.inputs.json
 tar -czf "$out/$asset" -C "$work/build" package
 
 # K8: extracted fresh, the artifact starts with no npm on PATH and no registry.

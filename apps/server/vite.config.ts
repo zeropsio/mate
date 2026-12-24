@@ -6,6 +6,7 @@ import { defineConfig, mergeConfig } from "vite-plus";
 
 import baseConfig from "../../vite.config.ts";
 import { SpreadShardSequencer } from "../../scripts/lib/spread-shard.ts";
+import { recordPackInputs } from "../../scripts/lib/server-artifact-inputs.ts";
 import { stateShapeHashes } from "../../scripts/lib/state-shapes.ts";
 
 // The bundle used to inline only workspace packages, leaving every third-party
@@ -42,6 +43,7 @@ export default mergeConfig(
         entry: ["src/bin.ts", "src/attachmentFitWorker.ts"],
         outDir: "dist",
         sourcemap: true,
+        plugins: [recordPackInputs(repositoryRoot, "server")],
         // jsonc-parser's main is a UMD wrapper that requires its own files at run
         // time, which a bundle cannot carry; its ES build has extensionless
         // imports Node's loader rejects, so source imports the package and only
@@ -84,9 +86,7 @@ export default mergeConfig(
         loader: { ".tgz": "base64" },
         outDir: "dist",
         clean: false,
-        // Beside the file, which does not name it: the release reads from the maps what it was built
-        // from (scripts/lib/server-artifact-inputs.ts), and a change to it alone is cut too.
-        sourcemap: "hidden",
+        plugins: [recordPackInputs(repositoryRoot, "computer-program")],
       },
     ],
     // A unit that reads the host program loads its Mac app as a file, not as source.
