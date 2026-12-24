@@ -949,7 +949,7 @@ export function useCanvasHands(
         holdTimer = setTimeout(() => {
           if (gesture !== held || held.moved || fingers.size !== 1) return;
           gesture = null;
-          heldMenu = true;
+          liftTaken = true;
           openMenuAt({ target, clientX: rect.left + local.x, clientY: rect.top + local.y });
         }, MENU_HOLD_MS);
       }
@@ -1131,11 +1131,31 @@ export function useCanvasHands(
     let mouseFinger: number | null = null;
     /** A finger held still: its menu opens when the hold is long enough (`MENU_HOLD_MS`). */
     let holdTimer: ReturnType<typeof setTimeout> | undefined;
-    /** The menu opened by a held finger: the system's own `contextmenu` after it is the same one. */
-    let heldMenu = false;
+    /**
+     * The touch now down, or just lifted, is the canvas's whole: its lift is no tap of what lies
+     * under it. A held finger's (the menu it opened stays; the system's own `contextmenu` after it
+     * is the same one), and a double tap's second press on what its first one brought.
+     */
+    let liftTaken = false;
+    /**
+     * A second press of a double one, landing on what its first press brought over the canvas (the
+     * sheet or the properties it opened, the tools riding up on the sheet): it is the canvas's, as
+     * the first one was, and writes in the words that one hit.
+     */
+    const secondPressOver = (event: PointerEvent) => {
+      if (lastPress === null || performance.now() - lastPress.at >= DOUBLE_PRESS_MS) return false;
+      const local = localOf(event);
+      return Math.hypot(local.x - lastPress.x, local.y - lastPress.y) < DRAG_START * 2;
+    };
 
     const onPointerDown = (event: PointerEvent) => {
-      if ((event.target as Element).closest("[data-canvas-chrome]")) return;
+      if ((event.target as Element).closest("[data-canvas-chrome]")) {
+        if (!secondPressOver(event)) return;
+        // Nothing of the card under it presses, takes the focus or opens its list.
+        event.stopPropagation();
+        event.preventDefault();
+        if (event.pointerType === "touch") liftTaken = true;
+      }
       // A press on the canvas is the person taking the view: from now on it stays put. An open
       // note folds to its mark, but for a drawing's under the Marker: the next line is more of it.
       s().holdView();
@@ -2784,6 +2804,10 @@ export function useCanvasHands(
     let inHand = ofRoom(room, document.activeElement);
     const onPressAnywhere = (event: PointerEvent) => {
       inHand = ofRoom(room, event.target);
+      // A lift taken is only that touch's: the next one, anywhere (the menu's own lines, a bar,
+      // the sheet), presses as ever. Its own end would not do: it never reaches the stage when
+      // what the finger rested on is gone.
+      liftTaken = false;
     };
     const onFocusAnywhere = (event: FocusEvent) => {
       inHand = ofRoom(room, event.target);
@@ -3589,10 +3613,10 @@ export function useCanvasHands(
       // A finger's hold: the menu is opened once, by the system or by the hold, and the finger
       // lifting is no tap.
       clearTimeout(holdTimer);
-      if (heldMenu) return;
+      if (liftTaken) return;
       if (fingers.size > 0) {
         gesture = null;
-        heldMenu = true;
+        liftTaken = true;
       }
       openMenuAt(event);
     };
@@ -3684,18 +3708,12 @@ export function useCanvasHands(
     };
 
     stage.addEventListener("contextmenu", onContextMenu);
-    // The finger that held a menu open lifts with no press of the mouse's after it, which would
-    // close the menu it opened. Only that lift: the next finger to come down, anywhere (the menu's
-    // own lines, a bar, the sheet), presses as ever; the lift's end alone would not do, it never
-    // reaches the stage when what the finger rested on is gone.
+    // A lift the canvas took (`liftTaken`) brings no press of the mouse's after it, which would
+    // close the menu a hold opened or press the card under a double tap.
     const onTouchEnd = (event: TouchEvent) => {
-      if (heldMenu) event.preventDefault();
-    };
-    const onAnyPress = () => {
-      heldMenu = false;
+      if (liftTaken) event.preventDefault();
     };
     stage.addEventListener("touchend", onTouchEnd, { passive: false });
-    document.addEventListener("pointerdown", onAnyPress, true);
     stage.addEventListener("dragover", onDragOver);
     stage.addEventListener("dragleave", onDragLeave);
     stage.addEventListener("drop", onDrop);
@@ -3741,7 +3759,6 @@ export function useCanvasHands(
       clearTimeout(holdTimer);
       stage.removeEventListener("contextmenu", onContextMenu);
       stage.removeEventListener("touchend", onTouchEnd);
-      document.removeEventListener("pointerdown", onAnyPress, true);
       stage.removeEventListener("dragover", onDragOver);
       stage.removeEventListener("dragleave", onDragLeave);
       stage.removeEventListener("drop", onDrop);
