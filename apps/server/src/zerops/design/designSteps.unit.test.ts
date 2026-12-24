@@ -467,4 +467,61 @@ describe("a design's steps and saves, as ops on element ids", () => {
       0,
     );
   });
+  // witness: apps/server/src/zerops/design/designSteps.ts | if (made.keep.length < named.ops.length) → if (made.keep.length < 0)
+  it("DG-UNDOGONE: An undo of a change on a thing somebody deleted is kept, so once the deletion is taken back the thing comes back without that change, whichever undo is heard first; one somebody built on is dropped beside it; breaks: Ana takes back her move of a heading Ben had deleted, Ben brings the heading back, and it returns where Ana had moved it", () => {
+    const text = page("a", "b");
+    const ids = idsOf(text, K1);
+    const [h1, , b] = [...ids.values()];
+    const at = (seat: string, clock: number, ops: OpStep["ops"]): OpStep => ({
+      seat,
+      clock,
+      file: HOME,
+      ops,
+    });
+    const undo = (seat: string, clock: number, ...of: ReadonlyArray<number>) =>
+      at(
+        seat,
+        clock,
+        of.map((one) => ({ op: "undo" as const, of: { seat, clock: one } })),
+      );
+    const again = (step: OpStep, known: ReadonlyArray<OpStep>) =>
+      undoneAgain(step, known, fileNow(HOME, { text, ids }, known).file!.ids).step;
+    const order = (steps: ReadonlyArray<OpStep>) =>
+      [...fileNow(HOME, { text, ids }, steps).file!.text.matchAll(/<(h1|div)[^>]*>([^<]*)</gu)]
+        .map((m) => m[2])
+        .join(",");
+    // Ana moves the heading under b; Ben deletes it there.
+    const moved = at("juno.a", 41, [
+      { op: "move", id: h1!, parent: "body", after: b!, from: { parent: "body", after: null } },
+    ]);
+    const deleted = at("mira.b", 42, [
+      { op: "delete", id: h1!, was: "<h1>Guestbook</h1>", ids: [h1!], parent: "body", after: b! },
+    ]);
+    // Ana takes her move back while it is gone; Ben's undo of his delete is heard after hers,
+    // made before (43) or after (45) it.
+    const back = again(undo("juno.a", 44, 41), [moved, deleted]);
+    assert.deepStrictEqual(back.ops, [{ op: "undo", of: { seat: "juno.a", clock: 41 } }]);
+    for (const clock of [43, 45])
+      assert.strictEqual(order([moved, deleted, back, undo("mira.b", clock, 42)]), "Guestbook,a,b");
+    // Ben's undo heard first: the heading stands, and goes back above a.
+    const restored = undo("mira.b", 43, 42);
+    const after = again(undo("juno.a", 44, 41), [moved, deleted, restored]);
+    assert.strictEqual(order([moved, deleted, restored, after]), "Guestbook,a,b");
+    // One press takes back a card Ana put in, which Ben has since changed inside, and her move of
+    // the deleted heading: the first is dropped and told, the second kept.
+    const card = "s:juno.a:40:0";
+    const put = at("juno.a", 40, [
+      { op: "insert", id: card, parent: "body", after: b!, html: '<div class="card">x</div>' },
+    ]);
+    const inside = at("mira.b", 43, [
+      { op: "attr", id: card, name: "data-x", to: "1", from: null },
+    ]);
+    const both = undoneAgain(
+      undo("juno.a", 44, 40, 41),
+      [put, moved, deleted, inside],
+      fileNow(HOME, { text, ids }, [put, moved, deleted, inside]).file!.ids,
+    );
+    assert.deepStrictEqual(both.step.ops, [{ op: "undo", of: { seat: "juno.a", clock: 41 } }]);
+    assert.strictEqual(both.told.length, 2);
+  });
 });

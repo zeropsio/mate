@@ -2036,7 +2036,9 @@ export function designOps(input: {
  * The undo of one of my steps, made now at `clock` (SAVES-OPS.md §3), as the canvas and the Mate
  * both make it: a step naming the one it takes back. What it cannot take back is said: an
  * addition somebody changed inside since stays (kept), a change on something deleted since has
- * nothing left to take back. Refused when nothing of it can be done.
+ * nothing left to take back. Refused when nothing of it can be done; `keep` then names the ops
+ * refused because somebody built on them, every other refused op names a thing that does not stand
+ * now (it would count again should the thing come back).
  */
 export function undoOf(
   step: OpStep,
@@ -2044,7 +2046,7 @@ export function undoOf(
   clock: number,
 ):
   | { readonly step: OpStep; readonly told: ReadonlyArray<LostOp> }
-  | { readonly refused: ReadonlyArray<LostOp> } {
+  | { readonly refused: ReadonlyArray<LostOp>; readonly keep: ReadonlyArray<number> } {
   // Undoing a redo is undoing what it brought back: the same step, kept where it must be.
   const named = (one: Op | undefined) =>
     one?.op === "undo"
@@ -2126,7 +2128,7 @@ export function undoOf(
     }
     some = true;
   });
-  if (!some) return { refused: told };
+  if (!some) return { refused: told, keep };
   return {
     step: {
       seat: step.seat,

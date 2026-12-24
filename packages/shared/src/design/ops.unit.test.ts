@@ -604,6 +604,7 @@ describe("structure decided by the order", () => {
       undoOf(del, { steps: [del, group], ids: pageNow(FILE, start, [del, group]).ids }, 5),
     ).toEqual({
       refused: [{ step: del, op: del.ops[0], by: { seat: "juno", clock: 4 } }],
+      keep: [],
     });
   });
 
@@ -681,6 +682,7 @@ describe("structure decided by the order", () => {
     const after = pageNow(FILE, start, [titled, gone]);
     expect(undoOf(titled, { steps: [titled, gone], ids: after.ids }, 7)).toEqual({
       refused: [{ step: titled, op: titled.ops[0], by: { seat: "mira", clock: 6 } }],
+      keep: [],
     });
   });
 
@@ -706,6 +708,7 @@ describe("structure decided by the order", () => {
     // Nothing of it can be done: refused, and said with who drew inside.
     expect(undoOf(redo, { steps, ids: pageNow(FILE, start, steps).ids }, 6)).toEqual({
       refused: [{ step: made, op: made.ops[0], by: { seat: "juno", clock: 5 } }],
+      keep: [0],
     });
   });
 
@@ -845,6 +848,7 @@ describe("structure decided by the order", () => {
     const steps = [made, back, fill];
     expect(undoOf(fill, { steps, ids: pageNow(FILE, start, steps).ids }, 4)).toEqual({
       refused: [{ step: fill, op: fill.ops[0], by: { seat: "juno", clock: 2 } }],
+      keep: [],
     });
   });
 
