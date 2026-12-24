@@ -340,6 +340,11 @@ type Gesture =
       from: Point;
       view: { x: number; y: number };
       moved: boolean;
+      /**
+       * What the finger came down on: its tap presses that. Its lift's own target is the stage,
+       * which holds the finger (pointer capture), and a screen's name would never be pressed.
+       */
+      on: EventTarget | null;
       /** Down on what is selected or a screen's name: held a moment, it takes that, not the view. */
       takes: { readonly at: number; readonly target: EventTarget | null } | null;
     }
@@ -940,6 +945,8 @@ export function useCanvasHands(
           from: local,
           view: { x: view.x, y: view.y },
           moved: false,
+          // A second press taken from a card (`secondPressOver`) is the canvas's own.
+          on: (event.target as Element).closest("[data-canvas-chrome]") ? stage : event.target,
           takes: fingerTakes(event, local) ? { at: performance.now(), target: event.target } : null,
         };
         gesture = held;
@@ -1066,10 +1073,13 @@ export function useCanvasHands(
       }
       gesture = null;
       if (done?.kind !== "finger" || done.moved) return;
-      tap(event, local);
+      tap({ pointerId: event.pointerId, target: done.on }, local);
     };
     /** A tap is a press and its release at once, with no keys held. */
-    const tap = (event: PointerEvent, local: Point) => {
+    const tap = (
+      event: { readonly pointerId: number; readonly target: EventTarget | null },
+      local: Point,
+    ) => {
       const tool = s().heldTool ?? s().tool;
       // A finger draws nothing; it places a note, as one who looks and comments does.
       if (tool !== "move" && tool !== "hand" && tool !== "note") s().setTool("move");
