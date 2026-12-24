@@ -169,6 +169,7 @@ export function ZeropsRepositoryBrowser({
         openChanges={changesAnswer.kind === "read" ? changesAnswer.open.length : undefined}
         banner={banner}
         where={repositoryWhere(repository?.facts)}
+        whereReading={repository === undefined && changesFailure === undefined}
         whereHref={remotePageOf(repository?.facts)}
         onPick={(next) => onNavigate({ rev: next })}
         onTab={(next) => onNavigate({ ...(rev === undefined ? {} : { rev }), view: next })}

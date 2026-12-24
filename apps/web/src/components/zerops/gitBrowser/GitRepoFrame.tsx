@@ -144,6 +144,7 @@ export function GitRepoHeading({
   repo,
   actions,
   where,
+  whereReading = false,
   whereHref,
   trail,
 }: {
@@ -152,6 +153,8 @@ export function GitRepoHeading({
   readonly repo: string;
   readonly actions?: ReactNode;
   readonly where?: string | undefined;
+  /** Where it is kept is still read: its badge's room is held (beside a phone's title it wraps). */
+  readonly whereReading?: boolean | undefined;
   /** Where's own page on its host (the GitHub repository), opened beside Mate. */
   readonly whereHref?: string | undefined;
   /** The way back where the page stands in another column (Settings › Code); else Code's trail. */
@@ -167,10 +170,14 @@ export function GitRepoHeading({
       }
       line={`${project}’s ${repo === "group" ? "setup repository" : "repository"}`}
       tag={
-        repo === "group" || where !== undefined ? (
+        repo === "group" || where !== undefined || whereReading ? (
           <span className="flex flex-wrap items-center gap-2">
             {repo === "group" ? <Badge>Setup</Badge> : null}
-            {where === undefined ? null : whereHref === undefined ? (
+            {where === undefined ? (
+              whereReading ? (
+                <Skeleton aria-hidden="true" className="h-5 w-48" shape="pill" />
+              ) : null
+            ) : whereHref === undefined ? (
               <Badge>{where}</Badge>
             ) : (
               <Badge render={<a href={whereHref} rel="noreferrer" target="_blank" />}>
@@ -298,6 +305,7 @@ export function GitRepoFrame({
   openChanges,
   banner,
   where,
+  whereReading,
   whereHref,
   children,
   onPick,
@@ -316,6 +324,7 @@ export function GitRepoFrame({
   readonly openChanges: number | undefined;
   readonly banner?: ReactNode;
   readonly where?: string | undefined;
+  readonly whereReading?: boolean | undefined;
   readonly whereHref?: string | undefined;
   readonly children: ReactNode;
   readonly onPick: (rev: string) => void;
@@ -337,6 +346,7 @@ export function GitRepoFrame({
             project={project}
             repo={repo}
             where={where}
+            whereReading={whereReading}
             whereHref={whereHref}
             trail={trail}
             actions={
