@@ -56,10 +56,12 @@ export interface CrewStartReads {
   readonly changes: ReadonlyArray<MateDraftChange> | null;
   /** Why a run on main can't start on a dev service, one each (`treeOffMain`). */
   readonly offMain: ReadonlyArray<string>;
+  /** The dev services whose branch did not answer. */
+  readonly unread: ReadonlyArray<string>;
 }
 
 /** What a card's press would be refused for now, and what to do instead: the press judges alike. */
-const refusedNow = ({ changes, offMain }: CrewStartReads): ReadonlyArray<string> => {
+const refusedNow = ({ changes, offMain, unread }: CrewStartReads): ReadonlyArray<string> => {
   const drafts =
     changes === null
       ? [
@@ -80,7 +82,13 @@ const refusedNow = ({ changes, offMain }: CrewStartReads): ReadonlyArray<string>
     (why) =>
       `${why}, so a crew that builds on main can't start with a builder there. Name the Draft the work goes into, or ship what it holds and put it back on main before you draw the card.`,
   );
-  const lines = [...drafts, ...trees];
+  const unknown =
+    unread.length === 0
+      ? []
+      : [
+          `The branch of ${unread.join(", ")} can't be read right now, so a start on main there may be refused. Call crew_card again in a moment, before a card with a builder there.`,
+        ];
+  const lines = [...drafts, ...trees, ...unknown];
   return lines.length === 0
     ? []
     : [["What a card would be refused for now:", ...lines.map((line) => `- ${line}`)].join("\n")];

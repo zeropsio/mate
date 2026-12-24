@@ -2115,26 +2115,25 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
 
     /**
      * What a start is judged by before any card is drawn. A dev service that does not answer soon
-     * is left out: the press still judges it.
+     * is named as unread.
      */
     const startReads: Effect.Effect<CrewStartReads> = Effect.gen(function* () {
       const changes = yield* mateChanges;
       const listed = yield* repositories.list;
-      const services =
-        listed._tag === "available"
-          ? listed.repositories.filter((repo) => !isLeaseRepository(repo))
-          : [];
-      const offMain = yield* Effect.forEach(
-        services,
+      if (listed._tag !== "available") {
+        return { changes, offMain: [], unread: ["your dev services"] };
+      }
+      const [offMain, unread] = yield* Effect.partition(
+        listed.repositories.filter((repo) => !isLeaseRepository(repo)),
         ({ host }) =>
           reads.integration(host).pipe(
             Effect.map((tree) => treeOffMain(host, tree, changes)),
             Effect.timeout("6 seconds"),
-            Effect.orElseSucceed(() => null),
+            Effect.mapError(() => host),
           ),
         { concurrency: "unbounded" },
       );
-      return { changes, offMain: offMain.filter((why) => why !== null) };
+      return { changes, offMain: offMain.filter((why) => why !== null), unread };
     });
 
     /** The Mate's verbs reach the crew they mean (`crewOfVerb`), whichever its view follows. */

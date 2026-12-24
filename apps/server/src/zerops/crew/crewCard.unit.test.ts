@@ -7,7 +7,7 @@ const formsOf = (text: string) =>
   (["ask", "run"] as const).filter((form) => FORMS[form].test(text));
 
 /** Nothing stands in a start's way. */
-const CLEAR = { changes: [], offMain: [] };
+const CLEAR = { changes: [], offMain: [], unread: [] };
 
 // witness: apps/server/src/zerops/crew/crewCard.ts | return [stands, ...refusedNow(start), CREW_RUN, → return [stands, ...refusedNow(start),
 it("CM-CARD: crew_card answers by the Mate's crews: with none only how a crew is made, with one at rest also how it gets its next work, by its name, and with one at work that its work gets no card but its lead's word; breaks: a Mate offers to make a second crew for the work of the one it has, or draws a card for what a working crew builds", () => {
@@ -57,18 +57,21 @@ it("CM-REFUSEDNOW: crew_card names before any card what a start would be refused
       text.includes("Draft #8"),
       text.includes("apidev isn't on main, so a crew that builds on main can't start"),
       text.includes("Your open Drafts can't be read right now"),
+      text.includes("The branch of webdev can't be read right now"),
       text.includes("What a card would be refused for now:"),
     ];
   };
   expect([
-    says({ changes: [draft(7, ["app", "api"]), draft(8, ["app"])], offMain: [] }),
-    says({ changes: [], offMain: ["apidev isn't on main"] }),
-    says({ changes: null, offMain: [] }),
+    says({ changes: [draft(7, ["app", "api"]), draft(8, ["app"])], offMain: [], unread: [] }),
+    says({ changes: [], offMain: ["apidev isn't on main"], unread: [] }),
+    says({ changes: null, offMain: [], unread: [] }),
+    says({ changes: [], offMain: [], unread: ["webdev"] }),
     says(CLEAR),
   ]).toEqual([
-    [true, false, false, false, true],
-    [false, false, true, false, true],
-    [false, false, false, true, true],
-    [false, false, false, false, false],
+    [true, false, false, false, false, true],
+    [false, false, true, false, false, true],
+    [false, false, false, true, false, true],
+    [false, false, false, false, true, true],
+    [false, false, false, false, false, false],
   ]);
 });
