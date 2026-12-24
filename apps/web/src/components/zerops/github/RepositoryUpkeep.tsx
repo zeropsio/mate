@@ -211,6 +211,8 @@ function useRepositoryUpkeepSlots(
     arrived.current = true;
     open("disconnect", null);
   });
+  // Who may set the limit is offered its press, and nobody else.
+  const limitOffered = storage.offer.kind === "allowed" && storage.set !== undefined;
   // Its limit's press stands where it will, held, while the row its form needs is read: it came
   // 0.8 s late and pushed the storage figure under it down.
   if (input === null)
@@ -218,12 +220,11 @@ function useRepositoryUpkeepSlots(
       menu: null,
       status: null,
       storage: storage.view,
-      limit:
-        storage.offer.kind === "allowed" && storage.set !== undefined ? (
-          <Button disabled size="xs" variant="secondary">
-            Change limit…
-          </Button>
-        ) : null,
+      limit: limitOffered ? (
+        <Button disabled size="xs" variant="secondary">
+          Change limit…
+        </Button>
+      ) : null,
     };
   const {
     entry,
@@ -532,12 +533,11 @@ function useRepositoryUpkeepSlots(
       )}
     </div>
   );
-  const limit =
-    storage.offer.kind === "allowed" && storage.set !== undefined ? (
-      <Button onClick={() => setPanel("limit")} size="xs" variant="secondary">
-        Change limit…
-      </Button>
-    ) : null;
+  const limit = limitOffered ? (
+    <Button onClick={() => setPanel("limit")} size="xs" variant="secondary">
+      Change limit…
+    </Button>
+  ) : null;
   return { menu, status, storage: storage.view, limit };
 }
 

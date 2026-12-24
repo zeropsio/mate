@@ -152,7 +152,7 @@ it('PCO9: A Code row shows its repository\'s size, and from 90 % of its limit it
   }
 });
 
-// witness: apps/web/src/components/zerops/github/RepositoryUpkeep.tsx | storage.offer.kind === "allowed" && storage.set !== undefined ? ( → storage.set !== undefined ? (
+// witness: apps/web/src/components/zerops/github/RepositoryUpkeep.tsx | const limitOffered = storage.offer.kind === "allowed" && storage.set !== undefined; → const limitOffered = storage.set !== undefined;
 it("PCO10: A repository's About offers Change limit… beside its storage figure, with what Zerops bills for it per 30 days, to who may set its limit and to nobody else, and its dialog says the price and, once, that a push at the limit is refused while reading works; breaks: a reader is offered a limit HQ refuses them, who sets the limit does it without its price, or a nearly full repository's dialog says the limit's rule twice.", async () => {
   for (const sets of [true, false]) {
     const container = await renderAbout(sets);
