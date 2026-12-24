@@ -161,10 +161,6 @@ export function VariablesPage({
       ];
   const screenAxes = useDesignSession((s) => s.screenAxes);
   const themeCount = columns.length;
-  useEffect(() => {
-    onWidth?.(variablesWidth(themeCount));
-    return () => onWidth?.(0);
-  }, [onWidth, themeCount]);
   /** Whether the screens show a column's key: every value it names is the one shown. */
   const showing = (key: string | null) => {
     if (key === null) {
@@ -198,6 +194,15 @@ export function VariablesPage({
       ),
     [tokens, themes],
   );
+  // A colour's six characters and a contrast figure beside it are both read whole. Once a
+  // figure was shown the page stays that wide, so picking colours never moves the column.
+  const [wasMarked, setWasMarked] = useState(false);
+  const marked = wasMarked || columns.some((theme) => (failing.get(theme)?.length ?? 0) > 0);
+  if (marked && !wasMarked) setWasMarked(true);
+  useEffect(() => {
+    onWidth?.(variablesWidth(themeCount, marked));
+    return () => onWidth?.(0);
+  }, [marked, onWidth, themeCount]);
 
   const change = (files: ReadonlyArray<FileChange>) => store.getState().changeDesign({ files });
 
@@ -656,9 +661,12 @@ function VariableRow({
             token={token}
             tokens={tokens}
           />
-          <ContrastMark
-            pairs={(failing.get(theme) ?? []).filter((pair) => pair.text === token.name)}
-          />
+          {/* The figure keeps its room: the value's six characters are counted beside it. */}
+          <span className="flex shrink-0">
+            <ContrastMark
+              pairs={(failing.get(theme) ?? []).filter((pair) => pair.text === token.name)}
+            />
+          </span>
         </span>
       ))}
     </div>
@@ -674,12 +682,17 @@ const NAME_COLUMN = "w-[clamp(5.25rem,32%,10rem)] min-w-0 shrink-0";
 const VALUE_COLUMN = "flex min-w-0 flex-1 basis-0 items-center";
 /** The least a theme's column is: a swatch and a colour's six characters. */
 const VALUE_LEAST = 72;
+/** What a contrast figure beside a value takes: its own button and the gap before it. */
+const MARK_LEAST = 30;
 /**
  * How wide the column must be for its themes' values to be read whole: two fit the width it has
- * from the start; from three on it opens wider, by a value's least width for each.
+ * from the start; from three on, or with a contrast figure beside a value, it opens wider, by a
+ * value's least width for each.
  */
-const variablesWidth = (themes: number): number =>
-  themes < 3 ? 0 : 24 + Math.ceil(((VALUE_LEAST + 4) * themes) / 0.68);
+const variablesWidth = (themes: number, marked: boolean): number =>
+  themes < 3 && !marked
+    ? 0
+    : 24 + Math.ceil(((VALUE_LEAST + (marked ? MARK_LEAST : 0) + 4) * themes) / 0.68);
 
 /** A colour as its cell says it: six characters, or the variable it points at. */
 const colourWords = (value: string): string => {
