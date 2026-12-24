@@ -639,7 +639,10 @@ const attributePatch = (el: El, name: string, value: string | null) => {
 
 /** A class list with one name there or not. */
 const classesWith = (list: string, name: string, there: boolean): string | null => {
-  const names = list.split(/\s+/u).filter((one) => one !== "" && one !== name);
+  const all = list.split(/\s+/u).filter((one) => one !== "");
+  // There already: it keeps its place, so writing a class again moves no byte.
+  if (there && all.includes(name)) return all.join(" ");
+  const names = all.filter((one) => one !== name);
   const next = there ? [...names, name] : names;
   return next.length === 0 ? null : next.join(" ");
 };
@@ -1667,7 +1670,11 @@ export function designOps(input: {
   const save = new Map(input.project);
   const lost: Array<LostOp> = [];
   const gone = new Map<string, GonePlaces>();
+  // A file the project holds with every step on it saved: it is what the project holds, byte for
+  // byte; folding saved steps over the save they are in writes nothing anew.
+  const open = new Set([...mine, ...theirs].map(({ file }) => file));
   for (const file of files) {
+    if (!open.has(file)) continue;
     const shown = fold(file, [...input.known, ...mine, ...theirs]);
     if (shown.file === null) see.delete(file);
     else see.set(file, shown.file);

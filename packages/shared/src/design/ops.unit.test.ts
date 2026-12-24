@@ -1545,4 +1545,56 @@ describe("structure decided by the order", () => {
     expect(fromSave.lost).toEqual([]);
     expect(fromStart.text).toMatch(/<section><div>One<\/div><div>Two<\/div><\/section>/u);
   });
+
+  // witness: packages/shared/src/design/ops.ts | if (!open.has(file)) continue; → void open;
+  it("DSG-OPS-SAVEDSTAYS: A page whose every step is saved is what the project holds, byte for byte, at every Mate; breaks: both Mates show and hold a page two spaces away from the project for good, and both say saved", () => {
+    const text = page("<div>One</div>");
+    const saved = step("mira", 1, {
+      op: "insert",
+      id: "s:mira:1:0",
+      parent: "body",
+      after: null,
+      html: "<p>New</p>",
+    });
+    // The project as the saving Mate wrote it (its own bytes), holding the step.
+    const held = `${text.replace("<body>\n", "<body>\n    <p>New</p>\n")}`;
+    const project = new Map([
+      [
+        FILE,
+        {
+          text: held,
+          ids: new Map([
+            [0, "s:mira:1:0"],
+            [1, "c:p0:0"],
+          ]),
+        },
+      ],
+    ]);
+    const now = designOps({
+      project,
+      holds: new Map(),
+      known: [saved],
+      seat: "juno",
+      mine: [],
+      theirs: [],
+    });
+    expect(now.see.get(FILE)?.text).toBe(held);
+    expect(now.save.get(FILE)?.text).toBe(held);
+  });
+
+  // witness: packages/shared/src/design/ops.ts | if (there && all.includes(name)) return all.join(" "); → void all;
+  it("DSG-OPS-CLASSKEEP: Writing a look again that already stands moves no class; breaks: a Mate folding saved steps writes the classes in another order and its page never equals the project's", () => {
+    const base = project(page('<div class="absolute left-[40px] top-[10px]">Card</div>'));
+    const [id] = [...base.ids.values()];
+    const moved = step("juno", 1, {
+      op: "style",
+      id: id!,
+      prop: "left",
+      to: "40px",
+      from: "10px",
+      add: ["left-[40px]"],
+      drop: ["left-[10px]"],
+    });
+    expect(pageNow(FILE, base, [moved]).text).toBe(base.text);
+  });
 });
