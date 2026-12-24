@@ -25,6 +25,8 @@ export type ToFrame =
       readonly styles: string;
       readonly bodyAttributes: Readonly<Record<string, string>>;
       readonly body: string;
+      /** Its viewport's words: a frame that drew another page before stands this one as it names. */
+      readonly viewport: string;
       /** The page's `data-` attributes on `<html>`: the theme shown and any other axis. */
       readonly html: Readonly<Record<string, string>>;
       /**

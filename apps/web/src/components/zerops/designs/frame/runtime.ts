@@ -166,6 +166,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     styles: string;
     bodyAttributes: Record<string, string>;
     body: string;
+    viewport?: string;
     html: Record<string, string>;
     animate: boolean;
     marked?: boolean;
@@ -747,6 +748,14 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     for (const [name, value] of Object.entries(message.html)) {
       if (html.getAttribute(name) !== value) html.setAttribute(name, value);
     }
+    // Its own viewport: a frame that drew another page first (a picture's) would hold that one's
+    // height, and draw a phone page that names none as tall as the desktop page that did.
+    const viewport = document.querySelector('meta[name="viewport"]');
+    if (
+      typeof message.viewport === "string" &&
+      viewport?.getAttribute("content") !== message.viewport
+    )
+      viewport?.setAttribute("content", message.viewport);
     const style = tailwindStyle();
     if (style && style.textContent !== message.styles) style.textContent = message.styles;
     for (const [name, value] of Object.entries(message.bodyAttributes)) {

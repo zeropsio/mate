@@ -128,6 +128,8 @@ export interface ComposedScreen {
     readonly styles: string;
     readonly bodyAttributes: Readonly<Record<string, string>>;
     readonly body: string;
+    /** The content of its `<meta name="viewport">`: its width, and its height where it names one. */
+    readonly viewport: string;
   };
   /** Parts named by the screen that the design does not have. */
   readonly missingParts: ReadonlyArray<string>;
@@ -560,7 +562,7 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
 
   return {
     document,
-    live: { imports: plainStyles, styles, bodyAttributes, body },
+    live: { imports: plainStyles, styles, bodyAttributes, body, viewport },
     missingParts: [...missing],
     drawnBy,
   };
