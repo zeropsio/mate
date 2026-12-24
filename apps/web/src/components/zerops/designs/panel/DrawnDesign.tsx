@@ -48,8 +48,10 @@ export interface DrawnDesignProps {
   readonly sign?: ReactNode;
   /** While the design is shown as it was: the line that says so. */
   readonly past?: ReactNode;
-  /** The view it opens at (`DesignCanvasProps.opensAt`). */
-  readonly opensAt?: DesignCanvasProps["opensAt"];
+  /** Where it opens (`DesignCanvasProps.opensAt`). */
+  readonly opensAt?: DesignCanvasProps["opensAt"] | undefined;
+  /** Where the person leaves it is kept under this name (`DesignCanvasProps.keeps`). */
+  readonly keeps?: string | undefined;
   readonly onBuild?: DesignCanvasProps["onBuild"];
   /**
    * What is selected now; null for nothing. `picked` is false when the person selected nothing
@@ -150,6 +152,7 @@ export function DrawnDesign(props: DrawnDesignProps) {
       sign={props.sign}
       past={props.past}
       {...(props.opensAt === undefined ? {} : { opensAt: props.opensAt })}
+      keeps={props.keeps}
       {...(props.onAsk === undefined ? {} : { onAsk: props.onAsk })}
       onBack={props.onBack}
       onSession={setSession}

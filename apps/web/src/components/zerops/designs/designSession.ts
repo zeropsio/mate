@@ -88,6 +88,23 @@ export interface CanvasView {
   readonly zoom: number;
 }
 
+/**
+ * Where a person looked: the canvas page, the view, and the size of the window it was seen in. It
+ * opens again around the same middle, whatever the window's size now.
+ */
+export interface SeenView {
+  readonly page: string | null;
+  readonly view: CanvasView;
+  readonly viewport: { readonly width: number; readonly height: number };
+}
+
+/** Where the person looks now, to be opened at again (`SeenView`). */
+export const seenView = (state: DesignSessionState): SeenView => ({
+  page: state.page,
+  view: state.view,
+  viewport: state.viewport,
+});
+
 export const MIN_ZOOM = 0.02;
 export const MAX_ZOOM = 64;
 
@@ -1049,6 +1066,24 @@ export function screenInView(state: DesignSessionState, screen: string): boolean
 }
 
 /**
+ * `seen` in this window, around the same middle; null where none is, or where the pages are known
+ * and none of them stands in it.
+ */
+function seenAgain(state: DesignSessionState, seen: SeenView | undefined): CanvasView | null {
+  if (seen === undefined) return null;
+  const { view, viewport } = seen;
+  const at = {
+    ...view,
+    x: view.x + (state.viewport.width - viewport.width) / 2,
+    y: view.y + (state.viewport.height - viewport.height) / 2,
+  };
+  const looked = { ...state, view: at };
+  return state.screens.length === 0 || state.screens.some((screen) => screenInView(looked, screen))
+    ? at
+    : null;
+}
+
+/**
  * How tall a screen stands from what its frame measured of what it holds: at the height it names,
  * what it holds cut there; naming none, as tall as it holds and at least its device's height, so
  * an empty one stands as a frame of that size, never as a line.
@@ -1065,8 +1100,11 @@ export function createDesignSession(
   options: {
     readonly whole?: boolean;
     readonly heights?: ReadonlyMap<string, number>;
-    /** The view it opens at, the person's: an earlier state opens where they look at now. */
-    readonly view?: CanvasView;
+    /**
+     * Where it opens, the person's: an earlier state where they look at now, the design as it is
+     * where they left it. A view that has none of its pages in sight opens as without it.
+     */
+    readonly seen?: SeenView;
   } = {},
 ): DesignSessionStore {
   let latest = source;
@@ -2216,7 +2254,7 @@ export function createDesignSession(
       columnPage: "layers",
       cardFront: "left",
       openParts: [],
-      page: null,
+      page: options.seen?.page ?? null,
       gliding: false,
       cameFrom: new Map(),
       insetRight: 0,
@@ -2758,9 +2796,10 @@ export function createDesignSession(
         const state = get();
         const looked = state.openLook === null ? null : lookView(state, state.openLook);
         const asked = state.openAt === null ? null : screenBox(state, state.openAt);
-        if (looked === null && asked === null && options.view !== undefined) {
+        const seen = looked === null && asked === null ? seenAgain(state, options.seen) : null;
+        if (seen !== null) {
           stopGlide();
-          set({ view: options.view, viewOwner: "person" });
+          set({ view: seen, viewOwner: "person" });
           return;
         }
         const view = looked

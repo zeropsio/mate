@@ -53,7 +53,7 @@ import { MOTION } from "@t3tools/shared/brand";
 
 import {
   type CanvasSelection,
-  type CanvasView,
+  type SeenView,
   type DesignSession,
   createDesignSession,
   DesignSessionContext,
@@ -96,6 +96,7 @@ import { useVersionSteps, useVersionsSelected } from "../versions/KeepVersion";
 import { JoinedShapes } from "../paint/JoinedShapes";
 import { LibraryGone } from "../libraries/LibraryPress";
 import { libraryStanding } from "../libraries/library.logic";
+import { leftView, useKeptView } from "../designPreferences";
 import { designNameOf } from "../panel/designPointing";
 import { CanvasAskContext, CanvasMateContext } from "./canvasAsk";
 import type { CanvasActHost } from "./canvasActs";
@@ -147,8 +148,10 @@ export interface DesignCanvasProps {
   readonly sign?: ReactNode;
   /** Over the canvas in place of what it says of itself: a design shown as it was. */
   readonly past?: ReactNode;
-  /** The view it opens at, the person's own: an earlier state where they look at now. */
-  readonly opensAt?: CanvasView;
+  /** Where it opens, the person's own: an earlier state where they look at now. */
+  readonly opensAt?: SeenView;
+  /** The name where the person leaves the design is kept under (`viewKey`): it opens there again. */
+  readonly keeps?: string | undefined;
   /** Build this: asks the Mate for what is selected as a page of the app. Absent: nothing builds. */
   readonly onBuild?: (() => void) | undefined;
   /** Everyone else who has the design open, each through their own Mate; absent: nobody is met. */
@@ -241,6 +244,7 @@ export function DesignCanvas({
   look,
   onOpen,
   opensAt,
+  keeps,
   hand = NO_HAND,
 }: DesignCanvasProps) {
   // Asking the Mate, stopping it and what acts on the selection are its user's alone: to one who
@@ -248,16 +252,18 @@ export function DesignCanvas({
   const uses = source.mayEdit;
   const asks = uses ? onAsk : undefined;
   const stops = uses ? onStopHand : undefined;
-  // A state of the past is looked at as a whole; the design itself opens where the work is.
-  const [store] = useState(
-    () =>
-      session ??
-      createDesignSession(source, {
-        whole: past !== undefined,
-        ...(heights === undefined ? {} : { heights }),
-        ...(opensAt === undefined ? {} : { view: opensAt }),
-      }),
-  );
+  // A state of the past is looked at as a whole; the design itself opens where the work is, or
+  // where the person left it.
+  const [store] = useState(() => {
+    if (session) return session;
+    const seen = opensAt ?? (keeps === undefined ? undefined : leftView(keeps));
+    return createDesignSession(source, {
+      whole: past !== undefined,
+      ...(heights === undefined ? {} : { heights }),
+      ...(seen === undefined ? {} : { seen }),
+    });
+  });
+  useKeptView(keeps, store);
   const [opening] = useState(playing);
   useEffect(() => {
     if (opening) setPlaying(opening);
