@@ -45,6 +45,14 @@ const Theirs = Schema.Struct({
 });
 export type Theirs = typeof Theirs.Type;
 
+/** Where something taken away stood, and what it was: for an op that names it as its neighbour. */
+const Gone = Schema.Struct({
+  parent: Schema.String,
+  after: Schema.NullOr(Schema.String),
+  was: Schema.optionalKey(Schema.String),
+  ids: Schema.optionalKey(Schema.Array(Schema.String)),
+});
+
 /** A step a save of the project holds, known here, with when it was taken in. */
 const Logged = Schema.Struct({ step: OpStepSchema, at: Schema.Number });
 export type Logged = typeof Logged.Type;
@@ -61,6 +69,8 @@ export const DesignRecord = Schema.Struct({
   mine: Schema.Array(Mine),
   theirs: Schema.Array(Theirs),
   log: Schema.Array(Logged),
+  /** By file, what the folds took away, by id: the project's commit holds it nowhere. */
+  gone: Schema.Record(Schema.String, Schema.Record(Schema.String, Gone)),
   /** The highest step counter seen in the design. */
   clock: Schema.Number,
 });
@@ -81,6 +91,7 @@ export const EMPTY_RECORD: DesignRecord = {
   mine: [],
   theirs: [],
   log: [],
+  gone: {},
   clock: 0,
 };
 

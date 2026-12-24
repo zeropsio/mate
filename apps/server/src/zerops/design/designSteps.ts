@@ -95,6 +95,8 @@ export const renamedOp = (op: Op, rename: (id: Id) => Id): Op => {
         parent: rename(op.parent),
         after: op.after === null ? null : rename(op.after),
       };
+    case "drop":
+      return op.ids === undefined ? op : { ...op, ids: op.ids.map(rename) };
     case "delete":
     case "restore":
       return {
@@ -266,6 +268,8 @@ export function putTogether(input: {
   readonly within: number;
   /** The design's `theme.css`: which classes set what. */
   readonly theme: string | null;
+  /** What earlier folds took away, by file: kept beside the project's ids. */
+  readonly gone: ReadonlyMap<string, GonePlaces>;
 }): {
   readonly save: ReadonlyMap<string, IdText>;
   readonly see: ReadonlyMap<string, IdText>;
@@ -276,6 +280,8 @@ export function putTogether(input: {
   readonly theirs: ReadonlyArray<Theirs>;
   readonly dropped: ReadonlyArray<Theirs>;
   readonly lost: ReadonlyArray<{ readonly mine: Mine; readonly op: Op }>;
+  /** What the folds took away now, by file, with what was known of it before. */
+  readonly gone: ReadonlyMap<string, GonePlaces>;
 } {
   const key = (step: { readonly seat: string; readonly file: string }) =>
     `${step.seat}\n${step.file}`;
@@ -294,11 +300,17 @@ export function putTogether(input: {
     theirs: theirs.map(({ step }) => step),
     dropped: dropped.map(({ step }) => step),
     theme: input.theme,
-    gone: goneOf([
-      ...input.log,
-      ...input.mine.map(({ step }) => step),
-      ...input.theirs.map(({ step }) => step),
-    ]),
+    gone: (() => {
+      const derived = goneOf([
+        ...input.log,
+        ...input.mine.map(({ step }) => step),
+        ...input.theirs.map(({ step }) => step),
+      ]);
+      const all = new Map<string, GonePlaces>();
+      for (const file of new Set([...input.gone.keys(), ...derived.keys()]))
+        all.set(file, new Map([...(input.gone.get(file) ?? []), ...(derived.get(file) ?? [])]));
+      return all;
+    })(),
   });
   const same = (a: OpStep) => (b: OpStep) => a.clock === b.clock && a.file === b.file;
   const ready: Array<Mine> = [];
@@ -313,7 +325,10 @@ export function putTogether(input: {
     mine.push(kept);
     if (put.ready.some(same(one.step)) && !put.waiting.some(same(one.step))) ready.push(kept);
   }
-  return { save: put.save, see: put.see, ready, mine, theirs, dropped, lost };
+  const gone = new Map(input.gone);
+  for (const [file, places] of put.gone)
+    gone.set(file, new Map([...(input.gone.get(file) ?? []), ...places]));
+  return { save: put.save, see: put.see, ready, mine, theirs, dropped, lost, gone };
 }
 
 /** The `c:` names ops give that a page as it stands here does not hold: by the commit they name. */
@@ -357,3 +372,56 @@ export const resolvedNames = (
   }
   return names;
 };
+
+/** A free name for a page made here where another took its name: `home-2.html`. */
+const freeName = (file: string, taken: ReadonlySet<string>): string => {
+  const at = file.lastIndexOf(".");
+  const [stem, end] = at === -1 ? [file, ""] : [file.slice(0, at), file.slice(at)];
+  const [, word = stem, n = "1"] = /^(.*)-(\d+)$/u.exec(stem) ?? [];
+  for (let next = Number(n) + 1; ; next++) {
+    const name = `${word}-${String(next)}${end}`;
+    if (!taken.has(name)) return name;
+  }
+};
+
+/**
+ * Pages this Mate made under a name another's save took meanwhile: its steps on each go to a
+ * free name (`home-2.html`), so both pages stand. One this Mate took away first and made again
+ * keeps its name. `taken`: every name the project and the folder hold.
+ */
+export function namedApart(
+  project: ReadonlyMap<string, IdText>,
+  mine: ReadonlyArray<Mine>,
+  taken: ReadonlySet<string>,
+): { readonly mine: ReadonlyArray<Mine>; readonly renamed: ReadonlyMap<string, string> } {
+  const names = new Set(taken);
+  const renamed = new Map<string, string>();
+  mine.forEach(({ step }, at) => {
+    if (!project.has(step.file) || renamed.has(step.file)) return;
+    if (!step.ops.some((op) => op.op === "make")) return;
+    const dropped = mine
+      .slice(0, at)
+      .some((one) => one.step.file === step.file && one.step.ops.some((op) => op.op === "drop"));
+    if (dropped) return;
+    const name = freeName(step.file, names);
+    names.add(name);
+    renamed.set(step.file, name);
+  });
+  if (renamed.size === 0) return { mine, renamed };
+  return {
+    mine: mine.map((one) => {
+      const name = renamed.get(one.step.file);
+      return name === undefined
+        ? one
+        : {
+            ...one,
+            step: {
+              ...one.step,
+              file: name,
+              ops: one.step.ops.map((op) => (op.op === "make" ? { ...op, file: name } : op)),
+            },
+          };
+    }),
+    renamed,
+  };
+}

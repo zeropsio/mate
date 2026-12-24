@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { applyOps, idsOf } from "@t3tools/shared/design/ops";
 
 import { readSave, saveMessage } from "./designSave.ts";
-import { putTogether, resolvedNames, takeSave } from "./designSteps.ts";
+import { namedApart, putTogether, resolvedNames, takeSave } from "./designSteps.ts";
 
 const HOME = "home.html";
 const page = (...cards: ReadonlyArray<string>) =>
@@ -41,6 +41,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
         now,
         within: 45_000,
         theme: null,
+        gone: new Map(),
       });
     assert.strictEqual(at(50_000).dropped.length, 0);
     assert.match(at(50_000).see.get(HOME)!.text, /shade-0 shade-1/u);
@@ -96,5 +97,41 @@ describe("a design's steps and saves, as ops on element ids", () => {
     const mira = { text: third, ids: idsOf(third, K3) };
     const names = resolvedNames(HOME, mira, new Map([[K1, first]]));
     assert.strictEqual(names.get(card), `c:${K3}:1`);
+  });
+
+  // witness: apps/server/src/zerops/design/designSteps.ts | .some((one) => one.step.file === step.file && one.step.ops.some((op) => op.op === "drop")); → .some((one) => one.step.file === step.file && one.step.ops.some((op) => op.op === "make"));
+  it("DG-NAMEAPART: A page made here under a name another's save took meanwhile goes, with every step on it, to a free name, so both pages stand; one taken away here first and made again keeps its name; breaks: two people add a page at once and one of them is lost", () => {
+    const text = page("one");
+    const project = new Map([["page-2.html", { text, ids: idsOf(text, K1) }]]);
+    const step = (clock: number, file: string, op: "make" | "drop" | "class") => ({
+      step: {
+        seat: "juno.k3f9",
+        clock,
+        file,
+        ops: [
+          op === "make"
+            ? { op, file, text: page("mine") }
+            : op === "drop"
+              ? { op, file, was: text }
+              : { op, id: "s:juno.k3f9:4:1", name: "red", to: true, from: false },
+        ],
+      },
+    });
+    const made = namedApart(
+      project,
+      [step(4, "page-2.html", "make"), step(5, "page-2.html", "class")],
+      new Set(["page-2.html", "page-3.html"]),
+    );
+    assert.deepStrictEqual(made.renamed, new Map([["page-2.html", "page-4.html"]]));
+    assert.deepStrictEqual(
+      made.mine.map(({ step }) => step.file),
+      ["page-4.html", "page-4.html"],
+    );
+    const again = namedApart(
+      project,
+      [step(4, "page-2.html", "drop"), step(5, "page-2.html", "make")],
+      new Set(["page-2.html"]),
+    );
+    assert.strictEqual(again.renamed.size, 0);
   });
 });

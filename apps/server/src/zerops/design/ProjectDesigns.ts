@@ -110,6 +110,7 @@ import {
 } from "./designRecord.ts";
 import {
   idsAfter,
+  namedApart,
   putTogether,
   renamedOp,
   resolvedNames,
@@ -845,6 +846,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   const namedIn = (record: DesignRecord, files: DesignFiles) =>
     new Set([...files.keys(), ...Object.keys(record.folder)]);
 
+  /** How many places of what was taken away a record keeps per file. */
+  const GONE_KEPT = 2_000;
   /** How many saves back a design is read whose record knows no commit of it. */
   const FIRST_SIGHT_SAVES = 200;
   /**
@@ -1029,6 +1032,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         now: yield* Clock.currentTimeMillis,
         within: OTHERS_SAVE_WITHIN_MS,
         theme: project.get(THEME_FILE)?.text ?? null,
+        gone: new Map(
+          Object.entries(record.gone).map(([file, places]) => [
+            file,
+            new Map(Object.entries(places)),
+          ]),
+        ),
       });
       const shown: Record<string, Held> = {};
       for (const [file, it] of put.see) shown[file] = yield* heldOf(file, it);
@@ -1043,7 +1052,20 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const before: Record<string, Held> = {};
       for (const file of new Set([...ours.keys(), ...see.keys()]))
         if (ours.get(file) !== see.get(file)) before[file] = heldNow(file);
-      const next = { ...record, mine: put.mine, theirs: put.theirs, folder: shown, before };
+      const next = {
+        ...record,
+        mine: put.mine,
+        theirs: put.theirs,
+        folder: shown,
+        before,
+        // The latest of what was taken away, some thousand per file.
+        gone: Object.fromEntries(
+          [...put.gone].map(([file, places]) => [
+            file,
+            Object.fromEntries([...places].slice(-GONE_KEPT)),
+          ]),
+        ),
+      };
       yield* keepRecord(name, next);
       // What is no longer this Mate's own unsaved work is not told as such.
       const telling = (untold.get(name) ?? []).filter((step) =>
@@ -1234,6 +1256,13 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             }
           } else if (!refill) record = yield* takeOwn(name, record, namedIn(record, ours));
           record = yield* bringUp(name, record, source);
+          // A page made here under a name another's save took meanwhile goes to a free one.
+          const apart = namedApart(
+            yield* projectOf(record),
+            record.mine,
+            new Set([...ours.keys(), ...Object.keys(record.project)]),
+          );
+          record = { ...record, mine: apart.mine };
           const saves = source === null ? [] : yield* savesOf(source, name, 20);
           const put = yield* putDown(name, ours, record, (edits, see) =>
             Effect.gen(function* () {
@@ -1247,6 +1276,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
                   return [[file, { who, ...(back === undefined ? {} : { back }) }] as const];
                 }),
               );
+              for (const [was, file] of apart.renamed) told.set(file, { was });
               return (yield* disk.write(folder, edits, "project", told))._tag !== "conflict";
             }),
           );
