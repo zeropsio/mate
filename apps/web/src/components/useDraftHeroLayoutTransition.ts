@@ -38,7 +38,7 @@ export function useDraftHeroLayoutTransition(isDraftHeroState: boolean, composer
     const stateChanged = previousStateRef.current !== isDraftHeroState;
     const mobileComposerTransitionActive =
       typeof document !== "undefined" &&
-      document.documentElement.dataset.mobileComposerRouteTransition === "true";
+      document.documentElement.dataset.mobileComposerRouteTransition !== undefined;
 
     animationRef.current?.cancel();
     animationRef.current = null;

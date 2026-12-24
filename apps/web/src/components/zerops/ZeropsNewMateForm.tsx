@@ -42,6 +42,7 @@ import { SpinnerOver } from "../ui/spinner";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
+import type { CreationReadsTrouble } from "~/zerops/creationReads";
 import {
   faceName,
   newMateDoorTitle,
@@ -84,6 +85,8 @@ interface ZeropsNewMateFormProps {
   readonly proposeAnotherName?: ((current: string) => string) | undefined;
   /** The account's Mates' names, and whether the listing read them all (`takenBotNames`). */
   readonly takenBotNames: TakenBotNames;
+  /** Why what a press waits on is not coming, said once Add is pressed (`useCreationReadsTrouble`). */
+  readonly unanswered?: CreationReadsTrouble | undefined;
   /** The tier read from the group repo's `main`, when one is merged. */
   readonly tier: Extract<EnvironmentRecipeChoice, { kind: "tier" }> | undefined;
   /** True while the group repo is still being read. */
@@ -120,6 +123,7 @@ export function ZeropsNewMateForm({
   askedBotName,
   proposeAnotherName,
   takenBotNames,
+  unanswered,
   tier,
   tierLoading,
   defaultTintFor,
@@ -191,7 +195,12 @@ export function ZeropsNewMateForm({
     pressedFor !== null &&
     submit.kind === "create" &&
     (submit.recipe.kind === "tier" || pressedFor.recipe === "none");
-  const waiting = pressedFor !== null && submit.kind === "wait";
+  // A press never waits in silence on a read that is not coming: it says why, and lets go.
+  const stalled =
+    pressed && closed === undefined && submit.kind === "wait" ? unanswered : undefined;
+  const ended = stalled?.ends === true;
+  if (ended && pressedFor !== null) setPressedFor(null);
+  const waiting = !ended && pressedFor !== null && submit.kind === "wait";
   const words = newMateWords({
     groupName,
     botName,
@@ -200,7 +209,7 @@ export function ZeropsNewMateForm({
   });
   const refused = pressed && submit.kind === "refuse" ? submit.error : undefined;
   const limited = (forecast ?? null) !== null;
-  const error = closed === undefined ? refused : undefined;
+  const error = closed === undefined ? (refused ?? stalled?.line) : undefined;
   const action = closed?.action;
   const line =
     closed !== undefined
@@ -225,7 +234,7 @@ export function ZeropsNewMateForm({
     });
   };
   const press = () => {
-    if (closed !== undefined || limited) return;
+    if (closed !== undefined || limited || ended) return;
     setPressed(true);
     if (submit.kind === "create") return create(submit.recipe);
     setPressedFor(submit.kind === "wait" ? { recipe, bot } : null);
@@ -434,7 +443,7 @@ export function ZeropsNewMateForm({
                 <Button
                   aria-busy={waiting || undefined}
                   className="w-full"
-                  disabled={waiting || shuffle.rolling || limited}
+                  disabled={waiting || ended || shuffle.rolling || limited}
                   size="lg"
                   type="submit"
                 >

@@ -770,6 +770,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // Whether what a pressed Start a project or Add waits on is not coming: HQ's outage for the
+    // names, Zerops' silence for the rights and places. The three forms end the press by it.
+    concept: "a new project's or Mate's reads that are not coming",
+    owner: [`${WEB}/zerops/creationReads.ts`],
+    answer: ["useCreationReadsTrouble"],
+    derive: [],
+  },
+  {
     // Whether an agent's plan is at its usage limit and until when, as its provider reports its
     // windows, and the agent a limit's work goes on with: the composer's model control, the
     // picker's agent rows, the agents' settings rows and the limit pause read these answers, never

@@ -15,6 +15,7 @@ import { useAccountOrgId, useProjection } from "../../zerops/accountData";
 
 import { randomUUID } from "~/lib/utils";
 import { configuredHq } from "~/zerops/accountHq";
+import { useCreationReadsTrouble } from "~/zerops/creationReads";
 import { beginCreation, refuseAddHere } from "~/zerops/creations";
 import { useNewMateDialog, type NewMateAgain } from "~/zerops/newMate";
 import { useAppsChanges, useMateNames } from "~/zerops/projectFlows";
@@ -75,6 +76,7 @@ export function NewMateDialog({
   // A Mate's name must be new on the account, not just in the project: it is what the left menu
   // calls the row, and two Adas is two of nothing.
   const taken = useTakenBotNames();
+  const unanswered = useCreationReadsTrouble();
   // The project as the menu's tree draws it (`useProjectsInventory`): the Mates HQ is making count.
   // One HQ lists with no member, which the menu does not draw, is opened over all the same.
   const { groups } = useProjectsInventory(candidates, BY_NAME);
@@ -246,6 +248,7 @@ export function NewMateDialog({
             }
             recipe={recipe}
             takenBotNames={taken}
+            unanswered={unanswered}
             tintFor={(name) =>
               again.botName !== undefined && name === again.botName
                 ? again.tint
@@ -301,6 +304,7 @@ export function NewMateDialog({
             generateBotName([...taken.names, current], (bytes) => crypto.getRandomValues(bytes))
           }
           takenBotNames={taken}
+          unanswered={unanswered}
           tier={recipe.tier}
           recipe={creationRecipe(recipe)}
         />

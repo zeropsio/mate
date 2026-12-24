@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import { cn } from "../lib/utils";
 
@@ -45,9 +45,13 @@ export function WorkspaceBreadcrumbItem({
   );
 }
 
-export function WorkspaceBreadcrumbSeparator({ className }: { readonly className?: string }) {
+export function WorkspaceBreadcrumbSeparator({ className, ...props }: ComponentProps<"li">) {
   return (
-    <li aria-hidden="true" className={cn("flex shrink-0 items-center text-icon-muted", className)}>
+    <li
+      aria-hidden="true"
+      className={cn("flex shrink-0 items-center text-icon-muted", className)}
+      {...props}
+    >
       /
     </li>
   );

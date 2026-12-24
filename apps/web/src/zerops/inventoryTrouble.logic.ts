@@ -1,5 +1,5 @@
 /** The source's state in the account foot line; no grant, interest latch or expiry clock. */
-const UNANSWERED = "Zerops isn't answering. Trying again…";
+export const UNANSWERED = "Zerops isn't answering. Trying again…";
 const STILL_UNANSWERED = "Still not answering. Trying again…";
 export interface AccountTrouble {
   /** Zerops answers this page nothing it asks (`zeropsSilent`). */

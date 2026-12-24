@@ -32,6 +32,7 @@ import {
 import { sameValue } from "@t3tools/client-runtime/data/projections/equal";
 import { cn } from "~/lib/utils";
 import type { CreateRefusalField, NewProjectAsk } from "~/zerops/newProjectBirth";
+import type { CreationReadsTrouble } from "~/zerops/creationReads";
 import type { ProjectNames } from "~/zerops/useProjectNames";
 
 import { Button } from "../ui/button";
@@ -74,6 +75,8 @@ export interface NewProjectFormInput {
   readonly loading: boolean;
   /** Why the locations could not be read; `null` when they were. */
   readonly locationError: string | null;
+  /** Why what a press waits on is not coming, said once Create is pressed (`useCreationReadsTrouble`). */
+  readonly unanswered?: CreationReadsTrouble | undefined;
   /** The first Mate's name to propose, offered once the account's names vouch for it. */
   readonly defaultBotName: string;
   /** Another name free on the account, never the one given. */
@@ -244,6 +247,10 @@ export function useNewProjectForm(
     ) : undefined;
   const peopleRefused = stands?.people === true ? refusal?.reason : undefined;
   const mateRefused = stands?.mate === true ? refusal?.reason : undefined;
+  // Still being read, and nothing is wrong yet: a press made now is kept.
+  const reading = input.loading || (input.locations.length > 0 && !input.locationId);
+  // A press never waits in silence on a read that is not coming: it says why, and lets go.
+  const stalled = pressed && (reading || submit.kind === "wait") ? input.unanswered : undefined;
   const failed =
     retry?.reason ??
     ended?.reason ??
@@ -252,7 +259,7 @@ export function useNewProjectForm(
     mateRefused ??
     refused ??
     input.locationError ??
-    undefined;
+    stalled?.line;
   // The names are read in the background: a press waiting on them says so on the button.
   const line = failed;
   const limited = (input.forecast ?? null) !== null;
@@ -263,10 +270,8 @@ export function useNewProjectForm(
       ? nameRefused !== undefined ||
         peopleRefused !== undefined ||
         mateRefused !== undefined ||
-        (retry === undefined && input.locationError !== null)
+        (retry === undefined && (input.locationError !== null || stalled?.ends === true))
       : ended.startAgain === undefined);
-  // Still being read, and nothing is wrong yet: a press made now is kept.
-  const reading = input.loading || (input.locations.length > 0 && !input.locationId);
   const kept = waiting && !blocked && (reading || mate.checking);
   const held = blocked || kept;
   // What was read refuses it, and says why: were that to change, Create goes only when pressed again.

@@ -19,6 +19,7 @@ import type {
 } from "@t3tools/client-runtime/zerops/newMateDoor";
 import { ZeropsNewMateForm } from "./ZeropsNewMateForm";
 import type { ProjectAccessSlot } from "./projects/ProjectAccessChips";
+import type { CreationReadsTrouble } from "~/zerops/creationReads";
 import type { EnvironmentCreationChoice } from "~/zerops/useEnvironmentCreation";
 
 interface ZeropsEnvironmentCreationFormProps {
@@ -31,6 +32,8 @@ interface ZeropsEnvironmentCreationFormProps {
   readonly proposeAnotherName?: ((current: string) => string) | undefined;
   /** The account's Mates' names, and whether the listing read them all (`takenBotNames`). */
   readonly takenBotNames: TakenBotNames;
+  /** Why what a press waits on is not coming (`ZeropsNewMateForm`). */
+  readonly unanswered?: CreationReadsTrouble | undefined;
   /** The tier read from the group repo's `main`, when one is merged. */
   readonly tier: Extract<EnvironmentRecipeChoice, { kind: "tier" }> | undefined;
   /**
@@ -85,6 +88,7 @@ function CreationForm(props: ZeropsEnvironmentCreationFormProps) {
       forecast={props.forecast}
       proposeAnotherName={props.proposeAnotherName}
       takenBotNames={takenBotNames}
+      unanswered={props.unanswered}
       tier={tier}
       tierLoading={recipe === "reading"}
     />

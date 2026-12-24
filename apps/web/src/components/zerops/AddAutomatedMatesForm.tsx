@@ -17,6 +17,7 @@ import { BotIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useId, useState, type ReactNode } from "react";
 
 import { cn } from "~/lib/utils";
+import type { CreationReadsTrouble } from "~/zerops/creationReads";
 import { TAB_MAY_CLOSE_LINE } from "~/zerops/mateArrival";
 import { newMateKeyNote, type AutomatedKeyState } from "~/zerops/automatedMate.logic";
 
@@ -73,6 +74,8 @@ export interface AddAutomatedMatesFormProps {
   /** A name free on the account and among `taken` (`generateBotName`). */
   readonly propose: (taken: ReadonlyArray<string>) => string;
   readonly takenBotNames: TakenBotNames;
+  /** Why what a press waits on is not coming, said once Add is pressed (`useCreationReadsTrouble`). */
+  readonly unanswered?: CreationReadsTrouble | undefined;
   /** The tint the account gives a new Mate of this name (`newMateTint`). */
   readonly tintFor: (name: string) => MateTintId;
   readonly tier: Extract<EnvironmentRecipeChoice, { kind: "tier" }> | undefined;
@@ -115,14 +118,20 @@ export function AddAutomatedMatesForm(props: AddAutomatedMatesFormProps) {
   const [holdsKeyNote] = useState(() => key === "unknown");
 
   const refused = pressed && submit.kind === "refuse" ? submit : undefined;
+  // A press never waits in silence on a read that is not coming: it says why, and lets go.
+  const stalled = pressed && submit.kind === "wait" ? props.unanswered : undefined;
+  const ended = stalled?.ends === true;
+  if (ended && waitingPress) setWaitingPress(false);
   const line =
     refused?.error ??
+    stalled?.line ??
     (!waitingPress || submit.kind !== "wait"
       ? undefined
       : submit.on === "names"
         ? CHECKING_NAMES
         : READING_RECIPE);
   const failed = refused !== undefined;
+  const waits = waitingPress && !failed && !ended;
 
   const ready = submit.kind === "create";
   const create = () => {
@@ -137,7 +146,7 @@ export function AddAutomatedMatesForm(props: AddAutomatedMatesFormProps) {
   };
   const limited = (props.forecast ?? null) !== null;
   const press = () => {
-    if (limited) return;
+    if (limited || ended) return;
     setPressed(true);
     if (ready) create();
     else setWaitingPress(submit.kind === "wait");
@@ -337,7 +346,7 @@ export function AddAutomatedMatesForm(props: AddAutomatedMatesFormProps) {
           aria-live="polite"
           className={cn(
             "me-auto min-h-4 self-center text-line leading-4",
-            failed ? "text-status-failed-text" : "text-muted-foreground",
+            failed || stalled !== undefined ? "text-status-failed-text" : "text-muted-foreground",
           )}
           id={`${id}-line`}
         >
@@ -346,11 +355,7 @@ export function AddAutomatedMatesForm(props: AddAutomatedMatesFormProps) {
         <Button onClick={props.onCancel} type="button" variant="ghost">
           Cancel
         </Button>
-        <Button
-          aria-busy={(waitingPress && !failed) || undefined}
-          disabled={(waitingPress && !failed) || limited}
-          type="submit"
-        >
+        <Button aria-busy={waits || undefined} disabled={waits || ended || limited} type="submit">
           {addAutomatedButton(count)}
         </Button>
       </DialogFooter>

@@ -53,6 +53,7 @@ import { newProject } from "@t3tools/client-runtime/data/projections/project";
 
 import { configuredHq } from "~/zerops/accountHq";
 import { randomUUID } from "~/lib/utils";
+import { useCreationReadsTrouble } from "~/zerops/creationReads";
 import {
   beginCreation,
   dismissCreation,
@@ -183,6 +184,7 @@ export function useNewProjectAnswer(): NewProjectAnswer {
   const { listing } = useZeropsCandidates();
   const candidates = useMemo(() => heldCandidates(listing).rows, [listing]);
   const taken = useTakenBotNames();
+  const unanswered = useCreationReadsTrouble();
   // Only a first candidate: the form offers it once every name is read and it is still free.
   const [defaultBotName] = useState(() =>
     generateBotName(taken.names, (bytes) => crypto.getRandomValues(bytes)),
@@ -371,6 +373,7 @@ export function useNewProjectAnswer(): NewProjectAnswer {
       proposeAnotherName: (current) =>
         generateBotName([...taken.names, current], (bytes) => crypto.getRandomValues(bytes)),
       takenBotNames: taken,
+      unanswered,
     },
   };
 }

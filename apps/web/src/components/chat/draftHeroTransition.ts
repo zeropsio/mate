@@ -3,12 +3,15 @@ import { prefersReducedMotion } from "~/lib/reducedMotion";
 export const DRAFT_HERO_TRANSITION_ANIMATION_ID = "t3-draft-hero-transition";
 export const DRAFT_HERO_TRANSITION_DURATION_MS = 180;
 export const DRAFT_HERO_TRANSITION_EASING = "cubic-bezier(0.4, 0, 0.2, 1)";
-export const MOBILE_COMPOSER_VIEW_TRANSITION_NAME = "t3-mobile-composer";
-export const MOBILE_DRAFT_HEADLINE_VIEW_TRANSITION_NAME = "t3-mobile-draft-headline";
+/** The composer that goes from the draft's middle to its seat, as `foundation.css` captures it. */
+const MOBILE_COMPOSER = "[data-mobile-composer]";
 
 type ComposerViewTransition = {
   readonly finished: Promise<void>;
 };
+
+/** How far down the composer goes, as `foundation.css` moves both of its drawings. */
+const TRAVEL = "--mobile-composer-travel";
 
 let activeMobileComposerTransition: Promise<void> | null = null;
 
@@ -39,6 +42,11 @@ export async function waitForDraftHeroTransition(): Promise<void> {
   ]);
 }
 
+/**
+ * On a phone, the expanded composer goes to its seat as the first message is sent. Only the one
+ * being left is a picture (`leaving`); the docked one takes presses at once (`arrived`) and starts
+ * from where the other stood.
+ */
 export async function runMobileComposerTransition(
   update: () => void | Promise<void>,
 ): Promise<void> {
@@ -55,13 +63,20 @@ export async function runMobileComposerTransition(
   }
 
   let updateStarted = false;
+  const root = transitionDocument.documentElement;
+  const top = () => document.querySelector(MOBILE_COMPOSER)?.getBoundingClientRect().top;
   const runUpdate = async () => {
     if (updateStarted) return;
     updateStarted = true;
+    const from = top();
     await update();
+    const to = top();
+    const travel = from === undefined || to === undefined ? 0 : to - from;
+    root.style.setProperty(TRAVEL, `${String(travel)}px`);
+    root.dataset.mobileComposerRouteTransition = "arrived";
   };
   let transitionFinished: Promise<void> | null = null;
-  transitionDocument.documentElement.dataset.mobileComposerRouteTransition = "true";
+  root.dataset.mobileComposerRouteTransition = "leaving";
   try {
     const transition = transitionDocument.startViewTransition(runUpdate);
     transitionFinished = transition.finished.catch(() => undefined);
@@ -77,6 +92,7 @@ export async function runMobileComposerTransition(
     if (activeMobileComposerTransition === transitionFinished) {
       activeMobileComposerTransition = null;
     }
-    delete transitionDocument.documentElement.dataset.mobileComposerRouteTransition;
+    delete root.dataset.mobileComposerRouteTransition;
+    root.style.removeProperty(TRAVEL);
   }
 }

@@ -161,3 +161,28 @@ it("MN-PRESS-KEPT: Start pressed while the organization is still read is kept an
   refused.read({ loading: false, onCreate });
   expect(made).toEqual([]);
 });
+
+// witness: apps/web/src/components/zerops/ZeropsNewProjectForm.tsx | (input.locationError !== null || stalled?.ends === true) → input.locationError !== null
+it("MN-PRESS-ENDS: Start pressed on a read that is not coming says why and is let go, and is offered again once it is read, making nothing by itself; before a press nothing is said; breaks: a press spins for ever, or makes a project long after its person gave up", () => {
+  const made: Array<string> = [];
+  const why = "Mate's servers aren't reachable. Reconnecting…";
+  const input: Partial<NewProjectFormInput> = {
+    takenBotNames: { names: [], complete: false },
+    onCreate: ({ name }) => made.push(name),
+  };
+  const page = stage(input);
+  page.name("Shop");
+  page.read({ ...input, unanswered: { line: why, ends: true } });
+  expect(text(page.root)).not.toContain(why);
+  page.submit();
+  expect(text(page.root)).toContain(why);
+  expect(text(page.root)).not.toContain("Checking names…");
+  expect(page.startDisabled()).toBe(true);
+
+  page.read({ onCreate: input.onCreate!, takenBotNames: { names: [], complete: true } });
+  expect(text(page.root)).not.toContain(why);
+  expect(made).toEqual([]);
+  expect(page.startDisabled()).toBe(false);
+  page.submit();
+  expect(made).toEqual(["Shop"]);
+});

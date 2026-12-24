@@ -18,6 +18,8 @@ import { cn } from "~/lib/utils";
 /** The one ground places stand on, side by side, 3 px (`p-0.75`) around them: 34 px tall. */
 export const PLACE_GROUND =
   "rounded-control bg-(--place-switch-ground) ring-1 ring-sidebar-border [--place-switch-ground:var(--color-sidebar)]";
+/** The ground's colour on the switch itself, for what its places cut out of it. */
+const PLACE_GROUND_COLOR = "[--place-switch-ground:var(--color-sidebar)]";
 
 const RAISED_SURFACE = "bg-popover shadow-sm ring-1 ring-foreground/6";
 /** The place a person stands on, on that ground. */
@@ -28,6 +30,7 @@ const SwitchContext = createContext("");
 /**
  * What a page's transition moves on its own (`foundation.css`, "places"): the switch's ground, the
  * raised surface and each place's words. The words stand still and the surface slides under them.
+ * No layer holds a press: a place takes one while its transition runs.
  */
 const layer = (kind: "ground" | "raised" | "words", name: string) => ({
   "data-place-layer": kind,
@@ -85,15 +88,18 @@ export function PlaceSwitch({
     <nav
       aria-label={label}
       className={cn(
-        "isolate flex h-8.5 min-w-0 items-center gap-0.75 p-0.75 [-webkit-app-region:no-drag]",
-        PLACE_GROUND,
-        // The app bar's switch is a pill; the ground alone keeps the control's corner elsewhere.
-        "rounded-full",
+        "relative isolate flex h-8.5 min-w-0 items-center gap-0.75 p-0.75 [-webkit-app-region:no-drag]",
+        PLACE_GROUND_COLOR,
       )}
       data-slot="place-switch"
       ref={ground}
-      {...layer("ground", name)}
     >
+      {/* The app bar's switch is a pill; the ground alone keeps the control's corner elsewhere. */}
+      <span
+        aria-hidden="true"
+        className={cn("absolute inset-0 -z-20", PLACE_GROUND, "rounded-full")}
+        {...layer("ground", name)}
+      />
       <SwitchContext value={name}>{children}</SwitchContext>
     </nav>
   );

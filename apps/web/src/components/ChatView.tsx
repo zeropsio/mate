@@ -416,11 +416,7 @@ import { useResumeCompactionHint } from "./chat/ContextWindowMeter";
 import { hasAvailableCompactionProvider } from "./chat/ContextWindowMeter.logic";
 import { deriveLatestContextWindowSnapshot } from "../lib/contextWindow";
 import { ThreadSyncStatusPill } from "./chat/ThreadSyncStatusPill";
-import {
-  MOBILE_COMPOSER_VIEW_TRANSITION_NAME,
-  MOBILE_DRAFT_HEADLINE_VIEW_TRANSITION_NAME,
-  runMobileComposerTransition,
-} from "./chat/draftHeroTransition";
+import { runMobileComposerTransition } from "./chat/draftHeroTransition";
 import { useDraftHeroLayoutTransition } from "./useDraftHeroLayoutTransition";
 import { ScrollToEndButton } from "./chat/ScrollToEndButton";
 import {
@@ -6291,11 +6287,7 @@ function ConversationView(props: ChatViewProps) {
                     <div className="absolute inset-x-0 bottom-full z-0 transition-transform duration-300 ease-out-strong group-has-data-call-lane/footer:-translate-y-9 motion-reduce:transition-none">
                       <div
                         className="pb-9"
-                        style={
-                          forceExpandedMobileComposer
-                            ? { viewTransitionName: MOBILE_DRAFT_HEADLINE_VIEW_TRANSITION_NAME }
-                            : undefined
-                        }
+                        data-mobile-draft-headline={forceExpandedMobileComposer ? "" : undefined}
                       >
                         <DraftHeroHeadline
                           activeProjectRef={activeProjectRef}
@@ -6345,11 +6337,7 @@ function ConversationView(props: ChatViewProps) {
                     className="relative"
                     data-footer-composer=""
                     inert={zeropsArrivalHoldsComposer}
-                    style={
-                      forceExpandedMobileComposer
-                        ? { viewTransitionName: MOBILE_COMPOSER_VIEW_TRANSITION_NAME }
-                        : undefined
-                    }
+                    data-mobile-composer={forceExpandedMobileComposer ? "" : undefined}
                   >
                     {/* In a new conversation the box stands mid-page: a call beginning over it moves nothing. */}
                     <div

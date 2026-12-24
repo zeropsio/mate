@@ -12,15 +12,22 @@
   }
 }
 
+/* A transition is a picture over a live page, never a cover: a browser gives no press to what a
+   transition has captured of the page it opens. So the page being left is captured, and it lets
+   presses through; of the next one only layers that hold no press are (a place's words and surfaces,
+   a trail's words, the first Mate's face). What else moves on the next page is animated itself. */
+html::view-transition {
+  pointer-events: none;
+}
+
 /* Going from one page to another (`pageTransitions.ts`, the router's `pages` transition)
    cross-fades the page's content and nothing else. The window itself is left out of the
    transition, so the left menu and the frame are drawn live throughout and not a pixel of them
    changes. Only the page being left is a picture, fading out over the next one, which is live from
-   its first frame (`data-page-arrived`), because a browser gives no press to a page it has captured.
-   The next page fades in from under a cover of its own ground. The trail above a
-   page's title is one element across the pages while it is in view (`pages-trail`): the steps two
-   pages share hold still while the last one changes. Left scrolled away, it belongs to its page and
-   comes with it. */
+   its first frame (`data-page-arrived`) and fades in from under a cover of its own ground. The
+   trail above a page's title goes across the pages step by step while it is in view
+   (`pages-trail`): the steps two pages share hold still while the last one changes. Left scrolled
+   away, it belongs to its page and comes with it. */
 @media (prefers-reduced-motion: no-preference) {
   html:active-view-transition-type(pages) {
     view-transition-name: none;
@@ -45,13 +52,9 @@
     animation: zerops-page-out var(--duration-base) var(--ease-out-strong) both;
   }
 
-  html:active-view-transition-type(pages-trail) .page-crumbs {
-    view-transition-name: zerops-page-crumbs;
-  }
-
-  /* The menu stays pressable while the page fades. */
-  html:active-view-transition-type(pages)::view-transition {
-    pointer-events: none;
+  html:active-view-transition-type(pages-trail) .page-crumbs [data-crumb-layer] {
+    view-transition-name: var(--crumb-layer);
+    view-transition-class: page-crumb;
   }
 
   /* The old page's picture lies over the next page, so it fades as the cover does and quicker. */
@@ -63,15 +66,15 @@
     animation: zerops-page-out var(--duration-quick) var(--ease-out-strong) both;
   }
 
-  /* The trail's two drawings fade over the same 200 ms, so what both hold never dims; each keeps
-     its own size at the row's start, so a longer trail is never a stretched one. */
-  html:active-view-transition-type(pages)::view-transition-group(zerops-page-crumbs) {
+  /* A step's two drawings fade over the same 200 ms, so what both hold never dims; each keeps
+     its own size at the step's start, so a longer step is never a stretched one. */
+  html::view-transition-group(*.page-crumb) {
     animation-duration: 200ms;
     animation-timing-function: var(--ease-out-strong);
   }
 
-  html:active-view-transition-type(pages)::view-transition-old(zerops-page-crumbs),
-  html:active-view-transition-type(pages)::view-transition-new(zerops-page-crumbs) {
+  html::view-transition-old(*.page-crumb),
+  html::view-transition-new(*.page-crumb) {
     height: 100%;
     object-fit: none;
     object-position: left top;
@@ -98,19 +101,12 @@
     animation-delay: 60ms;
   }
 
-  html:active-view-transition-type(settings-room) [data-settings-pages] {
+  html:not([data-page-arrived]):active-view-transition-type(settings-room) [data-settings-pages] {
     view-transition-name: settings-pages;
   }
 
-  html:active-view-transition-type(settings)::view-transition {
-    pointer-events: none;
-  }
-
-  html:active-view-transition-type(settings)::view-transition-old(settings-pages),
-  html:active-view-transition-type(settings)::view-transition-new(settings-pages) {
-    height: 100%;
-    object-fit: none;
-    object-position: left top;
+  html[data-page-arrived]:active-view-transition-type(settings-room) [data-settings-pages] {
+    animation: zerops-page-in var(--duration-base) var(--ease-out-strong) 60ms both;
   }
 
   html:active-view-transition-type(settings)::view-transition-group(settings-page) {
@@ -120,10 +116,6 @@
   html:active-view-transition-type(settings)::view-transition-old(settings-page),
   html:active-view-transition-type(settings)::view-transition-old(settings-pages) {
     animation: zerops-page-out var(--duration-quick) var(--ease-out-strong) both;
-  }
-
-  html:active-view-transition-type(settings)::view-transition-new(settings-pages) {
-    animation: zerops-page-in var(--duration-base) var(--ease-out-strong) 60ms both;
   }
 }
 
@@ -221,9 +213,13 @@
 
 /* A first Mate's face is one element as Create lands on its page (`mate-birth`, the router's): from
    the New project page, or from an account's first run, where it is the screen's hero, to the
-   page's seat. The rest of the window cross-fades under it, the menu arriving with the page. A
-   dialog over the first run holds the face that goes. */
+   page's seat. The window being left fades out over the next one, the menu arriving with the page.
+   A dialog over the first run holds the face that goes. */
 @media (prefers-reduced-motion: no-preference) {
+  html[data-page-arrived]:active-view-transition-type(mate-birth) {
+    view-transition-name: none;
+  }
+
   html:active-view-transition-type(mate-birth) [role="dialog"] .mate-face-preview,
   html:active-view-transition-type(mate-birth) [data-mate-stage-face] {
     view-transition-name: first-mate-face;
@@ -234,36 +230,51 @@
     animation-timing-function: var(--ease-out-strong);
   }
 
-  html:active-view-transition-type(mate-birth)::view-transition-old(root),
-  html:active-view-transition-type(mate-birth)::view-transition-new(root) {
+  html:active-view-transition-type(mate-birth)::view-transition-old(root) {
     animation-duration: var(--duration-base);
   }
 }
 
 /* On mobile, morph the expanded hero composer into the compact docked
-   composer while it moves; the rest of the app remains visually stationary. */
-html[data-mobile-composer-route-transition="true"]::view-transition-old(root),
-html[data-mobile-composer-route-transition="true"]::view-transition-new(root) {
-  animation: none;
+   composer while it moves; the rest of the app remains visually stationary.
+   The old composer is a picture; the docked one is live and travels with it
+   (`runMobileComposerTransition` measures how far). */
+html[data-mobile-composer-route-transition] {
+  view-transition-name: none;
 }
 
-html[data-mobile-composer-route-transition="true"]::view-transition-group(t3-mobile-composer) {
-  animation-duration: var(--duration-slow);
-  animation-timing-function: var(--ease-in-out-strong);
+html[data-mobile-composer-route-transition="leaving"] [data-mobile-composer] {
+  view-transition-name: t3-mobile-composer;
 }
 
-html[data-mobile-composer-route-transition="true"]::view-transition-image-pair(t3-mobile-composer) {
-  isolation: isolate;
+html[data-mobile-composer-route-transition="leaving"] [data-mobile-draft-headline] {
+  view-transition-name: t3-mobile-draft-headline;
 }
 
-html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobile-composer) {
+html[data-mobile-composer-route-transition]::view-transition-group(t3-mobile-composer) {
+  animation: t3-mobile-composer-go var(--duration-slow) var(--ease-in-out-strong) both;
+}
+
+html[data-mobile-composer-route-transition]::view-transition-old(t3-mobile-composer) {
   animation: t3-mobile-composer-old var(--duration-slow) var(--ease-in-out-strong) both;
-  mix-blend-mode: normal;
 }
 
-html[data-mobile-composer-route-transition="true"]::view-transition-new(t3-mobile-composer) {
-  animation: t3-mobile-composer-new var(--duration-slow) var(--ease-in-out-strong) both;
-  mix-blend-mode: normal;
+html[data-mobile-composer-route-transition="arrived"] [data-mobile-composer] {
+  animation:
+    t3-mobile-composer-come var(--duration-slow) var(--ease-in-out-strong) both,
+    t3-mobile-composer-new var(--duration-slow) var(--ease-in-out-strong) both;
+}
+
+@keyframes t3-mobile-composer-go {
+  to {
+    translate: 0 var(--mobile-composer-travel, 0px);
+  }
+}
+
+@keyframes t3-mobile-composer-come {
+  from {
+    translate: 0 calc(-1 * var(--mobile-composer-travel, 0px));
+  }
 }
 
 /* The expanded and compact composers have different internal layouts. Use a
@@ -291,11 +302,11 @@ html[data-mobile-composer-route-transition="true"]::view-transition-new(t3-mobil
   }
 }
 
-html[data-mobile-composer-route-transition="true"]::view-transition-group(t3-mobile-draft-headline) {
+html[data-mobile-composer-route-transition]::view-transition-group(t3-mobile-draft-headline) {
   animation-duration: var(--duration-quick);
 }
 
-html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobile-draft-headline) {
+html[data-mobile-composer-route-transition]::view-transition-old(t3-mobile-draft-headline) {
   animation: t3-mobile-draft-headline-exit var(--duration-quick) var(--ease-out-strong) both;
   mix-blend-mode: normal;
 }

@@ -4,26 +4,36 @@ import { create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, expect, it } from "vite-plus/test";
 
 import { Dialog } from "~/components/ui/dialog";
+import type { CreationReadsTrouble } from "~/zerops/creationReads";
 
+import { AddAutomatedMatesForm } from "./AddAutomatedMatesForm";
 import { ZeropsEnvironmentCreationForm } from "./ZeropsEnvironmentCreationDialog";
 import type { AccessHeld } from "./projects/ProjectAccessChips";
 
 let view: ReactTestRenderer | undefined;
 const globals = globalThis as Record<string, unknown>;
 beforeEach(() => {
-  globals.window = { matchMedia: () => ({ matches: false }) };
+  globals.Element = class {};
+  const heard = () => undefined;
+  globals.window = {
+    matchMedia: () => ({ matches: false }),
+    Element: globals.Element,
+    addEventListener: heard,
+    removeEventListener: heard,
+  };
 });
 afterEach(() => {
   act(() => view?.unmount());
   view = undefined;
   delete globals.window;
+  delete globals.Element;
 });
 
 /** A create form of the project Shop, at Zerops' limit where `limited`; what it sent. */
 function form(limited: boolean, names: TakenBotNames = { names: [], complete: true }) {
   const sent: Array<{ readonly accessChanges?: unknown }> = [];
   const given: { held: AccessHeld | undefined } = { held: undefined };
-  const drawn = (takenBotNames: TakenBotNames) =>
+  const drawn = (takenBotNames: TakenBotNames, unanswered?: CreationReadsTrouble) =>
     createElement(
       Dialog,
       { open: true, onOpenChange: () => undefined },
@@ -31,6 +41,7 @@ function form(limited: boolean, names: TakenBotNames = { names: [], complete: tr
         groupName: "Shop",
         defaultName: "Quinn",
         takenBotNames,
+        unanswered,
         proposeAnotherName: () => "Rhea",
         tier: { kind: "tier", tier: "stage", revision: "r1" } as never,
         recipe: "present",
@@ -54,11 +65,12 @@ function form(limited: boolean, names: TakenBotNames = { names: [], complete: tr
     act(() => root.findByType("form").props.onSubmit({ preventDefault: () => undefined }));
   const submitButton = () =>
     root.find((node) => node.type === "button" && node.props.type === "submit");
-  const read = (now: TakenBotNames) => act(() => view!.update(drawn(now)));
+  const read = (now: TakenBotNames, unanswered?: CreationReadsTrouble) =>
+    act(() => view!.update(drawn(now, unanswered)));
   return { sent, submit, submitButton, given, read };
 }
 
-// witness: apps/web/src/components/zerops/ZeropsNewMateForm.tsx | if (closed !== undefined || limited) return; → if (closed !== undefined) return;
+// witness: apps/web/src/components/zerops/ZeropsNewMateForm.tsx | if (closed !== undefined || limited || ended) return; → if (closed !== undefined || ended) return;
 it("MN-LIMIT-MATE: New Mate at Zerops' project limit holds Add and Enter sends nothing; below it, it sends; breaks: a Mate whose project Zerops is certain to refuse is asked for", () => {
   const full = form(true);
   full.submit();
@@ -93,4 +105,61 @@ it("MN-ADD-KEPT: Add pressed before the Mates' names are read goes once when the
   mate.read({ names: ["Quinn"], complete: true });
   mate.read({ names: ["Quinn"], complete: true });
   expect(mate.sent).toMatchObject([{ name: "Rhea" }]);
+});
+
+// witness: apps/web/src/components/zerops/ZeropsNewMateForm.tsx | if (ended && pressedFor !== null) setPressedFor(null); → ;
+it("MN-ADD-ENDS: Add pressed on names that are not coming is let go, and once they are read it waits for another press; breaks: Add spins for ever, or adds a Mate long after its person gave up", () => {
+  const mate = form(false, { names: [], complete: false });
+  mate.submit();
+  expect(mate.submitButton().props["aria-busy"]).toBe(true);
+  mate.read(
+    { names: [], complete: false },
+    { line: "Mate's servers aren't reachable. Reconnecting…", ends: true },
+  );
+  expect(mate.submitButton().props["aria-busy"]).toBeUndefined();
+  expect(mate.submitButton().props.disabled).toBe(true);
+  mate.read({ names: [], complete: true });
+  expect(mate.sent).toHaveLength(0);
+  mate.submit();
+  expect(mate.sent).toHaveLength(1);
+});
+
+// witness: apps/web/src/components/zerops/AddAutomatedMatesForm.tsx | if (ended && waitingPress) setWaitingPress(false); → ;
+it("MN-ADD-ENDS-AUTOMATED: Automated Mates' Add on names that are not coming is let go with the reason, and adds none by itself once they are read; breaks: automated Mates start long after their person gave up", () => {
+  let sent = 0;
+  const why = "Mate's servers aren't reachable. Reconnecting…";
+  const drawn = (complete: boolean, unanswered?: CreationReadsTrouble) =>
+    createElement(
+      Dialog,
+      { open: true, onOpenChange: () => undefined },
+      createElement(AddAutomatedMatesForm, {
+        groupName: "Shop",
+        firstName: "Quinn",
+        propose: () => "Rhea",
+        takenBotNames: { names: [], complete },
+        unanswered,
+        tintFor: () => "coral" as const,
+        tier: { kind: "tier", tier: "stage", revision: "r1" } as never,
+        tierLoading: false,
+        sources: { kind: "reading" },
+        boardLink: null,
+        keyState: "unknown",
+        admin: true,
+        limits: undefined,
+        onCancel: () => undefined,
+        onCreate: () => (sent += 1),
+      }),
+    );
+  act(() => {
+    view = create(drawn(false));
+  });
+  const { root } = view!;
+  act(() => root.findByType("form").props.onSubmit({ preventDefault: () => undefined }));
+  act(() => view!.update(drawn(false, { line: why, ends: true })));
+  const add = root.find((node) => node.type === "button" && node.props.type === "submit");
+  expect(add.props["aria-busy"]).toBeUndefined();
+  expect(add.props.disabled).toBe(true);
+  expect(root.findAll((node) => node.type === "p" && node.props.children === why)).toHaveLength(1);
+  act(() => view!.update(drawn(true)));
+  expect(sent).toBe(0);
 });

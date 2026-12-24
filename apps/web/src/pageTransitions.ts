@@ -1,5 +1,6 @@
 /**
- * Going from one page to another is one view transition: the page's content cross-fades and nothing
+ * Going from one page to another is one view transition, a picture of the page being left over the
+ * next one, which takes presses from its first frame: the page's content cross-fades and nothing
  * else changes (`index.css`, "pages"). The menu stands, and where both pages have the app bar its
  * raised place slides between the project's pages, and from its Mate back to it. Among settings'
  * own pages the bar stands and the page fades under it (`settings`). A New project's Create is one
@@ -17,7 +18,7 @@ import { prefersReducedMotion } from "~/lib/reducedMotion";
 
 /** The transition's type, as `index.css` selects it (`:active-view-transition-type(pages)`). */
 const PAGES = "pages";
-/** With it, the trail above the page's title is one element across the two pages. */
+/** With it, the trail above the page's title goes across the two pages step by step. */
 const PAGES_TRAIL = "pages-trail";
 /** New project's Create landing on its first Mate's view: the face goes with it. */
 const MATE_BIRTH = "mate-birth";
@@ -131,7 +132,8 @@ export function pagesViewTransition():
 
 /**
  * Marks the root from a navigation's next page being drawn until another navigation begins. The
- * browser gives no press to a page it has captured, so only the page being left is captured.
+ * browser gives no press to what it has captured of a page, so only the page being left is captured
+ * whole, whatever the transition.
  */
 export function markPageArrival(router: {
   startViewTransition: (update: () => Promise<void>) => void;

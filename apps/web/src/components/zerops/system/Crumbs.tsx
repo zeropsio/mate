@@ -3,7 +3,7 @@
  * opens the page it names (`pageTrail`).
  */
 import { useNavigate } from "@tanstack/react-router";
-import { Fragment, useMemo } from "react";
+import { Fragment, useMemo, type CSSProperties } from "react";
 
 import {
   WorkspaceBreadcrumb,
@@ -42,23 +42,35 @@ export function usePageTrail(input: { readonly here?: string | undefined }): Rea
   );
 }
 
+/**
+ * What a page's transition carries of a trail on its own (`foundation.css`): each step's words and
+ * the mark before it, by their place in the trail. The press around the words stays with the page.
+ */
+const crumbLayer = (name: string) => ({
+  "data-crumb-layer": "",
+  style: { "--crumb-layer": `crumb-${name}` } as CSSProperties,
+});
+
 /** Props: `trail` (from `usePageTrail`, or any `Crumb`s). The last step without `onClick` is the page. */
 export function Crumbs({ trail }: { readonly trail: ReadonlyArray<Crumb> }) {
   return (
-    // One element across the overview's pages (`page-crumbs`, index.css): going from a project to
-    // its place the shared steps hold still and only the last one changes.
+    // From one page to the next the steps both share hold still and only the last one changes.
     <WorkspaceBreadcrumb ariaLabel="Breadcrumb" className="page-crumbs min-w-0">
       {trail.map((crumb, index) => (
         <Fragment key={`${String(index)}:${crumb.label}`}>
-          {index === 0 ? null : <WorkspaceBreadcrumbSeparator />}
+          {index === 0 ? null : (
+            <WorkspaceBreadcrumbSeparator {...crumbLayer(`${String(index)}-mark`)} />
+          )}
           <WorkspaceBreadcrumbItem className="min-w-0 shrink" current={crumb.onClick === undefined}>
             {crumb.onClick === undefined ? (
-              <span aria-current="page" className="min-w-0 truncate">
+              <span aria-current="page" className="min-w-0 truncate" {...crumbLayer(String(index))}>
                 {crumb.label}
               </span>
             ) : (
               <InlineButton className="min-w-0" onClick={crumb.onClick} tone="muted">
-                <span className="min-w-0 truncate">{crumb.label}</span>
+                <span className="min-w-0 truncate" {...crumbLayer(String(index))}>
+                  {crumb.label}
+                </span>
               </InlineButton>
             )}
           </WorkspaceBreadcrumbItem>
