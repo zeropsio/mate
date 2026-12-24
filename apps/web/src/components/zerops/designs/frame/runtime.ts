@@ -135,6 +135,9 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     "[data-mate-missing]>*{display:none!important}" +
     "[data-mate-missing]::before{content:attr(data-mate-missing)}" +
     "[data-mate-editing]{outline:none!important;cursor:text}" +
+    // The browser breaks long words of what is written in (`overflow-wrap: break-word` for every
+    // contenteditable): words typed stand as they will stand after, by the page's own rule.
+    ":where([data-mate-editing],[data-mate-editing] *){overflow-wrap:inherit}" +
     // A page loaded before its fonts are in shows its ground only, never its words in another face.
     "html[data-mate-fonts-wait] body *{visibility:hidden!important}" +
     // A component's empty places, shown as spots while one is dragged or its instance selected.
