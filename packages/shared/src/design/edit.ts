@@ -1446,7 +1446,8 @@ export function runsOf(text: string, tree: ScreenTree, node: NodeId): ReadonlyAr
 /**
  * Where among a line of words a thing stands in a page (SAVES-OPS §2): its parent's loose words
  * before it, blanks left out, from its sibling before it (the parent's start where none), and
- * whether a blank stands right before and right after it. None where the parent holds no words.
+ * whether a blank stands right before and right after it. None where the parent holds no words
+ * and no word space stands beside it.
  */
 export function amongWordsOf(
   text: string,
@@ -1456,18 +1457,18 @@ export function amongWordsOf(
   const one = tree.nodes.get(node);
   const parent =
     one?.parent === undefined || one.parent === null ? undefined : tree.nodes.get(one.parent);
-  if (
-    one === undefined ||
-    parent === undefined ||
-    looseRuns(text, tree.nodes, parent.id).length === 0
-  )
-    return undefined;
+  if (one === undefined || parent === undefined) return undefined;
   const siblings = parent.children;
   const at = siblings.indexOf(node);
   const prev = at > 0 ? tree.nodes.get(siblings[at - 1]!) : undefined;
   const next = at + 1 < siblings.length ? tree.nodes.get(siblings[at + 1]!) : undefined;
   const before = text.slice(prev?.range[1] ?? parent.startTag[1], one.range[0]);
   const after = text.slice(one.range[1], next?.range[0] ?? parent.endTag?.[0] ?? parent.range[1]);
+  // Things side by side on one line with a blank between them (two links) are a line too: the
+  // blank is read as a word space; blanks with a line break are the page's layout.
+  const spaced = (gap: string) => /^[ \t]+$/u.test(gap);
+  if (looseRuns(text, tree.nodes, parent.id).length === 0 && !spaced(before) && !spaced(after))
+    return undefined;
   return {
     chars: before.replace(/\s/gu, "").length,
     spaceBefore: /\s$/u.test(before),

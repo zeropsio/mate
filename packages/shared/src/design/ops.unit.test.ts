@@ -885,7 +885,7 @@ describe("structure decided by the order", () => {
     });
   });
 
-  // witness: packages/shared/src/design/ops.ts | if (entry !== undefined && parent.kids.indexOf(entry) > 0) return { after, named, past }; → if (false) return { after, named, past };
+  // witness: packages/shared/src/design/ops.ts |       if (entry !== undefined && parent.kids.indexOf(entry) > 0) →       if (false)
   it("DSG-OPS-STEPORDER: A step's moves are laid one after another in the step's order, whatever their ids; breaks: the paragraphs Ana takes out of a section in one ungroup come out in another order than she sees", () => {
     const base = project(page("<p>X</p>", "<section><p>C</p><p>A</p><p>B</p></section>"));
     const [x, section, c, a, b] = [...base.ids.values()];
@@ -899,7 +899,7 @@ describe("structure decided by the order", () => {
     expect([...pageNow(FILE, base, [out]).ids.values()]).toEqual([x, a, b, c, section]);
   });
 
-  // witness: packages/shared/src/design/ops.ts | if (entry !== undefined && parent.kids.indexOf(entry) > 0) return { after, named, past }; → if (false) return { after, named, past };
+  // witness: packages/shared/src/design/ops.ts |       if (entry !== undefined && parent.kids.indexOf(entry) > 0) →       if (false)
   it("DSG-OPS-PARENTLATER: What goes into an element moved later is laid in the order it went in; breaks: Ana's second card in a box she then moved lands before her first", () => {
     const base = project(page("<div>Box</div>", "<div>Shelf</div>"));
     const [box, shelf] = [...base.ids.values()];

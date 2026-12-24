@@ -588,9 +588,12 @@ function amongWords(gap: string, among: DesignAmong): readonly [string, string] 
   // A line break among the blanks is the parent's layout: it stays as it stands.
   const blank = run.includes("\n") ? run : " ";
   if (at === 0 && run.includes("\n")) return [run, `${among.spaceAfter ? run : ""}${right}`];
-  // A blank neither side had (somebody's since) stays, before the thing.
-  const before = among.spaceBefore || (run !== "" && !among.spaceAfter) ? blank : "";
-  return [`${words}${before}`, `${among.spaceAfter ? blank : ""}${right}`];
+  // A blank neither side had (somebody's since, or a gone neighbour's) stays with the words it
+  // stands before; at the gap's end, with those before it.
+  const stray = run !== "" && !among.spaceBefore && !among.spaceAfter;
+  const before = among.spaceBefore || (stray && right === "") ? blank : "";
+  const after = among.spaceAfter || (stray && right !== "") ? blank : "";
+  return [`${words}${before}`, `${after}${right}`];
 }
 
 /** Elements side by side with the raw text between them, as a piece wrote it. */
@@ -932,6 +935,8 @@ interface Anchor {
   readonly after: Id | null;
   readonly named: boolean;
   readonly past: Stamp | null;
+  /** Where among the words after `after` it goes (its own, or added to a gone neighbour's). */
+  readonly among?: DesignAmong;
 }
 /** A moment in the order: an op's stamp and its place in its step. */
 type Said = Pick<Placed, "stamp" | "at">;
@@ -1145,7 +1150,12 @@ function foldPage(
       ...(history.get(one.op.id) ?? []),
       one.op.op === "delete"
         ? { parent: "", after: null, said: one }
-        : { parent: one.op.parent, after: one.op.after, said: one },
+        : {
+            parent: one.op.parent,
+            after: one.op.after,
+            ...(one.op.among === undefined ? {} : { among: one.op.among }),
+            said: one,
+          },
     ]);
   // Where a neighbour that does not stand stood: by the base and the steps here alone (its latest
   // delete, else its first move's or put's place). Never by `gone`: each Mate gathers its own, and
@@ -1430,6 +1440,19 @@ function foldPage(
   ): Anchor | "wait" => {
     let after = at.after;
     let named = true;
+    // Where among the words: its own count after its neighbour, and where it takes a gone
+    // neighbour's place, that one's count before it added (the two gaps are one now).
+    let among = at.among;
+    const takes = (then: Place) => {
+      among =
+        among === undefined || then.among === undefined
+          ? undefined
+          : {
+              chars: then.among.chars + among.chars,
+              spaceBefore: among.chars === 0 ? then.among.spaceBefore : among.spaceBefore,
+              spaceAfter: among.spaceAfter,
+            };
+    };
     // The stamp of the last neighbour whose place it takes: past what was placed after that one.
     let past: Stamp | null = null;
     // The moment of the page the place names its neighbour on; a place followed to names its own.
@@ -1439,6 +1462,7 @@ function foldPage(
       seen.add(after);
       const then = moving.has(after) ? asOf(after, when) : undefined;
       if (moving.has(after) && movedSince(after, when) && then?.parent === parent.id) {
+        takes(then);
         after = then.after;
         past = then.said.stamp;
         when = then.seen ?? then.said;
@@ -1446,7 +1470,8 @@ function foldPage(
         continue;
       }
       const entry = entryOf(doc, after);
-      if (entry !== undefined && parent.kids.indexOf(entry) > 0) return { after, named, past };
+      if (entry !== undefined && parent.kids.indexOf(entry) > 0)
+        return { after, named, past, ...(among === undefined ? {} : { among }) };
       if (
         patient &&
         pending.includes(after) &&
@@ -1455,13 +1480,22 @@ function foldPage(
       )
         return "wait";
       if (then?.parent === parent.id) {
+        takes(then);
         after = then.after;
         past = then.said.stamp;
         when = then.seen ?? then.said;
-      } else after = away.get(after)?.after ?? null;
+      } else {
+        after = away.get(after)?.after ?? null;
+        among = undefined;
+      }
       named = false;
     }
-    return { after: null, named: named && at.after === null, past };
+    return {
+      after: null,
+      named: named && at.after === null,
+      past,
+      ...(among === undefined ? {} : { among }),
+    };
   };
   /** Its index among its parent's elements: after its neighbour, past the ones placed later. */
   // (`Anchor` below: the neighbour, whether its op named it, and whose place it takes.)
@@ -1470,22 +1504,24 @@ function foldPage(
     const { kids } = parent;
     const entry = anchor.after === null ? undefined : entryOf(doc, anchor.after);
     let index = entry === undefined ? 0 : (kids.indexOf(entry) + 1) / 2;
-    let named = anchor.named;
+    let among = anchor.among;
     // Where the neighbour whose place it takes stood: past what went there after that one.
     if (anchor.past !== null)
       while (
         2 * index + 1 < kids.length &&
         later(stampOf(idOfKid(doc, kids[2 * index + 1] as El | Shape)), anchor.past)
-      )
+      ) {
         index++;
+        among = undefined;
+      }
     while (
       2 * index + 1 < kids.length &&
       later(stampOf(idOfKid(doc, kids[2 * index + 1] as El | Shape)), at.stamp)
     ) {
       index++;
-      named = false;
+      among = undefined;
     }
-    return { index, named };
+    return { index, among };
   };
   // What stands by the steps first, in the order; then what goes back to where it stood before a
   // step that is taken back, the newest first: taking back is exact only in reverse.
@@ -1531,7 +1567,7 @@ function foldPage(
       const at = placeOf.get(id)!;
       const parent = elOf(doc, at.parent)!;
       const source = sourceFor(id)!;
-      const { index, named } = indexIn(parent, at, anchor!);
+      const { index, among } = indexIn(parent, at, anchor!);
       const ids = source.ids;
       // What an op places inside the piece goes on its own, keeping its bytes.
       const apart = (inner: El) => {
@@ -1542,7 +1578,6 @@ function foldPage(
           sources.set(inner.id, { block: asBlock(sourceOf(inner)), ids: idsIn(doc, inner) });
         return true;
       };
-      const among = named ? at.among : undefined;
       if (!place(doc, parent, index, source.block, (n) => ids[n] ?? nextOf(id, n), apart, among))
         failed.add(id);
     }
@@ -1766,16 +1801,8 @@ function foldPage(
         cut(doc, thing);
         const at = placeOf.get(id)!;
         const anchor = anchorOf(el, at, false) as Anchor;
-        const { index, named } = indexIn(el, at, anchor);
-        place(
-          doc,
-          el,
-          index,
-          block,
-          (n) => ids[n] ?? nextOf(id, n),
-          undefined,
-          named ? at.among : undefined,
-        );
+        const { index, among } = indexIn(el, at, anchor);
+        place(doc, el, index, block, (n) => ids[n] ?? nextOf(id, n), undefined, among);
       }
     }
   }

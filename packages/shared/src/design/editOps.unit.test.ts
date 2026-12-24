@@ -269,7 +269,7 @@ const stepOn = (
   return made;
 };
 
-// witness: packages/shared/src/design/ops.ts | const among = named ? at.among : undefined; → const among = undefined;
+// witness: packages/shared/src/design/ops.ts |     let among = anchor.among; →     let among = undefined as DesignAmong | undefined;
 it("DSG-EDIT-OPS-AMONG: A word dragged out of a sentence, or deleted, and taken back stands where it stood among the words, blanks included, from the base and from a project that saved the change; breaks: after Ana's ⌘Z “Words bold here” reads “Words here bold”", () => {
   const card = `<!doctype html><html><head><title>Home</title></head><body><p>Words <b>bold</b> here</p><h2>Plans</h2></body></html>`;
   const ids = idsOf(card, "c0");
@@ -647,4 +647,35 @@ it("DSG-EDIT-OPS-PICKORDER: Several things grouped, moved, copied or deleted mak
       ).toBe(plain(made!));
     }
   }
+});
+
+// witness: packages/shared/src/design/ops.ts |               chars: then.among.chars + among.chars, →               chars: among.chars,
+it("DSG-OPS-AMONGGONE: A thing whose neighbour leaves stays where it stands among the words: Ana drags a menu into the line right after its bold word and deletes the bold word; the menu stays before “here”, from the page and from the save between; breaks: the menu jumps behind “here”", () => {
+  const page = `<!doctype html><html><head><title>Home</title></head><body><div>Words <b>bold</b> here</div><nav><a href="#">One</a> <a href="#">Two</a></nav></body></html>`;
+  const file = "home.html";
+  const ids = idsOf(page, "c0");
+  const drag = stepOn(
+    { text: page, ids },
+    { kind: "move", nodes: [tagged(page, "nav")], parent: tagged(page, "div"), index: 1 },
+    1,
+  );
+  const dragged = pageNow(file, { text: page, ids }, [drag]);
+  const gone = stepOn(
+    { text: dragged.text, ids: dragged.ids },
+    { kind: "remove", nodes: [tagged(dragged.text, "b")] },
+    2,
+  );
+  for (const base of [
+    { text: page, ids },
+    { text: dragged.text, ids: dragged.ids },
+  ])
+    expect(pageNow(file, base, [drag, gone]).text).toContain(
+      `<div>Words <nav><a href="#">One</a> <a href="#">Two</a></nav> here</div>`,
+    );
+});
+
+// witness: packages/shared/src/design/edit.ts |   if (looseRuns(text, tree.nodes, parent.id).length === 0 && !spaced(before) && !spaced(after)) →   if (looseRuns(text, tree.nodes, parent.id).length === 0)
+it("DSG-EDIT-OPS-WORDSPACE: Things side by side with a word space between them keep it when they come back: Ana ungroups a menu of two links and takes it back, and “One Two” reads as before; breaks: the links come back as “OneTwo”", () => {
+  const page = `<!doctype html><html><head><title>Home</title></head><body><div>Words <nav><a href="#">One</a> <a href="#">Two</a></nav> here</div></body></html>`;
+  expect(course(page, [(text) => ({ kind: "unwrap", node: tagged(text, "nav") })])).toEqual([]);
 });
