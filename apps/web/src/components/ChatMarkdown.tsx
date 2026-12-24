@@ -1675,7 +1675,11 @@ function ChatMarkdownWorkspaceImage(props: MarkdownWorkspaceFile & { readonly pa
     told?.asset ?? props.path,
     true,
     undefined,
-    told ?? (size.kind === "known" ? size : undefined),
+    told?.width !== undefined && told.height !== undefined
+      ? { width: told.width, height: told.height }
+      : size.kind === "known"
+        ? size
+        : undefined,
   );
   // Drawn before its Mate has told its size, it would take its shape under the reader once shown:
   // the conversation is placed out of sight until it has (`useTimelineRowReading`). A row drawn
