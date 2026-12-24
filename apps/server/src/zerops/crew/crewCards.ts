@@ -359,7 +359,8 @@ const crewArg = (of: { readonly crewName?: string }): string =>
 /**
  * The turn that asks the Mate for what only its platform tools give a crewmate's copy (a variable,
  * a service, a lease, a deploy): its copy's environment is the Mate's duty, never the person's. The
- * Mate gives it, then answers the crewmate with `crew_answer`, which lets its piece go on.
+ * Mate gives it, then answers the crewmate with `crew_answer`, which lets its piece go on. What the
+ * Mate may do in that copy is said here, before it reaches for git.
  */
 export const crewMateAsk = (piece: {
   /** The crew's name, which the Mate's tools take; absent, it has none. */
@@ -379,6 +380,9 @@ export const crewMateAsk = (piece: {
     text:
       `${CREW_REPORT_OPENER}\n${piece.builder} waits on you for ${on}, building “${piece.title}” (piece ${piece.number}): ${why}\n` +
       `Give it what it asks with your platform tools: a variable, a service, a lease, a deploy or a dev server's setup. ` +
+      `Its copy moves only by the crew's engine: never commit, merge, reset, check out or rebase in it, also when asked, since a copy that loses work the crew saved in it stops its piece. ` +
+      `Code the run landed after its piece started ${piece.builder} takes into its copy itself with crew_take_landed: tell it that. ` +
+      `A file it asks for you may write into its copy and leave uncommitted, since the crew saves it with its work, except a .env or key file the repository does not ignore, which stops the piece. ` +
       `Then tell ${piece.builder} what you did with crew_answer${crewArg(piece)} piece=${piece.number}; if you cannot give it, say why there. ` +
       `Never ask the person for it: it is your duty, and ${piece.builder} waits for your answer.`,
     card: {

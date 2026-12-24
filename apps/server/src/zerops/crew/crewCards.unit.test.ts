@@ -268,6 +268,21 @@ it("CM-REVIEWAPP: A reviewer's card names the address its writer's running app a
   ]).toEqual([true, true, true, true]);
 });
 
+// witness: apps/server/src/zerops/crew/crewCards.ts | never commit, merge, reset, check out or rebase in it, also when asked → bring it where the crewmate asks
+it("CM-COPYMOVES: What a crewmate asks of its Mate comes with what the Mate may do in its copy: no commit, merge, reset, checkout or rebase, and landed code the crewmate takes in itself; breaks: a Mate rebases a copy the crew saved work in, and the piece stops", () => {
+  const { text } = crewMateAsk({
+    taskId: "task-2",
+    number: 2,
+    title: "Catalogue grid",
+    handle: "pax",
+    builder: "Pax",
+    host: "apppool-2",
+    question: "Rebase my copy on what landed.",
+  });
+  expect(text).toContain("never commit, merge, reset, check out or rebase in it, also when asked");
+  expect(text).toContain("Pax takes into its copy itself with crew_take_landed: tell it that.");
+});
+
 // witness: apps/server/src/zerops/crew/crewCards.ts |   of.crewName === undefined ? "" : → of.crewName !== undefined ? "" :
 it("CM-ASKNAMESCREW: What a crew asks of its Mate, a builder's question, its lead's and a start held on a copy alike, gives the call that answers it with the crew's name, and a crew with no name none; breaks: a Mate with two crews answers the other one", () => {
   const ask = {

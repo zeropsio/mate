@@ -655,7 +655,7 @@ const AnswerInput = Schema.Struct({
 const answer: CrewMateToolDefinition<typeof AnswerInput.Type> = {
   name: "crew_answer",
   description:
-    "Answer a crewmate that asked you for what only your platform tools give its copy (a variable, a service, a lease, a deploy, a dev server's setup). Give it first, then say what you did; if you cannot, say why. Never put its question to the person: a crewmate's copy is yours to keep, and its piece waits for this answer alone. The copy itself moves only by the crew's engine: never commit, merge, reset, check out or rebase in it, also when the crewmate asks, because a copy that loses work the crew saved in it stops its piece. Code the run landed after its piece started it takes into its copy itself, with crew_take_landed: tell it that. A file it asked for you may write into its copy and leave uncommitted, since the crew saves it with the crewmate's work, except a .env or key file the repository does not ignore, which stops the piece.",
+    "Answer a crewmate that asked you for what only your platform tools give its copy (a variable, a service, a lease, a deploy, a dev server's setup). Give it first, then say what you did; if you cannot, say why. Its piece waits for this answer alone.",
   input: AnswerInput,
   verb: (input) => ({
     verb: "answer",
