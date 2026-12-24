@@ -40,6 +40,7 @@ import {
   type Joined,
 } from "@t3tools/shared/design/join";
 import {
+  fileNow,
   fileOps,
   type GonePlaces,
   type IdText,
@@ -1043,13 +1044,25 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
    * only its own steps, so only here is it seen that somebody changed inside what the undone step
    * added, which then stays and is told. Its stamp stays the canvas's.
    */
-  const undoneHere = (
-    record: DesignRecord,
-    step: OpStep,
-  ): { readonly step: OpStep; readonly told: ReadonlyArray<{ readonly op: Op }> } => {
-    const all = [...record.log, ...record.mine, ...record.theirs].map((one) => one.step);
-    return undoneAgain(step, all, idMapOf(record.folder[step.file]?.ids ?? []));
-  };
+  const undoneHere = (record: DesignRecord, step: OpStep, earlier: ReadonlyArray<OpStep>) =>
+    Effect.gen(function* () {
+      if (!step.ops.some((op) => op.op === "undo")) return { step, told: [] };
+      const known = [
+        ...[...record.log, ...record.mine, ...record.theirs].map((one) => one.step),
+        ...earlier,
+      ];
+      // What the same write put down before it (a deletion taken back) stands for it already.
+      const before = earlier.filter((one) => one.file === step.file);
+      const ids =
+        before.length === 0
+          ? idMapOf(record.folder[step.file]?.ids ?? [])
+          : (fileNow(
+              step.file,
+              yield* idTextOf(step.file, record.project[step.file]),
+              known.filter((one) => one.file === step.file),
+            ).file?.ids ?? idMapOf(record.folder[step.file]?.ids ?? []));
+      return undoneAgain(step, known, ids);
+    });
 
   /**
    * Steps that name elements by a `c:` name this Mate calls otherwise (another Mate first read the
@@ -2635,7 +2648,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               took.push({ seat: from, clock });
             // An undo is made again here, on all this Mate knows of the file: only it sees that
             // somebody changed inside what the undone step added (`keep`).
-            const undone = undoneHere(record, { seat: from, clock, file, ops });
+            const undone = yield* undoneHere(record, { seat: from, clock, file, ops }, made);
             const step = undone.step;
             notes.push(...undone.told.map(({ op }) => ({ mine: { step, by }, op })));
             if (
