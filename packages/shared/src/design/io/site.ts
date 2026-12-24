@@ -449,9 +449,9 @@ function devicePagesOf(
  * the phone's, a desktop page on a phone's window among the phone's too. It has room of its own,
  * and stands still while a page moves to the next. It stands in a closed shadow root, so a design's
  * own script that walks every link or button never meets it and the page's styles do not reach it;
- * the page's foot is padded by its height; and where the page pins something to the window's foot
- * (a Reserve bar on a phone), it stands over that, never on it. Not in a page opened over another
- * (`data-open`), which has its own way back.
+ * the page's foot is padded by its height; where the page pins something to the window's foot (a
+ * Reserve bar on a phone) it stands over that, and where a press of the page lies under it, it steps
+ * aside (`WAY_STANDS`). Not in a page opened over another (`data-open`), which has its own way back.
  */
 const wayOf = (screens: ReadonlyArray<SiteScreen>, file: string): string => {
   const all = new Set(screens.map((screen) => screen.file));
@@ -499,8 +499,24 @@ const WAY_STANDS = `(() => {
   // A frame that holds a page says so by its name; at a link every page stands in the service's
   // own frame, so the page never guesses from \`top\`.
   if (window.name === "design-over") { way.remove(); document.getElementById("design-way-room")?.remove(); return; }
+  // What of the page a visitor presses: never under the way.
+  const PRESS = 'a[href],button,input,select,textarea,label,summary,[role="button"],[data-go],[data-open],[data-close],[tabindex]:not([tabindex="-1"])';
+  let over = 14;
+  let down = false;
+  const covers = () => {
+    const box = way.getBoundingClientRect();
+    const bottom = innerHeight - over;
+    const top = bottom - box.height;
+    const step = Math.max(16, (box.width - 16) / 8);
+    for (const y of [top + 2, (top + bottom) / 2, bottom - 2])
+      for (let x = box.left + 8; x <= box.right - 8; x += step)
+        for (const found of document.elementsFromPoint(x, y))
+          if (found !== way && found.closest(PRESS)) return true;
+    return false;
+  };
+  const place = () => way.style.setProperty("--away", down || covers() ? "calc(100% + 32px)" : "0px");
   const stand = () => {
-    let over = 14;
+    over = 14;
     for (const found of document.elementsFromPoint(innerWidth / 2, innerHeight - 6)) {
       if (found === way) continue;
       for (let at = found; at && at !== document.body && at !== document.documentElement; at = at.parentElement) {
@@ -512,28 +528,30 @@ const WAY_STANDS = `(() => {
       }
     }
     way.style.setProperty("--over", over + "px");
+    place();
   };
   // It steps aside while the page is read downwards and comes back as it is scrolled up, or at
-  // the page's end, where the page has room for it.
+  // the page's end, where the page has room for it; and wherever a press of the page lies under it.
   let last = 0;
   const aside = () => {
     const end = scrollY + innerHeight >= document.documentElement.scrollHeight - 8;
-    const down = scrollY > last + 4 && scrollY > 80;
-    const up = scrollY < last - 4;
-    if (end || up) way.style.setProperty("--away", "0px");
-    else if (down) way.style.setProperty("--away", "calc(100% + 32px)");
+    if (end || scrollY < last - 4) down = false;
+    else if (scrollY > last + 4 && scrollY > 80) down = true;
     last = scrollY;
   };
   addEventListener("load", stand);
   addEventListener("resize", stand);
-  addEventListener("scroll", () => { stand(); aside(); }, { passive: true });
+  // Once a frame: what lies under it is asked at a few points of it.
+  let framed = 0;
+  addEventListener("scroll", () => { aside(); framed ||= requestAnimationFrame(() => { framed = 0; stand(); }); }, { passive: true });
   // Escape goes back to the pages together, where the canvas was left.
   addEventListener("keydown", (event) => {
     if (event.key !== "Escape" || event.defaultPrevented) return;
     const at = new URLSearchParams(location.search).get("${VIEW_QUERY}");
     location.href = at && /^[-\\d.,]+$/.test(at) ? "index.html#" + at : "index.html";
   });
-  setTimeout(stand, 400);
+  // Again whenever the page's own layout changes: its classes built, its letters in, shown whole.
+  new ResizeObserver(() => stand()).observe(document.body);
 })();`;
 
 /**
