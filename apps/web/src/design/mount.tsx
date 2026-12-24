@@ -419,7 +419,7 @@ export const kitExecutors: AccountOperationExecutors = {
     submitGitCandidate: submitWithoutCredential,
     submitChatLink: submitWithoutCredential,
   },
-  zerops: { submit: refuseKitWrite },
+  zerops: { submit: refuseKitWrite, readProcessesAfresh: () => Promise.resolve(null) },
 };
 
 function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement {

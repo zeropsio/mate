@@ -77,6 +77,8 @@ import { OperationDetail } from "./RunOperationBubbles";
 import { useHoldReading } from "./runCardContext";
 import { PlanSteps } from "./RunPlanSteps";
 import { drawerEase, stepHeight } from "./stepHeight";
+import { CallRunsNow } from "./StepRunsNow";
+import { setupSaysRuns } from "./stepRunsNow.logic";
 import { useEasedRoom } from "./runRoom";
 import { backgroundBand, TASK_TONE, type BandLine } from "./workingBands.logic";
 
@@ -441,6 +443,7 @@ function useShutWhenItStopsOpening(open: boolean, opens: boolean, onShut: () => 
  */
 function DeployInstrument({
   operation,
+  saysRuns,
   environmentId,
   open,
   onToggle,
@@ -448,6 +451,8 @@ function DeployInstrument({
   detail,
 }: {
   readonly operation: ZeropsOperation;
+  /** What the platform runs for it stands under its row (`setupSaysRuns`). */
+  readonly saysRuns: boolean;
   readonly environmentId: EnvironmentId | null;
   readonly open: boolean;
   readonly onToggle: () => void;
@@ -514,6 +519,11 @@ function DeployInstrument({
           )
         }
       />
+      {running && saysRuns ? (
+        <div className="ps-8.5 pe-1.5">
+          <CallRunsNow environmentId={environmentId} since={operation.anchorAt} />
+        </div>
+      ) : null}
       {shown ? <InstrumentDetail>{detail}</InstrumentDetail> : null}
     </>
   );
@@ -821,6 +831,7 @@ function Instruments({
                 onToggle={() => toggle(operation.key)}
                 open={open.has(operation.key)}
                 operation={operation}
+                saysRuns={setupSaysRuns(operations)}
               />
             )}
           </Arriving>

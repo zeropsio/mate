@@ -1407,7 +1407,11 @@ export function mateProjectChangeLine(change: MateProjectChange | undefined) {
   const standing = change.standing;
   switch (standing.kind) {
     case "going":
-      return { kind: "mate-changing" as const, label: words.active, text: `${words.active}…` };
+      return {
+        kind: "mate-changing" as const,
+        label: `${words.active}…`,
+        text: `${words.active}…`,
+      };
     case "waiting":
       return {
         kind: "mate-changing" as const,

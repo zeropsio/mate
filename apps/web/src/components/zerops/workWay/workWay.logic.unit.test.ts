@@ -232,6 +232,16 @@ it("AB-WAYPLACEWORD: A place on the work's drawing says the version Production r
   ]).toEqual([{ p: undefined }, { p: "Release failed" }]);
 });
 
+// witness: apps/web/src/components/zerops/workWay/workWay.logic.ts | row.state?.away !== true && → true &&
+it("AB-WAYPLACEAWAY: Production on the work's drawing says what the platform does to its service, and its version again while a release builds beside it; breaks: the drawing says v0.1.2 live while Production's web restarts", () => {
+  const says = (state: PlaceRowRead["state"]) =>
+    wayPlacesOf([
+      place({ id: "p", kind: "production", name: "Production", version: "v0.1.2", state }),
+    ])[0]?.word;
+  expect(says({ word: "Restarting", tone: "info", moving: true, away: true })).toBe("Restarting");
+  expect(says({ word: "Deploying", tone: "info", moving: true })).toBe("v0.1.2 live");
+});
+
 // witness: apps/web/src/components/zerops/workWay/workWay.logic.ts |           ? Math.max(last.y + WAY.pitch + WAY.branchGap, WAY.firstTag) →           ? last.y + WAY.pitch
 it("AB-WAYLAYOUT: The work's drawing stands main's places a row apart down main's trunk, then each other branch's a little further apart, from its branch's one tag and down its own trunk; breaks: a release branch's Stage hangs on main's trunk with no gap, its tag over main's name", () => {
   const release = place({

@@ -294,20 +294,6 @@ export function mateMenuOffers(
     }
     return { setupOnly: true, entries };
   }
-  const deleteAction: MateMenuAction | undefined = verbs.delete
-    ? {
-        id: "delete",
-        label: deleteMateVerb(row.name),
-        variant: "destructive",
-        disabled: busy,
-        intent: { kind: "delete", candidate },
-      }
-    : undefined;
-  // A Mate still coming up holds Delete alone.
-  if (menu === "setup") {
-    return { setupOnly: true, entries: deleteAction === undefined ? [] : [deleteAction] };
-  }
-
   const moving = projectMoveOf(project);
   const moveRuns = moving.kind === "going" || moving.kind === "waiting";
   const restarting = mateRestartOf(project);
@@ -317,6 +303,20 @@ export function mateMenuOffers(
   const canRetry = operates && mateOperation?.standing.kind === "failed";
   const handingOver = mateHandOverOf(project);
   const handOverRuns = handingOver.kind === "going" || handingOver.kind === "waiting";
+  const deleteAction: MateMenuAction | undefined = verbs.delete
+    ? {
+        id: "delete",
+        label: deleteMateVerb(row.name),
+        variant: "destructive",
+        // HQ refuses a deletion while any of these holds the Mate's project.
+        disabled: busy || moveRuns || restartRuns || changeRuns || handOverRuns,
+        intent: { kind: "delete", candidate },
+      }
+    : undefined;
+  // A Mate still coming up holds Delete alone.
+  if (menu === "setup") {
+    return { setupOnly: true, entries: deleteAction === undefined ? [] : [deleteAction] };
+  }
 
   if (verbs.start || (canRetry && mateOperation?.kind === "mate_start")) {
     entries.push({

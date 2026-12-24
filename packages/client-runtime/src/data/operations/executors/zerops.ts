@@ -71,7 +71,13 @@ export function makeZeropsExecutor(input: {
   readonly demandDetail: (demand: DetailDemand) => () => void;
   /** Our successful write invalidates its organization's sampled detail. */
   readonly revalidate: (orgId: string, demand: DetailDemand) => void;
-}): OperationExecutor {
+}): OperationExecutor & {
+  /**
+   * Asks Zerops for the project's newest processes again and holds them until the returned
+   * release; `null` where they could not be read.
+   */
+  readonly readProcessesAfresh: (orgId: string, projectId: string) => Promise<(() => void) | null>;
+} {
   type AdmittedClient = VaultPlatform &
     AddressPlatform &
     Parameters<typeof enableSubdomainAccessExecutor>[0] &
@@ -149,7 +155,22 @@ export function makeZeropsExecutor(input: {
         }),
     };
   };
+  const readProcessesAfresh = async (orgId: string, projectId: string) => {
+    const demand = { family: "process", listing: "history", ownerId: projectId } as const;
+    const release = input.demandDetail(demand);
+    input.revalidate(orgId, demand);
+    const read = await input.readDetail(demand).catch(() => false);
+    if (
+      read &&
+      input.active() &&
+      readsOfState(input.store.state()).coverage(historyScope(orgId, projectId)) === "complete"
+    )
+      return release;
+    release();
+    return null;
+  };
   return {
+    readProcessesAfresh,
     isCurrent: () => input.active(),
     // A write whose effect is one process on one service is judged on its project's process
     // history read afresh: the one reader of Zerops processes is that detail, asked to be read
@@ -157,26 +178,11 @@ export function makeZeropsExecutor(input: {
     holdEffects: (intent) => {
       const effect = effectProcessOf(intent);
       if (effect === null) return null;
-      const demand = { family: "process", listing: "history", ownerId: effect.projectId } as const;
       return Effect.tryPromise({
         try: async () => {
-          const release = input.demandDetail(demand);
-          try {
-            input.revalidate(effect.orgId, demand);
-            const read = await input.readDetail(demand);
-            if (
-              !read ||
-              !input.active() ||
-              readsOfState(input.store.state()).coverage(
-                historyScope(effect.orgId, effect.projectId),
-              ) !== "complete"
-            )
-              throw new Error("The project's processes could not be read.");
-            return { release, absent: effect.absent };
-          } catch (cause) {
-            release();
-            throw cause;
-          }
+          const release = await readProcessesAfresh(effect.orgId, effect.projectId);
+          if (release === null) throw new Error("The project's processes could not be read.");
+          return { release, absent: effect.absent };
         },
         catch: (): StreamFault => ({
           outcome: "transient",

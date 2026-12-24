@@ -32,6 +32,7 @@ import {
   type OperationProgress,
   type Operations,
   type makeHqExecutor,
+  type makeZeropsExecutor,
 } from "@t3tools/client-runtime/data";
 import type { HqChatLink } from "@t3tools/shared/hqChatLinks";
 import type { HqAccessChange } from "@t3tools/client-runtime/zerops/hq";
@@ -53,8 +54,8 @@ export type PressIntent = OperationIntent | ((requestId: string) => OperationInt
 
 type OperationIntent = Parameters<Operations["submit"]>[0];
 
-/** How late Zerops may push a process it ran. */
-const RESTART_PUSH_MS = 60_000;
+/** How long until a project's processes that could not be read are asked for again. */
+const PROCESSES_AGAIN_MS = 5_000;
 
 /** One change a press acts on, in its organization. */
 interface PressedChange {
@@ -82,7 +83,8 @@ export interface AccountOperationExecutors {
       ReturnType<typeof makeHqExecutor>,
       "sendBaseRepair" | "submitGitCandidate" | "submitChatLink"
     >;
-  readonly zerops: OperationExecutor;
+  readonly zerops: OperationExecutor &
+    Pick<ReturnType<typeof makeZeropsExecutor>, "readProcessesAfresh">;
 }
 
 export interface AccountOperations {
@@ -278,34 +280,47 @@ export function accountOperations(
       // Navigation may never show restarts that end at once: a minute after the start they are over.
       let late = false;
       let seen = false;
-      // Zerops may push a restart up to a minute after it ran, so after HQ's last: only then is one
-      // it lists nowhere a restart that did not happen.
-      let settled = false;
-      let settling: ReturnType<typeof setTimeout> | undefined;
+      // Zerops may push a restart a minute after it ran, so a restart it has not shown counts as not
+      // done only once its processes were read again after HQ's restarts ended.
+      let asked = false;
+      let read = false;
+      let again: ReturnType<typeof setTimeout> | undefined;
       let ended = false;
       const cancels: Array<() => void> = [];
       const check = () => {
         if (ended) return;
         const shown = registry.get(shownAtom);
-        if (shown === "shown") seen = true;
-        if (shown !== "shown" && seen && settling === undefined)
-          settling = setTimeout(() => {
-            settled = true;
+        if (shown === "shown") {
+          seen = true;
+          asked = read = false;
+        } else if ((seen || late) && !asked) {
+          asked = true;
+          void executors.zerops.readProcessesAfresh(orgId, projectId).then((release) => {
+            if (release === null) {
+              again = setTimeout(() => {
+                asked = false;
+                check();
+              }, PROCESSES_AGAIN_MS);
+              return;
+            }
+            read = asked;
             check();
-          }, RESTART_PUSH_MS);
-        const over = shown !== "shown" && (settled || (late && !seen));
-        const read = serviceRestartsRead(
+            release();
+          });
+        }
+        const said = serviceRestartsRead(
           registry.get(processesAtom).processes ?? [],
           before,
+          readsOfState(store.state()).fact("organizationUser", orgId),
           services,
-          over,
+          read,
         );
-        if (read.running) return;
+        if (said.running) return;
         ended = true;
         for (const cancel of cancels) cancel();
         clearTimeout(clock);
-        clearTimeout(settling);
-        resolve(read);
+        clearTimeout(again);
+        resolve(said);
       };
       const clock = setTimeout(() => {
         late = true;

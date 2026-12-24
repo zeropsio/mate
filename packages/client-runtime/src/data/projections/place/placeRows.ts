@@ -33,7 +33,12 @@ import { projectFlow } from "../projectFlow.ts";
 import { platformCapabilities } from "../platformCapabilities.ts";
 import { orgReadAccessRequests } from "../readAccess.ts";
 import { addressesOfPlace } from "./applicationPlaces.ts";
-import { applicationPlaceRead, unknownWords, type ProductionChip } from "./placeLine.ts";
+import {
+  applicationPlaceRead,
+  movingWord,
+  unknownWords,
+  type ProductionChip,
+} from "./placeLine.ts";
 import { placeAnswersOf } from "./placeAnswers.ts";
 import { projectBeingDeleted, stagesBeingRemovedOf } from "../project/stagesBeingRemoved.ts";
 
@@ -48,6 +53,8 @@ export interface PlaceStateWord {
   readonly tone: StateTone;
   /** Work under way: the mark breathes. */
   readonly moving: boolean;
+  /** The platform works on its service, so what it ran last answers nobody meanwhile. */
+  readonly away?: true | undefined;
 }
 
 /** One address a row shows: its host, and its URL a press opens. */
@@ -339,6 +346,8 @@ function stateOf(
       return { state: word(PLACE_ROW_WORDS.beingCreated, "info", true) };
     case "unverified":
       return { state: word(PLACE_ROW_WORDS.checking, "neutral", true) };
+    case "moving":
+      return { state: { ...word(movingWord(chip.platform), "info", true), away: true } };
     case "unknown": {
       const said = unknownWords(chip.platform);
       return { state: word(`${said.charAt(0).toUpperCase()}${said.slice(1)}`, "neutral") };

@@ -11,8 +11,6 @@ import {
 import { Atom } from "effect/reactivity";
 import { useState } from "react";
 
-import { useDetailDemand } from "./accountData";
-
 const NO_LIMIT = Atom.make<CreditForecast | null>(null);
 const NO_READ = Atom.make(0);
 
@@ -35,7 +33,6 @@ export function useCreditForecast(organizationId: string | null): CreditForecast
 
 /** The limit and whether it has settled, for a dialog that opens once it has (`settled`). */
 export function useCreditForecastRead(organizationId: string | null): CreditForecastRead {
-  useDetailDemand("organizationCredit", undefined, organizationId);
   const creditRead = useAtomValue(
     organizationId === null ? NO_READ : creditReadGenerationAtom(organizationId),
   );

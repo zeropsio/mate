@@ -44,6 +44,16 @@ it("PJ248: A Mate whose run a restart cut says that restart on its menu row and 
   expect(cut).not.toBe(mateStoppedLine({ errorLine: undefined }, auto.name));
 });
 
+// witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | operation.label ?? OPERATION_LABELS → OPERATION_LABELS
+it("PJ-MATECHANGEWORD: A Mate HQ stops, starts or renames says that work on its page, as its menu row does, and a failed one which it was; breaks: the page of a Mate being stopped says Updating settings", () => {
+  const chip = (operation: { kind: string; label: string; text: string }) =>
+    mateStateChip({ ...auto, operation });
+  expect([
+    chip({ kind: "mate-changing", label: "Stopping…", text: "Stopping…" }).label,
+    chip({ kind: "mate-change-failed", label: "Stop failed", text: "Stop failed · why" }).label,
+  ]).toEqual(["Stopping…", "Stop failed"]);
+});
+
 // witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts | if (updateFailed === true) { → if (updateFailed === true && connection === "updating") {
 it("PJ254: A running Mate whose last automatic update failed says Update failed and asks for attention, and a stopped one says it is stopped; breaks: a Mate HQ records a failed update reads calm", () => {
   const failed = mateStateChip({ ...auto, updateFailed: true });

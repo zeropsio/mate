@@ -12,13 +12,12 @@ import type { DetailDemand } from "../../demand.ts";
 import {
   hqAppReleasesScope,
   knownAppDeploys,
-  knownAppReleases,
   knownStructure,
 } from "../../families/hqNavigation.ts";
 import { PROJECT_SERVICES } from "../../families/service.ts";
 import type { Projection, ProjectionReads } from "../../store.ts";
 import { sameValue } from "../equal.ts";
-import { placeCreations } from "../placeOperations.ts";
+import { placeCreations, releasesNow } from "../placeOperations.ts";
 import { productionRollout, rolloutFailed } from "../place/productionRollout.ts";
 import { projectServices } from "../services.ts";
 import {
@@ -168,7 +167,7 @@ function productionUntold(read: ProjectionReads, orgId: string, appId: string): 
 
 /** HQ offers the release from the root: whether Production is untold is Zerops' to say. */
 const offeredFromRoot = (read: ProjectionReads, appId: string): boolean => {
-  const offer = knownAppReleases(read, appId)?.releaseOffer;
+  const offer = releasesNow(read, appId)?.releaseOffer;
   return offer?.gate.allow === true && offer.fromRoot;
 };
 
@@ -177,7 +176,7 @@ function releaseOf(read: ProjectionReads, orgId: string, appId: string): Project
   // Until HQ said of the application and its releases, or while it offers no release, nothing is
   // offered: `known` says which.
   if (app.kind !== "known") return UNREAD;
-  const releases = knownAppReleases(read, appId);
+  const releases = releasesNow(read, appId);
   const rollout = read.derived(productionRollout, appId);
   const failed = rolloutFailed(rollout) ? (rollout?.tag ?? null) : null;
   const rolledOut = rollout !== undefined;

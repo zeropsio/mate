@@ -329,6 +329,8 @@ export function mateStateMark({ kind, tone }: MateChip) {
 export interface MateOperationLine {
   readonly kind: string;
   readonly text?: string;
+  /** Its state in a word, where one kind covers several works: "Stopping…", "Stop failed". */
+  readonly label?: string;
 }
 
 const OPERATION_LABELS: Readonly<Partial<Record<string, string>>> = {
@@ -340,8 +342,6 @@ const OPERATION_LABELS: Readonly<Partial<Record<string, string>>> = {
   restarting: "Restarting…",
   updating: "Updating…",
   "restart-failed": "Restart failed",
-  "mate-changing": "Updating settings…",
-  "mate-change-failed": "Settings change failed",
   "handing-over": "Handing over…",
   "handover-failed": "Hand over failed",
   "setting-up": "Coming up…",
@@ -459,7 +459,7 @@ function placedStateChip({
         operationText,
       );
     }
-    const label = OPERATION_LABELS[operation.kind];
+    const label = operation.label ?? OPERATION_LABELS[operation.kind];
     if (label !== undefined) {
       const failed = operation.kind.endsWith("-failed");
       return mateNotice(

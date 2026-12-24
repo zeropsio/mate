@@ -15,8 +15,8 @@
  * that left it, its work card updating there; the
  * person writing again answers what waited on them. From outside the run:
  * the timeline places the change lifecycle facts where they happened;
- * a service the platform says stopped or failed comes back in red with its
- * fix; one removed, or deployed past by someone else since, leaves.
+ * a service the platform says failed comes back in red with its fix, one
+ * somebody stopped stands stopped; one removed, or deployed past by someone else since, leaves.
  *
  * Pure: the rows are read off the run's outcome (`deriveOutcome`) and the
  * facts from outside it, each undefined while unread — a row stays as the run
@@ -52,7 +52,6 @@ import {
   type ZeropsStandupStop,
 } from "@t3tools/client-runtime/zerops/model";
 import {
-  bareStatus,
   platformLabel,
   platformTone,
   serviceStatusIn,
@@ -366,6 +365,8 @@ function textSub(text: string | null): ResultSub | null {
 
 const NOT_RUNNING_STATUSES: ReadonlySet<BareServiceWord> = new Set(["STOPPED", "READY_TO_DEPLOY"]);
 const GONE_STATUSES: ReadonlySet<BareServiceWord> = new Set(["DELETED", "DELETING"]);
+const STOPPED_STATUSES: ReadonlySet<BareServiceWord> = new Set(["STOPPED"]);
+
 /** A pool stopped or on its way there: asleep until a press or a turn wakes it (§2.8f). */
 const ASLEEP_STATUSES: ReadonlySet<BareServiceWord> = new Set(["STOPPED", "STOPPING"]);
 
@@ -379,12 +380,8 @@ function after(at: string | null, than: string): boolean {
 
 /** What a service the platform says is down asks of its Mate, by how it is down. */
 const PLATFORM_PROBLEM: Readonly<
-  Record<"stopped" | "empty" | "failed", (hostname: string, word: string) => FixProblem>
+  Record<"empty" | "failed", (hostname: string, word: string) => FixProblem>
 > = {
-  stopped: (hostname) => ({
-    what: `${hostname} stopped`,
-    ask: "Find out why it stopped, fix it, and start it again.",
-  }),
   empty: (hostname) => ({
     what: `${hostname} has nothing deployed`,
     ask: "Find out why, fix it, and deploy it again.",
@@ -435,8 +432,21 @@ function serviceRow(
     (platformTone(status) === "failed" || serviceStatusIn(status, NOT_RUNNING_STATUSES))
   ) {
     const word = platformLabel(status);
-    const bare = bareStatus(status);
     const since = now?.since ?? null;
+    const sub = since === null ? null : ({ kind: "since", at: since } as const);
+    // Zerops stops a service only when it is asked to: it rests, with nothing to fix.
+    if (serviceStatusIn(status, STOPPED_STATUSES)) {
+      return {
+        ...base,
+        group: "running",
+        mark: "dot",
+        tone: "muted",
+        url: null,
+        words: word,
+        sub,
+        action: null,
+      };
+    }
     return {
       ...base,
       group: "broken",
@@ -445,13 +455,14 @@ function serviceRow(
       // It leads with its fix: what it would open is down.
       url: null,
       words: word,
-      sub: since === null ? null : { kind: "since", at: since },
+      sub,
       action: {
         kind: "fix",
         problem: {
-          ...PLATFORM_PROBLEM[
-            bare === "STOPPED" ? "stopped" : bare === "READY_TO_DEPLOY" ? "empty" : "failed"
-          ](service.hostname, word),
+          ...PLATFORM_PROBLEM[platformTone(status) === "failed" ? "failed" : "empty"](
+            service.hostname,
+            word,
+          ),
           ...(since === null ? {} : { at: since }),
         },
       },

@@ -39,7 +39,7 @@ export const SHORT_SHA_LENGTH = 7;
 const FULL_SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
 const SHA = /^[0-9a-f]{7,64}$/u;
 const SHORT_SHA = /^[0-9a-f]{7}$/u;
-const COMMIT_DEPLOY_SHA = /^[0-9a-f]{12}$/u;
+const COMMIT_DEPLOY_SHA = /^(?:[0-9a-f]{12}|[0-9a-f]{40})$/u;
 
 /** Whether `sha` is a whole commit sha — 40 hex, or 64 in a SHA-256 repository — in any case. */
 export function isWholeSha(sha: string): boolean {

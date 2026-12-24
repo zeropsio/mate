@@ -15,6 +15,8 @@ import { linkKeys } from "./model.ts";
 import { mateVariablesScope } from "./families/mateVariables.ts";
 import {
   accountReadsAtom,
+  creditForecastAtom,
+  freeTierAtom,
   holdRoutePreview,
   projectAddressesAtom,
   projectStandingAtom,
@@ -375,4 +377,27 @@ it("ST-ROUTE-SERVICES: A Mate opened by its address has its project's services r
   release();
   store.close();
   registry.dispose();
+});
+
+// witness: packages/client-runtime/src/data/reads.ts | ["organizationCredit", "clientStatus"] as const → ["organizationCredit"] as const
+it("ST-CREDITARRIVES: Whatever shows that an organization needs its first top-up follows the word that its balance moved; breaks: the dialog for topping up credit waits on after the credit arrived, until somebody reloads the page", () => {
+  for (const atom of [creditForecastAtom(ORG, 0), freeTierAtom(ORG)]) {
+    const registry = AtomRegistry.make();
+    const store = makeAccountStore(registry);
+    const held = new Set<string>();
+    registry.set(accountReadsAtom, {
+      data: store.data,
+      organization: fixtureOrganization(ORG),
+      demandDetail: ({ family }) => {
+        held.add(family);
+        return () => void held.delete(family);
+      },
+      renewHeld: () => {},
+    });
+    const stop = registry.mount(atom as typeof atom & Parameters<typeof registry.mount>[0]);
+    expect([...held].sort()).toEqual(["clientStatus", "organizationCredit"]);
+    stop();
+    store.close();
+    registry.dispose();
+  }
 });

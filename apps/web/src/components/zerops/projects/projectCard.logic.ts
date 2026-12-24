@@ -95,6 +95,7 @@ const PRODUCTION_DOT: Record<ProductionStanding["kind"], PlaceDot> = {
   down: "down",
   stopped: "none",
   creating: "unknown",
+  moving: "releasing",
   unknown: "unknown",
 };
 
@@ -173,6 +174,8 @@ function stagePlaceLine(
         : [stageLacksState(lacks), missingValues(lacks.missing)],
       trouble: false,
     };
+  if (chip?.work !== undefined)
+    return { ...base, dot: "releasing", words: [chip.work], trouble: false };
   const serviceState =
     chip?.state === "down" || chip?.state === "stopped" || chip?.state === "unverified"
       ? chip.state

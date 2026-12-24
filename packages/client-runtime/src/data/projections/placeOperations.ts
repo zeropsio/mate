@@ -8,7 +8,16 @@
  *
  * @module data/projections/placeOperations
  */
+import type { HqDecision } from "@t3tools/shared/hqOffers";
+
 import type { HqOperation, HqPlaceOperation } from "../../zerops/hq/client.ts";
+import { PROJECT_BEING_DELETED } from "../../zerops/stopComing.ts";
+import {
+  knownAppReleases,
+  knownStructure,
+  type HqAppReleasesValue,
+} from "../families/hqNavigation.ts";
+import type { ProjectionReads } from "../store.ts";
 import { hqOperationOf } from "./hqOperation.ts";
 
 /** What an application carries of its places' operations (`HqStructure["apps"][number]`). */
@@ -78,6 +87,26 @@ export function unplacedCreations(
 export function appWideOperation(app: PlaceOperationsOf | undefined): HqOperation | undefined {
   const operation = app?.operation;
   return operation !== undefined && APP_WIDE_KINDS.has(operation.kind) ? operation : undefined;
+}
+
+const HELD: HqDecision = { allow: false, code: "app_deletion", reason: PROJECT_BEING_DELETED };
+
+/**
+ * What the application offers to release now. HQ keeps the offer open while it deletes the
+ * application and refuses the press (`operation_in_flight`), so the offer closes here for every
+ * reader.
+ */
+export function releasesNow(read: ProjectionReads, appId: string): HqAppReleasesValue | undefined {
+  const releases = knownAppReleases(read, appId);
+  const operation = appWideOperation(knownStructure(read, appId));
+  if (releases === undefined || operation?.kind !== "app_deletion" || !operationOpen(operation))
+    return releases;
+  const { releaseOffer: offer, putLive } = releases;
+  return {
+    ...releases,
+    releaseOffer: offer == null ? offer : { ...offer, gate: HELD, mayRequest: false },
+    ...(putLive === undefined ? {} : { putLive: HELD }),
+  };
 }
 
 /** The application's deploy key set-up, open or stopped. */

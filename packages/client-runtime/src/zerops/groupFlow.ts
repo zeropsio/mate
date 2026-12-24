@@ -311,7 +311,13 @@ export const PRODUCTION_SETTING_UP = "Setting up production…";
 /** Production's line while a deploy runs on it. */
 export const PRODUCTION_DEPLOYING = "Deploying…";
 /** A stage's line while its creation is under way (`stopComing.ts`). */
-export { STAGE_MADE_STEPS, STAGE_SETTING_UP, stageMadeCount, stageMadeSaid } from "./stopComing.ts";
+export {
+  PROJECT_BEING_DELETED,
+  STAGE_MADE_STEPS,
+  STAGE_SETTING_UP,
+  stageMadeCount,
+  stageMadeSaid,
+} from "./stopComing.ts";
 
 function stopOf(input: GroupFlowStopInput): GroupFlowStop {
   const stop = stopRead(input);

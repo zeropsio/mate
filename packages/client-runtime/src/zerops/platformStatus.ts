@@ -227,6 +227,16 @@ export function platformTone(status: ServiceStatus): ZeropsServiceTone {
   return typeof status === "string" ? SERVICE_TONE[status] : "off";
 }
 
+/** The platform is at work on it: starting, stopping, restarting, creating, deleting or the like. */
+export function platformMoves(status: ServiceStatus | ProjectStatus): boolean {
+  return platformTone(status) === "busy";
+}
+
+/** What the platform does to it (`platformMoves`), in one word: a `NEW` service is being created. */
+export function platformWork(status: ServiceStatus | ProjectStatus): string {
+  return platformLabel(status === "NEW" ? "CREATING" : status);
+}
+
 /** The word Zerops sent, known or not, for a reason that quotes the platform: "project is STOPPED". */
 export function platformWord(status: PlatformStatusOfAnyKind): string {
   return typeof status === "string" ? status : status.unknown;

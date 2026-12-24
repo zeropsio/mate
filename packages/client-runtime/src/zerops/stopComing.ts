@@ -384,6 +384,9 @@ export function firstDeployTone(first: FirstDeploy | undefined): "busy" | "faile
 /** A stage's line while its creation, or its own import, is under way: its sheet's step's words. */
 export const STAGE_SETTING_UP = "Being created";
 
+/** Why nothing is offered on a project HQ deletes: the same words on its Stage and its release. */
+export const PROJECT_BEING_DELETED = "The project is being deleted.";
+
 /** How many steps a Stage's creation says it has: its project, its services, main deployed, its address. */
 export const STAGE_MADE_STEPS = 4;
 

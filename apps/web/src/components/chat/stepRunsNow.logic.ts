@@ -13,11 +13,19 @@ const WAITS_ON_PLATFORM = /(?:^|__)zerops_(?:import|deploy|manage|subdomain|scal
 const SKEW_MS = 5_000;
 
 /** The operations whose call waits on a Zerops process; a deploy and a stand-up read their own. */
-const OPERATION_WAITS = new Set(["import", "subdomain", "scale", "manage"]);
+const OPERATION_WAITS = new Set(["bootstrap", "import", "subdomain", "scale", "manage"]);
 
 /** Whether an operation's line in the working row says what the platform runs for it. */
 export function operationWaitsOnPlatform(kind: string): boolean {
   return OPERATION_WAITS.has(kind);
+}
+
+/**
+ * Whether the set-up's row in the tray says what the platform runs for it: its services build with
+ * no row of their own, unless another operation's row beside it names them.
+ */
+export function setupSaysRuns(operations: ReadonlyArray<{ readonly kind: string }>): boolean {
+  return operations.length === 1 && operations[0]?.kind === "bootstrap";
 }
 
 /** Whether a call waits on a Zerops process while it runs. */

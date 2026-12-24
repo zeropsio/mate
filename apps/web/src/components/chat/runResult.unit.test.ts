@@ -30,6 +30,7 @@ import {
   type ResultFacts,
   type ResultPicture,
   type ResultRow,
+  type ResultServiceNow,
 } from "./runResult.logic";
 
 const reader = {
@@ -675,7 +676,7 @@ it("CS-CREWPIECE: A builder's finished piece in its own conversation offers Revi
 });
 
 // witness: apps/web/src/components/chat/runResult.logic.ts |   if (now?.pool === true && status !== null && serviceStatusIn(status, ASLEEP_STATUSES)) { →   if (false) {
-it("CS-POOLASLEEP: A dev pool a run left running that has since gone to sleep stands asleep in its report, with nothing to fix or open; any other service stopped since is still broken with its fix; breaks: every pool that sleeps reads Stopped in red with Ask its Mate to fix it", () => {
+it("CS-POOLASLEEP: A dev pool a run left running that has since gone to sleep stands asleep in its report, with nothing to fix or open; breaks: every pool that sleeps reads Stopped in red with Ask its Mate to fix it", () => {
   const left: OutcomeModel["live"][number] = {
     hostname: "webpool",
     tone: "ok",
@@ -707,8 +708,52 @@ it("CS-POOLASLEEP: A dev pool a run left running that has since gone to sleep st
   });
   const [asleep] = resultRows(outcome, stopped(true)).filter((row) => row.service === "webpool");
   expect(asleep).toMatchObject({ mark: "asleep", words: "Asleep", action: null, url: null });
-  const [broken] = resultRows(outcome, stopped(false)).filter((row) => row.service === "webpool");
-  expect(broken).toMatchObject({ group: "broken", action: { kind: "fix" } });
+});
+
+// witness: apps/web/src/components/chat/runResult.logic.ts | new Set(["STOPPED"]); → new Set([]);
+it("CS-STOPPEDRESTS: A service a run left running that somebody has stopped since stands Stopped in grey with nothing to fix, while one that failed or holds nothing is broken with its fix; breaks: a service a person stopped on purpose alarms in red and asks its Mate to repair it", () => {
+  const outcome: OutcomeModel = {
+    key: "outcome:t1",
+    turnKey: "t1",
+    live: [
+      {
+        hostname: "webstage",
+        tone: "ok",
+        word: "Deployed",
+        url: "https://webstage-1.example.app",
+        at: "2026-12-10T19:00:00Z",
+        failure: null,
+      },
+    ],
+    landed: [],
+    checks: null,
+    pictures: [],
+    created: [],
+    notDone: [],
+    planLeft: [],
+    changes: [],
+    crewTask: null,
+    activity: [],
+    later: { services: [], tasks: [], pages: [], views: [], files: [], answered: false },
+    cards: [],
+  };
+  const now = (status: ResultServiceNow["status"]) => {
+    const since = "2026-12-10T20:45:00Z";
+    const [row] = resultRows(outcome, {
+      services: new Map([["webstage", { status, since, versionAt: null, pool: false }]]),
+    }).filter(({ service }) => service === "webstage");
+    return [row?.group, row?.tone, row?.words, row?.action?.kind ?? null];
+  };
+  expect(
+    (["STOPPED", "SERVICE_STOPPED", "ACTION_FAILED", "READY_TO_DEPLOY"] as const).map((word) =>
+      now(word),
+    ),
+  ).toEqual([
+    ["running", "muted", "Stopped", null],
+    ["running", "muted", "Stopped", null],
+    ["broken", "failed", "Action failed", "fix"],
+    ["broken", "failed", "Ready to deploy", "fix"],
+  ]);
 });
 
 // witness: apps/web/src/components/chat/runResult.logic.ts |       tone: persons ? "failed" : "muted", →       tone: "failed",

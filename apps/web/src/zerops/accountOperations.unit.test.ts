@@ -1,4 +1,5 @@
 import { makeAccountStore, type OperationExecutor } from "@t3tools/client-runtime/data";
+import { liveZerops, ORG } from "@t3tools/client-runtime/data/fixtures";
 import * as Effect from "effect/Effect";
 import { AtomRegistry } from "effect/reactivity";
 import { expect, it } from "vite-plus/test";
@@ -221,4 +222,57 @@ it("CDS-ACCESSAGAIN: An access choice pressed again after a lost answer goes to 
   expect(new Set(first).size).toBe(2);
   const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
   expect(first?.every((id) => uuid.test(id))).toBe(true);
+});
+
+// witness: apps/web/src/zerops/accountOperations.ts | let read = false; → let read = true;
+it("CDS-LATEPUSH: Once HQ's restarts are over, a restart Zerops has not pushed is read from Zerops before anything is said of it; breaks: the vault says HQ ended its restarts before a service that did restart", async () => {
+  // Every wait of the operations ends at once.
+  const later = globalThis.setTimeout;
+  globalThis.setTimeout = ((run: () => void) => later(run, 0)) as typeof later;
+  try {
+    const registry = AtomRegistry.make();
+    const store = makeAccountStore(registry);
+    for (const input of liveZerops({ running: [] })) store.dispatch(input);
+    const web = { serviceId: "s-web", hostname: "web" };
+    const answers: Array<"lost" | "restarted"> = ["lost", "restarted"];
+    let released = 0;
+    const operations = accountOperations(store, registry, {
+      ...kitExecutors,
+      zerops: {
+        ...kitExecutors.zerops,
+        readProcessesAfresh: async (orgId, projectId) => {
+          if (answers.shift() !== "restarted") return null;
+          store.dispatch({
+            kind: "baseline-commit",
+            scope: `zerops:${orgId}:history:${projectId}`,
+            generation: 0,
+            via: "zerops-read",
+            members: ["n1"],
+            rows: [
+              {
+                family: "process",
+                id: "n1",
+                revision: { kind: "zerops", version: 1 },
+                value: {
+                  id: "n1",
+                  projectId,
+                  serviceStackIds: [web.serviceId],
+                  actionName: "stack.restart",
+                  status: "FINISHED",
+                  created: "2026-12-21T10:05:00Z",
+                },
+              },
+            ],
+          });
+          return () => void released++;
+        },
+      },
+    });
+    const ended = operations.untilServiceRestarts(ORG, "p1", "op", [web], new Set());
+    expect(await ended).toEqual({ restarted: [web], failed: null, running: false });
+    await new Promise((resolve) => later(resolve, 0));
+    expect([answers.length, released]).toEqual([0, 1]);
+  } finally {
+    globalThis.setTimeout = later;
+  }
 });

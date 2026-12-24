@@ -1,8 +1,8 @@
 /**
  * A vault change's restarts HQ runs on a project (`service_restarts`, Karel 12-21 #1579 R5), as
  * navigation shows them while they run, and how each service's restart ended, read off the
- * project's Zerops process history: HQ restarts the readers one at a time and keeps no record a
- * tab reads after, so what Zerops lists after the start is the account.
+ * project's Zerops process history: HQ gives a tab no record of ended restarts, so what Zerops
+ * lists after the start says how they ended.
  *
  * Pure: no network (rule R1).
  *
@@ -13,6 +13,7 @@ import { placementsScope } from "../families/hqNavigation.ts";
 import type { HqOperation } from "../../zerops/hq/client.ts";
 import { processRunning } from "../../zerops/platformStatus.ts";
 import type { ProjectProcesses } from "../../zerops/projectProcesses.ts";
+import type { PublicRead } from "../model.ts";
 import type { Projection } from "../store.ts";
 import { sameValue } from "./equal.ts";
 
@@ -24,6 +25,10 @@ export const SERVICE_RESTARTS_MAX_SERVICES = 20;
 
 /** The most key names one of HQ's restarts carries, which HQ keeps only to tell a Mate. */
 export const SERVICE_RESTARTS_MAX_KEYS = 100;
+
+/** Restarts that ended failed stay on their project until its next operation starts, and run no more. */
+const runningRestarts = (operation: HqOperation | undefined): HqOperation | undefined =>
+  operation?.kind === SERVICE_RESTARTS && operation.failure === undefined ? operation : undefined;
 
 /**
  * Where HQ's restarts `id` stand on the project as navigation shows them: `shown` while open,
@@ -39,8 +44,7 @@ export const serviceRestartsShown: Projection<
     if (!read.members(placementsScope(orgId)).ids.includes(projectId)) return "unread";
     const placement = read.fact("placement", projectId);
     if (placement.kind !== "known") return "unread";
-    const operation = placement.value.operation;
-    return operation?.kind === SERVICE_RESTARTS && operation.id === id ? "shown" : "gone";
+    return runningRestarts(placement.value.operation)?.id === id ? "shown" : "gone";
   },
   equals: (a, b) => a === b,
 };
@@ -56,8 +60,7 @@ export const serviceRestartsOf: Projection<
     if (!read.members(placementsScope(orgId)).ids.includes(projectId)) return undefined;
     const placement = read.fact("placement", projectId);
     if (placement.kind !== "known") return undefined;
-    const operation = placement.value.operation;
-    return operation?.kind === SERVICE_RESTARTS ? operation : undefined;
+    return runningRestarts(placement.value.operation);
   },
   equals: sameValue,
 };
@@ -68,10 +71,15 @@ export interface RestartedService {
   readonly hostname: string;
 }
 
+/** Who pressed, as the store reads the person. */
+type Presser =
+  | { readonly kind: "known"; readonly value: { readonly id: string } }
+  | { readonly kind: Exclude<PublicRead<unknown>["kind"], "known"> };
+
 /** How HQ's restarts ended, service by service, as Zerops lists them. */
 export interface ServiceRestartsRead<Service extends RestartedService> {
   readonly restarted: ReadonlyArray<Service>;
-  /** The first that did not restart, why, and it with every one after it. */
+  /** Once every restart ended: the first that failed, why, and all that did not restart. */
   readonly failed: {
     readonly hostname: string;
     readonly reason: string;
@@ -103,24 +111,30 @@ export function restartsBefore(
 
 /**
  * Each service's restart after the start, read off the process history: the newest
- * `stack.restart` of the service Zerops lists that was not listed at the start (`before`). A
- * service with none once HQ's restarts are over (`over`) did not restart: HQ ended them before it
+ * `stack.restart` of the service that Zerops did not list at the start (`before`) and that
+ * `presser` asked for, whose token HQ restarts with. Another person's restart is not HQ's; until the presser is read, any restart counts. HQ
+ * restarts them side by side, so one that failed is told once every other ended. A service with none once HQ's restarts are over (`over`) did not restart: HQ ended them before it
  * (a service gone, its token lapsed), and it still runs what it read before.
  */
 export function serviceRestartsRead<Service extends RestartedService>(
   processes: ReadonlyArray<ActivityProcess>,
   before: ReadonlySet<string>,
+  presser: Presser,
   services: ReadonlyArray<Service>,
   over: boolean,
 ): ServiceRestartsRead<Service> {
   const restarted: Service[] = [];
+  const left: Service[] = [];
+  let reason = "";
   let running = false;
-  for (const [at, service] of services.entries()) {
+  for (const service of services) {
     const restart = processes
       .filter(
         (process) =>
           process.actionName === "stack.restart" &&
           !before.has(process.id) &&
+          (presser.kind !== "known" ||
+            (process.startedBy ?? presser.value.id) === presser.value.id) &&
           process.serviceStackIds.includes(service.serviceId),
       )
       .sort((a, b) => b.created.localeCompare(a.created))[0];
@@ -128,30 +142,27 @@ export function serviceRestartsRead<Service extends RestartedService>(
       restarted.push(service);
       continue;
     }
-    if (restart !== undefined && restart.status !== "FAILED" && restart.status !== "CANCELED") {
+    if (
+      restart === undefined ? !over : restart.status !== "FAILED" && restart.status !== "CANCELED"
+    ) {
       running = true;
       continue;
     }
-    if (restart === undefined && !over) {
-      running = true;
-      continue;
-    }
-    return {
-      restarted,
-      failed: {
-        hostname: service.hostname,
-        reason:
-          restart === undefined
-            ? "The restarts ended before it was restarted"
-            : (restart.failReason ??
-              restart.error?.message ??
-              (restart.status === "CANCELED"
-                ? "Zerops canceled its restart"
-                : "Zerops did not do it")),
-        left: services.slice(at),
-      },
-      running: false,
-    };
+    if (left.length === 0)
+      reason =
+        restart === undefined
+          ? "The restarts ended before it was restarted"
+          : (restart.failReason ??
+            restart.error?.message ??
+            (restart.status === "CANCELED"
+              ? "Zerops canceled its restart"
+              : "Zerops did not do it"));
+    left.push(service);
   }
-  return { restarted, failed: null, running };
+  const [first] = left;
+  return {
+    restarted,
+    failed: running || first === undefined ? null : { hostname: first.hostname, reason, left },
+    running,
+  };
 }

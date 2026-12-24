@@ -1,7 +1,12 @@
 import { expect, it } from "vite-plus/test";
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
 
-import { operationWaitsOnPlatform, stepRunsNow, waitsOnPlatform } from "./stepRunsNow.logic";
+import {
+  operationWaitsOnPlatform,
+  setupSaysRuns,
+  stepRunsNow,
+  waitsOnPlatform,
+} from "./stepRunsNow.logic";
 
 const line = (over: Partial<RunningLine>): RunningLine =>
   ({
@@ -29,13 +34,21 @@ it("CS-STEPRUNS: A running Zerops step says the processes its call started, begu
   expect(stepRunsNow([skewed], STARTED)).toEqual([skewed]);
 });
 
-// witness: apps/web/src/components/chat/stepRunsNow.logic.ts | const OPERATION_WAITS = new Set(["import", "subdomain", "scale", "manage"]); → const OPERATION_WAITS = new Set(["import", "subdomain", "scale", "manage", "deploy"]);
+// witness: apps/web/src/components/chat/stepRunsNow.logic.ts | const OPERATION_WAITS = new Set(["bootstrap", "import", "subdomain", "scale", "manage"]); → const OPERATION_WAITS = new Set(["import", "subdomain", "scale", "manage"]);
 it("CS-STEPWAITS: The calls that wait on a Zerops process say what it runs, by Claude's name or the bare one, and a deploy's and a stand-up's line keep what they read themselves; breaks: a read call gains a line, or a deploy says its build twice", () => {
   expect(waitsOnPlatform("zerops_import")).toBe(true);
   expect(waitsOnPlatform("mcp__zerops__zerops_deploy")).toBe(true);
   expect(waitsOnPlatform("zerops_discover")).toBe(false);
   expect(waitsOnPlatform(undefined)).toBe(false);
   expect(operationWaitsOnPlatform("import")).toBe(true);
+  expect(operationWaitsOnPlatform("bootstrap")).toBe(true);
   expect(operationWaitsOnPlatform("deploy")).toBe(false);
   expect(operationWaitsOnPlatform("standup")).toBe(false);
+});
+
+// witness: apps/web/src/components/chat/stepRunsNow.logic.ts | operations[0]?.kind === "bootstrap" → operations[0]?.kind === "import"
+it("CS-SETUPRUNS: A set-up's row in the tray says what the platform runs for it, unless another operation's row beside it does; breaks: a new Mate's services build for minutes under \"Plan and create the services\" and a clock alone, or one build stands there twice", () => {
+  expect(setupSaysRuns([{ kind: "bootstrap" }])).toBe(true);
+  expect(setupSaysRuns([{ kind: "bootstrap" }, { kind: "deploy" }])).toBe(false);
+  expect(setupSaysRuns([{ kind: "deploy" }])).toBe(false);
 });

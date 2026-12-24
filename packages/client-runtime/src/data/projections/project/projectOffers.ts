@@ -9,7 +9,6 @@ import { hqOffer, type HqOffers } from "@t3tools/shared/hqOffers";
 
 import { environmentOffersOf } from "../../../zerops/addEnvironment.ts";
 import {
-  knownAppReleases,
   knownStructure,
   placementsScope,
   type PlacementValue,
@@ -23,6 +22,7 @@ import {
   livePermissionFacts,
   organizationOfferStates,
 } from "../permissionFacts.ts";
+import { releasesNow } from "../placeOperations.ts";
 import { releaseOfProject } from "./projectRelease.ts";
 
 export interface ProjectOffersRead {
@@ -100,7 +100,7 @@ export const offersOfProject = {
           knownAppDeploys(read, appId),
           structure,
           projects,
-          knownAppReleases(read, appId),
+          releasesNow(read, appId),
         ),
       );
     }

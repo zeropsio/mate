@@ -10,8 +10,8 @@
  * It needs nothing that screen has and other surfaces do not: the account's
  * `enable-subdomain-access` operation, from context. The trouble it reports is
  * the caller's to show, because where a failed write belongs depends on the
- * surface. Its end is the service's pushed row turning its subdomain on, and the new address
- * arrives with the organization's routings: nothing is read again.
+ * surface. Its end is the service's row turning its subdomain on or its process failing, and the
+ * new address arrives with the organization's routings.
  */
 import { zeropsErrorMessage } from "@t3tools/client-runtime/zerops/errors";
 import { useCallback, useState } from "react";
@@ -19,7 +19,7 @@ import { useCallback, useState } from "react";
 import { captureAccountLifetime } from "./accountLifetime";
 import { useAccountOperations } from "./accountOperations";
 import { useAccountData } from "./ZeropsAccountData";
-import { submitZeropsWrite } from "./zeropsWrite";
+import { finishZeropsWrite } from "./zeropsWrite";
 
 export interface EnableRoute {
   /** Asks Zerops for the service's subdomain. */
@@ -44,7 +44,7 @@ export function useEnableRoute(): EnableRoute {
       setEnablingServiceId(serviceId);
       setTrouble(null);
       try {
-        await submitZeropsWrite(operations, orgId, {
+        await finishZeropsWrite(operations, orgId, {
           kind: "enable-subdomain-access",
           projectId,
           serviceId,

@@ -129,6 +129,8 @@ export interface ActivityProcess {
   readonly actionName: string;
   /** ISO timestamp; the platform's own clock, never the browser's. */
   readonly created: string;
+  /** The Zerops user who asked for it; a token counts as its own user. */
+  readonly startedBy?: string;
   readonly started?: string;
   readonly finished?: string;
   readonly appVersion?: ActivityAppVersion;
@@ -283,6 +285,7 @@ export function readActivityProcess(value: unknown): ActivityProcess | undefined
     return undefined;
   }
   const appVersion = readActivityAppVersion(entry.appVersion);
+  const startedBy = readString(readRecord(entry.createdByUser)?.id);
   const started = readString(entry.started);
   const finished = readString(entry.finished);
   const failReason = readFailReason(entry);
@@ -294,6 +297,7 @@ export function readActivityProcess(value: unknown): ActivityProcess | undefined
     status: processStatusOf(status),
     actionName,
     created,
+    ...(startedBy === undefined ? {} : { startedBy }),
     ...(started === undefined ? {} : { started }),
     ...(finished === undefined ? {} : { finished }),
     ...(appVersion === undefined ? {} : { appVersion }),

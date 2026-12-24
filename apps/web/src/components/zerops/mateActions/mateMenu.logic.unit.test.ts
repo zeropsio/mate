@@ -145,8 +145,27 @@ it("MMO3: A birth's offered project deletion opens the bound project's deletion 
   ]);
 });
 
+// witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts | busy || moveRuns || restartRuns || changeRuns || handOverRuns, → busy,
+it("MMO-HELDDELETE: A Mate HQ is stopping, or whose rename waits for its maker, keeps Delete visible but held, and offers it again once that ended; breaks: Delete Rook… opens and HQ refuses it", () => {
+  const deleteHeld = (kind: string, more: object) => {
+    const candidate = {
+      ...mate,
+      project: { ...mate.project, hq: { ...app, operation: { ...restart, kind, ...more } } },
+    };
+    const { entries } = mateMenuOffers(candidate, tags, noDeletion, noBirths, null, viewer, row);
+    const entry = entries.find(({ id }) => id === "delete");
+    return entry !== undefined && "intent" in entry ? entry.disabled : undefined;
+  };
+  const failure = { step: "stop", code: "token_expired", at, origin: "hq" };
+  expect({
+    stopping: deleteHeld("mate_stop", {}),
+    waiting: deleteHeld("mate_rename", { failure, continueBy: "maker" }),
+    ended: deleteHeld("mate_stop", { failure }),
+  }).toEqual({ stopping: true, waiting: true, ended: false });
+});
+
 // witness: apps/web/src/components/zerops/mateActions/mateMenu.logic.ts | if (verbs.restart) { → if (verbs.restart && !restartRuns) {
-it("MMO4: A Mate keeps Restart and Stop visible but disabled while a restart runs, above the quiet verbs", () => {
+it("MMO4: A Mate keeps Restart, Stop and Delete visible but disabled while a restart runs, above the quiet verbs", () => {
   const candidate = { ...mate, project: { ...mate.project, hq: { ...app, operation: restart } } };
   const menu = mateMenuOffers(candidate, tags, noDeletion, noBirths, null, viewer, {
     name: "Rook",
@@ -165,7 +184,7 @@ it("MMO4: A Mate keeps Restart and Stop visible but disabled while a restart run
     ["move", false],
     ["leave", true],
     ["delete-apart"],
-    ["delete", false],
+    ["delete", true],
     ["version"],
     ["server-version", true],
   ]);

@@ -36,9 +36,12 @@ import type { ReleaseEndedEvent } from "../../../zerops/projectFlow.ts";
 import { changesCountWords } from "../../../zerops/projectAttention.ts";
 import { UNTOLD_WORDS } from "../../../zerops/phaseWords.ts";
 import {
-  bareStatus,
+  platformMoves,
+  platformWork,
   SERVICE_DOWN_WORDS,
+  serviceStatusIn,
   unknownSaying,
+  type BareServiceWord,
   type ProjectStatus,
   type ServiceStatus,
   type ServiceStatusWord,
@@ -53,7 +56,7 @@ import { projectServices } from "../services.ts";
 import { placeAddressesOf } from "./applicationPlaces.ts";
 import { releasesEnded } from "../releasesEnded.ts";
 
-/** What keeps a stop's state unknown: the platform's word on its project or a service serving it. */
+/** The platform's word on a stop's project or a service serving it, where it does not serve by it. */
 export interface PlatformBlock {
   /** The service's hostname, or `project`. */
   readonly object: string;
@@ -69,6 +72,8 @@ export type StopServing =
   | { readonly kind: "stopped" }
   /** The platform marks these serving services failed: nothing is served through them. */
   | { readonly kind: "down"; readonly services: ReadonlyArray<string> }
+  /** The platform is at work on it (`platformMoves`): stopping, starting, restarting, creating. */
+  | { readonly kind: "moving"; readonly platform: PlatformBlock }
   /** Not read, or in a state that says neither: `blocked` names the word that says neither. */
   | { readonly kind: "unknown"; readonly blocked?: PlatformBlock };
 
@@ -81,9 +86,9 @@ const isStopped = (status: ServiceStatus) => status === "STOPPED" || status === 
  * runtime where no route is public. A database whose upgrade failed, or a worker no route reaches,
  * takes no page down; a serving runtime the platform marks failed does. Stopped is the project
  * stopped, or every serving runtime stopped: one stopped beside another that serves still serves.
- * A runtime serves only while active: one in any other state (being created, deleted, upgraded,
- * or a word Mate does not know) says neither, so the stop is unknown, named by that word, as a
- * project's status other than active or stopped is.
+ * A runtime serves only while active: one the platform is at work on (being created, stopped,
+ * restarted) says that work, and one in a word Mate does not know leaves the stop unknown, named
+ * by it. A project's status other than active or stopped reads the same.
  */
 function stopServing(input: {
   readonly projectStatus: ProjectStatus | undefined;
@@ -100,8 +105,7 @@ function stopServing(input: {
   if (input.projectStatus !== undefined) {
     const project = input.projectStatus;
     if (project === "STOPPED") return { kind: "stopped" };
-    if (project !== "ACTIVE")
-      return { kind: "unknown", blocked: { object: "project", status: project } };
+    if (project !== "ACTIVE") return notServing({ object: "project", status: project });
   }
   if (input.services === undefined) return { kind: "unknown" };
   const runtimes = input.services.filter((service) => service.runtime);
@@ -117,21 +121,41 @@ function stopServing(input: {
   const moving = serving.find(({ status }) => !isActive(status) && !isStopped(status));
   return moving === undefined
     ? { kind: "serving" }
-    : { kind: "unknown", blocked: { object: moving.hostname, status: moving.status } };
+    : notServing({ object: moving.hostname, status: moving.status });
 }
 
+/** A word that is neither active nor stopped: the platform's work, else a state nobody can read. */
+const notServing = (platform: PlatformBlock): StopServing =>
+  platformMoves(platform.status)
+    ? { kind: "moving", platform }
+    : { kind: "unknown", blocked: platform };
+
+/** A service's words that are a running deploy's own: it waits for its first code, or is swapped. */
+const DEPLOY_WORDS: ReadonlySet<BareServiceWord> = new Set([
+  "NEW",
+  "READY_TO_DEPLOY",
+  "CREATING",
+  "UPGRADING",
+]);
+
 /**
- * How a stop stands while a deploy runs on it: its service UPGRADING is that deploy taking over,
- * the deploy's to say (`stopComing`), never a state nobody can read.
+ * How a stop stands while a deploy runs on it: a word the deploy itself brings (`DEPLOY_WORDS`) is
+ * the deploy's to say (`stopComing`), never a state of its own.
  */
-const underDeploy = (serving: StopServing, deploying: boolean): StopServing =>
-  deploying &&
-  serving.kind === "unknown" &&
-  serving.blocked !== undefined &&
-  serving.blocked.object !== "project" &&
-  bareStatus(serving.blocked.status as ServiceStatus) === "UPGRADING"
+const underDeploy = (serving: StopServing, deploying: boolean): StopServing => {
+  const platform =
+    serving.kind === "moving"
+      ? serving.platform
+      : serving.kind === "unknown"
+        ? serving.blocked
+        : undefined;
+  return deploying &&
+    platform !== undefined &&
+    platform.object !== "project" &&
+    serviceStatusIn(platform.status as ServiceStatus, DEPLOY_WORDS)
     ? { kind: "serving" }
     : serving;
+};
 
 export type ChipLabel = "prod" | "stage";
 
@@ -149,6 +173,8 @@ export type ChipState =
   | "lacking"
   /** That Stage while HQ restarts what reads the value it was given. */
   | "restarting"
+  /** The platform is at work on it: `platform` names the work. */
+  | "moving"
   /** The platform says neither serving nor stopped: `platform` names its word. */
   | "unknown";
 
@@ -175,9 +201,15 @@ export interface ProductionChip {
    */
   readonly untold?: ReadonlyArray<string>;
   /** The stage chip over several stages: each by its name, in the state it is in. */
-  readonly stages?: ReadonlyArray<{ readonly name: string; readonly state: ChipState }>;
-  /** While unknown: the platform's word that keeps it so. */
+  readonly stages?: ReadonlyArray<{
+    readonly name: string;
+    readonly state: ChipState;
+    readonly platform?: PlatformBlock | undefined;
+  }>;
+  /** While moving: the work's word. While unknown: the word that keeps it so. */
   readonly platform?: PlatformBlock;
+  /** While moving: that work as a place says it, "Restarting". */
+  readonly work?: string;
   /** While lacking or restarting: the values. */
   readonly lacks?: StageLacks;
 }
@@ -228,8 +260,14 @@ function alongside(chip: ProductionChip): string | undefined {
 }
 
 /** One of several stages, in words: "qa is down", "qa's last deploy failed". */
-function stagePhrase({ name, state }: { readonly name: string; readonly state: ChipState }) {
+function stagePhrase({
+  name,
+  state,
+  platform,
+}: NonNullable<ProductionChip["stages"]>[number]): string {
   switch (state) {
+    case "moving":
+      return `${name}: ${lowerFirst(movingWord(platform))}`;
     case "unverified":
       return `${name}: runtime not verified`;
     case "unknown":
@@ -261,6 +299,11 @@ export function unknownWords(platform: PlatformBlock | undefined): string {
   return platform === undefined ? "unknown" : unknownSaying(platform.object, platform.status);
 }
 
+/** The platform's work on a place, in its word: "Restarting". */
+export function movingWord(platform: PlatformBlock | undefined): string {
+  return platform === undefined ? "Unknown" : platformWork(platform.status);
+}
+
 /** Healthy, unless a service runs a version no release made (`UNTOLD_WORDS`): then that, never healthy. */
 function healthyWord(chip: ProductionChip): string {
   if (chip.untold === undefined) return "healthy";
@@ -283,6 +326,8 @@ export function chipWords(chip: ProductionChip): string {
   switch (chip.state) {
     case "unverified":
       return named(chip.readLine ?? "runtime not verified");
+    case "moving":
+      return named(lowerFirst(movingWord(chip.platform)));
     case "unknown":
       return named(unknownWords(chip.platform));
     case "lacking":
@@ -333,6 +378,7 @@ function chipOf(
   state: ChipState,
   facts: {
     readonly readLine?: string;
+    readonly work?: string;
     readonly version?: string | undefined;
     readonly next?: string | undefined;
     readonly rollsBackTo?: string | undefined;
@@ -348,6 +394,7 @@ function chipOf(
     label,
     state,
     ...(facts.readLine === undefined ? {} : { readLine: facts.readLine }),
+    ...(facts.work === undefined ? {} : { work: facts.work }),
     ...(facts.version === undefined ? {} : { version: facts.version }),
     ...(facts.next === undefined ? {} : { next: facts.next }),
     ...(facts.next === undefined || facts.rollsBackTo === undefined
@@ -441,6 +488,12 @@ function productionChip(input: {
     return serving.blocked === undefined
       ? UNKNOWN
       : chipOf("prod", "unknown", { version: served, platform: serving.blocked });
+  if (serving.kind === "moving")
+    return chipOf("prod", "moving", {
+      version: served,
+      platform: serving.platform,
+      work: movingWord(serving.platform),
+    });
   if (production.kind === "checking")
     return chipOf("prod", "unverified", { readLine: production.line });
   const chip = (): ChipView => {
@@ -525,6 +578,12 @@ function stageStopChip(input: {
     return serving.blocked === undefined
       ? UNKNOWN
       : chipOf("stage", "unknown", { version, platform: serving.blocked });
+  if (serving.kind === "moving")
+    return chipOf("stage", "moving", {
+      version,
+      platform: serving.platform,
+      work: movingWord(serving.platform),
+    });
   if (stop.state === "checking")
     return chipOf("stage", "unverified", { readLine: stop.readLine ?? "Checking what runs here…" });
   const state = stop.state;
@@ -545,7 +604,7 @@ function stageStopChip(input: {
 
 /**
  * Several stages as one chip, in the worst state any of them is in: down, then missing a value,
- * then a failed deploy, then one deploying or restarting. Stopped or empty only where every one is; one stopped beside another that
+ * then a failed deploy, then one deploying, restarting or moved by the platform. Stopped or empty only where every one is; one stopped beside another that
  * serves is nothing wrong.
  */
 function severalStages(
@@ -566,15 +625,21 @@ function severalStages(
               ? "releasing"
               : states.includes("restarting")
                 ? "restarting"
-                : states.every((each) => each === "stopped")
-                  ? "stopped"
-                  : states.every((each) => each === "empty")
-                    ? "empty"
-                    : "ok";
+                : states.includes("moving")
+                  ? "moving"
+                  : states.every((each) => each === "stopped")
+                    ? "stopped"
+                    : states.every((each) => each === "empty")
+                      ? "empty"
+                      : "ok";
   return {
     label: "stage",
     state,
-    stages: stages.map(({ name, chip }) => ({ name, state: chip.state })),
+    stages: stages.map(({ name, chip }) => ({
+      name,
+      state: chip.state,
+      ...(chip.platform === undefined ? {} : { platform: chip.platform }),
+    })),
   };
 }
 

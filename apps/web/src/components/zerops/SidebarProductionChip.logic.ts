@@ -27,6 +27,7 @@ const MAIN_DOT: Record<ChipState, ChipDot> = {
   down: "failed",
   lacking: "attention",
   restarting: "spinner",
+  moving: "spinner",
   stopped: "hollow",
   creating: "spinner",
   empty: "off",
@@ -51,7 +52,7 @@ export function chipDot(chip: ProductionChip): ChipDot {
  * (2026-10-28) read one running production as Running, Healthy and Deployed, and one empty one as
  * Not added, Not released yet and Nothing deployed yet. Short, so no column truncates it.
  */
-export function placeStateWord(label: ChipLabel, state: ChipState): string {
+export function placeStateWord(label: ChipLabel, state: Exclude<ChipState, "moving">): string {
   switch (state) {
     case "lacking":
       return "Missing a value";

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
-import { STAGE_SETTING_UP } from "@t3tools/client-runtime/zerops";
+import { PROJECT_BEING_DELETED, STAGE_SETTING_UP } from "@t3tools/client-runtime/zerops";
 
 import type { ProjectChange } from "~/zerops/useEnvironmentCreation";
 
@@ -16,7 +16,7 @@ export const STAGE_MISSING_WORDS = {
   /** The change of the whole project that holds it (`ProjectChange`). */
   held: {
     rename: "Not now: the project is being renamed.",
-    delete: "The project is being deleted.",
+    delete: PROJECT_BEING_DELETED,
   },
   why: "Try each release on Stage before it goes live.",
   /** It opens the confirm (`AddPlaceDialog`): nothing is made before its own press. */

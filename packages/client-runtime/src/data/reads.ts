@@ -353,6 +353,19 @@ export const projectsCreditAtom = Atom.family((projectIds: string) =>
   }).pipe(Atom.withLabel(`data:projects-credit:${projectIds}`)),
 );
 
+/**
+ * Whether Zerops verified the organization is read while anything showing it is observed, and again
+ * on each word that its balance moved: a top-up is what verifies it.
+ */
+const creditDemandAtom = Atom.family((orgId: string) =>
+  Atom.make((get) => {
+    const account = get(accountReadsAtom);
+    if (account === null || account.orgId !== orgId) return;
+    for (const family of ["organizationCredit", "clientStatus"] as const)
+      get.onObserved(() => account.demandDetail({ family, ownerId: orgId }));
+  }),
+);
+
 const creditForecastFamily = Atom.family((key: string) =>
   Atom.make((get): CreditForecast | null => {
     const [credit = "", ...org] = key.split(":");
@@ -360,6 +373,7 @@ const creditForecastFamily = Atom.family((key: string) =>
     const orgId = org.join(":");
     const account = get(accountReadsAtom);
     if (account === null || account.orgId !== orgId) return null;
+    get(creditDemandAtom(orgId));
     return get(account.data.project(creditForecast, { orgId, openedAt }));
   }).pipe(Atom.withLabel(`data:credit-forecast:${key}`)),
 );
@@ -371,15 +385,6 @@ const creditForecastFamily = Atom.family((key: string) =>
  */
 export const creditForecastAtom = (orgId: string, openedAt: number) =>
   creditForecastFamily(`${String(openedAt)}:${orgId}`);
-
-/** The organization's record is read while its free tier is shown, as while a create dialog is open. */
-const creditDemandAtom = Atom.family((orgId: string) =>
-  Atom.make((get) => {
-    const account = get(accountReadsAtom);
-    if (account === null || account.orgId !== orgId) return;
-    get.onObserved(() => account.demandDetail({ family: "organizationCredit", ownerId: orgId }));
-  }),
-);
 
 /**
  * The mounted account's organization on the free tier, with the projects it holds of its limit

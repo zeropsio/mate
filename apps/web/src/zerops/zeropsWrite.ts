@@ -1,7 +1,7 @@
 /**
  * A Zerops write a surface asks for, as one of the account's operations: submitted in the open
- * organization, resolved once Zerops took it, rejected with what to tell the person. Nothing here
- * waits for the write's end; a surface that follows it reads the operation's progress.
+ * organization, rejected with what to tell the person. It resolves once Zerops took the write
+ * (`submitZeropsWrite`) or once the write ended (`finishZeropsWrite`).
  */
 import type { OperationProgress } from "@t3tools/client-runtime/data";
 
@@ -49,4 +49,16 @@ export async function submitZeropsWrite(
   const trouble = writeTrouble(progress, evidence);
   if (trouble !== null) throw new Error(trouble);
   return { requestId, progress };
+}
+
+/** Submits a write and follows it to its end: rejected where Zerops took it and then failed. */
+export async function finishZeropsWrite(
+  operations: AccountOperations,
+  orgId: string,
+  write: ZeropsWrite,
+): Promise<void> {
+  const { requestId } = await submitZeropsWrite(operations, orgId, write);
+  const end = await operations.untilEnd(requestId, orgId);
+  const trouble = end.stage === "unobserved" ? HQ_UNFOLLOWED : writeTrouble(end, null);
+  if (trouble !== null) throw new Error(trouble);
 }

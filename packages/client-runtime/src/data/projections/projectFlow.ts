@@ -25,7 +25,6 @@ import {
   hqAppsScope,
   hqStructuresScope,
   knownAppChanges,
-  knownAppReleases,
   knownStructure,
 } from "../families/hqNavigation.ts";
 import { linkKeys } from "../model.ts";
@@ -50,7 +49,7 @@ import { decided, livePermissionFacts } from "./permissionFacts.ts";
 import { scopeFreshness, scopeSlow } from "./freshness.ts";
 import { zeropsPeople, zeropsViewerId } from "./zeropsPeople.ts";
 import type { HqAppContents, HqOperation, HqPlaceOperation } from "../../zerops/hq/index.ts";
-import { placeCreation, placeCreations } from "./placeOperations.ts";
+import { placeCreation, placeCreations, releasesNow } from "./placeOperations.ts";
 import type { HqDeliveryEnvironment } from "../../zerops/hq/environments.ts";
 import type { HqNavigationChange } from "@t3tools/shared/hqStream";
 
@@ -269,7 +268,7 @@ export const projectFlow: Projection<ProjectFlowKey, CanonicalProjectFlow | unde
       mergers: structure?.mergers ?? undefined,
       nameOf: (userId: string) => people.get(userId)?.called,
     };
-    const releases = knownAppReleases(read, appId);
+    const releases = releasesNow(read, appId);
     const permission = releaserOf(releases, mergers);
     const flow = joinProjectFlows({
       groups: [{ groupId: appId }],

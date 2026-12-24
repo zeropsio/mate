@@ -2,7 +2,7 @@ import { serviceStatusOf, type ServiceStatus } from "../../zerops/platformStatus
 import { expect, it } from "vite-plus/test";
 
 import type { GroupFlowStop } from "../../zerops/groupFlow.ts";
-import { applicationPlaceFacts, chipWords, unknownWords } from "./place/placeLine.ts";
+import { applicationPlaceFacts, chipWords } from "./place/placeLine.ts";
 
 const version = (label: string) => ({
   name: label,
@@ -111,16 +111,23 @@ const productionRuntime = (status: ServiceStatus) =>
   }).production;
 
 // witness: packages/client-runtime/src/data/projections/place/placeLine.ts | status === "ACTIVE" || status === "SERVICE_ACTIVE" → status !== "STOPPED"
-it("PJ-RUNTIMESTATE: Production reads healthy only while the runtime serving it is ACTIVE; one the platform is deleting, creating, has nothing deployed on or names in a word Mate does not know reads unknown with that word; breaks: a Production runtime being deleted outside Mate wears a green healthy chip, or no chip says why its state is unknown", () => {
+it("PJ-RUNTIMESTATE: Production reads healthy only while the runtime serving it is ACTIVE; one the platform is at work on says that work, and one with nothing deployed on it or named in a word Mate does not know reads unknown with that word; breaks: a Production being restarted reads Unknown · web Restarting, or one being deleted outside Mate wears a green healthy chip", () => {
   const read = (status: string) => {
     const chip = productionRuntime(serviceStatusOf(status));
-    return [chip?.state, unknownWords(chip?.platform)];
+    return [chip?.state, chip === undefined ? undefined : chipWords(chip)];
   };
-  expect(["ACTIVE", "DELETING", "READY_TO_DEPLOY", "HIBERNATING"].map(read)).toEqual([
-    ["ok", "unknown"],
-    ["unknown", "unknown · app Deleting"],
-    ["unknown", "unknown · app Ready to deploy"],
-    ["unknown", "unknown · app HIBERNATING"],
+  expect(
+    ["ACTIVE", "RESTARTING", "STOPPING", "NEW", "DELETING", "READY_TO_DEPLOY", "HIBERNATING"].map(
+      read,
+    ),
+  ).toEqual([
+    ["ok", "Production v0.1.1, healthy"],
+    ["moving", "Production v0.1.1, restarting"],
+    ["moving", "Production v0.1.1, stopping"],
+    ["moving", "Production v0.1.1, creating"],
+    ["moving", "Production v0.1.1, deleting"],
+    ["unknown", "Production v0.1.1, unknown · app Ready to deploy"],
+    ["unknown", "Production v0.1.1, unknown · app HIBERNATING"],
   ]);
 });
 
@@ -223,9 +230,9 @@ it("PJ-STAGELACKS-DOWN: A Stage missing a value says that, also when its app is 
   expect(restarting?.state).toBe("restarting");
 });
 
-// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | === "UPGRADING" → === "UPGRADED"
-it("PJ-DEPLOY-UPGRADING: A Stage or a Production whose own deploy is taking over reads as deploying while the platform says its service is Upgrading; the same word with no deploy running stays unknown; breaks: a running Stage that takes a merge says Deploying through its build and then Unknown · app Upgrading until the new version runs", () => {
-  const read = (state: "deploying" | "deployed") => {
+// witness: packages/client-runtime/src/data/projections/place/placeLine.ts | "UPGRADING", → "SCALING",
+it("PJ-DEPLOY-UPGRADING: A Stage or a Production whose own deploy is taking over reads as deploying while the platform waits for its first code, creates or upgrades its service; the same words with no deploy running are not the deploy's; breaks: a first release says Unknown · app Creating while it goes out, and a running Stage that takes a merge says Upgrading until the new version runs", () => {
+  const read = (state: "deploying" | "deployed", status: string) => {
     const stop = { ...deploying, id: "stage", state } satisfies GroupFlowStop;
     const line = applicationPlaceFacts({
       flow: {
@@ -241,7 +248,7 @@ it("PJ-DEPLOY-UPGRADING: A Stage or a Production whose own deploy is taking over
         status: "ACTIVE",
         services: {
           deployedAt: undefined,
-          statuses: [{ hostname: "app", status: serviceStatusOf("UPGRADING"), runtime: true }],
+          statuses: [{ hostname: "app", status: serviceStatusOf(status), runtime: true }],
         },
       }),
       nameOf: ({ name }) => name,
@@ -252,8 +259,9 @@ it("PJ-DEPLOY-UPGRADING: A Stage or a Production whose own deploy is taking over
     });
     return [line.stages?.state, line.production?.state];
   };
-  expect(read("deploying")).toEqual(["releasing", "releasing"]);
-  expect(read("deployed")).toEqual(["unknown", "unknown"]);
+  for (const status of ["NEW", "READY_TO_DEPLOY", "CREATING", "UPGRADING"])
+    expect(read("deploying", status)).toEqual(["releasing", "releasing"]);
+  expect(read("deployed", "UPGRADING")).toEqual(["moving", "moving"]);
 });
 
 // witness: packages/client-runtime/src/data/projections/place/placeLine.ts | deployment?.state === "reading" → false

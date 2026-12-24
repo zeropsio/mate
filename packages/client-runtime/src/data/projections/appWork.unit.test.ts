@@ -1,5 +1,6 @@
 import type { HqChange } from "@t3tools/shared/hqChanges";
 import type { HqWork, HqWorkRow } from "@t3tools/shared/hqWork";
+import type { HqOperation } from "../../zerops/hq/client.ts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import { AtomRegistry } from "effect/reactivity";
@@ -19,6 +20,7 @@ import {
   hqAppDeploysScope,
   hqAppReleasesScope,
   hqAppsScope,
+  hqStructuresScope,
   type HqAppReleasesValue,
 } from "../families/hqNavigation.ts";
 import { membersScope } from "../families/organizationMembers.ts";
@@ -458,10 +460,54 @@ function navigationStore() {
       value: { id: appId, releaseOffer, problems: [] },
     });
   };
+  /** What HQ runs on the application itself: its deletion, its rename, or nothing. */
+  const running = (operation: HqOperation | undefined, revision: number) =>
+    commit(hqStructuresScope(ORG), {
+      family: "hqStructure",
+      id: appId,
+      revision: { kind: "hq", incarnation: "test", revision },
+      value: { id: appId, ...(operation === undefined ? {} : { operation }) },
+    } as Row);
   start(store, hqAppsScope(ORG));
   start(store, hqAppReleasesScope(ORG));
-  return { store, app };
+  start(store, hqStructuresScope(ORG));
+  return { store, app, running };
 }
+
+// witness: packages/client-runtime/src/data/projections/placeOperations.ts | operation?.kind !== "app_deletion" → operation?.kind !== "app_gone"
+it("PJ-DELETING-NO-RELEASE: An application HQ deletes offers no release, neither while the deletion runs nor while it waits for its maker, and offers it again once the deletion ended or while HQ only renames it; breaks: Release stands free for a minute on a project being deleted and HQ refuses the press", () => {
+  const { store, app, running } = navigationStore();
+  const offers = () => {
+    const release = projectRelease.derive(readsOfState(store.state()), { orgId: ORG, appId });
+    const rows = releaseOffers.derive(readsOfState(store.state()), ORG).length;
+    return [rows, release.offered, release.offered ? "" : release.says];
+  };
+  const operation = (kind: string, more: object = {}): HqOperation => ({
+    id: "op-1",
+    kind,
+    phase: "accepted",
+    at: time,
+    acceptedAt: time,
+    ...more,
+  });
+  const failure = { step: "grants", code: "token_expired", at: time, origin: "zerops" };
+  app(releaseOffer, 1);
+  const said = [
+    operation("app_deletion"),
+    operation("app_deletion", { failure, continueBy: "u-1" }),
+    operation("app_deletion", { failure }),
+    operation("app_rename"),
+  ].map((op, index) => {
+    running(op, index + 1);
+    return offers();
+  });
+  expect(said).toEqual([
+    [0, false, "The project is being deleted."],
+    [0, false, "The project is being deleted."],
+    [1, true, ""],
+    [1, true, ""],
+  ]);
+});
 
 // witness: packages/client-runtime/src/data/projections/project/projectRelease.ts | offered: offer.gate.allow && offer.inFlight === null, → offered: offer.inFlight === null,
 it("PJ232: The release offer reads navigation's offer, its count and HQ's gate, while no application's Work is held; breaks: the menu and the overview say no release is ready unless every application's Work is held, or offer one HQ's gate refuses", () => {
