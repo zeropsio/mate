@@ -451,6 +451,10 @@
       "types": "./src/listWords.ts",
       "import": "./src/listWords.ts"
     },
+    "./keepPlaced": {
+      "types": "./src/keepPlaced.ts",
+      "import": "./src/keepPlaced.ts"
+    },
     "./macAccess": {
       "types": "./src/macAccess.ts",
       "import": "./src/macAccess.ts"

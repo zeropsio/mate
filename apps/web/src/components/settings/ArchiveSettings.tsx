@@ -10,6 +10,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { failureWords } from "@t3tools/shared/failureWords";
+import { keepPlaced } from "@t3tools/shared/keepPlaced";
 import { oneOrMany } from "@t3tools/shared/listWords";
 
 import { useThreadActions } from "../../hooks/useThreadActions";
@@ -144,7 +145,16 @@ function pendingWords(count: number): string {
   return oneOrMany(count, "Reading 1 more Mate…", `Reading ${String(count)} more Mates…`);
 }
 
-/** The archive as it stands: on one card, its rows, or what keeps them away. */
+type ArchiveLine =
+  | { readonly key: string; readonly kind: "chat"; readonly chat: ArchivedChat }
+  | { readonly key: string; readonly kind: "unread"; readonly archive: UnreadArchive }
+  | { readonly key: string; readonly kind: "away"; readonly archive: AwayArchive };
+
+/**
+ * The archive as it stands: on one card, its rows, or what keeps them away. Mates answer one after
+ * another, so a row once drawn keeps its place (`keepPlaced`): a later Mate's chats join under what
+ * stands, and the Mates that are not up under them once every archive is in.
+ */
 export function ArchiveView({
   reading,
   chats,
@@ -156,41 +166,58 @@ export function ArchiveView({
 }: ArchiveViewProps) {
   const { id } = searchableSetting("archive");
   const targetRef = useSettingsSearchTarget<HTMLDivElement>(id);
-  const nothing = chats.length === 0 && unread.length === 0;
+  const [placed, setPlaced] = useState<readonly string[]>([]);
+  const lines = keepPlaced(
+    placed,
+    [
+      ...chats.map((chat): ArchiveLine => ({
+        key: `chat:${archivedChatKey(chat.thread)}`,
+        kind: "chat",
+        chat,
+      })),
+      ...unread.map((archive): ArchiveLine => ({
+        key: `unread:${archive.environmentId}`,
+        kind: "unread",
+        archive,
+      })),
+      ...(reading
+        ? []
+        : away.map((archive): ArchiveLine => ({
+            key: `away:${archive.projectId}`,
+            kind: "away",
+            archive,
+          }))),
+    ],
+    (line) => line.key,
+  );
+  const keys = lines.map((line) => line.key);
+  if (keys.join("\n") !== placed.join("\n")) setPlaced(keys);
   return (
     <SettingsPageContainer>
       <div id={id} ref={targetRef} tabIndex={-1}>
         <SettingsLines>
-          {reading && chats.length === 0 ? (
+          {reading && lines.length === 0 ? (
             <div className="px-3 py-1">
               <Loading height={168} label="Archived chats" shape="area" />
             </div>
           ) : null}
-          {chats.map((chat) => (
-            <ArchivedChatRow
-              chat={chat}
-              key={archivedChatKey(chat.thread)}
-              onBringBack={onBringBack}
-            />
-          ))}
-          {unread.map((archive) => (
-            <UnreadArchiveRow
-              archive={archive}
-              key={archive.environmentId}
-              onReadAgain={onReadAgain}
-            />
-          ))}
-          {!reading && nothing && away.length === 0 ? (
+          {lines.map((line) =>
+            line.kind === "chat" ? (
+              <ArchivedChatRow chat={line.chat} key={line.key} onBringBack={onBringBack} />
+            ) : line.kind === "unread" ? (
+              <UnreadArchiveRow archive={line.archive} key={line.key} onReadAgain={onReadAgain} />
+            ) : (
+              <AwayArchiveRow archive={line.archive} key={line.key} />
+            ),
+          )}
+          {!reading && lines.length === 0 ? (
             <div className="px-3 py-1">
               <EmptyState mark={<ArchiveIcon />} size="row">
                 No archived chats. A chat you archive shows up here.
               </EmptyState>
             </div>
           ) : null}
-          {reading && chats.length === 0
-            ? null
-            : away.map((archive) => <AwayArchiveRow archive={archive} key={archive.projectId} />)}
-          {chats.length > 0 && pending > 0 ? (
+          {lines.length > 0 && pending > 0 ? (
             <Text className="block px-5 py-4" render={<p />} variant="description">
               {pendingWords(pending)}
             </Text>
