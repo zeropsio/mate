@@ -84,7 +84,9 @@ export default mergeConfig(
         loader: { ".tgz": "base64" },
         outDir: "dist",
         clean: false,
-        sourcemap: false,
+        // Beside the file, which does not name it: the release reads from the maps what it was built
+        // from (scripts/lib/server-artifact-inputs.ts), and a change to it alone is cut too.
+        sourcemap: "hidden",
       },
     ],
     // A unit that reads the host program loads its Mac app as a file, not as source.
