@@ -281,13 +281,30 @@ export function editOps(
             ? run
             : { ...run, node: idOf(run.node), runs: named(run.runs) },
         );
+      const from = runsOf(page.text, tree, edit.node);
+      // An inline element the typing took out, with all it held, goes by a deletion of its own
+      // beside the words: a deletion's rules hold for it (another's change on it is told lost),
+      // and taking the typing back brings it back from any saved base.
+      const nodesIn = (runs: ReadonlyArray<WordRun>): ReadonlyArray<NodeId> =>
+        runs.flatMap((run) =>
+          typeof run === "string" || "break" in run ? [] : [run.node, ...nodesIn(run.runs)],
+        );
+      const kept = new Set(nodesIn(edit.runs));
+      const outOf = (runs: ReadonlyArray<WordRun>): ReadonlyArray<NodeId> =>
+        runs.flatMap((run) =>
+          typeof run === "string" || "break" in run
+            ? []
+            : kept.has(run.node)
+              ? outOf(run.runs)
+              : [run.node],
+        );
+      const pieceOf = (node: NodeId) =>
+        order.slice(order.indexOf(node), order.indexOf(node) + sizeOf(tree, node));
       return [
-        {
-          op: "runs",
-          id: idOf(edit.node),
-          to: named(edit.runs),
-          from: named(runsOf(page.text, tree, edit.node)),
-        },
+        ...outOf(from)
+          .filter((node) => pieceOf(node).every((one) => !kept.has(one)))
+          .map(deleteOf),
+        { op: "runs", id: idOf(edit.node), to: named(edit.runs), from: named(from) },
       ];
     }
     case "insert": {

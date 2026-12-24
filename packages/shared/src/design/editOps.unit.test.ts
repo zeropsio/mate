@@ -65,6 +65,56 @@ it("DSG-EDIT-OPS-IDSAPART: A recolour on a page that has one id fewer than eleme
   ).toEqual({ apart: "ids", elements: 3, ids: 2 });
 });
 
+// witness: packages/shared/src/design/editOps.ts | .filter((node) => pieceOf(node).every((one) => !kept.has(one))) → .filter(() => false)
+it("DSG-EDIT-OPS-TYPEDAWAY: Ana types over a sentence and takes its bold word out, types on, saves, and takes both typings back: the sentence with its bold word is back; Ben's colour on the bold word meanwhile is told lost to Ana's deletion; breaks: from the save the bold word never comes back, its words gone with it", () => {
+  const before = `<!doctype html><html><head><title>Home</title></head><body><p>Hello <b>bold</b> world</p></body></html>`;
+  const known = idsOf(before, "c0");
+  const tagged = (text: string, tag: string) =>
+    [...readScreen(text).nodes.values()].find((one) => one.tag === tag)!.id;
+  const typed = (text: string, ids: typeof known, clock: number, words: string) => ({
+    seat: "ana",
+    clock,
+    file: "home.html",
+    ops: opsOf(
+      { text, ids },
+      { kind: "words", node: tagged(text, "p"), runs: [words] },
+      { seat: "ana", clock },
+      () => null,
+    ),
+  });
+  const first = typed(before, known, 1, "Hello world");
+  const once = applyOps("home.html", before, known, first.ops);
+  const second = typed(once.text, once.ids, 2, "Hello world again");
+  const saved = pageNow("home.html", { text: before, ids: known }, [first, second]);
+  expect(saved.text).toContain("<p>Hello world again</p>");
+  const back = {
+    seat: "ana",
+    clock: 3,
+    file: "home.html",
+    ops: [
+      { op: "undo" as const, of: { seat: "ana", clock: 2 } },
+      { op: "undo" as const, of: { seat: "ana", clock: 1 } },
+    ],
+  };
+  expect(
+    pageNow("home.html", { text: saved.text, ids: saved.ids }, [first, second, back]).text,
+  ).toBe(before);
+  const colour = {
+    seat: "ben",
+    clock: 1,
+    file: "home.html",
+    ops: opsOf(
+      { text: before, ids: known },
+      { kind: "style", nodes: [tagged(before, "b")], set: { color: "#f00" } },
+      { seat: "ben", clock: 1 },
+      () => null,
+    ),
+  };
+  const both = pageNow("home.html", { text: before, ids: known }, [first, colour]);
+  expect(both.text).toContain("<p>Hello world</p>");
+  expect(both.lost).toEqual(colour.ops);
+});
+
 // witness: packages/shared/src/design/editOps.ts | from: named(runsOf(page.text, tree, edit.node)), → from: [],
 it("DSG-EDIT-OPS-WORDS: Words typed over an element's words, with an inline element among them, said as ops whose `from` put back on the typed page gives the page it was typed on; breaks: taking back a typed sentence wipes the element's words", () => {
   const before = `<!doctype html><html><head><title>Home</title></head><body><p class="m-2">Hello <em>there</em> &amp; welcome</p></body></html>`;
