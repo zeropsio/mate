@@ -184,5 +184,7 @@ export function renameSelected(session: DesignSessionStore) {
   }
   const keys = document.activeElement;
   state.setColumnPage("layers");
+  // An old search or filter could hide the row whose name is typed: the list shows every row.
+  layers.clearFilter();
   layers.setRenaming(key, keys instanceof HTMLElement ? keys : null);
 }
