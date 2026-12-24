@@ -2297,6 +2297,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`useCrewOfAsk` from `zerops/crew/useCrew.ts`: a crew ask's card nobody holds offers a standing crew only where its fence names it as it stands, and proposes its own crew otherwise",
   },
   {
+    concept: "a crew's card on its way to a conversation",
+    owner: [`${WEB}/zerops/crew/useCrew.ts`],
+    answer: ["useCrewCardsComing"],
+    derive: [],
+    read: "`useCrewCardsComing` from `zerops/crew/useCrew.ts`: HQ's digest says a crew's run is on and its feed has not answered, so the conversation waits for the card before it shows",
+  },
+  {
     concept: "the crew at work a crew's start would wait behind",
     owner: [`${WEB}/zerops/crew/useCrew.ts`],
     answer: ["useCrewAheadOf"],

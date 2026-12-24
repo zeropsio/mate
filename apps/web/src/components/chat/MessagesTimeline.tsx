@@ -7,7 +7,7 @@ import { useDrawnWork } from "./drawnWork";
 import { useChatDraftlessWork } from "./runResultFacts";
 import { rowCardAnchors } from "./conversationCards.logic";
 import { useMateUpNext } from "./useMateUpNext";
-import { useCrewRunsIn } from "~/zerops/crew/useCrew";
+import { useCrewCardsComing, useCrewRunsIn } from "~/zerops/crew/useCrew";
 import { selectedTimelineRowSpan, useSelectedTimelineRowIds } from "./useSelectedTimelineRows";
 import type { EnvironmentId, MessageId, ServerProviderSkill, TurnId } from "@t3tools/contracts";
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
@@ -551,7 +551,13 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   // The crews' runs that report here stand as cards of their own; a crewmate's conversation has none.
   const crewRuns = useCrewRunsIn(
     inCrewmate ? null : (timelineThread?.environmentId ?? null),
+    mateProjectId,
     timelineThread?.threadId ?? null,
+  );
+  // A crew's card on its way comes with the words, never after them (`useCrewCardsComing`).
+  const crewCardsComing = useCrewCardsComing(
+    inCrewmate ? null : (timelineThread?.environmentId ?? null),
+    mateProjectId,
   );
   // The tasks the person put from here as written: their trace cards, from HQ's Board.
   const boardPuts = useBoardPutsHere(
@@ -764,6 +770,10 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   // Rows still reading what they show keep the conversation out of sight while it is placed.
   const [rowReads] = useState(makeTimelineRowReads);
   useLayoutEffect(() => (footReading ? rowReads.hold() : undefined), [footReading, rowReads]);
+  useLayoutEffect(
+    () => (crewCardsComing ? rowReads.hold() : undefined),
+    [crewCardsComing, rowReads],
+  );
   const handleAnchorReady = useCallback(
     (info: { anchorIndex: number | undefined }) => {
       if (anchorMessageId !== null && info.anchorIndex !== undefined) {
