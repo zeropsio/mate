@@ -95,7 +95,10 @@ its surfaces say it is unavailable instead of reconnecting every second.
 Every wait has a deadline or names its next action. A first answer awaited on a connection
 that holds may be bounded by that connection's liveness instead: a source still working there is
 slow, not down, said as slow and never asked again meanwhile. A definitive refusal stops automatic recovery
-and waits for changed input, changed access or an explicit retry. When Zerops confirms a service or
+and waits for changed input, changed access or an explicit retry. HQ's not found for a change is such
+a refusal, and a new demand for the change or its application's newer list counts as changed input,
+because a page can ask for a change before the Mate hands it over. A change its application lists
+is shown, never said to be gone. When Zerops confirms a service or
 process is gone, the account keeps that deletion for the rest of the session. A later listing or
 detail demand for the same ID cannot start another read.
 
