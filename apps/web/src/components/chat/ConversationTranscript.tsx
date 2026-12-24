@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 import { cn } from "~/lib/utils";
 import { ZeropsReadOnlyConversationFooter } from "../zerops/ZeropsReadOnlyConversationFooter";
+import { ComposerBannerStack, type ComposerBannerStackItem } from "./ComposerBannerStack";
 import { KeptTimelines } from "./KeptTimelines";
 import { ConversationWatchContext } from "./conversationWatch";
 
@@ -10,6 +11,8 @@ type WatcherFooter = Pick<
 > & {
   /** Whose Mate it is; undefined where nobody is named. */
   readonly ownerName: string | undefined;
+  /** What stands above the owner's composer about the Mate itself, its verb included. */
+  readonly banners?: ReadonlyArray<ComposerBannerStackItem> | undefined;
 };
 
 export function ConversationTranscript({
@@ -45,9 +48,13 @@ export function ConversationTranscript({
           {/* The composer's own box (`ComposerStandIn`'s shell): its strip and the watching line
               stand in it as one's own composer's do, never bare on the page under the timeline. */}
           <div
-            className="chat-composer-glass-shell relative mx-auto w-full max-w-3xl"
+            className={cn(
+              "chat-composer-glass-shell relative mx-auto w-full max-w-3xl",
+              (watcher.banners?.length ?? 0) > 0 && "chat-composer-glass-shell-attached",
+            )}
             data-slot="composer-shell"
           >
+            <ComposerBannerStack className="relative z-0" items={watcher.banners ?? []} />
             <div className="chat-composer-glass-host relative z-10 w-full">
               <ZeropsReadOnlyConversationFooter
                 environmentId={watcher.environmentId}

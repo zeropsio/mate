@@ -13,6 +13,7 @@ import {
   unresolvedChangeConversation,
   watchedConversation,
 } from "./conversation.fixtures";
+import { Button } from "~/components/ui/button";
 import { backgroundJobStates } from "./backgroundJobs.fixtures";
 import { contextStates } from "./context.fixtures";
 import { helperTrayStates } from "./helpersTray.fixtures";
@@ -57,6 +58,31 @@ export default defineFlow(states, {
       props: {
         ...watchedConversation,
         watcher: { ...watchedConversation.watcher!, ownerName: "Avery (avery@studio.example)" },
+      },
+      route: { path: "/conversation", entry: "/conversation" },
+    },
+    "watcher-stopped": {
+      kind: "route",
+      props: {
+        ...watchedConversation,
+        watcher: {
+          ...watchedConversation.watcher!,
+          banners: [
+            {
+              id: "mate-link",
+              variant: "default",
+              layout: "centered",
+              icon: null,
+              title: "Bea is stopped.",
+              description: "Start it to pick up where it left off.",
+              actions: (
+                <Button size="md" variant="primary">
+                  Start
+                </Button>
+              ),
+            },
+          ],
+        },
       },
       route: { path: "/conversation", entry: "/conversation" },
     },

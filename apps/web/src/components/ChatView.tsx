@@ -4445,16 +4445,14 @@ function ConversationView(props: ChatViewProps) {
   );
   // Over the composer stands only what holds for the Mate now: its link and the connection, its
   // services that never built and its health (S6 sends the rest to the conversation and to the
-  // composer's place). Someone else's conversation is read, not run: a
-  // calm word about this Mate's link offers a step on it, so only an urgent one is said there.
+  // composer's place). A colleague reads the same: a stopped Mate's Start is theirs to press too.
   const composerBannerItems = useMemo<ComposerBannerStackItem[]>(() => {
     const isUrgentSystemItem = (item: ComposerBannerStackItem) =>
       item.urgent === true || item.variant === "error" || item.variant === "warning";
     const urgentSystemItems = systemComposerBannerItems.filter(isUrgentSystemItem);
-    if (readAlong) return urgentSystemItems;
     const calmSystemItems = systemComposerBannerItems.filter((item) => !isUrgentSystemItem(item));
     return [...urgentSystemItems, ...calmSystemItems];
-  }, [readAlong, systemComposerBannerItems]);
+  }, [systemComposerBannerItems]);
   // What happened that the person may still act on: quiet rows at the conversation's end, in the
   // order they come (S6). A colleague's conversation is read, not run, and says none of them.
   const crewNextNotice = useMemo(() => crewNextConversationNotice(crewNotices), [crewNotices]);
@@ -6259,6 +6257,7 @@ function ConversationView(props: ChatViewProps) {
                         ? {
                             environmentId,
                             ownerName: foreignOwnerName,
+                            banners: composerBannerItems,
                             pendingApprovals,
                             pendingUserInputs,
                           }
