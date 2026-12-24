@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { idsOf, pageNow, type Op, type OpStep } from "./ops.ts";
+import { designOps, idsOf, pageNow, type Op, type OpStep } from "./ops.ts";
 
 const FILE = "home.html";
 const page = (...lines: ReadonlyArray<string>) =>
@@ -88,5 +88,63 @@ describe("a page put together of ops on its elements' ids", () => {
     ]);
     expect(tops(back.text)).toEqual([469]);
     expect([...back.ids.values()]).toContain(h3);
+  });
+
+  it("OPS-WAITS: My op on an element another seat made in a step the project does not hold waits, the rest of my step goes; once their save holds it, mine goes too; if theirs is taken out unsaved, mine is lost and told; breaks: a deletion of a colleague's unsaved shape is counted as saved, and the shape comes back with their save", () => {
+    const k11: Op = {
+      op: "insert",
+      id: "s:juno:4:0",
+      parent: "body",
+      after: h3,
+      html: "<div>k11</div>",
+    };
+    const ana = step("juno", 4, k11);
+    const ben = step(
+      "mira",
+      5,
+      {
+        op: "delete",
+        id: "s:juno:4:0",
+        was: "<div>k11</div>",
+        ids: ["s:juno:4:0"],
+        parent: "body",
+        after: h3,
+      },
+      { op: "text", id: "c:p0:1", to: "Go", from: "Come" },
+    );
+    const first = designOps({
+      project: new Map([[FILE, start]]),
+      holds: new Map(),
+      known: [],
+      seat: "mira",
+      mine: [ben],
+      theirs: [ana],
+    });
+    expect(first.waiting.map(({ ops }) => ops.map(({ op }) => op))).toEqual([["delete"]]);
+    expect(first.save.get(FILE)!.text).toContain("<p>Go</p>");
+    expect(first.save.get(FILE)!.text).not.toContain("k11");
+    expect(first.see.get(FILE)!.text).not.toContain("k11");
+    // Juno saved k11: Ben's deletion goes now, and k11 is gone everywhere.
+    const saved = pageNow(FILE, start, [ana]);
+    const after = designOps({
+      project: new Map([[FILE, { text: saved.text, ids: saved.ids }]]),
+      holds: new Map([["juno", new Map([[FILE, 4]])]]),
+      known: [ana],
+      seat: "mira",
+      mine: [step("mira", 5, ...first.waiting[0]!.ops)],
+      theirs: [ana],
+    });
+    expect(after.save.get(FILE)!.text).not.toContain("k11");
+    // Taken out unsaved instead: Ben's deletion is lost.
+    const dropped = designOps({
+      project: new Map([[FILE, start]]),
+      holds: new Map(),
+      known: [],
+      seat: "mira",
+      mine: [ben],
+      theirs: [],
+      dropped: [ana],
+    });
+    expect(dropped.lost.map(({ op }) => op.op)).toEqual(["delete"]);
   });
 });

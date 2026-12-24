@@ -477,3 +477,94 @@ export function pageNow(
   }
   return applyOps(file, project.text, project.ids, ops, options);
 }
+
+/** By seat, by file: the highest counter of that seat's steps the project's saves hold. */
+export type OpHolds = ReadonlyMap<string, ReadonlyMap<string, number>>;
+
+/** The ids an op works on, that must stand for it: its own, and where it puts a piece. */
+const namesOf = (op: Op): ReadonlyArray<Id> =>
+  op.op === "insert" || op.op === "restore" || op.op === "move"
+    ? [op.parent, ...(op.op === "move" ? [op.id] : [])]
+    : "id" in op
+      ? [op.id]
+      : [];
+
+/**
+ * A design at one Mate, of ops (SAVES-OPS.md §3, §7): `save`, the project's files with the ops
+ * of its saves known here and this seat's own steps that may go; `see`, that and every other
+ * seat's live steps, as a person here sees it. An op of mine on an element another seat made in a
+ * step the project does not hold yet waits (`waiting`), the rest of its step goes; on one made by
+ * a step taken out unsaved (`dropped`), or deleted, it is `lost`. Pages and components so far.
+ */
+export function designOps(input: {
+  readonly project: ReadonlyMap<string, IdText>;
+  readonly holds: OpHolds;
+  /** The project's saves' steps known here: what each value of the project is judged by. */
+  readonly known: ReadonlyArray<OpStep>;
+  readonly seat: string;
+  readonly mine: ReadonlyArray<OpStep>;
+  readonly theirs: ReadonlyArray<OpStep>;
+  readonly dropped?: ReadonlyArray<OpStep>;
+  readonly gone?: ReadonlyMap<string, GonePlaces>;
+}): {
+  readonly save: ReadonlyMap<string, IdText>;
+  readonly see: ReadonlyMap<string, IdText>;
+  readonly ready: ReadonlyArray<OpStep>;
+  readonly waiting: ReadonlyArray<OpStep>;
+  readonly lost: ReadonlyArray<{ readonly step: OpStep; readonly op: Op }>;
+} {
+  const held = (step: OpStep) =>
+    (input.holds.get(step.seat)?.get(step.file) ?? -Infinity) >= step.clock;
+  const theirs = input.theirs.filter((step) => !held(step));
+  const mine = input.mine.filter((step) => !held(step));
+  const lost: Array<{ step: OpStep; op: Op }> = [];
+  /** Who made an id, where a step not saved yet did. */
+  const madeBy = (steps: ReadonlyArray<OpStep>) => {
+    const made = new Map<Id, OpStep>();
+    for (const step of steps)
+      for (const op of step.ops) if (op.op === "insert") made.set(op.id, step);
+    return made;
+  };
+  const unsaved = madeBy(theirs);
+  const unsavedMade = (id: Id) => {
+    const at = stampOf(id);
+    return [...unsaved.values()].some(
+      (step) => step.seat === at.seat && step.clock === at.clock && step.seat !== input.seat,
+    );
+  };
+  const droppedMade = (id: Id) => {
+    const at = stampOf(id);
+    return (input.dropped ?? []).some((step) => step.seat === at.seat && step.clock === at.clock);
+  };
+  const ready: Array<OpStep> = [];
+  const waiting: Array<OpStep> = [];
+  for (const step of mine) {
+    const go: Array<Op> = [];
+    const wait: Array<Op> = [];
+    for (const op of step.ops) {
+      const names = namesOf(op);
+      if (names.some(droppedMade)) lost.push({ step, op });
+      else if (names.some(unsavedMade)) wait.push(op);
+      else go.push(op);
+    }
+    if (go.length > 0) ready.push({ ...step, ops: go });
+    if (wait.length > 0) waiting.push({ ...step, ops: wait });
+  }
+  const files = new Set([...mine, ...theirs, ...input.known].map(({ file }) => file));
+  const save = new Map(input.project);
+  const see = new Map(input.project);
+  for (const file of files) {
+    const project = input.project.get(file) ?? { text: "", ids: new Map() };
+    const gone = input.gone?.get(file);
+    const options = gone === undefined ? {} : { gone };
+    const saved = pageNow(file, project, [...input.known, ...ready], options);
+    save.set(file, { text: saved.text, ids: saved.ids });
+    for (const op of saved.lost) {
+      const step = ready.find((one) => one.ops.includes(op));
+      if (step !== undefined) lost.push({ step, op });
+    }
+    const shown = pageNow(file, project, [...input.known, ...mine, ...theirs], options);
+    see.set(file, { text: shown.text, ids: shown.ids });
+  }
+  return { save, see, ready, waiting, lost };
+}
