@@ -891,7 +891,7 @@ describe("structure decided by the order", () => {
     expect([...pageNow(FILE, base, [out]).ids.values()]).toEqual([x, a, b, c, section]);
   });
 
-  // witness: packages/shared/src/design/ops.ts | (id) => elOf(doc, placeOf.get(id)!.parent) !== undefined && sourceFor(id) !== null, → (id) => sourceFor(id) !== null,
+  // witness: packages/shared/src/design/ops.ts | const next = pending.findIndex( → const next = pending.findLastIndex(
   it("DSG-OPS-PARENTLATER: What goes into an element moved later is laid in the order it went in; breaks: Ana's second card in a box she then moved lands before her first", () => {
     const base = project(page("<div>Box</div>", "<div>Shelf</div>"));
     const [box, shelf] = [...base.ids.values()];
@@ -917,7 +917,7 @@ describe("structure decided by the order", () => {
       html: "<p>Second</p>",
     });
     const ids = [...pageNow(FILE, base, [first, moved, second]).ids.values()];
-    expect(ids.indexOf("s:juno:1:0")).toBeLessThan(ids.indexOf("s:juno:3:0"));
+    expect(ids.filter((id) => id.startsWith("s:juno:"))).toEqual(["s:juno:1:0", "s:juno:3:0"]);
   });
 
   // witness: packages/shared/src/design/ops.ts | return named.has(id) || !cameLater(id) ? [] : [{ node: id, runs: [], kept: true as const }]; → return [];
