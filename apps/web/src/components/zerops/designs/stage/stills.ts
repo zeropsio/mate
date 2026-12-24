@@ -61,6 +61,8 @@ export interface PageStillsMaker extends PageStills {
   /** Pictures are made while a canvas shows the design; `stop` lets the frames go, not the pictures. */
   readonly start: () => void;
   readonly stop: () => void;
+  /** A copy just made shows the picture of the screen it copies until its own is made. */
+  readonly standIn: (copy: string, of: string) => void;
 }
 
 interface Kept {
@@ -669,6 +671,24 @@ export function createPageStills(store: DesignSessionStore): PageStillsMaker {
       sweep(store.getState());
       own.read(store.getState(), inputs);
       pump();
+    },
+    standIn: (copy, of) => {
+      const entry = kept.get(of);
+      if (!entry || kept.has(copy)) return;
+      void createImageBitmap(entry.still.bitmap).then(
+        (bitmap) => {
+          if (kept.has(copy) || !store.getState().files.has(copy)) return bitmap.close();
+          // Of no page of its own: its own picture is made at once.
+          kept.set(copy, {
+            still: { ...entry.still, screen: copy, bitmap },
+            key: "",
+            used: performance.now(),
+          });
+          tell(copy);
+          pump();
+        },
+        () => undefined,
+      );
     },
     stop: () => {
       running = false;

@@ -9,7 +9,9 @@ import { copyName } from "@t3tools/shared/design/naming";
 
 import type { DesignSession, DesignSessionStore, FileChange } from "../designSession";
 import { freeScreenFile, screenFile } from "../io/bringIn";
+import { keepMeasured, measuredFor } from "../pageHeights";
 import { madeMeanwhileLine } from "../people/clashLines";
+import { stillsOf } from "../stage/stills";
 
 /** The room a copy made beside its screen leaves between them, as screens stand in a row. */
 const COPY_GAP = 120;
@@ -128,6 +130,7 @@ export function copyScreens(
   const files: FileChange[] = [];
   const places = new Map<string, Point>();
   const copies: string[] = [];
+  const sources: string[] = [];
   const boxes: Box[] = [];
   /** Past the last screen (or copy) standing level with this height: free room in its row. */
   const rowEnd = (y: number, height: number) => {
@@ -136,10 +139,9 @@ export function copyScreens(
       const bottom = place.y + (session.heights.get(file) ?? place.height);
       if (place.y < y + height && y < bottom) end = Math.max(end, place.x + place.width);
     }
-    for (const [file, place] of places) {
-      const width = session.places.get(screens[copies.indexOf(file)] ?? "")?.width ?? 0;
-      if (place.y === Math.round(y)) end = Math.max(end, place.x + width);
-    }
+    // The copies made before it stand there too, each as tall as what it copies.
+    for (const box of boxes)
+      if (box.y < y + height && y < box.y + box.height) end = Math.max(end, box.x + box.width);
     return end + COPY_GAP;
   };
   for (const screen of screens) {
@@ -153,13 +155,21 @@ export function copyScreens(
     taken.add(file);
     const height = session.heights.get(screen) ?? place.height;
     const where = at?.(screen, { ...place, height }) ?? { x: rowEnd(place.y, height), y: place.y };
-    files.push(created(session.files, file, copyText(text, named)));
+    const copied = copyText(text, named);
+    // As tall as what it copies from the first frame, its rows standing where they will stay.
+    const theme = session.files.get("theme.css")?.text ?? null;
+    const holds = measuredFor(session.path, screen, text, theme);
+    if (holds !== undefined) keepMeasured(session.path, file, copied, theme, holds);
+    files.push(created(session.files, file, copied));
     places.set(file, { x: Math.round(where.x), y: Math.round(where.y) });
     copies.push(file);
+    sources.push(screen);
     boxes.push({ x: where.x, y: where.y, width: place.width, height });
   }
   if (copies.length === 0) return [];
   session.changeDesign({ files: [...files, placesChange(places)] });
+  const stills = stillsOf(store);
+  copies.forEach((copy, at) => stills.standIn(copy, sources[at]!));
   session.select({ kind: "screens", screens: copies });
   // Put at its row's end by us, it may stand past the edge or under a card: it comes into sight.
   if (at === undefined) store.getState().see(boxes);
