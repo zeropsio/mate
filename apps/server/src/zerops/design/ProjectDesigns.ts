@@ -26,7 +26,6 @@ import {
   type DesignSaved,
   type DesignStamp,
 } from "@t3tools/contracts";
-import { changeWords } from "@t3tools/shared/design/changed";
 import {
   designFileKind,
   MANIFEST_FILE,
@@ -40,9 +39,7 @@ import {
   type DesignMet,
   type Joined,
 } from "@t3tools/shared/design/join";
-import { screenNames } from "@t3tools/shared/design/naming";
 import type { IdText, Op, OpStep } from "@t3tools/shared/design/ops";
-import { screenTitle } from "@t3tools/shared/design/tree";
 import { DESIGN_CHANGE_TITLE } from "@t3tools/shared/hqRecipe";
 import type { DesignChangeDown } from "@t3tools/shared/mateLink";
 import * as Clock from "effect/Clock";
@@ -95,10 +92,7 @@ import {
   sameSaved,
   saveMessage,
   drawersOf,
-  lastTouched,
-  sittingsOf,
   type DesignSaveRecord,
-  type SavedChanges,
 } from "./designSave.ts";
 import { nextPass } from "./designPace.ts";
 import {
@@ -122,6 +116,8 @@ import {
   takeSave,
   unknownNames,
 } from "./designSteps.ts";
+import { HISTORY_SAVES, makeDesignHistory } from "./designHistory.ts";
+import { makeDesignTexts, screensOf } from "./designTexts.ts";
 import { makeWatches } from "./designWatch.ts";
 
 /**
@@ -137,8 +133,6 @@ const RETRY_LONGEST_MS = 5 * 60_000;
 const MERGE_TRIES = 4;
 /** A screen two people drew stands as one while no more than this of it is only one of theirs. */
 const FEW_CLASHES = 3;
-/** How far back a design's history is read. */
-const HISTORY_SAVES = 500;
 /** HQ takes no larger object. */
 const LARGEST_FILE_BYTES = 100 * 1024 * 1024;
 
@@ -194,32 +188,6 @@ const NO_CONTENTS: ReadonlySet<string> = new Set();
 const TITLE = /<title>([\s\S]*?)<\/title>/iu;
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
-/** How much text is kept at hand for changes on their fast way: some hundred screens. */
-const RECENT_CHARACTERS = 4_000_000;
-/** How much of what designs were is kept at hand, so a state looked at again is there at once. */
-const PAST_BYTES = 8_000_000;
-/** The titles screens ever had, by contents: a history names its screens from them. */
-const TITLES_HELD = 10_000;
-
-/** The latest of what was kept, by name, up to `limit` in all. */
-const heldUpTo = <A extends { readonly length: number }>(limit: number) => {
-  const held = new Map<string, A>();
-  let size = 0;
-  return {
-    get: (id: string) => held.get(id),
-    keep: (id: string, value: A) => {
-      if (held.delete(id)) size -= value.length;
-      held.set(id, value);
-      size += value.length;
-      for (const [oldest, { length }] of held) {
-        if (size <= limit) break;
-        held.delete(oldest);
-        size -= length;
-      }
-    },
-  };
-};
-
 /** A design the project held before a Mate saved it. */
 const NEVER_SAVED: DesignSaved = { _tag: "saved", at: null, by: [] };
 
@@ -244,23 +212,6 @@ const sameChanges = (a: DesignChanges | null, b: DesignChanges): boolean =>
   }) &&
   a.landings.every((landing, index) => landing.number === b.landings[index]!.number);
 
-/** A state's screens, by their contents. */
-const screensOf = (files: DesignFiles): ReadonlyArray<string> =>
-  [...files].flatMap(([file, id]) => (designFileKind(file) === "screen" ? [id] : []));
-
-/** Files with what a save changed of them undone (`before`), or done (`after`). */
-const withChanges = (
-  files: DesignFiles,
-  changes: SavedChanges,
-  side: "before" | "after",
-): DesignFiles => {
-  const next = new Map(files);
-  for (const { file, [side]: id } of changes)
-    if (id === null) next.delete(file);
-    else next.set(file, id);
-  return next;
-};
-
 /** What came of one look at one design. */
 type Outcome =
   | { readonly _tag: "settled"; readonly saved: DesignSaved | null }
@@ -273,6 +224,9 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const git = yield* makeDesignGit({ state: options.state });
+  const texts = makeDesignTexts(git);
+  const { remember, pastContents, learnTitles, namedThen, bytesOf, textOf } = texts;
+  const { historyOf, stateOf } = makeDesignHistory(git, texts);
   const { disk } = options;
   const designs = path.join(options.home, "design");
   const folderOf = (name: string) => path.join(designs, name);
@@ -481,62 +435,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     });
 
   /**
-   * Texts written here or told of lately, by the name git gives them, the latest last: a change on
-   * its fast way waits for no git.
-   */
-  const recent = heldUpTo<string>(RECENT_CHARACTERS);
-  const remember = (text: string): string => {
-    const id = contentId(encoder.encode(text));
-    recent.keep(id, text);
-    return id;
-  };
-  /** Texts of the designs as they were, by contents, which never change. */
-  const pastTexts = heldUpTo<Uint8Array>(PAST_BYTES);
-  /** Contents of the designs as they were, read in one call where not at hand; the first stay longest. */
-  const pastContents = (ids: ReadonlyArray<string>) =>
-    Effect.gen(function* () {
-      const held = new Map(
-        ids.flatMap((id) => {
-          const bytes = pastTexts.get(id);
-          return bytes === undefined ? [] : [[id, bytes] as const];
-        }),
-      );
-      const read = yield* git.allContents(ids.filter((id) => !held.has(id)));
-      for (const [id, bytes] of [...read].toReversed()) {
-        held.set(id, bytes);
-        pastTexts.keep(id, bytes);
-      }
-      return held as ReadonlyMap<string, Uint8Array>;
-    });
-  const titles = new Map<string, string>();
-  /** Learns the titles of screens by their contents, in one call for those not known. */
-  const learnTitles = (ids: Iterable<string>) =>
-    Effect.gen(function* () {
-      const unread = [...new Set(ids)].filter((id) => !titles.has(id));
-      for (const [id, bytes] of yield* pastContents(unread))
-        titles.set(id, screenTitle(decoder.decode(bytes)));
-      for (const oldest of titles.keys()) {
-        if (titles.size <= TITLES_HELD) break;
-        titles.delete(oldest);
-      }
-    });
-  /** What the screens of a state were called then, by file: each by what told it from the others. */
-  const namedThen = (files: DesignFiles) =>
-    screenNames(
-      [...files].flatMap(([file, id]) =>
-        designFileKind(file) === "screen" ? [{ file, title: titles.get(id) ?? "" }] : [],
-      ),
-    );
-  const bytesOf = (id: string) =>
-    Effect.suspend(() => {
-      const text = recent.get(id);
-      const bytes = text === undefined ? pastTexts.get(id) : encoder.encode(text);
-      return bytes === undefined ? git.contents(id) : Effect.succeed(bytes);
-    });
-  /** Text of a content the repository or the folder holds. */
-  const textOf = (id: string) => Effect.map(bytesOf(id), (bytes) => decoder.decode(bytes));
-
-  /**
    * Both sides wrote `file`: what stands there, by what kind of file it is, what of it only the
    * saved side could have, and how to bring back the other's. Two pages too far apart to be one
    * stand side by side.
@@ -738,9 +636,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       // The texts in one call; a picture is read as it comes to it.
       yield* pastContents(
         [...next].flatMap(([file, id]) =>
-          ours.get(file) !== id && isDesignTextFile(file) && recent.get(id) === undefined
-            ? [id]
-            : [],
+          ours.get(file) !== id && isDesignTextFile(file) && !texts.atHand(id) ? [id] : [],
         ),
       );
       for (const file of new Set([...ours.keys(), ...next.keys()])) {
@@ -1112,6 +1008,17 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         if (ours.get(file) !== see.get(file)) before[file] = heldNow(file);
       const next = { ...record, mine: put.mine, theirs: put.theirs, folder: shown, before };
       yield* keepRecord(name, next);
+      // What is no longer this Mate's own unsaved work is not told as such.
+      const telling = (untold.get(name) ?? []).filter((step) =>
+        next.mine.some(
+          (one) =>
+            one.step.seat === step.seat &&
+            one.step.clock === step.clock &&
+            one.step.file === step.file,
+        ),
+      );
+      if (telling.length === 0) untold.delete(name);
+      else untold.set(name, telling);
       const edits = yield* editsTo(folder, ours, see);
       if (edits === null || (edits.length > 0 && !(yield* write(edits, see)))) {
         // Not written: the folder holds what it held.
@@ -1245,6 +1152,16 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
               ...EMPTY_RECORD,
               folder: Object.fromEntries([...ours].map(([file, id]) => [file, { id, ids: [] }])),
             };
+          } else if (
+            record.brought === null &&
+            Object.keys(record.folder).length === 0 &&
+            source !== null
+          ) {
+            // First sight: the folder is what the project holds; what differs is one step of
+            // this Mate's own (an agent's here before the first look), diffed against it.
+            record = yield* bringUp(name, record, source);
+            record = { ...record, folder: record.project };
+            if (!refill) record = yield* takeOwn(name, record, namedIn(record, ours));
           } else if (!refill) record = yield* takeOwn(name, record, namedIn(record, ours));
           record = yield* bringUp(name, record, source);
           const saves = source === null ? [] : yield* savesOf(source, name, 20);
@@ -1949,140 +1866,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       return { _tag: "landing", number } as const;
     });
 
-  /**
-   * Each design's history as its newest save holds it, with the files each sitting left: that save
-   * never changes, so neither does what it holds.
-   */
-  const histories = new Map<
-    string,
-    {
-      readonly tip: string;
-      readonly history: DesignHistory;
-      readonly states: ReadonlyMap<string, DesignFiles>;
-      /** What each sitting changed, in words, by its contents before and after. */
-      readonly words: ReadonlyMap<string, string | null>;
-    }
-  >();
-  const historyOf = (name: string) =>
-    Effect.gen(function* () {
-      const tracked = yield* git.tracked;
-      const tip = tracked.get(designBranch(name)) ?? tracked.get("main");
-      if (tip === undefined) return { sittings: [], last: [] };
-      const known = histories.get(name);
-      if (known?.tip === tip) return known.history;
-      const [line, every, now] = yield* Effect.all(
-        [
-          git.line(tip, name, HISTORY_SAVES),
-          git.everySave(tip, name, HISTORY_SAVES),
-          git.filesAt(tip, name),
-        ],
-        { concurrency: 3 },
-      );
-      const saves = line.map((save) => ({ ...save, ...readSave(save.message) }));
-      const onLine = new Set(line.map(({ sha }) => sha));
-      const besides = every
-        .filter(({ sha }) => !onLine.has(sha))
-        .map((save) => ({ ...save, ...readSave(save.message) }))
-        .filter(({ by, changes }) => by.length > 0 && changes.length > 0)
-        .map(({ sha: id, at, by, changes }) => ({ id, at, from: at, by, changes, beside: true }));
-      const sittings = [
-        ...sittingsOf(saves).map((sitting) => ({ ...sitting, beside: false })),
-        ...besides,
-      ].toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at));
-
-      // The files at each save, from the newest back over what each changed: no call of its own.
-      const wanted = new Set(sittings.map(({ id }) => id));
-      const states = new Map<string, DesignFiles>();
-      let files = now;
-      for (const { sha, changes } of line) {
-        if (wanted.has(sha)) states.set(sha, files);
-        files = withChanges(files, changes, "before");
-      }
-      /** The design as a sitting left it, and the screens it took away. */
-      const seen = ({ id, changes }: (typeof sittings)[number]): DesignFiles => {
-        const left = states.get(id) ?? withChanges(now, changes, "after");
-        return new Map([
-          ...changes.flatMap(({ file, before, after }) =>
-            after === null && before !== null ? [[file, before] as const] : [],
-          ),
-          ...left,
-        ]);
-      };
-      yield* learnTitles(sittings.flatMap((sitting) => screensOf(seen(sitting))));
-      /** What a sitting changed, in words, read once: neither side of a change ever changes. */
-      const words = new Map<string, string | null>();
-      const contentsOf = (changes: SavedChanges, side: "before" | "after") =>
-        new Map(
-          changes.flatMap(({ file, [side]: id }) => {
-            const bytes = id === null ? undefined : texts.get(id);
-            return bytes === undefined ? [] : [[file, decoder.decode(bytes)] as const];
-          }),
-        );
-      const keyOf = (changes: SavedChanges) =>
-        changes.map(({ file, before, after }) => [file, before, after].join(" ")).join("\n");
-      const unread = sittings.filter(({ changes }) => known?.words.has(keyOf(changes)) !== true);
-      const texts = yield* pastContents(
-        unread.flatMap(({ changes }) =>
-          changes.flatMap(({ file, before, after }) =>
-            isDesignTextFile(file) ? [before, after].filter((id) => id !== null) : [],
-          ),
-        ),
-      );
-      const names = new Map(sittings.map((sitting) => [sitting, namedThen(seen(sitting))]));
-      for (const sitting of sittings) {
-        const { changes } = sitting;
-        const key = keyOf(changes);
-        const said = known?.words.get(key);
-        // A long history's pages are read one row at a time, never holding up who draws.
-        if (said === undefined) yield* Effect.yieldNow;
-        words.set(
-          key,
-          said !== undefined
-            ? said
-            : changeWords(
-                contentsOf(changes, "before"),
-                contentsOf(changes, "after"),
-                changes.map(({ file }) => file),
-                Object.fromEntries(names.get(sitting)!),
-              ),
-        );
-      }
-      const began = sittings.findLast(({ beside }) => !beside);
-      const history: DesignHistory = {
-        sittings: sittings.map((sitting) => {
-          const { changes, beside, ...told } = sitting;
-          const called = names.get(sitting)!;
-          // The first drew all there is: its screens say it better.
-          const what =
-            sitting === began && changes.every(({ before }) => before === null)
-              ? null
-              : words.get(keyOf(changes));
-          return {
-            ...told,
-            ...(what === null || what === undefined ? {} : { what }),
-            files: changes.map(({ file }) => file),
-            names: Object.fromEntries(
-              changes.flatMap(({ file }) => {
-                const said = called.get(file);
-                return said === undefined ? [] : [[file, said]];
-              }),
-            ),
-            ...(beside ? { beside: true as const } : {}),
-          };
-        }),
-        last: lastTouched(saves),
-      };
-      histories.set(name, { tip, history, states, words });
-      return history;
-    });
-
   /** A state of the design its history holds, by file; a name it does not hold is no state of it. */
   const stateAt = (name: string, id: string) =>
     pressed(
       Effect.gen(function* () {
         const files =
-          histories.get(name)?.states.get(id) ??
-          ((yield* git.holds(id)) ? yield* git.filesAt(id, name) : NO_FILES);
+          stateOf(name, id) ?? ((yield* git.holds(id)) ? yield* git.filesAt(id, name) : NO_FILES);
         if (files.size === 0)
           return yield* new DesignError({
             failure: "not_found",
