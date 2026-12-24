@@ -141,7 +141,8 @@ export const readSave = (message: string): DesignSaveRecord => {
       by.push({ kind: match[1] === "person" ? "person" : "mate", id: match[2]!, name: match[3]! });
   }
   return {
-    by,
+    // A person's hand came through the Mate that made the save.
+    by: mate === undefined ? by : by.map((one) => (one.kind === "person" ? { ...one, mate } : one)),
     files,
     ...(back === undefined ? {} : { back }),
     ...(drew.length === 0 ? {} : { drew }),

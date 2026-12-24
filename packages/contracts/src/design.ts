@@ -32,6 +32,8 @@ export const DesignBy = Schema.Struct({
   kind: Schema.Literals(["person", "mate"]),
   id: TrimmedNonEmptyString,
   name: TrimmedNonEmptyString,
+  /** A person's: the Mate it came through, by its project id (one person may sit at two). */
+  mate: Schema.optionalKey(TrimmedNonEmptyString),
 });
 export type DesignBy = typeof DesignBy.Type;
 

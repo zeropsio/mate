@@ -998,7 +998,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           after: now,
           clock,
           seat: (yield* options.mate).id,
-          ...(person === undefined ? {} : { by: person }),
+          ...(person === undefined ? {} : { by: { ...person, mate: (yield* options.mate).id } }),
         },
       ]);
       mine.set(name, steps);
@@ -2294,7 +2294,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const hand = (by: DesignChangeDown["files"][number]["by"]): DesignBy =>
         by === undefined
           ? { kind: "mate", id: change.mate, name: matesCalled.get(change.mate) ?? "Another Mate" }
-          : { kind: "person", id: by.userId, name: by.name };
+          : { kind: "person", id: by.userId, name: by.name, mate: change.mate };
       const now = yield* Clock.currentTimeMillis;
       let behind = false;
       const written = yield* disk.lockOf(folder).withPermits(1)(
