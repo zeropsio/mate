@@ -107,8 +107,16 @@ function valueReader<Value, Fallback>(
   const decode = Schema.decodeSync(codec);
   // React's snapshot must stay identical between reads of the same serialized value.
   const snapshot = () => storageOr(key, readText, null);
-  const decodeValue = (raw: string | null) =>
-    raw === null ? fallback : storageOr<Value | Fallback>(key, () => decode(raw), fallback);
+  // The last text read and what it decoded to: a value read on every conversation switch (the
+  // models remembered of each Mate) decoded its whole record each time, 6-10 ms (2026-12-24).
+  let decoded: { readonly raw: string; readonly value: Value | Fallback } | null = null;
+  const decodeValue = (raw: string | null): Value | Fallback => {
+    if (raw === null) return fallback;
+    if (decoded?.raw === raw) return decoded.value;
+    const value = storageOr<Value | Fallback>(key, () => decode(raw), fallback);
+    decoded = { raw, value };
+    return value;
+  };
   return { snapshot, decodeValue, read: () => decodeValue(snapshot()) };
 }
 
