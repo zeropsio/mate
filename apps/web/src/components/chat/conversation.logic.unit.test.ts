@@ -15,6 +15,7 @@ import { expect, it } from "vite-plus/test";
 import { deriveTimelineEntries, deriveWorkLogEntries } from "../../session-logic";
 import { deriveMessagesTimelineRows } from "./MessagesTimeline.logic";
 import { messageReceipt } from "./conversation.logic";
+import { threadErrorNotice } from "./threadErrorNotice.logic";
 
 const key = { environmentId: "env-ada", conversationId: "thread-ada" };
 const run1 = "thread-ada/r/1";
@@ -315,12 +316,17 @@ it("CS-SETTLED-AGAIN: A notice whose run broke off offers Try again while its ch
 });
 
 /** A run that failed, opened anew: the page holds its record and none of its lines yet. */
-const failedAndReopened = (items: number, calls: Readonly<Record<string, number>>) => {
+const failedAndReopened = (
+  items: number,
+  calls: Readonly<Record<string, number>>,
+  reason = "The model was not found.",
+  lastError: string | null = null,
+) => {
   const records = {
     runs: [
       engineRun("thread-ada", 1, {
         endedAt: started + 32 * second,
-        end: { kind: "failed", reason: "The model was not found.", next: null },
+        end: { kind: "failed", reason, next: null },
         summary: { items, calls, answerItemId: null, lastItemSeq: items },
       }),
     ],
@@ -334,8 +340,15 @@ const failedAndReopened = (items: number, calls: Readonly<Record<string, number>
     cardPaging: engineCardPagingOfRecords(key, records),
     isWorking: false,
     activeTurnStartedAt: null,
+    endNotice: threadErrorNotice({ error: lastError }),
   }).flatMap((row) =>
-    row.kind === "record" ? [row.status?.face] : row.kind === "event" ? [row.event.type] : [],
+    row.kind === "record"
+      ? [row.status?.face]
+      : row.kind === "event"
+        ? [row.event.type]
+        : row.kind === "error"
+          ? ["notice"]
+          : [],
   );
 };
 
@@ -345,4 +358,14 @@ it("CS-FAILEDWORKED: A run that failed after it worked keeps its card and its st
   expect(failedAndReopened(3, { mcp: 1 })).toEqual(["brokeOff"]);
   // The person's words and the error's line alone.
   expect(failedAndReopened(2, {})).toEqual(["failed"]);
+});
+
+// witness: apps/web/src/components/chat/timelineRows/tail.logic.ts | input.endNotice.error?.includes(lastTurn.brokeOff.reason) === true; → input.endNotice.words.includes(lastTurn.brokeOff.reason);
+it("CS-FAILEDONCE: A failure its run already says is said once, however its words are put, and another one stands at the conversation's end; breaks: a run refused for a lost sign-in says so twice, one line under the other", () => {
+  const refused = "Claude Code's login on this project no longer works. Sign in again.";
+  expect(failedAndReopened(2, {}, refused, refused)).toEqual(["failed"]);
+  expect(failedAndReopened(2, {}, refused, "The Mate did not answer.")).toEqual([
+    "failed",
+    "notice",
+  ]);
 });

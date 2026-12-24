@@ -7,6 +7,8 @@ import { mateFailureWords } from "@t3tools/client-runtime/data/mateStatus";
  */
 export interface ThreadEndNotice {
   readonly words: string;
+  /** The failure as it was told, which the run that ended on it holds too; none for a Stop. */
+  readonly error?: string;
   /** An expected refusal — a usage limit, a sign-in — said calmly, never as an alert. */
   readonly calm: boolean;
   /** The person's Stop ended everything: said here only when the stopped run's card does not. */
@@ -29,6 +31,7 @@ export function threadErrorNotice(input: {
   if (limit !== null && input.usageLimitShown === true) return null;
   return {
     words: mateFailureWords(error, driver, mateName),
+    error,
     calm: limit !== null || admissionRefusalWords(error, driver) !== null,
   };
 }

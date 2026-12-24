@@ -47,13 +47,14 @@ export function pushTail(
     lastTurn !== undefined &&
     (lastTurn.brokeOff !== null ||
       (lastTurn.interrupted && lastTurn.interruption?.continuation !== "manual"));
-  // A failure the last card already says under its line is said once, there.
+  // A failure the last card already says under its line is said once, there. They are the same by the
+  // error both hold, never by the words it is said in.
   const cardSaysFailure =
     input.endNotice != null &&
     lastTurn?.brokeOff != null &&
     lastTurn.brokeOff.quiet !== true &&
     lastTurn.brokeOff.reason !== null &&
-    input.endNotice.words.includes(lastTurn.brokeOff.reason);
+    input.endNotice.error?.includes(lastTurn.brokeOff.reason) === true;
   if (
     input.endNotice != null &&
     !(input.endNotice.stop === true && cardSaysStopped) &&
