@@ -54,6 +54,8 @@ export interface EngineSpanValue {
   readonly from: number | null;
   readonly to: number | null;
   readonly reading: "earlier" | "later" | null;
+  /** The last page asked of it did not come: said until one is asked again. */
+  readonly failed?: true;
   /**
    * A finished run whose closed card's items its snapshot did not carry whole, while they are
    * read after it: its card's result is not yet what it will be.

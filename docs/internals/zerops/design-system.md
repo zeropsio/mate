@@ -704,6 +704,10 @@ conversation is their process.
   spinner in that press (`SpinnerOver` over its words, the globe's seat in a `SlideGo`); an area still
   read keeps the shape it will have. Never a line beside it that comes and goes: it moves what stands
   under it. The words are a screen reader's. Only a read past its own deadline is said, with Try again.
+- **A press on a Mate that is not connected turns the same way.** The kit's button draws it by itself
+  (`usePressWait`), told by the command that waits (`pressOnMate`): once the wait is past 300 ms, so
+  an ordinary press never flickers, until its answer. No surface carries it, and a press handler calls
+  its command at once, never after an `await`, or its button is not told.
 - **Why a process is an object.** A minute is not a button's state: the person leaves and comes back,
   on this tab or another device. A long-running operation has a name, a status and a cancel, read where
   it lives (the change card's build step, the Mate's row, the release sheet), and the press is free.

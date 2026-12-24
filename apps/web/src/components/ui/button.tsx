@@ -6,7 +6,10 @@ import { useRender } from "@base-ui/react/use-render";
 import { cva, type VariantProps } from "class-variance-authority";
 import type * as React from "react";
 
+import { usePressWait } from "~/lib/pressWait";
 import { cn } from "~/lib/utils";
+
+import { SpinnerOver } from "./spinner";
 
 /**
  * The one action. `primary` is the single next step on a surface (blue acts), `secondary` sits
@@ -180,10 +183,31 @@ interface ButtonProps extends useRender.ComponentProps<"button"> {
   shape?: ButtonShape;
 }
 
+/** What a press waits for, as a screen reader hears it. */
+const PRESS_WAITS_FOR = "Sending";
+
+/**
+ * A press whose command waits (`usePressWait`): its words' room kept, the spinner over them, and no
+ * second press. One its caller already holds says its own words.
+ */
+function waitingPress(
+  { disabled, children }: Pick<React.ComponentProps<"button">, "disabled" | "children">,
+  waits: boolean,
+): Pick<React.ComponentProps<"button">, "disabled" | "children" | "aria-busy"> {
+  return !waits || disabled === true
+    ? {}
+    : {
+        "aria-busy": true,
+        disabled: true,
+        children: <SpinnerOver waitsFor={PRESS_WAITS_FOR}>{children}</SpinnerOver>,
+      };
+}
+
 function Button({ className, variant, size, shape, render, ...props }: ButtonProps) {
   const typeValue: React.ButtonHTMLAttributes<HTMLButtonElement>["type"] = render
     ? undefined
     : "button";
+  const { onPress, waits } = usePressWait(props.onClick);
 
   const defaultProps = {
     className: cn(buttonVariants({ className, shape, size, variant })),
@@ -193,7 +217,12 @@ function Button({ className, variant, size, shape, render, ...props }: ButtonPro
 
   return useRender({
     defaultTagName: "button",
-    props: mergeProps<"button">(defaultProps, props),
+    // A bare press is its picture, which draws its own wait.
+    props: mergeProps<"button">(defaultProps, {
+      ...props,
+      ...waitingPress(props, waits && variant !== "bare"),
+      ...(onPress === undefined ? {} : { onClick: onPress }),
+    }),
     render,
   });
 }
@@ -244,6 +273,7 @@ export function InlineButton({
   ...props
 }: useRender.ComponentProps<"button"> & VariantProps<typeof inlineButtonVariants>) {
   const element = render ?? (tone === "token" ? wrappingPress : undefined);
+  const { onPress, waits } = usePressWait(props.onClick);
   const defaultProps = {
     className: cn(inlineButtonVariants({ tone }), className),
     "data-slot": "inline-button",
@@ -251,7 +281,11 @@ export function InlineButton({
   };
   return useRender({
     defaultTagName: "button",
-    props: mergeProps<"button">(defaultProps, props),
+    props: mergeProps<"button">(defaultProps, {
+      ...props,
+      ...waitingPress(props, waits),
+      ...(onPress === undefined ? {} : { onClick: onPress }),
+    }),
     render: element,
   });
 }

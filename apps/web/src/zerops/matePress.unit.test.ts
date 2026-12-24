@@ -5,6 +5,8 @@ import {
 import { EnvironmentId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
+import { pressUnderWay } from "~/lib/pressWait";
+
 import { MATE_HOLD_WAIT_MS, pressOnMate, type PressedMates } from "./matePress";
 
 const ENV = EnvironmentId.make("env-a");
@@ -93,6 +95,25 @@ it("CDS-PRESS-WAITS-ONCE: A press made before the Mate connects waits for it and
   // Once it went, the same press is a new one.
   await pressOnMate(mates, ENV, "continue", send);
   expect(sent.times).toBe(2);
+});
+
+// witness: apps/web/src/zerops/matePress.ts | waitOfPress(answer); → void answer;
+it("CDS-PRESS-WAIT-TOLD: A press that waits for its Mate tells its button, the same press again too, and one that goes at once tells nothing; breaks: Continue pressed while the Mate reconnects looks as if it was never pressed", async () => {
+  const { mates, change } = page(linked("connecting"));
+  const { send } = command("went");
+  const told: Promise<unknown>[] = [];
+  const press = () =>
+    pressUnderWay(
+      (answer) => told.push(answer),
+      () => pressOnMate(mates, ENV, "continue", send),
+    );
+  const first = press();
+  void press();
+  expect(told).toEqual([first, first]);
+  change({ machine: linked("connected") });
+  await Promise.all(told);
+  await press();
+  expect(told).toHaveLength(2);
 });
 
 // witness: apps/web/src/zerops/matePress.ts | if (last?.press === press) → if (last !== undefined)

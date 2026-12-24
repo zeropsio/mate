@@ -14,6 +14,8 @@ import {
 } from "@t3tools/client-runtime/zerops/environments";
 import type { EnvironmentId } from "@t3tools/contracts";
 
+import { waitOfPress } from "~/lib/pressWait";
+
 /**
  * How long a press waits for the Mate it holds to connect before it is sent anyway: twice the
  * p90 of an open as measured (15 s), the bound a command waits for its capability too.
@@ -78,7 +80,7 @@ const waiting = new Map<
  * its failure says why. It lets the Mate go however the command ends.
  *
  * `press` is what was pressed, its command and input: the same press again while the first still
- * waits is that press, so it goes once.
+ * waits is that press, so it goes once. A press that waits says so on its button (`waitOfPress`).
  */
 export function pressOnMate<T>(
   mates: PressedMates,
@@ -99,8 +101,12 @@ export function pressOnMate<T>(
   let answer: Promise<T> | undefined;
   if (readyToSend(mates, environmentId)) return held(null);
   const last = waiting.get(environmentId);
-  if (last?.press === press) return last.answer as Promise<T>;
+  if (last?.press === press) {
+    waitOfPress(last.answer);
+    return last.answer as Promise<T>;
+  }
   answer = held(untilReadyToSend(mates, environmentId));
   waiting.set(environmentId, { press, answer });
+  waitOfPress(answer);
   return answer;
 }

@@ -2246,6 +2246,8 @@ export interface EngineCardPaging {
   readonly since: string | null;
   readonly through: string | null;
   readonly reading: "earlier" | "later" | null;
+  /** Whether the last page asked of a run of it did not come: only a read that failed says so. */
+  readonly failed: boolean;
   /**
    * Whether a run of it is still reading what its closed card draws, after its snapshot: its
    * result's rows are not yet what they will be.
@@ -2425,11 +2427,21 @@ export function engineCardPagingOf(
         hasWork = true;
     }
     cards[card] = {
-      ...stretch,
+      // Runs that did nothing have no page to read: a card of them alone read the note that ended
+      // one, drew nothing of it, and said its work had not loaded.
+      ...(hasWork
+        ? stretch
+        : {
+            pageRuns: { earlier: null, later: null },
+            holdsLines: true,
+            since: null,
+            through: null,
+          }),
       counts: engineCardCounts(members),
       hasWork,
       reading:
         members.map((member) => spanOf.get(member.id)?.reading ?? null).find(Boolean) ?? null,
+      failed: members.some((member) => spanOf.get(member.id)?.failed === true),
       outcomeUnread: members.some((member) => spanOf.get(member.id)?.outcomeUnread === true),
     };
   }

@@ -413,6 +413,46 @@ it.effect(
     }),
 );
 
+// witness: packages/client-runtime/src/data/adapters/mateEngine.ts | deliver([spanRow(key, { ...span, failed: true })]) → deliver([spanRow(key, span)])
+it.effect(
+  "AD-PAGEFAILED: A page of a run that does not come says so until one is asked again; breaks: a page that came and drew nothing reads as work that didn't load, or a failed one is asked forever",
+  () =>
+    Effect.gen(function* () {
+      const answers = [Deferred.makeUnsafe<never, StreamFault>()];
+      const r = rig(
+        undefined,
+        undefined,
+        Effect.suspend(() => Deferred.await(answers.at(-1)!)),
+      );
+      r.conversations.hold(ada);
+      yield* settle;
+      const run = engineRun("thread-ada", 1, {
+        rev: 9,
+        summary: {
+          items: 3,
+          calls: { Bash: 1 },
+          answerItemId: null,
+          lastItemSeq: 3,
+          cards: { items: [], more: false },
+        },
+      });
+      yield* r.send(snapshot({ runs: [run] }), synchronized(12));
+      const span = () => {
+        const fact = r.read().fact("mateEngineSpan", engineFactId(ENV, run.id));
+        return fact.kind === "known" ? [fact.value.reading, fact.value.failed] : fact.kind;
+      };
+      r.conversations.readRunPage(ada, run.id, "later");
+      expect(span()).toEqual(["later", undefined]);
+      Deferred.doneUnsafe(answers[0]!, Effect.fail({ outcome: "transient", message: "no pages" }));
+      yield* settle;
+      expect(span()).toEqual([null, true]);
+      answers.push(Deferred.makeUnsafe<never, StreamFault>());
+      r.conversations.readRunPage(ada, run.id, "later");
+      expect(span()).toEqual(["later", undefined]);
+      r.close();
+    }),
+);
+
 // witness: packages/client-runtime/src/data/adapters/mateEngine.ts | item.kind === "call" && item.cut?.part === "facts" ? item.rev - 1 : item.rev → item.kind === "call" && item.cut?.part === "facts" ? item.rev : item.rev
 it.effect(
   "AD-FACTS: A call held by its closed card's facts is replaced by its whole at the same revision, as its card opens",

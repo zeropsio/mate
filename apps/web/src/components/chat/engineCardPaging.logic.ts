@@ -115,11 +115,15 @@ export function heldLines<Line extends { readonly at: string }>(
   });
 }
 
-/** Which way a paging card's scroll has lines still to read, and whether a page is on its way. */
+/**
+ * Which way a paging card's scroll has lines still to read, whether a page is on its way, and
+ * whether the last one asked did not come.
+ */
 export interface ScrollPages {
   readonly earlier: boolean;
   readonly later: boolean;
   readonly reading: boolean;
+  readonly failed: boolean;
   readonly read: (direction: "earlier" | "later") => void;
 }
 

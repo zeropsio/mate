@@ -89,6 +89,7 @@ export function useEngineCardPages(paging: EngineCardPaging | null): ScrollPages
             earlier: paging.since !== null,
             later: paging.through !== null,
             reading: paging.reading !== null,
+            failed: paging.failed,
             read,
           },
     [paging, read],

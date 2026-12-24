@@ -31,6 +31,7 @@ import {
   personStoryAt,
 } from "./mateEngine.ts";
 import { engineWordsBack } from "./mate/index.ts";
+import { engineCardPagingOfRecords } from "../__fixtures__/engineThread.ts";
 const ENV = "env-ada";
 const key: EngineConversationKey = { environmentId: ENV, conversationId: "thread-ada" };
 const run1 = "thread-ada/r/1";
@@ -1224,6 +1225,34 @@ it("PJ-ROWMODEL: A conversation's row reads the model its held header names only
     models({ ...claude, model: "claude-opus-5" }),
     models({ instanceId: "codex", driver: "codex", model: "gpt-sol", profile: { kind: "mate" } }),
   ]).toEqual([["claude-sonnet-4-5"], ["gpt-sol"]]);
+});
+
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts |       ...(hasWork → ...(true
+it("PJ-NOWORKPAGES: A card whose runs a usage limit and then a failure ended before any work has nothing to read, and one whose going on worked reads its runs in order; breaks: its card reads the first run's note and says its work didn't load", () => {
+  const pagingWith = (calls: Readonly<Record<string, number>>) =>
+    engineCardPagingOfRecords(key, {
+      runs: [
+        engineRun("thread-ada", 1, {
+          endedAt: ms(1_000),
+          end: { kind: "usage-limit", resetsAt: 9 },
+          summary: { items: 2, calls: {}, answerItemId: null, lastItemSeq: 2 },
+        }),
+        engineRun("thread-ada", 2, {
+          trigger: { kind: "wake", cause: "usage-resume", wakeId: null },
+          joins: run1 as RunRecord["joins"],
+          startedAt: ms(4_000),
+          endedAt: ms(9_000),
+          end: { kind: "failed", reason: "The plan has ended", next: null },
+          summary: { items: 1, calls, answerItemId: null, lastItemSeq: 3 },
+        }),
+      ],
+      items: [personItem(run1, 1, "Greet me")],
+      spans: [run1, "thread-ada/r/2"].map((runId) => ({ runId, from: null, to: 0, reading: null })),
+    })[run1];
+  expect([pagingWith({}), pagingWith({ command: 1 })]).toMatchObject([
+    { hasWork: false, pageRuns: { earlier: null, later: null }, since: null, through: null },
+    { hasWork: true, pageRuns: { earlier: null, later: run1 }, holdsLines: false },
+  ]);
 });
 
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts |             item.value.by.kind === "helper" && →             item.value.by.kind === "nobody" &&

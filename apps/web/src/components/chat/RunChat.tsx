@@ -731,24 +731,21 @@ export function RunChat({ row }: { readonly row: RecordRow }) {
       />
     );
   // An opened card that holds none of its run's lines has no scroll to ask for them (the scroll
-  // mounts with its first line): it reads its first page itself, once each time it opens, and
-  // says what it waits for. Such a card stood empty under "4 commands · 1 tool used".
+  // mounts with its first line): it reads page after page itself until one brings a line to draw,
+  // and says what it waits for. Such a card stood empty under "4 commands · 1 tool used". Only a
+  // read that failed is said as one and offers itself again: a page of a run that did nothing,
+  // before one that worked, draws nothing and is no failure.
   const unread =
     (above || !folded) && pages !== null && history.length === 0 && (pages.earlier || pages.later);
-  // Asked once each time it stands open and unread: marked as the read sets out, forgotten as
-  // the card fills or closes, so a read that failed offers itself again and never loops.
-  const [askedUnread, setAskedUnread] = useState(false);
-  if (!unread && askedUnread) setAskedUnread(false);
-  if (unread && pages.reading && !askedUnread) setAskedUnread(true);
   const readUnread = () => {
     if (pages !== null && !pages.reading) pages.read(pages.earlier ? "earlier" : "later");
   };
   useEffect(() => {
-    if (unread && !askedUnread) readUnread();
+    if (unread && !pages.failed) readUnread();
   });
   const unreadLine = !unread ? null : (
     <Text className="flex min-w-0 items-center gap-1.5 ps-7" render={<p />} variant="voice">
-      {pages.reading || !askedUnread ? (
+      {pages.reading || !pages.failed ? (
         <WaitLine inline text="Reading its work…" />
       ) : (
         <>

@@ -40,7 +40,8 @@ function Spinner({
 
 /**
  * A press's words while it waits for a read: they keep their room, unseen, and the spinner turns
- * over them, so the press never changes its size and no line beside it comes and goes. What it
+ * over them, their gap the press's own, so it never changes its size and no line beside it comes
+ * and goes. What it
  * waits for is said to a screen reader alone (`waitsFor`, "Reading the vault"); `undefined`, and
  * the words stand as they are.
  */
@@ -52,10 +53,10 @@ function SpinnerOver({
   readonly children: ReactNode;
 }) {
   return (
-    <span className="relative inline-flex min-w-0 items-center justify-center">
+    <span className="relative inline-flex min-w-0 items-center justify-center gap-[inherit]">
       <span
         className={cn(
-          "inline-flex min-w-0 items-center gap-1.5 transition-opacity duration-150 ease-out-strong motion-reduce:transition-none",
+          "inline-flex min-w-0 items-center gap-[inherit] transition-opacity duration-150 ease-out-strong motion-reduce:transition-none",
           waitsFor !== undefined && "opacity-0",
         )}
       >

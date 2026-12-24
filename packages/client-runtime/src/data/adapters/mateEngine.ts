@@ -1264,7 +1264,7 @@ export function makeMateEngineConversations(options: {
       engineFactId(key.environmentId, runId),
     );
     if (held.kind !== "known") return false;
-    const { environmentId: _environmentId, ...span } = held.value;
+    const { environmentId: _environmentId, failed: _failed, ...span } = held.value;
     const fromItsEnd = direction === "earlier" && span.from === null && span.to !== null;
     const at: RunPageAt | null =
       direction === "later"
@@ -1301,7 +1301,7 @@ export function makeMateEngineConversations(options: {
         ),
         Effect.match({
           onFailure: () => {
-            if (!closed) deliver([spanRow(key, span)]);
+            if (!closed) deliver([spanRow(key, { ...span, failed: true })]);
           },
           onSuccess: (page) => {
             if (closed || withheld.has(key.environmentId)) return;
