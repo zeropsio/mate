@@ -2,8 +2,9 @@
  * The script inside a played screen (`PLAY_RUNTIME`): the page is itself, scrolling, hovering and
  * taking words, and a press that leads beyond it (a link, `data-go`, `data-open`, `data-close`)
  * is told to the player instead of followed: the player knows the design's screens. Keys the player
- * answers (Escape, arrows) are told too, unless words are being typed, and so is two fingers
- * spreading or closing, which never zooms the app around it. It says when it has drawn.
+ * answers (Escape, arrows) are told too, unless words are being typed. Two fingers zoom the page
+ * itself about their middle and move it, as a phone's browser does, and never the app around it.
+ * It says when it has drawn.
  * The design saved meanwhile comes in as the page's new body and styles, where the page stands:
  * its scroll stays.
  *
@@ -59,8 +60,6 @@ export type FromPlayed =
   /** What the page remembers now: a field changed, a named button pressed. */
   | { readonly kind: "remember"; readonly memory: PlayMemory }
   | { readonly kind: "key"; readonly key: string }
-  /** Two fingers spread (`nearer`) or closed on the page. */
-  | { readonly kind: "pinch"; readonly nearer: boolean }
   | { readonly kind: "moved" };
 
 /**
@@ -230,35 +229,55 @@ function playRuntime(
     },
     true,
   );
-  // A pinch is the player's (the page at its actual size, or fitted again); a finger still
-  // scrolls the page.
-  document.documentElement.style.touchAction = "pan-x pan-y";
-  const spread = (touches: TouchList) =>
-    touches.length < 2
-      ? 0
-      : Math.hypot(
-          touches[0]!.clientX - touches[1]!.clientX,
-          touches[0]!.clientY - touches[1]!.clientY,
-        );
-  let pinch: { from: number; now: number } | null = null;
+  // Two fingers zoom the page as it stands up to four times, the point between them staying
+  // between them, and move it; one finger scrolls it, zoomed too. The browser's own pinch would
+  // zoom the whole app around the frame: it is never left to it (`touch-action`, and Safari's
+  // gesture events).
+  const html = document.documentElement;
+  html.style.touchAction = "pan-x pan-y";
+  const MOST = 4;
+  let zoom = 1;
+  const between = (touches: TouchList) => ({
+    x: (touches[0]!.clientX + touches[1]!.clientX) / 2,
+    y: (touches[0]!.clientY + touches[1]!.clientY) / 2,
+    spread: Math.hypot(
+      touches[0]!.clientX - touches[1]!.clientX,
+      touches[0]!.clientY - touches[1]!.clientY,
+    ),
+  });
+  /** Where the fingers began: their middle on the page as it stood unzoomed, their spread, the zoom. */
+  let pinch: { x: number; y: number; spread: number; zoom: number } | null = null;
   addEventListener("touchstart", (event) => {
-    if (event.touches.length === 2) pinch = { from: spread(event.touches), now: 0 };
+    if (event.touches.length !== 2) return;
+    const at = between(event.touches);
+    pinch = {
+      x: (scrollX + at.x) / zoom,
+      y: (scrollY + at.y) / zoom,
+      spread: Math.max(1, at.spread),
+      zoom,
+    };
   });
   addEventListener(
     "touchmove",
     (event) => {
       if (pinch === null || event.touches.length < 2) return;
       event.preventDefault();
-      pinch.now = spread(event.touches);
+      const at = between(event.touches);
+      zoom = Math.min(MOST, Math.max(1, (pinch.zoom * at.spread) / pinch.spread));
+      html.style.transformOrigin = "0 0";
+      html.style.scale = zoom > 1 ? String(zoom) : "";
+      scrollTo(pinch.x * zoom - at.x, pinch.y * zoom - at.y);
     },
     { passive: false },
   );
-  addEventListener("touchend", () => {
-    if (pinch === null) return;
-    const ratio = pinch.now / Math.max(1, pinch.from);
-    pinch = null;
-    if (ratio > 1.15 || (ratio > 0 && ratio < 0.87)) post({ kind: "pinch", nearer: ratio > 1 });
+  addEventListener("touchend", (event) => {
+    if (event.touches.length < 2) pinch = null;
   });
+  addEventListener("touchcancel", () => {
+    pinch = null;
+  });
+  addEventListener("gesturestart", (event) => event.preventDefault());
+  addEventListener("gesturechange", (event) => event.preventDefault());
   addEventListener("message", (event) => {
     if (event.source !== parent) return;
     const data = event.data as { protocol?: unknown; message?: Record<string, unknown> } | null;
@@ -341,8 +360,6 @@ export function readPlayed(data: unknown): FromPlayed | null {
   if (record.kind === "moved") return { kind: "moved" };
   if (record.kind === "key" && typeof record.key === "string")
     return { kind: "key", key: record.key };
-  if (record.kind === "pinch" && typeof record.nearer === "boolean")
-    return { kind: "pinch", nearer: record.nearer };
   const memory = memoryOf(record.memory);
   if (record.kind === "remember") return { kind: "remember", memory };
   const attributes = stringsOf(record.attributes);

@@ -360,7 +360,6 @@ function PlayerView({
           now.at(0)?.id === id && now.length > 1 ? [{ ...now.at(-1)!, shown: true }] : now,
         );
       } else if (message.kind === "key") onKey(message.key);
-      else if (message.kind === "pinch") setActual(message.nearer);
       else if (playing.kind !== "play") return;
       else if (message.kind === "remember") {
         if (sameMemory(message.memory, playing.state.memory)) return;
@@ -505,70 +504,73 @@ function PlayerView({
       tabIndex={-1}
     >
       <TabRound edge="start" root={root} />
-      <div
-        className={cn(
-          "relative min-w-0 flex-1",
-          actual ? "overflow-auto" : "overflow-hidden",
-          listOpen && "[&_iframe]:pointer-events-none",
-        )}
-        ref={stage}
-      >
+      <div className="relative min-w-0 flex-1" ref={stage}>
+        {/* The page scrolls at its actual size under the head, which stays: the way out is
+            always in sight. */}
         <div
-          className={actual ? "relative mx-auto" : "absolute top-1/2 left-1/2"}
-          style={{
-            width: (width + body.edge * 2) * scale,
-            height: (shownHeight + body.edge * 2) * scale,
-            ...(actual ? { marginBlock: HEAD_ROOM } : { transform: "translate(-50%, -50%)" }),
-          }}
+          className={cn(
+            "absolute inset-0",
+            actual ? "overflow-auto" : "overflow-hidden",
+            listOpen && "[&_iframe]:pointer-events-none",
+          )}
         >
-          {bare ? (
-            <div className="relative size-full overflow-hidden bg-background">{layersDrawn}</div>
-          ) : frame.device === "desktop" ? (
-            <PictureFrame className="size-full" render={<div />}>
-              {layersDrawn}
-            </PictureFrame>
-          ) : (
-            // A phone's or a tablet's page stands in its device's shape: a quiet body around a
-            // screen with the device's corners, both at the page's scale.
-            <div
-              className="size-full bg-stage-foreground/12 inset-ring inset-ring-stage-foreground/16"
-              data-device={frame.device}
-              style={{
-                padding: body.edge * scale,
-                borderRadius: (body.corner + body.edge) * scale,
-              }}
-            >
-              <div
-                className="relative size-full overflow-hidden bg-background"
-                style={{ borderRadius: body.corner * scale }}
-              >
+          <div
+            className={actual ? "relative mx-auto" : "absolute top-1/2 left-1/2"}
+            style={{
+              width: (width + body.edge * 2) * scale,
+              height: (shownHeight + body.edge * 2) * scale,
+              ...(actual ? { marginBlock: HEAD_ROOM } : { transform: "translate(-50%, -50%)" }),
+            }}
+          >
+            {bare ? (
+              <div className="relative size-full overflow-hidden bg-background">{layersDrawn}</div>
+            ) : frame.device === "desktop" ? (
+              <PictureFrame className="size-full" render={<div />}>
                 {layersDrawn}
+              </PictureFrame>
+            ) : (
+              // A phone's or a tablet's page stands in its device's shape: a quiet body around a
+              // screen with the device's corners, both at the page's scale.
+              <div
+                className="size-full bg-stage-foreground/12 inset-ring inset-ring-stage-foreground/16"
+                data-device={frame.device}
+                style={{
+                  padding: body.edge * scale,
+                  borderRadius: (body.corner + body.edge) * scale,
+                }}
+              >
+                <div
+                  className="relative size-full overflow-hidden bg-background"
+                  style={{ borderRadius: body.corner * scale }}
+                >
+                  {layersDrawn}
+                </div>
               </div>
-            </div>
+            )}
+          </div>
+          {[...over, ...(closing && closing.index === over.length ? [closing.entry] : [])].map(
+            (entry, index) => (
+              <OverScreen
+                by={entry.by}
+                frame={screenFrame}
+                keep={entry.keep}
+                key={`${index}:${entry.screen}`}
+                leaving={index >= over.length}
+                motion={entry.motion}
+                onClose={() => back()}
+                place={entry.place}
+                onGone={closed}
+                page={pageOf(entry.screen, memory)?.document ?? null}
+                register={(element) => {
+                  const window_ = element?.contentWindow;
+                  if (window_) frames.current.set(window_, -1 - index);
+                }}
+                room={room}
+                size={store.getState().tree(entry.screen)?.head ?? null}
+              />
+            ),
           )}
         </div>
-        {[...over, ...(closing && closing.index === over.length ? [closing.entry] : [])].map(
-          (entry, index) => (
-            <OverScreen
-              by={entry.by}
-              frame={screenFrame}
-              keep={entry.keep}
-              key={`${index}:${entry.screen}`}
-              leaving={index >= over.length}
-              motion={entry.motion}
-              onClose={() => back()}
-              place={entry.place}
-              onGone={closed}
-              page={pageOf(entry.screen, memory)?.document ?? null}
-              register={(element) => {
-                const window_ = element?.contentWindow;
-                if (window_) frames.current.set(window_, -1 - index);
-              }}
-              room={room}
-              size={store.getState().tree(entry.screen)?.head ?? null}
-            />
-          ),
-        )}
         <PlayerHead
           actual={actual}
           back={back}
