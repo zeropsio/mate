@@ -832,7 +832,8 @@ function FollowFrame({
             }
       }
     >
-      <div className="absolute top-3 left-1/2 -translate-x-1/2">
+      {/* Between the corner bars where they leave room; under them in a narrow canvas. */}
+      <div className="absolute top-3 left-1/2 -translate-x-1/2 @max-4xl:top-16">
         <Toolbar aria-label={`Following ${name}`}>
           <span className="flex items-center gap-1.5 px-1.5">
             {person ? (
