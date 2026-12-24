@@ -1876,7 +1876,11 @@ export function useCanvasHands(
           return;
         }
         case "resize": {
-          const keepRatio = keys.shiftKey || gesture.scale;
+          // A thing that keeps its proportion (its W and H kept together) keeps it here too.
+          const keepRatio =
+            keys.shiftKey ||
+            gesture.scale ||
+            gesture.looks.some((look) => /^[\d.]/u.test(look.style["aspect-ratio"] ?? ""));
           const sized = resizeBox(
             gesture.start,
             gesture.handle,

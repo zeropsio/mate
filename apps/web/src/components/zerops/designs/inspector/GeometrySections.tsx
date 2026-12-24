@@ -10,6 +10,7 @@ import {
   ArrowDownIcon,
   ArrowRightIcon,
   ChevronDownIcon,
+  Link2Icon,
   Columns3Icon,
   LayoutGridIcon,
   MoveHorizontalIcon,
@@ -43,8 +44,11 @@ import {
   padOf,
   paddingEdit,
   paddingOf,
+  keepRatioEdits,
+  keptRatioOf,
   ownBox,
   placeOf,
+  sizeEdit,
   ALIGN_NAMES_BY_SIDE,
   sharedOf,
   variableOf,
@@ -187,6 +191,7 @@ export function PositionSection({
       property={axis}
       read={(element) => `${Math.round(ownBox(element)[axis] * 100) / 100}px`}
       variables="length"
+      write={(value) => sizeEdit(elements, axis, value)}
     />
   );
   return (
@@ -239,6 +244,13 @@ export function PositionSection({
       <InspectorRow row="position.size">
         {size("width")}
         {size("height")}
+        <TogglePress
+          disabled={!mayEdit}
+          icon={<Link2Icon />}
+          name="Keep width and height together"
+          onPressedChange={(pressed) => hands.edit(keepRatioEdits(elements, pressed))}
+          pressed={elements.every((element) => keptRatioOf(element) !== null)}
+        />
       </InspectorRow>
       <InspectorRow>
         <NumberProp

@@ -39,6 +39,7 @@ export const INSPECTED_PROPERTIES = [
   "left",
   "top",
   "rotate",
+  "aspect-ratio",
   "scale",
   "transform-origin",
   "margin-left",
@@ -471,6 +472,48 @@ export const ownBox = (element: InspectedElement): Box => {
     height,
   };
 };
+
+/** The proportion it keeps, width over height (its `aspect-ratio`); null where it keeps none. */
+export const keptRatioOf = (element: InspectedElement): number | null => {
+  // `auto …` is a picture's own, from its attributes: nothing a person set to keep.
+  const match = /^([\d.]+)(?:\s*\/\s*([\d.]+))?$/u.exec(element.computed["aspect-ratio"] ?? "");
+  const ratio = match ? Number(match[1]) / Number(match[2] ?? "1") : Number.NaN;
+  return Number.isFinite(ratio) && ratio > 0 ? ratio : null;
+};
+
+/** Its width and height kept together, as they stand now, or let go of each other. */
+export function keepRatioEdits(
+  elements: ReadonlyArray<InspectedElement>,
+  kept: boolean,
+): ReadonlyArray<ScreenEdit> {
+  if (!kept) return [styleEdit(elements, { "aspect-ratio": null })];
+  return elements.flatMap((element) => {
+    const { width, height } = ownBox(element);
+    if (width <= 0 || height <= 0) return [];
+    const round = (value: number) => String(Math.round(value * 100) / 100);
+    return [styleEdit([element], { "aspect-ratio": `${round(width)} / ${round(height)}` })];
+  });
+}
+
+/**
+ * A width or height typed: with the proportion kept the other side goes with it, as it does
+ * where the canvas resizes it. Several that keep different proportions take the length alone.
+ */
+export function sizeEdit(
+  elements: ReadonlyArray<InspectedElement>,
+  axis: Axis,
+  value: string,
+): ScreenEdit {
+  const ratio = sharedOf(elements, keptRatioOf);
+  const length = Number.parseFloat(value);
+  if (ratio === null || !/^\d+(?:\.\d+)?px$/u.test(value.trim()) || !Number.isFinite(length))
+    return styleEdit(elements, { [axis]: value });
+  const other = axis === "width" ? length / ratio : length * ratio;
+  return styleEdit(elements, {
+    [axis]: value,
+    [axis === "width" ? "height" : "width"]: `${Math.round(other * 100) / 100}px`,
+  });
+}
 
 /** Its place inside its parent, in whole pixels: its own box's, turned or not. */
 export const placeOf = (element: InspectedElement): { readonly x: number; readonly y: number } => {
