@@ -254,7 +254,7 @@ export function MatePageView(props: MatePageViewProps) {
  * Persona, Tools and Vault, one line each: what is set, as its name or a count;
  * each row opens its page, with the › every door wears. While an answer is read its row holds its
  * place. Persona and Tools are the Mate's own server's: where this tab does not reach it they are
- * not drawn, and its head says why it does not run.
+ * not drawn, and its head says why it does not run; with no row at all the section is not drawn.
  */
 export function MateHowItWorks({ persona, tools, vault, connected, open }: MateHowItWorksAnswers) {
   const rows: ReadonlyArray<{ readonly id: MateSubPage; readonly line: ReactNode }> = [
@@ -288,6 +288,8 @@ export function MateHowItWorks({ persona, tools, vault, connected, open }: MateH
         ]),
     ...(vault === undefined ? [] : [{ id: "vault" as const, line: vault }]),
   ];
+  // A Mate this reader neither reaches nor reads the Vault of has none of them: no head over nothing.
+  if (rows.length === 0) return null;
   return (
     <Section title="How it works">
       <Card size="rows">
