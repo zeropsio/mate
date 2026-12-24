@@ -1278,6 +1278,14 @@ export function createDesignSession(
     gliding = null;
   };
 
+  /**
+   * The look the canvas opened at (where the person left it, where they looked in another canvas)
+   * and the view it gave: it holds as the room and the pages' heights settle after the opening
+   * (the bars and cards coming, the heights coming in), until anything else moves the view.
+   */
+  let lookHeld: RoomView | null = null;
+  let heldView: CanvasView | null = null;
+
   const store = createStore<DesignSession>()((set, get) => {
     const say = (text: string, how?: { readonly takesBack: number }) =>
       set({ notice: { id: ++noticeId, text, ...how } });
@@ -2817,6 +2825,8 @@ export function createDesignSession(
       openView: () => {
         const state = get();
         const looked = state.openLook === null ? null : lookOpens(state, state.openLook);
+        lookHeld = looked === null ? null : state.openLook;
+        heldView = looked;
         const asked = state.openAt === null ? null : screenBox(state, state.openAt);
         const view = looked
           ? looked
@@ -3295,6 +3305,30 @@ export function createDesignSession(
         };
       },
     };
+  });
+  store.subscribe((now, before) => {
+    if (lookHeld === null) return;
+    const settles =
+      now.viewport !== before.viewport ||
+      now.insetLeft !== before.insetLeft ||
+      now.insetRight !== before.insetRight ||
+      now.insetBottom !== before.insetBottom ||
+      now.places !== before.places;
+    if (!settles) {
+      if (now.view !== before.view && now.view !== heldView) lookHeld = null;
+      return;
+    }
+    const view = lookView(now, lookHeld);
+    if (view === null) {
+      lookHeld = null;
+      return;
+    }
+    const same =
+      view.zoom === now.view.zoom &&
+      Math.abs(view.x - now.view.x) < 0.5 &&
+      Math.abs(view.y - now.view.y) < 0.5;
+    heldView = same ? now.view : view;
+    if (!same) store.setState({ view });
   });
   store.getState().sync(source);
   return store;
