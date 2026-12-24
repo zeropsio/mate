@@ -7,7 +7,7 @@
  * The crew home's format is `@t3tools/shared/crewHome`'s, and the form ↔
  * definition adapter is `zerops/crew/crewHome.ts`.
  */
-import { crewEffortDescriptor } from "@t3tools/client-runtime/zerops/crew/crewRunsOn";
+import { crewEffortDescriptor, crewRunsAt } from "@t3tools/client-runtime/zerops/crew/crewRunsOn";
 import {
   agentIdForDriverKind,
   agentIdForProviderInstance,
@@ -95,14 +95,10 @@ export function crewRunsOnChoice(
   readonly effort: string | null;
   readonly descriptors: ReadonlyArray<ProviderOptionDescriptor>;
 } {
-  const models = providers.find((candidate) => candidate.instanceId === runsOn.login)?.models ?? [];
-  const model =
-    runsOn.model ?? models.find((candidate) => candidate.isDefault)?.slug ?? models[0]?.slug ?? "";
-  const descriptor = crewEffortDescriptor(providers, runsOn.login, model === "" ? null : model);
-  const effort =
-    runsOn.effort ?? descriptor?.options.find((option) => option.isDefault)?.id ?? null;
+  const { model, effort } = crewRunsAt(providers, runsOn);
+  const descriptor = crewEffortDescriptor(providers, runsOn.login, model);
   return {
-    model,
+    model: model ?? "",
     effort,
     descriptors:
       descriptor === undefined

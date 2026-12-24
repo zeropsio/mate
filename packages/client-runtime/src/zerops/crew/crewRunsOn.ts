@@ -96,13 +96,35 @@ export function crewEffortOptions(
   }));
 }
 
+/**
+ * The model and the level a crewmate really runs at, by their ids: its own, else its login's default
+ * model and that model's default level, which the server starts it on. `null` where the catalog
+ * names no default, or its model has no levels.
+ */
+export function crewRunsAt(
+  providers: ReadonlyArray<ServerProvider>,
+  runsOn: { readonly login: string; readonly model: string | null; readonly effort: string | null },
+): { readonly model: string | null; readonly effort: string | null } {
+  const models = providers.find((candidate) => candidate.instanceId === runsOn.login)?.models ?? [];
+  const model =
+    runsOn.model ??
+    models.find((candidate) => candidate.isDefault)?.slug ??
+    models[0]?.slug ??
+    null;
+  const effort =
+    runsOn.effort ??
+    crewEffortOptions(providers, runsOn.login, model).find((option) => option.isDefault)?.id ??
+    null;
+  return { model, effort };
+}
+
 export interface CrewRunsOnMark {
   readonly driver: ProviderDriverKind;
   /** "Codex · GPT-6.3-Astra · High". */
   readonly words: string;
   /** The same beside the mark, which names the agent: "GPT-6.3-Astra High"; `null` for its default. */
   readonly model: string | null;
-  /** How hard it thinks, as its model names the level: "High"; `null` where it keeps the default. */
+  /** How hard it thinks (`crewRunsAt`), as its model names the level: "High"; `null` where it has none. */
   readonly effort: string | null;
 }
 
@@ -121,14 +143,16 @@ export const crewRunsOnMarks = (
         (agent === undefined ? undefined : driverKindForAgent(agent));
       if (driver === undefined) return [];
       const runsOn = crewRunsOn(crewmate, providers);
+      const at = crewRunsAt(providers, { ...crewmate, login: id });
+      const { effort } = crewRunsOn({ ...crewmate, ...at }, providers);
       return [
         [
           crewmate.handle,
           {
             driver,
-            words: crewRunsOnLine(runsOn),
+            words: crewRunsOnLine({ ...runsOn, effort }),
             model: runsOn.model === null ? null : crewRunsOnNote(runsOn),
-            effort: runsOn.effort,
+            effort,
           },
         ] as const,
       ];
