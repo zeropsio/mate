@@ -527,15 +527,18 @@ function exportRuntime(
           )
             continue;
         } else if (fallback.getPropertyValue(name) === value) continue;
-        // The box's own size only where the file sets it: words and children size the rest.
+        // The box's own size only where the file sets it (its typed value is no `auto`), as the
+        // file says it (a share stays a share): words and children size the rest.
         if (
-          (name === "width" ||
-            name === "height" ||
-            name === "inline-size" ||
-            name === "block-size") &&
+          (name === "width" || name === "height") &&
           !/^(img|svg|video|canvas|input|iframe)$/u.test(original.localName)
-        )
+        ) {
+          const set = String(original.computedStyleMap?.().get(name) ?? "auto");
+          if (set === "auto" || set === "") continue;
+          said.set(name, set.endsWith("%") ? set : value);
           continue;
+        }
+        if (name === "inline-size" || name === "block-size") continue;
         if (
           name === "block-size" ||
           name === "inline-size" ||
