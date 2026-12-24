@@ -1907,8 +1907,9 @@ export function figmaToDesign(
     root: boolean,
     rootTag = "body",
     parent: Holder | null = null,
+    pageTall = false,
   ): string => {
-    const html = drawLayer(node, parentLayout, indent, root, rootTag, parent);
+    const html = drawLayer(node, parentLayout, indent, root, rootTag, parent, pageTall);
     const url = root || html === "" ? null : pressOf(node).url;
     return url
       ? `${indent}<a href="${escapeAttribute(url)}" target="_blank" class="contents">\n${html.replace(/^/gmu, "  ")}\n${indent}</a>`
@@ -1923,6 +1924,8 @@ export function figmaToDesign(
     root: boolean,
     rootTag: string,
     parent: Holder | null,
+    /** A screen of its own height: its body stands as tall as its page, as Figma's frame does. */
+    pageTall: boolean,
   ): string => {
     // A hidden layer draws nothing, unless an instance shows it: then it stands hidden, its
     // instance's `x-set` showing it.
@@ -2035,6 +2038,9 @@ export function figmaToDesign(
       } else if (!hugsHeight) css.push(["height", px(height)]);
       if (parentLayout !== null && !fillsWidth && !fillsHeight) css.push(["flex-shrink", "0"]);
     }
+    // A screen of its own height stands as tall as its page: what it centres and its picture
+    // ground reach its foot.
+    else if (pageTall) css.push(["min-height", "100vh"]);
 
     // Its look. Figma's own corner smoothing and its named styles are drawn as their values.
     if (num(node.cornerSmoothing) > 0)
@@ -2995,7 +3001,15 @@ export function figmaToDesign(
         screen.stackPrimarySizing === "FIXED" ||
         num(size.y, 900) < deviceHeight(num(size.x, 1440));
       const ground = grounds.get(screen);
-      const body = layer(ground ? { ...screen, fillPaints: [ground] } : screen, null, "", true);
+      const body = layer(
+        ground ? { ...screen, fillPaints: [ground] } : screen,
+        null,
+        "",
+        true,
+        "body",
+        null,
+        fixedHeight,
+      );
       const file = writeScreen(
         titles[index]!,
         num(size.x, 1440),

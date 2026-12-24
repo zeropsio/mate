@@ -155,7 +155,7 @@ it("DIO-FIGFRAME: A frame on a Figma page becomes a screen of its size that clip
   expect(home.text).toContain("<title>Home</title>");
   expect(home.text).toContain('content="width=1440, height=900"');
   expect(home.text).toContain(
-    '<body class="bg-[#ffffff] overflow-hidden flex flex-col gap-[24px] py-[16px] px-[32px] items-center" data-brought>',
+    '<body class="min-h-screen bg-[#ffffff] overflow-hidden flex flex-col gap-[24px] py-[16px] px-[32px] items-center" data-brought>',
   );
   expect(home.text).toContain(
     '<p class="shrink-0 font-[family-name:Inter] text-[40px] font-[700] leading-[normal] text-brand-ink" data-name="Title">Hello &amp; welcome</p>',
@@ -680,6 +680,45 @@ it("DIO-FIGHUG: A Figma frame that hugs what it holds and is shorter than a page
     /content="([^"]*)"/u.exec(files.find((each) => each.file === file)!.text)?.[1];
   expect(viewport("card.html")).toBe("width=720, height=707");
   expect(viewport("long.html")).toBe("width=390");
+});
+
+// witness: packages/shared/src/design/io/figma.ts | else if (pageTall) css.push(["min-height", "100vh"]); → else if (pageTall) css.push(["min-height", "0"]);
+it("DIO-FIGTALL: A Figma screen of its own height stands as tall as its page, so what it centres stands in its middle and its picture ground reaches its foot; one that grows with what it holds is as tall as that; breaks: a splash whose name stands at its top", () => {
+  const files = figmaToDesign(
+    {
+      blobs: [],
+      pictures: new Map(),
+      nodes: [
+        { guid: guid(0), type: "DOCUMENT" },
+        { guid: guid(1), parentIndex: under(0, "!"), type: "CANVAS", name: "Page" },
+        {
+          guid: guid(10),
+          parentIndex: under(1, "!"),
+          type: "FRAME",
+          name: "Splash",
+          size: { x: 390, y: 844 },
+          stackMode: "VERTICAL",
+          stackPrimarySizing: "FIXED",
+          stackPrimaryAlignItems: "CENTER",
+        },
+        {
+          guid: guid(11),
+          parentIndex: under(1, '"'),
+          type: "FRAME",
+          name: "Long",
+          size: { x: 390, y: 2400 },
+          stackMode: "VERTICAL",
+          stackPrimarySizing: "RESIZE_TO_FIT_WITH_IMPLICIT_SIZE",
+        },
+      ],
+    },
+    () => false,
+  ).files;
+  const body = (file: string) =>
+    /<body class="([^"]*)"/u.exec(files.find((each) => each.file === file)!.text)?.[1] ?? "";
+  expect(body("splash.html")).toContain("min-h-screen");
+  expect(body("splash.html")).toContain("justify-center");
+  expect(body("long.html")).not.toContain("min-h-");
 });
 
 // witness: packages/shared/src/design/io/figma.ts | if (lineHeight.units === "RAW" && amount > 0) return String(Math.round(amount * 100) / 100); → if (lineHeight.units === "RAW" && amount > 0) return "normal";
