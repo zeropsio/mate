@@ -8,7 +8,7 @@
 import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
 
 import { applyEdit, looseRuns } from "./edit.ts";
-import type { NodeId, ScreenEdit, ScreenTree, WordRun } from "./model.ts";
+import type { NodeId, ScreenEdit, ScreenNode, ScreenTree, WordRun } from "./model.ts";
 import type { DesignAmong } from "@t3tools/contracts";
 
 import { applyOps, type Id, type IdText, type Op, type Place } from "./ops.ts";
@@ -278,6 +278,35 @@ export function editOps(
         });
       case "text": {
         const node = tree.nodes.get(edit.node);
+        // Words set whole on a line that holds things: its words around the things kept whole,
+        // as they stood and as the edit wrote them (a `text` op could not say where they stand).
+        if (node !== undefined && node.children.length > 0) {
+          const written = applyEdit(page.text, edit, null);
+          if (written === null) return [];
+          const after = readScreen(written.text);
+          const there = elementOrder(after)[order.indexOf(edit.node)];
+          const line = there === undefined ? undefined : after.nodes.get(there);
+          if (line === undefined || line.children.length !== node.children.length) return [];
+          /** Its words with each thing kept whole, a thing by the id of the one at its place here. */
+          const kept = (text: string, read: ScreenTree, at: ScreenNode): ReadonlyArray<WordRun> =>
+            runsOf(text, read, at.id).map((run) =>
+              typeof run === "string" || "break" in run
+                ? run
+                : {
+                    node: idOf(node.children[at.children.indexOf(run.node)]!),
+                    runs: [],
+                    kept: true as const,
+                  },
+            );
+          return [
+            {
+              op: "runs",
+              id: idOf(edit.node),
+              to: kept(written.text, after, line),
+              from: kept(page.text, tree, node),
+            },
+          ];
+        }
         const from = node ? textOf(page.text, tree, edit.node) : "";
         return [{ op: "text", id: idOf(edit.node), to: edit.text, from }];
       }

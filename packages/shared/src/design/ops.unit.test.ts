@@ -881,7 +881,7 @@ describe("structure decided by the order", () => {
     });
   });
 
-  // witness: packages/shared/src/design/ops.ts | const first = pending.findIndex((id) => ready(id) && !waits(id)); → const first = pending.findLastIndex((id) => ready(id));
+  // witness: packages/shared/src/design/ops.ts | if (entry !== undefined && parent.kids.indexOf(entry) > 0) return { after, named, past }; → if (false) return { after, named, past };
   it("DSG-OPS-STEPORDER: A step's moves are laid one after another in the step's order, whatever their ids; breaks: the paragraphs Ana takes out of a section in one ungroup come out in another order than she sees", () => {
     const base = project(page("<p>X</p>", "<section><p>C</p><p>A</p><p>B</p></section>"));
     const [x, section, c, a, b] = [...base.ids.values()];
@@ -895,7 +895,7 @@ describe("structure decided by the order", () => {
     expect([...pageNow(FILE, base, [out]).ids.values()]).toEqual([x, a, b, c, section]);
   });
 
-  // witness: packages/shared/src/design/ops.ts | const first = pending.findIndex((id) => ready(id) && !waits(id)); → const first = pending.findLastIndex((id) => ready(id));
+  // witness: packages/shared/src/design/ops.ts | if (entry !== undefined && parent.kids.indexOf(entry) > 0) return { after, named, past }; → if (false) return { after, named, past };
   it("DSG-OPS-PARENTLATER: What goes into an element moved later is laid in the order it went in; breaks: Ana's second card in a box she then moved lands before her first", () => {
     const base = project(page("<div>Box</div>", "<div>Shelf</div>"));
     const [box, shelf] = [...base.ids.values()];
@@ -1121,7 +1121,7 @@ describe("structure decided by the order", () => {
       ]);
     });
 
-    // witness: packages/shared/src/design/ops.ts | .toSorted((a, b) => (beforeIn(a.one, b.one) ? -1 : 1)); → .toSorted((a, b) => (beforeIn(a.one, b.one) ? 1 : -1));
+    // witness: packages/shared/src/design/ops.ts |   if (later(x, y)) return 1; →   if (later(x, y)) return -1;
     it("DSG-OPS-LOOK-SHORTHAND: Ana sets the padding while Ben sets the left padding after her: both stand, in either order of hearing; breaks: Ana's padding takes away Ben's later left padding", () => {
       const base = card();
       const [id] = [...base.ids.values()];
@@ -1352,7 +1352,7 @@ describe("structure decided by the order", () => {
     expect(now.lost).toEqual([]);
   });
 
-  // witness: packages/shared/src/design/ops.ts | placeOf.set(id, { parent: at.parent, after: at.after, stamp: one.stamp, said: one }); → placeOf.set(id, placeOf.get(id)!);
+  // witness: packages/shared/src/design/ops.ts |             putAt(id, out); →             void out;
   it("DSG-OPS-DISSOLVE-UNSEEN: Ana takes back her deletion of a box in a group, and Ben, who has not seen that, ungroups it (before or after her undo in the order): her box stands where the group stood, nothing lost; breaks: Ben's ungroup deletes a box nobody deleted", () => {
     const now = pageNow(FILE, grouped, [
       away,

@@ -734,6 +734,9 @@ function writeWords(
       return [{ ...run, runs: stay(run.runs, run.node) }];
     });
   const runs = stay(typed, el.id);
+  // Its line breaks are words: the words' own breaks are written anew, never kept beside them.
+  for (const kid of elementsIn(el).toReversed())
+    if (kid.tag === "br") cut(doc, elOf(doc, idOfKid(doc, kid))!);
   const named = new Set(keptIn(runs));
   const later: Array<{ one: El; holder: Id; n: number; block: string; ids: ReadonlyArray<Id> }> =
     [];
@@ -922,10 +925,30 @@ interface Placed {
 }
 const beforeIn = (a: Said, b: Said) =>
   later(b.stamp, a.stamp) || (!later(a.stamp, b.stamp) && a.at < b.at);
+/** Where a thing goes: after `after`, right after the one its op named (`named`), past what was placed after the neighbour whose place it takes (`past`). */
+interface Anchor {
+  readonly after: Id | null;
+  readonly named: boolean;
+  readonly past: Stamp | null;
+}
 /** A moment in the order: an op's stamp and its place in its step. */
 type Said = Pick<Placed, "stamp" | "at">;
 /** Before every step. */
 const BASE: Said = { stamp: NEVER, at: -1 };
+/**
+ * When an op's effect comes about in the person's own course: what stands, at its op; what is
+ * taken back, at the undo that took it back, and of what one undo takes back the newest first
+ * (taking back is exact only in reverse). Negative: `a` comes first.
+ */
+const effectOrder = (a: Placed, aBack: boolean, b: Placed, bBack: boolean): number => {
+  const at = (one: Placed, back: boolean) => (back ? (one.undoneBy ?? NEVER) : one.stamp);
+  const [x, y] = [at(a, aBack), at(b, bBack)];
+  if (later(x, y)) return 1;
+  if (later(y, x)) return -1;
+  if (aBack !== bBack) return aBack ? 1 : -1;
+  const sooner = beforeIn(a, b) ? -1 : beforeIn(b, a) ? 1 : 0;
+  return aBack ? -sooner : sooner;
+};
 
 /** Each step once, whichever copy came: a frame heard twice, a step known and also mine. */
 const once = (steps: ReadonlyArray<OpStep>) => {
@@ -1057,7 +1080,8 @@ function foldPage(
     if (holder !== undefined)
       for (const kid of elementsIn(holder)) {
         const id = idOfKid(doc, kid);
-        if (!moving.has(id)) unseenKids.add(id);
+        // A line break is words: it goes with the words (another's typing took it there).
+        if (!moving.has(id) && kid.tag !== "br") unseenKids.add(id);
       }
   }
   for (const id of unseenKids) moving.add(id);
@@ -1101,7 +1125,23 @@ function foldPage(
   // Before the first op on it: whether it stood, and where.
   const present = new Map<Id, boolean>();
   // `said`: the op whose place it is (a move's `from` is its place right before that op).
-  const placeOf = new Map<Id, Place & { stamp: Stamp; said: Said }>();
+  // `seen`: the moment of the page its neighbours are named on, where that is not `said`'s own:
+  // a `from` and a deletion's place name the page the whole step was made on.
+  const placeOf = new Map<Id, Place & { stamp: Stamp; said: Said; seen?: Said }>();
+  const putAt = (id: Id, at: Place & { stamp: Stamp; said: Said; seen?: Said }) =>
+    placeOf.set(id, at);
+  const before = (one: Placed): Said => ({ stamp: one.stamp, at: -1 });
+  // Every place an op gave it, taken back or not, in the order: where it stood on the page each
+  // later op was made on (an op names its neighbours as its maker saw them).
+  const history = new Map<Id, Array<Place & { said: Said }>>();
+  // A deletion: from then on it stood nowhere (parent "").
+  for (const one of shapes)
+    history.set(one.op.id, [
+      ...(history.get(one.op.id) ?? []),
+      one.op.op === "delete"
+        ? { parent: "", after: null, said: one }
+        : { parent: one.op.parent, after: one.op.after, said: one },
+    ]);
   // Where a neighbour that does not stand stood: by the base and the steps here alone (its latest
   // delete, else its first move's or put's place). Never by `gone`: each Mate gathers its own, and
   // a place read from it would differ between Mates (it brings back bytes, nothing else).
@@ -1154,6 +1194,7 @@ function foldPage(
         ...(knownHere(op.from.parent) ? op.from : (standsAt(op.id) ?? op.from)),
         stamp: NEVER,
         said: one,
+        seen: before(one),
       });
     if (op.op === "delete")
       placeOf.set(op.id, {
@@ -1162,6 +1203,7 @@ function foldPage(
           : (standsAt(op.id) ?? { parent: op.parent, after: op.after })),
         stamp: NEVER,
         said: one,
+        seen: before(one),
       });
   }
   for (const id of unseenKids) {
@@ -1169,6 +1211,21 @@ function foldPage(
     present.set(id, true);
     placeOf.set(id, { ...standsAt(id)!, stamp: NEVER, said: BASE });
   }
+  // Where each stood before the first op on it (none: put in by an op).
+  const originOf = new Map(placeOf);
+  /** Where a thing an op places stood at a moment of the steps: after the last standing op on it before then, else where it stood before its first. */
+  const asOf = (id: Id, then: Said): (Place & { said: Said; seen?: Said }) | undefined =>
+    (history.get(id) ?? []).findLast((at) => beforeIn(at.said, then)) ?? originOf.get(id);
+  /** Whether it stood elsewhere when an op named it than where it goes now. */
+  const movedSince = (id: Id, then: Said) => {
+    const was = asOf(id, then);
+    const now = placeOf.get(id);
+    return (
+      was !== undefined &&
+      now !== undefined &&
+      (was.parent !== now.parent || was.after !== now.after)
+    );
+  };
   const holderOf = (id: Id) =>
     moving.has(id) ? placeOf.get(id)?.parent : (parentOf.get(id) ?? baseParent(id));
   const exists = (id: Id) =>
@@ -1234,9 +1291,22 @@ function foldPage(
             id !== op.id &&
             !own.has(id) &&
             present.get(id) !== false &&
+            // A dissolve taken back moves out only what stood in it when it was made (in the
+            // order): what an older step taken back brings back into it goes back into it.
+            (one.live || asOf(id, before(one))?.parent === op.id) &&
             placeOf.get(id)?.parent === op.id
-          )
-            placeOf.set(id, { parent: at.parent, after: at.after, stamp: one.stamp, said: one });
+          ) {
+            const out = {
+              parent: at.parent,
+              after: at.after,
+              stamp: one.stamp,
+              said: one,
+              seen: before(one),
+            };
+            putAt(id, out);
+            // It stood there from that moment on, as anything an op puts.
+            history.set(id, [...(history.get(id) ?? []), out]);
+          }
         if (one.live) dissolved.set(op.id, { parent: at.parent, after: at.after });
       }
     }
@@ -1255,7 +1325,7 @@ function foldPage(
         continue;
       }
       present.set(op.id, true);
-      placeOf.set(op.id, { ...there, stamp: one.stamp, said: one });
+      putAt(op.id, { ...there, stamp: one.stamp, said: one });
       putBy.set(op.id, op);
     } else if (op.op === "delete") {
       // It goes with all it held as its deleter saw it, also what another moved out unseen: a
@@ -1272,7 +1342,7 @@ function foldPage(
         lose(one, missing);
         continue;
       }
-      placeOf.set(op.id, { ...there, stamp: one.stamp, said: one });
+      putAt(op.id, { ...there, stamp: one.stamp, said: one });
     }
   }
   // Every element an op places leaves the page (the deepest first, so each piece keeps only what
@@ -1342,27 +1412,67 @@ function foldPage(
       placer.set(one.op.id, one);
   const stampOf = (id: Id) => (moving.has(id) ? (placeOf.get(id)?.stamp ?? NEVER) : NEVER);
   /**
-   * Its place among its parent's elements: after its neighbour, past the ones placed later; and
-   * whether that is right after the neighbour its op named, where its place among the words holds.
+   * The neighbour a thing goes right after in its parent: the one its op named, read where that
+   * one stood when the op named it. One that stood elsewhere in the parent then is followed to
+   * what it stood after; one that still stands there but is not laid yet is waited for (null:
+   * the parent's first place). `named`: right after the one its op named, where its place among
+   * the words holds.
    */
-  const indexIn = (parent: El, at: Place & { stamp: Stamp }) => {
-    // The n-th element of a parent stands at place 2n + 1 of its kids.
-    const { kids } = parent;
+  const anchorOf = (
+    parent: El,
+    at: Place & { said: Said; seen?: Said },
+    patient: boolean,
+  ): Anchor | "wait" => {
     let after = at.after;
-    let index = 0;
-    let named = after === null;
+    let named = true;
+    // The stamp of the last neighbour whose place it takes: past what was placed after that one.
+    let past: Stamp | null = null;
+    // The moment of the page the place names its neighbour on; a place followed to names its own.
+    let when = at.seen ?? at.said;
     const seen = new Set<Id>();
     while (after !== null && !seen.has(after)) {
       seen.add(after);
-      const entry = entryOf(doc, after);
-      const there = entry === undefined ? -1 : kids.indexOf(entry);
-      if (there > 0) {
-        index = (there + 1) / 2;
-        named = after === at.after;
-        break;
+      const then = moving.has(after) ? asOf(after, when) : undefined;
+      if (moving.has(after) && movedSince(after, when) && then?.parent === parent.id) {
+        after = then.after;
+        past = then.said.stamp;
+        when = then.seen ?? then.said;
+        named = false;
+        continue;
       }
-      after = away.get(after)?.after ?? null;
+      const entry = entryOf(doc, after);
+      if (entry !== undefined && parent.kids.indexOf(entry) > 0) return { after, named, past };
+      if (
+        patient &&
+        pending.includes(after) &&
+        !movedSince(after, when) &&
+        placeOf.get(after)?.parent === parent.id
+      )
+        return "wait";
+      if (then?.parent === parent.id) {
+        after = then.after;
+        past = then.said.stamp;
+        when = then.seen ?? then.said;
+      } else after = away.get(after)?.after ?? null;
+      named = false;
     }
+    return { after: null, named: named && at.after === null, past };
+  };
+  /** Its index among its parent's elements: after its neighbour, past the ones placed later. */
+  // (`Anchor` below: the neighbour, whether its op named it, and whose place it takes.)
+  const indexIn = (parent: El, at: Place & { stamp: Stamp }, anchor: Anchor) => {
+    // The n-th element of a parent stands at place 2n + 1 of its kids.
+    const { kids } = parent;
+    const entry = anchor.after === null ? undefined : entryOf(doc, anchor.after);
+    let index = entry === undefined ? 0 : (kids.indexOf(entry) + 1) / 2;
+    let named = anchor.named;
+    // Where the neighbour whose place it takes stood: past what went there after that one.
+    if (anchor.past !== null)
+      while (
+        2 * index + 1 < kids.length &&
+        later(stampOf(idOfKid(doc, kids[2 * index + 1] as El | Shape)), anchor.past)
+      )
+        index++;
     while (
       2 * index + 1 < kids.length &&
       later(stampOf(idOfKid(doc, kids[2 * index + 1] as El | Shape)), at.stamp)
@@ -1372,40 +1482,43 @@ function foldPage(
     }
     return { index, named };
   };
+  // What stands by the steps first, in the order; then what goes back to where it stood before a
+  // step that is taken back, the newest first: taking back is exact only in reverse.
+  const groupOf = (id: Id) => {
+    const at = placeOf.get(id)!;
+    return at.said === BASE ? 0 : at.stamp === NEVER ? 2 : 1;
+  };
   let pending = [...moving]
     .filter((id) => fallen(id) === null)
     .toSorted((a, b) => {
-      // In the order: by the placing op's stamp, then its place in its step (a step's moves go one
-      // after another).
-      const [x, y] = [placeOf.get(a)!.stamp, placeOf.get(b)!.stamp];
-      if (later(x, y)) return 1;
-      if (later(y, x)) return -1;
-      const [p, q] = [placer.get(a)?.at ?? -1, placer.get(b)?.at ?? -1];
-      return p !== q ? p - q : a < b ? -1 : 1;
+      const [g, h] = [groupOf(a), groupOf(b)];
+      if (g === 0 || h === 0) return g !== h ? g - h : a < b ? -1 : 1;
+      const [x, y] = [placeOf.get(a)!.said as Placed, placeOf.get(b)!.said as Placed];
+      return effectOrder(x, g === 2, y, h === 2) || (a < b ? -1 : 1);
     });
   const failed = new Set<Id>();
-  // Each in the order, the earliest whose parent stands first: one placed before an earlier one
-  // whose parent stood only later would take the earlier one's place beside their neighbour.
-  // One whose neighbour goes into the same parent later here, at a place said before its own,
-  // waits for it: it was said to stand after the neighbour where that one ends.
-  const waits = (id: Id) => {
-    const at = placeOf.get(id)!;
-    const next = at.after === null ? undefined : placeOf.get(at.after);
-    return (
-      next !== undefined &&
-      pending.includes(at.after!) &&
-      next.parent === at.parent &&
-      !beforeIn(at.said, next.said)
-    );
-  };
+  // Each in that order, the first whose parent stands and that waits for nobody.
   while (pending.length > 0) {
     const ready = (id: Id) =>
       elOf(doc, placeOf.get(id)!.parent) !== undefined && sourceFor(id) !== null;
-    const first = pending.findIndex((id) => ready(id) && !waits(id));
-    const next = first >= 0 ? first : pending.findIndex(ready);
-    if (next < 0) {
-      for (const id of pending) failed.add(id);
+    let next = -1;
+    let anchor: Anchor | null = null;
+    for (const [at, id] of pending.entries()) {
+      if (!ready(id)) continue;
+      const found = anchorOf(elOf(doc, placeOf.get(id)!.parent)!, placeOf.get(id)!, true);
+      if (found === "wait") continue;
+      next = at;
+      anchor = found;
       break;
+    }
+    if (next < 0) {
+      next = pending.findIndex(ready);
+      if (next < 0) {
+        for (const id of pending) failed.add(id);
+        break;
+      }
+      const at = placeOf.get(pending[next]!)!;
+      anchor = anchorOf(elOf(doc, at.parent)!, at, false) as Anchor;
     }
     const id = pending[next]!;
     pending = pending.toSpliced(next, 1);
@@ -1413,7 +1526,7 @@ function foldPage(
       const at = placeOf.get(id)!;
       const parent = elOf(doc, at.parent)!;
       const source = sourceFor(id)!;
-      const { index, named } = indexIn(parent, at);
+      const { index, named } = indexIn(parent, at, anchor!);
       const ids = source.ids;
       // What an op places inside the piece goes on its own, keeping its bytes.
       const apart = (inner: El) => {
@@ -1520,12 +1633,17 @@ function foldPage(
       back: last === undefined,
       all,
     }))
-    .toSorted((a, b) => (beforeIn(a.one, b.one) ? -1 : 1));
+    // Each where it comes about in the course: what stands at its op, what is taken back at its
+    // undo, newest first (a later op's `from` holds what the earlier one made).
+    .toSorted((a, b) => effectOrder(a.one, a.back, b.one, b.back) || (a.key < b.key ? -1 : 1));
   /** Whether an element holds what an op set: writing its value again changes nothing. */
   const holdsTo = (el: El, op: Op): boolean => {
     switch (op.op) {
       case "style":
-        return op.add.length > 0 && op.add.every((token) => hasToken(el, token));
+        // A look taken away is held where none of what it took stands.
+        return op.add.length > 0
+          ? op.add.every((token) => hasToken(el, token))
+          : op.drop.length > 0 && op.drop.every((token) => !hasToken(el, token));
       case "class":
         return (el.attributes.get("class") ?? "").split(/\s+/u).includes(op.name) === op.to;
       case "attr":
@@ -1608,6 +1726,53 @@ function foldPage(
       }
     }
     if (!done && !back) refused.add(one);
+    // What goes among words after they are written stands where its own op puts it: a thing a
+    // standing op of a later step placed, and, for words taken back, a thing an older step taken
+    // back put there (in reverse, as the person undid them). Each is laid again there; a thing of
+    // the words' own step stands where the words say.
+    if (done && "id" in op && (op.op === "runs" || op.op === "text")) {
+      const el = elOf(doc, op.id);
+      const again = [...moving]
+        .filter((id) => {
+          const at = placeOf.get(id);
+          return (
+            at !== undefined &&
+            at.parent === op.id &&
+            fallen(id) === null &&
+            at.said !== BASE &&
+            !(at.said as Placed).step.ops.includes(op) &&
+            (at.said as Placed).stamp !== one.stamp &&
+            effectOrder(one, back, at.said as Placed, at.stamp === NEVER) < 0
+          );
+        })
+        // In the order they came about.
+        .toSorted((a, b) => {
+          const [x, y] = [placeOf.get(a)!, placeOf.get(b)!];
+          return (
+            effectOrder(x.said as Placed, x.stamp === NEVER, y.said as Placed, y.stamp === NEVER) ||
+            (a < b ? -1 : 1)
+          );
+        });
+      for (const id of again) {
+        const thing = elOf(doc, id);
+        if (el === undefined || thing === undefined || thing.parent === null) continue;
+        const block = blockOfEl(doc, thing);
+        const ids = idsIn(doc, thing);
+        cut(doc, thing);
+        const at = placeOf.get(id)!;
+        const anchor = anchorOf(el, at, false) as Anchor;
+        const { index, named } = indexIn(el, at, anchor);
+        place(
+          doc,
+          el,
+          index,
+          block,
+          (n) => ids[n] ?? nextOf(id, n),
+          undefined,
+          named ? at.among : undefined,
+        );
+      }
+    }
   }
   // A change on something that does not stand at the end is lost, told with who deleted it; one's
   // own deletion of what one changed is no loss.
