@@ -827,6 +827,7 @@ function CanvasStage({
           barRef={setRightBar}
           onStop={onStopHand}
           room={room}
+          stage={stage}
           view={
             open ? (
               <>

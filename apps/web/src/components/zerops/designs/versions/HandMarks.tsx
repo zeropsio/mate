@@ -94,6 +94,7 @@ export const HandMarks = memo(function HandMarks({
   barRef,
   onStop,
   room,
+  stage,
   view,
 }: {
   /** The view's bar as an element, for whoever lays out beside it. */
@@ -102,6 +103,8 @@ export const HandMarks = memo(function HandMarks({
   readonly onStop?: ((stop: DesignHandStop) => void) | undefined;
   /** Everyone else who has the design open; absent: nobody is met here. */
   readonly room?: DesignRoom | undefined;
+  /** The stage: where the person's pointer moves and their keys land. */
+  readonly stage: HTMLElement | null;
   /** How the design is looked at (play, zoom, the properties column): the end of the view's corner. */
   readonly view?: ReactNode;
 }) {
@@ -114,7 +117,6 @@ export const HandMarks = memo(function HandMarks({
   const lastWalk = useRef(new Map<string, number>()).current;
   const recent = useRecentlyWalked(store, lastWalk);
   // What the room hears of this canvas, and whom it shows.
-  const anchor = useRef<HTMLSpanElement>(null);
   const rests = useRef<HandRests>(new Map()).current;
   const [restsChanged, setRestsChanged] = useState(0);
   const onRest = useCallback(
@@ -126,7 +128,7 @@ export const HandMarks = memo(function HandMarks({
     },
     [rests],
   );
-  useSayHere(room, anchor, hands, rests, restsChanged);
+  useSayHere(room, stage, hands, rests, restsChanged);
   const people = useRoomPeople(room);
   // Who is writing this moment: a call that names their screen runs, or their screen just changed.
   const writingNow = (hand: PlacedHand) =>
@@ -237,9 +239,8 @@ export const HandMarks = memo(function HandMarks({
           walkers={walkers}
         />
       ))}
-      <span hidden ref={anchor} />
       <RoomMarks people={people} />
-      <FollowFrame people={people} />
+      <FollowFrame people={people} stage={stage} />
       <DrawingNow
         hands={hands}
         waiting={waitingHands}
@@ -785,14 +786,18 @@ function WaitingPointer({
  * Whom the view follows, said by a thin frame round the stage in their colour and their name at its
  * top: a Mate's hand in its tint, a person in theirs. Escape, or a pan or zoom of one's own, ends it.
  */
-function FollowFrame({ people }: { readonly people: ReadonlyArray<RoomPerson> }) {
+function FollowFrame({
+  people,
+  stage,
+}: {
+  readonly people: ReadonlyArray<RoomPerson>;
+  readonly stage: HTMLElement | null;
+}) {
   const store = useDesignSessionStore();
   const following = useDesignSession((s) => s.following);
   const hand = useDesignSession((s) => s.hands.find((one) => one.id === s.following) ?? null);
-  const frame = useRef<HTMLDivElement>(null);
   // Escape anywhere on the stage, a press of its chrome focused or not, ends the following first.
   useEffect(() => {
-    const stage = frame.current?.parentElement;
     if (following === null || !stage) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
@@ -802,7 +807,7 @@ function FollowFrame({ people }: { readonly people: ReadonlyArray<RoomPerson> })
     };
     stage.addEventListener("keydown", onKey, { capture: true });
     return () => stage.removeEventListener("keydown", onKey, { capture: true });
-  }, [following, store]);
+  }, [following, stage, store]);
   if (following === null) return null;
   const personId = followedPerson(following);
   const person = personId === null ? null : (people.find((one) => one.id === personId) ?? null);
@@ -812,7 +817,6 @@ function FollowFrame({ people }: { readonly people: ReadonlyArray<RoomPerson> })
   return (
     <div
       aria-label={`Following ${name}`}
-      ref={frame}
       className={
         person
           ? "pointer-events-none absolute inset-0 outline-1 -outline-offset-1 outline-person-to outline-solid"

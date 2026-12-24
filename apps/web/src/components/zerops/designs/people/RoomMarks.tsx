@@ -9,15 +9,7 @@ import type { Box, NodeId } from "@t3tools/shared/design/model";
 import { readScreen } from "@t3tools/shared/design/tree";
 import { clashWords, names, takenWords } from "./clashLines";
 import { readMateFace } from "@t3tools/shared/mateFaces";
-import {
-  memo,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type RefObject,
-} from "react";
+import { memo, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Text } from "~/components/ui/text";
@@ -92,7 +84,7 @@ function onScreen(store: DesignSessionStore, x: number, y: number): RoomPoint | 
  */
 export function useSayHere(
   room: DesignRoom | undefined,
-  stage: RefObject<HTMLElement | null>,
+  stage: HTMLElement | null,
   hands: ReadonlyArray<PlacedHand>,
   rests: HandRests,
   restsChanged: number,
@@ -103,10 +95,9 @@ export function useSayHere(
 
   // The pointer, in the screen's own pixels, while it moves over one.
   useEffect(() => {
-    const element = stage.current?.parentElement;
-    if (!tell || !element) return;
+    if (!tell || !stage) return;
     const move = (event: PointerEvent) => {
-      const rect = element.getBoundingClientRect();
+      const rect = stage.getBoundingClientRect();
       const world = toWorld(store.getState().view, {
         x: event.clientX - rect.left,
         y: event.clientY - rect.top,
@@ -114,11 +105,11 @@ export function useSayHere(
       tell.want({ p: onScreen(store, world.x, world.y) });
     };
     const leave = () => tell.want({ p: null });
-    element.addEventListener("pointermove", move);
-    element.addEventListener("pointerleave", leave);
+    stage.addEventListener("pointermove", move);
+    stage.addEventListener("pointerleave", leave);
     return () => {
-      element.removeEventListener("pointermove", move);
-      element.removeEventListener("pointerleave", leave);
+      stage.removeEventListener("pointermove", move);
+      stage.removeEventListener("pointerleave", leave);
     };
   }, [tell, stage, store]);
 
