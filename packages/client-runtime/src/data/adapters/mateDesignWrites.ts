@@ -283,7 +283,7 @@ export function makeDesignWrites(options: {
   };
 
   /**
-   * Puts a picture or font in the design; answers its name there and, for a font the Mate could
+   * Puts a picture, video or font in the design; answers its name there and, for a font the Mate could
    * read, what the file says of itself. Its bytes never sit in an operation's record, and a Mate
    * keeps no request ids: a lost answer is said, never sent again.
    */
@@ -297,8 +297,11 @@ export function makeDesignWrites(options: {
     },
     writer: string | undefined,
   ): Promise<DesignAssetPut> => {
+    // Said before a byte is sent: the design's files live in the project's Git.
     if (asset.bytes > DESIGN_ASSET_MAX_BYTES)
-      throw new Error("A picture or font goes in up to 10 MB.");
+      throw new Error(
+        `${asset.name} is ${String(Math.round(asset.bytes / 104_857.6) / 10)} MB: a picture, video or font goes in up to ${String(DESIGN_ASSET_MAX_BYTES / 1_048_576)} MB.`,
+      );
     const base64 = await asset.base64();
     const answer = await answerOf(
       options.sendAsset(key.environmentId as EnvironmentId, {

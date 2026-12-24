@@ -4,7 +4,6 @@
  * the canvas puts in as it is (`useCanvasHands`). What arrived is read at once into plain data:
  * a browser's own transfer object empties as its event ends.
  */
-import { DESIGN_ASSET_MAX_BYTES } from "@t3tools/contracts";
 import type { NodeId, Point, ScreenEdit } from "@t3tools/shared/design/model";
 
 import type { DesignSessionStore } from "../designSession";
@@ -126,19 +125,6 @@ export const isPictureFile = (file: { readonly name: string; readonly type: stri
 export const isVideoFile = (file: { readonly name: string; readonly type: string }): boolean =>
   /\.(?:mp4|m4v|mov|webm)$/iu.test(file.name) || /^video\/(?:mp4|quicktime|webm)$/u.test(file.type);
 
-/** What a picture or a video is said as where it cannot go in. */
-const megabytes = (bytes: number) => `${String(Math.round((bytes / (1024 * 1024)) * 10) / 10)} MB`;
-
-/**
- * Why a file cannot go into the design, said at the drop before anything is sent; null when it can.
- * Its files live in the project's Git, each up to the design's own limit.
- */
-export function tooLargeWords(file: File): string | null {
-  if (file.size <= DESIGN_ASSET_MAX_BYTES) return null;
-  const what = isVideoFile(file) ? "Videos" : "Pictures";
-  return `${what} go in up to ${megabytes(DESIGN_ASSET_MAX_BYTES)}: ${file.name} is ${megabytes(file.size)}.`;
-}
-
 /**
  * A video's first frame and its size, read in this page: the frame is the poster it stands at
  * wherever it does not play (a page's picture, a PNG, reduced motion). Null when the browser
@@ -195,8 +181,8 @@ export function videoHtml(
 
 /**
  * A video put into the design with its first frame as its poster: its element at the size it goes
- * in at (`pictureSize`), or null with the reason said to the person (too large, or a film this
- * browser cannot open).
+ * in at (`pictureSize`), or null with the reason said to the person (a film this browser cannot
+ * open). A file larger than the design takes is refused by the put, before its bytes are sent.
  */
 export async function putVideo(
   store: DesignSessionStore,
@@ -205,11 +191,6 @@ export async function putVideo(
   box?: { readonly width: number; readonly height: number },
 ): Promise<{ readonly html: string; readonly width: number; readonly height: number } | null> {
   const state = store.getState();
-  const tooLarge = tooLargeWords(file);
-  if (tooLarge !== null) {
-    state.say(tooLarge);
-    return null;
-  }
   const frame = await firstFrameOf(file);
   if (frame === null) {
     state.say(`${file.name} cannot be played here: MP4 (H.264) or WebM plays everywhere.`);

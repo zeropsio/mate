@@ -47,7 +47,6 @@ import {
   pictureSize,
   readTransfer,
   putVideo,
-  tooLargeWords,
   type IncomingPlace,
   type IncomingTransfer,
 } from "./incoming";
@@ -3082,12 +3081,6 @@ export function useCanvasHands(
     ) => {
       let aside = 0;
       for (const [index, file] of files.entries()) {
-        // Said at the drop, before anything is sent: the save would refuse it later.
-        const tooLarge = tooLargeWords(file);
-        if (tooLarge !== null) {
-          s().say(tooLarge);
-          continue;
-        }
         try {
           const video = isVideoFile(file);
           const place = (width: number): IncomingPlace => {
