@@ -61,7 +61,7 @@ const acquire = { action: "acquire", pools: ["boardpool"] };
 const wait = { action: "wait", processIds: ["p1"] };
 
 // witness: packages/client-runtime/src/zerops/model/builders/bootstrap.ts |     const failed = start?.failed === true; →     const failed = false;
-it("ZV-SETUPEND: A setup zcp answered before its containers stood keeps its one card running until a later call brings its end, whichever call that is, and then the card reads done with the stages that stand, or failed with the reason; the call that brought it keeps its own card; breaks: the setup of a new app says it runs for good, or one that stopped reads as done", () => {
+it("ZM-SETUPEND: A setup zcp answered before its containers stood keeps its one card running until a later call brings its end, whichever call that is, and then the card reads done with the stages that stand, or failed with the reason; the call that brought it keeps its own card; breaks: the setup of a new app says it runs for good, or one that stopped reads as done", () => {
   const card = (...later: ReadonlyArray<ZeropsCall>) => {
     const setups = reduceZeropsOperations([early, ...later], {
       projectId: undefined,
@@ -94,7 +94,7 @@ it("ZV-SETUPEND: A setup zcp answered before its containers stood keeps its one 
 });
 
 // witness: packages/client-runtime/src/zerops/model/operations.ts |   if (handed === undefined) return undefined; →   if (handed !== undefined) return undefined;
-it("ZV-SETUPUNBROUGHT: A setup zcp answered early whose turn ended with no answer bringing its end reads by the processes it named: running while Zerops runs them, failed with Zerops' reason, and unconfirmed once they ended or cannot be read; its own running turn keeps it running, and an end brought later is its end; breaks: a stopped turn leaves the setup of a new app running for good, or one nobody confirmed reads as done", () => {
+it("ZM-SETUPUNBROUGHT: A setup zcp answered early whose turn ended with no answer bringing its end reads by the processes it named: running while Zerops runs them, failed with Zerops' reason, and unconfirmed once they ended or cannot be read; its own running turn keeps it running, and an end brought later is its end; breaks: a stopped turn leaves the setup of a new app running for good, or one nobody confirmed reads as done", () => {
   const named = call(
     "start",
     "zerops_workflow",
