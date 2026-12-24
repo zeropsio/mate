@@ -1,7 +1,8 @@
 /**
  * Where the thing in hand stands, over its name at the head of the properties: its screen and
  * what it lies in, outermost first ("Home › Hero"). Each part is a press that selects it. One
- * line always: a long way is cut in its middle, the screen and the nearest two kept.
+ * line always: a long way is cut in its middle, the screen and the nearest two kept (on a phone
+ * the nearest one).
  */
 import { Fragment } from "react";
 
@@ -47,25 +48,43 @@ export function WhereIAm() {
       .select(
         id === "" ? { kind: "screens", screens: [screen] } : { kind: "nodes", screen, nodes: [id] },
       );
+  // On a phone the line is short: the screen and the nearest part only, each with room enough to
+  // be read, never four crumbs of a letter each.
+  const last = shown.length - 1;
+  const between = (index: number) => (cut && index === 1 ? "› … ›" : "›");
   return (
     <nav aria-label="Where it stands" className="flex min-w-0 items-center gap-1 text-caption">
-      {shown.map((part, index) => (
-        <Fragment key={part.id}>
-          {index > 0 ? (
-            <Text aria-hidden className="shrink-0" variant="meta">
-              {cut && index === 1 ? "› … ›" : "›"}
-            </Text>
-          ) : null}
-          <InlineButton
-            // Under a finger a part's target is 44 px tall and 4 px wider than its word to either side.
-            className={`relative pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-3.5 ${index === 0 ? "max-w-24 min-w-0 shrink-0" : "min-w-0 shrink"}`}
-            onClick={() => select(part.id)}
-            tone="muted"
-          >
-            <span className="min-w-0 truncate">{part.name}</span>
-          </InlineButton>
-        </Fragment>
-      ))}
+      {shown.map((part, index) => {
+        const middle = index > 0 && index < last;
+        return (
+          <Fragment key={part.id}>
+            {index > 0 ? (
+              <Text
+                aria-hidden
+                className={`shrink-0 ${middle ? "pointer-coarse:max-sm:hidden" : ""}`}
+                variant="meta"
+              >
+                {index === last && last > 1 ? (
+                  <>
+                    <span className="pointer-coarse:max-sm:hidden">{between(index)}</span>
+                    <span className="hidden pointer-coarse:max-sm:inline">› … ›</span>
+                  </>
+                ) : (
+                  between(index)
+                )}
+              </Text>
+            ) : null}
+            <InlineButton
+              // Under a finger a part's target is 44 px tall and 4 px wider than its word to either side.
+              className={`relative pointer-coarse:after:absolute pointer-coarse:after:-inset-x-1 pointer-coarse:after:-inset-y-3.5 ${index === 0 ? "max-w-24 min-w-0 shrink-0" : "min-w-0 shrink"} ${middle ? "pointer-coarse:max-sm:hidden" : ""}`}
+              onClick={() => select(part.id)}
+              tone="muted"
+            >
+              <span className="min-w-0 truncate">{part.name}</span>
+            </InlineButton>
+          </Fragment>
+        );
+      })}
     </nav>
   );
 }
