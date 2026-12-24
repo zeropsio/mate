@@ -13,6 +13,10 @@ export const askedKey = ({
 }: Pick<PendingUserInput, "turnId" | "questions">): string =>
   JSON.stringify([turnId, ...questions.map(({ id, question }) => [id, question])]);
 
+/** The head of a question's card. A reader of a colleague's Mate is never the one it waits for. */
+export const questionHead = (who: string, answers: boolean): string =>
+  answers ? `${who} waits for your answer` : `${who} waits for an answer`;
+
 /** A file of an answer as this browser keeps it: its finished upload, never its bytes. */
 const KeptQuestionFile = Schema.Struct({
   questionId: Schema.String,

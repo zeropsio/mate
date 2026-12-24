@@ -1,4 +1,5 @@
 import { NEEDS_YOU_WORD } from "@t3tools/client-runtime/zerops/phaseWords";
+import { questionHead } from "./questionDraft.logic";
 import { recommendedOption } from "./recommendedOption";
 import type { ApprovalRequestId } from "@t3tools/contracts";
 import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -366,7 +367,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
             className="group inline-flex max-w-full items-center gap-1.5 rounded-mark align-bottom outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           >
             <span className="min-w-0 truncate">
-              <span data-pending-request-kind="question">{`${who} waits for your answer`}</span>
+              <span data-pending-request-kind="question">{questionHead(who, answer !== null)}</span>
               {prompt.questions.length > 1 ? (
                 <span
                   className="font-normal text-muted-foreground tabular-nums"
