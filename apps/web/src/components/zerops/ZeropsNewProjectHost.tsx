@@ -34,7 +34,7 @@
  * even when this page missed the answer.
  */
 import { RegistryContext } from "@effect/atom-react";
-import { useCanGoBack, useNavigate, useRouter, useRouterState } from "@tanstack/react-router";
+import { useCanGoBack, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   locationChoices,
   organizationLocations,
@@ -140,8 +140,6 @@ function NewProjectPage() {
         <ZeropsOrganizationWait />
       </NewProjectPageFrame>
     );
-  // The page leaves in the very render that draws the first Mate's view.
-  if (answer.landed) return null;
   // Held until what it says is read, so it opens whole.
   if (!answer.opens) return <PageStandIn />;
   return (
@@ -163,13 +161,10 @@ type NewProjectAnswer =
       readonly form: NewProjectFormInput;
       /** What the form says is read, or its short wait is over: it opens whole. */
       readonly opens: boolean;
-      /** The first Mate's view is the one on screen: the form has done its job. */
-      readonly landed: boolean;
     };
 
 /**
- * New project's reads and its Create, for a form drawn anywhere — the dialog over the view on
- * screen, or an account's first run (`FirstRunScreen`), whose page is the form. One birth id per
+ * New project's reads and its Create, for a form drawn anywhere: the New project page, or an account's first run (`FirstRunScreen`), whose page is the form. One birth id per
  * Create, a repeat after a lost answer included — what is asked after HQ refused the last
  * for what it asked is another Create; once HQ accepts it the person lands on the first Mate's
  * view.
@@ -200,9 +195,6 @@ export function useNewProjectAnswer(): NewProjectAnswer {
   const way = failed === null ? null : createRefusalWay(failed);
   const names = useProjectNames();
   const accepted = creation?.intent === birthId || births.some((birth) => birth.id === birthId);
-  const landed = useRouterState({
-    select: (state) => state.location.pathname === `/mate/new/${birthId}`,
-  });
   useEffect(() => {
     if (!accepted) return;
     void navigate(newProjectView(birthId));
@@ -322,7 +314,6 @@ export function useNewProjectAnswer(): NewProjectAnswer {
   return {
     kind: "form",
     opens,
-    landed,
     form: {
       // A brand new app: its creator, and whom the organization's roles give it.
       access: (held, _mate, shut) => (

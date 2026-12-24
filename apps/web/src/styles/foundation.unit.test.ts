@@ -8,7 +8,7 @@ import { PlaceSwitch, PlaceSwitchItem } from "~/components/ui/place-switch";
 import { Crumbs } from "~/components/zerops/system/Crumbs";
 
 /** What a transition may capture of the page it opens: layers that hold no press. */
-const PICTURES = /(\[data-(crumb-layer|place-layer|mate-stage-face)\]|\.mate-face-preview)$/;
+const PICTURES = /\[data-(crumb-layer|place-layer|mate-stage-face)\]$/;
 /** A rule that names only the page being left. */
 const LEAVING = /:not\(\[data-page-arrived\]\)|="leaving"\]/;
 
@@ -28,6 +28,50 @@ it("PT-LIVE: A transition captures the page being left, and of the next one only
     .filter((selector) => !LEAVING.test(selector) && !PICTURES.test(selector));
   expect(covers).toEqual([]);
   expect(css).toMatch(/html::view-transition \{\s*pointer-events: none;/);
+});
+
+/** The web's own source, a file each, tests aside. */
+function sources(dir = new URL("../", import.meta.url)): ReadonlyArray<string> {
+  return NodeFS.readdirSync(dir, { recursive: true, encoding: "utf8" })
+    .filter((path) => /\.tsx?$/.test(path) && !/\.test\.tsx?$/.test(path))
+    .map((path) => NodeFS.readFileSync(new URL(path, dir), "utf8"));
+}
+
+/** Whether a file writes an attribute, there or through `dataset`, and holds its value if named. */
+function writes(code: string, name: string, value: string | undefined): boolean {
+  const key = name
+    .replace(/^data-/, "")
+    .replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase());
+  return (
+    new RegExp(`${name}"?\\s*[=:,}]|"${name}";|dataset\\.${key} =`).test(code) &&
+    (value === undefined || code.includes(`"${value}"`))
+  );
+}
+
+// witness: apps/web/src/styles/foundation.css | [data-zerops-surface="mate-face-preview"], → .mate-face-preview,
+it("PT-NAMED: Every element a transition's rule selects by is one the app draws; breaks: a face renamed in the markup stops going to its Mate's page", () => {
+  const css = NodeFS.readFileSync(new URL("./foundation.css", import.meta.url), "utf8").replace(
+    /\/\*[\s\S]*?\*\//g,
+    "",
+  );
+  const selectors = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter(([, on, body]) => /view-transition/.test(on! + body!))
+    .map(([, on]) => on!)
+    .join("\n");
+  const files = sources();
+  const drawn = files
+    .flatMap((code) => code.match(/className=(?:"[^"]*"|\{[^}]*\})/g) ?? [])
+    .join("\n");
+  const classes = [...selectors.matchAll(/(?<![\w*(-])\.([\w-]+)/g)].map(([, name]) => name!);
+  const attributes = [...selectors.matchAll(/\[(data-[\w-]+)(?:="([^"]+)")?\]/g)];
+  expect(classes).toContain("page-crumbs");
+  expect(attributes.length).toBeGreaterThan(10);
+  expect([
+    ...classes.filter((name) => !new RegExp(`(?<![\\w-])${name}(?![\\w-])`).test(drawn)),
+    ...attributes
+      .filter(([, name, value]) => !files.some((code) => writes(code, name!, value)))
+      .map(([all]) => all),
+  ]).toEqual([]);
 });
 
 const holdsPress = (node: ReactTestInstance) =>

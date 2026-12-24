@@ -86,7 +86,15 @@ const ORGANIZATION = {
 /** Create's landing as the router's `mate-birth` transition plays it in the app. */
 function birthTransition(update: () => void): void {
   if (!("startViewTransition" in document) || prefersReducedMotion()) return update();
-  document.startViewTransition({ update: () => flushSync(update), types: ["mate-birth"] });
+  const root = document.documentElement;
+  root.removeAttribute("data-page-arrived");
+  document.startViewTransition({
+    update: () => {
+      flushSync(update);
+      root.setAttribute("data-page-arrived", "");
+    },
+    types: ["mate-birth"],
+  });
 }
 
 /** The menu as the app draws it at a first run (`Sidebar`). */

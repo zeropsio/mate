@@ -213,14 +213,15 @@ html::view-transition {
 
 /* A first Mate's face is one element as Create lands on its page (`mate-birth`, the router's): from
    the New project page, or from an account's first run, where it is the screen's hero, to the
-   page's seat. The window being left fades out over the next one, the menu arriving with the page.
-   A dialog over the first run holds the face that goes. */
+   page's seat. The window being left fades out over the next one, the menu arriving with the page. */
 @media (prefers-reduced-motion: no-preference) {
   html[data-page-arrived]:active-view-transition-type(mate-birth) {
     view-transition-name: none;
   }
 
-  html:active-view-transition-type(mate-birth) [role="dialog"] .mate-face-preview,
+  html:not([data-page-arrived]):active-view-transition-type(mate-birth)
+    [data-zerops-surface="new-project-form"]
+    [data-zerops-surface="mate-face-preview"],
   html:active-view-transition-type(mate-birth) [data-mate-stage-face] {
     view-transition-name: first-mate-face;
   }

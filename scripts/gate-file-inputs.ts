@@ -30,7 +30,10 @@ export const fileReadInputs: Readonly<Record<string, ReadonlyArray<string>>> = {
   "apps/server/src/zerops/zcp/zcpPictures.unit.test.ts": [],
   "apps/server/src/zerops/zcp/zcpStatus.unit.test.ts": [],
   "apps/web/src/lib/packAssets.unit.test.ts": [],
-  "apps/web/src/styles/foundation.unit.test.ts": ["apps/web/src/styles/foundation.css"],
+  "apps/web/src/styles/foundation.unit.test.ts": [
+    "apps/web/src/styles/foundation.css",
+    "apps/web/src/**/*.{ts,tsx}",
+  ],
   "packages/client-runtime/src/data/adapters/hq.unit.test.ts": ["scripts/data-paths-ledger.json"],
   "packages/client-runtime/src/zerops/applicationLadder.unit.test.ts": [
     "apps/desktop/src/**/*.{ts,tsx}",
