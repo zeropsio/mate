@@ -3,7 +3,6 @@
  * shown here is put together from, and the page that makes, by the same fold every Mate makes
  * (`fileNow`), so the canvas and the Mate cannot differ. Pure.
  */
-import { designFileKind } from "@t3tools/shared/design/format";
 import type { NodeId, ScreenTree } from "@t3tools/shared/design/model";
 import { elementOrder } from "@t3tools/shared/design/tree";
 import {

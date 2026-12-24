@@ -22,12 +22,7 @@ import {
   SYSTEM_WITH_COMPONENTS,
 } from "./system.fixtures";
 import { SessionInspector } from "~/components/zerops/designs/inspector/SessionInspector";
-import type {
-  DesignEdit,
-  DesignHand,
-  DesignSource,
-  DesignWriteAnswer,
-} from "~/components/zerops/designs/source";
+import type { DesignHand, DesignSource } from "~/components/zerops/designs/source";
 
 export const DESIGN_PATH = "app/design/checkout";
 
