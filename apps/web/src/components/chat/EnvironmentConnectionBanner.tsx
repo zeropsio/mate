@@ -1,5 +1,5 @@
 import { prefersReducedMotion } from "~/lib/reducedMotion";
-import { mateRecoveryActionLabel } from "~/zerops/mateRecovery.logic";
+import { mateRecoveryActionLabel, voiceVerbs } from "~/zerops/mateRecovery.logic";
 import type { WebMateVoice as MateVoice } from "~/zerops/mateNoticeVoice";
 import {
   connectionBannerCopy,
@@ -9,7 +9,6 @@ import {
   type AtomCommandResult,
   isAtomCommandInterrupted,
 } from "@t3tools/client-runtime/state/runtime";
-import { askAgainLabel } from "@t3tools/client-runtime/zerops/environments";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useState, type ReactElement, type ReactNode } from "react";
 
@@ -75,12 +74,7 @@ export function mateVoiceBannerItem(input: {
       title: input.recoveryFeedback,
     };
   if (voice.surface !== "banner" || voice.text === null) return null;
-  const askAgain = askAgainLabel(voice.actions);
-  const containerAction = voice.actions.includes("start")
-    ? "start"
-    : voice.actions.includes("restart")
-      ? "restart"
-      : null;
+  const { container: containerAction, askAgain } = voiceVerbs(voice.actions);
   const openInZerops = voice.actions.includes("open-in-zerops") && input.projectUrl !== undefined;
   const toProjects = voice.actions.some(
     (action) =>

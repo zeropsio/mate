@@ -1514,14 +1514,16 @@ function ConversationView(props: ChatViewProps) {
         : { since: mateAwaySince, words: mateAwayWords },
     [mateAwayWords, mateAwaySince],
   );
-  const systemComposerBannerItems = useSystemComposerBannerItems({
-    zeropsMates,
-    environmentId,
-    mateLinkVoice,
-    activeEnvironmentUnavailableState,
-    reconnectWarningGraceElapsed,
-    handleReconnectActiveEnvironment,
-  });
+  const { items: systemComposerBannerItems, mateAway: mateAwayLine } = useSystemComposerBannerItems(
+    {
+      zeropsMates,
+      environmentId,
+      mateLinkVoice,
+      activeEnvironmentUnavailableState,
+      reconnectWarningGraceElapsed,
+      handleReconnectActiveEnvironment,
+    },
+  );
   const activeThreadMessages: ReadonlyArray<ChatMessage> | undefined = activeThread?.messages;
   // Adobe Express is a Labs preview: while the person's switch is off, nothing of it shows.
   const expressOn = useExpressOn();
@@ -5773,6 +5775,7 @@ function ConversationView(props: ChatViewProps) {
                     onSignInDrawer={(agent) => zeropsSignInDialog.openFor(agent)}
                     key={`${threadRef.environmentId}:${activeRightPanelSurface.id}`}
                     mate={pageMateName}
+                    mateAway={mateAwayLine}
                     onAsks={designAsks}
                     working={isWorking}
                     writable={reach.operate}

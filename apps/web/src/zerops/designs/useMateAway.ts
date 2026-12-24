@@ -1,7 +1,8 @@
 /**
  * A Mate that does not answer, as its designs know it: the route's one voice of its link
  * (`mateVoice`, the words the banner over the composer says) speaks. Silent voice, nothing here
- * either, so a blip reads nothing through HQ. Its words and press: `useMateAwayPress`.
+ * either, so a blip reads nothing through HQ. Its words and press are the banner's
+ * (`mateAwayLine`).
  */
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useMemo } from "react";
@@ -10,16 +11,6 @@ import { zeropsMateAt } from "../mateIdentities";
 import { useMateVoice } from "../mateVoiceContext";
 import { useMateDesignsReadable } from "../useMateReadOnly";
 import { useZeropsMateDirectory } from "../useZeropsMates";
-
-/** What the designs say while their Mate is away, and the one press that brings it back. */
-export interface MateAway {
-  readonly words: string;
-  readonly press: {
-    readonly label: string;
-    readonly onPress: () => void;
-    readonly busy?: boolean;
-  } | null;
-}
 
 /** Whether the designs are read through HQ: the Mate away, and who may read them there. */
 export interface MateAwayRead {
@@ -31,7 +22,7 @@ export interface MateAwayRead {
   readonly readable: boolean;
 }
 
-export const mateOf = (
+const mateOf = (
   directory: ReturnType<typeof useZeropsMateDirectory>,
   environmentId: EnvironmentId | null,
 ) => {

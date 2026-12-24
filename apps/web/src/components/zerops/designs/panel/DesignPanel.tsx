@@ -86,8 +86,7 @@ import { useViewerCalled } from "~/zerops/useZeropsMateOwners";
 import { useZeropsSession } from "~/zerops/sessionContext";
 import { useStopDesignHand } from "~/zerops/designs/useDesign";
 import { useDesignRoom } from "~/zerops/designs/useDesignRoom";
-import type { MateAway } from "~/zerops/designs/useMateAway";
-import { useMateAwayPress } from "./useMateAwayPress";
+import type { MateAwayLine } from "~/zerops/mateRecovery.logic";
 
 import { useDesignVisitedAt } from "../canvas/designVisits";
 import { historyStanding } from "../history/HistoryCard";
@@ -115,6 +114,8 @@ export interface DesignPanelProps {
   /** The design's folder; null for the way in. */
   readonly path: string | null;
   readonly mate: string | undefined;
+  /** Its Mate away: what its link says and the banner's press for it (`mateAwayLine`); else null. */
+  readonly mateAway: MateAwayLine | null;
   /** The coding agent the composer sends to (`codex`): which picture asks it can answer. */
   readonly driver: string | null;
   /** This Mate's other signed-in agents that make pictures, the person's own to use. */
@@ -188,9 +189,9 @@ export function DesignPanel(props: DesignPanelProps) {
   const openMate = useOpenMate();
   // Its Mate away: the words its link says and the press that brings it back, on the list and on
   // a design drawn as the project saved it. Its link up and its read not here yet, it is opening.
-  const awayNow = useMateAwayPress(environmentId);
+  const awayNow = props.mateAway;
   const away = useMemo(
-    (): MateAway | null =>
+    (): MateAwayLine | null =>
       awayNow ??
       (source?.state === "saved" || read.saved === "read"
         ? { words: `Opening ${mate}…`, press: null }

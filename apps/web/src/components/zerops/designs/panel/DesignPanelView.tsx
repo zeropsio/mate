@@ -34,7 +34,7 @@ import { Toolbar } from "~/components/ui/toolbar";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 
 import type { DesignSource } from "../source";
-import type { MateAway } from "~/zerops/designs/useMateAway";
+import type { MateAwayLine } from "~/zerops/mateRecovery.logic";
 import { ScreenPicture } from "./ScreenPicture";
 import { stylePageFiles } from "./designFiles";
 import { useStandingOrder } from "./designOrder";
@@ -106,8 +106,8 @@ export interface DesignPanelViewProps {
   readonly picture: (path: string) => ReactNode;
   /** The project's saved looks, first on the wall a new design starts from. */
   readonly looks: ReadonlyArray<ProjectLook>;
-  /** Its Mate is away: what its link says, and the press that brings it back (`useMateAway`). */
-  readonly away?: MateAway | null | undefined;
+  /** Its Mate is away: what its link says, and the press that brings it back (`mateAwayLine`). */
+  readonly away?: MateAwayLine | null | undefined;
   /**
    * The Mate away before it listed its designs: the project's are read through HQ, are the list
    * (`read`), or could not be (`none`).
@@ -654,7 +654,7 @@ function DesignRow(props: {
 
 /** In place of a design that does not stand: why, and the way on. */
 /** The Mate's words while it is away, and its press: in the list's head, beside its name. */
-function AwayLine({ away }: { readonly away: MateAway }) {
+function AwayLine({ away }: { readonly away: MateAwayLine }) {
   return (
     <span className="flex min-w-0 items-center gap-2">
       <span className="truncate">
@@ -665,7 +665,7 @@ function AwayLine({ away }: { readonly away: MateAway }) {
   );
 }
 
-function AwayPress({ press }: { readonly press: NonNullable<MateAway["press"]> }) {
+function AwayPress({ press }: { readonly press: NonNullable<MateAwayLine["press"]> }) {
   return (
     <Button
       aria-busy={press.busy || undefined}
@@ -682,7 +682,7 @@ function AwayPress({ press }: { readonly press: NonNullable<MateAway["press"]> }
 
 /** Away with nothing of the project's to draw: the Mate's words and its press, on the well. */
 function MateAwayWell(props: {
-  readonly away: MateAway;
+  readonly away: MateAwayLine;
   readonly line: string;
   readonly onList?: () => void;
 }) {

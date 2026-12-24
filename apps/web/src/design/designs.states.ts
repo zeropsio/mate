@@ -62,7 +62,6 @@ export default {
     { id: "away-reading", group: away, label: "Juno stopped, the save still read through HQ" },
     { id: "away-unsaved", group: away, label: "Juno stopped, a design the project never saved" },
     { id: "away-list", group: away, label: "The list while Juno is stopped: the project's, Start" },
-    { id: "away-list-back", group: away, label: "The same, Juno back four seconds in" },
     { id: "away-list-none", group: away, label: "The list unread while Juno is stopped" },
   ],
 } as const;

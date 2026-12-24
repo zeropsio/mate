@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
 import { mateHealthAtom } from "@t3tools/client-runtime/data";
@@ -9,6 +9,7 @@ import { useReviveFailedMate } from "../zerops/mateRestart";
 import { useTryMateAgain } from "../zerops/accountEnvironments";
 import { zeropsMateAt, type ZeropsMateDirectory } from "../zerops/mateIdentities";
 import type { WebMateVoice } from "../zerops/mateNoticeVoice";
+import { mateAwayLine } from "../zerops/mateRecovery.logic";
 import type { ComposerBannerStackItem } from "./chat/ComposerBannerStack";
 import { mateHealthBannerItem } from "./chat/MateHealthBanner";
 import { servicesNotBuiltBannerItem } from "./chat/ServicesNotBuiltBanner";
@@ -51,6 +52,28 @@ export function useSystemComposerBannerItems({
   const mateProjectId =
     recoveryMate.kind === "mate" ? (recoveryMate.mate.projectId ?? undefined) : undefined;
   const notBuilt = useMateServicesNotBuilt(mateProjectId);
+  const routeServiceId = recoveryMate.kind === "mate" ? recoveryMate.mate.serviceId : undefined;
+  // A container that failed is stopped and started; any other Mate is asked again, its exchange as
+  // well as its link.
+  const retry = useCallback(() => {
+    if (!reviveFailedMate(routeServiceId)) tryMateAgain(environmentId);
+  }, [environmentId, reviveFailedMate, routeServiceId, tryMateAgain]);
+  // The same words and press, for the one line the Design tab says them on.
+  const mateAway = useMemo(
+    () =>
+      recoveryMate.kind !== "mate"
+        ? null
+        : mateAwayLine({
+            voice: mateLinkVoice,
+            onContainerAction:
+              mateRecoveryAction.act === undefined
+                ? undefined
+                : (action) => void mateRecoveryAction.act?.(action),
+            busy: mateRecoveryAction.busy,
+            onRetry: retry,
+          }),
+    [mateLinkVoice, mateRecoveryAction.act, mateRecoveryAction.busy, recoveryMate.kind, retry],
+  );
   const systemComposerBannerItems = useMemo<ComposerBannerStackItem[]>(() => {
     const items: ComposerBannerStackItem[] = [];
     const unavailableConnection = activeEnvironmentUnavailableState?.connection ?? null;
@@ -70,11 +93,7 @@ export function useSystemComposerBannerItems({
         busy: mateRecoveryAction.busy,
         recoveryFeedback: mateRecoveryAction.feedback,
         projectUrl: routeMateAt.mate.projectUrl,
-        // A container that failed is stopped and started; any other Mate is asked again, its
-        // exchange as well as its link.
-        onRetry: () => {
-          if (!reviveFailedMate(routeMateAt.mate.serviceId)) tryMateAgain(environmentId);
-        },
+        onRetry: retry,
         projects: <Link to="/zerops" />,
       });
       if (banner !== null) items.push(banner);
@@ -112,10 +131,9 @@ export function useSystemComposerBannerItems({
     mateRecoveryAction.busy,
     mateRecoveryAction.feedback,
     reconnectWarningGraceElapsed,
-    reviveFailedMate,
-    tryMateAgain,
+    retry,
     handleReconnectActiveEnvironment,
     zeropsMates,
   ]);
-  return systemComposerBannerItems;
+  return { items: systemComposerBannerItems, mateAway };
 }

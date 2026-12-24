@@ -46,7 +46,6 @@ import {
   HERO_LINES,
   HERO_SOURCE,
 } from "./designs.screens.fixtures";
-import { AfterAWhile } from "./afterAWhile";
 import { memoryFiles, memoryWrite, textOf } from "./canvas.fixtures";
 import type { EvidenceFixture } from "./mount";
 import { withRunCards } from "./mount";
@@ -382,8 +381,8 @@ export interface DesignsScene {
   readonly systemStands?: true;
   /**
    * Juno is away before it read the designs: what its link says, its press, and how far the
-   * project's save is read through HQ. `back`: Juno answers four seconds in, with a change it held
-   * unsaved (the Bag's title).
+   * project's save is read through HQ. `back`: Juno answers four seconds after the design stands,
+   * with a change it held unsaved (the Bag's title).
    */
   readonly away?: {
     readonly words: string;
@@ -444,15 +443,8 @@ function CheckoutCanvas({
 
 /** The menu's room, the conversation, and the Design tab beside it, at the owner's size. */
 export function DesignsSceneView(scene: DesignsScene) {
-  return (
-    <AfterAWhile ms={scene.away?.back === true ? 4000 : null} props={scene} view={DesignsSceneAt} />
-  );
-}
-
-/** The scene, Juno back or not yet (`DesignsScene.away`). */
-function DesignsSceneAt({ back, ...scene }: DesignsScene & { readonly back: boolean }) {
-  const away = scene.away === undefined || back ? null : scene.away;
-  const awayOpen = scene.away === undefined ? null : awaySource(scene.away.saved, back);
+  const away = scene.away ?? null;
+  const awayOpen = scene.away === undefined ? null : awaySource(scene.away.saved, false);
   const standsOn = scene.visitor
     ? VISITED_CHECKOUT
     : scene.junoDraws
@@ -542,6 +534,7 @@ function DesignsSceneAt({ back, ...scene }: DesignsScene & { readonly back: bool
                 ) : (
                   <CheckoutCanvas
                     {...canvasOf(open, scene, past)}
+                    {...(scene.away?.back === true ? { onSession: comesBack } : {})}
                     {...(open.state === "saved" ? { sign: undefined } : {})}
                     looking={scene.looking}
                     {...(mateAway !== null && open.state === "saved"
@@ -558,9 +551,9 @@ function DesignsSceneAt({ back, ...scene }: DesignsScene & { readonly back: bool
                   />
                 )
               }
-              list={back && scene.list === SAVED_LIST ? KNOWN : scene.list}
+              list={scene.list}
               away={mateAway}
-              listSaved={scene.away === undefined || back ? undefined : scene.away.saved}
+              listSaved={scene.away?.saved}
               mate={MATE}
               now={NOW}
               drawers={({ saved }) => (
@@ -814,6 +807,12 @@ const awayMade = (saved: "reading" | "read" | "none", back: boolean): DesignSour
   return { ...own, state: "reading", files: new Map(), mayEdit: false, saved };
 };
 
+/** Juno answers four seconds after its design stands: its own files take over in the session. */
+const comesBack = (store: DesignSessionStore) => {
+  holdOpenSession(store);
+  setTimeout(() => store.getState().sync(awaySource("read", true)), 4000);
+};
+
 /** The list as HQ holds it while Juno is away: nothing starts there. */
 const SAVED_LIST: DesignListView = { ...KNOWN, home: null, guide: "", pages: false };
 
@@ -935,11 +934,6 @@ export const designsScenes = {
   "away-reading": scene({ ...base, open: CHECKOUT_PATH, away: { ...STOPPED, saved: "reading" } }),
   "away-unsaved": scene({ ...base, open: CHECKOUT_PATH, away: { ...STOPPED, saved: "none" } }),
   "away-list": scene({ ...base, list: SAVED_LIST, away: { ...STOPPED, saved: "read" } }),
-  "away-list-back": scene({
-    ...base,
-    list: SAVED_LIST,
-    away: { ...STOPPED, saved: "read", back: true },
-  }),
   "away-list-none": scene({
     ...base,
     list: { state: "reading" },
