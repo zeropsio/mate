@@ -5448,6 +5448,21 @@ function ConversationView(props: ChatViewProps) {
     // The Mate picks the agent and goes on with it in one step.
     goOnAfterLimit({ instanceId: target.instanceId, model: target.model });
   };
+  // The limit's other way on, by the agent it moves to: the crew row's for a crewmate, else this
+  // conversation's own switch where the engine runs it.
+  const continueOnAgentName =
+    watching || isWorking || queueBlockedByPendingRequest
+      ? null
+      : inCrewChat
+        ? (crewLimit?.other?.label ?? null)
+        : !engineConversation || continueOnTarget === null
+          ? null
+          : continueOnTarget.name;
+  const continueOnNow = () => {
+    if (inCrewChat) {
+      if (crewLimit?.other != null) crewContinueOn(crewLimit.other.id);
+    } else if (continueOnTarget !== null) usageContinueOn(continueOnTarget);
+  };
   // A run that broke off, tried again: the person's message asking for it, sent as a press that
   // goes on with that run.
   const tryAgain = (run: string | undefined) => {
@@ -5461,78 +5476,35 @@ function ConversationView(props: ChatViewProps) {
     composer.insertTextAtEnd(words, { ensureLeadingBoundary: true });
     composer.focusAtEnd();
   };
-  // What the header, the composer and the conversation's rows are handed to call: the same
-  // functions for this view's life (`useStableHandlers`), so those children render for what they
-  // show and not for each of the many reads this view renders for.
-  const handed = useStableHandlers({
-    restartContinue,
-    usageContinue,
-    usageContinueOn,
-    crewContinueOn,
-    withdrawHeldMessage: onWithdrawHeldMessage,
-    takeBackStopped: onTakeBackStopped,
-    tryAgain,
-    aimMessage,
-    startFreshConversation: () => void startFreshConversation(),
-    runProjectScript,
-    compactContext: onCompactContext,
-    send: sendThenTakeBack,
-    advanceActivePendingUserInput: onAdvanceActivePendingUserInput,
-    dismissUserInput: onDismissUserInput,
-  });
-
-  // Empty state: no active thread
-  if (!activeThread) {
-    return <NoActiveThreadState />;
-  }
-
-  const rightPanelCoversHeader = shouldUseRightPanelSheet && isMobileViewport;
-  const panelToggleControls = (
-    <PanelLayoutControls
-      terminalAvailable={terminalOpens && activeProject !== null}
-      terminalOpen={terminalUiState.terminalOpen}
-      terminalShortcutLabel={shortcutLabelForCommand(keybindings, "terminal.toggle")}
-      rightPanelAvailable={drawnRightPanel.toggle && activeProject !== null}
-      rightPanelOpen={rightPanelOpen}
-      rightPanelShortcutLabel={shortcutLabelForCommand(keybindings, "rightPanel.toggle")}
-      // Suppressed while the Agents surface is visible: the roster itself is
-      // on screen, so the toggle badge would be pointing at nothing.
-      liveAgentCount={
-        rightPanelOpen && activeRightPanelSurface?.kind === "agents" ? 0 : agentPanelModel.liveCount
-      }
-      onToggleTerminal={toggleTerminalVisibility}
-      onToggleRightPanel={toggleRightPanel}
-    />
-  );
-  const panelLayoutControls = (
-    <ConversationTitlebarControls
-      rightPanelOpen={rightPanelOpen}
-      shouldUseRightPanelSheet={shouldUseRightPanelSheet}
-      rightPanelMaximized={rightPanelMaximized}
-      toggleRightPanelMaximized={toggleRightPanelMaximized}
-      panelToggleControls={panelToggleControls}
-    />
-  );
   // The "+" and the app bar's side panel press offer only the pages the person's reach opens.
-  const rightPanelAvailability = panelAvailability(
-    resolveRightPanelAvailability({
-      projectOpen: activeProject !== null,
-      hasHelpers: agentPanelModel.hasAgents,
-      zeropsProject: zeropsChrome.projectAvailability,
-      crewStatus: crew.status,
-      chief: chiefConversation,
-      express: expressOn,
-      crewmate: activeThreadShell?.crew != null,
-    }),
-    reach,
+  const panelProjectOpen = activeProject !== null;
+  const panelHasHelpers = agentPanelModel.hasAgents;
+  const panelCrewmate = activeThreadShell?.crew != null;
+  const rightPanelAvailability = useMemo(
+    () =>
+      panelAvailability(
+        resolveRightPanelAvailability({
+          projectOpen: panelProjectOpen,
+          hasHelpers: panelHasHelpers,
+          zeropsProject: zeropsChrome.projectAvailability,
+          crewStatus: crew.status,
+          chief: chiefConversation,
+          express: expressOn,
+          crewmate: panelCrewmate,
+        }),
+        reach,
+      ),
+    [
+      chiefConversation,
+      crew.status,
+      expressOn,
+      panelCrewmate,
+      panelHasHelpers,
+      panelProjectOpen,
+      reach,
+      zeropsChrome.projectAvailability,
+    ],
   );
-  const conversationTools = isServerThread
-    ? {
-        threadId: activeThread.id,
-        driver: threadDriver,
-        proposals: mcpProposals,
-      }
-    : undefined;
   const onAddRightPanelSurface = (kind: Exclude<RightPanelLauncherKind, "terminal">): void => {
     switch (kind) {
       case "files":
@@ -5580,19 +5552,105 @@ function ConversationView(props: ChatViewProps) {
     }
     kind satisfies never;
   };
+  // What the header, the composer and the conversation's rows are handed to call: the same
+  // functions for this view's life (`useStableHandlers`), so those children render for what they
+  // show and not for each of the many reads this view renders for.
+  const handed = useStableHandlers({
+    restartContinue,
+    usageContinue,
+    crewContinueOn,
+    withdrawHeldMessage: onWithdrawHeldMessage,
+    takeBackStopped: onTakeBackStopped,
+    tryAgain,
+    aimMessage,
+    startFreshConversation: () => void startFreshConversation(),
+    runProjectScript,
+    compactContext: onCompactContext,
+    send: sendThenTakeBack,
+    advanceActivePendingUserInput: onAdvanceActivePendingUserInput,
+    dismissUserInput: onDismissUserInput,
+    addRightPanelSurface: onAddRightPanelSurface,
+    newThreadInProject: handleNewThreadInActiveProject,
+    addProjectScript: saveProjectScript,
+    updateProjectScript,
+    deleteProjectScript,
+    answerFromCall: onAnswerFromCall,
+    continueOnNow,
+  });
+  // The limit's other way on, one object while it names the same agent: the conversation's rows
+  // render for it (`TimelineRowSharedState`), not for each of this view's renders.
+  const continueOnPress = handed.continueOnNow;
+  const continueOn = useMemo(
+    () =>
+      continueOnAgentName === null ? null : { agent: continueOnAgentName, press: continueOnPress },
+    [continueOnAgentName, continueOnPress],
+  );
   // The app bar's Mate menu lists the same pages as the tab strip's "+", checking those
-  // standing open (`MateAppBar`).
-  const sidePanel = {
-    actions: surfaceActions({
-      availability: rightPanelAvailability,
-      onAdd: onAddRightPanelSurface,
-      onAddTerminal: addTerminalSurface,
-      liveAgentCount: agentPanelModel.liveCount,
+  // standing open (`MateAppBar`). One object while they stay, so the header renders for what it
+  // shows and not for each of this view's renders.
+  const panelOpenKinds = rightPanelOpen
+    ? rightPanelState.surfaces.map((surface) => surface.kind).join(" ")
+    : "";
+  const panelLiveAgents = agentPanelModel.liveCount;
+  const addRightPanelSurface = handed.addRightPanelSurface;
+  const sidePanel = useMemo(
+    () => ({
+      actions: surfaceActions({
+        availability: rightPanelAvailability,
+        onAdd: addRightPanelSurface,
+        onAddTerminal: addTerminalSurface,
+        liveAgentCount: panelLiveAgents,
+      }),
+      open: new Set<string>(panelOpenKinds === "" ? [] : panelOpenKinds.split(" ")),
     }),
-    open: new Set<string>(
-      rightPanelOpen ? rightPanelState.surfaces.map((surface) => surface.kind) : [],
-    ),
-  };
+    [
+      addRightPanelSurface,
+      addTerminalSurface,
+      panelLiveAgents,
+      panelOpenKinds,
+      rightPanelAvailability,
+    ],
+  );
+
+  // Empty state: no active thread
+  if (!activeThread) {
+    return <NoActiveThreadState />;
+  }
+
+  const rightPanelCoversHeader = shouldUseRightPanelSheet && isMobileViewport;
+  const panelToggleControls = (
+    <PanelLayoutControls
+      terminalAvailable={terminalOpens && activeProject !== null}
+      terminalOpen={terminalUiState.terminalOpen}
+      terminalShortcutLabel={shortcutLabelForCommand(keybindings, "terminal.toggle")}
+      rightPanelAvailable={drawnRightPanel.toggle && activeProject !== null}
+      rightPanelOpen={rightPanelOpen}
+      rightPanelShortcutLabel={shortcutLabelForCommand(keybindings, "rightPanel.toggle")}
+      // Suppressed while the Agents surface is visible: the roster itself is
+      // on screen, so the toggle badge would be pointing at nothing.
+      liveAgentCount={
+        rightPanelOpen && activeRightPanelSurface?.kind === "agents" ? 0 : agentPanelModel.liveCount
+      }
+      onToggleTerminal={toggleTerminalVisibility}
+      onToggleRightPanel={toggleRightPanel}
+    />
+  );
+  const panelLayoutControls = (
+    <ConversationTitlebarControls
+      rightPanelOpen={rightPanelOpen}
+      shouldUseRightPanelSheet={shouldUseRightPanelSheet}
+      rightPanelMaximized={rightPanelMaximized}
+      toggleRightPanelMaximized={toggleRightPanelMaximized}
+      panelToggleControls={panelToggleControls}
+    />
+  );
+  const conversationTools = isServerThread
+    ? {
+        threadId: activeThread.id,
+        driver: threadDriver,
+        proposals: mcpProposals,
+      }
+    : undefined;
   // A Mate's conversation is headed by its app bar, whose Mate menu opens the side panel's pages:
   // no corner toggles over it.
   const appBarHeads = headerLead(ownMate.kind, { chief: chiefConversation }) === "strip";
@@ -5997,14 +6055,14 @@ function ConversationView(props: ChatViewProps) {
             onToggleTerminal={
               terminalOpens && activeProject !== null ? toggleTerminalVisibility : undefined
             }
-            onNewThreadInProject={handleNewThreadInActiveProject}
+            onNewThreadInProject={handed.newThreadInProject}
             {...(activeDraftLogicalProjectKey
               ? { onOpenProjectSettings: handleOpenDraftProjectSettings }
               : {})}
             onRunProjectScript={handed.runProjectScript}
-            onAddProjectScript={saveProjectScript}
-            onUpdateProjectScript={updateProjectScript}
-            onDeleteProjectScript={deleteProjectScript}
+            onAddProjectScript={handed.addProjectScript}
+            onUpdateProjectScript={handed.updateProjectScript}
+            onDeleteProjectScript={handed.deleteProjectScript}
             sidePanel={sidePanel}
           />
         </WorkspacePageHeader>
@@ -6143,22 +6201,7 @@ function ConversationView(props: ChatViewProps) {
                                 ? null
                                 : () => handed.crewContinueOn(crewLimit.again!)
                               : handed.usageContinue,
-                        continueOn:
-                          watching || isWorking || queueBlockedByPendingRequest
-                            ? null
-                            : inCrewChat
-                              ? crewLimit?.other == null
-                                ? null
-                                : {
-                                    agent: crewLimit.other.label,
-                                    press: () => handed.crewContinueOn(crewLimit.other!.id),
-                                  }
-                              : !engineConversation || continueOnTarget === null
-                                ? null
-                                : {
-                                    agent: continueOnTarget.name,
-                                    press: () => handed.usageContinueOn(continueOnTarget),
-                                  },
+                        continueOn,
                         usageContinueTries: engineConversation || inCrewChat,
                         onWithdrawHeldMessage:
                           !watching && engineConversation ? handed.withdrawHeldMessage : null,
@@ -6471,7 +6514,7 @@ function ConversationView(props: ChatViewProps) {
                               boardTask={boardTask}
                               externalDrawerAttached={externalComposerDrawerAttached}
                               callLane={callLane}
-                              onAnswerFromCall={onAnswerFromCall}
+                              onAnswerFromCall={handed.answerFromCall}
                               environmentUnavailable={activeEnvironmentUnavailable}
                               activePendingApproval={activePendingApproval}
                               pendingApprovals={pendingApprovals}
