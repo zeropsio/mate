@@ -25,8 +25,15 @@ type Place = {
   readonly index: number;
 } | null;
 
-/** A picture's kind by its first bytes: Figma names pictures by hash alone. */
+/** A picture's or a film's kind by its first bytes: Figma names them by hash alone. */
 function pictureType(bytes: Uint8Array): { type: string; extension: string } {
+  const at = (from: number, to: number) => String.fromCharCode(...bytes.subarray(from, to));
+  if (at(4, 8) === "ftyp")
+    return at(8, 10) === "qt"
+      ? { type: "video/quicktime", extension: "mov" }
+      : { type: "video/mp4", extension: "mp4" };
+  if (bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3)
+    return { type: "video/webm", extension: "webm" };
   if (bytes[0] === 0xff && bytes[1] === 0xd8) return { type: "image/jpeg", extension: "jpg" };
   if (bytes[0] === 0x47 && bytes[1] === 0x49) return { type: "image/gif", extension: "gif" };
   if (bytes[8] === 0x57 && bytes[9] === 0x45) return { type: "image/webp", extension: "webp" };
