@@ -147,7 +147,6 @@ export const mainPreviewVerdict = (
   };
 };
 
-/** Its echo ("I promised nothing") is noise to the person, so a note asks to mention only what was done. */
 /**
  * What the agent does about a page of the merged app that fails: it repairs it, since the note is
  * the only turn that sees it. The fix is a Draft of its own, as main moves only by an Accept.
@@ -155,6 +154,7 @@ export const mainPreviewVerdict = (
 const REPAIR =
   "a value it lacks you set with zerops_env on that service, and a fault in the code you fix in a new Draft";
 
+/** Its echo ("I promised nothing") is noise to the person, so a note asks to mention only what was done. */
 const IF_PROMISED =
   "do now whatever you told the person you would do once it merged, and mention it only if there was something";
 
@@ -171,10 +171,11 @@ const opensWith = (draft: MergedDraft, rest: string) =>
 
 /**
  * Where the person opens it: the wake can come before the first address is on, so none is named. One
- * that stays off is the agent's to turn on, unless a person turned it off.
+ * that stays off is the agent's to turn on where the app answers HTTP, unless zcp's record says it is
+ * kept closed (`publicAccess.intent` "none"): a worker needs none, and saying so is noise.
  */
 const addressOf = (hosts: ReadonlyArray<string>) =>
-  `${hosts.length === 1 ? "its" : "each one's"} public address (zerops_discover's subdomainUrl; it can take a few minutes. If it stays off, turn it on with zerops_subdomain action="enable", unless a person turned it off: then leave it off and say so)`;
+  `${hosts.length === 1 ? "its" : "each one's"} public address (zerops_discover's subdomainUrl; it can take a few minutes. If an app that answers HTTP stays without one, turn it on with zerops_subdomain action="enable"; where its publicAccess intent is "none", it is kept closed on purpose: leave it off and say so. A worker that answers no HTTP needs no address, and no word of it)`;
 
 const runsAt = (draft: MergedDraft, hosts: ReadonlyArray<string>) =>
   hosts.length === 1

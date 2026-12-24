@@ -295,12 +295,13 @@ it("RH-MERGEDWORDS: Whatever its main's previews' word, a merged Draft's wake ha
 });
 
 // witness: apps/server/src/zerops/draftMerged.logic.ts | If a page fails, find out why and repair it now: → If a page fails, say so:
-it("RH-MERGEDREPAIR: A merged Draft's wake has its agent turn on an address that stays off, unless a person turned it off, and repair a failing page or build with a value or a new Draft before it tells the person; breaks: after a merge the person hears that the app fails and nobody was asked to repair it", () => {
+it("RH-MERGEDREPAIR: A merged Draft's wake has its agent turn on an address that stays off where the app answers HTTP, unless zcp's record keeps it closed, say nothing of a worker's, and repair a failing page or build with a value or a new Draft before it tells the person; breaks: after a merge the person hears that the app fails and nobody was asked to repair it", () => {
   const draft = mergedDraftOf([change(12, sha("c"))], 12);
   assert.isDefined(draft);
   if (draft === undefined) return;
   const runs = settledNote(draft, { kind: "runs", hosts: ["apistage"] }) ?? "";
-  assert.include(runs, 'zerops_subdomain action="enable", unless a person turned it off');
+  assert.include(runs, 'zerops_subdomain action="enable"; where its publicAccess intent is "none"');
+  assert.include(runs, "A worker that answers no HTTP needs no address, and no word of it");
   assert.include(runs, "If a page fails, find out why and repair it now:");
   for (const note of [
     runs,
