@@ -48,6 +48,8 @@ import {
   styleEdit,
   tokenLabel,
   tokensFor,
+  variableAmountOf,
+  variableAtAmount,
   variableOf,
   type InspectedElement,
   type InspectedProperty,
@@ -958,9 +960,11 @@ export function ColorProp({
     // The colour as it is written down: its variable's name, or its six characters and how much
     // of it shows through.
     if (variable !== null) {
+      const amount = sharedOf(elements, (element) => String(variableAmountOf(element, property)));
       return (
         <PlainValue label={<ColorSwatch value={value ?? "transparent"} />}>
           {tokenLabel(variable)}
+          {amount === null || amount === "100" ? "" : ` · ${amount}%`}
         </PlainValue>
       );
     }
@@ -975,6 +979,8 @@ export function ColorProp({
     );
   }
   if (variable !== null) {
+    // The variable at an amount stays the variable (ink 70 %): light and dark each follow it.
+    const amount = sharedOf(elements, (element) => String(variableAmountOf(element, property)));
     return (
       <FieldBar>
         {picker}
@@ -985,9 +991,26 @@ export function ColorProp({
           onDetach={() => {
             if (value !== null) hands.edit(set(value));
           }}
-          onPick={(token) => hands.edit(set(`var(${token.name})`))}
+          onPick={(token) => hands.edit(set(variableAtAmount(token.name, Number(amount ?? "100"))))}
           tokens={colorTokens}
         />
+        <span className="w-11 shrink-0">
+          <ScrubField
+            bare
+            disabled={held}
+            label={null}
+            max={100}
+            min={0}
+            name={`${name} opacity`}
+            onCommit={(percent) => {
+              const next = Number.parseFloat(percent);
+              if (Number.isFinite(next)) hands.edit(set(variableAtAmount(variable, next)));
+            }}
+            quiet={amount === "100"}
+            unit="%"
+            value={amount === null ? null : `${amount}%`}
+          />
+        </span>
         {end}
       </FieldBar>
     );

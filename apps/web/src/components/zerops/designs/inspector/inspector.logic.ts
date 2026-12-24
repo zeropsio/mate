@@ -322,9 +322,53 @@ const VARIABLE = /^var\(\s*(--[\w-]+)\s*(?:,[^)]*)?\)$/u;
  * style's own (`--text-title--line-height`) is no variable the text is bound to: the style row says
  * the style, and the field the value it gives.
  */
+/** A variable's colour at an amount, as Tailwind's `text-ink/70` and the panel write it. */
+const VARIABLE_AMOUNT =
+  /^color-mix\(\s*in\s+[\w-]+\s*,\s*var\(\s*(--[\w-]+)\s*\)\s+([\d.]+)%\s*,\s*transparent\s*\)$/u;
+
+/** The utility a colour property is written by: `text-ink/70` is the color's. */
+const COLOUR_PREFIX: Readonly<Record<string, string>> = {
+  color: "text",
+  "background-color": "bg",
+  "border-color": "border",
+  fill: "fill",
+  stroke: "stroke",
+};
+
+/**
+ * A theme colour at an amount as its class says it (`text-ink/70`): the page's own rule names the
+ * colour by its value first, so the class is where the variable is read.
+ */
+const classAmountOf = (element: InspectedElement, property: string) => {
+  const prefix = COLOUR_PREFIX[property];
+  if (prefix === undefined) return null;
+  const found = new RegExp(`(?:^|\\s)${prefix}-([a-z][\\w-]*)/(\\d{1,3})(?=\\s|$)`, "u").exec(
+    element.node.attributes.get("class") ?? "",
+  );
+  return found ? { name: `--color-${found[1]!}`, amount: Number(found[2]) } : null;
+};
+
+/** How much of its variable's colour a value shows, 0 to 100; 100 where it is the variable itself. */
+export function variableAmountOf(element: InspectedElement, property: string): number {
+  const amount = VARIABLE_AMOUNT.exec(element.declared[property]?.trim() ?? "")?.[2];
+  return amount === undefined ? (classAmountOf(element, property)?.amount ?? 100) : Number(amount);
+}
+
+/** A colour variable at an amount: the variable itself at 100. */
+export const variableAtAmount = (name: string, amount: number): string =>
+  amount >= 100
+    ? `var(${name})`
+    : `color-mix(in oklab, var(${name}) ${String(Math.max(0, Math.round(amount)))}%, transparent)`;
+
 export function variableOf(element: InspectedElement, property: string): string | null {
-  const declared = element.declared[property];
-  const variable = declared === undefined ? null : (VARIABLE.exec(declared.trim())?.[1] ?? null);
+  const declared = element.declared[property]?.trim();
+  const variable =
+    declared === undefined
+      ? null
+      : (VARIABLE.exec(declared)?.[1] ??
+        VARIABLE_AMOUNT.exec(declared)?.[1] ??
+        classAmountOf(element, property)?.name ??
+        null);
   const style = /^--text-([\w-]+?)(?:--[\w-]+)?$/u.exec(variable ?? "")?.[1];
   return style !== undefined && isTextStyleName(style) ? null : variable;
 }

@@ -300,6 +300,12 @@ const color = (prefix: string, value: string) => {
   const lower = trimmed.toLowerCase();
   const variable = varName(trimmed);
   if (variable?.startsWith("--color-")) return `${prefix}-${variable.slice(8)}`;
+  // The theme's colour at an amount: Tailwind's own `text-ink/70`.
+  const amount =
+    /^color-mix\(\s*in\s+oklab\s*,\s*var\(\s*--color-([\w-]+)\s*\)\s+(\d{1,3})%\s*,\s*transparent\s*\)$/u.exec(
+      trimmed,
+    );
+  if (amount) return `${prefix}-${amount[1]}/${amount[2]}`;
   if (variable) return `${prefix}-(color:${variable})`;
   // White and black are theme colours a theme may take away (`--color-*: initial`): written as values.
   if (lower === "white") return `${prefix}-[#fff]`;
