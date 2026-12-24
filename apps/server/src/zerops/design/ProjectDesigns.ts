@@ -138,6 +138,8 @@ import { makeWatches } from "./designWatch.ts";
  * that Mate's save, if that Mate still has it.
  */
 const OTHERS_SAVE_WITHIN_MS = 45_000;
+/** A design that says saving this long with no save is said in the log, with what waits for what. */
+const SAVING_TOO_LONG_MS = 45_000;
 /** How long a save HQ did not take waits to be tried again, doubling while it does not. */
 const RETRY_FIRST_MS = 30_000;
 const RETRY_LONGEST_MS = 5 * 60_000;
@@ -250,14 +252,32 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
 
   const standings = new Map<string, DesignSaved>();
   const told = yield* PubSub.sliding<void>(1);
+  const scope = yield* Effect.scope;
+  /** By design, since when it says saving without a save between: said in the log when too long. */
+  const savingSince = new Map<string, number>();
   const setStanding = (name: string, saved: DesignSaved | null) =>
-    Effect.suspend(() => {
+    Effect.gen(function* () {
+      if (saved?._tag !== "saving") savingSince.delete(name);
+      else if (!savingSince.has(name)) {
+        const since = yield* Clock.currentTimeMillis;
+        savingSince.set(name, since);
+        yield* Effect.forkIn(
+          Effect.sleep(SAVING_TOO_LONG_MS).pipe(
+            Effect.andThen(
+              Effect.suspend(() =>
+                savingSince.get(name) === since ? sayStillSaving(name, since) : Effect.void,
+              ),
+            ),
+          ),
+          scope,
+        );
+      }
       const place = places.get(name);
       if (saved?._tag === "saved" && place !== undefined) saved = { ...saved, place };
-      if (sameSaved(standings.get(name), saved ?? undefined)) return Effect.void;
+      if (sameSaved(standings.get(name), saved ?? undefined)) return;
       if (saved === null) standings.delete(name);
       else standings.set(name, saved);
-      return Effect.asVoid(PubSub.publish(told, undefined));
+      yield* PubSub.publish(told, undefined);
     });
 
   /**
@@ -385,7 +405,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   /** The Mate's Drafts and landings as HQ last said them; null before it did. */
   let changes: DesignChanges | null = null;
 
-  // What wakes the loop, and what it was woken for. Told synchronously, read when it runs.
+  // What wakes the loop, and what it was woken for. Told synchronously, read when it runs: only
+  // through `owe`, so nothing is marked owed while the loop sleeps without a time.
   const woken = yield* Queue.sliding<void>(1);
   let lookWanted = false;
   /** The first and the last write since the last save looked at them; null for none. */
@@ -394,8 +415,20 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   let passDecided = 0;
   /** By design, when a person's or the agent's write was last taken as a step as it came. */
   const drawnAt = new Map<string, number>();
-  const wrote = (now: number) => {
-    writing = { from: writing?.from ?? now, last: now };
+  /**
+   * What a pass is owed, marked and the loop woken in one act, from wherever it is learnt: a write
+   * at `wrote`, a look at once, another Mate's live steps gone back by `theirsBy`, or only a fact
+   * that changes when the loop's next pass is due (HQ hears or not, somebody looks).
+   */
+  const owe = (owed: {
+    readonly wrote?: number;
+    readonly look?: boolean;
+    readonly theirsBy?: number;
+  }) => {
+    if (owed.wrote !== undefined) writing = { from: writing?.from ?? owed.wrote, last: owed.wrote };
+    if (owed.look === true) lookWanted = true;
+    if (owed.theirsBy !== undefined) theirsDue = Math.min(theirsDue ?? Infinity, owed.theirsBy);
+    Queue.offerUnsafe(woken, undefined);
   };
   /** Designs saved as they stand, though somebody still draws: a press, or a file read only from git. */
   const hurried = new Set<string>();
@@ -403,14 +436,15 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   const touchedNames = new Set<string>();
   /**
    * A design was drawn in here and its steps taken: it is due at the next pass by this, never only
-   * by the folder's watch, which may not watch its folder yet (a start, a folder new to it) or may
-   * miss the write; and from now on it is not said saved until a save holds them.
+   * by the folder's watch, which may not watch its folder yet (a start, a folder new to it), may
+   * miss the write, or sees none (a step that leaves the folder as it was: an undo where another's
+   * same value stands); and from now on it is not said saved until a save holds them.
    */
   const drawnNow = (name: string, at: number) =>
     Effect.suspend(() => {
-      wrote(at);
       drawnAt.set(name, at);
       touchedNames.add(name);
+      owe({ wrote: at });
       // A design that said saved has steps of its own that are not, from now on.
       return standings.get(name)?._tag === "saved"
         ? setStanding(name, { _tag: "saving" })
@@ -424,11 +458,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   let unanswered = false;
   const clock = yield* Clock.Clock;
   const watches = makeWatches((folder) => {
-    wrote(clock.currentTimeMillisUnsafe());
     const [name] = path.relative(designs, folder).split(path.sep);
     if (name === undefined || name === "") touchedAll = true;
     else touchedNames.add(name);
-    Queue.offerUnsafe(woken, undefined);
+    owe({ wrote: clock.currentTimeMillisUnsafe() });
   });
   yield* Effect.addFinalizer(() => Effect.sync(watches.close));
 
@@ -1183,6 +1216,54 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       return { put, record: next, see, moved };
     });
 
+  /** By design, this Mate's own steps the last settle found ready to save. */
+  const readyThen = new Map<string, ReadonlySet<string>>();
+  /**
+   * A design said saving for too long without a save: which own step waits for what (the unsaved
+   * steps of others its ops name, by stamp) and when the loop would pass next, once.
+   */
+  const sayStillSaving = (name: string, since: number) =>
+    Effect.gen(function* () {
+      const now = yield* Clock.currentTimeMillis;
+      const record = recorded.get(name);
+      // What the project holds stands; any other id carries the stamp of the step that made it.
+      const standing = new Set(Object.values(record?.project ?? {}).flatMap(({ ids }) => ids));
+      const madeBy = (id: string) => /^s:(.+):(\d+):\d+$/.exec(id);
+      const ready = readyThen.get(name);
+      yield* Effect.logWarning("A design says saving and no save comes", {
+        design: name,
+        seconds: Math.round((now - since) / 1000),
+        steps: (record?.mine ?? []).map(({ step }) => ({
+          step: `${step.seat}:${step.clock}`,
+          file: step.file,
+          ready: ready === undefined ? "not settled" : ready.has(stepFileKey(step)),
+          waitsFor: [
+            ...new Set(
+              (JSON.stringify(step.ops).match(/"s:[^"]+"/g) ?? []).flatMap((quoted) => {
+                const id = quoted.slice(1, -1);
+                const made = madeBy(id);
+                return made === null || made[1] === seat || standing.has(id)
+                  ? []
+                  : [`${made[1]}:${made[2]}`];
+              }),
+            ),
+          ],
+        })),
+        theirs: (record?.theirs ?? []).map(({ step, at }) => ({
+          step: `${step.seat}:${step.clock}`,
+          file: step.file,
+          heardSecondsAgo: Math.round((now - at) / 1000),
+        })),
+        pass: {
+          decidedSecondsAgo: Math.round((now - passDecided) / 1000),
+          writing: writing !== null,
+          look: lookWanted,
+          theirsDue: theirsDue === null ? null : Math.round((theirsDue - now) / 1000),
+          retry: unsaved,
+        },
+      });
+    });
+
   /** By design, the lost ops already told: by step and the op's place in it. */
   const toldLost = new Map<string, Set<string>>();
   /** What of this Mate's steps found no place is told to whoever made it, once. */
@@ -1449,40 +1530,30 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       if (committed.size === 0 && theirs.size === 0)
         return { _tag: "settled", saved: null } as const;
       const { ready } = put;
+      readyThen.set(name, new Set(ready.map(({ step }) => stepFileKey(step))));
       /** Hands known by name go with the save that held what they drew. */
       const leaveHands = (hands: typeof drawnHere) => {
         if (drawn.get(name) === hands) drawn.delete(name);
       };
-      /** The steps a save holds, or that changed nothing, are this Mate's no longer. */
-      const done = (sha: string | null) =>
+      /** The steps a save holds are this Mate's no longer. */
+      const done = (sha: string) =>
         disk.lockOf(folder).withPermits(1)(
           Effect.gen(function* () {
             const record = yield* recordOf(name);
             // Read again from git only where the record moved since this save was folded.
-            if (sha !== null && record.brought !== source)
-              return yield* keepRecord(name, {
-                ...(yield* bringUp(name, record, sha)),
-                uncarried: [],
-              });
+            if (record.brought !== source)
+              return yield* keepRecord(name, yield* bringUp(name, record, sha));
             const held = new Set(ready.map(({ step }) => stepFileKey(step)));
             const now = yield* Clock.currentTimeMillis;
             // This Mate's own save is what the fold that wrote it made, never folded a second time:
             // its text, its ids, what it took away (in the record since `putDown`) and its steps.
             const project: Record<string, Held> = {};
-            if (sha !== null)
-              for (const [file, it] of put.save) project[file] = yield* heldOf(file, it);
-            // Changed nothing: they wait for this Mate's next save to carry them.
-            const uncarried = sha === null ? [...record.uncarried, ...ready] : [];
+            for (const [file, it] of put.save) project[file] = yield* heldOf(file, it);
             yield* keepRecord(name, {
               ...record,
-              uncarried,
-              ...(sha === null
-                ? {}
-                : {
-                    brought: sha,
-                    project,
-                    clock: Math.max(record.clock, ...ready.map(({ step }) => step.clock)),
-                  }),
+              brought: sha,
+              project,
+              clock: Math.max(record.clock, ...ready.map(({ step }) => step.clock)),
               mine: record.mine.filter(({ step }) => !held.has(stepFileKey(step))),
               log: [
                 ...record.log,
@@ -1497,8 +1568,10 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         );
       // A save carries this Mate's own steps and nothing else: with none ready, whatever else the
       // fold made of the project is no work of this Mate's to sign.
+      // Ready steps that change nothing of the project stay this Mate's, saved by no save of their
+      // own: whether a save is owed is asked of the fold, so once another's save makes them count
+      // (it took back the same value), the next pass finds the project otherwise and saves them.
       if (ready.length === 0 || sameFiles(committed, theirs)) {
-        if (ready.length > 0) yield* done(null);
         leaveHands(drawn.get(name));
         // Steps of this Mate's own still wait (on another's save): never said as saved.
         if (put.mine.length > ready.length)
@@ -1562,18 +1635,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             : [[file, idListOf(it.ids)] as const];
         }),
       );
-      // It carries every step it holds, whole, and those of this Mate's that changed nothing before.
-      const carried = [...kept.uncarried, ...ready];
-      for (const { step } of kept.uncarried)
-        holds[step.seat] = {
-          ...holds[step.seat],
-          [step.file]: Math.max(holds[step.seat]?.[step.file] ?? -Infinity, step.clock),
-        };
+      // It carries every step it holds, whole.
       const record: DesignSaveRecord = {
         by,
         files: touched,
         mate: mate.id,
-        steps: packSteps(carried),
+        steps: packSteps(ready),
         ...(Object.keys(holds).length === 0 ? {} : { holds }),
         ...(Object.keys(ids).length === 0 ? {} : { ids }),
         ...(back === undefined ? {} : { back }),
@@ -1944,6 +2011,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           );
           if (outcome._tag === "drawing") {
             touchedNames.add(name);
+            // Drawn in the very moment this pass was decided: saved once they pause all the same.
+            if (writing === null) owe({ wrote: drawnAt.get(name) ?? passDecided });
             break;
           }
           if (outcome._tag === "settled") {
@@ -1978,8 +2047,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             Math.max(last.get(`${step.seat}\n${step.file}`) ?? 0, at),
           );
         for (const at of last.values())
-          if (at + OTHERS_SAVE_WITHIN_MS > passed)
-            theirsDue = Math.min(theirsDue ?? Infinity, at + OTHERS_SAVE_WITHIN_MS);
+          if (at + OTHERS_SAVE_WITHIN_MS > passed) owe({ theirsBy: at + OTHERS_SAVE_WITHIN_MS });
       }
       if (remote._tag === "remote") yield* placeAll(remote.remote, due, looking);
       for (const name of standings.keys())
@@ -2006,8 +2074,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const held = yield* readFolder(folderOf(name));
       if (sameFiles(held?.files ?? NO_FILES, recordedFiles(name))) continue;
       touchedNames.add(name);
-      if (writing === null) wrote(yield* Clock.currentTimeMillis);
-      Queue.offerUnsafe(woken, undefined);
+      owe(writing === null ? { wrote: yield* Clock.currentTimeMillis } : {});
     }
   });
 
@@ -2348,8 +2415,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       touchedNames.add(name);
       hurried.add(name);
     }
-    lookWanted = true;
-    Queue.offerUnsafe(woken, undefined);
+    owe({ look: true });
   };
 
   /**
@@ -2490,6 +2556,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             }),
           );
           if (put !== null) yield* tellLost(name, put.record, put.put.lost);
+          // Gone back unless their save comes: a pass is due by then, whether one runs or not.
+          if (put !== null) owe({ theirsBy: now + OTHERS_SAVE_WITHIN_MS });
           // A page of this Mate's gave way to another's earlier make heard now: saved soon.
           if (put !== null && put.moved.size > 0) lookNow(name);
           return put !== null;
@@ -2551,7 +2619,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     Stream.runForEach((says) =>
       Effect.sync(() => {
         hears = says;
-        Queue.offerUnsafe(woken, undefined);
+        owe({});
       }),
     ),
     Effect.forkScoped,
@@ -2571,8 +2639,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     looking: Effect.acquireRelease(
       Effect.sync(() => {
         lookers++;
-        lookWanted = true;
-        Queue.offerUnsafe(woken, undefined);
+        owe({ look: true });
       }),
       () =>
         Effect.sync(() => {
