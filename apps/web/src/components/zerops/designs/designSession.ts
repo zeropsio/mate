@@ -357,6 +357,11 @@ export interface DesignChange {
    */
   readonly chosen?: CanvasSelection;
   /**
+   * Those chosen elements by their ids (`chosen.nodes` in order; "body", or null where the page
+   * held no ids): taken back after others drew on the page, what is chosen follows them by id.
+   */
+  readonly chosenIds?: ReadonlyArray<string | null>;
+  /**
    * The change it takes back or makes again, as it was first made: whose it was and when. The
    * history names a step by this on both sides of the present.
    */
@@ -2020,6 +2025,27 @@ export function createDesignSession(
     };
 
     /** Records a change for undo; answers its id. */
+    /** The chosen elements' ids in the page as it stood before the change (`chosenIds`). */
+    const chosenIdsOf = (
+      selection: CanvasSelection,
+      files: DesignChange["files"],
+    ): Pick<DesignChange, "chosenIds"> => {
+      if (selection.kind !== "nodes") return {};
+      const shown = get().files.get(selection.screen);
+      const before = files.find((one) => one.file === selection.screen)?.before;
+      if (shown?.ids === undefined || before !== shown.text) return {};
+      const tree = treeOf(shown.text);
+      const order = elementOrder(tree);
+      if (order.length !== shown.ids.length) return {};
+      return {
+        chosenIds: selection.nodes.map((node) => {
+          const own = node.split("/")[0]!;
+          if (own === tree.body) return "body";
+          const at = order.indexOf(own);
+          return at < 0 ? null : shown.ids![at]!;
+        }),
+      };
+    };
     /** The person's own last change on the stack, while nothing of theirs came after it. */
     let lastOwn: number | null = null;
     const record = (change: Omit<DesignChange, "id" | "at">): number => {
@@ -2067,7 +2093,7 @@ export function createDesignSession(
       }
       const id = ++changeId;
       if (mine) lastOwn = id;
-      const chosen = mine ? { chosen: selection } : {};
+      const chosen = mine ? { chosen: selection, ...chosenIdsOf(selection, change.files) } : {};
       // A step of the person's own ends what they took back; somebody else's drawing does not.
       set({
         undo: [...undo, { ...change, ...chosen, id, at: now }].slice(-HISTORY_HELD),
@@ -2326,6 +2352,22 @@ export function createDesignSession(
       if (chosen.kind !== "nodes") return chosen;
       const now = files.get(chosen.screen)?.text;
       if (now === undefined) return NOTHING_SELECTED;
+      // By the elements' ids where both sides have them: what others drew meanwhile moves nothing.
+      const nowIds = files.get(chosen.screen)?.ids;
+      if (change.chosenIds !== undefined && nowIds !== undefined) {
+        const tree = treeOf(now);
+        const order = elementOrder(tree);
+        if (order.length === nowIds.length) {
+          const nodes = chosen.nodes.flatMap((node, at) => {
+            const id = change.chosenIds![at];
+            const inside = node.split("/").slice(1);
+            const there =
+              id === "body" ? tree.body : id == null ? undefined : order[nowIds.indexOf(id)];
+            return there === undefined ? [] : [[there, ...inside].join("/")];
+          });
+          return nodes.length > 0 ? { ...chosen, nodes } : NOTHING_SELECTED;
+        }
+      }
       const named = change.files.find(({ file }) => file === chosen.screen)?.before ?? null;
       const nodes =
         named === null || named === now
