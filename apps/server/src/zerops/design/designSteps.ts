@@ -18,7 +18,6 @@ import {
   type IdText,
   type Op,
   type OpStep,
-  type Gone,
 } from "@t3tools/shared/design/ops";
 
 import type { Mine, Theirs } from "./designRecord.ts";
@@ -236,19 +235,6 @@ export function takeSave(input: {
   return { project, held, logged, renamed };
 }
 
-/** Ops of a page that take an element away, by file and id: where it stood, for its neighbours. */
-const goneOf = (steps: ReadonlyArray<OpStep>): ReadonlyMap<string, GonePlaces> => {
-  const gone = new Map<string, Map<Id, Gone>>();
-  for (const { file, ops } of steps)
-    for (const op of ops)
-      if (op.op === "delete") {
-        const places = gone.get(file) ?? new Map<Id, Gone>();
-        places.set(op.id, { parent: op.parent, after: op.after, was: op.was, ids: op.ids });
-        gone.set(file, places);
-      }
-  return gone;
-};
-
 /**
  * The design at this Mate (SAVES-OPS.md §3): `save`, the project with this Mate's own steps that
  * may go; `see`, that and every other Mate's live steps, as a person here sees it. Another
@@ -300,17 +286,7 @@ export function putTogether(input: {
     theirs: theirs.map(({ step }) => step),
     dropped: dropped.map(({ step }) => step),
     theme: input.theme,
-    gone: (() => {
-      const derived = goneOf([
-        ...input.log,
-        ...input.mine.map(({ step }) => step),
-        ...input.theirs.map(({ step }) => step),
-      ]);
-      const all = new Map<string, GonePlaces>();
-      for (const file of new Set([...input.gone.keys(), ...derived.keys()]))
-        all.set(file, new Map([...(input.gone.get(file) ?? []), ...(derived.get(file) ?? [])]));
-      return all;
-    })(),
+    gone: input.gone,
   });
   const same = (a: OpStep) => (b: OpStep) => a.clock === b.clock && a.file === b.file;
   const ready: Array<Mine> = [];
