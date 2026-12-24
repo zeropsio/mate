@@ -158,12 +158,19 @@ function PieceHeading({ card, environmentId }: Omit<CrewWrittenHere, "to">) {
   return <ChapterHeading onOpen={open} title={title} />;
 }
 
+/** Whether a brief says its piece's title and no more: also without its "Name:" or with a full stop. */
+function repeatsTitle(words: string, title: string): boolean {
+  const said = words.replace(/[.!]$/u, "").toLowerCase();
+  const whole = title.toLowerCase();
+  return said === whole || said === whole.slice(whole.indexOf(":") + 1).trim();
+}
+
 function ToldBody({ card, environmentId, to }: CrewWrittenHere) {
   const { told, piece, named, mateName } = useTold(card, environmentId);
   switch (told.kind) {
     case "piece":
       // The title already says a brief that only repeats it.
-      return told.words === "" || told.words === piece.title ? null : (
+      return told.words === "" || repeatsTitle(told.words, piece.title) ? null : (
         <Voice
           by={piece.from ?? THE_CREW}
           doneWhen={told.doneWhen ?? piece.doneWhen}
@@ -212,10 +219,12 @@ function ToldBody({ card, environmentId, to }: CrewWrittenHere) {
 /** Where nobody by name wrote it. */
 const THE_CREW: CrewToldBy = { name: CREW_TOLD_WORDS.crew, face: null };
 
+const CREW_MARK = <UsersIcon className="text-muted-foreground" />;
+
 /** Somebody's words to this conversation's agent, on the rule every other voice's hang on. */
 function Voice({
   by,
-  mark = <UsersIcon className="text-muted-foreground" />,
+  mark = CREW_MARK,
   to,
   verb,
   meta,
@@ -363,7 +372,7 @@ function noteAbout(note: CrewToldNote): ReactNode {
       </ul>
     );
   if (note.is === "stopped" && note.why !== "")
-    return <p className="min-w-0 text-prose text-pretty text-foreground">{note.why}</p>;
+    return <p className="min-w-0 text-prose text-pretty text-foreground">{sentence(note.why)}</p>;
   return null;
 }
 
@@ -373,7 +382,8 @@ function noteAbout(note: CrewToldNote): ReactNode {
  */
 export function CrewToldMark({ card }: CrewWritten) {
   const { told, named } = useTold(card, null);
-  const face = told.kind === "said" && told.by !== null ? named(told.by).face : null;
+  const by = told.kind === "said" || told.kind === "sent-back" ? told.by : null;
+  const face = by === null ? null : named(by).face;
   if (face !== null) return <MateFace size={20} state="idle" tint={face.tint} />;
   return (
     <span className="contents text-muted-foreground [&_svg]:size-3.5">
@@ -418,12 +428,19 @@ export function CrewToldLine({ card }: CrewWritten) {
       </div>
     );
   }
-  const by = told.kind === "said" && told.by !== null ? named(told.by) : THE_CREW;
+  const from = told.kind === "said" || told.kind === "sent-back" ? told.by : null;
+  const by = from === null ? THE_CREW : named(from);
   return (
     <p className="line-clamp-4 min-w-0 whitespace-pre-line text-foreground">
       <span className="font-medium">{by.name}</span>
       <Text className="mx-1.5" render={<span />} variant="voice">
-        {CREW_TOLD_WORDS.wrote}
+        {told.kind === "sent-back"
+          ? CREW_TOLD_WORDS.sentItBack
+          : told.kind !== "said" || told.did === "wrote"
+            ? CREW_TOLD_WORDS.wrote
+            : told.did === "finished"
+              ? CREW_TOLD_WORDS.finished
+              : told.did}
       </Text>
       {told.words}
     </p>
