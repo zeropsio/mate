@@ -78,6 +78,11 @@ export interface ZeropsCandidate {
   readonly projectGone?: true;
   readonly service?: ZeropsCandidateService;
   readonly containerOrigin?: string;
+  /**
+   * Where a container that isn't up answers once it is: its record keeps its address while it is
+   * stopped or starting. Not `containerOrigin`, since nothing answers there yet.
+   */
+  readonly originOnceUp?: string;
   readonly environmentId?: EnvironmentId;
   /**
    * A container ACTIVE before its address landed, while the platform turns its address on
@@ -477,7 +482,9 @@ export function deriveZeropsCandidates(
         service: candidateService,
       };
     }
+    const origin = containerOrigin(project, service);
     if (service.status !== "ACTIVE") {
+      const onceUp = origin.ok ? { originOnceUp: origin.origin } : {};
       if (serviceStatusIn(service.status, SERVICE_PROVISIONING_STATUSES)) {
         return {
           key,
@@ -485,6 +492,7 @@ export function deriveZeropsCandidates(
           group: "provisioning",
           reason: `container is starting (${platformWord(service.status)})`,
           service: candidateService,
+          ...onceUp,
         };
       }
       return {
@@ -493,10 +501,10 @@ export function deriveZeropsCandidates(
         group: "unavailable",
         reason: `container is ${platformWord(service.status)}`,
         service: candidateService,
+        ...onceUp,
       };
     }
 
-    const origin = containerOrigin(project, service);
     if (!origin.ok) {
       // A container whose access the platform is turning on is on its way to its address, for as
       // long as that process says so — or, its processes not read yet, where its reader watched it

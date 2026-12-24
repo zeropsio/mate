@@ -213,6 +213,18 @@ export function targetPlatform(
   return { ...listed, project: told.project, service: container.status };
 }
 
+/**
+ * A row at its address as soon as HQ tells its container is up: Zerops' own push of the same word
+ * reaches a browser seconds later, and the row's status already goes by HQ's (`targetPlatform`).
+ */
+export function rowAsTold(row: CandidateRow, told: ToldComputer | undefined): CandidateRow {
+  if (row.containerOrigin !== undefined || row.originOnceUp === undefined) return row;
+  const container = told?.containers.find(({ id }) => id === row.service?.id);
+  return told?.project === "ACTIVE" && container?.status === "ACTIVE"
+    ? { ...row, containerOrigin: row.originOnceUp }
+    : row;
+}
+
 /** One target's container as the listing describes it: where it is reached, and its statuses. */
 interface ContainerTarget {
   readonly key: TargetKey;

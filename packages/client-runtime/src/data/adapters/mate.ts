@@ -842,8 +842,9 @@ export function makeMateAdapter<C>(ports: MateAdapterPorts<C>): MateAdapter {
   /**
    * Reads the container once this batch ends — only one something waits on, with an address, no
    * socket proving it up, and no platform status saying it is down. One whose way up HQ's presence
-   * reads (`hqReadsWayUp`) is read only `overHq`: on HQ's word that its Mate is back, or a person's
-   * ask. One HQ says is `coming` is not read at all: it has no server yet.
+   * reads (`hqReadsWayUp`) is read only `overHq`: on HQ's word that its Mate is back, as its
+   * address arrives or its status moves, or at a person's ask. One HQ says is `coming` is not read
+   * at all: it has no server yet.
    */
   const requestFor = (
     entry: Entry,
@@ -1336,8 +1337,10 @@ export function makeMateAdapter<C>(ports: MateAdapterPorts<C>): MateAdapter {
             }
           } else if (pushed || moved) {
             // A status that moved, or a new address, reads a watched container again: ready is
-            // never terminal.
-            requestFor(entry, { fresh: true });
+            // never terminal. So does one HQ speaks for: HQ's word may come before the address,
+            // when there was nothing to read, or long after the container answers, where the Mate
+            // can't reach HQ yet.
+            requestFor(entry, { fresh: true }, { overHq: true });
           }
           if (target.presence !== null && !sameJson(target.presence, entry.environment.presence))
             step(entry, { type: "PRESENCE", presence: target.presence });

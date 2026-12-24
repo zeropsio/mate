@@ -90,3 +90,53 @@ it("AD-AHEAD: A conversation read ahead reaches its Mate though no page shows it
   await adapter.settled();
   expect(asked.exchange).toBe(1);
 });
+
+/** A stopped Mate opened with no address, started, and linked to HQ while Zerops still says STARTING. */
+async function waking() {
+  const { adapter, asked } = await opening([]);
+  const without = (
+    service: "STOPPED" | "STARTING",
+    presence: MateTarget["presence"],
+  ): MateTarget => ({
+    ...target({ project: "ACTIVE", service }),
+    key: "project-ada:service-woken" as MateTarget["key"],
+    presence,
+    origin: null,
+  });
+  const stopped = without("STOPPED", { kind: "inactive", status: "STOPPED" });
+  adapter.setDemand("route", [stopped.key]);
+  adapter.setTargets([stopped]);
+  adapter.presence(stopped.key, "restarting");
+  adapter.setTargets([without("STARTING", { kind: "transitioning", status: "STARTING" })]);
+  adapter.process(stopped.key, true);
+  await adapter.settled();
+  const arrives = () =>
+    adapter.setTargets([{ ...target({ project: "ACTIVE", service: "ACTIVE" }), key: stopped.key }]);
+  return { adapter, asked, key: stopped.key, arrives };
+}
+
+// witness: packages/client-runtime/src/data/adapters/mate.ts | } else if (pushed || moved) { → } else if (false) {
+it("AD-WOKEN: A woken Mate is asked as soon as its address arrives, whether HQ said it is back before or has not yet", async () => {
+  for (const word of ["live", "restarting"] as const) {
+    const { adapter, asked, key, arrives } = await waking();
+    adapter.presence(key, word);
+    adapter.process(key, false);
+    await adapter.settled();
+    expect(asked.probe).toBe(0);
+    arrives();
+    await adapter.settled();
+    expect(asked.probe).toBe(1);
+  }
+});
+
+// witness: packages/client-runtime/src/data/adapters/mate.ts | if (entry.container.hq === "coming") return; → if (false) return;
+it("AD-COMING: A Mate HQ says has no server yet is not asked when its address arrives, only at HQ's word", async () => {
+  const { adapter, asked, key, arrives } = await waking();
+  adapter.presence(key, "coming");
+  arrives();
+  await adapter.settled();
+  expect(asked.probe).toBe(0);
+  adapter.presence(key, "live");
+  await adapter.settled();
+  expect(asked.probe).toBe(1);
+});

@@ -93,6 +93,7 @@ import type {
 import {
   containerTargetsOf,
   listTargets,
+  rowAsTold,
   targetPlatform,
   targetProject,
   type RememberedTarget,
@@ -104,6 +105,7 @@ import type { PlatformSignal } from "../../zerops/knowledge/signals.ts";
 import {
   finishedEnableAt,
   heldCandidates,
+  presentCandidates,
   type CandidateRow,
 } from "../../zerops/projections/candidates.ts";
 import { addressWatchedProjects } from "../../zerops/account/addressWatch.ts";
@@ -649,14 +651,20 @@ export function makeEnvironmentWiring(options: EnvironmentWiringOptions): Enviro
     const kept = remembered();
     const named =
       ticketed?.state === "named" ? [{ targetKey: ticketed.key, origin: ticketed.origin }] : [];
+    const asTold = (row: CandidateRow) => rowAsTold(row, told[row.project.id]);
     const listed = listTargets({
-      listings,
+      listings: listings.map((each) => ({
+        ...each,
+        listing: presentCandidates(each.listing, asTold),
+      })),
       remembered: kept,
       named,
       lastPresence: (key) => current.machines(key)?.environment.presence ?? null,
     });
     const containers = new Map(
-      containerTargetsOf(rows, listed.targets).map((target) => [target.key, target] as const),
+      containerTargetsOf(rows.map(asTold), listed.targets).map(
+        (target) => [target.key, target] as const,
+      ),
     );
     current.setTargets(
       listed.targets.map((target): MateTarget => {
