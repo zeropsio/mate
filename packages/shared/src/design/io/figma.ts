@@ -136,6 +136,8 @@ export interface FigmaImport {
   readonly missing: number;
   /** Those layers by what they were (`shape filled with a picture`), for the words that say so. */
   readonly left: ReadonlyMap<string, { readonly many: string; readonly count: number }>;
+  /** What the file says beyond its layers that did not come (`press of a prototype on hover`). */
+  readonly skipped: ReadonlyMap<string, { readonly many: string; readonly count: number }>;
   /** Pictures named but not in the file or the clipboard. */
   readonly picturesMissing: number;
   /** Copied layers that stand outside any frame (a button, a group): HTML to put where the paste goes. */
@@ -258,11 +260,14 @@ function treeOf(nodes: ReadonlyArray<Record_>): Tree {
   return { byId, children };
 }
 
-/** CSS declarations as the file's Tailwind classes. */
+/**
+ * CSS declarations as the file's Tailwind classes. `class` is a class as it stands; `look` one of
+ * the layer's own look that a use of a component does not carry to its place.
+ */
 const classesOf = (css: ReadonlyArray<readonly [string, string]>) =>
   css
     .flatMap(([property, value]) =>
-      property === "class"
+      property === "class" || property === "look"
         ? [value]
         : property === "font-size" && /^[\d.]+px$/u.test(value)
           ? [`text-[${value}]`]
@@ -459,6 +464,126 @@ function lineHeightOf(value: KiwiValue | undefined): string {
   if (lineHeight.units === "PERCENT" && amount > 0 && amount !== 100)
     return String(Math.round(amount) / 100);
   return "normal";
+}
+
+/** Figma's paint transform, read as the map from a layer's own unit square into the paint's. */
+function paintMatrix(paint: Record_) {
+  const m = (paint.transform ?? {}) as Record_;
+  return {
+    a: num(m.m00, 1),
+    b: num(m.m01),
+    c: num(m.m02),
+    d: num(m.m10),
+    e: num(m.m11, 1),
+    f: num(m.m12),
+  };
+}
+
+/** Where a point of the paint's own square stands in the layer's unit square. */
+function fromPaint(paint: Record_, x: number, y: number): readonly [number, number] {
+  const { a, b, c, d, e, f } = paintMatrix(paint);
+  const det = a * e - b * d || 1;
+  const dx = x - c;
+  const dy = y - f;
+  return [(e * dx - b * dy) / det, (-d * dx + a * dy) / det];
+}
+
+/**
+ * A picture cropped (Figma's STRETCH with a transform) or tiled is a ground of its layer: an
+ * `<img>` cannot show part of its picture.
+ */
+function standsAsPicture(paint: Record_): boolean {
+  if (paint.imageScaleMode === "TILE") return false;
+  if (paint.imageScaleMode !== "STRETCH" || paint.transform === undefined) return true;
+  const { a, b, c, d, e, f } = paintMatrix(paint);
+  return (
+    Math.abs(a - 1) + Math.abs(b) + Math.abs(c) + Math.abs(d) + Math.abs(e - 1) + Math.abs(f) <
+    0.001
+  );
+}
+
+/** Figma's blend modes as CSS's; its linear ones as the nearest CSS has. */
+const BLENDS: Readonly<Record<string, string>> = {
+  DARKEN: "darken",
+  MULTIPLY: "multiply",
+  LINEAR_BURN: "multiply",
+  COLOR_BURN: "color-burn",
+  LIGHTEN: "lighten",
+  SCREEN: "screen",
+  LINEAR_DODGE: "plus-lighter",
+  COLOR_DODGE: "color-dodge",
+  OVERLAY: "overlay",
+  SOFT_LIGHT: "soft-light",
+  HARD_LIGHT: "hard-light",
+  DIFFERENCE: "difference",
+  EXCLUSION: "exclusion",
+  HUE: "hue",
+  SATURATION: "saturation",
+  COLOR: "color",
+  LUMINOSITY: "luminosity",
+};
+
+/** Figma's transitions as Play's motions: the way the next screen comes in. */
+const MOTIONS: Readonly<Record<string, string>> = {
+  DISSOLVE: "fade",
+  FADE: "fade",
+  SLIDE_FROM_RIGHT: "slide",
+  PUSH_FROM_RIGHT: "slide",
+  MOVE_FROM_RIGHT: "slide",
+  SLIDE_OUT_TO_LEFT: "slide",
+  MOVE_OUT_TO_LEFT: "slide",
+  SLIDE_FROM_LEFT: "slide-right",
+  PUSH_FROM_LEFT: "slide-right",
+  MOVE_FROM_LEFT: "slide-right",
+  SLIDE_OUT_TO_RIGHT: "slide-right",
+  MOVE_OUT_TO_RIGHT: "slide-right",
+  SLIDE_FROM_BOTTOM: "up",
+  PUSH_FROM_BOTTOM: "up",
+  MOVE_FROM_BOTTOM: "up",
+  SLIDE_OUT_TO_TOP: "up",
+  MOVE_OUT_TO_TOP: "up",
+  SLIDE_FROM_TOP: "down",
+  PUSH_FROM_TOP: "down",
+  MOVE_FROM_TOP: "down",
+  SLIDE_OUT_TO_BOTTOM: "down",
+  MOVE_OUT_TO_BOTTOM: "down",
+  SMART_ANIMATE: "smart",
+  MAGIC_MOVE: "smart",
+};
+
+/** Where a frame opened over another stands, by Figma's overlay position. */
+const OVERLAY_PLACES: Readonly<Record<string, string>> = {
+  TOP_LEFT: "top",
+  TOP_CENTER: "top",
+  TOP_RIGHT: "top",
+  BOTTOM_LEFT: "bottom",
+  BOTTOM_CENTER: "bottom",
+  BOTTOM_RIGHT: "bottom",
+  MANUAL: "by",
+};
+
+const round2 = (value: number) => Math.round(value * 100) / 100;
+
+/**
+ * A picture's place on its layer as a background's size and position: filling it, fitting in it,
+ * or the part a crop shows (the layer's square read into the picture's, so the picture is that
+ * many times the layer's size and moved by where the crop starts).
+ */
+function pictureFit(
+  paint: Record_,
+  width: number,
+  height: number,
+): { readonly size: string; readonly position: string } {
+  if (paint.imageScaleMode === "FIT") return { size: "contain", position: "center" };
+  if (paint.imageScaleMode !== "STRETCH") return { size: "cover", position: "center" };
+  const { a, c, e, f } = paintMatrix(paint);
+  if (a <= 0 || e <= 0) return { size: "100% 100%", position: "0 0" };
+  const wide = width / a;
+  const tall = height / e;
+  return {
+    size: `${round2(wide)}px ${round2(tall)}px`,
+    position: `${round2(-c * wide)}px ${round2(-f * tall)}px`,
+  };
 }
 
 const WEIGHTS: ReadonlyArray<readonly [RegExp, number]> = [
@@ -667,7 +792,12 @@ function styledRuns(
       ]);
     }
     const classes = classesOf(css);
-    return classes ? `<span class="${classes}">${words(part)}</span>` : words(part);
+    const styled = classes ? `<span class="${classes}">${words(part)}</span>` : words(part);
+    // Words that link out (Figma's hyperlink on a run) are a link.
+    const url = ((override.hyperlink ?? {}) as Record_).url;
+    return typeof url === "string" && url
+      ? `<a href="${escapeAttribute(url)}" target="_blank">${styled}</a>`
+      : styled;
   };
   for (let at = from + 1; at <= to; at++) {
     if (at === to || (ids[at] ?? 0) !== (ids[start] ?? 0)) {
@@ -921,8 +1051,107 @@ export function figmaToDesign(
           : `<defs><radialGradient id="${id}">${stops}</radialGradient></defs>`,
     };
   };
+  /**
+   * A gradient fill as CSS where its handles stand: a linear one along the line between them (its
+   * angle on the layer's own shape, its stops moved to where the handles are on CSS's line), a
+   * radial one an ellipse around its centre, an angular one a cone from its first handle. A
+   * diamond is drawn as the ellipse it sits in.
+   */
+  const gradientCss = (paint: Record_, width: number, height: number): string | null => {
+    const kind = String(paint.type);
+    if (!kind.startsWith("GRADIENT_")) return null;
+    const opacity = num(paint.opacity, 1);
+    const stopsAt = (place: (position: number) => number) =>
+      ((paint.stops ?? []) as ReadonlyArray<Record_>)
+        .map(
+          (stop) => `${cssColor(stop.color, opacity)} ${round2(place(num(stop.position)) * 100)}%`,
+        )
+        .join(", ");
+    const w = width || 1;
+    const h = height || 1;
+    if (kind === "GRADIENT_LINEAR") {
+      const [sx, sy] = fromPaint(paint, 0, 0.5);
+      const [ex, ey] = fromPaint(paint, 1, 0.5);
+      const dx = (ex - sx) * w;
+      const dy = (ey - sy) * h;
+      const length = Math.hypot(dx, dy);
+      if (length === 0) return `linear-gradient(${stopsAt((position) => position)})`;
+      const angle = Math.atan2(dx, -dy);
+      const along = Math.abs(w * Math.sin(angle)) + Math.abs(h * Math.cos(angle)) || 1;
+      const onLine = (x: number, y: number) =>
+        ((x * w - w / 2) * dx + (y * h - h / 2) * dy) / length / along + 0.5;
+      const from = onLine(sx, sy);
+      const to = onLine(ex, ey);
+      return `linear-gradient(${round2((angle * 180) / Math.PI)}deg, ${stopsAt((position) => from + position * (to - from))})`;
+    }
+    const [cx, cy] = fromPaint(paint, 0.5, 0.5);
+    const [rx, ry] = fromPaint(paint, 1, 0.5);
+    const [qx, qy] = fromPaint(paint, 0.5, 1);
+    const at = `at ${round2(cx * 100)}% ${round2(cy * 100)}%`;
+    if (kind === "GRADIENT_ANGULAR") {
+      const angle = (Math.atan2((rx - cx) * w, -(ry - cy) * h) * 180) / Math.PI;
+      return `conic-gradient(from ${round2(angle)}deg ${at}, ${stopsAt((position) => position)})`;
+    }
+    const across = Math.hypot((rx - cx) * w, (ry - cy) * h);
+    const down = Math.hypot((qx - cx) * w, (qy - cy) * h);
+    return `radial-gradient(ellipse ${round2((across / w) * 100)}% ${round2((down / h) * 100)}% ${at}, ${stopsAt((position) => position)})`;
+  };
+  /**
+   * A box's line. Figma draws it over the box without taking room, inside its edge, centred on it
+   * or outside: an outline set in by its width (or half), so nothing inside moves. Where the file
+   * says strokes take room in an auto layout, or gives each side its own width, it is a border.
+   */
+  const strokeOf = (
+    node: Record_,
+    strokes: ReadonlyArray<Record_>,
+    laidOut: boolean,
+  ): Array<readonly [string, string]> => {
+    const stroke = strokes.at(-1);
+    if (!stroke) return [];
+    const style =
+      ((node.dashPattern ?? []) as ReadonlyArray<number>).length > 0 ? "dashed" : "solid";
+    const color =
+      stroke.type === "SOLID"
+        ? colorOf(stroke)
+        : cssColor(
+            ((stroke.stops ?? []) as ReadonlyArray<Record_>)[0]?.color,
+            num(stroke.opacity, 1),
+          );
+    if (node.borderStrokeWeightsIndependent === true) {
+      const sides = (["top", "right", "bottom", "left"] as const).map(
+        (side) =>
+          [
+            side,
+            node[`border${side[0]!.toUpperCase()}${side.slice(1)}Hidden`] === true
+              ? 0
+              : num(node[`border${side[0]!.toUpperCase()}${side.slice(1)}Weight`]),
+          ] as const,
+      );
+      if (sides.every(([, weight]) => weight <= 0)) return [];
+      return [
+        ...sides.map(([side, weight]) => [`border-${side}-width`, px(weight)] as const),
+        ["border-style", style],
+        ["border-color", color],
+      ];
+    }
+    const weight = num(node.strokeWeight);
+    if (weight <= 0) return [];
+    if (laidOut && node.bordersTakeSpace === true)
+      return [["border", `${px(weight)} ${style} ${color}`]];
+    const inset =
+      node.strokeAlign === "OUTSIDE" ? 0 : node.strokeAlign === "CENTER" ? weight / 2 : weight;
+    return [
+      ["look", `outline-[${px(weight)}] outline-${style}`],
+      ["outline-color", color],
+      ...(inset > 0 ? [["look", `outline-offset-[${px(-inset)}]`] as const] : []),
+    ];
+  };
   /** Layers left out, by what they were, for the words that say so. */
   const left = new Map<string, { many: string; count: number }>();
+  /** What the file says beyond its layers that the design does not hold, by what it was. */
+  const skipped = new Map<string, { many: string; count: number }>();
+  const skip = (one: string, many: string) =>
+    skipped.set(one, { many, count: (skipped.get(one)?.count ?? 0) + 1 });
   const leave = (one: string, many: string) => {
     missing++;
     left.set(one, { many, count: (left.get(one)?.count ?? 0) + 1 });
@@ -1255,6 +1484,7 @@ export function figmaToDesign(
     return (
       RECTANGLES.has(String(node.type)) &&
       top?.type === "IMAGE" &&
+      standsAsPicture(top) &&
       document.pictures.has(hashOf((top.image ?? {}) as Record_))
     );
   };
@@ -1265,8 +1495,102 @@ export function figmaToDesign(
     field.visible !== undefined ||
     field.overriddenSymbolID !== undefined;
 
-  /** One layer as HTML, `parentLayout` its parent's auto layout (or null for free placement). */
+  /**
+   * What a press on a layer does in Figma's prototype, in Play's words: go to a screen, back,
+   * open one over this, close it; the motion it comes with. A link out of the design is its
+   * address. A screen stands as `figma-node:<id>` until every screen has its file. Presses on
+   * hover, after a while, by a key, or that set variables, are counted.
+   */
+  const presses = new Map<string, { readonly attributes: string; readonly url: string | null }>();
+  const pressOf = (node: Record_): { readonly attributes: string; readonly url: string | null } => {
+    const known = presses.get(idOf(node.guid));
+    if (known) return known;
+    const read = readPress(node);
+    presses.set(idOf(node.guid), read);
+    return read;
+  };
+  const readPress = (
+    node: Record_,
+  ): { readonly attributes: string; readonly url: string | null } => {
+    const interactions = ((node.prototypeInteractions ?? []) as ReadonlyArray<Record_>).filter(
+      (each) => each.isDeleted !== true,
+    );
+    const legacy = node.transitionNodeID
+      ? [
+          {
+            event: { interactionType: "ON_CLICK" },
+            actions: [
+              {
+                connectionType: "INTERNAL_NODE",
+                navigationType: node.destinationIsOverlay === true ? "OVERLAY" : "NAVIGATE",
+                transitionNodeID: node.transitionNodeID,
+                transitionType: node.transitionType,
+              },
+            ],
+          },
+        ]
+      : [];
+    const hyperlink = ((node.hyperlink ?? {}) as Record_).url;
+    let url = typeof hyperlink === "string" && hyperlink ? hyperlink : null;
+    let attributes = "";
+    for (const interaction of interactions.length > 0 ? interactions : legacy) {
+      const kind = ((interaction.event ?? {}) as Record_).interactionType;
+      const action = ((interaction.actions ?? []) as ReadonlyArray<Record_>)[0];
+      if (!action) continue;
+      if ((kind !== "ON_CLICK" && kind !== "ON_PRESS") || attributes || url) {
+        skip(
+          "press of a prototype other than a click",
+          "presses of a prototype other than a click",
+        );
+        continue;
+      }
+      const motion = MOTIONS[String(action.transitionType ?? "")];
+      const moving = motion ? ` data-motion="${motion}"` : "";
+      const target = idOf(action.transitionNodeID);
+      if (action.connectionType === "BACK") attributes = ` data-go="back"${moving}`;
+      else if (action.connectionType === "CLOSE") attributes = ` data-close${moving}`;
+      else if (action.connectionType === "URL" && typeof action.connectionURL === "string")
+        url = action.connectionURL;
+      else if (
+        action.connectionType === "INTERNAL_NODE" &&
+        target &&
+        (action.navigationType === "NAVIGATE" || action.navigationType === undefined)
+      )
+        attributes = ` data-go="figma-node:${target}"${moving}`;
+      else if (
+        action.connectionType === "INTERNAL_NODE" &&
+        target &&
+        (action.navigationType === "OVERLAY" || action.navigationType === "SWAP")
+      ) {
+        const over = tree.byId.get(target);
+        const place = OVERLAY_PLACES[String(over?.overlayPositionType ?? "")];
+        attributes = ` data-open="figma-node:${target}"${moving}${place ? ` data-place="${place}"` : ""}${over?.overlayBackgroundInteraction === "NONE" ? " data-keep" : ""}`;
+      } else
+        skip(
+          "press of a prototype that does more than go, open or close",
+          "presses of a prototype that do more than go, open or close",
+        );
+    }
+    return { attributes, url };
+  };
+
+  /** One layer as HTML; a link out of the design holds it, laying nothing out itself. */
   const layer = (
+    node: Record_,
+    parentLayout: "HORIZONTAL" | "VERTICAL" | null,
+    indent: string,
+    root: boolean,
+    rootTag = "body",
+  ): string => {
+    const html = drawLayer(node, parentLayout, indent, root, rootTag);
+    const url = root || html === "" ? null : pressOf(node).url;
+    return url
+      ? `${indent}<a href="${escapeAttribute(url)}" target="_blank" class="contents">\n${html.replace(/^/gmu, "  ")}\n${indent}</a>`
+      : html;
+  };
+
+  /** One layer as HTML, `parentLayout` its parent's auto layout (or null for free placement). */
+  const drawLayer = (
     node: Record_,
     parentLayout: "HORIZONTAL" | "VERTICAL" | null,
     indent: string,
@@ -1342,38 +1666,67 @@ export function figmaToDesign(
     const top = fills.at(-1);
     let picture: string | null = null;
     if (type !== "TEXT" && !VECTORS.has(type)) {
-      for (const paint of fills) {
-        if (paint.type === "SOLID") css.push(["background-color", colorOf(paint)]);
-        else if (paint.type === "GRADIENT_LINEAR" || paint.type === "GRADIENT_RADIAL") {
-          const stops = ((paint.stops ?? []) as ReadonlyArray<Record_>)
-            .map((stop) => `${cssColor(stop.color)} ${Math.round(num(stop.position) * 100)}%`)
-            .join(", ");
-          const m = (paint.transform ?? {}) as Record_;
-          const angle = Math.round((Math.atan2(num(m.m01), num(m.m00, 1)) * 180) / Math.PI + 90);
-          css.push([
-            "background-image",
-            paint.type === "GRADIENT_LINEAR"
-              ? `linear-gradient(${angle}deg, ${stops})`
-              : `radial-gradient(${stops})`,
-          ]);
-        } else if (paint.type === "IMAGE") {
-          const hash = hashOf((paint.image ?? {}) as Record_);
-          const bytes = document.pictures.get(hash);
-          if (bytes) {
-            pictures.set(hash, bytes);
-            picture = `${FIGMA_PICTURE}${hash}`;
-          } else picturesMissing++;
-          if (!(RECTANGLES.has(type) && paint === top && picture)) {
-            if (picture) css.push(["background-image", `url(${picture})`]);
-            css.push(["background-size", paint.imageScaleMode === "FIT" ? "contain" : "cover"]);
-            css.push(["background-position", "center"]);
+      // Fills stack bottom to top as backgrounds do top to bottom: the lowest colour the ground,
+      // every other fill a layer of the background.
+      const layers: Array<{ image: string; size: string; position: string; repeat: string }> = [];
+      fills.forEach((paint, index) => {
+        if (paint.type === "SOLID") {
+          if (index === 0) css.push(["background-color", colorOf(paint)]);
+          else {
+            const color = colorOf(paint);
+            layers.unshift({
+              image: `linear-gradient(${color}, ${color})`,
+              size: "auto",
+              position: "0 0",
+              repeat: "repeat",
+            });
           }
+          return;
         }
+        const gradient = gradientCss(paint, width, height);
+        if (gradient) {
+          layers.unshift({ image: gradient, size: "auto", position: "0 0", repeat: "repeat" });
+          return;
+        }
+        if (paint.type !== "IMAGE") return;
+        const hash = hashOf((paint.image ?? {}) as Record_);
+        const bytes = document.pictures.get(hash);
+        if (bytes) {
+          pictures.set(hash, bytes);
+          picture = `${FIGMA_PICTURE}${hash}`;
+        } else picturesMissing++;
+        if (RECTANGLES.has(type) && paint === top && picture && standsAsPicture(paint)) return;
+        if (!bytes) return;
+        const tile = paint.imageScaleMode === "TILE";
+        layers.unshift({
+          image: `url(${FIGMA_PICTURE}${hash})`,
+          ...(tile
+            ? {
+                size: `${Math.round(num(paint.originalImageWidth, 0) * num(paint.scale, 1)) || "auto"}${num(paint.originalImageWidth, 0) > 0 ? "px" : ""}`,
+                position: "0 0",
+                repeat: "repeat",
+              }
+            : {
+                ...pictureFit(paint, width, height),
+                repeat: "no-repeat",
+              }),
+        });
+      });
+      if (layers.length === 1 && layers[0]!.repeat !== "no-repeat") {
+        css.push(["background-image", layers[0]!.image]);
+      } else if (layers.length > 0) {
+        css.push(["background-image", layers.map((layer) => layer.image).join(", ")]);
+        css.push(["background-size", layers.map((layer) => layer.size).join(", ")]);
+        css.push(["background-position", layers.map((layer) => layer.position).join(", ")]);
+        css.push(["background-repeat", layers.map((layer) => layer.repeat).join(", ")]);
       }
-      const stroke = strokes.at(-1);
-      if (stroke && stroke.type === "SOLID" && num(node.strokeWeight) > 0) {
-        css.push(["border", `${px(num(node.strokeWeight))} solid ${colorOf(stroke)}`]);
-      }
+      css.push(
+        ...strokeOf(
+          node,
+          strokes,
+          node.stackMode === "HORIZONTAL" || node.stackMode === "VERTICAL",
+        ),
+      );
       if (node.rectangleCornerRadiiIndependent === true) {
         css.push(
           ["border-top-left-radius", px(num(node.rectangleTopLeftCornerRadius))],
@@ -1397,30 +1750,45 @@ export function figmaToDesign(
         css.push(["overflow", "hidden"]);
       }
     }
+    // Shadows: a box's around its box; words' around their letters; a drawing's, or a frame that
+    // paints nothing of its own, around what it draws (as Figma shades what it sees).
     const shadows: string[] = [];
+    const filters: string[] = [];
+    const drawsNothing =
+      VECTORS.has(type) || (CONTAINERS.has(type) && fills.length === 0 && strokes.length === 0);
     for (const effect of (node.effects ?? []) as ReadonlyArray<Record_>) {
       if (effect.visible === false) continue;
       const offset = (effect.offset ?? {}) as Record_;
-      if (effect.type === "DROP_SHADOW" || effect.type === "INNER_SHADOW") {
+      const at = `${px(num(offset.x))} ${px(num(offset.y))} ${px(num(effect.radius))}`;
+      if (effect.type === "DROP_SHADOW" && type === "TEXT") {
+        css.push(["text-shadow", `${at} ${cssColor(effect.color)}`]);
+      } else if (effect.type === "DROP_SHADOW" && drawsNothing) {
+        filters.push(`drop-shadow(${at} ${cssColor(effect.color)})`);
+      } else if (effect.type === "DROP_SHADOW" || effect.type === "INNER_SHADOW") {
         shadows.push(
-          `${effect.type === "INNER_SHADOW" ? "inset " : ""}${px(num(offset.x))} ${px(num(offset.y))} ${px(num(effect.radius))} ${px(num(effect.spread))} ${cssColor(effect.color)}`,
+          `${effect.type === "INNER_SHADOW" ? "inset " : ""}${at} ${px(num(effect.spread))} ${cssColor(effect.color)}`,
         );
       } else if (effect.type === "FOREGROUND_BLUR" || effect.type === "LAYER_BLUR") {
-        css.push(["filter", `blur(${px(num(effect.radius) / 2)})`]);
+        filters.push(`blur(${px(num(effect.radius) / 2)})`);
       } else if (effect.type === "BACKGROUND_BLUR") {
         css.push(["backdrop-filter", `blur(${px(num(effect.radius) / 2)})`]);
       }
     }
     if (shadows.length > 0) css.push(["box-shadow", shadows.join(", ")]);
+    if (filters.length > 0) css.push(["filter", filters.join(" ")]);
+    const blend = BLENDS[String(node.blendMode ?? "")];
+    if (blend) css.push(["mix-blend-mode", blend]);
     const opacity = num(node.opacity, 1);
     if (opacity < 1) css.push(["opacity", String(Math.round(opacity * 100) / 100)]);
 
     const target = insidePart ? targetName(node) : null;
-    const named = target
-      ? ` data-name="${escapeAttribute(target)}"`
-      : name && !/^(frame|group|rectangle|vector|text|ellipse) \d+$/iu.test(name)
-        ? ` data-name="${escapeAttribute(name)}"`
-        : "";
+    // What a press on it does in the prototype rides with its name on whatever it is drawn as.
+    const named =
+      (target
+        ? ` data-name="${escapeAttribute(target)}"`
+        : name && !/^(frame|group|rectangle|vector|text|ellipse) \d+$/iu.test(name)
+          ? ` data-name="${escapeAttribute(name)}"`
+          : "") + (root ? "" : pressOf(node).attributes);
     // A layer a prop shows or hides: hidden when the instance turns it off.
     const shownBy = insidePart ? propOf(node, "VISIBLE") : undefined;
     if (shownBy) css.push(["class", `in-[[data-${shownBy}=false]]:hidden`]);
@@ -1656,7 +2024,7 @@ export function figmaToDesign(
         );
         const sets = setsOf(node, `${indent}  `);
         const inner = [...swaps, ...slotted, ...sets];
-        const element = `${indent}<x-${part}${place ? ` class="${place}"` : ""}${named && target ? named : ""}${chosen}${props}>${inner.length > 0 ? `\n${inner.join("\n")}\n${indent}` : ""}</x-${part}>`;
+        const element = `${indent}<x-${part}${place ? ` class="${place}"` : ""}${target ? named : pressOf(node).attributes}${chosen}${props}>${inner.length > 0 ? `\n${inner.join("\n")}\n${indent}` : ""}</x-${part}>`;
         // Swapped by a prop, its slot is the prop's; swapped by an instance's change, its own name.
         const swappedBy = insidePart
           ? (propOf(node, "OVERRIDDEN_SYMBOL_ID") ??
@@ -1673,8 +2041,14 @@ export function figmaToDesign(
           : standing;
       }
     }
-    if (RECTANGLES.has(type) && picture && fills.at(-1)?.type === "IMAGE") {
-      css.push(["object-fit", fills.at(-1)!.imageScaleMode === "FIT" ? "contain" : "cover"]);
+    if (
+      RECTANGLES.has(type) &&
+      picture &&
+      fills.at(-1)?.type === "IMAGE" &&
+      standsAsPicture(fills.at(-1)!)
+    ) {
+      const mode = fills.at(-1)!.imageScaleMode;
+      css.push(["object-fit", mode === "FIT" ? "contain" : mode === "STRETCH" ? "fill" : "cover"]);
       return `${indent}<img src="${picture}" alt="" class="${classesOf(css)}"${named} />`;
     }
     if (!CONTAINERS.has(type) && !RECTANGLES.has(type)) {
@@ -1941,6 +2315,8 @@ export function figmaToDesign(
     return file;
   };
   const places: Record<string, { x: number; y: number }> = {};
+  /** Each screen's file by its frame (or loose layer): where a press of the prototype leads. */
+  const screenFiles = new Map<string, string>();
   for (const entry of pageScreens) {
     const written: string[] = [];
     const titles = screenTitles(
@@ -1967,6 +2343,7 @@ export function figmaToDesign(
         body,
       );
       places[file] = { x: Math.round(x), y: Math.round(y) };
+      screenFiles.set(idOf(screen.guid), file);
       written.push(file);
     }
     if (entry.loose.length > 0 && document.clipboard === true) {
@@ -2009,9 +2386,36 @@ export function figmaToDesign(
         `<body class="relative" ${BROUGHT_ATTRIBUTE}>\n${kids.join("\n")}\n</body>`,
       );
       places[file] = { x: Math.round(left), y: Math.round(top) };
+      for (const node of entry.loose) screenFiles.set(idOf(node.guid), file);
       written.push(file);
     }
     if (written.length > 0) pages.push({ name: entry.page, screens: written });
+  }
+
+  // A press leads to the screen its frame is, or stands in; one leading to no screen goes, counted.
+  const screenOfNode = (id: string): string | undefined => {
+    for (let at = tree.byId.get(id), depth = 0; at && depth < 64; depth++) {
+      const file = screenFiles.get(idOf(at.guid));
+      if (file) return file;
+      at = tree.byId.get(idOf((at.parentIndex as Record_ | undefined)?.guid));
+    }
+    return undefined;
+  };
+  for (const [index, entry] of files.entries()) {
+    if (!entry.text.includes("figma-node:")) continue;
+    const text = entry.text.replace(
+      / data-(go|open)="figma-node:([^"]+)"((?: data-(?:motion|place)="[^"]*"| data-keep)*)/gu,
+      (_whole, kind: string, id: string, rest: string) => {
+        const file = screenOfNode(id);
+        if (file) return ` data-${kind}="${file}"${rest}`;
+        skip(
+          "press of a prototype leading to no screen",
+          "presses of a prototype leading to no screen",
+        );
+        return "";
+      },
+    );
+    files[index] = { ...entry, text };
   }
 
   // The same drawing again in one file is drawn from the first (`<use>`): an icon in a list, or
@@ -2108,6 +2512,7 @@ export function figmaToDesign(
     picturesMissing,
     loose,
     left,
+    skipped,
     pages: pages.length > 1 ? pages : [],
     places,
   };

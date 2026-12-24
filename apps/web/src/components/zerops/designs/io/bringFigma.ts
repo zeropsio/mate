@@ -209,6 +209,11 @@ export async function bringFigma(
           `${listWords([...design.left].map(([one, { many, count }]) => countWords(count, one, many)))} could not come and ${oneOrMany(design.missing, "stands", "stand")} as an empty box`,
         ]
       : []),
+    ...(design.skipped.size > 0
+      ? [
+          `${listWords([...design.skipped].map(([one, { many, count }]) => countWords(count, one, many)))} did not come`,
+        ]
+      : []),
     ...(design.picturesMissing > 0
       ? [
           `${countWords(design.picturesMissing, "picture")} Figma did not put in its copy (drop the .fig file to keep them)`,

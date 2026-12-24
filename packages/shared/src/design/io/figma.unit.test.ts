@@ -674,3 +674,91 @@ it("DIO-FIGLEADING: A Figma line height is the font's own where the file says au
     ),
   ).toEqual({ auto: "normal", loose: "1.5", fixed: "24px" });
 });
+
+/** A home whose presses go to the cart sliding in, back, open a sheet from below, link out, and one on hover. */
+const PRESSES: FigmaDocument = {
+  blobs: [],
+  pictures: new Map(),
+  nodes: [
+    { guid: guid(0), type: "DOCUMENT" },
+    { guid: guid(1), parentIndex: under(0, "!"), type: "CANVAS", name: "Page" },
+    ...(
+      [
+        [10, "Home"],
+        [20, "Cart"],
+        [30, "Sheet"],
+      ] as const
+    ).map(([id, name]) => ({
+      guid: guid(id),
+      parentIndex: under(1, String.fromCharCode(33 + id)),
+      type: "FRAME",
+      name,
+      size: { x: 390, y: 844 },
+      ...(name === "Sheet" ? { overlayPositionType: "BOTTOM_CENTER" } : {}),
+    })),
+    ...(
+      [
+        [
+          11,
+          "Buy",
+          {
+            connectionType: "INTERNAL_NODE",
+            navigationType: "NAVIGATE",
+            transitionNodeID: guid(20),
+            transitionType: "SLIDE_FROM_RIGHT",
+          },
+          "ON_CLICK",
+        ],
+        [12, "Back", { connectionType: "BACK" }, "ON_CLICK"],
+        [
+          13,
+          "More",
+          {
+            connectionType: "INTERNAL_NODE",
+            navigationType: "OVERLAY",
+            transitionNodeID: guid(30),
+          },
+          "ON_CLICK",
+        ],
+        [
+          14,
+          "Help",
+          { connectionType: "URL", connectionURL: "https://example.com/help" },
+          "ON_CLICK",
+        ],
+        [
+          15,
+          "Peek",
+          {
+            connectionType: "INTERNAL_NODE",
+            navigationType: "NAVIGATE",
+            transitionNodeID: guid(20),
+          },
+          "ON_HOVER",
+        ],
+      ] as const
+    ).map(([id, name, action, interactionType]) => ({
+      guid: guid(id),
+      parentIndex: under(10, String.fromCharCode(33 + id)),
+      type: "FRAME",
+      name,
+      size: { x: 100, y: 40 },
+      transform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: id * 50 },
+      prototypeInteractions: [{ event: { interactionType }, actions: [action] }],
+    })),
+  ],
+};
+
+// witness: packages/shared/src/design/io/figma.ts |         if (file) return ` data-${kind}="${file}"${rest}`; →         if (!file) return ` data-${kind}="${file}"${rest}`;
+it("DIO-FIGPRESS: A Figma prototype's clicks play: going to a frame goes to its screen with its motion, back goes back, an overlay opens that screen where the file places it, a link out is a link; a press on hover is counted as not come; breaks: presses that lead nowhere in Play", () => {
+  const design = figmaToDesign(PRESSES, () => false);
+  const home = design.files.find((file) => file.file === "home.html")!.text;
+  const tag = (name: string) =>
+    new RegExp(`<div[^>]*data-name="${name}"[^>]*>`, "u").exec(home)?.[0] ?? "";
+  expect(tag("Buy")).toContain('data-go="cart.html" data-motion="slide"');
+  expect(tag("Back")).toContain('data-go="back"');
+  expect(tag("More")).toContain('data-open="sheet.html" data-place="bottom"');
+  expect(home).toMatch(/<a href="https:\/\/example\.com\/help"[^>]*>\s*<div[^>]*data-name="Help"/u);
+  expect(tag("Peek")).not.toContain("data-go");
+  expect([...design.skipped.values()].map((each) => each.count)).toEqual([1]);
+});
