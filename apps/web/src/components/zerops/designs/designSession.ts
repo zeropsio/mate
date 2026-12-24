@@ -46,7 +46,7 @@ import {
   writeManifest,
 } from "@t3tools/shared/design/format";
 import { applyEdit } from "@t3tools/shared/design/edit";
-import { editOps } from "@t3tools/shared/design/editOps";
+import { editOps, type IdsApart } from "@t3tools/shared/design/editOps";
 import {
   applyOps,
   fileOps,
@@ -3454,7 +3454,8 @@ export function createDesignSession(
             entries.push({ file: screen.file, before: current.text, after: text });
             // Each edit a step of its own, said as ops on the ids of the page it was made on.
             let page = idText(current);
-            done.forEach(({ edit }, at) => {
+            let apart: IdsApart | null = null;
+            for (const [at, { edit }] of done.entries()) {
               const stamp = stampNow();
               const ops = editOps(
                 page,
@@ -3465,13 +3466,30 @@ export function createDesignSession(
                 theme,
                 sourceOf(page.text),
               );
-              if ("apart" in ops || ops.length === 0) return;
+              if ("apart" in ops) {
+                apart = ops;
+                break;
+              }
+              if (ops.length === 0) continue;
               made.push({ ...stamp, file: screen.file, ops });
               const after = done[at + 1]?.on ?? text;
               page = setsValuesOnly(ops)
                 ? { text: after, ids: page.ids }
                 : applyOps(screen.file, page.text, page.ids, ops);
-            });
+            }
+            // A page whose ids do not line up with its elements names elements by place wrongly: the
+            // press does nothing, seen as nothing, rather than stand here and go at the Mate's word.
+            // It should never happen; the log says it did.
+            if (apart !== null) {
+              const { elements, ids } = apart;
+              console.warn("design: an edit on a page whose ids are apart did nothing", {
+                file: screen.file,
+                elements,
+                ids,
+              });
+              shownBy = null;
+              return null;
+            }
             // Where its ops lay the page otherwise than the edit's own text, the page stands as the
             // ops give it, text and ids together: ids are named by place, and ids of another order
             // named the next press's element wrongly (a card drawn after a group nudged the
