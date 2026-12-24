@@ -15,12 +15,12 @@ import { chooseDesignFile, designFileOf, NOT_A_DESIGN_FILE } from "./fileChoice"
 
 /**
  * Brings the file into the design; whether anything came (its words said either way). How far it
- * is goes unsaid where the canvas's sheet says the file comes (`sayHowFar` false).
+ * is goes to `howFar`: the canvas's notice, or for a new design the sheet that says it comes.
  */
 export async function bringDesignFile(
   store: DesignSessionStore,
   file: File,
-  sayHowFar = true,
+  howFar?: (words: string) => void,
 ): Promise<boolean> {
   const kind = designFileOf(file);
   if (kind === null) {
@@ -28,8 +28,8 @@ export async function bringDesignFile(
     return false;
   }
   return kind === "pen"
-    ? bringPen(store, file, sayHowFar)
-    : bringFigma(store, null, { kind: "file", bytes: await file.arrayBuffer() }, sayHowFar);
+    ? bringPen(store, file, howFar)
+    : bringFigma(store, null, { kind: "file", bytes: await file.arrayBuffer() }, howFar);
 }
 
 /** The design's More and ⌘P: a file chosen comes into the design open. */
@@ -46,6 +46,9 @@ interface StartsFromFile {
   readonly pending: ReadonlyMap<string, File>;
   /** Of those, the ones their canvas is bringing in now. */
   readonly taken: ReadonlySet<string>;
+  /** How far each one being brought in is, as its sheet says it ("Putting in 12 of 30 pictures"). */
+  readonly howFar: ReadonlyMap<string, string>;
+  readonly tell: (path: string, words: string) => void;
   /**
    * A new design whose file did not come, and the words that said why: the panel takes it away
    * (`gone`), and the list says why until the next start.
@@ -76,6 +79,10 @@ export const useStartsFromFile = create<StartsFromFile>()((set, get) => ({
   failed: null,
   mark: (path, file) => set((state) => ({ pending: new Map(state.pending).set(path, file) })),
   taken: new Set<string>(),
+  howFar: new Map(),
+  tell: (path, words) => {
+    if (get().pending.has(path)) set({ howFar: new Map(get().howFar).set(path, words) });
+  },
   take: (path) => {
     const file = get().pending.get(path);
     if (file === undefined || get().taken.has(path)) return undefined;
@@ -85,9 +92,11 @@ export const useStartsFromFile = create<StartsFromFile>()((set, get) => ({
   done: (path) => {
     const pending = new Map(get().pending);
     const taken = new Set(get().taken);
+    const howFar = new Map(get().howFar);
     pending.delete(path);
     taken.delete(path);
-    set({ pending, taken });
+    howFar.delete(path);
+    set({ pending, taken, howFar });
   },
   fail: (path, why) => set({ failed: { path, why, gone: false, going: false } }),
   gone: (path) => {
@@ -113,7 +122,7 @@ export function StartFromFile() {
     if (!ready || !marked) return;
     const file = useStartsFromFile.getState().take(path);
     if (file === undefined) return;
-    void bringDesignFile(store, file, false)
+    void bringDesignFile(store, file, (words) => useStartsFromFile.getState().tell(path, words))
       .catch(() => false)
       .then((came) => {
         useStartsFromFile.getState().done(path);

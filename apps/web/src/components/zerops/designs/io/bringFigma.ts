@@ -107,23 +107,29 @@ export async function bringFigma(
   store: DesignSessionStore,
   place: Place,
   source: FigmaSource,
-  /** False where a sheet on the canvas says it comes (a new design): its words are the one place. */
-  sayHowFar = true,
+  /**
+   * Where how far it is goes: the canvas's notice, or the sheet that says a new design's file
+   * comes (`StartFromFile`), its words the one place.
+   */
+  howFar: (words: string) => void = (words) => store.getState().say(words),
 ): Promise<boolean> {
   const s = () => store.getState();
   // How far it is, said at most four times a second: "Bringing in 12 of 40 screens".
   let saidAt = 0;
-  const told = (stage: "components" | "screens", done: number, total: number) => {
-    if (!sayHowFar) return;
+  const tell = (words: string, done: number, total: number) => {
     const now = performance.now();
     if (now - saidAt < 250 && done < total) return;
     saidAt = now;
-    s().say(
+    howFar(words);
+  };
+  const told = (stage: "components" | "screens", done: number, total: number) =>
+    tell(
       stage === "screens"
         ? `Bringing in ${done} of ${countWords(total, "page")}`
         : `Bringing in the components: ${done} of ${total}`,
+      done,
+      total,
     );
-  };
   const taken = [...s().files.keys()];
   let design: FigmaImport;
   try {
@@ -141,6 +147,9 @@ export async function bringFigma(
       hash,
       await s().putAsset(new File([copy], `figma-${hash.slice(0, 8)}.${extension}`, { type })),
     );
+    const put = names.size;
+    const all = design.pictures.size;
+    tell(`Putting in ${String(put)} of ${countWords(all, "picture")}`, put, all);
   }
   const named = (text: string) =>
     text.replace(

@@ -62,18 +62,20 @@ function partsUsed(texts: ReadonlyMap<string, string>, from: ReadonlyArray<strin
 export async function bringPen(
   store: DesignSessionStore,
   file: File,
-  /** False where a sheet on the canvas says it comes (a new design): its words are the one place. */
-  sayHowFar = true,
+  /**
+   * Where how far it is goes: the canvas's notice, or the sheet that says a new design's file
+   * comes (`StartFromFile`), its words the one place.
+   */
+  howFar: (words: string) => void = (words) => store.getState().say(words),
 ): Promise<boolean> {
   const s = () => store.getState();
-  if (sayHowFar) s().say("Reading the pen.dev file");
+  howFar("Reading the pen.dev file");
   let saidAt = 0;
   const told = (done: number, total: number) => {
-    if (!sayHowFar) return;
     const now = performance.now();
     if (now - saidAt < 250 && done < total) return;
     saidAt = now;
-    s().say(`Bringing in ${done} of ${countWords(total, "page")}`);
+    howFar(`Bringing in ${done} of ${countWords(total, "page")}`);
   };
   let design: PenImport;
   try {

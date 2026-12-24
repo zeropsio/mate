@@ -75,6 +75,7 @@ import { usePaintBudget } from "../paint/usePaintBudget";
 import type { PointedDesign } from "../pointed";
 import type { DesignHandStop, DesignSource } from "../source";
 import { BarGiveWay, BARS_APART, useBarsGiveWay, ZOOM_BEHIND } from "./barGiveWay";
+import { useStartsFromFile } from "../io/fileIn";
 import { CanvasOverlay } from "./CanvasOverlay";
 import { SHEET_GLIDE, SHEET_LINE, SHEET_RISE } from "./CanvasSheet";
 import {
@@ -497,6 +498,10 @@ function CanvasStage({
   // for a new design the panel names (`starting`), from the first moment, while it is still read.
   const coming =
     blank && startingWords !== undefined && (sourceState !== "reading" || starting !== undefined);
+  // A file coming into it says how far it is on that page, on a line kept from the first moment.
+  const designPath = useDesignSession((s) => s.path);
+  const fileComing = useStartsFromFile((state) => state.pending.has(designPath));
+  const howFar = useStartsFromFile((state) => state.howFar.get(designPath));
   const setLayersOpen = useDesignSession((s) => s.setLayersOpen);
   const layersOpen = useDesignSession((s) => s.layersOpen);
   const columnPage = useDesignSession((s) => s.columnPage);
@@ -929,6 +934,11 @@ function CanvasStage({
             // The page the Mate is about to draw stands there already, and says who is coming.
             <FirstSheet starting title={startingWords}>
               <Spinner aria-label={startingWords} size="md" />
+              {fileComing ? (
+                <span className="min-h-5">
+                  <Text variant="note">{howFar ?? "Reading the file"}</Text>
+                </span>
+              ) : null}
             </FirstSheet>
           ) : !hasScreens ? (
             <FirstSheet
