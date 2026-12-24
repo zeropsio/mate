@@ -40,7 +40,14 @@ import {
   type DesignMet,
   type Joined,
 } from "@t3tools/shared/design/join";
-import { fileOps, type IdText, type Op, type OpStep, undoOf } from "@t3tools/shared/design/ops";
+import {
+  fileOps,
+  type GonePlaces,
+  type IdText,
+  type Op,
+  type OpStep,
+  undoOf,
+} from "@t3tools/shared/design/ops";
 import { DESIGN_CHANGE_TITLE } from "@t3tools/shared/hqRecipe";
 import type { DesignChangeDown } from "@t3tools/shared/mateLink";
 import * as Clock from "effect/Clock";
@@ -918,6 +925,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   const GONE_KEPT = 2_000;
   /** How many saves back a design is read whose record knows no commit of it. */
   const FIRST_SIGHT_SAVES = 200;
+  /** What the folds here took away, by file, as the record keeps it. */
+  const goneIn = (record: DesignRecord): ReadonlyMap<string, GonePlaces> =>
+    new Map(
+      Object.entries(record.gone).map(([file, places]) => [file, new Map(Object.entries(places))]),
+    );
+
   /**
    * The record brought to the project's commit `tip`: each save since read (`takeSave`), oldest
    * first; the steps they hold leave this Mate's own and the others', into the day's log. A design
@@ -957,6 +970,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           steps: [],
           log: [],
           clock: 0,
+          gone: new Map(),
         });
         project = new Map(took.project);
       }
@@ -980,6 +994,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
           steps: [...mine, ...theirs].map(({ step }) => step),
           log: known ? log.map(({ step }) => step) : [],
           clock: clock + 1,
+          gone: goneIn(record),
         });
         project = new Map(took.project);
         const held = new Set(took.held);
@@ -1100,12 +1115,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         now: yield* Clock.currentTimeMillis,
         within: OTHERS_SAVE_WITHIN_MS,
         theme: project.get(THEME_FILE)?.text ?? null,
-        gone: new Map(
-          Object.entries(record.gone).map(([file, places]) => [
-            file,
-            new Map(Object.entries(places)),
-          ]),
-        ),
+        gone: goneIn(record),
       });
       const shown: Record<string, Held> = {};
       for (const [file, it] of put.see) shown[file] = yield* heldOf(file, it);
@@ -1414,11 +1424,25 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         disk.lockOf(folder).withPermits(1)(
           Effect.gen(function* () {
             const record = yield* recordOf(name);
-            if (sha !== null) return yield* keepRecord(name, yield* bringUp(name, record, sha));
+            // Read again from git only where the record moved since this save was folded.
+            if (sha !== null && record.brought !== source)
+              return yield* keepRecord(name, yield* bringUp(name, record, sha));
             const held = new Set(ready.map(({ step }) => stepFileKey(step)));
             const now = yield* Clock.currentTimeMillis;
+            // This Mate's own save is what the fold that wrote it made, never folded a second time:
+            // its text, its ids, what it took away (in the record since `putDown`) and its steps.
+            const project: Record<string, Held> = {};
+            if (sha !== null)
+              for (const [file, it] of put.save) project[file] = yield* heldOf(file, it);
             yield* keepRecord(name, {
               ...record,
+              ...(sha === null
+                ? {}
+                : {
+                    brought: sha,
+                    project,
+                    clock: Math.max(record.clock, ...ready.map(({ step }) => step.clock)),
+                  }),
               mine: record.mine.filter(({ step }) => !held.has(stepFileKey(step))),
               log: [...record.log, ...ready.map(({ step }) => ({ step, at: now }))],
             });

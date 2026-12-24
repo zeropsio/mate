@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { applyOps, idsOf } from "@t3tools/shared/design/ops";
+import { applyOps, fileNow, idsOf } from "@t3tools/shared/design/ops";
 
 import { readSave, saveMessage } from "./designSave.ts";
 import { namedApart, putTogether, resolvedNames, takeSave } from "./designSteps.ts";
@@ -68,6 +68,40 @@ describe("a design's steps and saves, as ops on element ids", () => {
     assert.deepStrictEqual(readSave(message).ids, { [HOME]: ids });
   });
 
+  // witness: apps/server/src/zerops/design/designSteps.ts | theme: themeBefore, → theme: null,
+  it("DG-SAVETHEME: Another Mate's save is read here with the theme its fold wrote it with, so the steps it holds explain it and nothing is logged beside them; breaks: an undo of a colleague's padding leaves it set, beaten by a step nobody made", () => {
+    const theme = "@theme {\n  --spacing: 0.5rem;\n  --text-huge: 4rem;\n}\n";
+    const text = `<!doctype html>\n<html>\n<body>\n  <div class="text-huge p-2">Hi</div>\n</body>\n</html>\n`;
+    const ids = idsOf(text, K1);
+    const step = {
+      seat: "jade.b",
+      clock: 5,
+      file: HOME,
+      ops: [
+        { op: "style" as const, id: ids.get(0)!, prop: "padding", to: "32px", from: "8px" },
+        { op: "style" as const, id: ids.get(0)!, prop: "font-size", to: "20px", from: "64px" },
+      ],
+    };
+    const saved = fileNow(HOME, { text, ids }, [step], { theme }).file!;
+    const read = takeSave({
+      project: new Map([
+        [HOME, { text, ids }],
+        ["theme.css", { text: theme, ids: new Map() }],
+      ]),
+      save: {
+        sha: K2,
+        mate: "jade",
+        holds: { "jade.b": { [HOME]: 5 } },
+        changed: new Map([[HOME, saved.text]]),
+      },
+      steps: [step],
+      log: [],
+      clock: 6,
+      gone: new Map(),
+    });
+    assert.deepStrictEqual(read.logged, [step]);
+  });
+
   // witness: apps/server/src/zerops/design/designSteps.ts | return named(put.ids, (id) => id.startsWith(`s:${seat}:0:`)); → return named(put.ids, () => true);
   it("DG-SAVECARRY: A commit that names no ids keeps the names of what it holds again and names only what it made, by its own commit, so an op on the way still finds its element; one Mate that read it first there names it so too, and finds what another calls it by the commit that name gives; breaks: somebody's git commit between two saves loses every change on its way", () => {
     const first = page("one");
@@ -77,6 +111,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
       steps: [],
       log: [],
       clock: 1,
+      gone: new Map(),
     }).project;
     const card = [...named.get(HOME)!.ids.values()][1]!;
     // Somebody's git adds a card and names nothing.
@@ -87,6 +122,7 @@ describe("a design's steps and saves, as ops on element ids", () => {
       steps: [],
       log: [],
       clock: 2,
+      gone: new Map(),
     }).project.get(HOME)!;
     assert.deepStrictEqual([...carried.ids.values()], [`c:${K1}:0`, card, `c:${K2}:2`]);
     const recolour = [{ op: "class" as const, id: card, name: "red", to: true, from: false }];

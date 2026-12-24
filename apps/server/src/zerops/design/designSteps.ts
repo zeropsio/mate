@@ -4,7 +4,7 @@
  *
  * Pictures and fonts are no texts: their "text" here is the name git gives their contents.
  */
-import { designFileKind } from "@t3tools/shared/design/format";
+import { designFileKind, THEME_FILE } from "@t3tools/shared/design/format";
 import {
   applyOps,
   designOps,
@@ -157,6 +157,8 @@ export function takeSave(input: {
   readonly log: ReadonlyArray<OpStep>;
   /** The counter a commit from outside is judged at. */
   readonly clock: number;
+  /** What earlier folds here took away, by file: what the saving Mate's fold read beside its steps. */
+  readonly gone: ReadonlyMap<string, GonePlaces>;
 }): {
   readonly project: ReadonlyMap<string, IdText>;
   /** Of `steps`, those the save holds. */
@@ -173,6 +175,8 @@ export function takeSave(input: {
   const holds = (step: OpStep) => (save.holds?.[step.seat]?.[step.file] ?? -Infinity) >= step.clock;
   const held = input.steps.filter(holds).toSorted((a, b) => a.clock - b.clock);
   const project = new Map(input.project);
+  // The saving Mate folded its steps with the theme the project held before the save.
+  const themeBefore = input.project.get(THEME_FILE)?.text ?? null;
   const logged: Array<OpStep> = [...held];
   const renamed = new Map<string, ReadonlyMap<Id, Id>>();
   for (const [file, after] of save.changed) {
@@ -204,7 +208,10 @@ export function takeSave(input: {
     const put =
       own.length === 0
         ? before
-        : fileNow(file, before, [...input.log.filter((step) => step.file === file), ...own]).file;
+        : fileNow(file, before, [...input.log.filter((step) => step.file === file), ...own], {
+            theme: themeBefore,
+            ...(input.gone.get(file) === undefined ? {} : { gone: input.gone.get(file)! }),
+          }).file;
     const rest = fileOps(file, put, after, stamp);
     if (said !== undefined && before !== null && isPage(file)) {
       // What this Mate called each element, where it stands in the save: by the held steps where
