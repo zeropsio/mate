@@ -278,8 +278,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   };
 
   const records = yield* makeDesignRecords(options.state);
-  /** This Mate's seat, the prefix of its canvases' seats: its project's id, once read. */
-  let seat: string | null = null;
+  /** This Mate's seat, the prefix of its canvases' seats: its project's id. */
+  const seat = (yield* options.mate).id;
   /** Each design's record as it stands, read from disk the first time; changed under its folder's lock. */
   const recorded = new Map<string, DesignRecord>();
   /**
@@ -306,7 +306,18 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
       const kept = prunedLog(record, yield* Clock.currentTimeMillis);
       recorded.set(name, kept);
       yield* records.write(name, kept);
+      if (settledHere(name) === undefined) return;
+      const first = firstSettles.get(name);
+      if (first !== undefined) {
+        firstSettles.delete(name);
+        yield* Deferred.succeed(first, undefined);
+      }
+      yield* PubSub.publish(recordsMoved, name);
     });
+  /** Who waits for a design's first settle here: its first read, which needs its order. */
+  const firstSettles = new Map<string, Deferred.Deferred<void>>();
+  /** A design's record was kept anew: what its viewers were told without ids may have them now. */
+  const recordsMoved = yield* PubSub.unbounded<string>();
   /**
    * A design's record once its first settle here put it down; undefined before. A record only
    * read, its settle still waiting for the folder, says nothing of the folder yet: a write then
@@ -826,7 +837,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     Effect.gen(function* () {
       const folder = folderOf(name);
       const me = (yield* options.mate).id;
-      seat = me;
       const stamp = { seat: me, clock: record.clock + 1 };
       const mine: Array<Mine> = [...record.mine];
       const kept = { ...record.folder };
@@ -2656,24 +2666,24 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         );
         return { took, changed };
       }),
-    /** A design's event with this Mate's place in the order, and each page's ids as the folder holds it. */
-    inOrder: <E extends DesignEvent>(name: string, event: E): E => {
+    /** Each page's and part's ids as this Mate holds its text; none for a text not taken yet. */
+    namedFiles: <F extends { readonly file: string; readonly text: string }>(
+      name: string,
+      files: ReadonlyArray<F>,
+    ): ReadonlyArray<F & { readonly ids?: ReadonlyArray<string> }> => {
       const record = settledHere(name);
-      if (record === undefined || seat === null || event._tag === "gone") return event;
-      return {
-        ...event,
-        seat,
-        clock: record.clock,
-        files: event.files.map((file) => {
-          const held = record.folder[file.file];
-          return held === undefined ||
-            !["screen", "part"].includes(designFileKind(file.file)) ||
-            contentId(encoder.encode(file.text)) !== held.id
-            ? file
-            : { ...file, ids: held.ids };
-        }),
-      };
+      return files.map((file) => {
+        if (record === undefined || !["screen", "part"].includes(designFileKind(file.file)))
+          return file;
+        const id = contentId(encoder.encode(file.text));
+        const held = [record.folder[file.file], record.project[file.file]].find(
+          (one) => one !== undefined && one.id === id,
+        );
+        return held === undefined ? file : { ...file, ids: held.ids };
+      });
     },
+    /** This Mate's place in a design's order: its seat, and the highest counter it has seen. */
+    orderOf: (name: string) => ({ seat, clock: recorded.get(name)?.clock ?? 0 }),
     /** Whose hand wrote a file last, while it holds what they wrote; null for an agent's. */
     handOn: (name: string, file: string, id: string | null): DesignBy | null => {
       const hand = drawn.get(name)?.get(file);
@@ -2715,6 +2725,25 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     standing: (name: string): DesignSaved | undefined => standings.get(name),
     changes: Stream.fromPubSub(told),
     clashes: Stream.fromPubSub(clashed),
+    recordsMoved: Stream.fromPubSub(recordsMoved),
+    /**
+     * Done once this Mate holds a record of the design, from disk or from its first settle here:
+     * from then on every event of it carries this Mate's place in the order and each page's ids.
+     * A design with neither is looked at now; what is read before would carry neither.
+     */
+    settledOnce: (name: string) =>
+      Effect.gen(function* () {
+        // What the record on disk holds is enough: a cold start without HQ still opens it.
+        yield* recordOf(name);
+        if (settledHere(name) !== undefined) return;
+        let first = firstSettles.get(name);
+        if (first === undefined) {
+          first = yield* Deferred.make<void>();
+          firstSettles.set(name, first);
+        }
+        lookNow(name);
+        yield* Deferred.await(first);
+      }),
   };
 });
 

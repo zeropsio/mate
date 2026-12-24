@@ -315,7 +315,18 @@ const assetsOf = (state: DesignState, prefix: string): ReadonlyArray<DesignAsset
     url: `${prefix}${encodeFile(file)}`,
   }));
 
-const snapshotOf = (path: string, state: DesignState, prefix: string): DesignEvent => ({
+/** A design's event as its folder tells it, before the Mate's place in the order is put on it. */
+type FolderEvent =
+  | Extract<DesignEvent, { readonly _tag: "gone" }>
+  | Omit<Extract<DesignEvent, { readonly _tag: "snapshot" }>, "seat" | "clock" | "look">
+  | Omit<Extract<DesignEvent, { readonly _tag: "changed" }>, "seat" | "clock" | "look">;
+
+/** Said where a design found in a copy is asked to change: it is only looked at. */
+const LOOK_ONLY = "A design found here is only looked at: designs are drawn in the project's own";
+/** The seat a look-only design's events carry: nobody draws on it. */
+const NOBODY = "";
+
+const snapshotOf = (path: string, state: DesignState, prefix: string): FolderEvent => ({
   _tag: "snapshot",
   path,
   files: [...state.files.values()],
@@ -557,7 +568,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
     Effect.gen(function* () {
       const designPath = path.relative(root, folder);
       const lock = lockOf(folder);
-      const events = yield* PubSub.unbounded<DesignEvent>();
+      const events = yield* PubSub.unbounded<FolderEvent>();
       const changes = yield* Queue.sliding<void>(1);
       const watches = makeWatches(() => {
         Queue.offerUnsafe(changes, undefined);
@@ -669,7 +680,7 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         const name = projectName(designPath);
         const deletion =
           project === undefined || name === null ? null : yield* project.designs.deletionOf(name);
-        return { _tag: "gone", ...deletion } satisfies DesignEvent;
+        return { _tag: "gone", ...deletion } satisfies FolderEvent;
       });
 
       const refresh = Effect.gen(function* () {
@@ -829,22 +840,69 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         ),
       );
 
+      const name = projectName(designPath);
+      /** Pages and parts told without ids: their text is one this Mate has not taken yet. */
+      const unnamed = new Set<string>();
+      // A design of the project's is told with this Mate's place in the order of steps and each
+      // page's ids, as they are when it goes out.
+      const ordered = (event: FolderEvent): DesignEvent => {
+        if (event._tag === "gone") return event;
+        // A copy is only looked at: no order, no ids.
+        if (project === undefined || name === null)
+          return { ...event, seat: NOBODY, clock: 0, look: true };
+        const files = project.designs.namedFiles(name, event.files);
+        for (const file of files)
+          if (["screen", "part"].includes(designFileKind(file.file)))
+            if (file.ids === undefined) unnamed.add(file.file);
+            else unnamed.delete(file.file);
+        return { ...event, files, ...project.designs.orderOf(name) };
+      };
+      // Once this Mate took them, they are told again with their ids.
+      if (project !== undefined && name !== null)
+        yield* project.designs.recordsMoved.pipe(
+          Stream.filter((moved) => moved === name && unnamed.size > 0),
+          Stream.runForEach(() =>
+            lock.withPermits(1)(
+              Effect.gen(function* () {
+                if (state === null) return;
+                const files = [...unnamed].flatMap((file) => {
+                  const now = state!.files.get(file);
+                  return now === undefined ? [] : [now];
+                });
+                unnamed.clear();
+                if (files.length > 0)
+                  yield* PubSub.publish(events, {
+                    _tag: "changed",
+                    files,
+                    assets: [],
+                    removed: [],
+                  });
+              }),
+            ),
+          ),
+          Effect.forkScoped,
+        );
+
       return {
-        /** The design whole as it stands, then each change: taken together under its lock. */
-        join: lock.withPermits(1)(
-          Effect.gen(function* () {
-            const subscription = yield* PubSub.subscribe(events);
-            const first: DesignEvent =
-              state === null ? yield* goneEvent : snapshotOf(designPath, state, address.prefix);
-            const name = projectName(designPath);
-            // A design of the project's is told with this Mate's place in the order of steps and
-            // each page's ids, as they are when it goes out.
-            const ordered = (event: DesignEvent) =>
-              project === undefined || name === null ? event : project.designs.inOrder(name, event);
-            return Stream.concat(Stream.make(first), Stream.fromSubscription(subscription)).pipe(
-              Stream.map(ordered),
-            );
-          }),
+        /**
+         * The design whole as it stands, then each change: taken together under its lock. A design
+         * of the project's goes out only once this Mate settled it, so even its first read carries
+         * the order and its pages' ids.
+         */
+        join: Effect.andThen(
+          project === undefined || name === null || state === null
+            ? Effect.void
+            : project.designs.settledOnce(name),
+          lock.withPermits(1)(
+            Effect.gen(function* () {
+              const subscription = yield* PubSub.subscribe(events);
+              const first: FolderEvent =
+                state === null ? yield* goneEvent : snapshotOf(designPath, state, address.prefix);
+              return Stream.concat(Stream.make(first), Stream.fromSubscription(subscription)).pipe(
+                Stream.map(ordered),
+              );
+            }),
+          ),
         ),
       };
     });
@@ -1074,6 +1132,8 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
             ? []
             : [{ file: edit.file, revision: revisionOf(planned[index]!.bytes!), text: edit.text }],
         ),
+        // Texts alone: the design list's acts, which make no step of a person's.
+        took: [],
       } satisfies DesignWriteResult;
     });
 
@@ -1126,7 +1186,9 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       files.add(edit.file);
     }
     const { folder } = yield* locate(input.path);
-    /** The texts as written, a person's or the canvas's of a Mate before steps. */
+    const name = projectName(input.path);
+    if (project !== undefined && name === null) return yield* failure("unwritable", LOOK_ONLY);
+    /** The texts as written: the design list's acts on a whole design. */
     const textsWritten = Effect.tap(
       Effect.flatMap(onDisk(folder, input.edits), (edits) => applyEdits(folder, edits, "person")),
       (result) =>
@@ -1150,17 +1212,20 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
             )
           : Effect.void,
     );
-    const name = projectName(input.path);
     /**
      * A canvas that sends its steps: the Mate takes them, by their seat and counter, and writes
-     * what they leave; their texts are not written as such. Null: not settled here yet, the
-     * texts go as written.
+     * what they leave; their texts are never written as such. Null: a write without steps (the
+     * design list's acts on a whole design), whose texts go as written.
      */
+    const stepped = input.edits.some(({ steps }) => steps !== undefined);
+    if (stepped && (project === undefined || name === null || by?.kind !== "person"))
+      return yield* failure("unwritable", "Steps are taken only from a person's canvas");
+    // Steps are taken on what this Mate holds of the design: its first settle here comes first.
+    if (stepped && project !== undefined && name !== null) yield* project.designs.settledOnce(name);
     const stepsTaken = Effect.gen(function* () {
-      if (project === undefined || name === null || by?.kind !== "person") return null;
-      if (!input.edits.some(({ steps }) => steps !== undefined)) return null;
+      if (!stepped || project === undefined || name === null || by?.kind !== "person") return null;
       const taken = yield* project.designs.takeSteps(name, by, input.edits);
-      if (taken === null) return null;
+      if (taken === null) return yield* failure("unwritable", "The design is not read here yet");
       const read = yield* Effect.forEach(
         [...new Set([...input.edits.map(({ file }) => file), ...taken.changed])],
         (file) =>
@@ -1188,16 +1253,17 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
       );
       const answer: DesignWriteResult = {
         _tag: "written",
-        files: project.designs.inOrder(name, {
-          _tag: "changed",
-          files,
-          assets: [],
-          removed,
-        }).files,
+        files: project.designs.namedFiles(name, files),
         took: taken.took,
       };
       return answer;
-    }).pipe(Effect.mapError(() => failure("unwritable", "The design's steps could not be taken")));
+    }).pipe(
+      Effect.mapError((error) =>
+        error instanceof DesignError
+          ? error
+          : failure("unwritable", "The design's steps could not be taken"),
+      ),
+    );
     const result = yield* lockOf(folder).withPermits(1)(
       Effect.flatMap(stepsTaken, (taken): Effect.Effect<DesignWriteResult, DesignError> =>
         taken !== null ? Effect.succeed(taken) : textsWritten,
@@ -1227,6 +1293,8 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
         "Only pictures, videos and fonts are put in a design",
       );
     const { folder } = yield* locate(input.path);
+    if (project !== undefined && projectName(input.path) === null)
+      return yield* failure("unwritable", LOOK_ONLY);
     const file = yield* lockOf(folder).withPermits(1)(
       Effect.gen(function* () {
         const taken = new Set(
