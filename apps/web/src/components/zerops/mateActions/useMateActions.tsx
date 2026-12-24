@@ -1,3 +1,4 @@
+import { readMateLink } from "~/zerops/accountEnvironments";
 import { MateRestartError } from "~/zerops/mateRestartRefusal";
 import {
   appEnvironments,
@@ -115,7 +116,6 @@ import {
   type MoveMembership,
   type MovePlacement,
 } from "../ZeropsMoveToGroupDialog.logic";
-import { useEnvironmentLinks } from "~/routes/-environmentTargets";
 import { resolveThreadRouteTarget } from "~/threadRoutes";
 import {
   initialStream,
@@ -386,7 +386,6 @@ export function useMateActions(input?: MateActionsInput): MateActions {
   const mateRows = useProjection(orgMateRows, activeOrganization?.id ?? null, NO_MATE_ROWS);
   const router = useRouter();
   const openMate = useOpenMate();
-  const { linkTarget } = useEnvironmentLinks();
   const [press, setPress] = useState<DialogPress>(UNPRESSED);
   const [deletingBirth, setDeletingBirth] = useState<
     Extract<MateMenuIntent, { kind: "delete-birth" }>["birth"] | null
@@ -864,7 +863,9 @@ export function useMateActions(input?: MateActionsInput): MateActions {
           : route?.kind === "draft"
             ? useComposerDraftStore.getState().getDraftSession(route.draftId)?.environmentId
             : undefined;
-      const environmentId = deleted.environmentId ?? linkTarget(deleted);
+      // Read at the press: the list of Mates' links moves at every step of every Mate's.
+      const environmentId =
+        deleted.environmentId ?? readMateLink(atomRegistry, deleted).environmentId;
       const groupId = rowAppId(mateRows, deleted.project.id);
       const siblings = (
         groupTree.groups.find((entry) => entry.group.groupId === groupId)?.environments ?? []
@@ -891,7 +892,7 @@ export function useMateActions(input?: MateActionsInput): MateActions {
         if (next !== undefined) openMate(next);
       }
     },
-    [groupTree.groups, linkTarget, mateRows, openMate, router, visibilities],
+    [atomRegistry, groupTree.groups, mateRows, openMate, router, visibilities],
   );
 
   const notifyKept = useCallback(
