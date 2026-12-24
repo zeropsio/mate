@@ -1,6 +1,11 @@
 import { expect, it } from "vite-plus/test";
 
-import { releasePressState, valueRowWords, valueStepsOf } from "./releaseSheet.logic.ts";
+import {
+  releasePlanFailure,
+  releasePressState,
+  valueRowWords,
+  valueStepsOf,
+} from "./releaseSheet.logic.ts";
 
 const free = {
   running: false,
@@ -19,6 +24,17 @@ it("CDS-RELEASE-WAITS: A release pressed while its candidate's review or HQ's pl
     kindOf({ reading: true }),
     kindOf({ gate: { allowed: false, reason: "the review of the release blocks it." } }),
   ]).toEqual(["ready", "awaits-review", "held"]);
+});
+
+// witness: apps/web/src/zerops/releaseSheet.logic.ts | view.unanswered !== true || expired → true
+it("CDS-RELEASE-UNANSWERED: A review nobody answered is still a wait, and fails with its own words only once that wait is over, while HQ's refusal fails at once; breaks: a release pressed as the network blinks is dropped, and the slide stands as if never pressed", () => {
+  const lost = { kind: "failed", reason: "The connection failed.", unanswered: true } as const;
+  expect([
+    releasePlanFailure(lost, false),
+    releasePlanFailure(lost, true),
+    releasePlanFailure({ kind: "failed", reason: "Refused", refused: true }, false),
+    releasePlanFailure({ kind: "pending" }, false),
+  ]).toEqual([undefined, "The connection failed.", "Refused", undefined]);
 });
 
 // witness: apps/web/src/zerops/releaseSheet.logic.ts |   if (input.running) return { kind: "on-its-way" }; →   if (input.running && input.reading) return { kind: "on-its-way" };

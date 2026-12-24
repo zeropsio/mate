@@ -49,12 +49,12 @@ import { environmentsWithJobs } from "../families/hqAppDeliveries.ts";
 import { hqNavigation } from "../projections/hqNavigation.ts";
 import { streamOf } from "../reducer.ts";
 import { makeAccountStore, readsOfState, type AccountStore } from "../store.ts";
-import { STREAM_POLICY } from "../streamMachine.ts";
+import { STREAM_POLICY, type StreamFault } from "../streamMachine.ts";
 import { superviseLink } from "../supervisor.ts";
 import { classifyHqClose, HQ_KEPT_MS, hqNavigationLink, type HqKept, type HqWire } from "./hq.ts";
 import { mateTicketIssuer } from "./hqMateTicket.ts";
 import { makeTaskSourceSettings } from "./hqTaskSources.ts";
-import { makeHqWire } from "./hqWire.ts";
+import { classifyHqCall, makeHqWire } from "./hqWire.ts";
 import { settingId, settingScope } from "../families/hqTaskSources.ts";
 import { standingLiterals } from "../../zerops/standingLiterals.ts";
 
@@ -2417,6 +2417,52 @@ it.effect(
       expect(derive()).toMatchObject({ kind: "ready", plan: { hash: "b".repeat(64) } });
       expect([...shown]).toEqual(["b".repeat(64)]);
       stopWatching();
+      release();
+      link.stop();
+      yield* Fiber.interrupt(fiber);
+    }),
+);
+
+// witness: packages/client-runtime/src/data/projections/hqReleaseReview.ts | stream.fault.outcome === "transient" → stream.fault.outcome === "definitive-refusal"
+it.effect(
+  "AD-REVIEW-LOST: A release review whose request got lost says nobody answered and is asked again by itself until HQ answers; breaks: a release pressed as the network blinks is dropped though its review comes a second later",
+  () =>
+    Effect.gen(function* () {
+      const orgId = "org";
+      const plan = {
+        candidateKey: "candidate",
+        hash: "a".repeat(64),
+        vault: { state: "known", gaps: [] },
+        operations: [],
+        steps: [],
+        jobs: [],
+        tags: [],
+      } as unknown as ReleaseServicePlan;
+      let review: Effect.Effect<ReleaseServicePlan, StreamFault> = Effect.fail(
+        classifyHqCall(new TypeError("Failed to fetch")),
+      );
+      const { store, fixture, link, fiber } = yield* opened(orgId, {
+        releaseReview: () => review,
+      });
+      yield* fixture.send(scopeReady(NAVIGATION));
+      yield* settle;
+      const owner = releaseReviewOwner({
+        appId: APPLICATION_DETAIL.appId,
+        request: {
+          candidateKey: "candidate",
+          groupHead: HEAD,
+          tag: "v1.0.0",
+          entries: [{ service: "api", sha: HEAD }],
+        },
+      });
+      const derive = () => hqReleaseReview.derive(readsOfState(store.state()), { orgId, owner });
+      const release = link.demandDetail({ family: "hqReleaseReview", ownerId: owner });
+      yield* settle;
+      expect(derive()).toMatchObject({ kind: "failed", unanswered: true });
+      review = Effect.succeed(plan);
+      yield* TestClock.adjust(2 * STREAM_POLICY.backoffBaseMs);
+      yield* settle;
+      expect(derive()).toMatchObject({ kind: "ready", plan });
       release();
       link.stop();
       yield* Fiber.interrupt(fiber);

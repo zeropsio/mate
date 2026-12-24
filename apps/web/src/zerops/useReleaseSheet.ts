@@ -7,7 +7,6 @@
  */
 import {
   appWorkRows,
-  NO_ANSWER_IN_TIME,
   releaseRequestOf,
   stageMarks,
   stageRead,
@@ -128,6 +127,7 @@ import { useAccountOrgId } from "~/zerops/ZeropsAccountData";
 
 import {
   pressedEffects,
+  releasePlanFailure,
   releasePressState,
   type ReleaseSheetTags,
   releaseSeatOf,
@@ -808,22 +808,19 @@ export function useReleaseSheetData({
     candidate,
   );
   const reviewedPlan = plan.required && plan.view.kind === "ready" ? plan.view.plan : undefined;
-  // The read's own deadline passed is HQ slow, not HQ's answer: the data layer asks it again by
-  // itself, so the review still waits, and says so.
-  const unanswered = plan.view.kind === "failed" && plan.view.reason === NO_ANSWER_IN_TIME;
   // HQ reads no plan for someone it does not offer the release: that is a refusal, never a wait.
-  const planWaiting = reviewing && plan.required && (plan.view.kind === "pending" || unanswered);
+  const planWaiting =
+    reviewing &&
+    plan.required &&
+    plan.view.kind !== "ready" &&
+    releasePlanFailure(plan.view, false) === undefined;
   // The wait is the review's to end: nothing is asked for a version it cannot review under.
   const planWait = useReleasePlanWait(planWaiting && plan.asked, plan.waitKey);
   const planPending = planWaiting && planWait !== "expired";
   const planFailure =
-    !reviewing || !plan.required
-      ? undefined
-      : plan.view.kind === "failed" && !unanswered
-        ? plan.view.reason
-        : planWaiting && planWait === "expired"
-          ? NO_ANSWER_IN_TIME
-          : undefined;
+    reviewing && plan.required
+      ? releasePlanFailure(plan.view, planWaiting && planWait === "expired")
+      : undefined;
   const [heldPlan, setHeldPlan] = useState<ReleaseSheetServicePlan>();
   const shownPlan = reviewing ? reviewedPlan : heldPlan;
   const reviewedRequest = releaseRequestOf(

@@ -19,6 +19,8 @@ export type HqReleaseReview =
       readonly problems?: ReadonlyArray<HqProblem> | undefined;
       /** HQ answered no (a refusal it does not retry), not an outage it may still answer. */
       readonly refused?: true | undefined;
+      /** Nobody answered (a lost connection, HQ slow or away): the data layer asks again by itself. */
+      readonly unanswered?: true | undefined;
     };
 export const hqReleaseReview: Projection<
   { readonly orgId: string; readonly owner: string },
@@ -37,6 +39,9 @@ export const hqReleaseReview: Projection<
         refusal: stream.fault.reason,
         problems: stream.fault.problems,
         ...(stream.phase === "refused" ? { refused: true as const } : {}),
+        ...(stream.fault.outcome === "transient" && stream.fault.problems === undefined
+          ? { unanswered: true as const }
+          : {}),
       };
     if (fact.kind === "known" && stream.phase === "live") return { kind: "ready", ...fact.value };
     return { kind: "pending" };

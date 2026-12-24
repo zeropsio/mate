@@ -78,6 +78,20 @@ export function releaseSheetFix(
 export const servicePlanUnanswered = (failure: string | undefined): boolean =>
   failure === NO_ANSWER_IN_TIME;
 
+/**
+ * Why the review of the release failed, for the sheet; `undefined` while it may still answer. One
+ * nobody answered is asked again by itself, so it fails only once the wait for it `expired`: a
+ * release pressed meanwhile stays pressed.
+ */
+export function releasePlanFailure(
+  view: ReturnType<typeof useReleaseServicePlan>["view"],
+  expired: boolean,
+): string | undefined {
+  if (view.kind === "ready") return undefined;
+  if (view.kind === "failed" && (view.unanswered !== true || expired)) return view.reason;
+  return expired ? NO_ANSWER_IN_TIME : undefined;
+}
+
 /** Words with the names in them — a service, a version — set apart as code. */
 export type Words = NamingWords;
 
