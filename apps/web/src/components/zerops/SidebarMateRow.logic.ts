@@ -54,30 +54,35 @@ import { STOPPING_WORDS } from "~/zerops/conversationStop.logic";
 import { elapsedWords } from "@t3tools/shared/timeWords";
 
 /**
- * The props a Mate's row is handed read anew on each draw of the menu — whose it is, whether it
- * is still coming up — and compared by what they say. Every other prop is the same value or a
- * change: the activity and the verbs stand while they say the same (`matesActivityOf`).
+ * Whether a memoised row may skip its redraw: every prop the same, the ones its tree builds anew on
+ * each draw (`readAnew`) the same in what they say. A streaming Mate redraws the menu on every
+ * event of its chat; only the rows whose own props changed redraw with it, and switching Mates
+ * redraws the two whose `active` changed.
  */
-const READ_ANEW: ReadonlySet<string> = new Set(["owner", "coming", "change"]);
+function propsEqualReadingAnew(readAnew: ReadonlySet<string>) {
+  return <P extends object>(previous: P, next: P): boolean => {
+    const before = previous as Record<string, unknown>;
+    const after = next as Record<string, unknown>;
+    const keys = Object.keys(after);
+    if (keys.length !== Object.keys(before).length) return false;
+    return keys.every(
+      (key) =>
+        Object.hasOwn(before, key) &&
+        (Object.is(before[key], after[key]) ||
+          (readAnew.has(key) && shareEqual(before[key], after[key]) === before[key])),
+    );
+  };
+}
 
 /**
- * Whether a memoised Mate's row may skip its redraw: every prop the same, the ones read anew
- * (`READ_ANEW`) the same in what they say. A streaming Mate redraws the menu on every event of
- * its chat; only the rows whose own props changed redraw with it, and switching Mates redraws the
- * two whose `active` changed.
+ * A Mate's row: whose it is and whether it is still coming up are read anew on each draw of the
+ * menu, and so is its change. Every other prop is the same value or a change: the activity and the
+ * verbs stand while they say the same (`matesActivityOf`).
  */
-export function mateRowPropsEqual<P extends object>(previous: P, next: P): boolean {
-  const before = previous as Record<string, unknown>;
-  const after = next as Record<string, unknown>;
-  const keys = Object.keys(after);
-  if (keys.length !== Object.keys(before).length) return false;
-  return keys.every(
-    (key) =>
-      Object.hasOwn(before, key) &&
-      (Object.is(before[key], after[key]) ||
-        (READ_ANEW.has(key) && shareEqual(before[key], after[key]) === before[key])),
-  );
-}
+export const mateRowPropsEqual = propsEqualReadingAnew(new Set(["owner", "coming", "change"]));
+
+/** A project's row: its faces, its lead and its Mates are gathered anew on each draw of the menu. */
+export const projectRowPropsEqual = propsEqualReadingAnew(new Set(["faces", "lead", "mateIds"]));
 
 /** Whose Mate it is, as the mark before its name draws it. */
 export interface OwnerMark {

@@ -179,6 +179,7 @@ import {
   mateRowDotLabel,
   type MateDraftOf,
   mateRowPropsEqual,
+  projectRowPropsEqual,
   mateAutomation,
   type MateRowAskLine,
   type MateRowSecond,
@@ -443,6 +444,10 @@ interface ProjectLatest {
   readonly drag: (event: ReactPointerEvent<HTMLElement>) => void;
   /** The project's own page. */
   readonly openPage: () => void;
+  /** Its row's press, its → and ←, and its → into its first Mate (`ProjectGroupRow`). */
+  press?: () => void;
+  toggle?: () => void;
+  into?: () => void;
 }
 
 /** A project's verbs as its rows hold them: one function each, for as long as it is drawn. */
@@ -451,6 +456,9 @@ interface ProjectRefs {
   readonly drag: (event: ReactPointerEvent<HTMLElement>) => void;
   /** The project's own page. */
   readonly openPage: () => void;
+  readonly press: () => void;
+  readonly toggle: () => void;
+  readonly into: () => void;
 }
 
 /** What a project's rows were last handed, kept while it reads the same. */
@@ -653,6 +661,15 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
       },
       openPage: () => {
         latest()?.openPage();
+      },
+      press: () => {
+        latest()?.press?.();
+      },
+      toggle: () => {
+        latest()?.toggle?.();
+      },
+      into: () => {
+        latest()?.into?.();
       },
     };
     projectRefs.set(id, made);
@@ -1590,6 +1607,34 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
         active: selectedMate ?? undefined,
       });
     if (current) bandKey = `group:${id}`;
+    // Its row's verbs read this draw's closures through `refs`: the memoised row keeps them.
+    const latest = projectLatest.get(id);
+    if (latest !== undefined) {
+      latest.into = () => {
+        treeRef.current
+          ?.querySelector<HTMLElement>(
+            `[data-zerops-group="${CSS.escape(id)}"] [data-zerops-kids] [data-zerops-row]`,
+          )
+          ?.focus();
+      };
+      latest.press = () => {
+        const press = groupRowPress({
+          open,
+          mine: viewerMates(ordered, mine, coming),
+          current,
+        });
+        toggle(press.open);
+        if (press.select === undefined) return;
+        const chosen = ordered.find((entry) => entry.projectId === press.select);
+        if (chosen === undefined) return;
+        slideSelectedBandTo(chosen.projectId);
+        // Its conversation is drawn once the press's frame, the band setting off, is painted.
+        afterPaint(() => onSelect(chosen.item));
+      };
+      latest.toggle = () => {
+        toggle(!open);
+      };
+    }
     const row = (
       <SeenProjectRow ahead={current} groupId={id} name={projectName} open={open}>
         <ProjectGroupRow
@@ -1622,31 +1667,10 @@ function SidebarZeropsTreeView<T extends RosterCandidate>({
           works={!open && readings.some((reading) => reading.working)}
           name={projectName}
           pendingNeedsAttention={leadEntry === undefined && coming.some(birthNeedsAttention)}
-          onDragStart={dragOf}
-          onInto={() => {
-            treeRef.current
-              ?.querySelector<HTMLElement>(
-                `[data-zerops-group="${CSS.escape(id)}"] [data-zerops-kids] [data-zerops-row]`,
-              )
-              ?.focus();
-          }}
-          onPress={() => {
-            const press = groupRowPress({
-              open,
-              mine: viewerMates(ordered, mine, coming),
-              current,
-            });
-            toggle(press.open);
-            if (press.select === undefined) return;
-            const chosen = ordered.find((entry) => entry.projectId === press.select);
-            if (chosen === undefined) return;
-            slideSelectedBandTo(chosen.projectId);
-            // Its conversation is drawn once the press's frame, the band setting off, is painted.
-            afterPaint(() => onSelect(chosen.item));
-          }}
-          onToggle={() => {
-            toggle(!open);
-          }}
+          onDragStart={dragOf === undefined ? undefined : refs.drag}
+          onInto={refs.into}
+          onPress={refs.press}
+          onToggle={refs.toggle}
           open={open}
           onOpenPage={refs.openPage}
           sites={sites}
@@ -2176,7 +2200,13 @@ function KeyedGroupRowWords<T extends RosterCandidate>(
  * conversation it wears the list's band. Its mark — the project's page — takes its time's place
  * under the pointer, as a Mate's do (`rowTitleEnd`).
  */
-function ProjectGroupRow<T extends RosterCandidate>({
+/** Memoised (`projectRowPropsEqual`): a project's row redraws with the tree only for its own news. */
+const ProjectGroupRow = memo(
+  ProjectGroupRowView,
+  projectRowPropsEqual,
+) as typeof ProjectGroupRowView;
+
+function ProjectGroupRowView<T extends RosterCandidate>({
   groupId,
   name,
   open,
