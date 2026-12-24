@@ -2,3 +2,5 @@
 ["/design-asks.html?state=Q-one&standing=notNow",".logs/look/start-ask-not-needed-1440.png","--width","1440","--reload","--wait","[data-ask-footer=notNow]","--within","60s"]
 ["/design-asks.html?state=Q-one",".logs/look/start-ask-menu-390.png","--width","390","--reload","--click","button[aria-label=More]","--wait","[data-ask-not-now]","--within","60s"]
 ["/design-asks.html?state=Q-one&standing=notNow",".logs/look/start-ask-not-needed-390.png","--width","390","--reload","--wait","[data-ask-footer=notNow]","--within","60s"]
+["/design-asks.html?state=Q-one&standing=answered",".logs/look/start-ask-answered-1440.png","--width","1440","--reload","--wait","[data-ask-footer=done]","--within","60s"]
+["/design-asks.html?state=Q-one&standing=answered",".logs/look/start-ask-answered-390.png","--width","390","--reload","--wait","[data-ask-footer=done]","--within","60s"]

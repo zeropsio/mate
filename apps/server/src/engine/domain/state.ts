@@ -686,6 +686,19 @@ interface BoundLease {
 export const leaseHoldingId = (lease: Pick<ThreadLease, "alias" | "acquiredAt">): string | null =>
   lease.acquiredAt === undefined ? null : `${lease.alias}/${lease.acquiredAt}`;
 
+/**
+ * The run HQ's notice `messageId` opened, with its notice as the record shows it; none while the
+ * notice opened no run.
+ */
+export const noticeOf = (state: ConversationState, messageId: string) => {
+  for (const run of Object.values(state.runs)) {
+    const from = run.personBody?.from;
+    if (from?.kind === "mate" && from.message.kind === "notice" && from.message.id === messageId)
+      return { run, item: from.message };
+  }
+  return undefined;
+};
+
 /** A short digest of a body's content: a signal delivered again carries the same one. */
 export const contentDigest = (value: unknown): string => {
   const text = JSON.stringify(value) ?? "";

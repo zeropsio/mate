@@ -902,6 +902,18 @@ it("PJ106: A missing or unknown run verdict from the server reads stopped, and n
   }
 });
 
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | settled && run.turnState === "error" ? "interrupted" → settled && run.turnState === "error" ? "error"
+it("PJ-REPAIRED: An open conversation whose last run broke off reads broken while its header says so, and rests with no error once the header reads ready; breaks: a Mate reads Work stopped in its open conversation over a clash that was repaired", () => {
+  const end = { kind: "failed", reason: "No subscription.", next: null } as const;
+  const runs = [engineRun("thread-ada", 1, { end, turnState: "error" })];
+  const read = (runStatus: "error" | "ready") => {
+    const view = thread(held({ runs, header: { runStatus } }));
+    return [view?.session?.status, view?.latestTurn?.state, view?.session?.lastError];
+  };
+  expect(read("error")).toEqual(["error", "error", end.reason]);
+  expect(read("ready")).toEqual(["ready", "interrupted", null]);
+});
+
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts | if (end === undefined) → if (end !== undefined)
 it("PJ105: Background work reads by its kind and its status: a running helper is a helper on the run, and one that finished has ended; breaks: a finished helper keeps reading as working, or a running one as ended", () => {
   const activities = (status: "running" | "completed") =>

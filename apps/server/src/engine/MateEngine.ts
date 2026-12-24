@@ -54,6 +54,7 @@ export {
   brokeOffLine,
   conversationRowOf,
   lastEndedNotice,
+  lastEndedSettled,
   pauseOf,
   rowStateOf,
   waitedOn,

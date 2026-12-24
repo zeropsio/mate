@@ -73,7 +73,7 @@ import { ProviderService } from "../../provider/Services/ProviderService.ts";
 import { Conversations } from "../Conversations.ts";
 import type { Command } from "../domain/command.ts";
 import { agentOwes } from "../domain/decide.sessions.ts";
-import type { ConversationState } from "../domain/state.ts";
+import { type ConversationState, noticeOf } from "../domain/state.ts";
 import { LiveBus, type LiveFrame } from "../LiveBus.ts";
 import { conversationRowOf } from "../read/conversationRow.ts";
 import { runStatusOf } from "../read/runState.ts";
@@ -321,7 +321,7 @@ export const sendFrom = (
 /** A header as text: a subscriber is sent it again only when this changes. */
 const headerJson = Schema.encodeSync(Schema.fromJsonString(ConversationHeader));
 
-const headerOf = (state: ConversationState): ConversationHeader => {
+export const headerOf = (state: ConversationState): ConversationHeader => {
   const activeRun = state.activeRunId === null ? null : (state.runs[state.activeRunId] ?? null);
   const lastEnded = Object.values(state.runs)
     .filter((run) => run.state === "ended")
@@ -329,9 +329,11 @@ const headerOf = (state: ConversationState): ConversationHeader => {
       (latest, run) => (latest === null || run.ordinal > latest.ordinal ? run : latest),
       null,
     );
+  const by = lastEnded?.principal;
+  const notice = by?.kind === "mate" ? noticeOf(state, by.messageId)?.item : undefined;
   return {
     conversationId: state.conversationId,
-    runStatus: runStatusOf({ activeRun, lastEnded }),
+    runStatus: runStatusOf({ activeRun, lastEnded, settled: notice?.settled !== undefined }),
     activeRunId: state.activeRunId,
     latestRunId: (activeRun ?? lastEnded)?.id ?? null,
     agent: state.agent,

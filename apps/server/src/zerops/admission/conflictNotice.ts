@@ -30,7 +30,8 @@ type ChangeOutcome = Pick<LinkedMate, "appId"> & {
 /**
  * Only the currently open, still conflicting Accepted version can start this notice's run: its
  * standing a clash with main, or a Merge that stopped on one (`not-merged`, reason `conflict`); while
- * HQ is merging or sending that version (both short-lived, ranked above conflict) the notice waits.
+ * HQ cannot say of that version (merging, sending or rebuilding it, waiting for GitHub to judge it,
+ * GitHub disconnected; all ranked above conflict) the notice waits.
  * A Draft's own notice (`version` 0) starts its run while the Draft side still reads that it clashes
  * with main and the change stands at the notice's head in its repository. The branch read admits
  * work. The link can name how a change that left the branch ended.
@@ -55,7 +56,10 @@ export function conflictNoticeDelivery(
       standing == null ||
       standing.kind === "unknown" ||
       standing.kind === "merging" ||
-      standing.kind === "sending"
+      standing.kind === "sending" ||
+      standing.kind === "rebuilding" ||
+      standing.kind === "blocked" ||
+      (standing.kind === "merge-waits" && standing.reason === "checks")
     )
       return "wait";
     if (standing.kind === "conflict") return "run";

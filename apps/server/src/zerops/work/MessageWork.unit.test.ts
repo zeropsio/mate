@@ -147,7 +147,6 @@ it.live(
         conversationId: "chat",
         command: {
           _tag: "RecordSettledNotice",
-          runId: "run-1",
           item: { id: notice.id, settled: "merged" },
         },
       });

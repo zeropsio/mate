@@ -9,7 +9,7 @@ import {
   personItem,
 } from "@t3tools/client-runtime/data/fixtures";
 import { USAGE_LIMIT_RESUME_PROMPT } from "@t3tools/shared/userAsk";
-import type { RunEnd, TurnId } from "@t3tools/contracts";
+import type { ItemFrom, RunEnd, TurnId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import { deriveTimelineEntries, deriveWorkLogEntries } from "../../session-logic";
@@ -257,7 +257,7 @@ it("CS-RECEIPT-FACT: A message drawn in a turn it did not begin reads as read on
 });
 
 /** Messages sent one after another, each refused before the Mate did anything. */
-const refusedMessages = (reasons: ReadonlyArray<string>) => {
+const refusedMessages = (reasons: ReadonlyArray<string>, from?: ItemFrom) => {
   const runs = reasons.map((reason, index) =>
     engineRun("thread-ada", index + 1, {
       queuedAt: started + index * 60 * second,
@@ -273,6 +273,7 @@ const refusedMessages = (reasons: ReadonlyArray<string>) => {
     items: reasons.map((_, index) =>
       personItem(`thread-ada/r/${index + 1}`, 1, "Read server.js", {
         at: started + index * 60 * second,
+        ...(from === undefined ? {} : { from }),
       }),
     ),
   };
@@ -288,12 +289,29 @@ const refusedMessages = (reasons: ReadonlyArray<string>) => {
   );
 };
 
-// witness: apps/web/src/components/chat/timelineRows/turns.logic.ts | ...(status.latest === true ? { again: { run: status.brokeOff.run } } : {}), → ...(status.latest === true ? {} : { again: { run: status.brokeOff.run } }),
+// witness: apps/web/src/components/chat/timelineRows/turns.logic.ts | status.latest === true && status.brokeOff.settled !== true → status.latest !== true && status.brokeOff.settled !== true
 it("CS-TRY-AGAIN: A message refused before its Mate did anything offers Try again where it is the conversation's last, going on with its own run, and an earlier one offers nothing; breaks: a conversation ends on a failure with nothing to press, or an old failure runs again", () => {
   expect(refusedMessages(["Claude was signed out.", "The model was not found."])).toEqual([
     null,
     run2,
   ]);
+});
+
+// witness: apps/web/src/components/chat/timelineRows/turns.logic.ts | status.latest === true && status.brokeOff.settled !== true → status.latest === true
+it("CS-SETTLED-AGAIN: A notice whose run broke off offers Try again while its change needs the Mate, and nothing once it settled; breaks: a Mate is sent after a clash that is already repaired", () => {
+  const about = {
+    appId: "app",
+    repo: "web",
+    number: 5,
+    branch: "lending",
+    head: "a".repeat(40),
+    conflict: { version: 1, paths: ["page.ts"] },
+  };
+  const message = { id: "notice-1", kind: "notice", about } as const;
+  const refused = (item: Extract<ItemFrom, { kind: "mate" }>["message"]) =>
+    refusedMessages(["Claude was signed out."], { kind: "mate", message: item });
+  expect(refused(message)).toEqual([run1]);
+  expect(refused({ ...message, settled: "obsolete" })).toEqual([null]);
 });
 
 /** A run that failed, opened anew: the page holds its record and none of its lines yet. */

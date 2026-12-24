@@ -240,8 +240,9 @@ where a test sentence names that row, and updates the row in the same commit.
   stand now. _Why:_ Answered hours before, it told that #42 had merged and read as asking still.
   _Held by:_ ask tests, AK-SETTLED-QUIET
 - A conversation whose last turn was HQ's notice of a change and broke off says so only while the
-  change needs the Mate: repaired without it, merged or closed, the notice is settled and the row is
-  idle. _Why:_ A Mate read "Work stopped" over a clash that zcp had repaired. _Held by:_ RS-REPAIRED,
+  change needs the Mate: repaired without it, merged or closed, the notice is settled, the menu and
+  the open conversation rest, and nothing offers Try again. It is read again as that turn ends and
+  as HQ tells of a build, a merge, a change's end or a new link; a Draft's push alone tells nothing. _Why:_ A Mate read "Work stopped" over a clash that zcp had repaired. _Held by:_ RS-REPAIRED,
   TA-REPAIRED, WM-REPAIRED
 - A Board task is one card in its conversation: its proposal's once taken there. A board ask draws
   as a card that puts the work on the Board, and its answer keeps the task it put. A task put as

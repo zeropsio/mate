@@ -689,7 +689,9 @@ export function turnWriter({
               ? "Didn't start"
               : `Didn't start: ${status.brokeOff.reason}`,
           ...(status.brokeOff.next === null ? {} : { next: status.brokeOff.next }),
-          ...(status.latest === true ? { again: { run: status.brokeOff.run } } : {}),
+          ...(status.latest === true && status.brokeOff.settled !== true
+            ? { again: { run: status.brokeOff.run } }
+            : {}),
         },
       });
     } else if (carded && (!pausedHere || chatted || extras.length > 0)) {

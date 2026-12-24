@@ -669,6 +669,8 @@ export interface BrokeOff {
   readonly quiet?: true;
   /** Its run holds nothing: it ended before it began (its admission refused), never "stopped". */
   readonly beforeStart?: true;
+  /** It was HQ's notice of a change that needs it no more: nothing is left to try again. */
+  readonly settled?: true;
   /** The run that broke off: what Try again goes on with (`ComposerSendIds.continues`). */
   readonly run?: string;
 }
@@ -864,6 +866,11 @@ export function deriveConversationStructure(given: {
     const turnEntries = members
       .map((index) => entries[index]!)
       .filter((entry) => !isUserMessageEntry(entry));
+    const noticeSettled = members.some((index) => {
+      const entry = entries[index]!;
+      const told = isUserMessageEntry(entry) ? entry.message.mateMessage : undefined;
+      return told?.kind === "notice" && told.settled !== undefined;
+    });
     const firstMember = members[0];
     const latestTurnId = input.latestTurn?.turnId ?? null;
     const isLatestTurn = latestTurnId !== null && span.turnIds.at(-1) === latestTurnId;
@@ -922,6 +929,7 @@ export function deriveConversationStructure(given: {
                 reason: run.end.reason.trim() === "" ? null : run.end.reason,
                 next: run.end.kind === "failed" && isLatestTurn ? run.end.next : null,
                 ...(run.summary.items === 0 ? { beforeStart: true as const } : {}),
+                ...(noticeSettled ? { settled: true as const } : {}),
                 run: run.id,
               }
             : null;

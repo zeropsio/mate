@@ -20,6 +20,7 @@ import {
   sqliteWithEngineTables,
   turn,
 } from "../../engine/testing/fixtures.ts";
+import { headerOf } from "../../engine/wire/EngineWire.ts";
 import { makeRecords } from "../../engine/wire/records.ts";
 import { Conversations } from "../../engine/Conversations.ts";
 import { readConversationView } from "../../engine/read/conversationView.ts";
@@ -313,7 +314,7 @@ it.effect(
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
-// witness: apps/server/src/zerops/work/MessageWork.ts | item: verdict, runId: view.lastEnded.id } → item: verdict }
+// witness: apps/server/src/engine/domain/decide.ts | if (told?.state === "ended") return → if (told?.state === "queued") return
 it.effect(
   "TA-REPAIRED: A conversation that broke off on a clash notice reads failed while HQ still says the clash or says nothing, and idle once it is repaired, its one notice settled in place; breaks: a Mate reads Work stopped over a clash that was repaired without it",
   () =>
@@ -369,12 +370,23 @@ it.effect(
             deliver,
           );
           const after = (yield* readView)!;
-          return { settled, state: conversationRowOf(after, revision).state.kind };
+          const { runs, ...rest } = yield* store.load(place);
+          // A wake the notice's work left, broken as its own run was: it goes by the same notice.
+          const own = Object.values(runs)[0]!;
+          const woke = { ...own, id: r(2, place), ordinal: 2, personBody: null };
+          return {
+            settled,
+            state: conversationRowOf(after, revision).state.kind,
+            header: headerOf({ ...rest, runs }).runStatus,
+            woke: headerOf({ ...rest, runs: { ...runs, [woke.id]: woke } }).runStatus,
+          };
         });
-      expect(yield* look(undefined)).toEqual({ settled: false, state: "failed" });
-      expect(yield* look(at(conflict.version))).toEqual({ settled: false, state: "failed" });
-      expect(yield* look(at(conflict.version + 1))).toEqual({ settled: true, state: "idle" });
-      expect(yield* look(at(conflict.version + 1))).toEqual({ settled: false, state: "idle" });
+      const broken = { settled: false, state: "failed", header: "error", woke: "error" };
+      const mended = { settled: true, state: "idle", header: "ready", woke: "ready" };
+      expect(yield* look(undefined)).toEqual(broken);
+      expect(yield* look(at(conflict.version))).toEqual(broken);
+      expect(yield* look(at(conflict.version + 1))).toEqual(mended);
+      expect(yield* look(at(conflict.version + 1))).toEqual({ ...mended, settled: false });
       const records = yield* makeRecords;
       const read = yield* records.windowsOf(place, [r(1, place)]);
       expect(
@@ -400,6 +412,28 @@ it("TA-CLASHMERGE: A conflict notice for an Accepted version whose Merge stopped
   expect(
     conflictNoticeDelivery(id, about, at({ kind: "not-merged", reason: "refused" }), undefined),
   ).not.toBe("run");
+});
+
+// witness: apps/server/src/zerops/admission/conflictNotice.ts |       standing.kind === "rebuilding" || →       false ||
+it("TA-UNSAID: While HQ cannot say whether an Accepted version still clashes (rebuilding it, GitHub disconnected, waiting for GitHub to judge it) its conflict notice waits, and one whose merge waits for a review is settled; breaks: a clash still there is settled and nothing repairs it", () => {
+  const { id, about } = notice;
+  const at = (
+    change:
+      | { readonly kind: "rebuilding" }
+      | { readonly kind: "blocked"; readonly reason: "GitHub disconnected" }
+      | { readonly kind: "merge-waits"; readonly reason: "checks" | "review" },
+  ) => ({
+    appId: about.appId,
+    number: about.number,
+    acceptedVersion: { number: about.conflict.version },
+    standing: { draft: null, change },
+  });
+  const said = (change: Parameters<typeof at>[0]) =>
+    conflictNoticeDelivery(id, about, at(change), undefined);
+  expect(said({ kind: "rebuilding" })).toBe("wait");
+  expect(said({ kind: "blocked", reason: "GitHub disconnected" })).toBe("wait");
+  expect(said({ kind: "merge-waits", reason: "checks" })).toBe("wait");
+  expect(said({ kind: "merge-waits", reason: "review" })).toMatchObject({ settled: "obsolete" });
 });
 
 // witness: apps/server/src/zerops/admission/conflictNotice.ts |     if (draft != null && "note" in draft && draft.note === CLASHES_WITH_MAIN && head === about.head) →     if (draft != null && "note" in draft && draft.note === CLASHES_WITH_MAIN)

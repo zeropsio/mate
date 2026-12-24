@@ -531,14 +531,10 @@ export type Command =
    */
   | { readonly _tag: "ValueHeldTold"; readonly requestId: RequestId }
   /**
-   * Records a settled change notice as a conversation item without a run; with `runId`, the run
-   * the notice opened, already ended, whose own item it settles in place.
+   * Records a settled change notice: in place where the notice opened a run that ended, else as an
+   * item of its own without a run.
    */
-  | {
-      readonly _tag: "RecordSettledNotice";
-      readonly item: MateSettledNoticeItem;
-      readonly runId?: RunId;
-    }
+  | { readonly _tag: "RecordSettledNotice"; readonly item: MateSettledNoticeItem }
   /**
    * The Zerops side's: the note that went back as the answer to another Mate's message, and that
    * Mate: a `mate.answer` marker, so every client draws the note as addressed to it, and names it

@@ -15,7 +15,6 @@ import {
   MATE_TASKS_CONVERSATION_ID,
   MessageId,
   PROVIDER_DISPLAY_NAMES,
-  isRefusedAttempt,
   queuedBehind,
   STEP_ITEM_KINDS,
   TurnId,
@@ -129,13 +128,20 @@ function valuesOf<F extends "mateEngineRun" | "mateEngineItem" | "mateEngineRequ
   return values;
 }
 
-/** The latest run as the turn the view reads: on its card, which a run that continues shares. */
-const latestTurnOf = (run: RunRecord, card: RunRecord): OrchestrationLatestTurn | null =>
+/**
+ * The latest run as the turn the view reads: on its card, which a run that continues shares.
+ * `settled`: it broke off on HQ's notice of a change that needs it no more, so no turn stands broken.
+ */
+const latestTurnOf = (
+  run: RunRecord,
+  card: RunRecord,
+  settled: boolean,
+): OrchestrationLatestTurn | null =>
   run.turnState == null || run.turnState === "unknown"
     ? null
     : {
         turnId: TurnId.make(card.id),
-        state: run.turnState,
+        state: settled && run.turnState === "error" ? "interrupted" : run.turnState,
         requestedAt: iso(card.queuedAt),
         startedAt:
           (card.startedAt ?? run.startedAt) === null ? null : iso(card.startedAt ?? run.startedAt),
@@ -1512,8 +1518,10 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
     latest?.state === "queued" &&
     header?.pausedUntil === null &&
     header.archived !== true;
+  // The header is sent again as its notice settles, the run's own record is not.
+  const settled = latest === newestRun && header?.runStatus === "ready";
   const turn: HeldTurn = {
-    latestTurn: latest === null ? null : latestTurnOf(latest, rootOf(latest)),
+    latestTurn: latest === null ? null : latestTurnOf(latest, rootOf(latest), settled),
     latestRunId: latest?.id ?? null,
     status: starting ? "starting" : status,
     activeTurnId: active === null ? null : rootOf(active).id,
@@ -1828,8 +1836,8 @@ function engineThreadOf(
     lastError:
       header.runStatus === undefined || header.runStatus === "unknown"
         ? RUN_STATE_UNAVAILABLE
-        : (latest?.end?.kind === "failed" && !isRefusedAttempt(latest.end)) ||
-            latest?.end?.kind === "crashed"
+        : turn.latestTurn?.state !== "interrupted" &&
+            (latest?.end?.kind === "failed" || latest?.end?.kind === "crashed")
           ? (latest.end.reason as OrchestrationSession["lastError"])
           : null,
     updatedAt: turn.sessionAt,

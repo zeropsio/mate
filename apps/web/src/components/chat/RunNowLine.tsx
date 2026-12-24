@@ -716,7 +716,8 @@ function BrokeOffLine({
   readonly rises: boolean;
 }) {
   const ctx = use(TimelineRowCtx);
-  const offers = latest && brokeOff.quiet !== true && ctx.onTryAgain != null;
+  const offers =
+    latest && brokeOff.quiet !== true && brokeOff.settled !== true && ctx.onTryAgain != null;
   const [offered, setOffered] = useState(offers);
   if (offers && !offered) setOffered(true);
   // A usage limit or a refused sign-in in the voice the Mate's other surfaces use; a refused

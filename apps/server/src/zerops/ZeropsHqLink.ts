@@ -1269,7 +1269,7 @@ export const makeZeropsHqLink = (
               options.mateState?.build({ id: frame.id, delivery: frame.delivery }) ??
               Effect.succeed(true)
             ).pipe(
-              // A repaired version is built: the notice of what it repaired may be settled.
+              // Told as it is queued: a repair's build may settle the notice of what it repaired.
               Effect.tap(() => messages?.standingChanged ?? Effect.void),
               Effect.flatMap((named) => (named ? ackDelivery(frame.delivery) : Effect.void)),
             );

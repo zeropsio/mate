@@ -24,7 +24,7 @@ import {
 } from "@t3tools/contracts";
 
 import type { Command, Decision, Envelope } from "./command.ts";
-import type { ConversationState } from "./state.ts";
+import { type ConversationState, noticeOf } from "./state.ts";
 import { Rejected, StepBuilder } from "./decide.step.ts";
 import { closeSession, replaceTools } from "./decide.sessions.ts";
 import { admitNext, prepareSession, recordLoose, runAtWork } from "./decide.runs.ts";
@@ -218,12 +218,9 @@ const handle = (b: StepBuilder, command: Command): void => {
         b.emit({ _tag: "MateAnswerHeard", messageId: command.messageId });
       return;
     case "RecordSettledNotice":
-      if (command.runId !== undefined) {
-        const run = b.state.runs[command.runId];
-        if (run?.state !== "ended") throw new Rejected("unknown-run");
-        return settleRunNotice(b, run, command.item);
-      }
       if (b.state.archived) throw new Rejected("archived");
+      const told = noticeOf(b.state, command.item.id)?.run;
+      if (told?.state === "ended") return settleRunNotice(b, told, command.item);
       return recordLoose(b, settledNoticeBody(b, command.item), {
         kind: "person",
         principal: b.envelope.principal,

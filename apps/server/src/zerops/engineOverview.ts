@@ -45,6 +45,7 @@ import {
   type MateEngineService,
   type SendCard,
   type SendCards,
+  lastEndedSettled,
   turnStateOfEnd,
   type ViewRun,
   waitedOn,
@@ -151,7 +152,7 @@ const latestRunOf = (view: ConversationView): ViewRun | null => {
 };
 
 /** A run's turn in V1's literals: on (`running`), or how it ended. */
-const turnOf = (run: ViewRun): OrchestrationLatestTurn => {
+const turnOf = (run: ViewRun, settled: boolean): OrchestrationLatestTurn => {
   const turn = {
     turnId: TurnId.make(run.id),
     requestedAt: iso(run.queuedAt),
@@ -161,7 +162,7 @@ const turnOf = (run: ViewRun): OrchestrationLatestTurn => {
   if (run.end === null) return { ...turn, state: "running", completedAt: null };
   const completedAt = run.endedAt === null ? null : iso(run.endedAt);
   // V1's literals have no word for an end this build does not know.
-  return { ...turn, state: turnStateOfEnd(run.end) ?? "interrupted", completedAt };
+  return { ...turn, state: turnStateOfEnd(run.end, settled) ?? "interrupted", completedAt };
 };
 
 /** A row's state in the literals of the V1 shell. */
@@ -269,7 +270,7 @@ function shellOf(view: ConversationView, state: ConversationRowState): Orchestra
     worktreePath: null,
     // The pool container its agent leased: never its worktree, which T3 removes with the thread.
     leases: view.leases,
-    latestTurn: run === null ? null : turnOf(run),
+    latestTurn: run === null ? null : turnOf(run, lastEndedSettled(view)),
     createdAt: iso(view.createdAt),
     updatedAt: at,
     archivedAt: view.archived ? at : null,

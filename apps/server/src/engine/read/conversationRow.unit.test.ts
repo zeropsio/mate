@@ -500,6 +500,12 @@ it("RS-REPAIRED: A conversation whose last run, opened by HQ's notice, broke off
   const settled = { ...notice, settled: "obsolete" } as const;
   expect(stateOf({ lastEnded: broke, latestAsk: asked(notice) })).toEqual(reads);
   expect(stateOf({ lastEnded: broke, latestAsk: asked(settled) })).toEqual({ kind: "idle" });
+  const turnOf = (item: MateMessageItem) => {
+    const row = conversationRowOf(view({ lastEnded: broke, latestAsk: asked(item) }), revision);
+    return [row.runStatus, row.latestRun?.turnState];
+  };
+  expect(turnOf(notice)).toEqual(["error", "error"]);
+  expect(turnOf(settled)).toEqual(["ready", "interrupted"]);
   expect(stateOf({ lastEnded: ended(3, failed), latestAsk: asked(settled) })).toEqual(reads);
 });
 

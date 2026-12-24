@@ -56,7 +56,7 @@ it("RS1: A run reads as a running turn from its admission until it ends and as n
   }
 });
 
-// witness: apps/server/src/engine/read/runState.ts | return isRefusedAttempt(end) ? "interrupted" : "error"; → return "error";
+// witness: apps/server/src/engine/read/runState.ts | return settled || isRefusedAttempt(end) ? "interrupted" : "error"; → return settled ? "interrupted" : "error";
 it("RS2: An attempt admission refused because the sender may not use the login or nobody is on record for it never ran: it reads interrupted and leaves its conversation ready, while a refusal whose reason this build does not know reads broken; breaks: another person's refused message marks the conversation failed", () => {
   for (const [reason, turn, status] of [
     ["not-permitted", "interrupted", "ready"],
@@ -70,7 +70,7 @@ it("RS2: An attempt admission refused because the sender may not use the login o
       admission: { loginId: "claude-code", reason },
     });
     expect(turnStateOf(lastEnded), reason).toBe(turn);
-    expect(runStatusOf({ activeRun: null, lastEnded }), reason).toBe(status);
+    expect(runStatusOf({ activeRun: null, lastEnded, settled: false }), reason).toBe(status);
   }
 });
 
@@ -82,13 +82,14 @@ it("RS3: A conversation reads running while a run is on, even when its last run 
     { kind: "failed", reason: "x", next: null },
   ] as const) {
     const lastEnded = fixtureRun("ended", end);
-    expect(runStatusOf({ activeRun, lastEnded }), end.kind).toBe("running");
-    expect(runStatusOf({ activeRun: null, lastEnded }), end.kind).toBe("error");
+    expect(runStatusOf({ activeRun, lastEnded, settled: false }), end.kind).toBe("running");
+    expect(runStatusOf({ activeRun: null, lastEnded, settled: false }), end.kind).toBe("error");
   }
   for (const end of [{ kind: "completed" }, { kind: "stopped", by: { kind: "engine" } }] as const) {
-    expect(runStatusOf({ activeRun: null, lastEnded: fixtureRun("ended", end) }), end.kind).toBe(
-      "ready",
-    );
+    expect(
+      runStatusOf({ activeRun: null, lastEnded: fixtureRun("ended", end), settled: false }),
+      end.kind,
+    ).toBe("ready");
   }
-  expect(runStatusOf({ activeRun: null, lastEnded: null })).toBe("ready");
+  expect(runStatusOf({ activeRun: null, lastEnded: null, settled: false })).toBe("ready");
 });

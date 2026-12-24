@@ -21,7 +21,8 @@
  *   delivery and when standing or its conversation moves while its run is queued. If the notice
  *   no longer applies, delivery records a closed item without a run, or Stop settles the queued
  *   run's item in place. If HQ cannot say, the message waits or keeps its place in the queue. A
- *   notice whose run broke off is read again as it ends and whenever standing moves: once its
+ *   notice whose run broke off is read again as it ends and at each move HQ tells the link (a
+ *   welcome, a build queued, a merge, a change's end; a Draft's push alone tells none): once its
  *   change no longer needs it (repaired without it, merged, closed), its item is settled too, and
  *   the conversation no longer reads as failed.
  * - **Admitted for the owner:** the run is for the principal `mate`, with the owner HQ named when
@@ -296,12 +297,13 @@ export const stopSettledNotice = Effect.fnUntraced(function* (
 
 /** Settles the notice whose run a conversation broke off on, once HQ says its change needs it no more. */
 export const settleBrokenNotice = Effect.fnUntraced(function* (
-  view: Pick<ConversationView, "conversationId" | "lastEnded" | "latestAsk">,
+  view: Pick<ConversationView, "conversationId" | "archived" | "lastEnded" | "latestAsk">,
   read: ReadNoticeDelivery,
   deliver: MateEngine["Service"]["deliver"],
 ) {
   const notice = lastEndedNotice(view);
   if (
+    view.archived ||
     view.lastEnded === null ||
     notice === undefined ||
     notice.settled !== undefined ||
@@ -312,7 +314,7 @@ export const settleBrokenNotice = Effect.fnUntraced(function* (
   if (typeof verdict === "string") return false;
   const result = yield* deliver(
     view.conversationId,
-    { _tag: "RecordSettledNotice", item: verdict, runId: view.lastEnded.id },
+    { _tag: "RecordSettledNotice", item: verdict },
     CommandId.make(`mate-message-repaired:${notice.id}`),
     view.lastEnded.principal,
   );

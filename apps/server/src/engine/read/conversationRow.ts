@@ -107,6 +107,11 @@ export const lastEndedNotice = (
     : undefined;
 };
 
+/** Whether HQ's notice whose run ended last is settled: how that run broke stands for nothing then. */
+export const lastEndedSettled = (
+  view: Pick<ConversationView, "lastEnded" | "latestAsk">,
+): boolean => lastEndedNotice(view)?.settled !== undefined;
+
 /** What a request asks, in a row's words: its question, never the reason it is asked for. */
 const askWords = (request: ViewRequest): string | null => rowText(askQuestion(request.ask));
 
@@ -252,8 +257,7 @@ export const rowStateOf = (view: ConversationView): ConversationRowState => {
   }
   // A notice's run that broke off, whose change was repaired, merged or closed since, left nothing
   // to do: its settled item says how the change ended.
-  const brokeOff =
-    lastEndedNotice(view)?.settled === undefined ? brokeOffLine(view.lastEnded?.end ?? null) : null;
+  const brokeOff = lastEndedSettled(view) ? null : brokeOffLine(view.lastEnded?.end ?? null);
   if (brokeOff !== null) return { kind: "failed", errorLine: rowText(brokeOff) ?? "…" };
   return { kind: "idle" };
 };
@@ -347,6 +351,7 @@ export const conversationRowOf = (
   revision: { readonly environmentId: string; readonly epoch: number },
 ): ConversationRow => {
   const latest = latestOf(view);
+  const settled = lastEndedSettled(view);
   const state = rowStateOf(view);
   const pause = pauseOf(view);
   const said = view.latestAsk;
@@ -360,7 +365,7 @@ export const conversationRowOf = (
     agent: view.agent,
     revision: { ...revision, seq: view.seq },
     state,
-    runStatus: runStatusOf(view),
+    runStatus: runStatusOf({ ...view, settled }),
     activeRunId: view.activeRun?.id ?? null,
     latestRun:
       latest === null
@@ -369,7 +374,7 @@ export const conversationRowOf = (
             id: latest.id,
             end: latest.end,
             endedAt: latest.endedAt,
-            turnState: turnStateOf(latest),
+            turnState: turnStateOf(latest, settled),
             ...(latest.endedAt === null && latest.unresponsiveSince !== null
               ? { unresponsiveSince: latest.unresponsiveSince }
               : {}),
