@@ -141,20 +141,25 @@ interface Writing {
   readonly conditions: ReactConditions | null;
 }
 
-/** An element shown only if its condition holds stands as `{holds && <element />}`. */
-function write(node: ChildNode, indent: string, writing: Writing): string {
+/**
+ * An element shown only if its condition holds stands as `{holds && <element />}`.
+ * `inLine`: the node stands among words on one line, where its own edge spaces part it from its
+ * neighbours (`allowing</em>. Bring`, `<b>a</b> <i>b</i>`) and are kept as it has them.
+ */
+function write(node: ChildNode, indent: string, writing: Writing, inLine = false): string {
   const holds = isElement(node) ? (writing.conditions?.shownIf(node) ?? null) : null;
-  if (holds === null) return writeNode(node, indent, writing);
-  const once = writeNode(node, "", writing);
+  if (holds === null) return writeNode(node, indent, writing, inLine);
+  const once = writeNode(node, "", writing, inLine);
   if (!once.includes("\n")) return `${indent}{${holds} && ${once}}`;
-  return `${indent}{${holds} && (\n${writeNode(node, `${indent}  `, writing)}\n${indent})}`;
+  return `${indent}{${holds} && (\n${writeNode(node, `${indent}  `, writing, inLine)}\n${indent})}`;
 }
 
-function writeNode(node: ChildNode, indent: string, writing: Writing): string {
+function writeNode(node: ChildNode, indent: string, writing: Writing, inLine: boolean): string {
   if (node.nodeName === "#text") {
     const text = (node as DefaultTreeAdapterTypes.TextNode).value;
-    if (text.trim() === "") return "";
-    const words = text.replace(/\s+/gu, " ").trim();
+    if (text.trim() === "") return inLine && text !== "" ? " " : "";
+    const collapsed = text.replace(/\s+/gu, " ");
+    const words = inLine ? collapsed : collapsed.trim();
     const props = writing.props;
     const inner =
       props.size > 0 && /\{[a-zA-Z0-9_-]+\}/u.test(words) ? valueOf(words, props) : jsxText(words);
@@ -242,9 +247,10 @@ function writeNode(node: ChildNode, indent: string, writing: Writing): string {
         ["a", "span", "strong", "em", "b", "i", "br", "small", "code"].includes(child.tagName)),
   );
   if (inline) {
-    const inner = own
-      .map((child) => write(child, "", writing))
-      .join(" ")
+    const inner = element.childNodes
+      .filter((child) => !isElement(child) || own.includes(child))
+      .map((child) => write(child, "", writing, true))
+      .join("")
       .trim();
     return `${open}>${inner}</${name}>`;
   }
