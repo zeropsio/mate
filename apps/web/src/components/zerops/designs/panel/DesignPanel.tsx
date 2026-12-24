@@ -817,7 +817,9 @@ export function DesignPanel(props: DesignPanelProps) {
                     share={
                       <SharePress
                         environmentId={environmentId}
+                        mate={mate}
                         mayMake={props.writable}
+                        onAsk={askFromCanvas}
                         // On a colleague's Mate the link is that Mate's to make: said so, with the
                         // person's own Mate where they have one.
                         whyNot={

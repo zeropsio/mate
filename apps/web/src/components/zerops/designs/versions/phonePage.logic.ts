@@ -36,6 +36,27 @@ export function phonePageOf(input: {
   return { kind: "draw", screen };
 }
 
+/**
+ * Of the pages a link shows, those a phone would see squeezed or scaled: drawn wider than a phone
+ * and with no phone page of their own among them.
+ */
+export function withoutPhonePage(
+  screens: ReadonlyArray<string>,
+  widthOf: (screen: string) => number | null,
+): ReadonlyArray<string> {
+  const all = new Set(screens);
+  const phones = new Set(
+    screens.flatMap((screen) =>
+      /-(?:phone|mobile)\.html?$/iu.test(screen) ? [desktopOf(screen, all)] : [],
+    ),
+  );
+  return screens.filter((screen) => {
+    if (desktopOf(screen, all) !== null || phones.has(screen)) return false;
+    const width = widthOf(screen);
+    return width !== null && width > PHONE_WIDEST;
+  });
+}
+
 /** A press's words for it: said the same at the head of the properties and in Ask's menu; `short` where room is tight. */
 export function phonePageWords(page: PhonePage): {
   readonly words: string;

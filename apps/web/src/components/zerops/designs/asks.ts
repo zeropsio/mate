@@ -160,6 +160,17 @@ export function phoneTooAsk(input: { readonly screens: number }): PreparedAsk {
   );
 }
 
+/** The pages a link shows that have no phone page get one each: named, since nothing is pointed at. */
+export function phonePagesAsk(
+  screens: ReadonlyArray<{ readonly file: string; readonly title: string }>,
+): PreparedAsk {
+  return ask(
+    `Draw ${listWords(screens.map((screen) => screen.title))} for a phone too.`,
+    `Draw each of ${listWords(screens.map((screen) => screen.file))} for a phone too, 390 wide, as <name>-phone.html beside its own,`,
+    'titled with the screen\'s name and ", phone", with the same components and variables; its presses lead to the phone pages.',
+  );
+}
+
 /** A screen's phone and tablet pages take what changed on it: one thing of it, or all of it. */
 export function phoneFollowsAsk(input: {
   readonly title: string;

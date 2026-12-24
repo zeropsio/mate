@@ -664,7 +664,7 @@ const leftOutWords = (left: ReadonlyArray<string>) =>
  * The screens the folder and a link hold (`siteScreens`): the slides and what their presses lead
  * to, each page read with its components drawn in; every screen where no slides are listed.
  */
-function siteScreensOf(session: DesignSession) {
+export function siteScreensOf(session: DesignSession) {
   const screens = screensInOrder(session);
   const design = pageFilesOf(session.files);
   const library = composeLibraryOf(session.library);

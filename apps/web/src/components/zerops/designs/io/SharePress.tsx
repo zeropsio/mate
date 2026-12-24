@@ -17,20 +17,23 @@ import {
   siteForLink,
 } from "@t3tools/shared/design/io/linkSite";
 import { failureWords } from "@t3tools/shared/failureWords";
-import { countWords, listWords } from "@t3tools/shared/listWords";
+import { countWords, listWords, oneOrMany } from "@t3tools/shared/listWords";
 import { FolderDownIcon, LinkIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { Button } from "~/components/ui/button";
+import { Text } from "~/components/ui/text";
 import { Spinner } from "~/components/ui/spinner";
 import { Popover, PopoverPopup, PopoverTitle, PopoverTrigger } from "~/components/ui/popover";
 import { PublicLinkPanel } from "~/components/zerops/PublicLinkPanel";
 import { DESIGN_LINK_OPENS } from "~/zerops/appLinks.logic";
 import { useDesignLink, type DesignLinkInput } from "~/zerops/useAppLinks";
 
+import { phonePagesAsk, type PreparedAsk } from "../asks";
 import { Tip } from "../canvas/Tip";
 import { useDesignSession, useDesignSessionStore } from "../designSession";
-import { exportSite, siteOf } from "./exportActs";
+import { withoutPhonePage } from "../versions/phonePage.logic";
+import { exportSite, siteOf, siteScreensOf } from "./exportActs";
 import { designFileAsData } from "./exportRuntime";
 
 const SHARE = "Share";
@@ -39,6 +42,8 @@ export function SharePress({
   environmentId,
   mayMake,
   whyNot,
+  mate,
+  onAsk,
 }: {
   /** The Mate whose application holds the link. */
   readonly environmentId: DesignLinkInput["environmentId"];
@@ -49,6 +54,9 @@ export function SharePress({
   readonly mayMake: boolean;
   /** Why this person makes no link here, where it is not that they only read the project. */
   readonly whyNot?: string | undefined;
+  /** The Mate that draws here, and its ask, for the pages a phone lacks; none where nobody draws. */
+  readonly mate?: string | undefined;
+  readonly onAsk?: ((ask: PreparedAsk) => void) | undefined;
 }) {
   const store = useDesignSessionStore();
   const path = useDesignSession((s) => s.path);
@@ -133,6 +141,7 @@ export function SharePress({
       <PopoverPopup align="end" side="bottom" width="md">
         <div className="grid min-w-0 gap-3">
           <PopoverTitle>Public link</PopoverTitle>
+          {open ? <PhonePages mate={mate} onAsk={mayMake ? onAsk : undefined} /> : null}
           <PublicLinkPanel
             leaves={leaves}
             onAgain={link.again}
@@ -162,6 +171,54 @@ export function SharePress({
         </div>
       </PopoverPopup>
     </Popover>
+  );
+}
+
+/**
+ * What a phone opening the link meets: said where pages it shows have no phone page, with the
+ * press that asks the Mate for them. Every page that has one: nothing said.
+ */
+function PhonePages({
+  mate,
+  onAsk,
+}: {
+  readonly mate: string | undefined;
+  readonly onAsk: ((ask: PreparedAsk) => void) | undefined;
+}) {
+  const store = useDesignSessionStore();
+  const files = useDesignSession((s) => s.files);
+  // Read again as the design's files change: what the link holds is read off them.
+  const lacking = useMemo(() => {
+    const session = { ...store.getState(), files };
+    const held = siteScreensOf(session).held;
+    return {
+      without: withoutPhonePage(held, (screen) => session.tree(screen)?.head.width ?? null),
+      none: !held.some((screen) => /-(?:phone|mobile)\.html?$/iu.test(screen)),
+    };
+  }, [store, files]);
+  if (lacking.without.length === 0) return null;
+  const session = store.getState();
+  const screens = lacking.without.map((file) => ({ file, title: session.screenName(file) }));
+  const count = lacking.without.length;
+  const words = lacking.none
+    ? "No phone pages yet"
+    : oneOrMany(
+        count,
+        `${screens[0]!.title} has no phone page`,
+        `${countWords(count, "page")} have no phone page`,
+      );
+  return (
+    <Text className="flex flex-wrap items-center gap-x-1.5" render={<p />} variant="note">
+      {words}
+      {onAsk && mate !== undefined ? (
+        <>
+          <span aria-hidden>·</span>
+          <Button onClick={() => onAsk(phonePagesAsk(screens))} size="xs" variant="link">
+            {`Ask ${mate} for ${oneOrMany(count, "it", "them")}`}
+          </Button>
+        </>
+      ) : null}
+    </Text>
   );
 }
 
