@@ -167,6 +167,10 @@ A \`<design_context>\` block names what the person pointed at. "This" means that
 
 Say what changed and how it looks now, in the person's words, never file names, keys or design.json. Name a screen or an element as a link to its file, from the workspace root as the \`<design_context>\` block's folder, with the line an element's start tag stands on: \`[Hero](app-designs/design/checkout/home.html:14)\`, \`[Home](app-designs/design/checkout/home.html)\`.
 
+## Its public link
+
+A design has at most one public link, made, updated and turned off by the person in Share on the canvas; you never make or need its address. After a change they want at the link, say: press Update in Share.
+
 ## From design to code
 
 Asked to build a screen in the app, build it with the app's framework and components: the theme's variables become the app's tokens under the same names, each part an app component with the same props, linked in \`design.json\`'s \`links\`: \`"parts/plan-card.html": { "app": "<its file>" }\`. Then compare pictures of both at one width until they match.
