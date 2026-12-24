@@ -90,13 +90,14 @@ const nextOf = (id: Id, by: number): Id => {
 };
 
 /**
- * What was taken away, by id: where it stood (for an op that names it as its neighbour) and, where
- * a fold took it, its text and ids, so a fold from a page that lacks it can bring it back when the
- * whole order says it stands (moved out of what was deleted, before the deletion).
+ * What a fold took away, by id: its text and ids, so a fold from a page that lacks it can bring it
+ * back when the whole order says it stands (moved out of what was deleted, before the deletion).
+ * Bytes only: where anything stands comes from the base and the steps, never from this, since each
+ * Mate gathers its own.
  */
-export interface Gone extends Place {
-  readonly was?: string;
-  readonly ids?: ReadonlyArray<Id>;
+export interface Gone {
+  readonly was: string;
+  readonly ids: ReadonlyArray<Id>;
 }
 export type GonePlaces = ReadonlyMap<Id, Gone>;
 
@@ -948,12 +949,7 @@ function foldPage(
         : op.ids.length > 0
           ? op.ids
           : [op.id];
-  const buried = (id: Id) => {
-    const gone = options.gone?.get(id);
-    return gone?.was === undefined || gone.ids === undefined
-      ? null
-      : { was: gone.was, ids: gone.ids };
-  };
+  const buried = (id: Id): Gone | null => options.gone?.get(id) ?? null;
   const pieces = shapes.flatMap(({ op }) => {
     if (op.op !== "move")
       return [{ html: op.op === "insert" ? op.html : op.was, ids: pieceIds(op) }];
@@ -980,7 +976,9 @@ function foldPage(
   // Where a neighbour that does not stand stood: by the base and the steps here alone (its latest
   // delete, else its first move's or put's place). Never by `gone`: each Mate gathers its own, and
   // a place read from it would differ between Mates (it brings back bytes, nothing else).
-  const away = new Map<Id, Gone>();
+  const away = new Map<Id, Place>();
+  // What this fold takes away for good, handed back beside the text.
+  const taken = new Map<Id, Gone>();
   const said = new Set<Id>();
   for (const { op } of shapes) {
     const place =
@@ -1084,7 +1082,8 @@ function foldPage(
     .toSorted((a, b) => depth(b) - depth(a));
   for (const el of standing) {
     sources.set(el.id, { block: blockOfEl(doc, el), ids: idsIn(doc, el) });
-    // Taken away for good: each element of it keeps its text and place for a later fold.
+    // Taken away for good: each element of it keeps its place for this fold's neighbours and its
+    // text for a later fold.
     if (fallen(el.id) !== null)
       for (const one of pieceOf(wholeOf(doc, el))) {
         const holder = one.parent!;
@@ -1094,9 +1093,8 @@ function foldPage(
           parent: holder.id,
           after: before === undefined ? null : idOfKid(doc, before),
           ...away.get(one.id),
-          was: blockOfEl(doc, one),
-          ids: pieceOf(one).map(({ id }) => id),
         });
+        taken.set(one.id, { was: blockOfEl(doc, one), ids: pieceOf(one).map(({ id }) => id) });
       }
     cut(doc, el);
   }
@@ -1339,7 +1337,7 @@ function foldPage(
     text: textOfDoc(doc),
     ids: idsOfDoc(doc),
     lost,
-    gone: new Map([...(options.gone ?? []), ...away]),
+    gone: new Map([...(options.gone ?? []), ...taken]),
   };
 }
 

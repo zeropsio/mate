@@ -876,24 +876,4 @@ describe("structure decided by the order", () => {
       told: [],
     });
   });
-
-  // witness: packages/shared/src/design/ops.ts | const away = new Map<Id, Gone>(); → const away = new Map<Id, Gone>(options.gone ?? []);
-  it("DSG-OPS-GRAVEYARD: Where a thing lands never depends on the graveyard a Mate keeps: the same base and steps fold alike with it and without it; breaks: two Mates put Ben's card in different places", () => {
-    const base = project(page("<p>One</p>", "<p>Two</p>", "<p>Three</p>"));
-    const [one, two] = [...base.ids.values()];
-    // Juno's graveyard says Ana's note, deleted in a save whose step it no longer holds, stood
-    // after Two; Mira never heard of it.
-    const gone = new Map([["s:ana:3:0", { parent: "body", after: two! }]]);
-    const card = step("ben", 5, {
-      op: "insert",
-      id: "s:ben:5:0",
-      parent: "body",
-      after: "s:ana:3:0",
-      html: "<div>Card</div>",
-    });
-    const atJuno = pageNow(FILE, base, [card], { gone });
-    const atMira = pageNow(FILE, base, [card]);
-    expect(atJuno.text).toBe(atMira.text);
-    expect([...atJuno.ids.values()]).toEqual(["s:ben:5:0", one, two, expect.any(String)]);
-  });
 });
