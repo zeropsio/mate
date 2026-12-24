@@ -15,6 +15,10 @@ import { Toolbar } from "~/components/ui/toolbar";
 
 import { Tip } from "../canvas/Tip";
 
+/** When an earlier state was, in a phone's few letters: "5m ago". */
+export const pastShortWords = (at: string, now: number): string =>
+  agoWords(at, now, { style: "compact" }) ?? "";
+
 /** What the corner says of an earlier state looked at: when it was, or why it is not there yet. */
 export function pastWords(input: {
   readonly at: string;
@@ -35,6 +39,8 @@ export function pastWords(input: {
 export function PastLine(props: {
   /** When it was, as the corner says it (`pastWords`). */
   readonly words: string;
+  /** When it was, in a phone's few letters ("5m ago"): the bar says it there too. */
+  readonly short: string;
   /** Still being read or drawn: what stood before is under the line meanwhile. */
   readonly reading: boolean;
   /** Whose work since then goes with it, as it is brought back. */
@@ -85,17 +91,22 @@ export function PastLine(props: {
   return (
     <div className="flex items-start gap-2" data-canvas-chrome>
       <Toolbar aria-label="The design as it was" className="min-h-9" size="stage">
-        <Button disabled={props.leaving} onClick={props.onNow} size="xs" variant="ghost">
+        <Button
+          aria-label="Back to now"
+          disabled={props.leaving}
+          onClick={props.onNow}
+          size="xs"
+          variant="ghost"
+        >
           {props.leaving ? <Spinner size="xs" /> : <ChevronLeftIcon aria-hidden="true" />}
           <span className="@max-md:hidden">Back to now</span>
         </Button>
-        {/* On a phone's width the history's sheet says which state it is: its row is the picked one. */}
-        <span className="contents @max-md:hidden">
-          <Separator className="mx-1 h-4" orientation="vertical" />
-          <span className="flex items-center gap-1.5 px-2 text-line whitespace-nowrap text-foreground">
-            {props.reading ? <Spinner size="xs" /> : null}
-            {props.words}
-          </span>
+        {/* On a phone's width it says when in a few letters: the history's sheet may be closed. */}
+        <Separator className="mx-1 h-4" orientation="vertical" />
+        <span className="flex items-center gap-1.5 px-2 text-line whitespace-nowrap text-foreground">
+          {props.reading ? <Spinner size="xs" /> : null}
+          <span className="@max-md:hidden">{props.words}</span>
+          <span className="hidden @max-md:inline">{props.short}</span>
         </span>
         {bring === null ? null : (
           <>

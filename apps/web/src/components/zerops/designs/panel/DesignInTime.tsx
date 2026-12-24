@@ -20,7 +20,7 @@ import { lookedView, type DesignSessionStore } from "../designSession";
 import { HistoryCard, HistoryStands, historyStanding } from "../history/HistoryCard";
 import { stepOfLook } from "../history/historyRows";
 import type { DesignLibrary, DesignSource } from "../source";
-import { PastLine, pastWords } from "./DesignPast";
+import { PastLine, pastShortWords, pastWords } from "./DesignPast";
 import { DrawnDesign, type DrawnDesignProps } from "./DrawnDesign";
 
 /** A sitting of the design's history as it is looked at. */
@@ -114,6 +114,7 @@ export function DesignLookedAt({
         onNow={() => onLook(null)}
         reading={reading}
         since={stepOfLook(said.state.id) === undefined ? since?.(said.state.id) : undefined}
+        short={pastShortWords(said.state.at, now)}
         words={words}
       />
     );
