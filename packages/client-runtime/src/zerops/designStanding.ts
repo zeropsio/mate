@@ -59,7 +59,7 @@ export function designStanding(
   mayDraw: boolean,
   /**
    * The moment it is read at: the clock, who draws in it now, if anybody, and whether its Mate is
-   * away (restarting, or out of reach), which its drawing then waits for.
+   * away (restarting, updating, or out of reach), which its drawing then waits for.
    */
   moment: {
     readonly now: number;
@@ -73,7 +73,7 @@ export function designStanding(
     return {
       ...at(
         `Saves when ${mate} is back`,
-        `${mate} restarts or cannot be reached: go on drawing, nothing is lost. Asking it, pictures and tracing wait for it.`,
+        `${mate} updates, restarts or cannot be reached: go on drawing, nothing is lost. Asking it, pictures and tracing wait for it.`,
       ),
       held: true,
       listed: false,
