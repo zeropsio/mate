@@ -26,12 +26,15 @@ const undoneBy = (step: OpStep): ReadonlyArray<StepStamp> =>
  * The steps a file shown here is put together from, over what the Mate shows: the person's steps
  * it has not taken yet, and the taken ones those take back or bring back (`kept`), so an undo of a
  * step the Mate holds has the step to take back. A step taken back with its undo, both untaken,
- * leaves nothing: the Mate's file never held it.
+ * leaves nothing: the Mate's file never held it. One the file may hold already (`sent`) is folded
+ * with its undo.
  */
 export function stepsToFold(
   file: string,
   pending: ReadonlyArray<OpStep>,
   kept: ReadonlyMap<string, OpStep>,
+  /** Steps sent to the Mate that what the file stands on may hold already (its word came first). */
+  sent: ReadonlySet<string> = new Set(),
 ): ReadonlyArray<OpStep> {
   const mine = pending.filter((step) => step.file === file);
   if (mine.length === 0) return mine;
@@ -60,10 +63,11 @@ export function stepsToFold(
     const key = stampKey(step);
     if (!cancelled.has(key)) continue;
     const undos = mine.filter((undo) => undoneBy(undo).some((stamp) => stampKey(stamp) === key));
-    // Taken back before the Mate had it: neither it nor what takes it back reaches the page. An
-    // undo that also takes back a step the Mate holds stays, with all it takes back.
+    // Taken back before the Mate's word of it: neither it nor what takes it back reaches the page.
+    // An undo of a step the Mate holds, or whose word may have come already (`sent`), stays with all
+    // it takes back: folding both gives the page as before it, whether the file holds it or not.
     const takesHeld = undos.some((undo) =>
-      undoneBy(undo).some((stamp) => !unsent.has(stampKey(stamp))),
+      undoneBy(undo).some((stamp) => !unsent.has(stampKey(stamp)) || sent.has(stampKey(stamp))),
     );
     if (takesHeld) continue;
     gone.add(key);

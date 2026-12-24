@@ -1206,6 +1206,11 @@ export function createDesignSession(
   let pending: PendingStep[] = [];
   /** Their steps the Mate took that an undo or a redo on the stacks names: what it takes back. */
   const kept = new Map<string, OpStep>();
+  /**
+   * Steps that went to the Mate once, answered or not, with the file they were folded on then: a
+   * file come since may hold them already (the Mate's word of a step can come before its answer).
+   */
+  const everSent = new Map<string, DesignText | undefined>();
   /** The highest counter of a step seen: the next one of this canvas's stamps past it. */
   let clockSeen = 0;
   /** Per file: the steps its shown text was folded from, over which text of the Mate's. */
@@ -1584,7 +1589,16 @@ export function createDesignSession(
       for (const [file] of folds) if (!touched.includes(file)) folds.delete(file);
       for (const file of touched) {
         const base = confirmed.get(file);
-        const steps = stepsToFold(file, all, kept);
+        // Sent and folded on another file than now: what stands may hold them (`stepsToFold`).
+        const mayHold = new Set(
+          all.flatMap((step) => {
+            const key = stampKey(step);
+            return step.file === file && everSent.has(key) && everSent.get(key) !== base
+              ? [key]
+              : [];
+          }),
+        );
+        const steps = stepsToFold(file, all, kept, mayHold);
         const held = folds.get(file);
         let shown: IdText | null;
         if (held !== undefined && held.base === base && sameSteps(held.steps, steps)) {
@@ -2276,6 +2290,9 @@ export function createDesignSession(
             ),
           }));
           sending = new Set(batch);
+          for (const { step } of batch)
+            if (!everSent.has(stampKey(step)))
+              everSent.set(stampKey(step), confirmed.get(step.file));
           own.send(new Map(edits.map(({ file, text }) => [file, text])));
           const answer = await latest.write(edits);
           sending = new Set();

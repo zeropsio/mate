@@ -329,3 +329,51 @@ it("PPL-RUNACROSS: Ana holds an arrow on a box while Ben's change to it is heard
   ana.store.getState().redoChange();
   expect(box(ana.store)).toEqual(["top-12.5", "left-[673px]"]);
 });
+
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts | !unsent.has(stampKey(stamp)) || sent.has(stampKey(stamp)) → !unsent.has(stampKey(stamp))
+it("PPL-UNDOONWAY: A change on its way to the Mate and taken back before its answer shows the page as before it, even where the Mate's word of it came first and the page holds it already: a colour, a drawn box, a deletion and a held arrow alike; breaks: ⌘Z shows the old colour and a moment later the new one again, until the answer comes", () => {
+  const PAGE = `<title>Home</title>\n<body class="relative">\n  <h2 class="text-[#111111]">Bestsellers</h2>\n  <div class="absolute top-0 left-[643px] size-10"></div>\n</body>\n`;
+  const ids = idsOf(PAGE, "c0");
+  const tree = readScreen(PAGE);
+  const of = (tag: string) => [...tree.nodes.values()].find((node) => node.tag === tag)!.id;
+  /** The edits' ops, one step each, on the page as the ones before left it. */
+  const steps = (...edits: ReadonlyArray<Parameters<typeof applyEdit>[1]>) => {
+    let text = PAGE;
+    let made: ReadonlyArray<Op> = [];
+    for (const edit of edits) {
+      const ops = editOps({ text, ids }, edit, { seat: "juno.a", clock: 1 }, () => null);
+      if ("apart" in ops) throw new Error("the page's ids are apart");
+      made = made.length === 0 ? ops : (runOn(made, ops) ?? [...made, ...ops]);
+      text = applyEdit(text, edit)!.text;
+    }
+    return { seat: "juno.a", clock: 1, file: HOME, ops: made };
+  };
+  const cases = [
+    steps({ kind: "style", nodes: [of("h2")], set: { color: "#ff0000" } }),
+    steps({ kind: "insert", parent: tree.body, index: 2, html: `<p class="text-sm">New</p>` }),
+    steps({ kind: "remove", nodes: [of("h2")] }),
+    steps(
+      { kind: "style", nodes: [of("div")], set: { left: "653px" } },
+      { kind: "style", nodes: [of("div")], set: { left: "663px" } },
+    ),
+  ];
+  const shown = cases.map((sent) => {
+    // The Mate's word of the change came before its answer: the page holds it already.
+    const base = fileNow(HOME, { text: PAGE, ids }, [sent]).file!;
+    const undo = {
+      seat: "juno.a",
+      clock: 2,
+      file: HOME,
+      ops: [{ op: "undo" as const, of: { seat: "juno.a", clock: 1 } }],
+    };
+    const folded = stepsToFold(HOME, [sent, undo], new Map(), new Set([stampKey(sent)]));
+    return foldFile(HOME, base, folded).file?.text;
+  });
+  /** A page as it looks: its classes in any order. */
+  const look = (text: string | undefined) =>
+    text?.replace(
+      /class="([^"]*)"/gu,
+      (_, list: string) => `class="${list.split(" ").toSorted().join(" ")}"`,
+    );
+  expect(shown.map(look)).toEqual(cases.map(() => look(PAGE)));
+});
