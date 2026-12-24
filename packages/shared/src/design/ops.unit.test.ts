@@ -337,7 +337,7 @@ describe("a page put together of ops on its elements' ids", () => {
     expect(pageNow(FILE, copy, [step("juno", 4, ...ops)]).text).toBe(moved);
   });
 
-  // witness: packages/shared/src/design/ops.ts |     if (b.children.length === 0 && a.text !== b.text && b.text !== null) →     if (b.children.length === 0 && a.children.length === 0 && a.text !== b.text && b.text !== null)
+  // witness: packages/shared/src/design/ops.ts |     if (!lines.has(node) && b.children.length === 0 && a.text !== b.text && b.text !== null) →     if (!lines.has(node) && b.children.length === 0 && a.children.length === 0 && a.text !== b.text && b.text !== null)
   it("DSG-OPS-WORDSFORCHILDREN: Words written from outside where an element's elements stood are its words, and the elements go; put back on its copy it gives the page as written; breaks: a button's label typed over its slot is lost and the button has no words", () => {
     const copy = project(page('<button class="px-4"><slot>{label}</slot></button>'));
     const typed = page('<button class="px-4">buy6</button>');
@@ -1790,4 +1790,35 @@ it("DSG-OPS-LOOKSAYSNOTHING: A look op that writes nothing and takes nothing awa
     [spread, back, same, undo, redo],
   ])
     expect(pageNow(FILE, base, steps).text).toContain("left-[43px]");
+});
+
+// witness: packages/shared/src/design/ops.ts | if (JSON.stringify(shallow(ra, both)) === JSON.stringify(shallow(rb, both))) continue; → continue;
+it("DSG-OPS-FILEOPS-SAYS: A page written whole is said as ops that, put on the page before, give the page after: a line's words typed beside its bold word, a line break typed, the bold word moved in its line, things reordered, the page's title; where its ops cannot say it, it says so; breaks: words typed in a line with a bold word, saved whole while somebody else drew, reach no Mate", () => {
+  const line = (inner: string, title = "Guestbook") =>
+    `<title>${title}</title>\n<body>\n  <h1>Fresh bread</h1>\n  <p class="text-lg">${inner}</p>\n  <div class="flex"><a href="#">One</a><a href="#">Two</a></div>\n</body>\n`;
+  const before = line("Words <b>bold</b> here");
+  const ids = idsOf(before, "p0");
+  const changed = [
+    line("Words <b>bold</b> here typed"),
+    line("Words<br><b>bold</b> here"),
+    line("<b>bold</b> Words here"),
+    line("Words <b>bold</b> here", "Bakery"),
+    before.replace(
+      `<a href="#">One</a><a href="#">Two</a>`,
+      `<a href="#">Two</a><a href="#">One</a>`,
+    ),
+  ];
+  const meaning = (text: string) => text.replace(/\s+/gu, " ").replace(/> </gu, "><");
+  for (const after of changed) {
+    const ops = fileOps(FILE, { text: before, ids }, after, { seat: "eva", clock: 3 });
+    expect(ops.unsaid).toBeUndefined();
+    expect(meaning(pageNow(FILE, { text: before, ids }, [step("eva", 3, ...ops)]).text)).toBe(
+      meaning(after),
+    );
+  }
+  // Loose words in a box that holds a button: no op writes them, and it says so.
+  const box = (words: string) =>
+    `<title>Shop</title>\n<body>\n  <div>${words} <b>9</b> <button>Buy</button></div>\n</body>\n`;
+  const unsaid = fileOps(FILE, project(box("Price:")), box("Cost:"), { seat: "eva", clock: 4 });
+  expect(unsaid.unsaid).toBeDefined();
 });

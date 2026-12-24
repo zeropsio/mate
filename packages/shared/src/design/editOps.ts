@@ -7,12 +7,10 @@
  */
 import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
 
-import { applyEdit, looseRuns } from "./edit.ts";
+import { amongOf, applyEdit, looseRuns, runsOf } from "./edit.ts";
 import type { NodeId, ScreenEdit, ScreenNode, ScreenTree, WordRun } from "./model.ts";
-import type { DesignAmong } from "@t3tools/contracts";
-
 import { applyOps, type Id, type IdText, type Op, type Place } from "./ops.ts";
-import { INLINE_ELEMENTS, elementOrder, readScreen, type ScreenSource } from "./tree.ts";
+import { elementOrder, readScreen, type ScreenSource } from "./tree.ts";
 
 /** The step an edit is made in: its seat and counter name what it puts in (`s:<seat>:<clock>:<n>`). */
 export interface EditStep {
@@ -468,34 +466,6 @@ const changes = (op: Op): boolean => {
 };
 
 /**
- * Where among a line of words a thing stands in a page (SAVES-OPS §2): its parent's loose words
- * before it, blanks left out, from its sibling before it (the parent's start where none), and
- * whether a blank stands right before and right after it. None where the parent holds no words.
- */
-function amongOf(text: string, tree: ScreenTree, node: NodeId): DesignAmong | undefined {
-  const one = tree.nodes.get(node);
-  const parent =
-    one?.parent === undefined || one.parent === null ? undefined : tree.nodes.get(one.parent);
-  if (
-    one === undefined ||
-    parent === undefined ||
-    looseRuns(text, tree.nodes, parent.id).length === 0
-  )
-    return undefined;
-  const siblings = parent.children;
-  const at = siblings.indexOf(node);
-  const prev = at > 0 ? tree.nodes.get(siblings[at - 1]!) : undefined;
-  const next = at + 1 < siblings.length ? tree.nodes.get(siblings[at + 1]!) : undefined;
-  const before = text.slice(prev?.range[1] ?? parent.startTag[1], one.range[0]);
-  const after = text.slice(one.range[1], next?.range[0] ?? parent.endTag?.[0] ?? parent.range[1]);
-  return {
-    chars: before.replace(/\s/gu, "").length,
-    spaceBefore: /\s$/u.test(before),
-    spaceAfter: /^\s/u.test(after),
-  };
-}
-
-/**
  * Each thing an edit puts or moves into a line of words says where among the words it went, as
  * the edit's own page has it: its ops folded give that page's ids in order, so each thing is found
  * there by its id.
@@ -526,60 +496,6 @@ function textOf(text: string, tree: ScreenTree, node: NodeId): string {
   const open = piece.indexOf(">");
   const close = piece.lastIndexOf("</");
   return open < 0 || close < open ? "" : piece.slice(open + 1, close);
-}
-
-const ENTITIES: Readonly<Record<string, string>> = {
-  amp: "&",
-  lt: "<",
-  gt: ">",
-  quot: '"',
-  apos: "'",
-  nbsp: "\u00a0",
-};
-/** Words as a page reads them: its entities as the characters they stand for. */
-const decoded = (raw: string) =>
-  raw.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/giu, (whole, name: string) =>
-    name.startsWith("#x") || name.startsWith("#X")
-      ? String.fromCodePoint(Number.parseInt(name.slice(2), 16))
-      : name.startsWith("#")
-        ? String.fromCodePoint(Number(name.slice(1)))
-        : (ENTITIES[name.toLowerCase()] ?? whole),
-  );
-
-/**
- * An element's words as they stand, in the form a `words` edit writes them: what it held before
- * the edit, so taking the edit back writes them again. Inline elements by their names in this
- * text, a line break as one, anything else among the words kept as written.
- */
-function runsOf(text: string, tree: ScreenTree, node: NodeId): ReadonlyArray<WordRun> {
-  const found = tree.nodes.get(node);
-  if (!found) return [];
-  const runs: WordRun[] = [];
-  const words = (from: number, to: number) => {
-    const plain = decoded(text.slice(from, to)).replace(/\s+/gu, " ");
-    if (plain !== "") runs.push(plain);
-  };
-  let at = found.startTag[1];
-  for (const child of found.children) {
-    const one = tree.nodes.get(child);
-    if (!one) continue;
-    words(at, one.range[0]);
-    runs.push(
-      one.tag === "br"
-        ? { break: true }
-        : INLINE_ELEMENTS.has(one.tag)
-          ? { node: child, runs: runsOf(text, tree, child) }
-          : { node: child, runs: [], kept: true },
-    );
-    at = one.range[1];
-  }
-  words(at, found.endTag?.[0] ?? found.range[1]);
-  // The edges' own white space is the page's layout, not its words.
-  const first = runs[0];
-  if (typeof first === "string") runs[0] = first.trimStart();
-  const last = runs.at(-1);
-  if (typeof last === "string") runs[runs.length - 1] = last.trimEnd();
-  return runs.filter((run) => run !== "");
 }
 
 /** The element as it stands without what it holds: `<div class="…"></div>`. */

@@ -9,10 +9,12 @@
 import type { DesignAmong, DesignOp } from "@t3tools/contracts";
 
 import {
+  amongOf,
   applyEdit,
   blockOf,
   editDeclarations,
   readDeclarations,
+  runsOf,
   startTagSplices,
   textHtml,
 } from "./edit.ts";
@@ -20,7 +22,7 @@ import { designFileKind } from "./format.ts";
 import type { NodeId, ScreenTree, TextRange, WordRun } from "./model.ts";
 import { dedent } from "./parts.ts";
 import { readTokens, setToken } from "./tokens.ts";
-import { followNodes, readScreen, readScreenSource, VOID_ELEMENTS } from "./tree.ts";
+import { followNodes, readScreen, readScreenSource, VOID_ELEMENTS, writesWords } from "./tree.ts";
 
 /**
  * `s:<seat>:<clock>:<n>`: the n-th thing a step made, in the order its ops make things.
@@ -2432,7 +2434,9 @@ export function fileNow(
  * never heard), as ops, diffed ONCE by likeness against the page with its ids (SAVES-OPS.md §5):
  * elements found again keep their ids and say what changed on them, class by class and attribute
  * by attribute; what is new is put in, taking the step's own ids; what is not found again is
- * deleted; one found under another parent is moved.
+ * deleted; one found under another parent, or out of its order among its siblings, is moved; a
+ * line of words whose own words or order changed says its words (`runs`, its things by id); the
+ * head says what changed of it.
  */
 export function diffOps(
   page: IdText,
@@ -2450,6 +2454,103 @@ export function diffOps(
   const nowIds = new Map<NodeId, Id>([[now.body, "body"]]);
   for (const [a, b] of to) nowIds.set(b, idOf(a));
   let made = 0;
+  // The page's title and size, as the canvas's `head` edit says them.
+  const fields = (["title", "width", "height"] as const).filter(
+    (field) => was.head[field] !== now.head[field],
+  );
+  if (fields.length > 0)
+    ops.push({
+      op: "head",
+      to: Object.fromEntries(fields.map((field) => [field, now.head[field]])),
+      from: Object.fromEntries(fields.map((field) => [field, was.head[field]])),
+    });
+  // A line of words whose own words, or the order of the things in it found on both sides,
+  // changed: its words are said whole, its things by id, so they also stand where it put them.
+  const spoken = (runs: ReadonlyArray<WordRun>, name: (node: NodeId) => Id | undefined) =>
+    runs.map((run) =>
+      typeof run === "string" || "break" in run ? run : { ...run, node: name(run.node) ?? "" },
+    );
+  const shallow = (runs: ReadonlyArray<WordRun>, both: (id: Id) => boolean) => {
+    const out: Array<string> = [];
+    for (const run of runs) {
+      const said =
+        typeof run === "string"
+          ? run
+          : "break" in run
+            ? "<br>"
+            : both(run.node)
+              ? `<${run.node}>`
+              : "";
+      if (said === "") continue;
+      const last = out.length - 1;
+      if (!said.startsWith("<") && last >= 0 && !out[last]!.startsWith("<")) out[last] += said;
+      else out.push(said);
+    }
+    return out.map((one) => (one.startsWith("<") ? one : one.replace(/[ \t]+/gu, " ").trim()));
+  };
+  const named = (runs: ReadonlyArray<WordRun>, name: (node: NodeId) => Id | undefined) =>
+    runs.map((run): WordRun =>
+      typeof run === "string" || "break" in run
+        ? run
+        : { ...run, node: name(run.node) ?? "", runs: named(run.runs, name) },
+    );
+  const lines = new Set<NodeId>();
+  for (const [old, node] of to) {
+    const [a, b] = [was.nodes.get(old)!, now.nodes.get(node)!];
+    if (a.children.length === 0 && b.children.length === 0) continue;
+    if (!writesWords(now, node) || !writesWords(was, old)) continue;
+    const [ra, rb] = [
+      spoken(runsOf(page.text, was, old), (one) => (one === was.body ? "body" : idOf(one))),
+      spoken(runsOf(after, now, node), (one) => nowIds.get(one)),
+    ];
+    const aIds = new Set(
+      ra.flatMap((run) => (typeof run === "object" && "node" in run ? [run.node] : [])),
+    );
+    const bIds = new Set(
+      rb.flatMap((run) => (typeof run === "object" && "node" in run ? [run.node] : [])),
+    );
+    const both = (id: Id) => aIds.has(id) && bIds.has(id);
+    if (JSON.stringify(shallow(ra, both)) === JSON.stringify(shallow(rb, both))) continue;
+    lines.add(node);
+    ops.push({
+      op: "runs",
+      id: idOf(old),
+      to: named(runsOf(after, now, node), (one) => nowIds.get(one)),
+      from: named(runsOf(page.text, was, old), idOf),
+    });
+  }
+  // Among siblings that stay in one parent, those out of their order move: all but the longest
+  // run that kept its order (a line of words says its own order).
+  const reordered = new Set<NodeId>();
+  for (const parent of [now.body, ...ordered(now)]) {
+    if (lines.has(parent)) continue;
+    const old = from.get(parent);
+    if (old === undefined) continue;
+    const oldKids = was.nodes.get(old)!.children;
+    const stayed = now.nodes
+      .get(parent)!
+      .children.filter((kid) => from.get(kid) !== undefined && oldKids.includes(from.get(kid)!));
+    const at = stayed.map((kid) => oldKids.indexOf(from.get(kid)!));
+    // The longest increasing run of their old places stands; the rest is moved.
+    const tails: Array<number> = [];
+    const back: Array<number> = [];
+    at.forEach((x, n) => {
+      let lo = 0;
+      let hi = tails.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (at[tails[mid]!]! < x) lo = mid + 1;
+        else hi = mid;
+      }
+      back[n] = lo > 0 ? tails[lo - 1]! : -1;
+      tails[lo] = n;
+    });
+    const kept = new Set<number>();
+    for (let n = tails.at(-1) ?? -1; n >= 0; n = back[n]!) kept.add(n);
+    stayed.forEach((kid, n) => {
+      if (!kept.has(n)) reordered.add(kid);
+    });
+  }
 
   // Deleted: the outermost of what is not found again, without what it held that was found again
   // (that moves out by its own op); after the puts and moves, so what leaves it is out first.
@@ -2468,6 +2569,9 @@ export function diffOps(
       ids: inside.map(idOf),
       parent: parent === null ? "body" : idOf(parent),
       after: before === undefined ? null : idOf(before),
+      ...(amongOf(page.text, was, node) === undefined
+        ? {}
+        : { among: amongOf(page.text, was, node)! }),
     });
   }
   // Put in and moved, in document order, so each one's neighbour stands first.
@@ -2475,14 +2579,18 @@ export function diffOps(
     const parent = now.nodes.get(node)!.parent ?? now.body;
     const siblings = now.nodes.get(parent)!.children;
     const prior = siblings[siblings.indexOf(node) - 1];
+    const among = amongOf(after, now, node);
     const place = {
       parent: nowIds.get(parent) ?? "body",
       after: prior === undefined ? null : (nowIds.get(prior) ?? null),
+      ...(among === undefined ? {} : { among }),
     };
     const old = from.get(node);
     if (old === undefined) {
       // Put in already with the new element it stands in.
       if (nowIds.has(node) || !nowIds.has(parent)) continue;
+      // A line break in a line that says its words is one of them.
+      if (lines.has(parent) && now.nodes.get(node)!.tag === "br") continue;
       // What it holds that was found again stays out of it: moved in by its own op, its id kept.
       const { text: html, inside: fresh } = pieceWithout(after, now, node, (one) => from.has(one));
       fresh.forEach((one, n) =>
@@ -2495,14 +2603,20 @@ export function diffOps(
     }
     const id = idOf(old);
     const oldParent = was.nodes.get(old)!.parent ?? was.body;
-    if (from.get(parent) !== oldParent) {
+    if (from.get(parent) !== oldParent || reordered.has(node)) {
       const oldSiblings = was.nodes.get(oldParent)!.children;
       const oldPrior = oldSiblings[oldSiblings.indexOf(old) - 1];
       ops.push({
         op: "move",
         id,
         ...place,
-        from: { parent: idOf(oldParent), after: oldPrior === undefined ? null : idOf(oldPrior) },
+        from: {
+          parent: idOf(oldParent),
+          after: oldPrior === undefined ? null : idOf(oldPrior),
+          ...(amongOf(page.text, was, old) === undefined
+            ? {}
+            : { among: amongOf(page.text, was, old)! }),
+        },
       });
     }
     // What changed on it, class by class, attribute by attribute, and its own words.
@@ -2532,7 +2646,7 @@ export function diffOps(
       if (x !== y) ops.push({ op: "attr", id, name, to: y, from: x });
     }
     // Its words, also where they took the place of what it held (deleted by their own ops).
-    if (b.children.length === 0 && a.text !== b.text && b.text !== null)
+    if (!lines.has(node) && b.children.length === 0 && a.text !== b.text && b.text !== null)
       ops.push({ op: "text", id, to: b.text, from: a.text ?? "" });
   }
   return [...ops, ...deletes];
@@ -2638,6 +2752,28 @@ const entriesOf = (json: Record<string, unknown>): ReadonlyMap<Id, unknown> =>
   );
 
 /**
+ * A write said as ops. `unsaid`: what of it its ops do not say (folded onto the page before, they
+ * do not give the page after); the ops say what they can, and the caller tells it aloud.
+ */
+export type FileOps = ReadonlyArray<Op> & { readonly unsaid?: string };
+
+/**
+ * A page as a reader and the inspector take it: blanks as one, none beside a block's tags (that is
+ * the page's layout), classes in any order.
+ */
+const meaningOf = (text: string) =>
+  text
+    .replace(/ class="([^"]*)"/gu, (_, list: string) => {
+      const sorted = list.split(/\s+/u).filter(Boolean).toSorted().join(" ");
+      return sorted === "" ? "" : ` class="${sorted}"`;
+    })
+    .replace(/\s+/gu, " ")
+    .replace(BLOCK_TAG, "$1")
+    .trim();
+const BLOCK_TAG =
+  /\s?(<\/?(?:html|head|body|title|meta|link|div|p|h[1-6]|section|header|footer|nav|main|article|aside|ul|ol|li|table|tr|td|th|form|template)\b[^>]*>)\s?/giu;
+
+/**
  * What a write of `file` did, as ops (SAVES-OPS.md §5): `before` the text it was made on with its
  * ids (null: no such file), `after` what it left (null: it took the file away). A page by likeness
  * (`diffOps`), new elements taking the step's ids; the theme by its tokens and `design.json` by its
@@ -2648,13 +2784,21 @@ export function fileOps(
   before: IdText | null,
   after: string | null,
   stamp: { readonly seat: string; readonly clock: number },
-): ReadonlyArray<Op> {
+): FileOps {
   if (before === null) return after === null ? [] : [{ op: "make", file, text: after }];
   if (after === null)
     return [{ op: "drop", file, was: before.text, ids: [...before.ids.values()] }];
   if (before.text === after) return [];
   const kind = designFileKind(file);
-  if (kind === "screen" || kind === "part") return diffOps(before, after, stamp);
+  if (kind === "screen" || kind === "part") {
+    const ops = diffOps(before, after, stamp);
+    const put = applyOps(file, before.text, before.ids, ops).text;
+    return meaningOf(put) === meaningOf(after)
+      ? ops
+      : Object.assign([...ops], {
+          unsaid: `its ops on the page before do not give the page after (${file})`,
+        });
+  }
   const whole: ReadonlyArray<Op> = [{ op: "whole", file, to: after, from: before.text }];
   let ops: ReadonlyArray<Op> = whole;
   if (kind === "theme") {
