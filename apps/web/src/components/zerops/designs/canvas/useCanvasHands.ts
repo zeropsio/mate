@@ -315,6 +315,8 @@ type Gesture =
       others: ReadonlyArray<Box>;
       /** Parts of a joined shape: their outline follows them. */
       joined: JoinedDrag | null;
+      /** Free, held over a layout that is not its own: the layout it joins where let go. */
+      into: LandingTarget | null;
     }
   | {
       kind: "resize";
@@ -589,6 +591,7 @@ export function useCanvasHands(
     ): Promise<Gesture | null> => {
       // An element inside an instance stands where its component puts it.
       if (nodes.some((node) => node.includes("/"))) return null;
+      componentPlaces.clear();
       // A page that is its picture wakes for the act, which waits for it.
       const port = await s().wake(screen);
       const tree = treeOf(screen);
@@ -638,6 +641,7 @@ export function useCanvasHands(
         slots,
         target: origin,
         joined,
+        into: null,
         others: [
           ...(origin?.children.map((child) => child.box) ?? []),
           ...(first.parent ? [first.parent.box] : []),
@@ -663,6 +667,22 @@ export function useCanvasHands(
         if (!port || !tree) return;
         const chain = (await port.hit(point)).map((entry) => entry);
         const parent = dropParent(chain, tree, screen, move, point);
+        if (move.free) {
+          // A free thing joins a layout it is held over, never its own (it floats there by
+          // choice), nor one whose things all stand free (it lays nothing out).
+          const key = `${screen}\u0000${parent}`;
+          let found = parent === move.origin?.parent ? null : componentPlaces.get(key);
+          if (found === undefined) {
+            found = describeParent(screen, parent);
+            componentPlaces.set(key, found);
+          }
+          const into = await found;
+          const laysOut =
+            into?.flows === true &&
+            (into.children.length > 0 || (tree.nodes.get(parent)?.children.length ?? 0) === 0);
+          if (gesture === move) move.into = laysOut && screen === move.screen ? into : null;
+          return;
+        }
         const key = `${screen}\u0000${parent}`;
         let found = targets.get(key);
         if (!found) {
@@ -695,7 +715,7 @@ export function useCanvasHands(
         if (!node || !CONTAINERS.has(node.tag) || node.typable) continue;
         if (own && move.nodes.some((dragged) => isWithin(tree, entry.node, dragged))) continue;
         if (isLocked(tree, entry.node)) continue;
-        if (own && move.origin && node.parent === move.origin.parent) {
+        if (own && !move.free && move.origin && node.parent === move.origin.parent) {
           const inset = { x: entry.box.width * 0.25, y: entry.box.height * 0.25 };
           const deep =
             point.x > entry.box.x + inset.x &&
@@ -1727,13 +1747,40 @@ export function useCanvasHands(
                 copy: gesture.duplicate,
               });
             }
+            // Held over a layout it joins there where let go, shown by the gap's line (⌘: it
+            // floats where it is put, as in Figma).
+            let drop: Extract<NonNullable<ReturnType<typeof s>["drag"]>, { kind: "move" }>["drop"] =
+              null;
+            if (!gesture.joined) {
+              const world = worldOf(local);
+              if (screenAt(world)?.file === gesture.screen) {
+                soughtAt = { screen: gesture.screen, point: inScreen(gesture.screen, world) };
+                void seekTarget(gesture);
+              } else gesture.into = null;
+              const into = keys.metaKey ? null : gesture.into;
+              if (into) {
+                const place = dropAmong(
+                  into.children,
+                  into.axis,
+                  inScreen(into.screen, world),
+                  into.box,
+                );
+                drop = {
+                  screen: into.screen,
+                  parent: into.parent,
+                  index: place.index,
+                  line: place.line,
+                  outline: into.box,
+                };
+              }
+            }
             s().setDrag({
               kind: "move",
               screen: gesture.screen,
               nodes: gesture.nodes,
               by: total,
-              drop: null,
-              guides: snapped.guides,
+              drop,
+              guides: drop ? [] : snapped.guides,
             });
             return;
           }
@@ -2192,6 +2239,21 @@ export function useCanvasHands(
           nodes = copies.selection;
         }
         session.preview(done.screen, null);
+        // Let go over a layout: it takes its place there, out of where it stood free.
+        // Named in today's text: a copy, or an agent's write, renames what follows it.
+        const into = followDrop(drag.drop, done.into);
+        if (into && into.screen === done.screen) {
+          const joined = session.edit(done.screen, [
+            {
+              kind: "style",
+              nodes,
+              set: { position: null, left: null, top: null, right: null, bottom: null },
+            },
+            { kind: "move", nodes, parent: into.parent, index: into.index },
+          ]);
+          if (!joined) session.say("That element cannot go there.");
+          return;
+        }
         // One edit per element: each keeps its own offset.
         const edits: ScreenEdit[] = nodes.map((node, i) => ({
           kind: "style",
