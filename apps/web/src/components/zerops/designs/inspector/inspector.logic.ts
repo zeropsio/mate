@@ -4,6 +4,7 @@
  * answers sections, values and `ScreenEdit`s. It holds nothing of the design.
  */
 import { isJoinedOutline, joinKindOf } from "@t3tools/shared/design/joined";
+import { partNameOf } from "@t3tools/shared/design/parts";
 import type {
   Box,
   DesignPart,
@@ -397,6 +398,9 @@ export function sizingEdit(
   const main = flex && isRow(parent.flexDirection) === (axis === "width");
   const size = (element: InspectedElement) =>
     `${Math.round(axis === "width" ? element.box.width : element.box.height)}px`;
+  // A use of a component draws its root, whose own size the component sets: taking the use's
+  // size away leaves that one, so a use is given its own `auto`, which goes over the root's.
+  const unset = elements.some((element) => partNameOf(element.node.tag) !== null) ? "auto" : null;
   if (sizing === "fixed") {
     const value = sharedOf(elements, size) ?? (first === undefined ? "0px" : size(first));
     return styleEdit(
@@ -407,20 +411,20 @@ export function sizingEdit(
     );
   }
   if (sizing === "fill") {
-    if (main) return styleEdit(elements, { [axis]: null, flex: "1 1 0%", "flex-shrink": null });
-    if (flex) return styleEdit(elements, { [axis]: null, "align-self": "stretch" });
-    return styleEdit(elements, { [axis]: axis === "width" ? null : "100%" });
+    if (main) return styleEdit(elements, { [axis]: unset, flex: "1 1 0%", "flex-shrink": null });
+    if (flex) return styleEdit(elements, { [axis]: unset, "align-self": "stretch" });
+    return styleEdit(elements, { [axis]: axis === "width" ? unset : "100%" });
   }
   if (main)
     return styleEdit(elements, {
-      [axis]: null,
+      [axis]: unset,
       flex: null,
       "flex-grow": null,
       "flex-shrink": null,
     });
   if (flex) {
     const stretched = /normal|stretch/u.test(parent.alignItems);
-    return styleEdit(elements, { [axis]: null, "align-self": stretched ? "flex-start" : null });
+    return styleEdit(elements, { [axis]: unset, "align-self": stretched ? "flex-start" : null });
   }
   return styleEdit(elements, { [axis]: axis === "width" ? "fit-content" : null });
 }
