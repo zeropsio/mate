@@ -421,7 +421,7 @@ const escapeText = (text: string) =>
 const escapeAttribute = (text: string) => escapeText(text).replaceAll('"', "&quot;");
 
 /** A picture or a font inside a page as data (as the export puts it in): its kind and its bytes. */
-const PICTURE_DATA = /data:(image|font|application)\/([\w.+-]+);base64,([A-Za-z0-9+/=]+)/gu;
+const PICTURE_DATA = /data:(image|font|application|video)\/([\w.+-]+);base64,([A-Za-z0-9+/=]+)/gu;
 /** A font's kind of data as the extension its file takes; null for no font. */
 const fontExtension = (kind: string, subtype: string): string | null => {
   if (kind === "font") return subtype.replace(/^x-font-/u, "").replace("sfnt", "ttf");
@@ -650,19 +650,22 @@ export function siteFiles(input: {
   files.set(TAILWIND_FILE, input.tailwind);
   // Each picture once, under a name of its place: the same picture in every page is one file.
   const named = new Map<string, string>();
-  // A picture or a font (a font sheet's faces, brought in) once each, as a file of its own.
+  // A picture, a video or a font (a font sheet's faces, brought in) once each, as a file of its own.
   let fonts = 0;
   let pictures = 0;
+  let videos = 0;
   const local = (text: string) =>
     text.replace(PICTURE_DATA, (whole, kind: string, subtype: string, base64: string) => {
       const font = fontExtension(kind, subtype);
-      if (kind !== "image" && font === null) return whole;
+      if (kind !== "image" && kind !== "video" && font === null) return whole;
       let file = named.get(whole);
       if (file === undefined) {
         file =
           font !== null
             ? `assets/font-${String(++fonts)}.${font}`
-            : `assets/picture-${String(++pictures)}.${subtype.replace("jpeg", "jpg").replace("svg+xml", "svg")}`;
+            : kind === "video"
+              ? `assets/video-${String(++videos)}.${subtype.replace("quicktime", "mov")}`
+              : `assets/picture-${String(++pictures)}.${subtype.replace("jpeg", "jpg").replace("svg+xml", "svg")}`;
         named.set(whole, file);
         files.set(file, bytesOf(base64));
       }

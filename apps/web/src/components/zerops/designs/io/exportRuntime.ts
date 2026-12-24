@@ -2390,6 +2390,20 @@ function exportRuntime(
         "html,body{background:transparent!important}body *{visibility:hidden!important}[data-export-target],[data-export-target] *{visibility:visible!important}[data-export-unseen]{visibility:hidden!important}";
     }
     for (const element of marked) element.removeAttribute(nodeAttribute);
+    // A video stands at its poster in a picture of the page: a drawing shows no film.
+    for (const video of clone.querySelectorAll("video")) {
+      const poster = video.getAttribute("poster");
+      if (!poster) continue;
+      const image = document.createElement("img");
+      for (const attribute of Array.from(video.attributes)) {
+        if (
+          !/^(?:src|poster|autoplay|muted|loop|playsinline|controls|preload)$/u.test(attribute.name)
+        )
+          image.setAttribute(attribute.name, attribute.value);
+      }
+      image.setAttribute("src", poster);
+      video.replaceWith(image);
+    }
     await inlinePictures(clone);
     const head =
       clone.querySelector("head") ??

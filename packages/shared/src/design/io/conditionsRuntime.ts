@@ -174,5 +174,25 @@ function conditionsRuntime(
 /** What a played page's own runtime asks of `designConditions`. */
 export type ConditionsRuntime = ReturnType<typeof conditionsRuntime>;
 
+/**
+ * A played page's videos for one who asked for less motion: none starts by itself; each stands
+ * at its poster with the browser's own controls, its play press among them.
+ */
+function stillVideos() {
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
+  const hold = () => {
+    if (!still.matches) return;
+    for (const video of document.querySelectorAll("video")) {
+      if (!video.autoplay) continue;
+      video.autoplay = false;
+      video.controls = true;
+      // From its start again: a film that began before this ran stands at its poster.
+      video.load();
+    }
+  };
+  hold();
+  still.addEventListener("change", hold);
+}
+
 /** The runtime inside a played page, as a script: `designConditions` is it. */
-export const CONDITIONS_RUNTIME = `const designConditions = (${conditionsRuntime.toString()})({ readCondition: ${readCondition.toString()}, conditionHolds: ${conditionHolds.toString()}, pressTaken: ${pressTaken.toString()} }, ${JSON.stringify(FORM_CONDITION)}, ${JSON.stringify(HIDDEN_ATTRIBUTE)}, ${JSON.stringify(PRESS_SELECTOR)});`;
+export const CONDITIONS_RUNTIME = `const designConditions = (${conditionsRuntime.toString()})({ readCondition: ${readCondition.toString()}, conditionHolds: ${conditionHolds.toString()}, pressTaken: ${pressTaken.toString()} }, ${JSON.stringify(FORM_CONDITION)}, ${JSON.stringify(HIDDEN_ATTRIBUTE)}, ${JSON.stringify(PRESS_SELECTOR)});\n(${stillVideos.toString()})();`;

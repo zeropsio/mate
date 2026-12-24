@@ -1967,8 +1967,25 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
         into.width = from.width;
         into.height = from.height;
         if (from.width > 0 && from.height > 0) into.getContext("2d")?.drawImage(from, 0, 0);
+      } else if (from instanceof HTMLVideoElement && from.getAttribute("poster")) {
+        // A video stands at its poster in a page's picture, never at whichever frame it played to,
+        // nor grey before it loaded: the poster as a picture in its place, with its look.
+        const poster = document.createElement("img");
+        for (const attribute of Array.from(from.attributes)) {
+          if (
+            !/^(?:src|poster|autoplay|muted|loop|playsinline|controls|preload)$/u.test(
+              attribute.name,
+            )
+          )
+            poster.setAttribute(attribute.name, attribute.value);
+        }
+        poster.setAttribute("src", from.getAttribute("poster")!);
+        const fit = getComputedStyle(from).objectFit;
+        poster.style.objectFit = fit === "fill" ? "contain" : fit;
+        into.replaceWith(poster);
+        pairs.set(from, poster);
       } else if (from instanceof HTMLVideoElement && from.videoWidth > 0) {
-        // A video stands at the frame it shows, as a canvas in its place with its look.
+        // A video with no poster stands at the frame it shows, as a canvas in its place.
         const frame = document.createElement("canvas");
         for (const attribute of Array.from(from.attributes))
           frame.setAttribute(attribute.name, attribute.value);
@@ -2139,6 +2156,13 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     for (const [from, into] of pairs) {
       if (from instanceof HTMLImageElement && into instanceof HTMLImageElement) {
         const address = from.currentSrc || from.src;
+        if (address && !/^(?:data|blob):/u.test(address)) {
+          pictures.push([into, address]);
+          addresses.add(address);
+        }
+      } else if (from instanceof HTMLVideoElement && into instanceof HTMLImageElement) {
+        // A video standing at its poster: the poster read as any other picture.
+        const address = absolute(from.getAttribute("poster") ?? "");
         if (address && !/^(?:data|blob):/u.test(address)) {
           pictures.push([into, address]);
           addresses.add(address);
