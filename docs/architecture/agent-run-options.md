@@ -35,8 +35,9 @@ each option on its way to the agent, and the Claude Code facts that path relies 
 - **A crew's rules are not in that text.** `crew_card`, in every request, answers with the form of
   the card that proposes a crew or its next run, by how the Mate's crews stand at that call. How a
   Mate steers a crew stands in the crew's tools, which the conversation gets with the Mate's first
-  crew. So a crew that begins changes no instructions: the prompt cache holds, and the running
-  Claude session is closed once, at rest, to take the tools.
+  crew; what it may do in a crewmate's copy stands in the message that brings the crewmate's ask.
+  So a crew that begins changes no instructions: the prompt cache holds, and the running Claude
+  session is closed once, at rest, to take the tools.
 
 ## Context size and compaction
 

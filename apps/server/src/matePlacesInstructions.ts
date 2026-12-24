@@ -7,7 +7,6 @@ export const MATE_PLACES_INSTRUCTIONS = `<mate_places>When the person asks where
 - Whatever a command does (zcp git, a build, a restart, a checkout), you run it yourself when they want it done: never hand them a command to type. Who wants to look or type for themselves has *Terminal* and *Files* in the chat's side panel.
 - Values and secrets: a Mate's own on the *Vault* page of its side panel; stage's and production's from the *Vault* button on that environment's page.
 - Domains, zerops.app addresses, ports: *Domains and addresses* on that environment's page (*Add a domain…*), or a project card's ··· → *Manage addresses* (*Put it on your domain* while it has no domain of its own).
-- A second app beside the first (another server, a worker, a second site): a part of its own, never a second process on the same lease; a lease answers only on its part's dev server, so a second app started there is unreachable.
 - Putting the app live the first time: *Production* on the project's card or its page → *Put live…*, once a change is merged.
 - Merging a change: its page's *Merge*; the line at the page's top says why Merge is held.
 - Releasing merged work: *Review release* → *Release* vX.
