@@ -107,11 +107,11 @@ class SettledAtOnce {
 const refusedFor = (reason: string) =>
   new SettledAtOnce({ _tag: "Done", outcome: { kind: "failed", reason, refused: true } });
 
-/** The words for a guard that stopped a WIP commit. */
+/** What a guard found that stopped a crewmate's work from being saved, as a person reads it too. */
 const GUARD_WORDS: Readonly<Record<Exclude<LaneParkReason, "rewritten">, string>> = {
-  dependencies: "an unignored dependency directory",
-  secrets: "a secret file",
-  size: "a file over the size cap",
+  dependencies: "a dependency folder Git does not ignore",
+  secrets: "a file that holds a secret",
+  size: "a file too big to keep with the code",
 };
 
 /** A Stop whose run is already over, or never ran: the engine's refusals, a Stop done. */
@@ -369,7 +369,7 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
               detail:
                 kept.reason === "rewritten"
                   ? CHANGED_OUTSIDE_WORDS.rewritten
-                  : `its work could not be kept: ${GUARD_WORDS[kept.reason]}: ${kept.paths.join(", ")}`,
+                  : `its work could not be kept because of ${GUARD_WORDS[kept.reason]}: ${kept.paths.join(", ")}`,
             });
         }
       },
@@ -516,7 +516,7 @@ export const makeCrewEngineEffectHandlers = Effect.gen(function* () {
               detail:
                 commit.reason === "rewritten"
                   ? CHANGED_OUTSIDE_WORDS.rewritten
-                  : `the WIP commit stopped on ${GUARD_WORDS[commit.reason]}: ${commit.paths.join(", ")}`,
+                  : `its work could not be saved because of ${GUARD_WORDS[commit.reason]}: ${commit.paths.join(", ")}`,
             } as const);
           case "rework":
           case "frozen":
