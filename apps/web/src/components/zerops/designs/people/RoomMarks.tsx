@@ -1000,12 +1000,12 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom
         later(file, () => {
           const now = store.getState();
           const text = now.files.get(file)?.text;
-          if (text === undefined ? change.theirs === "" : asideStands(change, text)) {
-            const words = takenWords({ file, met, deleted, broughtBack }, now.screenName, by, self);
-            // A press only where it brings back what the sentence names; else the sentence alone.
-            if (backable) now.offerBack({ ...words, change });
-            else now.say(words.line);
-          }
+          const words = takenWords({ file, met, deleted, broughtBack }, now.screenName, by, self);
+          // What happened is said once, whatever stands now; a press only where it still brings
+          // back what the sentence names, the page lacking it.
+          const stands = text === undefined ? change.theirs === "" : asideStands(change, text);
+          if (backable && stands) now.offerBack({ ...words, change });
+          else now.say(words.line);
         });
       }
       if (state.files === before.files && state.ownTexts === before.ownTexts) return;
