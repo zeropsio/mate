@@ -26,6 +26,7 @@ import { land, mergeIn, settleReviews } from "./decide.land.ts";
 import {
   wakeLead,
   followClock,
+  followLongPieces,
   followRenewals,
   dependencyWait,
   draftHold,
@@ -185,7 +186,7 @@ const takeIntoRun = (b: Builder): void => {
 
 /**
  * The run's clock follows its crew's work, each held login waits for its next renewal
- * (`followRenewals`), its pool trees' landings go to
+ * (`followRenewals`), its long pieces for their lead (`followLongPieces`), its pool trees' landings go to
  * the branch they share (`shareLandings`), the crew advances, the pool copies nothing needs go back
  * (`giveBackIdleCopies`), and its lead is woken for what is its
  * to do, knowing whether anything of the crew waits on the person (`crewNeedsYou`, which the caller
@@ -200,5 +201,6 @@ export const settle = (b: Builder, waitsOnPerson: (state: CrewState) => boolean)
   giveBackIdleCopies(b);
   wakeLead(b, waitsOnPerson(b.state));
   followRenewals(b);
+  followLongPieces(b);
   followClock(b);
 };

@@ -54,6 +54,7 @@ import {
   nothingPlannedCard,
   questionCard,
   reviewCard,
+  longPieceCard,
   standsStillCard,
   stoppedCard,
   type SentCard,
@@ -83,6 +84,9 @@ import {
   runLands,
   runOn,
   earlyReviewKey,
+  LONG_PIECE_MS,
+  longPiece,
+  longPieceKey,
   noVerdictKey,
   reviewerElsewhere,
   reviewKey,
@@ -165,6 +169,9 @@ const allLanded = (
 /** The timer that spaces the engine's own wakes of the lead (`LEAD_WAKE_SPACING_MS`). */
 const LEAD_WAKE = "lead-wake";
 
+/** The wake of the next piece at work for long (`followLongPieces`). */
+const PIECE_LONG = "piece-long";
+
 /**
  * Something of the crew waits on its Mate, which moves it once the Mate does: a piece's question
  * about its copy went to the Mate (`mateAsksOf`), or a built piece's landing waits for the Mate's
@@ -211,7 +218,10 @@ export const standing = (
       ? undefined
       : { kind: "plan", key: `plan:${run.id}:${Object.keys(state.tasks).length}`, open };
   }
-  if (Object.values(state.wakes).some((wake) => wake.kind !== LEAD_WAKE)) return undefined;
+  if (
+    Object.values(state.wakes).some((wake) => wake.kind !== LEAD_WAKE && wake.kind !== PIECE_LONG)
+  )
+    return undefined;
   if (waitsOnMate(state)) return undefined;
   const moved = Math.max(
     run.startedAt,
@@ -325,6 +335,7 @@ export const reviewWithLead = (state: CrewState, task: TaskRecord): boolean =>
 const nextWake = (
   state: CrewState,
   waitsOnPerson: boolean,
+  now: number,
 ): { wake: LeadWake; card: SentCard } | undefined => {
   for (const task of tasksInOrder(state)) {
     if (leadTakesStop(state, task) && state.lead.woken[stopKey(task)] === undefined) {
@@ -372,6 +383,16 @@ const nextWake = (
       };
     }
   }
+  for (const task of tasksInOrder(state)) {
+    const long = longPiece(state, task, now);
+    if (long === undefined || long.spans === 0) continue;
+    const key = longPieceKey(task, long.spans);
+    if (state.lead.woken[key] !== undefined) continue;
+    return {
+      wake: { key, kind: "long", taskId: task.id },
+      card: longPieceCard(task, (long.spans * LONG_PIECE_MS) / 3_600_000),
+    };
+  }
   const done = allLanded(state);
   if (done !== undefined) {
     if (state.lead.woken[done.key] !== undefined) return undefined;
@@ -405,7 +426,7 @@ export const wakeLead = (b: Builder, waitsOnPerson: boolean): void => {
   if (run.leadWakes >= LEAD_WAKES_MAX) return;
   // Its login holds it: no wake goes into that limit, nor replaces a turn it holds.
   if (loginHold(b.state, lead.login) !== null) return;
-  const next = nextWake(b.state, waitsOnPerson);
+  const next = nextWake(b.state, waitsOnPerson, b.now);
   if (next === undefined) return;
   const last = b.state.lead.lastWakeAt;
   if (last !== null && b.now < last + LEAD_WAKE_SPACING_MS) {
@@ -588,6 +609,18 @@ export const followRenewals = (b: Builder): void => {
     if (due === null) b.cancel(USAGE_RENEWS, login, "not-held");
     else b.arm(USAGE_RENEWS, login, due, { kind: "engine" });
   }
+};
+
+/** The run's next piece to be at work for another `LONG_PIECE_MS` wakes the crew, and so its lead. */
+export const followLongPieces = (b: Builder): void => {
+  const run = b.state.run;
+  if (run === null) return;
+  const due =
+    runningRun(b.state) === undefined || leadOf(b.state) === undefined
+      ? []
+      : tasksInOrder(b.state).flatMap((task) => longPiece(b.state, task, b.now)?.next ?? []);
+  if (due.length === 0) b.cancel(PIECE_LONG, run.id, "none-at-work");
+  else b.arm(PIECE_LONG, run.id, Math.min(...due), { kind: "engine" });
 };
 
 /** The wake of a held login's next renewal (`followRenewals`). */

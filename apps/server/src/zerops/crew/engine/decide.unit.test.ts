@@ -5128,6 +5128,36 @@ it("CD-REVIEWERBUSY: A finished piece whose reviewer is at work on another one g
   expect([passed, wakes(), w.task(2).state]).toEqual([1, 3, "review"]);
 });
 
+// witness: apps/server/src/zerops/crew/engine/state.ts | const spans = Math.floor((now - begun) / LONG_PIECE_MS); → const spans = 0;
+it("CD-LONGPIECE: A piece its builder has worked on for two hours in a run goes to the lead once, who may have what is better handed in, and once more after every further two; breaks: a builder polishes one piece for half a day, nothing lands and nobody asks why", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  w.press({ _tag: "start", ...LEAD_LANDS }, OTHER);
+  w.quiet();
+  w.run("lead");
+  w.tool("lead", {
+    tool: "propose",
+    plan: [{ owner: "backend", title: "Buttons", brief: "Buttons." }],
+  });
+  w.end("lead");
+  w.quiet();
+  w.start("backend");
+  const hour = 60 * 60_000;
+  const askedAfter = (hours: number): number => {
+    const before = w.turns("lead").length;
+    w.advance(hours * hour);
+    for (const wake of w.armed("piece-long"))
+      if (wake.dueAt <= w.now) w.fire("piece-long", wake.key);
+    const asked = w.turns("lead").length - before;
+    if (asked > 0) {
+      w.run("lead");
+      w.end("lead");
+    }
+    return asked;
+  };
+  expect([askedAfter(1), askedAfter(1), askedAfter(1), askedAfter(1)]).toEqual([0, 1, 0, 1]);
+});
+
 // witness: apps/server/src/zerops/crew/engine/decide.tools.ts |           : { report: reported, review: null }, →           : { report: reported },
 it("CD-REBUILT: A piece sent back and built again carries no verdict on its new version, and its reviewer's send-back stays on the review piece with its time; breaks: the rebuilt piece's sheet leads with the old send-back and offers only Accept it anyway", () => {
   const w = new CrewWorld();

@@ -459,6 +459,25 @@ export const standsStillCard = (state: CrewState, pieces: ReadonlyArray<TaskReco
   };
 };
 
+/** The lead's wake for a piece its builder has worked on for `hours` (`longPiece`): cut it, or let it go on. */
+export const longPieceCard = (task: TaskRecord, hours: number): SentCard => {
+  const why =
+    `@${task.owner} has been at work on it for ${hours} hours and nothing of it is in the landed ` +
+    "code yet.";
+  return {
+    text: lines(`Piece ${task.number} “${task.title}” · at work for ${hours} hours`, [
+      why,
+      `Read what it has with crew_diff (handle ${task.owner}). If that is already better than the ` +
+        `landed code and breaks nothing, tell @${task.owner} with crew_message to report it done ` +
+        "now, and give what is left a piece of its own with crew_propose.",
+      "If it is truly one thing that cannot go in by halves, let it go on: end your turn.",
+    ]),
+    card: taskCardOf(task, "message", why, {
+      links: [{ kind: "crewmate", handle: task.owner }],
+    }),
+  };
+};
+
 /** An answer to a crewmate's question: the lead's reply, or the person's. */
 export const answerCard = (task: TaskRecord, from: string | null, answer: string): SentCard => ({
   text: lines(

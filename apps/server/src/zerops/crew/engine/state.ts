@@ -570,14 +570,15 @@ export interface MissedTurn {
 
 /**
  * A wake the lead was given, by its key; the lead's next run serves it: a piece to review, a
- * crewmate's question, a piece that stopped (`stopped`), the run's planned work all landed
+ * crewmate's question, a piece that stopped (`stopped`), one at work for hours (`long`), the run's
+ * planned work all landed
  * (`finish`), the run with nothing planned and nothing under way (`plan`), or the run with pieces
  * not finished that nothing moves (`still`); the last three are about no task.
  */
 export type LeadWake =
   | {
       readonly key: string;
-      readonly kind: "review" | "question" | "stopped";
+      readonly kind: "review" | "question" | "stopped" | "long";
       readonly taskId: string;
     }
   | { readonly key: string; readonly kind: "finish" | "plan" | "still"; readonly taskId: null };
@@ -1466,6 +1467,31 @@ export const reviewKey = (task: Pick<TaskRecord, "id" | "counters">): string =>
 /** The lead was asked about this piece before its reviewer could begin (`reviewerElsewhere`). */
 export const earlyReviewKey = (task: Pick<TaskRecord, "id" | "counters">): string =>
   `${reviewKey(task)}:early`;
+
+/** How long a builder works on one piece before its lead looks whether to cut it, and again after. */
+export const LONG_PIECE_MS = 2 * 60 * 60_000;
+
+/**
+ * How long a run's piece still in its builder's hands has been at work, in whole spans of
+ * `LONG_PIECE_MS`, and when the next one is over; `undefined` for any other piece.
+ */
+export const longPiece = (
+  state: CrewState,
+  task: TaskRecord,
+  now: number,
+): { readonly spans: number; readonly next: number } | undefined => {
+  const begun = task.attemptRows?.[0]?.startedAt;
+  if (task.state !== "working" && task.state !== "rework") return undefined;
+  if (begun === undefined || task.runId === null || task.runId !== runOn(state)?.id)
+    return undefined;
+  if (state.members[task.owner]?.kind !== "writer") return undefined;
+  const spans = Math.floor((now - begun) / LONG_PIECE_MS);
+  return { spans, next: begun + (spans + 1) * LONG_PIECE_MS };
+};
+
+/** The lead was asked about this piece once it had been at work for so many spans (`longPiece`). */
+export const longPieceKey = (task: Pick<TaskRecord, "id">, spans: number): string =>
+  `long:${task.id}:${spans}`;
 
 /** The lead ended its first turn on this piece's review with no verdict (`settleLead`). */
 export const noVerdictKey = (task: Pick<TaskRecord, "id" | "counters">): string =>
