@@ -82,6 +82,7 @@ import { allCandidateListingAtom } from "~/zerops/useZeropsCandidates";
 import { FixedNowContext } from "~/zerops/useNowMs";
 import { zeropsMatesAtom } from "~/zerops/useZeropsMates";
 import type { ZeropsSessionValue } from "~/zerops/ZeropsSessionProvider";
+import { useRightPanelStore, type ThreadRightPanelState } from "~/rightPanelStore";
 
 import { NOW } from "./time.fixtures";
 
@@ -180,6 +181,8 @@ export interface FlowEvidence {
   readonly refusals?: Readonly<Record<string, HqWriteRefusal>>;
   /** The person's settings on this device, as Settings holds them (its Labs switches). */
   readonly clientSettings?: ClientSettingsPatch;
+  /** Conversations' side panels as the person left them, by thread key (`useRightPanelStore`). */
+  readonly rightPanels?: Readonly<Record<string, ThreadRightPanelState>>;
   /** The picture ask's step open in Adobe Express, its card saying so (`useExpressOpen`). */
   readonly expressWorking?: { readonly key: string; readonly step: number };
   /**
@@ -424,6 +427,10 @@ function withEvidence(evidence: FlowEvidence, view: ReactElement): ReactElement 
   if (addMateTo !== undefined) useNewMateDialog.getState().ask(addMateTo);
   // Every state says what is open in Express, so a state swapped in place never keeps another's.
   useExpressOpen.getState().work(evidence.expressWorking ?? null);
+  if (evidence.rightPanels !== undefined) {
+    const panels = evidence.rightPanels;
+    useRightPanelStore.setState((store) => ({ byThreadKey: { ...store.byThreadKey, ...panels } }));
+  }
   const candidates =
     atomSeeds?.candidates ??
     (arrivals.some((arrival) => arrival.candidates !== undefined) ? UNREAD_CANDIDATES : undefined);
