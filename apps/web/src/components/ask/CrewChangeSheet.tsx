@@ -1,11 +1,11 @@
 /**
  * A crew's task in its side panel: its lifecycle card in the expanded mode (`WorkCardSheet`), the
  * same answer the card draws (`crewOnCard`). Its head is the card's at the sheet's scale — its
- * seat's mark until a Draft numbers it, its title — with the card's path under it; then the crew as a crew is
- * drawn everywhere, its name over its line-up at 44, each face at what it is at; then what the
- * card says and offers the reader, word for word and press for press; and under a rule the folds:
- * Pieces, every piece of the plan with who builds it and where it stands, Used, what the task used
- * of what it may use, and Brief, the task as its Mate wrote it for the crew. Its ··· holds the
+ * seat's mark until a Draft numbers it, its title — with the card's path under it; then the crew's
+ * one line, the reader's part and every piece under it, the very block the card holds
+ * (`CrewLineBlock`); then what else the card says and offers, word for word and press for press; and
+ * under a rule the folds: Used, what the task used of what it may use, and Brief, the task as its
+ * Mate wrote it for the crew. Its ··· holds the
  * card's own quiet ways (Stop, Finish, Not now, the Mate alone). Once a Draft holds the
  * work, the change's own steps stand where the crew's words did (`change`).
  */
@@ -14,17 +14,23 @@ import {
   CREW_TASK_WORDS,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type { ProcessMate, ProcessReader } from "@t3tools/client-runtime/zerops/work/processSteps";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 
 import { Progress } from "../ui/progress";
-import { ChangeCardExpanded, HeadSeat, WorkPath } from "../zerops/process/ChangeCard";
+import { Text } from "../ui/text";
+import {
+  ChangeCardExpanded,
+  CrewLineBlock,
+  HeadSeat,
+  WorkPath,
+} from "../zerops/process/ChangeCard";
 import { ProcessLine } from "../zerops/process/ProcessLine";
 import { WorkCardSheet } from "../zerops/review/WorkSheet";
 import { ReviewSection, useReviewFold } from "../zerops/review/ZeropsReviewSurface";
 import { TaskBrief } from "../zerops/TaskBrief";
 import type { CrewTaskChange } from "./CrewChangeCard";
-import { type CrewCardActions, type CrewOnCard, crewLineUpSeats } from "./crewOnCard.logic";
-import { CrewPieceList, CrewPresses, CrewProposed, CrewTurn, CrewWords } from "./CrewWorker";
+import { type CrewCardActions, type CrewOnCard, crewHoldsPieces } from "./crewOnCard.logic";
+import { crewHasWords, CrewPresses, CrewProposed, CrewTurn, CrewWords } from "./CrewWorker";
 
 /** Time first, then what it spent, then the plan: how a person reads a task's use. */
 
@@ -59,34 +65,50 @@ export function CrewChangeSheet({
   /** The caller's clock, for a still picture of its progress. */
   readonly nowMs?: number | undefined;
 }) {
-  // Its pieces stand open while its crew is at them; once a Draft leads, behind their heading.
-  const piecesFold = useReviewFold(crew.leads && crew.pieces.length > 0);
+  // Its pieces stand open while its crew is at them; once a Draft leads, behind its line.
+  const [piecesOpen, setPiecesOpen] = useState(crew.leads && crewHoldsPieces(crew));
   const usedFold = useReviewFold(false);
   const briefFold = useReviewFold(crew.offered);
   const leads = crew.leads || change === undefined;
+  const run = crew.progress;
+  // Who does it, as the card draws it: the crew's one line, the reader's part, its pieces.
   const who: ReactNode = (
     <div className="pt-4">
-      <CrewProposed
-        crew={crew}
-        {...(crew.lineUp === null
-          ? { seats: crewLineUpSeats(crew), you: crew.you, faceOpens: actions.faceOpens }
-          : {})}
-      />
+      {crew.lineUp === null ? (
+        <div className="grid min-w-0 gap-2">
+          {/* Over its line: beside seven faces a longer name has no room here. */}
+          <Text render={<h4 />} truncate variant="heading">
+            {crew.name}
+          </Text>
+          <CrewLineBlock
+            actions={actions}
+            crew={crew}
+            named={false}
+            onFold={() => setPiecesOpen(!piecesOpen)}
+            open={piecesOpen}
+            yours={
+              leads && crew.waits ? (
+                <CrewTurn actions={actions} crew={crew} listed={piecesOpen} />
+              ) : null
+            }
+          />
+        </div>
+      ) : (
+        <CrewProposed crew={crew} />
+      )}
     </div>
   );
-  const run = crew.progress;
-  // What the card says and offers; with nothing of either, no room is held for it.
+  const turn = crew.lineUp !== null && crew.waits;
+  // What the card says and offers beside that; with nothing of either, no room is held for it.
   const says =
-    crew.over !== null ||
-    crew.notice !== null ||
-    crew.notes.length > 0 ||
+    crewHasWords(crew) ||
     run !== null ||
-    crew.reply !== null ||
-    crew.presses.length > 0;
+    turn ||
+    (!crew.waits && (crew.reply !== null || crew.presses.length > 0));
   const now =
     !leads || !says ? null : (
       <div className="grid min-w-0 gap-3 pt-4">
-        {crew.waits ? <CrewTurn actions={actions} crew={crew} listed={piecesFold.open} /> : null}
+        {turn ? <CrewTurn actions={actions} crew={crew} /> : null}
         <CrewWords crew={crew} />
         {run === null ? null : (
           <Progress
@@ -149,15 +171,6 @@ export function CrewChangeSheet({
       onClose={onClose}
       title={title}
     >
-      {crew.pieces.length === 0 ? null : (
-        <ReviewSection
-          count={String(crew.pieces.length)}
-          fold={piecesFold}
-          title={CREW_TASK_WORDS.pieces}
-        >
-          <CrewPieceList actions={actions} crew={crew} />
-        </ReviewSection>
-      )}
       {usage.length === 0 ? null : (
         <ReviewSection fold={usedFold} title={CREW_TASK_WORDS.used}>
           <dl className="m-0 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-6 gap-y-1.5 text-line">

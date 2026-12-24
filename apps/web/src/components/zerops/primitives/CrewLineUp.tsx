@@ -4,8 +4,8 @@
  * under each. A crew shown before it stands, the Mate's proposal: who would sit where, at a glance.
  * A crew that stands is a list of its people instead (`CrewSection`). Its view model is `crewLineUp`'s.
  *
- * - A face's corner is state only: the kit's spinner while it works, the needs-you dot while it
- *   asks (its face wears `needs`), the failed dot where its set-up failed.
+ * - Whoever works stands in the turning ring, as everywhere; a face's corner is state only: the
+ *   needs-you dot while it asks (its face wears `needs`), the failed dot where its set-up failed.
  * - A crewmate with a press is one press over face and name, lit on the item's hover ground; the
  *   reader ("You") is never a press. A ghost seat is the dashed ring of nobody's seat, and says
  *   what whoever sits there does.
@@ -15,7 +15,7 @@
  * - Wider than its container, the Builds group wraps its faces onto a second line under its own
  *   caption: never clipped, never scaled.
  * - A face, the reader or a ghost seat coming or going glides in width as it fades, so its
- *   neighbours slide; a corner's change cross-fades. With reduced motion, only opacity changes.
+ *   neighbours slide. With reduced motion, only opacity changes.
  */
 import { CREW_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import type {
@@ -28,14 +28,13 @@ import type {
 } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import type { CrewMemberKind } from "@t3tools/contracts";
 import { ChevronDownIcon } from "lucide-react";
-import { useState, type TransitionEvent } from "react";
+import { type ReactNode, useState, type TransitionEvent } from "react";
 
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
 
 import { Button } from "../../ui/button";
 import { Dot } from "../../ui/dot";
-import { Spinner } from "../../ui/spinner";
 import { Text } from "../../ui/text";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../ui/tooltip";
 import { MateFace } from "./MateFace";
@@ -48,6 +47,8 @@ export interface CrewLineUpProps {
   readonly onFace?: ((handle: string) => void) | undefined;
   /** Which faces `onFace` opens; absent, every face is a press where `onFace` is given. */
   readonly pressable?: ((handle: string) => boolean) | undefined;
+  /** What stands under a crewmate's name, where its card shows more than who sits where. */
+  readonly under?: ((handle: string) => ReactNode) | undefined;
   /** Places it (margin, width). */
   readonly className?: string | undefined;
 }
@@ -55,7 +56,7 @@ export interface CrewLineUpProps {
 /** Everything that changes with the line-up's size. */
 interface Look {
   readonly face: 44 | 36 | 32;
-  /** Between the groups: 32, 24 at 32. */
+  /** Between the groups: 32, 16 at 32, where seven people stand on a phone's one line. */
   readonly groups: string;
   /** Between a group's faces, and the margin that takes that gap back while one comes or goes. */
   readonly faces: string;
@@ -68,8 +69,6 @@ interface Look {
   readonly room: string;
   readonly caption: "label" | "small";
   readonly name: string;
-  /** The corner's disc. */
-  readonly badge: string;
 }
 
 const LOOK: Record<CrewLineUpSize, Look> = {
@@ -84,24 +83,22 @@ const LOOK: Record<CrewLineUpSize, Look> = {
     room: "min-w-11 max-w-18",
     caption: "label",
     name: "text-line font-medium text-foreground",
-    badge: "size-4",
   },
   36: {
     face: 36,
     groups: "gap-x-8",
-    faces: "gap-x-2 gap-y-2",
-    tuck: "-ms-2",
-    tuckFrom: "starting:-ms-2",
+    faces: "gap-x-3 gap-y-2",
+    tuck: "-ms-3",
+    tuckFrom: "starting:-ms-3",
     under: "gap-2",
     named: "gap-1.5",
     room: "min-w-9 max-w-18",
     caption: "label",
     name: "text-line font-medium text-foreground",
-    badge: "size-4",
   },
   32: {
     face: 32,
-    groups: "gap-x-6",
+    groups: "gap-x-4",
     faces: "gap-x-2 gap-y-1.5",
     tuck: "-ms-2",
     tuckFrom: "starting:-ms-2",
@@ -110,7 +107,6 @@ const LOOK: Record<CrewLineUpSize, Look> = {
     room: "min-w-8 max-w-14",
     caption: "small",
     name: "text-caption font-medium text-foreground",
-    badge: "size-3.75",
   },
 };
 
@@ -127,7 +123,7 @@ const GHOST_STROKE: Record<CrewLineUpSize, number> = { 44: 0.55, 36: 0.67, 32: 0
 const GLIDE =
   "grid transition-[grid-template-columns,opacity,margin] duration-200 ease-out motion-reduce:transition-opacity";
 
-export function CrewLineUp({ lineUp, onFace, pressable, className }: CrewLineUpProps) {
+export function CrewLineUp({ lineUp, onFace, pressable, under, className }: CrewLineUpProps) {
   const look = LOOK[lineUp.size];
   return (
     <div
@@ -142,6 +138,7 @@ export function CrewLineUp({ lineUp, onFace, pressable, className }: CrewLineUpP
           onFace={onFace}
           pressable={pressable}
           size={lineUp.size}
+          under={under}
         />
       ))}
     </div>
@@ -174,12 +171,14 @@ function Group({
   look,
   onFace,
   pressable,
+  under,
 }: {
   readonly group: CrewLineUpGroup;
   readonly size: CrewLineUpSize;
   readonly look: Look;
   readonly onFace: CrewLineUpProps["onFace"];
   readonly pressable: CrewLineUpProps["pressable"];
+  readonly under: CrewLineUpProps["under"];
 }) {
   const { drawn, arrived, faded } = useComings(itemsOf(group));
   // Builds alone gives up width: its faces wrap under its caption rather than the line overflow.
@@ -234,6 +233,7 @@ function Group({
                     pressable === undefined || pressable(item.face.handle) ? onFace : undefined
                   }
                   size={size}
+                  under={under?.(item.face.handle)}
                 />
               ) : item.kind === "you" ? (
                 <YouSeat look={look} you={item.you} />
@@ -298,12 +298,14 @@ function FaceSeat({
   size,
   look,
   onFace,
+  under,
 }: {
   readonly face: CrewLineUpFace;
   readonly kind: CrewMemberKind;
   readonly size: CrewLineUpSize;
   readonly look: Look;
   readonly onFace: CrewLineUpProps["onFace"];
+  readonly under: ReactNode;
 }) {
   const body = (
     <span
@@ -323,8 +325,14 @@ function FaceSeat({
         data-marked={face.marked ? "" : undefined}
       />
       <span className={cn("relative", FACE_BOX[size])}>
-        <MateFace shape={face.shape} size={look.face} state={face.mood} tint={face.tint} />
-        <FaceCorner corner={face.corner} look={look} />
+        <MateFace
+          ring={face.corner === "working"}
+          shape={face.shape}
+          size={look.face}
+          state={face.mood}
+          tint={face.tint}
+        />
+        <FaceCorner corner={face.corner} />
       </span>
       <span className="relative flex max-w-full min-w-0 items-center gap-0.5">
         <span
@@ -342,6 +350,7 @@ function FaceSeat({
           {face.note}
         </span>
       )}
+      {under == null ? null : <span className="relative -mt-0.5 flex">{under}</span>}
     </span>
   );
   return (
@@ -369,60 +378,10 @@ function FaceSeat({
   );
 }
 
-/**
- * A face's corner: a disc on its lower end corner holding the state's one mark. A change
- * cross-fades: the old mark fades where it stood as the new one fades in; once nothing is left to
- * show, the disc fades and is gone.
- */
-function FaceCorner({
-  corner,
-  look,
-}: {
-  readonly corner: CrewFaceCorner | null;
-  readonly look: Look;
-}) {
-  const [shown, setShown] = useState<{
-    readonly marks: ReadonlyArray<CrewFaceCorner>;
-    readonly at: CrewFaceCorner | null;
-    readonly changed: boolean;
-  }>({ marks: corner === null ? [] : [corner], at: corner, changed: false });
-  if (shown.at !== corner)
-    setShown({
-      marks:
-        corner === null || shown.marks.includes(corner) ? shown.marks : [...shown.marks, corner],
-      at: corner,
-      changed: true,
-    });
-  if (shown.marks.length === 0) return null;
-  const settle = (mark: CrewFaceCorner) => (event: TransitionEvent) => {
-    if (event.target !== event.currentTarget || event.propertyName !== "opacity") return;
-    setShown((now) => ({ ...now, marks: now.marks.filter((kept) => kept !== mark) }));
-  };
-  return (
-    <span
-      className={cn(
-        "absolute -end-0.5 -bottom-0.5 grid place-items-center rounded-full bg-(--mark-ground,var(--color-card)) ring-1 ring-border transition-opacity duration-200 ease-out",
-        look.badge,
-        corner === null ? "opacity-0" : shown.changed && "starting:opacity-0",
-      )}
-    >
-      {shown.marks.map((mark) => (
-        <span
-          className={cn(
-            "col-start-1 row-start-1 grid place-items-center transition-opacity duration-200 ease-out",
-            mark === corner ? shown.changed && "starting:opacity-0" : "opacity-0",
-          )}
-          key={mark}
-          onTransitionEnd={mark === corner ? undefined : settle(mark)}
-        >
-          {mark === "working" ? (
-            <Spinner aria-hidden="true" size="xs" tone="busy" />
-          ) : (
-            <Dot tone={mark === "asks" ? "warning" : "danger"} />
-          )}
-        </span>
-      ))}
-    </span>
+/** A face's corner: amber while it asks the reader, red where it failed. Work is its ring's to say. */
+function FaceCorner({ corner }: { readonly corner: CrewFaceCorner | null }) {
+  return corner === null || corner === "working" ? null : (
+    <Dot corner="top-end" tone={corner === "asks" ? "warning" : "danger"} />
   );
 }
 
@@ -439,7 +398,7 @@ function YouSeat({ you, look }: { readonly you: CrewLineUpYou; readonly look: Lo
     >
       <span className="relative flex">
         <PersonAvatar name={you.name} picture={you.picture ?? null} size={look.face} />
-        <FaceCorner corner={you.waits === true ? "asks" : null} look={look} />
+        <FaceCorner corner={you.waits === true ? "asks" : null} />
       </span>
       <span
         className={cn("line-clamp-2 max-w-full text-center text-balance wrap-anywhere", look.name)}

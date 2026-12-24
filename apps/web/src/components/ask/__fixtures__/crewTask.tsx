@@ -131,7 +131,8 @@ function runOf(input: CrewRunCardInput, frame: CrewTaskFrame): CrewRunCard | nul
   });
 }
 
-function crewOf(state: CrewTaskCardState, frame: CrewTaskFrame): CrewOnCard | null {
+/** The crew a still draws, as its card reads it. */
+export function stillCrew(state: CrewTaskCardState, frame: CrewTaskFrame): CrewOnCard | null {
   return crewOnCard({
     proposal: state.proposal ?? null,
     pressed: state.pressed ?? false,
@@ -171,7 +172,7 @@ export function CrewTaskStill({
   /** What the reader wrote on it; a still does nothing. */
   readonly onReply?: (reply: CrewCardReply, text: string) => void;
 }) {
-  const crew = given === undefined ? crewOf(state, frame) : given;
+  const crew = given === undefined ? stillCrew(state, frame) : given;
   if (crew === null) return null;
   return (
     <CrewChangeCard
@@ -295,7 +296,7 @@ function usePlayedCard(
     );
     return () => timers.forEach((timer) => window.clearTimeout(timer));
   }, [started, play]);
-  const crew = crewOf(shown, frame);
+  const crew = stillCrew(shown, frame);
   const record = shown.run?.crew ?? null;
   const working = crewPressState(press, record)?.stage === "working";
   const tag = press?.command._tag;

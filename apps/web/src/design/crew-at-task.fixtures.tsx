@@ -1,0 +1,139 @@
+/**
+ * A crew at its task from its own side, for every page that opens the crews' card: five who build,
+ * a lead and a reviewer, on a plan with pieces in every state; and a small crew of two.
+ */
+import type { CrewTask, Crewmate } from "@t3tools/contracts";
+
+import { type CrewTaskCardState, stillCrew } from "~/components/ask/__fixtures__/crewTask";
+import { CrewAtTask } from "~/components/ask/CrewAtTask";
+import type { CrewCardActions } from "~/components/ask/crewOnCard.logic";
+import type { CrewRunCardInput } from "~/components/ask/crewRunCard.logic";
+import { type MatePopoverRow, WorkLead } from "~/components/chat/appBar/AppBarPopovers";
+
+import { FRAME, run } from "./crew-task.fixtures";
+
+const nothing = () => {};
+
+/** The run of `id` under another crew and other pieces. */
+const runWith = (
+  id: Parameters<typeof run>[0],
+  crew: (
+    at: NonNullable<CrewRunCardInput["crew"]>,
+  ) => Partial<NonNullable<CrewRunCardInput["crew"]>>,
+  rest: Partial<CrewRunCardInput> = {},
+): CrewRunCardInput => {
+  const input = run(id);
+  return { ...input, crew: { ...input.crew!, ...crew(input.crew!) }, ...rest };
+};
+
+const BUILDING = run("working").crew!;
+const builder = (handle: string, displayName: string, tint: Crewmate["tint"]): Crewmate => ({
+  ...BUILDING.crewmates.find((each) => each.handle === "frontend")!,
+  handle,
+  displayName,
+  tint,
+});
+/** Five who build, a lead and a reviewer: the crew a long task has. */
+const SEVEN: ReadonlyArray<Crewmate> = [
+  ...BUILDING.crewmates.filter((each) => each.kind === "lead"),
+  builder("kit", "Kit", "coral"),
+  builder("mira", "Mira", "olive"),
+  builder("theo", "Theo", "rose"),
+  builder("edda", "Edda", "sand"),
+  builder("pax", "Pax", "amber"),
+  { ...BUILDING.crewmates.find((each) => each.kind === "reader")!, tint: "slate" },
+];
+const TASK_OF = BUILDING.board.tasks.find((each) => each.id === "piece-3")!;
+const made = (
+  n: number,
+  title: string,
+  owner: string,
+  state: CrewTask["state"],
+  rest: Partial<CrewTask> = {},
+): CrewTask => ({
+  ...TASK_OF,
+  id: `made-${String(n)}`,
+  number: 200 + n,
+  title,
+  owner,
+  state,
+  ...rest,
+});
+export const AT_WORK = runWith(
+  "working",
+  () => ({
+    crewmates: SEVEN,
+    board: {
+      tasks: [
+        made(1, "Grid: every product on one page", "kit", "landed"),
+        made(2, "Pictures: three sizes of each", "mira", "landed"),
+        made(3, "Search: find a product by its name", "theo", "landed"),
+        made(4, "Zoom: a closer look at a picture", "edda", "landed"),
+        made(5, "Badges: sold out and the last few", "pax", "landed"),
+        made(6, "Prices: in the shopper's currency", "kit", "landed"),
+        made(7, "Sort: by price and by what is new", "mira", "discarded"),
+        made(8, "Compare: two products side by side", "theo", "discarded"),
+        made(9, "Filters: size, colour and price in one row", "kit", "working"),
+        made(10, "Phone: the grid under a thumb", "mira", "working"),
+        made(11, "Stock: nobody buys what is already gone", "edda", "working"),
+        made(12, "Empty pages say what to do next", "pax", "working"),
+        made(13, "Product page: every picture opens and closes again", "theo", "review", {
+          reviewing: ["vale"],
+        }),
+        made(
+          14,
+          "Filters: what was picked last time, and a way to clear it all at once",
+          "kit",
+          "queued",
+        ),
+        made(15, "Product page: three more products under each", "theo", "queued"),
+      ],
+    },
+  }),
+  { working: new Set(["kit", "mira", "edda", "pax", "vale"]) },
+);
+export const SMALL = runWith(
+  "working",
+  (at) => ({
+    crewmates: at.crewmates.filter(({ handle }) => handle === "lead" || handle === "frontend"),
+    board: {
+      tasks: [
+        made(1, "Grid: every product on one page", "frontend", "landed"),
+        made(2, "Filters: size, colour and price in one row", "frontend", "working"),
+        made(3, "Empty pages say what to do next", "frontend", "queued"),
+      ],
+    },
+  }),
+  { working: new Set(["frontend"]) },
+);
+
+const ACTIONS: CrewCardActions = {
+  onPress: nothing,
+  onReply: nothing,
+  onMenu: nothing,
+  onPiece: nothing,
+  faces: FRAME.faces,
+  onOpenChat: nothing,
+  faceOpens: () => nothing,
+};
+
+/** The crews' card's own part of a crew at its task, in the state its run is in. */
+export function CrewAtTaskStill({
+  card = { run: AT_WORK },
+  row,
+  picked = null,
+}: {
+  readonly card?: CrewTaskCardState;
+  readonly row: MatePopoverRow;
+  readonly picked?: string | null;
+}) {
+  const crew = stillCrew(card, FRAME);
+  return crew === null ? null : (
+    <CrewAtTask
+      actions={ACTIONS}
+      crew={crew}
+      picked={picked}
+      task={{ mark: <WorkLead row={row} />, title: row.title, onOpen: nothing }}
+    />
+  );
+}

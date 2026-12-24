@@ -139,7 +139,7 @@ export function CrewBuiltPieces({
           <PiecesMeter meter={end.meter} words={crewPiecesCount(end.meter.done, end.meter.total)} />
         </CrewPiecesFold>
       </span>
-      <CrewPieces actions={read.actions} crew={read.crew} open={open} />
+      <CrewPieces actions={read.actions} crew={read.crew} open={open} ruled />
     </div>
   );
 }

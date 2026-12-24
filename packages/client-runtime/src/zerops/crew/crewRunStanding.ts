@@ -1416,6 +1416,26 @@ export function crewRunPieceWords(
 ) {
   return { place: placeOf(), words: pieceWords() };
 
+  /** Whom its Accept waits for (`crewAcceptWaits`): its reviewers, or its builder still at it. */
+  function judgedBy() {
+    return crewAcceptWaits(
+      piece.task,
+      snapshot.crewmates.map((crewmate) => ({
+        handle: crewmate.handle,
+        name: crewmate.displayName,
+        working: false,
+      })),
+    );
+  }
+
+  /** The lead's name where the lead judges it; `null` where nobody of the crew does. */
+  function leadReviews(): string | null {
+    const lead = snapshot.crewmates.find((mate) => mate.kind === "lead");
+    return piece.kind === "checking" && piece.byLead === true && lead !== undefined
+      ? lead.displayName
+      : null;
+  }
+
   /** What a piece's row in the fold adds to its group's name; `null` where the group says it all. */
   function pieceWords(): string | null {
     // Its builder's copy did not start on dev at its last Show on dev: why, beside the piece it
@@ -1461,19 +1481,10 @@ export function crewRunPieceWords(
         return piece.after?.state === "parked" ? `Waits for ${after}` : `After ${after}`;
       case "checking": {
         // Its reviewers judge it: who, as its sheet says it (`crewAcceptWaits`); else its lead.
-        const waits = crewAcceptWaits(
-          piece.task,
-          snapshot.crewmates.map((crewmate) => ({
-            handle: crewmate.handle,
-            name: crewmate.displayName,
-            working: false,
-          })),
-        );
+        const waits = judgedBy();
         if (waits !== null) return crewAcceptWaitsWords(waits);
-        const lead = snapshot.crewmates.find((mate) => mate.kind === "lead");
-        return piece.byLead === true && lead !== undefined
-          ? CREW_PROCESS_WORDS.pieceReviewing(lead.displayName)
-          : null;
+        const lead = leadReviews();
+        return lead === null ? null : CREW_PROCESS_WORDS.pieceReviewing(lead);
       }
       case "builds":
       case "added":
@@ -1514,8 +1525,12 @@ export function crewRunPieceWords(
         return CREW_YOUR_ROW.review;
       case "theirs":
         return piece.lane === "build" ? "Asks" : "Ready";
-      case "checking":
-        return "Checking";
+      // Who is at it, where someone is; else its checks run by themselves.
+      case "checking": {
+        const waits = judgedBy();
+        const names = waits?.kind === "reviewing" ? waits.names : [leadReviews() ?? []].flat();
+        return names.length === 0 ? "Checking" : CREW_PROCESS_WORDS.pieceReviewers(names);
+      }
       case "added":
         return "Done";
       case null:

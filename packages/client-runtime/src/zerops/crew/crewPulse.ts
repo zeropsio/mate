@@ -12,7 +12,6 @@ import {
   type MateShapeId,
   type MateTintId,
 } from "@t3tools/shared/brand";
-import { crewCountsAsPiece } from "@t3tools/shared/crewPieces";
 import type { CrewDigest } from "@t3tools/shared/mateLink";
 
 import { crewPieceTime, type CrewPieceTime } from "./crewPieceTime.ts";
@@ -336,20 +335,6 @@ export interface CrewPulsePiece {
   readonly time: CrewPieceTime | null;
 }
 
-/** The pieces of a crew's run under way, and those that wait their turn after them. */
-export interface CrewPulsePieces {
-  readonly pieces: ReadonlyArray<CrewPulsePiece>;
-  /** In the plan's order, each with the crewmate it is given to. */
-  readonly next: ReadonlyArray<{
-    readonly taskId: string;
-    readonly title: string;
-    readonly handle: string;
-  }>;
-}
-
-/** A piece of the plan nobody is on yet, a plan still to be accepted included. */
-const WAITS_ITS_TURN: ReadonlySet<CrewTask["state"]> = new Set(["proposed", "queued"]);
-
 /** A piece someone is on: given out and not yet built. */
 const UNDER_WAY: ReadonlySet<CrewTask["state"]> = new Set(["working", "rework", "blocked"]);
 
@@ -362,7 +347,7 @@ const UNDER_WAY: ReadonlySet<CrewTask["state"]> = new Set(["working", "rework", 
 export function crewPulsePieces(input: {
   readonly snapshot: Pick<CrewSnapshot, "pulse" | "board" | "run" | "crewmates">;
   readonly mateName: string;
-}): CrewPulsePieces | null {
+}): ReadonlyArray<CrewPulsePiece> | null {
   const { snapshot, mateName } = input;
   const who = crewPulseWho(snapshot);
   if (who === null) {
@@ -374,7 +359,7 @@ export function crewPulsePieces(input: {
       why: null,
       time: crewPieceTime(task, true),
     }));
-    return own.length === 0 ? null : { pieces: own, next: [] };
+    return own.length === 0 ? null : own;
   }
   const tasks = crewRunTasks(snapshot.board.tasks, snapshot.run);
   const titleOf = (task: CrewTask) => {
@@ -383,7 +368,7 @@ export function crewPulsePieces(input: {
     const name = crewTaskName(reviewed?.title ?? task.title);
     return reviewed === undefined ? name : CREW_PULSE_WORDS.review(name);
   };
-  const pieces = tasks
+  return tasks
     .filter((task) => UNDER_WAY.has(task.state))
     .map((task): CrewPulsePiece => {
       const moves = who.has(task.owner);
@@ -411,8 +396,4 @@ export function crewPulsePieces(input: {
         time: crewPieceTime(task, snapshot.run?.state === "running"),
       };
     });
-  const next = tasks
-    .filter((task) => WAITS_ITS_TURN.has(task.state) && crewCountsAsPiece(task))
-    .map((task) => ({ taskId: task.id, title: titleOf(task), handle: task.owner }));
-  return { pieces, next };
 }

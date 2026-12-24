@@ -296,7 +296,7 @@ it("CA-LEADREVIEWS: In a run its lead lands, a built piece is the lead's to judg
   };
   expect(seen([])).toEqual({
     kind: "checking",
-    place: "Checking",
+    place: "Lead reviews",
     words: `${lead.displayName} is reviewing it`,
     waits: undefined,
   });

@@ -27,6 +27,7 @@ import {
   type MateBarAct,
   type MateBarCrewInput,
   type MateBarRelease,
+  type MateBarCrew,
   type MateBarRow,
   type ReleaseOpens,
 } from "@t3tools/client-runtime/zerops/mateBar";
@@ -42,7 +43,10 @@ import {
   type ReactNode,
 } from "react";
 
+import { CrewAtTask } from "~/components/ask/CrewAtTask";
 import { useCrewRunNow } from "~/components/ask/CrewRunCard";
+import { useCrewRunSheet } from "~/components/ask/useCrewRunSheet";
+import { useCrewTaskFrame } from "~/components/ask/useCrewTaskCard";
 import { useMateSettingsLocation } from "~/components/settingsNext/mates/useMateSettingsLocation";
 import { crewCopies } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import { githubHoldLocation } from "~/components/zerops/gitMirror.logic";
@@ -106,6 +110,7 @@ import {
   WorkRowBusy,
   WorkRowWords,
   type MatePopoverRow,
+  WorkLead,
 } from "./AppBarPopovers";
 import { CrewRestingTask } from "~/components/zerops/crew/CrewRestingTask";
 import { CrewsCard } from "./CrewsCard";
@@ -276,6 +281,32 @@ function MateCrewmateRows({ close, ...here }: CrewmateHere & { readonly close: (
   return <CrewmateSheetRows {...useCrewmatePresses(here)} close={close} name={here.name} />;
 }
 
+/** The crew at its task, read as its work's own sheet reads it (`useCrewRunSheet`). */
+function MateCrewAtTask({
+  crew,
+  row,
+  environmentId,
+  ...rest
+}: Pick<Parameters<typeof useCrewWaits>[0], "environmentId"> & {
+  readonly crew: MateBarCrew;
+  readonly row: MatePopoverRow;
+} & Pick<ComponentProps<typeof CrewAtTask>, "still" | "also" | "picked">) {
+  const { read, dialog } = useCrewRunSheet({ environmentId, crewId: crew.id }, () => {});
+  return (
+    <>
+      {read === null ? null : (
+        <CrewAtTask
+          actions={read.actions}
+          crew={read.crew}
+          {...rest}
+          task={{ mark: <WorkLead row={row} />, title: row.title, onOpen: row.onOpen }}
+        />
+      )}
+      {dialog}
+    </>
+  );
+}
+
 /** The crews' card, whose crews' runs are read only while it stands. */
 function MateCrewsCard({
   environmentId,
@@ -284,16 +315,28 @@ function MateCrewsCard({
   threadRef,
   watching,
   ...card
-}: Omit<ComponentProps<typeof CrewsCard>, "runs" | "waits" | "resting"> &
+}: Omit<ComponentProps<typeof CrewsCard>, "runs" | "waits" | "resting" | "atTask" | "you"> &
   Omit<Parameters<typeof useCrewWaits>[0], "mateName"> & {
     readonly projectId: string | undefined;
   }) {
   const owner = useCrewsWaitFor(projectId, watching);
   const runs = useCrewCardRuns(environmentId, card.mateName, owner);
   const waits = useCrewWaits({ environmentId, threadRef, mateName: card.mateName, run, watching });
+  const { you } = useCrewTaskFrame(environmentId);
   return (
     <CrewsCard
       {...card}
+      atTask={(crew, row, also) => (
+        <MateCrewAtTask
+          also={also}
+          crew={crew}
+          environmentId={environmentId}
+          key={crew.id}
+          picked={card.crewmate?.crewId === crew.id ? card.crewmate.handle : null}
+          row={row}
+          still={runs[crew.id]?.still ?? null}
+        />
+      )}
       resting={(crew) => (
         <CrewRestingTask
           crew={crew}
@@ -305,6 +348,7 @@ function MateCrewsCard({
       )}
       runs={runs}
       waits={waits}
+      you={you}
     />
   );
 }

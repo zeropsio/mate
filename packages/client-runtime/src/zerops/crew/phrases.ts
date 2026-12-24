@@ -446,6 +446,9 @@ export const CREW_PROCESS_WORDS = {
     `Built, waits for ${owner === "you" ? "your" : `${owner}'s`} Accept`,
   /** A reviewer of the crew has a built piece: its Accept waits on them. */
   pieceReviewing: (reviewer: string) => `${reviewer} is reviewing it`,
+  /** The same on the piece's row, beside its title: who reviews it now. */
+  pieceReviewers: (names: ReadonlyArray<string>) =>
+    `${listWords(names)} ${oneOrMany(names.length, "reviews", "review")}`,
   /** A piece in the task's work, said on its row before when it went in. */
   pieceDone: "Done",
   /** Ends a run whose pieces are all in: its lead's own act, the person's where it has none. */

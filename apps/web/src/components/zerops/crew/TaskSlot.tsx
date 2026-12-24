@@ -12,6 +12,7 @@ import { type ReactElement, type ReactNode, useState } from "react";
 import { cn } from "~/lib/utils";
 
 import { Button } from "../../ui/button";
+import { Chip } from "../../ui/chip";
 import { Popover, PopoverPopup, PopoverTrigger } from "../../ui/popover";
 import { Row } from "../../ui/row";
 import { Spinner } from "../../ui/spinner";
@@ -35,18 +36,15 @@ export function TaskSlot({
   give,
   off,
   busy,
-  crew,
+  head = false,
 }: {
   readonly give: CrewGiving;
   /** Nobody leads the crew, so nobody could plan a task. */
   readonly off: boolean;
   /** A press at the crew is on its way: this one waits. */
   readonly busy: boolean;
-  /**
-   * The crew's name, where the card has no heading of its own (the crews' card under the top bar):
-   * the slot is then drawn as that card draws a crew's task, the crew named under it.
-   */
-  readonly crew?: string | undefined;
+  /** Under its crew's name (the crews' card under the top bar): drawn as a task stands there. */
+  readonly head?: boolean | undefined;
 }) {
   const [open, setOpen] = useState(false);
   const giving = give.giving !== null;
@@ -55,7 +53,7 @@ export function TaskSlot({
   // Nobody leads to plan a task: the slot says what it takes, and presses nothing.
   const why = off ? CREW_WORDS.giveOff : undefined;
   const row = (trigger: ReactElement | undefined) =>
-    crew === undefined ? (
+    !head ? (
       <Row
         aria-busy={giving}
         data-crew-slot=""
@@ -69,36 +67,34 @@ export function TaskSlot({
     ) : (
       <Button
         aria-busy={giving}
-        className="group/slot mx-2 flex min-w-0 text-start"
+        className="group/slot flex w-full min-w-0 text-start"
         data-crew-slot=""
         render={trigger ?? <div />}
         variant="bare"
       >
         <span
           className={cn(
-            "grid min-w-0 flex-1 grid-cols-[2rem_minmax(0,1fr)] gap-x-3 rounded-control px-2 py-2 transition-colors duration-150 ease-out-strong",
+            "-mx-2 flex w-[calc(100%+1rem)] min-w-0 items-start gap-2 rounded-control px-2 py-1 transition-colors duration-150 ease-out-strong",
             !off && "pointer-fine:group-hover/slot:bg-item-hover",
           )}
         >
-          <span className="flex h-6 items-center justify-center">{mark}</span>
-          <span className="grid min-w-0">
-            <Text
-              className={cn("line-clamp-3", off && "text-muted-foreground")}
-              render={<span />}
-              variant="headline"
-            >
-              {title}
-            </Text>
-            <Text render={<span />} truncate variant="meta">
-              {why ?? crew}
-            </Text>
+          <span className="flex h-5 shrink-0 items-center">
+            <Chip form="mark">{mark}</Chip>
+          </span>
+          <span
+            className={cn(
+              "line-clamp-2 min-w-0 flex-1 text-body leading-5",
+              off ? "text-muted-foreground" : "font-medium text-foreground",
+            )}
+          >
+            {why ?? title}
           </span>
         </span>
       </Button>
     );
   if (off) return row(undefined);
   // The list stands under its row, as wide, its marks and words on the row's own.
-  const line = crew === undefined ? "px-1.5" : "px-1";
+  const line = head ? "px-1" : "px-1.5";
   const item = (mark: ReactNode, words: string) => (
     <span
       className={cn(

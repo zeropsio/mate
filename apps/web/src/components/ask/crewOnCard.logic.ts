@@ -402,12 +402,6 @@ export interface CrewOnCard {
 const NO_PRESSES: ReadonlyArray<CrewCardPress> = [];
 
 /**
- * A face's state in a line-up from its corner on the crew's line; one that asks the reader stands
- * at rest there, where a face that asks wears the mark that is the reader's seat's.
- */
-const FACE_STATE = { working: "working", asks: "idle", failed: "failed" } as const;
-
-/**
  * The crew as a line-up seats it (the side panel, the Crew tab): the proposed crew as proposed,
  * else each face of its line at what it is at.
  */
@@ -419,7 +413,7 @@ export function crewLineUpSeats(crew: CrewOnCard): ReadonlyArray<CrewLineUpSeat>
       name: face.name,
       tint: face.tint,
       kind: seat.kind,
-      state: face.corner === null ? ("idle" as const) : FACE_STATE[face.corner],
+      state: face.corner ?? ("idle" as const),
     })),
   );
 }

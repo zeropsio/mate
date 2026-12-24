@@ -364,9 +364,7 @@ const RUNS: Readonly<Record<string, CrewCardRun>> = {
       theo: { words: null, since: at(4) },
       mira: { words: null, since: at(4) },
     },
-    next: [],
     still: null,
-    upNext: null,
     runsOn: {},
   },
 };

@@ -186,9 +186,9 @@ export function useCrewsWaitFor(projectId: string | undefined, watching: boolean
 /**
  * Each of the Mate's crews' runs as the crews card and the Crew tab list them, by crew: its pieces
  * under way (`crewPulsePieces`); what everyone at work does now in its conversation's words and
- * since when, its lead between pieces among them (`now`); the pieces up next; and, in its line's
- * words, what the crew does by itself or stands for while no crewmate works, or whose turn it waits
- * out; and what each crewmate runs on, as the Mate's logins name it, which is all a crew with no task has.
+ * since when, its lead between pieces among them (`now`); in its line's words, what the crew does
+ * by itself or stands for while no crewmate works; and what each crewmate runs on, as the Mate's
+ * logins name it, which is all a crew with no task has.
  * `owner` is whose Mate it is, where that is not the reader.
  */
 export function useCrewCardRuns(
@@ -239,14 +239,12 @@ function cardRuns(
         }),
       );
       const run: CrewCardRun = {
-        pieces: read?.pieces ?? [],
+        pieces: read ?? [],
         now,
-        next: read?.next ?? [],
         still:
           line === null || line.upNext || atWork.size > 0
             ? null
             : { words: line.words, moves: line.state === "works" },
-        upNext: line?.upNext === true ? line.words : null,
         runsOn: crewRunsOnMarks(snapshot.crewmates, logins),
       };
       return [[crewId, run] as const];

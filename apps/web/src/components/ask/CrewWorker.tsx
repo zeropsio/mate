@@ -11,11 +11,7 @@
  * it nears comes up there, alone), what this task may use while it is proposed, and the crew's
  * presses. Each part draws its answer and decides nothing; what a press does is the caller's.
  */
-import {
-  crewLineUp,
-  type CrewLineUpReader,
-  type CrewLineUpSeat,
-} from "@t3tools/client-runtime/zerops/crew/crewLineUp";
+import { crewLineUp, type CrewLineUpReader } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import { CREW_TASK_WORDS, CREW_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { NEED_WORDS } from "@t3tools/client-runtime/zerops/phaseWords";
 import { CheckIcon, ChevronDownIcon, XIcon } from "lucide-react";
@@ -37,6 +33,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { CrewFace } from "../zerops/crew/CrewFace";
 import { PieceClock } from "../zerops/crew/PieceClock";
 import { RunsOnMark } from "../zerops/crew/RunsOnMark";
+import { FACE_GREY } from "../zerops/menuFace";
 import { CrewLineUp, MateFace, PersonAvatar } from "../zerops/primitives";
 import type { CrewCardJob } from "./crewCard.logic";
 import {
@@ -234,28 +231,47 @@ function JobOpen({ job }: { readonly job: CrewCardJob }) {
   );
 }
 
-/**
- * The crew as a crew is drawn everywhere: its name, then its line-up at 44. On a card that
- * proposes it, a face opens that crewmate's job under the line-up, one at a time; in the task's
- * side panel it is the crew at work, each face at what it is at (`seats`, `you`), opening that
- * crewmate as the app bar's crews do (`faceOpens`).
- */
-export function CrewProposed({
-  crew,
+/** A crew's people in their seats, names under faces: the crew proposed, or one from its own side. */
+export function CrewPeople({
   seats,
   you,
-  faceOpens,
+  size,
+  open = null,
+  marked = null,
+  onFace,
+  pressable,
+  under,
 }: {
-  readonly crew: CrewOnCard;
-  /** The crew at work, in place of the one proposed: the side panel's. */
-  readonly seats?: ReadonlyArray<CrewLineUpSeat>;
-  readonly you?: CrewLineUpReader | null;
-  /** A face of the crew at work (`CrewCardActions.faceOpens`). */
-  readonly faceOpens?: CrewCardActions["faceOpens"];
+  readonly seats: NonNullable<CrewOnCard["lineUp"]>["seats"];
+  readonly you: CrewOnCard["you"];
+  readonly size: 44 | 36 | 32;
+  /** The crewmate whose job is open under them. */
+  readonly open?: string | null;
+  /** The crewmate whose conversation is open. */
+  readonly marked?: string | null;
+  readonly onFace?: ((handle: string) => void) | undefined;
+  readonly pressable?: ((handle: string) => boolean) | undefined;
+  /** What stands under a crewmate's name. */
+  readonly under?: ((handle: string) => ReactNode) | undefined;
 }) {
+  return (
+    <CrewLineUp
+      lineUp={crewLineUp({ seats, you, size, open, marked, editing: false })}
+      onFace={onFace}
+      pressable={pressable}
+      under={under}
+    />
+  );
+}
+
+/**
+ * The crew a card proposes, as a crew is drawn everywhere: its name, then its line-up at 44. A face
+ * opens that crewmate's job under the line-up, one at a time.
+ */
+export function CrewProposed({ crew }: { readonly crew: CrewOnCard }) {
   const [opened, setOpened] = useState<string | null>(null);
   const { lineUp } = crew;
-  const jobs = seats === undefined ? (lineUp?.jobs ?? null) : null;
+  const jobs = lineUp?.jobs ?? null;
   const job = jobs === null || opened === null ? null : (jobs.get(opened) ?? null);
   return (
     <div className="grid min-w-0 gap-2.5" data-crew-proposed="">
@@ -263,26 +279,14 @@ export function CrewProposed({
         {crew.name}
       </Text>
       <div className="grid min-w-0">
-        <CrewLineUp
-          lineUp={crewLineUp({
-            seats: seats ?? lineUp?.seats ?? [],
-            you: you === undefined ? (lineUp?.you ?? null) : you,
-            editing: false,
-            size: 44,
-            open: job === null ? null : opened,
-          })}
+        <CrewPeople
           onFace={
-            jobs !== null
-              ? (handle) => setOpened(opened === handle ? null : handle)
-              : faceOpens === undefined
-                ? undefined
-                : (handle) => faceOpens(handle)?.()
+            jobs === null ? undefined : (handle) => setOpened(opened === handle ? null : handle)
           }
-          pressable={
-            jobs === null && faceOpens !== undefined
-              ? (handle) => faceOpens(handle) !== null
-              : undefined
-          }
+          open={job === null ? null : opened}
+          seats={lineUp?.seats ?? []}
+          size={44}
+          you={lineUp?.you ?? null}
         />
         <AnimatedHeight>{job === null ? null : <JobOpen job={job} />}</AnimatedHeight>
       </div>
@@ -366,36 +370,68 @@ const PLACE_INK: Readonly<Record<NonNullable<CrewRunPiece["tone"]>, string>> = {
   off: "",
 };
 
-/**
- * A piece's mark: building turns, built stands at Pull request (the reader's mark on it where its next
- * step is theirs), done ticks, dropped crosses, the rest a hollow ring.
- */
-function PieceMark({ piece }: { readonly piece: CrewRunPiece }) {
-  if (piece.tone === "busy") return <Spinner size="xs" tone="busy" />;
-  if (piece.built && piece.tone !== "failed")
-    return <StopGlyph label={piece.place} stop={2} waits={piece.tone === "attention"} />;
+/** From whose side a list of pieces is told: the crew's leads with who, the work's with what. */
+type PiecesBy = "crew" | "work";
+
+/** Where a piece is on its way: to come, being built, built and checked, done, or dropped. */
+function PieceStop({ piece }: { readonly piece: CrewRunPiece }) {
   if (piece.done) return <CheckIcon aria-hidden="true" className="size-3.5 text-status-ok" />;
   if (piece.dropped) return <XIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />;
+  if (piece.tone === "failed") return <Dot size="md" tone="danger" />;
+  const stop = piece.built ? 2 : piece.tone === null ? 0 : 1;
+  return <StopGlyph label={piece.place} stop={stop} waits={piece.tone === "attention"} />;
+}
+
+/**
+ * Whose a piece is, at what they are at: in the turning ring while they work on it, grey while it
+ * only waits its turn beside others under way (`rests`). Leading the row (`leads`) it asks where its
+ * piece waits for an answer, and wears the red dot where it broke; a finished piece that waits for
+ * a review asks nothing of its builder's.
+ */
+function PieceFace({
+  piece,
+  builder,
+  rests,
+  leads,
+}: {
+  readonly piece: CrewRunPiece;
+  readonly builder: CrewOnCard["roster"][number];
+  readonly rests: boolean;
+  readonly leads: boolean;
+}) {
+  const asks = leads && piece.tone === "attention" && !piece.built;
   return (
-    <Dot
-      hollow={piece.tone !== "attention" && piece.tone !== "failed"}
-      size="md"
-      tone={piece.tone === "attention" ? "warning" : piece.tone === "failed" ? "danger" : "neutral"}
-    />
+    <span className="relative flex shrink-0">
+      <span className={cn("flex", rests && FACE_GREY)}>
+        <MateFace
+          ring={piece.busy}
+          size={leads ? 20 : 16}
+          state={piece.busy ? "working" : asks ? "needs" : "idle"}
+          tint={builder.tint}
+        />
+      </span>
+      {asks ? <Dot corner="top-end" tone="warning" /> : null}
+      {leads && piece.tone === "failed" ? <Dot corner="top-end" tone="danger" /> : null}
+    </span>
   );
 }
 
-/** A piece whose mark says it all: finished, being built or only planned. */
-const markSaysIt = (piece: CrewRunPiece): boolean =>
-  piece.done || piece.dropped || piece.tone === "busy" || (piece.tone === null && !piece.built);
+/** Where a piece stands, in the word its marks do not already say; `null` where they say it all. */
+const pieceSays = (piece: CrewRunPiece): string | null =>
+  piece.done || piece.dropped || piece.busy || (piece.tone === null && !piece.built)
+    ? null
+    : piece.place;
 
 /**
- * The list's columns: the mark, the title with all the room, a word where one is due, whose it is
- * (its agent's mark, its face, its name) and its time. The narrower the list, the more of that room
- * goes to the title: the name first, whose face says it, then the time.
+ * The list's columns. From the crew's side: whose it is, the title with all the room, a word where
+ * one is due and its time. From the work's: the piece's mark and title first, whose it is after its
+ * word. The narrower the list, the more of that room goes to the title: the name first, whose face
+ * says it, then the time.
  */
-const PIECE_GRID =
-  "grid w-full min-w-0 grid-cols-[1.25rem_minmax(0,1fr)_auto_6.5rem_3rem_1rem] items-start gap-x-2.5 text-start @max-lg:grid-cols-[1.25rem_minmax(0,1fr)_auto_2.25rem_3rem_1rem] @max-sm:grid-cols-[1.25rem_minmax(0,1fr)_auto_2.25rem_1rem]";
+const PIECE_GRID: Readonly<Record<PiecesBy, string>> = {
+  crew: "grid w-full min-w-0 grid-cols-[1.25rem_4.5rem_minmax(0,1fr)_auto_3rem_1rem] items-start gap-x-3 text-start @max-lg:grid-cols-[1.25rem_minmax(0,1fr)_auto_3rem_1rem] @max-sm:grid-cols-[1.25rem_minmax(0,1fr)_auto_1rem]",
+  work: "grid w-full min-w-0 grid-cols-[1.25rem_minmax(0,1fr)_auto_6.5rem_3rem_1rem] items-start gap-x-3 text-start @max-lg:grid-cols-[1.25rem_minmax(0,1fr)_auto_1rem_3rem_1rem] @max-sm:grid-cols-[1.25rem_minmax(0,1fr)_auto_1rem_1rem]",
+};
 /** All but the title stand on its first line. */
 const PIECE_CELL = "flex h-8 min-w-0 items-center";
 /** A row's lit ground, 8 px past its words on both sides. */
@@ -403,44 +439,71 @@ const PIECE_GROUND =
   "-mx-2 w-[calc(100%+1rem)] rounded-control px-2 transition-colors duration-150 ease-out-strong pointer-fine:group-hover/piece:bg-item-hover";
 
 /**
- * One piece as a row: its mark, its title, where it stands in a word where its mark does not say
- * it, and its builder's face and name; a press where it opens something. What it waits for stands
- * under a row that opens nothing, unless the card's own line says it (`said`). A stopped piece
- * holds its reason and its press here while the list is open (`stop`).
+ * One piece as a row: whose it is at what it is at, its title, and where it stands in a word where
+ * that does not say it; a press where it opens something. What it waits for stands under a row that
+ * opens nothing, unless the card's own line says it (`said`). A stopped piece holds its reason and
+ * its press here while the list is open (`stop`).
  */
 function PieceLine({
+  by,
   piece,
   builder,
+  rests,
   press,
   said,
   stop,
   onPress,
 }: {
+  readonly by: PiecesBy;
   readonly piece: CrewRunPiece;
   readonly builder: CrewOnCard["roster"][number] | undefined;
+  readonly rests: boolean;
   readonly press: ((from: HTMLElement) => void) | null;
   readonly said: boolean;
   readonly stop: CrewCardPress | undefined;
   readonly onPress: CrewCardActions["onPress"];
 }) {
   const over = piece.done || piece.dropped;
+  const says = pieceSays(piece);
+  // Being checked, its word says by whom already.
+  const judged = piece.built && piece.tone === null;
   const why =
     stop !== undefined
       ? (piece.words ?? stop.about ?? null)
-      : press === null && !said && !over
+      : press === null && !said && !over && !judged
         ? piece.words
         : null;
   const named = [piece.title, builder?.name, piece.words].filter(Boolean).join(" · ");
+  // What its crewmate runs on now: nothing of what built a finished piece.
+  const runsOn =
+    over || builder?.runsOn === undefined ? null : (
+      <RunsOnMark quiet={rests} runsOn={builder.runsOn} />
+    );
+  const face = (leads: boolean) =>
+    builder === undefined ? null : (
+      <PieceFace builder={builder} leads={leads} piece={piece} rests={rests} />
+    );
   const body = (
     <>
       <span className={cn(PIECE_CELL, "justify-center")}>
-        <PieceMark piece={piece} />
+        {by === "crew" && !over ? (
+          (face(true) ?? <PieceStop piece={piece} />)
+        ) : (
+          <PieceStop piece={piece} />
+        )}
       </span>
+      {by === "work" ? null : (
+        <Text className={cn(PIECE_CELL, "gap-1 @max-lg:hidden")} render={<span />} variant="note">
+          <span className="flex w-4 shrink-0">{runsOn}</span>
+          <span className="truncate">{builder?.name}</span>
+        </Text>
+      )}
       <span className="min-w-0 py-1.5">
         <span
           className={cn(
-            "line-clamp-2 text-body leading-5 text-foreground",
-            piece.dropped && "text-muted-foreground line-through",
+            "line-clamp-2 text-body leading-5 text-balance",
+            rests || over ? "text-muted-foreground" : "text-foreground",
+            piece.dropped && "line-through",
           )}
         >
           {piece.title}
@@ -453,24 +516,15 @@ function PieceLine({
           piece.tone === null ? undefined : PLACE_INK[piece.tone],
         )}
       >
-        {markSaysIt(piece) ? null : piece.place}
+        {says}
       </span>
-      <Text className={PIECE_CELL} render={<span />} variant="note">
-        {builder === undefined ? null : (
-          <>
-            {/* What its crewmate runs on now: nothing of what built a finished piece. */}
-            {piece.done || piece.dropped || builder.runsOn === undefined ? (
-              <span className="size-4 shrink-0" />
-            ) : (
-              <RunsOnMark runsOn={builder.runsOn} />
-            )}
-            <span className="ms-1 flex shrink-0">
-              <MateFace size={16} state={piece.busy ? "working" : "idle"} tint={builder.tint} />
-            </span>
-            <span className="ms-1.5 truncate @max-lg:hidden">{builder.name}</span>
-          </>
-        )}
-      </Text>
+      {by === "crew" ? null : (
+        <Text className={cn(PIECE_CELL, "gap-2")} render={<span />} variant="note">
+          <span className="flex w-4 shrink-0 @max-lg:hidden">{runsOn}</span>
+          {face(false)}
+          <span className="truncate @max-lg:hidden">{builder?.name}</span>
+        </Text>
+      )}
       <Text
         className={cn(PIECE_CELL, "justify-end whitespace-nowrap @max-sm:hidden")}
         render={<span />}
@@ -486,11 +540,11 @@ function PieceLine({
     </>
   );
   const line = (
-    <Tooltip disabled={piece.words === null || why !== null}>
+    <Tooltip disabled={piece.words === null || why !== null || judged}>
       <TooltipTrigger
         render={
           press === null ? (
-            <div className={PIECE_GRID} />
+            <div className={PIECE_GRID[by]} />
           ) : (
             <Button
               aria-label={named}
@@ -501,7 +555,7 @@ function PieceLine({
           )
         }
       >
-        {press === null ? body : <span className={cn(PIECE_GRID, PIECE_GROUND)}>{body}</span>}
+        {press === null ? body : <span className={cn(PIECE_GRID[by], PIECE_GROUND)}>{body}</span>}
       </TooltipTrigger>
       <TooltipPopup className="max-w-sm" side="top">
         {piece.words}
@@ -514,7 +568,10 @@ function PieceLine({
       {why === null ? null : (
         // Under the title, its own element: the title's two lines never cut it.
         <div
-          className="grid min-w-0 items-center gap-x-4 gap-y-2 ps-7.5 pb-2 @md:grid-cols-[minmax(0,1fr)_auto]"
+          className={cn(
+            "grid min-w-0 items-center gap-x-4 gap-y-2 ps-8 pb-2 @md:grid-cols-[minmax(0,1fr)_auto]",
+            by === "crew" && "@lg:ps-29",
+          )}
           data-crew-piece-why=""
         >
           <Text className="text-pretty" render={<p />} variant="note">
@@ -544,10 +601,12 @@ const NEXT_SHOWN = 4;
 
 /** A long list's fold: its pieces under one row of the list's own shape, which says how many. */
 function PiecesFold({
+  by,
   mark,
   label,
   children,
 }: {
+  readonly by: PiecesBy;
   readonly mark: ReactNode;
   readonly label: string;
   readonly children: ReactNode;
@@ -563,11 +622,14 @@ function PiecesFold({
       >
         <span
           className={cn(
-            "grid min-h-8 min-w-0 grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-2.5 text-start",
+            "grid min-h-8 min-w-0 grid-cols-[1.25rem_minmax(0,1fr)_1rem] items-center gap-3 text-start",
+            // Its words stand on the titles' edge.
+            by === "crew" && "@lg:grid-cols-[1.25rem_4.5rem_minmax(0,1fr)_1rem]",
             PIECE_GROUND,
           )}
         >
           <span className="flex w-5 justify-center">{mark}</span>
+          {by === "crew" ? <span className="@max-lg:hidden" /> : null}
           <Text render={<span />} truncate variant="description">
             {label}
           </Text>
@@ -597,9 +659,11 @@ function PiecesFold({
  * on the crew's line opens (`faceOpens`).
  */
 export function CrewPieceList({
+  by,
   crew,
   actions: { onPiece, onPress, faceOpens },
 }: {
+  readonly by: PiecesBy;
   readonly crew: CrewOnCard;
   readonly actions: Pick<CrewCardActions, "onPiece" | "onPress" | "faceOpens">;
 }) {
@@ -609,19 +673,21 @@ export function CrewPieceList({
     const opens = faceOpens?.(piece.who) ?? null;
     return opens === null ? null : () => opens();
   };
+  const { now, next, over } = crewPieceShelves(crew.pieces);
   const rows = (pieces: ReadonlyArray<CrewRunPiece>) =>
     pieces.map((piece) => (
       <PieceLine
+        by={by}
         builder={crew.roster.find((face) => face.handle === piece.who)}
         key={piece.id}
         onPress={onPress}
         piece={piece}
         press={piecePress(piece)}
+        rests={now.length > 0 && next.includes(piece)}
         said={crew.waits && crew.noticeOf === piece.shows}
         stop={stops.get(piece.shows)}
       />
     ));
-  const { now, next, over } = crewPieceShelves(crew.pieces);
   // A plan nothing of which has begun is read whole: its reader is about to accept it.
   const long = crew.pieces.length > LONG_PLAN && now.length + over.length > 0;
   const shown = long && next.length > NEXT_SHOWN + 1 ? NEXT_SHOWN : next.length;
@@ -636,8 +702,9 @@ export function CrewPieceList({
       {rows(next.slice(0, shown))}
       {later.length === 0 ? null : (
         <PiecesFold
+          by={by}
           label={CREW_TASK_WORDS.piecesNext(later.length)}
-          mark={<Dot hollow size="md" tone="neutral" />}
+          mark={<StopGlyph label={CREW_TASK_WORDS.piecesNext(later.length)} stop={0} />}
         >
           {rows(later)}
         </PiecesFold>
@@ -646,6 +713,7 @@ export function CrewPieceList({
         rows(over)
       ) : (
         <PiecesFold
+          by={by}
           label={CREW_TASK_WORDS.piecesOver(over.length - left, left)}
           mark={<CheckIcon aria-hidden="true" className="size-3.5 text-status-ok" />}
         >
@@ -660,17 +728,25 @@ export function CrewPieceList({
 export function CrewPieces({
   crew,
   open,
+  ruled,
   actions,
 }: {
   readonly crew: CrewOnCard;
   readonly open: boolean;
+  /** A line stands over them; the reader's part, a block of its own, sets them apart without one. */
+  readonly ruled: boolean;
   readonly actions: CrewCardActions;
 }) {
   if (!crewHoldsPieces(crew)) return null;
   return (
     <CrewFold open={open}>
       {/* Folded it takes no room: its own air stands inside it. */}
-      <div className="mt-2.5 grid min-w-0 gap-1.5 border-t border-border-subtle pt-1.5">
+      <div
+        className={cn(
+          "mt-2.5 grid min-w-0 gap-1.5",
+          ruled && "border-t border-border-subtle pt-1.5",
+        )}
+      >
         {crew.pieces.length === 0 && crew.report !== null ? (
           <div className="pt-1">
             <CrewReportGroups
@@ -680,7 +756,7 @@ export function CrewPieces({
             />
           </div>
         ) : (
-          <CrewPieceList actions={actions} crew={crew} />
+          <CrewPieceList actions={actions} by="work" crew={crew} />
         )}
       </div>
     </CrewFold>

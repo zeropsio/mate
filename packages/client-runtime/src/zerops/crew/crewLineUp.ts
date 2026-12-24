@@ -14,7 +14,7 @@ import { CREW_WORDS, crewSeatTip } from "./phrases.ts";
 export type CrewFaceState = "idle" | "working" | "asks" | "failed" | "leaving";
 
 /**
- * A face's corner, state only: the spinner while it works, the needs-you dot while something of
+ * What a face says of its crewmate, state only: the ring while it works, the needs-you dot while something of
  * it waits on the reader, the failed mark where its set-up failed. Never what it runs on.
  */
 export type CrewFaceCorner = "working" | "asks" | "failed";
@@ -58,8 +58,8 @@ export interface CrewLineUpInput {
   readonly you: CrewLineUpReader | null;
   /** The crew is being edited: every seat group ends in a ghost seat, every face can be removed. */
   readonly editing: boolean;
-  /** 44 where the line-up is the card's body, 32 in a popover. */
-  readonly size: 44 | 32;
+  /** 44 where the line-up is the card's body, 36 where a list of its pieces stands under it. */
+  readonly size: CrewLineUpSize;
   /** The crewmate whose face stands marked: the one whose conversation is open. */
   readonly marked?: string | null | undefined;
   /** The crewmate whose job is open under the line-up: its name carries "⌄". */

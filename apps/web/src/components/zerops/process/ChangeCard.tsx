@@ -1215,7 +1215,8 @@ function OpenCard({
           className={cn(
             "min-w-0 transition-[margin] duration-200 motion-reduce:transition-none",
             hasNext && "-mb-5",
-            runs && "-mt-1.5",
+            // Nothing after it either: the head ends the card, with no gap of its own.
+            runs ? "-mt-1.5" : !hasNext && "-mt-5",
           )}
         >
           <Collapsible open={runs}>
@@ -1308,7 +1309,7 @@ export function CrewLineBlock({
       />
       {/* A group of its own, twice the head's own step from the crew's line. */}
       {yours === null ? null : <div className="pt-5 empty:hidden">{yours}</div>}
-      <CrewPieces actions={actions} crew={crew} open={open} />
+      <CrewPieces actions={actions} crew={crew} open={open} ruled={yours === null} />
     </div>
   );
 }

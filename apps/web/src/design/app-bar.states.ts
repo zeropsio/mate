@@ -194,14 +194,6 @@ export default {
       id: "p117-crews",
       label: "The crews' card: the first crew person by person, the others a line each",
     },
-    { id: "p118-crews-work", label: "The crews' card: one at work, Mira asks; one up next" },
-    { id: "p153-crews-asks", label: "The crews' card: two of the crew at work ask, a press each" },
-    { id: "p127-crews-used-up", label: "The crews' card: the crew at work held by a used-up plan" },
-    {
-      id: "p145-crews-moving",
-      label: "The crews' card: two pieces moving, one held for the update, two more up next",
-    },
-    { id: "p146-crews-moving-long", label: "The crews' card: long piece titles end in …" },
     { id: "p147-crews-moving-360", label: "At 360, the crews' card with pieces under way" },
     {
       id: "p148-two-crews",

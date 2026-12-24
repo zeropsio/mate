@@ -2,13 +2,16 @@
  * A Mate's crews where they are always in sight: the menu, the top bar in each of its states and
  * the crews card open, side by side on one page, so one look compares them.
  */
-import type { MateBarCrewInput, MateBarSeat } from "@t3tools/client-runtime/zerops/mateBar";
+import type {
+  MateBarCrewInput,
+  MateBarRow,
+  MateBarSeat,
+} from "@t3tools/client-runtime/zerops/mateBar";
 import type { MateTintId } from "@t3tools/shared/brand";
 import type { ReactNode } from "react";
 
 import { AppBarView } from "~/components/chat/appBar/AppBar";
-import { ProviderDriverKind } from "@t3tools/contracts";
-import { CrewsCard, type CrewCardRun } from "~/components/chat/appBar/CrewsCard";
+import { CrewsCard } from "~/components/chat/appBar/CrewsCard";
 import { Popover } from "~/components/ui/popover";
 import { Row as KitRow } from "~/components/ui/row";
 import { Text } from "~/components/ui/text";
@@ -22,6 +25,7 @@ import { MateFace } from "~/components/zerops/primitives/MateFace";
 import { MateWorkingTime } from "~/components/zerops/SidebarMateWorkingTime";
 
 import { crewsOf, harnessAppBar, QUIET_BAR } from "./app-bar.fixtures";
+import { CrewAtTaskStill } from "./crew-at-task.fixtures";
 import { minutesAgo } from "./time.fixtures";
 
 const seat = (name: string, tint: MateTintId, rest: Partial<MateBarSeat> = {}): MateBarSeat => ({
@@ -79,73 +83,14 @@ const DOCS = crew("docs", "Docs crew", [
 ]);
 const QA = crew("qa", "Test crew", [seat("Bo", "violet", { kind: "lead" }), seat("Cy", "sky")]);
 
-const RUN: CrewCardRun = {
-  pieces: [
-    {
-      taskId: "65",
-      title: "Seed packets on the product page",
-      handle: "kit",
-      moves: true,
-      why: null,
-      time: { since: minutesAgo(6) },
-    },
-    {
-      taskId: "67",
-      title: "Delivery estimates by postcode, with the days a plant can travel",
-      handle: "edda",
-      moves: true,
-      why: null,
-      time: { since: minutesAgo(31) },
-    },
-    {
-      taskId: "63",
-      title: "Review: A photo for every plant",
-      handle: "vale",
-      moves: true,
-      why: null,
-      time: { since: minutesAgo(1) },
-    },
-  ],
-  next: [
-    { taskId: "69", title: "Remember the last address", handle: "mira" },
-    { taskId: "71", title: "Gift wrapping at checkout", handle: "kit" },
-    { taskId: "73", title: "Care tips under each plant", handle: "theo" },
-    { taskId: "75", title: "Sort plants by light", handle: "edda" },
-    { taskId: "77", title: "Say when a plant is back", handle: "mira" },
-    { taskId: "79", title: "A faster first page", handle: "theo" },
-  ],
-  now: {
-    nell: { words: "Reading the three finished pieces", since: minutesAgo(3) },
-    kit: { words: "Editing src/pages/Product.tsx", since: minutesAgo(6) },
-    edda: { words: "Running the tests", since: minutesAgo(11) },
-    vale: { words: "Reading the changes", since: minutesAgo(1) },
-  },
-  still: null,
-  upNext: null,
-  runsOn: {
-    nell: {
-      driver: ProviderDriverKind.make("codex"),
-      words: "Codex · GPT-6.3-Astra · High",
-      model: "GPT-6.3-Astra High",
-    },
-    kit: {
-      driver: ProviderDriverKind.make("codex"),
-      words: "Codex · GPT-6.3-Astra · High",
-      model: "GPT-6.3-Astra High",
-    },
-    edda: {
-      driver: ProviderDriverKind.make("claudeAgent"),
-      words: "Claude Code · Opus 5.6",
-      model: "Opus 5.6",
-    },
-    vale: {
-      driver: ProviderDriverKind.make("codex"),
-      words: "Codex · GPT-6.3-Astra · High",
-      model: "GPT-6.3-Astra High",
-    },
-  },
+const SHOP_ROW: MateBarRow = {
+  key: "shop",
+  title: "Build the shop's catalogue",
+  stop: 1,
+  waits: false,
+  knownBy: "request",
+  open: { kind: "task", taskId: "shop" },
 };
-
 const FEN = { name: "Fen", tint: "sky", state: "working" } as const;
 const PROJECT = { name: "Garden Shop" };
 
@@ -396,23 +341,18 @@ export function CrewsInPlaceScene() {
           <Popover>
             <div className="w-fit overflow-hidden rounded-card bg-popover shadow-popup ring-1 ring-border">
               <CrewsCard
-                crews={crewsOf([SHOP_CREW(["Nell", "Kit", "Edda", "Vale"]), SITE, DOCS, QA])!.crews}
+                atTask={(_, row) => <CrewAtTaskStill row={row} />}
+                you={{ name: "Dana" }}
+                crews={
+                  crewsOf([SHOP_CREW(["Nell", "Kit", "Edda", "Vale"]), SITE, DOCS, QA], {
+                    shop: SHOP_ROW,
+                  })!.crews
+                }
                 mateName="Fen"
                 onCrew={() => {}}
                 onCrewTab={() => {}}
                 onFace={() => () => {}}
-                rowOf={(row) => row as never}
-                runs={{
-                  shop: RUN,
-                  site: {
-                    pieces: [],
-                    now: {},
-                    next: [],
-                    still: null,
-                    upNext: "Up next, after Shop crew",
-                    runsOn: {},
-                  },
-                }}
+                rowOf={(row) => ({ ...row, said: null, onOpen: () => {} })}
               />
             </div>
           </Popover>

@@ -55,10 +55,10 @@ import {
   type PlantRelease,
 } from "./release-review.fixtures";
 import { organizationEvidence } from "./add-mate.fixtures";
+import { CrewAtTaskStill } from "./crew-at-task.fixtures";
 import { MATE_LINKS, mateLinksFixtures } from "./mate-links.fixtures";
 import { MateMainPreview } from "~/components/zerops/place/MateMainPreview";
 import type { EvidenceFixture } from "./mount";
-import { minutesAgo } from "./time.fixtures";
 
 /** The Mate's project on Platform, which the Services row opens from its end. */
 const PLATFORM = "https://app.zerops.io/project/harness";
@@ -769,6 +769,8 @@ const crewPopoverOf = (
 ) =>
   bar.crew === null ? null : (
     <CrewsCard
+      atTask={(_, row) => <CrewAtTaskStill picked={crewmate?.handle ?? null} row={row} />}
+      you={{ name: "Dana" }}
       crewmate={crewmate}
       crews={bar.crew.crews}
       runs={runs}
@@ -778,9 +780,7 @@ const crewPopoverOf = (
       onFace={() => nothing}
       rowOf={listRowOf()}
       waits={waits}
-      resting={(crew) => (
-        <TaskSlot busy={false} crew={crew.name} give={BACKLOG_GIVING} off={false} />
-      )}
+      resting={() => <TaskSlot busy={false} give={BACKLOG_GIVING} head off={false} />}
     />
   );
 
@@ -1042,25 +1042,6 @@ const OPAL_AT_WORK: MateBar = {
     { guestbook: HEART_AT_WORK, docs: upNextRow("task-readme", "Write the README") },
   ),
 };
-/** The crew at work with two of it asking the reader, its lead at work beside them. */
-const OPAL_ASKING: MateBar = {
-  ...OPAL_AT_WORK,
-  crew: crewsOf(
-    (OPAL_AT_WORK.crew?.crews ?? []).map((crew) =>
-      crew.id === "guestbook"
-        ? {
-            ...crew,
-            seats: [
-              { ...INES, working: true },
-              { ...THEO, asks: true },
-              { ...MIRA, asks: true },
-            ],
-          }
-        : crew,
-    ),
-    { guestbook: HEART_AT_WORK, docs: upNextRow("task-readme", "Write the README") },
-  ),
-};
 /** Guestbook crew with two builders and its reviewer: Theo and Mira in a turn, Rui held. */
 const RUI = seat("rui", "sky", { shape: "pick" });
 const OPAL_MOVING: MateBar = {
@@ -1111,83 +1092,6 @@ const twoCrews = (asks: boolean): MateBar => ({
     },
   ]),
 });
-/** Each crew's run as its pulse says it: two pieces moving, one held for the update, a review. */
-const movingRuns = (
-  titles: { readonly heart: string; readonly counter: string; readonly form: string } = {
-    heart: "Heart button",
-    counter: "Like counter",
-    form: "Review: Guestbook form",
-  },
-): Readonly<Record<string, CrewCardRun>> => ({
-  guestbook: {
-    pieces: [
-      {
-        taskId: "t1",
-        title: titles.heart,
-        handle: "theo",
-        moves: true,
-        why: null,
-        time: { since: minutesAgo(34) },
-      },
-      {
-        taskId: "t2",
-        title: titles.counter,
-        handle: "rui",
-        moves: false,
-        why: "Waits for Opal's update",
-        time: { since: minutesAgo(12) },
-      },
-      {
-        taskId: "t3",
-        title: titles.form,
-        handle: "mira",
-        moves: true,
-        why: null,
-        time: { since: minutesAgo(1) },
-      },
-    ],
-    now: {
-      theo: { words: "Editing src/components/Entry.tsx", since: minutesAgo(4) },
-      mira: { words: "Running the tests", since: minutesAgo(1) },
-    },
-    next: [
-      { taskId: "t4", title: "Say thank you after signing", handle: "ines" },
-      { taskId: "t5", title: "Newest entries first", handle: "theo" },
-    ],
-    still: null,
-    upNext: null,
-    runsOn: {
-      theo: {
-        driver: ProviderDriverKind.make("codex"),
-        words: "Codex · GPT-6.3-Astra · High",
-        model: "GPT-6.3-Astra High",
-      },
-      rui: {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        words: "Claude Code · Opus 5.6",
-        model: "Opus 5.6",
-      },
-      mira: {
-        driver: ProviderDriverKind.make("codex"),
-        words: "Codex · GPT-6.3-Astra · High",
-        model: "GPT-6.3-Astra High",
-      },
-    },
-  },
-  docs: {
-    pieces: [],
-    now: {},
-    next: [],
-    still: null,
-    upNext: "Up next, after Guestbook crew",
-    runsOn: {},
-  },
-});
-const LONG_TITLES = {
-  heart: "Show a heart button beside each guestbook entry, with its count and an undo",
-  counter: "Count every like per entry and keep the count when the page reloads",
-  form: "Review: Validate the guestbook form and say what is wrong under each field",
-};
 
 /** Lark's one crew of six, at rest: six lights. */
 const LARK_SIX: MateBar = {
@@ -1223,9 +1127,7 @@ const LARK_AT_REST: Readonly<Record<string, CrewCardRun>> = {
   crew: {
     pieces: [],
     now: {},
-    next: [],
     still: null,
-    upNext: null,
     runsOn: {
       nell: CLAUDE_OPUS,
       rui: CODEX_HIGH,
@@ -1387,54 +1289,11 @@ const WIDE_FIXTURES = {
     crewPopover: crewPopoverOf(LARK_SIX, LARK.name, null, [], LARK_AT_REST),
   }),
   "p117-crews": opalStage(OPAL_BAR, { open: "crew" }),
-  "p118-crews-work": opalStage(OPAL_AT_WORK, { open: "crew" }),
-  "p127-crews-used-up": opalStage(OPAL_AT_WORK, {
-    open: "crew",
-    crewPopover: crewPopoverOf(OPAL_AT_WORK, OPAL.name, null, [
-      {
-        crewId: "guestbook",
-        who: ["mira"],
-        about: null,
-        paused: false,
-        words: "Mira can't go on: Claude Code's plan is used up until Dec 16, 3:00 AM.",
-        press: { label: "Continue on Codex", disabled: false, onPress: nothing },
-      },
-    ]),
-  }),
-  "p153-crews-asks": opalStage(OPAL_ASKING, {
-    open: "crew",
-    crewPopover: crewPopoverOf(OPAL_ASKING, OPAL.name, null, [
-      {
-        crewId: "guestbook",
-        who: ["mira"],
-        about: "Heart button on a message",
-        paused: false,
-        words: "Should a second press take the heart back, or leave it?",
-        press: { label: "Answer", disabled: false, onPress: nothing },
-      },
-      {
-        crewId: "guestbook",
-        who: ["theo"],
-        about: "Count of hearts",
-        paused: false,
-        words: "Couldn't bring its work onto the Draft: the branch moved.",
-        press: { label: "Try again", disabled: false, onPress: nothing },
-      },
-    ]),
-  }),
-  "p145-crews-moving": opalStage(OPAL_MOVING, {
-    open: "crew",
-    crewPopover: crewPopoverOf(OPAL_MOVING, OPAL.name, null, [], movingRuns()),
-  }),
-  "p146-crews-moving-long": opalStage(OPAL_MOVING, {
-    open: "crew",
-    crewPopover: crewPopoverOf(OPAL_MOVING, OPAL.name, null, [], movingRuns(LONG_TITLES)),
-  }),
   "p147-crews-moving-360": stage(PHONE, OPAL_MOVING, {
     mate: OPAL,
     project: GUESTBOOK_APP,
     open: "crew",
-    crewPopover: crewPopoverOf(OPAL_MOVING, OPAL.name, null, [], movingRuns(LONG_TITLES)),
+    crewPopover: crewPopoverOf(OPAL_MOVING, OPAL.name),
   }),
   "p148-two-crews": opalStage(twoCrews(false)),
   "p149-two-crews-theo": theoStage(undefined, twoCrews(false)),

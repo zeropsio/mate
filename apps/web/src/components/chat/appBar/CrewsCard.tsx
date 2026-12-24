@@ -8,7 +8,7 @@
  * turning ring, whoever is free is a small pale face. One grid holds the whole card: a column of
  * marks, one edge every word starts on, and what ends a line.
  */
-import { crewLights } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
+import { crewLights, type CrewLineUpReader } from "@t3tools/client-runtime/zerops/crew/crewLineUp";
 import type { CrewPieceTime } from "@t3tools/client-runtime/zerops/crew/crewPieceTime";
 import { CREW_WAITING_ON_YOU, CREW_WORDS } from "@t3tools/client-runtime/zerops/crew/phrases";
 import {
@@ -17,33 +17,31 @@ import {
   type MateBarRow,
   type MateBarSeat,
 } from "@t3tools/client-runtime/zerops/mateBar";
-import { ChevronDownIcon, PauseIcon, UsersIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { PauseIcon, UsersIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { AnimatedHeight } from "~/components/AnimatedHeight";
+import { CrewHead } from "~/components/ask/CrewAtTask";
 import { Button } from "~/components/ui/button";
 import { Card } from "~/components/ui/card";
 import { Dot } from "~/components/ui/dot";
-import { Meter } from "~/components/ui/meter";
 import { OpensSign } from "~/components/ui/opens";
 import { PopoverClose } from "~/components/ui/popover";
 import { Separator } from "~/components/ui/separator";
 import { Spinner } from "~/components/ui/spinner";
-import { WaitsOnYou } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import { PieceClock } from "~/components/zerops/crew/PieceClock";
 import { RunsOnMark } from "~/components/zerops/crew/RunsOnMark";
 import { TurnClock } from "~/components/zerops/crew/TurnClock";
 import { FACE_GREY } from "~/components/zerops/menuFace";
 import { FaceCluster, MateFace } from "~/components/zerops/primitives";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { cn } from "~/lib/utils";
 import type {
   CrewRunsOnMark,
   CrewRunsOnMarks,
 } from "@t3tools/client-runtime/zerops/crew/crewRunsOn";
 
-import { WorkLead, type MatePopoverRow } from "./AppBarPopovers";
+import type { MatePopoverRow } from "./AppBarPopovers";
 
 /** A piece in hand: what is made, who makes it, and why it stands while nobody moves it. */
 export interface CrewCardPiece {
@@ -66,19 +64,11 @@ export interface CrewCardRun {
   readonly now: Readonly<
     Record<string, { readonly words: string | null; readonly since: string | null }>
   >;
-  /** Its pieces that wait their turn, in the plan's order, each with the crewmate it is for. */
-  readonly next: ReadonlyArray<{
-    readonly taskId: string;
-    readonly title: string;
-    readonly handle: string;
-  }>;
   /**
    * While no crewmate works: what the crew does by itself (`moves`: it gets the copies ready, checks
    * or adds the finished work), or what it stands for; `null` else.
    */
   readonly still: { readonly words: string; readonly moves: boolean } | null;
-  /** It waits for another crew's turn to end: whose; `null` else. */
-  readonly upNext: string | null;
   /** What each of its crewmates runs on, by handle. */
   readonly runsOn: CrewRunsOnMarks;
 }
@@ -358,159 +348,23 @@ function WaitsForReader({
 }
 
 /**
- * A crewmate with nothing in hand: a small face and its name, still a way to it. Its colour goes
- * only beside a crew at its task, as in the bar.
+ * Whoever else of the crew at its task asks the reader: the first wait is the crew's own part, one
+ * about a piece stands on that piece's row, and the rest, a lead's question above all, stand here.
  */
-function FreeCrewmate({
-  seat,
-  quiet,
-  picked,
-  onOpen,
-}: {
-  readonly seat: MateBarSeat;
-  readonly quiet: boolean;
-  readonly picked: boolean;
-  readonly onOpen: (() => void) | null;
-}) {
-  const body = (
-    <>
-      <span className={cn("flex", quiet && !picked && FACE_GREY)}>
-        <MateFace className="size-4.5" shape={seat.shape} size={20} state="idle" tint={seat.tint} />
-      </span>
-      {seat.name}
-    </>
-  );
-  return onOpen === null ? (
-    <Text className="flex h-7 items-center gap-1 px-2" render={<span />} variant="remark">
-      {body}
-    </Text>
-  ) : (
-    <PopoverClose
-      aria-current={picked ? "page" : undefined}
-      onClick={onOpen}
-      render={
-        <Button className="group/row" size="xs" variant={picked ? "secondary" : "ghost-aside"} />
-      }
-    >
-      {body}
-    </PopoverClose>
-  );
-}
-
-/** How far a crew's run is, on the words' column and the ends': its pieces in the Mate's code, of its plan's. */
-function RunMeter({ crew }: { readonly crew: MateBarCrew }) {
-  return crew.progress === undefined ? null : (
-    <>
-      <Meter
-        className="col-start-2 mt-2 self-center"
-        size="md"
-        tone={crew.paused === true ? "neutral" : "primary"}
-        value={crew.progress.done / Math.max(1, crew.progress.total)}
-      />
-      <Text className="mt-2 justify-self-end" render={<span />} variant="meta">
-        <span className="text-foreground">{crew.progress.done}</span>
-        {` of ${String(crew.progress.total)}`}
-      </Text>
-    </>
-  );
-}
-
-/** Whose piece it is, before its title: its face in the plan's own colour, its name on hover. */
-function BuilderFace({ seat }: { readonly seat: MateBarSeat | undefined }) {
-  return seat === undefined ? (
-    <span aria-hidden="true" className="size-4.5 shrink-0" />
-  ) : (
-    <Tooltip>
-      <TooltipTrigger
-        aria-label={seat.name}
-        render={<span className="flex size-4.5 shrink-0" role="img" />}
-      >
-        <MateFace className="size-4.5" shape={seat.shape} size={20} state="idle" tint={seat.tint} />
-      </TooltipTrigger>
-      <TooltipPopup>{seat.name}</TooltipPopup>
-    </Tooltip>
-  );
-}
-
-/**
- * What the plan holds after the pieces in hand, each led by the crewmate it is for: the first, and
- * on a press the rest under it.
- */
-function NextPieces({
-  crew,
-  next,
-}: {
-  readonly crew: MateBarCrew;
-  readonly next: CrewCardRun["next"];
-}) {
-  const [open, setOpen] = useState(false);
-  const [first, ...later] = next;
-  if (first === undefined) return null;
-  const titled = (piece: CrewCardRun["next"][number]) => (
-    <span className="flex min-w-0 items-center gap-1">
-      <BuilderFace seat={crew.seats.find((seat) => seat.handle === piece.handle)} />
-      <Text render={<span />} truncate variant="remark">
-        {piece.title}
-      </Text>
-    </span>
-  );
-  const line = (
-    <>
-      <Text render={<span />} variant="meta">
-        Next
-      </Text>
-      {titled(first)}
-      {later.length === 0 ? null : (
-        <Text className="flex items-center gap-1 justify-self-end" render={<span />} variant="meta">
-          {open ? null : `+${String(later.length)}`}
-          <ChevronDownIcon
-            aria-hidden="true"
-            className={cn(
-              "size-3.5 transition-transform duration-200 ease-out-strong motion-reduce:transition-none",
-              open && "rotate-180",
-            )}
-          />
-        </Text>
-      )}
-    </>
-  );
-  return (
-    <>
-      {later.length === 0 ? (
-        <div className={cn("mx-2 items-center py-1", GROUND)}>{line}</div>
-      ) : (
-        <Button
-          aria-expanded={open}
-          className="group/line col-span-full mx-2 grid grid-cols-subgrid text-start"
-          onClick={() => setOpen(!open)}
-          variant="bare"
-        >
-          <span
-            className={cn(
-              GROUND,
-              "items-center py-1 transition-colors duration-150 ease-out-strong pointer-fine:group-hover/line:bg-item-hover",
-            )}
-          >
-            {line}
-          </span>
-        </Button>
-      )}
-      {open
-        ? later.map((piece, index) => (
-            <div
-              className={cn(
-                "mx-2 items-center py-1 motion-safe:animate-arrive",
-                // The open list is a group of its own: who is free stands apart from it.
-                index === later.length - 1 && "mb-2",
-                GROUND,
-              )}
-              key={piece.taskId}
-            >
-              <span className="col-span-2 col-start-2 flex min-w-0">{titled(piece)}</span>
-            </div>
-          ))
-        : null}
-    </>
+function AlsoWaits({ crew, waits, onFace }: CrewPartProps) {
+  const rest = waits.slice(1).filter((wait) => wait.about === null);
+  return rest.length === 0 ? null : (
+    <div className={cn(GRID, "-mx-2")}>
+      {rest.map((wait) => (
+        <WaitsForReader
+          crew={crew}
+          first={false}
+          key={wait.who.join(" ")}
+          onFace={onFace}
+          wait={wait}
+        />
+      ))}
+    </div>
   );
 }
 
@@ -646,170 +500,44 @@ function CrewHands({
 }
 
 /**
- * Crewmates with nothing in hand, side by side on the words' edge; called free only beside others
- * at work, where a paused or a waiting crew's are not.
+ * A Mate's one crew with no task: the head it has at one, with the place its task goes (`slot`)
+ * where its task stands, and under each of its people what they run on; then what of it waits on
+ * the reader.
  */
-function FreeCrewmates({
-  crew,
-  seats,
-  under,
-  named = false,
-  picked,
-  onFace,
-}: {
-  readonly crew: MateBarCrew;
-  readonly seats: ReadonlyArray<MateBarSeat>;
-  /** What they stand under: a task's words, or their crew's name at the card's edge. */
-  readonly under: "task" | "name";
-  readonly named?: boolean;
-  readonly picked: string | null;
-  readonly onFace: CrewPartProps["onFace"];
-}) {
-  return seats.length === 0 ? null : (
-    <Line className="items-start">
-      {named ? (
-        <Text className="leading-7 sm:leading-6" render={<span />} variant="meta">
-          Free
-        </Text>
-      ) : null}
-      <span
-        className={cn(
-          "-mx-2 flex min-w-0 flex-wrap",
-          under === "task" ? "col-span-2 col-start-2" : "col-span-full",
-        )}
-      >
-        {seats.map((seat) => (
-          <FreeCrewmate
-            key={seat.handle}
-            onOpen={onFace(crew, seat.handle)}
-            picked={picked === seat.handle}
-            // One whose copy is on its way is not at rest: it keeps its colour, as in the bar.
-            quiet={
-              !seat.working &&
-              (crew.doing.kind === "at-work" || crew.seats.some((each) => each.working))
-            }
-            seat={seat}
-          />
-        ))}
-      </span>
-    </Line>
-  );
-}
-
-/** A crew at its task: the task whole and how far it is, who is on what, what is next, who is free. */
-function CrewAtTask({
-  named,
+function CrewAlone({
+  slot,
+  you,
   ...part
-}: CrewPartProps & {
-  readonly row: MatePopoverRow;
-  /** The Mate has several crews: the task says whose it is. */
-  readonly named: boolean;
-}) {
-  const { crew, run, row, waits, picked, onFace } = part;
-  const { atWork, free } = handsOf(crew, run, waits);
+}: CrewPartProps & { readonly slot: ReactNode; readonly you: CrewLineUpReader | null }) {
+  const { crew, run, picked, onFace } = part;
   return (
-    <section aria-label={crew.name} className={cn(GRID, "min-w-0 pt-2 pb-3")}>
-      <Line className="items-start py-2" onOpen={row.onOpen}>
-        <span className="flex h-6 items-center">
-          {row.waits ? (
-            <WaitsOnYou>
-              <WorkLead row={row} />
-            </WaitsOnYou>
-          ) : (
-            <WorkLead row={row} />
-          )}
-        </span>
-        <span className="col-span-2 grid min-w-0">
-          <Text className="line-clamp-3" render={<h4 />} variant="headline">
-            {row.title}
-          </Text>
-          {named ? (
-            <Text render={<span />} truncate variant="meta">
-              {crew.name}
-            </Text>
-          ) : null}
-        </span>
-        <RunMeter crew={crew} />
-      </Line>
-      <CrewHands {...part} />
-      {run?.next[0] === undefined && free.length === 0 ? null : (
-        <div className="col-span-full grid grid-cols-subgrid gap-y-0.5 pt-2.5">
-          <NextPieces crew={crew} next={run?.next ?? []} />
-          <FreeCrewmates
-            crew={crew}
-            named={atWork.some((seat) => seat.working)}
-            onFace={onFace}
-            picked={picked}
-            seats={free}
-            under="task"
-          />
-        </div>
-      )}
-    </section>
-  );
-}
-
-/**
- * Someone of a crew with no task: the row they will work on, with nothing on it yet. What they do in
- * the crew stands after their name, what they run on at the line's end.
- */
-function CrewmateAtRest({
-  seat,
-  runsOn,
-  picked,
-  onOpen,
-}: {
-  readonly seat: MateBarSeat;
-  readonly runsOn: CrewRunsOnMark | undefined;
-  readonly picked: boolean;
-  readonly onOpen: (() => void) | null;
-}) {
-  return (
-    <Line className="items-center" onOpen={onOpen} picked={picked}>
-      <Mark face={seat} state="free" />
-      <span className="flex min-w-0 items-baseline gap-2">
-        <span className="truncate text-body leading-5">{seat.name}</span>
-        <Text className="shrink-0" render={<span />} variant="meta">
-          {CREW_WORDS.seats[seat.kind]}
-        </Text>
-      </span>
-      <span className="flex justify-self-end">
-        {runsOn === undefined ? null : <RunsOnMark runsOn={runsOn} />}
-      </span>
-    </Line>
-  );
-}
-
-/**
- * A Mate's one crew with no task: the place its task goes (`slot`), where its task stands once it
- * works, then what of it waits on the reader, then its people, a row each in the order the work
- * flows. Where nothing can be given, the crew's name stands there.
- */
-function CrewAlone({ slot, ...part }: CrewPartProps & { readonly slot: ReactNode }) {
-  const { crew, run, waits, picked, onFace } = part;
-  const { free } = handsOf(crew, run, waits);
-  return (
-    <section aria-label={crew.name} className={cn(GRID, "min-w-0 pt-2 pb-2")}>
-      {slot === null ? (
-        <Line className="items-center py-2">
-          <Text className="col-span-3" render={<h4 />} truncate variant="headline">
-            {crew.name}
-          </Text>
-        </Line>
-      ) : (
-        <div className="col-span-full grid min-w-0">{slot}</div>
-      )}
-      <CrewHands {...part} />
-      <span aria-hidden="true" className="col-span-full h-1" />
-      {free.map((seat) => (
-        <CrewmateAtRest
-          key={seat.handle}
-          onOpen={onFace(crew, seat.handle)}
-          picked={picked === seat.handle}
-          runsOn={run?.runsOn[seat.handle]}
-          seat={seat}
+    <section aria-label={crew.name} className="min-w-0 pt-3.5 pb-4">
+      <div className="px-4">
+        <CrewHead
+          faceOpens={(handle) => onFace(crew, handle)}
+          name={crew.name}
+          people={{
+            seats: crew.seats.map((seat) => ({
+              handle: seat.handle,
+              name: seat.name,
+              tint: seat.tint,
+              shape: seat.shape,
+              kind: seat.kind,
+              state: seat.working ? "working" : seat.asks ? "asks" : "idle",
+            })),
+            you,
+          }}
+          picked={picked}
+          task={slot}
+          under={(handle) => {
+            const runsOn = run?.runsOn[handle];
+            return runsOn === undefined ? null : <RunsOnMark runsOn={runsOn} />;
+          }}
         />
-      ))}
+      </div>
+      <div className={GRID}>
+        <CrewHands {...part} />
+      </div>
     </section>
   );
 }
@@ -835,20 +563,22 @@ function CrewWaiting({ quiet, ...part }: CrewPartProps & { readonly quiet: boole
           {lead}
           <span className="col-span-2 grid min-w-0">
             <WorkWords
-              doing={run?.upNext ?? row.word ?? null}
-              quiet
-              title={row.title}
-              who={crew.name}
+              doing={row.word === undefined ? row.title : `${row.word}: ${row.title}`}
+              title={crew.name}
+              who={null}
             />
           </span>
         </Line>
       ) : busy ? null : (
-        <Line className="items-center py-1" onOpen={onOpen}>
+        <Line className="items-start py-1.5" onOpen={onOpen}>
           {lead}
-          <span className="truncate text-body leading-5">{crew.name}</span>
-          <Text className="justify-self-end" render={<span />} variant="meta">
-            {crew.doing.kind === "setting-up" ? CREW_WORDS.settingUp : "Free"}
-          </Text>
+          <span className="col-span-2 grid min-w-0">
+            <WorkWords
+              doing={crew.doing.kind === "setting-up" ? CREW_WORDS.settingUp : "Free"}
+              title={crew.name}
+              who={null}
+            />
+          </span>
         </Line>
       )}
     </>
@@ -876,7 +606,9 @@ export function CrewsCard({
   onCrew,
   onCrewTab,
   rowOf,
+  atTask,
   resting,
+  you,
 }: {
   readonly mateName: string;
   /** The Mate's crews in the order they were made (`mateBar`). */
@@ -899,10 +631,17 @@ export function CrewsCard({
   /** A crew's task as the Mate's work list draws it, and where its press goes. */
   readonly rowOf: (row: MateBarRow) => MatePopoverRow;
   /**
+   * The crew at its task, whole (`CrewAtTask`): the row of the work it is on, and whoever else of
+   * it asks the reader about no piece of its list.
+   */
+  readonly atTask: (crew: MateBarCrew, row: MatePopoverRow, also: ReactNode) => ReactNode;
+  /**
    * What stands where the task of the Mate's one crew will, while it has none (`CrewRestingTask`):
    * *Give it a task*, its set-up, or its name.
    */
   readonly resting?: ((crew: MateBarCrew) => ReactNode) | undefined;
+  /** Who reviews in a crew where no crewmate does: the Mate's own person. */
+  readonly you: CrewLineUpReader | null;
 }) {
   const several = crews.length > 1;
   const partOf = (crew: MateBarCrew): CrewPartProps => ({
@@ -928,7 +667,7 @@ export function CrewsCard({
   return (
     <div
       aria-label={MATE_BAR_WORDS.crews(mateName)}
-      className="flex max-h-[inherit] w-104 max-w-full flex-col [--mark-ground:var(--color-popover)] [--menu-ground:var(--color-popover)]"
+      className="flex max-h-[inherit] w-144 max-w-full flex-col [--mark-ground:var(--color-popover)] [--menu-ground:var(--color-popover)]"
       role="group"
     >
       <div className="min-h-0 overflow-y-auto overscroll-contain">
@@ -943,9 +682,9 @@ export function CrewsCard({
               {main === undefined && rest.length === 0 ? null : <Separator />}
             </>
           )}
-          {task === null || task.row === null ? null : (
-            <CrewAtTask {...task} named={several} row={task.row} />
-          )}
+          {main === undefined || task?.row == null
+            ? null
+            : atTask(main, task.row, <AlsoWaits {...task} />)}
           {rest.length === 0 ? null : several ? (
             <>
               {main === undefined ? null : <Separator />}
@@ -957,7 +696,7 @@ export function CrewsCard({
             </>
           ) : (
             rest.map((crew) => (
-              <CrewAlone key={crew.id} slot={resting?.(crew) ?? null} {...partOf(crew)} />
+              <CrewAlone key={crew.id} slot={resting?.(crew) ?? null} you={you} {...partOf(crew)} />
             ))
           )}
         </AnimatedHeight>
