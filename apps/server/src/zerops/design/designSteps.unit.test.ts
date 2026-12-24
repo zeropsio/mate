@@ -317,4 +317,25 @@ describe("a design's steps and saves, as ops on element ids", () => {
       [[], undefined, undefined],
     );
   });
+  // witness: apps/server/src/zerops/design/designSteps.ts | if ([...project.get(step.file)!.ids.values()].some((id) => id.startsWith(made))) return; → if (made === "") return;
+  it("DG-OWNPAGEBACK: A page this Mate made, which another's save brought into the project with what it made, keeps its name and stands once; breaks: Ana's new page stands twice, under its name and under page-2, with the same things in both", () => {
+    const seat = "juno.a";
+    const text = page("one");
+    const made = {
+      seat,
+      clock: 75,
+      file: "s107.html",
+      ops: [{ op: "make" as const, file: "s107.html", text }],
+    };
+    const ids = new Map(
+      [...idsOf(text, K1)].map(([at], n) => [at, `s:${seat}:75:${String(n)}`] as const),
+    );
+    const apart = namedApart(
+      new Map([["s107.html", { text, ids }]]),
+      [{ step: made }],
+      new Set(["s107.html"]),
+    );
+    assert.strictEqual(apart.renamed.size, 0);
+    assert.strictEqual(apart.mine[0]!.step.file, "s107.html");
+  });
 });

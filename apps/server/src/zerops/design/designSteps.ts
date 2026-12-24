@@ -479,7 +479,8 @@ const freeName = (file: string, taken: ReadonlySet<string>): string => {
 /**
  * Files this Mate made under a name another's save took meanwhile. A page goes, with every step
  * on it, to a free name (`home-2.html`), so both pages stand; one this Mate took away first and
- * made again keeps its name. `design.json` and the theme are one per design: made here too, they
+ * made again keeps its name, and so does one whose page in the project holds what this make made
+ * (it came there by another's save). `design.json` and the theme are one per design: made here too, they
  * add what this Mate wrote of them, entry by entry and token by token, to the project's.
  * `taken`: every name the project and the folder hold.
  */
@@ -498,6 +499,9 @@ export function namedApart(
       .slice(0, at)
       .some((one) => one.step.file === step.file && one.step.ops.some((op) => op.op === "drop"));
     if (dropped) return;
+    // The project's page holds what this make made: it is this page, come by another's save.
+    const made = `s:${step.seat}:${String(step.clock)}:`;
+    if ([...project.get(step.file)!.ids.values()].some((id) => id.startsWith(made))) return;
     if (!isPage(step.file)) {
       joined.add(step.file);
       return;
