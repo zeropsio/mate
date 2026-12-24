@@ -19,7 +19,15 @@ import { DESIGN_FILES, DESIGN_PATH, noAssets } from "./canvas.fixtures";
 import { designMates } from "@t3tools/client-runtime/data/fixtures";
 import { loopRoom } from "./peopleRoom.fixtures";
 
-export type TwoPeopleKind = "both" | "typing" | "late" | "seats" | "crowd" | "tabs" | "away";
+export type TwoPeopleKind =
+  | "both"
+  | "typing"
+  | "late"
+  | "seats"
+  | "crowd"
+  | "tabs"
+  | "away"
+  | "notes";
 
 interface SeatAt {
   readonly name: string;
@@ -71,6 +79,9 @@ const SEATS: Readonly<Record<"two" | "seats" | "crowd" | "tabs" | "away", Readon
       { name: "Mira", mate: "Hearth", tint: "rose", shape: "gem" },
     ],
   };
+
+/** When, in `notes`, Mira's Mate tells her of a change of hers lost and of an undo not taken. */
+const NOTES_MS = [2500, 9000] as const;
 
 /** How late a step reaches the other Mates, in ms (in `late`, slow), and how often it comes twice. */
 const LATE_MS = { usual: [120, 900], slow: [2500, 4000] } as const;
@@ -131,6 +142,10 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
       mate: { id: mate.toLowerCase(), name: mate, tint, shape },
     }),
   }));
+  // In `notes` Mira's Mate tells her what became of two changes of hers, as a Mate tells it: Ada
+  // deleted the heading she had recoloured, and an undo of hers was not taken, Ada having changed
+  // the line since.
+  let told: NonNullable<DesignSource["clashes"]> | null = null;
   const sourceOf = (index: number): DesignSource => {
     const side = sides[index]!;
     return {
@@ -146,9 +161,21 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
       order: { seat: side.mate.seat, clock: side.mate.clock() },
       putAsset: async (file) => `assets/${file.name}`,
       hands: [],
-      clashes: null,
+      clashes: index === 1 ? told : null,
     };
   };
+  if (kind === "notes") {
+    const ada = { kind: "person", id: "ada", name: "Ada" } as const;
+    const mira = { kind: "person", id: "mira", name: "Mira" } as const;
+    const tell =
+      (seq: number, clash: NonNullable<DesignSource["clashes"]>["list"][number]) => () => {
+        told = { seq, list: [clash], asides: [] };
+        sides[1]!.session?.getState().sync(sourceOf(1));
+      };
+    const about = { file: "home.html", of: "look", tag: "h2", who: [ada], lost: [mira] } as const;
+    setTimeout(tell(1, { ...about, label: "Bestsellers", kind: "gone" }), NOTES_MS[0]);
+    setTimeout(tell(2, { ...about, label: "Bestsellers", kind: "since" }), NOTES_MS[1]);
+  }
   sides.forEach((side, index) => {
     // A lost link hears nothing; back, it reads what its Mate shows now.
     side.mate.listen(() => {

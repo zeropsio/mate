@@ -15,5 +15,10 @@ export default {
       label: "Ana's two tabs at one Mate; the right one's link is lost",
     },
     { id: "away", group: together, label: "Ada's link is lost for a while, then back" },
+    {
+      id: "notes",
+      group: together,
+      label: "Mira is told a change of hers went, and an undo not taken",
+    },
   ],
 } as const;
