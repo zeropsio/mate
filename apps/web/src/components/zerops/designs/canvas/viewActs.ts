@@ -73,7 +73,7 @@ export const ZOOM_ACTS: ReadonlyArray<CanvasAct> = [
     id: "zoom-in",
     name: "Zoom in",
     group: "View",
-    keys: "⌘+",
+    keys: "+",
     can: always,
     run: (store) => store.getState().zoomTo(store.getState().view.zoom * 2),
   },
@@ -81,7 +81,7 @@ export const ZOOM_ACTS: ReadonlyArray<CanvasAct> = [
     id: "zoom-out",
     name: "Zoom out",
     group: "View",
-    keys: "⌘−",
+    keys: "−",
     can: always,
     run: (store) => store.getState().zoomTo(store.getState().view.zoom / 2),
   },
@@ -212,6 +212,9 @@ export function actForKey({ code, meta, ctrl = false, shift, alt }: CanvasKey): 
     if (code === "KeyI") return "join-intersect";
     if (code === "KeyX") return "join-exclude";
   }
+  // + and − alone zoom, as in Figma (+ is ⇧= on most keyboards).
+  if (!alt && (code === "Equal" || code === "NumpadAdd")) return "zoom-in";
+  if (!alt && !shift && (code === "Minus" || code === "NumpadSubtract")) return "zoom-out";
   if (shift && !alt) {
     if (code === "Digit1") return "zoom-fit";
     if (code === "Digit2") return "zoom-selection";
