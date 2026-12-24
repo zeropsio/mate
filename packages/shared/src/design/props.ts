@@ -97,9 +97,13 @@ export function propBindingsOf(
 export function freePropName(tree: ScreenTree, node: NodeId, kind: PropKind): string {
   const element = tree.nodes.get(node);
   const own = slugOf(element?.attributes.get("data-name") ?? "");
+  // Unnamed words are called by what they say, as a design tool names a text layer: never
+  // "Text 2" beside "Text 3". Words without letters (a price) take the kind.
+  const said = (element?.text ?? "").trim().split(/\s+/u).slice(0, 3).join(" ");
+  const saidName = /\p{L}.*\p{L}/u.test(said) ? slugOf(said) : "";
   const base =
     kind === "words"
-      ? own || "text"
+      ? own || saidName || "text"
       : kind === "picture"
         ? own || "picture"
         : kind === "colour"
