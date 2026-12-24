@@ -265,13 +265,15 @@ export function closedOntoControl(
 }
 
 /**
- * Whether the canvas should take the keys as it comes into view: nothing has them, a control of
- * the design's own room or of the panel's tabs has, or a box the app focused by itself before the
- * person did anything (the composer at a page load). A box the person is typing in keeps them.
+ * Whether the canvas should take the keys as it comes into view: nothing has them (or only what
+ * holds the canvas, the sheet the panel stands in), a control of the design's own room or of the
+ * panel's tabs has, or a box the app focused by itself before the person did anything (the
+ * composer at a page load). A box the person is typing in keeps them.
  */
 export function takesKeysOnArrival(stage: HTMLElement): boolean {
   const active = document.activeElement;
-  if (!(active instanceof HTMLElement) || active === document.body) return true;
+  if (!(active instanceof HTMLElement) || active === document.body || active.contains(stage))
+    return true;
   if (isTyping(active)) return !navigator.userActivation.hasBeenActive;
   return designRoomOf(stage).contains(active) || active.closest('[role="tablist"]') !== null;
 }

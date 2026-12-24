@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useResizableWidth } from "~/hooks/useResizableWidth";
 
@@ -28,6 +28,9 @@ export function RightPanelSheet(props: {
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
   }, []);
+  // Opened, the sheet itself takes the keys, never its first press: nobody went to the first tab,
+  // which wore a ring and its name's plate at every load. Tab walks on from the sheet.
+  const popup = useRef<HTMLDivElement>(null);
   const { width, handlers } = useResizableWidth({
     storageKey: "t3code:right-panel-sheet-width",
     defaultWidth: Math.min(SHEET_DEFAULT_WIDTH, Math.round(room * 0.42)),
@@ -45,6 +48,8 @@ export function RightPanelSheet(props: {
       }}
     >
       <SheetPopup
+        initialFocus={popup}
+        ref={popup}
         side="right"
         showCloseButton={false}
         keepMounted
