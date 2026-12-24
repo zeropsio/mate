@@ -1250,4 +1250,19 @@ describe("structure decided by the order", () => {
     expect(now.ready).toEqual([]);
     expect(now.save.has("s7.html")).toBe(false);
   });
+
+  // witness: packages/shared/src/design/ops.ts | if (op.op === "insert" && parentsIn(op.html).filter((holder) => holder < 0).length > 1) { → if (false) {
+  it("DSG-OPS-ONEROOT: An insert holding several roots is refused whole and said, never laid as its first alone; breaks: Ana pastes three cards, one stands, two vanish without a word", () => {
+    const base = project(page("<p>One</p>"));
+    const paste = step("juno", 1, {
+      op: "insert",
+      id: "s:juno:1:0",
+      parent: "body",
+      after: null,
+      html: "<div>A</div><div>B</div>",
+    });
+    const now = pageNow(FILE, base, [paste]);
+    expect(now.text).not.toMatch(/<div>A<\/div>/u);
+    expect(now.lost).toEqual([paste.ops[0]]);
+  });
 });

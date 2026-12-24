@@ -1118,6 +1118,11 @@ function foldPage(
     const { op } = one;
     if (op.op === "insert" || op.op === "restore") {
       if (fallen(op.id) === null) continue;
+      // An insert is one element with what it holds; several roots are refused whole, never cut.
+      if (op.op === "insert" && parentsIn(op.html).filter((holder) => holder < 0).length > 1) {
+        lose(one, null);
+        continue;
+      }
       const missing = fallen(op.parent);
       if (missing !== null) {
         lose(one, missing);
