@@ -24,6 +24,7 @@ import {
   type DesignSession,
 } from "../designSession";
 import { HandedFrames } from "../frame/ScreenFrame";
+import { drawScreen } from "../io/exportFrame";
 import { DrawnLines } from "./DrawnLines";
 import { useOverlaySlot } from "./OnCanvas";
 import { PressLines } from "./PressLines";
@@ -624,6 +625,57 @@ const handlePoint = (box: Box, handle: ResizeHandle): Point => ({
 
 // ── Drags ──────────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * What a hand drags, drawn over the canvas while any of it is outside its own page, whose frame
+ * cuts it off there: it stays seen all the way, over the gap and over the page it goes to. The
+ * picture is the element as an export draws it, made once as the drag begins.
+ */
+function DragGhost(props: {
+  screen: string;
+  nodes: ReadonlyArray<NodeId>;
+  /** Where it stands now, in the world. */
+  box: Box | null;
+  /** Its own page, in the world. */
+  page: Box;
+}) {
+  const store = useDesignSessionStore();
+  const key = `${props.screen}\u0000${props.nodes.join(" ")}`;
+  const [drawn, setDrawn] = useState<{ key: string; url: string } | null>(null);
+  useEffect(() => {
+    let live = true;
+    const [screen = "", nodes = ""] = key.split("\u0000");
+    void drawScreen(store.getState(), screen, nodes.split(" "))
+      .then((picture) => {
+        if (live)
+          setDrawn({
+            key,
+            url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(picture.svg)}`,
+          });
+      })
+      // No picture: the outline alone travels, as it did before.
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [key, store]);
+  const { box, page } = props;
+  if (drawn?.key !== key || box === null) return null;
+  const inside =
+    box.x >= page.x &&
+    box.y >= page.y &&
+    box.x + box.width <= page.x + page.width &&
+    box.y + box.height <= page.y + page.height;
+  if (inside) return null;
+  return (
+    <img
+      alt=""
+      className="pointer-events-none absolute top-0 left-0 max-w-none"
+      src={drawn.url}
+      style={worldBox(box)}
+    />
+  );
+}
+
 function DragMarks() {
   const drag = useDesignSession((s) => s.drag);
   const place = useScreenBox(
@@ -653,6 +705,7 @@ function DragMarks() {
               style={worldBox(box)}
             />
           ))}
+          <DragGhost screen={drag.screen} nodes={drag.nodes} box={unionOf(moved)} page={place} />
           {drag.drop?.outline && dropPlace ? (
             <div
               className="absolute top-0 left-0 ring-2 ring-info"
