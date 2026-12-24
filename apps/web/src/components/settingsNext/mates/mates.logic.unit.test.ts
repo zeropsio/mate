@@ -651,7 +651,7 @@ it("SNM30: A stopped Mate's Mates row says the menu's stopped words beside its n
 });
 
 // witness: packages/client-runtime/src/data/projections/mate/mateStatus.ts |     needsInput: false, →     needsInput: facts.needsInput,
-it("SNM34: A Mates row says only whether its Mate can work: one on a change, asked for an answer, working or with failed Work reads Running, a calm one with no agent signed in reads No agent signed in, and Not answering, Stopped and Work stopped · out of credit stand as on its menu row; breaks: a Mates row reads a change's phase, Needs you or Working.", () => {
+it("SNM34: A Mates row says only whether its Mate can work: one on a change, asked for an answer, working or with failed Work reads Running, a calm one with no agent signed in reads Needs sign-in as its menu row does, and Not answering, Stopped and Work stopped · out of credit stand as on its menu row; breaks: a Mates row reads a change's phase, Needs you or Working.", () => {
   const busy = {
     ...runningMate,
     needsInput: true,
@@ -667,7 +667,7 @@ it("SNM34: A Mates row says only whether its Mate can work: one on a change, ask
   expect(working.state).toEqual({ text: mateStateChip(runningMate).label });
   const noAgent = { kind: "unknown", signedInAgents: [], keyAgents: [] } as const;
   expect(row({ ...runningMate, signIn: noAgent }).state).toEqual({
-    text: "No agent signed in",
+    text: "Needs sign-in",
     mark: { kind: "dot", tone: "warning" },
   });
   for (const facts of [

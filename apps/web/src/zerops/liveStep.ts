@@ -12,9 +12,8 @@
  * card's now line says it in (`callNowWords`) — a command by what it is for,
  * its code only where it says nothing of itself — and several steps at once as
  * it says them —
- * "Running 3 commands"; a call it draws nothing for yet (a call whose input
- * is still streaming in, a Zerops call it keeps out of the chat) is none, and
- * with none left the Mate is still thinking.
+ * "Running 3 commands"; a call it draws nothing for yet (a Zerops call it keeps
+ * out of the chat) is none, and with none left the Mate is still thinking.
  */
 import {
   EventId,

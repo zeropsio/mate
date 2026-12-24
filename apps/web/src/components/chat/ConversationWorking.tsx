@@ -502,12 +502,14 @@ function DeployInstrument({
           steps.length === 0 ? (
             words
           ) : (
+            // On a phone, the step under way alone, whole: three cut to a letter each said nothing.
             <span className="flex min-w-0 items-center gap-4" data-setup-steps="">
               {steps.map((step) => (
                 <span
                   className={cn(
                     "flex min-w-0 items-center gap-1.5",
                     step === at ? "text-foreground" : "text-muted-foreground",
+                    at !== undefined && step !== at && "max-sm:hidden",
                   )}
                   key={step.id}
                 >

@@ -60,6 +60,18 @@ export function isBootstrapRouteMenuStart(input: Record<string, unknown> | undef
 }
 
 /**
+ * A start with a route that began nothing: zcp answered with its guide to the call that carries
+ * the plan (`start-guide`, "Nothing has started"). The agent's reading, as the route menu is.
+ */
+export function isBootstrapGuideAnswer(
+  input: Record<string, unknown> | undefined,
+  resultText: string | undefined,
+): boolean {
+  if (!isBootstrapStartWithRoute(input) || resultText === undefined) return false;
+  return /^\s*\{\s*"kind"\s*:\s*"start-guide"/u.test(resultText);
+}
+
+/**
  * A `zerops_workflow` call that is part of a bootstrap session's lifecycle —
  * the single source of truth both `classifyZeropsCall` (hidden/generic/card)
  * and the operations reducer (which calls become kind `bootstrap`, on any
@@ -85,7 +97,24 @@ export function isBootstrapSessionCall(input: Record<string, unknown> | undefine
 }
 
 /** Called only when the call did not fail — the caller returns "card" on failure first. */
-function classifyZeropsWorkflow(input: Record<string, unknown> | undefined): ZeropsCallClass {
+function classifyZeropsWorkflow(
+  input: Record<string, unknown> | undefined,
+  status: ZeropsCallStatus,
+  resultText: string | undefined,
+): ZeropsCallClass {
+  if (isBootstrapGuideAnswer(input, resultText)) {
+    return "hidden";
+  }
+  // A new part's start with no plan yet may answer with the guide alone: only its answer says
+  // whether anything began.
+  if (
+    status === "inProgress" &&
+    isBootstrapStartWithRoute(input) &&
+    readString(input?.route) === "classic" &&
+    input?.plan === undefined
+  ) {
+    return "pending-unclassifiable";
+  }
   const action = readString(input?.action);
   if (action !== undefined && HIDDEN_WORKFLOW_ACTIONS.has(action)) {
     return "hidden";
@@ -172,7 +201,7 @@ export function classifyZeropsCall(
     return status === "inProgress" ? "pending-unclassifiable" : "generic";
   }
   if (toolName === "zerops_workflow") {
-    return classifyZeropsWorkflow(input);
+    return classifyZeropsWorkflow(input, status, resultText);
   }
   if (toolName === "zerops_mount") {
     return classifyZeropsMount(input);

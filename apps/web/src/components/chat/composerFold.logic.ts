@@ -12,3 +12,15 @@ export function composerFoldsOnBlur(at: {
 }): boolean {
   return at.phone && !at.opening && !at.picking && !at.focusWithin;
 }
+
+/**
+ * What a phone's folded composer ends with: while a turn or its background work runs, the open
+ * composer's own Stop (beside Send, with words to send); otherwise Send alone.
+ */
+export function foldedComposerEnd(at: {
+  readonly chat: boolean;
+  readonly running: boolean;
+  readonly backgroundWork: boolean;
+}): "work" | "send" {
+  return at.chat && (at.running || at.backgroundWork) ? "work" : "send";
+}

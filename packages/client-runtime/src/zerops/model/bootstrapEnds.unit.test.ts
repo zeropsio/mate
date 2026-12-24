@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import { NO_RESTARTS, readRestart } from "../restart.ts";
+import { operationLineWords } from "../operations/phrases.ts";
 import { reduceZeropsOperations } from "./operations.ts";
 import type { ZeropsCall } from "./types.ts";
 
@@ -157,5 +158,71 @@ it("ZM-SETUPUNBROUGHT: A setup zcp answered early whose turn ended with no answe
     ["running", undefined, "done,running", undefined, undefined],
     ["uncertain", "No result yet. Check it in Platform.", "done,queued", undefined, undefined],
     ["done", "The plan's parts stand, verdict done.", "done,done", undefined, "05:30"],
+  ]);
+});
+
+// witness: packages/client-runtime/src/zerops/model/classify.ts |   if (isBootstrapGuideAnswer(input, resultText)) { →   if (false) {
+it('ZM-SETUPGUIDE: A start zcp answers with its guide alone began nothing: it is no card, running or answered, and the start that carries the plan is the one setup; a start with no plan that did begin one is its card once it answers; breaks: a new person\'s first wish reads "Reset the project" under it', () => {
+  const start = (id: string, plan: object, answer: object, minute: number, running = false) =>
+    call(
+      id,
+      "zerops_workflow",
+      { action: "start", workflow: "bootstrap", route: "classic", intent: "A mug shop", ...plan },
+      answer,
+      minute,
+      running ? "inProgress" : "completed",
+    );
+  const guide = {
+    kind: "start-guide",
+    message: "Nothing has started.",
+    progress: setup(0, {}).progress,
+  };
+  const asked = start("asked", {}, {}, 0, true);
+  const guided = start("asked", {}, guide, 0);
+  const planned = start(
+    "planned",
+    { plan: [{}] },
+    setup(1, { handedBack: true, processes: [] }),
+    1,
+  );
+  const cards = (...calls: ReadonlyArray<ZeropsCall>) => {
+    const read = reduceZeropsOperations(calls, {
+      projectId: undefined,
+      builds: () => "unobservable",
+      runningTurnId: "turn-1",
+    });
+    return [
+      ...read.genericCalls.map((generic) => generic.id),
+      ...read.operations.map(
+        (operation) => `${operationLineWords(operation)}: ${operation.callIds.join()}`,
+      ),
+    ];
+  };
+  expect([
+    cards(asked),
+    cards(guided),
+    cards(guided, planned),
+    cards(start("began", {}, setup(1, {}), 0)),
+  ]).toEqual([[], [], ["Setting up the project: planned"], ["Setting up the project: began"]]);
+});
+
+// witness: packages/client-runtime/src/zerops/operations/phrases.ts |     if (operation.phase === "running") return `Setting up ${subject}`; →     if (false) return subject;
+it("ZM-SETUPWORDS: A setup's line says what it does, never the person's own wish again, and one begun anew says so; breaks: the wish just sent stands again under itself as a step of the platform's, or a setup begun anew reads as the project reset", () => {
+  const words = (...calls: ReadonlyArray<ZeropsCall>) =>
+    reduceZeropsOperations(calls, {
+      projectId: undefined,
+      builds: () => "unobservable",
+      runningTurnId: "turn-1",
+    }).operations.map(operationLineWords);
+  const again = call(
+    "again",
+    "zerops_workflow",
+    { action: "start", workflow: "bootstrap", route: "classic", intent: "Another", plan: [{}] },
+    { ...setup(1, {}), sessionId: "s2" },
+    2,
+  );
+  expect([words(early), words(early, again)]).toEqual([
+    ["Setting up the project"],
+    ["Started setting up the project over", "Setting up the project"],
   ]);
 });

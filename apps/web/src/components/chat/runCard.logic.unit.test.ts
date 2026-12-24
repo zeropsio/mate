@@ -1,5 +1,6 @@
 import { expect, it } from "vite-plus/test";
 import { deliveryWords } from "./deliveryWords.logic";
+import { stepNowWords } from "~/zerops/runSteps/nowWords";
 import { stepOf, type WorkStep } from "~/zerops/runSteps/steps";
 import { joinedOf } from "./timelineRows/record.logic";
 import { ranNone } from "./timelineRows/turns.logic";
@@ -156,6 +157,21 @@ it("CS-COMMANDTITLE: A command its agent described nothing of (Codex, Grok) is t
   );
   expect(said("rg -n 'Codex e2e' client").words).toBe("Searched the code");
   expect(said("bun test").words).toBe("Ran a command");
+});
+
+// witness: apps/web/src/zerops/runSteps/steps.ts | ? "Writing a command" → ? null
+it("CS-UNWRITTENCOMMAND: A command whose agent is still writing it is said as written, never as run; breaks: minutes of writing a long script read as a command that runs for minutes", () => {
+  const opened = {
+    id: "bash",
+    createdAt: "2026-12-24T21:47:00.000Z",
+    label: "Command run",
+    tone: "tool",
+    itemType: "command_execution",
+    toolName: "Bash",
+    toolLifecycleStatus: "inProgress",
+  } as const;
+  expect(stepNowWords(stepOf(opened))).toBe("Writing a command");
+  expect(stepNowWords(stepOf({ ...opened, command: "bun test" }))).toBe("Running a command");
 });
 
 // witness: apps/web/src/components/chat/timelineRows/personRows.logic.ts |   return live ? { kind: "waiting" } : { kind: "sent" }; →   return { kind: "sent" };

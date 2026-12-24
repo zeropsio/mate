@@ -152,7 +152,7 @@ const p2team: MatesRecord = {
       "pentagon",
       { whose: "Yours", costCents: 201, reach: OPERATE, operator: "you" },
       {
-        word: "No agent signed in",
+        word: "Needs sign-in",
         tone: "warning",
         cause: undefined,
         fix: { verb: "signIn", label: "Sign in", offered: true, who: undefined },

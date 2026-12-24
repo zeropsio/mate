@@ -380,8 +380,8 @@ export function mateComingChip(stopped: boolean, line: string | undefined): Mate
 /**
  * A placed Mate's state on its rows and its page: one word, its tone and its row's line, and
  * `canWork`, whether it can work as its Mates row says it: its state with no ask or run of
- * its own (Running, Stopped, Not answering, Work stopped · out of credit), and No agent signed in
- * where a calm Mate has none.
+ * its own (Running, Stopped, Not answering, Work stopped · out of credit), and Needs sign-in
+ * where a calm Mate has no agent signed in.
  */
 export function mateStateChip(
   facts: Parameters<typeof placedStateChip>[0],
@@ -397,7 +397,7 @@ export function mateStateChip(
     canWork:
       calm.row === undefined && mateNoAgentSignedIn(facts.signIn)
         ? mateNotice({
-            label: "No agent signed in",
+            label: SIGN_IN_WORDS.needs,
             kind: "sign-in",
             tone: "warning",
             needsAttention: true,

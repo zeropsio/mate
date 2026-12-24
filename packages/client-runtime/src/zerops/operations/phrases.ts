@@ -949,6 +949,12 @@ export function operationLineWords(operation: ZeropsOperation): string {
     if (operation.phase === "running") return `Deploying ${services}`;
     return short === undefined ? `${statusWord} ${services}` : `Deploy to ${services} ${short}`;
   }
+  if (operation.kind === "bootstrap") {
+    // Its voice is the person's own wish, said once above it already: the row says what it does.
+    if (operation.phase === "running") return `Setting up ${subject}`;
+    // Started over, never "Reset the project": nothing that stands was touched.
+    if (operation.phase === "reset") return `Started setting up ${subject} over`;
+  }
   if (operation.kind === "error" || operation.phase === "running") return voice;
   const failed = operation.phase === "failed";
   switch (operation.kind) {

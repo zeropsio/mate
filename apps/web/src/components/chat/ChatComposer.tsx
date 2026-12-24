@@ -131,7 +131,7 @@ import { useWordsBackReading } from "../../composerWordsBack";
 import { usePromptStashStore } from "../../promptStashStore";
 import { ComposerStashBadge } from "./ComposerStashBadge";
 import { FULL_COMPOSER_MS, fullComposerHeight } from "./fullComposer.logic";
-import { composerFoldsOnBlur } from "./composerFold.logic";
+import { composerFoldsOnBlur, foldedComposerEnd } from "./composerFold.logic";
 import { ComposerStashMenu } from "./ComposerStashMenu";
 import { useComposerTriggerState } from "./useComposerTriggerState";
 import {
@@ -3610,6 +3610,27 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       onInterrupt={handleInterruptPrimaryAction}
     />
   );
+  // Stop and Send as they stand: in the toolbar, and in the folded composer while work runs.
+  const primaryActions = (
+    <ComposerPrimaryActions
+      compact={isComposerPrimaryActionsCompact}
+      pendingAction={pendingPrimaryAction}
+      isRunning={phase === "running"}
+      followUp={settings.followUps}
+      backgroundWork={phase === "running" ? null : backgroundWork}
+      stopping={stopping ?? false}
+      stopHeld={stopHeld ?? null}
+      isSendBusy={isSendBusy || heldSend !== null}
+      sendDisabledReason={pressWaits ? null : sendDisabledReason}
+      sendHint={pressWaits ? "Goes to the Mate as soon as it can" : sendHint}
+      away={sendsAway}
+      unavailableAgentName={unavailableAgentName}
+      hasSendableContent={hasSendableContent}
+      preserveComposerFocusOnPointerDown={isMobileViewport}
+      onPreviousPendingQuestion={onPreviousActivePendingUserInputQuestion}
+      onInterrupt={handleInterruptPrimaryAction}
+    />
+  );
   // In the toolbar, and on a phone beside the answer's own actions, where the toolbar is not shown.
   const attachFilesButton = (
     <ComposerAttachFilesButton
@@ -3778,6 +3799,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     inlineTasksBadge === null && inlineStashBadge === null ? callEntryPlace : null
                   }
                   contextMeter={contextMeter}
+                  workActions={
+                    foldedComposerEnd({
+                      chat: showChatActions,
+                      running: phase === "running",
+                      backgroundWork: backgroundWork !== null,
+                    }) === "work"
+                      ? primaryActions
+                      : null
+                  }
                   sendDisabled={collapsedComposerPrimaryActionDisabled}
                   onSend={submitComposer}
                 />
@@ -4185,26 +4215,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                         {NEED_WORDS.putOnBoard}
                       </Button>
                     )}
-                    {showChatActions ? (
-                      <ComposerPrimaryActions
-                        compact={isComposerPrimaryActionsCompact}
-                        pendingAction={pendingPrimaryAction}
-                        isRunning={phase === "running"}
-                        followUp={settings.followUps}
-                        backgroundWork={phase === "running" ? null : backgroundWork}
-                        stopping={stopping ?? false}
-                        stopHeld={stopHeld ?? null}
-                        isSendBusy={isSendBusy || heldSend !== null}
-                        sendDisabledReason={pressWaits ? null : sendDisabledReason}
-                        sendHint={pressWaits ? "Goes to the Mate as soon as it can" : sendHint}
-                        away={sendsAway}
-                        unavailableAgentName={unavailableAgentName}
-                        hasSendableContent={hasSendableContent}
-                        preserveComposerFocusOnPointerDown={isMobileViewport}
-                        onPreviousPendingQuestion={onPreviousActivePendingUserInputQuestion}
-                        onInterrupt={handleInterruptPrimaryAction}
-                      />
-                    ) : null}
+                    {showChatActions ? primaryActions : null}
                   </div>
                 </div>
               )}

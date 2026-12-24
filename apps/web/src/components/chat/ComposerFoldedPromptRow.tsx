@@ -20,6 +20,7 @@ export function ComposerFoldedPromptRow({
   stashBadge,
   call,
   contextMeter,
+  workActions = null,
   sendDisabled,
   onSend,
 }: {
@@ -34,6 +35,8 @@ export function ComposerFoldedPromptRow({
   /** The press that begins a call. */
   readonly call: ReactNode;
   readonly contextMeter: ReactNode;
+  /** While work runs, the open composer's own Stop (and Send, with words to send) in Send's place. */
+  readonly workActions?: ReactNode;
   readonly sendDisabled: boolean;
   readonly onSend: () => void;
 }) {
@@ -66,29 +69,32 @@ export function ComposerFoldedPromptRow({
       <span className="contents" data-chat-composer-collapsed-controls="true">
         {call}
         {contextMeter}
+        {workActions}
       </span>
-      <Button
-        variant="send"
-        shape="round"
-        size="icon-md"
-        disabled={sendDisabled}
-        aria-label={collapsedComposerPrimaryActionLabel}
-        onPointerDown={(event) => event.preventDefault()}
-        onClick={(event) => {
-          event.stopPropagation();
-          onSend();
-        }}
-      >
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <path
-            d="M8 3L8 13M8 3L4 7M8 3L12 7"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </Button>
+      {workActions !== null ? null : (
+        <Button
+          variant="send"
+          shape="round"
+          size="icon-md"
+          disabled={sendDisabled}
+          aria-label={collapsedComposerPrimaryActionLabel}
+          onPointerDown={(event) => event.preventDefault()}
+          onClick={(event) => {
+            event.stopPropagation();
+            onSend();
+          }}
+        >
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path
+              d="M8 3L8 13M8 3L4 7M8 3L12 7"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </Button>
+      )}
     </div>
   );
 }

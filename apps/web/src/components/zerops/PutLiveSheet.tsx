@@ -164,7 +164,9 @@ export function PutLiveSheet({
             {out === null && !unreached ? null : (
               <WhatRows>
                 {out}
-                {unreached ? <AddressesRow place={place} title="Add an address" /> : null}
+                {unreached ? (
+                  <AddressesRow onGo={onClose} place={place} title="Add an address" />
+                ) : null}
               </WhatRows>
             )}
           </>
@@ -173,7 +175,7 @@ export function PutLiveSheet({
             <LiveAddress site={site} />
             {place === undefined ? null : (
               <WhatRows>
-                <AddressesRow place={place} title="Use your own domain" />
+                <AddressesRow onGo={onClose} place={place} title="Use your own domain" />
               </WhatRows>
             )}
           </>
@@ -239,11 +241,13 @@ function footOf({
   return words === undefined ? { kind: "none" } : { kind: "reason", words };
 }
 
-/** The way to where production's domains and addresses are set. */
+/** The way to where production's domains and addresses are set: the sheet makes way for its page. */
 function AddressesRow({
+  onGo,
   place,
   title,
 }: {
+  readonly onGo: () => void;
   readonly place: { readonly groupId: string; readonly environmentId: string };
   readonly title: string;
 }) {
@@ -252,7 +256,14 @@ function AddressesRow({
       control={<ChevronRightIcon aria-hidden="true" className="size-4 text-muted-foreground" />}
       controlStays
       pressable
-      render={<PlacePageLink groupId={place.groupId} place={place.environmentId} sub="addresses" />}
+      render={
+        <PlacePageLink
+          groupId={place.groupId}
+          onClick={onGo}
+          place={place.environmentId}
+          sub="addresses"
+        />
+      }
       size="sm"
       title={title}
     />

@@ -136,7 +136,7 @@ it("ZV522: A Mate's sign-in summary names the agents HQ names a current signer f
 });
 
 // witness: packages/client-runtime/src/zerops/mateSignIn.ts | (standing.keyAgents ?? []).length === 0 → true
-it("ZV573: No agent is signed in to a Mate while it waits for a sign-in, or while it has not given its verdict and HQ's logins record none; a Mate on an API key or an automated Mate has one, and an unread digest says neither; breaks: a Mate on an API key reads No agent signed in on its Mates row", () => {
+it("ZV573: No agent is signed in to a Mate while it waits for a sign-in, or while it has not given its verdict and HQ's logins record none; a Mate on an API key or an automated Mate has one, and an unread digest says neither; breaks: a Mate on an API key reads Needs sign-in on its Mates row", () => {
   const key = { ...authorized, token: true } as const;
   const unread = { ...input, identity: {} };
   expect(mateNoAgentSignedIn(mateSignInStanding({ ...unread, logins: { grok: key } }))).toBe(false);

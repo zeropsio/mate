@@ -941,6 +941,12 @@ export function stepOf(
   const declined = kind === "command" && state === "declined" ? "Wanted to run a command" : null;
   const plainCommand =
     described === null && code !== null && declined === null ? commandWords(code, running) : null;
+  // Claude opens a call before it writes what the call runs: a long script is minutes of writing,
+  // and nothing runs meanwhile.
+  const unwritten =
+    kind === "command" && running && described === null && code === null && declined === null
+      ? "Writing a command"
+      : null;
   return {
     key: entry.id,
     kind,
@@ -948,14 +954,15 @@ export function stepOf(
       declined ??
       described ??
       plainCommand ??
+      unwritten ??
       (ofJob === null
         ? plainWords(entry, kind, running)
         : [ofJob.verb, ...ofJob.targets].join(" ")),
     phrase:
       described !== null || declined !== null
         ? null
-        : plainCommand !== null
-          ? { verb: plainCommand, targets: [], more: 0, code: false }
+        : (plainCommand ?? unwritten) !== null
+          ? { verb: (plainCommand ?? unwritten)!, targets: [], more: 0, code: false }
           : (ofJob ?? plainPhrase(entry, kind, running)),
     code,
     script,

@@ -188,7 +188,11 @@ export function usePutLiveSheet(groupId: string) {
   const [went, setWent] = useState<{
     readonly by: string | undefined;
     readonly changes: typeof offeredChanges;
+    /** The run's start: the page's own clock (`now`) stands up to a minute back, and its release
+     * is tagged only once production is set up. */
+    readonly at: number;
   }>();
+  const pressedAt = went?.at;
   const creates = useMemo(
     () => (recipe.tier === undefined ? undefined : putLiveServices(recipe.tier.yaml)),
     [recipe.tier],
@@ -400,7 +404,7 @@ export function usePutLiveSheet(groupId: string) {
     // The answer it goes with is the person's from here, picked or left as it stood.
     setShape(shape);
     setPress({ kind: "sending", intent });
-    setWent({ by: viewer, changes: offeredChanges });
+    setWent({ by: viewer, changes: offeredChanges, at: Date.now() });
     const requestId = intent.start.id;
     try {
       if (again) await operations.askAgain(requestId);
@@ -445,9 +449,12 @@ export function usePutLiveSheet(groupId: string) {
           at: new Date(standing.startedAt ?? now).toISOString(),
         }
       : view.at === "running"
-        ? { by: reader.person, at: new Date(now).toISOString() }
+        ? { by: reader.person, at: new Date(pressedAt ?? now).toISOString() }
         : view.at === "live" && made !== undefined
-          ? { by: makerOf(made.by, reader.person, personOf), at: made.taggedAt }
+          ? {
+              by: makerOf(made.by, reader.person, personOf),
+              at: pressedAt === undefined ? made.taggedAt : new Date(pressedAt).toISOString(),
+            }
           : undefined;
   // The deploy its release stopped on, with HQ's reason (`ReleaseRollout.failed`), as a release's
   // sheet reads it.
@@ -481,7 +488,7 @@ export function usePutLiveSheet(groupId: string) {
         : standing.kind === "going" && !standing.releasing
           ? { state: "now", since: standing.startedAt }
           : view.at === "running" && standing.kind !== "going"
-            ? { state: "now", since: now }
+            ? { state: "now", since: pressedAt ?? now }
             : releasing || view.at === "live" || view.at === "review"
               ? { state: "done" }
               : { state: "next" },

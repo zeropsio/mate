@@ -12,6 +12,7 @@
  */
 import {
   classifyZeropsCall,
+  isBootstrapGuideAnswer,
   isBootstrapRouteMenuStart,
   isBootstrapSessionCall,
   isBootstrapStartWithRoute,
@@ -656,7 +657,10 @@ export function reduceZeropsOperations(
     const visibility = classifyZeropsCall(call.toolName, call.input, call.status, call.resultText);
 
     if (visibility === "hidden" || visibility === "pending-unclassifiable") {
-      if (isBootstrapRouteMenuStart(call.input)) {
+      if (
+        isBootstrapRouteMenuStart(call.input) ||
+        isBootstrapGuideAnswer(call.input, call.resultText)
+      ) {
         const intent = readInputString(call.input, "intent");
         if (intent !== undefined) {
           bootstrapState.pendingIntent = intent;

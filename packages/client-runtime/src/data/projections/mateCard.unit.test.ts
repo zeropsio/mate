@@ -33,12 +33,12 @@ const WORK_STOPPED: MateChip = {
   row: { text: "Work stopped" },
 };
 const NO_AGENT: MateChip = {
-  label: "No agent signed in",
+  label: "Needs sign-in",
   kind: "sign-in",
   tone: "warning",
   needsAttention: true,
   cannotWork: true,
-  row: { text: "No agent signed in" },
+  row: { text: "Needs sign-in" },
 };
 
 // witness: packages/client-runtime/src/data/projections/mate/mateCard.ts | verb === "signIn" ? card.reach.operate : byAdmin !== undefined ? false : card.reach.work; → verb === "signIn" ? card.reach.operate : byAdmin !== undefined ? false : true;

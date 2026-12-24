@@ -132,6 +132,8 @@ export function AddressesDomains({
   // The add the form is sending is the form's: its row is drawn once Zerops took it, not beside it.
   const domains = adding ? place.domains.filter((each) => !isOwn(each)) : place.domains;
   const none = domains.length === 0;
+  // The form alone, over no domain yet, draws no card of rows under it.
+  const holds = !none || !serves || removed.length > 0 || (inviting && !adding);
   return (
     <AddressesSection
       action={
@@ -172,50 +174,54 @@ export function AddressesDomains({
       part="domains"
       title="Your domains"
     >
-      {removed.map(({ control, domainName }) => (
-        <Row
-          control={
-            <Button onClick={() => ctx.forget(control)} size="sm" variant="ghost">
-              Dismiss
-            </Button>
-          }
-          controlStays
-          data-addresses-removed={domainName}
-          key={control}
-          line="Zerops removed it. Delete its DNS records at your DNS provider."
-          size="sm"
-          title={`${domainName} removed`}
-        />
-      ))}
-      {none ? (
-        !serves ? (
-          <Row size="sm" title={`Nothing in ${ctx.placeName} serves web pages yet`} />
-        ) : inviting && !adding && removed.length === 0 ? (
-          <Row
-            line={`Point a domain you own at ${ctx.placeName}`}
-            size="sm"
-            title="No domain yet"
-          />
-        ) : null
-      ) : (
-        byRouting(domains).flatMap((group) =>
-          group.map((entry) => (
-            <DomainRow
-              ctx={ctx}
-              domain={entry}
-              focus={domain === entry.domainName}
-              group={group}
-              ips={place.ips}
-              key={entry.domainName}
-              mode={mode}
-              onOwnIpv4={onOwnIpv4}
-              open={opened.has(entry.domainName)}
-              setMode={setMode}
-              setOpen={(open) => setOpen(entry.domainName, open)}
+      {holds ? (
+        <>
+          {removed.map(({ control, domainName }) => (
+            <Row
+              control={
+                <Button onClick={() => ctx.forget(control)} size="sm" variant="ghost">
+                  Dismiss
+                </Button>
+              }
+              controlStays
+              data-addresses-removed={domainName}
+              key={control}
+              line="Zerops removed it. Delete its DNS records at your DNS provider."
+              size="sm"
+              title={`${domainName} removed`}
             />
-          )),
-        )
-      )}
+          ))}
+          {none ? (
+            !serves ? (
+              <Row size="sm" title={`Nothing in ${ctx.placeName} serves web pages yet`} />
+            ) : inviting && !adding && removed.length === 0 ? (
+              <Row
+                line={`Point a domain you own at ${ctx.placeName}`}
+                size="sm"
+                title="No domain yet"
+              />
+            ) : null
+          ) : (
+            byRouting(domains).flatMap((group) =>
+              group.map((entry) => (
+                <DomainRow
+                  ctx={ctx}
+                  domain={entry}
+                  focus={domain === entry.domainName}
+                  group={group}
+                  ips={place.ips}
+                  key={entry.domainName}
+                  mode={mode}
+                  onOwnIpv4={onOwnIpv4}
+                  open={opened.has(entry.domainName)}
+                  setMode={setMode}
+                  setOpen={(open) => setOpen(entry.domainName, open)}
+                />
+              )),
+            )
+          )}
+        </>
+      ) : null}
     </AddressesSection>
   );
 }
@@ -250,7 +256,6 @@ function DomainRow({
   const removing = domain.face === "removing";
   const asking =
     ctx.canWrite && !removing && mode.kind === "remove" && mode.domainName === domain.domainName;
-  const open = held || asking;
   const waitsFor = removeWaitsFor(domain, group);
   const face = domainFaceWords(domain.face);
   const removeControl = `remove:${domain.domainName}`;
@@ -260,6 +265,9 @@ function DomainRow({
     const words = ctx.trouble.get(control);
     return words === undefined ? [] : [{ control, words }];
   });
+  // A domain on its way out holds nothing under its name to open.
+  const bare = removing && stopped.length === 0;
+  const open = !bare && (held || asking);
   const row = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (focus) row.current?.scrollIntoView({ block: "nearest" });
@@ -269,6 +277,7 @@ function DomainRow({
     <AddressesGroup data={domain.routingId} ref={row}>
       <Collapsible onOpenChange={setOpen} open={open}>
         <CollapsibleTrigger
+          disabled={bare}
           render={
             <Row
               holdLine
@@ -291,10 +300,12 @@ function DomainRow({
                 )
               }
               meta={
-                <ChevronDownIcon
-                  aria-hidden="true"
-                  className={open ? "size-4 rotate-180" : "size-4"}
-                />
+                bare ? undefined : (
+                  <ChevronDownIcon
+                    aria-hidden="true"
+                    className={open ? "size-4 rotate-180" : "size-4"}
+                  />
+                )
               }
               pressable
               render={<button type="button" />}
