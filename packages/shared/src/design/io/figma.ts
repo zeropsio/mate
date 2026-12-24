@@ -42,6 +42,9 @@ export interface FigmaDocument {
 const ascii = (bytes: Uint8Array, length: number) =>
   String.fromCharCode(...bytes.subarray(0, length));
 
+/** What a Figma file cut short or damaged says: never the words of the reader of its bytes. */
+const FIG_CUT = "That Figma file is cut short or damaged, so it could not be read.";
+
 /** `fig-kiwi` (or FigJam's, Slides') bytes as a document's nodes and blobs. */
 function readCanvas(bytes: Uint8Array): Pick<FigmaDocument, "nodes" | "blobs"> {
   const header = ascii(bytes, 8);
@@ -56,8 +59,7 @@ function readCanvas(bytes: Uint8Array): Pick<FigmaDocument, "nodes" | "blobs"> {
     chunks.push(bytes.subarray(at, at + length));
     at += length;
   }
-  const cut = "That Figma file is cut short or damaged, so it could not be read.";
-  if (chunks.length < 2) throw new Error(cut);
+  if (chunks.length < 2) throw new Error(FIG_CUT);
   let message: Record_;
   try {
     const schema = readKiwiSchema(inflateSync(chunks[0]!));
@@ -66,7 +68,7 @@ function readCanvas(bytes: Uint8Array): Pick<FigmaDocument, "nodes" | "blobs"> {
     message = readKiwiMessage(schema, "Message", zstd ? decompress(data) : inflateSync(data));
   } catch {
     // What a reader of compressed bytes says of a file cut short is no word for a person.
-    throw new Error(cut);
+    throw new Error(FIG_CUT);
   }
   const nodes = (message.nodeChanges ?? []) as ReadonlyArray<Record_>;
   const blobs = ((message.blobs ?? []) as ReadonlyArray<Record_>).map(
@@ -78,7 +80,12 @@ function readCanvas(bytes: Uint8Array): Pick<FigmaDocument, "nodes" | "blobs"> {
 /** A dropped `.fig`: a zip with `canvas.fig` and `images/<hash>`, or the canvas alone. */
 export function readFigFile(bytes: Uint8Array): FigmaDocument {
   if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
-    const files = unzipSync(bytes);
+    let files: ReturnType<typeof unzipSync>;
+    try {
+      files = unzipSync(bytes);
+    } catch {
+      throw new Error(FIG_CUT);
+    }
     const canvas = files["canvas.fig"];
     if (!canvas) throw new Error("That Figma file holds no canvas.");
     const pictures = new Map<string, Uint8Array>();
