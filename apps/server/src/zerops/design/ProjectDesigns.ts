@@ -1263,6 +1263,12 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         );
       }
       const nameOf = (one: LostHere) => names.get(one) ?? null;
+      // Taken away by an undo (its maker took the making back), not by a deletion.
+      const tookBack = ({ by }: LostHere) => {
+        if (by === undefined) return false;
+        const took = steps.find((step) => step.seat === by.seat && step.clock === by.clock);
+        return took !== undefined && took.ops.some((op) => op.op === "undo");
+      };
       // Each lost op is told once: the step keeps it until a save holds it, and every fold sees it.
       const told = toldLost.get(name) ?? new Set<string>();
       toldLost.set(name, told);
@@ -1273,8 +1279,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         return true;
       });
       const clashes = [
-        ...lostNotes(fresh, handOf, nameOf, mate),
-        ...lostNotes(builtOn, handOf, nameOf, mate, true),
+        ...lostNotes(fresh, handOf, nameOf, tookBack, mate),
+        ...lostNotes(builtOn, handOf, nameOf, tookBack, mate, true),
       ];
       if (clashes.length > 0) yield* PubSub.publish(clashed, { name, clashes, asides: [] });
     });

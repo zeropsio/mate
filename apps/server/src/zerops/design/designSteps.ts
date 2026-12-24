@@ -328,7 +328,8 @@ export const nameIn = (text: string, ids: ReadonlyArray<Id>, id: Id): ThingName 
 
 /**
  * What a person is told of their ops that found no place (law 7), in one word (`kind`): `gone`
- * where a step took the thing away, naming whoever made it; `since` for an undo refused because
+ * where a deletion took the thing away, `undone` where its maker's undo did, naming whoever made
+ * that step; `since` for an undo refused because
  * somebody built on what it would take (`builtOn`); else `unplaced`, nobody named. `handOf` says
  * whose hand a step was, `nameOf` what the thing is called where it last stood here. This Mate's
  * own placing of screens in design.json is its bookkeeping, nobody's work, and is not told.
@@ -337,6 +338,8 @@ export const lostNotes = (
   lost: ReadonlyArray<LostHere>,
   handOf: (stamp: { readonly seat: string; readonly clock: number }) => DesignBy | undefined,
   nameOf: (lost: LostHere) => ThingName | null,
+  /** Whether the step that took the thing away was its maker's undo, not a deletion. */
+  tookBack: (lost: LostHere) => boolean,
   mate: DesignBy,
   /** Undos not taken back because somebody built on what they would take: changed since, not lost. */
   builtOn = false,
@@ -359,7 +362,7 @@ export const lostNotes = (
                 : "all",
         label: name?.label ?? "",
         ...(name?.tag === undefined ? {} : { tag: name.tag }),
-        kind: builtOn ? "since" : by === undefined ? "unplaced" : "gone",
+        kind: builtOn ? "since" : by === undefined ? "unplaced" : tookBack(one) ? "undone" : "gone",
         who: who === undefined ? [] : [who],
         lost: [mine.by ?? mate],
       };

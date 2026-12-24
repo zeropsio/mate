@@ -306,9 +306,15 @@ describe("a design's steps and saves, as ops on element ids", () => {
     const nameOf = () =>
       nameIn(card, [...idsOf(card, K1).values()], [...idsOf(card, K1).values()][1]!);
     const told = (one: typeof lost & { by?: { seat: string; clock: number } }, builtOn = false) => {
-      const [note] = lostNotes([one], handOf, nameOf, mate, builtOn);
+      const [note] = lostNotes([one], handOf, nameOf, (it) => it.by?.clock === 31, mate, builtOn);
       return [note!.kind, note!.who, note!.lost, note!.label !== ""];
     };
+    assert.deepStrictEqual(told({ ...lost, by: { seat: "mira.b", clock: 31 } }), [
+      "undone",
+      [ben],
+      [ana],
+      true,
+    ]);
     assert.deepStrictEqual(told({ ...lost, by: { seat: "mira.b", clock: 29 } }), [
       "gone",
       [ben],
