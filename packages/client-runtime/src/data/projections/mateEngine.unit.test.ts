@@ -304,6 +304,41 @@ it("PJ-WITHDRAWN: A message taken back while it waited draws no message and no c
   expect(engineWordsBack.derive(readsOfState(admitted), key)).toEqual([]);
 });
 
+// witness: packages/client-runtime/src/data/projections/mateEngine.ts | (run.end.by.kind === "person" || run.end.by.kind === "mate") && → run.end.by.kind === "person" &&
+it("PJ-NOTICE-SETTLED: A notice settled before its Mate read it draws no card, and the answer before it stays the latest turn; breaks: the conversation says the Mate didn't start under its finished answer", () => {
+  const run2 = "thread-ada/r/2";
+  const by = { kind: "mate" as const, messageId: "message-1", ownerUserId: "user-ada" };
+  const about = { appId: "app-1", repo: "app", number: 60, branch: "fix", head: "a".repeat(40) };
+  const state = held({
+    runs: [
+      engineRun("thread-ada", 1),
+      engineRun("thread-ada", 2, {
+        end: { kind: "stopped", by },
+        admittedAt: null,
+        startedAt: null,
+      }),
+    ],
+    items: [
+      personItem(run1, 1, "Fix the footer"),
+      personItem(run2, 1, "Merged #60", {
+        from: {
+          kind: "mate",
+          message: {
+            id: "message-1",
+            kind: "notice",
+            about: { ...about, conflict: { version: 1, paths: ["a.txt"] } },
+            settled: "merged",
+          },
+        } as never,
+      }),
+    ],
+    header: { latestRunId: run2 as never },
+  });
+  expect(thread(state)?.latestTurn?.turnId).toBe(run1);
+  expect(Object.keys(engineRunCards.derive(readsOfState(state), key) ?? {})).toEqual([run1]);
+  expect(engineWordsBack.derive(readsOfState(state), key)).toEqual([]);
+});
+
 // witness: packages/client-runtime/src/data/projections/mateEngine.ts |         ...(delivery.state === "queued" && item.runId !== null && queued(item.runId) → ...(delivery.state === "queued" && item.runId !== null
 it("PJ-QUEUED-WAITS: A message reads queued only while its run waits in the queue; once admitted, while the Mate saves its snapshot and starts its session, it waits no more", () => {
   const waiting = { delivery: { state: "queued" as const, at: null } };

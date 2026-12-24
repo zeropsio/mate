@@ -297,14 +297,14 @@ const fromKeys = (from: ItemFrom, mateNamesOf: MateNamesOf): Partial<EngineMessa
 type NeverStarted = (runId: string | null) => boolean;
 
 /**
- * A run whose message its person took back while it waited (Take it back, or their Stop of the
- * conversation): it ended stopped by a person before it was ever admitted. It draws nothing, no
- * message and no card, and is never the latest turn: its words went back to the composer.
+ * A run whose message was taken back while it waited, by its person (Take it back, or their Stop
+ * of the conversation) or by its sender (HQ's notice settled before its Mate read it). It draws no
+ * card and is never the latest turn.
  */
 const withdrawnRun = (run: RunRecord): boolean =>
   run.state === "ended" &&
   run.end?.kind === "stopped" &&
-  run.end.by.kind === "person" &&
+  (run.end.by.kind === "person" || run.end.by.kind === "mate") &&
   run.trigger.kind === "person" &&
   run.admittedAt === null &&
   run.startedAt === null;
@@ -1352,7 +1352,7 @@ function cardsOf(read: ProjectionReads, conversationKey: string, header?: Conver
   };
   const hidden = engineHousekeeping;
   // A run folded into a later one's turn draws no card either: its message stands with that run's.
-  // Nor does one whose message its person took back (`withdrawnRun`).
+  // Nor does one whose message was taken back (`withdrawnRun`).
   const runs = every.filter(
     (run) => !hidden(run) && run.end?.kind !== "folded" && !withdrawnRun(run),
   );
