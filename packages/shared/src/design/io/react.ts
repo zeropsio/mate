@@ -6,6 +6,7 @@
  */
 import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
 
+import { deviceHeight } from "../format.ts";
 import { partFileOf, partNameOf, readPart } from "../parts.ts";
 import { MASK_ATTRIBUTE } from "../naming.ts";
 import { MOTION_CSS, MOTION_ROOT, MOVE_ATTRIBUTE } from "./play.ts";
@@ -430,6 +431,25 @@ export function moveTo(motion: string | undefined, show: () => void, back = fals
  * The module for a screen (its body) or an element (its markup): its components first, each once,
  * then the screen as the default export.
  */
+/**
+ * A whole screen's body as the page's own box: its ground and classes, as wide as the page and
+ * at least as tall as it stands on the canvas, the place what stands free is placed against. A
+ * piece of a screen has no body and stays as it is.
+ */
+function pageBox(markup: string): string {
+  const viewport = /<meta\b[^>]*name=["']viewport["'][^>]*>/iu.exec(markup)?.[0] ?? "";
+  const width = Number(/\bwidth\s*=\s*(\d+)/u.exec(viewport)?.[1] ?? Number.NaN);
+  const body = /<body\b([^>]*)>/iu.exec(markup);
+  if (!body || !(width > 0)) return markup.replace(/<\/?body[^>]*>/giu, "");
+  const named = Number(/\bheight\s*=\s*(\d+)/u.exec(viewport)?.[1] ?? Number.NaN);
+  const height = named > 0 ? named : deviceHeight(width);
+  const own = /\bclass\s*=\s*"([^"]*)"/u.exec(body[1] ?? "")?.[1]?.trim() ?? "";
+  const classes = `relative w-[${width}px] ${named > 0 ? `h-[${height}px] overflow-hidden` : `min-h-[${height}px]`}${own ? ` ${own}` : ""}`;
+  return markup
+    .replace(/<body\b[^>]*>/iu, `<div class="${classes}">`)
+    .replace(/<\/body\s*>/iu, "</div>");
+}
+
 export function toReact(input: {
   /** The screen's or element's name, as the person reads it: `Home`, `Plan card`. */
   readonly name: string;
@@ -441,7 +461,7 @@ export function toReact(input: {
   readonly masks?: ReadonlyArray<string | null>;
 }): string {
   const used = new Set<string>();
-  const fragment = parseFragment(input.markup.replace(/<\/?body[^>]*>/giu, ""));
+  const fragment = parseFragment(pageBox(input.markup));
   const painted = withPaint(fragment, input.masks ?? []);
   const conditions = reactConditions(fragment);
   const writing: Writing = { props: new Set(), parts: input.parts, used, root: null, conditions };
