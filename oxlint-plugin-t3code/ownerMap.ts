@@ -580,6 +580,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: [],
   },
   {
+    // A handed-over Mate's old key that Zerops still has: its Needs you row presses the Continue of
+    // HQ's deletion, whose standing is the act's own.
+    concept: "a handed-over Mate's old key: its deletion's press",
+    owner: [`${WEB}/zerops/useOldKeyDelete.ts`],
+    answer: ["useOldKeyDelete"],
+    derive: [],
+  },
+  {
     // A photo shared from the phone's Photos: it waits for its Mate, then for that Mate's message.
     // The palette asks, the jump box gives and the composer takes from this one answer.
     concept: "files shared to the app from another one",
