@@ -578,12 +578,13 @@ export function useBringBack(
 
 /**
  * One design a message points at, as it stands now: its name from the Mate's list and its files,
- * for the pictures a message's attachments draw. Null while unread or where it is not there.
+ * for the pictures a message's attachments draw. Undefined while the list or its files are read;
+ * null where it is not there.
  */
 export function usePointedDesign(
   environmentId: EnvironmentId | null,
   path: string | null,
-): MentionedDesign | null {
+): MentionedDesign | null | undefined {
   const read = useDesigns(path === null ? null : environmentId);
   const list = useMemo(() => designListView(read), [read]);
   const listed =
@@ -592,17 +593,23 @@ export function usePointedDesign(
       : [...list.designs, ...list.elsewhere].find((design) => design.path === path);
   const paths = useMemo(() => (listed === undefined ? [] : [listed.path]), [listed]);
   const files = useDesignsRead(environmentId, paths)[0];
+  const reading =
+    path !== null &&
+    environmentId !== null &&
+    (list.state === "reading" || files?.reading === true);
   return useMemo(
     () =>
-      listed === undefined
-        ? null
-        : {
-            path: listed.path,
-            name: listed.name,
-            files: files?.files ?? NO_FILES,
-            assets: files?.assets ?? NO_ASSETS,
-          },
-    [files, listed],
+      reading
+        ? undefined
+        : listed === undefined
+          ? null
+          : {
+              path: listed.path,
+              name: listed.name,
+              files: files?.files ?? NO_FILES,
+              assets: files?.assets ?? NO_ASSETS,
+            },
+    [files, listed, reading],
   );
 }
 

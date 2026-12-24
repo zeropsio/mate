@@ -20,7 +20,7 @@ import { assetUrlOf, designScreens } from "./designFiles";
 import { usePointedDesign } from "./designData";
 import { newDesignOf, pointedPlace } from "./designPointing";
 import { ScreenPicture } from "./ScreenPicture";
-import { sheetShapeOf } from "../app/turnDesigns.logic";
+import { sheetShapeOf, sheetsGuessed } from "../app/turnDesigns.logic";
 
 /** The small sheet's height: a line of the label's with air. */
 const SHEET_HEIGHT = 28;
@@ -49,7 +49,8 @@ export function PointedThing(props: {
       label={props.label}
       onOpen={props.onOpen}
       onRemove={props.onRemove}
-      design={design === null || file === null ? null : { ...design, file }}
+      design={design == null || file === null ? null : { ...design, file }}
+      waitingFor={design === undefined && fresh === null ? file : null}
     />
   );
 }
@@ -66,6 +67,11 @@ export function PointedThingView(props: {
   } | null;
   /** A new design with nothing drawn yet. */
   readonly fresh: boolean;
+  /**
+   * The page it stands on while its design is read: its sheet holds the room it will take, by the
+   * page's name (`sheetsGuessed`), so the message never grows when it comes.
+   */
+  readonly waitingFor?: string | null | undefined;
   readonly onRemove?: (() => void) | undefined;
   readonly onOpen?: (() => void) | undefined;
 }) {
@@ -81,11 +87,20 @@ export function PointedThingView(props: {
       width: Math.round((SHEET_HEIGHT * shape.width) / shape.height),
     };
   }, [design]);
+  const waiting = useMemo(() => {
+    const file = props.waitingFor;
+    const shape = page === null && file != null ? sheetsGuessed([file])[0] : undefined;
+    return shape === undefined ? null : Math.round((SHEET_HEIGHT * shape.width) / shape.height);
+  }, [page, props.waitingFor]);
   // A whole design pointed at is named once: its name is the label.
   const label = props.fresh && props.label === designName ? "New design" : props.label;
   const body = (
     <span className="flex min-w-0 items-center gap-2">
-      {page === null ? (
+      {waiting !== null ? (
+        <span className="flex flex-none" style={{ width: waiting, height: SHEET_HEIGHT }}>
+          <PictureFrame className="size-full" size="mark" />
+        </span>
+      ) : page === null ? (
         <DesignIcon aria-hidden="true" className="size-4 flex-none text-muted-foreground" />
       ) : (
         <span className="flex flex-none" style={{ width: page.width, height: SHEET_HEIGHT }}>

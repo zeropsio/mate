@@ -66,7 +66,7 @@ const designsRead = Atom.family((id: string) => {
   return Atom.make((get) =>
     paths.map((path) => {
       const read = get(mateDesignAtom({ environmentId, path }));
-      return { path, files: read.files, assets: read.assets };
+      return { path, files: read.files, assets: read.assets, reading: read.state === "reading" };
     }),
   );
 });
@@ -74,7 +74,7 @@ const designsRead = Atom.family((id: string) => {
 /**
  * Several of the Mate's designs at once (the composer's `@`, the style wall's own looks), each held
  * while observed, as `useDesign` holds one: their files and their pictures at the addresses a page
- * loads them from, as the canvas has them. Empty while a design is read.
+ * loads them from, as the canvas has them. Empty while a design is read (`reading`).
  */
 export function useDesignsRead(
   environmentId: EnvironmentId | null,
@@ -83,6 +83,7 @@ export function useDesignsRead(
   readonly path: string;
   readonly files: ReadonlyMap<string, DesignText>;
   readonly assets: ReadonlyMap<string, DesignAssetEntry>;
+  readonly reading: boolean;
 }> {
   const reads = useAtomValue(designsRead(JSON.stringify([environmentId, paths])));
   const addresses = useDesignAssetUrls(environmentId);
