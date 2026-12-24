@@ -21,6 +21,7 @@ import { ADDED_BY_HAND, askToAllow } from "@t3tools/shared/macAccess";
 import packedTools from "../connector/tools.tgz";
 import { END, ERR, OUT, piece } from "../wire.ts";
 import { APP_NAME } from "./macApp.ts";
+import type { Screen } from "./screen.ts";
 
 export const AGENT_DEVICE_VERSION = "0.21.24";
 /** Seconds since the last keyboard or mouse input after which the Mac counts as free. */
@@ -136,6 +137,9 @@ export const openedApp = (args: ReadonlyArray<string>): string | undefined => {
   return undefined;
 };
 
+const LENT_WORDS =
+  "Another Zerops Mate is using apps on this Mac right now, and one can at a time. Wait a minute, then try again.";
+
 /** What macOS withholds, from what `permissions` prints. */
 export const withheldIn = (said: string): ReadonlyArray<Permission> =>
   PERMISSIONS.filter((permission) => !said.split("\n").includes(`${permission} yes`));
@@ -150,6 +154,8 @@ export interface AppsOptions {
   /** This Mac's macOS version. */
   readonly version: string;
   readonly allowed: boolean;
+  /** Held while something here moves on it, so two Mates never do at once. */
+  readonly screen: Screen;
   /** Keeps the person's answer. */
   readonly keep: (allowed: boolean) => void;
   readonly changed: () => void;
@@ -174,7 +180,6 @@ export const makeApps = (options: AppsOptions) => {
   let missing: ReadonlyArray<Permission> = options.allowed ? PERMISSIONS : [];
   let daemon: NodeChildProcess.ChildProcess | undefined;
   let app: string | undefined;
-  let lastDrive = 0;
   /** One change of mind at a time: a newer one ends what an older one still waits for. */
   let turn = 0;
 
@@ -348,7 +353,11 @@ export const makeApps = (options: AppsOptions) => {
   const inUse = async (): Promise<boolean> => {
     if (status !== "on") return false;
     const { stdout } = await output("/usr/sbin/ioreg", ["-c", "IOHIDSystem"]);
-    return personWorking(idleSeconds(stdout), Math.floor(Date.now() / 1000), lastDrive);
+    return personWorking(
+      idleSeconds(stdout),
+      Math.floor(Date.now() / 1000),
+      options.screen.driven(),
+    );
   };
 
   const lists = () => missing.map((permission) => listOf(permission, options.version));
@@ -400,7 +409,9 @@ export const makeApps = (options: AppsOptions) => {
     open: async (cwd: string, name: string, to: NodeStream.Writable) => {
       const no = refused();
       if (no !== undefined) return finish(to, NOT_ALLOWED_EXIT, no);
+      if (!(await options.screen.take())) return finish(to, IN_USE_EXIT, LENT_WORDS);
       const { code, stdout } = await tell("/bin/sh", ["-c", openScript(cwd, name)], to, env);
+      options.screen.done(false);
       const opened = stdout.trim().split("\n").at(-1);
       if (code === 0 && opened) follow(opened);
       finish(to, code);
@@ -418,11 +429,12 @@ export const makeApps = (options: AppsOptions) => {
           `The person is working on this Mac right now, so this did not take over their screen. Ask them, or wait until they step away; with their go-ahead, add ${WHILE_IN_USE}.`,
         );
       }
+      if (moves && !(await options.screen.take())) return finish(to, IN_USE_EXIT, LENT_WORDS);
       const platform = args.some((arg) => arg.startsWith("--platform"))
         ? []
         : ["--platform", "macos"];
       const { code, stdout } = await tell(options.node, [cli, ...args, ...platform], to, env);
-      if (moves) lastDrive = Math.floor(Date.now() / 1000);
+      if (moves) options.screen.done(true);
       const opened = code === 0 ? openedApp(args) : undefined;
       if (opened !== undefined) follow(opened);
       const unseen =

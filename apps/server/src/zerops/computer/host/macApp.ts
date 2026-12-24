@@ -2,7 +2,7 @@
 /**
  * The app a Mac shows for this program, in its questions, its permission lists and its Login Items.
  * One stands in the person's Applications folder for every project the computer is connected to, and
- * each project's service starts the program through it (`connector/launcher.c`).
+ * starts them all (`connector/launcher.c`, `keeper.ts`).
  *
  * @module computer/host/macApp
  */
@@ -20,7 +20,7 @@ const applications = () => NodePath.join(NodeOS.homedir(), "Applications");
 const bundle = () => NodePath.join(applications(), `${APP_NAME}.app`);
 const launcherIn = (app: string) => NodePath.join(app, "Contents", "MacOS", APP_NAME);
 
-/** The app's program, which a service starts with a project's id. */
+/** The app's program, which macOS starts with the name of a folder. */
 export const launcher = (): string => launcherIn(bundle());
 
 const run = (file: string, args: ReadonlyArray<string>, input?: Buffer) => {
@@ -33,24 +33,36 @@ const run = (file: string, args: ReadonlyArray<string>, input?: Buffer) => {
   }
 };
 
-/** Puts the app in place. The same app is left as it is: another project's service may run it. */
-export const placeApp = (): void => {
+/** Which build an app is: the time `connector/build.sh` ran, 1 for the first; 0 when it does not say. */
+const buildOf = (app: string): number => {
+  const about = NodePath.join(app, "Contents", "Info.plist");
+  if (!NodeFS.existsSync(about)) return 0;
+  const said = /<key>CFBundleVersion<\/key>\s*<string>(\d+)/.exec(
+    NodeFS.readFileSync(about, "utf8"),
+  );
+  return Number(said?.[1] ?? 0);
+};
+
+/**
+ * Puts the app in place, unless as new a one stands there: every project brings its own. True when
+ * it took the place of another.
+ */
+export const placeApp = (): boolean => {
   NodeFS.mkdirSync(applications(), { recursive: true });
   // Beside its place, so the last step is a rename.
   const work = NodeFS.mkdtempSync(NodePath.join(applications(), ".zerops-mate-"));
   try {
     run("/usr/bin/tar", ["-xzf", "-", "-C", work], Buffer.from(packed, "base64"));
     const next = NodePath.join(work, `${APP_NAME}.app`);
-    const same =
-      NodeFS.existsSync(launcher()) &&
-      NodeFS.readFileSync(launcher()).equals(NodeFS.readFileSync(launcherIn(next)));
-    if (same) return;
-    if (NodeFS.existsSync(bundle())) {
+    if (NodeFS.existsSync(launcher()) && buildOf(bundle()) >= buildOf(next)) return false;
+    const replaces = NodeFS.existsSync(bundle());
+    if (replaces) {
       // While it stands in its place: macOS refuses to reset an app it no longer finds.
       forgetPermissions();
       NodeFS.renameSync(bundle(), NodePath.join(work, "before.app"));
     }
     NodeFS.renameSync(next, bundle());
+    return replaces;
   } finally {
     NodeFS.rmSync(work, { recursive: true, force: true });
   }

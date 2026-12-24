@@ -3,6 +3,7 @@ import { expect, it } from "vite-plus/test";
 import { admit } from "./attach.ts";
 import { newestMade, wanted } from "./host/files.ts";
 import { labelOf } from "./host/runs.ts";
+import { makeScreen } from "./host/screen.ts";
 import { listOf, personWorking, withheldIn } from "./host/apps.ts";
 import {
   ATTACH_ELSEWHERE,
@@ -208,4 +209,23 @@ it("YC-MACLIST: A permission is named by the list this Mac's settings have; brea
   ]);
   expect(withheldIn("control yes\nscreen no\n")).toEqual(["screen"]);
   expect(withheldIn("")).toEqual(["control", "screen"]);
+});
+
+// witness: apps/server/src/zerops/computer/host/screen.ts | (running > 0 || now() - last < BETWEEN_COMMANDS_MS) → running > 0
+it("YC-SCREEN: One Mate at a time uses a computer's screen, and keeps it while it thinks about its next step; breaks: two Mates click into each other's work on a person's computer", () => {
+  let now = 0;
+  const screen = makeScreen(() => now);
+  expect(screen.take("A")).toBe(true);
+  now = 200_000;
+  expect(screen.take("B")).toBe(false);
+  screen.done("A", true);
+  now += 59_000;
+  expect(screen.take("B")).toBe(false);
+  expect(screen.take("A")).toBe(true);
+  screen.done("A", false);
+  now += 60_000;
+  expect(screen.take("B")).toBe(true);
+  // Its program ended in the middle: the screen is free at once.
+  screen.gone("B");
+  expect(screen.take("A")).toBe(true);
 });

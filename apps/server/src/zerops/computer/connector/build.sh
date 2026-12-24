@@ -11,6 +11,8 @@ app="$work/$name.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$work/icon.iconset"
 
 cp "$here/Info.plist" "$app/Contents/Info.plist"
+# By its time a Mac knows the newer of two builds (`host/macApp.ts`): each project may bring its own.
+plutil -replace CFBundleVersion -string "$(date -u +%Y%m%d%H%M)" "$app/Contents/Info.plist"
 xcrun --sdk macosx clang -Os -Wall -Wextra -Werror -arch arm64 -arch x86_64 -mmacosx-version-min=13.5 \
   -o "$app/Contents/MacOS/$name" "$here/launcher.c"
 strip "$app/Contents/MacOS/$name"

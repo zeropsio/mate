@@ -7,6 +7,11 @@ because a Mate's container cannot build it.
 - **Build it only when the app itself has to change.** It has no Apple certificate, so macOS remembers a person's
   permission by the hash of its bytes: every new build asks everybody again. `connector/build.sh` writes
   `connector.tgz`. What the program does changes in `host/`, which costs nobody a permission.
+- **One app and one service stand on a Mac**, however many projects it is connected to. macOS starts the app, the app
+  starts the keeper (`host/keeper.ts`, in `~/.zerops-mate/computer/keeper`), and that keeps a program running for each
+  project. Every project brings its own copy of both as it updates, and the newest stays: `build.sh` stamps the app
+  with its time, `KEEPER_VERSION` in `host/service.ts` numbers the keeper. A newer keeper waits for the next sign-in;
+  a newer app restarts at once, and with it whatever every Mate runs on that Mac.
 - **Build the tools** (`connector/build-tools.sh` writes `tools.tgz`) when one of them or `AGENT_DEVICE_VERSION`
   changes. They lie beside the app and run under its permission, so a new build asks nobody.
 - **What the missing certificate costs.** An app downloaded in a browser is refused by Gatekeeper; the line the

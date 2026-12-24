@@ -4,9 +4,9 @@
  * Windows PC and a Linux machine. The Mate hands it over (`computer setup`) and replaces it when it
  * has another (`PUT /program`).
  *
- * `setup <settings>` puts it in place and starts it; `run <root>` is it; `supervise <root>` keeps it
- * running where the system does not; `files <folder>` is its hand in the Mate's folder; `remove
- * <root>` takes it away.
+ * `setup <settings>` puts it in place and starts it; `run <root>` is it, or on a Mac what keeps one
+ * for each project (`keeper.ts`); `supervise <root>` keeps it running where the system does not;
+ * `files <folder>` is its hand in the Mate's folder.
  *
  * @module computer/host/main
  */
@@ -40,13 +40,16 @@ import {
   CONTAINER_SOCKETS,
 } from "./confine.ts";
 import { inside, serveFiles } from "./files.ts";
+import { keep } from "./keeper.ts";
 import { keepLink } from "./link.ts";
 import { makeRuns } from "./runs.ts";
 import { APP_NAME } from "./macApp.ts";
+import { screenOf } from "./screen.ts";
 import {
   install,
+  joinKeeper,
+  KEEPER,
   LEFT_FOR_GOOD,
-  moveUnderApp,
   startedByApp,
   type Service,
   uninstall,
@@ -180,10 +183,11 @@ const readJson = async <A>(source: AsyncIterable<Uint8Array>): Promise<A> =>
   JSON.parse((await readAll(source)).toString("utf8")) as A;
 
 const run = async (root: string): Promise<void> => {
+  if (NodePath.basename(root) === KEEPER) return keep(NodePath.dirname(root));
   if (!NodeFS.existsSync(settingsFile(root))) NodeProcess.exit(LEFT_FOR_GOOD);
   let settings = readSettings(root);
-  // The service that starts through the app is the one that goes on.
-  if (moveUnderApp(serviceOf(root, settings.project))) NodeProcess.exit(LEFT_FOR_GOOD);
+  // Ends here when it moved: the one the keeper started goes on.
+  if (joinKeeper(serviceOf(root, settings.project))) NodeProcess.exit(LEFT_FOR_GOOD);
   const listedAs = startedByApp(root) ? APP_NAME : undefined;
   writePid(root, "run");
   const place = placeOf(settings);
@@ -262,6 +266,7 @@ const run = async (root: string): Promise<void> => {
           listedAs: listedAs ?? "node",
           version: about.version,
           allowed: settings.apps,
+          screen: screenOf(settings.project),
           keep: (allowed) => {
             settings = { ...settings, apps: allowed };
             writeSettings(root, settings);
@@ -313,12 +318,12 @@ const run = async (root: string): Promise<void> => {
     const service = serviceOf(root, settings.project);
     NodeFS.rmSync(place.temp, { recursive: true, force: true });
     NodeFS.rmSync(settingsFile(root), { force: true });
-    uninstall(service, { self: true, forgets: true });
     try {
       NodeFS.rmSync(root, { recursive: true, force: true, maxRetries: 3 });
     } catch {
       // Windows keeps a folder a program still stands in; it is empty of anything that starts this.
     }
+    uninstall(service, true);
     NodeProcess.exit(LEFT_FOR_GOOD);
   };
 
@@ -436,6 +441,8 @@ const run = async (root: string): Promise<void> => {
 
   startHand();
   for (const signal of ["SIGTERM", "SIGINT"] as const) process.on(signal, () => leave(0));
+  // The keeper is gone, and the next one starts a program of its own.
+  process.on("disconnect", () => leave(0));
   let linked = "";
   await keepLink({
     host: settings.host,
@@ -567,10 +574,6 @@ switch (word) {
     break;
   case "files":
     await serveFiles(argument);
-    break;
-  case "remove":
-    uninstall(serviceOf(argument, readSettings(argument).project), { forgets: true });
-    NodeFS.rmSync(argument, { recursive: true, force: true });
     break;
   default:
     console.error("This is Zerops Mate's program on your computer. Connect it from Mate.");
