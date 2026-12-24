@@ -212,6 +212,11 @@ export const HqOpenKind = Schema.Literals(["cold", "warm", "first", "back", "hel
  * tab says of its person (`here`, the web's own members) and reads none of it.
  */
 export const HQ_ROOMS_PROTOCOL = 1;
+/**
+ * HQ tells a tab that joins with `seats` of seats (`scope-ready.core.roomSeats`): a person at one
+ * Mate, the same person at two Mates two, one's own other seat among them.
+ */
+export const HQ_ROOM_SEATS_PROTOCOL = 1;
 const HqRoomName = {
   appId: Schema.String,
   design: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100)),
@@ -219,10 +224,12 @@ const HqRoomName = {
 const HqRoomHere = Schema.Record(Schema.String, Schema.Unknown);
 export const HqRoomPerson = Schema.Struct({
   userId: Schema.String,
-  /** The project of the Mate the person's last joining tab named, else null. */
+  /** The seat's Mate; told of people, the project the person's last joining tab named; else null. */
   mate: Schema.NullOr(Schema.String),
   here: HqRoomHere,
 });
+/** A seat that left, as a tab joined with seats is told it. */
+const HqRoomSeatGone = Schema.Struct({ userId: Schema.String, mate: Schema.NullOr(Schema.String) });
 export type HqRoomPerson = typeof HqRoomPerson.Type;
 export type HqOpenKind = typeof HqOpenKind.Type;
 /** HQ closes the socket (`1007`) on a frame outside these bounds. */
@@ -314,6 +321,8 @@ export const HqStreamRequest = Schema.Union([
     type: Schema.Literal("room-join"),
     ...HqRoomName,
     mate: Schema.optionalKey(Schema.String),
+    /** Only where `roomSeats` is 1: told of seats, not of people. */
+    seats: Schema.optionalKey(Schema.Boolean),
   }),
   Schema.Struct({ type: Schema.Literal("room-leave"), ...HqRoomName }),
   /** Each member replaces the one HQ holds, null removes it; `{}` says the tab is still there. */
@@ -421,7 +430,8 @@ export const HqRoomMovesMessage = Schema.Struct({
   type: Schema.Literal("room-moves"),
   ...HqRoomName,
   moves: Schema.Array(HqRoomPerson),
-  gone: Schema.Array(Schema.String),
+  /** People by user id; to a tab joined with seats, seats. */
+  gone: Schema.Array(Schema.Union([Schema.String, HqRoomSeatGone])),
 });
 export const HqRoomError = Schema.Struct({
   type: Schema.Literal("room-error"),

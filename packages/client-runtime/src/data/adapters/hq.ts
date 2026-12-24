@@ -37,6 +37,7 @@ import {
   type HqScope,
   type HqScopeDelivery,
   HQ_ROOMS_PROTOCOL,
+  HQ_ROOM_SEATS_PROTOCOL,
   type HqRoomPerson,
   type HqStreamRequest,
 } from "@t3tools/shared/hqStream";
@@ -615,7 +616,12 @@ export function hqNavigationLink(options: {
   type ShownRoom = typeof rooms extends Map<string, infer R> ? R : never;
   /** The open socket's HQ said it serves rooms; until then no room frame is sent (it closes `1007`). */
   let roomsServed = false;
+  /** It tells of seats: a person at each Mate is one entry, keyed by `seatKey`. */
+  let seatsServed = false;
   const roomKey = (appId: string, design: string) => `${appId}\u0000${design}`;
+  /** One entry of a room: a seat where HQ tells of seats, else a person. */
+  const seatKey = (userId: string, mate: string | null) =>
+    seatsServed ? `${userId}\u0000${mate ?? ""}` : userId;
   const tellRoom = (room: ShownRoom) => {
     const people = [...room.people.values()];
     for (const listener of room.listeners) listener(people);
@@ -629,6 +635,7 @@ export function hqNavigationLink(options: {
         appId,
         design,
         ...(mate === undefined ? {} : { mate }),
+        ...(seatsServed ? { seats: true } : {}),
       });
       room.joined = true;
       room.unsent = null;
@@ -650,6 +657,7 @@ export function hqNavigationLink(options: {
   /** The socket ended: nobody is known to be there until the next one's HQ says. */
   const forgetRooms = () => {
     roomsServed = false;
+    seatsServed = false;
     for (const room of rooms.values()) {
       room.joined = false;
       if (room.people.size === 0) continue;
@@ -1055,6 +1063,7 @@ export function hqNavigationLink(options: {
               // Rooms are offered once this HQ says it serves them; every shown room joins then.
               if (!roomsServed && open !== null && message.core.rooms === HQ_ROOMS_PROTOCOL) {
                 roomsServed = true;
+                seatsServed = message.core.roomSeats === HQ_ROOM_SEATS_PROTOCOL;
                 for (const room of rooms.values()) yield* joinRoom(open, room);
               }
               const scopeKey = hqScopeKey(message.scope);
@@ -1156,18 +1165,23 @@ export function hqNavigationLink(options: {
               if (room === undefined) return;
               if (message.type === "room") {
                 room.people.clear();
-                for (const person of message.people) room.people.set(person.userId, person);
+                for (const person of message.people)
+                  room.people.set(seatKey(person.userId, person.mate), person);
               } else if (message.type === "room-moves") {
                 for (const move of message.moves) {
-                  const was = room.people.get(move.userId);
+                  const key = seatKey(move.userId, move.mate);
+                  const was = room.people.get(key);
                   const here: Record<string, unknown> = { ...was?.here };
                   for (const [member, value] of Object.entries(move.here)) {
                     if (value === null) delete here[member];
                     else here[member] = value;
                   }
-                  room.people.set(move.userId, { ...move, here });
+                  room.people.set(key, { ...move, here });
                 }
-                for (const userId of message.gone) room.people.delete(userId);
+                for (const gone of message.gone)
+                  room.people.delete(
+                    typeof gone === "string" ? gone : seatKey(gone.userId, gone.mate),
+                  );
               } else {
                 // A `here` past its bound changed nothing and the person stays (`invalid`); any
                 // other error: not admitted, nobody shown there, and a new socket asks again.
