@@ -59,10 +59,15 @@ export function stepsToFold(
   for (const step of mine) {
     const key = stampKey(step);
     if (!cancelled.has(key)) continue;
-    // Taken back before the Mate had it: neither it nor what takes it back reaches the page.
+    const undos = mine.filter((undo) => undoneBy(undo).some((stamp) => stampKey(stamp) === key));
+    // Taken back before the Mate had it: neither it nor what takes it back reaches the page. An
+    // undo that also takes back a step the Mate holds stays, with all it takes back.
+    const takesHeld = undos.some((undo) =>
+      undoneBy(undo).some((stamp) => !unsent.has(stampKey(stamp))),
+    );
+    if (takesHeld) continue;
     gone.add(key);
-    for (const undo of mine)
-      if (undoneBy(undo).some((stamp) => stampKey(stamp) === key)) gone.add(stampKey(undo));
+    for (const undo of undos) gone.add(stampKey(undo));
   }
   return steps
     .filter((step) => !gone.has(stampKey(step)))

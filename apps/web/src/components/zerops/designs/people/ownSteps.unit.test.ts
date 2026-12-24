@@ -10,7 +10,7 @@ import { closeAccountLifetime, openAccountLifetime } from "~/zerops/accountLifet
 import { accountUnsentSteps } from "~/zerops/designs/unsentSteps";
 
 import { createDesignSession, type DesignSessionStore } from "../designSession";
-import { runOn } from "../ownSteps";
+import { foldFile, runOn, stampKey, stepsToFold } from "../ownSteps";
 import type { DesignSource } from "../source";
 
 const HOME = "home.html";
@@ -258,4 +258,31 @@ it("PPL-RUNTOKENS: A held arrow's presses joined into one step take away the pla
   const back = undoOf(step, { steps: [step], ids }, 2);
   if ("refused" in back) throw new Error("the run's undo was refused");
   expect(fileNow(HOME, { text: PAGE, ids }, [step, back.step]).file!.text).toBe(PAGE);
+});
+
+// witness: apps/web/src/components/zerops/designs/ownSteps.ts | if (takesHeld) continue; → if (false) continue;
+it("PPL-UNDOHELD: One undo takes back a press the Mate holds and two not yet sent; the canvas shows the box where it stood before all three at once; breaks: the undo is folded away with the unsent presses, and the box shows one press back until the Mate answers", () => {
+  const PAGE = `<title>Home</title>\n<body class="relative">\n  <div class="absolute top-0 left-[643px] size-10"></div>\n</body>\n`;
+  const ids = idsOf(PAGE, "c0");
+  const box = [...readScreen(PAGE).nodes.values()].find((node) => node.tag === "div")!.id;
+  /** A press as the canvas writes it, on the page as the presses before it left it. */
+  let text = PAGE;
+  const press = (clock: number, left: string) => {
+    const edit = { kind: "style" as const, nodes: [box], set: { left } };
+    const ops = editOps({ text, ids }, edit, { seat: "juno.a", clock }, () => null);
+    text = applyEdit(text, edit)!.text;
+    return { seat: "juno.a", clock, file: HOME, ops };
+  };
+  const held = press(1, "653px");
+  const base = fileNow(HOME, { text: PAGE, ids }, [held]).file!;
+  const undo = {
+    seat: "juno.a",
+    clock: 4,
+    file: HOME,
+    ops: [3, 2, 1].map((clock) => ({ op: "undo" as const, of: { seat: "juno.a", clock } })),
+  };
+  expect(base.text).toContain("left-[653px]");
+  const pending = [press(2, "663px"), press(3, "673px"), undo];
+  const steps = stepsToFold(HOME, pending, new Map([[stampKey(held), held]]));
+  expect(foldFile(HOME, base, steps).file?.text).toContain("left-[643px]");
 });
