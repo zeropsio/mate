@@ -13,6 +13,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
 import { VcsProcess, type VcsProcessOutput } from "../../vcs/VcsProcess.ts";
+import { contentId } from "./designFiles.ts";
 import type { DesignFiles } from "./designMerge.ts";
 import { DESIGN_BRANCHES, type SavedChanges, designFolder, refusalOf } from "./designSave.ts";
 
@@ -64,6 +65,7 @@ export interface DesignCommit {
   readonly message: string;
 }
 
+const encoder = new TextEncoder();
 const nulSplit = (text: string): ReadonlyArray<string> =>
   text.split("\0").filter((entry) => entry !== "");
 
@@ -144,8 +146,17 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
       );
     if (!reads) yield* remake;
   });
+  /**
+   * Contents this repository is known to hold since the pass began: what was kept, and what a
+   * commit read holds. A text kept again is then no process. Forgotten when a pass begins
+   * (`anew`), so nothing git may have let go of since is taken as held.
+   */
+  const known = new Set<string>();
   /** Forgets the repository and makes an empty one: the next look at HQ fills it. */
-  const remake = fs.remove(gitDir, { recursive: true, force: true }).pipe(Effect.andThen(init));
+  const remake = Effect.sync(() => known.clear()).pipe(
+    Effect.andThen(fs.remove(gitDir, { recursive: true, force: true })),
+    Effect.andThen(init),
+  );
 
   /** The commit each of HQ's branches of interest stands at: `main` and the designs' own. */
   const heads = (remote: DesignRemote) =>
@@ -219,9 +230,9 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
           nulSplit(stdout).flatMap((entry) => {
             const tab = entry.indexOf("\t");
             const [mode, type, id] = entry.slice(0, tab).split(" ");
-            return type === "blob" && mode !== "120000" && id !== undefined
-              ? [[entry.slice(tab + 1 + designFolder(name).length + 1), id] as const]
-              : [];
+            if (type !== "blob" || mode === "120000" || id === undefined) return [];
+            known.add(id);
+            return [[entry.slice(tab + 1 + designFolder(name).length + 1), id] as const];
           }),
         ),
     );
@@ -244,13 +255,23 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
           git("keep", ["hash-object", "-w", "--no-filters", "--stdin-paths"], {
             stdin: `${absolute.join("\n")}\n`,
           }),
-          ({ stdout }) => stdout.split("\n").filter((line) => line !== ""),
+          ({ stdout }) => {
+            const ids = stdout.split("\n").filter((line) => line !== "");
+            for (const id of ids) known.add(id);
+            return ids;
+          },
         );
 
   const keepText = (text: string) =>
-    Effect.map(git("keep", ["hash-object", "-w", "--stdin"], { stdin: text }), ({ stdout }) =>
-      stdout.trim(),
-    );
+    Effect.suspend(() => {
+      const id = contentId(encoder.encode(text));
+      return known.has(id)
+        ? Effect.succeed(id)
+        : Effect.map(git("keep", ["hash-object", "-w", "--stdin"], { stdin: text }), () => {
+            known.add(id);
+            return id;
+          });
+    });
 
   /** Contents as they are, a picture's too. */
   const contents = (id: string) =>
@@ -562,6 +583,8 @@ export const makeDesignGit = Effect.fn("designGit.make")(function* (options: {
   return {
     open,
     remake,
+    /** A pass begins: what the repository holds is learnt again. */
+    anew: Effect.sync(() => known.clear()),
     heads,
     tracked,
     fetch,

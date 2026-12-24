@@ -848,9 +848,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   /** A file's contents as the ops read them: a text, or for a picture its name in git. */
   const contentOf = (file: string, id: string | null) =>
     id === null || !isDesignTextFile(file) ? Effect.succeed(id) : textOf(id);
-  /** And back: a text kept in git, by the name git gives it. */
+  /** And back: a text kept in git, by the name git gives it, and at hand. */
   const idOf = (file: string, content: string | null) =>
-    content === null || !isDesignTextFile(file) ? Effect.succeed(content) : git.keepText(content);
+    content === null || !isDesignTextFile(file)
+      ? Effect.succeed(content)
+      : Effect.suspend(() => {
+          remember(content);
+          return git.keepText(content);
+        });
   /** A file as a record holds it, as the ops read it; null: none. */
   const idTextOf = (file: string, held: Held | undefined) =>
     Effect.map(contentOf(file, held?.id ?? null), (text): IdText | null =>
@@ -1965,6 +1970,7 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   /** `midway`: a look while somebody draws, which brings in and saves nothing of theirs yet. */
   const pass = (looking: boolean, midway = false) =>
     Effect.gen(function* () {
+      yield* git.anew;
       if (!opened) {
         yield* git.open;
         opened = true;

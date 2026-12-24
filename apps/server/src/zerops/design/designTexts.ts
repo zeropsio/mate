@@ -57,12 +57,16 @@ export const makeDesignTexts = (git: DesignGit) => {
   };
   /** Texts of the designs as they were, by contents, which never change. */
   const pastTexts = heldUpTo<Uint8Array>(PAST_BYTES);
-  /** Contents of the designs as they were, read in one call where not at hand; the first stay longest. */
+  /**
+   * Contents of the designs as they were, read in one call where not at hand (a text written or
+   * told lately is); the first stay longest.
+   */
   const pastContents = (ids: ReadonlyArray<string>) =>
     Effect.gen(function* () {
       const held = new Map(
         ids.flatMap((id) => {
-          const bytes = pastTexts.get(id);
+          const text = recent.get(id);
+          const bytes = text === undefined ? pastTexts.get(id) : encoder.encode(text);
           return bytes === undefined ? [] : [[id, bytes] as const];
         }),
       );
