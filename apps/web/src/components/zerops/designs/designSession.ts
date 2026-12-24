@@ -3465,7 +3465,7 @@ export function createDesignSession(
                 theme,
                 sourceOf(page.text),
               );
-              if (ops.length === 0) return;
+              if ("apart" in ops || ops.length === 0) return;
               made.push({ ...stamp, file: screen.file, ops });
               const after = done[at + 1]?.on ?? text;
               page = setsValuesOnly(ops)

@@ -119,6 +119,16 @@ const rootsOf = (
 const sizeOf = (tree: ScreenTree, node: NodeId): number =>
   1 + (tree.nodes.get(node)?.children ?? []).reduce((sum, child) => sum + sizeOf(tree, child), 0);
 
+/**
+ * A page whose ids do not line up with its elements, by number or by place: ids are named by
+ * place, so an op made from it would name a neighbour. No op is made from it.
+ */
+export interface IdsApart {
+  readonly apart: "ids";
+  readonly elements: number;
+  readonly ids: number;
+}
+
 export function editOps(
   page: IdText,
   edit: ScreenEdit,
@@ -130,9 +140,11 @@ export function editOps(
   theme: string | null = null,
   /** The page as read for edits (`readScreenSource`), where the caller holds it. */
   reading?: ScreenSource,
-): ReadonlyArray<Op> {
+): ReadonlyArray<Op> | IdsApart {
   const tree = read;
   const order = elementOrder(tree);
+  if (page.ids.size !== order.length || order.some((_, at) => !page.ids.has(at)))
+    return { apart: "ids", elements: order.length, ids: page.ids.size };
   const idOf = (node: NodeId): Id => {
     if (node === tree.body) return "body";
     const id = page.ids.get(order.indexOf(node));

@@ -11,6 +11,12 @@ const ids = idsOf(page, "c0");
 const node = (tag: string, nth = 0) =>
   [...readScreen(page).nodes.values()].filter((one) => one.tag === tag)[nth]!.id;
 const step = { seat: "ana", clock: 7 };
+/** The ops of an edit on a page whose ids line up. */
+const opsOf = (...args: Parameters<typeof editOps>) => {
+  const made = editOps(...args);
+  if ("apart" in made) throw new Error("ids apart");
+  return made;
+};
 
 // witness: packages/shared/src/design/editOps.ts | return { parent: idOf(parent), after: last === undefined ? null : idOf(last) }; → return { parent: idOf(parent), after: null };
 it("DSG-EDIT-OPS: A person's edit said as ops on ids, applied by the ops' own rules to the page it was made on, gives the page the edit gives, for a property, a class, words, a piece put in, moved, copied and taken away; breaks: a step travels as ops that make another page on the other Mates than on the canvas that made it", () => {
@@ -24,7 +30,7 @@ it("DSG-EDIT-OPS: A person's edit said as ops on ids, applied by the ops' own ru
     { kind: "remove", nodes: [node("p", 1)] },
   ];
   for (const edit of edits) {
-    const ops = editOps({ text: page, ids }, edit, step, () => null);
+    const ops = opsOf({ text: page, ids }, edit, step, () => null);
     const byOps = applyOps("home.html", page, ids, ops).text;
     expect(byOps, edit.kind).toBe(applyEdit(page, edit, null)?.text);
   }
@@ -46,6 +52,19 @@ it("DSG-EDIT-OPS: A person's edit said as ops on ids, applied by the ops' own ru
   ]);
 });
 
+// witness: packages/shared/src/design/editOps.ts | if (page.ids.size !== order.length || order.some((_, at) => !page.ids.has(at))) → if (false)
+it("DSG-EDIT-OPS-IDSAPART: A recolour on a page that has one id fewer than elements makes no op, and the answer says the ids are apart and how many of each; breaks: the colour lands on a neighbour, said to every Mate as that neighbour's", () => {
+  const short = new Map([...ids].slice(0, -1));
+  expect(
+    editOps(
+      { text: page, ids: short },
+      { kind: "style", nodes: [node("h1")], set: { color: "#f00" } },
+      step,
+      () => null,
+    ),
+  ).toEqual({ apart: "ids", elements: 3, ids: 2 });
+});
+
 // witness: packages/shared/src/design/editOps.ts | from: named(runsOf(page.text, tree, edit.node)), → from: [],
 it("DSG-EDIT-OPS-WORDS: Words typed over an element's words, with an inline element among them, said as ops whose `from` put back on the typed page gives the page it was typed on; breaks: taking back a typed sentence wipes the element's words", () => {
   const before = `<!doctype html><html><head><title>Home</title></head><body><p class="m-2">Hello <em>there</em> &amp; welcome</p></body></html>`;
@@ -59,7 +78,7 @@ it("DSG-EDIT-OPS-WORDS: Words typed over an element's words, with an inline elem
     node: p!,
     runs: ["Bye ", { node: em!, runs: ["you"] }, " now"],
   };
-  const [op] = editOps({ text: before, ids: known }, edit, step, () => null);
+  const [op] = opsOf({ text: before, ids: known }, edit, step, () => null);
   const typed = applyOps("home.html", before, known, [op!]);
   expect(typed.text).toBe(applyEdit(before, edit, null)?.text);
   if (op?.op !== "runs") throw new Error("a words edit is a runs op");
@@ -73,7 +92,7 @@ it("DSG-EDIT-OPS-UNGROUP: An ungroup of a container holding loose words beside i
   const tree = readScreen(card);
   const shell = [...tree.nodes.values()].find((one) => one.tag === "div")!.id;
   const edit: ScreenEdit = { kind: "unwrap", node: shell };
-  const ops = editOps({ text: card, ids: idsOf(card, "c0") }, edit, step, () => null);
+  const ops = opsOf({ text: card, ids: idsOf(card, "c0") }, edit, step, () => null);
   expect(applyOps("home.html", card, idsOf(card, "c0"), ops).text).toBe(
     applyEdit(card, edit, null)?.text,
   );
@@ -83,14 +102,14 @@ it("DSG-EDIT-OPS-UNGROUP: An ungroup of a container holding loose words beside i
 it("DSG-EDIT-OPS-TOKENS: A property set says the tokens its edit wrote on the element and took away, classes and inline declarations alike; breaks: a fold works the class out again from a theme of another moment, or an undo of a move takes the declaration away instead of putting it back", () => {
   const box = `<!doctype html><html><head><title>Box</title></head><body><div class="p-2 font-normal" style="left: 40px; top: 10px">Box</div></body></html>`;
   const div = [...readScreen(box).nodes.values()].find((one) => one.tag === "div")!.id;
-  const [weight] = editOps(
+  const [weight] = opsOf(
     { text: box, ids: idsOf(box, "c0") },
     { kind: "style", nodes: [div], set: { "font-weight": "700" } },
     step,
     () => null,
   );
   expect(weight).toMatchObject({ op: "style", add: ["font-bold"], drop: ["font-normal"] });
-  const [left] = editOps(
+  const [left] = opsOf(
     { text: box, ids: idsOf(box, "c0") },
     { kind: "style", nodes: [div], set: { left: "90px" } },
     step,
@@ -114,7 +133,7 @@ it("DSG-EDIT-OPS-PASTEMANY: Several things put in at once are an insert each, on
     index: 1,
     html: `<p>A <b>a</b></p>\n<p>B</p>\nand C &amp; D`,
   };
-  const ops = editOps({ text: page, ids }, edit, step, () => null);
+  const ops = opsOf({ text: page, ids }, edit, step, () => null);
   expect(ops.map((op) => (op.op === "insert" ? [op.id, op.html] : op.op))).toEqual([
     ["s:ana:7:0", "<p>A <b>a</b></p>"],
     ["s:ana:7:2", "<p>B</p>"],
@@ -143,7 +162,7 @@ it("DSG-EDIT-OPS-UNGROUPBACK: An ungroup taken back gives the container its own 
   const card = `<!doctype html><html><head><title>Home</title></head><body><div class="flex">Price<p>9</p></div></body></html>`;
   const ids = idsOf(card, "c0");
   const shell = [...readScreen(card).nodes.values()].find((one) => one.tag === "div")!.id;
-  const ops = editOps({ text: card, ids }, { kind: "unwrap", node: shell }, step, () => null);
+  const ops = opsOf({ text: card, ids }, { kind: "unwrap", node: shell }, step, () => null);
   const ungroup = { seat: "ana", clock: 7, file: "home.html", ops };
   const back = {
     seat: "ana",

@@ -245,6 +245,7 @@ it("PPL-RUNTOKENS: A held arrow's presses joined into one step take away the pla
   for (const left of ["653px", "663px", "673px"]) {
     const edit = { kind: "style" as const, nodes: [box], set: { left } };
     const ops = editOps({ text, ids }, edit, { seat: "juno.a", clock: 1 }, () => null);
+    if ("apart" in ops) throw new Error("the page's ids are apart");
     joined = joined.length === 0 ? ops : (runOn(joined, ops) ?? ops);
     text = applyEdit(text, edit)!.text;
   }
@@ -270,6 +271,7 @@ it("PPL-UNDOHELD: One undo takes back a press the Mate holds and two not yet sen
   const press = (clock: number, left: string) => {
     const edit = { kind: "style" as const, nodes: [box], set: { left } };
     const ops = editOps({ text, ids }, edit, { seat: "juno.a", clock }, () => null);
+    if ("apart" in ops) throw new Error("the page's ids are apart");
     text = applyEdit(text, edit)!.text;
     return { seat: "juno.a", clock, file: HOME, ops };
   };
