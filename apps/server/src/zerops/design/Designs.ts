@@ -853,14 +853,15 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
                 for (const file of files) next.set(file.file, file);
                 for (const file of removed) next.delete(file);
                 state = { ...before, files: next };
+                // Taken as steps before any canvas is told it, and told before the design.json
+                // rows of its new pages: the others hear a Mate's steps in their order, or not.
+                if (by !== "project")
+                  yield* tellOthers(folder, before, { files, removed, pictures: false, by });
                 const rowed = yield* placeArrivals(
                   by === "project"
                     ? new Set()
                     : new Set(files.flatMap(({ file }) => (before.files.has(file) ? [] : [file]))),
                 );
-                // Taken as steps before any canvas is told it.
-                if (by !== "project")
-                  yield* tellOthers(folder, before, { files, removed, pictures: false, by });
                 yield* publish({
                   _tag: "changed",
                   files: withRows(
