@@ -352,7 +352,16 @@ export function GitRepoFrame({
             }
           />
           <div className="flex min-w-0 flex-col gap-5">
-            {status}
+            {status ??
+              (repo === "group" ? null : (
+                // The state line's room while the repository's row is read: it came 0.8 s late and
+                // pushed the page down.
+                <Loading label="Reading where it is kept">
+                  <div className="flex h-4 items-center">
+                    <Skeleton className="h-3 w-48" shape="pill" />
+                  </div>
+                </Loading>
+              ))}
             {banner}
             <GitRepoTabs
               view={view}
