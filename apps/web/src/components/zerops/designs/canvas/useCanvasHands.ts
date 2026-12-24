@@ -1398,6 +1398,8 @@ export function useCanvasHands(
             settlePress(press, "none", false);
             return;
           }
+          // One who may only look and presses twice to change it: the way to edit answers.
+          if (mode === "deeper" && !s().mayEdit) s().askEdit();
           const current = s().selection;
           const offered =
             mode === "deepest" ? chain.map((c) => c.node) : pressable(chain, tree, at.box);

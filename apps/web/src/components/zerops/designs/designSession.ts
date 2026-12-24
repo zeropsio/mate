@@ -427,6 +427,8 @@ export interface DesignSessionState {
    * (`followedPerson`). Escape, or the person's own pan or zoom, ends it.
    */
   readonly following: string | null;
+  /** How often one who may only look pressed to change something: the way to edit answers each. */
+  readonly editAsked: number;
   readonly undo: ReadonlyArray<DesignChange>;
   readonly redo: ReadonlyArray<DesignChange>;
   readonly notice: DesignNotice | null;
@@ -610,6 +612,8 @@ export interface DesignSessionActions {
   readonly setOpenNote: (note: string | null) => void;
   /** The person takes the view (a press on the canvas): it stops following the design. */
   readonly holdView: () => void;
+  /** One who may only look tried to change something (a double press on words). */
+  readonly askEdit: () => void;
   readonly setScreenTheme: (theme: string | null) => void;
   /** Shows the screens in one value of another axis; null its base. */
   readonly setScreenAxis: (axis: string, value: string | null) => void;
@@ -2025,6 +2029,7 @@ export function createDesignSession(
       looks: [],
       drawn: new Map(),
       following: null,
+      editAsked: 0,
       undo: [],
       redo: [],
       notice: null,
@@ -2429,6 +2434,7 @@ export function createDesignSession(
       holdView: () => {
         if (get().fitting) set({ fitting: false });
       },
+      askEdit: () => set((state) => ({ editAsked: state.editAsked + 1 })),
       setScreenTheme: (screenTheme) => set({ screenTheme }),
       setScreenAxis: (axis, value) =>
         set((state) => ({ screenAxes: { ...state.screenAxes, [axis]: value } })),
