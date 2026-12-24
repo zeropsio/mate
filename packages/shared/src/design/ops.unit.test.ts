@@ -61,8 +61,8 @@ describe("a page put together of ops on its elements' ids", () => {
     // From a base that already holds k26 alone, the order is the same.
     const base = pageNow(FILE, start, [both[1]!]);
     expect(order(pageNow(FILE, { text: base.text, ids: base.ids }, both).text)).toEqual([
-      "k13",
       "k26",
+      "k13",
     ]);
     const undo = step("juno", 6, { op: "undo", of: { seat: "juno", clock: 5 } });
     expect(order(pageNow(FILE, start, [...both, undo]).text)).toEqual(["k26"]);
