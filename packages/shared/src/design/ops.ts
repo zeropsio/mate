@@ -1398,6 +1398,8 @@ export function designOps(input: {
   readonly ready: ReadonlyArray<OpStep>;
   readonly waiting: ReadonlyArray<OpStep>;
   readonly lost: ReadonlyArray<LostOp>;
+  /** Per page or component: what the save's fold took away, kept beside the save's ids. */
+  readonly gone: ReadonlyMap<string, GonePlaces>;
 } {
   const held = (step: OpStep) =>
     (input.holds.get(step.seat)?.get(step.file) ?? -Infinity) >= step.clock;
@@ -1429,6 +1431,7 @@ export function designOps(input: {
   const see = new Map(input.project);
   const save = new Map(input.project);
   const lost: Array<LostOp> = [];
+  const gone = new Map<string, GonePlaces>();
   for (const file of files) {
     const shown = fold(file, [...input.known, ...mine, ...theirs]);
     if (shown.file === null) see.delete(file);
@@ -1436,11 +1439,13 @@ export function designOps(input: {
     lost.push(...shown.lost.filter(({ step }) => ours.has(stepKey(step))));
     // Nothing of another's and nothing waiting in this file: what is saved is what is seen.
     const same = !behind.has(file) && !theirs.some((step) => step.file === file);
-    const saved = same ? shown.file : fold(file, [...input.known, ...ready]).file;
+    const saving = same ? shown : fold(file, [...input.known, ...ready]);
+    const saved = saving.file;
+    if (saving.gone !== undefined) gone.set(file, saving.gone);
     if (saved === null) save.delete(file);
     else save.set(file, saved);
   }
-  return { save, see, ready, waiting, lost };
+  return { save, see, ready, waiting, lost, gone };
 }
 
 /**
@@ -1578,7 +1583,12 @@ export function fileNow(
   project: IdText | null,
   steps: ReadonlyArray<OpStep>,
   options: { readonly theme?: string | null; readonly gone?: GonePlaces } = {},
-): { readonly file: IdText | null; readonly lost: ReadonlyArray<LostOp> } {
+): {
+  readonly file: IdText | null;
+  readonly lost: ReadonlyArray<LostOp>;
+  /** A page's or component's: what its fold took away, to pass back with the text it made. */
+  readonly gone?: GonePlaces;
+} {
   const placed = placedOf(file, steps);
   const life = (op: Op) => op.op === "make" || op.op === "drop";
   const lived = placed.findLast((one) => one.live && life(one.op));
@@ -1619,7 +1629,7 @@ export function fileNow(
   const kind = designFileKind(file);
   if (kind === "screen" || kind === "part") {
     const folded = foldPage(file, base, steps, options);
-    return { file: { text: folded.text, ids: folded.ids }, lost: folded.lost };
+    return { file: { text: folded.text, ids: folded.ids }, lost: folded.lost, gone: folded.gone };
   }
   // A file written anew: the latest that stands, then what came after it.
   const whole = rest.findLast((one) => one.live && one.op.op === "whole");
