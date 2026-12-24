@@ -1753,3 +1753,41 @@ describe("structure decided by the order", () => {
     expect(pageNow(FILE, base, [moved]).text).toBe(base.text);
   });
 });
+
+// witness: packages/shared/src/design/ops.ts | if (op.add.length === 0 && op.drop.length === 0) return null; → void op;
+it("DSG-OPS-LOOKSAYSNOTHING: A look op that writes nothing and takes nothing away leaves the standing look, however it reached the fold (an old record, a carried step), also when taken back and brought back; breaks: the box at left-43 loses its place for everybody", () => {
+  const base = project(page(`<div class="absolute left-[43px]">A</div>`));
+  const [box] = [...base.ids.values()];
+  const look = (clock: number, to: string, add: Array<string>, drop: Array<string>) => ({
+    seat: "ana",
+    clock,
+    file: FILE,
+    ops: [{ op: "style" as const, id: box!, prop: "left", to, from: "43px", add, drop }],
+  });
+  const spread = look(1, "90px", ["left-[90px]"], ["left-[43px]"]);
+  const back = {
+    seat: "ana",
+    clock: 2,
+    file: FILE,
+    ops: [{ op: "undo" as const, of: { seat: "ana", clock: 1 } }],
+  };
+  const same = look(3, "43px", [], []);
+  const undo = {
+    seat: "ana",
+    clock: 4,
+    file: FILE,
+    ops: [{ op: "undo" as const, of: { seat: "ana", clock: 3 } }],
+  };
+  const redo = {
+    seat: "ana",
+    clock: 5,
+    file: FILE,
+    ops: [{ op: "undo" as const, of: { seat: "ana", clock: 4 } }],
+  };
+  for (const steps of [
+    [spread, back, same],
+    [spread, back, same, undo],
+    [spread, back, same, undo, redo],
+  ])
+    expect(pageNow(FILE, base, steps).text).toContain("left-[43px]");
+});

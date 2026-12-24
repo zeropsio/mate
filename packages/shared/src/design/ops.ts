@@ -991,6 +991,9 @@ function placedOf(file: string, steps: ReadonlyArray<OpStep>): ReadonlyArray<Pla
 function keyOf(op: Op): string | null {
   switch (op.op) {
     case "style": {
+      // A look that writes nothing and takes nothing away says nothing: it owns no tokens (one
+      // from a record, a carried step or an agent's page would else take a standing look away).
+      if (op.add.length === 0 && op.drop.length === 0) return null;
       // A look at a width of its own (`md:`) is a value of its own: its tokens say which.
       const token = op.add[0] ?? op.drop[0] ?? "";
       const at = token.startsWith("style:") ? "" : token.slice(0, token.lastIndexOf(":") + 1);
