@@ -156,6 +156,7 @@ import { useMediaQuery } from "../hooks/useMediaQuery";
 import { RIGHT_PANEL_INLINE_LAYOUT_MEDIA_QUERY } from "../rightPanelLayout";
 import { resolveRightPanelAvailability, type RightPanelLauncherKind } from "../rightPanelKinds";
 import {
+  maximizedPanelPreference,
   selectThreadRightPanelState,
   type RightPanelSurface,
   useRightPanelStore,
@@ -923,9 +924,8 @@ function ConversationView(props: ChatViewProps) {
   const [localServerErrorsByThreadKey, setLocalServerErrorsByThreadKey] = useState<
     Record<string, LocalThreadErrorEntry>
   >({});
-  const [maximizedRightPanelThreadKey, setMaximizedRightPanelThreadKey] = useState<string | null>(
-    null,
-  );
+  const [maximizedRightPanelThreadKey, setMaximizedRightPanelThreadKey] =
+    maximizedPanelPreference.useValue();
   // What this page answered, held from the press (`answerOnce`); the state mirrors it for rendering.
   const heldRequestIdsRef = useRef<Set<ApprovalRequestId>>(new Set());
   const [respondingRequestIds, setRespondingRequestIds] = useState<

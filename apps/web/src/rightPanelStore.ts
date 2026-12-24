@@ -21,7 +21,7 @@ import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import { create } from "zustand";
 
-import { storedStore } from "./lib/storedState";
+import { storedStore, storedValue } from "./lib/storedState";
 import { pressAddress } from "./zerops/pressedAddress";
 
 const singleton = <Kind extends string>(kind: Kind) =>
@@ -155,6 +155,16 @@ const ThreadPanel = ThreadPanelFields.pipe(
 export type ThreadRightPanelState = typeof ThreadPanel.Type;
 
 const ThreadPanels = ForwardCompatibleRecord(ThreadPanel);
+
+/**
+ * The conversation whose panel the person gave the whole row (its maximise press), or null: a
+ * reload finds the panel as wide as they left it.
+ */
+export const maximizedPanelPreference = storedValue(
+  "t3code:right-panel-maximized",
+  Schema.NullOr(Schema.String),
+  null,
+);
 type ThreadPanels = typeof ThreadPanels.Type;
 
 interface RightPanelStoreState {
