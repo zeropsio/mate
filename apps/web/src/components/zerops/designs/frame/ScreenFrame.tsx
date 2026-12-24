@@ -216,6 +216,10 @@ export const ScreenFrame = memo(function ScreenFrame({
           return { ...message, nodes: toFrame(message.nodes) };
         case "preview":
           return { ...message, nodes: toFrame(message.nodes) };
+        case "heard":
+          return message.node === null
+            ? message
+            : { ...message, node: toFrame([message.node])[0] ?? message.node };
         case "arrange":
         case "carried": {
           const keys = Object.keys(message.moves);

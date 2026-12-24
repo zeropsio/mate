@@ -48,6 +48,7 @@ import { changedBy } from "./whoWrote";
 import { wordsAfterOwn, wordsTakenLine, wordsTakenOver, type OwnWords } from "./wordsKept";
 import {
   hereChanges,
+  MAX_TYPED,
   type DesignRoom,
   type RoomElements,
   type RoomHand,
@@ -231,9 +232,12 @@ export function useSayHere(
     });
   }, [tell, store]);
 
-  // What is selected and what is typed in.
+  // What is selected and what is typed in, the words as they are typed.
   useEffect(() => {
     if (!tell) return;
+    let words: string | null = null;
+    let typingId: number | null = null;
+    let stopTyping: (() => void) | null = null;
     const say = () => {
       const { selection, editingText } = store.getState();
       tell.want({
@@ -247,13 +251,38 @@ export function useSayHere(
             : null,
         typing:
           editingText && !editingText.gone
-            ? { s: editingText.screen, n: [editingText.node], ...markOf(store, editingText.screen) }
+            ? {
+                s: editingText.screen,
+                n: [editingText.node],
+                ...markOf(store, editingText.screen),
+                ...(words !== null && words.length <= MAX_TYPED ? { t: words } : {}),
+              }
             : null,
       });
     };
+    const listen = () => {
+      const { editingText } = store.getState();
+      const id = editingText && !editingText.gone ? editingText.id : null;
+      if (id === typingId) return;
+      stopTyping?.();
+      stopTyping = null;
+      words = null;
+      typingId = id;
+      if (!editingText || id === null) return;
+      stopTyping =
+        store
+          .getState()
+          .frame(editingText.screen)
+          ?.typing((message) => {
+            if (message.kind !== "typed") return;
+            words = wordsOf(message.html);
+            say();
+          }) ?? null;
+    };
+    listen();
     say();
     let was = store.getState();
-    return store.subscribe((state) => {
+    const unsubscribe = store.subscribe((state) => {
       // A change of the text names its elements anew: they are said again with its mark.
       if (
         state.selection === was.selection &&
@@ -262,8 +291,13 @@ export function useSayHere(
       )
         return;
       was = state;
+      listen();
       say();
     });
+    return () => {
+      unsubscribe();
+      stopTyping?.();
+    };
   }, [tell, store]);
 
   // What is dragged, by how far, while it goes.
@@ -307,6 +341,10 @@ const markOf = (store: DesignSessionStore, screen: string) => {
   const text = store.getState().files.get(screen)?.text;
   return text === undefined ? {} : { h: textMark(text) };
 };
+
+/** The words of what the frame says is typed (tags and words, parsed inert): its text alone. */
+const wordsOf = (html: string) =>
+  new DOMParser().parseFromString(`<div>${html}</div>`, "text/html").body.textContent ?? "";
 
 /** What the person says to one room: only what changed since it last spoke, at most every tick. */
 function tellerOf(room: DesignRoom) {
@@ -384,7 +422,12 @@ const PersonPointer = memo(function PersonPointer({ person }: { readonly person:
  * where somebody's drag shows them), asked again as it changes. Other elements have none until
  * their boxes are in: an outline never stands where something else is.
  */
-function useBoxes(screen: string | null, nodes: ReadonlyArray<NodeId>): ReadonlyArray<Box> {
+function useBoxes(
+  screen: string | null,
+  nodes: ReadonlyArray<NodeId>,
+  /** Asked again whenever this changes too: the words typed in them. */
+  again = "",
+): ReadonlyArray<Box> {
   const store = useDesignSessionStore();
   const drawn = useDesignSession((s) => (screen === null ? 0 : (s.drawn.get(screen) ?? 0)));
   const key = screen === null || nodes.length === 0 ? "" : `${screen}\n${nodes.join("\n")}`;
@@ -412,7 +455,7 @@ function useBoxes(screen: string | null, nodes: ReadonlyArray<NodeId>): Readonly
       live = false;
       clearTimeout(settled);
     };
-  }, [drawn, key, store]);
+  }, [drawn, key, store, again]);
   return boxes.key === key ? boxes.boxes : NO_BOXES;
 }
 
@@ -422,6 +465,8 @@ const NO_BOXES: ReadonlyArray<Box> = [];
 const CARRY_STIFFNESS = 4500 / PERSON_GLIDE_MS;
 /** A drag let go stands where it was dropped until its change comes, at most this long. */
 const LANDING_MS = 5_000;
+/** Words typed stand as typed until their change comes, at most this long. */
+const WORDS_LANDING_MS = 8_000;
 
 /** Tells a screen's frame, waking it when it is a picture. */
 function postTo(store: DesignSessionStore, screen: string, message: ToFrame) {
@@ -560,6 +605,55 @@ function useCarried(
   useEffect(() => () => end(), []);
 }
 
+/**
+ * The words a person types, shown in this canvas's frame as they type them; done, they stand
+ * until the change that holds them is drawn, or a while.
+ */
+function useHeardWords(person: RoomPerson) {
+  const store = useDesignSessionStore();
+  const typing = person.here.typing ?? null;
+  const screen = typing?.s ?? null;
+  const node = typing?.n[0] ?? null;
+  const words = typing?.t;
+  const last = useRef<{ s: string; node: NodeId; words: string } | null>(null);
+  const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  useEffect(() => {
+    const was = last.current;
+    const land = (one: { s: string; node: NodeId; words: string }) => {
+      postTo(store, one.s, {
+        kind: "heard",
+        who: person.id,
+        node: one.node,
+        words: one.words,
+        landing: true,
+      });
+      const timer = setTimeout(() => {
+        timers.current.delete(timer);
+        postTo(store, one.s, { kind: "heard", who: person.id, node: null });
+      }, WORDS_LANDING_MS);
+      timers.current.add(timer);
+    };
+    if (screen !== null && node !== null && words !== undefined) {
+      if (was && (was.s !== screen || was.node !== node)) land(was);
+      for (const timer of timers.current) clearTimeout(timer);
+      timers.current.clear();
+      last.current = { s: screen, node, words };
+      postTo(store, screen, { kind: "heard", who: person.id, node, words });
+      return;
+    }
+    if (was) land(was);
+    last.current = null;
+  }, [screen, node, words, person.id, store]);
+  useEffect(
+    () => () => {
+      for (const timer of timers.current) clearTimeout(timer);
+      const was = last.current;
+      if (was) postTo(store, was.s, { kind: "heard", who: person.id, node: null });
+    },
+    [person.id, store],
+  );
+}
+
 /** Who holds it, said at an element's top left: their face and name, over the element. */
 function HeldBy({
   person,
@@ -597,16 +691,18 @@ const PersonElements = memo(function PersonElements({ person }: { readonly perso
     return screen === undefined ? undefined : s.places.get(screen);
   });
   const typing = person.here.typing ?? null;
+  const words = typing?.t ?? "";
   // What they drag travels with their outline and name: the outline stands on what is carried.
   const [carried, setCarried] = useState<Carried | null>(null);
   const outlined = carried ?? person.here.sel ?? null;
-  const selected = useBoxes(outlined?.s ?? null, outlined?.n ?? []);
-  const typed = useBoxes(typing?.s ?? null, typing?.n ?? []);
+  const selected = useBoxes(outlined?.s ?? null, outlined?.n ?? [], words);
+  const typed = useBoxes(typing?.s ?? null, typing?.n ?? [], words);
   const selPlace = useDesignSession((s) => (outlined ? s.places.get(outlined.s) : undefined));
   const hue = { "--person-hue": personHue(person) } as CSSProperties;
   const first = selected[0];
   const held = useRef<HTMLDivElement>(null);
   useCarried(person, held, setCarried, first ? `${first.x},${first.y}` : "");
+  useHeardWords(person);
   return (
     <div className="pointer-events-none absolute inset-0" ref={held}>
       {selPlace

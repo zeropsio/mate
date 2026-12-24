@@ -81,6 +81,17 @@ export type ToFrame =
       readonly landing?: boolean;
     }
   /**
+   * The words somebody else types in an element, as their room says it; no `node`: the page's own
+   * words again. `landing`: they are done, and the words stand until a change of the page holds them.
+   */
+  | {
+      readonly kind: "heard";
+      readonly who: string;
+      readonly node: NodeId | null;
+      readonly words?: string;
+      readonly landing?: boolean;
+    }
+  /**
    * This element is written in where it stands: editable, the caret at `at` (the screen's own
    * pixels; none: every word chosen). With `node` null it is left, and drawn as the page has it.
    */

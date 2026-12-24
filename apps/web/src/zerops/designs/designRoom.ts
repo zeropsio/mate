@@ -35,6 +35,11 @@ export interface RoomCarry extends RoomElements {
   readonly y: number;
 }
 
+/** The element whose words are being typed, and the words as they stand (`t`, when short). */
+export interface RoomTyping extends RoomElements {
+  readonly t?: string;
+}
+
 /** One of a person's own Mate's hands, as their canvas places it. */
 export interface RoomHand {
   readonly id: string;
@@ -57,7 +62,7 @@ export interface RoomHere {
   /** Where they look, so that whoever follows them looks there too. */
   readonly v?: RoomView | null;
   readonly sel?: RoomElements | null;
-  readonly typing?: RoomElements | null;
+  readonly typing?: RoomTyping | null;
   /** What they drag while it goes: the others see it travel before the change arrives. */
   readonly drag?: RoomCarry | null;
   readonly hands?: ReadonlyArray<RoomHand> | null;
@@ -99,6 +104,11 @@ export function hereChanges(was: RoomHere, now: RoomHere): RoomHere | null {
 }
 
 const MAX_NODES = 24;
+/**
+ * The most words said as they are typed: a person's whole `here` is at most 2 KiB at HQ. Longer
+ * words arrive with the change itself.
+ */
+export const MAX_TYPED = 480;
 const MAX_HANDS = 6;
 const HAND_BY = new Set(["mate", "subagent", "crewmate"]);
 
@@ -138,6 +148,14 @@ function readCarry(value: unknown): RoomCarry | null {
   return elements === null || x === null || y === null ? null : { ...elements, x, y };
 }
 
+function readTyping(value: unknown): RoomTyping | null {
+  const elements = readElements(value);
+  if (elements === null || !isRecord(value)) return elements;
+  return typeof value.t === "string" && value.t.length <= MAX_TYPED
+    ? { ...elements, t: value.t }
+    : elements;
+}
+
 function readHand(value: unknown): RoomHand | null {
   if (!isRecord(value)) return null;
   const id = short(value.id, 200);
@@ -163,7 +181,7 @@ export function readHere(value: Readonly<Record<string, unknown>>): RoomHere {
   if (v) here.v = v;
   const sel = readElements(value.sel);
   if (sel) here.sel = sel;
-  const typing = readElements(value.typing);
+  const typing = readTyping(value.typing);
   if (typing) here.typing = typing;
   const drag = readCarry(value.drag);
   if (drag) here.drag = drag;

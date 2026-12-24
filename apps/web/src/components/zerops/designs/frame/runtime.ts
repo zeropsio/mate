@@ -331,7 +331,8 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
           log &&
           from.nodeType === Node.TEXT_NODE &&
           log.typed.length < 40 &&
-          (to.nodeValue ?? "").trim() !== ""
+          (to.nodeValue ?? "").trim() !== "" &&
+          !insideHeard(from)
         ) {
           log.typed.push({ text: from as Text, before: from.nodeValue ?? "" });
         }
@@ -802,6 +803,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     // What a hand holds stays where it was shown.
     if (heldWas) holdAgain(heldWas, log, before);
     applyCarried();
+    applyHeard();
     // A page drawn again while the next one waits for its fonts keeps what it stands on.
     if (!fontsComing) leaveFonts();
     markMissing();
@@ -1495,6 +1497,89 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
   };
   /** How far an element stands off its own place for somebody else's drag. */
   const carriedBy = (element: Element) => carriedStyle.get(element)?.by ?? null;
+
+  /** Words somebody else types, by person: the element, its page's own children, the words. */
+  const heard = new Map<
+    string,
+    { node: string; words: string; own: Node[] | null; landing: boolean }
+  >();
+  const heardIn = new Set<Element>();
+  const insideHeard = (node: Node) => {
+    for (let parent = node.parentElement; parent; parent = parent.parentElement)
+      if (heardIn.has(parent)) return true;
+    return false;
+  };
+  /** The words of an element's text, changed only between what stays the same before and after. */
+  const putWords = (element: Element, words: string) => {
+    const texts: Text[] = [];
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    for (let next = walker.nextNode(); next; next = walker.nextNode()) texts.push(next as Text);
+    const now = texts.map((text) => text.nodeValue ?? "").join("");
+    if (now === words) return;
+    let start = 0;
+    while (start < now.length && start < words.length && now[start] === words[start]) start += 1;
+    let end = 0;
+    while (
+      end < now.length - start &&
+      end < words.length - start &&
+      now[now.length - 1 - end] === words[words.length - 1 - end]
+    ) {
+      end += 1;
+    }
+    if (texts.length === 0) {
+      element.append(words);
+      return;
+    }
+    const at = (offset: number): [Text, number] => {
+      let left = offset;
+      for (const text of texts) {
+        const length = text.nodeValue?.length ?? 0;
+        if (left <= length) return [text, left];
+        left -= length;
+      }
+      const last = texts.at(-1)!;
+      return [last, last.nodeValue?.length ?? 0];
+    };
+    const [from, fromAt] = at(start);
+    const [to, toAt] = at(now.length - end);
+    const range = document.createRange();
+    range.setStart(from, fromAt);
+    range.setEnd(to, toAt);
+    range.deleteContents();
+    range.insertNode(document.createTextNode(words.slice(start, words.length - end)));
+    element.normalize();
+  };
+  const clearHeard = () => {
+    for (const one of heard.values()) {
+      for (const element of outermostOf(one.node)) {
+        if (one.own) element.replaceChildren(...one.own.map((child) => child.cloneNode(true)));
+      }
+      one.own = null;
+    }
+    heardIn.clear();
+  };
+  const applyHeard = () => {
+    heardIn.clear();
+    for (const [who, one] of heard) {
+      const elements = outermostOf(one.node);
+      // Done typing, the words stand until the page holds them.
+      if (one.landing && elements.every((element) => element.textContent === one.words)) {
+        heard.delete(who);
+        continue;
+      }
+      // The page's own words, to stand again once the person's change is in or never comes.
+      one.own = elements[0]
+        ? Array.from(elements[0].childNodes, (child) => child.cloneNode(true))
+        : null;
+      for (const element of elements) {
+        if (editing?.element === element) continue;
+        heardIn.add(element);
+        putWords(element, one.words);
+      }
+    }
+    watchSizes();
+    queueMeasure();
+  };
 
   // ── Writing in place ─────────────────────────────────────────────────────────────────────
   // The canvas asks for an element to be written in: it becomes editable where it stands, so
@@ -2656,6 +2741,20 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
         if (Object.keys(moves).length === 0) carried.delete(who);
         else carried.set(who, { moves, landing: message.landing === true });
         applyCarried();
+        break;
+      }
+      case "heard": {
+        const who = String(message.who);
+        clearHeard();
+        if (typeof message.node === "string" && typeof message.words === "string")
+          heard.set(who, {
+            node: message.node,
+            words: message.words,
+            own: null,
+            landing: message.landing === true,
+          });
+        else heard.delete(who);
+        applyHeard();
         break;
       }
       case "places":
