@@ -893,11 +893,17 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
          * the order and its pages' ids.
          */
         join: Effect.andThen(
-          project === undefined || name === null || state === null
-            ? Effect.void
-            : project.designs.settledOnce(name),
+          // Also a design this Mate has no folder of yet: it is gone only once the project is
+          // known to lack it, never while HQ has not answered.
+          Effect.suspend(() =>
+            project === undefined || name === null
+              ? Effect.void
+              : project.designs.settledOnce(name),
+          ),
           lock.withPermits(1)(
             Effect.gen(function* () {
+              // Its first settle may have just put it down: the folder is read as it stands now.
+              if (state === null) yield* refresh;
               const subscription = yield* PubSub.subscribe(events);
               const first: FolderEvent =
                 state === null ? yield* goneEvent : snapshotOf(designPath, state, address.prefix);

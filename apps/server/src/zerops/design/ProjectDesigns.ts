@@ -1941,6 +1941,14 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         };
       });
       const found = yield* names;
+      // A read waiting for a design the project, as HQ just told it (or a Mate of no project),
+      // holds nowhere: it is not there.
+      if (looking && (remote._tag === "remote" || remote.why === "no-project"))
+        for (const [name, first] of firstSettles)
+          if (!found.names.has(name)) {
+            firstSettles.delete(name);
+            yield* Deferred.succeed(first, undefined);
+          }
       const due = [...found.names].filter(
         (name) =>
           touchedAll ||
@@ -2825,7 +2833,8 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
     /**
      * Done once this Mate holds a record of the design, from disk or from its first settle here:
      * from then on every event of it carries this Mate's place in the order and each page's ids.
-     * A design with neither is looked at now; what is read before would carry neither.
+     * A design with neither is looked at now; what is read before would carry neither. Done too
+     * once HQ answered and the project holds no such design: it is then not there, and said so.
      */
     settledOnce: (name: string) =>
       Effect.gen(function* () {
