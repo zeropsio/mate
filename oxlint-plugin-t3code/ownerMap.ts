@@ -2320,6 +2320,20 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     read: "`useKeptConversationChanged` from `zerops/keptConversationWatch.ts`: a list out of sight reads its conversation only once something of it changed",
   },
   {
+    concept: "a crew's card's room at a conversation's end",
+    owner: [`${WEB}/components/chat/CrewCardRoom.tsx`, `${WEB}/zerops/mateIdentityMemory.ts`],
+    answer: [
+      "CrewCardRoom",
+      "crewRunsComing",
+      "crewCardRoomKnown",
+      "useCrewCardAtEnd",
+      "useCrewCardRoomKept",
+      "TimelineEndCardCtx",
+    ],
+    derive: ["readCrewCardRoom", "writeCrewCardRoom"],
+    read: "`crewRunsComing` from `components/chat/CrewCardRoom.tsx`: a crew's card coming to a conversation's end holds the room it stood in there last while its feed is read",
+  },
+  {
     concept: "the crew at work a crew's start would wait behind",
     owner: [`${WEB}/zerops/crew/useCrew.ts`],
     answer: ["useCrewAheadOf"],

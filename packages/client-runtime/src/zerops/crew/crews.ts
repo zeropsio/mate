@@ -385,6 +385,11 @@ export interface CrewRunHere {
    * landed since it started); `null` before one did. Its card follows it down the conversation.
    */
   readonly landedAt: string | null;
+  /**
+   * HQ's digest says the crew works and its feed has not answered yet: the row holds its card's
+   * room, and the card takes it once the feed answers.
+   */
+  readonly coming?: true;
 }
 
 /**

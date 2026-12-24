@@ -45,6 +45,11 @@ const overviewCardHeights = storedValue(
   [],
 );
 const menuRows = storedValue("mate:menu-rows:v2", ForwardCompatibleRecord(NonNegativeInt), {});
+const crewCardRooms = storedValue(
+  "mate:crew-card-rooms:v1",
+  ForwardCompatibleRecord(NonNegativeInt),
+  {},
+);
 const homeShows = storedValue(
   "mate:home-show:v1",
   ForwardCompatibleRecord(Schema.Literals(["mine", "all"])),
@@ -174,6 +179,28 @@ export function writeOverviewCardHeights(heights: ReadonlyArray<OverviewCardHeig
   overviewCardHeights.write(heights);
 }
 
+/** The most crews' cards remembered: a few Mates' conversations, the newest kept. */
+const CREW_CARD_ROOMS_KEPT = 24;
+
+/**
+ * How tall a crew's card stood last at the end of a conversation, by the conversation: what its
+ * room is held at on the next load while the crew's feed is read, so the words come
+ * with the card's room and nothing moves as the card takes it.
+ */
+export function readCrewCardRoom(conversation: string): number | undefined {
+  return crewCardRooms.read()[conversation];
+}
+
+/** Remembers the card's room there, or forgets it (`null`): it no longer stands at the end. */
+export function writeCrewCardRoom(conversation: string, height: number | null): void {
+  const { [conversation]: was, ...others } = crewCardRooms.read();
+  if (was === (height ?? undefined)) return;
+  const kept = Object.entries(others).slice(-(CREW_CARD_ROOMS_KEPT - 1));
+  crewCardRooms.write(
+    Object.fromEntries(height === null ? kept : [...kept, [conversation, height]]),
+  );
+}
+
 /**
  * How many rows the last visit's menu drew in the organization `orgId`: what its loading rows
  * stand in for on the next load's first frame (the boot frame reads the same key, `index.html`).
@@ -205,11 +232,12 @@ export function writeHomeShowMemory(orgId: string, show: "mine" | "all"): void {
 }
 
 /**
- * What a load remembers for its first frame beside the Mates' names (`mateIdentityMemory`), the
+ * What a load remembers for its first frame beside the Mates' names (`mateIdentityMemory`) and its
+ * crews' cards' rooms, the
  * person (`personMemory.ts`), the models (`modelMemory.ts`), and `footers`, which an earlier build kept and none reads.
  */
 const LOAD_MEMORY =
-  /^mate:account:[^:]+:mate:(?:identities|overview-cards|overview-card-heights|menu-rows|home-show|called|chief|footers|boot-page|person|agent-models|thread-models):v\d+$/u;
+  /^mate:account:[^:]+:mate:(?:identities|overview-cards|overview-card-heights|crew-card-rooms|menu-rows|home-show|called|chief|footers|boot-page|person|agent-models|thread-models):v\d+$/u;
 
 /**
  * Forgets what every account's loads remembered on this device: at sign-out, when whoever opens

@@ -210,35 +210,50 @@ export function useCrewRunsIn(
   );
 }
 
+/** A crew whose card may still come to the Mate's conversations: its feed's key and its name. */
+export interface CrewCardComing {
+  /** The crew as its feed and its card name it (`""`: the Mate's one feed). */
+  readonly crewId: string;
+  readonly name: string;
+}
+
 /**
- * Whether a crew's card may still come to the Mate's conversations: HQ's digest gives a crew a
- * pulse, and the feed that carries that crew has not answered yet. A conversation opened then waits
- * for it (`useTimelineRowReading`), briefly, so the card never pushes the words it came with.
+ * The crews whose cards may still come to the Mate's conversations: HQ's digest gives the crew a
+ * pulse, and the feed that carries it has not answered yet. A conversation opened then holds the
+ * card's room (`CrewCardRoom`), or waits for it (`useTimelineRowReading`), so the card never
+ * pushes the words it came with.
  */
 const crewCardsComingAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.family((projectId: string) =>
-    Atom.make((get): boolean => {
+    Atom.make((get): ReadonlyArray<CrewCardComing> => {
       const digest = get(mateCrewAtom(projectId)).crew;
       // A crew with a pulse (its run on, starting or up next), or one whose Draft HQ names.
-      const on = new Set([
-        ...(digest?.crews ?? []).map(({ crew }) => crew),
-        ...(digest?.runs ?? []).map(({ crew }) => crew),
+      const on = new Map<string, string>([
+        ...(digest?.runs ?? []).map(({ crew, name }) => [crew, name] as const),
+        ...(digest?.crews ?? []).map(({ crew, name }) => [crew, name] as const),
       ]);
-      if (on.size === 0) return false;
-      if (get(crewValueAtom(environmentId)("")).status === null) return true;
+      if (on.size === 0) return [];
       const ids = get(crewFeedsAtom(environmentId)(projectId));
-      return [...on].some(
-        (crew) => ids.includes(crew) && get(crewValueAtom(environmentId)(crew)).status === null,
-      );
-    }).pipe(Atom.withLabel("zerops:crew-cards-coming")),
+      const shown = get(crewValueAtom(environmentId)(""));
+      if (ids.length === 0) {
+        // One feed carries the Mate's crew: the one at work, first of the digest's.
+        const [name] = on.values();
+        return shown.status === null && name !== undefined ? [{ crewId: "", name }] : [];
+      }
+      return [...on]
+        .filter(
+          ([crew]) => ids.includes(crew) && get(crewValueAtom(environmentId)(crew)).status === null,
+        )
+        .map(([crewId, name]) => ({ crewId, name }));
+    }).pipe(Atom.withEquality(sameValue), Atom.withLabel("zerops:crew-cards-coming")),
   ),
 );
-const NO_CARDS_COMING = Atom.make(false);
+const NO_CARDS_COMING = Atom.make((): ReadonlyArray<CrewCardComing> => []);
 
 export function useCrewCardsComing(
   environmentId: EnvironmentId | null,
   projectId: string | undefined,
-): boolean {
+): ReadonlyArray<CrewCardComing> {
   return useAtomValue(
     environmentId === null || projectId === undefined
       ? NO_CARDS_COMING

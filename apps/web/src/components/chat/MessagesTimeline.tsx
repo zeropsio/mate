@@ -8,6 +8,12 @@ import { useChatDraftlessWork } from "./runResultFacts";
 import { rowCardAnchors } from "./conversationCards.logic";
 import { useMateUpNext } from "./useMateUpNext";
 import { useCrewCardsComing, useCrewRunsIn } from "~/zerops/crew/useCrew";
+import {
+  crewCardRoomKnown,
+  crewRunsComing,
+  TimelineEndCardCtx,
+  useCrewCardAtEnd,
+} from "./CrewCardRoom";
 import { selectedTimelineRowSpan, useSelectedTimelineRowIds } from "./useSelectedTimelineRows";
 import type { EnvironmentId, MessageId, ServerProviderSkill, TurnId } from "@t3tools/contracts";
 import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
@@ -556,6 +562,15 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     inCrewmate ? null : (timelineThread?.environmentId ?? null),
     mateProjectId,
   );
+  // Each card on its way holds its room at the end until it comes (`CrewCardRoom`); one never seen
+  // here is waited for.
+  const crewCardsRoomed = crewCardsComing.length > 0 && crewCardRoomKnown(routeThreadKey);
+  const newestAt = timelineEntries.at(-1)?.createdAt ?? "";
+  const crewRunsDrawn = useMemo(
+    () =>
+      crewCardsRoomed ? [...crewRuns, ...crewRunsComing(crewCardsComing, newestAt)] : crewRuns,
+    [crewCardsComing, crewCardsRoomed, crewRuns, newestAt],
+  );
   // The tasks the person put from here as written: their trace cards, from HQ's Board.
   const boardPuts = useBoardPutsHere(
     inCrewmate ? null : (appId ?? null),
@@ -584,7 +599,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         activeTurnStartedAt,
         queuedMessages,
         upNext,
-        crewRuns,
+        crewRuns: crewRunsDrawn,
         boardPuts,
         notices: noticeIds,
         afterWorkHasRows,
@@ -630,7 +645,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       activeTurnStartedAt,
       queuedMessages,
       upNext,
-      crewRuns,
+      crewRunsDrawn,
       boardPuts,
       noticeIds,
       afterWorkHasRows,
@@ -739,6 +754,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   );
   // Selected rows stay drawn, so a selection dragged past the draw buffer keeps its ends.
   const selectedRowIds = useSelectedTimelineRowIds(timelineViewportElement);
+  const crewCardAtEnd = useCrewCardAtEnd(rows, routeThreadKey);
   const alwaysRender = useMemo(() => {
     const selected = selectedTimelineRowSpan(
       rows,
@@ -765,9 +781,10 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   // Rows still reading what they show keep the conversation out of sight while it is placed.
   const [rowReads] = useState(makeTimelineRowReads);
   useLayoutEffect(() => (footReading ? rowReads.hold() : undefined), [footReading, rowReads]);
+  const crewCardsWaited = crewCardsComing.length > 0 && !crewCardsRoomed;
   useLayoutEffect(
-    () => (crewCardsComing ? rowReads.hold() : undefined),
-    [crewCardsComing, rowReads],
+    () => (crewCardsWaited ? rowReads.hold() : undefined),
+    [crewCardsWaited, rowReads],
   );
   const handleAnchorReady = useCallback(
     (info: { anchorIndex: number | undefined }) => {
@@ -1466,7 +1483,9 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         data-conversation-content=""
       >
         <TaskAtWorkContext value={taskAtWork}>
-          <TimelineRowReadsCtx value={rowReads}>{content}</TimelineRowReadsCtx>
+          <TimelineRowReadsCtx value={rowReads}>
+            <TimelineEndCardCtx value={crewCardAtEnd}>{content}</TimelineEndCardCtx>
+          </TimelineRowReadsCtx>
         </TaskAtWorkContext>
       </ConversationOpeningWaits>
       {/* Its live card's head, read as painted before a commit that changes its rows. */}

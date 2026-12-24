@@ -7,7 +7,7 @@
  * card carries the task's press and ways (`TaskHeadWays`).
  */
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import { use } from "react";
+import { use, useRef } from "react";
 
 import { CrewRunChangeCard, useCrewRunNow } from "../ask/CrewRunCard";
 import { useCrewReportFaces } from "../ask/CrewReport";
@@ -16,6 +16,7 @@ import { useCrewTaskFrame } from "../ask/useCrewTaskCard";
 import { SightedCard } from "../ask/SightedCard";
 import { useCrewTask } from "../../zerops/crew/useCrewRunTask";
 import { crewRunCardId } from "./conversationCards.logic";
+import { CrewCardRoom, useCrewCardRoomKept } from "./CrewCardRoom";
 import type { MessagesTimelineRow } from "./timelineRows/row";
 import { TEXT_EDGE_OUT } from "./runTray";
 import { TimelineRowCtx } from "./timelineContext";
@@ -25,15 +26,23 @@ export function CrewRunRow({
 }: {
   readonly row: Extract<MessagesTimelineRow, { kind: "crew-run" }>;
 }) {
-  const { threadRef } = use(TimelineRowCtx);
+  const { threadRef, routeThreadKey } = use(TimelineRowCtx);
   if (threadRef === null) return null;
-  return <CrewRunHere row={row} threadRef={threadRef} />;
+  if (row.run.coming === true)
+    return (
+      <div className={TEXT_EDGE_OUT}>
+        <CrewCardRoom conversation={routeThreadKey} run={row.run} />
+      </div>
+    );
+  return <CrewRunHere conversation={routeThreadKey} row={row} threadRef={threadRef} />;
 }
 
 function CrewRunHere({
-  row: { run },
+  conversation,
+  row: { id, run },
   threadRef,
 }: {
+  readonly conversation: string;
   readonly row: Extract<MessagesTimelineRow, { kind: "crew-run" }>;
   readonly threadRef: ScopedThreadRef;
 }) {
@@ -47,6 +56,8 @@ function CrewRunHere({
     runId: run.runId,
   });
   const { faces, onOpenChat, faceOpens } = useCrewReportFaces(environmentId, threadRef, run.crewId);
+  const cardRef = useRef<HTMLDivElement>(null);
+  useCrewCardRoomKept(id, conversation, cardRef, card !== null);
   const frame = useCrewTaskFrame(environmentId);
   if (card === null) return null;
   const drawn = (taskWays: TaskWaysRead | undefined) => (
@@ -68,7 +79,7 @@ function CrewRunHere({
     />
   );
   return (
-    <div className={TEXT_EDGE_OUT}>
+    <div className={TEXT_EDGE_OUT} ref={cardRef}>
       <SightedCard cardId={crewRunCardId(run.runId)}>
         {task?.source == null ? (
           drawn(undefined)
