@@ -121,6 +121,10 @@ export function readIncoming(transfer: IncomingTransfer): Incoming[] {
   // A whole page's file (its source pasted as words) is a page from elsewhere, never the canvas's
   // own copy of an element: it is cleaned as one, its own rules turned into the screen's words.
   if (WHOLE_PAGE.test(text)) return [{ kind: "html", html: text, own: false }];
+  // The same handed over as HTML: a page's file, not a browser's copy of a part of a page (which
+  // marks where its part starts).
+  if (WHOLE_PAGE.test(html.trim()) && !html.includes("<!--StartFragment-->"))
+    return [{ kind: "html", html: html.trim(), own: false }];
   if (html.trim() !== "") {
     return [{ kind: "html", html: cleanCopiedHtml(html), own: html.trim() === text }];
   }
