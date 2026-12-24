@@ -328,15 +328,24 @@ export const LIVE_AHEAD: Readonly<Record<string, FirstMergeDoor>> = {
   "live-unmerged-no-mate": {
     steps: [
       { title: "Add a Mate to build it", state: "yours" },
-      { title: "Merge it", state: "ahead" },
+      { title: "Merge its change", state: "ahead" },
       { title: "Put it live", state: "ahead" },
     ],
     press: { label: "Add a Mate", go },
   },
+  "live-unmerged-sign-in": {
+    steps: [
+      { title: "Sign Lark in", state: "yours" },
+      { title: "Tell Lark what to build", state: "ahead" },
+      { title: "Merge its change", state: "ahead" },
+      { title: "Put it live", state: "ahead" },
+    ],
+    press: { label: "Open Lark", go },
+  },
   "live-unmerged-nothing": {
     steps: [
       { title: "Tell Lark what to build", state: "yours" },
-      { title: "Merge it", state: "ahead" },
+      { title: "Merge its change", state: "ahead" },
       { title: "Put it live", state: "ahead" },
     ],
     press: { label: "Open Lark", go },

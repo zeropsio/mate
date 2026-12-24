@@ -459,6 +459,8 @@ const PLANS: Partial<
     edits: { app: { upTo: 1 } },
     opened: "app",
   },
+  "plan-alone": { services: almanacApp(ONE_FILES).slice(1), shape: "small" },
+  "plan-alone-grows": { services: almanacApp(NO_LINE).slice(1), shape: "small" },
   "plan-one": { services: almanacApp(ONE_FILES), shape: "available" },
   "plan-no-line": { services: almanacApp(NO_LINE), shape: "available", opened: "app" },
   "plan-no-line-more": {

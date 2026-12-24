@@ -156,6 +156,7 @@ export function PutLiveConfirm({
   const remotes = (repositories ?? []).flatMap((repo) =>
     repo.remote == null ? [] : [shownAddress(repo.remote.url)],
   );
+  const [runsOnOpen, setRunsOnOpen] = useState(planOpen);
   const [typed, setTyped] = useState("");
   const [repository, setRepository] = useState<string | null>(remotes[0] ?? null);
   const address = addressOf(typed);
@@ -167,6 +168,7 @@ export function PutLiveConfirm({
     ahead === undefined &&
     !found &&
     (shapes === undefined || shapes.length > 0);
+  const only = shapes?.length === 1 ? shapes[0] : undefined;
   const { press } = view;
   const says =
     way === "outside" || way === "repository"
@@ -202,7 +204,13 @@ export function PutLiveConfirm({
   return (
     <AddPlaceDialog
       ask={
-        way === "zerops" && asks ? (
+        way === "zerops" && asks && only !== undefined ? (
+          <OneAnswer
+            choice={only}
+            onGrow={busy ? undefined : () => setRunsOnOpen(true)}
+            title={PUT_LIVE_WORDS.runs(project)}
+          />
+        ) : way === "zerops" && asks ? (
           <div className="grid gap-3">
             <Text render={<p />} variant="heading">
               {PUT_LIVE_WORDS.asks(project)}
@@ -305,7 +313,8 @@ export function PutLiveConfirm({
             </WhatRow>
             <WhatRow
               held={creates === undefined}
-              open={planOpen}
+              onOpen={setRunsOnOpen}
+              open={runsOnOpen}
               meta={
                 changed > 0
                   ? `${String(changed)} changed`
@@ -432,6 +441,43 @@ function Online({ lines }: { readonly lines: ReadonlyArray<OnlineLine> }) {
         </span>
       ))}
     </span>
+  );
+}
+
+/** The one way it can run, so nothing is asked: what it means for its people, and what it costs. */
+function OneAnswer({
+  title,
+  choice,
+  onGrow,
+}: {
+  readonly title: string;
+  readonly choice: PutLiveShapeChoice;
+  /** Opens what it runs on, where its servers are set. */
+  readonly onGrow: (() => void) | undefined;
+}) {
+  return (
+    <div className="grid gap-1.5" data-put-live-one="">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+        <Text render={<p />} variant="heading">
+          {title}
+        </Text>
+        <span className="text-body font-semibold tabular-nums">
+          {choice.monthly ?? <Skeleton className="h-4 w-28" />}
+        </span>
+      </div>
+      <Text render={<p />} variant="description">
+        {choice.figures}
+        {choice.grows !== true ? null : (
+          <>
+            {" To keep it online, "}
+            <InlineButton disabled={onGrow === undefined} onClick={onGrow}>
+              give it more servers
+            </InlineButton>
+            .
+          </>
+        )}
+      </Text>
+    </div>
   );
 }
 

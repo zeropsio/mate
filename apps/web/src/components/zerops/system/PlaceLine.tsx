@@ -30,8 +30,7 @@ type PlaceLineDensity = "compact" | "row" | "header";
  * project: with it, and the line's `projectId`, its name opens `/group/$groupId/$projectId`);
  * `density` (default `compact`); `tiles` (`row`: a fix where it is not well, or a release's
  * progress, taking the line under its words on a phone; the line then prints no address); `sites`
- * (`row`: what opens there, after it, both under the words sooner, where the line has no room for
- * them beside); `sited`
+ * (`row`: what opens there, on a line of its own under the words); `sited`
  * (its doors' **Sites** opens its addresses, so the line prints none: an address is said once);
  * `trailing` (`row` only:
  * something at the line's end before its chevron — its doors (`PlaceDoors`) — which then stands
@@ -259,20 +258,14 @@ export function PlaceLine({
         {dot}
         {name}
         <span className="flex min-w-0 flex-1 items-center gap-x-2 whitespace-nowrap">{words}</span>
-        {drawsTiles || sites !== undefined ? (
-          // Where the line is narrow its tiles (and a fix before them) take a line of their own
-          // under its words, indented past the dot: how it stands and what it runs read whole.
+        {drawsTiles ? (
+          // Where the line is narrow its tiles take a line of their own under its words, indented
+          // past the dot: how it stands and what it runs read whole.
           <span
-            className={cn(
-              "relative z-10 flex min-w-0 shrink-0 flex-wrap items-center justify-end gap-2 empty:hidden",
-              sites === undefined
-                ? "@max-md/place:order-last @max-md/place:basis-full @max-md/place:justify-start @max-md/place:ps-4"
-                : "@max-2xl/place:order-last @max-2xl/place:basis-full @max-2xl/place:justify-start @max-2xl/place:ps-4",
-            )}
+            className="relative z-10 flex min-w-0 shrink-0 flex-wrap items-center justify-end gap-2 empty:hidden @max-md/place:order-last @max-md/place:basis-full @max-md/place:justify-start @max-md/place:ps-4"
             data-zerops-place-tiles=""
           >
             {tiles}
-            {sites}
           </span>
         ) : null}
         {trailing === undefined || trailing === null ? null : (
@@ -281,6 +274,15 @@ export function PlaceLine({
         {opens ? (
           <ChevronRightIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
         ) : null}
+        {sites === undefined ? null : (
+          // Under the place's name, past its dot: many sites never crowd how it stands.
+          <span
+            className="relative z-10 order-last flex min-w-0 basis-full flex-wrap items-center gap-x-2 gap-y-1 ps-4 pt-1 pb-1 empty:hidden"
+            data-zerops-place-sites=""
+          >
+            {sites}
+          </span>
+        )}
       </div>
     );
   return (

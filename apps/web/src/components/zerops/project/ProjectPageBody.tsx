@@ -47,7 +47,7 @@ import { OverviewAddMateCard, ComingMateCard, MateCards } from "../system/MateCa
 import type { ReleaseOffer } from "../ZeropsReleaseVerb";
 import { placeVaultOf } from "../vault/placeVault.logic";
 import { PlaceDoors } from "../place/PlaceDoors";
-import { PlaceSiteTiles } from "../place/PlaceSites";
+import { PlaceSitesLine } from "../place/PlaceSites";
 import type { NextReleaseSummed } from "../place/useNextReleaseSummary";
 import { FirstStageSeat, STAGE_MISSING_WORDS } from "../place/StageMissing";
 import { OpensRow } from "../place/OpensRow";
@@ -454,11 +454,7 @@ function ProjectPlaces<T>({
     const place =
       environmentId === undefined || !sited(line, environmentId)
         ? undefined
-        : {
-            groupId,
-            environmentId,
-            addressable: line.dot === "running" && line.addresses.length === 0,
-          };
+        : { groupId, environmentId };
     return vault === undefined && place === undefined ? undefined : (
       <PlaceDoors
         name={placeLabel(line)}
@@ -621,7 +617,12 @@ function ProjectPlaces<T>({
             sited={sited(line, environment.id)}
             sites={
               sited(line, environment.id) ? (
-                <PlaceSiteTiles environmentId={environment.id} groupId={groupId} />
+                <PlaceSitesLine
+                  addressable={line.dot === "running" && line.addresses.length === 0}
+                  environmentId={environment.id}
+                  groupId={groupId}
+                  name={placeLabel(line)}
+                />
               ) : undefined
             }
             tiles={placeVerb(line, projectId)}

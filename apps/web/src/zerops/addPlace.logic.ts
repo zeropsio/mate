@@ -38,6 +38,8 @@ export const PUT_LIVE_WORDS = {
   line: "Public on the internet. You get its address once it runs.",
   /** Its one question, asked by what the answers are: either is right for a real app (the owner, 12-24). */
   asks: (project: string) => `How should ${project} run?`,
+  /** Over the one answer there is. */
+  runs: (project: string) => `How ${project} runs`,
   /** What the pick decides for good: the kinds whose variant is set as they are made. */
   kept: (kept: string, app: boolean) =>
     app

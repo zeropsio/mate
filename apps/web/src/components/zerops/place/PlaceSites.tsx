@@ -11,6 +11,7 @@ import { Atom } from "effect/reactivity";
 import { ChevronRightIcon, PlusIcon } from "lucide-react";
 import { useMemo } from "react";
 
+import { Button } from "~/components/ui/button";
 import { Row } from "~/components/ui/row";
 import { Separator } from "~/components/ui/separator";
 import { Text } from "~/components/ui/text";
@@ -38,21 +39,40 @@ export function usePlaceSites(groupId: string, environmentId: string): ChangeSit
 }
 
 /**
- * A place's parts on its own line, on the project's page: the front door and one more, the rest
- * behind `+N` (`ChangeSiteTiles narrow`), so the line holds one height however many there are.
- * Nothing while they are unread, or where nothing opens.
+ * A place's sites on a line of their own under its line, on the project's page: its parts as tiles,
+ * the front door first and the rest behind `+N`. A place that runs with no address to open is offered
+ * one there; any other with none draws nothing.
  */
-export function PlaceSiteTiles({
+export function PlaceSitesLine({
+  name,
   groupId,
   environmentId,
+  addressable,
 }: {
+  readonly name: string;
   readonly groupId: string;
   readonly environmentId: string;
+  /** It runs, so no tile means nobody reaches it. */
+  readonly addressable: boolean;
 }) {
   const sites = usePlaceSites(groupId, environmentId);
-  return sites === undefined || sites.changed.length === 0 ? null : (
-    <ChangeSiteTiles narrow parts={sites.changed} place={sites.place} />
-  );
+  if (sites !== undefined && sites.changed.length > 0)
+    return <ChangeSiteTiles parts={sites.changed} place={sites.place} />;
+  return addressable ? (
+    // Its mark stands on the name's text edge, its ground past it.
+    <span className="-ms-2.5 flex">
+      <Button
+        aria-label={`${PLACE_SITES_WORDS.add} \u00b7 ${name}`}
+        data-place-sites-home=""
+        render={<PlacePageLink groupId={groupId} place={environmentId} sub="addresses" />}
+        size="sm"
+        variant="ghost"
+      >
+        <PlusIcon aria-hidden="true" />
+        {PLACE_SITES_WORDS.add}
+      </Button>
+    </span>
+  ) : null;
 }
 
 /**

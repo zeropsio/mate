@@ -18,19 +18,21 @@ export function WhatRow({
   title,
   meta,
   held = false,
-  open = false,
+  open,
+  onOpen,
   children,
 }: {
   readonly title: string;
   readonly meta?: string | undefined;
   /** Still read: its row stands, its answer empty. */
   readonly held?: boolean;
-  /** Drawn open from the start. */
+  /** Held open or shut by the window, which another of its presses opens too. */
   readonly open?: boolean;
+  readonly onOpen?: (open: boolean) => void;
   readonly children: ReactNode;
 }) {
   return (
-    <Collapsible defaultOpen={open} disabled={held}>
+    <Collapsible disabled={held} onOpenChange={onOpen} open={open}>
       <CollapsibleTrigger
         nativeButton={false}
         render={

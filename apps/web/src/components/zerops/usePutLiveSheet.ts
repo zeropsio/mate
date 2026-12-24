@@ -470,6 +470,9 @@ export function usePutLiveSheet(groupId: string) {
       : {}),
   };
   const shaped = shapesSaying(shapes, services, planEdits);
+  // Picked before its setup said it would keep nothing more online: the answer that is left stands.
+  if (picked !== undefined && shaped?.some((choice) => choice.shape === picked) === false)
+    setShape(undefined);
   // The Zerops project the press makes, as its start names it.
   const zeropsName =
     entry === undefined

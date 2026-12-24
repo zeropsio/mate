@@ -372,7 +372,8 @@ function DialogTitle({
   return (
     <DialogPrimitive.Title
       className={cn(
-        "wrap-anywhere",
+        // It takes focus only as a dialog opens, to be read first: no press, so no ring.
+        "wrap-anywhere outline-none",
         size === "sm"
           ? cn("font-medium leading-8", lead ? "text-lead" : "text-emphasis")
           : "font-semibold text-title leading-none",

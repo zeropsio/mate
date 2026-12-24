@@ -70,6 +70,10 @@ export default {
     { id: "live-unmerged-waits", label: "Nothing merged, a colleague merges it: Close" },
     { id: "live-unmerged-nothing", label: "No change yet: tell the Mate what to build" },
     { id: "live-unmerged-no-mate", label: "No change and no Mate of the reader's: Add a Mate" },
+    {
+      id: "live-unmerged-sign-in",
+      label: "No change, and the reader's Mate waits for its sign-in: that first",
+    },
     { id: "live-limit", label: "At Zerops' project limit: said before the press, which waits" },
     {
       id: "live-findings",
@@ -119,6 +123,11 @@ export default {
       id: "plan-chosen-one",
       label: "Put live with an app that can run several set to one container by the person",
     },
+    {
+      id: "plan-alone",
+      label: "An app on one server with no database: one way to run it, so nothing is asked",
+    },
+    { id: "plan-alone-grows", label: "The same with nothing said of its servers: more by hand" },
     { id: "plan-one", label: "Put live with an app that runs one container, its reason beside it" },
     {
       id: "plan-no-line",

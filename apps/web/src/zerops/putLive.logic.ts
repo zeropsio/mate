@@ -852,6 +852,8 @@ export interface PutLiveShapeChoice {
   readonly range?: string | undefined;
   /** Its picture: what stays online under it; `undefined` until every number is known. */
   readonly online?: ReadonlyArray<OnlineLine> | undefined;
+  /** The only answer, and some part of it may be put on more servers by hand to stay online. */
+  readonly grows?: boolean | undefined;
 }
 
 /** A service the press creates in production: its hostname, and what it runs in people's words. */

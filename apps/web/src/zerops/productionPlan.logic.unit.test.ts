@@ -182,6 +182,22 @@ describe("productionPlan", () => {
     expect(said({ ...wide, line: { kind: "none" } })).toBe("1 container");
   });
 
+  // witness: apps/web/src/zerops/productionPlan.logic.ts |     if (!both && choice.shape === "available") return []; →     if (both && choice.shape === "available") return [];
+  it("CDS-PLAN-GIVES: High availability is an answer only where it would keep some part online that Standard does not, or while that is not known yet; breaks: a person pays $10 more a month for an app that goes offline just the same", () => {
+    const shapes: ReadonlyArray<PutLiveShapeChoice> = [
+      { shape: "small", title: "Standard", figures: "" },
+      { shape: "available", title: "High availability", figures: "" },
+    ];
+    const answers = (...services: ReadonlyArray<PlanService>) =>
+      shapesSaying(shapes, services, {})?.map(({ shape }) => shape);
+    expect(answers(files)).toEqual(["small"]);
+    expect(answers(old, search)).toEqual(["small"]);
+    expect(answers(files, db)).toEqual(["small", "available"]);
+    expect(answers(app)).toEqual(["small", "available"]);
+    const { line: _line, ...unread } = files;
+    expect(answers(unread)).toEqual(["small", "available"]);
+  });
+
   // witness: apps/web/src/zerops/productionPlan.logic.ts |     total: services.some(unread) ? undefined : total, →     total,
   it("CDS-PLAN-LINES: Each runtime takes the line HQ's review names for it, none where it names no row, one says its reason beside its number, and until the review answers no runtime has a number and no answer for customers a price; breaks: a person reads 1 container before anyone knows, or a part runs one with no word why", () => {
     const said = (services: ReadonlyArray<PlanService>) =>

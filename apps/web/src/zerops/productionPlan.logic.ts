@@ -427,20 +427,17 @@ export function productionPlan(
  * one server is offline for 3 to 10 minutes each time its server is updated, which a region can need
  * every week, and until it is back where it fails (docs.zerops.io help/maintenance, 2026-12-24).
  */
-function onlineSaid(plan: ProductionPlan, shape: ProductionShape): string {
-  if (shape === "small")
-    return "Goes offline for 3 to 10 minutes when its server is updated, sometimes weekly. Longer if it fails.";
-  const { alone, rows } = plan;
+function onlineSaid({ alone, rows }: ProductionPlan): string {
   if (alone.length === 0) return "Stays online while servers are updated, and if one fails.";
+  if (!rows.some(({ settings }) => settings.ha))
+    return "Goes offline for 3 to 10 minutes when its server is updated, sometimes weekly. Longer if it fails.";
   if (ownStays(rows))
     return `Stays online while servers are updated, and if one fails, except ${listWords(alone)}.`;
   // The app's own parts run on one server either way: what it buys is only where the data is kept.
   const kept = dataNamed(
     kindsOf(rows.filter(({ settings }) => settings.ha).map(({ service }) => service)),
   );
-  return kept.length === 0
-    ? "The app runs on one server, so it still goes offline."
-    : `Only ${listWords(kept)} ${oneOrMany(kept.length, "stays", "stay")} online. The app runs on one server, so it still goes offline.`;
+  return `Only ${listWords(kept)} ${oneOrMany(kept.length, "stays", "stay")} online. The app runs on one server, so it still goes offline.`;
 }
 
 /** Whether the app's own parts stay online, or its services where it has none of its own. */
@@ -497,7 +494,20 @@ const kindsOf = (services: ReadonlyArray<PlanService>): ReadonlyArray<string> =>
   ...new Set(services.map(({ kind }) => kind.replace(/ [\d.]+$/u, ""))),
 ];
 
-/** The answers as the services stand under them: what each means, costs and keeps online. */
+/** What High availability gives of its own: some part on several servers, or not known yet. */
+function availableGives(services: ReadonlyArray<PlanService>): boolean {
+  const { rows, total } = productionPlan(services, "available", {});
+  return total === undefined || rows.some(({ settings }) => settings.ha);
+}
+
+/** A part the person may still put on more servers themselves, whatever the answer. */
+const growsByHand = ({ managed, haOffered, line }: PlanService): boolean =>
+  !managed && haOffered && line?.kind === "none";
+
+/**
+ * The answers as the services stand under them: what each means, costs and keeps online. High
+ * availability is no answer where it would keep nothing more online: the first stands alone.
+ */
 export function shapesSaying<
   T extends {
     readonly shape: ProductionShape;
@@ -506,13 +516,16 @@ export function shapesSaying<
     readonly monthly?: string | undefined;
     readonly range?: string | undefined;
     readonly online?: ReadonlyArray<OnlineLine> | undefined;
+    readonly grows?: boolean | undefined;
   },
 >(
   shapes: ReadonlyArray<T> | undefined,
   services: ReadonlyArray<PlanService>,
   edits: PlanEdits,
 ): ReadonlyArray<T> | undefined {
-  return shapes?.map((choice) => {
+  const both = services.length === 0 || availableGives(services);
+  return shapes?.flatMap((choice) => {
+    if (!both && choice.shape === "available") return [];
     const plan = productionPlan(services, choice.shape, edits);
     return {
       ...choice,
@@ -520,7 +533,8 @@ export function shapesSaying<
       ...(plan.total === undefined ? {} : priceSaid(plan.total)),
       online: onlineLines(plan),
       // While some part's number is not known, what holds of any plan.
-      figures: plan.total === undefined ? choice.figures : onlineSaid(plan, choice.shape),
+      figures: plan.total === undefined ? choice.figures : onlineSaid(plan),
+      ...(!both && plan.alone.length > 0 && services.some(growsByHand) ? { grows: true } : {}),
     };
   });
 }

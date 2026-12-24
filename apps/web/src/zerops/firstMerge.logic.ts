@@ -23,6 +23,13 @@ type OpenRow = Pick<
   | "askedOfName"
 >;
 
+/** The reader's Mate in the project; `signIn`: its agent waits for their sign-in first. */
+export interface ReaderMate {
+  readonly name: string;
+  readonly id: string;
+  readonly signIn?: boolean;
+}
+
 export type FirstMerge =
   | {
       readonly kind: "ready";
@@ -40,14 +47,14 @@ export type FirstMerge =
   | { readonly kind: "waits"; readonly title: string; readonly on: string }
   | {
       readonly kind: "nothing";
-      readonly mate: { readonly name: string; readonly id: string } | undefined;
+      readonly mate: ReaderMate | undefined;
       /** Why the reader, who has no Mate here, may not add one. */
       readonly refused: string | undefined;
     };
 
 export function firstMergeOf(
   rows: ReadonlyArray<OpenRow>,
-  mate: { readonly name: string; readonly id: string } | undefined,
+  mate: ReaderMate | undefined,
   refused?: string,
 ): FirstMerge {
   const ready = rows.flatMap(({ ask, change, title }) =>
@@ -133,14 +140,21 @@ export function stepsAhead(first: FirstMerge): ReadonlyArray<StepAhead> {
       ];
     case "nothing":
       return [
-        {
-          title:
-            first.mate !== undefined
-              ? `Tell ${first.mate.name} what to build`
-              : (first.refused ?? "Add a Mate to build it"),
-          state: "yours",
-        },
-        merge,
+        ...(first.mate?.signIn === true
+          ? [
+              { title: `Sign ${first.mate.name} in`, state: "yours" as const },
+              { title: `Tell ${first.mate.name} what to build`, state: "ahead" as const },
+            ]
+          : [
+              {
+                title:
+                  first.mate !== undefined
+                    ? `Tell ${first.mate.name} what to build`
+                    : (first.refused ?? "Add a Mate to build it"),
+                state: "yours" as const,
+              },
+            ]),
+        { title: "Merge its change", state: "ahead" },
         live,
       ];
   }

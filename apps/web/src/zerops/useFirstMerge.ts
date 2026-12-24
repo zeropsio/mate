@@ -5,10 +5,14 @@
  */
 import { ASK_TO_ADD_MATES, useAddMateDoor } from "./addMateDoor";
 import { useAppWork } from "./useAppWork";
+import { projectNameInApp } from "@t3tools/client-runtime/zerops";
 import { useFixMates } from "./fixMates";
 import { firstMergeOf, firstMergePress, stepsAhead, type StepAhead } from "./firstMerge.logic";
 import { useAddMate } from "./newMate";
+import { useProjectInventoryEntry } from "./projectsInventory";
 import { useOpenReview } from "./review";
+import { useAwaitsYourSignIn } from "./useAwaitsYourSignIn";
+import { useNewMateGate } from "./useNewMateGates";
 import { useOpenMate } from "./useOpenMate";
 
 export interface FirstMergeDoor {
@@ -20,6 +24,14 @@ export interface FirstMergeDoor {
 export function useFirstMerge(groupId: string): FirstMergeDoor | undefined {
   const work = useAppWork(groupId);
   const [mate] = useFixMates({ projectId: groupId, groupId });
+  // A Mate of theirs that waits for its sign-in builds nothing yet, and no Mate joins before it.
+  const entry = useProjectInventoryEntry(groupId);
+  const awaitsYourSignIn = useAwaitsYourSignIn();
+  const listed = (entry?.environments ?? []).flatMap(({ item }) =>
+    item === undefined ? [] : [{ item }],
+  );
+  const waiting = listed.find(({ item }) => awaitsYourSignIn(item))?.item.project;
+  const gate = useNewMateGate();
   const openReview = useOpenReview();
   const openMate = useOpenMate();
   const addMate = useAddMate();
@@ -28,8 +40,18 @@ export function useFirstMerge(groupId: string): FirstMergeDoor | undefined {
   const { checked, making } = work.answer.phases;
   const first = firstMergeOf(
     [...checked, ...making].flatMap((key) => work.rows.get(key) ?? []),
-    mate === undefined ? undefined : { name: mate.name, id: mate.mateProjectId },
-    door.kind === "off" ? door.why : door.kind === "none" ? ASK_TO_ADD_MATES : undefined,
+    mate !== undefined
+      ? { name: mate.name, id: mate.mateProjectId }
+      : waiting === undefined
+        ? undefined
+        : { name: projectNameInApp(waiting), id: waiting.id, signIn: true },
+    door.kind === "off"
+      ? door.why
+      : door.kind === "none"
+        ? ASK_TO_ADD_MATES
+        : entry === undefined
+          ? undefined
+          : (gate({ group: entry.group, environments: listed }) ?? undefined),
   );
   const label = firstMergePress(first);
   const go = () => {
