@@ -14,8 +14,10 @@ import {
   useChangeReviewRead,
   useChangeSheetKey,
   useChangeSheetRead,
+  useChangeReadingShape,
   useChangeSheetSide,
   useSheetClock,
+  type ChangeReadingShape,
   type ChangeSheetComments,
   type ChangeSheetFiles,
   type ChangeSheetPress,
@@ -48,6 +50,7 @@ import { Alert, AlertAction, AlertDescription, AlertTitle } from "~/components/u
 import { Button } from "~/components/ui/button";
 import { Loading } from "~/components/ui/loading";
 import { Skeleton } from "~/components/ui/skeleton";
+import { cn } from "~/lib/utils";
 import { Stops } from "~/components/ui/stops";
 import { Text } from "~/components/ui/text";
 import {
@@ -137,13 +140,15 @@ function LinkedChangeReview({
   const { read, version } = sheet;
   // What the page already holds of it (its token's face) heads the sheet while its record is read.
   const face = useChangeTokenFace(target.groupId, target);
+  // Its shape too, where the page already lists the change: the stand-in is the sheet's own height.
+  const shape = useChangeReadingShape(target);
   useReviewHold(read.kind === "reading");
   if (read.kind !== "read")
     return (
       <ChangeReviewView
         {...props}
         frame={frame}
-        known={{ appId: target.groupId, face }}
+        known={{ appId: target.groupId, face, shape }}
         reading={read.kind === "reading"}
         onReadAgain={read.kind === "reading" ? undefined : sheet.readAgain}
       />
@@ -401,7 +406,14 @@ export interface ChangeReviewViewProps {
    * What the page holds of the change before its record is read: its application, and its token's
    * face (number, HQ's Work title and stop). The reading sheet stands in the read one's shape.
    */
-  readonly known?: { readonly appId: string; readonly face: ChangeTokenFace } | undefined;
+  readonly known?:
+    | {
+        readonly appId: string;
+        readonly face: ChangeTokenFace;
+        /** Its steps and tiles as the sheet will draw them, where the page lists it. */
+        readonly shape?: ChangeReadingShape | undefined;
+      }
+    | undefined;
   readonly titleId?: string | undefined;
   readonly selectedVersion?: number | undefined;
   readonly viewerId?: string | undefined;
@@ -627,11 +639,17 @@ export function ChangeReviewView({
               worker={undefined}
               waits={false}
             />
-            <ReadingSteps />
+            {props.known.shape?.tiles === true ? <div className="h-7" /> : null}
+            <ReadingSteps rows={props.known.shape?.rows} />
           </>
         }
         frame={frame === "page" ? "page" : wide ? "wide" : "sheet"}
         number={<HeadSeat number={face.number} size="sheet" />}
+        by={
+          props.known.shape === undefined ? undefined : (
+            <AskedBy asker={props.known.shape.asker} mate={props.known.shape.mate} />
+          )
+        }
         onClose={props.onClose}
         onExpand={frame === "page" ? undefined : sheetWide?.toggle}
         title={words}
@@ -1367,22 +1385,39 @@ function AskedBy({
  * The steps' room while the change's record is read: the read sheet's usual two rows, what was
  * done and the reader's step with its press, at their size, so the steps land in place.
  */
-function ReadingSteps() {
+function ReadingSteps({
+  rows = USUAL_ROWS,
+}: {
+  /** Its steps as the sheet will draw them, where the page lists the change. */
+  readonly rows?: ChangeReadingShape["rows"] | undefined;
+}) {
   return (
     <Loading className="mt-4" label="The change's steps">
       <div className="grid">
-        <div className="flex items-center gap-3 pb-4">
-          <Skeleton className="size-6 shrink-0" shape="pill" surface="card" />
-          <Skeleton className="h-3 w-36" shape="pill" surface="card" />
-        </div>
-        <div className="flex h-8 items-center gap-3">
-          <Skeleton className="size-6 shrink-0" shape="pill" surface="card" />
-          <Skeleton className="h-8 w-22" surface="card" />
-        </div>
+        {rows.map((row, index) => (
+          <div
+            className={cn(
+              "flex items-center gap-3",
+              row === "press" && "h-8",
+              index < rows.length - 1 && "pb-4",
+            )}
+            key={index}
+          >
+            <Skeleton className="size-6 shrink-0" shape="pill" surface="card" />
+            {row === "press" ? (
+              <Skeleton className="h-8 w-22" surface="card" />
+            ) : (
+              <Skeleton className="h-3 w-36" shape="pill" surface="card" />
+            )}
+          </div>
+        ))}
       </div>
     </Loading>
   );
 }
+
+/** The read sheet's usual two rows: what was done, and the reader's step with its press. */
+const USUAL_ROWS: ChangeReadingShape["rows"] = ["line", "press"];
 
 function ReviewPreviewProgress({
   count,

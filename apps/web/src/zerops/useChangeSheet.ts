@@ -14,8 +14,15 @@ import {
   type HqChangeMetadata,
   type ReadAfresh,
   type ReadAfreshOptions,
+  UNREAD_REVIEW,
 } from "@t3tools/client-runtime/data";
-import type { ChangeSheetDetail, ChangeSheetLink } from "@t3tools/client-runtime/data/changeSheet";
+import {
+  changeSheetOf,
+  type ChangeSheetDetail,
+  type ChangeSheetLink,
+  type ChangeSheetRead,
+} from "@t3tools/client-runtime/data/changeSheet";
+import { changeCard } from "@t3tools/client-runtime/zerops/work/changeCard";
 import {
   changeSheet,
   type ChangeSheetSources,
@@ -87,6 +94,69 @@ export const UNREAD_CHANGE_SHEET: ChangeSheetSources = {
   related: [],
 };
 const UNREAD_SHEET = Atom.make<ChangeSheetSources>(UNREAD_CHANGE_SHEET);
+
+/** What a change's sheet stands in with while its record is read: its steps' rows and its tiles. */
+export interface ChangeReadingShape {
+  /** Each step's row: a line, or the reader's step with its press. */
+  readonly rows: ReadonlyArray<"line" | "press">;
+  /** Its card holds a row of tiles (where it runs), or their room while they are read. */
+  readonly tiles: boolean;
+  /** Who asked for it, beside its title, and its Mate (`AskedBy`). */
+  readonly asker: ChangeSheetRead["asker"];
+  readonly mate: ChangeSheetSources["mate"];
+}
+
+/**
+ * The shape a change's sheet will have, from what the page already holds of it: the change as its
+ * application's detail lists it and what its card reads beside it, through the sheet's own verdict
+ * (`changeSheetOf`) and card (`changeCard`) with its review unread. None while the change is not
+ * listed: the sheet stands in as it always has.
+ */
+export function useChangeReadingShape(target: ChangeSheetTarget): ChangeReadingShape | undefined {
+  const listed = useHqAppDetail(target.groupId).changes?.find(
+    ({ number }) => number === target.number,
+  );
+  const orgId = useAccountDataOptional()?.orgId;
+  const session = useZeropsSessionOptional();
+  const viewer = session?.activeOrganization ?? undefined;
+  const viewerId = session?.user?.id;
+  const mateProjectId = listed?.mateProjectId;
+  const key = useMemo(
+    () =>
+      orgId == null || mateProjectId === undefined
+        ? null
+        : { orgId, appId: target.groupId, mateProjectId, number: target.number, viewer },
+    [mateProjectId, orgId, target.groupId, target.number, viewer],
+  );
+  const sources = useProjection(changeSheet, key, UNREAD_SHEET);
+  const clock = useSheetClock();
+  return useMemo(() => {
+    if (listed === undefined) return undefined;
+    const verdict = changeSheetOf({ change: listed, review: UNREAD_REVIEW }, sources, {
+      selectedVersion: undefined,
+      viewerId,
+      now: Date.now(),
+      clock,
+      watching: undefined,
+      asksMate: false,
+      asksChange: false,
+      canViewBase: false,
+      writeRefused: false,
+      moved: false,
+      merging: false,
+      builtMs: undefined,
+    });
+    if (verdict.process === undefined) return undefined;
+    const { links } = changeCard(verdict.process, verdict.reader, { links: sources.links });
+    return {
+      // The reader's own step draws its presses in its row (`LineStep`); another's stands as a line.
+      rows: verdict.steps.map((item) => (item.kind === "person" ? "press" : "line")),
+      tiles: links === "reading" || (links !== undefined && links.parts.length > 0),
+      asker: verdict.asker,
+      mate: sources.mate,
+    };
+  }, [clock, listed, sources, viewerId]);
+}
 
 /** The sheet's identity: a new organization or change opens a new sheet. */
 export function useChangeSheetKey(target: ChangeSheetTarget): string {

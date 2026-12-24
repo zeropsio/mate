@@ -22,7 +22,7 @@ export type HqChangeMetadata =
   | { readonly kind: "refused" | "unavailable"; readonly reason: string };
 
 /** A change's review not read yet: its files and commits are not recorded here (`ChangeReview`). */
-const UNREAD_REVIEW: ChangeReview = {
+export const UNREAD_REVIEW: ChangeReview = {
   mergeBase: null,
   files: null,
   filesTruncated: false,
