@@ -267,6 +267,12 @@ const ScreenTitle = memo(function ScreenTitle({
 
 // ── Hover ──────────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * How tall the hovered thing's name stands, with its gap: nearer than this to the page's top edge it
+ * would reach the page's own name.
+ */
+const CHIP_PX = 20;
+
 function HoverMark() {
   // A visitor of a design handed on looks at pages: no outline, no layer's name under the pointer.
   const visitor = use(HandedFrames) !== null;
@@ -306,9 +312,14 @@ function HoverMark() {
         {(own) => <div className="absolute top-0 left-0 ring-1 ring-info" style={worldBox(own)} />}
       </TurnedSpace>
       {named === null ? null : (
+        // Over the thing; where that is the page's own name (a thing at the page's top, or any thing
+        // of a page shown small), just inside it, so the two names never lie on each other.
         <div
-          className="absolute top-0 left-0 -translate-y-full pb-0.5"
-          style={worldPoint(box.x, box.y)}
+          className="absolute top-0 left-0"
+          style={{
+            ...worldPoint(box.x, box.y),
+            translate: `0 clamp(-100% - 2px, (${String(CHIP_PX)}px - ${String(box.y - place.y)}px * var(--vz)) * 1000, 0px)`,
+          }}
         >
           <span className="block max-w-48 truncate rounded-mark bg-info px-1.5 py-px text-2xs font-medium text-stage-foreground">
             {named}
