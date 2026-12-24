@@ -10,11 +10,13 @@ import {
   crewCardSeats,
   crewHeldAfter,
   crewCopies,
+  crewPlannedPieces,
   crewRemovable,
   crewmateNeed,
   type CrewTabLineInput,
 } from "./crewTabLine.ts";
-import { CREWMATE_WORDS } from "./phrases.ts";
+import { CREWMATE_WORDS, crewPlannedWords } from "./phrases.ts";
+import { crewSnapshotFixture } from "./testing/fixtures.ts";
 
 const claudeLogin = { id: "claudeAgent", label: "Claude Code", agent: "claude-code" } as const;
 
@@ -359,4 +361,29 @@ it("CA-SEATREASON: A builder whose copy failed says why on its face's hover, in 
     "Kit · Builds · Set-up failed: npm install failed on main: no package.json in this copy",
     "Kit · Builds · Set-up failed: its copy is missing",
   ]);
+});
+
+// witness: packages/client-runtime/src/zerops/crew/crewTabLine.ts | if (crewRunActive(crew.run) || crew.starting !== undefined) return []; → if (crew.run !== null) return [];
+it("CA-PLANNED: What the lead planned with no run on waits for the crew's next task, and who may give it is said; a piece of a run that goes, or one nobody's lead planned, is no such row; breaks: the Crew tab says nothing of pieces that wait, and nobody knows what starts them", () => {
+  const fixture = crewSnapshotFixture();
+  const piece = (id: string, fields: object) => ({ ...fixture.board.tasks[0]!, id, ...fields });
+  const board = {
+    tasks: [
+      piece("waits", { source: "lead", state: "queued" }),
+      piece("asked", { source: "lead", state: "proposed" }),
+      piece("landed", { source: "lead", state: "landed" }),
+      piece("persons", { source: "person", state: "queued" }),
+    ],
+  };
+  const ids = (run: typeof fixture.run) => crewPlannedPieces({ board, run }).map((task) => task.id);
+  expect(ids(null)).toEqual(["waits", "asked"]);
+  expect(ids({ ...fixture.run!, state: "finished" })).toEqual(["waits", "asked"]);
+  expect(ids(fixture.run)).toEqual([]);
+
+  const words = { lock: null, owner: null, upNext: false } as const;
+  expect(crewPlannedWords(words)).toBe("Starts when you give the crew a task");
+  expect(crewPlannedWords({ ...words, lock: "reads-along", owner: "Dana Novak" })).toBe(
+    "Starts when Dana Novak presses Start",
+  );
+  expect(crewPlannedWords({ ...words, upNext: true })).toBe("Starts with the task up next");
 });

@@ -28,7 +28,7 @@ import {
   type CrewLineUpSeat,
   type CrewSeatOpen,
 } from "./crewLineUp.ts";
-import { crewNeedOwner, crewNeedsByHandle } from "./crewRunStanding.ts";
+import { crewNeedOwner, crewNeedsByHandle, crewRunActive } from "./crewRunStanding.ts";
 import { crewHeldPhrase, crewLimitAgent, crewNeedAct, crewNeedSentence } from "./phrases.ts";
 
 /**
@@ -288,6 +288,20 @@ export function crewmateAsks(
 export const crewAgentRefusal = (
   need: Pick<CrewAttention, "kind" | "agentRefused" | "text">,
 ): string | null => (crewNeedKind(need) === "agent-refused" ? need.text : null);
+
+/**
+ * The pieces its lead planned that wait for a run: the lead's plan starts in one alone, and with no
+ * run on or on its way the person's next task is what starts them. A plan its lead asks about first
+ * (`proposed`) waits for the person's Accept before that. Empty while a run is on.
+ */
+export function crewPlannedPieces(
+  crew: Pick<CrewSnapshot, "run" | "starting" | "board">,
+): ReadonlyArray<CrewSnapshot["board"]["tasks"][number]> {
+  if (crewRunActive(crew.run) || crew.starting !== undefined) return [];
+  return crew.board.tasks.filter(
+    (task) => task.source === "lead" && (task.state === "queued" || task.state === "proposed"),
+  );
+}
 
 /** Whether a crew may be removed: never while it holds a task, at work or up next, left half done. */
 export const crewRemovable = (card: Pick<CrewTabLineInput, "atWork" | "upNext">): boolean =>

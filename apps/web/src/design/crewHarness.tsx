@@ -10,7 +10,7 @@
  *
  * Fen's crew on Mossgate draws the crew's chats beside the tab: `crewmate` (a builder open in place
  * of the crews; `&places=2` with two dev services), `crewmate-new` (a ghost seat's New crewmate…),
- * `idle` (the default) and the run's own states (`plan`, `working`, `needs`, `stuck`, `broken`,
+ * `idle` (the default), `planned` (pieces its lead planned with no run on) and the run's own states (`plan`, `working`, `needs`, `stuck`, `broken`,
  * `held` (one login at the usage stop), `at-limit` (every login at it), `paused`, `run-stopped`,
  * `finished`); `off` is a tab kept open after crew mode went
  * off. `gone` is a stopped run's report after its crew was removed: the ended run's row.
@@ -184,6 +184,8 @@ const VIEWERS: Readonly<Record<string, CrewLockOwnership>> = {
   other: "someone-else",
   unrecorded: "unrecorded",
 };
+/** `&viewer=along`: a colleague reading along in the Mate. */
+const READS_ALONG = params.get("viewer") === "along";
 const CLOSED = VIEWERS[params.get("viewer") ?? ""] ?? null;
 /** Every login of Fen's is closed to such a viewer: Fen's own chat, and each crewmate's. */
 const lockOf = (login: string): CrewLock | null =>
@@ -708,6 +710,14 @@ const STATES: Readonly<Record<string, CrewState>> = {
   idle: {
     tasks: LANDED,
     run: null,
+    attention: [],
+    threads: AT_REST(26 * 60),
+    notShipped: 1,
+  },
+  // The lead planned with no run on: the pieces wait for the crew's next task.
+  planned: {
+    tasks: [...LANDED, ...planned("queued").slice(0, 2)],
+    run: run({ state: "finished", elapsedMs: 5 * 3_600_000, spentUsd: 14.2 }),
     attention: [],
     threads: AT_REST(26 * 60),
     notShipped: 1,
@@ -1645,7 +1655,7 @@ function Column() {
       onUpdateMate={null}
       accessOf={(snapshot) =>
         crewAccess({
-          readsAlong: false,
+          readsAlong: READS_ALONG,
           snapshot,
           lockOf,
           defaultLogin: "claudeAgent",
@@ -1661,7 +1671,7 @@ function Column() {
       {...(TAB?.opened === undefined ? {} : { opened: TAB.opened })}
       {...(TAB?.runs === undefined ? {} : { runs: TAB.runs })}
       providers={CREW_AGENTS}
-      reader={{ name: "Dana Novak", picture: null }}
+      reader={{ name: "Dana Novak", picture: null, colleague: READS_ALONG }}
     />
   );
 }

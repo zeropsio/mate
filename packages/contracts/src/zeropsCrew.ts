@@ -781,6 +781,7 @@ export const crewNeedKind = (row: Pick<CrewAttention, "kind" | "agentRefused">):
 /** The crew as a whole, for the section's header and brief row. */
 export const CrewSummary = Schema.Struct({
   name: TrimmedNonEmptyString,
+  /** What it works on: its brief's title, or what its lead planned, for a run on that plan alone. */
   briefTitle: Schema.String,
   briefVersion: PositiveInt,
   /** The brief's first two lines. */

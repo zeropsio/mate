@@ -29,6 +29,7 @@ import {
   crewTabLine,
   crewCardSeats,
   crewCopies,
+  crewPlannedPieces,
   crewRemovable,
   crewmateNeed,
   crewAgentRefusal,
@@ -46,6 +47,7 @@ import {
   crewPiecesCounted,
   crewRunActive,
   crewRunStanding,
+  crewStartOptions,
   crewWaitLine,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
 import {
@@ -61,6 +63,7 @@ import {
   crewFixCopyAsk,
   crewLockWords,
   crewNamingTheMate,
+  crewPlannedWords,
   crewRemoveQuestion,
   crewRemoveUnlandedConfirm,
 } from "@t3tools/client-runtime/zerops/crew/phrases";
@@ -113,11 +116,12 @@ import { Button } from "../../ui/button";
 import { MenuItem, MenuPopup, MenuSeparator } from "../../ui/menu";
 import { MateFace } from "../primitives";
 import { CREW_DEFAULT_LOGIN, crewAsksFirst, crewmateSaveCommand } from "./CrewEditors.logic";
+import { useCrewRunFrom } from "./useCrewRunFrom";
 import { CREW_ORIGIN, crewNeedFixable } from "./CrewRows.logic";
 import { useCrewGiving } from "../../../zerops/crew/useCrewGiving";
 import { NewBoardTaskDialog } from "../projectAutomation/NewBoardTask";
 import { useCrewOpenLogins } from "./useCrewLimit";
-import { CrewSection, NeedPress } from "./CrewSection";
+import { CrewSection, type CrewSectionPiece, NeedPress } from "./CrewSection";
 import { CrewmateJob } from "./CrewmateJob";
 
 /** No crewmate asks: a crew not made yet, or one whose feed has not answered. */
@@ -237,6 +241,7 @@ export function CrewSectionHost({
   const navigate = useNavigate();
   const clock = useHourClock();
   const commands = useCrewCommand(environmentId, mate?.tint, crewId);
+  const fromMain = useCrewRunFrom(environmentId);
   // A new crew the page holds has no files on the Mate to read until Create crew writes them.
   const editorCommands = useCrewCommand(environmentId, mate?.tint, crewId, held === null);
   const home = useCrewHome(editorCommands);
@@ -572,6 +577,19 @@ export function CrewSectionHost({
     onFailure: setFailure,
   });
 
+  /** Start on what its lead planned: a run with no task of its own, reporting to the Mate's chat. */
+  const startPlanned = () => {
+    setFailure(null);
+    void commands.send(
+      {
+        _tag: "start",
+        ...crewStartOptions(meter, hasLead),
+        ...(fromMain === undefined ? {} : { from: fromMain }),
+      },
+      CREW_ORIGIN.run,
+    );
+  };
+
   // Put back on the task up next: the Board task goes back at HQ, whose word has the Mate's crew
   // let go of it; HQ's refusal is said on the line. It waits while the Board cannot be written yet.
   const upNextTask = snapshot?.upNext?.from?.task;
@@ -721,6 +739,18 @@ export function CrewSectionHost({
     // A write's presses (Create, rename, a setting) answer on the editor's own requests.
     editorCommands.errorAt(CREW_ORIGIN.run) ??
     (snapshot?.lastError == null ? null : crewNamingTheMate(snapshot.lastError, mateName));
+  /** A crewmate's face beside its piece; `null` for one gone from the crew. */
+  const faceOf = (handle: string): CrewSectionPiece["face"] | null => {
+    const crewmate = snapshot?.crewmates.find((each) => each.handle === handle);
+    if (crewmate === undefined) return null;
+    const tint = MATE_TINT_IDS.find((id) => id === crewmate.tint) ?? MATE_TINT_IDS[0];
+    return { tint, shape: MATE_SHAPE_OF_TINT[tint], name: crewmate.displayName };
+  };
+  // A plan its lead asks about first waits on the line's own press (`need`) until it is accepted.
+  const planned = (snapshot === null ? [] : crewPlannedPieces(snapshot)).flatMap((piece) => {
+    const face = piece.state === "queued" ? faceOf(piece.owner) : null;
+    return face === null ? [] : [{ taskId: piece.id, title: piece.title, face }];
+  });
 
   /** A ghost seat's menu: the Mate's crewmates not in this crew, then someone new. */
   const seatMenu = (kind: CrewMemberKind) => (
@@ -763,17 +793,29 @@ export function CrewSectionHost({
         line={line}
         lineUp={crewLineUp({ seats, you: reader, editing, size: 44 })}
         pieces={(runNow?.pieces ?? []).flatMap((piece) => {
-          const crewmate = snapshot?.crewmates.find((each) => each.handle === piece.handle);
-          if (crewmate === undefined) return [];
-          const tint = MATE_TINT_IDS.find((id) => id === crewmate.tint) ?? MATE_TINT_IDS[0];
-          return [
-            {
-              piece,
-              since: piece.moves ? (runNow?.now[piece.handle]?.since ?? null) : null,
-              face: { tint, shape: MATE_SHAPE_OF_TINT[tint], name: crewmate.displayName },
-            },
-          ];
+          const face = faceOf(piece.handle);
+          const since = piece.moves ? (runNow?.now[piece.handle]?.since ?? null) : null;
+          return face === null ? [] : [{ piece, since, face }];
         })}
+        planned={
+          planned.length === 0
+            ? null
+            : {
+                pieces: planned,
+                start:
+                  changeLock !== null ||
+                  crewRunLock(access) !== null ||
+                  snapshot?.upNext !== undefined ||
+                  give.held !== null
+                    ? null
+                    : { pending: busy, onStart: startPlanned },
+                words: crewPlannedWords({
+                  lock: changeLock?.ownership ?? null,
+                  owner: reader?.colleague === true ? reader.name : null,
+                  upNext: snapshot?.upNext !== undefined,
+                }),
+              }
+        }
         lock={lockRow}
         runsOn={crewRunsOnMarks(snapshot?.crewmates ?? [], providers ?? [])}
         removable={

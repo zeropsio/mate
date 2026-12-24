@@ -60,6 +60,7 @@ import {
   isOpenTask,
   leadAnswers,
   isDeliveryRow,
+  crewWorkTitle,
   leadOf,
   loginHold,
   membersInOrder,
@@ -895,7 +896,7 @@ export const crewSnapshotOf = (state: CrewState, view: CrewView): CrewSnapshot =
     revision,
     crew: {
       name: applied.definition.name,
-      briefTitle: applied.definition.brief.title,
+      briefTitle: crewWorkTitle(state),
       briefVersion: applied.briefVersion,
       briefExcerpt: firstLines(applied.definition.brief.text, 2),
       ...(applied.createdAt === undefined ? {} : { createdAt: iso(applied.createdAt) }),

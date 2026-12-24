@@ -16,6 +16,9 @@
  * waits (`CrewTabNeed`), and a quiet "+N" for the rest. At work it says what its run waits on the
  * reader for, as the run's card does (`crewWaitLine`), in the meter's place, and brings the task's card, where it is answered, into view.
  *
+ * Pieces its lead planned with no run on stand under its people, under *Next* with whose each is, and
+ * *Start* at its end, or for a viewer who cannot, who starts them (`crewPlannedWords`).
+ *
  * A viewer who may not run it reads its work on the same line and its pieces under it, and why it
  * offers no press under its people (`lock`); at rest, that reason is its line.
  *
@@ -336,12 +339,63 @@ function EmptySeat({
 const NO_MARKS: CrewRunsOnMarks = {};
 const NO_PIECES: ReadonlyArray<CrewSectionPiece> = [];
 
+/** Pieces planned and not started, and what starts them: this viewer's press, or `words` say who. */
+export interface CrewPlanned {
+  /** Starts the crew on these pieces; `null` where this viewer cannot now, and `words` stand. */
+  readonly start: { readonly pending: boolean; readonly onStart: () => void } | null;
+  readonly words: string;
+  readonly pieces: ReadonlyArray<{
+    readonly taskId: string;
+    readonly title: string;
+    readonly face: CrewSectionPiece["face"];
+  }>;
+}
+
+/**
+ * What the crew does next, as the run's card lists it (`CrewPieceList`): under its group's name, each
+ * piece led by whose it is, in its own colour while no run has begun. The name's end holds Start.
+ */
+function CrewPlannedRows({ planned }: { readonly planned: CrewPlanned }) {
+  return (
+    <div className="flex min-w-0 flex-col pt-1" data-crew-planned="">
+      <div className="flex min-h-9 min-w-0 flex-wrap items-center gap-x-2 px-2.5">
+        <Text className="flex-1" variant="label">
+          {CREW_TASK_WORDS.piecesNext}
+        </Text>
+        {planned.start === null ? (
+          <Text variant="remark">{planned.words}</Text>
+        ) : (
+          <Button
+            disabled={planned.start.pending}
+            onClick={planned.start.onStart}
+            size="sm"
+            variant="secondary"
+          >
+            {CREW_WORDS.startPlanned}
+          </Button>
+        )}
+      </div>
+      {planned.pieces.map(({ taskId, title, face }) => (
+        <Row
+          key={taskId}
+          lead={<MateFace shape={face.shape} size={16} state="idle" tint={face.tint} />}
+          meta={<span className="leading-5">{face.name}</span>}
+          size="md"
+          title={<span className="font-normal">{title}</span>}
+          titleWraps
+        />
+      ))}
+    </div>
+  );
+}
+
 export function CrewSection({
   name,
   line,
   lineUp,
   pieces = [],
   runsOn = NO_MARKS,
+  planned = null,
   presses,
   lock,
   removable,
@@ -359,6 +413,8 @@ export function CrewSection({
   readonly pieces?: ReadonlyArray<CrewSectionPiece>;
   /** What each of its crewmates runs on, by handle. */
   readonly runsOn?: CrewRunsOnMarks;
+  /** What its lead planned that waits for its next task; `null` for nothing. */
+  readonly planned?: CrewPlanned | null;
   readonly presses: CrewCardPresses;
   /**
    * For a viewer who may not change the crew: why, on the line in place of its presses, or under
@@ -451,6 +507,9 @@ export function CrewSection({
             runsOn={runsOn}
           />
           {named ? own : null}
+          {planned === null || named || asking || line.kind === "work" ? null : (
+            <CrewPlannedRows planned={planned} />
+          )}
           {reads ? (
             <div data-crew-lock="">
               <LockLine lock={lock} />

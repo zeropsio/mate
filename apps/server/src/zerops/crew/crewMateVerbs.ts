@@ -25,7 +25,7 @@ import {
   crewRunPieceCount,
   crewRunTasks,
 } from "@t3tools/client-runtime/zerops/crew/crewRunStanding";
-import { crewNeedOf } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
+import { crewNeedOf, crewPlannedPieces } from "@t3tools/client-runtime/zerops/crew/crewTabLine";
 import { CREW_LIMIT_PRESS, crewLimitWords } from "@t3tools/client-runtime/zerops/crew/phrases";
 import { ZEROPS_AGENT_NAMES } from "@t3tools/client-runtime/zerops/agentSignIn";
 import {
@@ -311,12 +311,10 @@ export const crewPlanWords = (crew: CrewSnapshot): string => {
             .map(({ host, branch }) => `${host}'s tree${branch === null ? "" : ` on ${branch}`}`)
             .join(" and ")}`
         : "";
-  const planned = crew.board.tasks.filter(
-    (task) => task.source === "lead" && (task.state === "queued" || task.state === "proposed"),
-  );
+  const planned = crewPlannedPieces(crew);
   const runLine =
     run === null || run.state === "finished" || run.state === "stopped"
-      ? planned.length === 0 || crew.starting !== undefined
+      ? planned.length === 0
         ? "No run is on: the crew works on what it is given."
         : `No run is on, and the lead's plan starts only in one: ${planned.map((task) => `piece ${task.number}`).join(", ")} ${planned.length === 1 ? "waits" : "wait"} until the person starts a run. Call crew_card and draw the crew run it describes: its press starts the crew.`
       : `The run is ${run.state}${run.reason === null ? "" : ` (${run.reason})`}${where}; ${LANDS[run.options.landing]}.`;

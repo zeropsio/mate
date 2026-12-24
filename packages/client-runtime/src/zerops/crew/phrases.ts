@@ -486,6 +486,33 @@ export function crewLockWords(ownership: "someone-else" | "unrecorded" | "reads-
   }
 }
 
+/**
+ * Over the pieces the lead planned with no run on: who starts them, and how. The person's next task
+ * starts them; for a viewer who may not run the crew, whoever may. `owner` is the colleague whose
+ * Mate it is, where the viewer reads along; `upNext`, a task that waits its turn brings them along.
+ */
+export function crewPlannedWords({
+  lock,
+  owner,
+  upNext,
+}: {
+  readonly lock: Parameters<typeof crewLockWords>[0] | null;
+  readonly owner: string | null;
+  readonly upNext: boolean;
+}): string {
+  if (upNext) return "Starts with the task up next";
+  switch (lock) {
+    case null:
+      return "Starts when you give the crew a task";
+    case "reads-along":
+      return `Starts when ${owner ?? "this Mate's owner"} presses Start`;
+    case "someone-else":
+      return "Starts when the member who signed in presses Start";
+    case "unrecorded":
+      return "Starts once someone signs in and presses Start";
+  }
+}
+
 /** The notice's one way out, the conversation's (`AGENT_OWNERSHIP_RECOVERY_LABEL`): the viewer's own sign-in — none while they read along. */
 export const CREW_LOCK_ACTION = AGENT_OWNERSHIP_RECOVERY_LABEL;
 
@@ -1150,6 +1177,8 @@ export const CREW_WORDS = {
   giveOff: "Add a lead first",
   /** Under Give it a task's tasks: the Board's New task, written for this crew and given it. */
   newTask: "New task…",
+  /** Starts the crew on the pieces its lead planned. */
+  startPlanned: "Start",
   /** A standing crew's builders' copies are being made. */
   settingUp: "Setting up",
   /** The crew's name, edited in place. */

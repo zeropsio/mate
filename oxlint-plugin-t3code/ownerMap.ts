@@ -2628,10 +2628,13 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   },
   {
     concept: "how a crew run starts",
-    owner: [`${RUNTIME}/crew/crewRunStanding.ts`],
-    answer: ["crewStartOptions", "crewDefaultLanding", "crewUsageStop"],
+    owner: [
+      `${RUNTIME}/crew/crewRunStanding.ts`,
+      `${WEB}/components/zerops/crew/useCrewRunFrom.ts`,
+    ],
+    answer: ["crewStartOptions", "crewDefaultLanding", "crewUsageStop", "useCrewRunFrom"],
     derive: [],
-    read: "`crewStartOptions` from `@t3tools/client-runtime/zerops/crew/crewRunStanding`: every start of a crew run, its usage stop by the crew's meter (`crewUsageStop`) and who lands its pieces by whether the crew has a lead (`crewDefaultLanding`), which the run dialog opens on",
+    read: "`crewStartOptions` from `@t3tools/client-runtime/zerops/crew/crewRunStanding`: every start of a crew run, its usage stop by the crew's meter (`crewUsageStop`) and who lands its pieces by whether the crew has a lead (`crewDefaultLanding`), which the run dialog opens on; `useCrewRunFrom`: whom a run started away from a card reports to",
   },
   {
     concept: "who a crew's run waits on",
@@ -2643,9 +2646,9 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "crewmate need",
     owner: [`${RUNTIME}/crew/crewTabLine.ts`],
-    answer: ["crewmateNeed", "crewAgentRefusal"],
+    answer: ["crewmateNeed", "crewAgentRefusal", "crewPlannedPieces"],
     derive: [],
-    read: "what of its crew waits on the reader at one crewmate: `crewmateNeed` from `@t3tools/client-runtime/zerops/crew/crewTabLine`, the same need the crew card's line presses; `crewAgentRefusal`: the reason its agent refused its piece, while it still runs on what refused",
+    read: "what of its crew waits on the reader at one crewmate: `crewmateNeed` from `@t3tools/client-runtime/zerops/crew/crewTabLine`, the same need the crew card's line presses; `crewAgentRefusal`: the reason its agent refused its piece, while it still runs on what refused; `crewPlannedPieces`: what its lead planned that waits for a run",
   },
   {
     concept: "Whether a change's card answers for HQ's notice",

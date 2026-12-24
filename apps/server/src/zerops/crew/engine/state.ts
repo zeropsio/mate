@@ -493,6 +493,11 @@ export interface RunRecord {
   readonly pastStop?: ReadonlyArray<string>;
   /** The lead's wakes since a piece was last done, a person last spoke to it, or it was resumed. */
   readonly leadWakes: number;
+  /**
+   * What it works on where it was given no task of its own and carries out what the lead planned
+   * since an earlier run: that plan's pieces. Absent for any other run, whose task is the brief's.
+   */
+  readonly title?: string;
   /** The crew-run card whose press started it; absent for any other run. */
   readonly ask?: string;
   /**
@@ -1320,6 +1325,15 @@ export const membersInOrder = (state: CrewState): ReadonlyArray<MemberRecord> =>
     const member = state.members[handle];
     return member === undefined ? [] : [member];
   });
+
+/**
+ * What the crew works on, as its rows, its report and its branch call it: its run's own title, else
+ * its brief's, which is the Board task's for a run a Give started. A start on its way speaks first.
+ */
+export const crewWorkTitle = (state: CrewState): string => {
+  const run = state.starting?.run ?? state.run;
+  return run?.title ?? state.applied?.definition.brief.title ?? "";
+};
 
 export const leadOf = (state: CrewState): MemberRecord | undefined =>
   membersInOrder(state).find((member) => member.kind === "lead");

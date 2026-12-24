@@ -7535,3 +7535,36 @@ it("CD-ANYWAYSEEN: Land now on a piece sent back and not worked on since lands i
   w.mergeAndCheck("backend");
   expect([state, w.versionOf(1), lands(w, "backend")]).toEqual(["ready", 1, true]);
 });
+
+// witness: apps/server/src/zerops/crew/engine/decide.run.ts |   if (first === undefined) return undefined; →   if (first !== undefined) return undefined;
+it("CD-PLANTITLE: A run started on the lead's plan alone is called by that plan, on its row and in its report, and the next task by its own; breaks: the Mate reports the task the crew finished before and opens the Draft under its name", () => {
+  const w = new CrewWorld();
+  w.apply(home(lead(), writer("backend")));
+  const titled = () => snapshotNow(w).crew?.briefTitle;
+  const from = { conversationId: ConversationId.make("main") };
+  w.press({ _tag: "start", ...OPTIONS, from });
+  const first = titled();
+  w.press({ _tag: "stop", runId: w.state.run!.id });
+  w.quiet();
+  w.tool("lead", {
+    tool: "propose",
+    plan: [
+      { owner: "backend", title: "Clock", brief: "Clock it." },
+      { owner: "backend", title: "Weather", brief: "Show it." },
+    ],
+  });
+  w.press({ _tag: "start", ...OPTIONS, from });
+  const planned = titled();
+  w.press({ _tag: "stop", runId: w.state.run!.id });
+  const report = JSON.stringify(
+    w.effects.findLast(({ payload }) => payload.kind === "crew.deliver" && payload.handle === null),
+  );
+  w.press({ _tag: "start", ...OPTIONS, goal: "Add credits", from });
+  expect([
+    first,
+    planned,
+    report.includes("Clock and 1 more"),
+    report.includes("Space shooter"),
+    titled(),
+  ]).toEqual(["Space shooter", "Clock and 1 more", true, false, "Space shooter"]);
+});

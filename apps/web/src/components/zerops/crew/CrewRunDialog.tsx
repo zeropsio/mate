@@ -38,7 +38,7 @@ import {
   useCrewCommand,
 } from "~/zerops/crew/useCrewCommand";
 import { useCrewMeter } from "~/zerops/crew/useCrewMeter";
-import { useMateMainConversation } from "~/zerops/useBoardTasks";
+import { useCrewRunFrom } from "./useCrewRunFrom";
 
 import { CrewPress } from "./CrewParts";
 import {
@@ -46,7 +46,6 @@ import {
   crewRunDraft,
   crewStartBlocker,
   crewStartCommand,
-  crewRunFromMain,
   crewStartFromCard,
   type CrewRunDraft,
   type CrewRunSource,
@@ -99,7 +98,7 @@ export function CrewRunDialog({
 }) {
   // Closed without a snapshot: no press goes, so the crew it names is never empty when one does.
   const commands = useCrewCommand(environmentId, undefined, snapshot?.crewId ?? "");
-  const from = crewRunFromMain(useMateMainConversation(environmentId));
+  const from = useCrewRunFrom(environmentId);
   const fromMain = from === undefined ? {} : { from };
   const providers = useServerConfigs().get(environmentId)?.providers;
   const limitClock = useAgentLimitClock();
