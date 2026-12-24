@@ -91,6 +91,8 @@ const GLOW_MS = 2200;
 export const LayersPanel = memo(function LayersPanel() {
   const session = useDesignSessionStore();
   const layers = layersOf(session);
+  // A search is the moment's: Layers opened again shows every row, what is picked among them.
+  useEffect(() => layers.getState().clearFilter(), [layers]);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <FindRow layers={layers} />
