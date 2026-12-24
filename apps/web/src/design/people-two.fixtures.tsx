@@ -28,9 +28,11 @@ import {
 } from "./canvas.fixtures";
 import { loopRoom } from "./peopleRoom.fixtures";
 
-export type TwoPeopleKind = "both" | "typing" | "late" | "seats";
+export type TwoPeopleKind = "both" | "typing" | "late" | "seats" | "crowd";
 
 interface Side {
+  /** In the room without a canvas here. */
+  readonly away: boolean;
   readonly key: string;
   readonly name: string;
   readonly mate: string;
@@ -47,6 +49,14 @@ const SEATS = {
     { name: "Ana", mate: "Juno", tint: "sky", shape: "squircle" },
     { name: "Ana", mate: "Mira", tint: "amber", shape: "clover" },
     { name: "Ben", mate: "Hearth", tint: "rose", shape: "gem" },
+  ],
+  // Two canvases; the others are in the room without one: four faces beside each, "+2" past three.
+  crowd: [
+    { name: "Ana", mate: "Juno", tint: "sky", shape: "squircle" },
+    { name: "Ben", mate: "Hearth", tint: "rose", shape: "gem" },
+    { name: "Mira", mate: "Fernwood", tint: "olive", shape: "hexagon", away: true },
+    { name: "Mira", mate: "Hearth", tint: "rose", shape: "gem", away: true },
+    { name: "Ben", mate: "Juno", tint: "sky", shape: "squircle", away: true },
   ],
 } as const;
 
@@ -69,6 +79,7 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
   /** Every change any Mate wrote, by file: the newest a Mate holds wins over a late older one. */
   let written = 0;
   const sides: Array<{
+    away: boolean;
     key: string;
     name: string;
     mate: string;
@@ -77,21 +88,24 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
     clashes: NonNullable<DesignSource["clashes"]> | null;
     session: DesignSessionStore | null;
     room: DesignRoom;
-  }> = (kind === "seats" ? SEATS.seats : SEATS.two).map(({ name, mate, tint, shape }) => ({
-    key: `${name}-${mate}`,
-    name,
-    mate,
-    files: memoryFiles(DESIGN_FILES),
-    seen: new Map(),
-    clashes: null,
-    session: null,
-    room: room.join({
-      personId: name.toLowerCase(),
-      called: name,
-      picture: null,
-      mate: { id: mate.toLowerCase(), name: mate, tint, shape },
+  }> = (kind === "seats" ? SEATS.seats : kind === "crowd" ? SEATS.crowd : SEATS.two).map(
+    ({ name, mate, tint, shape, ...seat }) => ({
+      away: "away" in seat,
+      key: `${name}-${mate}`,
+      name,
+      mate,
+      files: memoryFiles(DESIGN_FILES),
+      seen: new Map(),
+      clashes: null,
+      session: null,
+      room: room.join({
+        personId: name.toLowerCase(),
+        called: name,
+        picture: null,
+        mate: { id: mate.toLowerCase(), name: mate, tint, shape },
+      }),
     }),
-  }));
+  );
   const others = (index: number) => sides.flatMap((_, other) => (other === index ? [] : [other]));
   const sourceOf = (index: number): DesignSource => {
     const side = sides[index]!;
@@ -209,6 +223,7 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
   );
   return {
     sides: sides.map((side, index) => ({
+      away: side.away,
       key: side.key,
       name: side.name,
       mate: side.mate,
@@ -246,7 +261,8 @@ export function twoPeople(kind: TwoPeopleKind): { readonly sides: ReadonlyArray<
 }
 
 /** The two canvases side by side, each under its person's name. */
-export function TwoPeople({ sides }: { readonly sides: ReadonlyArray<Side> }) {
+export function TwoPeople({ sides: all }: { readonly sides: ReadonlyArray<Side> }) {
+  const sides = all.filter((side) => !side.away);
   return (
     <div
       className="grid size-full gap-px bg-border"

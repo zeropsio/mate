@@ -8,5 +8,6 @@ export default {
     { id: "typing", group: together, label: "Mira is typing in Home's headline" },
     { id: "late", group: together, label: "Changes reach the other Mate seconds late" },
     { id: "seats", group: together, label: "Ana at two Mates of hers, and Ben" },
+    { id: "crowd", group: together, label: "Five seats, two canvases: four faces beside each" },
   ],
 } as const;

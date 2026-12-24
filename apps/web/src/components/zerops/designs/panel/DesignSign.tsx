@@ -4,13 +4,15 @@
  */
 import type { DesignStanding, DesignStep } from "@t3tools/client-runtime/zerops/designStanding";
 import { CloudCheckIcon, CloudOffIcon } from "lucide-react";
-import { useState } from "react";
+import { useContext, useState } from "react";
 
 import { Button } from "~/components/ui/button";
 import { Failure } from "~/components/ui/failure";
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { Spinner } from "~/components/ui/spinner";
 import { Text } from "~/components/ui/text";
+
+import { BarGiveWay, SIGN_FOLDED } from "../canvas/barGiveWay";
 
 export function DesignSign(props: {
   readonly name: string;
@@ -23,6 +25,8 @@ export function DesignSign(props: {
   const [open, setOpen] = useState(false);
   const [going, setGoing] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  // Where the corner bars are short of room its words go first, its mark stays (`barGiveWay`).
+  const folded = useContext(BarGiveWay) >= SIGN_FOLDED;
   const change = (next: boolean) => {
     setOpen(next);
     props.onOpen?.(next);
@@ -51,7 +55,7 @@ export function DesignSign(props: {
         ) : (
           <CloudCheckIcon aria-hidden="true" />
         )}
-        <span className="hidden @xl:block">{standing.word}</span>
+        {folded ? null : <span>{standing.word}</span>}
       </PopoverTrigger>
       <PopoverPopup align="start" side="bottom" sideOffset={8} width="lg">
         <div className="flex flex-col gap-3">

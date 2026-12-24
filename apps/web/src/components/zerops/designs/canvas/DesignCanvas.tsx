@@ -75,6 +75,7 @@ import { HandedFrames, ScreenFrame } from "../frame/ScreenFrame";
 import { usePaintBudget } from "../paint/usePaintBudget";
 import type { PointedDesign } from "../pointed";
 import type { DesignHandStop, DesignSource } from "../source";
+import { BarGiveWay, BARS_APART, useBarsGiveWay, ZOOM_BEHIND } from "./barGiveWay";
 import { CanvasOverlay } from "./CanvasOverlay";
 import { SHEET_GLIDE, SHEET_LINE, SHEET_RISE } from "./CanvasSheet";
 import { CARD_EDGE, CARD_STANDS_FROM, CARD_TOP, canvasCardStanding } from "./cards";
@@ -623,7 +624,8 @@ function CanvasStage({
   // The two corner bars, and whether the zoom's number still has room between them.
   const [leftBar, setLeftBar] = useState<HTMLElement | null>(null);
   const [rightBar, setRightBar] = useState<HTMLElement | null>(null);
-  const zoomBehind = useZoomBehind(stage, leftBar, rightBar);
+  const giveWay = useBarsGiveWay(stage, leftBar, rightBar);
+  const zoomBehind = giveWay >= ZOOM_BEHIND;
   const leftRoom = useLeftRoom(stage, rightBar);
 
   useCanvasHands(stage, store, {
@@ -800,348 +802,361 @@ function CanvasStage({
       role="application"
       tabIndex={0}
     >
-      <div className="pointer-events-none absolute inset-0 overflow-clip" ref={worldLayer}>
-        <div
-          className={`absolute top-0 left-0 origin-top-left will-change-transform ${shown ? "pointer-events-auto" : ""}`}
-          ref={world}
-          style={arrives(shown)}
-        >
-          <ScreenFrames source={source} tailwindUrl={tailwindUrl} />
-          {beside}
-        </div>
-      </div>
-      {/* Over the frames: a page coming live draws under its picture, and is shown whole by the
-          picture going, in one frame. */}
-      <div className="pointer-events-none absolute inset-0" style={arrives(shown)}>
-        <StageCanvas />
-      </div>
-      {/* What follows the view on the stage: names, marks, notes, pointers, the words written. */}
-      <div className="contents" ref={viewLayer}>
-        <div className="pointer-events-none absolute inset-0" style={arrives(shown)}>
-          {shown ? <hand.PageAids /> : null}
-          {shown ? <CanvasOverlay /> : null}
-        </div>
-        {/* Under the pointers: who is about to draw waits on the page. */}
-        {sourceState === "reading" ||
-        sourceState === "gone" ||
-        sourceState === "refused" ? null : blank && startingWords !== undefined ? (
-          // The page the Mate is about to draw stands there already, and says who is coming.
-          <FirstSheet starting title={startingWords}>
-            <Spinner aria-label={startingWords} size="md" />
-          </FirstSheet>
-        ) : !hasScreens ? (
-          <FirstSheet
-            title={
-              mayEdit
-                ? onAsk && mate !== undefined
-                  ? `Tell ${mate} what to draw`
-                  : "Nothing is drawn here yet"
-                : "Nothing is drawn here yet"
-            }
+      <BarGiveWay value={giveWay}>
+        <div className="pointer-events-none absolute inset-0 overflow-clip" ref={worldLayer}>
+          <div
+            className={`absolute top-0 left-0 origin-top-left will-change-transform ${shown ? "pointer-events-auto" : ""}`}
+            ref={world}
+            style={arrives(shown)}
           >
-            {onAsk && mayEdit ? (
-              <div
-                className="pointer-events-auto flex flex-wrap justify-center gap-2"
-                data-canvas-chrome
-              >
-                {FIRST_SCREENS.map((first) => (
-                  <Button
-                    key={first.label}
-                    onClick={() => onAsk(first.ask)}
-                    size="sm"
-                    variant="secondary"
-                  >
-                    {first.label}
-                  </Button>
-                ))}
-              </div>
-            ) : null}
-            {mayEdit ? (
-              <Text className="flex items-center gap-1.5" variant="note">
-                or press <Kbd>F</Kbd> and draw a frame yourself
-              </Text>
-            ) : null}
-          </FirstSheet>
-        ) : null}
-        {shown ? <hand.Rulers /> : null}
-        <HandMarks
-          barRef={setRightBar}
-          onStop={onStopHand}
-          room={room}
-          stage={stage}
-          view={
-            open ? (
-              <>
-                {/* Who else may see it stands next to who is here; then the view's own presses. */}
-                {share}
-                {/* Held while the design is read, so the bar never widens under the hand. */}
-                {hasScreens || sourceState === "reading" ? (
-                  <PlayPresses
-                    onOpen={onOpen}
-                    reading={sourceState === "reading"}
-                    visitor={handed && !mayEdit}
-                  />
-                ) : null}
-                <PageChooser />
-                {zoomBehind ? null : <ZoomMenu />}
-                {inspector && roomForOne ? (
-                  <Tip label="Properties" side="bottom">
+            <ScreenFrames source={source} tailwindUrl={tailwindUrl} />
+            {beside}
+          </div>
+        </div>
+        {/* Over the frames: a page coming live draws under its picture, and is shown whole by the
+          picture going, in one frame. */}
+        <div className="pointer-events-none absolute inset-0" style={arrives(shown)}>
+          <StageCanvas />
+        </div>
+        {/* What follows the view on the stage: names, marks, notes, pointers, the words written. */}
+        <div className="contents" ref={viewLayer}>
+          <div className="pointer-events-none absolute inset-0" style={arrives(shown)}>
+            {shown ? <hand.PageAids /> : null}
+            {shown ? <CanvasOverlay /> : null}
+          </div>
+          {/* Under the pointers: who is about to draw waits on the page. */}
+          {sourceState === "reading" ||
+          sourceState === "gone" ||
+          sourceState === "refused" ? null : blank && startingWords !== undefined ? (
+            // The page the Mate is about to draw stands there already, and says who is coming.
+            <FirstSheet starting title={startingWords}>
+              <Spinner aria-label={startingWords} size="md" />
+            </FirstSheet>
+          ) : !hasScreens ? (
+            <FirstSheet
+              title={
+                mayEdit
+                  ? onAsk && mate !== undefined
+                    ? `Tell ${mate} what to draw`
+                    : "Nothing is drawn here yet"
+                  : "Nothing is drawn here yet"
+              }
+            >
+              {onAsk && mayEdit ? (
+                <div
+                  className="pointer-events-auto flex flex-wrap justify-center gap-2"
+                  data-canvas-chrome
+                >
+                  {FIRST_SCREENS.map((first) => (
                     <Button
-                      aria-label="Properties"
-                      aria-pressed={propertiesOpen}
-                      data-pressed={propertiesOpen || undefined}
-                      onClick={() => setPropertiesOpen(!propertiesOpen)}
-                      size="icon-sm"
-                      variant="ghost"
+                      key={first.label}
+                      onClick={() => onAsk(first.ask)}
+                      size="sm"
+                      variant="secondary"
                     >
-                      <PanelRightIcon aria-hidden />
+                      {first.label}
                     </Button>
-                  </Tip>
-                ) : null}
-              </>
-            ) : null
-          }
-        />
-        <NamedMark />
-        <div
-          className="pointer-events-none absolute inset-0 overflow-hidden *:pointer-events-auto"
-          style={arrives(shown)}
-        >
-          <hand.Notes assets={assets} mate={mate} onAsk={onAsk} room={room} />
-        </div>
-        <JoinedShapes />
-        <hand.OnStage onAsk={onAsk} />
-      </div>
-      <hand.Menus
-        host={{
-          ask: onAsk,
-          find: () => hand.findLayer(store),
-          agent,
-          ...hostActs,
-        }}
-        stage={stage}
-      />
-      {sourceState === "reading" ? (
-        <div className="absolute inset-0 grid place-items-center">
-          <Spinner aria-label="Reading the design" size="md" />
-        </div>
-      ) : sourceState === "gone" ? (
-        <Standing title="This design is gone">
-          Its files are no longer in this Mate's code: they were deleted, or another branch is open.
-        </Standing>
-      ) : sourceState === "refused" ? (
-        <Standing title="This design cannot be opened">You may not see this Mate's files.</Standing>
-      ) : null}
-      <div
-        className="absolute top-3 empty:hidden"
-        ref={setLeftBar}
-        style={{ left: BAR_EDGE, maxWidth: leftRoom }}
-      >
-        {past ? (
-          // An earlier state looked at: the corner is its own bar, back to now first.
-          past
-        ) : handed ? null : onBack || open || sign ? (
-          <Toolbar aria-label="Design" data-canvas-chrome size="stage">
-            {onBack ? (
-              <Tip label="All designs" side="bottom">
-                <Button aria-label="All designs" onClick={onBack} size="icon-sm" variant="ghost">
-                  <ChevronLeftIcon aria-hidden />
-                </Button>
-              </Tip>
-            ) : null}
-            {/* Each of the left card's pages has its own press: it opens that page, and closes it
-                again. No press ever opens another page than the one it names. */}
-            {open
-              ? columnPagesOf(sourceState).map((each) => {
-                  const shown =
-                    each.page === "history" ? historyShown : listShown && columnPage === each.page;
-                  const press = () => {
-                    if (shown) {
-                      setLayersOpen(false);
-                      return;
-                    }
-                    store.getState().setColumnPage(each.page);
-                    setFront("list");
-                  };
-                  return (
-                    <span
-                      // Layers stays at every width; the other two go behind the bar's dots.
-                      className={each.page === "layers" ? "contents" : "contents @max-lg:hidden"}
-                      key={each.page}
-                    >
-                      <Tip
-                        keys={each.page === "layers" ? actIn(hand.acts, "layers")?.keys : undefined}
-                        label={each.name}
-                        side="bottom"
-                      >
-                        <Button
-                          aria-label={each.name}
-                          aria-pressed={shown}
-                          data-pressed={shown || undefined}
-                          onClick={press}
-                          size="icon-sm"
-                          variant="ghost"
-                        >
-                          <each.Icon aria-hidden />
-                        </Button>
-                      </Tip>
-                    </span>
-                  );
-                })
-              : null}
-            {open && mayEdit ? <UndoPresses /> : null}
-            {open ? (
-              <span className="contents @lg:hidden">
-                <BarMore
-                  zoom={zoomBehind}
-                  onPage={(page) => {
-                    store.getState().setColumnPage(page);
-                    setFront("list");
-                  }}
-                />
-              </span>
-            ) : null}
-            {sign}
-            {open ? <hand.NewPages /> : null}
-            {open ? <LookingLine look={look} /> : null}
-          </Toolbar>
-        ) : null}
-      </div>
-      {open && !handed ? <hand.LayersFloat folded={!listShown} /> : null}
-      {!past && open ? <StandingLine mate={mate} /> : null}
-      {inspector ? (
-        <PropertiesColumn
-          acts={<hand.HeadActs />}
-          // A picture's one press is a sign: it stands on the name's line, so an element's head
-          // is as tall as any other's and nothing under it moves from one selection to the next.
-          more={
-            <>
-              {picture}
-              <hand.PhoneSign phone={phone} />
-              <hand.HeadBuild onBuild={onBuild} />
-              <hand.HeadMore designAct={hostActs?.designAct} onBuild={onBuild} />
-            </>
-          }
-          room={propertiesRoom}
-          shown={propertiesShown}
-        >
-          {inspector}
-        </PropertiesColumn>
-      ) : null}
-      {sheet === "list" ? (
-        <hand.CanvasSheet
-          closeLabel="Close the column"
-          key="list"
-          label={COLUMN_PAGES.find((each) => each.page === columnPage)?.name ?? "Layers"}
-          layers
-          line={
-            <>
-              <Text variant="heading">
-                {COLUMN_PAGES.find((each) => each.page === columnPage)?.name}
-              </Text>
-              {selected ? <hand.SelectionName /> : null}
-            </>
-          }
-          onClose={() => setLayersOpen(false)}
-          onUp={setSheetUp}
-          up={sheetUp}
-        >
-          <hand.SystemColumn />
-        </hand.CanvasSheet>
-      ) : sheet === "inspector" ? (
-        <hand.CanvasSheet
-          closeLabel="Select nothing"
-          key="inspector"
-          label="Inspector"
-          line={
-            <>
-              {/* The same head as the column's: where the thing stands, over its name. */}
-              <span className="flex min-w-0 flex-1 flex-col justify-center">
-                {/* Folded, the line is one press that opens the sheet: its parts are words. */}
-                <span className="flex min-w-0" inert={!sheetUp}>
-                  <hand.WhereIAm />
-                </span>
-                <span className="flex min-w-0">
-                  <hand.SelectionName />
-                </span>
-              </span>
-              {versions ? (
-                <hand.KeepVersion />
-              ) : (
+                  ))}
+                </div>
+              ) : null}
+              {mayEdit ? (
+                <Text className="flex items-center gap-1.5" variant="note">
+                  or press <Kbd>F</Kbd> and draw a frame yourself
+                </Text>
+              ) : null}
+            </FirstSheet>
+          ) : null}
+          {shown ? <hand.Rulers /> : null}
+          <HandMarks
+            barRef={setRightBar}
+            onStop={onStopHand}
+            room={room}
+            stage={stage}
+            view={
+              open ? (
                 <>
-                  {/* Open, the sheet's own fields say the values: a page's seat is its act's. */}
-                  {sheetUp && page ? null : <hand.SheetValues onUp={() => setSheetUp(true)} />}
-                  {sheetUp ? <hand.HeadBuild onBuild={onBuild} /> : null}
-                </>
-              )}
-              <hand.PhoneSign phone={phone} />
-            </>
-          }
-          onClose={() => store.getState().select(NOTHING_SELECTED)}
-          onUp={setSheetUp}
-          up={sheetUp}
-        >
-          {/* What can be done with it, as under the column's name; nothing where there is none. */}
-          <div className="flex shrink-0 border-b border-rule px-3 pb-2 has-[>:empty]:hidden">
-            <hand.HeadActs picture={picture} />
-          </div>
-          <hand.InspectorInSheet value>{inspector}</hand.InspectorInSheet>
-        </hand.CanvasSheet>
-      ) : null}
-      <div
-        className="pointer-events-none absolute bottom-3 flex flex-col items-center gap-2"
-        style={{
-          // In the canvas's middle, where they never move; on a narrow one between the cards.
-          left: stageWidth >= TOOLS_STAY_FROM ? 0 : insetLeft,
-          right: stageWidth >= TOOLS_STAY_FROM ? 0 : insetRight,
-          // The tools stand in the middle of the room the columns leave, and go there with them.
-          ...slideWith(insetLeft + insetRight > footInsets.current, ["translate", "left", "right"]),
-          // On a sheet they ride on it, under a finger too (`SHEET_RISE`, the sheet's own glide).
-          // Where the properties come as a sheet they stand over its folded line, a sheet there or
-          // not: a pick and an unpick never move them under a thumb, and the phone's home bar
-          // never has them.
-          ...(roomForOne || !open
-            ? {}
-            : {
-                translate: `0 calc(max(var(${SHEET_RISE}, 0px), ${String(SHEET_LINE)}px + env(safe-area-inset-bottom)) * -1)`,
-                transition: prefersReducedMotion()
-                  ? "none"
-                  : `translate var(${SHEET_GLIDE}, 200ms) ${MOTION.easing.out}`,
-              }),
-        }}
-      >
-        {/* In the middle of a wide canvas it keeps clear of the cards on either side. */}
-        <hand.BringBackOffers
-          room={
-            stageWidth >= TOOLS_STAY_FROM && Number.isFinite(stageWidth)
-              ? stageWidth - 2 * (Math.max(insetLeft, insetRight) + 12)
-              : undefined
-          }
-        />
-        <Brought />
-        <Notice />
-        {open ? (
-          <div className="pointer-events-auto" data-canvas-tools>
-            {handed && !mayEdit ? (
-              <VisitorPlay onOpen={onOpen} />
-            ) : (
-              <CanvasToolbar
-                ask={
-                  onAsk && mate !== undefined ? (
-                    <hand.AskPress
-                      mate={mate}
-                      models={agent?.subagentModels ?? null}
-                      onAsk={onAsk}
-                      phone={phone}
+                  {/* Who else may see it stands next to who is here; then the view's own presses. */}
+                  {share}
+                  {/* Held while the design is read, so the bar never widens under the hand. */}
+                  {hasScreens || sourceState === "reading" ? (
+                    <PlayPresses
+                      onOpen={onOpen}
+                      reading={sourceState === "reading"}
+                      visitor={handed && !mayEdit}
                     />
-                  ) : null
-                }
-                pageTool={pageTool}
-              />
-            )}
+                  ) : null}
+                  <PageChooser />
+                  {zoomBehind ? null : <ZoomMenu />}
+                  {inspector && roomForOne ? (
+                    <Tip label="Properties" side="bottom">
+                      <Button
+                        aria-label="Properties"
+                        aria-pressed={propertiesOpen}
+                        data-pressed={propertiesOpen || undefined}
+                        onClick={() => setPropertiesOpen(!propertiesOpen)}
+                        size="icon-sm"
+                        variant="ghost"
+                      >
+                        <PanelRightIcon aria-hidden />
+                      </Button>
+                    </Tip>
+                  ) : null}
+                </>
+              ) : null
+            }
+          />
+          <NamedMark />
+          <div
+            className="pointer-events-none absolute inset-0 overflow-hidden *:pointer-events-auto"
+            style={arrives(shown)}
+          >
+            <hand.Notes assets={assets} mate={mate} onAsk={onAsk} room={room} />
           </div>
+          <JoinedShapes />
+          <hand.OnStage onAsk={onAsk} />
+        </div>
+        <hand.Menus
+          host={{
+            ask: onAsk,
+            find: () => hand.findLayer(store),
+            agent,
+            ...hostActs,
+          }}
+          stage={stage}
+        />
+        {sourceState === "reading" ? (
+          <div className="absolute inset-0 grid place-items-center">
+            <Spinner aria-label="Reading the design" size="md" />
+          </div>
+        ) : sourceState === "gone" ? (
+          <Standing title="This design is gone">
+            Its files are no longer in this Mate's code: they were deleted, or another branch is
+            open.
+          </Standing>
+        ) : sourceState === "refused" ? (
+          <Standing title="This design cannot be opened">
+            You may not see this Mate's files.
+          </Standing>
         ) : null}
-      </div>
+        <div
+          className="absolute top-3 empty:hidden"
+          ref={setLeftBar}
+          style={{ left: BAR_EDGE, maxWidth: leftRoom }}
+        >
+          {past ? (
+            // An earlier state looked at: the corner is its own bar, back to now first.
+            past
+          ) : handed ? null : onBack || open || sign ? (
+            <Toolbar aria-label="Design" data-canvas-chrome size="stage">
+              {onBack ? (
+                <Tip label="All designs" side="bottom">
+                  <Button aria-label="All designs" onClick={onBack} size="icon-sm" variant="ghost">
+                    <ChevronLeftIcon aria-hidden />
+                  </Button>
+                </Tip>
+              ) : null}
+              {/* Each of the left card's pages has its own press: it opens that page, and closes it
+                again. No press ever opens another page than the one it names. */}
+              {open
+                ? columnPagesOf(sourceState).map((each) => {
+                    const shown =
+                      each.page === "history"
+                        ? historyShown
+                        : listShown && columnPage === each.page;
+                    const press = () => {
+                      if (shown) {
+                        setLayersOpen(false);
+                        return;
+                      }
+                      store.getState().setColumnPage(each.page);
+                      setFront("list");
+                    };
+                    return (
+                      <span
+                        // Layers stays at every width; the other two go behind the bar's dots.
+                        className={each.page === "layers" ? "contents" : "contents @max-lg:hidden"}
+                        key={each.page}
+                      >
+                        <Tip
+                          keys={
+                            each.page === "layers" ? actIn(hand.acts, "layers")?.keys : undefined
+                          }
+                          label={each.name}
+                          side="bottom"
+                        >
+                          <Button
+                            aria-label={each.name}
+                            aria-pressed={shown}
+                            data-pressed={shown || undefined}
+                            onClick={press}
+                            size="icon-sm"
+                            variant="ghost"
+                          >
+                            <each.Icon aria-hidden />
+                          </Button>
+                        </Tip>
+                      </span>
+                    );
+                  })
+                : null}
+              {open && mayEdit ? <UndoPresses /> : null}
+              {open ? (
+                <span className="contents @lg:hidden">
+                  <BarMore
+                    zoom={zoomBehind}
+                    onPage={(page) => {
+                      store.getState().setColumnPage(page);
+                      setFront("list");
+                    }}
+                  />
+                </span>
+              ) : null}
+              {sign}
+              {open ? <hand.NewPages /> : null}
+              {open ? <LookingLine look={look} /> : null}
+            </Toolbar>
+          ) : null}
+        </div>
+        {open && !handed ? <hand.LayersFloat folded={!listShown} /> : null}
+        {!past && open ? <StandingLine mate={mate} /> : null}
+        {inspector ? (
+          <PropertiesColumn
+            acts={<hand.HeadActs />}
+            // A picture's one press is a sign: it stands on the name's line, so an element's head
+            // is as tall as any other's and nothing under it moves from one selection to the next.
+            more={
+              <>
+                {picture}
+                <hand.PhoneSign phone={phone} />
+                <hand.HeadBuild onBuild={onBuild} />
+                <hand.HeadMore designAct={hostActs?.designAct} onBuild={onBuild} />
+              </>
+            }
+            room={propertiesRoom}
+            shown={propertiesShown}
+          >
+            {inspector}
+          </PropertiesColumn>
+        ) : null}
+        {sheet === "list" ? (
+          <hand.CanvasSheet
+            closeLabel="Close the column"
+            key="list"
+            label={COLUMN_PAGES.find((each) => each.page === columnPage)?.name ?? "Layers"}
+            layers
+            line={
+              <>
+                <Text variant="heading">
+                  {COLUMN_PAGES.find((each) => each.page === columnPage)?.name}
+                </Text>
+                {selected ? <hand.SelectionName /> : null}
+              </>
+            }
+            onClose={() => setLayersOpen(false)}
+            onUp={setSheetUp}
+            up={sheetUp}
+          >
+            <hand.SystemColumn />
+          </hand.CanvasSheet>
+        ) : sheet === "inspector" ? (
+          <hand.CanvasSheet
+            closeLabel="Select nothing"
+            key="inspector"
+            label="Inspector"
+            line={
+              <>
+                {/* The same head as the column's: where the thing stands, over its name. */}
+                <span className="flex min-w-0 flex-1 flex-col justify-center">
+                  {/* Folded, the line is one press that opens the sheet: its parts are words. */}
+                  <span className="flex min-w-0" inert={!sheetUp}>
+                    <hand.WhereIAm />
+                  </span>
+                  <span className="flex min-w-0">
+                    <hand.SelectionName />
+                  </span>
+                </span>
+                {versions ? (
+                  <hand.KeepVersion />
+                ) : (
+                  <>
+                    {/* Open, the sheet's own fields say the values: a page's seat is its act's. */}
+                    {sheetUp && page ? null : <hand.SheetValues onUp={() => setSheetUp(true)} />}
+                    {sheetUp ? <hand.HeadBuild onBuild={onBuild} /> : null}
+                  </>
+                )}
+                <hand.PhoneSign phone={phone} />
+              </>
+            }
+            onClose={() => store.getState().select(NOTHING_SELECTED)}
+            onUp={setSheetUp}
+            up={sheetUp}
+          >
+            {/* What can be done with it, as under the column's name; nothing where there is none. */}
+            <div className="flex shrink-0 border-b border-rule px-3 pb-2 has-[>:empty]:hidden">
+              <hand.HeadActs picture={picture} />
+            </div>
+            <hand.InspectorInSheet value>{inspector}</hand.InspectorInSheet>
+          </hand.CanvasSheet>
+        ) : null}
+        <div
+          className="pointer-events-none absolute bottom-3 flex flex-col items-center gap-2"
+          style={{
+            // In the canvas's middle, where they never move; on a narrow one between the cards.
+            left: stageWidth >= TOOLS_STAY_FROM ? 0 : insetLeft,
+            right: stageWidth >= TOOLS_STAY_FROM ? 0 : insetRight,
+            // The tools stand in the middle of the room the columns leave, and go there with them.
+            ...slideWith(insetLeft + insetRight > footInsets.current, [
+              "translate",
+              "left",
+              "right",
+            ]),
+            // On a sheet they ride on it, under a finger too (`SHEET_RISE`, the sheet's own glide).
+            // Where the properties come as a sheet they stand over its folded line, a sheet there or
+            // not: a pick and an unpick never move them under a thumb, and the phone's home bar
+            // never has them.
+            ...(roomForOne || !open
+              ? {}
+              : {
+                  translate: `0 calc(max(var(${SHEET_RISE}, 0px), ${String(SHEET_LINE)}px + env(safe-area-inset-bottom)) * -1)`,
+                  transition: prefersReducedMotion()
+                    ? "none"
+                    : `translate var(${SHEET_GLIDE}, 200ms) ${MOTION.easing.out}`,
+                }),
+          }}
+        >
+          {/* In the middle of a wide canvas it keeps clear of the cards on either side. */}
+          <hand.BringBackOffers
+            room={
+              stageWidth >= TOOLS_STAY_FROM && Number.isFinite(stageWidth)
+                ? stageWidth - 2 * (Math.max(insetLeft, insetRight) + 12)
+                : undefined
+            }
+          />
+          <Brought />
+          <Notice />
+          {open ? (
+            <div className="pointer-events-auto" data-canvas-tools>
+              {handed && !mayEdit ? (
+                <VisitorPlay onOpen={onOpen} />
+              ) : (
+                <CanvasToolbar
+                  ask={
+                    onAsk && mate !== undefined ? (
+                      <hand.AskPress
+                        mate={mate}
+                        models={agent?.subagentModels ?? null}
+                        onAsk={onAsk}
+                        phone={phone}
+                      />
+                    ) : null
+                  }
+                  pageTool={pageTool}
+                />
+              )}
+            </div>
+          ) : null}
+        </div>
+      </BarGiveWay>
     </div>
   );
 }
@@ -1197,7 +1212,7 @@ const columnPagesOf = (state: DesignSource["state"]) =>
 /**
  * What the corner bar has no room for on a narrow canvas, behind one press and named in full: the
  * left card's other pages, forward in the person's own changes, and the zoom where its number has
- * no room beside who is at work (`useZoomBehind`). Undo and Stop never go behind it.
+ * no room beside who is at work (`useBarsGiveWay`). Undo and Stop never go behind it.
  */
 function BarMore({
   onPage,
@@ -1239,37 +1254,8 @@ function BarMore({
   );
 }
 
-/** Between the corner bars, as between a bar and its card. */
-const BARS_APART = 8;
 /** From the stage's edge to its corner bar. */
 const BAR_EDGE = 12;
-/** What the zoom's number takes in its bar: its press and the gap before it, under a finger. */
-const ZOOM_ROOM = 72;
-
-/**
- * Whether the zoom's number has left the view's bar for the corner bar's More: once the two bars
- * would touch, and until there is room for it again. Read where the bars' sizes change, never
- * guessed from who is here.
- */
-function useZoomBehind(
-  stage: HTMLElement | null,
-  left: HTMLElement | null,
-  right: HTMLElement | null,
-): boolean {
-  const [behind, setBehind] = useState(false);
-  useEffect(() => {
-    if (!stage || !left || !right) return;
-    const read = () => {
-      const free = right.getBoundingClientRect().left - left.getBoundingClientRect().right;
-      // A corner bar held back to its room (`useLeftRoom`) stands exactly apart: that is short too.
-      setBehind((was) => free < BARS_APART + 1 + (was ? ZOOM_ROOM : 0));
-    };
-    const observer = new ResizeObserver(read);
-    for (const each of [stage, left, right]) observer.observe(each);
-    return () => observer.disconnect();
-  }, [stage, left, right]);
-  return behind;
-}
 
 /**
  * How wide the corner bar may be: up to the view's bar and apart from it, so that it never lies on

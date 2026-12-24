@@ -12,6 +12,7 @@ import { readMateFace } from "@t3tools/shared/mateFaces";
 import {
   createContext,
   memo,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -22,12 +23,14 @@ import {
 } from "react";
 
 import { Button } from "~/components/ui/button";
+import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { Text } from "~/components/ui/text";
 import { Toolbar } from "~/components/ui/toolbar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { MateFace } from "~/components/zerops/primitives/MateFace";
 import { personMark } from "~/components/zerops/primitives/person.logic";
 
+import { BarGiveWay, FACES_FOLDED } from "../canvas/barGiveWay";
 import { toWorld, worldBox, worldPoint } from "../canvas/geometry";
 import {
   asideStands,
@@ -814,31 +817,79 @@ export const RoomMarks = memo(function RoomMarks({
 export function RoomFaces({ people }: { readonly people: ReadonlyArray<RoomPerson> }) {
   const store = useDesignSessionStore();
   const following = useDesignSession((s) => s.following);
-  return people.map((person) => {
-    const on = following === followPersonId(person.id);
-    const onFollow = (next: string | null) =>
-      store.getState().follow(next === null ? null : followPersonId(next));
-    return (
-      <Tooltip key={person.id}>
-        <TooltipTrigger
-          render={
-            <Button
-              aria-label={on ? `Stop following ${person.name}` : `Follow ${person.name}`}
-              aria-pressed={on}
-              data-pressed={on || undefined}
-              onClick={() => onFollow(on ? null : person.id)}
-              size="icon-sm"
-              variant="ghost"
-            />
-          }
-        >
-          <SeatFace person={person} size={20} />
-        </TooltipTrigger>
-        <TooltipPopup side="bottom">{on ? `Following ${person.name}` : person.name}</TooltipPopup>
-      </Tooltip>
-    );
-  });
+  // Past three, or where the corner bars are short of room (`barGiveWay`), the rest are a count.
+  const folded = useContext(BarGiveWay) >= FACES_FOLDED;
+  const shown = folded ? 1 : people.length > MOST_FACES ? MOST_FACES - 1 : people.length;
+  const onFollow = (next: string | null) =>
+    store.getState().follow(next === null ? null : followPersonId(next));
+  const rest = people.slice(shown);
+  return (
+    <>
+      {people.slice(0, shown).map((person) => {
+        const on = following === followPersonId(person.id);
+        return (
+          <Tooltip key={person.id}>
+            <TooltipTrigger
+              render={
+                <Button
+                  aria-label={on ? `Stop following ${person.name}` : `Follow ${person.name}`}
+                  aria-pressed={on}
+                  data-pressed={on || undefined}
+                  onClick={() => onFollow(on ? null : person.id)}
+                  size="icon-sm"
+                  variant="ghost"
+                />
+              }
+            >
+              <SeatFace person={person} size={20} />
+            </TooltipTrigger>
+            <TooltipPopup side="bottom">
+              {on ? `Following ${person.name}` : person.name}
+            </TooltipPopup>
+          </Tooltip>
+        );
+      })}
+      {rest.length > 0 ? (
+        <Popover>
+          <PopoverTrigger
+            render={
+              <Button
+                aria-label={`${rest.length} more here: ${rest.map((one) => one.name).join(", ")}`}
+                size="sm"
+                variant="ghost"
+              />
+            }
+          >
+            +{rest.length}
+          </PopoverTrigger>
+          <PopoverPopup align="end" side="bottom" sideOffset={8}>
+            <div className="flex flex-col">
+              {rest.map((person) => {
+                const on = following === followPersonId(person.id);
+                return (
+                  <Button
+                    aria-pressed={on}
+                    data-pressed={on || undefined}
+                    key={person.id}
+                    onClick={() => onFollow(on ? null : person.id)}
+                    size="sm"
+                    variant="ghost"
+                  >
+                    <SeatFace person={person} size={20} />
+                    {on ? `Following ${person.name}` : person.name}
+                  </Button>
+                );
+              })}
+            </div>
+          </PopoverPopup>
+        </Popover>
+      ) : null}
+    </>
+  );
 }
+
+/** The most faces the view's bar shows; past it the last place is how many more. */
+const MOST_FACES = 3;
 
 /** How long the view takes to come to where the followed person looks, at each word of theirs. */
 const FOLLOW_GLIDE_MS = 140;
