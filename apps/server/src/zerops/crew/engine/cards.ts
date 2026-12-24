@@ -4,6 +4,7 @@
  *
  * @module crew/engine/cards
  */
+import { crewLandedLine } from "@t3tools/shared/crewPieces";
 import { CREW_CARD_OPENER } from "@t3tools/shared/userAsk";
 import type { CrewCard, CrewTaskSource } from "@t3tools/contracts";
 
@@ -464,10 +465,7 @@ export const messageCard = (task: TaskRecord, from: string, message: string): Se
  */
 export const landedWords = (landed: ReadonlyArray<Omit<LandedMeanwhile, "taskId">>): string =>
   [
-    ...landed.map(
-      (piece) =>
-        `Meanwhile @${piece.handle}'s piece ${piece.number} “${piece.title}” landed in the code your piece goes into.`,
-    ),
+    ...landed.map(crewLandedLine),
     "Landed code comes into your copy when you report done, before its check. If your piece needs it sooner, or your last checks should cover it, take it in with crew_take_landed before you run them and stop your turn.",
   ].join("\n");
 

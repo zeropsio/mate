@@ -20,6 +20,7 @@ import {
   stretchFace,
   type Stretch,
   standingIncidents,
+  crewCardOf,
 } from "../conversation.logic";
 import { engineCardEffort } from "../engineCardPaging.logic";
 import type { EngineStart } from "../liveCalls.logic";
@@ -393,7 +394,16 @@ export function turnWriter({
         const delivery = sentInto(stretch.lead.message, turn.live);
         // Its bubble in the card, where the Mate read it; one still queued stands after the card
         // alone, said once.
-        if (delivery !== null)
+        // What the crew sent its crewmate there is the crew's line, with no delivery of the reader's.
+        const told = crewCardOf(stretch.lead.message);
+        if (told !== null && into)
+          items.push({
+            kind: "crew",
+            key: `crew:${stretch.lead.id}`,
+            at: stretch.lead.createdAt,
+            card: told,
+          });
+        else if (delivery !== null)
           items.push({
             kind: "person",
             key: `person:${stretch.lead.id}`,

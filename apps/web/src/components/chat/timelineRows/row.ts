@@ -847,6 +847,13 @@ export type RecordItem =
        */
       readonly into?: PersonInto;
     }
+  /** What the crew told its crewmate in the middle of its turn: the crew's line, never the person's. */
+  | {
+      readonly kind: "crew";
+      readonly key: string;
+      readonly at: string;
+      readonly card: CrewCard;
+    }
   /** A platform operation, once it settled: one line, its card a click away. */
   | {
       readonly kind: "operation";

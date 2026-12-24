@@ -312,7 +312,7 @@ const names = [
   ]),
 ];
 
-function timelineFixture(
+export function timelineFixture(
   timelineEntries: TimelineProps["timelineEntries"],
   commits: ReadonlyArray<Commit>,
 ) {

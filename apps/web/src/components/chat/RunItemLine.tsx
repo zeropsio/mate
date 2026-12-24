@@ -21,7 +21,7 @@ import {
 } from "./RunOperationBubbles";
 import { HelpersBubble, TaskBubble, PlanBubble } from "./RunHelperBubbles";
 import { NoticeBubble, EventCaption } from "./RunNoticeBubbles";
-import { CrewSeamActivity } from "../zerops/crew/CrewTaskCard";
+import { CrewSeamActivity, CrewToldLine, CrewToldMark } from "../zerops/crew/CrewTaskCard";
 import { MateMessageRunLine, MateMessageRunMark } from "../zerops/MateMessageRow";
 import { echoOfMessage } from "./messagePictures.logic";
 import { Text } from "../ui/text";
@@ -220,6 +220,17 @@ export function itemLine(item: RecordItem, undone: ReadonlySet<string>): ChatLin
         };
       return { key: item.key, bubble: <PersonMark words={item.words} />, theirs: true };
     }
+    case "crew":
+      return {
+        key: item.key,
+        bubble: (
+          <Bubble kind="crew-told" tone="speech">
+            <CrewToldLine card={item.card} />
+          </Bubble>
+        ),
+        mark: <CrewToldMark card={item.card} />,
+        markLine: "voice",
+      };
     case "operation":
       return {
         key: item.key,

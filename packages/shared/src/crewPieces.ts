@@ -31,3 +31,23 @@ export const crewTaskOfRun = (
   task.createdAt >= startedAt ||
   (!crewOffPlan(task) &&
     (task.state !== "landed" || (task.landedAt !== null && task.landedAt >= startedAt)));
+
+/**
+ * What a crewmate at work is told of another's piece that went into the code its own goes into. The
+ * Mate writes it for the agent, and a client reads the piece's title back out of it
+ * (`crewLandedTitles`): only this module spells the sentence.
+ */
+export const crewLandedLine = (piece: {
+  readonly handle: string;
+  readonly number: number;
+  readonly title: string;
+}): string =>
+  `Meanwhile @${piece.handle}'s piece ${piece.number} “${piece.title}” landed in the code your piece goes into.`;
+
+/** The titles of the pieces `text` says went in, in its order (`crewLandedLine`). */
+export const crewLandedTitles = (text: string): ReadonlyArray<string> =>
+  [
+    ...text.matchAll(
+      /^Meanwhile @\S+'s piece \d+ “(.+)” landed in the code your piece goes into\.$/gmu,
+    ),
+  ].flatMap(([, title]) => title ?? []);

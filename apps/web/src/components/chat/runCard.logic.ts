@@ -1170,6 +1170,8 @@ export function slotWords(item: RecordItem | null, filler: SlotFiller): string {
       return nowLineWords({ kind: "waiting", on: "answer" });
     case "person":
       return "Your message reached it";
+    case "crew":
+      return "Its crew's message reached it";
     case "note":
       return WRITING_WORDS;
     case "thought":

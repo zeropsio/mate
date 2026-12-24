@@ -1646,6 +1646,14 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
     derive: ["firstMergeOf", "firstMergePress", "stepsAhead"],
   },
   {
+    // A crew writes into a crewmate's running turn for the agent; the person reads what of it is
+    // theirs to know, in one place.
+    concept: "what a crew told its crewmate in its turn",
+    owner: [`${WEB}/zerops/crew/crewTold.ts`],
+    answer: ["CrewTold", "crewToldOf"],
+    derive: [],
+  },
+  {
     // The Crew tab's card and the crews' card under the top bar give a crew a task by one press, and
     // say the same of a crew that has none.
     concept: "a crew with no task, and giving it one",

@@ -13,9 +13,11 @@ import {
   type EngineRecords,
 } from "@t3tools/client-runtime/data/fixtures";
 import type { RuntimeSubagent } from "@t3tools/client-runtime/state/subagentRuntime";
+import { crewLandedLine } from "@t3tools/shared/crewPieces";
 import { expect, it } from "vite-plus/test";
 import { deriveTimelineEntries, deriveWorkLogEntries } from "../../session-logic";
 import { engineRunCards } from "@t3tools/client-runtime/data";
+import { crewToldOf } from "../../zerops/crew/crewTold";
 import { deriveMessagesTimelineRows } from "./MessagesTimeline.logic";
 import { deriveConversationStructure } from "./conversation.logic";
 import { helperRecord } from "./helpers.logic";
@@ -73,6 +75,27 @@ const states: Record<string, () => EngineRecords> = {
           delivery: { state: "steered", at: s(1) },
         } as never),
         1,
+      ),
+    ],
+  }),
+  crewTells: () => ({
+    runs: [run(1, 0, null)],
+    items: [
+      at(personItem(r(1), 1, "Build the slot picker."), 0),
+      at(callItem(r(1), 2), 2),
+      at(
+        noteItem(r(1), 3, "[Crew task card] Piece 13 “Slot picker” · landed meanwhile", {
+          card: {
+            kind: "message",
+            taskId: "task-13",
+            number: 13,
+            title: "Slot picker",
+            why: `${crewLandedLine({ handle: "max", number: 12, title: "Delivery dates" })}\nTake it in with crew_take_landed.`,
+            doneWhen: null,
+            links: [{ kind: "crewmate", handle: "max" }],
+          },
+        } as never),
+        4,
       ),
     ],
   }),
@@ -403,7 +426,7 @@ it("CS-QUEUED-UNREAD: A message still waiting in the queue behind the working ru
   ]);
 });
 
-// witness: apps/web/src/components/chat/timelineRows/turns.logic.ts |         if (delivery !== null) →         if (delivery !== null || stretch.lead.message.queued === true)
+// witness: apps/web/src/components/chat/timelineRows/turns.logic.ts |         else if (delivery !== null) →         else if (delivery !== null || stretch.lead.message.queued === true)
 it("CS-QUEUED-FOLD: Messages waiting in a row behind the working run stand after its card in the order sent, each once, and the card holds no line of them; breaks: the card also says the waiting messages are next, so each is said twice", () => {
   expect(shapeOfState("queuedTwo")).toEqual([
     "kind=seam seam=day",
@@ -670,4 +693,15 @@ it("CS-STEER-FIRST: A message sent into a run before the Mate's first step is a 
     "kind=message aside=false msg=assistant:About a minute.",
   ]);
   expect(bubbles("steerThenWords")).toEqual(["How long will it take?"]);
+});
+
+// witness: apps/web/src/components/chat/timelineRows/turns.logic.ts |         if (told !== null && into) →         if (told !== null && !into)
+it("CS-CREWTOLD: What a crew writes into its crewmate's turn is the crew's line in that turn, naming the piece that went into the code; breaks: the engine's words to the agent stand as a bubble the person never sent, with the time it was read", () => {
+  const items = (rowsOfState("crewTells") ?? []).flatMap((row) =>
+    row.kind === "record" ? row.chatItems.map(({ item }) => item) : [],
+  );
+  expect(items.map((item) => item.kind)).toEqual(["step", "crew"]);
+  expect(items.flatMap((item) => (item.kind === "crew" ? [crewToldOf(item.card)] : []))).toEqual([
+    { kind: "landed", titles: ["Delivery dates"] },
+  ]);
 });

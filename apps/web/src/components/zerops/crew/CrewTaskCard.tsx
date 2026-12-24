@@ -43,6 +43,8 @@ import type { CrewCard } from "../../chat/conversation.logic";
 import { ANSWER_CARD, ANSWER_CARD_EDGE } from "../../chat/runTray";
 import { cn } from "~/lib/utils";
 import { MateFace } from "../primitives";
+import { crewToldOf } from "~/zerops/crew/crewTold";
+import { countWords } from "@t3tools/shared/listWords";
 import { crewTaskCardModel } from "./CrewTaskCard.logic";
 import { CrewEventLine, CrewSeamLine } from "./CrewSeamLine";
 import { useRecordedPerson } from "~/zerops/useZeropsMateOwners";
@@ -84,13 +86,17 @@ export const CrewTimelineContext = createContext<CrewTimeline | null>(null);
 
 const NO_TASKS: ReadonlyArray<CrewTask> = [];
 
+/** A message the crew wrote its crewmate, as the chat read it. */
+interface CrewWritten {
+  readonly card: CrewCard;
+}
+
 export function CrewTaskCard({
   id,
   card,
   handOut,
-}: {
+}: CrewWritten & {
   readonly id: string;
-  readonly card: CrewCard;
   /** The lead handed it out from its plan (`MessagesTimelineRow`'s `handOut`). */
   readonly handOut: boolean;
 }) {
@@ -186,6 +192,64 @@ function CrewTaskHeading({
         </ChapterCaption>
       </div>
     </>
+  );
+}
+
+/**
+ * What the crew told its crewmate in the middle of its turn (`crewToldOf`), as the crew's own line in
+ * the run: work that went into the code it builds on, or somebody's words to it, beside the lead's
+ * face where they are the lead's.
+ */
+function useCrewTold({ card }: CrewWritten) {
+  const crew = use(CrewTimelineContext);
+  const told = crewToldOf(card);
+  const lead = told.kind === "said" && crew?.lead?.handle === told.by ? (crew?.lead ?? null) : null;
+  return { told, lead, wentIn: crewWentInOutcome(crew?.mateName ?? "the Mate") };
+}
+
+export function CrewToldMark(written: CrewWritten) {
+  const { told, lead } = useCrewTold(written);
+  if (told.kind === "landed")
+    return <GitMergeIcon aria-hidden="true" className="size-3.5 text-status-ok" />;
+  if (lead !== null) return <MateFace size={20} state="idle" tint={lead.tint} />;
+  return <UsersIcon aria-hidden="true" className="size-3.5 text-muted-foreground" />;
+}
+
+export function CrewToldLine(written: CrewWritten) {
+  const { told, lead, wentIn } = useCrewTold(written);
+  if (told.kind === "said")
+    return (
+      <p className="line-clamp-4 min-w-0 whitespace-pre-line text-foreground">
+        <span className="font-medium">
+          {lead?.displayName ?? (told.by === null ? "The crew" : `@${told.by}`)}
+        </span>
+        <Text className="mx-1.5" render={<span />} variant="voice">
+          wrote
+        </Text>
+        {told.words}
+      </p>
+    );
+  const [first, ...more] = told.titles;
+  if (more.length === 0)
+    return (
+      <p className="min-w-0 text-foreground">
+        <span className="font-medium">{first}</span>
+        <Text className="ms-1.5" render={<span />} variant="voice">
+          {wentIn}
+        </Text>
+      </p>
+    );
+  return (
+    <div className="grid min-w-0 text-foreground">
+      <Text render={<p />} variant="voice">
+        {countWords(told.titles.length, "piece")} {wentIn}
+      </Text>
+      {told.titles.map((title) => (
+        <p className="font-medium" key={title}>
+          {title}
+        </p>
+      ))}
+    </div>
   );
 }
 
