@@ -1209,13 +1209,15 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         ),
       };
       yield* keepRecord(name, next);
-      // What is no longer this Mate's own unsaved work is not told as such.
-      const telling = (untold.get(name) ?? []).filter((step) =>
-        next.mine.some(
-          (one) =>
-            one.step.seat === step.seat &&
-            one.step.clock === step.clock &&
-            one.step.file === step.file,
+      // What is no longer this Mate's own unsaved work is not told as such; a step on a page that
+      // moved is told where it stands now.
+      const telling = (untold.get(name) ?? []).flatMap((step) =>
+        next.mine.flatMap(({ step: one }) =>
+          one.seat === step.seat &&
+          one.clock === step.clock &&
+          (one.file === step.file || moved.get(one.file)?.was === step.file)
+            ? [one]
+            : [],
         ),
       );
       if (telling.length === 0) untold.delete(name);
