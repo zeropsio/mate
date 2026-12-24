@@ -350,17 +350,21 @@ export const ScreenFrame = memo(function ScreenFrame({
     // waits, and is said only if their turn ends without it.
     const drawing = (state: DesignSession) =>
       state.hands.length > 0 || state.waitingHands.length > 0;
+    const named = (files: Iterable<string>, name: string) =>
+      name !== "" && [...files].some((file) => file === name || file.endsWith(`/${name}`));
+    // One put into the design a moment ago waits for the design's list to hold it: a page drawn
+    // before the list said so named a file it could not load yet.
+    const waits = (state: DesignSession, name: string) =>
+      drawing(state) || named(state.assetsComing, name);
     const sayMissing = (name: string) => {
       const say = () => {
         const state = store.getState();
-        const came =
-          name !== "" &&
-          [...state.assets.keys()].some((file) => file === name || file.endsWith(`/${name}`));
-        if (!came) state.say(`${name || "A picture"} did not load in ${state.screenName(screen)}.`);
+        if (!named(state.assets.keys(), name))
+          state.say(`${name || "A picture"} did not load in ${state.screenName(screen)}.`);
       };
-      if (!drawing(store.getState())) return say();
+      if (!waits(store.getState(), name)) return say();
       const stop = store.subscribe((state) => {
-        if (drawing(state)) return;
+        if (waits(state, name)) return;
         stop();
         say();
       });

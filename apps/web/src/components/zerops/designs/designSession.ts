@@ -429,6 +429,11 @@ export interface DesignSessionState {
    * loads it from: the same map until one comes, goes or changes. Their texts are no file's.
    */
   readonly assets: DesignSource["assets"];
+  /**
+   * Files put into the design (`putAsset`) that `assets` does not list yet: the Mate has them, and
+   * a page that names one before the list says so waits for it, never "did not load".
+   */
+  readonly assetsComing: ReadonlySet<string>;
   /** Screen files in their order on the canvas. */
   readonly screens: ReadonlyArray<string>;
   readonly manifest: DesignManifest;
@@ -2163,6 +2168,7 @@ export function createDesignSession(
       askedScreen: null,
       files: new Map(),
       assets: source.assets,
+      assetsComing: new Set(),
       screens: [],
       manifest: readManifest(null),
       places: new Map(),
@@ -2230,7 +2236,13 @@ export function createDesignSession(
         const told = confirmed.size === 0 ? NOTHING_TOLD : latest.files;
         latest = next;
         followNames(next.files.values());
-        if (assetsKey(next.assets) !== assetsKey(get().assets)) set({ assets: next.assets });
+        if (assetsKey(next.assets) !== assetsKey(get().assets)) {
+          const coming = [...get().assetsComing].filter((file) => !next.assets.has(file));
+          set({
+            assets: next.assets,
+            ...(coming.length === get().assetsComing.size ? {} : { assetsComing: new Set(coming) }),
+          });
+        }
         const changes: DesignChange["files"][number][] = [];
         const byFile = new Map<string, string | null>();
         const whoFile = new Map<string, NonNullable<DesignText["who"]>>();
@@ -2843,8 +2855,12 @@ export function createDesignSession(
         } else glideView(view, drawing ? WATCH_GLIDE_MS : REFIT_GLIDE_MS);
       },
       // A picture or a font is stored by the Mate: it waits for it, said at the press.
-      putAsset: (file) =>
-        get().sourceState === "live" ? latest.putAsset(file) : Promise.reject(awayWithFile()),
+      putAsset: async (file) => {
+        if (get().sourceState !== "live") throw awayWithFile();
+        const name = await latest.putAsset(file);
+        if (!get().assets.has(name)) set({ assetsComing: new Set(get().assetsComing).add(name) });
+        return name;
+      },
       putFont: async (file) => {
         if (get().sourceState !== "live") throw awayWithFile();
         return latest.putFont ? latest.putFont(file) : { file: await latest.putAsset(file) };
