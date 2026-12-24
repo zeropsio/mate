@@ -511,7 +511,7 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
         ? path.resolve(input.workspaceRoot, mediaResource.path)
         : undefined
     : undefined;
-  // A zcp picture is kept by its zcp file, as its answer's record kept it (`keepAnswerPictures`).
+  // A zcp picture is kept by its zcp file, whichever way its answer named it.
   const retainedSource = zcpPicture ?? requestedMediaPath;
   const retainedPath =
     mediaResource && retainedSource

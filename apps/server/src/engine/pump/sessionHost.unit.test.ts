@@ -287,7 +287,7 @@ it.effect(
           answer: (_conversation, text) =>
             Effect.sync(() => {
               kept.push(text);
-              return [{ target: "shot-3", width: 1280, height: 720 }];
+              return [{ target: "shot-3", asset: "mate-asset:shot", width: 1280, height: 720 }];
             }),
           results: keep,
           looked: keep,
@@ -321,7 +321,7 @@ it.effect(
         const closed = told.flat().find((signal) => signal.kind === "item-closed");
         assert.deepInclude(closed?.kind === "item-closed" ? closed.body : {}, {
           kind: "note",
-          pictures: [{ target: "shot-3", width: 1280, height: 720 }],
+          pictures: [{ target: "shot-3", asset: "mate-asset:shot", width: 1280, height: 720 }],
         });
       }),
     ),

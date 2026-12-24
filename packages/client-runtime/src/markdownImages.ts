@@ -88,13 +88,24 @@ function siteImageSource(source: string, ownOrigins: ReadonlyArray<string>): Mar
 }
 
 /**
- * What a record says of the picture a text shows. The record names it as the text was written; the
- * page's parser has percent-encoded the source since, and the path is that source decoded.
+ * The file a picture's source names, as its record names it too: its query dropped, its escapes
+ * decoded, a `file://` address read as its path. A relative one stays relative.
  */
+export function pictureNameOf(value: string): string | null {
+  const source = normalizeSource(value);
+  if (/^file:/i.test(source)) return parseFileUrl(source);
+  const path = normalizeWindowsDrivePath(safeDecode(stripSearchAndHash(source)));
+  return path.length === 0 ? null : path;
+}
+
+/** What a record says of the picture a text shows; an older record names it as it was written. */
 export const toldOfPicture = <A extends { readonly target: string }>(
   told: ReadonlyArray<A> | null | undefined,
   { source, path }: { readonly source: string; readonly path: string },
-): A | undefined => told?.find(({ target }) => target === source || target === path);
+): A | undefined => {
+  const name = pictureNameOf(source);
+  return told?.find(({ target }) => target === name || target === source || target === path);
+};
 
 /**
  * Classifies a markdown image or video source by where its bytes must be loaded from.
@@ -122,13 +133,9 @@ export function classifyMarkdownImageSource(
   if (LOCAL_IMAGE_SOURCE_PATTERN.test(source)) return { _tag: "Direct", uri: source };
   if (SITE_IMAGE_SOURCE_PATTERN.test(source)) return siteImageSource(source, ownOrigins);
 
-  if (/^file:/i.test(source)) {
-    const path = parseFileUrl(source);
-    return path === null ? { _tag: "Blocked" } : { _tag: "WorkspaceFile", path };
-  }
-
-  const path = normalizeWindowsDrivePath(safeDecode(stripSearchAndHash(source)));
-  if (path.length === 0) return { _tag: "Blocked" };
+  const path = pictureNameOf(source);
+  if (path === null) return { _tag: "Blocked" };
+  if (/^file:/i.test(source)) return { _tag: "WorkspaceFile", path };
   if (path.startsWith("/") || WINDOWS_DRIVE_PATH_PATTERN.test(path) || path.startsWith("\\\\")) {
     return { _tag: "WorkspaceFile", path };
   }

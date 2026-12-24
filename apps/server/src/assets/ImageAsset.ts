@@ -131,8 +131,7 @@ export const resolveImageAsset = Effect.fn("resolveImageAsset")(function* (
         return null;
       if (!input.workspaceRoot) return null;
       const sourcePath = path.resolve(input.workspaceRoot, resource.path);
-      const retained =
-        resource._tag === "media-file" ? yield* findRetainedMedia(resource, sourcePath) : null;
+      const retained = yield* findRetainedMedia(resource, sourcePath);
       source =
         retained === null
           ? yield* resolveConversationImageFile(

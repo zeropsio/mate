@@ -133,14 +133,20 @@ it.effect(
       const sizes = yield* keepAnswerPictures(
         thread,
         'Home: ![home](shot-5 "Homepage"), and ![none](shot-7).',
+        { workspaceRoot: cwd, folder: `${cwd}/checkout` },
       );
-      expect(sizes).toEqual([{ target: "shot-5", width: 1, height: 1 }]);
+      expect(sizes).toMatchObject([{ target: "shot-5", width: 1, height: 1 }]);
       // An older answer's shot-6 is kept at its first serve.
       yield* asked(cwd, "shot-6");
       yield* fs.remove(file("shot-5"));
       yield* fs.remove(file("shot-6"));
 
-      for (const id of ["shot-5", "shot-6"]) {
+      const recorded = yield* issueAssetUrl({
+        resource: { _tag: "workspace-file", threadId: thread, path: sizes[0]?.asset ?? "" },
+        workspaceRoot: cwd,
+      });
+      expect(recorded.imageDimensions).toEqual({ width: 1, height: 1 });
+      for (const id of ["shot-6"]) {
         const issued = yield* asked(cwd, id).pipe(Effect.orElseSucceed(() => null));
         expect(issued?.imageDimensions).toEqual({ width: 1, height: 1 });
         expect(Array.from(yield* fs.readFile((yield* servedPath(issued)) ?? ""))).toEqual(

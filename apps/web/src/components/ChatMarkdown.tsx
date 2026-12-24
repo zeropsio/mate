@@ -1625,10 +1625,11 @@ const ChatMarkdownWorkspaceMedia = memo(function ChatMarkdownWorkspaceMedia(prop
   readonly source: string;
 }) {
   const { alt, path, source } = props;
+  const told = toldOfPicture(use(MarkdownPictureSizesContext), props);
   const assetUrl = useAssetUrlState(props.threadRef.environmentId, {
     _tag: "workspace-file",
     threadId: props.threadRef.threadId,
-    path,
+    path: told?.asset ?? path,
   });
   const file = {
     alt,

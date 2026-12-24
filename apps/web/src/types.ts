@@ -54,6 +54,8 @@ export function isImageAttachment(attachment: ChatAttachment): attachment is Cha
 /** A picture's size in pixels, by the target the text that shows it names. */
 export interface ShownPictureSize {
   readonly target: string;
+  /** The bytes the answer showed, kept with it: drawn instead of what lies at its path by now. */
+  readonly asset?: string | undefined;
   readonly width: number;
   readonly height: number;
 }

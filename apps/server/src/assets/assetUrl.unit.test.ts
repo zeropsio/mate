@@ -17,7 +17,7 @@ import * as T3ProjectFileLoader from "../project/T3ProjectFileLoader.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import { AssetSigningKey } from "./AssetSigningKey.ts";
 import { createAssetUrl } from "./assetUrl.ts";
-import { keepAnswerPictures, TemporaryMediaRoots } from "./RetainedMedia.ts";
+import { keepAnswerPictures, retainMedia, TemporaryMediaRoots } from "./RetainedMedia.ts";
 
 const thread = ThreadId.make("thread-1");
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg"><text>canary</text></svg>';
@@ -219,7 +219,10 @@ it.effect(
         workspaceRoot = root;
         record = [];
         said(`Here: ![Stage](<${shot}> "stage")`);
-        yield* keepAnswerPictures(thread, `Here: ![Stage](<${shot}> "stage")`);
+        yield* keepAnswerPictures(thread, `Here: ![Stage](<${shot}> "stage")`, {
+          workspaceRoot: root,
+          folder: root,
+        });
         expect(yield* asked(READER, { _tag: "workspace-file", path: shot }, "reference")).toBe(
           "signed",
         );
@@ -304,6 +307,121 @@ it.effect(
           }),
         ).toBe("AssetWorkspaceAssetNotFoundError");
         markdownRoot = undefined;
+      }),
+    ),
+);
+
+// witness: apps/server/src/assets/ImageAsset.ts | const retained = yield* findRetainedMedia(resource, sourcePath); → const retained = resource._tag === "media-file" ? yield* findRetainedMedia(resource, sourcePath) : null;
+it.effect(
+  "AS-KEPT-GONE: A picture kept by its path opens after its original is gone, asked as the chat asks for it and as a panel does, for a person who works there and one who only reads, and never for a file nothing kept; breaks: the pictures an answer showed read couldn't load once their checkout is cleared",
+  () =>
+    provided(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { root, secret, shot } = yield* disk;
+        workspaceRoot = root;
+        record = [];
+        said(`Here: ![Stage](${shot}) ![Never](${secret})`);
+        yield* retainMedia({
+          resource: { _tag: "workspace-file", threadId: thread, path: shot },
+          sourcePath: shot,
+          canonicalFile: yield* fs.realPath(shot),
+        });
+        yield* fs.remove(shot);
+        yield* fs.remove(secret);
+        for (const reach of [WORKER, READER]) {
+          expect([
+            yield* asked(reach, { _tag: "workspace-file", path: shot }, "reference"),
+            yield* asked(reach, { _tag: "workspace-file", path: shot }),
+            yield* asked(reach, { _tag: "media-file", path: shot }, "reference"),
+          ]).toEqual(["signed", "signed", "signed"]);
+          expect(yield* asked(reach, { _tag: "workspace-file", path: secret }, "reference")).toBe(
+            "AssetImageAccessError",
+          );
+        }
+      }).pipe(Effect.provideService(TemporaryMediaRoots, [])),
+    ),
+);
+
+const PIXEL = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+  "base64",
+);
+const drawing = (width: number) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="10"/>`;
+
+// witness: apps/server/src/assets/RetainedMedia.ts | kept.push({ target, asset: `mate-asset:${id}`, width, height }); → kept.push({ target, width, height });
+it.effect(
+  "AS-KEPT-AS-SHOWN: Two answers that name one path each keep the picture that lay there when they were recorded, opened by both kinds of reader after the file is changed and then gone, and by no other conversation; breaks: an old answer shows a picture made since, or a new one the picture before",
+  () =>
+    provided(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { root } = yield* disk;
+        workspaceRoot = root;
+        record = [];
+        const at = { workspaceRoot: root, folder: root };
+        const home = path.join(root, "home.svg");
+        yield* fs.writeFileString(home, drawing(20));
+        const [first] = yield* keepAnswerPictures(thread, "![Home](home.svg)", at);
+        yield* fs.writeFileString(home, drawing(30));
+        const [second] = yield* keepAnswerPictures(thread, "![Home](home.svg)", at);
+        const other = ThreadId.make("thread-2");
+        const [elsewhere] = yield* keepAnswerPictures(other, "![Home](home.svg)", at);
+        yield* fs.remove(home);
+        expect([first?.width, second?.width]).toEqual([20, 30]);
+        const of = (reach: typeof READER, asset = "") =>
+          asked(reach, { _tag: "workspace-file", path: asset }, "reference");
+        for (const reach of [WORKER, READER])
+          expect([
+            yield* of(reach, first?.asset),
+            yield* of(reach, second?.asset),
+            yield* of(reach, elsewhere?.asset),
+          ]).toEqual(["signed", "signed", "AssetImageAccessError"]);
+        expect(first?.asset).not.toBe(second?.asset);
+      }),
+    ),
+);
+
+// witness: apps/server/src/assets/recordNames.ts | if (node.type === "imageReference" && node.identifier !== undefined) → if (node.type === "none" && node.identifier !== undefined)
+it.effect(
+  "AS-KEPT-NAMES: Every way an answer names a picture the chat draws keeps it: absolute, relative to the checkout it holds or to the workspace, with spaces, accents, parentheses or escapes, in angle brackets, as a file address, by reference, as raw HTML; a link, a code block's words, another site's picture and a file that is no picture keep nothing; breaks: a picture named that way vanishes with its checkout",
+  () =>
+    provided(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { root } = yield* disk;
+        const folder = path.join(root, "app");
+        yield* fs.makeDirectory(folder);
+        const names = ["plain", "plot(2)", "můj obrázek", "file", "ref", "raw", "bare", "linked"];
+        for (const name of [...names, "coded"])
+          yield* fs.writeFile(path.join(folder, `${name}.png`), PIXEL);
+        yield* fs.writeFile(path.join(root, "root.png"), PIXEL);
+        yield* fs.writeFileString(path.join(folder, "notes.txt"), "canary");
+        const text = [
+          `![A](${folder}/plain.png "Titled") ![B](./plot(2).png?v=2) ![C](<můj obrázek.png>)`,
+          "![C again](m%C5%AFj%20obr%C3%A1zek.png) ![D](root.png) ![No](notes.txt)",
+          `![E](file://${folder}/file.png) ![F][r] [link](linked.png)`,
+          "![Site](https://example.test/plain.png) <img alt=x src='raw.png'>",
+          "<img src=bare.png>",
+          "[r]: ref.png",
+          "```md\n![Code](coded.png)\n```",
+        ].join("\n\n");
+        const kept = yield* keepAnswerPictures(thread, text, { workspaceRoot: root, folder });
+        expect(kept.map(({ target }) => target).toSorted()).toEqual(
+          [
+            `${folder}/plain.png`,
+            "./plot(2).png",
+            "můj obrázek.png",
+            "root.png",
+            `${folder}/file.png`,
+            "ref.png",
+            "raw.png",
+            "bare.png",
+          ].toSorted(),
+        );
       }),
     ),
 );

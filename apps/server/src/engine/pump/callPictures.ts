@@ -56,10 +56,11 @@ export interface CallPictures {
     key: string,
     file: string,
   ) => Effect.Effect<{ readonly asset: PageOccurrence; readonly bytes: number } | null>;
-  /** The pictures an answer shows (`![x](shot-3)`), kept with its conversation; their sizes. */
+  /** The pictures an answer shows (`![x](shot-3)`), kept with its conversation as it shows them. */
   readonly answer: (
     conversation: ThreadId,
     text: string,
+    thread: ThreadId,
   ) => Effect.Effect<ReadonlyArray<NotePicture>>;
 }
 

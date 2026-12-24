@@ -11,8 +11,6 @@ import type { MateReach } from "@t3tools/shared/mateReach";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
-import remarkParse from "remark-parse";
-import { unified } from "unified";
 
 import { resolveAssetContext } from "../engineSessionDirectory.ts";
 import type { ProjectionSnapshotQuery } from "../orchestration/Services/ProjectionSnapshotQuery.ts";
@@ -20,6 +18,7 @@ import { isWorkspaceImagePreviewPath } from "@t3tools/shared/filePreview";
 
 import { issueAssetUrl } from "./AssetAccess.ts";
 import { resolveImageAsset } from "./ImageAsset.ts";
+import { recordDestinations } from "./recordNames.ts";
 import {
   parseThreadSegmentFromAttachmentId,
   PENDING_ATTACHMENT_THREAD_SEGMENT,
@@ -31,17 +30,6 @@ interface CreateAssetUrlDeps {
   readonly reach?: Effect.Effect<MateReach>;
 }
 
-/** An HTML source or link written raw in a record's Markdown (the chat draws raw HTML). */
-const HTML_DESTINATION = /\b(?:src|href)\s*=\s*(?:"([^"\n]+)"|'([^'\n]+)')/gi;
-
-const safeDecode = (value: string) => {
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return value;
-  }
-};
-
 /** Every string a stored record holds, at any depth. */
 const stringsOf = (value: unknown, into: Array<string> = []): Array<string> => {
   if (typeof value === "string") into.push(value);
@@ -49,55 +37,6 @@ const stringsOf = (value: unknown, into: Array<string> = []): Array<string> => {
   else if (typeof value === "object" && value !== null)
     for (const entry of Object.values(value)) stringsOf(entry, into);
   return into;
-};
-
-interface MarkdownNode {
-  readonly type: string;
-  readonly url?: string;
-  readonly value?: string;
-  readonly children?: ReadonlyArray<MarkdownNode>;
-}
-
-const markdown = unified().use(remarkParse);
-
-/**
- * Each destination a Markdown text names, parsed as the chat parses it (CommonMark, remark): a
- * picture's or link's, inline or by reference (its definition), and an HTML source or link in
- * raw HTML. A destination holding parentheses (`docs/plot(2).png`) is read whole.
- */
-const markdownDestinations = (text: string, into: (raw: string) => void) => {
-  const visit = (node: MarkdownNode) => {
-    if (
-      (node.type === "image" || node.type === "link" || node.type === "definition") &&
-      typeof node.url === "string"
-    )
-      into(node.url);
-    if (node.type === "html" && typeof node.value === "string")
-      for (const match of node.value.matchAll(HTML_DESTINATION)) into(match[1] ?? match[2] ?? "");
-    node.children?.forEach(visit);
-  };
-  visit(markdown.parse(text) as MarkdownNode);
-};
-
-/**
- * What a record's strings name as a file: each Markdown or HTML destination in its text, and a
- * whole string that is one path (a row's picture, `imagePath`), as the chat reads them (query
- * and fragment dropped, percent-escapes decoded, `file://` read as its path).
- */
-export const recordDestinations = (texts: ReadonlyArray<string>): ReadonlyArray<string> => {
-  const found = new Set<string>();
-  const add = (raw: string | undefined) => {
-    if (raw === undefined) return;
-    let target = raw.trim().replace(/[?#].*$/, "");
-    if (/^file:\/\//i.test(target)) target = target.replace(/^file:\/\/(?:localhost)?/i, "");
-    target = safeDecode(target);
-    if (target !== "") found.add(target);
-  };
-  for (const text of texts) {
-    if (/[\]<]/.test(text)) markdownDestinations(text, add);
-    if (!/\s/.test(text.trim())) add(text);
-  }
-  return [...found];
 };
 
 /**

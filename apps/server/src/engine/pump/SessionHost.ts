@@ -262,6 +262,7 @@ export const makeSessionHost = Effect.fnUntraced(function* (
           ThreadId.make(input.conversationId),
           // A long answer's record holds its start; its detail holds all of it.
           signal.detail ?? signal.body.text,
+          input.thread,
         );
         return shown.length === 0
           ? signal

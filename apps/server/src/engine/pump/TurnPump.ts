@@ -34,6 +34,7 @@ import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
+import { conversationCodeFolder } from "@t3tools/client-runtime/zerops/gitTab";
 import { ConversationId, ThreadId, type SpiEvent } from "@t3tools/contracts";
 
 import { keepAnswerPictures } from "../../assets/RetainedMedia.ts";
@@ -105,26 +106,28 @@ const makeTurnPump = Effect.gen(function* () {
   const config = yield* Effect.serviceOption(ServerConfig);
   const fileSystem = yield* Effect.serviceOption(FileSystem.FileSystem);
   const paths = yield* Effect.serviceOption(Path.Path);
-  // A call's pictures go to the Mate's asset store; a looked-at file resolves in its session's
-  // directory. The zcp pictures an answer shows go to its conversation's retained media.
+  // A call's and an answer's pictures go to the Mate's asset store; a looked-at file resolves in
+  // its session's directory.
+  const cwdOf = (thread: ThreadId) =>
+    provider
+      .listSessions()
+      .pipe(Effect.map((sessions) => sessions.find((session) => session.threadId === thread)?.cwd));
   const pictures =
     Option.isSome(config) && Option.isSome(fileSystem) && Option.isSome(paths)
-      ? makeCallPictures(
-          config.value.stateDir,
-          (thread) =>
-            provider
-              .listSessions()
-              .pipe(
-                Effect.map(
-                  (sessions) => sessions.find((session) => session.threadId === thread)?.cwd,
-                ),
-              ),
-          (conversation, text) =>
-            keepAnswerPictures(conversation, text).pipe(
-              Effect.provideService(ServerConfig, config.value),
-              Effect.provideService(FileSystem.FileSystem, fileSystem.value),
-              Effect.provideService(Path.Path, paths.value),
-            ),
+      ? makeCallPictures(config.value.stateDir, cwdOf, (conversation, text, thread) =>
+          Effect.gen(function* () {
+            const workspaceRoot = (yield* cwdOf(thread)) ?? config.value.cwd;
+            const leases = yield* conversations.state(ConversationId.make(conversation)).pipe(
+              Effect.map((state) => state.leases.map(({ lease }) => lease)),
+              Effect.orElseSucceed(() => []),
+            );
+            const folder = conversationCodeFolder({ workspaceRoot, leases, worktreePath: null });
+            return yield* keepAnswerPictures(conversation, text, { workspaceRoot, folder });
+          }).pipe(
+            Effect.provideService(ServerConfig, config.value),
+            Effect.provideService(FileSystem.FileSystem, fileSystem.value),
+            Effect.provideService(Path.Path, paths.value),
+          ),
         )
       : undefined;
   const queue = yield* Queue.unbounded<{

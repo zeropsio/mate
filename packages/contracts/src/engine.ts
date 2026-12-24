@@ -836,8 +836,10 @@ export const personBodyWithFrom = (body: Record<string, unknown>): Record<string
 
 /** A picture an answer shows, with its size in pixels: its room stands before its bytes come. */
 const NotePicture = Schema.Struct({
-  /** As the text names it: zcp's id (`shot-3`) or an absolute path. */
+  /** As the text names it, its escapes decoded: zcp's id (`shot-3`), or a path. */
   target: Schema.String,
+  /** The bytes the answer showed (`mate-asset:<id>`); absent on a record kept by its path alone. */
+  asset: Schema.optionalKey(Schema.String),
   width: Schema.Int,
   height: Schema.Int,
 });

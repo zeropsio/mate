@@ -35,14 +35,3 @@ export const keptPictureFile = (
     ? NodePath.join(cwd, ".zcp", "state", "pictures", `${id}.png`)
     : null;
 };
-
-/**
- * The picture ids an answer shows, as a Markdown image's destination: `![alt](shot-3)`, also in
- * angle brackets or with a title (`![alt](shot-3 "Home")`), as the chat's Markdown reads them.
- */
-const ANSWER_PICTURE =
-  /!\[[^\]]*\]\(\s*<?(shot-[1-9][0-9]*)>?(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)/g;
-
-export const answerPictureIds = (text: string): ReadonlyArray<string> => [
-  ...new Set(Array.from(text.matchAll(ANSWER_PICTURE), (match) => match[1] ?? "")),
-];

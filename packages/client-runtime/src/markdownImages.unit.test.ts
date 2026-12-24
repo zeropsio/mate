@@ -25,14 +25,22 @@ it("MI-FOREIGN: A picture on another site is Remote, named by its host, while on
   ]);
 });
 
-// witness: packages/client-runtime/src/markdownImages.ts | target === source || target === path → target === source
-it("MI-TOLD: A picture's size is found by the name its answer wrote, a kept shot's id or a path with accents and spaces; breaks: the page asks its Mate for a size the record holds, the conversation out of sight until it comes", () => {
-  const told = [{ target: "shot-3" }, { target: "/tmp/úvodní strana.png" }];
+// witness: packages/client-runtime/src/markdownImages.ts | target === name || target === source || target === path → target === source || target === path
+it("MI-TOLD: A picture's size is found by the name its answer wrote, a kept shot's id or a path with accents and spaces, absolute or relative to its checkout; breaks: the page asks its Mate for a size the record holds, the conversation out of sight until it comes", () => {
+  const told = [
+    { target: "shot-3" },
+    { target: "/tmp/úvodní strana.png" },
+    { target: "./můj plán.png" },
+  ];
   const path = "/tmp/%C3%BAvodn%C3%AD%20strana.png";
   const source = classifyMarkdownImageSource(path);
   expect([
     toldOfPicture(told, { source: "shot-3", path: "/var/www/shot-3" }),
     source._tag === "WorkspaceFile" && toldOfPicture(told, { source: path, path: source.path }),
+    toldOfPicture(told, {
+      source: "./m%C5%AFj%20pl%C3%A1n.png?v=2",
+      path: "/var/www/app/./můj plán.png",
+    }),
     toldOfPicture(told, { source: "/tmp/other.png", path: "/tmp/other.png" }),
-  ]).toEqual([told[0], told[1], undefined]);
+  ]).toEqual([told[0], told[1], told[2], undefined]);
 });

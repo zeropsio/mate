@@ -13,10 +13,12 @@ import * as Stream from "effect/Stream";
 
 import { writeFileStringAtomically } from "../atomicWrite.ts";
 import { ServerConfig } from "../config.ts";
-import { answerPictureIds, keptPictureFile } from "../zerops/zcpPictures.ts";
+import { keptPictureFile } from "../zerops/zcpPictures.ts";
 import { mediaMimeTypeFromExtension } from "@t3tools/shared/filePreview";
-import { HEADER_IMAGE_EXTENSIONS, readImageDimensionsFromHeader } from "./imageHeader.ts";
+import { contentAssetsAt } from "./ContentAssets.ts";
+import { readImageDimensionsFromHeader } from "./imageHeader.ts";
 import { openMediaFile, streamMediaFile } from "./MediaFile.ts";
+import { shownPictures } from "./recordNames.ts";
 
 /** Tests can distinguish disposable screenshots from workspace fixtures on the same temp volume. */
 export const TemporaryMediaRoots = Context.Reference<ReadonlyArray<string>>(
@@ -58,15 +60,22 @@ export const isTemporaryMediaPath = Effect.fnUntraced(function* (filePath: strin
   return false;
 });
 
-/** A thread/path binding is immutable, including after the temporary source disappears. */
+/**
+ * The copy kept of a conversation's file, however it is asked for: as a picture of its words
+ * (`workspace-file`) or as a file of the container (`media-file`). A binding is immutable,
+ * including after its source disappears.
+ */
 export const findRetainedMedia = Effect.fnUntraced(function* (
   resource: MediaResource,
   sourcePath: string,
 ) {
   const fs = yield* FileSystem.FileSystem;
-  const indexPath = yield* referencePath(resource, sourcePath);
-  if (!(yield* fs.exists(indexPath))) return null;
-  return (yield* decodeReference(yield* fs.readFileString(indexPath))).relativePath;
+  for (const _tag of new Set([resource._tag, "workspace-file", "media-file"] as const)) {
+    const indexPath = yield* referencePath({ ...resource, _tag }, sourcePath);
+    if (yield* fs.exists(indexPath))
+      return (yield* decodeReference(yield* fs.readFileString(indexPath))).relativePath;
+  }
+  return null;
 });
 
 /** Publish immutable bytes first, then their reference. Interrupted writes expose neither a partial image nor a dangling index. */
@@ -118,65 +127,57 @@ export const retainMedia = Effect.fn("retainMedia")(function* (input: {
   );
 });
 
-/**
- * An answer's pictures named by an absolute path, as a Markdown image's destination:
- * `![Home](/tmp/v1.png)`, also in angle brackets or with a title.
- */
-const ANSWER_PATH_PICTURE =
-  /!\[[^\]]*\]\(\s*(?:<(\/[^>]+)>|(\/[^)\s]+))(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)/g;
-
-/** The most pictures of one answer whose sizes its record carries. */
-const PICTURE_SIZES = 32;
+/** The most pictures of one answer its record names: a bound on the record, not on an answer. */
+const NOTED_PICTURES = 100;
 
 /**
- * The pictures zcp keeps that an answer shows, kept with the answer's conversation as it is
- * recorded: zcp prunes its store after a week, the conversation keeps its copy as long as retained
- * media is kept. The chat's ask for the id finds it by the same thread and zcp file. One zcp no
- * longer holds is skipped: the chat shows it unavailable.
- *
- * Returns each kept picture's size, read from the copy the chat will be served, by the target the
- * text names: the chat then holds its room without asking.
+ * Keeps the pictures an answer shows, as it shows them when it is recorded, and names each by its
+ * stored bytes with its size: the chat asks for those, so a file changed, pruned or gone since, a
+ * checkout handed to another change, or a later answer naming the same path alters nothing. One
+ * that is no picture, or is not there, is left out and asked for by its path.
  */
 export const keepAnswerPictures = Effect.fn("keepAnswerPictures")(function* (
   threadId: ThreadId,
   text: string,
+  /** Where the conversation's session works, and the folder the chat joins a relative name to. */
+  at: { readonly workspaceRoot: string; readonly folder: string },
 ) {
-  const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const { cwd } = yield* ServerConfig;
-  const sizes: Array<NotePicture> = [];
-  const keep = Effect.fnUntraced(function* (target: string, sourcePath: string) {
-    const canonicalFile = yield* fs.realPath(sourcePath).pipe(Effect.orElseSucceed(() => null));
-    if (canonicalFile === null) return;
-    const kept = yield* retainMedia({
-      resource: { _tag: "workspace-file", threadId, path: target },
-      sourcePath,
-      canonicalFile,
-    }).pipe(
-      Effect.catchCause((cause) =>
-        Effect.logWarning("An answer's picture could not be kept.", { target, cause }).pipe(
-          Effect.as(null),
-        ),
-      ),
-    );
-    if (kept === null || sizes.length >= PICTURE_SIZES) return;
-    if (!HEADER_IMAGE_EXTENSIONS.has(path.extname(kept).toLowerCase())) return;
-    const size = yield* readImageDimensionsFromHeader(
-      path.join(yield* retainedMediaDirectory, kept),
-    );
-    if (size !== null) sizes.push({ target, width: size.width, height: size.height });
-  });
-  for (const id of answerPictureIds(text)) {
-    const file = keptPictureFile(cwd, id);
-    if (file !== null) yield* keep(id, file);
+  const { cwd, stateDir } = yield* ServerConfig;
+  const store = contentAssetsAt(stateDir);
+  const kept: Array<NotePicture> = [];
+  for (const { target, path: joined } of shownPictures(text, at.folder)) {
+    if (kept.length >= NOTED_PICTURES) break;
+    const shot = keptPictureFile(cwd, target) ?? keptPictureFile(cwd, joined, at.workspaceRoot);
+    if (
+      shot === null &&
+      mediaMimeTypeFromExtension(path.extname(joined))?.startsWith("image/") !== true
+    )
+      continue;
+    // The agent may have written it relative to where it works, not to the checkout it holds.
+    for (const file of new Set([shot ?? joined, shot ?? path.resolve(at.workspaceRoot, target)])) {
+      const { original, id } = yield* Effect.promise(() =>
+        store.ingestFile(file, {
+          threadId,
+          ownerId: "answer",
+          name: path.basename(file),
+          provenance: "capture",
+        }),
+      );
+      if (original.status === "failed") {
+        if (original.code !== "source-missing")
+          yield* Effect.logWarning("An answer's picture could not be kept.", {
+            target,
+            code: original.code,
+          });
+        continue;
+      }
+      // The header's size is as the picture is displayed, turned as its camera says.
+      const { width, height } = (yield* readImageDimensionsFromHeader(file)) ?? original;
+      if (width !== undefined && height !== undefined)
+        kept.push({ target, asset: `mate-asset:${id}`, width, height });
+      break;
+    }
   }
-  // A picture it shows by its path is kept too, wherever it lies, as the chat asks for it: whoever
-  // can read the answer can open its pictures, also once a temporary file is gone.
-  const targets = new Set(
-    Array.from(text.matchAll(ANSWER_PATH_PICTURE), (match) => match[1] ?? match[2] ?? ""),
-  );
-  for (const target of targets)
-    if (mediaMimeTypeFromExtension(path.extname(target))?.startsWith("image/") === true)
-      yield* keep(target, target);
-  return sizes;
+  return kept;
 });
