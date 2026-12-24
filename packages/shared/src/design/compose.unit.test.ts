@@ -57,7 +57,7 @@ it("DSG-PARTS-INSIDE: A component used inside a component is one element of the 
 });
 
 // witness: packages/shared/src/design/compose.ts | if (TAILWIND_IMPORT.test(statement)) return statement; → return statement;
-it("DSG-PAGE: The page loads Tailwind with the theme, puts web font imports before it, and resolves the design's own files through their addresses", () => {
+it("DSG-PAGE: The page loads Tailwind with the theme, never naming Tailwind as a file a browser would fetch, puts web font imports before it, and resolves the design's own files through their addresses", () => {
   const out = compose(
     `<link rel="stylesheet" href="extra.css">\n<img src="assets/a.png" srcset="assets/a.png 1x, ./assets/b.png 2x">\n<div style="background: url('assets/bg.jpg')"></div>\n<a href="assets/a.png">x</a>\n<img src="https://example.test/x.png">`,
     `@import url("https://fonts.example.test/inter.css");\n@theme { --color-brand: #f00; }`,
@@ -66,9 +66,10 @@ it("DSG-PAGE: The page loads Tailwind with the theme, puts web font imports befo
   expect(head.split("\n").filter((line) => /<(script|style|link)|@import/.test(line))).toEqual([
     '<script src="/tailwind.js"></script>',
     '<style>@import url("https://fonts.example.test/inter.css");</style>',
-    '<style type="text/tailwindcss">@import "tailwindcss";',
+    '<style type="text/tailwindcss">@theme { --color-brand: #f00; }',
     '<link rel="stylesheet" href="/files/extra.css">',
   ]);
+  expect(out.document).not.toContain('@import "tailwindcss"');
   expect(out.live.body.trim().split("\n")).toEqual([
     '<img src="/files/assets/a.png" srcset="/files/assets/a.png 1x, /files/assets/b.png 2x" data-node="n1">',
     '<div style="background: url(\'/files/assets/bg.jpg\')" data-node="n2"></div>',

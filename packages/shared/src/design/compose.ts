@@ -186,6 +186,8 @@ const cardClasses = (classes: string) =>
     .join(" ");
 
 const TAILWIND_IMPORT = /@import\s+(?:url\(\s*)?["']tailwindcss(?:\/[^"']*)?["']/;
+/** Tailwind's own import with nothing beside it: what the browser's Tailwind writes for itself. */
+const PLAIN_TAILWIND_IMPORT = /@import\s+["']tailwindcss["']\s*;/gu;
 /** An `@import` statement, quoted or `url(…)`, with its media and layers. */
 const CSS_IMPORT = /@import\s+(?:url\(\s*(?:"[^"]*"|'[^']*'|[^)]*)\s*\)|"[^"]*"|'[^']*')[^;]*;/g;
 const DARK_VARIANT = /@custom-variant\s+dark\b/;
@@ -470,7 +472,7 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
   // and the dark variant are said once, for both.
   const libraryTheme = asWritten(takeImports(library?.theme ?? ""));
   const both = `${libraryTheme}\n${theme}`;
-  const styles = [
+  const written = [
     TAILWIND_IMPORT.test(both) ? null : '@import "tailwindcss";',
     resolveCss(rulesBelowClasses(libraryTheme), resolveInLibrary).trim() || null,
     resolveCss(rulesBelowClasses(theme), resolve).trim() || null,
@@ -481,6 +483,11 @@ export const composeScreen = (input: ComposeInput): ComposedScreen => {
   ]
     .filter((part): part is string => part !== null)
     .join("\n");
+  // The browser's Tailwind imports itself into styles that import nothing. A written
+  // `@import "tailwindcss"` would also be fetched as a file named `tailwindcss` that is not
+  // there: the browser's preload scanner reads a style's imports whatever its type.
+  const unimported = written.replace(PLAIN_TAILWIND_IMPORT, "");
+  const styles = unimported.includes("@import") ? written : unimported.trim();
   const plainStyles = imports.map((statement) => resolveCss(statement, resolve)).join("\n");
 
   const bodyAttributes: Record<string, string> = {};
