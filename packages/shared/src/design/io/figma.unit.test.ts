@@ -1,7 +1,7 @@
 import { expect, it } from "vite-plus/test";
 
 import { figmaToDesign, screenTitles, sectionIsBoard, type FigmaDocument } from "./figma.ts";
-import { readKiwiMessage, readKiwiSchema } from "./kiwi.ts";
+import { readKiwiMessage, readKiwiSchema, type KiwiValue } from "./kiwi.ts";
 import { readTextStyles } from "../textStyles.ts";
 
 const guid = (localID: number) => ({ sessionID: 1, localID });
@@ -13,7 +13,8 @@ const solid = (color: { r: number; g: number; b: number; a: number }, extra = {}
 
 /** A page holding a frame with auto layout, a component and its instance, and two colour modes. */
 /** A press of a prototype: what starts it and what it does. */
-const act = (interactionType: string, action: object, event: object = {}) => ({
+type Fields = { readonly [field: string]: KiwiValue };
+const act = (interactionType: string, action: Fields, event: Fields = {}): Fields => ({
   event: { interactionType, ...event },
   actions: [action],
 });

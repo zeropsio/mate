@@ -202,11 +202,8 @@ function LineStart({ line, start }: { readonly line: Line; readonly start: PlayS
   return (
     <span
       aria-hidden
-      className="absolute top-0 left-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-stage-foreground px-0.5 text-2xs text-muted-foreground leading-none ring-1 ring-muted-foreground/40 [&_svg]:size-2.5"
-      style={{
-        ...worldPoint(line.from.x, line.from.y),
-        translate: `${line.side === 1 ? "4px" : "calc(-100% - 4px)"} -50%`,
-      }}
+      className={`absolute top-0 left-0 flex h-4 min-w-4 -translate-y-1/2 items-center justify-center rounded-full bg-stage-foreground px-0.5 text-2xs text-muted-foreground leading-none ring-1 ring-muted-foreground/40 [&_svg]:size-2.5 ${line.side === 1 ? "translate-x-1" : "-translate-x-[calc(100%+4px)]"}`}
+      style={worldPoint(line.from.x, line.from.y)}
     >
       {start.kind === "hover" ? (
         <MousePointer2Icon />
