@@ -3031,12 +3031,16 @@ export function useCanvasHands(
     // The design is in the person's hand from a press or a focus in its room (or a popup of it)
     // until one lands elsewhere. A focus that goes nowhere (the body) leaves it in hand.
     let inHand = ofRoom(room, document.activeElement);
+    // A Tab past the room's last stop walks on out of the page, as the browser walks it: the
+    // design is out of hand then, and the keys never come back to the canvas from there.
+    let walking = false;
     const onPressAnywhere = (event: PointerEvent) => {
       inHand = ofRoom(room, event.target);
       // A lift taken is only that touch's: the next one, anywhere (the menu's own lines, a bar,
       // the sheet), presses as ever. Its own end would not do: it never reaches the stage when
       // what the finger rested on is gone.
       liftTaken = false;
+      walking = false;
     };
     const onFocusAnywhere = (event: FocusEvent) => {
       inHand = ofRoom(room, event.target);
@@ -3045,14 +3049,21 @@ export function useCanvasHands(
     // a press that unmounts) leaves the keys nowhere: they come back to the canvas while it is in
     // hand. Where the focus settles is known only once the browser moved it, at the next frame.
     const onFocusOut = (event: FocusEvent) => {
+      const walkedOut = walking;
+      walking = false;
       if (event.relatedTarget !== null || !ofRoom(room, event.target)) return;
       requestAnimationFrame(() => {
-        if (inHand && focusNowhere(document.activeElement)) stage.focus({ preventScroll: true });
+        if (!focusNowhere(document.activeElement)) return;
+        if (walkedOut) inHand = false;
+        else if (inHand) stage.focus({ preventScroll: true });
       });
     };
-    // Whatever a key in the room does, the keys never end up nowhere; Enter or Escape in a field
-    // gives them back to the canvas once the field had them.
+    // Whatever a key but Tab does in the room, the keys never end up nowhere; Enter or Escape in a
+    // field gives them back to the canvas once the field had them.
     const onRoomKeyCapture = (event: KeyboardEvent) => {
+      // The focus a Tab moves leaves where it was in this press: `onFocusOut` reads it.
+      walking = event.key === "Tab";
+      if (walking) return;
       const field = leavesField(event) ? event.target : null;
       // Escape on a press of the inspector leaves it for the canvas, the selection as it was (⌥8
       // came in): unless a list or popup of its own took that Escape first.

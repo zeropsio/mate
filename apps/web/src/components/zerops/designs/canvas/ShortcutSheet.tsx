@@ -2,6 +2,8 @@
  * Every key of the canvas on one sheet, by group: read from the acts themselves and the keys held
  * rather than pressed, so it says what the keys do and nothing else. ? opens it.
  */
+import { useRef } from "react";
+
 import {
   Dialog,
   DialogHeader,
@@ -25,6 +27,7 @@ export function ShortcutSheet({
 }) {
   const store = useDesignSessionStore();
   const session = store.getState();
+  const list = useRef<HTMLDivElement | null>(null);
   const groups = new Map<string, Array<{ readonly keys: string; readonly name: string }>>();
   for (const act of CANVAS_ACTS) {
     if (act.keys === null || !(act.offered?.(host, session) ?? true)) continue;
@@ -47,12 +50,18 @@ export function ShortcutSheet({
       }}
       open
     >
-      <DialogPopup aria-label="Keyboard shortcuts">
+      {/* It opens on its list, so the arrows scroll it at once; Tab goes on to the cross. */}
+      <DialogPopup
+        aria-label="Keyboard shortcuts"
+        initialFocus={() =>
+          list.current?.closest<HTMLElement>('[data-slot="scroll-area-viewport"]') ?? true
+        }
+      >
         <DialogHeader>
           <DialogTitle>Keyboard shortcuts</DialogTitle>
         </DialogHeader>
         <DialogPanel>
-          <div className="columns-2 gap-8">
+          <div className="columns-2 gap-8" ref={list}>
             {[...groups].map(([group, keys]) => (
               <section className="mb-5 break-inside-avoid" key={group}>
                 <div className="flex h-7 items-center">
