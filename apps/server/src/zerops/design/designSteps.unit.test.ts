@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { applyOps, idsOf } from "@t3tools/shared/design/ops";
 
 import { readSave, saveMessage } from "./designSave.ts";
-import { namedApart, putTogether, resolvedNames, takeSave } from "./designSteps.ts";
+import { missedInSave, namedApart, putTogether, resolvedNames, takeSave } from "./designSteps.ts";
 
 const HOME = "home.html";
 const page = (...cards: ReadonlyArray<string>) =>
@@ -133,5 +133,38 @@ describe("a design's steps and saves, as ops on element ids", () => {
       new Set(["page-2.html"]),
     );
     assert.strictEqual(again.renamed.size, 0);
+  });
+
+  // witness: apps/server/src/zerops/design/designSteps.ts | return there && !holds ? [{ step, op }] : []; → return !holds ? [{ step, op }] : [];
+  it("DG-SAVEHOLDS: A save whose text lacks an addition its steps say they hold is found before it is written; one a later step of the same save took away again is not looked for; breaks: every Mate counts the step in, and the shape is lost for everyone", () => {
+    const text = page("one");
+    const ids = idsOf(text, K1);
+    const insert = (id: string) => ({
+      op: "insert" as const,
+      id,
+      html: '<div class="card">two</div>',
+      parent: "body",
+      after: [...ids.values()][1]!,
+    });
+    const del = (id: string) => ({
+      op: "delete" as const,
+      id,
+      was: '<div class="card">two</div>',
+      ids: [id],
+      parent: "body",
+      after: [...ids.values()][1]!,
+    });
+    const step = (
+      clock: number,
+      ops: ReadonlyArray<ReturnType<typeof insert> | ReturnType<typeof del>>,
+    ) => ({
+      step: { seat: "juno", clock, file: HOME, ops },
+    });
+    const save = new Map([[HOME, { text, ids }]]);
+    assert.strictEqual(missedInSave(save, [step(4, [insert("s:juno:4:0")])]).length, 1);
+    assert.strictEqual(
+      missedInSave(save, [step(4, [insert("s:juno:4:0")]), step(5, [del("s:juno:4:0")])]).length,
+      0,
+    );
   });
 });

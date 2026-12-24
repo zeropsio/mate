@@ -110,6 +110,7 @@ import {
 } from "./designRecord.ts";
 import {
   idsAfter,
+  missedInSave,
   namedApart,
   putTogether,
   renamedOp,
@@ -1095,9 +1096,13 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
   const tellLost = (
     name: string,
     source: string | null,
-    lost: ReadonlyArray<{ readonly mine: Mine; readonly op: Op }>,
+    all: ReadonlyArray<{ readonly mine: Mine; readonly op: Op }>,
   ) =>
     Effect.gen(function* () {
+      // Where this Mate places screens in design.json is its own bookkeeping, no one's work.
+      const lost = all.filter(
+        ({ mine }) => mine.by !== undefined || mine.step.file !== MANIFEST_FILE,
+      );
       if (lost.length === 0) return;
       const mate = yield* options.mate;
       const saves = source === null ? [] : yield* savesOf(source, name, 20);
@@ -1296,23 +1301,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
         return { _tag: "settled", saved: null } as const;
       }
       const { put, ours, drawnHere } = settled;
-      // A step of this Mate's that adds a thing the save does not hold: said, so it is found.
-      for (const { step } of put.ready)
-        for (const op of step.ops)
-          if (
-            op.op === "insert" &&
-            ![...(put.save.get(step.file)?.ids.values() ?? [])].includes(op.id)
-          )
-            yield* Effect.logWarning("A step's addition is not in its save", {
-              design: name,
-              file: step.file,
-              step: `${step.seat} ${String(step.clock)}`,
-              id: op.id,
-              parent: op.parent,
-              inProject: Object.values(settled.record.project[step.file]?.ids ?? []).includes(
-                op.id,
-              ),
-            });
       if (put.save.size > 0) deletions.delete(name);
       yield* tellLost(name, source, put.lost);
       const committed = new Map<string, string>();
@@ -1341,6 +1329,21 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             });
           }),
         );
+      // What the save's line says it holds stands in its text, or nothing is saved: every Mate
+      // counts a held step in, so one missing from the text would be lost for everyone.
+      const missed = missedInSave(put.save, ready);
+      if (missed.length > 0) {
+        yield* Effect.logWarning("A save would say it holds what its text lacks: not saved", {
+          design: name,
+          missed: missed.map(({ step, op }) => ({
+            file: step.file,
+            step: `${step.seat} ${String(step.clock)}`,
+            op: op.op,
+            ...("id" in op ? { id: op.id } : {}),
+          })),
+        });
+        return { _tag: "settled", saved: { _tag: "waiting", why: "no-answer" } } as const;
+      }
       // A save carries this Mate's own steps and nothing else: with none ready, whatever else the
       // fold made of the project is no work of this Mate's to sign.
       if (ready.length === 0 || sameFiles(committed, theirs)) {

@@ -385,9 +385,11 @@ const freeName = (file: string, taken: ReadonlySet<string>): string => {
 };
 
 /**
- * Pages this Mate made under a name another's save took meanwhile: its steps on each go to a
- * free name (`home-2.html`), so both pages stand. One this Mate took away first and made again
- * keeps its name. `taken`: every name the project and the folder hold.
+ * Files this Mate made under a name another's save took meanwhile. A page goes, with every step
+ * on it, to a free name (`home-2.html`), so both pages stand; one this Mate took away first and
+ * made again keeps its name. `design.json` and the theme are one per design: made here too, they
+ * add what this Mate wrote of them, entry by entry and token by token, to the project's.
+ * `taken`: every name the project and the folder hold.
  */
 export function namedApart(
   project: ReadonlyMap<string, IdText>,
@@ -396,6 +398,7 @@ export function namedApart(
 ): { readonly mine: ReadonlyArray<Mine>; readonly renamed: ReadonlyMap<string, string> } {
   const names = new Set(taken);
   const renamed = new Map<string, string>();
+  const joined = new Set<string>();
   mine.forEach(({ step }, at) => {
     if (!project.has(step.file) || renamed.has(step.file)) return;
     if (!step.ops.some((op) => op.op === "make")) return;
@@ -403,25 +406,81 @@ export function namedApart(
       .slice(0, at)
       .some((one) => one.step.file === step.file && one.step.ops.some((op) => op.op === "drop"));
     if (dropped) return;
+    if (!isPage(step.file)) {
+      joined.add(step.file);
+      return;
+    }
     const name = freeName(step.file, names);
     names.add(name);
     renamed.set(step.file, name);
   });
-  if (renamed.size === 0) return { mine, renamed };
+  if (renamed.size === 0 && joined.size === 0) return { mine, renamed };
   return {
     mine: mine.map((one) => {
-      const name = renamed.get(one.step.file);
+      const { step } = one;
+      if (joined.has(step.file)) {
+        const kind = designFileKind(step.file);
+        const empty = kind === "manifest" ? "{}" : "";
+        return {
+          ...one,
+          step: {
+            ...step,
+            ops: step.ops.flatMap((op) =>
+              op.op === "make" && (kind === "manifest" || kind === "theme")
+                ? fileOps(step.file, { text: empty, ids: new Map() }, op.text, step)
+                : [op],
+            ),
+          },
+        };
+      }
+      const name = renamed.get(step.file);
       return name === undefined
         ? one
         : {
             ...one,
             step: {
-              ...one.step,
+              ...step,
               file: name,
-              ops: one.step.ops.map((op) => (op.op === "make" ? { ...op, file: name } : op)),
+              ops: step.ops.map((op) => (op.op === "make" ? { ...op, file: name } : op)),
             },
           };
     }),
     renamed,
   };
 }
+
+/**
+ * What a save's steps say it holds and its text does not: an addition of a held step not among
+ * the save's ids, a page made that it lacks, one taken away that it still has. Every Mate trusts
+ * a save's line of steps (`Design-Ops`), so a save that says it holds what it lacks is never
+ * written: its steps would be counted in and lost.
+ */
+export const missedInSave = (
+  save: ReadonlyMap<string, IdText>,
+  ready: ReadonlyArray<Mine>,
+): ReadonlyArray<{ readonly step: OpStep; readonly op: Op }> => {
+  const all = ready
+    .map(({ step }) => step)
+    .toSorted((a, b) => a.clock - b.clock || (a.seat < b.seat ? -1 : a.seat > b.seat ? 1 : 0));
+  /** What the steps leave of each id and file, the latest op on it deciding. */
+  const stands = new Map<
+    string,
+    { readonly step: OpStep; readonly op: Op; readonly there: boolean }
+  >();
+  for (const step of all)
+    for (const op of step.ops) {
+      if (op.op === "insert" || op.op === "restore")
+        stands.set(`${step.file}\n${op.id}`, { step, op, there: true });
+      if (op.op === "delete")
+        for (const id of op.ids) stands.set(`${step.file}\n${id}`, { step, op, there: false });
+      if (op.op === "make" || op.op === "drop")
+        stands.set(`${op.file}\n`, { step, op, there: op.op === "make" });
+    }
+  return [...stands].flatMap(([key, { step, op, there }]) => {
+    const [file, id] = key.split("\n") as [string, string];
+    const page = save.get(file);
+    const holds = id === "" ? page !== undefined : new Set(page?.ids.values() ?? []).has(id);
+    // A deletion the save still holds may have been taken back by another's saved step.
+    return there && !holds ? [{ step, op }] : [];
+  });
+};
