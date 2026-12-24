@@ -2552,7 +2552,11 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
    * The page as a picture `width` px wide, drawn by the browser itself; null where this browser
    * cannot (the canvas then draws it the export's way) or the page did not draw in time.
    */
-  const drawStill = async (width: number, frame?: { width: number; height: number }) => {
+  const drawStill = async (
+    width: number,
+    frame?: { width: number; height: number },
+    piece?: { x: number; y: number; width: number; height: number; scale: number },
+  ) => {
     if (!drawsItself) return null;
     if (frame) {
       const stands = (now: number, given: number) => Math.abs(now - given) < 1;
@@ -2604,8 +2608,12 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     const canvas = document.createElement("canvas") as DrawingCanvas;
     canvas.setAttribute("layoutsubtree", "");
     canvas.setAttribute("content", "drawable");
-    canvas.width = Math.max(1, Math.round(page.width * scale));
-    canvas.height = Math.max(1, Math.round(page.height * scale));
+    // A piece (`ToFrame.still`) is drawn at its own scale: only its pixels are made.
+    canvas.width = Math.max(1, Math.round(piece ? piece.width * piece.scale : page.width * scale));
+    canvas.height = Math.max(
+      1,
+      Math.round(piece ? piece.height * piece.scale : page.height * scale),
+    );
     canvas.style.cssText = `display:block;width:${page.width}px;height:${page.height}px`;
     const shown = version;
     const copy = root.cloneNode(true) as HTMLElement;
@@ -2670,7 +2678,17 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
           const context = canvas.getContext("2d") as DrawingContext | null;
           if (!context) return resolve(null);
           try {
-            // The canvas's pixels per CSS px are its scale: the element is drawn in at that grain.
+            // The canvas's pixels per CSS px, on each side, are its scale: the element is drawn in
+            // at that grain, under the context's transform (a piece's place and scale).
+            if (piece)
+              context.setTransform(
+                (piece.scale * page.width) / canvas.width,
+                0,
+                0,
+                (piece.scale * page.height) / canvas.height,
+                -piece.x * piece.scale,
+                -piece.y * piece.scale,
+              );
             context.drawElementImage(copy, 0, 0);
           } catch {
             return resolve(null);
@@ -2689,12 +2707,17 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
 
   /** One still at a time: the next waits for the last to be drawn and taken away. */
   let stills: Promise<unknown> = Promise.resolve();
-  const sayStill = (id: unknown, width: number, frame?: { width: number; height: number }) => {
+  const sayStill = (
+    id: unknown,
+    width: number,
+    frame?: { width: number; height: number },
+    piece?: Parameters<typeof drawStill>[2],
+  ) => {
     stills = stills.then(async () => {
       // Undrawn, it says so with no picture: the canvas then draws it the export's way.
       let drawn: Awaited<ReturnType<typeof drawStill>> = null;
       try {
-        drawn = await drawStill(width, frame);
+        drawn = await drawStill(width, frame, piece);
       } catch {
         drawn = null;
       }
@@ -2828,6 +2851,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
             message.id,
             message.width,
             message.frame as { width: number; height: number } | undefined,
+            message.piece as Parameters<typeof drawStill>[2],
           );
         break;
       case "sleep":

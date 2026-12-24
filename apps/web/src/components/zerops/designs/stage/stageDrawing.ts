@@ -20,6 +20,8 @@ export interface StagePage {
   readonly covered: boolean;
   /** Its own ground as its page says it; null: the stage's page ground. */
   readonly ground: StageColour | null;
+  /** Close up, the part in sight its live page drew sharp (`closePieces.ts`), over its frame. */
+  readonly piece?: { readonly box: Box; readonly bitmap: ImageBitmap };
 }
 
 /** Colours as straight sRGB 0–1 with alpha. */
@@ -208,6 +210,11 @@ export function createStageDrawing(
   /** Pages that had a picture here, kept across a lost context: theirs never fades in again. */
   const pictured = new Set<string>();
   let heldBytes = 0;
+  /** Each page's piece, taken in as it comes: one a page, as large as the stage at most. */
+  const pieces = new Map<
+    string,
+    { readonly bitmap: ImageBitmap; readonly texture: WebGLTexture }
+  >();
 
   const makeParts = () => {
     const shader = (kind: number, source: string) => {
@@ -308,6 +315,25 @@ export function createStageDrawing(
     return one;
   };
 
+  /** A page's piece as a texture: taken in at once, whatever the frame's room (it is one). */
+  const pieceOf = (screen: string, bitmap: ImageBitmap): WebGLTexture => {
+    const known = pieces.get(screen);
+    if (known?.bitmap === bitmap) return known.texture;
+    if (known) gl.deleteTexture(known.texture);
+    const texture = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
+    // Made smaller as the view zooms out: the levels keep its words whole until it goes.
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    pieces.set(screen, { bitmap, texture });
+    return texture;
+  };
+
   /** Lets go of pictures not drawn this frame, the oldest drawn first, until `more` fits. */
   const loseOldest = (more = 0) => {
     if (heldBytes + more <= HELD_BYTES) return;
@@ -377,9 +403,28 @@ export function createStageDrawing(
       readonly one?: Held;
       readonly shown?: number;
       readonly fade?: number;
+      /** A piece: its box in device pixels, its texture. */
+      readonly piece?: WebGLTexture;
     }
+    /** A page's piece over it, its box worked out here in device pixels: at rest whole ones. */
+    const pieceMark = (page: StagePage): Mark[] => {
+      if (!page.piece) return [];
+      const { box, bitmap } = page.piece;
+      return [
+        {
+          box: {
+            x: box.x * v.z + v.x,
+            y: box.y * v.z + v.y,
+            width: box.width * v.z,
+            height: box.height * v.z,
+          },
+          mode: 2,
+          piece: pieceOf(page.screen, bitmap),
+        },
+      ];
+    };
     const marksOf = (page: StagePage): Mark[] => {
-      if (page.covered) return [{ box: page.box, mode: 3 }];
+      if (page.covered) return [{ box: page.box, mode: 3 }, ...pieceMark(page)];
       const one = page.still ? take(page.still, room, fades, moving) : undefined;
       const ground = page.ground ?? look.ground;
       if (!one || !page.still) return [{ box: page.box, mode: 1, ground }];
@@ -395,17 +440,19 @@ export function createStageDrawing(
         (page.still.page.height * (box.width / page.still.page.width)) / box.height,
       );
       const picture = { box, mode: 2, one, shown, fade, ground };
-      return fade < 1 ? [{ box, mode: 1, ground }, picture] : [picture];
+      return [...(fade < 1 ? [{ box, mode: 1, ground }] : []), picture, ...pieceMark(page)];
     };
     // Pages that touch no other in one go: every edge and ground at once, then each picture.
     // Where pages overlap, each is drawn whole in the pages' order, over the one under it, and a
     // live page there clears what stands under it so its frame shows.
+    const piecesDrawn = new Set<string>();
     const edges: Mark[] = [];
     const grounds: Mark[] = [];
     const pictures: Mark[] = [];
     const ordered: Mark[] = [];
     for (const page of seen) {
       const marks = marksOf(page);
+      if (page.piece) piecesDrawn.add(page.screen);
       if (tangled.has(page.screen)) {
         if (!page.covered) ordered.push({ box: page.box, mode: 0 });
         ordered.push(...marks);
@@ -435,6 +482,16 @@ export function createStageDrawing(
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, edges.length + grounds.length);
     const one = (mark: Mark, at: number) => {
       pointAt(at);
+      if (mark.piece) {
+        // Its box is in device pixels already: worked out in doubles, whole at rest.
+        gl.uniform3f(parts!.view, 0, 0, 1);
+        gl.uniform4f(parts!.laid, mark.box.x, mark.box.y, mark.box.width, mark.box.height);
+        gl.uniform1f(parts!.fade, 1);
+        gl.bindTexture(gl.TEXTURE_2D, mark.piece);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 1);
+        gl.uniform3f(parts!.view, v.x, v.y, v.z);
+        return;
+      }
       if (mark.mode === 2) {
         const on = {
           x: mark.box.x * v.z + v.x,
@@ -454,6 +511,11 @@ export function createStageDrawing(
     const first = edges.length + grounds.length;
     for (let i = first; i < all.length; i += 1) one(all[i]!, i);
     pointAt(0);
+    for (const [screen, { texture }] of pieces) {
+      if (piecesDrawn.has(screen)) continue;
+      gl.deleteTexture(texture);
+      pieces.delete(screen);
+    }
     loseOldest();
     return { behind: room.pixels < 0 || fading, resting: room.resting };
   };
@@ -463,6 +525,7 @@ export function createStageDrawing(
     lost = true;
     parts = null;
     held.clear();
+    pieces.clear();
     heldBytes = 0;
   };
   const onBack = () => {
@@ -483,6 +546,8 @@ export function createStageDrawing(
       canvas.removeEventListener("webglcontextlost", onLost);
       canvas.removeEventListener("webglcontextrestored", onBack);
       for (const screen of held.keys()) letGo(screen);
+      for (const { texture } of pieces.values()) gl.deleteTexture(texture);
+      pieces.clear();
       gl.getExtension("WEBGL_lose_context")?.loseContext();
     },
   };

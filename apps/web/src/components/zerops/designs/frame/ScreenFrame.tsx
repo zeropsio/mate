@@ -16,6 +16,7 @@ import {
   type FramePort,
   type FrameStill,
 } from "../designSession";
+import type { Piece } from "../stage/closePiece";
 import { PageStillsContext } from "../stage/stillsContext";
 import { htmlDataOf } from "./composeFrame";
 import {
@@ -282,7 +283,7 @@ export const ScreenFrame = memo(function ScreenFrame({
         post({ kind: "page", id });
       });
     // A still of an older text than the one sent last is no picture of the page: let go of.
-    const still = (width: number, pictures?: ReadonlyArray<HandedPicture>) =>
+    const still = (width: number, pictures?: ReadonlyArray<HandedPicture>, piece?: Piece) =>
       new Promise<FrameStill | null>((resolve) => {
         const id = ++nextId;
         const asked = posted.current;
@@ -301,7 +302,13 @@ export const ScreenFrame = memo(function ScreenFrame({
           }
           resolve({ bitmap, page, whole: whole !== false });
         });
-        post({ kind: "still", id, width, ...(pictures ? { pictures } : {}) });
+        post({
+          kind: "still",
+          id,
+          width,
+          ...(pictures ? { pictures } : {}),
+          ...(piece ? { piece } : {}),
+        });
       });
     let lastWatch: {
       readonly nodes: ReadonlyArray<NodeId>;

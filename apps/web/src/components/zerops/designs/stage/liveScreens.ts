@@ -27,7 +27,8 @@ export interface LiveAsk {
   readonly unpictured: ReadonlyArray<string>;
   /**
    * In sight and shown at more pixels than their picture holds, where no sharper one will come (a
-   * design handed on), largest first: their pages are drawn sharp.
+   * design handed on; close up, past what a picture holds, where the page draws its piece),
+   * largest first: their pages are drawn sharp.
    */
   readonly coarse: ReadonlyArray<string>;
   /** Under the pointer as it rests; null for none. */

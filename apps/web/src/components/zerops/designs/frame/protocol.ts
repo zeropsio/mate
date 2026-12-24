@@ -8,6 +8,7 @@
  * `ScreenHead.width`; the canvas places and scales them.
  */
 import type { Box, NodeId, Point } from "@t3tools/shared/design/model";
+import type { Piece } from "../stage/closePiece";
 
 /** Marks every message of this protocol, both ways. */
 export const FRAME_PROTOCOL = "mate-design-frame/1";
@@ -137,6 +138,8 @@ export type ToFrame =
       readonly frame?: { readonly width: number; readonly height: number };
       /** The design's own pictures as the app read them (`stage/ownPictures.ts`): drawn without a read of its own. */
       readonly pictures?: ReadonlyArray<HandedPicture>;
+      /** Only this part of the page, at its own scale (`stage/closePiece.ts`); `width` is then its pixels'. */
+      readonly piece?: Piece;
     };
 
 /** A picture of the design's own folder: the address its pages load it from, and its bytes. */

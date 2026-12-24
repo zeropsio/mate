@@ -84,6 +84,7 @@ import { ownWork, type WorkTaken } from "./people/ownWork";
 import { ownWrites } from "./people/ownWrites";
 import { whoWrote } from "./people/whoWrote";
 import type { DesignEdit, DesignHand, DesignLibrary, DesignSource } from "./source";
+import type { Piece } from "./stage/closePiece";
 import type { RoomView } from "~/zerops/designs/designRoom";
 
 // ── Shape ──────────────────────────────────────────────────────────────────────────────────────
@@ -393,6 +394,8 @@ export interface FramePort {
   readonly still: (
     width: number,
     pictures?: ReadonlyArray<HandedPicture>,
+    /** Only this part of the page, at its own scale (`stage/closePiece.ts`). */
+    piece?: Piece,
   ) => Promise<FrameStill | null>;
 }
 

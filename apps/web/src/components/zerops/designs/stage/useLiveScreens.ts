@@ -6,6 +6,7 @@
 import { use, useEffect } from "react";
 
 import { screenBox, type DesignSessionState, type DesignSessionStore } from "../designSession";
+import { FRAME_SHARPEST, PIECES_DRAWN, pieceOf } from "./closePiece";
 import { CHOSEN_LIVE, liveScreens } from "./liveScreens";
 import { HandedFrames } from "../frame/ScreenFrame";
 import type { PageStills } from "./pageStills";
@@ -52,6 +53,28 @@ function seenOf(state: DesignSessionState): ReadonlyMap<string, number> {
     if (right > left && bottom > top) seen.set(screen, ((right - left) * (bottom - top)) / area);
   }
   return seen;
+}
+
+/** Pages in sight close up, past where their frames are drawn sharp: each draws its piece. */
+function closeOf(state: DesignSessionState, seen: ReadonlyMap<string, number>) {
+  if (state.view.zoom <= FRAME_SHARPEST) return [];
+  const scale = window.devicePixelRatio || 1;
+  return [...seen]
+    .filter(([screen]) => {
+      const box = screenBox(state, screen);
+      return (
+        box !== null &&
+        pieceOf({
+          view: state.view,
+          box,
+          stage: state.viewport,
+          scale,
+          sharpest: FRAME_SHARPEST,
+        }) !== null
+      );
+    })
+    .toSorted((a, b) => b[1] - a[1])
+    .map(([screen]) => screen);
 }
 
 /** Pages in sight shown at more device pixels than their picture holds, the largest first. */
@@ -109,7 +132,7 @@ export function useLiveScreens(store: DesignSessionStore) {
                 stills.failed(screen) ||
                 state.moving.has(screen)),
           ),
-          coarse: handed ? coarseOf(state, seen, stills) : [],
+          coarse: handed ? coarseOf(state, seen, stills) : PIECES_DRAWN ? closeOf(state, seen) : [],
           resting: resting !== null && state.screens.includes(resting) ? resting : null,
           seen,
           before: state.live,

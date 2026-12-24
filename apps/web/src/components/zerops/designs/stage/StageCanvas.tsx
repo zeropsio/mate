@@ -13,6 +13,8 @@ import {
   type DesignSessionState,
 } from "../designSession";
 import type { PageStills } from "./pageStills";
+import { FRAME_SHARPEST, PIECES_DRAWN } from "./closePiece";
+import { watchClosePieces, type ClosePieces } from "./closePieces";
 import {
   createStageDrawing,
   type StageColour,
@@ -74,6 +76,7 @@ function pagesOf(
   now: number,
   groundOf: (screen: string) => StageColour | null,
   scale: number,
+  pieces: ClosePieces | null,
 ): ReadonlyArray<StagePage> {
   // Far out a page's picture, made smaller with filtering, stands over its live frame: the
   // browser rasters a frame scaled that far with its photos all steps and thin lines in dashes.
@@ -92,9 +95,23 @@ function pagesOf(
       ? { ...at, x: at.x + by.by.x, y: at.y + by.by.y }
       : at;
     const still = stills?.now(screen);
+    const drawn = pieces?.now(screen);
     pages.push({
       screen,
       box: moved,
+      ...(drawn
+        ? {
+            piece: {
+              box: {
+                x: moved.x + drawn.piece.x,
+                y: moved.y + drawn.piece.y,
+                width: drawn.piece.width,
+                height: drawn.piece.height,
+              },
+              bitmap: drawn.bitmap,
+            },
+          }
+        : {}),
       still,
       ground: still ? null : groundOf(screen),
       // A frame that stands seen covers it; one let go of no longer does, gone or not yet. While a
@@ -185,6 +202,17 @@ export function StageCanvas() {
     };
     readLook();
     let scale = window.devicePixelRatio || 1;
+    // Close up, a frame of another process is drawn stretched: the page draws the piece in sight
+    // (where it can draw itself; a design handed on has its frames in its own process).
+    const pieces =
+      PIECES_DRAWN && !handed
+        ? watchClosePieces(
+            store,
+            FRAME_SHARPEST,
+            () => scale,
+            () => later(),
+          )
+        : null;
 
     let queued = false;
     let frame = 0;
@@ -209,7 +237,7 @@ export function StageCanvas() {
       const moving = now - viewMoved < WANTS_AFTER_MS;
       const { behind, resting } = drawing.draw(
         state.view,
-        pagesOf(state, stills, glide, now, groundOf, scale),
+        pagesOf(state, stills, glide, now, groundOf, scale, pieces),
         look,
         state.shown,
         moving,
@@ -310,7 +338,7 @@ export function StageCanvas() {
       // A tidy glides the pages from where they stand now, as their frames' transition does.
       if (state.gliding && state.places !== before.places) {
         const now = performance.now();
-        const shown = pagesOf(before, null, glide, now, () => null, scale);
+        const shown = pagesOf(before, null, glide, now, () => null, scale, null);
         glide = { from: new Map(shown.map((page) => [page.screen, page.box])), at: now };
       }
       // The theme shown on the pages gives them other grounds.
@@ -352,6 +380,7 @@ export function StageCanvas() {
       later();
     });
     return () => {
+      pieces?.stop();
       stopStore();
       stopStills?.();
       sized.disconnect();
