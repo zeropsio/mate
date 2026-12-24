@@ -68,7 +68,10 @@ export function foldDesign(held: MateDesignValue | undefined, event: DesignEvent
   let assets: Map<string, DesignAsset>;
   let skipped: ReadonlyArray<string>;
   let versions: Map<string, number>;
+  // The snapshot is the whole design at its number: what it does not hold is gone as of it.
+  let floor = before?.floor ?? -1;
   if (event._tag === "snapshot") {
+    floor = event.version;
     // A subscription's first word: the whole design anew, every file at its number.
     files = new Map(
       event.files.map((file) => [file.file, sameText(heldFiles.get(file.file), file)]),
@@ -85,7 +88,7 @@ export function foldDesign(held: MateDesignValue | undefined, event: DesignEvent
     // What the held design has from a newer state of the Mate stays: answers and changes come by
     // separate ways and in either order (SAVES-OPS.md §6b).
     const takes = (file: string) => {
-      if ((versions.get(file) ?? -1) > event.version) return false;
+      if ((versions.get(file) ?? floor) > event.version) return false;
       versions.set(file, event.version);
       return true;
     };
@@ -140,7 +143,8 @@ export function foldDesign(held: MateDesignValue | undefined, event: DesignEvent
     sameSkipped &&
     clashes === before.clashes &&
     order === before.order &&
-    sameVersions
+    sameVersions &&
+    floor === before.floor
   )
     return before;
   return {
@@ -151,6 +155,7 @@ export function foldDesign(held: MateDesignValue | undefined, event: DesignEvent
     ...(clashes === undefined ? {} : { clashes }),
     order,
     versions: sameVersions ? before.versions : versions,
+    floor,
   };
 }
 

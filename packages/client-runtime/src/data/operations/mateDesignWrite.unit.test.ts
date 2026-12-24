@@ -24,6 +24,7 @@ const design = (...files: ReadonlyArray<ReturnType<typeof file>>) => ({
   skipped: [],
   order: { seat: "juno", clock: 0 },
   versions: new Map<string, number>(),
+  floor: 0,
 });
 
 // witness: packages/client-runtime/src/data/operations/mateDesignWrite.ts | if ((now?.revision ?? null) !== edit.base) moved = true; → if ((now?.revision ?? null) === edit.base) moved = true;

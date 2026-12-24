@@ -256,6 +256,22 @@ it("AD-DESIGNORDER: What the Mate shows of a design is taken per file by the num
       skipped: [],
     });
     expect(r.read().files.get("cart.html")?.revision).toBe("c1");
+    // A snapshot is the whole design at its number: an older answer brings back nothing it lacks.
+    r.sink.session();
+    r.sink.event({
+      _tag: "snapshot",
+      version: 9,
+      seat: "juno",
+      clock: 0,
+      path: key.path,
+      files: [file("cart.html", "c9")],
+      assets: [],
+      skipped: [],
+    });
+    answer(6, [file("plans.html", "p6")]);
+    expect(r.read().files.has("plans.html")).toBe(false);
+    changed(10, { files: [file("plans.html", "p10")] });
+    expect(r.read().files.get("plans.html")?.revision).toBe("p10");
   } finally {
     r.dispose();
   }

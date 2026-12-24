@@ -56,6 +56,8 @@ export type MateDesignValue =
        * too (`DesignSnapshot.version`): an older answer or change never replaces it.
        */
       readonly versions: ReadonlyMap<string, number>;
+      /** The number of the snapshot it began from: a file it did not hold is gone as of it. */
+      readonly floor: number;
     }
   /** The folder is not there: deleted, or its working copy is on a branch without it. */
   | ({ readonly kind: "gone" } & DesignGone);
