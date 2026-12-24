@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { designOps, idsOf, pageNow, type Op, type OpStep } from "./ops.ts";
+import { designOps, fileNow, idsOf, pageNow, type Op, type OpStep } from "./ops.ts";
 
 const FILE = "home.html";
 const page = (...lines: ReadonlyArray<string>) =>
@@ -146,5 +146,63 @@ describe("a page put together of ops on its elements' ids", () => {
       dropped: [ana],
     });
     expect(dropped.lost.map(({ op }) => op.op)).toEqual(["delete"]);
+  });
+
+  it("OPS-FILES: A page made, taken back, dropped against a change on it, a theme token and a place in design.json each go by the same order, the latest standing per value; breaks: a page deleted under a colleague's change comes back, or two people's places of two screens overwrite each other", () => {
+    const S6 = "s6.html";
+    const make: OpStep = {
+      seat: "juno",
+      clock: 1,
+      file: S6,
+      ops: [{ op: "make", file: S6, text: page("<p>New</p>") }],
+    };
+    expect(fileNow(S6, null, [make]).file?.text).toBe(page("<p>New</p>"));
+    const undoMake: OpStep = {
+      seat: "juno",
+      clock: 2,
+      file: S6,
+      ops: [{ op: "undo", of: { seat: "juno", clock: 1 } }],
+    };
+    expect(fileNow(S6, null, [make, undoMake]).file).toBeNull();
+    const change: OpStep = {
+      seat: "juno",
+      clock: 3,
+      file: S6,
+      ops: [{ op: "text", id: "s:juno:1:0", to: "Newer", from: "New" }],
+    };
+    const drop: OpStep = {
+      seat: "mira",
+      clock: 2,
+      file: S6,
+      ops: [{ op: "drop", file: S6, was: page("<p>New</p>") }],
+    };
+    const dropped = fileNow(S6, null, [make, drop, change]);
+    expect(dropped.file).toBeNull();
+    expect(dropped.lost).toHaveLength(1);
+
+    const theme = ":root {\n  --color-brand: #0ea5e9;\n}\n";
+    const tokens = (...steps: ReadonlyArray<OpStep>) =>
+      fileNow("theme.css", { text: theme, ids: new Map() }, steps).file?.text;
+    const brand = (seat: string, clock: number, to: string): OpStep => ({
+      seat,
+      clock,
+      file: "theme.css",
+      ops: [{ op: "token", id: "t:--color-brand", to, from: "#0ea5e9" }],
+    });
+    expect(tokens(brand("mira", 4, "#e11d48"), brand("juno", 4, "#16a34a"))).toContain("#e11d48");
+
+    const places = (...steps: ReadonlyArray<OpStep>) =>
+      JSON.parse(
+        fileNow("design.json", { text: "{}\n", ids: new Map() }, steps).file!.text,
+      ) as unknown;
+    const place = (seat: string, clock: number, screen: string, x: number): OpStep => ({
+      seat,
+      clock,
+      file: "design.json",
+      ops: [{ op: "entry", id: `/places/${screen}`, to: { x, y: 0 }, from: null }],
+    });
+    expect(places(place("juno", 3, "home.html", 10), place("mira", 3, "plans.html", 20))).toEqual({
+      places: { "home.html": { x: 10, y: 0 }, "plans.html": { x: 20, y: 0 } },
+    });
   });
 });

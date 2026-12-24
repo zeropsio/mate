@@ -7,6 +7,8 @@
  * are written against these.
  */
 import { applyEdit } from "./edit.ts";
+import { designFileKind } from "./format.ts";
+import { setToken } from "./tokens.ts";
 import type { NodeId, ScreenEdit, ScreenTree, WordRun } from "./model.ts";
 import { readScreen } from "./tree.ts";
 
@@ -554,17 +556,139 @@ export function designOps(input: {
   const save = new Map(input.project);
   const see = new Map(input.project);
   for (const file of files) {
-    const project = input.project.get(file) ?? { text: "", ids: new Map() };
     const gone = input.gone?.get(file);
     const options = gone === undefined ? {} : { gone };
-    const saved = pageNow(file, project, [...input.known, ...ready], options);
-    save.set(file, { text: saved.text, ids: saved.ids });
+    const saved = fileNow(
+      file,
+      input.project.get(file) ?? null,
+      [...input.known, ...ready],
+      options,
+    );
+    if (saved.file === null) save.delete(file);
+    else save.set(file, saved.file);
     for (const op of saved.lost) {
       const step = ready.find((one) => one.ops.includes(op));
       if (step !== undefined) lost.push({ step, op });
     }
-    const shown = pageNow(file, project, [...input.known, ...mine, ...theirs], options);
-    see.set(file, { text: shown.text, ids: shown.ids });
+    const shown = fileNow(
+      file,
+      input.project.get(file) ?? null,
+      [...input.known, ...mine, ...theirs],
+      options,
+    );
+    if (shown.file === null) see.delete(file);
+    else see.set(file, shown.file);
   }
   return { save, see, ready, waiting, lost };
+}
+
+/** A made file's elements with the ids its step gives them. */
+const madeIds = (text: string, step: { readonly seat: string; readonly clock: number }): IdMap =>
+  new Map(
+    ordered(readScreen(text)).map(
+      (_, at) => [at, `s:${step.seat}:${String(step.clock)}:${String(at)}`] as const,
+    ),
+  );
+
+/** A value in a JSON object at a path of keys; undefined takes it away. */
+const withPath = (value: unknown, path: ReadonlyArray<string>, to: unknown): unknown => {
+  if (path.length === 0) return to;
+  const [key, ...rest] = path as [string, ...string[]];
+  const object =
+    typeof value === "object" && value !== null && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : {};
+  const next = withPath(object[key], rest, to);
+  const { [key]: _, ...others } = object;
+  return next === undefined ? others : { ...others, [key]: next };
+};
+
+/**
+ * One file of a design with the steps on it put together: whether it stands (made, dropped: the
+ * latest that is not taken back; a drop stands against any change on it), then its ops by kind:
+ * a page's or component's elements (`pageNow`), the theme's tokens, `design.json`'s entries (an
+ * entry's id is its path in the JSON, `/rows/home.html`), any other file whole. Per value the
+ * latest op that is not taken back stands.
+ */
+export function fileNow(
+  file: string,
+  project: IdText | null,
+  steps: ReadonlyArray<OpStep>,
+  options: { readonly theme?: string | null; readonly gone?: GonePlaces } = {},
+): { readonly file: IdText | null; readonly lost: ReadonlyArray<Op> } {
+  const undone = new Set(
+    steps.flatMap(({ ops }) =>
+      ops.flatMap((op) => (op.op === "undo" ? [`${op.of.seat}:${String(op.of.clock)}`] : [])),
+    ),
+  );
+  const placed = steps
+    .filter((step) => step.file === file)
+    .flatMap(({ ops, clock, seat }) => ops.map((op, at) => ({ op, clock, seat, at })))
+    .toSorted((a, b) => (before(a, b) ? -1 : before(b, a) ? 1 : 0));
+  const live = (one: Placed) => !undone.has(`${one.seat}:${String(one.clock)}`);
+  const lastOf = (test: (op: Op) => boolean) =>
+    placed.filter((one) => test(one.op) && live(one)).at(-1);
+  const firstOf = (test: (op: Op) => boolean) => placed.find((one) => test(one.op));
+  // Whether it stands.
+  const life = (op: Op) => op.op === "make" || op.op === "drop";
+  const lived = lastOf(life) ?? (firstOf(life) === undefined ? undefined : null);
+  let base = project;
+  if (lived === null) {
+    // Every make or drop taken back: as before the first.
+    const first = firstOf(life)!;
+    base =
+      first.op.op === "drop" ? { text: first.op.was, ids: madeIds(first.op.was, first) } : null;
+  } else if (lived !== undefined) {
+    if (lived.op.op === "drop") {
+      const lost = placed
+        .filter((one) => live(one) && !life(one.op) && before(lived, one))
+        .map(({ op }) => op);
+      return { file: null, lost };
+    }
+    if (lived.op.op === "make" && project === null)
+      base = { text: lived.op.text, ids: madeIds(lived.op.text, lived) };
+  }
+  const rest = placed.filter((one) => !life(one.op));
+  if (base === null) return { file: null, lost: rest.filter(live).map(({ op }) => op) };
+  const kind = designFileKind(file);
+  if (kind === "screen" || kind === "part")
+    return (({ text, ids, lost }) => ({ file: { text, ids }, lost }))(
+      pageNow(file, base, steps, options),
+    );
+  if (kind === "theme" || kind === "manifest") {
+    // Per key the latest standing; one whose every op is taken back goes to what stood before.
+    const keys = new Map<string, { first: Placed; last?: Placed }>();
+    for (const one of rest) {
+      if (one.op.op !== "token" && one.op.op !== "entry") continue;
+      const at = keys.get(one.op.id) ?? { first: one };
+      keys.set(one.op.id, live(one) ? { ...at, last: one } : at);
+    }
+    let text = base.text;
+    for (const [id, { first, last }] of keys) {
+      const op = (last ?? first).op;
+      if (op.op === "token") {
+        const value = last === undefined ? op.from : op.to;
+        const [name, theme = null] = id.slice(2).split("@") as [string, string?];
+        text = setToken(text, { name, theme, value });
+      } else if (op.op === "entry") {
+        const value = last === undefined ? op.from : op.to;
+        let json: unknown = {};
+        try {
+          json = JSON.parse(text === "" ? "{}" : text);
+        } catch {
+          json = {};
+        }
+        const path = id
+          .split("/")
+          .slice(1)
+          .map((part) => part.replaceAll("~1", "/").replaceAll("~0", "~"));
+        text = `${JSON.stringify(withPath(json, path, value ?? undefined), null, 2)}\n`;
+      }
+    }
+    return { file: { text, ids: base.ids }, lost: [] };
+  }
+  const whole = lastOf((op) => op.op === "whole");
+  if (whole !== undefined && whole.op.op === "whole")
+    return { file: whole.op.to === null ? null : { text: whole.op.to, ids: base.ids }, lost: [] };
+  return { file: base, lost: [] };
 }
