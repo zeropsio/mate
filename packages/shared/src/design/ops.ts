@@ -680,20 +680,70 @@ const keptIn = (runs: ReadonlyArray<WordRun>): ReadonlyArray<Id> =>
 function writeWords(
   doc: Doc,
   el: El,
-  given: ReadonlyArray<WordRun>,
+  typed: ReadonlyArray<WordRun>,
   theme: string | null,
-  /** Whether an element it holds came in after these words: it stays, after them. */
+  /** Whether an element it holds came in after these words. */
   cameLater: (id: Id) => boolean,
 ): boolean {
+  // The words are written on the element as it stood when they were typed: what came in after them
+  // steps out, and goes back to its place among the elements after; what went out after them is
+  // left out of them, and keeps its own words.
+  const inside = new Set(idsIn(doc, el));
+  const gone: Array<{ id: Id; runs: ReadonlyArray<WordRun> }> = [];
+  const stay = (list: ReadonlyArray<WordRun>): ReadonlyArray<WordRun> =>
+    list.flatMap((run) => {
+      if (typeof run === "string" || "break" in run) return [run];
+      if (!inside.has(run.node) && cameLater(run.node)) {
+        if (run.kept !== true) gone.push({ id: run.node, runs: run.runs });
+        return [];
+      }
+      return [{ ...run, runs: stay(run.runs) }];
+    });
+  const runs = stay(typed);
+  const named = new Set(keptIn(runs));
+  const later: Array<{ one: El; holder: Id; n: number; block: string; ids: ReadonlyArray<Id> }> =
+    [];
+  const look = (holder: El) =>
+    elementsIn(holder).forEach((kid, n) => {
+      const id = idOfKid(doc, kid);
+      const one = named.has(id) || !cameLater(id) ? undefined : elOf(doc, id);
+      if (one === undefined) {
+        const inner = elOf(doc, id);
+        if (inner !== undefined) look(inner);
+        return;
+      }
+      later.push({
+        one,
+        holder: holder.id,
+        n,
+        block: asBlock(sourceOf(one)),
+        ids: idsIn(doc, one),
+      });
+    });
+  look(el);
+  for (const { one } of later.toReversed()) cut(doc, one);
+  const done = wordsOn(doc, el, runs, theme);
+  for (const { id, runs: own } of gone) {
+    const one = elOf(doc, id);
+    if (one !== undefined) writeWords(doc, one, own, theme, cameLater);
+  }
+  for (const { holder, n, block, ids } of later) {
+    const into = elOf(doc, holder);
+    if (into !== undefined)
+      place(
+        doc,
+        into,
+        Math.min(n, elementsIn(into).length),
+        block,
+        (k) => ids[k] ?? nextOf(ids[0]!, k),
+      );
+  }
+  return done;
+}
+
+function wordsOn(doc: Doc, el: El, runs: ReadonlyArray<WordRun>, theme: string | null): boolean {
   const parent = el.parent;
   if (parent === null) return false;
-  const named = new Set(keptIn(given));
-  const cameIn = el.kids.flatMap((kid, at) => {
-    if (at % 2 === 0) return [];
-    const id = idOfKid(doc, kid as El | Shape);
-    return named.has(id) || !cameLater(id) ? [] : [{ node: id, runs: [], kept: true as const }];
-  });
-  const runs = cameIn.length === 0 ? given : [...given, ...cameIn];
   const chain: Array<El> = [];
   for (let at: El | null = el; at !== null && at !== doc.root; at = at.parent) chain.unshift(at);
   const head = `${doc.before}${doc.root.open}${chain
@@ -744,7 +794,14 @@ function writeWords(
     return false;
   const source = written.text.slice(head.length, written.text.length - tail.length);
   const shapes = shapesIn(doc, parent, source);
-  const kept = [el.id, ...keptIn(runs)];
+  // Each element of the written piece by its id, in document order: one kept as written with all it holds.
+  const keptIds = (list: ReadonlyArray<WordRun>): ReadonlyArray<Id> =>
+    list.flatMap((run) => {
+      if (typeof run === "string" || "break" in run) return [];
+      const whole = run.kept === true ? elOf(doc, run.node) : undefined;
+      return whole === undefined ? [run.node, ...keptIds(run.runs)] : idsIn(doc, whole);
+    });
+  const kept = [el.id, ...keptIds(runs)];
   if (shapes?.length !== 1) return false;
   const [made] = elsOf(shapes, parent, (n) => kept[n] ?? `?:${el.id}:${String(n)}`);
   for (const one of pieceOf(el)) doc.byId.delete(one.id);

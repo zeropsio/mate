@@ -920,7 +920,7 @@ describe("structure decided by the order", () => {
     expect(ids.filter((id) => id.startsWith("s:juno:"))).toEqual(["s:juno:1:0", "s:juno:3:0"]);
   });
 
-  // witness: packages/shared/src/design/ops.ts | return named.has(id) || !cameLater(id) ? [] : [{ node: id, runs: [], kept: true as const }]; → return [];
+  // witness: packages/shared/src/design/ops.ts | const one = named.has(id) || !cameLater(id) ? undefined : elOf(doc, id); → const one = undefined as El | undefined;
   it("DSG-OPS-WORDSTHENIN: Words set on an element keep an inline element moved into it later; breaks: Ana types a heading, drags a bold word into it, and the word is gone", () => {
     const base = project(page("<p>Hello</p>", "<b>bold</b>"));
     const [words, bold] = [...base.ids.values()];
@@ -934,5 +934,26 @@ describe("structure decided by the order", () => {
     });
     const now = pageNow(FILE, base, [typed, moved]).text;
     expect(now).toMatch(/<p>[^<]*Hi[^<]*<b>bold<\/b>|<p><b>bold<\/b>[^<]*Hi/u);
+  });
+
+  // witness: packages/shared/src/design/ops.ts | if (!inside.has(run.node) && cameLater(run.node)) { → if (false) {
+  it("DSG-OPS-WORDSTHENOUT: Words set on an element, then an inline element of them dragged out, both stand: the element's words and the dragged one's own; breaks: Ana retypes a sentence, drags its bold word out, and both are back to what they were", () => {
+    const base = project(page("<p>Hello <b>bold</b></p>"));
+    const [words, bold] = [...base.ids.values()];
+    const typed = step("juno", 1, {
+      op: "runs",
+      id: words!,
+      to: ["Hi ", { node: bold!, runs: ["brave"] }],
+      from: ["Hello ", { node: bold!, runs: ["bold"] }],
+    });
+    const moved = step("juno", 2, {
+      op: "move",
+      id: bold!,
+      parent: "body",
+      after: words!,
+      from: { parent: words!, after: null },
+    });
+    const now = pageNow(FILE, base, [typed, moved]).text;
+    expect(now).toMatch(/<p>Hi\s*<\/p>\s*<b>brave<\/b>/u);
   });
 });
