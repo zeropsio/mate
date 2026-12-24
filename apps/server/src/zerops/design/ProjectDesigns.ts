@@ -111,7 +111,6 @@ import {
 } from "./designRecord.ts";
 import {
   idsAfter,
-  missedInSave,
   namedApart,
   putTogether,
   renamedOp,
@@ -1426,21 +1425,6 @@ export const make = Effect.fn("ProjectDesigns.make")(function* (options: Project
             });
           }),
         );
-      // What the save's line says it holds stands in its text, or nothing is saved: every Mate
-      // counts a held step in, so one missing from the text would be lost for everyone.
-      const missed = missedInSave(put.save, ready);
-      if (missed.length > 0) {
-        yield* Effect.logWarning("A save would say it holds what its text lacks: not saved", {
-          design: name,
-          missed: missed.map(({ step, op }) => ({
-            file: step.file,
-            step: `${step.seat} ${String(step.clock)}`,
-            op: op.op,
-            ...("id" in op ? { id: op.id } : {}),
-          })),
-        });
-        return { _tag: "settled", saved: { _tag: "waiting", why: "no-answer" } } as const;
-      }
       // A save carries this Mate's own steps and nothing else: with none ready, whatever else the
       // fold made of the project is no work of this Mate's to sign.
       if (ready.length === 0 || sameFiles(committed, theirs)) {

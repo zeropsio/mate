@@ -448,39 +448,3 @@ export function namedApart(
     renamed,
   };
 }
-
-/**
- * What a save's steps say it holds and its text does not: an addition of a held step not among
- * the save's ids, a page made that it lacks, one taken away that it still has. Every Mate trusts
- * a save's line of steps (`Design-Ops`), so a save that says it holds what it lacks is never
- * written: its steps would be counted in and lost.
- */
-export const missedInSave = (
-  save: ReadonlyMap<string, IdText>,
-  ready: ReadonlyArray<Mine>,
-): ReadonlyArray<{ readonly step: OpStep; readonly op: Op }> => {
-  const all = ready
-    .map(({ step }) => step)
-    .toSorted((a, b) => a.clock - b.clock || (a.seat < b.seat ? -1 : a.seat > b.seat ? 1 : 0));
-  /** What the steps leave of each id and file, the latest op on it deciding. */
-  const stands = new Map<
-    string,
-    { readonly step: OpStep; readonly op: Op; readonly there: boolean }
-  >();
-  for (const step of all)
-    for (const op of step.ops) {
-      if (op.op === "insert" || op.op === "restore")
-        stands.set(`${step.file}\n${op.id}`, { step, op, there: true });
-      if (op.op === "delete")
-        for (const id of op.ids) stands.set(`${step.file}\n${id}`, { step, op, there: false });
-      if (op.op === "make" || op.op === "drop")
-        stands.set(`${op.file}\n`, { step, op, there: op.op === "make" });
-    }
-  return [...stands].flatMap(([key, { step, op, there }]) => {
-    const [file, id] = key.split("\n") as [string, string];
-    const page = save.get(file);
-    const holds = id === "" ? page !== undefined : new Set(page?.ids.values() ?? []).has(id);
-    // A deletion the save still holds may have been taken back by another's saved step.
-    return there && !holds ? [{ step, op }] : [];
-  });
-};
