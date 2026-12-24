@@ -402,6 +402,8 @@ const markOf = (text: string) => {
 export function pressScripts(input: {
   readonly name: string;
   readonly here: string;
+  /** The colour this page stands on, as its picture shows it: what a page shown whole leaves. */
+  readonly ground?: string | undefined;
   readonly pages: ReadonlyArray<{
     readonly file: string;
     readonly width: number;
@@ -432,8 +434,14 @@ export function pressScripts(input: {
     always: device !== "desktop",
     pages: devicePagesOf(input.pages, all)[device === "desktop" ? "phone" : device],
   };
+  // A desktop page that has a phone page is that one on a phone's window, however it is reached.
+  const phonePage = device === "desktop" ? onDevice.pages[input.here] : undefined;
+  const toPhone =
+    phonePage === undefined
+      ? ""
+      : `if (innerWidth < ${String(PHONE_WINDOW)}) location.replace(${safe(phonePage)} + location.hash);\n`;
   return {
-    head: `<style>@view-transition{navigation:auto}\n${MOTION_CSS}</style><script>const HERE = ${safe(input.here)};\nconst MOVES = ${safe(moves)};\n${MOVES_IN}\n${WHOLE_PAGE_RUNTIME}</script>`,
+    head: `<style>@view-transition{navigation:auto}\n${MOTION_CSS}</style><script>${toPhone}const HERE = ${safe(input.here)};\nconst MOVES = ${safe(moves)};\n${input.ground === undefined ? "" : `const DESIGN_GROUND = ${safe(input.ground)};\n`}${MOVES_IN}\n${WHOLE_PAGE_RUNTIME}</script>`,
     body: `<script>const SIZES = ${safe(sizes)};\nconst ON_DEVICE = ${safe(onDevice)};\nconst MARK = ${JSON.stringify(mark)};\n${CONDITIONS_RUNTIME.replaceAll("</", "<\\/")}\n${PRESSES}</script>`,
   };
 }
@@ -737,7 +745,12 @@ export function siteFiles(input: {
     if (picture !== null && screen.picture !== null) files.set(picture, screen.picture.bytes);
     // The page as Play runs it; how it moves to the next in its head, the folder's press runtime
     // and its way after its own scripts.
-    const scripts = pressScripts({ name: input.name, here: screen.file, pages });
+    const scripts = pressScripts({
+      name: input.name,
+      here: screen.file,
+      pages,
+      ground: screen.picture?.ground,
+    });
     const page = local(screen.page)
       .replace(/<\/head>/u, () => `${scripts.head}</head>`)
       .replace(

@@ -810,12 +810,16 @@ export async function siteOf(store: DesignSessionStore): Promise<{
 /** How many pixels across a screen's picture in its folder is: a phone's page, sharp on a phone. */
 const PICTURE_WIDTH = 780;
 
-/** The colour a page stands on, read at its left edge half way down; null where it cannot be. */
+/**
+ * The colour a page stands on, read at its foot's left edge, where whatever follows the page
+ * begins (what stands for it until its picture is in, what a page shown whole leaves under it);
+ * null where it cannot be.
+ */
 async function groundOf(picture: Blob): Promise<string | null> {
   const bitmap = await createImageBitmap(picture);
   const canvas = new OffscreenCanvas(1, 1);
   const pen = canvas.getContext("2d");
-  pen?.drawImage(bitmap, 1, Math.floor(bitmap.height / 2), 1, 1, 0, 0, 1, 1);
+  pen?.drawImage(bitmap, 1, Math.max(0, bitmap.height - 2), 1, 1, 0, 0, 1, 1);
   bitmap.close();
   const [red, green, blue] = pen?.getImageData(0, 0, 1, 1).data ?? [];
   return red === undefined ? null : `rgb(${String(red)} ${String(green)} ${String(blue)})`;

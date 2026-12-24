@@ -11,6 +11,11 @@
  * whole, once they are built again for its width. A page drawn for a phone, or one as wide as its
  * window, is left alone. `designWhole` (a page global) names how much it is scaled: the folder's
  * presses size what they open over it by it.
+ *
+ * Shown whole it may stand shorter than the window: what it does not fill is its own ground. A
+ * ground of a colour fills the window by itself; one of a picture (or a gradient) covers only
+ * the page, and the rest takes the colour the folder read off the page's picture
+ * (`DESIGN_GROUND`, the page global its pictures' ground gives), where there is one.
  */
 
 /** A page drawn this wide or narrower is a phone's: it is never scaled. */
@@ -59,6 +64,9 @@ export const WHOLE_PAGE_RUNTIME = `const designWhole = (() => {
   const fit = () => {
     whole.zoom = innerWidth / width;
     root.style.zoom = String(whole.zoom);
+    const body = document.body && getComputedStyle(document.body);
+    if (typeof DESIGN_GROUND === "string" && body && body.backgroundImage !== "none" && ["transparent", "rgba(0, 0, 0, 0)"].includes(body.backgroundColor))
+      root.style.backgroundColor = DESIGN_GROUND;
     // The design's way stands at its own size over the page.
     const way = document.getElementById("design-way");
     if (way) way.style.zoom = String(1 / whole.zoom);
