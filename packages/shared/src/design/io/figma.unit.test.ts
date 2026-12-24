@@ -12,6 +12,12 @@ const solid = (color: { r: number; g: number; b: number; a: number }, extra = {}
 ];
 
 /** A page holding a frame with auto layout, a component and its instance, and two colour modes. */
+/** A press of a prototype: what starts it and what it does. */
+const act = (interactionType: string, action: object, event: object = {}) => ({
+  event: { interactionType, ...event },
+  actions: [action],
+});
+
 const DOCUMENT: FigmaDocument = {
   blobs: [],
   pictures: new Map([["ab".repeat(20), new Uint8Array([1, 2, 3])]]),
@@ -294,6 +300,43 @@ it("DIO-FIGVARIANTS: A Figma component's variants that differ only in their look
   expect(files["home.html"]).toContain(
     '<x-button class="w-[96px] h-[40px] shrink-0" state="hover"></x-button>',
   );
+});
+
+// witness: packages/shared/src/design/io/figma.ts | classes[to]!.filter((name) => !classes[from]!.includes(name)).map((name) => → classes[from]!.filter((name) => !classes[to]!.includes(name)).map((name) =>
+it("DIO-FIGHOVERLOOK: A Figma variant that changes to another of its set while hovered is that one's look on hover, the change back as the pointer leaves being the look's own; breaks: a button that stays black under the pointer", () => {
+  const hovering: FigmaDocument = {
+    ...VARIANTS,
+    nodes: VARIANTS.nodes.map((node) =>
+      node.name === "State=Default"
+        ? {
+            ...node,
+            prototypeInteractions: [
+              act("ON_HOVER", {
+                connectionType: "INTERNAL_NODE",
+                navigationType: "SWAP_STATE",
+                transitionNodeID: guid(4),
+              }),
+            ],
+          }
+        : node.name === "State=Hover"
+          ? {
+              ...node,
+              prototypeInteractions: [
+                act("MOUSE_LEAVE", {
+                  connectionType: "INTERNAL_NODE",
+                  navigationType: "SWAP_STATE",
+                  transitionNodeID: guid(3),
+                }),
+              ],
+            }
+          : node,
+    ),
+  };
+  const design = figmaToDesign(hovering, () => false);
+  const part = design.files.find((file) => file.file === "parts/button.html")!.text;
+  expect(part).toContain("data-[state=default]:hover:bg-[#ff0000]");
+  expect(part).not.toContain("data-[state=hover]:hover:");
+  expect(design.skipped.size).toBe(0);
 });
 
 // witness: packages/shared/src/design/io/figma.ts | if (at === to || (ids[at] ?? 0) !== (ids[start] ?? 0)) { → if (at === to) {
@@ -749,8 +792,8 @@ const PRESSES: FigmaDocument = {
   ],
 };
 
-// witness: packages/shared/src/design/io/figma.ts |         if (file) return ` data-${kind}="${file}"${rest}`; →         if (!file) return ` data-${kind}="${file}"${rest}`;
-it("DIO-FIGPRESS: A Figma prototype's clicks play: going to a frame goes to its screen with its motion, back goes back, an overlay opens that screen where the file places it, a link out is a link; a press on hover is counted as not come; breaks: presses that lead nowhere in Play", () => {
+// witness: packages/shared/src/design/io/figma.ts |         if (file) return `${start} data-${kind}="${file}"${rest}`; →         if (!file) return `${start} data-${kind}="${file}"${rest}`;
+it("DIO-FIGPRESS: A Figma prototype's clicks play: going to a frame goes to its screen with its motion, back goes back, an overlay opens that screen where the file places it, a link out is a link, and a press on hover goes on hover; breaks: presses that lead nowhere in Play", () => {
   const design = figmaToDesign(PRESSES, () => false);
   const home = design.files.find((file) => file.file === "home.html")!.text;
   const tag = (name: string) =>
@@ -759,8 +802,103 @@ it("DIO-FIGPRESS: A Figma prototype's clicks play: going to a frame goes to its 
   expect(tag("Back")).toContain('data-go="back"');
   expect(tag("More")).toContain('data-open="sheet.html" data-place="bottom"');
   expect(home).toMatch(/<a href="https:\/\/example\.com\/help"[^>]*>\s*<div[^>]*data-name="Help"/u);
-  expect(tag("Peek")).not.toContain("data-go");
-  expect([...design.skipped.values()].map((each) => each.count)).toEqual([1]);
+  expect(tag("Peek")).toContain('data-on="hover" data-go="cart.html"');
+  expect(design.skipped.size).toBe(0);
+});
+
+const STARTS: FigmaDocument = {
+  blobs: [],
+  pictures: new Map(),
+  nodes: [
+    { guid: guid(0), type: "DOCUMENT" },
+    { guid: guid(1), parentIndex: under(0, "!"), type: "CANVAS", name: "Page" },
+    {
+      guid: guid(10),
+      parentIndex: under(1, "!"),
+      type: "FRAME",
+      name: "Splash",
+      size: { x: 390, y: 844 },
+      prototypeInteractions: [
+        act(
+          "AFTER_TIMEOUT",
+          {
+            connectionType: "INTERNAL_NODE",
+            navigationType: "NAVIGATE",
+            transitionNodeID: guid(20),
+          },
+          { transitionTimeout: 1.5 },
+        ),
+      ],
+    },
+    {
+      guid: guid(20),
+      parentIndex: under(1, '"'),
+      type: "FRAME",
+      name: "Home",
+      size: { x: 390, y: 844 },
+      prototypeInteractions: [
+        act(
+          "ON_KEY_DOWN",
+          { connectionType: "BACK" },
+          { keyTrigger: { keyCodes: [37], triggerDevice: "KEYBOARD" } },
+        ),
+      ],
+    },
+    {
+      guid: guid(30),
+      parentIndex: under(1, "#"),
+      type: "FRAME",
+      name: "Menu",
+      size: { x: 200, y: 200 },
+    },
+    ...(
+      [
+        [21, "Menu", "MOUSE_ENTER", "OVERLAY"],
+        [22, "Tip", "ON_HOVER", "OVERLAY"],
+        [23, "Swipe", "DRAG", "NAVIGATE"],
+        [24, "Save", "ON_KEY_DOWN", "NAVIGATE"],
+      ] as const
+    ).map(([id, name, kind, navigationType]) => ({
+      guid: guid(id),
+      parentIndex: under(20, String.fromCharCode(33 + id)),
+      type: "FRAME",
+      name,
+      size: { x: 100, y: 40 },
+      transform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: id * 50 },
+      prototypeInteractions: [
+        act(
+          kind,
+          {
+            connectionType: "INTERNAL_NODE",
+            navigationType,
+            transitionNodeID: guid(navigationType === "OVERLAY" ? 30 : 10),
+          },
+          // ⌘S: a key held with ⌘ is the browser's.
+          kind === "ON_KEY_DOWN" ? { keyTrigger: { keyCodes: [91, 83] } } : {},
+        ),
+      ],
+    })),
+  ],
+};
+
+// witness: packages/shared/src/design/io/figma.ts | return { kind: "delay", ms: Math.round(num(event.transitionTimeout, 0.8) * 1000) }; → return { kind: "delay", ms: Math.round(num(event.transitionTimeout, 0.8)) };
+it("DIO-FIGSTART: What starts a Figma prototype's press comes with it: a frame's delay and key are its page's, entering a layer opens what stays open while hovering it opens what closes as the pointer leaves, a drag plays as a press, counted, and a key held with ⌘ is counted as not come; breaks: a splash that never goes on", () => {
+  const design = figmaToDesign(STARTS, () => false);
+  const text = (file: string) => design.files.find((each) => each.file === file)!.text;
+  expect(/<body[^>]*>/u.exec(text("splash.html"))?.[0]).toContain(
+    'data-on="after 1500ms" data-go="home.html"',
+  );
+  const home = text("home.html");
+  expect(/<body[^>]*>/u.exec(home)?.[0]).toContain('data-on="key ArrowLeft" data-go="back"');
+  const tag = (name: string) =>
+    new RegExp(`<div[^>]*data-name="${name}"[^>]*>`, "u").exec(home)?.[0] ?? "";
+  expect(tag("Menu")).toMatch(/data-on="hover" data-open="menu\.html".* data-keep/u);
+  expect(tag("Tip")).toContain('data-on="hover" data-open="menu.html"');
+  expect(tag("Tip")).not.toContain("data-keep");
+  expect(tag("Swipe")).toContain('data-go="splash.html"');
+  expect(tag("Swipe")).not.toContain("data-on");
+  expect(tag("Save")).not.toContain("data-go");
+  expect([...design.skipped.values()].map((each) => each.count)).toEqual([1, 1]);
 });
 
 /** A geometry blob: a square path from (0, 0) of `size`, as Figma's commands write it. */

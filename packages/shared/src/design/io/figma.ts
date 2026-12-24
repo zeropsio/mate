@@ -21,6 +21,7 @@ import { deviceHeight } from "../format.ts";
 import { GRID_ATTRIBUTE, writeGrids, type LayoutGrid } from "../grids.ts";
 import { broughtClassesFor } from "./brought.ts";
 import { readKiwiMessage, readKiwiSchema, type KiwiValue } from "./kiwi.ts";
+import { writtenStart, type PlayStart } from "./starts.ts";
 import {
   isTextStyleName,
   TEXT_STYLE_PROPERTIES,
@@ -552,6 +553,75 @@ const MOTIONS: Readonly<Record<string, string>> = {
   MAGIC_MOVE: "smart",
 };
 
+/** The keys Figma names by their codes, as a page's key names them (`KeyboardEvent.key`). */
+const KEY_CODES: Readonly<Record<number, string>> = {
+  8: "Backspace",
+  13: "Enter",
+  32: "Space",
+  33: "PageUp",
+  34: "PageDown",
+  35: "End",
+  36: "Home",
+  37: "ArrowLeft",
+  38: "ArrowUp",
+  39: "ArrowRight",
+  40: "ArrowDown",
+  46: "Delete",
+};
+/** Shift, Ctrl, Alt, ⌘ (both): a key held with the one pressed. */
+const MODIFIER_CODES = new Set([16, 17, 18, 91, 93]);
+
+/**
+ * The key a key press of Figma's prototype starts by: its one key that is no modifier, a letter
+ * small; null for none, a key held with ⌘, Ctrl or Alt (Shift is no matter), or a pad's button.
+ */
+function keyOfCodes(event: Record_): string | null {
+  const trigger = (event.keyTrigger ?? {}) as Record_;
+  if (trigger.triggerDevice !== undefined && trigger.triggerDevice !== "KEYBOARD") return null;
+  const codes = ((trigger.keyCodes ?? []) as ReadonlyArray<unknown>).filter(
+    (code): code is number => typeof code === "number",
+  );
+  if (codes.some((code) => MODIFIER_CODES.has(code) && code !== 16)) return null;
+  const pressed = codes.filter((code) => !MODIFIER_CODES.has(code));
+  if (pressed.length !== 1) return null;
+  const code = pressed[0]!;
+  if ((code >= 48 && code <= 57) || (code >= 65 && code <= 90))
+    return String.fromCharCode(code).toLowerCase();
+  if (code >= 112 && code <= 123) return `F${String(code - 111)}`;
+  return KEY_CODES[code] ?? null;
+}
+
+/**
+ * What starts a press of Figma's prototype, in Play's starts (`starts.ts`): its click, its press
+ * down or up, held or dragged a press; the pointer entering, on or leaving it hover; its delay
+ * (written in seconds) and its key; null for what Play has none of (a sound, a film's moment, a
+ * pad, a key held with ⌘).
+ */
+function startOfEvent(kind: string, event: Record_): PlayStart | null {
+  switch (kind) {
+    case "ON_CLICK":
+    case "ON_PRESS":
+    case "MOUSE_DOWN":
+    case "MOUSE_UP":
+    case "DRAG":
+      return { kind: "press" };
+    case "ON_HOVER":
+    case "MOUSE_ENTER":
+    case "MOUSE_IN":
+    case "MOUSE_LEAVE":
+    case "MOUSE_OUT":
+      return { kind: "hover" };
+    case "AFTER_TIMEOUT":
+      return { kind: "delay", ms: Math.round(num(event.transitionTimeout, 0.8) * 1000) };
+    case "ON_KEY_DOWN": {
+      const key = keyOfCodes(event);
+      return key === null ? null : { kind: "key", key };
+    }
+    default:
+      return null;
+  }
+}
+
 /** Where a frame opened over another stands, by Figma's overlay position. */
 const OVERLAY_PLACES: Readonly<Record<string, string>> = {
   TOP_LEFT: "top",
@@ -665,10 +735,25 @@ function variantChoices(
   return pairsOf;
 }
 
-function mergeVariants(variants: ReadonlyArray<{ readonly name: string; readonly html: string }>): {
+/**
+ * A variant's look while the pointer is on it (`hover`) or presses it (`active`): the classes of
+ * the variant its prototype changes it to there, written for the variant it is.
+ */
+interface VariantState {
+  readonly from: number;
+  readonly to: number;
+  readonly on: "hover" | "active";
+}
+
+function mergeVariants(
+  variants: ReadonlyArray<{ readonly name: string; readonly html: string }>,
+  states: ReadonlyArray<VariantState> = [],
+): {
   readonly html: string;
   readonly props: string;
   readonly attributes: ReadonlyArray<string>;
+  /** States drawn as no look: the variants stand whole each, as they are drawn differently. */
+  readonly statesLost: number;
 } | null {
   const pairsOf = variantChoices(variants.map((variant) => variant.name));
   if (pairsOf === null) return null;
@@ -744,6 +829,7 @@ function mergeVariants(variants: ReadonlyArray<{ readonly name: string; readonly
       html: `  <div class="flex"${data}>\n${shown.join("\n")}\n  </div>`,
       props: choices.join(""),
       attributes,
+      statesLost: states.length,
     };
   }
   const merge = (nodes: ReadonlyArray<DefaultTreeAdapterTypes.Element>, root: boolean) => {
@@ -760,8 +846,17 @@ function mergeVariants(variants: ReadonlyArray<{ readonly name: string; readonly
           root ? `${onRoot(pairsOf[index]!)}${name}` : `${inRoot(pairsOf[index]!)}${name}`,
         ),
     );
+    // Hovered or pressed, a variant wears what the one it changes to has and it has not: on the
+    // root as its own state, inside it under the root in that state (outranking its rest).
+    const worn = states.flatMap(({ from, to, on }) =>
+      classes[to]!.filter((name) => !classes[from]!.includes(name)).map((name) =>
+        root
+          ? `${onRoot(pairsOf[from]!)}${on}:${name}`
+          : `[${condition(pairsOf[from]!)}:${on}_&]:${name}`,
+      ),
+    );
     const target = nodes[0]!;
-    const all = [...shared, ...own].join(" ");
+    const all = [...shared, ...own, ...worn].join(" ");
     const attribute = target.attrs.find((entry) => entry.name === "class");
     if (attribute) attribute.value = all;
     else if (all) target.attrs.push({ name: "class", value: all });
@@ -776,7 +871,7 @@ function mergeVariants(variants: ReadonlyArray<{ readonly name: string; readonly
   const roots = trees.map((tree) => elementsOf(tree)[0]!);
   merge(roots, true);
   for (const key of keys) roots[0]!.attrs.push({ name: `data-${key}`, value: `{${key}}` });
-  return { html: serialize(trees[0]!), props: choices.join(""), attributes };
+  return { html: serialize(trees[0]!), props: choices.join(""), attributes, statesLost: 0 };
 }
 
 /**
@@ -1541,8 +1636,11 @@ export function figmaToDesign(
   /**
    * What a press on a layer does in Figma's prototype, in Play's words: go to a screen, back,
    * open one over this, close it; the motion it comes with. A link out of the design is its
-   * address. A screen stands as `figma-node:<id>` until every screen has its file. Presses on
-   * hover, after a while, by a key, or that set variables, are counted.
+   * address. A screen stands as `figma-node:<id>` until every screen has its file. What starts
+   * it comes as Play's start (`starts.ts`): a click, a press down or up, a press held and a drag
+   * as a press (a drag counted), the pointer on it (entering it; leaving it counted) as hover, a
+   * delay, a key. A component's change to another of its states is its look (`hoverStates`);
+   * presses that set variables, and the rest, are counted.
    */
   const presses = new Map<string, { readonly attributes: string; readonly url: string | null }>();
   const pressOf = (node: Record_): { readonly attributes: string; readonly url: string | null } => {
@@ -1577,21 +1675,54 @@ export function figmaToDesign(
     let url = typeof hyperlink === "string" && hyperlink ? hyperlink : null;
     let attributes = "";
     for (const interaction of interactions.length > 0 ? interactions : legacy) {
-      const kind = ((interaction.event ?? {}) as Record_).interactionType;
+      const event = (interaction.event ?? {}) as Record_;
+      const kind = String(event.interactionType ?? "ON_CLICK");
       const action = ((interaction.actions ?? []) as ReadonlyArray<Record_>)[0];
       if (!action) continue;
-      if ((kind !== "ON_CLICK" && kind !== "ON_PRESS") || attributes || url) {
+      // A component's change to another of its states is drawn as its look (`variantStates`),
+      // never played; one asked by a layer inside it is not drawn.
+      if (action.navigationType === "SWAP_STATE") {
         skip(
-          "press of a prototype other than a click",
-          "presses of a prototype other than a click",
+          "change of a component's state from a layer in it",
+          "changes of a component's state from a layer in it",
         );
         continue;
       }
-      const motion = MOTIONS[String(action.transitionType ?? "")];
+      const start = startOfEvent(kind, event);
+      if (attributes || url) {
+        skip(
+          "second press of a prototype on one layer",
+          "second presses of a prototype on one layer",
+        );
+        continue;
+      }
+      if (start === null) {
+        skip(
+          "press of a prototype started by a sound, a film, a pad or a key with ⌘, Ctrl or Alt",
+          "presses of a prototype started by a sound, a film, a pad or a key with ⌘, Ctrl or Alt",
+        );
+        continue;
+      }
+      if (kind === "DRAG")
+        skip("drag of a prototype, played as a press", "drags of a prototype, played as presses");
+      if (kind === "MOUSE_LEAVE" || kind === "MOUSE_OUT")
+        skip(
+          "press as the pointer leaves, played on hover",
+          "presses as the pointer leaves, played on hover",
+        );
+      const written = writtenStart(start);
+      const starting = written === null ? "" : ` data-on="${escapeAttribute(written)}"`;
+      const motion =
+        action.transitionShouldSmartAnimate === true
+          ? "smart"
+          : MOTIONS[String(action.transitionType ?? "")];
       const moving = motion ? ` data-motion="${motion}"` : "";
       const target = idOf(action.transitionNodeID);
-      if (action.connectionType === "BACK") attributes = ` data-go="back"${moving}`;
-      else if (action.connectionType === "CLOSE") attributes = ` data-close${moving}`;
+      // Opened while the pointer is on it, it closes as the pointer leaves, whatever a press beside
+      // it does; entering it opens what stays open after: it is kept.
+      const kept = kind === "MOUSE_ENTER" || kind === "MOUSE_IN";
+      if (action.connectionType === "BACK") attributes = `${starting} data-go="back"${moving}`;
+      else if (action.connectionType === "CLOSE") attributes = `${starting} data-close${moving}`;
       else if (action.connectionType === "URL" && typeof action.connectionURL === "string")
         url = action.connectionURL;
       else if (
@@ -1599,7 +1730,7 @@ export function figmaToDesign(
         target &&
         (action.navigationType === "NAVIGATE" || action.navigationType === undefined)
       )
-        attributes = ` data-go="figma-node:${target}"${moving}`;
+        attributes = `${starting} data-go="figma-node:${target}"${moving}`;
       else if (
         action.connectionType === "INTERNAL_NODE" &&
         target &&
@@ -1607,7 +1738,7 @@ export function figmaToDesign(
       ) {
         const over = tree.byId.get(target);
         const place = OVERLAY_PLACES[String(over?.overlayPositionType ?? "")];
-        attributes = ` data-open="figma-node:${target}"${moving}${place ? ` data-place="${place}"` : ""}${over?.overlayBackgroundInteraction === "NONE" ? " data-keep" : ""}`;
+        attributes = `${starting} data-open="figma-node:${target}"${moving}${place ? ` data-place="${place}"` : ""}${(start.kind === "hover" ? kept : over?.overlayBackgroundInteraction === "NONE") ? " data-keep" : ""}`;
       } else
         skip(
           "press of a prototype that does more than go, open or close",
@@ -2356,7 +2487,9 @@ export function figmaToDesign(
     const tag = root ? rootTag : "div";
     // A screen's body and a part's root keep their own look in any design.
     const grids = gridsOf(node, width, height);
-    const open = `${indent}<${tag}${classes ? ` class="${classes}"` : ""}${root ? ` ${BROUGHT_ATTRIBUTE}` : named}${modesWorn(node, root)}${grids ? ` ${GRID_ATTRIBUTE}="${grids}"` : ""}>`;
+    // A screen's own way on (after a delay, by a key) is its body's.
+    const own = root && rootTag === "body" ? pressOf(node).attributes : "";
+    const open = `${indent}<${tag}${classes ? ` class="${classes}"` : ""}${root ? ` ${BROUGHT_ATTRIBUTE}${own}` : named}${modesWorn(node, root)}${grids ? ` ${GRID_ATTRIBUTE}="${grids}"` : ""}>`;
     return kids.length === 0
       ? `${open}</${tag}>`
       : `${open}\n${kids.join("\n")}\n${indent}</${tag}>`;
@@ -2453,6 +2586,41 @@ export function figmaToDesign(
     namesInPart = new Set();
     nameTargets(tree.byId.get(id)!);
   }
+  /**
+   * What a set's variants change to as the pointer comes on one or presses it (Figma's change to
+   * another state, on hover, on entering, while pressed, on a press down): each its look then.
+   * Changing back as the pointer leaves is what a look on hover does by itself; a change on a
+   * click, or to another set's variant, is counted.
+   */
+  const variantStates = (variants: ReadonlyArray<Record_>): ReadonlyArray<VariantState> =>
+    variants.flatMap((variant, from) =>
+      ((variant.prototypeInteractions ?? []) as ReadonlyArray<Record_>).flatMap(
+        (interaction): ReadonlyArray<VariantState> => {
+          if (interaction.isDeleted === true) return [];
+          const kind = String(((interaction.event ?? {}) as Record_).interactionType ?? "");
+          const action = ((interaction.actions ?? []) as ReadonlyArray<Record_>)[0];
+          if (action?.navigationType !== "SWAP_STATE") return [];
+          if (kind === "MOUSE_LEAVE" || kind === "MOUSE_OUT") return [];
+          const to = variants.findIndex(
+            (each) => idOf(each.guid) === idOf(action.transitionNodeID),
+          );
+          const on =
+            kind === "ON_HOVER" || kind === "MOUSE_ENTER" || kind === "MOUSE_IN"
+              ? "hover"
+              : kind === "ON_PRESS" || kind === "MOUSE_DOWN"
+                ? "active"
+                : null;
+          if (to === -1 || to === from || on === null) {
+            skip(
+              "change of a component's state on a click",
+              "changes of a component's state on a click",
+            );
+            return [];
+          }
+          return [{ from, to, on }];
+        },
+      ),
+    );
   const written = new Set<string>();
   const partCount = new Set(partNames.values()).size;
   for (const set of tree.byId.values()) {
@@ -2463,9 +2631,17 @@ export function figmaToDesign(
     const first = variants[0];
     if (!first || !setOf.has(idOf(first.guid))) continue;
     // One set's variants share their layers' names: those an instance changes are named alike.
+    // Its prototype's change of one to another on hover or press is that one's look then.
+    const states = variantStates(variants);
     const merged = mergeVariants(
       variants.map((variant) => ({ name: String(variant.name ?? ""), html: drawPart(variant) })),
+      states,
     );
+    for (let lost = merged?.statesLost ?? states.length; lost > 0; lost--)
+      skip(
+        "look on hover of a component whose states are drawn differently",
+        "looks on hover of components whose states are drawn differently",
+      );
     if (merged === null) continue;
     const name = partNames.get(idOf(first.guid))!;
     for (const variant of variants) written.add(idOf(variant.guid));
@@ -2656,10 +2832,10 @@ export function figmaToDesign(
   for (const [index, entry] of files.entries()) {
     if (!entry.text.includes("figma-node:")) continue;
     const text = entry.text.replace(
-      / data-(go|open)="figma-node:([^"]+)"((?: data-(?:motion|place)="[^"]*"| data-keep)*)/gu,
-      (_whole, kind: string, id: string, rest: string) => {
+      /((?: data-on="[^"]*")?) data-(go|open)="figma-node:([^"]+)"((?: data-(?:motion|place)="[^"]*"| data-keep)*)/gu,
+      (_whole, start: string, kind: string, id: string, rest: string) => {
         const file = screenOfNode(id);
-        if (file) return ` data-${kind}="${file}"${rest}`;
+        if (file) return `${start} data-${kind}="${file}"${rest}`;
         skip(
           "press of a prototype leading to no screen",
           "presses of a prototype leading to no screen",
