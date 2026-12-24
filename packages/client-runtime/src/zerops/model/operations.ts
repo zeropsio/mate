@@ -536,7 +536,16 @@ function closeIfTerminal(group: BootstrapGroup, state: BootstrapFoldState): void
  * A setup zcp answered early whose end no answer brought: the turn that waits for it can still
  * bring it, and once that turn is over only the processes it named say how it stands.
  */
-function unbroughtEnd(group: BootstrapGroup, context: OperationBuildContext) {
+function unbroughtEnd(
+  group: BootstrapGroup,
+  context: OperationBuildContext,
+):
+  | {
+      readonly phase: "running" | "failed" | "uncertain";
+      readonly members: ReadonlyArray<BootstrapMember>;
+      readonly processIds?: ReadonlyArray<string> | undefined;
+    }
+  | undefined {
   if (bootstrapGroupPhase(group) !== "running") return undefined;
   const turnId = group.members[group.members.length - 1]!.call.turnId;
   if (turnId !== null && turnId === context.runningTurnId) return undefined;
@@ -546,8 +555,9 @@ function unbroughtEnd(group: BootstrapGroup, context: OperationBuildContext) {
   if (handed === undefined) return undefined;
   const { status } = handed.call;
   if (status === "failed") {
-    const member = { call: handed.call, decoded: decodeCall(handed.call), carried: true } as const;
-    return { phase: "failed", members: [...group.members, member] } as const;
+    const { call } = handed;
+    const member: BootstrapMember = { call, decoded: decodeCall(call), carried: true };
+    return { phase: "failed", members: [...group.members, member] };
   }
   const runs = status === "inProgress" && handed.uncertain === undefined;
   return {
@@ -555,7 +565,7 @@ function unbroughtEnd(group: BootstrapGroup, context: OperationBuildContext) {
     phase: runs ? "running" : "uncertain",
     members: group.members,
     ...(status === "inProgress" ? { processIds: handed.processIds } : {}),
-  } as const;
+  };
 }
 
 function buildBootstrapOperation(
