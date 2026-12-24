@@ -77,33 +77,19 @@ describe("a design's change on its fast way to the other Mates", () => {
     );
   });
 
-  // witness: apps/server/src/zerops/design/designLive.ts | (input.folder.get(file) ?? null) === id && → (input.folder.get(file) ?? null) !== null &&
-  it("DG-LIVEHELD: What only another Mate drew is never saved here: a file that stands exactly as their change left it waits for their save and goes back to what stood before it past the due time, while a file somebody here edited since is drawn on, what they wrote to be put on what stood before the other's change; breaks: an undo lost on its way comes back for everyone through the Mate that only received it, or with the save of somebody who drew in the same page", () => {
+  // witness: apps/server/src/zerops/design/designLive.ts | changes.length > 0 && at + input.within <= input.now ? [file] : [], → changes.length > 0 ? [file] : [],
+  it("DG-LIVEHELD: Another Mate's live change its own save has not followed in time is taken back out here, and only then; breaks: an undo lost on its way stays for everyone through the Mate that only received it, or a colleague's drawing vanishes while they still draw", () => {
     const within = 45_000;
     const others = new Map([
-      ["home.html", { id: "rectangle", before: "plain", at: 1_000 }],
-      ["plans.html", { id: "theirs", before: "plans", at: 1_000 }],
-      ["old.html", { id: null, before: "old", at: 1_000 }],
-      ["new.html", { id: "made", before: null, at: 30_000 }],
-      // Their change put back what stood: nothing of theirs is left in it.
-      ["same.html", { id: "saved", before: "saved", at: 1_000 }],
+      [
+        "home.html",
+        { id: "rectangle", changes: [{ before: "plain", after: "rectangle" }], at: 1_000 },
+      ],
+      ["new.html", { id: "made", changes: [{ before: null, after: "made" }], at: 30_000 }],
+      // Their own save held all they changed: nothing of theirs is left to wait for.
+      ["same.html", { id: "saved", changes: [], at: 1_000 }],
     ]);
-    const folder = new Map([
-      ["home.html", "rectangle"],
-      // Written on here since it came.
-      ["plans.html", "theirs and mine"],
-      ["new.html", "made"],
-      ["same.html", "saved"],
-    ]);
-    assert.deepStrictEqual(othersHeld({ folder, others, now: 20_000, within }), {
-      waits: ["home.html", "old.html", "new.html"],
-      late: [],
-      drawnOn: ["plans.html"],
-    });
-    assert.deepStrictEqual(othersHeld({ folder, others, now: 50_000, within }), {
-      waits: ["home.html", "old.html", "new.html"],
-      late: ["home.html", "old.html"],
-      drawnOn: ["plans.html"],
-    });
+    assert.deepStrictEqual(othersHeld({ others, now: 20_000, within }), { late: [] });
+    assert.deepStrictEqual(othersHeld({ others, now: 50_000, within }), { late: ["home.html"] });
   });
 });

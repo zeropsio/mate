@@ -108,44 +108,31 @@ export const takeLive = (input: {
 };
 
 /**
- * Other Mates' live changes that no save holds yet, in one file: what they left in it (null:
- * removed), what stood before the first of them came, and when the last came.
+ * Other Mates' live changes that no save holds yet, in one file: each as its Mate made it, from the
+ * text it wrote on to the text it left (null: none), oldest first; the file as the last of them
+ * left it here; and when the last came. A change is the sender's own write alone: what else its
+ * text carries, this Mate's own work it took earlier among it, is no part of it.
  */
 export interface OtherUnsaved {
   readonly id: string | null;
-  readonly before: string | null;
+  readonly changes: ReadonlyArray<{
+    readonly before: string | null;
+    readonly after: string | null;
+    readonly at?: number;
+  }>;
   readonly at: number;
 }
 
 /**
- * What of other Mates' unsaved live changes this Mate holds out, files by git's names. A Mate never
- * saves what only another drew: a file that stands exactly as their change left it `waits`, and a
- * save holds what stood before it; past `within` it is `late` and goes back to that, to come again
- * with their own save. A file somebody here wrote on since is `drawnOn`: what they wrote is put on
- * what stood before the other's change, and that is what waits from then on.
+ * Other Mates' live changes past `within` without their own save: they are taken back out here, to
+ * come again with that save if that Mate still has them.
  */
 export const othersHeld = (input: {
-  readonly folder: ReadonlyMap<string, string>;
   readonly others: ReadonlyMap<string, OtherUnsaved>;
   readonly now: number;
   readonly within: number;
-}): {
-  readonly waits: ReadonlyArray<string>;
-  readonly late: ReadonlyArray<string>;
-  readonly drawnOn: ReadonlyArray<string>;
-} => {
-  const waits = [...input.others].filter(
-    ([file, { id, before }]) => (input.folder.get(file) ?? null) === id && before !== id,
-  );
-  return {
-    waits: waits.map(([file]) => file),
-    late: waits.flatMap(([file, { at }]) => (at + input.within <= input.now ? [file] : [])),
-    // Both sides of the change stand as texts, and one stands here: an edit, never a removal.
-    drawnOn: [...input.others].flatMap(([file, { id, before }]) => {
-      const here = input.folder.get(file);
-      return here !== undefined && here !== id && id !== null && before !== null && before !== id
-        ? [file]
-        : [];
-    }),
-  };
-};
+}): { readonly late: ReadonlyArray<string> } => ({
+  late: [...input.others].flatMap(([file, { changes, at }]) =>
+    changes.length > 0 && at + input.within <= input.now ? [file] : [],
+  ),
+});

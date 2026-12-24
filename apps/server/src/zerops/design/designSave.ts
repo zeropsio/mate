@@ -55,6 +55,8 @@ export interface DesignSaveRecord {
   readonly back?: string;
   /** Those of `by` who drew, by id, where others only wrote notes or moved screens beside them. */
   readonly drew?: ReadonlyArray<string>;
+  /** The Mate that made it, by its id: its live steps made before it are in it. */
+  readonly mate?: string;
 }
 
 /** Whose drawing a save holds: a note, or a screen put elsewhere, is none. */
@@ -69,6 +71,7 @@ const FILE = "Design-File: ";
 const BY = "Design-By: ";
 const BACK = "Design-Back: ";
 const DREW = "Design-Drew: ";
+const MATE = "Design-Mate: ";
 
 const list = (words: ReadonlyArray<string>): string =>
   words.length <= 1
@@ -107,6 +110,7 @@ export const saveMessage = (input: {
     ...files.map((file) => `${FILE}${file}`),
     ...(input.record.back === undefined ? [] : [`${BACK}${input.record.back}`]),
     ...(input.record.drew ?? []).map((id) => `${DREW}${id}`),
+    ...(input.record.mate === undefined ? [] : [`${MATE}${input.record.mate}`]),
     "",
   ].join("\n");
 };
@@ -117,7 +121,9 @@ export const readSave = (message: string): DesignSaveRecord => {
   const files: Array<string> = [];
   const drew: Array<string> = [];
   let back: string | undefined;
+  let mate: string | undefined;
   for (const line of message.split("\n")) {
+    if (line.startsWith(MATE)) mate = line.slice(MATE.length);
     if (line.startsWith(FILE)) files.push(line.slice(FILE.length));
     if (line.startsWith(BACK)) back = line.slice(BACK.length);
     if (line.startsWith(DREW)) drew.push(line.slice(DREW.length));
@@ -130,6 +136,7 @@ export const readSave = (message: string): DesignSaveRecord => {
     files,
     ...(back === undefined ? {} : { back }),
     ...(drew.length === 0 ? {} : { drew }),
+    ...(mate === undefined ? {} : { mate }),
   };
 };
 

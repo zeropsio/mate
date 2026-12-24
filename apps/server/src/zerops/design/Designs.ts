@@ -1588,17 +1588,24 @@ export const make = Effect.fn("Designs.make")(function* (options: DesignsOptions
   /** Tells whoever has the design open what was written in it, told under its folder's lock. */
   const landedAs =
     (by: DesignBy | "project" | null): ProjectDesignsModule.Landed =>
-    (name, edits) =>
+    (name, edits, who) =>
       Effect.gen(function* () {
         const folder = path.join(root, project!.home, DESIGNS_FOLDER, name);
         const texts = edits.filter(({ file }) => isDesignTextFile(file));
         yield* (
           watched.get(folder)?.wrote(
-            texts.flatMap(({ file, bytes }) =>
-              bytes === null
-                ? []
-                : [{ file, revision: revisionOf(bytes), text: decoder.decode(bytes) }],
-            ),
+            texts.flatMap(({ file, bytes }) => {
+              if (bytes === null) return [];
+              const hands = who?.get(file);
+              return [
+                {
+                  file,
+                  revision: revisionOf(bytes),
+                  text: decoder.decode(bytes),
+                  ...(hands === undefined ? {} : { who: hands }),
+                },
+              ];
+            }),
             texts.flatMap(({ file, bytes }) => (bytes === null ? [file] : [])),
             by,
           ) ?? Effect.void
