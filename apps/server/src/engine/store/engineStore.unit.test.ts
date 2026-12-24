@@ -328,6 +328,25 @@ it.effect(
     }).pipe(Effect.provide(sqliteWithEngineTables)),
 );
 
+// witness: apps/server/src/engine/store/EngineStore.ts | if (owner !== undefined || moved === 1) → if (true)
+it.effect(
+  "ES-WRITTENONLY: Writing in a conversation nobody has sent to yet is accepted and leaves no conversation behind; its first message makes it; breaks: a message begun and dropped stands in everybody's menu as an empty New thread",
+  () =>
+    Effect.gen(function* () {
+      const store = yield* makeEngineStore();
+      const { state } = yield* drive(store, initialState(conversation), [
+        { _tag: "PrepareSession" },
+      ]);
+      const written = yield* conversationRow(conversation);
+      yield* drive(store, state, [send("first")]);
+      const sentTo = yield* conversationRow(conversation);
+      expect({ written, sentTo: sentTo !== undefined }).toEqual({
+        written: undefined,
+        sentTo: true,
+      });
+    }).pipe(Effect.provide(sqliteWithEngineTables)),
+);
+
 // witness: apps/server/src/engine/store/EngineStore.ts | if (head !== state.headSeq) { → if (false) {
 it.effect(
   "ES5: A commit from a state older than the stored head is refused and writes nothing, so the actor reloads; breaks: two writers interleave their events",

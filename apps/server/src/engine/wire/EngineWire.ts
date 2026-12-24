@@ -72,6 +72,7 @@ import {
 import { ProviderService } from "../../provider/Services/ProviderService.ts";
 import { Conversations } from "../Conversations.ts";
 import type { Command } from "../domain/command.ts";
+import { agentOwes } from "../domain/decide.sessions.ts";
 import type { ConversationState } from "../domain/state.ts";
 import { LiveBus, type LiveFrame } from "../LiveBus.ts";
 import { conversationRowOf } from "../read/conversationRow.ts";
@@ -1119,11 +1120,14 @@ export const makeEngineWire = (options: EngineWireOptions = {}) =>
       );
     };
 
-    /** Where the work stands, read for the message being written; one into a running turn hears none. */
+    /**
+     * Where the work stands, read for the message being written. One into a running turn hears none,
+     * and while the agent still owes a turn of its own, that turn may move the work first.
+     */
     const whereForWriting = (conversationId: ConversationId, where: WorkWhere["Service"]) =>
       conversations.state(conversationId).pipe(
         Effect.flatMap((state) =>
-          state.activeRunId === null
+          state.activeRunId === null && !agentOwes(state)
             ? where.ahead(state.leases.map(({ lease }) => lease.alias))
             : Effect.void,
         ),

@@ -4,7 +4,8 @@
  *
  * One read is kept for the next message of the same leases, {@link WHERE_AHEAD_MS} at most (the
  * text says when it was read), and one message only: a turn moves the work it describes. A read
- * that said nothing is not kept, and a message no read was made for reads its own.
+ * that said nothing is not kept, and a message no read was made for reads its own; one that joins a
+ * read under way takes its answer, nothing included, so an outage is waited for once.
  *
  * @module whereAhead
  */
@@ -60,7 +61,7 @@ export const makeWhereAhead = (
         kept = null;
         reading = null;
         if (held !== null) return held;
-        return (under === null ? null : yield* Fiber.join(under)) ?? (yield* now(leases));
+        return yield* under === null ? now(leases) : Fiber.join(under);
       }),
     };
   });

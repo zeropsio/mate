@@ -46,6 +46,31 @@ it.effect(
     ),
 );
 
+// witness: apps/server/src/zerops/whereAhead.ts | return yield* under === null ? now(leases) : Fiber.join(under); → return (under === null ? null : yield* Fiber.join(under)) ?? (yield* now(leases));
+it.effect(
+  "RH-AHEADSILENT: A message sent while where the work stands is still read waits for that one read, even where it answers nothing; breaks: with zcp down a message waits out its timeout twice",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        let reads = 0;
+        const where = yield* makeWhereAhead(() =>
+          Effect.sync(() => {
+            reads += 1;
+            return null;
+          }).pipe(Effect.delay(READ_MS)),
+        );
+        yield* where.ahead(["a"]);
+        yield* TestClock.adjust(READ_MS - 100);
+        const message = yield* where.read(["a"]).pipe(Effect.forkChild({ startImmediately: true }));
+        yield* TestClock.adjust(READ_MS);
+        assert.deepStrictEqual(
+          { said: yield* Fiber.join(message), reads },
+          { said: null, reads: 1 },
+        );
+      }),
+    ),
+);
+
 // witness: apps/server/src/zerops/whereAhead.ts | at - kept.at <= WHERE_AHEAD_MS → true
 it.effect(
   "RH-AHEADSTALE: What was read while writing serves one message, of the same work, within half a minute; every other one reads its own; breaks: an agent starts on where the work stood before its own last turn, or minutes ago",

@@ -471,9 +471,11 @@ export const makeEngineStore = Effect.fn("makeEngineStore")(function* () {
 
       const agent = json(domain.rowAgent(next));
       // A step that recorded nothing (a no-op command) is no activity: the conversation keeps the
-      // time it last moved, which its row's `at` and the menu's order read.
+      // time it last moved, which its row's `at` and the menu's order read, and one nobody ever
+      // sent to gets no row, or a message begun and dropped would stand in the menu as empty.
       const moved = events.length > 0 || step.effects.length > 0 ? 1 : 0;
-      yield* sql`
+      if (owner !== undefined || moved === 1)
+        yield* sql`
         INSERT INTO engine_conversation (
           conversation_id, owner_kind, head_seq, updated_at, agent_json
         ) VALUES (${c}, ${domain.kind}, ${newHead}, ${now}, ${agent})
