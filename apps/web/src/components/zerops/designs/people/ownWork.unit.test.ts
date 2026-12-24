@@ -52,7 +52,7 @@ it("PPL-WORKTAKEN: What another's change took of what I made or set lately is to
     )!.id;
   const mine = (edit: Parameters<typeof editOps>[1]) => {
     const ops = step("juno.a", edit);
-    work.stepped(HOME, ops, page, MINUTE);
+    work.stepped(HOME, { key: `juno.a:${String(clock)}`, ops }, page, MINUTE);
   };
   /** What another's change says of mine: changed, deleted, brought back. */
   const theirs = (edit: Parameters<typeof editOps>[1]) => {
@@ -90,10 +90,71 @@ it("PPL-WORKTAKEN: What another's change took of what I made or set lately is to
   ]);
 });
 
+// witness: apps/web/src/components/zerops/designs/people/ownWork.ts | if (!holds(one.step)) continue; → void holds;
+it("PPL-WORKONWAY: Somebody's change made before mine reached the Mate takes nothing of mine, though it lacks what I did: a recolour, a drawn box, a deletion and words alike; once the Mate holds mine, a change that keeps it says nothing and one that sets it otherwise says so; breaks: Ben reads that Ana changed the heading he just recoloured, though she never touched it", () => {
+  const PAGE = `<title>Home</title>\n<body class="relative">\n  <h1 data-name="h1" class="bg-[#336699]">h1</h1>\n  <h5 data-name="h5">Words <b>bold</b> here</h5>\n  <div data-name="h3" class="size-10"></div>\n</body>\n`;
+  const ids = idsOf(PAGE, "c0");
+  const tree = readScreen(PAGE);
+  const of = (name: string) =>
+    [...tree.nodes.values()].find((one) => one.attributes.get("data-name") === name)!.id;
+  const text = (at: { text: string; ids: ReadonlyMap<number, string> }, n: number): DesignText => ({
+    file: HOME,
+    revision: `r${String(n)}`,
+    text: at.text,
+    ids: [...at.ids.values()],
+  });
+  const base = { text: PAGE, ids };
+  const mineEdits: ReadonlyArray<Parameters<typeof editOps>[1]> = [
+    { kind: "style", nodes: [of("h1")], set: { "background-color": "#7fffff" } },
+    {
+      kind: "insert",
+      parent: tree.body,
+      index: 3,
+      html: `<div data-name="k0" class="size-4"></div>`,
+    },
+    { kind: "remove", nodes: [of("h3")] },
+    { kind: "text", node: of("h1"), text: "Hello" },
+  ];
+  // Ana takes the bold word out of h5, on the page as it stood before any of mine.
+  const hers = editOps(
+    base,
+    { kind: "remove", nodes: [of("h5")] },
+    { seat: "juno.b", clock: 9 },
+    () => null,
+  );
+  if ("apart" in hers) throw new Error("the page's ids are apart");
+  const said = mineEdits.map((edit) => {
+    const work = ownWork();
+    const ops = editOps(base, edit, { seat: "mira.a", clock: 1 }, () => null);
+    if ("apart" in ops) throw new Error("the page's ids are apart");
+    const step = { seat: "mira.a", clock: 1, file: HOME, ops };
+    work.stepped(
+      HOME,
+      { key: "mira.a:1", ops },
+      text(fileNow(HOME, base, [step]).file!, 1),
+      MINUTE,
+    );
+    const theirs = text(
+      fileNow(HOME, base, [{ seat: "juno.b", clock: 9, file: HOME, ops: hers }]).file!,
+      2,
+    );
+    // Hers, made before mine reached the Mate: it lacks mine and takes nothing of it.
+    const before = work.changedBy(HOME, PAGE, theirs, 2 * MINUTE, () => false);
+    // Hers again, as the Mate tells it once it holds mine: mine stands as I left it.
+    const both = text(
+      fileNow(HOME, base, [step, { seat: "juno.b", clock: 9, file: HOME, ops: hers }]).file!,
+      3,
+    );
+    const after = work.changedBy(HOME, theirs.text, both, 2 * MINUTE, () => true);
+    return [before, after];
+  });
+  expect(said).toEqual(mineEdits.map(() => [null, null]));
+});
+
 const named = mateNamedFiles();
 
 // witness: apps/web/src/components/zerops/designs/designSession.ts | : text.by === undefined || text.back !== undefined; → : text.by === undefined;
-it("PPL-WORKWHOSE: Only another person's or another Mate's change takes my work, named: not my own from my other Mate, not a change the Mate names nobody for, not what my Mate draws as I asked it, not an earlier state brought back, which is said whole; breaks: every heading I ask my Mate to rewrite is offered back to me, or my own quick changes come back as someone's", () => {
+it("PPL-WORKWHOSE: Only another person's or another Mate's change takes my work, named: not my own from my other Mate, not a change the Mate names nobody for, not what my Mate draws as I asked it, not an earlier state brought back, which is said whole; breaks: every heading I ask my Mate to rewrite is offered back to me, or my own quick changes come back as someone's", async () => {
   const source = (text: string, told: Partial<DesignText> = {}): DesignSource => ({
     path: "app/design/invite",
     state: "live",
@@ -102,25 +163,32 @@ it("PPL-WORKWHOSE: Only another person's or another Mate's change takes my work,
     mayEdit: true,
     order: { seat: "juno", clock: 0 },
     hands: [],
-    write: () => new Promise(() => {}),
+    // The Mate holds each step written, as it answers.
+    write: async (edits) => ({
+      kind: "written",
+      files: edits.map((edit) => named(edit.file, edit.text ?? "")),
+      took: edits.flatMap((edit) => (edit.steps ?? []).map(({ seat, clock }) => ({ seat, clock }))),
+      version: 1,
+    }),
     putAsset: () => Promise.reject(new Error("no pictures here")),
   });
   const person = (id: string, name: string) => ({ kind: "person" as const, id, name });
-  const takenBy = (told: Partial<DesignText>) => {
+  const takenBy = async (told: Partial<DesignText>) => {
     const store = createDesignSession(source(start));
     store.getState().sync(source(start));
     store.getState().setPerson("Ben", "ben");
     const heading = [...readScreen(start).nodes.values()].find((node) => node.tag === "h1")!.id;
     store.getState().edit(HOME, { kind: "text", node: heading, text: "Ben weekends" });
+    for (let tick = 0; tick < 5; tick += 1) await Promise.resolve();
     // The Mate tells the person's own write back, then the other's change over it.
     store.getState().sync(source(store.getState().files.get(HOME)!.text, { by: "person" }));
     store.getState().sync(source(page("Ana evenings", zine, hours), told));
     return store.getState().taken.map(({ who }) => who.map(({ name }) => name));
   };
-  expect(takenBy({ by: "project", who: [person("ana", "Ana")] })).toEqual([["Ana"]]);
-  expect(takenBy({ by: "person" })).toEqual([]);
-  expect(takenBy({ by: "project", who: [person("ben", "Ben")] })).toEqual([]);
-  expect(takenBy({})).toEqual([]);
+  expect(await takenBy({ by: "project", who: [person("ana", "Ana")] })).toEqual([["Ana"]]);
+  expect(await takenBy({ by: "person" })).toEqual([]);
+  expect(await takenBy({ by: "project", who: [person("ben", "Ben")] })).toEqual([]);
+  expect(await takenBy({})).toEqual([]);
   const back = "2026-12-23T10:00:00.000Z";
-  expect(takenBy({ by: "project", who: [person("ana", "Ana")], back })).toEqual([]);
+  expect(await takenBy({ by: "project", who: [person("ana", "Ana")], back })).toEqual([]);
 });

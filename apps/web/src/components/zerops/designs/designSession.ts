@@ -1211,6 +1211,8 @@ export function createDesignSession(
    * file come since may hold them already (the Mate's word of a step can come before its answer).
    */
   const everSent = new Map<string, DesignText | undefined>();
+  /** Steps of this canvas the Mate said it holds (`written.took`): what the person's work is judged by. */
+  const heldSteps = new Set<string>();
   /** The highest counter of a step seen: the next one of this canvas's stamps past it. */
   let clockSeen = 0;
   /** Per file: the steps its shown text was folded from, over which text of the Mate's. */
@@ -2250,7 +2252,8 @@ export function createDesignSession(
         const text = files.get(file)?.text;
         work.changed(file, before.get(file)?.text ?? null, text ?? null, Date.now());
         for (const { step } of made)
-          if (step.file === file) work.stepped(file, step.ops, files.get(file), Date.now());
+          if (step.file === file)
+            work.stepped(file, { key: stampKey(step), ops: step.ops }, files.get(file), Date.now());
         if (text === undefined) ownTexts.delete(file);
         else if (designFileKind(file) === "screen") ownTexts.set(file, text);
       }
@@ -2314,7 +2317,10 @@ export function createDesignSession(
             }
             const took = new Set(answer.took.map(stampKey));
             for (const { step } of batch)
-              if (took.has(stampKey(step))) kept.set(stampKey(step), step);
+              if (took.has(stampKey(step))) {
+                kept.set(stampKey(step), step);
+                heldSteps.add(stampKey(step));
+              }
             // A step the Mate would not take (not this Mate's seat) is not kept.
             const refused = batch.filter(({ step }) => !took.has(stampKey(step)));
             pending = pending.filter((one) => !batch.includes(one));
@@ -2774,7 +2780,9 @@ export function createDesignSession(
               claims.set(writer.id, { screen: file, over: writer.screen });
           }
           const saved = text?.who ?? [];
-          const lost = work.changedBy(file, was?.text ?? null, text ?? null, Date.now());
+          const lost = work.changedBy(file, was?.text ?? null, text ?? null, Date.now(), (step) =>
+            heldSteps.has(step),
+          );
           // The Mate's own agent draws what it was asked to, and an earlier state is brought back whole.
           // A page taken away tells nobody: a person's doing while no turn of the Mate runs.
           const asked =

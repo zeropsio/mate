@@ -56,6 +56,8 @@ interface Thing {
   label: string;
   tag: string;
   at: number;
+  /** The last step of the person's on it (`seat:clock`): judged only once the Mate holds it. */
+  step: string;
 }
 
 /** A page's elements by id, with what each holds: Layers' name, tag, class tokens, attributes. */
@@ -102,7 +104,7 @@ export function ownWork() {
   const files = new Map<string, { readonly without: string; readonly at: number }>();
   /** The person's things by file and id. */
   const things = new Map<string, Map<string, Thing>>();
-  const thingOf = (file: string, id: string, now: number): Thing => {
+  const thingAt = (file: string, id: string, now: number): Thing => {
     const here = things.get(file) ?? new Map<string, Thing>();
     things.set(file, here);
     const one = here.get(id) ?? {
@@ -115,6 +117,7 @@ export function ownWork() {
       label: "",
       tag: "",
       at: now,
+      step: "",
     };
     one.at = now;
     here.set(id, one);
@@ -133,21 +136,31 @@ export function ownWork() {
      * made, set or deleted, and of what they had, only what still stands so (an undo of their own
      * takes it off).
      */
-    stepped: (file: string, ops: ReadonlyArray<Op>, shown: DesignText | undefined, now: number) => {
+    stepped: (
+      file: string,
+      step: { readonly key: string; readonly ops: ReadonlyArray<Op> },
+      shown: DesignText | undefined,
+      now: number,
+    ) => {
       if (!hasIds(file)) return;
-      for (const op of ops) {
-        if (op.op === "insert") thingOf(file, op.id, now).made = true;
+      const thingOf = (id: string) => {
+        const one = thingAt(file, id, now);
+        one.step = step.key;
+        return one;
+      };
+      for (const op of step.ops) {
+        if (op.op === "insert") thingOf(op.id).made = true;
         else if (op.op === "delete")
-          for (const id of [op.id, ...op.ids]) thingOf(file, id, now).deleted = true;
+          for (const id of [op.id, ...op.ids]) thingOf(id).deleted = true;
         else if (op.op === "style") {
-          const one = thingOf(file, op.id, now);
+          const one = thingOf(op.id);
           for (const token of op.drop) mark(one, token, false);
           for (const token of op.add) mark(one, token, true);
         } else if (op.op === "class") {
-          const one = thingOf(file, op.id, now);
+          const one = thingOf(op.id);
           mark(one, op.name, op.to);
-        } else if (op.op === "attr") thingOf(file, op.id, now).attrs.set(op.name, op.to);
-        else if (op.op === "text") thingOf(file, op.id, now).words = op.to;
+        } else if (op.op === "attr") thingOf(op.id).attrs.set(op.name, op.to);
+        else if (op.op === "text") thingOf(op.id).words = op.to;
       }
       const here = things.get(file);
       if (here === undefined) return;
@@ -188,6 +201,11 @@ export function ownWork() {
       before: string | null,
       after: DesignText | null,
       now: number,
+      /**
+       * Whether the Mate holds a step of the person's (`seat:clock`): a later file that lacks what a
+       * step on its way did was made before it, and takes nothing.
+       */
+      holds: (step: string) => boolean = () => true,
     ): WorkTaken | null => {
       const held = files.get(file);
       // The page itself taken away under the person's recent work: theirs is nothing at all.
@@ -227,6 +245,7 @@ export function ownWork() {
           here.delete(id);
           continue;
         }
+        if (!holds(one.step)) continue;
         const standing = stands.get(id);
         const said = { file, label: one.label, tag: one.tag };
         if (one.deleted) {
