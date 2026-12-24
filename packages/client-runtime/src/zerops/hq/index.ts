@@ -95,4 +95,4 @@ export {
   type HqRevealRecord,
 } from "./chief.ts";
 
-export { problemPresentation, problemSaid, problemsFix, unverifiedStops } from "./problems.ts";
+export { environmentFindings, problemPresentation, problemSaid, problemsFix } from "./problems.ts";

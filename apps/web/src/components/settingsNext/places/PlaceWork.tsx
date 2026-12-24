@@ -50,7 +50,7 @@ import {
 } from "@t3tools/client-runtime/zerops/flow";
 import { environmentTitle } from "@t3tools/client-runtime/zerops/work/placeLine";
 import type { RunningLine } from "@t3tools/client-runtime/zerops/activity/runningNow";
-import { deployAnswerSaid, unverifiedStops } from "@t3tools/client-runtime/zerops/hq";
+import { deployAnswerSaid, environmentFindings } from "@t3tools/client-runtime/zerops/hq";
 import { changeWorkTitle } from "@t3tools/client-runtime/zerops/work/workTitle";
 import { agoWords } from "@t3tools/shared/timeWords";
 import { Atom } from "effect/reactivity";
@@ -547,7 +547,7 @@ function usePlaceWork({
     (platform.state === "unread" || platform.state === "reading" || flow.releasesRead === "unread");
   const tierStops =
     declared === undefined ? [] : stopTierStops({ tierStops: declared.tierStops, platform });
-  const stopsUnverified = unverifiedStops(appProblems, projectId);
+  const findings = environmentFindings(appProblems, projectId);
 
   const placeName = environmentTitle(stop.tier, stop.name);
   const headerLine =
@@ -964,22 +964,12 @@ function usePlaceWork({
     };
   };
   const serviceExtras =
-    stopsUnverified.length === 0 && otherDeploys === undefined ? undefined : (
+    findings.length === 0 && otherDeploys === undefined ? undefined : (
       <>
-        {stopsUnverified.length === 0 ? null : (
-          // Never drawn as stopped: HQ has not confirmed it, and says so until it does.
-          <div className="grid gap-2" data-place-stop-unverified="">
-            <Text render={<p />} variant="description">
-              Stop not confirmed:{" "}
-              {[
-                ...new Set(
-                  stopsUnverified.flatMap(({ where }) =>
-                    where.service === undefined ? [] : [where.service],
-                  ),
-                ),
-              ].join(", ") || "a service"}
-            </Text>
-            <HqProblems problems={stopsUnverified} />
+        {findings.length === 0 ? null : (
+          // Each finding's own first line names the service and what it lacks.
+          <div data-place-findings="">
+            <HqProblems problems={findings} />
           </div>
         )}
         {otherDeploys === undefined ? null : (

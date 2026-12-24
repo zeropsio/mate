@@ -1325,7 +1325,7 @@ export const OWNER_MAP: ReadonlyArray<OwnerRow> = [
   {
     concept: "HQ findings",
     owner: [`${RUNTIME}/hq/problems.ts`],
-    answer: ["problemPresentation", "problemSaid", "problemsFix", "unverifiedStops"],
+    answer: ["environmentFindings", "problemPresentation", "problemSaid", "problemsFix"],
     derive: [],
     read: "HQ's findings on a rollout are said through `problemSaid`, one statement each with who acts next; a sheet's fix comes from `problemsFix`",
   },

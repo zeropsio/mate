@@ -161,6 +161,22 @@ const PROBLEM_WORDS: Readonly<Record<string, PersonWords>> = {
     what: () => "This release was refused without a reason.",
     next: AGAIN,
   },
+  service_stop_unverified: {
+    what: (s) => `${s} may still run: its stop isn't confirmed.`,
+    next: "Look at the service in the Platform, and stop it there if it still runs.",
+  },
+  service_start_unverified: {
+    what: (s) => `${s} may not run: its start isn't confirmed.`,
+    next: "Look at the service in the Platform, and start it there if it doesn't run.",
+  },
+  service_credential_unverified: {
+    what: () => "Mate has no working access to this environment.",
+    next: "An administrator has to restore Mate's access to it.",
+  },
+  service_observation_unverified: {
+    what: () => "This environment's services couldn't be read.",
+    next: "Deploy again; if it repeats, look at the environment in the Platform.",
+  },
   service_settings_unverified: {
     what: (_service, _tier, problem) => settingsUnwritten(problem),
     next: settingsAgain,
@@ -212,16 +228,22 @@ export function problemSaid(problem: HqProblem) {
   return { what, next: said, asksMate, details };
 }
 
+/** HQ's findings about what it asked of an environment's services, whichever act it was. */
+const SERVICE_FINDING = /^service_\w+_unverified$/;
+
 /**
- * HQ's open findings that a service stop it asked for in this Zerops project is not confirmed. Each
- * stands until HQ's next verdict on the same rollout replaces it; none says the service stopped.
+ * HQ's open findings about the services of this Zerops project: something it asked of them (a stop, a
+ * start, a restart, settings, variables) did not happen or is not confirmed, or it could not ask.
+ * Every one is a person's to act on, so none is left out by its name, a kind HQ adds later neither.
+ * A deploy's finding names its operation and stands at that deploy (`deployCauseOf`), and a release's
+ * belongs to its sheet. Each stands until HQ's next verdict replaces it.
  */
-export function unverifiedStops(
+export function environmentFindings(
   problems: ReadonlyArray<HqProblem> | undefined,
   projectId: string,
 ): ReadonlyArray<HqProblem> {
   return (problems ?? []).filter(
-    ({ code, where }) => code === "service_stop_unverified" && where.projectId === projectId,
+    ({ code, where }) => SERVICE_FINDING.test(code) && where.projectId === projectId,
   );
 }
 
