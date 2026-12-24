@@ -50,6 +50,7 @@ import { editOps } from "@t3tools/shared/design/editOps";
 import {
   applyOps,
   fileOps,
+  type Id,
   type IdMap,
   type IdText,
   type LostOp,
@@ -62,6 +63,7 @@ import { partWords } from "@t3tools/shared/design/parts";
 import { cardEdits } from "@t3tools/shared/design/props";
 import {
   carriedSource,
+  elementOrder,
   followNodes,
   readScreenSource,
   type ScreenSource,
@@ -80,7 +82,7 @@ import {
   type ViewOwner,
 } from "./canvas/viewOwner";
 import { innerEdits } from "./canvas/instanceSets";
-import { changedElements, viewToSee } from "./canvas/undoSight";
+import { viewToSee } from "./canvas/undoSight";
 import { keepMeasured, lastMeasured, measuredFor } from "./pageHeights";
 import { screenNameIn } from "./screenName";
 import type {
@@ -2452,7 +2454,15 @@ export function createDesignSession(
       queue(undos.map((one) => ({ ...one, change: inverse.id })));
       keepNamed();
       if (change.chosen !== undefined) set({ selection: chosenAgain(change) });
-      void seeTakenBack(inverse.files, placesBefore);
+      // What the steps it takes back name, and where a deleted piece stood: what comes into sight.
+      const touched = new Map<string, Id[]>();
+      for (const step of named)
+        for (const op of step.ops)
+          for (const id of "id" in op && typeof op.id === "string"
+            ? [op.id, ...("parent" in op ? [op.parent] : [])]
+            : [])
+            touched.set(step.file, [...(touched.get(step.file) ?? []), id]);
+      void seeTakenBack(inverse.files, placesBefore, touched);
     };
 
     /**
@@ -2485,6 +2495,7 @@ export function createDesignSession(
     const seeTakenBack = async (
       files: DesignChange["files"],
       placesBefore: ReadonlyMap<string, Box>,
+      named: ReadonlyMap<string, ReadonlyArray<Id>>,
     ) => {
       const now = get();
       const boxes: Box[] = [];
@@ -2499,7 +2510,11 @@ export function createDesignSession(
         if (designFileKind(file) !== "screen" || after === null) continue;
         const place = screenBox(now, file);
         if (!place) continue;
-        const nodes = before === null ? [] : changedElements(before, after);
+        // The elements the steps named, by their ids in the page as it stands: the first that stand.
+        const shown = now.files.get(file);
+        const order = shown === undefined ? [] : elementOrder(treeOf(shown.text));
+        const at = (id: Id) => (id === "body" ? undefined : order[shown?.ids?.indexOf(id) ?? -1]);
+        const nodes = before === null ? [] : (named.get(file) ?? []).flatMap((id) => at(id) ?? []);
         // The frame answers once it has the page as it stands after the step.
         const looks = nodes.length > 0 ? ((await frames.get(file)?.looks(nodes)) ?? []) : [];
         if (looks.length === 0) boxes.push(place);

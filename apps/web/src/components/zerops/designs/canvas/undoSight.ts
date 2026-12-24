@@ -1,57 +1,5 @@
-/**
- * What an undo or a redo changed is seen: the elements it changed, found by comparing a screen's
- * text before and after, and the view that holds them, moved no further than it must.
- */
-import type { Box, NodeId } from "@t3tools/shared/design/model";
-import { followNodes, readScreen } from "@t3tools/shared/design/tree";
-
-/** What an element is, for telling whether a change touched it: its tag, attributes and words. */
-const signatureOf = (node: {
-  readonly tag: string;
-  readonly attributes: ReadonlyMap<string, string>;
-  readonly text: string | null;
-}) => `${node.tag}\u0000${[...node.attributes].join("\u0001")}\u0000${node.text ?? ""}`;
-
-/**
- * The outermost elements of `after` that a change from `before` made or changed. Only taken away:
- * the elements that held what went. None: nothing of the page's elements changed (its title).
- */
-export function changedElements(before: string, after: string): ReadonlyArray<NodeId> {
-  const old = readScreen(before);
-  const now = readScreen(after);
-  const followed = followNodes(old, now, [...old.nodes.keys()]);
-  const kept = new Set(followed.values());
-  const changed = new Set<NodeId>();
-  for (const id of now.nodes.keys()) {
-    if (id === now.body) continue;
-    if (!kept.has(id)) changed.add(id);
-  }
-  for (const [from, to] of followed) {
-    const was = old.nodes.get(from);
-    const is = now.nodes.get(to);
-    if (!was || !is || to === now.body) continue;
-    if (signatureOf(was) !== signatureOf(is)) changed.add(to);
-  }
-  // What only went: the element that held it, as it stands now.
-  if (changed.size === 0) {
-    for (const [from, node] of old.nodes) {
-      if (followed.has(from) || node.parent === null) continue;
-      const holder = followed.get(node.parent);
-      if (holder !== undefined && holder !== now.body) changed.add(holder);
-    }
-  }
-  const within = (id: NodeId) => {
-    for (
-      let at = now.nodes.get(id)?.parent ?? null;
-      at !== null;
-      at = now.nodes.get(at)?.parent ?? null
-    ) {
-      if (changed.has(at)) return true;
-    }
-    return false;
-  };
-  return [...changed].filter((id) => !within(id));
-}
+/** What an edit or an undo changed is seen: the view that brings it in sight, moved no further than it must. */
+import type { Box } from "@t3tools/shared/design/model";
 
 export interface ViewRoom {
   readonly left: number;
