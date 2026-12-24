@@ -119,7 +119,8 @@ import { parsePieceDiff } from "../crewPieceDiff.ts";
 import { CrewIntegration } from "../CrewIntegration.ts";
 import { makeOver, type CrewMemoryRecords } from "../CrewMemory.ts";
 import { CrewReads } from "../CrewReads.ts";
-import { crewMatePress, crewOpenRunLine, crewPlanWords } from "../crewMateVerbs.ts";
+import { crewCardTool } from "../crewCard.ts";
+import { crewMatePress, crewOpenRunLines, crewPlanWords } from "../crewMateVerbs.ts";
 import {
   CrewMateHost,
   CrewThreadDirectory,
@@ -219,7 +220,7 @@ export interface CrewFront {
   readonly mateCopies: CrewDeliveryContextShape["mateCopies"];
   /** The cards in a conversation that live runs of the Mate's crews were started from. */
   readonly cardItemsIn: (conversationId: ConversationId) => Effect.Effect<ReadonlyArray<string>>;
-  /** The Mate's crews' open runs, a line each, for a run of a conversation (`OpenCrewRuns`). */
+  /** The Mate's crews' open runs as a run of a conversation hears them (`OpenCrewRuns`). */
   readonly openRunsFor: (conversationId: ConversationId) => Effect.Effect<ReadonlyArray<string>>;
 }
 
@@ -2093,29 +2094,38 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
         frontOfMember(member)?.toolHost.postCompact(member, summary) ?? Effect.void,
     };
 
+    /** The Mate's applied crews, as its verbs and its card tell them apart. */
+    const verbCrews = Effect.gen(function* () {
+      const crews: Array<VerbCrew> = [];
+      for (const id of yield* SubscriptionRef.get(crewList)) {
+        const front = fronts.get(id);
+        const current = front === undefined ? undefined : yield* front.state;
+        if (current?.applied == null) continue;
+        crews.push({
+          id,
+          name: current.applied.definition.name.trim(),
+          atWork: isAtWork(current),
+          asks: mateAsksOf(current).map((ask) => ask.number),
+          startHeld: (current.starting?.held ?? []).length > 0,
+        });
+      }
+      return crews;
+    });
+
     /** The Mate's verbs reach the crew they mean (`crewOfVerb`), whichever its view follows. */
     const mateHost: CrewMateHost["Service"] = {
       steer: (threadId, verb) =>
         Effect.gen(function* () {
-          const crews: Array<VerbCrew> = [];
-          for (const id of yield* SubscriptionRef.get(crewList)) {
-            const front = fronts.get(id);
-            const current = front === undefined ? undefined : yield* front.state;
-            if (current?.applied == null) continue;
-            crews.push({
-              id,
-              name: current.applied.definition.name.trim(),
-              atWork: isAtWork(current),
-              asks: mateAsksOf(current).map((ask) => ask.number),
-              startHeld: (current.starting?.held ?? []).length > 0,
-            });
-          }
-          const meant = crewOfVerb(crews, verb);
+          const meant = crewOfVerb(yield* verbCrews, verb);
           if (meant.kind === "refused") return { text: meant.text, isError: true };
           const front = yield* frontOf(meant.kind === "crew" ? meant.id : yield* shownCrew);
           return yield* front.steer(threadId, verb);
         }),
     };
+
+    yield* policies.verbs
+      .install({ toolsFor: () => [crewCardTool(verbCrews)] })
+      .pipe(Scope.provide(scope));
 
     const activation = crewActivation(
       installer.pipe(
@@ -2158,11 +2168,7 @@ const makeEngineCrew = (installer: EngineCrewPolicyInstaller) =>
           ? Effect.succeed([])
           : Effect.map(
               Effect.forEach([...fronts.values()], (front) => front.service.latest),
-              (crews) =>
-                crews.flatMap((crew) => {
-                  const line = crewOpenRunLine(crew);
-                  return line === null ? [] : [line];
-                }),
+              crewOpenRunLines,
             ),
     });
 

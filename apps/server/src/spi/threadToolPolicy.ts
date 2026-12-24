@@ -38,6 +38,11 @@ export interface ThreadTool {
   readonly name: string;
   readonly description: string;
   readonly inputSchema: JsonSchema.JsonSchema;
+  /**
+   * Its description says when to call it, so a driver that lists tools by name and loads one on
+   * demand (Claude Code) sends this one whole.
+   */
+  readonly inEveryRequest?: boolean;
   readonly run: (
     input: unknown,
   ) => Effect.Effect<{ readonly text: string; readonly isError: boolean }>;

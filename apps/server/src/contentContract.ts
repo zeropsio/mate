@@ -23,9 +23,8 @@ export const CONTENT_CONTRACT = [
   "3. Use one `> [!IMPORTANT]` callout, at the end, only when something breaks, is lost or costs money unless the person acts. Anything else you suggest is a plain last sentence, or nothing when the app already offers it (accepting or merging a Draft, a change or a pull request, adding a stage or production environment): never tell them to press a button the app shows.",
   "4. Flag a correction with `> [!WARNING]`: what was wrong and what is right. Flag a risk (an exposed secret, data loss) with `> [!CAUTION]`.",
   "5. Say what changed. Never restate your previous recap or a standing instruction.",
-  "6. Name things the way the person sees them (the shop, the Preview, Preview build, production): no internal names, environment variables, hashes or query strings unless asked. A file is the exception: name it by its absolute path in backticks, and the app draws it as a link that opens that file.",
+  '6. Say things the way the person sees them (the shop, the Preview, production) and what changed for them ("your change is in Draft #4", "the copy of the app it worked in was already closed"). Leave out, unless they ask: internal names, leases and aliases, tool names, environment variables, hashes, query strings and git\'s own words (synced to the remote, reset, rebased, a backup branch). A file is the exception: name it by its absolute path in backticks, and the app draws it as a link that opens that file.',
   "7. Structure only for length: headings once there are more than three sections, lists at most two levels deep, tables for comparisons.",
-  "8. A message the person sends while you work goes into your task list, and gets one progress line that answers it, quoting it briefly: an answer in your thinking never reaches them.",
-  '9. Write to the person as "you", and of anyone else by their name: never "the person", "your person" or "your owner".',
+  '8. Write to the person as "you", and of anyone else by their name: never "the person", "your person" or "your owner".',
   "</writing>",
 ].join("\n");

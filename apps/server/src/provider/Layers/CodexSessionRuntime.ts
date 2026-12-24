@@ -632,7 +632,7 @@ function buildCodexTurnInstructions(input: {
   readonly modelName?: string;
   readonly effort?: EffectCodexSchema.V2TurnStartParams__ReasoningEffort;
   readonly persona?: string;
-  readonly zcp: boolean;
+  readonly person: boolean;
 }): Pick<CodexTurnStartParamsWithCollaborationMode, "collaborationMode" | "additionalContext"> {
   const model = normalizeCodexModelSlug(input.model) ?? DEFAULT_MODEL;
   const reasoningEffort = input.effort ?? "medium";
@@ -653,8 +653,7 @@ function buildCodexTurnInstructions(input: {
     // Every turn carries Mate's context: default-mode turns arrive without a mode.
     additionalContext: buildCodexAdditionalContext(
       { model, modelName: input.modelName, reasoningEffort },
-      input.persona,
-      input.zcp,
+      { persona: input.persona, person: input.person },
     ),
   };
 }
@@ -698,8 +697,8 @@ function buildTurnStartParams(input: {
     ...(input.modelName ? { modelName: input.modelName } : {}),
     ...(input.effort ? { effort: input.effort } : {}),
     ...(input.persona !== undefined ? { persona: input.persona } : {}),
-    // A crewmate's setup turns zcp's server off (`codexThreadSetup`).
-    zcp: input.overrides === undefined,
+    // A crewmate's turn has its setup's overrides (`codexThreadSetup`).
+    person: input.overrides === undefined,
   });
 
   return decodeCodexTurnStartParamsWithCollaborationMode({

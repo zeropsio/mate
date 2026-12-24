@@ -2,7 +2,7 @@ import { SessionSubject, ZEROPS_SUBJECT_PREFIX, ZeropsUserId } from "@t3tools/co
 import { expect, it } from "vite-plus/test";
 
 import type { TurnPrincipal } from "../ZeropsTurnAdmission.ts";
-import { crewMatePress, crewOpenRunLine, crewPlanWords } from "./crewMateVerbs.ts";
+import { crewMatePress, crewOpenRunLines, crewPlanWords } from "./crewMateVerbs.ts";
 import {
   CrewWorld,
   OPTIONS,
@@ -211,7 +211,7 @@ it("CM-READMODELS: The Mate reads each crewmate's agent, model and effort, and o
 });
 
 // witness: apps/server/src/zerops/crew/crewMateVerbs.ts |   if (crewRunActive(run)) { →   if (run !== null) {
-it("CM-OPENRUN: Every turn of a Mate hears each of its crews' open runs, also one the person started from the Board: the crew, its task and what it waits on the person for, as its card says it; a run that ended is heard no more; breaks: asked about its open work, the Mate denies its own crew's run, or names one long over", () => {
+it("CM-OPENRUN: Every turn of a Mate hears each of its crews' open runs, also one the person started from the Board: the crew, its task and what it waits on the person for, as its card says it, and that it tells the lead at once what changed on its side; a run that ended is heard no more; breaks: asked about its open work, the Mate denies its own crew's run, or names one long over, or a crew builds on a service the Mate has moved", () => {
   const w = new CrewWorld();
   w.apply({ ...home(lead(), writer("backend")), leadAsksFirst: true });
   w.press({
@@ -227,13 +227,17 @@ it("CM-OPENRUN: Every turn of a Mate hears each of its crews' open runs, also on
     plan: [{ owner: "backend", title: "Ship hull", brief: "Ship hull." }],
   });
   const view = { crews: [], epoch: 1, logins: {}, devHosts: {}, memory: {}, context: {} };
-  const open = crewOpenRunLine(crewSnapshotOf(w.state, { ...view, nowMs: w.now }));
+  const open = crewOpenRunLines([crewSnapshotOf(w.state, { ...view, nowMs: w.now })]);
   w.press({ _tag: "stop", runId: w.state.run!.id });
-  const ended = crewOpenRunLine(crewSnapshotOf(w.state, { ...view, nowMs: w.now }));
+  const ended = crewOpenRunLines([crewSnapshotOf(w.state, { ...view, nowMs: w.now })]);
   expect([
-    ["Game team", "Space shooter", "t-board", "Accept Lead's plan"].filter(
-      (fact) => !open?.includes(fact),
-    ),
+    [
+      "Game team",
+      "Space shooter",
+      "t-board",
+      "Accept Lead's plan",
+      "crew_tell_lead and own",
+    ].filter((fact) => !open.join("\n").includes(fact)),
     ended,
-  ]).toEqual([[], null]);
+  ]).toEqual([[], []]);
 });

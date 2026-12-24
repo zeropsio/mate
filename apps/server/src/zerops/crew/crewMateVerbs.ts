@@ -9,7 +9,7 @@
  * never stops or finishes the crew, and neither does the crew's own work: a crewmate's thread has
  * no verb.
  * Reading the crew's plan presses nothing, so any turn may read it (`crewPlanWords`). And every
- * turn hears each crew's open run in a line (`crewOpenRunLine`), whoever opened it, since a run the
+ * turn hears each crew's open run in a line (`crewOpenRunLines`), whoever opened it, since a run the
  * person started from the Board or the crew's card tells the Mate nothing until its report.
  *
  * Three verbs are the Mate's own, which the crew's own turn in the Mate's conversation carries:
@@ -320,4 +320,17 @@ export const crewOpenRunLine = (crew: CrewSnapshot): string | null => {
   if (upNext === undefined) return null;
   const behind = upNext.behind === undefined ? "" : ` once crew "${upNext.behind}" ends its turn`;
   return `${name} starts a run on ${task(upNext.task ?? title, upNext.from?.task)}${behind}.`;
+};
+
+/**
+ * What the Mate owes a crew with an open run without being asked. It stands with the run rather than
+ * only in the tool's description, which an agent that loads its tools on demand has not read yet.
+ */
+const TELL_THE_LEAD =
+  "When something your crew works with changes on your side (a file, a service, a connection, a limit), tell its lead at once with crew_tell_lead and own.";
+
+/** The open runs a turn hears, a line each, with what the Mate owes them; none while no run is open. */
+export const crewOpenRunLines = (crews: ReadonlyArray<CrewSnapshot>): ReadonlyArray<string> => {
+  const lines = crews.flatMap((crew) => crewOpenRunLine(crew) ?? []);
+  return lines.length === 0 ? [] : [...lines, TELL_THE_LEAD];
 };

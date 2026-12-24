@@ -168,6 +168,7 @@ function getEffectiveClaudeAgentEffort(
 
 // Model and effort can change after this session-level prompt is set.
 const CLAUDE_INSTRUCTIONS = buildRuntimeInstructions({ harness: "Claude Code" });
+const CREWMATE_INSTRUCTIONS = buildRuntimeInstructions({ harness: "Claude Code", person: false });
 /** The text a preset system prompt appends, when it is one. */
 const presetAppend = (systemPrompt: ClaudeQueryOptions["systemPrompt"]) =>
   typeof systemPrompt === "object" && !Array.isArray(systemPrompt) && "append" in systemPrompt
@@ -463,7 +464,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
       const startInstructions =
         threadSetup === undefined
           ? ((yield* currentInstructions(undefined)) ?? CLAUDE_INSTRUCTIONS)
-          : CLAUDE_INSTRUCTIONS;
+          : CREWMATE_INSTRUCTIONS;
       const baseQueryOptions: ClaudeQueryOptions = {
         ...(input.cwd ? { cwd: input.cwd } : {}),
         // Kept for the log: why the stream died, when it dies.

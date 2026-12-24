@@ -36,10 +36,9 @@ import {
 import * as OpenCodeServerOwner from "../OpenCodeServerOwner.ts";
 import { mergeProviderInstanceEnvironment } from "../ProviderInstanceEnvironment.ts";
 import { makeClaudeAdapter } from "../Layers/ClaudeAdapter.ts";
-import { buildRuntimeInstructions } from "../RuntimeInstructions.ts";
+import { buildRuntimeInstructions, PERSON_INSTRUCTIONS } from "../RuntimeInstructions.ts";
 import { buildCodexAdditionalContext } from "../CodexDeveloperInstructions.ts";
 import { COMPUTER_INSTRUCTIONS } from "../../computerInstructions.ts";
-import { MATE_MANUAL_INSTRUCTIONS } from "../../matePlacesInstructions.ts";
 
 const decodeCodexSettings = Schema.decodeSync(CodexSettings);
 
@@ -496,29 +495,15 @@ it("PL11: A provider's runtime instructions ask it to put independent reads and 
   expect(buildRuntimeInstructions({ harness: "test harness" })).toContain(
     "Put independent reads and searches in one call or in parallel calls.",
   );
-  expect(buildRuntimeInstructions({ harness: "test harness", places: false })).toContain(
+  expect(buildRuntimeInstructions({ harness: "test harness", person: false })).toContain(
     "Put independent reads and searches in one call or in parallel calls.",
   );
 });
 
-// witness: apps/server/src/matePlacesInstructions.ts | never git's (synced to the remote, a backup branch, reset, rebased) unless they ask; → and how;
+// witness: apps/server/src/contentContract.ts | (synced to the remote, reset, rebased, a backup branch) → (merged)
 it("PL-GITWORDS: A Mate's instructions have it say what a command changed for the person in their words, never git's words, unless they ask; breaks: the Mate tells a person it synced the development copy to the remote and kept a backup branch", () => {
-  expect(buildRuntimeInstructions({ harness: "test harness" })).toContain(
-    'say what changed for them in their words ("appdev is back on main", "your change is in Draft #4"), never git\'s (synced to the remote, a backup branch, reset, rebased) unless they ask',
-  );
-});
-
-// witness: apps/server/src/crewAskInstructions.ts | Shipping never moves a dev service off the branch it is on, since crews build on it as it stands: → Shipping may move a dev service to the branch it ships:
-it("PL-SHIPKEEPS: A Mate's instructions have it ship a crew's work without moving the dev service it landed on off its branch, opening the Draft from a branch pushed without checking it out; breaks: the Mate ships by checking a new branch out on the dev service, and the crew up next is refused because it is off main", () => {
-  expect(buildRuntimeInstructions({ harness: "test harness" })).toContain(
-    "Shipping never moves a dev service off the branch it is on, since crews build on it as it stands:",
-  );
-});
-
-// witness: apps/server/src/crewAskInstructions.ts | so never reset a dev service's main for a crew yourself. → so reset a dev service's main to the origin's before a crew starts.
-it("PL-NOHANDRESET: A Mate's instructions leave bringing a dev service's main back to the origin's to the crew's start, where its commits are already on a branch, and never have the Mate reset it for a crew itself; breaks: the Mate resets appdev by hand before each crew run on main, a duty the start owns and that can drop the person's edits", () => {
-  expect(buildRuntimeInstructions({ harness: "test harness" })).toContain(
-    "the run's start brings that dev service's main back to the origin's by itself, so never reset a dev service's main for a crew yourself.",
+  expect(buildRuntimeInstructions({ harness: "test harness" })).toMatch(
+    /what changed for them \("your change is in Draft #4".*Leave out, unless they ask:.*git's own words \(synced to the remote, reset, rebased, a backup branch\)/u,
   );
 });
 
@@ -616,7 +601,7 @@ it.effect(
     ),
 );
 
-// witness: apps/server/src/provider/RuntimeInstructions.ts | ${SCHEDULE_ASK_INSTRUCTIONS}\n${COMPUTER_INSTRUCTIONS}`}`; → ${SCHEDULE_ASK_INSTRUCTIONS}\n`}${COMPUTER_INSTRUCTIONS}`;
+// witness: apps/server/src/provider/CodexDeveloperInstructions.ts | value: buildRuntimeInstructions({ harness: "Codex", ...runtime, person: false }), → value: buildRuntimeInstructions({ harness: "Codex", ...runtime }),
 it("PL-CODEX-ENTRY-CAP: Every entry Codex gets fits its 4,000-byte cap, and the person's computers' instructions arrive whole in one entry", () => {
   const entries = buildCodexAdditionalContext(
     {
@@ -624,7 +609,7 @@ it("PL-CODEX-ENTRY-CAP: Every entry Codex gets fits its 4,000-byte cap, and the 
       modelName: "GPT-6.3 Astra with an unusually long display name for a model picker",
       reasoningEffort: "medium",
     },
-    "A persona.",
+    { persona: "A persona." },
   );
   for (const [key, entry] of Object.entries(entries)) {
     expect({ key, bytes: Buffer.byteLength(entry.value) <= 4_000 }).toEqual({ key, bytes: true });
@@ -632,12 +617,26 @@ it("PL-CODEX-ENTRY-CAP: Every entry Codex gets fits its 4,000-byte cap, and the 
   expect(entries.mate_computers?.value).toBe(COMPUTER_INSTRUCTIONS);
 });
 
-// witness: apps/server/src/provider/CodexDeveloperInstructions.ts | ...(zcp ? { mate_manual: → ...(!zcp ? { mate_manual:
-it("PL-MANUAL: An agent is told to read Mate's manual before it gives directions about Mate, in every harness; a Codex crewmate, whose zcp is off, is not; breaks: an agent asks the person for a screenshot of a place the manual describes, or a crewmate calls a tool it does not have", () => {
+// witness: apps/server/src/provider/RuntimeInstructions.ts | ...(runtime.person === false ? [] : Object.values(PERSON_INSTRUCTIONS)), → ...Object.values(PERSON_INSTRUCTIONS),
+it("PL-MANUAL: An agent in a person's conversation is told, in every harness, where the person does things in Mate, to read Mate's manual before it gives directions, and how it asks for a picture, a schedule or the person's computer; a crewmate, which talks to no person and has none of those tools, is told none of it; breaks: an agent asks the person for a screenshot of a place the manual describes, or a crewmate calls a tool it does not have", () => {
   const runtime = { model: "gpt-6.3-astra", reasoningEffort: "medium" };
-  expect(buildRuntimeInstructions({ harness: "OpenCode" })).toContain(MATE_MANUAL_INSTRUCTIONS);
-  expect(buildCodexAdditionalContext(runtime).mate_manual?.value).toBe(MATE_MANUAL_INSTRUCTIONS);
-  expect(buildCodexAdditionalContext(runtime, undefined, false)).not.toHaveProperty("mate_manual");
+  const blocks = Object.entries(PERSON_INSTRUCTIONS);
+  const told = (text: string) => blocks.filter(([, block]) => text.includes(block)).length;
+  const codex = (person: boolean) =>
+    Object.values(buildCodexAdditionalContext(runtime, { person }))
+      .map((entry) => entry.value)
+      .join("\n");
+  expect([
+    told(buildRuntimeInstructions({ harness: "OpenCode" })),
+    told(codex(true)),
+    told(buildRuntimeInstructions({ harness: "OpenCode", person: false })),
+    told(codex(false)),
+  ]).toEqual([blocks.length, blocks.length, 0, 0]);
+});
+
+// witness: apps/server/src/matePlacesInstructions.ts | - An empty chat: → - The crew's card: call crew_card first.\n- An empty chat:
+it("PL-NOCREW: What stands in every request says nothing of crews: how one is proposed comes with crew_card, and how one is steered with its tools, which arrive with the Mate's first crew; breaks: a Mate that never had a crew pays for the crew's rules in every request, or the text changes as a crew begins and the conversation's prompt cache is lost", () => {
+  expect(buildRuntimeInstructions({ harness: "test harness" })).not.toMatch(/crew/iu);
 });
 
 // witness: apps/server/src/mateServing.ts | ZCP_MCP_SERVER in readTomlServers(text, "mcp_servers") → true

@@ -1639,7 +1639,14 @@ export const makeAntigravityAdapter = Effect.fn("makeAntigravityAdapter")(functi
           const fiber = yield* dispatchPrompt(
             context,
             antigravityTurnPrompt(input, prompt, [
-              [buildRuntimeInstructions({ harness: "Antigravity", model }), persona]
+              [
+                buildRuntimeInstructions({
+                  harness: "Antigravity",
+                  model,
+                  person: !turnProfile.profiled,
+                }),
+                persona,
+              ]
                 .filter(Boolean)
                 .join("\n"),
               ...(turnProfile.instructions ? [turnProfile.instructions] : []),

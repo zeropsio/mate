@@ -22,6 +22,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 
+import { BUNDLED_MODEL_MANIFEST } from "../provider/ModelManifest.ts";
 import { ProviderInstanceRegistry } from "../provider/Services/ProviderInstanceRegistry.ts";
 import { ProviderRegistry } from "../provider/Services/ProviderRegistry.ts";
 import type { ThreadProfileSupport } from "./threadToolPolicy.ts";
@@ -42,6 +43,10 @@ const providerAuthDisagrees = (
   const status = providers.find((provider) => provider.instanceId === instanceId)?.auth.status;
   return status !== undefined && status !== "unknown" && status !== verified;
 };
+
+/** The models a driver offers now, strongest first, as the bundled model manifest lists them. */
+export const currentModelsOf = (driver: "claudeAgent" | "codex"): ReadonlyArray<string> =>
+  BUNDLED_MODEL_MANIFEST.currentModels[driver] ?? [];
 
 /** A configured instance's coding agent, as owned code needs it. */
 export interface ProviderInstanceAgent {

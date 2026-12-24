@@ -27,6 +27,15 @@ each option on its way to the agent, and the Claude Code facts that path relies 
   compaction folded away the copy its earlier message carried) gets the current ones once, leading
   its next message (`apps/server/src/resumedInstructions.ts`). Each resend therefore means the
   current text differs from the session's system prompt.
+- **What an agent hears in every request is said in one place.** Zerops and the code are zcp's to
+  tell, in the rules file it writes into the project. The person and the app are Mate's
+  (`PERSON_INSTRUCTIONS` in `apps/server/src/provider/RuntimeInstructions.ts`), after how the
+  agent writes, which a crewmate hears too. A rule about one tool stands in that tool's description.
+- **A crew's rules are not in that text.** `crew_card`, in every request, answers with the form of
+  the card that proposes a crew or its next run, by how the Mate's crews stand at that call. How a
+  Mate steers a crew stands in the crew's tools, which the conversation gets with the Mate's first
+  crew. So a crew that begins changes no instructions: the prompt cache holds, and the running
+  Claude session is closed once, at rest, to take the tools.
 
 ## Context size and compaction
 

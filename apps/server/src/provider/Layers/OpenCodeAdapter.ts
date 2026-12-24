@@ -2213,6 +2213,7 @@ export function makeOpenCodeAdapter(
           harness: "OpenCode",
           model: slug,
           imageInput: model === undefined ? undefined : openCodeModelReadsImages(model),
+          person: !turnProfile.profiled,
         }),
         persona,
         turnProfile.instructions,

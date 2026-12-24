@@ -1,3 +1,4 @@
+import type { McpSdkServerConfigWithInstance } from "@anthropic-ai/claude-agent-sdk";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -176,6 +177,58 @@ it.effect(
             Effect.runPromise,
           ),
         ).toEqual({});
+      }),
+    ),
+);
+
+/** What a tool server lists. */
+const listedTools = async (server: McpSdkServerConfigWithInstance) => {
+  const listed = Promise.withResolvers<unknown>();
+  const transport = {
+    onmessage: undefined as ((message: unknown) => void) | undefined,
+    start: async () => {},
+    close: async () => {},
+    send: async (message: unknown) => listed.resolve(message),
+  };
+  await server.instance.connect(transport as never);
+  transport.onmessage?.({ jsonrpc: "2.0", id: 1, method: "tools/list" });
+  const { result } = (await listed.promise) as {
+    readonly result: { readonly tools: ReadonlyArray<{ readonly name: string; _meta?: unknown }> };
+  };
+  return result.tools.map(({ name, _meta }) => ({ name, _meta }));
+};
+
+// witness: apps/server/src/spi/claudeThreadProfile.ts | inEveryRequest === true ? → inEveryRequest === false ?
+it.effect(
+  "SP-UPFRONT: Claude gets a thread tool marked for every request whole, without searching for it, and the others by name until it needs one; breaks: Claude knows crew_card by its name alone, and nothing tells it when to propose a crew",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const tool = (name: string): ThreadTool => ({
+          name,
+          description: "A tool.",
+          inputSchema: { type: "object", properties: {} },
+          run: () => Effect.succeed({ text: "done", isError: false }),
+        });
+        const slot = yield* makeInstallSlot<ThreadToolPolicy>();
+        yield* slot.install({
+          profileFor: () => Effect.succeed(undefined),
+          toolsFor: () =>
+            Effect.succeed([tool("crew_stop_run"), { ...tool("crew_card"), inEveryRequest: true }]),
+        });
+        const { crew } = yield* claudeThreadToolServers(
+          { policies: Option.some(slot), extensions: Option.none() },
+          undefined,
+          {
+            threadId: ThreadId.make("person-thread"),
+            instanceId: ProviderInstanceId.make("claudeAgent"),
+          },
+          Effect.runPromise,
+        );
+        expect(yield* Effect.promise(() => listedTools(crew!))).toEqual([
+          { name: "crew_stop_run", _meta: undefined },
+          { name: "crew_card", _meta: { "anthropic/alwaysLoad": true } },
+        ]);
       }),
     ),
 );

@@ -1,11 +1,6 @@
 import type { ProviderInteractionMode } from "@t3tools/contracts";
 import type { V2TurnStartParams__AdditionalContextEntry } from "effect-codex-app-server/schema";
-import { COMPUTER_INSTRUCTIONS } from "../computerInstructions.ts";
-import { MATE_MANUAL_INSTRUCTIONS, MATE_PLACES_INSTRUCTIONS } from "../matePlacesInstructions.ts";
-import { CREW_ASK_INSTRUCTIONS, CREW_STEER_INSTRUCTIONS } from "../crewAskInstructions.ts";
-import { PICTURE_ASK_INSTRUCTIONS } from "../pictureAskInstructions.ts";
-import { SCHEDULE_ASK_INSTRUCTIONS } from "../scheduleAskInstructions.ts";
-import { buildRuntimeInstructions } from "./RuntimeInstructions.ts";
+import { buildRuntimeInstructions, PERSON_INSTRUCTIONS } from "./RuntimeInstructions.ts";
 
 const CODEX_PLAN_MODE_DEVELOPER_INSTRUCTIONS = `<collaboration_mode># Plan Mode (Conversational)
 
@@ -174,25 +169,28 @@ export function buildCodexDeveloperInstructions(interactionMode: ProviderInterac
  */
 export function buildCodexAdditionalContext(
   runtime: CodexRuntimeInfo,
-  persona?: string,
-  /** Whether the run has zcp's tools: a crewmate's are off, so it hears of no manual. */
-  zcp = true,
+  {
+    persona,
+    person = true,
+  }: {
+    readonly persona?: string | undefined;
+    /** `false` for a crewmate's thread, as `buildRuntimeInstructions` takes it. */
+    readonly person?: boolean;
+  } = {},
 ): Record<string, V2TurnStartParams__AdditionalContextEntry> {
   return {
     mate_runtime: {
       kind: "application",
-      value: buildRuntimeInstructions({ harness: "Codex", ...runtime, places: false }),
+      value: buildRuntimeInstructions({ harness: "Codex", ...runtime, person: false }),
     },
-    // An entry of its own: the runtime entry alone sits near Codex's per-entry cap, and a
-    // command cut across two entries is no command.
-    mate_computers: { kind: "application", value: COMPUTER_INSTRUCTIONS },
-    mate_places: { kind: "application", value: MATE_PLACES_INSTRUCTIONS },
-    ...(zcp ? { mate_manual: { kind: "application", value: MATE_MANUAL_INSTRUCTIONS } } : {}),
-    mate_picture_ask: { kind: "application", value: PICTURE_ASK_INSTRUCTIONS },
-    // Longer than one entry keeps whole: in pieces, so its middle (where a crew builds) is read.
-    ...codexEntriesInPieces("mate_crew_ask", CREW_ASK_INSTRUCTIONS),
-    mate_crew_steer: { kind: "application", value: CREW_STEER_INSTRUCTIONS },
-    mate_schedule_ask: { kind: "application", value: SCHEDULE_ASK_INSTRUCTIONS },
+    ...(person
+      ? Object.fromEntries(
+          Object.entries(PERSON_INSTRUCTIONS).map(([key, value]) => [
+            key,
+            { kind: "application" as const, value },
+          ]),
+        )
+      : {}),
     ...(persona === undefined ? {} : codexEntriesInKeys(CODEX_PERSONA_KEYS, persona)),
   };
 }
@@ -222,19 +220,6 @@ function codexEntriesInKeys(
         // The last key takes any remainder; the text's own length keeps it under the cap.
         value: index === keys.length - 1 ? pieces.slice(index).join("") : (pieces[index] ?? ""),
       },
-    ]),
-  );
-}
-
-/** A fixed text longer than one entry, as entries `key`, `key_2`, … under the cap. */
-function codexEntriesInPieces(
-  key: string,
-  text: string,
-): Record<string, V2TurnStartParams__AdditionalContextEntry> {
-  return Object.fromEntries(
-    splitUnderCodexEntryCap(text).map((value, index) => [
-      index === 0 ? key : `${key}_${index + 1}`,
-      { kind: "application" as const, value },
     ]),
   );
 }

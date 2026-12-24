@@ -1768,6 +1768,7 @@ export function makeGrokAdapter(grokSettings: GrokSettings, options?: GrokAdapte
                           reasoningEffort: normalizeGrokReasoningEffort(
                             requestedTurnReasoningEffort,
                           ),
+                          person: !turnProfile.profiled,
                         }),
                         persona,
                       ]

@@ -1,17 +1,28 @@
 import { CONTENT_CONTRACT } from "../contentContract.ts";
-import { CREW_ASK_INSTRUCTIONS, CREW_STEER_INSTRUCTIONS } from "../crewAskInstructions.ts";
 import { COMPUTER_INSTRUCTIONS } from "../computerInstructions.ts";
 import { MATE_MANUAL_INSTRUCTIONS, MATE_PLACES_INSTRUCTIONS } from "../matePlacesInstructions.ts";
 import { PICTURE_ASK_INSTRUCTIONS } from "../pictureAskInstructions.ts";
 import { SCHEDULE_ASK_INSTRUCTIONS } from "../scheduleAskInstructions.ts";
 
 /**
+ * What a person's thread hears after how it writes, each block under the key Codex sends it by: an
+ * entry of its own there, so none is cut across two. A crewmate hears none of them, since its gate
+ * refuses or lacks everything they name. Zerops and the code are zcp's to tell (its rules file),
+ * and a rule about one tool stands in that tool's description.
+ */
+export const PERSON_INSTRUCTIONS = {
+  mate_places: MATE_PLACES_INSTRUCTIONS,
+  mate_manual: MATE_MANUAL_INSTRUCTIONS,
+  mate_picture_ask: PICTURE_ASK_INSTRUCTIONS,
+  mate_schedule_ask: SCHEDULE_ASK_INSTRUCTIONS,
+  mate_computers: COMPUTER_INSTRUCTIONS,
+} as const;
+
+/**
  * Shared runtime context; omit model and effort when the harness manages them dynamically.
  * `modelName` is the display name users see in the model picker; `model` is the slug.
  * The Mate's content contract follows it, then, for a model that takes no image
- * input, how to verify without seeing, then where the person does things in Mate and how to ask
- * them for a picture or propose a crew or a schedule, then how to work on the person's computer (unless `places`
- * is false: Codex takes each as an entry of its own, so none is cut across two).
+ * input, how to verify without seeing, then `PERSON_INSTRUCTIONS` unless `person` is false.
  */
 export function buildRuntimeInstructions(runtime: {
   readonly harness: string;
@@ -20,7 +31,8 @@ export function buildRuntimeInstructions(runtime: {
   readonly reasoningEffort?: string | undefined;
   /** `false` when the model reads no images; absent when it does or nobody says. */
   readonly imageInput?: boolean | undefined;
-  readonly places?: boolean | undefined;
+  /** `false` for a crewmate's thread, and for Codex, which takes those as entries. */
+  readonly person?: boolean | undefined;
 }): string {
   const harness = toSingleLine(runtime.harness);
   const model = toSingleLine(runtime.model ?? "");
@@ -30,7 +42,13 @@ export function buildRuntimeInstructions(runtime: {
     modelName && modelName !== model ? `${modelName} (model slug: ${model})` : model;
   const modelInfo = model && model !== "auto" && model !== "default" ? `, as ${modelLabel}` : "";
   const effortInfo = effort ? ` with ${effort} reasoning effort` : "";
-  return `<runtime_info>In case you're asked: you are running in Zerops Mate through the ${harness} harness${modelInfo}${effortInfo}. No need to mention this otherwise. You can embed images and videos in your response using Markdown with absolute file paths. Embed a picture's full-size file, never a smaller copy: the conversation fits it to its room, and the person opens, edits and reuses the file you embedded. Put independent reads and searches in one call or in parallel calls.</runtime_info>\n${CONTENT_CONTRACT}\n${runtime.imageInput === false ? `${TEXT_ONLY_INSTRUCTIONS}\n` : ""}${runtime.places === false ? "" : `${MATE_PLACES_INSTRUCTIONS}\n${MATE_MANUAL_INSTRUCTIONS}\n${PICTURE_ASK_INSTRUCTIONS}\n${CREW_ASK_INSTRUCTIONS}\n${CREW_STEER_INSTRUCTIONS}\n${SCHEDULE_ASK_INSTRUCTIONS}\n${COMPUTER_INSTRUCTIONS}`}`;
+  const runtimeInfo = `<runtime_info>In case you're asked: you are running in Zerops Mate through the ${harness} harness${modelInfo}${effortInfo}. No need to mention this otherwise. You can embed images and videos in your response using Markdown with absolute file paths. Embed a picture's full-size file, never a smaller copy: the conversation fits it to its room, and the person opens, edits and reuses the file you embedded. Put independent reads and searches in one call or in parallel calls.</runtime_info>`;
+  return [
+    runtimeInfo,
+    CONTENT_CONTRACT,
+    ...(runtime.imageInput === false ? [TEXT_ONLY_INSTRUCTIONS] : []),
+    ...(runtime.person === false ? [] : Object.values(PERSON_INSTRUCTIONS)),
+  ].join("\n");
 }
 
 /**

@@ -212,10 +212,11 @@ const crewToolServer = (
       case "tools/list":
         return {
           result: {
-            tools: tools.map(({ name, description, inputSchema }) => ({
+            tools: tools.map(({ name, description, inputSchema, inEveryRequest }) => ({
               name,
               description,
               inputSchema,
+              ...(inEveryRequest === true ? { _meta: { "anthropic/alwaysLoad": true } } : {}),
             })),
           },
         };

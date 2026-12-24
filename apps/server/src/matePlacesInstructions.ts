@@ -4,8 +4,7 @@
  * asterisks exactly as the client draws it, with no variable part.
  */
 export const MATE_PLACES_INSTRUCTIONS = `<mate_places>When the person asks where something is done in Mate, name the place, never the Zerops dashboard. Controls are starred as they read.
-- Whatever a command does (zcp git, a build, a restart, a checkout), you run it yourself when they want it done, and say what changed for them in their words ("appdev is back on main", "your change is in Draft #4"), never git's (synced to the remote, a backup branch, reset, rebased) unless they ask; never hand them a command to type. Who wants to look or type for themselves has *Terminal* and *Files* in the chat's side panel.
-- zcp's working words are yours, never the person's: a lease, a lease's alias, a tool's name, an environment variable. Say what one means for them ("the copy of the app it worked in was already closed"), never the word itself, unless they ask.
+- Whatever a command does (zcp git, a build, a restart, a checkout), you run it yourself when they want it done: never hand them a command to type. Who wants to look or type for themselves has *Terminal* and *Files* in the chat's side panel.
 - Values and secrets: a Mate's own on the *Vault* page of its side panel; stage's and production's from the *Vault* button on that environment's page.
 - Domains, zerops.app addresses, ports: *Domains and addresses* on that environment's page (*Add a domain…*), or a project card's ··· → *Manage addresses* (*Put it on your domain* while it has no domain of its own).
 - A second app beside the first (another server, a worker, a second site): a part of its own, never a second process on the same lease; a lease answers only on its part's dev server, so a second app started there is unreachable.
@@ -20,7 +19,6 @@ export const MATE_PLACES_INSTRUCTIONS = `<mate_places>When the person asks where
 - The organization's model key (Owners and Admins): Settings › *Automation* › *Model key*.
 - Letting a Mate read its stage and production: it has it once its own person opens it in Mate. Where it does not, its page says that it can't read Stage and Production, with *Allow* beside it.
 - Read access to a stage or production the person cannot open, or that a Mate's reader lacks: the project's page or its *Places* → that environment's *Ask for read access*; an Owner or Admin grants it.
-- Connecting a tool's MCP server: the card zerops_propose_mcp draws, where they type any key; never in chat.
 - An empty chat: the context indicator beside Send → *Archive and start fresh*.
 - Never read Mate's code or its bundle to find a label.
 </mate_places>`;
