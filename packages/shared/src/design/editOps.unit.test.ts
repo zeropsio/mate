@@ -230,7 +230,7 @@ it("DSG-EDIT-OPS-UNGROUPBACK: An ungroup taken back gives the container its own 
   );
 });
 
-// witness: packages/shared/src/design/editOps.ts | ...(runs.length === 0 → ...(runs.length >= 0
+// witness: packages/shared/src/design/editOps.ts | const among = amongOf(page.text, tree, node); → const among = undefined;
 it("DSG-EDIT-OPS-UNGROUPBLANKS: An ungroup of a row of words and things taken back reads as it did, the spaces between its words and things included, from the base and from a project that saved the ungroup, and a thing in it another changed meanwhile keeps their change; breaks: after Ana's ⌘Z of an ungroup the row reads “Price:9Buy” where “Price: 9 Buy” stood", () => {
   const row = `<!doctype html><html><head><title>Home</title></head><body><div data-name="Buy row">Price: <b>9</b> <button>Buy</button></div></body></html>`;
   const ids = idsOf(row, "c0");
@@ -252,4 +252,73 @@ it("DSG-EDIT-OPS-UNGROUPBLANKS: An ungroup of a row of words and things taken ba
   const want = `<div data-name="Buy row">Price: <b class="text-red-600">9</b> <button>Buy</button></div>`;
   expect(pageNow("home.html", { text: row, ids }, steps).text).toContain(want);
   expect(pageNow("home.html", { text: saved.text, ids: saved.ids }, steps).text).toContain(want);
+});
+
+/** A step of Ana's edit on a page, and the page with it folded. */
+const stepOn = (
+  now: { text: string; ids: ReturnType<typeof idsOf> },
+  edit: ScreenEdit,
+  clock: number,
+) => {
+  const made = {
+    seat: "ana",
+    clock,
+    file: "home.html",
+    ops: opsOf(now, edit, { seat: "ana", clock }, () => null),
+  };
+  return made;
+};
+
+// witness: packages/shared/src/design/ops.ts | const among = named ? at.among : undefined; → const among = undefined;
+it("DSG-EDIT-OPS-AMONG: A word dragged out of a sentence, or deleted, and taken back stands where it stood among the words, blanks included, from the base and from a project that saved the change; breaks: after Ana's ⌘Z “Words bold here” reads “Words here bold”", () => {
+  const card = `<!doctype html><html><head><title>Home</title></head><body><p>Words <b>bold</b> here</p><h2>Plans</h2></body></html>`;
+  const ids = idsOf(card, "c0");
+  const tree = readScreen(card);
+  const bold = [...tree.nodes.values()].find((one) => one.tag === "b")!.id;
+  const heading = [...tree.nodes.values()].find((one) => one.tag === "h2")!.id;
+  for (const edit of [
+    { kind: "move", nodes: [bold], parent: heading, index: 0 },
+    { kind: "remove", nodes: [bold] },
+  ] satisfies ReadonlyArray<ScreenEdit>) {
+    const made = stepOn({ text: card, ids }, edit, 7);
+    const saved = pageNow("home.html", { text: card, ids }, [made]);
+    const undo = undoOf(made, { steps: [made], ids: saved.ids }, 8);
+    if (!("step" in undo)) throw new Error("refused");
+    for (const from of [
+      { text: card, ids },
+      { text: saved.text, ids: saved.ids },
+    ])
+      expect(pageNow("home.html", from, [made, undo.step]).text).toContain(
+        "<p>Words <b>bold</b> here</p>",
+      );
+  }
+});
+
+// witness: packages/shared/src/design/ops.ts | const first = pending.findIndex((id) => ready(id) && !waits(id)); → const first = pending.findIndex(ready);
+it("DSG-EDIT-OPS-AMONGWAITS: A thing taken back to its place after a neighbour that comes back into the same line later in the fold waits for it: Ana drags a box into a line of words, ungroups the line and takes the ungroup back, and the line reads as before; breaks: the words after the box jump before it (“free today A” for “free A today”)", () => {
+  const card = `<!doctype html><html><head><title>Home</title></head><body><div>Ship <em>free</em><div>A</div> today</div><section><p>Box</p></section></body></html>`;
+  const ids = idsOf(card, "c0");
+  const tree = readScreen(card);
+  const line = [...tree.nodes.values()].find((one) => one.tag === "div")!.id;
+  const box = [...tree.nodes.values()].find((one) => one.tag === "p")!.id;
+  const drag = stepOn(
+    { text: card, ids },
+    { kind: "move", nodes: [box], parent: line, index: 1 },
+    7,
+  );
+  const dragged = pageNow("home.html", { text: card, ids }, [drag]);
+  const shown = readScreen(dragged.text);
+  const again = [...shown.nodes.values()].find((one) => one.tag === "div")!.id;
+  const ungroup = stepOn(
+    { text: dragged.text, ids: dragged.ids },
+    { kind: "unwrap", node: again },
+    8,
+  );
+  const saved = pageNow("home.html", { text: card, ids }, [drag, ungroup]);
+  const undo = undoOf(ungroup, { steps: [drag, ungroup], ids: saved.ids }, 9);
+  if (!("step" in undo)) throw new Error("refused");
+  const read = (text: string) => text.replace(/<[^>]*>/gu, "|").replace(/\|+/gu, "|");
+  expect(read(pageNow("home.html", { text: card, ids }, [drag, ungroup, undo.step]).text)).toBe(
+    read(dragged.text),
+  );
 });

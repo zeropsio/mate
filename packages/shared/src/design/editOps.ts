@@ -2,14 +2,16 @@
  * A person's edit of a page as the ops that say it (SAVES-OPS.md §2), made at the moment of the
  * edit from the page as it stands and its elements' ids: what the canvas names by node becomes
  * what every Mate names by id. Duplicate is inserts, wrap an insert and moves, unwrap moves and a
- * delete. Pure: the values an element had are read by the caller's `valueOf` (the inspector's
+ * delete; a thing put or moved into a line of words, or out of one, says where among the words. Pure: the values an element had are read by the caller's `valueOf` (the inspector's
  * reading), the rest from the page's own text.
  */
 import { parseFragment, type DefaultTreeAdapterTypes } from "parse5";
 
 import { applyEdit, looseRuns } from "./edit.ts";
 import type { NodeId, ScreenEdit, ScreenTree, WordRun } from "./model.ts";
-import type { Id, IdText, Op, Place } from "./ops.ts";
+import type { DesignAmong } from "@t3tools/contracts";
+
+import { applyOps, type Id, type IdText, type Op, type Place } from "./ops.ts";
 import { INLINE_ELEMENTS, elementOrder, readScreen, type ScreenSource } from "./tree.ts";
 
 /** The step an edit is made in: its seat and counter name what it puts in (`s:<seat>:<clock>:<n>`). */
@@ -154,12 +156,17 @@ export function editOps(
   let made = 0;
   const fresh = (): Id => `s:${step.seat}:${String(step.clock)}:${String(made++)}`;
   const children = (parent: NodeId) => tree.nodes.get(parent)?.children ?? [];
-  /** Where a child stands: after its sibling before it. */
+  /** Where a child stands: after its sibling before it, and where among its parent's words. */
   const placeOf = (node: NodeId): Place => {
     const parent = tree.nodes.get(node)?.parent ?? tree.body;
     const siblings = children(parent);
     const at = siblings.indexOf(node);
-    return { parent: idOf(parent), after: at <= 0 ? null : idOf(siblings[at - 1]!) };
+    const among = amongOf(page.text, tree, node);
+    return {
+      parent: idOf(parent),
+      after: at <= 0 ? null : idOf(siblings[at - 1]!),
+      ...(among === undefined ? {} : { among }),
+    };
   };
   /** The place at a gap among a parent's children, the moved ones not counted. */
   const gapOf = (parent: NodeId, index: number, leaving: ReadonlySet<NodeId>): Place => {
@@ -198,223 +205,263 @@ export function editOps(
       return op;
     });
   };
-  switch (edit.kind) {
-    case "style":
-      // Each property's tokens as the edit writes them on that element alone, off its own page:
-      // what every fold writes, never a value worked out again (SAVES-OPS.md §2).
-      return edit.nodes.flatMap((node) => {
-        const at = tree.nodes.get(node)?.range[0];
-        return Object.entries(edit.set).map(([prop, to]) => {
-          const one =
-            at === undefined
-              ? null
-              : applyEdit(
-                  page.text,
-                  {
-                    kind: "style",
-                    nodes: [node],
-                    set: { [prop]: to },
-                    ...(edit.when === undefined ? {} : { when: edit.when }),
-                  },
-                  theme,
-                  ...(reading === undefined ? [] : [reading]),
-                );
-          return {
-            op: "style" as const,
-            id: idOf(node),
-            prop,
-            to,
-            // What stood: as the inspector read it, else as the element declares it inline (its
-            // value is what an undo writes back for a `style:` token), never nothing for a value
-            // that stood before a look was measured.
-            from:
-              valueOf(node, prop) ??
-              (at === undefined
+  const ops = ((): ReadonlyArray<Op> => {
+    switch (edit.kind) {
+      case "style":
+        // Each property's tokens as the edit writes them on that element alone, off its own page:
+        // what every fold writes, never a value worked out again (SAVES-OPS.md §2).
+        return edit.nodes.flatMap((node) => {
+          const at = tree.nodes.get(node)?.range[0];
+          return Object.entries(edit.set).map(([prop, to]) => {
+            const one =
+              at === undefined
                 ? null
-                : (lookIn(startTagFrom(page.text, at)).style.get(prop) ?? null)),
-            ...(edit.when === undefined ? {} : { when: edit.when }),
-            ...(at === undefined || one === null
-              ? { add: [], drop: [] }
-              : writtenLook(startTagFrom(page.text, at), startTagFrom(one.text, at))),
+                : applyEdit(
+                    page.text,
+                    {
+                      kind: "style",
+                      nodes: [node],
+                      set: { [prop]: to },
+                      ...(edit.when === undefined ? {} : { when: edit.when }),
+                    },
+                    theme,
+                    ...(reading === undefined ? [] : [reading]),
+                  );
+            return {
+              op: "style" as const,
+              id: idOf(node),
+              prop,
+              to,
+              // What stood: as the inspector read it, else as the element declares it inline (its
+              // value is what an undo writes back for a `style:` token), never nothing for a value
+              // that stood before a look was measured.
+              from:
+                valueOf(node, prop) ??
+                (at === undefined
+                  ? null
+                  : (lookIn(startTagFrom(page.text, at)).style.get(prop) ?? null)),
+              ...(edit.when === undefined ? {} : { when: edit.when }),
+              ...(at === undefined || one === null
+                ? { add: [], drop: [] }
+                : writtenLook(startTagFrom(page.text, at), startTagFrom(one.text, at))),
+            };
+          });
+        });
+      case "attribute":
+        return edit.nodes.flatMap((node): ReadonlyArray<Op> => {
+          const from = tree.nodes.get(node)?.attributes.get(edit.name) ?? null;
+          if (edit.name !== "class")
+            return [{ op: "attr", id: idOf(node), name: edit.name, to: edit.value, from }];
+          // One op per class, never the whole attribute.
+          const was = new Set((from ?? "").split(/\s+/u).filter(Boolean));
+          const now = new Set((edit.value ?? "").split(/\s+/u).filter(Boolean));
+          return [
+            ...[...was]
+              .filter((name) => !now.has(name))
+              .map((name) => ({
+                op: "class" as const,
+                id: idOf(node),
+                name,
+                to: false,
+                from: true,
+              })),
+            ...[...now]
+              .filter((name) => !was.has(name))
+              .map((name) => ({
+                op: "class" as const,
+                id: idOf(node),
+                name,
+                to: true,
+                from: false,
+              })),
+          ];
+        });
+      case "text": {
+        const node = tree.nodes.get(edit.node);
+        const from = node ? textOf(page.text, tree, edit.node) : "";
+        return [{ op: "text", id: idOf(edit.node), to: edit.text, from }];
+      }
+      case "words": {
+        // An inline element among the words by its id, which every Mate knows it by.
+        const named = (runs: ReadonlyArray<WordRun>): ReadonlyArray<WordRun> =>
+          runs.map((run) =>
+            typeof run === "string" || "break" in run
+              ? run
+              : { ...run, node: idOf(run.node), runs: named(run.runs) },
+          );
+        const from = runsOf(page.text, tree, edit.node);
+        // An inline element the typing took out, with all it held, goes by a deletion of its own
+        // beside the words: a deletion's rules hold for it (another's change on it is told lost),
+        // and taking the typing back brings it back from any saved base.
+        const nodesIn = (runs: ReadonlyArray<WordRun>): ReadonlyArray<NodeId> =>
+          runs.flatMap((run) =>
+            typeof run === "string" || "break" in run ? [] : [run.node, ...nodesIn(run.runs)],
+          );
+        const kept = new Set(nodesIn(edit.runs));
+        const outOf = (runs: ReadonlyArray<WordRun>): ReadonlyArray<NodeId> =>
+          runs.flatMap((run) =>
+            typeof run === "string" || "break" in run
+              ? []
+              : kept.has(run.node)
+                ? outOf(run.runs)
+                : [run.node],
+          );
+        const pieceOf = (node: NodeId) =>
+          order.slice(order.indexOf(node), order.indexOf(node) + sizeOf(tree, node));
+        return [
+          ...outOf(from)
+            .filter((node) => pieceOf(node).every((one) => !kept.has(one)))
+            .map(deleteOf),
+          { op: "runs", id: idOf(edit.node), to: named(edit.runs), from: named(from) },
+        ];
+      }
+      case "insert": {
+        // Several things put in at once (a paste of three, a drop of several, html with several
+        // roots) are an insert each, one after the other: an insert is one element, and an undo
+        // takes all of them away, never the first alone.
+        let after: Place | null = null;
+        return rootsOf(edit.html).map(({ html, inside }) => {
+          const id = fresh();
+          made += inside;
+          const place: Place = after ?? gapOf(edit.parent, edit.index, new Set());
+          after = { parent: place.parent, after: id };
+          return { op: "insert" as const, id, html, ...place };
+        });
+      }
+      case "remove":
+        return edit.nodes.map(deleteOf);
+      case "move":
+        return movesInto(edit.nodes, gapOf(edit.parent, edit.index, new Set(edit.nodes)));
+      case "duplicate": {
+        // Each copy right after what it copies; its elements take the step's next ids in order.
+        return edit.nodes.map((node) => {
+          const id = fresh();
+          made += sizeOf(tree, node) - 1;
+          return {
+            op: "insert" as const,
+            id,
+            html: source(node),
+            parent: placeOf(node).parent,
+            after: idOf(node),
           };
         });
-      });
-    case "attribute":
-      return edit.nodes.flatMap((node): ReadonlyArray<Op> => {
-        const from = tree.nodes.get(node)?.attributes.get(edit.name) ?? null;
-        if (edit.name !== "class")
-          return [{ op: "attr", id: idOf(node), name: edit.name, to: edit.value, from }];
-        // One op per class, never the whole attribute.
-        const was = new Set((from ?? "").split(/\s+/u).filter(Boolean));
-        const now = new Set((edit.value ?? "").split(/\s+/u).filter(Boolean));
-        return [
-          ...[...was]
-            .filter((name) => !now.has(name))
-            .map((name) => ({
-              op: "class" as const,
-              id: idOf(node),
-              name,
-              to: false,
-              from: true,
-            })),
-          ...[...now]
-            .filter((name) => !was.has(name))
-            .map((name) => ({
-              op: "class" as const,
-              id: idOf(node),
-              name,
-              to: true,
-              from: false,
-            })),
-        ];
-      });
-    case "text": {
-      const node = tree.nodes.get(edit.node);
-      const from = node ? textOf(page.text, tree, edit.node) : "";
-      return [{ op: "text", id: idOf(edit.node), to: edit.text, from }];
-    }
-    case "words": {
-      // An inline element among the words by its id, which every Mate knows it by.
-      const named = (runs: ReadonlyArray<WordRun>): ReadonlyArray<WordRun> =>
-        runs.map((run) =>
-          typeof run === "string" || "break" in run
-            ? run
-            : { ...run, node: idOf(run.node), runs: named(run.runs) },
-        );
-      const from = runsOf(page.text, tree, edit.node);
-      // An inline element the typing took out, with all it held, goes by a deletion of its own
-      // beside the words: a deletion's rules hold for it (another's change on it is told lost),
-      // and taking the typing back brings it back from any saved base.
-      const nodesIn = (runs: ReadonlyArray<WordRun>): ReadonlyArray<NodeId> =>
-        runs.flatMap((run) =>
-          typeof run === "string" || "break" in run ? [] : [run.node, ...nodesIn(run.runs)],
-        );
-      const kept = new Set(nodesIn(edit.runs));
-      const outOf = (runs: ReadonlyArray<WordRun>): ReadonlyArray<NodeId> =>
-        runs.flatMap((run) =>
-          typeof run === "string" || "break" in run
-            ? []
-            : kept.has(run.node)
-              ? outOf(run.runs)
-              : [run.node],
-        );
-      const pieceOf = (node: NodeId) =>
-        order.slice(order.indexOf(node), order.indexOf(node) + sizeOf(tree, node));
-      return [
-        ...outOf(from)
-          .filter((node) => pieceOf(node).every((one) => !kept.has(one)))
-          .map(deleteOf),
-        { op: "runs", id: idOf(edit.node), to: named(edit.runs), from: named(from) },
-      ];
-    }
-    case "insert": {
-      // Several things put in at once (a paste of three, a drop of several, html with several
-      // roots) are an insert each, one after the other: an insert is one element, and an undo
-      // takes all of them away, never the first alone.
-      let after: Place | null = null;
-      return rootsOf(edit.html).map(({ html, inside }) => {
-        const id = fresh();
-        made += inside;
-        const place: Place = after ?? gapOf(edit.parent, edit.index, new Set());
-        after = { parent: place.parent, after: id };
-        return { op: "insert" as const, id, html, ...place };
-      });
-    }
-    case "remove":
-      return edit.nodes.map(deleteOf);
-    case "move":
-      return movesInto(edit.nodes, gapOf(edit.parent, edit.index, new Set(edit.nodes)));
-    case "duplicate": {
-      // Each copy right after what it copies; its elements take the step's next ids in order.
-      return edit.nodes.map((node) => {
-        const id = fresh();
-        made += sizeOf(tree, node) - 1;
-        return {
-          op: "insert" as const,
-          id,
-          html: source(node),
-          parent: placeOf(node).parent,
-          after: idOf(node),
-        };
-      });
-    }
-    case "wrap": {
-      // The new container takes the first one's place; the wrapped ones move into it.
-      const written = applyEdit(page.text, edit, null);
-      const first = edit.nodes[0];
-      if (!written || first === undefined) return [];
-      const shell = shellOf(written.text, tree, first);
-      const id = fresh();
-      return [
-        { op: "insert", id, html: shell, ...placeOf(first) },
-        ...movesInto(edit.nodes, { parent: id, after: null }),
-      ];
-    }
-    case "unwrap": {
-      // Its children go where it stood, in their order, its loose words each in a `<span>` of
-      // their own put in at their place (`looseRuns`, as the edit writes them); then it goes, empty.
-      const into = placeOf(edit.node);
-      const runs = looseRuns(page.text, tree.nodes, edit.node);
-      const items = [
-        ...children(edit.node).map((node) => ({ at: tree.nodes.get(node)!.range[0], node })),
-        ...runs.map(([from, to]) => ({ at: from, words: page.text.slice(from, to) })),
-      ].toSorted((a, b) => a.at - b.at);
-      let after = into.after;
-      const out: Array<Op> = [];
-      for (const item of items) {
-        if ("words" in item) {
-          const id = fresh();
-          out.push({
-            op: "insert",
-            id,
-            html: `<span>${item.words}</span>`,
-            parent: into.parent,
-            after,
-          });
-          after = id;
-        } else {
-          out.push({
-            op: "move",
-            id: idOf(item.node),
-            from: placeOf(item.node),
-            parent: into.parent,
-            after,
-          });
-          after = idOf(item.node);
-        }
       }
-      // Its words as they stood among its elements, each element kept whole: no op of the moves
-      // or the deletion says where among the words an element stood, so taking the ungroup back
-      // writes them again (blanks between words and elements included), and a child somebody
-      // changed meanwhile keeps what they made of it.
-      const held = runsOf(page.text, tree, edit.node).map((run) =>
-        typeof run === "string" || "break" in run
-          ? run
-          : { node: idOf(run.node), runs: [], kept: true as const },
-      );
-      const words = held.flatMap((run) => (typeof run === "string" ? [run] : []));
-      return [
-        ...out,
-        ...(runs.length === 0
-          ? []
-          : [{ op: "runs" as const, id: idOf(edit.node), to: words, from: held }]),
-        {
-          op: "delete",
-          id: idOf(edit.node),
-          was: withoutChildren(page.text, tree, edit.node),
-          ids: [idOf(edit.node)],
-          ...into,
-        },
-      ];
+      case "wrap": {
+        // The new container takes the first one's place; the wrapped ones move into it.
+        const written = applyEdit(page.text, edit, null);
+        const first = edit.nodes[0];
+        if (!written || first === undefined) return [];
+        const shell = shellOf(written.text, tree, first);
+        const id = fresh();
+        return [
+          { op: "insert", id, html: shell, ...placeOf(first) },
+          ...movesInto(edit.nodes, { parent: id, after: null }),
+        ];
+      }
+      case "unwrap": {
+        // Its children go where it stood, in their order, its loose words each in a `<span>` of
+        // their own put in at their place (`looseRuns`, as the edit writes them); then it goes, empty.
+        const into = placeOf(edit.node);
+        const runs = looseRuns(page.text, tree.nodes, edit.node);
+        const items = [
+          ...children(edit.node).map((node) => ({ at: tree.nodes.get(node)!.range[0], node })),
+          ...runs.map(([from, to]) => ({ at: from, words: page.text.slice(from, to) })),
+        ].toSorted((a, b) => a.at - b.at);
+        let after = into.after;
+        const out: Array<Op> = [];
+        for (const item of items) {
+          if ("words" in item) {
+            const id = fresh();
+            out.push({
+              op: "insert",
+              id,
+              html: `<span>${item.words}</span>`,
+              parent: into.parent,
+              after,
+            });
+            after = id;
+          } else {
+            out.push({
+              op: "move",
+              id: idOf(item.node),
+              from: placeOf(item.node),
+              parent: into.parent,
+              after,
+            });
+            after = idOf(item.node);
+          }
+        }
+        return [
+          ...out,
+          {
+            op: "delete",
+            id: idOf(edit.node),
+            was: withoutChildren(page.text, tree, edit.node),
+            ids: [idOf(edit.node)],
+            ...into,
+          },
+        ];
+      }
+      case "head": {
+        const { kind: _, ...to } = edit;
+        const from = Object.fromEntries(
+          Object.keys(to).map((key) => [key, tree.head[key as keyof typeof to]]),
+        );
+        return [{ op: "head", to, from }];
+      }
     }
-    case "head": {
-      const { kind: _, ...to } = edit;
-      const from = Object.fromEntries(
-        Object.keys(to).map((key) => [key, tree.head[key as keyof typeof to]]),
-      );
-      return [{ op: "head", to, from }];
-    }
-  }
+  })();
+  return withAmong(page, edit, ops);
+}
+
+/**
+ * Where among a line of words a thing stands in a page (SAVES-OPS §2): its parent's loose words
+ * before it, blanks left out, from its sibling before it (the parent's start where none), and
+ * whether a blank stands right before and right after it. None where the parent holds no words.
+ */
+function amongOf(text: string, tree: ScreenTree, node: NodeId): DesignAmong | undefined {
+  const one = tree.nodes.get(node);
+  const parent =
+    one?.parent === undefined || one.parent === null ? undefined : tree.nodes.get(one.parent);
+  if (
+    one === undefined ||
+    parent === undefined ||
+    looseRuns(text, tree.nodes, parent.id).length === 0
+  )
+    return undefined;
+  const siblings = parent.children;
+  const at = siblings.indexOf(node);
+  const prev = at > 0 ? tree.nodes.get(siblings[at - 1]!) : undefined;
+  const next = at + 1 < siblings.length ? tree.nodes.get(siblings[at + 1]!) : undefined;
+  const before = text.slice(prev?.range[1] ?? parent.startTag[1], one.range[0]);
+  const after = text.slice(one.range[1], next?.range[0] ?? parent.endTag?.[0] ?? parent.range[1]);
+  return {
+    chars: before.replace(/\s/gu, "").length,
+    spaceBefore: /\s$/u.test(before),
+    spaceAfter: /^\s/u.test(after),
+  };
+}
+
+/**
+ * Each thing an edit puts or moves into a line of words says where among the words it went, as
+ * the edit's own page has it: its ops folded give that page's ids in order, so each thing is found
+ * there by its id.
+ */
+function withAmong(page: IdText, edit: ScreenEdit, ops: ReadonlyArray<Op>): ReadonlyArray<Op> {
+  if (!ops.some((op) => op.op === "insert" || op.op === "move")) return ops;
+  const written = applyEdit(page.text, edit, null);
+  if (written === null) return ops;
+  const tree = readScreen(written.text);
+  const order = elementOrder(tree);
+  const folded = applyOps("edit", page.text, page.ids, ops);
+  if (folded.ids.size !== order.length) return ops;
+  const nodeOf = new Map([...folded.ids].map(([at, id]) => [id, order[at]!] as const));
+  return ops.map((op) => {
+    if (op.op !== "insert" && op.op !== "move") return op;
+    const node = nodeOf.get(op.id);
+    const among = node === undefined ? undefined : amongOf(written.text, tree, node);
+    return among === undefined ? op : { ...op, among };
+  });
 }
 
 /** An element's whole plain words, as its text holds them between its tags. */

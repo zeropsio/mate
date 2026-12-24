@@ -6,7 +6,7 @@
  * Types first: the canvas (its edits and its undo stack), the Mate's save and the breaker's driver
  * are written against these.
  */
-import type { DesignOp } from "@t3tools/contracts";
+import type { DesignAmong, DesignOp } from "@t3tools/contracts";
 
 import {
   applyEdit,
@@ -38,6 +38,8 @@ export type IdMap = ReadonlyMap<number, Id>;
 export interface Place {
   readonly parent: Id;
   readonly after: Id | null;
+  /** Where among a line of words (SAVES-OPS §2). */
+  readonly among?: DesignAmong;
 }
 
 /**
@@ -498,6 +500,8 @@ function place(
   idAt: (n: number) => Id,
   /** An element of the piece that goes on its own: taken out before the piece stands. */
   apart: (el: El) => boolean = () => false,
+  /** Where among the words of the gap it goes in (its op's place said so). */
+  among?: DesignAmong,
 ): boolean {
   if (VOID_ELEMENTS.has(parent.tag)) return false;
   // The n-th element of a parent stands at place 2n + 1 of its kids.
@@ -505,7 +509,11 @@ function place(
   const last = parent.kids.length > 1 ? (parent.kids.at(-2) as El | Shape) : undefined;
   let piece = block;
   let splice: (made: ReadonlyArray<El>) => void;
-  if (anchor !== undefined) {
+  const gap = parent.kids[2 * index] as string;
+  if (among !== undefined && parent.open !== "") {
+    const [left, right] = amongWords(gap, among);
+    splice = (made) => parent.kids.splice(2 * index, 1, left, ...joined(made, ""), right);
+  } else if (anchor !== undefined) {
     const at = parent.kids.indexOf(anchor);
     const lead = ownLines(doc, parent, anchor) ? leadOf(doc, parent, anchor)! : null;
     if (lead !== null) piece = indentLines(block, lead);
@@ -562,6 +570,27 @@ function place(
   for (const el of made) for (const one of pieceOf(el)) doc.byId.set(one.id, one);
   return true;
 }
+/**
+ * A gap's text cut where a thing stood among its words: after `chars` of its characters that are
+ * no blank, held to a word's edge, with a blank on each side where one stood there (the blank the
+ * gap has there, one space where it has none or only spaces).
+ */
+function amongWords(gap: string, among: DesignAmong): readonly [string, string] {
+  const blankAt = (at: number) => /\s/u.test(gap[at]!);
+  let at = 0;
+  for (let seen = 0; at < gap.length && seen < among.chars; at++) if (!blankAt(at)) seen++;
+  while (at > 0 && at < gap.length && !blankAt(at) && !blankAt(at - 1)) at++;
+  const words = gap.slice(0, at);
+  const run = /^\s*/u.exec(gap.slice(at))![0];
+  const right = gap.slice(at + run.length);
+  // A line break among the blanks is the parent's layout: it stays as it stands.
+  const blank = run.includes("\n") ? run : " ";
+  if (at === 0 && run.includes("\n")) return [run, `${among.spaceAfter ? run : ""}${right}`];
+  // A blank neither side had (somebody's since) stays, before the thing.
+  const before = among.spaceBefore || (run !== "" && !among.spaceAfter) ? blank : "";
+  return [`${words}${before}`, `${among.spaceAfter ? blank : ""}${right}`];
+}
+
 /** Elements side by side with the raw text between them, as a piece wrote it. */
 const joined = (made: ReadonlyArray<El>, gap: string): Array<El | string> =>
   made.flatMap((el, at) => (at === 0 ? [el] : [gap, el]));
@@ -664,50 +693,6 @@ function writeText(el: El, words: string): boolean {
     // Before an element, the words keep their own line as the element had it.
     if (kid.trim() === "") return `${lead}${html}${lead}`;
     return `${lead}${html}${kid.slice(lead.length).replace(/^\S(?:[\s\S]*\S)?/u, "")}`;
-  });
-  return true;
-}
-
-/**
- * Words that keep every element among them whole (an ungroup's `runs`, SAVES-OPS §2): the words
- * between two elements that stand side by side here as in the runs are written between them, the
- * edges' layout blanks stay; elsewhere (an element moved in or out since) what stands stays.
- * Null: these are no such words.
- */
-function keptWords(doc: Doc, el: El, runs: ReadonlyArray<WordRun>): boolean | null {
-  if (el.open === "" || VOID_ELEMENTS.has(el.tag)) return null;
-  const named: Array<Id> = [];
-  const between: Array<string> = [""];
-  for (const run of runs) {
-    if (typeof run === "string") between[named.length] += run;
-    else if ("break" in run || run.kept !== true) return null;
-    else {
-      named.push(run.node);
-      between.push("");
-    }
-  }
-  const kids = elementsIn(el).map((kid) => idOfKid(doc, kid));
-  if (named.length === 0 || kids.length === 0) return null;
-  const same = (a: string, b: string) => a.replace(/\s+/gu, " ") === b.replace(/\s+/gu, " ");
-  el.kids = el.kids.map((kid, at) => {
-    if (typeof kid !== "string") return kid;
-    const n = at / 2;
-    const left = n === 0 ? null : kids[n - 1]!;
-    const right = n === kids.length ? null : kids[n]!;
-    const from = left === null ? 0 : named.indexOf(left) + 1;
-    if (from === 0 && left !== null) return kid;
-    if (right === null ? from !== named.length : named[from] !== right) return kid;
-    const words = textHtml(between[from]!);
-    if (left === null || right === null) {
-      // The edges' blanks that hold a line break are the page's layout (as `looseRuns` has it).
-      const layout = (blank: string) => (blank.includes("\n") ? blank : "");
-      const lead = left === null ? layout(/^\s*/u.exec(kid)![0]) : "";
-      const trail = right === null ? layout(/\s*$/u.exec(kid)![0]) : "";
-      const said = `${lead}${left === null ? words.trimStart() : words}`;
-      const written = `${right === null ? said.trimEnd() : said}${trail}`;
-      return same(written, kid) ? kid : written;
-    }
-    return same(words, kid) ? kid : words;
   });
   return true;
 }
@@ -935,8 +920,12 @@ interface Placed {
   /** An undo that is itself not taken back. */
   readonly stands?: true;
 }
-const beforeIn = (a: Placed, b: Placed) =>
+const beforeIn = (a: Said, b: Said) =>
   later(b.stamp, a.stamp) || (!later(a.stamp, b.stamp) && a.at < b.at);
+/** A moment in the order: an op's stamp and its place in its step. */
+type Said = Pick<Placed, "stamp" | "at">;
+/** Before every step. */
+const BASE: Said = { stamp: NEVER, at: -1 };
 
 /** Each step once, whichever copy came: a frame heard twice, a step known and also mine. */
 const once = (steps: ReadonlyArray<OpStep>) => {
@@ -1111,7 +1100,8 @@ function foldPage(
   }
   // Before the first op on it: whether it stood, and where.
   const present = new Map<Id, boolean>();
-  const placeOf = new Map<Id, Place & { stamp: Stamp }>();
+  // `said`: the op whose place it is (a move's `from` is its place right before that op).
+  const placeOf = new Map<Id, Place & { stamp: Stamp; said: Said }>();
   // Where a neighbour that does not stand stood: by the base and the steps here alone (its latest
   // delete, else its first move's or put's place). Never by `gone`: each Mate gathers its own, and
   // a place read from it would differ between Mates (it brings back bytes, nothing else).
@@ -1138,7 +1128,8 @@ function foldPage(
   const knownHere = (id: Id) =>
     id === "body" || doc.atOf.has(id) || parentOf.has(id) || made.has(id) || inDeleted.has(id);
   const said = new Set<Id>();
-  for (const { op } of shapes) {
+  for (const one of shapes) {
+    const { op } = one;
     const place =
       op.op === "delete" ? op : op.op === "move" ? op.from : said.has(op.id) ? null : op;
     if (place !== null && (op.op === "delete" || !said.has(op.id)))
@@ -1162,19 +1153,21 @@ function foldPage(
       placeOf.set(op.id, {
         ...(knownHere(op.from.parent) ? op.from : (standsAt(op.id) ?? op.from)),
         stamp: NEVER,
+        said: one,
       });
     if (op.op === "delete")
       placeOf.set(op.id, {
         ...(knownHere(op.parent)
-          ? { parent: op.parent, after: op.after }
+          ? { parent: op.parent, after: op.after, ...(op.among ? { among: op.among } : {}) }
           : (standsAt(op.id) ?? { parent: op.parent, after: op.after })),
         stamp: NEVER,
+        said: one,
       });
   }
   for (const id of unseenKids) {
     if (present.has(id)) continue;
     present.set(id, true);
-    placeOf.set(id, { ...standsAt(id)!, stamp: NEVER });
+    placeOf.set(id, { ...standsAt(id)!, stamp: NEVER, said: BASE });
   }
   const holderOf = (id: Id) =>
     moving.has(id) ? placeOf.get(id)?.parent : (parentOf.get(id) ?? baseParent(id));
@@ -1243,7 +1236,7 @@ function foldPage(
             present.get(id) !== false &&
             placeOf.get(id)?.parent === op.id
           )
-            placeOf.set(id, { parent: at.parent, after: at.after, stamp: one.stamp });
+            placeOf.set(id, { parent: at.parent, after: at.after, stamp: one.stamp, said: one });
         if (one.live) dissolved.set(op.id, { parent: at.parent, after: at.after });
       }
     }
@@ -1262,7 +1255,7 @@ function foldPage(
         continue;
       }
       present.set(op.id, true);
-      placeOf.set(op.id, { ...there, stamp: one.stamp });
+      placeOf.set(op.id, { ...there, stamp: one.stamp, said: one });
       putBy.set(op.id, op);
     } else if (op.op === "delete") {
       // It goes with all it held as its deleter saw it, also what another moved out unseen: a
@@ -1279,7 +1272,7 @@ function foldPage(
         lose(one, missing);
         continue;
       }
-      placeOf.set(op.id, { ...there, stamp: one.stamp });
+      placeOf.set(op.id, { ...there, stamp: one.stamp, said: one });
     }
   }
   // Every element an op places leaves the page (the deepest first, so each piece keeps only what
@@ -1348,12 +1341,16 @@ function foldPage(
     if (one.live && one.op.op !== "delete" && placeOf.get(one.op.id)?.stamp === one.stamp)
       placer.set(one.op.id, one);
   const stampOf = (id: Id) => (moving.has(id) ? (placeOf.get(id)?.stamp ?? NEVER) : NEVER);
-  /** Its place among its parent's elements: after its neighbour, past the ones placed later. */
+  /**
+   * Its place among its parent's elements: after its neighbour, past the ones placed later; and
+   * whether that is right after the neighbour its op named, where its place among the words holds.
+   */
   const indexIn = (parent: El, at: Place & { stamp: Stamp }) => {
     // The n-th element of a parent stands at place 2n + 1 of its kids.
     const { kids } = parent;
     let after = at.after;
     let index = 0;
+    let named = after === null;
     const seen = new Set<Id>();
     while (after !== null && !seen.has(after)) {
       seen.add(after);
@@ -1361,6 +1358,7 @@ function foldPage(
       const there = entry === undefined ? -1 : kids.indexOf(entry);
       if (there > 0) {
         index = (there + 1) / 2;
+        named = after === at.after;
         break;
       }
       after = away.get(after)?.after ?? null;
@@ -1368,9 +1366,11 @@ function foldPage(
     while (
       2 * index + 1 < kids.length &&
       later(stampOf(idOfKid(doc, kids[2 * index + 1] as El | Shape)), at.stamp)
-    )
+    ) {
       index++;
-    return index;
+      named = false;
+    }
+    return { index, named };
   };
   let pending = [...moving]
     .filter((id) => fallen(id) === null)
@@ -1386,10 +1386,23 @@ function foldPage(
   const failed = new Set<Id>();
   // Each in the order, the earliest whose parent stands first: one placed before an earlier one
   // whose parent stood only later would take the earlier one's place beside their neighbour.
-  while (pending.length > 0) {
-    const next = pending.findIndex(
-      (id) => elOf(doc, placeOf.get(id)!.parent) !== undefined && sourceFor(id) !== null,
+  // One whose neighbour goes into the same parent later here, at a place said before its own,
+  // waits for it: it was said to stand after the neighbour where that one ends.
+  const waits = (id: Id) => {
+    const at = placeOf.get(id)!;
+    const next = at.after === null ? undefined : placeOf.get(at.after);
+    return (
+      next !== undefined &&
+      pending.includes(at.after!) &&
+      next.parent === at.parent &&
+      !beforeIn(at.said, next.said)
     );
+  };
+  while (pending.length > 0) {
+    const ready = (id: Id) =>
+      elOf(doc, placeOf.get(id)!.parent) !== undefined && sourceFor(id) !== null;
+    const first = pending.findIndex((id) => ready(id) && !waits(id));
+    const next = first >= 0 ? first : pending.findIndex(ready);
     if (next < 0) {
       for (const id of pending) failed.add(id);
       break;
@@ -1400,7 +1413,7 @@ function foldPage(
       const at = placeOf.get(id)!;
       const parent = elOf(doc, at.parent)!;
       const source = sourceFor(id)!;
-      const index = indexIn(parent, at);
+      const { index, named } = indexIn(parent, at);
       const ids = source.ids;
       // What an op places inside the piece goes on its own, keeping its bytes.
       const apart = (inner: El) => {
@@ -1411,7 +1424,8 @@ function foldPage(
           sources.set(inner.id, { block: asBlock(sourceOf(inner)), ids: idsIn(doc, inner) });
         return true;
       };
-      if (!place(doc, parent, index, source.block, (n) => ids[n] ?? nextOf(id, n), apart))
+      const among = named ? at.among : undefined;
+      if (!place(doc, parent, index, source.block, (n) => ids[n] ?? nextOf(id, n), apart, among))
         failed.add(id);
     }
   }
@@ -1578,20 +1592,18 @@ function foldPage(
           done = writeText(el, back ? op.from : op.to);
           break;
         case "runs":
-          done =
-            keptWords(doc, el, back ? op.from : op.to) ??
-            writeWords(
-              doc,
-              el,
-              back ? op.from : op.to,
-              (id) => later(stampOf(id), one.stamp),
-              // What any typing of these words saw: a run of typing hands its words on step by step.
-              new Set(
-                all.flatMap(({ op: each }) =>
-                  each.op === "runs" ? [...keptIn(each.from), ...keptIn(each.to)] : [],
-                ),
+          done = writeWords(
+            doc,
+            el,
+            back ? op.from : op.to,
+            (id) => later(stampOf(id), one.stamp),
+            // What any typing of these words saw: a run of typing hands its words on step by step.
+            new Set(
+              all.flatMap(({ op: each }) =>
+                each.op === "runs" ? [...keptIn(each.from), ...keptIn(each.to)] : [],
               ),
-            );
+            ),
+          );
           break;
       }
     }
@@ -1889,10 +1901,7 @@ export function undoOf(
   const told: Array<LostOp> = [];
   const keep: Array<number> = [];
   let some = false;
-  // What the step itself deletes comes back with it (an ungroup's words on its own group).
-  const ownDeleted = new Set(step.ops.flatMap((op) => (op.op === "delete" ? [op.id] : [])));
   step.ops.forEach((op, at) => {
-    if (op.op !== "delete" && "id" in op && ownDeleted.has(op.id as Id)) return;
     if (op.op === "make") {
       // A page another seat drew in since stays, as an addition somebody changed inside, while
       // what they drew stands (as for an insert, below).
