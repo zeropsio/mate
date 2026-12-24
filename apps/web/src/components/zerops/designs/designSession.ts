@@ -2044,9 +2044,9 @@ export function createDesignSession(
       };
       const pad = Math.min(96, Math.max(24, Math.min(viewport.width, viewport.height) * 0.08));
       // The corner bar stands over the top, and a screen's name over its top edge: clear of both;
-      // the tools stand over the foot.
+      // the tools stand over the foot, and ride on a sheet or card that stands there.
       const top = Math.max(pad, CORNER_BAR_CLEAR + SCREEN_NAME_HEIGHT);
-      const foot = insetBottom > 0 ? pad : Math.max(pad, FOOT_TOOLS_CLEAR);
+      const foot = Math.max(pad, FOOT_TOOLS_CLEAR);
       const zoom = clamp(
         Math.min(
           (viewport.width - pad * 2) / Math.max(1, box.width),
