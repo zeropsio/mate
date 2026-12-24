@@ -709,7 +709,7 @@ describe("structure decided by the order", () => {
     });
   });
 
-  // witness: packages/shared/src/design/ops.ts | if (el.open === "" || VOID_ELEMENTS.has(el.tag)) return false; → if (el.open === "" || VOID_ELEMENTS.has(el.tag)) return false; el.kids = el.kids.filter((kid) => typeof kid === "string");
+  // witness: packages/shared/src/design/ops.ts | const anchor = anchorOf(el, at, false) as Anchor; → if (at !== undefined) continue; const anchor = anchorOf(el, at, false) as Anchor;
   it("DSG-OPS-WORDS: Words set on an element keep the elements it holds, so a deletion taken back inside it and the words both stand; breaks: setting a heading's words takes away the badge brought back inside it", () => {
     const start2 = project(page("<h3>Hi <span>new</span></h3>"));
     const del = step("juno", 2, {
