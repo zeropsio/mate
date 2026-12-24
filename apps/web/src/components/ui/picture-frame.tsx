@@ -81,9 +81,7 @@ function PictureFrame({
         {/* Under the picture, seen only while it is on its way. Once the picture is shown it is
             hidden, not only transparent: a page whose skeleton stays in its layout reads as still
             loading. Shown, it inherits its frame's visibility and never forces `visible`, and only
-            its leaving eases: a list kept out of sight is `visibility: hidden` over the open one,
-            and a stand-in forced visible, or easing out as that list hid, painted through it — a
-            grey box over another conversation's turn. */}
+            its leaving eases. */}
         <span
           aria-hidden="true"
           className="pointer-events-none invisible absolute inset-0 opacity-0 transition-[opacity,visibility] duration-200 ease-out-strong group-data-waiting/picture:[visibility:inherit] group-data-waiting/picture:opacity-100 group-data-waiting/picture:transition-none group-has-data-image-pending/picture:[visibility:inherit] group-has-data-image-pending/picture:opacity-100 group-has-data-image-pending/picture:transition-none motion-reduce:transition-none"

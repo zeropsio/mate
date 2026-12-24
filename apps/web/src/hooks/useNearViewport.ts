@@ -21,24 +21,22 @@ export function useNearViewport<T extends HTMLElement>() {
       { rootMargin: "128px" },
     );
     waiting.set(element, () => setNear(true));
-    // Kept timelines retain layout while invisible, so geometry alone is not visibility.
+    // A list kept out of sight keeps its layout (`KeptTimelines`), so geometry alone is not being
+    // seen: it waits until its list shows again.
     const hiddenTimeline = element.closest("[data-kept-timeline]");
-    const visibility =
+    const shows =
       hiddenTimeline === null
         ? undefined
         : new MutationObserver(() => {
-            if (getComputedStyle(element).visibility !== "hidden") {
-              observer?.observe(element);
-              visibility?.disconnect();
-            }
+            if (hiddenTimeline.hasAttribute("data-kept-timeline")) return;
+            observer?.observe(element);
+            shows?.disconnect();
           });
-    if (hiddenTimeline !== null && getComputedStyle(element).visibility === "hidden") {
-      visibility?.observe(hiddenTimeline, { attributes: true, attributeFilter: ["class"] });
-    } else {
-      observer?.observe(element);
-    }
+    if (hiddenTimeline === null) observer?.observe(element);
+    else
+      shows?.observe(hiddenTimeline, { attributes: true, attributeFilter: ["data-kept-timeline"] });
     return () => {
-      visibility?.disconnect();
+      shows?.disconnect();
       waiting.delete(element);
       observer?.unobserve(element);
       if (waiting.size === 0) {
