@@ -57,3 +57,34 @@ it("WL-NEARAHEAD: The rows not built yet are built ahead nearest to the view fir
   open.stop();
   closed.stop();
 });
+
+// witness: apps/web/src/lib/nearRows.ts |   pressing = true; →   pressing = false;
+it("WL-NEARPRESS: A row the menu jumped to is not built under a press on it, only once that press is over; breaks: the row is swapped between the press and its release, and the click goes nowhere", () => {
+  const person = new EventTarget();
+  const tasks: Array<() => void> = [];
+  const browser = {
+    window: person,
+    requestAnimationFrame: (task: () => void) => tasks.push(task),
+    setTimeout: (task: () => void) => tasks.push(task),
+  };
+  const node = { setTimeout: globalThis.setTimeout };
+  Object.assign(globalThis, browser);
+  const rest = () => {
+    for (let task = tasks.shift(); task !== undefined; task = tasks.shift()) task();
+  };
+  try {
+    const { scrollTo, built, stop } = listOf(70);
+    scrollTo(60);
+    person.dispatchEvent(new Event("pointerdown"));
+    rest();
+    expect(built.has(60)).toBe(false);
+    person.dispatchEvent(new Event("pointerup"));
+    rest();
+    expect(built.has(60)).toBe(true);
+    stop();
+  } finally {
+    Object.assign(globalThis, node);
+    Reflect.deleteProperty(globalThis, "window");
+    Reflect.deleteProperty(globalThis, "requestAnimationFrame");
+  }
+});

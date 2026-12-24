@@ -79,6 +79,8 @@ const nextFrame = (then: () => void) => {
 // types: a scroll down the whole list finds its rows built, and builds none inside its frames.
 
 let lastInput = Number.NEGATIVE_INFINITY;
+/** A press is on its way: a row built under it would take the click's target away, and lose it. */
+let pressing = false;
 let aheadOpen = false;
 let aheadAsked = false;
 let inputHeard = false;
@@ -90,12 +92,28 @@ const heardInput = () => {
   lastInput = performance.now();
 };
 
+const pressed = () => {
+  pressing = true;
+};
+
+/** The press is over: its click is told with it, so the rows that waited are built a task later. */
+const released = () => {
+  if (!pressing) return;
+  setTimeout(() => {
+    pressing = false;
+    for (const { look } of lists.values()) look();
+  }, 0);
+};
+
 function hearInput(): void {
   if (inputHeard || typeof window === "undefined") return;
   inputHeard = true;
   for (const type of ["wheel", "pointerdown", "keydown", "touchmove"] as const)
     window.addEventListener(type, heardInput, { capture: true, passive: true });
   window.addEventListener("scroll", heardInput, { capture: true, passive: true });
+  window.addEventListener("pointerdown", pressed, { capture: true, passive: true });
+  for (const type of ["pointerup", "pointercancel"] as const)
+    window.addEventListener(type, released, { capture: true, passive: true });
 }
 
 const idle = (then: (deadline?: IdleDeadline) => void) => {
@@ -146,7 +164,7 @@ export function rowsAhead(): ReadonlyArray<{ readonly row: Element; readonly lis
 
 function buildAhead(): void {
   aheadAsked = false;
-  const quietFor = performance.now() - lastInput;
+  const quietFor = pressing ? 0 : performance.now() - lastInput;
   if (quietFor < INPUT_QUIET_MS) return askAhead(INPUT_QUIET_MS - quietFor);
   const waiting = rowsAhead();
   if (waiting.length === 0) return;
@@ -171,7 +189,8 @@ function buildAhead(): void {
 /**
  * Calls `near` once `row` stands in or near its list's view: at once where it already does, so a
  * layout effect draws it before the paint, else in the frame after a scroll or a changed size
- * brings it there, or in an idle moment ahead of that, nearest first.
+ * brings it there, or in an idle moment ahead of that, nearest first. Never while a press is on
+ * its way.
  */
 export function watchNear(row: Element, near: () => void): () => void {
   const scroller = row.closest('[data-slot="scroll-area-viewport"]');
@@ -183,15 +202,21 @@ export function watchNear(row: Element, near: () => void): () => void {
   if (list === undefined) {
     const rows = new Map<Element, () => void>();
     let looking = false;
-    // Never inside the scroll: a row reached before its turn stands at its held height, and is
-    // built in the next frame.
+    // Never inside the scroll: a row reached before its turn stands at its held height for the
+    // frame that brings it, and is built in the task after it. Asked and built in that one task, a
+    // press falls before it, and it waits, or after it, on the built row: told to React to build
+    // when it saw fit, the row was swapped under a press that came in between.
     const look = () => {
       if (looking) return;
       looking = true;
       nextFrame(() => {
-        looking = false;
-        const view = viewOf(scroller);
-        for (const [each, nearEach] of rows) if (isNear(each, scroller, view)) nearEach();
+        setTimeout(() => {
+          looking = false;
+          if (pressing) return;
+          const view = viewOf(scroller);
+          const reached = [...rows].filter(([each]) => isNear(each, scroller, view));
+          if (reached.length > 0) flushSync(() => reached.forEach(([, nearEach]) => nearEach()));
+        }, 0);
       });
     };
     list = {
@@ -207,8 +232,8 @@ export function watchNear(row: Element, near: () => void): () => void {
             );
             if (distance === null) reported.delete(entry.target);
             else reported.set(entry.target, distance);
-            if (entry.isIntersecting) rows.get(entry.target)?.();
           }
+          if (entries.some((entry) => entry.isIntersecting)) look();
         },
         { root: scroller, rootMargin: `${String(BEYOND_PX)}px 0px` },
       ),
