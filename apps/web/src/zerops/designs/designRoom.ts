@@ -16,6 +16,11 @@ export interface RoomPoint {
   readonly y: number;
 }
 
+/** What a person looks at: the middle of their canvas's free room, on a screen, and their zoom. */
+export interface RoomView extends RoomPoint {
+  readonly z: number;
+}
+
 /** Elements on one screen: what is selected, or the one whose words are being typed. */
 export interface RoomElements {
   readonly s: string;
@@ -39,8 +44,10 @@ export interface RoomHand {
  * a member left out stays as it was.
  */
 export interface RoomHere {
-  /** The pointer over a screen; null off every screen or off the canvas. */
+  /** The pointer on the canvas, from the screen nearest it; null off the canvas. */
   readonly p?: RoomPoint | null;
+  /** Where they look, so that whoever follows them looks there too. */
+  readonly v?: RoomView | null;
   readonly sel?: RoomElements | null;
   readonly typing?: RoomElements | null;
   readonly hands?: ReadonlyArray<RoomHand> | null;
@@ -100,6 +107,12 @@ function readPoint(value: unknown): RoomPoint | null {
   return s === null || x === null || y === null ? null : { s, x, y };
 }
 
+function readView(value: unknown): RoomView | null {
+  const point = readPoint(value);
+  const z = isRecord(value) ? number(value.z) : null;
+  return point === null || z === null || z <= 0 ? null : { ...point, z };
+}
+
 function readElements(value: unknown): RoomElements | null {
   if (!isRecord(value) || !Array.isArray(value.n)) return null;
   const s = short(value.s, 256);
@@ -128,6 +141,8 @@ export function readHere(value: Readonly<Record<string, unknown>>): RoomHere {
   const here: { -readonly [K in keyof RoomHere]: RoomHere[K] } = {};
   const p = readPoint(value.p);
   if (p) here.p = p;
+  const v = readView(value.v);
+  if (v) here.v = v;
   const sel = readElements(value.sel);
   if (sel) here.sel = sel;
   const typing = readElements(value.typing);

@@ -40,6 +40,7 @@ import {
   type RoomHere,
   type RoomPerson,
   type RoomPoint,
+  type RoomView,
 } from "~/zerops/designs/designRoom";
 
 /** The least time between two of the person's own words to the room: about 20 a second. */
@@ -87,6 +88,17 @@ function onScreen(store: DesignSessionStore, x: number, y: number): RoomPoint | 
     : { s: nearest.s, x: Math.round(x - nearest.box.x), y: Math.round(y - nearest.box.y) };
 }
 
+/** Where the person looks: the middle of the room the bars and cards leave, and the zoom. */
+function lookingAt(store: DesignSessionStore): RoomView | null {
+  const { view, viewport, insetLeft, insetRight } = store.getState();
+  const middle = toWorld(view, {
+    x: (insetLeft + viewport.width - insetRight) / 2,
+    y: viewport.height / 2,
+  });
+  const at = onScreen(store, middle.x, middle.y);
+  return at === null ? null : { ...at, z: Math.round(view.zoom * 1000) / 1000 };
+}
+
 /**
  * Says the person's own here to the room: what changed only, at most every `SAY_EVERY_MS`, the
  * pointer only while it moves.
@@ -121,6 +133,19 @@ export function useSayHere(
       stage.removeEventListener("pointerleave", leave);
     };
   }, [tell, stage, store]);
+
+  // Where the person looks, for whoever follows them.
+  useEffect(() => {
+    if (!tell) return;
+    const say = () => tell.want({ v: lookingAt(store) });
+    say();
+    let was = store.getState();
+    return store.subscribe((state) => {
+      if (state.view === was.view && state.places === was.places) return;
+      was = state;
+      say();
+    });
+  }, [tell, store]);
 
   // What is selected and what is typed in.
   useEffect(() => {
@@ -371,7 +396,7 @@ export const RoomMarks = memo(function RoomMarks({
 
 /**
  * The people here, in the canvas's corner beside the Mates drawing: each a press that follows
- * them, the view gliding to where they point whenever they leave it.
+ * them, the view looking where they look.
  */
 export function RoomFaces({ people }: { readonly people: ReadonlyArray<RoomPerson> }) {
   const store = useDesignSessionStore();
@@ -402,9 +427,12 @@ export function RoomFaces({ people }: { readonly people: ReadonlyArray<RoomPerso
   });
 }
 
+/** How long the view takes to come to where the followed person looks, at each word of theirs. */
+const FOLLOW_GLIDE_MS = 140;
+
 /**
- * Following a person: the view glides to their pointer (or what they selected) when it leaves the
- * stage; the person's own pan or press lets go.
+ * Following a person: the view looks where they look, their middle at the middle of this canvas's
+ * free room and at their zoom; the person's own pan, zoom or press lets go, as Escape does.
  */
 export function useFollowPerson(people: ReadonlyArray<RoomPerson>) {
   const store = useDesignSessionStore();
@@ -412,30 +440,26 @@ export function useFollowPerson(people: ReadonlyArray<RoomPerson>) {
     s.following === null ? null : followedPerson(s.following),
   );
   const person = people.find((one) => one.id === following) ?? null;
-  const at = person?.here.p ?? null;
+  const looks = person?.here.v ?? null;
   // One who left is followed no more.
   useEffect(() => {
     if (following !== null && person === null) store.getState().follow(null);
   }, [following, person, store]);
   useEffect(() => {
-    if (!at) return;
-    const world = worldOf(store, at);
+    if (!looks) return;
+    const world = worldOf(store, looks);
     if (!world) return;
     const { view, viewport, insetLeft, insetRight } = store.getState();
-    const x = view.x + world.x * view.zoom;
-    const y = view.y + world.y * view.zoom;
-    const inside =
-      x > insetLeft + 60 &&
-      x < viewport.width - insetRight - 60 &&
-      y > 60 &&
-      y < viewport.height - 100;
-    if (inside) return;
-    store.getState().glideView({
-      zoom: view.zoom,
-      x: (insetLeft + viewport.width - insetRight) / 2 - world.x * view.zoom,
-      y: viewport.height / 2 - world.y * view.zoom,
-    });
-  }, [at, store]);
+    const zoom = looks.z;
+    const to = {
+      zoom,
+      x: (insetLeft + viewport.width - insetRight) / 2 - world.x * zoom,
+      y: viewport.height / 2 - world.y * zoom,
+    };
+    if (Math.abs(to.x - view.x) < 0.5 && Math.abs(to.y - view.y) < 0.5 && to.zoom === view.zoom)
+      return;
+    store.getState().glideView(to, FOLLOW_GLIDE_MS);
+  }, [looks, store]);
 }
 
 /**
