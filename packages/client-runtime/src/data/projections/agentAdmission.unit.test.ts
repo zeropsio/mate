@@ -8,7 +8,8 @@ import {
   type ZeropsLogin,
 } from "@t3tools/contracts";
 import type { Known } from "../../zerops/knowledge/index.ts";
-import { agentAdmission } from "./agentAdmission.ts";
+import { zeropsAgentUnavailableReason } from "../../zerops/agentLogin.ts";
+import { admissionRefusalWords, agentAdmission } from "./agentAdmission.ts";
 // witness: packages/client-runtime/src/data/projections/agentAdmission.ts | const providerAuth = spent === undefined ? null : classifyZeropsAgentAuth(spent.agent).kind; → const providerAuth = spent === undefined ? null : classifyZeropsAgentAuth({ ...spent.agent, providerAuth: "unknown" }).kind;
 it("PJ68: Only a proved failed provider login asks for sign-in: an unknown or an authenticated one does not", () => {
   for (const providerAuth of ["unknown", "authenticated", "unauthenticated"] as const) {
@@ -394,4 +395,24 @@ it("PJ-WRITESHERE: While a Mate's agents are read, the composer stands where HQ 
     beforeAgents({ empty: true }),
   ]).toEqual([writes, writes, writes, held, held, held]);
   expect(beforeAgents({ owner: { mine: false } }).footer).toBe("read-only");
+});
+
+// witness: packages/client-runtime/src/data/projections/agentAdmission.ts | signedOutAgent(error, driver) ?? refusedLoginName(error); → signedOutAgent(error, driver);
+it("PJ-REFUSEDLOGIN: A run its Mate's server refused for want of a sign-in says the agent was signed out then; breaks: a past run goes on asking for a sign-in the person has made since, or its menu row says only that its conversation holds the error", () => {
+  const refused = (["not-authorized", "reconnect", "needs-reauth"] as const).map((state) =>
+    admissionRefusalWords(zeropsAgentUnavailableReason("claude-code", state)),
+  );
+  expect([
+    ...refused,
+    admissionRefusalWords("Codex (work)'s login on this project no longer works. Sign in again."),
+    admissionRefusalWords(zeropsAgentUnavailableReason("claude-code", "registering")),
+    admissionRefusalWords("The turn failed."),
+  ]).toEqual([
+    "Claude Code was signed out",
+    "Claude Code was signed out",
+    "Claude Code was signed out",
+    "Codex (work) was signed out",
+    null,
+    null,
+  ]);
 });

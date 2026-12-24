@@ -40,6 +40,7 @@ import {
 import {
   agentSignInStanding,
   mateAgentAuthSnapshot,
+  refusedLoginName,
   type AgentSignInStanding,
   zeropsAgentUnavailableReason,
   zeropsLoginUnavailableReason,
@@ -484,7 +485,7 @@ export function admissionRefusalWords(
   error: string,
   driver?: string | null | undefined,
 ): string | null {
-  const agent = signedOutAgent(error, driver);
+  const agent = signedOutAgent(error, driver) ?? refusedLoginName(error);
   return agent === null ? null : `${agent} was signed out`;
 }
 

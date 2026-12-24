@@ -132,6 +132,23 @@ export function zeropsLoginUnavailableReason(login: LoginIdentity, state: Unavai
     : UNAVAILABLE_STANDING[state].reason(zeropsLoginTitle(login), login);
 }
 
+/** What a refusal says after the login's name, for one that has to be signed in. */
+const SIGNED_OUT_REASONS = (["not-authorized", "reconnect", "needs-reauth"] as const).map((state) =>
+  UNAVAILABLE_STANDING[state].reason(""),
+);
+
+/**
+ * The login a Mate's server refused a turn for, as signed out then, by the name its refusal opens
+ * with; `null` for any other words, a missing API key's included.
+ */
+export function refusedLoginName(error: string): string | null {
+  const said = error.trim();
+  const reason = SIGNED_OUT_REASONS.find((words) => said.endsWith(words));
+  return reason === undefined || said.length === reason.length
+    ? null
+    : said.slice(0, said.length - reason.length);
+}
+
 const CHECK_AGAIN = {
   label: "Couldn't verify",
   tone: "failed",
