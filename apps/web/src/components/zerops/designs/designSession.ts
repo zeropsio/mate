@@ -2677,9 +2677,14 @@ export function createDesignSession(
             text === undefined
               ? (next.doing ?? null) !== null || next.hands.length > 0
               : text.by === undefined || text.back !== undefined;
-          const themself = saved.length > 0 && saved.every(({ id }) => id === get().personId);
+          // The person at this Mate; their other seat is somebody else's work for the save.
+          const mine = (one: (typeof saved)[number]) =>
+            one.kind === "person" &&
+            one.id === get().personId &&
+            (one.mate === undefined || one.mate === latest.order?.seat);
+          const themself = saved.length > 0 && saved.every(mine);
           if (lost !== null && !asked && !themself)
-            taken.push({ ...lost, who: saved.filter(({ id }) => id !== get().personId) });
+            taken.push({ ...lost, who: saved.filter((one) => !mine(one)) });
           byFile.set(file, writer?.name ?? (saved.length > 0 ? names(saved) : null));
           if (writer) whoFile.set(file, [{ kind: "mate", id: writer.name, name: writer.name }]);
           else if (saved.length > 0) whoFile.set(file, saved);
@@ -3707,7 +3712,9 @@ export function createDesignSession(
 const assetsKey = (assets: DesignSource["assets"]) =>
   [...assets].map(([file, asset]) => `${file}@${asset.revision}`).join("\n");
 
-const awayWithFile = () => new Error("Pictures and fonts are added once the Mate is back.");
+/** A picture, video or font is the Mate's to store: away, it is not added at all, and said so. */
+const awayWithFile = () =>
+  new Error("Not added: pictures, videos and fonts go in only while the Mate can be reached.");
 
 /** Whether what was overruled is still so where the file reads `now`: neither back nor changed again. */
 export function asideStands({ file, theirs, mine }: FileAside, now: string): boolean {

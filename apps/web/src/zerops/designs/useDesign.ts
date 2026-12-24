@@ -47,6 +47,8 @@ import { useMateCommand, useMateOfEnvironment } from "../accountEnvironments";
 import { useStopConversation } from "../conversationStop";
 import { useZeropsSessionOptional } from "../ZeropsSessionProvider";
 import { useHqPersonNames, usePersonNames } from "../useZeropsMateOwners";
+import { useEnvironmentProjectRef } from "../useZeropsFeeds";
+import { drawnNames } from "./designRoom";
 
 const designLists = Atom.family((environmentId: string) =>
   mateFeedAtom({ family: "mateDesigns", environmentId, input: {} }),
@@ -277,13 +279,17 @@ export function useDrawnBy(
   const orgId = useMateOfEnvironment(environmentId)?.orgId ?? undefined;
   const mates = useAtomValue(shownHqMateIdentitiesAtom);
   const nameOf = usePersonNames(orgId);
+  const viewer = useZeropsSessionOptional()?.user?.id ?? null;
+  const here = useEnvironmentProjectRef(environmentId)?.projectId ?? null;
   return useCallback(
     (by) =>
-      by.map((one) => ({
-        ...one,
-        name: (one.kind === "mate" ? mates[one.id]?.name : nameOf(one.id)) ?? one.name,
-      })),
-    [mates, nameOf],
+      drawnNames(
+        by,
+        { viewer, here },
+        (one) => (one.kind === "mate" ? mates[one.id]?.name : nameOf(one.id)) ?? one.name,
+        (mate) => mates[mate]?.name ?? null,
+      ),
+    [here, mates, nameOf, viewer],
   );
 }
 

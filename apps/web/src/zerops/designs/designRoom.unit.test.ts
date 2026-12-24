@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { seatNames, type RoomSeat } from "./designRoom";
+import { drawnNames, seatNames, type RoomSeat } from "./designRoom";
 
 const seat = (personId: string, called: string, mateId: string | null): RoomSeat => ({
   id: `${personId}\u0000${mateId ?? ""}`,
@@ -26,4 +26,26 @@ it("ROOM-SEATS: A seat is said by the person's name alone, and with its Mate's n
   expect(named(room, "ben", "hearth")).toEqual(["Ana · Juno", "Ana · Mira"]);
   expect(named(room, "ana", "juno")).toEqual(["You · Mira", "Ben"]);
   expect(named([seat("ana", "Ana", "juno")], "ben", "hearth")).toEqual(["Ana"]);
+});
+
+// witness: apps/web/src/zerops/designs/designRoom.ts | const mate = elsewhere || two ? mateName(one.mate) : null; → const mate = null;
+it("ROOM-DRAWN: Who drew, in every note, is named as seats are: a person alone by their name, with their Mate's where they drew through two, the reader's own other seat as You with its Mate; breaks: a note says Ana took your change when it was you at your other Mate", () => {
+  const by = (id: string, name: string, mate?: string) =>
+    ({ kind: "person", id, name, ...(mate === undefined ? {} : { mate }) }) as const;
+  const said = (list: Parameters<typeof drawnNames>[0], viewer: string, here: string) =>
+    drawnNames(
+      list,
+      { viewer, here },
+      (one) => one.name,
+      (mate) => mates[mate] ?? null,
+    ).map((one) => one.name);
+  expect(said([by("ana", "Ana", "juno"), by("ben", "Ben", "hearth")], "mira", "mira")).toEqual([
+    "Ana",
+    "Ben",
+  ]);
+  expect(said([by("ana", "Ana", "juno"), by("ana", "Ana", "mira")], "ben", "hearth")).toEqual([
+    "Ana · Juno",
+    "Ana · Mira",
+  ]);
+  expect(said([by("ana", "Ana", "mira")], "ana", "juno")).toEqual(["You · Mira"]);
 });

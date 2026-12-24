@@ -21,6 +21,8 @@ export interface DesignText {
         readonly kind: "person" | "mate";
         readonly id: string;
         readonly name: string;
+        /** A person's: the Mate they drew through, by its project. */
+        readonly mate?: string;
       }>
     | undefined;
   /** It came as an earlier state was brought back: the ISO time that state is of. */

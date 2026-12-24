@@ -7,6 +7,7 @@
  * others' changes and the design's stream brings them.
  */
 import type { MateShapeId, MateTintId } from "@t3tools/shared/brand";
+import type { DesignBy } from "@t3tools/contracts";
 import type { NodeId } from "@t3tools/shared/design/model";
 
 /** A point on a screen, in the screen's own CSS pixels from its top left. */
@@ -144,6 +145,33 @@ export function seatNames(
         here: seat.here,
       },
     ];
+  });
+}
+
+/**
+ * Hands named as every surface names a seat (`seatNames` above): a person by their name, with their
+ * Mate's where the same person drew through two Mates here ("Ana · Juno"), the reader at another
+ * Mate as "You · Mira"; a Mate by its own.
+ */
+export function drawnNames(
+  by: ReadonlyArray<DesignBy>,
+  reader: { readonly viewer: string | null; readonly here: string | null },
+  called: (one: DesignBy) => string,
+  mateName: (mate: string) => string | null,
+): ReadonlyArray<DesignBy> {
+  const matesOf = new Map<string, Set<string>>();
+  for (const one of by)
+    if (one.kind === "person" && one.mate !== undefined)
+      matesOf.set(one.id, (matesOf.get(one.id) ?? new Set()).add(one.mate));
+  return by.map((one) => {
+    const name = called(one);
+    if (one.kind !== "person" || one.mate === undefined) return { ...one, name };
+    const own = one.id === reader.viewer;
+    const elsewhere = own && reader.here !== null && one.mate !== reader.here;
+    const two = (matesOf.get(one.id)?.size ?? 0) > 1;
+    const mate = elsewhere || two ? mateName(one.mate) : null;
+    const said = elsewhere ? "You" : name;
+    return { ...one, name: mate === null ? said : `${said} · ${mate}` };
   });
 }
 
