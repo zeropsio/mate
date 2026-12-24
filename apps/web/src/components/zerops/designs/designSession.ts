@@ -3545,6 +3545,15 @@ export function createDesignSession(
           entries.push({ file: change.file, before, after });
           const stamp = stampNow();
           const ops = fileOps(change.file, now === undefined ? null : idText(now), after, stamp);
+          // Ops that do not give what was written would stand here and never reach any Mate as
+          // written: it must not happen. The press is refused, seen as nothing, and said as a defect.
+          if (ops.unsaid !== undefined) {
+            console.error("design: a page written whole that its ops do not say; refused", {
+              file: change.file,
+              unsaid: ops.unsaid,
+            });
+            return null;
+          }
           if (ops.length > 0) made.push({ ...stamp, file: change.file, ops });
         }
         if (entries.length === 0 || made.length === 0) {
