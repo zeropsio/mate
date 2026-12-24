@@ -826,8 +826,6 @@ function OpenDesign(props: DesignPanelViewProps & { readonly source: DesignSourc
         }
         onList={() => props.onWayIn("list")}
       />
-    ) : source.state === "reading" ? (
-      <Loading label="The design" shape="room" />
     ) : source.state === "gone" ? (
       <GoneDesign {...props} />
     ) : source.state === "refused" ? (

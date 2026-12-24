@@ -32,6 +32,7 @@ export default {
       group: open,
       label: "Edit in my Mate before the colleague's design is here: it waits, said so",
     },
+    { id: "reopened", group: open, label: "Opened again after a reload: Juno's read comes in 4 s" },
     { id: "alone", group: open, label: "The panel maximized: the conversation is away" },
     { id: "past", group: open, label: "Looked at as it was three hours ago" },
     { id: "past-reading", group: open, label: "The same, still being read: nothing is drawn" },

@@ -390,6 +390,8 @@ export interface DesignsScene {
     readonly saved: "reading" | "read" | "none";
     readonly back?: true;
   };
+  /** Opened again after a reload: Juno's read of it comes four seconds after the panel stands. */
+  readonly reopened?: true;
 }
 
 /** The open design's canvas, as the panel fills it. */
@@ -447,9 +449,11 @@ export function DesignsSceneView(scene: DesignsScene) {
   const awayOpen = scene.away === undefined ? null : awaySource(scene.away.saved, false);
   const standsOn = scene.visitor
     ? VISITED_CHECKOUT
-    : scene.junoDraws
-      ? JUNO_CHECKOUT
-      : (awayOpen ?? OPEN_CHECKOUT);
+    : scene.reopened
+      ? REOPENED_CHECKOUT
+      : scene.junoDraws
+        ? JUNO_CHECKOUT
+        : (awayOpen ?? OPEN_CHECKOUT);
   const open: DesignSource | null = scene.systemOpen
     ? SYSTEM_OPEN
     : scene.open === null
@@ -535,6 +539,7 @@ export function DesignsSceneView(scene: DesignsScene) {
                   <CheckoutCanvas
                     {...canvasOf(open, scene, past)}
                     {...(scene.away?.back === true ? { onSession: comesBack } : {})}
+                    {...(scene.reopened ? { onSession: readLate } : {})}
                     {...(open.state === "saved" ? { sign: undefined } : {})}
                     looking={scene.looking}
                     {...(mateAway !== null && open.state === "saved"
@@ -813,6 +818,13 @@ const comesBack = (store: DesignSessionStore) => {
   setTimeout(() => store.getState().sync(awaySource("read", true)), 4000);
 };
 
+/** The checkout as a reload finds it: Juno's read of it still on its way. */
+const REOPENED_CHECKOUT: DesignSource = { ...OPEN_CHECKOUT, state: "reading", files: new Map() };
+const readLate = (store: DesignSessionStore) => {
+  holdOpenSession(store);
+  setTimeout(() => store.getState().sync(OPEN_CHECKOUT), 4000);
+};
+
 /** The list as HQ holds it while Juno is away: nothing starts there. */
 const SAVED_LIST: DesignListView = { ...KNOWN, home: null, guide: "", pages: false };
 
@@ -931,6 +943,7 @@ export const designsScenes = {
     open: CHECKOUT_PATH,
     away: { ...STOPPED, saved: "read", back: true },
   }),
+  reopened: scene({ ...base, open: CHECKOUT_PATH, reopened: true }),
   "away-reading": scene({ ...base, open: CHECKOUT_PATH, away: { ...STOPPED, saved: "reading" } }),
   "away-unsaved": scene({ ...base, open: CHECKOUT_PATH, away: { ...STOPPED, saved: "none" } }),
   "away-list": scene({ ...base, list: SAVED_LIST, away: { ...STOPPED, saved: "read" } }),

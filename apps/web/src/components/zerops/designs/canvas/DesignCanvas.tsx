@@ -585,7 +585,10 @@ function CanvasStage({
     hadProperties.current = propertiesWanted;
   }, [propertiesWanted, store]);
   const listShown = leftStands === "card" && !historyShown;
-  const propertiesShown = rightStands === "card";
+  // The properties say the read design: while it is read their room is held, and they come with
+  // its pages, never as a card that grows, nor a tool bar that moves sideways for them.
+  const propertiesRoom = rightStands === "card";
+  const propertiesShown = propertiesRoom && sourceState !== "reading";
   const sheet =
     roomForOne || !open || historyShown
       ? null
@@ -863,7 +866,14 @@ function CanvasStage({
               <>
                 {/* Who else may see it stands next to who is here; then the view's own presses. */}
                 {share}
-                {hasScreens ? <PlayPresses onOpen={onOpen} visitor={handed && !mayEdit} /> : null}
+                {/* Held while the design is read, so the bar never widens under the hand. */}
+                {hasScreens || sourceState === "reading" ? (
+                  <PlayPresses
+                    onOpen={onOpen}
+                    reading={sourceState === "reading"}
+                    visitor={handed && !mayEdit}
+                  />
+                ) : null}
                 <PageChooser />
                 {zoomBehind ? null : <ZoomMenu />}
                 {inspector && roomForOne ? (
@@ -1003,6 +1013,7 @@ function CanvasStage({
               <hand.HeadMore designAct={hostActs?.designAct} onBuild={onBuild} />
             </>
           }
+          room={propertiesRoom}
           shown={propertiesShown}
         >
           {inspector}
@@ -1284,6 +1295,7 @@ function PropertiesColumn({
   children,
   acts,
   more,
+  room,
   shown,
 }: {
   readonly children: ReactNode;
@@ -1291,6 +1303,8 @@ function PropertiesColumn({
   readonly acts: ReactNode;
   /** The rest of it, behind one press at the name's end. */
   readonly more: ReactNode;
+  /** Its room is kept at the canvas's edge, shown or still to come. */
+  readonly room: boolean;
   readonly shown: boolean;
 }) {
   const hand = use(CanvasHandContext);
@@ -1300,8 +1314,8 @@ function PropertiesColumn({
   // wider by as much, or "1D1713" reads "1D171".
   const coarse = useMediaQuery("(pointer: coarse)");
   useEffect(() => {
-    setInsetRight(shown ? INSPECTOR_ROOM + CARD_EDGE + (coarse ? INSPECTOR_FINGER_MORE : 0) : 0);
-  }, [coarse, shown, setInsetRight]);
+    setInsetRight(room ? INSPECTOR_ROOM + CARD_EDGE + (coarse ? INSPECTOR_FINGER_MORE : 0) : 0);
+  }, [coarse, room, setInsetRight]);
   useEffect(() => () => setInsetRight(0), [setInsetRight]);
   const slide = useSlide(shown, "right");
   if (!slide.mounted) return null;
@@ -1731,9 +1745,12 @@ function VisitorPlay({ onOpen }: { readonly onOpen: DesignCanvasProps["onOpen"] 
  */
 function PlayPresses({
   onOpen,
+  reading,
   visitor,
 }: {
   readonly onOpen: DesignCanvasProps["onOpen"];
+  /** The design is still read: Play stands, not yet pressable. */
+  readonly reading: boolean;
   /** One who only looks at a design handed on: under a finger Play is the big press below. */
   readonly visitor: boolean;
 }) {
@@ -1745,7 +1762,7 @@ function PlayPresses({
     <>
       <span className={visitor && playable ? "contents pointer-coarse:hidden" : "contents"}>
         <Tip keys="⌥⌘↵" label="Play" side="bottom">
-          <Button aria-label="Play" onClick={start} size="xs" variant="ghost">
+          <Button aria-label="Play" disabled={reading} onClick={start} size="xs" variant="ghost">
             <PlayIcon aria-hidden />
             <span className="@max-md:hidden">Play</span>
           </Button>
