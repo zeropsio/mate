@@ -156,7 +156,13 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
    * The element written in, in place: its own words in its own look, the caret the browser's.
    * `version`: the page it began on, whose names its inline elements keep while it is written in.
    */
-  let editing: { element: HTMLElement; version: number; twins: HTMLElement[] } | null = null;
+  let editing: {
+    element: HTMLElement;
+    version: number;
+    twins: HTMLElement[];
+    /** Words of a drawing written in by the field laid over them (`fieldOverWords`). */
+    drawn: SVGTextElement | null;
+  } | null = null;
   /** The last page drawn, to draw the element written in anew from once it is left. */
   let lastMorph: MorphMessage | null = null;
 
@@ -336,7 +342,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     morphAttributes(from as Element, to as Element, log);
     // What is being written in keeps its words and its caret whoever writes the page meanwhile:
     // it is drawn anew from the page once it is left.
-    if (editing?.element === from) return;
+    if (editing?.element === from || editing?.drawn === from) return;
     morphChildren(from, to, log);
   };
 
@@ -779,7 +785,10 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     // A page drawn again while the next one waits for its fonts keeps what it stands on.
     if (!fontsComing) leaveFonts();
     markMissing();
-    if (editing && !editing.element.isConnected) editing = null;
+    if (editing && (!editing.element.isConnected || editing.drawn?.isConnected === false)) {
+      if (editing.drawn) editing.element.remove();
+      editing = null;
+    }
     showPlaces();
     watchSizes();
     queueMeasure();
@@ -1475,6 +1484,10 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
         else if (child instanceof Element && !isThing(child)) walk(child);
       }
     };
+    if (editing?.drawn) {
+      editing.drawn.textContent = editing.element.textContent ?? "";
+      placeOverWords(editing.drawn, editing.element);
+    }
     if (editing && editing.twins.length > 0) walk(editing.element);
     for (const twin of editing?.twins ?? [])
       twin.replaceChildren(...lines.map((line) => line.cloneNode()));
@@ -1482,6 +1495,50 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
     queueMeasure();
   };
   const onEditBlur = () => sayTyped("left");
+  /** The field over a drawing's words stands where they stand now, as wide as they are. */
+  const placeOverWords = (words: SVGTextElement, field: HTMLElement) => {
+    const box = words.getBoundingClientRect();
+    const look = getComputedStyle(words);
+    const matrix = words.getScreenCTM();
+    const scale = matrix ? Math.hypot(matrix.a, matrix.b) : 1;
+    const size = (Number.parseFloat(look.fontSize) || 16) * scale;
+    const spacing = Number.parseFloat(look.letterSpacing);
+    Object.assign(field.style, {
+      left: `${box.left + window.scrollX}px`,
+      top: `${box.top + window.scrollY}px`,
+      minWidth: `${Math.max(box.width, 2)}px`,
+      height: `${box.height}px`,
+      lineHeight: `${box.height}px`,
+      fontFamily: look.fontFamily,
+      fontWeight: look.fontWeight,
+      fontStyle: look.fontStyle,
+      fontSize: `${size}px`,
+      letterSpacing: Number.isFinite(spacing) ? `${spacing * scale}px` : "normal",
+    });
+  };
+  /**
+   * A field laid over a drawing's words, outside the page's body (whose drawing anew never takes
+   * it): the same words in the same face and size, see-through, with a caret in the words' colour.
+   */
+  const fieldOverWords = (words: SVGTextElement): HTMLElement => {
+    const field = document.createElement("div");
+    field.setAttribute("data-mate-drawn-words", "");
+    field.textContent = words.textContent ?? "";
+    const ink = getComputedStyle(words).fill;
+    Object.assign(field.style, {
+      position: "absolute",
+      zIndex: "2147483646",
+      margin: "0",
+      padding: "0",
+      whiteSpace: "pre",
+      color: "transparent",
+      caretColor: /^(rgb|#|hsl|oklch|color)/u.test(ink) ? ink : "currentColor",
+      background: "transparent",
+    });
+    placeOverWords(words, field);
+    document.documentElement.append(field);
+    return field;
+  };
   const editText = (
     node: string | null,
     at: { x: number; y: number } | null,
@@ -1500,6 +1557,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
       element.removeAttribute("contenteditable");
       element.removeAttribute("spellcheck");
       element.removeAttribute("data-mate-editing");
+      if (was.drawn !== null) element.remove();
       for (const thing of Array.from(element.querySelectorAll("[data-mate-kept]"))) {
         thing.removeAttribute("contenteditable");
         thing.removeAttribute("data-mate-kept");
@@ -1510,7 +1568,13 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
       queueMeasure();
       return;
     }
-    const element = elementsOf(node)[0];
+    const found = elementsOf(node)[0];
+    // Words of a drawing are no box a browser writes in: they are written in a field laid over
+    // them in their own face and size, with no ink of its own, and the drawing shows what it holds
+    // as it is typed.
+    const drawn = found instanceof SVGTextElement ? found : null;
+    const element =
+      drawn !== null ? (editing?.drawn === drawn ? editing.element : fieldOverWords(drawn)) : found;
     if (!(element instanceof HTMLElement)) return;
     // Words a walk is typing in stand whole before the person types.
     finishTyping();
@@ -1519,6 +1583,7 @@ function frameRuntime(protocol: string, lookProperties: ReadonlyArray<string>) {
       editing = {
         element,
         version,
+        drawn,
         twins: twins.flatMap((twin) =>
           elementsOf(twin).filter((each): each is HTMLElement => each instanceof HTMLElement),
         ),
