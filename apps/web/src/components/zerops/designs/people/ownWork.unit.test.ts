@@ -3,7 +3,7 @@ import { expect, it } from "vite-plus/test";
 import { mateNamedFiles } from "@t3tools/client-runtime/data/fixtures";
 import { editOps } from "@t3tools/shared/design/editOps";
 import type { DesignText } from "@t3tools/shared/design/model";
-import { fileNow, idsOf } from "@t3tools/shared/design/ops";
+import { fileNow, fileOps, idsOf } from "@t3tools/shared/design/ops";
 import { readScreen } from "@t3tools/shared/design/tree";
 
 import { createDesignSession } from "../designSession";
@@ -149,6 +149,57 @@ it("PPL-WORKONWAY: Somebody's change made before mine reached the Mate takes not
     return [before, after];
   });
   expect(said).toEqual(mineEdits.map(() => [null, null]));
+});
+
+// witness: apps/web/src/components/zerops/designs/people/ownWork.ts | if (op.op === "make") for (const id of present?.keys() ?? []) thingOf(id).made = true; → if (op.op === "make") void present;
+it("PPL-WORKNEWPAGE: What I bring with a new page is mine: somebody deleting a thing on it tells me once, by its name, and I can bring it back; my own undo of the page says nothing; breaks: Ana adds a page, Ben deletes its heading, and Ana is told nothing and cannot bring it back", () => {
+  const PAGE = `<title>Offer</title>\n<body class="relative">\n  <h1 data-name="Title">Spring offer</h1>\n  <p data-name="Price">From 9</p>\n</body>\n`;
+  const FILE = "offer--7f3k.html";
+  const made = fileOps(FILE, null, PAGE, { seat: "juno.a", clock: 1 });
+  const step = { seat: "juno.a", clock: 1, file: FILE, ops: made };
+  const page = fileNow(FILE, null, [step]).file!;
+  const shown: DesignText = {
+    file: FILE,
+    revision: "r1",
+    text: page.text,
+    ids: [...page.ids.values()],
+  };
+  const work = ownWork();
+  work.changed(FILE, null, page.text, MINUTE);
+  work.stepped(FILE, { key: "juno.a:1", ops: made }, shown, MINUTE);
+  const title = [...readScreen(page.text).nodes.values()].find((one) => one.tag === "h1")!.id;
+  const ids = new Map(page.ids);
+  const gone = editOps(
+    { text: page.text, ids },
+    { kind: "remove", nodes: [title] },
+    { seat: "mira.b", clock: 2 },
+    () => null,
+  );
+  if ("apart" in gone) throw new Error("the page's ids are apart");
+  const after = fileNow(FILE, page, [{ seat: "mira.b", clock: 2, file: FILE, ops: gone }]).file!;
+  const told = work.changedBy(
+    FILE,
+    page.text,
+    { file: FILE, revision: "r2", text: after.text, ids: [...after.ids.values()] },
+    2 * MINUTE,
+  );
+  expect(told && [told.deleted, told.backable, told.mine.includes("Spring offer")]).toEqual([
+    ["Title"],
+    true,
+    true,
+  ]);
+  // My own undo of the page takes it all away, and nothing of it is mine to be told of.
+  const quiet = ownWork();
+  quiet.stepped(FILE, { key: "juno.a:1", ops: made }, shown, MINUTE);
+  quiet.stepped(FILE, { key: "juno.a:2", ops: [] }, undefined, MINUTE);
+  expect(
+    quiet.changedBy(
+      FILE,
+      page.text,
+      { file: FILE, revision: "r2", text: after.text, ids: [...after.ids.values()] },
+      2 * MINUTE,
+    ),
+  ).toBeNull();
 });
 
 const named = mateNamedFiles();

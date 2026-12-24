@@ -129,7 +129,8 @@ export function ownWork() {
       if (after === null) return files.delete(file);
       const held = files.get(file);
       const lately = held !== undefined && now - held.at <= LATELY_MS;
-      return files.set(file, { without: lately ? held.without : (before ?? after), at: now });
+      // A page the person made stood as nothing before it: all it holds is their work.
+      return files.set(file, { without: lately ? held.without : (before ?? ""), at: now });
     },
     /**
      * The person's own step's ops on a file, and the file as it shows after it: what of theirs it
@@ -148,8 +149,11 @@ export function ownWork() {
         one.step = step.key;
         return one;
       };
+      const present = shown === undefined ? null : byId(shown);
       for (const op of step.ops) {
-        if (op.op === "insert") thingOf(op.id).made = true;
+        // A page the person made: every thing it brought is theirs, as one they drew.
+        if (op.op === "make") for (const id of present?.keys() ?? []) thingOf(id).made = true;
+        else if (op.op === "insert") thingOf(op.id).made = true;
         else if (op.op === "delete")
           for (const id of [op.id, ...op.ids]) thingOf(id).deleted = true;
         else if (op.op === "style") {
@@ -164,7 +168,6 @@ export function ownWork() {
       }
       const here = things.get(file);
       if (here === undefined) return;
-      const present = shown === undefined ? null : byId(shown);
       for (const [id, one] of here) {
         const stands = present?.get(id);
         // What stands no longer as the person's own steps left it (their own undo, a later step of
