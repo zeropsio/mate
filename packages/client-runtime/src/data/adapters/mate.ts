@@ -557,7 +557,6 @@ export function makeMateAdapter<C>(ports: MateAdapterPorts<C>): MateAdapter {
             origin: op.origin,
             expected: op.expected,
             reason: reasonFor(entry),
-            asked: asked(key),
             signal: controller.signal,
           })
           .then(

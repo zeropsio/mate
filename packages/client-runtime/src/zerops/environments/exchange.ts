@@ -47,8 +47,6 @@ export interface ExchangeRequest {
   /** The remembered environment the exchange expects; null without one. */
   readonly expected: EnvironmentId | null;
   readonly reason: IdentityExchangeReason;
-  /** The person asked for this target, by its route or its Connect: its mint never waits. */
-  readonly asked: boolean;
   /** Aborted when the attempt ends without this answer. */
   readonly signal: AbortSignal;
 }

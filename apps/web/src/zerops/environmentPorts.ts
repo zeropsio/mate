@@ -246,15 +246,17 @@ export function webEnvironmentPorts(registry: AtomRegistry.AtomRegistry): Accoun
     clock: systemExchangeClock,
     door: {
       exchange: async (request) => {
-        // The connection the person asked for — its route, its Connect — presents a ticket HQ is
-        // asked for now, while the descriptor is read: one-use, so one never presented ends unused.
+        // The connection presents a ticket HQ is asked for now, while the descriptor is read:
+        // one-use, so one never presented ends unused. A conversation read ahead asks the same way:
+        // the press that follows waits on this very exchange.
         // Where its answer names the Mate's environment and version, the exchange answers from
         // it and the descriptor is read once the Mate's socket is open.
-        const ticket = request.asked
-          ? primeMateTicket({ orgId: request.organizationId, projectId: request.projectId })
-          : undefined;
+        const ticket = primeMateTicket({
+          orgId: request.organizationId,
+          projectId: request.projectId,
+        });
         // Dialled beside that question: the attempt that presents the ticket takes the socket.
-        if (request.asked && !mateSocketOpening(request.projectId))
+        if (!mateSocketOpening(request.projectId))
           mateSocketsAhead.open(
             zeropsMateSocketAddress(request.origin, clientMetadata()).socketUrl,
           );
@@ -262,7 +264,7 @@ export function webEnvironmentPorts(registry: AtomRegistry.AtomRegistry): Accoun
           {
             readDescriptor: (httpBaseUrl) =>
               mateDescriptors.descriptor(httpBaseUrl, request.signal),
-            ...(ticket === undefined ? {} : { ticket }),
+            ticket,
           },
           request.origin,
           {
