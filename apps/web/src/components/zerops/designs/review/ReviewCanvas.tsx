@@ -526,20 +526,43 @@ export function ReviewCanvasView(props: ReviewCanvasViewProps) {
     const frame = mark === undefined ? undefined : frames.find((each) => each.id === mark.frame);
     if (mark === undefined || frame === undefined || room === null || view === null) return;
     setWalked(index);
-    const { element } = mark;
+    const { element, was } = mark;
     // Below the first screen it is on the whole page.
     const pair = pairId(mark.page.key, mark.size);
-    if (element.y + element.h > frame.height && !whole.has(pair)) showWhole(pair, true);
-    const box = { x: frame.x + element.x, y: frame.y + element.y, w: element.w, h: element.h };
+    const below = (box: { readonly y: number; readonly h: number }) => box.y + box.h > frame.height;
+    if ((below(element) || (was !== undefined && below(was))) && !whole.has(pair))
+      showWhole(pair, true);
+    // Where it is one of both, the two places beside each other: as near as both fit, never past
+    // 100 %; one only new or only gone stands alone, near enough to read.
+    const before = frames.find((each) => each.id === frameId(mark.page.key, "now", mark.size));
+    const places = [
+      { x: frame.x + element.x, y: frame.y + element.y, w: element.w, h: element.h },
+      ...(was === undefined || before === undefined
+        ? []
+        : [{ x: before.x + was.x, y: before.y + was.y, w: was.w, h: was.h }]),
+    ];
+    const left = Math.min(...places.map((place) => place.x));
+    const top = Math.min(...places.map((place) => place.y));
+    const box = {
+      x: left,
+      y: top,
+      w: Math.max(...places.map((place) => place.x + place.w)) - left,
+      h: Math.max(...places.map((place) => place.y + place.h)) - top,
+    };
+    const roomWide = room.width - FIT_EDGE * 2;
+    const roomTall = room.height - FIT_HEAD - FIT_FOOT;
+    const fits = Math.min(1, roomWide / box.w, roomTall / box.h);
     const zoom = clamp(
-      Math.max(view.zoom, Math.min(1, (0.4 * room.width) / box.w, (0.3 * room.height) / box.h)),
+      places.length > 1
+        ? fits
+        : Math.max(view.zoom, Math.min(1, (0.4 * room.width) / box.w, (0.3 * room.height) / box.h)),
       MIN_ZOOM,
       MAX_ZOOM,
     );
     glideTo({
       zoom,
       x: room.width / 2 - (box.x + box.w / 2) * zoom,
-      y: room.height / 2 - (box.y + box.h / 2) * zoom,
+      y: FIT_HEAD + roomTall / 2 - (box.y + box.h / 2) * zoom,
     });
   };
   const walkStep = (by: 1 | -1) => {
