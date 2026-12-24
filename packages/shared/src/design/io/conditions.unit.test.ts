@@ -33,8 +33,8 @@ it("DIO-PLAYIF: A condition names a field alone or with a value, and holds when 
   expect(conditionOf(attributes({ "data-if": " " }))).toBeNull();
 });
 
-// witness: packages/shared/src/design/io/conditions.ts | if (!otherwise) return null; → if (!otherwise) return own;
-it("DIO-PLAYELSE: A press whose condition holds goes on as itself; one whose condition does not goes to its otherwise, a screen or back, moving as the press would, and with none it stays", () => {
+// witness: packages/shared/src/design/io/conditions.ts | if (!opens && !otherwise) return null; → if (!opens && !otherwise) return own;
+it("DIO-PLAYELSE: A press whose condition holds goes on as itself; one whose condition does not goes to its otherwise, a screen or back, moving as the press would, or opens its otherwise over this one where the press places it, and with none it stays", () => {
   const press = {
     href: "cart.html",
     "data-if": "cart",
@@ -50,6 +50,23 @@ it("DIO-PLAYELSE: A press whose condition holds goes on as itself; one whose con
     "data-go": "back",
   });
   expect(pressTaken({ "data-go": "done", "data-if": "form" }, false)).toBeNull();
+  const opens = {
+    "data-go": "checkout.html",
+    "data-if": "email",
+    "data-else-open": "sign-in.html",
+    "data-place": "right",
+    "data-keep": "",
+  };
+  expect(pressTaken(opens, false)).toEqual({
+    "data-open": "sign-in.html",
+    "data-place": "right",
+    "data-keep": "",
+  });
+  expect(pressTaken(opens, true)).toEqual({
+    "data-go": "checkout.html",
+    "data-place": "right",
+    "data-keep": "",
+  });
 });
 
 // witness: packages/shared/src/design/io/conditions.ts | ["data-if", condition !== null && !condition.not ? writtenCondition(condition) : null], → ["data-if", condition !== null ? writtenCondition(condition) : null],

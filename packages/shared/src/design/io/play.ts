@@ -142,6 +142,11 @@ export function pressEdits(
   const wanted = new Map<string, string | null>();
   for (const name of PRESS_ATTRIBUTES) wanted.set(name, null);
   if (press === null) for (const name of CONDITION_ATTRIBUTES) wanted.set(name, null);
+  // An otherwise opened over (`data-else-open`) stands where the element says, whatever it does.
+  if (press !== null && press.kind !== "open" && node.attributes.has("data-else-open")) {
+    wanted.delete("data-place");
+    wanted.delete("data-keep");
+  }
   const isLink = node.tag === "a";
   if (press !== null) {
     if (press.motion !== "none") wanted.set("data-motion", press.motion);

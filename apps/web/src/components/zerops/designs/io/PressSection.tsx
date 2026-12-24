@@ -2,7 +2,9 @@
  * What a press on the selected element does when the design plays: nothing, go to a screen, open
  * one over this one, go back, or close what stands over; when it goes (always, or only when what
  * the page holds says so) and where it goes otherwise; and how the next screen comes in. An
- * element that is no press says when it shows. Each row is one menu of whole phrases, read top to
+ * element that is no press says when it shows. Otherwise opens a screen over this one where the
+ * element's own place says: one Where per element, shown with its press or its otherwise. Each
+ * row is one menu of whole phrases, read top to
  * bottom as one sentence ("Go to Cart, when Add to cart was pressed, otherwise Empty cart"). It
  * writes the element's own link or data attributes (`pressEdits`, `conditionEdits`), as the Mate
  * would; a field or button a condition names gets a name from its words in the same step.
@@ -249,11 +251,19 @@ export function PressSection() {
       : []),
     { value: "back", label: "Go back" },
     ...others.map((file) => ({ value: `go:${file}`, label: titleOf(file) })),
+    ...others.map((file) => ({
+      value: `open:${file}`,
+      label: `${titleOf(file)} over this one`,
+      group: "Open over",
+    })),
     ...(otherwise.kind === "gone"
       ? [{ value: "gone", label: `“${otherwise.written}” is no longer in the design` }]
       : []),
   ];
-  const otherwiseValue = otherwise.kind === "go" ? `go:${otherwise.screen}` : otherwise.kind;
+  const otherwiseValue =
+    otherwise.kind === "go" || otherwise.kind === "open"
+      ? `${otherwise.kind}:${otherwise.screen}`
+      : otherwise.kind;
   const chooseOtherwise = (value: string) => {
     if (condition === null) return;
     const next: PlayOtherwise =
@@ -263,9 +273,64 @@ export function PressSection() {
           ? { kind: "back" }
           : value.startsWith("go:")
             ? { kind: "go", screen: value.slice(3) }
-            : otherwise;
+            : value.startsWith("open:")
+              ? { kind: "open", screen: value.slice(5) }
+              : otherwise;
     edit(conditionEdits(node, condition, next));
   };
+  // Where a screen opened over this one stands, the press's own or its otherwise's: one per element.
+  const otherwiseOpens = press !== null && condition !== null && otherwise.kind === "open";
+  const place: OverPlace =
+    press?.kind === "open"
+      ? press.place
+      : (PLACES.find((each) => each.value === node.attributes.get("data-place")?.trim())?.value ??
+        "center");
+  const keep = press?.kind === "open" ? press.keep : node.attributes.has("data-keep");
+  const setOver = (next: { readonly place: OverPlace; readonly keep: boolean }) => {
+    if (press?.kind === "open") {
+      set({ ...press, ...next });
+      return;
+    }
+    edit(
+      (
+        [
+          ["data-place", next.place === "center" ? null : next.place],
+          ["data-keep", next.keep ? "" : null],
+        ] as const
+      ).flatMap(([name, value]): ReadonlyArray<ScreenEdit> => {
+        const now = node.attributes.get(name);
+        return (value === null ? now === undefined : now === value)
+          ? []
+          : [{ kind: "attribute", nodes: [node.id], name, value }];
+      }),
+    );
+  };
+  const overRows = (
+    <>
+      <InspectorRow>
+        <ChoiceSelect
+          choices={PLACES}
+          disabled={!mayEdit}
+          name="Where"
+          word="Where"
+          onChoose={(next) => setOver({ place: next, keep })}
+          rest="center"
+          value={place}
+        />
+      </InspectorRow>
+      <InspectorRow>
+        <ChoiceSelect
+          choices={OUTSIDE}
+          disabled={!mayEdit}
+          name="A press outside"
+          word="Outside"
+          onChoose={(next) => setOver({ place, keep: next === "keeps" })}
+          rest="closes"
+          value={keep ? "keeps" : "closes"}
+        />
+      </InspectorRow>
+    </>
+  );
   const whenValue = condition === null ? ALWAYS : keyOf(condition);
 
   return (
@@ -293,32 +358,7 @@ export function PressSection() {
           />
         </InspectorRow>
       ) : null}
-      {press?.kind === "open" ? (
-        <>
-          <InspectorRow>
-            <ChoiceSelect
-              choices={PLACES}
-              disabled={!mayEdit}
-              name="Where"
-              word="Where"
-              onChoose={(place) => set({ ...press, place })}
-              rest="center"
-              value={press.place}
-            />
-          </InspectorRow>
-          <InspectorRow>
-            <ChoiceSelect
-              choices={OUTSIDE}
-              disabled={!mayEdit}
-              name="A press outside"
-              word="Outside"
-              onChoose={(next) => set({ ...press, keep: next === "keeps" })}
-              rest="closes"
-              value={press.keep ? "keeps" : "closes"}
-            />
-          </InspectorRow>
-        </>
-      ) : null}
+      {press?.kind === "open" ? overRows : null}
       {/* A press goes when its condition holds; an element that is no press shows when it holds. */}
       <InspectorRow>
         <ChoiceSelect
@@ -351,6 +391,7 @@ export function PressSection() {
           />
         </InspectorRow>
       ) : null}
+      {otherwiseOpens && press.kind !== "open" ? overRows : null}
       {/* A screen at a place comes in from it: only one in the middle has a motion to choose. */}
       {press !== null && (press.kind !== "open" || press.place === "center") ? (
         <InspectorRow>

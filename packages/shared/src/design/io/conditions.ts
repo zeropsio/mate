@@ -6,7 +6,10 @@
  *   box ticked, an option chosen, a button of that name pressed); `data-if="plan=pro"` only when
  *   it holds that value; `data-if-not` the opposite; `data-if="form"` only when the press's form
  *   is complete by its own rules (`required`, `type`, `pattern`).
- * - `data-else="cart-empty.html"` (a screen, or `back`): where it goes otherwise; none, it stays.
+ * - `data-else="cart-empty.html"` (a screen, or `back`): where it goes otherwise;
+ *   `data-else-open="sign-in.html"`: the screen it opens over this one otherwise, where the
+ *   element's `data-place` says and kept by its `data-keep`, as a press of its own would; none, it
+ *   stays.
  * - `data-if` on an element that is no press: it shows only when the condition holds. The canvas
  *   always draws it; only a played page hides it.
  *
@@ -21,7 +24,12 @@
 import type { NodeId, ScreenEdit, ScreenNode, ScreenTree } from "../model.ts";
 
 /** The attributes that say when a press goes on, beside the press's own. */
-export const CONDITION_ATTRIBUTES = ["data-if", "data-if-not", "data-else"] as const;
+export const CONDITION_ATTRIBUTES = [
+  "data-if",
+  "data-if-not",
+  "data-else",
+  "data-else-open",
+] as const;
 
 /** The condition's name for the press's form being complete. */
 export const FORM_CONDITION = "form";
@@ -62,7 +70,8 @@ export function conditionHolds(condition: PlayCondition, values: ReadonlyArray<s
 
 /**
  * The attributes of the press that happens: its own, without its condition, when it holds; else
- * a way to its otherwise (`data-else`), moving as it would; null: it stays.
+ * a way to its otherwise (`data-else`), moving as it would, or the screen it opens over this one
+ * (`data-else-open`), where the press says; null: it stays.
  */
 export function pressTaken(
   attributes: Readonly<Record<string, string>>,
@@ -70,60 +79,86 @@ export function pressTaken(
 ): Record<string, string> | null {
   const own: Record<string, string> = {};
   for (const [name, value] of Object.entries(attributes)) {
-    if (name !== "data-if" && name !== "data-if-not" && name !== "data-else") own[name] = value;
+    if (name !== "data-if" && name !== "data-if-not" && !name.startsWith("data-else"))
+      own[name] = value;
   }
   if (met) return own;
+  const opens = attributes["data-else-open"]?.trim();
   const otherwise = attributes["data-else"]?.trim();
-  if (!otherwise) return null;
-  const motion = attributes["data-motion"];
-  return motion === undefined
-    ? { "data-go": otherwise }
-    : { "data-go": otherwise, "data-motion": motion };
+  if (!opens && !otherwise) return null;
+  const taken: Record<string, string> = opens ? { "data-open": opens } : { "data-go": otherwise! };
+  const carried = opens ? ["data-motion", "data-place", "data-keep"] : ["data-motion"];
+  for (const name of carried) {
+    const value = attributes[name];
+    if (value !== undefined) taken[name] = value;
+  }
+  return taken;
 }
 
-/** Where a press whose condition does not hold goes: it stays, goes back, or to a screen. */
+/**
+ * Where a press whose condition does not hold goes: it stays, goes back, to a screen, or opens
+ * one over this one.
+ */
 export type PlayOtherwise =
   | { readonly kind: "stay" }
   | { readonly kind: "back" }
   | { readonly kind: "go"; readonly screen: string }
-  /** A screen the design no longer has. */
-  | { readonly kind: "gone"; readonly written: string };
+  | { readonly kind: "open"; readonly screen: string }
+  /** A screen the design no longer has, gone to or opened over. */
+  | { readonly kind: "gone"; readonly written: string; readonly over: boolean };
 
 export function otherwiseOf(
   attributes: ReadonlyMap<string, string>,
   screenOf: (address: string) => string | null,
 ): PlayOtherwise {
+  const opens = attributes.get("data-else-open")?.trim();
+  if (opens) {
+    const screen = screenOf(opens);
+    return screen === null
+      ? { kind: "gone", written: opens, over: true }
+      : { kind: "open", screen };
+  }
   const written = attributes.get("data-else")?.trim();
   if (!written) return { kind: "stay" };
   if (written.toLowerCase() === "back") return { kind: "back" };
   const screen = screenOf(written);
-  return screen === null ? { kind: "gone", written } : { kind: "go", screen };
+  return screen === null ? { kind: "gone", written, over: false } : { kind: "go", screen };
 }
 
 const writtenCondition = (condition: PlayCondition) =>
   condition.value === null ? condition.name : `${condition.name}=${condition.value}`;
 
-/** The edits that give an element `condition` (null: none) and, on a press, its otherwise. */
+/**
+ * The edits that give an element `condition` (null: none) and, on a press, its otherwise. A
+ * place and a keep that only an otherwise opened over used go with it.
+ */
 export function conditionEdits(
   node: { readonly id: NodeId; readonly attributes: ReadonlyMap<string, string> },
   condition: PlayCondition | null,
   otherwise: PlayOtherwise | null,
 ): ReadonlyArray<ScreenEdit> {
+  const way = condition === null ? null : otherwise;
+  const over = way?.kind === "open" || (way?.kind === "gone" && way.over);
+  const written =
+    way?.kind === "back"
+      ? "back"
+      : way?.kind === "go" || way?.kind === "open"
+        ? way.screen
+        : way?.kind === "gone"
+          ? way.written
+          : null;
+  const placed = over || node.attributes.has("data-open");
   const wanted: ReadonlyArray<readonly [string, string | null]> = [
     ["data-if", condition !== null && !condition.not ? writtenCondition(condition) : null],
     ["data-if-not", condition !== null && condition.not ? writtenCondition(condition) : null],
-    [
-      "data-else",
-      condition === null || otherwise === null
-        ? null
-        : otherwise.kind === "back"
-          ? "back"
-          : otherwise.kind === "go"
-            ? otherwise.screen
-            : otherwise.kind === "gone"
-              ? otherwise.written
-              : null,
-    ],
+    ["data-else", over ? null : written],
+    ["data-else-open", over ? written : null],
+    ...(placed
+      ? []
+      : ([
+          ["data-place", null],
+          ["data-keep", null],
+        ] as const)),
   ];
   return wanted.flatMap(([name, value]): ReadonlyArray<ScreenEdit> => {
     const now = node.attributes.get(name);

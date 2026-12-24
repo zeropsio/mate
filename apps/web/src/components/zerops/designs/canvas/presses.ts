@@ -69,7 +69,7 @@ export function selectedWays(
         condition === null ? null : otherwiseOf(attributes, (way) => screenOf(way, targets));
       return [
         ...(isWay(press) ? [{ screen, node, kind: press.kind, target: press.screen, when }] : []),
-        ...(otherwise?.kind === "go"
+        ...(otherwise?.kind === "go" || otherwise?.kind === "open"
           ? [{ screen, node, kind: "otherwise" as const, target: otherwise.screen, when }]
           : []),
       ];

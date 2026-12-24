@@ -162,6 +162,7 @@ function playRuntime(
     "data-if",
     "data-if-not",
     "data-else",
+    "data-else-open",
     "data-place",
     "data-keep",
   ];

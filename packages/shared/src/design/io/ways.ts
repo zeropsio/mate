@@ -5,11 +5,11 @@
 import { isStartPage, startFirst } from "../format.ts";
 import { screenOf } from "./play.ts";
 
-/** Every address a page's presses and links name (`href`, `data-go`, `data-open`, `data-else`), in its order. */
+/** Every address a page's presses and links name (`href`, `data-go`, `data-open`, `data-else`, `data-else-open`), in its order. */
 export function waysNamed(page: string): ReadonlyArray<string> {
   return [
     ...page.matchAll(
-      /\s(?:href|data-go|data-open|data-else)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/giu,
+      /\s(?:href|data-go|data-open|data-else|data-else-open)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/giu,
     ),
   ].map((found) => found[1] ?? found[2] ?? found[3] ?? "");
 }
