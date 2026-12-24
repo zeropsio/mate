@@ -146,6 +146,7 @@ export default {
     },
     { id: "built-on", label: "Checked, built on an unmerged Draft: Waits for #1 beside Merge" },
     { id: "checked-any-merger", label: "Checked for who may not merge: Waits for a merger" },
+    { id: "checked-nothing", label: "Checked, main already has it: nothing to merge, Drop" },
     {
       id: "github-disconnected",
       label: "Checked, GitHub disconnected: Merge needs GitHub, Reconnect",

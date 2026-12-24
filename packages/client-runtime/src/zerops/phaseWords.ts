@@ -402,6 +402,7 @@ export const PROCESS_STEP_WORDS = {
       : `Lands once #${String(number)} is merged`,
   /** A setup change HQ lets nobody merge. */
   noMerger: "Nobody here may merge it",
+  nothingToMerge: "Nothing to merge: main already has it",
   release: "Release",
   /** The pressed Release, done: it started the release, whose deploys may still run under it. */
   released: "Release started",

@@ -37,7 +37,7 @@ import {
 import { changeCard, cardRun, phaseTips, sheetSendsBack, type CardFacts } from "./changeCard.ts";
 import { pressRoute, sheetFootPresses } from "./actPresses.ts";
 import { draftlessName } from "./workTitle.ts";
-import { changeWorkProcess, changeBeingChanged } from "./changeWork.ts";
+import { changeWorkProcess, changeBeingChanged, type ChangeWorkRecord } from "./changeWork.ts";
 import { changeWorkStep } from "./workStep.ts";
 import { PROCESS_STEP_WORDS } from "../phaseWords.ts";
 import { WAIT_FOR_GITHUB } from "../standingTable.ts";
@@ -2547,10 +2547,12 @@ const cardFrom = (
   answer: Parameters<typeof navigationStandingLiteral>[2],
   userId: "dana" | "sam",
   links?: CardFacts["links"],
+  repos?: ChangeWorkRecord["repos"],
 ) => {
   const change = {
     ...navigationStandingLiteral(15, "Opening hours", answer),
     authorUserId: "dana",
+    ...(repos === undefined ? {} : { repos }),
   };
   const standingReader = {
     mateName: "Lark",
@@ -2773,6 +2775,34 @@ it("WSA-REVIEWASK: At Pull request, where HQ offers the reader Send back, Merge 
     asks({ ...standingLiterals.mergingClaimed, may: ["review", "send-back"] }),
     asks({ ...standingLiterals.mergeableAuthor, next: { who: ["dana"], move: "merge" } }),
   ]).toEqual([["merge"], [], [], ["merge"]]);
+});
+
+// witness: packages/client-runtime/src/zerops/work/changeWork.ts | mergeability === "empty") → mergeability === "unrelated")
+it("WSA-NOTHING: A checked change main already holds whole says there is nothing to merge, with Drop where HQ offers it to the reader; one whose files HQ has not judged so keeps waiting for a merger; breaks: a repair that undid its own change waits for a merger for good, its owner a merger with a dimmed Merge and no way on", () => {
+  const seen = (mergeability: "empty" | "clean", may: ReadonlyArray<"review" | "drop">) => {
+    const { says, presses } = cardFrom(
+      {
+        may,
+        asks: false,
+        standing: { draft: null, change: null },
+        next: null,
+        work: { state: "checked" },
+      } as never,
+      "dana",
+      undefined,
+      [{ repo: "web", mergeability }],
+    );
+    return { says, presses };
+  };
+  expect(seen("empty", ["review", "drop"])).toEqual({
+    says: "Nothing to merge: main already has it",
+    presses: ["drop"],
+  });
+  expect(seen("empty", ["review"])).toEqual({
+    says: "Nothing to merge: main already has it",
+    presses: [],
+  });
+  expect(seen("clean", ["review", "drop"])).toEqual({ says: "Waits for a merger", presses: [] });
 });
 
 // witness: packages/client-runtime/src/zerops/work/changeCard.ts | return { lead: `${part} didn’t build` }; → return { whole: `${part} didn’t build` };

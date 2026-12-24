@@ -18,6 +18,7 @@ import {
   WORK_PRESS_WORDS,
   type AppProduction,
   type WorkStop,
+  PROCESS_STEP_WORDS as PROCESS_STEP,
 } from "../phaseWords.ts";
 import { WAIT_FOR_GITHUB } from "../standingTable.ts";
 import {
@@ -782,6 +783,8 @@ function noteOf(note: ChangeNote, { mate, reader }: Reading): CardStatus {
       return { says: `Update ${mate.name} first` };
     case "main-moved":
       return { says: MAIN_MOVED };
+    case "nothing-to-merge":
+      return { says: PROCESS_STEP.nothingToMerge, short: { says: "Nothing to merge" } };
     case "waits-for":
       return { says: "Waits for", drafts: [note.draft] };
     case "github":
@@ -833,7 +836,9 @@ function offersOf({ work, reader, facts }: Reading): ReadonlyArray<CardPress> {
           },
         ]
       : []),
-    ...(work.at === "setup" && setupDrop(work)
+    ...((
+      work.at === "setup" ? setupDrop(work) : work.nothingToMerge === true && work.mayDrop === true
+    )
       ? [{ act: "drop" as const, label: changePressWords("drop").label }]
       : []),
   ];

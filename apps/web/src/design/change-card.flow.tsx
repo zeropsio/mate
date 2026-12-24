@@ -909,6 +909,16 @@ export default defineFlow(states, {
         merger: { kind: "role", words: "a merger" },
       },
     },
+    "checked-nothing": {
+      process: {
+        ...checked,
+        step: hqStep("checked", "accepted by Dana Novak", { cell: "C3" }),
+        merger: { kind: "role", words: "a merger" },
+        mayMerge: undefined,
+        nothingToMerge: true,
+        mayDrop: true,
+      },
+    },
     "github-disconnected": { process: githubDisconnected(you) },
     "github-refused": { process: githubRefused },
     "github-disconnected-member": {

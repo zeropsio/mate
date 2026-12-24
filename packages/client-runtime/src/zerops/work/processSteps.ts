@@ -311,6 +311,10 @@ type WorkMoment =
       readonly merging?: true | undefined;
       /** The unmerged Draft it is built on, which must merge first (HQ's C6c). */
       readonly waitsOn?: ProcessNamedDraft | undefined;
+      /** Main already holds all of it: HQ offers nobody its Merge, and it ends dropped. */
+      readonly nothingToMerge?: true | undefined;
+      /** HQ offers the reader Drop on it: the one press left where there is nothing to merge. */
+      readonly mayDrop?: true | undefined;
     }
   /**
    * A setup change, open: never a Draft, so no Accept and no Preview check. HQ merges it by itself,
@@ -1556,11 +1560,18 @@ function mergerStep(
     readonly mate: ProcessMate;
     readonly mayMerge?: true | undefined;
     readonly mergeSays?: string | undefined;
+    readonly nothingToMerge?: true | undefined;
+    readonly mayDrop?: true | undefined;
   },
   reader: ProcessReader,
   order: { readonly remark?: string } = {},
 ): ProcessStepView {
   const merge = changePressWords("merge");
+  if (work.nothingToMerge === true)
+    return step("merge", "waiting", merge.label, {
+      remark: PROCESS_STEP.nothingToMerge,
+      ...(work.mayDrop === true ? { presses: [dropPress("quiet")] } : {}),
+    });
   if (work.merger.kind === "role") return step("merge", "waiting", merge.label, order);
   return whoseStep("merge", merge.label, work.merger, work.mate, reader, {
     ...order,

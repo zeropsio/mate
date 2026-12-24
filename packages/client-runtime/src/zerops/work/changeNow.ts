@@ -9,6 +9,7 @@ import {
   STOP_WORDS,
   workPhaseLine,
   type WorkCellId,
+  PROCESS_STEP_WORDS as PROCESS_STEP,
 } from "../phaseWords.ts";
 import {
   draftAcceptor,
@@ -49,6 +50,7 @@ export type ChangeNote =
   | { readonly is: "rule-stopped" }
   | { readonly is: "update-mate" }
   | { readonly is: "main-moved" }
+  | { readonly is: "nothing-to-merge" }
   | { readonly is: "waits-for"; readonly draft: ProcessNamedDraft }
   | { readonly is: "github" };
 
@@ -282,6 +284,11 @@ function stepNow(work: Open, reader: ProcessReader, trouble: ChangeTrouble | und
       ? waitsFor(work.merger, work, trouble)
       : { is: "said", ...saidBy(work), trouble };
   }
+  // Main already holds all of it: HQ offers nobody its Merge, so it waits for no merger.
+  if (work.at === "checked" && work.nothingToMerge === true)
+    return work.mayDrop === true
+      ? { is: "yours", trouble, note: { is: "nothing-to-merge" } }
+      : { is: "said", words: PROCESS_STEP.nothingToMerge, trouble };
   const merger = work.at === "checked" ? work.merger : ({ kind: "mate" } as const);
   return whoIsReader(merger, reader) ? { is: "yours", trouble } : waitsFor(merger, work, trouble);
 }

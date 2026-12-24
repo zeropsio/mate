@@ -633,6 +633,8 @@ export interface WorkChangeFacts {
   readonly heldBy?: number | undefined;
   /** HQ offers the reader Drop on it (`may`). */
   readonly mayDrop?: boolean | undefined;
+  /** Main already holds all of it, in each repository it touches, as HQ judged it. */
+  readonly nothingToMerge?: boolean | undefined;
   /** HQ offers the reader Let it try again on it. */
   readonly mayTryAgain?: boolean | undefined;
   /** HQ offers the reader Send back on it, "Ask ‹Mate› to change it" (`may`). */
@@ -870,6 +872,12 @@ export function workMoment(frame: WorkFrame, change: WorkChangeFacts): WorkProce
           : {}),
         ...(repairing && change.mateWait !== undefined ? { mateWait: change.mateWait } : {}),
         ...(change.waitsOn === undefined ? {} : { waitsOn: change.waitsOn }),
+        ...(change.nothingToMerge === true && change.mayMerge !== true
+          ? {
+              nothingToMerge: true as const,
+              ...(change.mayDrop === true ? { mayDrop: true as const } : {}),
+            }
+          : {}),
       };
     case "merged":
       return {

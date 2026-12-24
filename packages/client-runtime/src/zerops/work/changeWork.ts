@@ -60,6 +60,8 @@ export interface ChangeWorkRecord extends WorkChangeRecord {
         readonly pullRequest?: Pick<HqPullRequest, "number" | "state" | "url"> | undefined;
         /** Its landing there, `null` until it merged; its detail carries it, navigation does not. */
         readonly mergedSha?: string | null | undefined;
+        /** How it merges there, as HQ judged it; its detail carries it, navigation does not. */
+        readonly mergeability?: HqChange["repos"][number]["mergeability"] | undefined;
         /** Once merged there: whether GitHub merged a head no person merged in Mate. */
         readonly landedOutside?: boolean | undefined;
       }>
@@ -307,6 +309,7 @@ export function changeWorkProcess(
     }),
     ...(change.heldBy === undefined ? {} : { heldBy: change.heldBy }),
     mayDrop: presses.includes("drop"),
+    nothingToMerge: repos.length > 0 && repos.every(({ mergeability }) => mergeability === "empty"),
     mayTryAgain: presses.includes("try-again"),
     maySendBack: presses.includes("send-back"),
     ...(copyStanding(change).clashes === true ? { clashes: clashTurn(change) } : {}),
