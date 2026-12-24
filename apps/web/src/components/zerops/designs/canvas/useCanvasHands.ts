@@ -3376,6 +3376,11 @@ export function useCanvasHands(
       const landing = await landingAt(point, "words");
       if (!landing) return;
       const first = files[0];
+      // One picture standing free is fitted into the page and kept on it, as a dropped one (1.9).
+      if (files.length === 1 && first && isPictureFile(first) && landing.free) {
+        await dropPicture(landing, landing.free, landing.outline, first);
+        return;
+      }
       const size = pictureSize(
         first ? await naturalSizeOf(first) : null,
         pageWidth(landing.screen),
