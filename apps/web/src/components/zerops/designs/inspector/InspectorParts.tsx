@@ -529,6 +529,8 @@ export function VariableMenu({
       <MenuPopup align="end">
         {tokens.map((token) => (
           <MenuItem key={token.name} onClick={() => onPick(token)}>
+            {/* A colour is told by its colour first, as Variables shows it. */}
+            {token.kind === "color" ? <ColorSwatch value={token.value} /> : null}
             <span className="min-w-0 flex-1 truncate">{tokenLabel(token.name)}</span>
             <Text variant="meta">{token.value}</Text>
           </MenuItem>
