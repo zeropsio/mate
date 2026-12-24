@@ -135,6 +135,13 @@ export const mainPreviewVerdict = (
 };
 
 /** Its echo ("I promised nothing") is noise to the person, so a note asks to mention only what was done. */
+/**
+ * What the agent does about a page of the merged app that fails: it repairs it, since the note is
+ * the only turn that sees it. The fix is a Draft of its own, as main moves only by an Accept.
+ */
+const REPAIR =
+  "a value it lacks you set with zerops_env on that service, and a fault in the code you fix in a new Draft";
+
 const IF_PROMISED =
   "do now whatever you told the person you would do once it merged, and mention it only if there was something";
 
@@ -149,11 +156,12 @@ const mainPreview = (hosts: string) =>
 const opensWith = (draft: MergedDraft, rest: string) =>
   `tell the person, in their language, in a message that opens with "#${String(draft.number)} is on main${rest}"`;
 
-/** Where the person opens it: the wake can come before the first address is on, so none is named. */
+/**
+ * Where the person opens it: the wake can come before the first address is on, so none is named. One
+ * that stays off is the agent's to turn on, unless a person turned it off.
+ */
 const addressOf = (hosts: ReadonlyArray<string>) =>
-  hosts.length === 1
-    ? "its public address (zerops_discover's subdomainUrl; wait until it is on)"
-    : "each one's public address (zerops_discover's subdomainUrl; wait until it is on)";
+  `${hosts.length === 1 ? "its" : "each one's"} public address (zerops_discover's subdomainUrl; it can take a few minutes. If it stays off, turn it on with zerops_subdomain action="enable", unless a person turned it off: then leave it off and say so)`;
 
 const runsAt = (draft: MergedDraft, hosts: ReadonlyArray<string>) =>
   hosts.length === 1
@@ -183,10 +191,10 @@ export const settledNote = (
   switch (verdict.kind) {
     case "runs": {
       const hosts = hostsLine(verdict.hosts);
-      return `${named(draft)} merged, and ${mainPreview(hosts)} now runs it. Read ${addressOf(verdict.hosts)}, request the change's main routes there, one of each kind of page, and ${IF_PROMISED}. Then ${runsAt(draft, verdict.hosts)}; then one short line of what you saw there. How you checked, such as a page that does not exist, stays out of it.${heldToo(draft)}`;
+      return `${named(draft)} merged, and ${mainPreview(hosts)} now runs it. Read ${addressOf(verdict.hosts)}, request the change's main routes there, one of each kind of page, and ${IF_PROMISED}. If a page fails, find out why and repair it now: ${REPAIR}. Then ${runsAt(draft, verdict.hosts)}; then one short line of what you saw there and, if a page failed, what failed and what you did about it. How you checked, such as a page that does not exist, stays out of it.${heldToo(draft)}`;
     }
     case "failed":
-      return `${named(draft)} merged, but ${mainPreview(hostsLine(verdict.hosts))} failed to build it. Find out why, then ${opensWith(draft, ", but the merged app failed to build it.")}, and one short line of what failed and what you will do.`;
+      return `${named(draft)} merged, but ${mainPreview(hostsLine(verdict.hosts))} failed to build it. Find out why and repair it now: ${REPAIR}. Then ${opensWith(draft, ", but the merged app failed to build it.")}, and one short line of what failed and what you did about it.`;
     case "held":
       return `${named(draft)} merged; ${heldLine(verdict.repos)}. Do now whatever you told the person you would do once it merged, and ${opensWith(draft, "; the merged app shows it after an Update.")}.`;
     case "none":
@@ -198,4 +206,4 @@ export const settledNote = (
 
 /** The note the Draft's conversation is woken with once {@link MAIN_PREVIEW_BOUND_MS} passed unsettled. */
 export const boundNote = (draft: MergedDraft): string =>
-  `${named(draft)} merged; Mate did not see the merged app run it within 30 minutes. Check the merged app before you say it is done, then ${opensWith(draft, "")}, and one short line of where it stands, with its public address as a link once it runs.`;
+  `${named(draft)} merged; Mate did not see the merged app run it within 30 minutes. Check the merged app and repair now what keeps it from running it: ${REPAIR}. Then ${opensWith(draft, "")}, and one short line of where it stands, with its public address as a link once it runs.`;

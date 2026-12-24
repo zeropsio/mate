@@ -16,6 +16,7 @@ import type { Command, EventDraft } from "./command.ts";
 import type { OpenRequest } from "./state.ts";
 import { Rejected, type StepBuilder } from "./decide.step.ts";
 import { markResumed } from "./decide.runs.ts";
+import { afterCut, wasCut } from "./decide.carried.ts";
 import { steerInto } from "./decide.steer.ts";
 import { send } from "./decide.send.ts";
 import { saidOnCall } from "./told.ts";
@@ -94,7 +95,8 @@ const answerByMessage = (
   const attachments = Object.values(byQuestion).flat();
   const text = replies.join("\n\n");
   // The person's record keeps the plain words; the agent hears what a spoken answer means.
-  const told = command.call === true ? saidOnCall(text) : text;
+  const said = command.call === true ? saidOnCall(text) : text;
+  const told = wasCut(request) ? afterCut(said) : said;
   // The question's record keeps the answer, as one given on its card does: every agent's answered
   // question draws the same. The message carrying it names the question and draws nothing.
   const from = { kind: "answer", request: request.id } as const;

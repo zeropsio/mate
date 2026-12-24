@@ -176,6 +176,21 @@ it("ED65: A question its turn waited on, cut by a restart or a crash, stays open
   }
 });
 
+// witness: apps/server/src/engine/domain/decide.questions.ts | const told = wasCut(request) ? afterCut(said) : said; → const told = said;
+it("ED-CUTNOTREFUSED: The agent whose question a restart or a crash cut hears with the answer that its session restarted and the person did not decline it, while the person's own record keeps only their words; breaks: the agent read the cut call as a refusal and goes on without what the person chose", () => {
+  const answer: Command = {
+    _tag: "Answer",
+    requestId: requestId(r(1), 2),
+    answer: { answers: { "0": "pnpm", "1": "api" } },
+    summary: "Answered",
+  };
+  for (const cut of [recovered(), signal({ kind: "session-exited", reason: "exit 137" })]) {
+    const { effects, log } = play([...proofRunning, waitedAsk, cut, answer]);
+    const said = JSON.stringify({ effects, runs: log.filter((e) => e._tag === "RunQueued") });
+    expect(said).toContain("the person did not decline it. Their answer:");
+  }
+});
+
 // witness: apps/server/src/engine/domain/decide.carried.ts | request.runId === run.id && request.kind === "question" && request.asked !== undefined, → request.runId === run.id && request.kind === "question" && request.asked === undefined,
 it("ED66: A restart does not carry a turn on without the answer its question waits for", () => {
   const { state, log } = play([...proofRunning, waitedAsk, recovered()]);

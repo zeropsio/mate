@@ -285,6 +285,22 @@ it("RH-MERGEDWORDS: Whatever its main's previews' word, a merged Draft's wake ha
   assert.include(notes[0], "a page that does not exist, stays out of it");
 });
 
+// witness: apps/server/src/zerops/draftMerged.logic.ts | If a page fails, find out why and repair it now: → If a page fails, say so:
+it("RH-MERGEDREPAIR: A merged Draft's wake has its agent turn on an address that stays off, unless a person turned it off, and repair a failing page or build with a value or a new Draft before it tells the person; breaks: after a merge the person hears that the app fails and nobody was asked to repair it", () => {
+  const draft = mergedDraftOf([change(12, sha("c"))], 12);
+  assert.isDefined(draft);
+  if (draft === undefined) return;
+  const runs = settledNote(draft, { kind: "runs", hosts: ["apistage"] }) ?? "";
+  assert.include(runs, 'zerops_subdomain action="enable", unless a person turned it off');
+  assert.include(runs, "If a page fails, find out why and repair it now:");
+  for (const note of [
+    runs,
+    settledNote(draft, { kind: "failed", hosts: ["apistage"] }) ?? "",
+    boundNote(draft),
+  ])
+    assert.include(note, "a fault in the code you fix in a new Draft");
+});
+
 // witness: apps/server/src/zerops/draftMerged.logic.ts | if (runs === undefined) return { kind: "waiting", unnamed: [] }; → if (runs === undefined) return { kind: "none" };
 it.effect(
   "RH-MERGEDUNREAD: While zcp's runs cannot be read a merged Draft's wake keeps its bound, and settles only on a read that lists them; breaks: a Mate that has not read zcp yet, at its boot or beside an older zcp, tells the conversation no service runs its repository",

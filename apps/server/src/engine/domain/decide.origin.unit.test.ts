@@ -351,7 +351,7 @@ it("ED-ORIGINTOLDFIRST: the person keeping an address outside GitHub in Mate wak
   ]);
   expect(told.before).toEqual([]);
   expect(told.after.map((wake) => wake.text)).toEqual([
-    "Origin request for https://gitlab.com/acme/kiln: kept in Mate, not connected to GitHub.",
+    "Origin request for https://gitlab.com/acme/kiln: kept in Mate as apidev, not connected to GitHub.",
   ]);
   expect(told.after.map((wake) => wake.principal)).toEqual([ana]);
   const failed = keptOutsideGithub([

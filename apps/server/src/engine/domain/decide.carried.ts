@@ -42,6 +42,19 @@ export const reopenCarried = (b: StepBuilder, carried: OpenRequest, reason: stri
 /** The ends that take the session a question waits in, not the person's or the agent's choice. */
 export const SESSION_ENDS: ReadonlySet<RunEnd["kind"]> = new Set(["cut-by-restart", "crashed"]);
 
+/** What a question asked again after its session ended carries in its key: the driver asked it once. */
+const CUT_KEY = "/by-message";
+
+/** Whether `request` is a question its session's end cut (`askAgainByMessage`). */
+export const wasCut = (request: Pick<OpenRequest, "key">): boolean => request.key.endsWith(CUT_KEY);
+
+/**
+ * The answer to a cut question as the agent reads it: its session saw the call end without an
+ * answer, which reads as a person who declined it.
+ */
+export const afterCut = (answer: string): string =>
+  `Your session restarted while your question waited; the person did not decline it. Their answer:\n\n${answer}`;
+
 /**
  * A question whose turn waited on it, cut with its session (a restart, a crash): the session
  * that would take the answer is gone, so the question is asked again by message, for every
@@ -59,7 +72,7 @@ export const askAgainByMessage = (
     _tag: "RequestOpened",
     runId: run.id,
     requestId: deriveRequestId(run.id, b.run(run.id).nextRequestOrdinal),
-    key: `${request.key}/by-message`,
+    key: `${request.key}${CUT_KEY}`,
     ask: { kind: "question", questions: [...request.asked], dismissible: true },
     answerable: true,
     principal: request.principal,

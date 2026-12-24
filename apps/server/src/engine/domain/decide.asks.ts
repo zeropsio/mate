@@ -355,7 +355,7 @@ const originAnswerWords = (
       return `Origin request for ${ask.url}: kept in Mate; HQ recorded the follow into ${ask.repo} and takes its main in, GitHub not connected.`;
     case "declined":
       // The card's Keep in Mate: sent after HQ's follow, or at once for an address outside GitHub.
-      return `Origin request for ${ask.url}: kept in Mate, not connected to GitHub.`;
+      return `Origin request for ${ask.url}: kept in Mate as ${ask.repo}, not connected to GitHub.`;
   }
 };
 
