@@ -127,6 +127,7 @@ function playRuntime(
       const body = document.importNode(next.body, true);
       for (const script of body.querySelectorAll("script")) script.remove();
       document.body.replaceWith(body);
+      reachable();
       // What the next page shows by what is remembered, as it will stand.
       conditions.arrive(asked.memory);
       scrollTo(0, 0);
@@ -167,6 +168,37 @@ function playRuntime(
     "data-keep",
   ];
   const NAMED_BUTTON = "button[name], input[type=submit][name], input[type=button][name]";
+
+  // A press the page draws as words or a box (a headline that leads on) is reached by Tab as a
+  // link is and pressed by Enter; reached by the keys, a press wears a ring unless the page draws
+  // its own.
+  const ringStyle = document.createElement("style");
+  ringStyle.textContent = `:where(${presses}):focus-visible{outline:2px solid Highlight;outline-offset:2px}`;
+  document.head.append(ringStyle);
+  const reachable = () => {
+    for (const element of document.querySelectorAll(presses)) {
+      if (
+        !(element instanceof HTMLElement) ||
+        element.matches("a[href], button, input, select, textarea")
+      )
+        continue;
+      if (!element.hasAttribute("tabindex")) element.tabIndex = 0;
+      if (!element.hasAttribute("role")) element.setAttribute("role", "link");
+    }
+  };
+  reachable();
+  addEventListener("keydown", (event) => {
+    const target = event.target;
+    if (
+      event.key === "Enter" &&
+      target instanceof HTMLElement &&
+      target.matches(presses) &&
+      !target.matches("a[href], button, input, select, textarea")
+    ) {
+      event.preventDefault();
+      target.click();
+    }
+  });
 
   addEventListener(
     "click",
@@ -294,6 +326,7 @@ function playRuntime(
     const y = scrollY;
     document.body.innerHTML = page.body;
     conditions.again();
+    reachable();
     scrollTo({ top: y });
   });
   addEventListener("keydown", (event) => {
