@@ -137,8 +137,11 @@ function TabStrip({ items, activeId, onSelect, action, children, dragRegion }: T
         TAB_GAP * (Math.max(count, 1) + 1)
       );
     };
-    const foldTabs = () => {
+    /** Decides the fold; whether the tabs drawn now are already folded as it decided. */
+    const foldTabs = (): boolean => {
       const tabs = Array.from(viewport.querySelectorAll<HTMLElement>("[data-tab-id]"));
+      const drawnFolded = tabs.some((tab) => tab.dataset.tabCompact === "true");
+      const drawnAlone = tabs.some((tab) => tab.hidden);
       for (const tab of tabs) {
         const width = tab.getBoundingClientRect().width;
         // A folded or hidden tab, or the open one cut to the room, does not show its whole name.
@@ -153,7 +156,7 @@ function TabStrip({ items, activeId, onSelect, action, children, dragRegion }: T
       if (!hasOverflowMenu || activeId === null || tabs.length < 2) {
         openRoom.current = Number.POSITIVE_INFINITY;
         setOpenOnly(false);
-        return;
+        return folds === drawnFolded || tabs.length < 2;
       }
       const more = rootRef.current?.querySelector<HTMLElement>("[data-slot='tab-strip-more']");
       if (more?.dataset.words === "true") moreWords.current = more.getBoundingClientRect().width;
@@ -172,6 +175,7 @@ function TabStrip({ items, activeId, onSelect, action, children, dragRegion }: T
         alone ? `${String(openRoom.current)}px` : "",
       );
       setOpenOnly(alone);
+      return folds === drawnFolded && alone === drawnAlone;
     };
     const measure = () => {
       const tabs = Array.from(viewport.querySelectorAll<HTMLElement>("[data-tab-id]"), (tab) => {
@@ -193,8 +197,9 @@ function TabStrip({ items, activeId, onSelect, action, children, dragRegion }: T
       );
     };
     const resized = () => {
-      foldTabs();
-      if (hasOverflowMenu) measure();
+      // Tabs about to fold or stand alone are measured once drawn so (their resize calls this
+      // again): measured as they stood, a strip that fits once folded drew "N more" for a frame.
+      if (foldTabs() && hasOverflowMenu) measure();
       revealActive();
     };
     resized();
