@@ -660,9 +660,12 @@ const AGENT_WRITES_MS = 1500;
 
 /** How long the agent takes between two steps of its screen. */
 const STEP_MS = 650;
+/** How long after the canvas comes the agent starts its new pages. */
+const NEW_PAGES_AFTER_MS = 2500;
 
 export type CanvasSceneKind =
   | "drawing"
+  | "new-pages"
   | "selected"
   | "several"
   | "fonts"
@@ -919,6 +922,32 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
       }
     }, STEP_MS);
   };
+  /**
+   * A turn that draws three new pages one after the other, beside what stands, and ends; it
+   * starts a moment after the canvas, so a look can take the view first.
+   */
+  const drawPages = () => {
+    const pages = ["account.html", "account-2.html", "account-3.html"];
+    let step = 0;
+    setTimeout(() => {
+      const timer = setInterval(() => {
+        const screen = pages[Math.floor(step / ACCOUNT_STEPS)];
+        if (screen === undefined) {
+          clearInterval(timer);
+          hands = [];
+          session?.getState().sync(sourceNow());
+          return;
+        }
+        hands = [{ ...AGENT, screen }];
+        files = new Map(files).set(
+          screen,
+          textOf(screen, accountScreen((step % ACCOUNT_STEPS) + 1)),
+        );
+        step += 1;
+        session?.getState().sync(sourceNow());
+      }, STEP_MS / 2);
+    }, NEW_PAGES_AFTER_MS);
+  };
   const select = (store: DesignSessionStore) => {
     const unsubscribe = store.subscribe((state) => {
       if (!state.screens.every((s) => state.heights.has(s))) return;
@@ -1018,6 +1047,7 @@ export function canvasScene(kind: CanvasSceneKind): DesignCanvasProps {
         kind === "notes-drawing"
       )
         draw();
+      if (kind === "new-pages") drawPages();
       if (kind === "selected" || kind === "several" || kind === "words") select(store);
       if (kind === "slow") slow(store);
     },

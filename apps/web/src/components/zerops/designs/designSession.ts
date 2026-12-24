@@ -57,7 +57,7 @@ import { agoWords } from "@t3tools/shared/timeWords";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 
 import { firstPageView, nothingDrawn } from "./canvas/firstSheet";
-import { followingView } from "./canvas/followingView";
+import { READ_ZOOM, viewMove, type ViewCause, type ViewOwner } from "./canvas/viewOwner";
 import { innerEdits } from "./canvas/instanceSets";
 import { takeBackStep } from "./canvas/textPatch";
 import { changedElements, viewToSee } from "./canvas/undoSight";
@@ -552,7 +552,7 @@ export interface DesignSessionState {
     {
       readonly selection: CanvasSelection;
       readonly view: CanvasView;
-      readonly fitting: boolean;
+      readonly viewOwner: ViewOwner;
       /** The width the use gone from stands at: the card draws the component that wide. */
       readonly width: number | null;
     }
@@ -567,11 +567,8 @@ export interface DesignSessionState {
   readonly person: string | null;
   /** The same person by their Zerops user id: their own notes say You; null unknown. */
   readonly personId: string | null;
-  /**
-   * The view follows the design as it grows: true from a fit of the whole until the person moves
-   * the view themselves (a pan, a zoom, a zoom to the selection).
-   */
-  readonly fitting: boolean;
+  /** Who moves the view now: the canvas while nobody touched it, the person's fit, or the person (`viewOwner.ts`). */
+  readonly viewOwner: ViewOwner;
   /** The canvas's own menus: its command list (⌘P), or the one a right press opened at a stage point. */
   readonly menu:
     | { readonly kind: "commands" }
@@ -685,7 +682,7 @@ export interface DesignSessionActions {
   readonly setKeysHeld: (held: boolean) => void;
   readonly setWriteNote: (note: string | null) => void;
   readonly setOpenNote: (note: string | null) => void;
-  /** The person takes the view (a press on the canvas): it stops following the design. */
+  /** The person takes the view (a press on the canvas): from now on it moves only by their hand. */
   readonly holdView: () => void;
   /** One who may only look tried to change something (a double press on words). */
   readonly askEdit: () => void;
@@ -736,8 +733,8 @@ export interface DesignSessionActions {
    */
   readonly whereShown: (screen: string) => Box | null;
   /**
-   * While `fitting`: the opening view again, glided to, after screens came, went or grew, or
-   * (`newRoom`) the conversation beside the canvas went or came.
+   * After screens came, went or grew, a turn drew or ended, or (`newRoom`) the conversation beside
+   * the canvas went or came: the view moves where `viewMove` lets it.
    */
   readonly refit: (newRoom?: boolean) => void;
   /** Deletes screens' files, through the same queue as every write. */
@@ -1060,7 +1057,12 @@ const standingHeight = (head: ScreenTree["head"], screen: string, measured: numb
  */
 export function createDesignSession(
   source: DesignSource,
-  options: { readonly whole?: boolean; readonly heights?: ReadonlyMap<string, number> } = {},
+  options: {
+    readonly whole?: boolean;
+    readonly heights?: ReadonlyMap<string, number>;
+    /** The view it opens at, the person's: an earlier state opens where they look at now. */
+    readonly view?: CanvasView;
+  } = {},
 ): DesignSessionStore {
   let latest = source;
   /** The files as the source last said, and as our own writes answered. */
@@ -1083,11 +1085,15 @@ export function createDesignSession(
   const trees = new Map<string, ScreenTree>();
   /** A zoom to the selection asked before its elements were measured, with its options. */
   let fitWaiting: { readonly upTo?: number } | null = null;
-  /** The view a fit gave and what it fitted, while nobody has moved it since (`keepFit`). */
+  /**
+   * The view the person's fit gave and what it fitted, while nobody has moved it since, with the
+   * pages that had not measured their height then (`keepFit`).
+   */
   let fitKept: {
     readonly view: CanvasView;
     readonly box: () => Box | null;
     readonly upTo: number;
+    readonly unmeasured: ReadonlySet<string>;
   } | null = null;
   /** Heights a frame measured while a hand dragged, shown once it lets go. */
   const heldHeights = new Map<string, number>();
@@ -1107,10 +1113,15 @@ export function createDesignSession(
   // The design was opened on what stood in it; one shown empty is opened by its first pages.
   let opened = true;
   const turnScreens: string[] = [];
-  /** A turn drew while the view was the canvas's own: once it ends, nothing moves by itself. */
-  let watched = false;
+  /** The screens that stood when the turns under way began: what they draw beside them is new. */
+  let turnFound: ReadonlySet<string> | null = null;
+  /** The new pages of the turns that just ended, in the order drawn, until the view is told. */
+  let turnMade: ReadonlyArray<string> | null = null;
   const onAPage = (file: string) => /\.html?$/iu.test(file) && !file.includes("/");
-  const placeHands = (hands: ReadonlyArray<DesignHand>): ReadonlyArray<PlacedHand> => {
+  const placeHands = (
+    hands: ReadonlyArray<DesignHand>,
+    standing: ReadonlyArray<string>,
+  ): ReadonlyArray<PlacedHand> => {
     for (const id of claims.keys()) if (!hands.some((hand) => hand.id === id)) claims.delete(id);
     const placed = hands.flatMap((hand) => {
       const claim = claims.get(hand.id);
@@ -1118,11 +1129,20 @@ export function createDesignSession(
       // A write of the theme, the manifest or a part stands on no page: it waits beside them.
       return screen === null || !onAPage(screen) ? [] : [{ ...hand, screen }];
     });
-    if (hands.length === 0) turnScreens.length = 0;
-    for (const hand of placed) {
-      if (!turnScreens.includes(hand.screen)) turnScreens.push(hand.screen);
-      watched = true;
+    if (hands.length === 0) {
+      if (turnScreens.length > 0) {
+        const found = turnFound;
+        const made = turnScreens.filter((screen) => found === null || !found.has(screen));
+        if (made.length > 0) turnMade = made;
+      }
+      turnScreens.length = 0;
+      turnFound = null;
+    } else if (turnFound === null) {
+      turnFound = new Set(standing);
+      turnMade = null;
     }
+    for (const hand of placed)
+      if (!turnScreens.includes(hand.screen)) turnScreens.push(hand.screen);
     return placed;
   };
   const notYetDrawing = (
@@ -1263,6 +1283,36 @@ export function createDesignSession(
       const fit = openingView(state, true);
       const [only, ...more] = state.screens.flatMap((screen) => screenBox(state, screen) ?? []);
       return fit && only && more.length === 0 ? firstPageView(state, only, fit) : fit;
+    };
+
+    /**
+     * While a turn draws: the view, at most at the present zoom, that holds what is in sight and
+     * what the turn drew; null when it holds that already.
+     */
+    const widerView = (state: DesignSessionState): CanvasView | null => {
+      if (holdAt(state, state.view.zoom) === null) return null;
+      const drawn = turnScreens.flatMap((screen) => screenBox(state, screen) ?? []);
+      const seen = state.screens.flatMap((screen) =>
+        !turnScreens.includes(screen) && screenInView(state, screen)
+          ? (screenBox(state, screen) ?? [])
+          : [],
+      );
+      const box = unionBox([...seen, ...drawn]);
+      return box ? viewToFit(box, state.view.zoom) : null;
+    };
+
+    /**
+     * A turn's new pages in the free part of the canvas, as they stand read line by line: as many
+     * as are read there, the first always.
+     */
+    const madeView = (
+      state: DesignSessionState,
+      made: ReadonlyArray<string>,
+    ): CanvasView | null => {
+      const boxes = made
+        .flatMap((screen) => screenBox(state, screen) ?? [])
+        .toSorted((a, b) => a.y - b.y || a.x - b.x);
+      return boxes.length === 0 ? null : latestThatFit(boxes, READ_ZOOM);
     };
 
     /**
@@ -1431,9 +1481,12 @@ export function createDesignSession(
           const was = state.livePlaces.get(id);
           return was !== undefined && (was.x !== box.x || was.y !== box.y);
         });
+      const changed = [...heights.keys()].filter(
+        (screen) => heights.get(screen) !== state.heights.get(screen),
+      );
       if (!moved) {
         set({ heights });
-        keepFit();
+        keepFit(changed);
         return;
       }
       const view = viewHolding(state, heights, places);
@@ -1441,32 +1494,50 @@ export function createDesignSession(
         // What is in view stands still: the view moves with it, and nothing glides.
         clearTimeout(glidingTimer);
         set({ heights, places, livePlaces, view, gliding: false });
-        keepFit();
+        if (fitKept !== null) fitKept = { ...fitKept, view };
+        keepFit(changed);
         return;
       }
       // Seen, the rows glide to their new places; before the canvas is shown they stand there.
       if (state.shown) glide();
       set({ heights, places, livePlaces });
-      keepFit();
+      keepFit(changed);
+    };
+
+    /** The pages whose height nobody has measured yet. */
+    const unmeasured = (): ReadonlySet<string> => {
+      const { screens, heights } = get();
+      return new Set(screens.filter((screen) => !heights.has(screen)));
     };
 
     /**
-     * Zoom to fit, asked for and untouched since: screens that measure their height only once
-     * they are seen (out of view a page sleeps) are fitted as they turn out, so the first press
-     * is as right as a second one would be.
+     * The person's fit, untouched since: screens that measure their height only once they are seen
+     * (out of view a page sleeps) are fitted as they turn out, so the first press is as right as a
+     * second one would be. A page it had measured changing (a width typed, a Mate's write) makes
+     * the view the person's: it stays.
      */
-    const keepFit = () => {
-      if (fitKept === null) return;
-      if (get().view !== fitKept.view) {
+    const keepFit = (changed: ReadonlyArray<string>) => {
+      const kept = fitKept;
+      if (kept === null || changed.length === 0) return;
+      const state = get();
+      if (
+        state.viewOwner !== "fit" ||
+        state.view !== kept.view ||
+        changed.some((screen) => !kept.unmeasured.has(screen))
+      ) {
         fitKept = null;
+        if (state.viewOwner === "fit") set({ viewOwner: "person" });
         return;
       }
-      const box = fitKept.box();
-      if (!box) return;
-      const view = viewToFit(box, fitKept.upTo);
-      const was = fitKept.view;
-      if (view.x === was.x && view.y === was.y && view.zoom === was.zoom) return;
-      fitKept = { ...fitKept, view };
+      const box = kept.box();
+      const view = viewMove({
+        owner: "fit",
+        cause: "measured",
+        aim: box ? viewToFit(box, kept.upTo) : null,
+        now: state.view,
+      });
+      if (view === null) return;
+      fitKept = { ...kept, view };
       set({ view });
     };
 
@@ -2017,7 +2088,10 @@ export function createDesignSession(
         },
         box,
       );
-      if (to) glideView(to);
+      if (!to) return;
+      // What the person's own act made comes into sight: the view is theirs from now on.
+      if (get().viewOwner !== "person") set({ viewOwner: "person" });
+      glideView(to);
     };
 
     /**
@@ -2083,7 +2157,7 @@ export function createDesignSession(
       heldForMate: false,
       pagesOffered: source.bringPage !== undefined,
       fontsFound: source.findFonts !== undefined,
-      hands: placeHands(source.hands),
+      hands: placeHands(source.hands, []),
       waitingHands: notYetDrawing(source.hands, source.doing ?? null),
       doing: source.doing ?? null,
       askedScreen: null,
@@ -2145,7 +2219,7 @@ export function createDesignSession(
       person: null,
       personId: null,
       menu: null,
-      fitting: false,
+      viewOwner: "canvas",
 
       sync: (next) => {
         // The project's save drawn while its Mate was away gives way to the Mate's own files: what
@@ -2231,7 +2305,7 @@ export function createDesignSession(
           mayEdit: next.mayEdit,
           pagesOffered: next.bringPage !== undefined,
           fontsFound: next.findFonts !== undefined,
-          hands: placeHands(next.hands),
+          hands: placeHands(next.hands, get().screens),
           waitingHands: notYetDrawing(next.hands, next.doing ?? null),
           doing: next.doing ?? null,
           // As the turn begins, what the person was on is what they asked about.
@@ -2293,13 +2367,17 @@ export function createDesignSession(
         set({
           view: { ...view, zoom: clamp(view.zoom, MIN_ZOOM, MAX_ZOOM) },
           following: null,
-          fitting: false,
+          viewOwner: "person",
         });
       },
       panBy: (dx, dy) => {
         stopGlide();
         const { view } = get();
-        set({ view: { ...view, x: view.x + dx, y: view.y + dy }, following: null, fitting: false });
+        set({
+          view: { ...view, x: view.x + dx, y: view.y + dy },
+          following: null,
+          viewOwner: "person",
+        });
       },
       zoomAt: (at, factor) => {
         stopGlide();
@@ -2309,7 +2387,7 @@ export function createDesignSession(
         set({
           view: { zoom, x: at.x - (at.x - view.x) * k, y: at.y - (at.y - view.y) * k },
           following: null,
-          fitting: false,
+          viewOwner: "person",
         });
       },
       zoomTo: (zoom) => {
@@ -2321,13 +2399,16 @@ export function createDesignSession(
         const all = boxes ?? wholeDesign(state);
         const union = unionBox(all);
         stopGlide();
-        // A fit of the whole keeps following it; a fit of a part is the person's own view.
+        // A fit of the whole is fitted again as its unmeasured pages measure; of a part, it is
+        // the person's own view at once.
         if (union) {
           const upTo = options?.upTo ?? 1;
           const view = viewToFit(union, upTo);
-          set({ view, following: null, fitting: boxes === undefined });
+          set({ view, following: null, viewOwner: boxes === undefined ? "fit" : "person" });
           fitKept =
-            boxes === undefined ? { view, upTo, box: () => unionBox(wholeDesign(get())) } : null;
+            boxes === undefined
+              ? { view, upTo, box: () => unionBox(wholeDesign(get())), unmeasured: unmeasured() }
+              : null;
         }
       },
       fitSelection: (options) => {
@@ -2487,7 +2568,7 @@ export function createDesignSession(
         set({ drawn: new Map(drawn).set(screen, (drawn.get(screen) ?? 0) + 1) });
       },
       follow: (following) => {
-        set({ following });
+        set(following === null ? { following } : { following, viewOwner: "person" });
         // A person is followed where the room says they point (`useFollowPerson`).
         if (following !== null && followedPerson(following) !== null) return;
         const hand = get().hands.find((h) => h.id === following);
@@ -2495,7 +2576,11 @@ export function createDesignSession(
         followedScreen = hand?.screen ?? null;
         if (box) glideView(viewToFit(box, 1));
       },
-      glideView,
+      // Whoever asks for a glide from outside does so for the person's press: the view is theirs.
+      glideView: (to, ms, forKeys) => {
+        if (get().viewOwner !== "person") set({ viewOwner: "person" });
+        glideView(to, ms, forKeys);
+      },
       see: (boxes) => {
         const union = unionBox(boxes);
         if (union) see(union);
@@ -2534,7 +2619,8 @@ export function createDesignSession(
         if (get().openNote !== openNote) set({ openNote });
       },
       holdView: () => {
-        if (get().fitting) set({ fitting: false });
+        if (get().viewOwner !== "person") set({ viewOwner: "person" });
+        fitKept = null;
       },
       askEdit: () => set((state) => ({ editAsked: state.editAsked + 1 })),
       setScreenTheme: (screenTheme) => set({ screenTheme }),
@@ -2562,7 +2648,7 @@ export function createDesignSession(
             cameFrom: new Map(state.cameFrom).set(file, {
               selection,
               view: state.view,
-              fitting: state.fitting,
+              viewOwner: state.viewOwner,
               width:
                 selection.kind === "nodes" && selection.screen !== file
                   ? (state.boxes.get(selection.screen)?.[selection.nodes[0] ?? ""]?.width ?? null)
@@ -2577,7 +2663,13 @@ export function createDesignSession(
         // Whole, at a size that fits and never past 100 %, as a page opens; fitted again as the
         // card measures how tall it stands.
         get().fitSelection({ upTo: 1 });
-        fitKept = { view: get().view, upTo: 1, box: () => screenBox(get(), file) };
+        set({ viewOwner: "fit" });
+        fitKept = {
+          view: get().view,
+          upTo: 1,
+          box: () => screenBox(get(), file),
+          unmeasured: unmeasured(),
+        };
       },
       setPage: (page) => {
         show(get().files, { page, selection: NOTHING_SELECTED });
@@ -2596,7 +2688,7 @@ export function createDesignSession(
               ? named
               : [
                   {
-                    name: "Page 1",
+                    name: "Canvas 1",
                     screens: get().screens.filter(
                       (file) => designFileKind(file) === "screen" && !screens.includes(file),
                     ),
@@ -2643,7 +2735,7 @@ export function createDesignSession(
         set({ cameFrom });
         if (from === undefined) return;
         stopGlide();
-        set({ view: from.view, fitting: from.fitting });
+        set({ view: from.view, viewOwner: from.viewOwner });
       },
       setInsetRight: (insetRight) => set({ insetRight }),
       setInsetLeft: (insetLeft) => set({ insetLeft }),
@@ -2654,6 +2746,11 @@ export function createDesignSession(
         const state = get();
         const looked = state.openLook === null ? null : lookView(state, state.openLook);
         const asked = state.openAt === null ? null : screenBox(state, state.openAt);
+        if (looked === null && asked === null && options.view !== undefined) {
+          stopGlide();
+          set({ view: options.view, viewOwner: "person" });
+          return;
+        }
         const view = looked
           ? looked
           : asked
@@ -2665,8 +2762,8 @@ export function createDesignSession(
         // At the screen asked for the view is the person's own; the whole design's follows it.
         // With nothing to open on yet, the view follows: the first pages open it.
         opened = view !== null;
-        if (view) set({ view, fitting: asked === null && looked === null });
-        else set({ fitting: true });
+        if (view) set({ view, viewOwner: asked === null && looked === null ? "canvas" : "person" });
+        else set({ viewOwner: "canvas" });
       },
       showCanvas: (shown) => {
         if (get().shown !== shown) set(shown ? { shown, openAt: null, openLook: null } : { shown });
@@ -2679,7 +2776,7 @@ export function createDesignSession(
         }
         const view = lookView(state, look);
         if (!view) return;
-        set({ fitting: false, following: null });
+        set({ viewOwner: "person", following: null });
         glideView(view);
       },
       showScreen: (screen) => {
@@ -2689,12 +2786,12 @@ export function createDesignSession(
           set({ openAt: screen });
           if (box) {
             stopGlide();
-            set({ view: viewToFit(box, 1), fitting: false, following: null });
+            set({ view: viewToFit(box, 1), viewOwner: "person", following: null });
           }
           return;
         }
         if (!box) return;
-        set({ fitting: false, following: null });
+        set({ viewOwner: "person", following: null });
         glideView(viewToFit(box, 1));
       },
       whereShown: (screen) => {
@@ -2712,33 +2809,35 @@ export function createDesignSession(
         const state = get();
         // Never under a hand at work: the view follows once the words or the drag are let go.
         // Before the canvas is shown its opening aims it (`openView`).
-        if (!state.shown || !state.fitting || state.drag !== null || state.editingText !== null) {
-          return;
-        }
-        // A turn's end moves nothing: the view stays where its drawing left it.
-        if (watched && state.hands.length === 0 && !newRoom) return;
-        const fit = opened ? openingView(state) : firstView(state);
-        if (!fit) return;
-        const now = get().view;
-        // While a turn draws the view only ever goes out, to hold a page that would stand outside
-        // it; it never comes in again until the turn ends. Shown, only a turn drawing moves the
-        // view by itself: the opening measured what stands in it before it was seen, and somebody
-        // else's change, or one's own making a screen taller, never does. A design shown empty
-        // is opened by its first pages (`followingView`).
+        if (!state.shown || state.drag !== null || state.editingText !== null) return;
         const drawing = state.hands.length > 0 && turnScreens.length > 0;
-        const view = followingView({
-          opened,
-          drawing,
-          newRoom,
-          fit,
-          hold: drawing ? holdAt(state, now.zoom) : null,
-          now,
-        });
-        const first = !opened;
+        const cause: ViewCause | null = !opened
+          ? "firstPages"
+          : newRoom
+            ? "room"
+            : drawing
+              ? "drawing"
+              : turnMade !== null
+                ? "turnEnd"
+                : null;
+        if (cause === null) return;
+        const made = turnMade ?? [];
+        if (cause === "turnEnd") turnMade = null;
+        const now = state.view;
+        const aim =
+          cause === "firstPages"
+            ? firstView(state)
+            : cause === "room"
+              ? openingView(state)
+              : cause === "drawing"
+                ? widerView(state)
+                : madeView(state, made);
+        if (cause === "firstPages" && aim === null) return;
+        const view = viewMove({ owner: state.viewOwner, cause, aim, now });
         opened = true;
         if (!view) return;
         // The first page comes where the blank page stood: aimed at once, never flown to.
-        if (first) {
+        if (cause === "firstPages") {
           stopGlide();
           set({ view });
         } else glideView(view, drawing ? WATCH_GLIDE_MS : REFIT_GLIDE_MS);

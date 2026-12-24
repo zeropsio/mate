@@ -8,6 +8,7 @@ export default {
   area: "Panels",
   states: [
     { id: "drawing", group: working, label: "Juno draws a screen" },
+    { id: "new-pages", group: working, label: "Juno draws three new pages and ends her turn" },
     { id: "selected", group: working, label: "One element selected" },
     { id: "several", group: working, label: "Several selected" },
     { id: "many", group: working, label: "Sixty screens" },

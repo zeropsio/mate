@@ -14,6 +14,7 @@ export default defineFlow(states, {
   frame: "page",
   states: {
     drawing: canvasScene("drawing"),
+    "new-pages": canvasScene("new-pages"),
     selected: canvasScene("selected"),
     several: canvasScene("several"),
     many: canvasScene("many"),

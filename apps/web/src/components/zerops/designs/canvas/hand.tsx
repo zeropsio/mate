@@ -29,7 +29,6 @@ import { SystemColumn } from "../system/SystemColumn";
 import { SystemPages } from "../system/SystemPages";
 import { SystemToCome } from "../system/SystemToCome";
 import { KeepVersion } from "../versions/KeepVersion";
-import { useHoldAsked } from "../versions/holdAsked";
 import { usePhonePage } from "../versions/usePhonePage";
 import { AskPress } from "./AskPress";
 import { CANVAS_ACTS, nudge, setOpacity } from "./canvasActs";
@@ -54,7 +53,6 @@ const Stills: CanvasHand["Stills"] = ({ source, tailwindUrl, children }) => {
 
 const OnStage: CanvasHand["OnStage"] = ({ onAsk }) => {
   useBringIn({ ask: onAsk });
-  useHoldAsked(useDesignSessionStore());
   return (
     <>
       <CodeLinks />

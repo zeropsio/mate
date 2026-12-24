@@ -72,9 +72,7 @@ export function NewScreens() {
         shownWorld(state),
       );
       for (const screen of seen) unseen.delete(screen);
-      // A view that follows the design brings them in by itself.
-      const shown = state.fitting ? [] : next;
-      setMarks((before) => (sameMarks(before, shown) ? before : shown));
+      setMarks((before) => (sameMarks(before, next) ? before : next));
       setInsets((before) =>
         before.left === state.insetLeft && before.right === state.insetRight
           ? before
@@ -89,7 +87,6 @@ export function NewScreens() {
         state.heights !== previous.heights ||
         state.view !== previous.view ||
         state.viewport !== previous.viewport ||
-        state.fitting !== previous.fitting ||
         state.insetLeft !== previous.insetLeft ||
         state.insetRight !== previous.insetRight
       ) {

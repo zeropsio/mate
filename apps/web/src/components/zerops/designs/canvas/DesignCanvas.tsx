@@ -623,10 +623,10 @@ function CanvasStage({
       store.getState().setZoomHeld(held),
     );
     const apply = () => {
-      const { view, shown, following, fitting } = store.getState();
+      const { view, shown, following, viewOwner } = store.getState();
       // Only the person's own zoom is held: a view that follows the design, or the opening's aim,
       // shows the pages as they are drawn.
-      still.write(view, shown && following === null && !fitting);
+      still.write(view, shown && following === null && viewOwner === "person");
       // Only on what follows the view: set on the stage, every element under it (the cards, the
       // bars) had its style worked out again at each view step.
       for (const layer of [worldLayer.current, viewLayer.current]) {
@@ -1876,19 +1876,18 @@ function useFrameSleep(store: DesignSessionStore) {
 const REFIT_AFTER_MS = 150;
 
 /**
- * While the view follows the design (`fitting`, `openingView`), screens that come, go or grow, the
- * hands drawing, pages of the app placed beside them and the stage settling its size refit it: a short
- * while after the first change, so a stream of an agent's writes moves it in steps, never on each
- * write and never not at all. Never while the person types in a text or drags: it follows once
- * they let go. What floats over the stage's edges (the inspector, the list) never refits it: it
- * opens on a press, and nothing moves under the pointer. A press, a pan or a zoom of the person's
- * own stops it; Zoom to fit starts it again.
+ * While the view is the canvas's own (`viewOwner.ts`), screens that come, go or grow, the hands
+ * drawing or ending, pages of the app placed beside them and the stage settling its size ask it to
+ * follow: a short while after the first change, so a stream of an agent's writes moves it in steps,
+ * never on each write and never not at all. Never while the person types in a text or drags: it
+ * follows once they let go. What floats over the stage's edges (the inspector, the list) never
+ * moves it: it opens on a press, and nothing moves under the pointer.
  */
 function useFollowingFit(store: DesignSessionStore) {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const unsubscribe = store.subscribe((state, previous) => {
-      if (!state.fitting) return;
+      if (state.viewOwner !== "canvas") return;
       const handLetGo =
         (previous.drag !== null && state.drag === null) ||
         (previous.editingText !== null && state.editingText === null) ||

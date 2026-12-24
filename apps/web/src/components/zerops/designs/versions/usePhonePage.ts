@@ -8,7 +8,6 @@ import { useState } from "react";
 
 import { phoneFollowsAsk, phoneTooAsk, type PreparedAsk } from "../asks";
 import { useDesignSession, useDesignSessionStore } from "../designSession";
-import { expectScreens } from "./holdAsked";
 import { ownChangeOf, phonePageOf, phonePageWords } from "./phonePage.logic";
 
 export interface PhonePageAsk {
@@ -46,7 +45,6 @@ export function usePhonePage(onAsk: ((ask: PreparedAsk) => void) | undefined): P
     ask: () => {
       const state = store.getState();
       if (page.kind === "draw") {
-        expectScreens(store, page.screen, [page.screen.replace(/\.(html?)$/iu, "-phone.$1")]);
         onAsk(phoneTooAsk({ screens: 1 }));
         return;
       }
