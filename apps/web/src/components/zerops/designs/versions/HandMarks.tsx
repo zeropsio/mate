@@ -189,7 +189,7 @@ export const HandMarks = memo(function HandMarks({
     [lanesKey],
   );
   useFollowPerson(people);
-  useWordsKept(people);
+  useWordsKept(people, room);
   // A turn that ended leaves nothing half drawn: what its screen still draws in stands at once.
   const drawnScreens = drawn.map((hand) => hand.screen).join("\n");
   const wasDrawn = useRef<ReadonlyArray<string>>([]);

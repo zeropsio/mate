@@ -1,25 +1,40 @@
 import { expect, it } from "vite-plus/test";
 
 import type { DesignSource } from "../source";
-import { clashWords } from "./clashLines";
+import { clashWords, notTakenBackLine } from "./clashLines";
 
 type Clash = NonNullable<DesignSource["clashes"]>["list"][number];
 
 const ANA = { kind: "person", id: "ana", name: "Ana" } as const;
 const BEN = { kind: "person", id: "ben", name: "Ben" } as const;
-/** What Ana is told of one clash on Home's card, named "Card" or not named at all. */
-const told = (kind: Clash["kind"], label: string, who: ReadonlyArray<typeof BEN> = [BEN]) => {
-  const clash: Clash = { file: "home.html", of: "look", label, tag: "div", kind, who, lost: [ANA] };
-  const { mine, news } = clashWords([clash], () => "Home", ANA.id);
+/** Ana here, at Juno; herself at Hearth. */
+const ANA_AT_HEARTH = { ...ANA, mate: "hearth" } as const;
+const MATES = { own: "juno", nameOf: (id: string) => (id === "hearth" ? "Hearth" : null) };
+const clash = (
+  kind: Clash["kind"],
+  label: string,
+  who: ReadonlyArray<Clash["who"][number]> = [BEN],
+): Clash => ({
+  file: "home.html",
+  of: "look",
+  label,
+  tag: "div",
+  kind,
+  who,
+  lost: [ANA],
+});
+/** What Ana is told of these clashes on Home. */
+const told = (...clashes: ReadonlyArray<Clash>) => {
+  const { mine, news } = clashWords(clashes, () => "Home", ANA.id, [], MATES);
   return [...mine.map(({ line }) => line), ...news];
 };
 
 // witness: apps/web/src/components/zerops/designs/people/clashLines.ts | label === "" ? `something on ${place}` : `“${short(label)}”`; → `“${short(label)}”`;
 it("PPL-CLASHWORDS: What happened to my change is said in one sentence by its kind, the thing by its name or, unnamed, by its page, and nobody named only where the Mate names nobody; breaks: an empty “” in a note, or a happening told in the words of another", () => {
   expect(
-    (["both", "kept", "gone", "since", "unplaced"] as const).flatMap((kind) => [
-      ...told(kind, "Card"),
-      ...told(kind, ""),
+    (["both", "kept", "gone", "undone", "since", "unplaced"] as const).flatMap((kind) => [
+      ...told(clash(kind, "Card")),
+      ...told(clash(kind, "")),
     ]),
   ).toEqual([
     "Ben changed the look of “Card” on Home as you did, and theirs stands.",
@@ -28,19 +43,59 @@ it("PPL-CLASHWORDS: What happened to my change is said in one sentence by its ki
     "Ben changed something on Home, which you deleted, so it stands.",
     "Ben deleted “Card”, which you changed.",
     "Ben deleted something on Home, which you changed.",
-    "Not taken back: Ben changed “Card” on Home after you.",
-    "Not taken back: Ben changed Home after you.",
+    "Ben took back “Card”, which you changed.",
+    "Ben took back something on Home, which you changed.",
+    "Not taken back: Ben changed “Card” after you.",
+    "Not taken back: Ben changed something on Home after you.",
     "“Card” could not be put in place.",
     "Your change could not be put in place.",
   ]);
-  expect([...told("gone", "Card", []), ...told("since", "Card", [])]).toEqual([
+  expect([
+    ...told(clash("gone", "Card"), clash("gone", "Hero")),
+    ...told(clash("undone", "Card"), clash("undone", "Hero")),
+    ...told(clash("gone", "Card"), clash("undone", "Hero"), clash("gone", "Logo")),
+    ...told(clash("gone", "Card", [ANA_AT_HEARTH])),
+    ...told(clash("undone", "Card", [ANA_AT_HEARTH])),
+    ...told(clash("gone", "Card", [])),
+    ...told(clash("since", "Card", [])),
+  ]).toEqual([
+    "Ben deleted 2 things you changed.",
+    "Ben took back 2 things you changed.",
+    "Ben removed 3 things you changed.",
+    "You deleted “Card” with Hearth, which you had changed here.",
+    "You took back “Card” with Hearth, which you had changed here.",
     "Someone deleted “Card”, which you changed.",
-    "Not taken back: someone changed “Card” on Home after you.",
+    "Not taken back: “Card” was changed after that.",
   ]);
 });
 
 // witness: apps/web/src/components/zerops/designs/people/clashLines.ts | const placed = clashes.filter((clash) => clash.kind === "both" || clash.kind === "kept"); → const placed = clashes.filter((clash) => clash.kind !== "unplaced" && clash.kind !== "since");
 it("PPL-GONEKEPT: A thing Ben deleted with my change in it and a thing I deleted that Ben changed are told apart, each once: gone says it is gone, kept says it stands; breaks: one is said in the other's words, or twice", () => {
-  expect(told("gone", "Card")).toEqual(["Ben deleted “Card”, which you changed."]);
-  expect(told("kept", "Card")).toEqual(["Ben changed “Card”, which you deleted, so it stands."]);
+  expect(told(clash("gone", "Card"))).toEqual(["Ben deleted “Card”, which you changed."]);
+  expect(told(clash("kept", "Card"))).toEqual([
+    "Ben changed “Card”, which you deleted, so it stands.",
+  ]);
+});
+
+// witness: apps/web/src/components/zerops/designs/people/clashLines.ts | if (gone) → if (false)
+it("PPL-NOTTAKENBACK: An undo the canvas cannot make says only what the canvas knows: the thing is no longer there, or who changed it after; breaks: a thing taken away is said as changed after you, or a page's name stands for the thing", () => {
+  const line = (label: string, gone: boolean, whose: string | null) =>
+    notTakenBackLine({ label, page: "Home", gone, whose });
+  expect([
+    line("Card", true, "Ana"),
+    line("", true, "Ana"),
+    line("Card", false, "Ana"),
+    line("", false, "Ana"),
+    line("Card", false, null),
+    line("", false, null),
+    line("Card", false, "You"),
+  ]).toEqual([
+    "Not taken back: “Card” is no longer there.",
+    "Not taken back: what you changed on Home is no longer there.",
+    "Not taken back: Ana changed “Card” after you.",
+    "Not taken back: Ana changed something on Home after you.",
+    "Not taken back: “Card” was changed after that.",
+    "Not taken back: Something on Home was changed after that.",
+    "Not taken back: you changed “Card” again after that.",
+  ]);
 });

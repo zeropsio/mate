@@ -95,7 +95,7 @@ import type {
   WalkStep,
 } from "./frame/protocol";
 import { joinedPathNow } from "./paint/joinedLoader";
-import { builtOnLine, madeMeanwhileLine, names } from "./people/clashLines";
+import { madeMeanwhileLine, names, notTakenBackLine } from "./people/clashLines";
 import { ownWork, type WorkTaken } from "./people/ownWork";
 import { ownWrites } from "./people/ownWrites";
 import { whoWrote } from "./people/whoWrote";
@@ -2361,12 +2361,20 @@ export function createDesignSession(
       const change = stack[index];
       if (!change) return;
       const rest = stack.filter((_, at) => at !== index);
-      /** Who changed a file since: the newest later change to it, whoever made it. */
+      /**
+       * Who changed a file since, as the line names them: "You" for this person here, their name,
+       * null for nobody known or this person through another Mate.
+       */
       const whoseAfter = (file: string) => {
         const on = state.undo.findLast(
           (later) => later.at > change.at && later.files.some((one) => one.file === file),
         );
-        return on === undefined ? null : ((on.was ?? on).by ?? null);
+        const by = on === undefined ? null : (on.was ?? on);
+        if (by === null) return null;
+        if (by.by === "You") return "You";
+        const me = state.personId;
+        if (by.who?.some((one) => one.kind === "person" && one.id === me) === true) return null;
+        return by.by;
       };
       const named = (change.steps ?? []).flatMap((stamp) => {
         const step = stepOf(stamp);
@@ -2397,22 +2405,34 @@ export function createDesignSession(
           });
         return ops.length === 0 ? [] : [{ step: { ...stamp, file, ops } }];
       });
-      /** What could not be taken back, said once: deleted since, or built on. */
+      /**
+       * What could not be taken back, said once: it is no longer there, or it was changed since. The
+       * thing by what was chosen as it was made, as Layers names it; else by its page.
+       */
       const tell = () => {
-        const first = told[0];
-        if (first === undefined) return;
-        const file = first.step.file;
+        const lost = told[0];
+        if (lost === undefined) return;
+        const file = lost.step.file;
+        const shown = get().files.get(file);
+        const standing = new Set(shown === undefined ? [] : ["body", ...(shown.ids ?? [])]);
+        const gone = told.some(
+          ({ op }) => "id" in op && typeof op.id === "string" && !standing.has(op.id),
+        );
+        const chosen = change.chosen;
+        const before = change.files.find((one) => one.file === file)?.before ?? null;
+        const first =
+          chosen?.kind === "nodes" && chosen.screen === file ? chosen.nodes[0] : undefined;
+        const node =
+          first === undefined || before === null
+            ? undefined
+            : treeOf(before).nodes.get(first.split("/")[0]!);
         say(
-          builtOnLine(
-            told.map(({ op }) => ({
-              of: "all" as const,
-              label: "",
-              kind: op.op === "insert" ? ("since" as const) : ("gone" as const),
-            })),
-            file,
-            get().screenName,
-            whoseAfter(file),
-          ),
+          notTakenBackLine({
+            label: node?.label ?? "",
+            page: get().screenName(file),
+            gone,
+            whose: whoseAfter(file),
+          }),
         );
       };
       if (undos.length === 0) {

@@ -141,34 +141,26 @@ export function takenWords(
 }
 
 /**
- * Said once where an undo does not go: what the step changed was changed again since, by `whose`
- * ("You", a name; null: not known). `met` names those things; empty: the file could not be read.
+ * Said once where an undo does not go, of what it would take back: `gone`, it is no longer there;
+ * else it was changed since, by `whose` ("You" the person here, a name; null: nobody named, or the
+ * person through another Mate). The thing by its name, else by its page (`named`).
  */
-export function builtOnLine(
-  met: ReadonlyArray<Pick<Met, "of" | "label" | "kind">>,
-  file: string,
-  nameOf: (screen: string) => string,
-  whose: string | null,
-): string {
-  const labels = [
-    ...new Set(met.flatMap(({ of, label }) => (of === "all" || label === "" ? [] : [label]))),
-  ];
-  const page = designFileKind(file) === "screen" ? nameOf(file) : null;
-  const thing =
-    labels.length === 0
-      ? (page ?? "it")
-      : `${labels.length > NAMED ? `${String(labels.length)} things` : listWords(labels.map((one) => `“${short(one)}”`))}${page === null ? "" : ` on ${page}`}`;
-  if (met.length === 0 && whose === null)
-    return "That change was built on since, so it was not taken back.";
-  // Nobody named, inside a sentence.
-  const who = whose === null || whose === "Someone" ? "someone" : whose;
-  // What it changed is gone: somebody took it away since.
-  if (met.length > 0 && met.every(({ kind }) => kind === "gone"))
-    return whose === "You"
-      ? `Not taken back: you deleted ${thing} after that.`
-      : `Not taken back: ${who} deleted ${thing}.`;
+export function notTakenBackLine(input: {
+  readonly label: string;
+  readonly page: string;
+  readonly gone: boolean;
+  readonly whose: string | null;
+}): string {
+  const { label, page, gone, whose } = input;
+  if (gone)
+    return label === ""
+      ? `Not taken back: what you changed on ${page} is no longer there.`
+      : `Not taken back: “${short(label)}” is no longer there.`;
+  const thing = named(label, page);
   if (whose === "You") return `Not taken back: you changed ${thing} again after that.`;
-  return `Not taken back: ${who} changed ${thing} after you.`;
+  if (whose === null || whose === "Someone")
+    return `Not taken back: ${thing.replace(/^something/u, "Something")} was changed after that.`;
+  return `Not taken back: ${whose} changed ${thing} after you.`;
 }
 
 /** Said over several of them at once. */
@@ -225,6 +217,11 @@ export function clashWords(
   viewer: string | null,
   /** What each file would hold with the overruled one's word, where the source tells it. */
   asides: ReadonlyArray<DesignAside> = [],
+  /** This canvas's Mate, and a Mate's name by its id: the person through another Mate. */
+  mates: { readonly own: string | null; readonly nameOf: (id: string) => string | null } = {
+    own: null,
+    nameOf: () => null,
+  },
 ): {
   readonly mine: ReadonlyArray<Overruled>;
   readonly news: string[];
@@ -248,17 +245,47 @@ export function clashWords(
   }
   // What somebody took away with the person's change in it, and an undo the Mate did not take
   // because somebody changed it since: told to that person alone, with nothing to bring back.
-  for (const kind of ["gone", "since"] as const) {
-    const told = clashes.filter((clash) => clash.kind === kind && clash.lost.some(self));
-    for (const file of new Set(told.map((clash) => clash.file))) {
-      const here = told.filter((clash) => clash.file === file);
-      const who = here.some((clash) => clash.who.some(self)) ? "You" : names(here[0]!.who);
-      if (kind === "since") news.push(builtOnLine(here, file, nameOf, who));
-      else
-        news.push(
-          `${who} deleted ${oneOrMany(here.length, `${named(here[0]!.label, nameOf(file))}, which`, countWords(here.length, "thing"))} you changed.`,
-        );
+  // An undo the Mate did not take, somebody having changed the thing since: told to its maker.
+  const since = clashes.filter((clash) => clash.kind === "since" && clash.lost.some(self));
+  for (const file of new Set(since.map((clash) => clash.file))) {
+    const here = since.filter((clash) => clash.file === file);
+    const by = here.flatMap((clash) => clash.who);
+    news.push(
+      notTakenBackLine({
+        label: here.length === 1 ? here[0]!.label : "",
+        page: nameOf(file),
+        gone: false,
+        whose: by.some(self) ? null : names(by),
+      }),
+    );
+  }
+  // What somebody took away with the person's change in it, deleted (`gone`) or taken back by its
+  // maker (`undone`): told to that person alone, nothing to bring back. Themself at another Mate
+  // is "you" and that Mate.
+  const away = clashes.filter(
+    (clash) => (clash.kind === "gone" || clash.kind === "undone") && clash.lost.some(self),
+  );
+  for (const file of new Set(away.map((clash) => clash.file))) {
+    const here = away.filter((clash) => clash.file === file);
+    const kinds = new Set(here.map((clash) => clash.kind));
+    const did = kinds.size > 1 ? "removed" : kinds.has("gone") ? "deleted" : "took back";
+    const thing = oneOrMany(
+      here.length,
+      named(here[0]!.label, nameOf(file)),
+      countWords(here.length, "thing"),
+    );
+    const by = here.flatMap((clash) => clash.who);
+    const me = by.find(self);
+    if (me === undefined) {
+      news.push(
+        `${names(by)} ${did} ${thing}${oneOrMany(here.length, ", which you changed.", " you changed.")}`,
+      );
+      continue;
     }
+    const at = me.mate !== undefined && me.mate !== mates.own ? mates.nameOf(me.mate) : null;
+    news.push(
+      `You ${did} ${thing}${at === null ? "" : ` with ${at}`}${oneOrMany(here.length, ", which you had changed here.", " that you had changed here.")}`,
+    );
   }
   const placed = clashes.filter((clash) => clash.kind === "both" || clash.kind === "kept");
   for (const file of new Set(placed.map(fileOf))) {

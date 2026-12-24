@@ -931,7 +931,7 @@ export function useFollowPerson(people: ReadonlyArray<RoomPerson>) {
  * once when one took over or away words they typed here before that (`wordsTakenOver`), naming who
  * where the room or a writer says it.
  */
-export function useWordsKept(people: ReadonlyArray<RoomPerson>) {
+export function useWordsKept(people: ReadonlyArray<RoomPerson>, room: DesignRoom | undefined) {
   const store = useDesignSessionStore();
   // Who was last at each screen (pointing, selecting, typing): a change comes after they let go.
   const lastAt = useRef(new Map<string, string>());
@@ -964,7 +964,10 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>) {
           clearTimeout(waiting.get(file));
           waiting.delete(file);
         }
-        const { mine, news } = clashWords(list, state.screenName, state.personId, asides);
+        const { mine, news } = clashWords(list, state.screenName, state.personId, asides, {
+          own: room?.reader().mateId ?? null,
+          nameOf: (id) => room?.mateOf(id)?.name ?? null,
+        });
         // Whoever is overruled is offered their own back; to anybody else it is news.
         for (const { file, ...words } of mine) {
           const change = asides.find((aside) => aside.file === file);
@@ -1024,5 +1027,5 @@ export function useWordsKept(people: ReadonlyArray<RoomPerson>) {
       unsubscribe();
       for (const timer of waiting.values()) clearTimeout(timer);
     };
-  }, [store]);
+  }, [room, store]);
 }
