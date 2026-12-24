@@ -27,7 +27,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
 } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { isTrailingDoubleClick } from "../Sidebar.logic";
 import { Input } from "../ui/input";
 import { Button, InlineButton } from "../ui/button";
@@ -209,15 +209,16 @@ export const ChatHeader = memo(function ChatHeader({
 }: ChatHeaderProps) {
   const headerActionsRef = useRef<HTMLDivElement | null>(null);
   const isMobile = useIsMobile();
-  // Side panels can leave a desktop header narrower than a phone. Measured
-  // before paint, so a narrow header never draws its inline actions first.
+  // Side panels can leave a desktop header narrower than a phone. Measured once laid out, before
+  // that frame's paint, so a narrow header never draws its inline actions first; never read in the
+  // commit, which forced the whole page's layout as a conversation opened (13 ms, 2026-12-24).
   const [isNarrowHeader, setIsNarrowHeader] = useState(false);
   useLayoutEffect(() => {
     const container = headerActionsRef.current?.parentElement;
     if (!container) return;
-    const update = () => setIsNarrowHeader(container.clientWidth < 512);
-    update();
-    const observer = new ResizeObserver(update);
+    const observer = new ResizeObserver(() =>
+      flushSync(() => setIsNarrowHeader(container.clientWidth < 512)),
+    );
     observer.observe(container);
     return () => observer.disconnect();
   }, []);

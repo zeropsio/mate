@@ -11,6 +11,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import { prefersReducedMotion } from "~/lib/reducedMotion";
 import { cn } from "~/lib/utils";
 import { formatDayAwareTimestamp } from "~/timestampFormat";
@@ -392,7 +393,9 @@ export function NowLine({
     (typeof document === "undefined" || document.visibilityState !== "hidden");
   // Over, its line stands on one line: where the column has no room for all of it, how long it
   // worked gives way to what it came to ("Juno · 3 pages"), and only then are its words cut. Read
-  // before the paint, and again when the line's room changes.
+  // once the browser has laid the line out, before that frame's paint, and again when the line's
+  // room changes: read in the commit, every card forced the page's layout on every render
+  // (12-30 ms a conversation switch, 2026-12-24).
   const wordsRef = useRef<HTMLDivElement>(null);
   const [tight, setTight] = useState(false);
   const gives =
@@ -400,19 +403,16 @@ export function NowLine({
   const brief = gives && tight;
   useLayoutEffect(() => {
     const element = wordsRef.current;
-    if (!gives || tight || element === null || typeof getComputedStyle !== "function") return;
-    const line = Number.parseFloat(getComputedStyle(element).lineHeight);
-    if (Number.isFinite(line) && element.getBoundingClientRect().height > line * 1.5)
-      setTight(true);
-  });
-  useEffect(() => {
-    const element = wordsRef.current;
     if (!gives || element === null || typeof ResizeObserver === "undefined") return;
-    let width = element.clientWidth;
+    let width: number | null = null;
     const rooms = new ResizeObserver(() => {
-      if (element.clientWidth === width) return;
+      const widened = width !== null && element.clientWidth !== width;
       width = element.clientWidth;
-      setTight(false);
+      const lineHeight = Number.parseFloat(getComputedStyle(element).lineHeight);
+      const wraps =
+        Number.isFinite(lineHeight) && element.getBoundingClientRect().height > lineHeight * 1.5;
+      // Its whole words measured on another room are measured again on this one.
+      flushSync(() => setTight((held) => (held ? !widened : wraps)));
     });
     rooms.observe(element);
     return () => rooms.disconnect();
