@@ -118,10 +118,18 @@ function doorEvidence(
   const births = personId === undefined ? null : registry.get(sharedBirthsAtom(personId));
   const fromBirth =
     births === null || mateBirthReadOf(births, projectId).kind !== "none" || creationsHeld();
+  // A Chief may take the page to be registered (`chiefRegistrationOffered`), never the person's own
+  // registered one: its press opened its conversation through the page, a second mount of the
+  // pane and some 300 ms more than any other Mate's.
+  const directory = registry.get(shownHqMateDirectoryAtom);
+  const chief =
+    (candidate !== undefined && isChief(candidate.project)) ||
+    directory.chiefProjectIds.includes(projectId);
+  const ownChief =
+    directory.myChief.kind === "present" && directory.myChief.projectId === projectId;
   const blocked =
     deletionOf(registry, candidate, projectId).kind !== "none" ||
-    (candidate !== undefined && isChief(candidate.project)) ||
-    registry.get(shownHqMateDirectoryAtom).chiefProjectIds.includes(projectId) ||
+    (chief && !ownChief) ||
     registry.get(heldProjectServicesAtom(projectId)).unavailableReason !== undefined ||
     registry.get(shownHqProjectPeopleAtom)[projectId]?.keyRefused === true ||
     registry.get(shownMateVisibilityAtom(projectId)) === "listed";
